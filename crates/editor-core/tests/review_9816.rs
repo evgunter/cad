@@ -324,7 +324,7 @@ fn the_button_beside_a_failing_count() {
         whole_said.contains(&format!("if the pieces are meant, change {change}")),
         "{whole_said}"
     );
-    let beside = f[0].said_beside_its_assertion(by).to_string();
+    let beside = f[0].headline_beside_its_assertion(by).to_string();
     assert!(!beside.contains("change solids"), "{beside}");
 
     assert_eq!(verdicts(&w.doc), [true, false]);
@@ -593,7 +593,7 @@ fn each_finding_about_a_split_says_which_body() {
         let f = found(&doc);
         let by = Speaker::of(&doc);
         let said: Vec<String> = (f.iter())
-            .map(|f| f.said_beside_its_assertion(by).to_string())
+            .map(|f| f.headline_beside_its_assertion(by).to_string())
             .collect();
         let whose: BTreeSet<_> = f.iter().map(|f| row(&doc, f).0).collect();
         assert_eq!(whose.len(), if family { 4 } else { 2 }, "{said:?}");
@@ -660,7 +660,7 @@ fn one_member_of_a_family_can_be_answered() {
         panic!("{f:?}")
     };
     assert_eq!(claim.said(by).to_string(), format!("solids({body}) = 2"));
-    let beside = f.said_beside_its_assertion(by).to_string();
+    let beside = f.headline_beside_its_assertion(by).to_string();
     assert!(beside.contains(&body), "{beside}");
 
     let d = press(&w.doc).unwrap();

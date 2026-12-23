@@ -231,11 +231,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use pncad::document::{
-    CheckEvidence, CheckFinding, CheckId, ChecksReport, Doc, DocumentId, Evaluation,
-    FindingSubject, Maintenance, NamedCell, ProductError, ProductErrorKind, ProfileProgram,
-    RecipeNodeId, Run, Said, Sentence, SlotId, Speaker,
+    CheckEvidence, CheckFinding, CheckId, ChecksReport, CopyRef, Doc, DocumentId, Evaluation,
+    FindingSubject, Maintenance, NamedCell, Overlap, ProductError, ProductErrorKind,
+    ProfileProgram, RecipeNodeId, Run, Said, Sentence, SlotId, Speaker, VarId,
 };
-use pncad::prelude::EntityKind;
+use pncad::prelude::{EntityKind, StableName};
 use pncad::quantity::LengthUnit;
 
 use crate::blend::BlendEvent;
@@ -2801,8 +2801,9 @@ pub fn pending_line(report: &ChecksReport) -> Option<String> {
 }
 
 /// **One row of the Checks window**: the node a finding is about, the
-/// label of the button that selects it, the finding's sentence, and
-/// the cells it names that can be selected.
+/// label of the button that selects it, the finding's headline and the
+/// cells it names, and, under the row's fold ([`DETAILS`]), the finding
+/// whole and the faces only that names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckRow {
     /// How much the finding asks of the reader ([`check_severity`]):
@@ -2815,15 +2816,83 @@ pub struct CheckRow {
     pub select: Selection,
     /// That node or variable, spoken.
     pub button: String,
-    /// The finding, its copies spoken, each node it names a mention in
-    /// the landed document the report was spoken from.
-    pub sentence: Sentence,
+    /// What a person acts on ([`CheckFinding::headline`]), its copies
+    /// spoken, each node it names a mention in the landed document the
+    /// report was spoken from.
+    pub headline: Sentence,
     /// The cells an unproven coincidence names, each a button that
     /// selects it: a face or an edge as itself, any other cell as the
     /// node whose table names it. Empty for every other finding.
     pub cells: Vec<(String, Selection)>,
+    /// The finding whole, as a log says it: the headline with what it
+    /// stands on.
+    pub whole: Sentence,
+    /// The faces bounding an overlap, which only the whole names, each a
+    /// button that selects it as a cell's does. Empty for every other
+    /// finding.
+    pub bounds: Vec<(String, Selection)>,
     /// The acts the finding offers ([`crate::recourse::offers`]).
     pub offers: Vec<crate::recourse::Offer>,
+}
+
+/// The heading of a Checks row's fold, which holds the finding whole.
+pub const DETAILS: &str = "details";
+
+/// An overlap's bounding faces as the selections that show them, each on
+/// the copy whose face it is ([`cell_selection`]).
+fn overlap_bounds(
+    finding: &CheckFinding,
+    by: Speaker<'_>,
+    landed: &Doc<ProfileProgram>,
+) -> Vec<(String, Selection)> {
+    let CheckEvidence::Interference { finding } = &finding.evidence else {
+        return Vec::new();
+    };
+    let Overlap::Bounded { faces } = &finding.overlap else {
+        return Vec::new();
+    };
+    // Between a part's pieces the names are the part's: each selects the
+    // instance they entered through.
+    let part = CopyRef::pair_through(finding.a, finding.b);
+    faces
+        .iter()
+        .filter_map(|site| match part {
+            Some(instance) => Some((
+                crate::tree::said(&pncad::document::sentence!(by.name(&site.face))),
+                Selection::Node(instance),
+            )),
+            None => cell_selection(site.copy.var, &site.face, by, landed),
+        })
+        .collect()
+}
+
+/// **The entity `name`, read through `input`, as its button**: its label
+/// and what the button selects. A face or an edge read off a drawn body
+/// is said as the pick its button makes, on that body. A placement's
+/// piece names no body index the read can say, so it selects the node, as
+/// a vertex or a body does. `None` where `landed` holds no node for the
+/// read.
+fn cell_selection(
+    input: VarId,
+    name: &StableName,
+    by: Speaker<'_>,
+    landed: &Doc<ProfileProgram>,
+) -> Option<(String, Selection)> {
+    let on = crate::world::read_body(landed, input)
+        .filter(|_| matches!(name.kind, EntityKind::Face | EntityKind::Edge));
+    let Some(on) = on else {
+        let node = landed.operation_of(input)?;
+        return Some((
+            crate::tree::said(&pncad::document::sentence!(by.name(name))),
+            Selection::Node(node),
+        ));
+    };
+    let label = crate::tree::said(&Said(&crate::tree::PickedName::new(name, on), by).sentence());
+    let (node, body, name) = (on.node(), on.body(), name.clone());
+    Some(match name.kind {
+        EntityKind::Face => (label, Selection::Face(FaceSelection { name, node, body })),
+        _ => (label, Selection::Edge(EdgeSelection { name, node, body })),
+    })
 }
 
 /// An unproven coincidence's cells as the selections that show them,
@@ -2868,31 +2937,7 @@ fn coincidence_cells(
     cells
         .into_iter()
         .filter_map(|cell| match cell {
-            NamedCell::Entity { input, name } => {
-                // A face or an edge read off a drawn body is said as the
-                // pick its button makes, on that body. A placement's
-                // piece names no body index the read can say, so its
-                // cell selects the node, as a vertex's or a body's does.
-                let on = crate::world::read_body(landed, *input)
-                    .filter(|_| matches!(name.kind, EntityKind::Face | EntityKind::Edge));
-                let Some(on) = on else {
-                    let node = landed.operation_of(*input)?;
-                    return Some((
-                        crate::tree::said(&pncad::document::sentence!(by.name(name))),
-                        Selection::Node(node),
-                    ));
-                };
-                let label = crate::tree::said(
-                    &Said(&crate::tree::PickedName::new(name, on), by).sentence(),
-                );
-                let (node, body, name) = (on.node(), on.body(), name.clone());
-                Some(match name.kind {
-                    EntityKind::Face => {
-                        (label, Selection::Face(FaceSelection { name, node, body }))
-                    }
-                    _ => (label, Selection::Edge(EdgeSelection { name, node, body })),
-                })
-            }
+            NamedCell::Entity { input, name } => cell_selection(*input, name, by, landed),
             NamedCell::Tool { input, .. } => {
                 let node = landed.operation_of(*input)?;
                 Some((
@@ -2955,8 +3000,8 @@ pub fn finding_node(finding: &CheckFinding, landed: &Doc<ProfileProgram>) -> Opt
 /// caller's, and `ViewerApp::checks_window` makes it.
 ///
 /// **A finding is said once.** Where the assertion it carries is drawn
-/// as a control, its sentence's recourse leaves that act out
-/// ([`CheckFinding::said_beside_its_assertion`]).
+/// as a control, its headline's recourse leaves that act out
+/// ([`CheckFinding::headline_beside_its_assertion`]).
 pub fn check_rows(
     report: &ChecksReport,
     landed: &Doc<ProfileProgram>,
@@ -2973,11 +3018,11 @@ pub fn check_rows(
                 crate::recourse::offers(Failure::Run(ran)).drawn
             });
             // Where the carried assertion is drawn as its control, the
-            // sentence leaves that act out.
-            let sentence = if ran.is_some() && finding.carried_assertion().is_some() {
-                finding.said_beside_its_assertion(by)
+            // headline leaves that act out.
+            let headline = if ran.is_some() {
+                finding.headline_beside_its_assertion(by)
             } else {
-                Said(finding, by).sentence()
+                finding.headline(by)
             };
             let (select, button) = match finding_node(finding, landed) {
                 Some(node) => (
@@ -2995,8 +3040,10 @@ pub fn check_rows(
                 severity: check_severity(finding),
                 select,
                 button,
-                sentence,
+                headline,
                 cells: coincidence_cells(finding, by, landed),
+                whole: Said(finding, by).sentence(),
+                bounds: overlap_bounds(finding, by, landed),
                 offers,
             }
         })

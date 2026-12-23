@@ -22,6 +22,15 @@
 /// The word budget for a refusal the viewer shows.
 pub const BUDGET: usize = 75;
 
+/// **The word budget for a check finding's headline**
+/// (`editor_core::CheckFinding::headline`), which the Checks window lists
+/// one under another. A headline names at most two entities, each about
+/// ten words said plainly ("the side wall over loop 0 step 2 of Extrude
+/// 3fa9c1d2a0b1"), and says how they stand (about ten) and what to do
+/// (about fifteen): five lines of the window at its default width. One
+/// that needs more is saying what the fold below it holds.
+pub const HEADLINE_BUDGET: usize = 45;
+
 /// The words whose presence makes a clause a sentence rather than a
 /// label: articles, determiners, pronouns, auxiliaries, negations, and
 /// the three verbs every wrapper states its refusal with. Matched on a

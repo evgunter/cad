@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use super::{AtRestEvidence, InterferenceFinding};
 use crate::doc::Doc;
+use crate::finding::Depth;
 use crate::node::RecipeNodeId;
 use crate::spoken::HeldNodes;
 
@@ -71,13 +72,27 @@ pub struct RouteHop {
 // holds it.
 impl crate::spoken::Say for Route {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
-        say!(
-            f,
-            format_args!("document {} through ", self.of),
-            by.node_as(self.through, "instance")
-        )?;
-        for hop in &self.via {
-            say!(f, " → ", hop.node.as_noun("instance", Some(hop.document)))?;
+        self.say_at(f, by, Depth::Whole)
+    }
+}
+
+impl Route {
+    /// The route at `depth`: the headline says the instance in this
+    /// document alone.
+    pub(crate) fn say_at(
+        &self,
+        f: &mut crate::Sentence,
+        by: crate::spoken::Speaker<'_>,
+        depth: Depth,
+    ) -> core::fmt::Result {
+        if depth.whole() {
+            write!(f, "document {} through ", self.of)?;
+        }
+        f.node(by.node_as(self.through, "instance"))?;
+        if depth.whole() {
+            for hop in &self.via {
+                say!(f, " → ", hop.node.as_noun("instance", Some(hop.document)))?;
+            }
         }
         Ok(())
     }
@@ -213,6 +228,14 @@ impl PinnedDoc {
         Self(doc)
     }
 
+    /// `doc`, pinned by nothing, for a fixture that builds a carried
+    /// finding by hand.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn forged(doc: Arc<crate::ProfileDoc>) -> Self {
+        Self::new(doc)
+    }
+
     /// The document.
     #[must_use]
     pub fn get(&self) -> &Arc<crate::ProfileDoc> {
@@ -323,12 +346,25 @@ pub struct CarriedAtRestFinding {
 // its census found, as the part says it.
 impl crate::spoken::Say for CarriedAtRestFinding {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
-        say!(
-            f,
-            crate::spoken::Said(&self.route, by),
-            " reports what its own census could not look at: ",
-            crate::spoken::Said(&self.finding, crate::spoken::Speaker::held(&self.held))
-        )
+        self.say_at(f, by, Depth::Whole)
+    }
+}
+
+impl CarriedAtRestFinding {
+    /// The carried finding at `depth`.
+    pub(super) fn say_at(
+        &self,
+        f: &mut crate::Sentence,
+        by: crate::spoken::Speaker<'_>,
+        depth: Depth,
+    ) -> core::fmt::Result {
+        self.route.say_at(f, by, depth)?;
+        if depth.whole() {
+            f.write_str(" reports what its own census could not look at")?;
+        }
+        f.write_str(": ")?;
+        self.finding
+            .say_at(f, crate::spoken::Speaker::held(&self.held), depth)
     }
 }
 

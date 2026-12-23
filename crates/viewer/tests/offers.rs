@@ -194,9 +194,9 @@ fn a_body_in_pieces_is_a_caution_whose_commit_says_the_pieces_are_meant() {
             &viewer::session::Selection::Node(fused)
         )
     );
-    let said = found.sentence.to_string();
+    let said = found.headline.to_string();
     assert!(
-        said.contains("connectedness: Union ") && said.contains("2 separate pieces"),
+        said.starts_with("Union ") && said.contains("comes out in 2 separate pieces"),
         "{said}"
     );
     assert!(!said.contains("::"), "no Rust name: {said}");
@@ -359,11 +359,7 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
             session.current(),
         )
         .into_iter()
-        .find(|row| {
-            row.sentence
-                .to_string()
-                .contains("rests on one carrier against")
-        })
+        .find(|row| row.headline.to_string().contains("rests against"))
         .expect("the walls' contact has a row")
     }
     let drawn = row(&session);
@@ -376,9 +372,9 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
         commit.label
     );
     assert!(
-        !drawn.sentence.to_string().contains("assert Gap("),
-        "the sentence beside the control does not say it again: {}",
-        drawn.sentence
+        !drawn.headline.to_string().contains("assert"),
+        "the headline beside the control does not say it again: {}",
+        drawn.headline
     );
     // A run outstanding: the row is the landed one's, said whole.
     let again = session.perform(SessionOp::Reevaluate);
@@ -387,16 +383,29 @@ fn a_coincidence_drawn_with_its_commit_is_not_said_twice() {
     let words = row(&session);
     assert!(words.offers.is_empty(), "an outstanding run offers nothing");
     assert!(
-        words.sentence.to_string().contains("assert Gap("),
+        words.headline.to_string().ends_with(", or assert it"),
         "with no control, the assertion is said: {}",
-        words.sentence
+        words.headline
     );
-    let others = "Recourse: build the cells as one construction";
+    let others = "Recourse: build them as one construction";
     assert!(
-        drawn.sentence.to_string().contains(others) && words.sentence.to_string().contains(others),
+        drawn.headline.to_string().contains(others) && words.headline.to_string().contains(others),
         "the acts no control takes are said either way: {}",
-        drawn.sentence
+        drawn.headline
     );
+    for row in [&drawn, &words] {
+        assert!(
+            row.whole.to_string().contains("assert Gap(")
+                && row.whole.to_string().contains("margin"),
+            "the fold keeps the whole: {}",
+            row.whole
+        );
+        assert!(
+            !row.headline.to_string().contains("margin"),
+            "the headline holds none of what it stands on: {}",
+            row.headline
+        );
+    }
 }
 
 /// **A run that is not the committed document's offers no document
@@ -644,10 +653,10 @@ fn an_interference_drawn_with_its_lead_is_not_said_twice() {
             session.current(),
         )
         .into_iter()
-        .find(|row| row.sentence.to_string().contains(" overlap"))
+        .find(|row| row.headline.to_string().contains(" overlap"))
         .expect("the overlap has a row")
     };
-    let clause = "assert a negative Gap between";
+    let clause = "assert a negative Gap";
     let others = "Recourse: move the two apart";
     let drawn = row(&session);
     assert!(
@@ -655,13 +664,13 @@ fn an_interference_drawn_with_its_lead_is_not_said_twice() {
         "{:?}",
         drawn.offers
     );
-    let said = drawn.sentence.to_string();
+    let said = drawn.headline.to_string();
     assert!(!said.contains(clause) && said.contains(others), "{said}");
     let again = session.perform(SessionOp::Reevaluate);
     assert!(again.refusal.is_none(), "{:?}", again.refusal);
     let words = row(&session);
     assert!(words.offers.is_empty());
-    let said = words.sentence.to_string();
+    let said = words.headline.to_string();
     assert!(said.contains(clause) && said.contains(others), "{said}");
 }
 
@@ -807,7 +816,24 @@ fn a_failed_node_offers_no_product_door() {
 /// edited.
 #[test]
 fn a_face_a_coincidence_finding_names_selects_a_resolving_face() {
-    let mut session = blocks(Tol::witness(), SIDE);
+    each_named_face_resolves(SIDE, |row| row.cells);
+}
+
+/// **So does a face bounding an overlap**, which the finding's fold
+/// names: each of two overlapping blocks' six, clicked, is a face the
+/// landed run resolves on the copy whose it is.
+#[test]
+fn a_face_an_overlap_finding_names_selects_a_resolving_face() {
+    each_named_face_resolves(SIDE - 0.002, |row| row.bounds);
+}
+
+/// Every face `named` reads off the rows of two blocks, the
+/// second at `at`, selected, resolves.
+fn each_named_face_resolves(
+    at: f64,
+    named: fn(viewer::frame::CheckRow) -> Vec<(String, viewer::session::Selection)>,
+) {
+    let mut session = blocks(Tol::witness(), at);
     let (landed, _) = session.landed_pair().expect("landed");
     let faces: Vec<viewer::session::Selection> = viewer::frame::check_rows(
         session.checks().expect("the registry ran"),
@@ -815,11 +841,11 @@ fn a_face_a_coincidence_finding_names_selects_a_resolving_face() {
         session.current(),
     )
     .into_iter()
-    .flat_map(|row| row.cells)
+    .flat_map(named)
     .map(|(_, select)| select)
     .filter(|select| matches!(select, viewer::session::Selection::Face(_)))
     .collect();
-    assert!(!faces.is_empty(), "the coincidence names faces");
+    assert!(!faces.is_empty(), "the finding names faces");
     for face in faces {
         let outcome = session.perform(SessionOp::Select(face.clone()));
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

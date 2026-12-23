@@ -216,7 +216,7 @@ fn a_parts_unproven_rest_is_reported_through_its_instance() {
         );
         assert!(
             said.to_string().ends_with(&format!(
-                "the row is the part's, so act in document {}: {}",
+                "act in the part, document {}: {}",
                 part.id(),
                 editor_core::spoken_by(&own[0], &part_in_world)
                     .to_string()

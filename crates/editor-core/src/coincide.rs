@@ -95,6 +95,7 @@ use core::fmt;
 
 use geom_core::MarginDiag;
 
+use crate::finding::Depth;
 use crate::names::{
     EntityKey, EntityRef, NameTable, NamingError, ProfileEdgeRef, RoleSeg, StableName,
 };
@@ -689,38 +690,72 @@ pub enum Recourse {
     MemberBudget,
 }
 
+/// **How a recourse offers the assertion that would quiet its row**
+/// ([`crate::checks::quieting::Quieting`]).
+#[derive(Clone, Copy)]
+pub(crate) enum Claim<'a> {
+    /// No assertion says the row (a blend turn's two feet, two radii
+    /// written apart, a cell no measure reads): the construction alone is
+    /// named (`[intent.checked]`).
+    None,
+    /// This one, in words.
+    Said(&'a crate::checks::quieting::Quieting),
+    /// One a control beside the words authors: the words leave it out.
+    Beside,
+}
+
 impl Recourse {
-    /// **The recourse as a sentence's ending**, rendered from the
-    /// assertion that would quiet the row
-    /// ([`crate::checks::quieting::Quieting`]), said by `by`: the
-    /// assertion is offered, as the claim it is, only where the finding
-    /// carries one, and a row no assertion says (a blend turn's two
-    /// feet, two radii written apart, a cell no measure reads) names the
-    /// construction alone (`[intent.checked]`).
+    /// **The recourse as a sentence's ending**, whole: every act, the
+    /// assertion spelled as the claim it is, and why.
     #[must_use]
     pub fn words(
         self,
         quieting: Option<&crate::checks::quieting::Quieting>,
         by: crate::spoken::Speaker<'_>,
     ) -> crate::Sentence {
-        const ONE_CONSTRUCTION: &str = "Recourse: build the cells as one construction of the \
-                                        same variables, so the coincidence holds whatever their \
-                                        values";
-        let claim = quieting.map(|q| q.said(by));
-        // Each reason once, behind the assertion where one says the row
-        // and behind the construction where none does.
-        let either = |why: &str| match &claim {
-            Some(claim) => crate::sentence!("Recourse: assert ", claim, format_args!("; {why}")),
-            None => crate::Sentence::from(
-                format!("Recourse: build the cells as one construction the door reads; {why}")
-                    .as_str(),
+        let claim = quieting.map_or(Claim::None, Claim::Said);
+        self.words_at(claim, by, Depth::Whole)
+    }
+
+    /// **The recourse at `depth`**, said by `by`: the headline names the
+    /// acts, and the whole says why each answers the row, once, and
+    /// spells the assertion. Nothing where the assertion is the only act
+    /// and a control beside the words is it.
+    pub(crate) fn words_at(
+        self,
+        claim: Claim<'_>,
+        by: crate::spoken::Speaker<'_>,
+        depth: Depth,
+    ) -> crate::Sentence {
+        let why = |said: &'static str| if depth.whole() { said } else { "" };
+        // The headline has just said the coincidence, so it says `it`.
+        let assert = match claim {
+            Claim::Said(claim) if depth.whole() => {
+                Some(crate::sentence!("assert ", claim.said(by)))
+            }
+            Claim::Said(_) => Some(crate::Sentence::from("assert it")),
+            Claim::None | Claim::Beside => None,
+        };
+        let or_assert = |edit: crate::Sentence| match &assert {
+            Some(assert) => crate::sentence!(edit, ", or ", assert.clone()),
+            None => edit,
+        };
+        // A row whose assertion is the act, and whose construction is
+        // named only where nothing says it.
+        let either = |reason: &'static str| match (&assert, claim) {
+            (Some(assert), _) => crate::sentence!("Recourse: ", assert.clone(), why(reason)),
+            (None, Claim::Beside) => crate::Sentence::new(),
+            (None, _) => crate::sentence!(
+                "Recourse: build them as one construction",
+                why(" the door reads"),
+                why(reason)
             ),
         };
         match self {
-            Self::OneConstruction => match &claim {
-                Some(claim) => crate::sentence!(ONE_CONSTRUCTION, ", or assert ", claim),
-                None => crate::Sentence::from(ONE_CONSTRUCTION),
-            },
+            Self::OneConstruction => or_assert(crate::sentence!(
+                "Recourse: build them as one construction of the same variables",
+                why(", so the coincidence holds whatever their values")
+            )),
             Self::OneVariable { from, to, to_named } => {
                 // A second slot reads an anonymous variable only once it
                 // is named (VR2).
@@ -740,70 +775,46 @@ impl Recourse {
                         " read it"
                     )
                 };
-                let edit = crate::sentence!(
+                or_assert(crate::sentence!(
                     edit,
-                    ", so the two equal values are one variable and the coincidence holds \
-                     whatever it is"
-                );
-                match &claim {
-                    Some(claim) => crate::sentence!(edit, ", or assert ", claim),
-                    None => edit,
-                }
+                    why(
+                        ", so the two equal values are one variable and the coincidence holds \
+                         whatever it is"
+                    )
+                ))
             }
-            Self::Assert => either(ASSERT_WHY),
-            Self::Budget => either(BUDGET_WHY),
-            Self::ReadTheAxis => {
-                "Recourse: draw the profile on the face the traced face's sweep was drawn on or a \
-                 face mated flat onto its cap, or on a frame whose z is read off the traced face's \
-                 axis, which no turn's rounding tilts, so the sweep runs along the face and keeps \
-                 the tangency the profile draws whatever the values"
-                    .into()
+            Self::Assert => {
+                either("; the door cannot read what decided it as a function of the variables")
             }
-            Self::MemberBudget => {
-                "Recourse: raise the evaluation's member budget, or lower a count, so the replay \
-                 reaches the row"
-                    .into()
-            }
+            Self::Budget => either(
+                "; what decided it, read as a function of the variables, outgrew the door's budget",
+            ),
+            Self::ReadTheAxis => crate::sentence!(
+                "Recourse: draw the profile on the face the traced face's sweep was drawn on",
+                why(
+                    " or a face mated flat onto its cap, or on a frame whose z is read off the \
+                     traced face's axis, which no turn's rounding tilts, so the sweep runs along \
+                     the face and keeps the tangency the profile draws whatever the values"
+                )
+            ),
+            Self::MemberBudget => crate::sentence!(
+                "Recourse: raise the evaluation's member budget, or lower a count",
+                why(", so the replay reaches the row")
+            ),
         }
     }
 }
-
-impl Recourse {
-    /// **The recourse beside a control that authors its assertion**
-    /// ([`Self::words`] for a row that carries one): every act but the
-    /// assertion, and why it is the assertion, for a surface that draws
-    /// the claim as the control itself rather than as words.
-    #[must_use]
-    pub fn words_beside_its_claim(self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
-        match self {
-            Self::Assert => crate::Sentence::from(ASSERT_WHY),
-            Self::Budget => crate::Sentence::from(BUDGET_WHY),
-            Self::OneConstruction
-            | Self::OneVariable { .. }
-            | Self::ReadTheAxis
-            | Self::MemberBudget => self.words(None, by),
-        }
-    }
-}
-
-/// Why a row the door cannot read is asserted rather than built.
-const ASSERT_WHY: &str = "the door cannot read what decided it as a function of the variables";
-
-/// Why a row the door's budget could not read is asserted rather than
-/// built.
-const BUDGET_WHY: &str =
-    "what decided it, read as a function of the variables, outgrew the door's budget";
 
 /// A relation as the clause between the cells of a two-cell row.
 pub(crate) const fn relation_words(relation: topo::Relation) -> &'static str {
     match relation {
-        topo::Relation::SameOriented => "continues on one carrier with",
-        topo::Relation::SameOpposite => "rests on one carrier against",
+        topo::Relation::SameOriented => "lines up with",
+        topo::Relation::SameOpposite => "rests against",
         topo::Relation::OnCarrier => "lies on",
         topo::Relation::CommonFoot => "ends on its turn's third edge at one point with",
         topo::Relation::Tangent { aligned: true } => "continues tangent into",
         topo::Relation::Tangent { aligned: false } => "turns back tangent into",
-        topo::Relation::SurfaceTangent => "is tangent along a locus or at a point to",
+        topo::Relation::SurfaceTangent => "is tangent to",
         topo::Relation::RimJunction => "joins smoothly on a rim both end on with",
         topo::Relation::Coaxial => "shares an axis with",
         topo::Relation::SameRadius => "shares a radius with",
@@ -813,9 +824,12 @@ pub(crate) const fn relation_words(relation: topo::Relation) -> &'static str {
     }
 }
 
-/// **A row's statement in words**, each cell as `cell` spells it: two
-/// cells and the clause between them, or every cell of a meeting of
-/// three or more.
+/// **A row's statement in words**, each cell and each read as `by` says
+/// it: two cells and the clause between them, or every cell of a meeting
+/// of three or more.
+///
+/// Two copies of one body hold names alike (`names::words`), so where a
+/// cell's words are another's, each is said with the body it is read in.
 ///
 /// # Panics
 ///
@@ -823,21 +837,65 @@ pub(crate) const fn relation_words(relation: topo::Relation) -> &'static str {
 /// ([`NamedCoincidence::meet`]).
 pub(crate) fn statement_words(
     row: &NamedCoincidence,
-    cell: impl Fn(&NamedCell) -> crate::Sentence,
+    by: crate::spoken::Speaker<'_>,
 ) -> crate::Sentence {
+    let words: Vec<crate::Sentence> = row.cells.iter().map(|c| cell_words(c, by)).collect();
+    // The read that tells a cell from the ones said alike, where one does.
+    let told_by = |i: usize| match &row.cells[i] {
+        NamedCell::Entity { input, .. } => row
+            .cells
+            .iter()
+            .enumerate()
+            .any(|(j, other)| {
+                words[j] == words[i]
+                    && matches!(other, NamedCell::Entity { input: theirs, .. } if theirs != input)
+            })
+            .then(|| by.read(*input)),
+        NamedCell::Tool { .. } | NamedCell::Piece { .. } => None,
+    };
+    let cell = |i: usize| match told_by(i) {
+        Some(read) => crate::sentence!(words[i].clone(), " in ", read),
+        None => words[i].clone(),
+    };
     match row.cells.as_slice() {
-        [a, b] => crate::sentence!(
-            cell(a),
-            format_args!(" {} ", relation_words(row.relation)),
-            cell(b)
-        ),
-        [init @ .., last] if !init.is_empty() => crate::sentence!(
-            crate::Sentence::joined(init.iter().map(&cell), ", "),
+        [_, b] => {
+            let second = match (words[0] == words[1], b, told_by(1)) {
+                (true, NamedCell::Entity { name, .. }, Some(read)) => {
+                    crate::sentence!(format_args!("the same {} in ", name.kind.noun()), read)
+                }
+                (true, NamedCell::Entity { name, .. }, None) => {
+                    crate::sentence!(format_args!("another {} of that name", name.kind.noun()))
+                }
+                _ => cell(1),
+            };
+            crate::sentence!(
+                cell(0),
+                format_args!(" {} ", relation_words(row.relation)),
+                second
+            )
+        }
+        [init @ .., _] if !init.is_empty() => crate::sentence!(
+            crate::Sentence::joined((0..init.len()).map(cell), ", "),
             " and ",
-            cell(last),
+            cell(init.len()),
             " share one point"
         ),
         _ => unreachable!("a coincidence row holds two cells or more: {row:?}"),
+    }
+}
+
+/// A row's cell in words.
+fn cell_words(cell: &NamedCell, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
+    match cell {
+        NamedCell::Entity { name, .. } => crate::sentence!(by.name(name)),
+        NamedCell::Tool {
+            input,
+            role: Some(role),
+        } => crate::sentence!(format_args!("the {role} of "), by.read(*input)),
+        NamedCell::Tool { input, role: None } => {
+            crate::sentence!("the plane of ", by.read(*input))
+        }
+        NamedCell::Piece { profile, piece } => crate::names::words::piece(piece, *profile, by),
     }
 }
 

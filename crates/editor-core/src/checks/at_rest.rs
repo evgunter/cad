@@ -53,6 +53,7 @@ use topo::{AtRestPolicy, Body, FaceKey, SolidKey, ValidationError};
 use crate::VarId;
 use crate::doc::Doc;
 use crate::eval::{Evaluation, ValuePayload};
+use crate::finding::Depth;
 use crate::measure::{AssertionRelation, AssertionVerdict, MeasurePrimitive};
 use crate::names::{EntityKey, EntityRef, Entry, NameTable, StableName};
 use crate::node::{Node, RecipeNodeId};
@@ -90,23 +91,53 @@ pub enum AtRestEvidence {
     Carried(Box<CarriedAtRestFinding>),
 }
 
-// The kernel's own verdict, forwarded verbatim and ended at rest, the
-// door the check reads it at: its tier-3′ messages end in their own
-// recourse.
 impl crate::spoken::Say for AtRestEvidence {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
-        match self {
-            Self::NoLane(error) | Self::Malformed(error) | Self::InsideArrival(error) => {
-                // reads-at: at_rest — the at-rest check's evidence, read at its door
-                write!(f, "{}", error.render(geom_brep::recourse::Reading::AtRest))
-            }
-            Self::NotGathered(refusal) => say!(
-                f,
-                "its operands do not gather: ",
-                crate::spoken::Said(refusal, by)
+        self.say_at(f, by, Depth::Whole)
+    }
+}
+
+impl AtRestEvidence {
+    /// The evidence at `depth`: what could not be checked, then the
+    /// kernel's own verdict, forwarded verbatim and ended at rest, the
+    /// door the check reads it at. Its tier-3′ messages end in their own
+    /// recourse.
+    pub(crate) fn say_at(
+        &self,
+        f: &mut crate::Sentence,
+        by: crate::spoken::Speaker<'_>,
+        depth: Depth,
+    ) -> core::fmt::Result {
+        let (unread, error) = match self {
+            Self::NoLane(error) => (
+                "two of its bodies could not be checked for touching or overlapping",
+                error,
             ),
-            Self::Carried(row) => say!(f, crate::spoken::Said(&**row, by)),
+            Self::Malformed(error) => ("the body it puts together does not pass validation", error),
+            Self::InsideArrival(error) => (
+                "one of its bodies could not be checked for touching or overlapping itself",
+                error,
+            ),
+            Self::NotGathered(refusal) => {
+                f.write_str("its operands do not gather")?;
+                return if depth.whole() {
+                    say!(f, ": ", crate::spoken::Said(refusal, by))
+                } else {
+                    Ok(())
+                };
+            }
+            Self::Carried(row) => return row.say_at(f, by, depth),
+        };
+        f.write_str(unread)?;
+        if depth.whole() {
+            // reads-at: at_rest — the at-rest check's evidence, read at its door
+            write!(
+                f,
+                ": {}",
+                error.render(geom_brep::recourse::Reading::AtRest)
+            )?;
         }
+        Ok(())
     }
 }
 

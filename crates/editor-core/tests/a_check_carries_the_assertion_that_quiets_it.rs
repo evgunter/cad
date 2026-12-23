@@ -685,7 +685,7 @@ fn a_row_between_two_members_carries_no_assertion() {
 #[test]
 fn the_construction_recourse_reads_as_one_sentence() {
     use editor_core::coincide::Recourse;
-    let alone = "Recourse: build the cells as one construction of the same variables, so the \
+    let alone = "Recourse: build them as one construction of the same variables, so the \
                  coincidence holds whatever their values";
     assert_eq!(Recourse::OneConstruction.words(None, Speaker::TAG), alone);
 }

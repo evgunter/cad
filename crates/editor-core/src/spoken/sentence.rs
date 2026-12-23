@@ -311,7 +311,7 @@ pub struct Sentence(Vec<Run>);
 impl Sentence {
     /// The sentence `write` writes, from empty: a [`Speaker`] helper's
     /// part of a sentence.
-    pub(super) fn written(write: impl FnOnce(&mut Sentence) -> fmt::Result) -> Self {
+    pub(crate) fn written(write: impl FnOnce(&mut Sentence) -> fmt::Result) -> Self {
         let mut out = Self::new();
         let _ = saying(|| write(&mut out));
         out
@@ -521,6 +521,26 @@ impl Sentence {
             }
         }
         Some(kept)
+    }
+
+    /// **It from the last `marker` in its words on**, its mentions as they
+    /// were; `None` where no words run holds `marker`. The ending
+    /// [`Self::before_last`] leaves out.
+    #[must_use]
+    pub(crate) fn from_last(&self, marker: &str) -> Option<Sentence> {
+        let (at, words) = self
+            .0
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(at, run)| match run {
+                Run::Words(words) => words.rfind(marker).map(|offset| (at, &words[offset..])),
+                Run::Mention(_) | Run::Told(_) | Run::ByTag(_) => None,
+            })?;
+        let mut ending = Sentence::new();
+        ending.push_words(words);
+        ending.append(Sentence(self.0[at + 1..].to_vec()));
+        Some(ending)
     }
 
     /// Writes `other` after it, its mentions as they were.

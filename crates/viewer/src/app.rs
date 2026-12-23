@@ -358,6 +358,22 @@ fn draw_badge(
     }
 }
 
+/// The faces and cells a finding names, each a button that selects it:
+/// the act of the one clicked.
+fn named_buttons(ui: &mut egui::Ui, named: Vec<(String, Selection)>) -> Option<SessionOp> {
+    let mut clicked = None;
+    for (label, select) in named {
+        if ui
+            .button(label)
+            .on_hover_text("select what the finding names")
+            .clicked()
+        {
+            clicked = Some(SessionOp::Follow(select));
+        }
+    }
+    clicked
+}
+
 /// **The height of one toolbar row**: the tallest one-line control it
 /// holds — a button, or the single-line field New… opens, whose text
 /// stands inside a margin — so no control is cut by the row.
@@ -2347,13 +2363,13 @@ impl ViewerApp {
     /// open.**
     ///
     /// The badge in the toolbar says how many there are; this says
-    /// what they are. Each finding renders through its OWN `Display`
-    /// — one composed sentence carrying its subject, its story and
-    /// its recourse (`editor_core::finding`) — so the window states
-    /// no vocabulary of its own, and beside it sits the one thing
-    /// chrome can add: a jump to the body the finding is about, which
-    /// is the feature a reader would otherwise have to find by
-    /// counting rows.
+    /// what they are. Each finding is said in the kernel's words, so the
+    /// window states no vocabulary of its own: its headline, which is
+    /// what a person acts on, and under a closed fold the whole sentence
+    /// a log says ([`frame::CheckRow`]). Beside it sits the one thing
+    /// chrome can add: a jump to the body the finding is about and to
+    /// each face it names, which a reader would otherwise have to find
+    /// by counting rows.
     ///
     /// The report's SKIPPED checks are shown too, for the reason the
     /// report carries them: "checked and fine" and "not checked" are
@@ -2412,7 +2428,7 @@ impl ViewerApp {
                                 }
                                 let said = crate::widgets::sentence(
                                     ui,
-                                    &row.sentence,
+                                    &row.headline,
                                     self.session.doc(),
                                     None,
                                 );
@@ -2423,15 +2439,22 @@ impl ViewerApp {
                             {
                                 taken = Some(offer);
                             }
-                            for (label, select) in row.cells {
-                                if ui
-                                    .button(label)
-                                    .on_hover_text("select this cell of the coincidence")
-                                    .clicked()
-                                {
-                                    ops.push(SessionOp::Follow(select));
-                                }
-                            }
+                            ops.extend(named_buttons(ui, row.cells));
+                            // Keyed by what it says, so a fold left open
+                            // stays its finding's as rows come and go.
+                            egui::CollapsingHeader::new(frame::DETAILS)
+                                .id_salt(row.whole.to_string())
+                                .default_open(false)
+                                .show(ui, |ui| {
+                                    let said = crate::widgets::sentence(
+                                        ui,
+                                        &row.whole,
+                                        self.session.doc(),
+                                        None,
+                                    );
+                                    ops.extend(said.map(SessionOp::Follow));
+                                    ops.extend(named_buttons(ui, row.bounds));
+                                });
                         }
                         if let Some(line) = frame::pending_line(report) {
                             ui.separator();
@@ -11741,7 +11764,7 @@ mod properties_pane_tests {
             .iter()
             .find(|row| row.select == Selection::Node(revolve))
             .expect("the revolve's unused finding");
-        let text = crate::tree::said(&row.sentence);
+        let text = crate::tree::said(&row.headline);
         let name = crate::tree::spelled(&driven.app.session.doc().spoken(revolve));
         let landed = driven.landed();
         let sentence = crate::pane::headless::find(&landed, &text);

@@ -6760,28 +6760,205 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
     rows
 }
 
-/// **Every checks-window finding fits the window it is listed in.** The
-/// checks window draws each finding's `Display` verbatim beside its
-/// placement's button, so each `CheckEvidence` arm is rendered as the window
-/// draws it, on a representative payload, and held to the budget. The
-/// separation arm forwards a Boolean refusal's own sentence; it is
-/// rendered over every containment refusal the separation read can
-/// raise.
+use editor_core::coincide::Recourse;
+use editor_core::{AtRestEvidence, CheckEvidence};
+
+test_utils::f6_variants! {
+    /// `CheckEvidence`'s arms, for the `Check/` rows.
+    const CHECK_EVIDENCE: CheckEvidence = [
+        Connectedness, Escalated, Unsupported, NotAtRest, UnprovenCoincidence, Interference,
+        CarriedInterference, CarriedCoincidence, AtRest, Unused,
+    ];
+}
+
+test_utils::f6_variants! {
+    /// `AtRestEvidence`'s arms, for the `Check/AtRest(…)` rows.
+    const AT_REST_EVIDENCE: AtRestEvidence = [
+        NoLane, Malformed, InsideArrival, NotGathered, Carried,
+    ];
+}
+
+test_utils::f6_variants! {
+    /// `coincide::Recourse`'s arms, for the `Check/UnprovenCoincidence(…)`
+    /// rows.
+    const COINCIDENCE_RECOURSE: Recourse = [
+        OneConstruction, OneVariable, Assert, Budget, ReadTheAxis, MemberBudget,
+    ];
+}
+
+/// **Every arm of a finding's evidence has a row in [`check_findings`]**,
+/// and so does every arm of the evidence it forwards and of the recourse
+/// it words: a new one stops the roster compiling, and then reds here
+/// until a row renders it.
 #[test]
-fn every_check_finding_renders_within_the_budget() {
-    let rows: Vec<(String, String)> = check_findings()
-        .into_iter()
-        .map(|(name, finding)| (format!("Check/{name}"), finding.to_string()))
-        .collect();
-    let problems = over_budget(&rows);
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
-    // A grazing ray is an ill-conditioned margin wherever it arrives
-    // from — the solid's own boundary or one of its loops — so each
-    // path states the recourse, once.
-    for (name, text) in &rows {
-        if name.contains("RayExhausted") {
-            assert_eq!(text.matches("Recourse:").count(), 1, "{name}: {text}");
+fn every_check_evidence_arm_has_a_row() {
+    use test_utils::f6::variant_identifier;
+    let rows = check_findings();
+    let (mut evidence, mut at_rest, mut recourses) = (Vec::new(), Vec::new(), Vec::new());
+    for (_, finding) in &rows {
+        evidence.push(variant_identifier(&finding.evidence));
+        match &finding.evidence {
+            CheckEvidence::AtRest { evidence } => at_rest.push(variant_identifier(evidence)),
+            CheckEvidence::UnprovenCoincidence { recourse, .. } => {
+                recourses.push(variant_identifier(recourse));
+            }
+            CheckEvidence::Connectedness { .. }
+            | CheckEvidence::Escalated { .. }
+            | CheckEvidence::Unsupported { .. }
+            | CheckEvidence::NotAtRest { .. }
+            | CheckEvidence::Interference { .. }
+            | CheckEvidence::CarriedInterference { .. }
+            | CheckEvidence::CarriedCoincidence { .. }
+            | CheckEvidence::Unused { .. } => {}
         }
+    }
+    let reports: Vec<String> = [
+        ("CheckEvidence", CHECK_EVIDENCE.identifiers(), evidence),
+        ("AtRestEvidence", AT_REST_EVIDENCE.identifiers(), at_rest),
+        (
+            "coincide::Recourse",
+            COINCIDENCE_RECOURSE.identifiers(),
+            recourses,
+        ),
+    ]
+    .iter()
+    .filter_map(|(of, census, seen)| {
+        let seen: Vec<&str> = seen.iter().map(String::as_str).collect();
+        test_utils::census::set_difference(
+            census,
+            &seen,
+            &format!("{of}'s arms and the check rows disagree"),
+            "rendered by a row and not an arm of the census",
+            "an arm with no row: give it one in `check_findings`",
+        )
+    })
+    .collect();
+    assert!(reports.is_empty(), "{}", reports.join("\n"));
+}
+
+/// **Every check finding's headline fits the window it is listed in**
+/// (`test_utils::refusal::HEADLINE_BUDGET`) and has a refusal's shape:
+/// one recourse, no stage prefix, no key. It holds none of what it stands
+/// on: no margin, no census's reading, no replay's or budget's mechanics.
+/// The whole, which the window folds away and a log prints, keeps the
+/// shape and has no budget.
+#[test]
+fn every_check_finding_has_a_headline_within_its_budget() {
+    use editor_core::Speaker;
+    use test_utils::refusal::{BUDGET, HEADLINE_BUDGET, problems};
+    let mut found = Vec::new();
+    for (name, finding) in check_findings() {
+        let headline = finding.headline(Speaker::TAG).to_string();
+        let whole = finding.to_string();
+        let words = headline.split_whitespace().count();
+        eprintln!("MEASURE {words} Check/{name}: {headline}");
+        eprintln!("WHOLE {} {name}: {whole}", whole.split_whitespace().count());
+        if words > HEADLINE_BUDGET {
+            found.push(format!(
+                "{name}'s headline is {words} words, over {HEADLINE_BUDGET}: {headline}"
+            ));
+        }
+        found.extend(problems(&name, &headline, &[], false));
+        for provenance in [
+            "margin",
+            "census",
+            "symbol",
+            "the door",
+            "decided from values",
+        ] {
+            if headline.contains(provenance) {
+                found.push(format!("{name}'s headline says {provenance:?}: {headline}"));
+            }
+        }
+        let over = format!(" words, over {BUDGET}: ");
+        found.extend(
+            problems(&name, &whole, &[], false)
+                .into_iter()
+                .filter(|problem| !problem.contains(&over)),
+        );
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// **Two cells said alike are told apart in the headline**: a face and
+/// itself in another copy, whose names are one, by the body each is read
+/// in.
+///
+/// *Breaks if* the headline says one face lines up with itself.
+#[test]
+fn a_face_coincident_with_its_own_copy_is_said_as_the_same_face_in_two_bodies() {
+    let own = one_coincidence(Recourse::Assert, 7, 7);
+    let headline = own.headline(editor_core::Speaker::TAG).to_string();
+    let face = "the end cap of node 000000000007";
+    assert!(
+        headline.starts_with(&format!(
+            "{face} in read 000000000007 lines up with the same face in read 000000000008 "
+        )),
+        "{headline}"
+    );
+    let two = one_coincidence(Recourse::Assert, 7, 9)
+        .headline(editor_core::Speaker::TAG)
+        .to_string();
+    assert!(
+        two.starts_with(&format!(
+            "{face} lines up with the end cap of node 000000000009 "
+        )),
+        "two faces said apart say no body: {two}"
+    );
+}
+
+/// An unproven coincidence between the end caps of the nodes `a` and `b`,
+/// read off two bodies.
+fn one_coincidence(recourse: Recourse, a: u64, b: u64) -> editor_core::CheckFinding {
+    use editor_core::coincide::{
+        Construction, Map, NamedCell, NamedCoincidence, Origin, Residual, RowOrigin, Unreplayed,
+    };
+    let cap = |node| editor_core::StableName {
+        kind: editor_core::EntityKind::Face,
+        node: RecipeNodeId::new(0, tagged(node)),
+        path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+    };
+    let read = |n| editor_core::VarId::new(0, tagged(n));
+    let built = |node, maps| {
+        Ok(Construction {
+            origin: Origin::Minted(cap(node)),
+            maps,
+        })
+    };
+    editor_core::CheckFinding {
+        check: editor_core::CheckId::UnprovenCoincidence,
+        subject: editor_core::FindingSubject::Node(RecipeNodeId::new(0, tagged(4))),
+        evidence: CheckEvidence::UnprovenCoincidence {
+            row: Box::new(NamedCoincidence {
+                cells: vec![
+                    NamedCell::Entity {
+                        input: read(7),
+                        name: cap(a),
+                    },
+                    NamedCell::Entity {
+                        input: read(8),
+                        name: cap(b),
+                    },
+                ],
+                relation: topo::Relation::SameOriented,
+                site: topo::DecisionSite::PlaneLadder,
+                margin: geom_core::MarginDiag::value(0.0),
+                discharge: topo::Discharge::Numeric,
+                origin: RowOrigin::Node,
+            }),
+            residual: Box::new(Residual {
+                constructions: vec![
+                    built(a, Vec::new()),
+                    built(b, vec![Map::Mirror(RecipeNodeId::new(0, tagged(5)))]),
+                ],
+                replay: Unreplayed::Numeric,
+                axes: None,
+            }),
+            recourse,
+            restated: Vec::new(),
+            quieting: None,
+        },
+        quiet: None,
     }
 }
 
@@ -6922,7 +7099,156 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
         evidence,
         quiet: None,
     };
+    let read = |n| editor_core::VarId::new(0, tagged(n));
+    let bounded = || {
+        interference(editor_core::Overlap::Bounded {
+            faces: vec![editor_core::FaceSite {
+                copy: copy(7),
+                face: editor_core::StableName {
+                    kind: editor_core::EntityKind::Face,
+                    node: RecipeNodeId::new(0, tagged(9)),
+                    path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+                },
+            }],
+        })
+    };
+    let part = std::sync::Arc::new(editor_core::ProfileDoc::empty_derived(
+        "a-part",
+        geom_core::Tol::witness(),
+    ));
+    let route = || editor_core::Route {
+        through: RecipeNodeId::new(0, tagged(6)),
+        of: part.id(),
+        via: Vec::new(),
+    };
+    let pin = editor_core::ContentPin::of_bytes(b"a part");
+    let at_rest = |evidence| finding(CheckId::AtRest, E::AtRest { evidence });
+    let inside_out = || topo::ValidationError::NegativeVolume {
+        solid: topo::SolidKey::default(),
+    };
+    let undecided = || topo::ValidationError::CensusEscalated { cause: diag() };
+    use editor_core::coincide::Recourse as R;
     vec![
+        (
+            "NotAtRest",
+            finding(
+                CheckId::Connectedness,
+                E::NotAtRest {
+                    errors: vec![inside_out(), inside_out()],
+                },
+            ),
+        ),
+        (
+            "UnprovenCoincidence(OneConstruction)",
+            one_coincidence(R::OneConstruction, 7, 7),
+        ),
+        (
+            "UnprovenCoincidence(OneVariable)",
+            one_coincidence(
+                R::OneVariable {
+                    from: read(2),
+                    to: read(3),
+                    to_named: false,
+                },
+                7,
+                8,
+            ),
+        ),
+        (
+            "UnprovenCoincidence(Assert)",
+            one_coincidence(R::Assert, 7, 8),
+        ),
+        (
+            "UnprovenCoincidence(Budget)",
+            one_coincidence(R::Budget, 7, 8),
+        ),
+        (
+            "UnprovenCoincidence(ReadTheAxis)",
+            one_coincidence(R::ReadTheAxis, 7, 8),
+        ),
+        (
+            "UnprovenCoincidence(MemberBudget)",
+            one_coincidence(R::MemberBudget, 7, 8),
+        ),
+        (
+            "CarriedCoincidence",
+            finding(
+                CheckId::UnprovenCoincidence,
+                E::CarriedCoincidence {
+                    finding: Box::new(editor_core::CarriedCoincidence {
+                        route: route(),
+                        pin,
+                        finding: one_coincidence(R::OneConstruction, 7, 8),
+                        doc: editor_core::PinnedDoc::forged(std::sync::Arc::clone(&part)),
+                    }),
+                },
+            ),
+        ),
+        (
+            "CarriedInterference",
+            finding(
+                CheckId::AtRest,
+                E::CarriedInterference {
+                    finding: Box::new(editor_core::CarriedInterference {
+                        route: route(),
+                        pin,
+                        finding: bounded(),
+                    }),
+                },
+            ),
+        ),
+        (
+            "AtRest(NoLane)",
+            at_rest(AtRestEvidence::NoLane(undecided())),
+        ),
+        (
+            "AtRest(Malformed)",
+            at_rest(AtRestEvidence::Malformed(inside_out())),
+        ),
+        (
+            "AtRest(InsideArrival)",
+            at_rest(AtRestEvidence::InsideArrival(undecided())),
+        ),
+        (
+            "AtRest(NotGathered)",
+            at_rest(AtRestEvidence::NotGathered(
+                editor_core::ProductError::ProductInvalid {
+                    findings: topo::NotFinished::for_tests(vec![inside_out()]),
+                }
+                .into(),
+            )),
+        ),
+        (
+            "AtRest(Carried)",
+            at_rest(AtRestEvidence::Carried(Box::new(
+                editor_core::CarriedAtRestFinding {
+                    route: route(),
+                    pin,
+                    finding: AtRestEvidence::NoLane(undecided()),
+                    held: part_held(),
+                },
+            ))),
+        ),
+        (
+            "Unused",
+            finding(
+                CheckId::Unused,
+                E::Unused {
+                    named: vec![read(2)],
+                },
+            ),
+        ),
+        (
+            "Connectedness(Failing)",
+            finding(
+                CheckId::Connectedness,
+                E::Connectedness {
+                    actual: 2,
+                    expected: 1,
+                    answer: editor_core::PiecesAnswer::Failing(RecipeNodeId::new(0, tagged(5))),
+                },
+            ),
+        ),
         (
             "Connectedness",
             finding(
@@ -7002,16 +7328,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
             finding(
                 CheckId::AtRest,
                 E::Interference {
-                    finding: Box::new(interference(editor_core::Overlap::Bounded {
-                        faces: vec![editor_core::FaceSite {
-                            copy: copy(7),
-                            face: editor_core::StableName {
-                                kind: editor_core::EntityKind::Face,
-                                node: RecipeNodeId::new(0, tagged(9)),
-                                path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
-                            },
-                        }],
-                    })),
+                    finding: Box::new(bounded()),
                 },
             ),
         ),

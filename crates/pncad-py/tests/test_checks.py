@@ -774,6 +774,9 @@ class TestTheUnprovenCoincidenceResident(unittest.TestCase):
             self.assertEqual(carried.via, [instance])
             self.assertEqual(carried.pin, pncad.content_pin(part))
             self.assertIn("leaves a coincidence of its own unproven", str(finding))
+            self.assertIn("leaves a coincidence of its own unproven", finding.headline)
+            self.assertLess(len(finding.headline.split()), len(str(finding).split()))
+            self.assertNotIn("margin", finding.headline)
 
 
 class TestAProfileJunctionTheDoorDecides(unittest.TestCase):
