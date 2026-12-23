@@ -2022,3 +2022,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - Ev has ruled on the same question for a solid (PR 5119, DESIGN `[coincidence.booleans]`, "A shell's role is read from outside it"): an aimed ray, refusing only on a pair of faces, then the volume's sign alone. Round 2 asks each to state its answer as the plane's case of that ruling.
 - Found on the way: 24 runs in topo's slow set have a recorded tie and a definite region, and in 15 the tie's order contradicts it (one designer's partial run, not repeated). Today the geometry answers those, since the tie is read only at a Zero.
 - PR 10020 (a dual holds its value view) and the tour's frames (branch `scalar/the-tour-builds-its-frames-at-its-scalar`) are read and accepted; each merges when its lane's own list is green.
+
+## 2026-12-23 10:34Z — 9799's final report; the loop fork closes on one form
+
+- **9799** (`4b81338840`): green on its own runs, and its row is closed on the branch. Main has since changed `topo`'s containment and ray readers, so `geom-brep` and `topo` run here on the merge of the two before it lands. The follow-up for the 60 solids whose refusal blames a sound operand is letter E, and I read it.
+- **Which way a loop runs:** two of three closing reports are in. All three designers have PR 5119's form one dimension down, and one question for Ev. Its PR opens when the third is in.
+- **The tour's frames** (PR 10030): read and accepted. It merges once its suite and wall 8's 1e-6 check pass on its merge of main.
