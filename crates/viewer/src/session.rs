@@ -5264,7 +5264,7 @@ impl DocSession {
     }
 
     /// Insert one split of an existing body ([`SessionOp::AddSplit`]):
-    /// its tool the plane it is handed ([`Self::tool_plane`]). Where
+    /// its tool the plane it is handed ([`tool_plane`]). Where
     /// something reads the target along a seen path, `above ⊔ below`
     /// takes it over there ([`Takeover`]), so each `⊔` and the product
     /// show the two halves where they showed the body. Where
@@ -5455,7 +5455,7 @@ impl DocSession {
     /// pick read as the node's insert reads it. A body seat's read is
     /// read as the body it defines and gated as a body
     /// ([`Self::require_read`]), a profile seat's as a profile; a plane
-    /// as a split's ([`Self::tool_plane`]), a plane read through a role
+    /// as a split's ([`tool_plane`]), a plane read through a role
     /// written as the variable it reads, which the slot door refuses by
     /// kind; the face a profile is drawn on as its chart
     /// ([`pncad::document::chart_on_face`]), a face it traces as its
@@ -5521,7 +5521,7 @@ impl DocSession {
     }
 
     /// **Mirror a body across a plane** ([`SessionOp::AddMirror`],
-    /// [`Self::tool_plane`]): the image, and the symmetric part,
+    /// [`tool_plane`]): the image, and the symmetric part,
     /// the body and its image unioned, taking over what reads the body
     /// along a seen path ([`Takeover`]). The made node is the mirror,
     /// which the gesture's noun names: its label and the selection land
