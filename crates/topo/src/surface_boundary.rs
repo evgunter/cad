@@ -105,13 +105,25 @@ pub struct ChartImage {
 /// tier 2 every tip here is a wrap tip.
 #[must_use]
 pub fn tips<T: Real>(body: &Body<T>, hes: &[HalfEdgeKey]) -> Option<Vec<VertexKey>> {
-    let mut tips = Vec::new();
-    for &h in hes {
+    spurs(body, hes)?
+        .into_iter()
+        .map(|i| Some(body.get_half_edge(body.mate(hes[i])?)?.start))
+        .collect()
+}
+
+/// **Where among `hes` each tip is reached** ([`tips`], in the same
+/// order): the index in `hes` of each half-edge whose successor is its
+/// own mate, the one detection both read. `None` where a key does not
+/// resolve.
+#[must_use]
+pub fn spurs<T: Real>(body: &Body<T>, hes: &[HalfEdgeKey]) -> Option<Vec<usize>> {
+    let mut spurs = Vec::new();
+    for (i, &h) in hes.iter().enumerate() {
         if body.get_half_edge(h)?.next == body.mate(h)? {
-            tips.push(body.get_half_edge(body.mate(h)?)?.start);
+            spurs.push(i);
         }
     }
-    Some(tips)
+    Some(spurs)
 }
 
 /// **A face's surface boundary** (module docs): from each half-edge of
