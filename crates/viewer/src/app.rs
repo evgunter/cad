@@ -11530,6 +11530,250 @@ mod properties_pane_tests {
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
+    /// An assembly of one part added twice, each copy labelled as the
+    /// chooser labels it, `second` selected; its folder, to clear.
+    fn two_copies(name: &str) -> (std::path::PathBuf, Driven, [RecipeNodeId; 2]) {
+        let tol = pncad::tolerance::witness();
+        let (dir, part, _) = part_workspace(name, tol);
+        let mut driven = Driven::with(vec![
+            SessionOp::NewDocument {
+                name: name.replace(' ', "-"),
+            },
+            SessionOp::Save(dir.join("assembly.pncad")),
+            SessionOp::AddInstance { id: part.id() },
+        ]);
+        driven.settle();
+        driven.perform(SessionOp::AddInstance { id: part.id() });
+        driven.settle();
+        let doc = driven.app.session.committed_doc();
+        let copies: Vec<RecipeNodeId> = doc.copies();
+        let [first, second] = copies[..] else {
+            panic!("two instances went in: {copies:?}");
+        };
+        for (node, label) in [(first, "pin 1"), (second, "pin 2")] {
+            driven.perform(SessionOp::SetLabel {
+                node,
+                label: Some(pncad::document::Label::new(label).expect("a label")),
+            });
+        }
+        driven.perform(SessionOp::Select(Selection::Node(second)));
+        driven.settle();
+        (dir, driven, [first, second])
+    }
+
+    /// **A frame an insert wrote goes unsaid, and one a person moved is
+    /// said to go.** The second copy of a part is drawn clear of the
+    /// first by a display frame; it then goes into the world, whose
+    /// picture the frame is not of.
+    ///
+    /// *Red if* the prune names the insert's own frame (`by` read as a
+    /// person's), or a person's move over it is dropped in silence.
+    #[test]
+    fn a_frame_an_insert_wrote_goes_unsaid_unless_a_person_moved_it() {
+        for moved in [false, true] {
+            let (dir, mut driven, [_, second]) = two_copies(&format!("insert frame {moved}"));
+            let space = (driven.app.session.committed_doc())
+                .node_space(second)
+                .expect("placed");
+            let clear = *(driven.app.session.display().free_move_of(space))
+                .expect("the insert drew the second copy clear of the first");
+            if moved {
+                driven.app.perform_batch(vec![
+                    SessionOp::BeginFreeMove { node: second },
+                    SessionOp::PreviewFreeMove {
+                        node: second,
+                        frame: pncad::document::Frame::translation([0.0, 0.0, 0.5]),
+                    },
+                    SessionOp::CommitFreeMove { node: second },
+                ]);
+                assert_ne!(
+                    driven.app.session.display().free_move_of(space),
+                    Some(&clear),
+                    "the person's move landed: {:?}",
+                    status(&driven)
+                );
+            }
+            driven.click("Move pin 2 into the world and add to the product");
+            assert_eq!(
+                driven.app.session.committed_doc().node_space(second),
+                Some(pncad::document::VarId::WORLD),
+                "the press landed: {:?}",
+                status(&driven)
+            );
+            assert!(
+                driven.app.session.display().free_move_of(space).is_none(),
+                "the frame went with its space"
+            );
+            let said = status(&driven).unwrap_or_default();
+            assert_eq!(
+                said.contains("free-move"),
+                moved,
+                "a person's move is said to go, and nothing else is: {said:?}"
+            );
+            driven.settle();
+            std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+        }
+    }
+
+    /// **The spaces of two added parts read apart**, each by its part:
+    /// where the space is named among others, in the pane's line of the
+    /// copy itself, and as a node.
+    ///
+    /// *Red if* a `new_space()` is said by its kind ("Space"), or the
+    /// copy that names its space reads as standing in another's.
+    #[test]
+    fn the_spaces_of_two_added_parts_are_each_said_by_their_part() {
+        let (dir, mut driven, copies) = two_copies("two spaces");
+        let doc = driven.app.session.committed_doc();
+        let names = copies.map(|copy| {
+            crate::spaces::Stands::of(doc, copy)
+                .expect("a copy is in a space")
+                .name()
+        });
+        assert_eq!(names, ["the space of pin 1", "the space of pin 2"]);
+        let nodes = copies.map(|copy| {
+            let space = doc.node_space(copy).expect("placed");
+            crate::nodes::name_of(doc, doc.operation_of(space).expect("a `new_space()`"))
+        });
+        assert_eq!(nodes, names, "the node reads as its space does");
+        let painted = driven.quiet();
+        assert!(
+            (painted.iter()).any(|(run, _)| run.contains("in its own space, not in the world")),
+            "{painted:?}"
+        );
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **A change that lands selects its placement, and a pick for its
+    /// rows then leaves it selected**, so closing the editor leaves the
+    /// copy in hand and not the last thing picked.
+    ///
+    /// *Red if* the landing selects nothing (the other copy stays
+    /// selected) or a pick with the editor open replaces the copy.
+    #[test]
+    fn closing_the_placement_editor_leaves_its_copy_selected() {
+        let (dir, mut driven, [first, second]) = two_copies("closing");
+        driven.click(crate::pane::properties::EDIT_PLACEMENT);
+        driven.perform(SessionOp::Follow(Selection::Node(first)));
+        let selected = |driven: &Driven| driven.app.session.selection().clone();
+        assert_eq!(selected(&driven), Selection::Node(first), "the premise");
+        let op = {
+            let session = &driven.app.session;
+            let (doc, eval) = session.landed_pair().expect("landed");
+            let mut editor =
+                crate::placement::PlacementEditor::edit(doc, second).expect("a placement");
+            let x = pncad::document::Coord::slide(pncad::document::TargetAxis::X);
+            let by = crate::placement::typed_value(doc, x.clone(), "7 mm").expect("a length");
+            editor.type_value(x, by);
+            (editor.proposal(doc, eval, session.tol()))
+                .expect("the draft writes a bundle")
+                .op()
+        };
+        driven.app.perform_batch(vec![op]);
+        assert_eq!(
+            selected(&driven),
+            Selection::Node(second),
+            "the change that landed selects the copy: {:?}",
+            status(&driven)
+        );
+        driven.settle();
+        driven.perform(SessionOp::Select(Selection::Node(first)));
+        assert_eq!(selected(&driven), Selection::Node(second), "a row's pick");
+        driven.click(crate::widgets::CLOSE);
+        assert!(driven.app.tools.placement().is_none(), "the editor closed");
+        assert_eq!(selected(&driven), Selection::Node(second));
+        driven.perform(SessionOp::Select(Selection::Node(first)));
+        assert_eq!(
+            selected(&driven),
+            Selection::Node(first),
+            "with it closed, a pick selects"
+        );
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **The two ways to a mate say the word on hover.** *Red if* the
+    /// menu's `Place…` or the pane's `edit placement` says nothing of
+    /// mates.
+    #[test]
+    fn the_ways_to_the_placement_editor_say_that_mates_are_made_there() {
+        let (dir, mut driven, _) = two_copies("mate words");
+        let says = |said: Vec<String>| said.iter().any(|run| run.contains("mates"));
+        assert!(says(
+            driven.gained_hovering(crate::pane::properties::EDIT_PLACEMENT)
+        ));
+        driven.click(crate::pane::create::ASSEMBLE_PARTS);
+        assert!(says(
+            driven.gained_hovering(&crate::tools::ToolKind::Place.button())
+        ));
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
+    /// **A number field of the placement editor is the field every value
+    /// has**: a click selects its text, a bare number is read in the unit
+    /// it shows, and refused text stands with its reason under it until
+    /// Escape puts the value back.
+    ///
+    /// *Red if* the click leaves the caret in the old text (`9` typed
+    /// joins it), a bare number is refused or read as metres (0.009), or
+    /// refused text is dropped or its reason is not drawn.
+    #[test]
+    fn a_placement_field_takes_a_bare_number_over_its_selected_text() {
+        use pncad::document::{Coord, TargetAxis};
+        let (dir, mut driven, [_, second]) = two_copies("bare number");
+        let x = <Coord<pncad::document::Operand>>::slide(TargetAxis::X);
+        let pressed = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let read = |driven: &Driven| {
+            let doc = driven.app.session.committed_doc();
+            crate::placement::PlacementEditor::edit(doc, second)
+                .expect("a placement")
+                .typed()
+                .iter()
+                .find(|(coord, _)| *coord == Coord::slide(TargetAxis::X))
+                .and_then(|(_, by)| crate::placement::typed_number(doc, by))
+                .map(|(unit, value)| (unit.symbol().to_owned(), value))
+        };
+        driven.click(crate::pane::properties::EDIT_PLACEMENT);
+        let field = |driven: &mut Driven| {
+            driven.settle();
+            let head = format!("{} =", x.name());
+            let painted = driven.quiet();
+            let at = painted
+                .iter()
+                .position(|(run, _)| *run == head)
+                .unwrap_or_else(|| panic!("the slide along x is drawn: {painted:?}"));
+            painted[at + 1].1.center()
+        };
+        let mut enter = |driven: &mut Driven, text: &str| {
+            let at = field(driven);
+            driven.click_at(at);
+            driven.frame(vec![egui::Event::Text(text.to_owned())]);
+            driven.frame(vec![pressed(egui::Key::Enter)]);
+            driven.settle();
+        };
+        enter(&mut driven, "8 mm");
+        assert_eq!(read(&driven), Some(("mm".to_owned(), 0.008)));
+        enter(&mut driven, "9");
+        assert_eq!(read(&driven), Some(("mm".to_owned(), 0.009)));
+        enter(&mut driven, "5 deg");
+        assert_eq!(read(&driven), Some(("mm".to_owned(), 0.009)), "refused");
+        let shown = driven.quiet();
+        let holds = |said: &str| shown.iter().any(|(run, _)| run.contains(said));
+        assert!(holds("5 deg") && holds("is a length"), "{shown:?}");
+        driven.frame(vec![pressed(egui::Key::Escape)]);
+        let shown = driven.quiet();
+        assert!(
+            !shown.iter().any(|(run, _)| run.contains("5 deg")),
+            "Escape puts the value back: {shown:?}"
+        );
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
     /// **The free-move probe drives the instance its panel row draws.**
     /// Of two instances, each in a space of its own, the selected one's
     /// probe is dragged through the whole app: the probe held mid-drag
