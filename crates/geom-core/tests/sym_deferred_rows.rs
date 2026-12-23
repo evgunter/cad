@@ -309,3 +309,36 @@ fn a_difference_of_two_symbols_names_both() {
         assert_eq!(got, want, "{case}");
     }
 }
+
+/// **Review row for PR 10008 (second review), never merge: a Zero under a
+/// bound keeps an opaque atom, and no place.** A coincidence of values
+/// lengthened by a bound is open; what keeps it open is asked for the
+/// recourse (`editor_core::coincide::replay`: a place is rebuilt at one
+/// construction, an opaque atom is asserted). Red where a bound reads as a
+/// place (`Real::from_bound` through `Sym::place`), or where the reason
+/// does not ask for a bound at all.
+#[test]
+fn review2_an_open_margin_under_a_bound_keeps_an_opaque_atom() {
+    let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
+        let margin = Margin::of(p("z", 1.0) - p("w", 1.0)).less(-1e-12);
+        let d = geom_core::k_stats::decide_reported("sym_deferred_row", margin, band())
+            .expect("decided");
+        assert_eq!(d.sign, Sign::Zero);
+        // A bound alone beside an identity: the only thing open is the bound.
+        let x = p("x", 1.0);
+        let alone = geom_core::k_stats::decide_reported(
+            "sym_deferred_row",
+            Margin::of(x - x).less(-1e-12),
+            band(),
+        )
+        .expect("decided");
+        [discharge_or_why(d.margin), discharge_or_why(alone.margin)]
+    });
+    assert_eq!(
+        got,
+        [
+            Err(Undischarged::KeepsAnOpaqueAtom),
+            Err(Undischarged::KeepsAnOpaqueAtom)
+        ]
+    );
+}
