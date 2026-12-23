@@ -1,24 +1,23 @@
-# PR 9814's fix pass (the thin slab's test row)
+# Fix pass: a straight edge is read as it runs (PR 10095)
 
-Read `briefs/_common-1222.md` first (branch `embed/w3-briefs`). **Branch:** `embed/thin-slab-trace`, PR 9814, at `89502f537a`. Merge `origin/main` first. No kernel code changes. The review: `git show origin/analysis/reviewer-compare/embed-1222:analysis/reviewer-compare/embed/PR-9814-review.md`; its probes are on `embed/thin-slab-review-a6831b`. Do not read the other file beside the review.
+Read `briefs/_common-1222.md` first (branch `embed/w3-briefs`), then the PR's body and comments, then the review: `analysis/reviewer-compare/embed/PR-10095-R1.md` on the branch `analysis/reviewer-compare/embed-1222`. Read no other file there. The reviewer's probe is on `embed/thin-slab-spends-review-260a45`. **Branch:** `embed/thin-slab-spends`, at `321364fe4d`. Its author (`session_018u3gVKCieSfZCgR3cTAHUB`) is still running tests on that head and pushes nothing more; you are its only writer. Fetch before each push all the same.
 
-T is `crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs`. Every finding below is taken.
+It mends two rows that are red on main, so it lands as soon as you report. The review found the kernel change sound. What it asks for is rows, and one shape.
 
-1. **The loose pairs' cause (MINOR 1).** T and the tracker row say the two pairs refuse because nothing certifies where a *moved* body's trim lies. The review shows a slab extruded in the turned frame, never moved, refusing the same pairs with the same bracket, and one moved body clearing one. **Trace it**: which reading declines on the unmoved body, and why orientation decides it. A few cells at f64 are enough. Then:
-   - say in T and the row only what the trace shows;
-   - file the kernel gap as a row (P2 if a valid part 0.4% past the band refuses on an ordinary turned extrusion, with the bracket) or add to the row that already holds the cause;
-   - correct the claim, wherever it appears, that `placement-reads-no-trim-error-…` lands with PR 9718: it is on main.
-2. **The loose pin must see looseness (MINOR 2).** Hold the bracket: its high end past the band, or the pair's closed-form distance past it. The pin asked of a pair at the band must go red. No budget stop counts as loose. `(1.1, 1.0)` mirrored `1v1`/`6v1` read `RunCuts` at `Interval` once, unoptimised: decide what the pin says of it.
-3. **Exactly at the band (MINOR 3).** The kernel's comparison is `>=` (`predicate.rs` `sign_within`), and T requires `Embedded` where the distance equals the band to the bit. Say in T, in a line, that a distance decided at the band is read clear, so the admission is for poses whose rounding leaves it under or undecided. File a P3 row: DESIGN says "more than" in `[topology.tiers]`, and both "above K·ε" and "at least K·ε apart" in `[verdicts]`, while the code reads "at least". Quote all of them. Do not edit DESIGN.
-4. **What "turned" tests (MINOR 4).** On the edge it is now the moved body, as "mirrored" is. Where the door builds the slab in the turned frame at every ε you run, ask that one; where it does not, say so exactly, and why. The module doc's "where the doors do not decide it" has to be true. At f64 on the edge, one ε where the in-place slab builds is worth a case of its own if it costs under two seconds.
-5. **The other ε rows (NOTE 1).** At 1e-6 and 1e-12 only the loose pin notices the part ask gone, and it will be re-pinned one day. Give those rows a check of their own that goes red with the ask off.
-6. **Figures (NOTE 2).** The row's distances are of the bodies the row asks. Correct the mirrored and turned ones from a run.
-7. **Types, not strings.** The admission and the pin read the typed verdict; the string is for the message alone. One spelling of "on the edge". Name the loose pairs by what makes them loose (the wall whose far edge has its feet outside the cap), not by key name. If "turned" still means two builds, the case says which it is, not a macro flag.
-8. **The door asks on after it has refused (NOTE 3).** About 22 of the f64 row's 27 seconds are asks after the refused pair. File it as a row with those numbers: should the door stop at the first refused pair, given that it reports the first? Say what else reads the later pairs. Do not change the door.
-9. **Citers.** Sweep `work/embedcorner` and `crates/` for text that rests on "never a refusal naming an end face", and correct what is no longer true. `MAX_CELL_PAIRS` restated in three sweep test files: file a P3 row unless one stands.
+**Take:**
+1. **The curved arm** (MINOR 2). A row that goes red when a curved piece is held as its chord. No body reached it, so hold `part_gap` itself: an arc that bulges towards a plane's cell, its gap against the closed form. If no such reading can matter to a verdict, say why in the row.
+2. **The second end** (MINOR 3). A row with an edge that is not parallel to the face, whose nearest end is the second, red under "one end alone" at `f64` and `Interval`.
+3. **The Turned pose** (MINOR 4). Its slant pairs asked alone, at the scalars and the eps where the probe found them `Embedded`.
+4. **The bracket** (style, starred). `reads` holds a `BandGap`'s `separation` to the slab's closed-form distance. Look at the other slab and part rows for the same match, as the review says.
+5. **The sentinel** (style): two equal entries tell a curved piece from a straight one. Hold what a piece is in a type (a straight piece by its two ends, any other by its enclosure), so that one support is read once. Look with it at `Piece` beside `Stretch`: if one can hold the other, do that, and if not, say why not. `Hull::Net` gets one maker. A point's middle is not `geom::mid_param`'s.
+6. **Text**: the module header says how a piece is held; "hull" has one meaning in the file; `Slab::slant`'s doc says what is, and not what was.
+7. **`STALL_CUTS`' premise** (style, starred). The author's lane is measuring the longest paying idle run again on the body that the closed row names. Take its number, or measure it yourself if it has none, and write the sentence for the bodies it holds for.
+8. **NOTE 4**: a cap and end wall at half a band take 114 to 119 s. Time one of the four on the merge base. If main is as slow, file a P2 row with the number (search `work/embed/` first). If this branch made it slow, tell me.
 
-**Mutants**, each red on a named row, at the default ε and once at 1e-6: the part ask off; `1v1`/`3v1` at half; the admission widened; the loose pin asked of a pair at the band.
+**Not yours:** the prism (its row stays open), the timings in `.config/nextest.toml`.
 
-**Checks:** the file's rows at the three ε, sweep's clippy, fmt, `scripts/run-gates.sh`, `work.py lint`. Re-time the rows for the nextest comment. Update the closed row's "Repaired" section in place, so it tells one story.
+**The PR body is mine.** Tell me what is untrue in it at the end.
 
-Marker: `THIN SLAB FIXED <head>`. Then hold the head still.
+**Checks on your final head**, with `origin/main` merged once: the slab's rows and every `clearance::part_distance` row at the three eps; the `ci` profile of `topo` and `sweep`; the rosters of the crates that you touch by name (`recourse_roster`, a slow-set row); clippy, fmt, the gates, `work.py lint`; the reviewer's six mutants and the author's two against your rows. For a slow row that is red, `briefs/main-red-1223.md` has main's.
+
+**Report** as `THIN SLAB FIXED <head>`: each item, the checks with counts, the mutant table, and what is untrue in the PR body. If you are past 90 minutes, push what is done and say what is left.
