@@ -13730,7 +13730,8 @@ pub(crate) const SELF_INTERSECTION_CORNER_DEPARTS: &str = "self_intersection_cor
 /// end and the read edge's point (the chart's partials over the rectangle
 /// applied to that segment), and [`chord_on`]'s, the distance between
 /// two vertices' stored points and each end of a line edge off another's
-/// line. Only a definite `Zero` reads them as one point ([`one_vertex`])
+/// line, and [`present_curves_corner`]'s, each curve's end off the shared
+/// vertex's stored point. Only a definite `Zero` reads them as one point ([`one_vertex`])
 /// — one of the presentation's ε concessions (the module docs list
 /// them).
 pub(crate) const SELF_INTERSECTION_CORNER_VERTEX: &str = "self_intersection_corner_vertex";
@@ -17206,6 +17207,12 @@ fn curves_lean(
 /// decided for whatever `A` and `B` are. `V` is the first curve's chart
 /// point at it, moved by whole turns nearest the cell.
 ///
+/// **What is conceded at `V` is how far each curve's end stands from the
+/// vertex the pair shares**, the whole distance decided within ε
+/// ([`one_vertex`]). [`sign_on`] reads of a corner only its offset square to
+/// the separator, so an end farther off along the separator would be conceded
+/// unread.
+///
 /// **Which of the two sectors at `V` is the face** is decided on the
 /// curves' own tangents, not on `A` or `B`: the second's lean off the
 /// first ([`curves_lean`]) is strictly toward the face side of the
@@ -17257,6 +17264,11 @@ fn present_curves_corner<'a>(
         at(geom::mid_param(piece.v.0, piece.v.1)),
     ];
     let raw = charts[0].at(first.1);
+    let shared = b.vertices.get(&v).ok_or(Unpresented::Local(None))?;
+    let at_shared = |[u, t]: [Interval; 2]| one_vertex((surface.eval(u, t) - *shared).norm(), band);
+    if !(at_shared(raw) && at_shared(charts[1].at(second.1))) {
+        return Err(Unpresented::Local(None));
+    }
     let vc = shifted(raw, turns_to(periodic, raw, cell_mid));
     let horn = horn_axes(surface, b, v, [(e, &charts[0]), (f, &charts[1])]);
     let [d1, d2] = [
@@ -73143,11 +73155,22 @@ mod lens_reading_rows {
     /// less and `between`, else all round them. Tied by tier 3 along the
     /// ray, `E` past `O` toward its left. The cell is a square about `V`.
     fn arc_horn(ray: f64, bends: [f64; 2], keys: [u64; 2], between: bool) -> Piece<'static> {
+        arc_horn_off((0.0, 0.0), ray, bends, keys, between)
+    }
+
+    /// [`arc_horn`] with both arcs moved by `off` and `V` left where it is.
+    fn arc_horn_off(
+        off: (f64, f64),
+        ray: f64,
+        bends: [f64; 2],
+        keys: [u64; 2],
+        between: bool,
+    ) -> Piece<'static> {
         let (sin, cos) = ray.to_radians().sin_cos();
-        let turned = |(x, y): (f64, f64)| (x * cos - y * sin, x * sin + y * cos);
+        let turned = |(x, y): (f64, f64)| (x * cos - y * sin + off.0, x * sin + y * cos + off.1);
         let arc = |k: f64| {
             let r = 1.0 / k.abs();
-            let c = circle_from(turned((0.0, 1.0 / k)), (0.0, 0.0), r, k.signum());
+            let c = circle_from(turned((0.0, 1.0 / k)), off, r, k.signum());
             let far = turned((r * 1.0_f64.sin(), (1.0 - 1.0_f64.cos()) / k));
             ((c, (iv0(0.0), iv0(1.0))), far)
         };
@@ -73195,6 +73218,28 @@ mod lens_reading_rows {
             !coplanar_at_v(&horn(0.0, [-2.0, -1.0]), &other(0.0, [1.0, 2.0])),
             "beside one another along one ray: refused"
         );
+    }
+
+    /// **A horn's tip off the shared vertex is conceded by its whole
+    /// distance** ([`present_curves_corner`]): two horns tip to tip, one
+    /// moved along the plane that parts them, across it, or between. Within
+    /// ε it is conceded; at 1.2 ε it is not, whichever way it was moved.
+    /// Red if only the offset square to the separator is read.
+    #[test]
+    fn a_horns_tip_off_its_vertex_is_conceded_by_its_whole_distance() {
+        let one = arc_horn(0.0, [-1.0, 1.0], [1, 2], true);
+        for way in [0.0_f64, 45.0, 90.0] {
+            let (sin, cos) = way.to_radians().sin_cos();
+            for (share, conceded) in [(0.5, true), (1.2, false)] {
+                let d = share * band().zero();
+                let other = arc_horn_off((d * cos, d * sin), 180.0, [-1.0, 1.0], [3, 4], true);
+                assert_eq!(
+                    coplanar_at_v(&one, &other),
+                    conceded,
+                    "{share} eps at {way} deg"
+                );
+            }
+        }
     }
 
     /// **Horns of two arcs that overlap are never parted, however their
