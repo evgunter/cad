@@ -4,6 +4,8 @@ kind: issue
 title: enforce_checks, the registry's one refusing path, has no caller outside tests
 status: open
 opened: 2026-10-08
+priority: P4
+cost: E
 ---
 
 

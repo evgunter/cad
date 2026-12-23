@@ -2,11 +2,12 @@
 id: a-census-ratchet-on-a-main-merge-reds-every-count-main-raised
 kind: issue
 title: A gate's base ratchet compares only with the PR's base, so a merge of main into an integration branch reds every count main raised
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: M
 refs: [9587, 9689]
+branch: vigil/ratchet-carried
 ---
 
 ## Finding
