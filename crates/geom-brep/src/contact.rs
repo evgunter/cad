@@ -2080,6 +2080,44 @@ mod tests {
         T::from_f64(x)
     }
 
+    /// **A ruling's arm is its greater end's at every scalar** (review of
+    /// PR 9898, never-merge; main's defect, not that PR's): a cone's ruling
+    /// from radius 1 down to radius 1/2, and the same run back. `ruling`
+    /// picks the end by `Real::same_value`, which `Sym` answers `false`, so
+    /// there it takes the second end's arm whichever is greater.
+    #[test]
+    #[ignore = "red on main: the end is picked by Real::same_value, false at Sym"]
+    fn a_rulings_arm_is_its_greater_ends_at_every_scalar() {
+        fn arm<T: Decide>(flip: bool) -> T {
+            let cone = Surface::Cone {
+                frame: geom::Frame::new(
+                    Point3::new(c(0.0), c(0.0), c(0.0)),
+                    Vec3::new(c(0.0), c(0.0), c(1.0)),
+                    Vec3::new(c(1.0), c(0.0), c(0.0)),
+                ),
+                half_angle: geom::HalfAngle::fixture(T::pi() / c(4.0)),
+            };
+            let (from, to) = (
+                Point3::new(c(1.0), c(0.0), c(1.0)),
+                Point3::new(c(0.5), c(0.0), c(0.5)),
+            );
+            let line = Curve3::line(from, geom_core::UnitVec3::squared(to - from));
+            let whole = (T::zero(), (to - from).norm());
+            let h = line_piece(&line, if flip { (whole.1, whole.0) } else { whole });
+            ruling(&cone, &h, None).arm.length()
+        }
+        for flip in [false, true] {
+            let at_f64 = arm::<f64>(flip);
+            let over = arm::<geom_core::Sym<Interval>>(flip);
+            println!("run back {flip}: f64 {at_f64}, Sym {over:?}");
+            assert!((at_f64 - 1.0).abs() < 1e-12);
+            assert!(
+                geom_core::Bounds::hi(over) > 0.99,
+                "run back {flip}: the arm at Sym is {over:?}"
+            );
+        }
+    }
+
     fn p<T: Real>([x, y, z]: [f64; 3]) -> Point3<T> {
         Point3::new(c(x), c(y), c(z))
     }

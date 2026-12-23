@@ -356,6 +356,10 @@ mod rows;
 #[path = "pierce_tilted.rs"]
 mod tilted;
 
+#[cfg(test)]
+#[path = "pierce_box_review.rs"]
+mod box_review;
+
 /// **Each residual's rounding stays inside half its charge, and the
 /// placement's enclosure holds the exact crossing**: poses as the
 /// grazing fuzzer draws them, the origin up to a kilometre off, each
