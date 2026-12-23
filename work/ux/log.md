@@ -4510,7 +4510,7 @@ first, tested once, and landed as three fast-forwards of docs over that tree.
   one took away a field that the other had begun to read. A merge is compiled
   before it is pushed, conflict or none.
 - **Class:** the local gate had left out rustdoc, and a broken link stood on
-  main for a day because of it (PR 10094's, fixed with this landing). The local
+  main for some hours because of it (PR 10094's, fixed with this landing). The local
   gate runs it now.
 - In review, one full review each: PR 10145 (`ux/measure-faces`), PR 10158
   (`ux/planes-drawn`), and the kernel half of PR 10160 (`ux/outline-held`),
