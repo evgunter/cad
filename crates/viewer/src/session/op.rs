@@ -430,6 +430,16 @@ pub enum SessionOp {
     /// of the layout does not restore is the outcome's
     /// [`OpOutcome::layout`], and refuses nothing.
     Open(PathBuf),
+    /// **Replace the session's document with a file handed over by a
+    /// browser** ([`crate::page`]): [`SessionOp::Open`] with no path
+    /// behind it, so no folder's history and no saved layout is read,
+    /// the document's parts have no folder to resolve in, and it is
+    /// named after the file ([`crate::session::Backing::Named`]) where
+    /// that is a name a document may have. What the file holds is
+    /// checked exactly as [`SessionOp::Open`]'s is, and refused in the
+    /// same words where it is read, before this operation
+    /// ([`crate::docio::read_handed`]), the session left as it was.
+    OpenHanded(crate::docio::HandedDocument),
     /// Write the committed document at a path, identity kept (DI4):
     /// through the store of the folder the file lands in, as the
     /// document's state (GQ3). Save and Save As… both push this. The committed
@@ -1645,6 +1655,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -1726,6 +1737,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -1979,6 +1991,7 @@ impl SessionOp {
             | Self::Undo
             | Self::Redo
             | Self::Open(_)
+            | Self::OpenHanded(_)
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(SaveAct::NewDocument, _)
             | Self::NewDocument { .. }
@@ -2041,8 +2054,9 @@ impl SessionOp {
     /// instead of being told to finish a drag they can finish for
     /// nothing.
     ///
-    /// So this table refuses exactly the two doors a prune cannot
-    /// answer for: [`SessionOp::Open`] and [`SessionOp::NewDocument`]
+    /// So this table refuses exactly the doors a prune cannot answer
+    /// for: [`SessionOp::Open`] (from a path or handed over,
+    /// [`SessionOp::OpenHanded`]) and [`SessionOp::NewDocument`]
     /// **replace** the document rather than moving it, and
     /// `DocSession::clear_for_new_document` then drops the whole
     /// display state — the in-flight drag with it, under the pointer
@@ -2090,7 +2104,7 @@ impl SessionOp {
     #[must_use]
     pub fn permitted_during_free_move(&self) -> bool {
         match self {
-            Self::Open(_) | Self::NewDocument { .. } => false,
+            Self::Open(_) | Self::OpenHanded(_) | Self::NewDocument { .. } => false,
             Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -2202,7 +2216,7 @@ impl SessionOp {
     #[must_use]
     pub fn replaces_the_document(&self) -> bool {
         match self {
-            Self::Open(_) | Self::NewDocument { .. } => true,
+            Self::Open(_) | Self::OpenHanded(_) | Self::NewDocument { .. } => true,
             Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -2487,6 +2501,45 @@ pub struct OpOutcome {
     /// Neither refuses the open or the action: the head depends on
     /// nothing else (GUI-DESIGN GQ3).
     pub history: Option<crate::history::HistoryNotice>,
+    /// **A handed-over file's name the document could not take**
+    /// ([`SessionOp::OpenHanded`]): it opened untitled.
+    pub unnamed: Option<Unnamed>,
+}
+
+/// **A file's name that no document may have**, and why, in the words
+/// **New…** refuses it in ([`Refusal::new_document_name`]).
+#[derive(Debug)]
+pub struct Unnamed {
+    /// The file's name.
+    pub file: String,
+    /// What refused it.
+    pub refused: Refusal,
+}
+
+impl core::fmt::Display for Unnamed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "{} opened as an untitled document: {}",
+            self.file, self.refused
+        )
+    }
+}
+
+/// **Who holds the committed document as it stands**
+/// ([`super::DocSession::kept`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// Nobody, and there is nothing to hold: the document the session
+    /// began with, as it began.
+    Untouched,
+    /// The file it was read from or written to.
+    File,
+    /// Only a file handed to the browser, which does not say whether
+    /// the person has it.
+    Handed,
+    /// Nobody: it holds changes no file does.
+    Nowhere,
 }
 
 impl OpOutcome {
