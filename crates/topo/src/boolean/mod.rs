@@ -583,14 +583,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::carrier_eq::CARRIER_CYL_AXIS_PARALLEL => refusal_routes::CYLINDER_AXES_PARALLEL,
         crate::query::POSE_UNIT_NORM
         | join::BOOL_GERM_PLANE_NORMAL
-        | crate::cover::SPHERE_AXIS
-        | crate::cover::SPHERE_SEAM_UNIT
         | crate::separating::PAIR_AXIS
         | crate::separating::PAIR_NORMAL
         | crate::solid_contain::POINT_AXIS => geom_core::DIRECTION_LENGTH_SUBJECT,
-        crate::cover::SPHERE_SEAM => {
-            "whether a sphere's seam direction is square to its polar axis"
-        }
         crate::separating::PAIR_GAP => {
             "how far apart two faces lie along a direction that turns with them"
         }
@@ -670,14 +665,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_curved_contain_carrier"
         | "bool_wall_outline_reach"
         | "bool_wall_turn_true"
-        | crate::surface_group::BOOL_WRAP_RIM
-        | "bool_sphere_iso_meridian"
-        | "bool_sphere_iso_rim"
-        | "bool_sphere_trim_antipode"
-        | "bool_sphere_trim_latitude"
-        | "bool_sphere_trim_period"
-        | "bool_sphere_trim_pole_end"
-        | "bool_sphere_trim_pole_interior"
         | "bool_sphere_region_read"
         | "bool_torus_region_read"
         | "bool_ruled_region_read"
