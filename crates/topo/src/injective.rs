@@ -36623,7 +36623,7 @@ mod presentation_rows {
 
     /// **A kept image answers only for what it is of** ([`ImageOf::is_of`]):
     /// a disk's rim is read, then asked with one thing changed, its band,
-    /// its plane's origin or turn, its carrier, either end of its span or
+    /// its plane's origin, axis or turn, its carrier, either end of its span or
     /// its ends, and each time it answers what a rim never read before
     /// does. Red where the image kept is given for any of them.
     #[test]
@@ -36631,9 +36631,10 @@ mod presentation_rows {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let y = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
         let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
-        let plane = |at: f64, u| Surface::Plane {
-            frame: geom::Frame::new(Point3::new(iv0(at), iv0(0.0), iv0(0.0)), z, u),
+        let placed = |at: f64, axis, u| Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(at), iv0(0.0), iv0(0.0)), axis, u),
         };
+        let plane = |at: f64, u| placed(at, z, u);
         let rim_of = move |r: f64| {
             let b = disk(r, x, true, geom_brep::FaceSense::ALONG);
             b.edges.into_iter().next().expect("the disk's rim")
@@ -36652,6 +36653,7 @@ mod presentation_rows {
             ("nothing", nothing(), plane(0.0, x), band()),
             ("the band", nothing(), plane(0.0, x), wide),
             ("the plane's origin", nothing(), plane(0.5, x), band()),
+            ("the plane's axis", nothing(), placed(0.0, -z, x), band()),
             ("the plane's turn", nothing(), plane(0.0, y), band()),
             ("the carrier", carrier, plane(0.0, x), band()),
             ("the span's start", span(1.0, TURN), plane(0.0, x), band()),
