@@ -6,7 +6,7 @@
 //! deleted, and is added; any other body is placed into the world by the
 //! identity bundle and that copy added — each one action that one undo
 //! takes back, and the refusal of a copy the product reads already.
-//! Where the door is offered (a viewport pick, a tree row, the product's
+//! Where the door is offered (a viewport pick, a node row, the product's
 //! and the `unused` finding's recourses) is `app`'s rows, drawn through
 //! the whole app.
 
@@ -37,6 +37,12 @@ fn add(session: &mut DocSession, node: RecipeNodeId) -> OpOutcome {
     let outcome = session.perform(SessionOp::AddToProduct { node, body: None });
     session.pump();
     outcome
+}
+
+/// What the door's control says of `node`'s body, once tried.
+fn label(session: &mut DocSession, node: RecipeNodeId) -> String {
+    let act = session.tried_out(|session| session.product_act(node, None));
+    act.answer.expect("a body").label
 }
 
 /// What the product slot reads, piece by piece.
@@ -163,7 +169,8 @@ fn a_world_copy_is_added_to_the_slot() {
 /// with the move rather than stay behind unused.
 ///
 /// *Breaks if* the door places a copy of the copy, leaves the emptied
-/// space, or moves the placement without adding it.
+/// space, moves the placement without adding it, or does not say on the
+/// button that it moves it.
 #[test]
 fn a_copy_nothing_reads_is_moved_into_the_world_and_the_space_made_for_it_goes() {
     let tol = Tol::witness();
@@ -180,6 +187,11 @@ fn a_copy_nothing_reads_is_moved_into_the_world_and_the_space_made_for_it_goes()
         .filter(|&space| space != VarId::WORLD)
         .expect("the copy stands in a space of its own");
     let before = session.committed_doc().clone();
+    let said = viewer::nodes::name_of(&before, copy);
+    assert_eq!(
+        label(&mut session, copy),
+        format!("Move {said} into the world and add to the product")
+    );
 
     let outcome = add(&mut session, copy);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -295,6 +307,8 @@ fn a_body_with_a_world_copy_is_not_placed_again() {
     let (doc, held) = common::world_copy(session.committed_doc(), other, tol);
     let mut session = common::inline_without_door(doc, tol);
     session.pump();
+    // The press puts nothing into the world, and the button says so.
+    assert_eq!(label(&mut session, other), "Add to the product");
     let outcome = add(&mut session, other);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let doc = session.committed_doc();
@@ -461,7 +475,7 @@ fn a_copy_something_reads_is_placed_rather_than_moved() {
 }
 
 /// **A node that names no one body refuses**, typed, and records
-/// nothing: a split's halves are two bodies, so a tree row (no pick)
+/// nothing: a split's halves are two bodies, so a node row (no pick)
 /// names neither, while a pick names the half the ray met.
 ///
 /// *Breaks if* the door guesses a half, or refuses the pick too.

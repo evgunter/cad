@@ -1348,7 +1348,8 @@ third.
 `topo::point_in_loop` certifies its plane before it walks
 (`topo/src/splitting/containment.rs`'s `certify_plane`), each a bare
 literal at its `decide` site: `point_in_loop_normal` (`(|n| − 1)`
-levered by the loop's reach), `point_in_loop_plane` (a vertex, a conic
+levered by the loop's reach; since retired, the plane now arriving as a
+frame whose axis is unit by type), `point_in_loop_plane` (a vertex, a conic
 centre or control point off the plane, or a conic's or spiric's tilt
 levered by its reach), and `point_in_loop_query` (the query off the
 plane). Each is `Zero` on a well-posed call, so on the shipped callers
