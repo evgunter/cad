@@ -2312,3 +2312,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Ruled instead**: the change is read coarsely first, and finely only where the coarse reading leaves the claim open, since any upper bound on δ settles a claim that is clear of it. The author's own repair (first derivatives alone) is tried with it. The aim is for a claim far from its bound to cost less than the walk (0.28 s on the dome); what a claim at its bound still costs is filed.
 - **PR 10241**: on a bound that was never finite, the share of the chart without one falls in the round before the cap in one of the two fits that more work answers, and in no fit that 32 times the work does not. To be settled with the review.
 - **PR 10129** is ready at `69698e680b7`; it waits for the hold.
+
+## 2026-12-23 23:59Z: PR 10159, the pole's cost settled
+
+- **The author's repair works**: first derivatives alone, formed once for each cell and restricted to its parts, take the dome's change from 8.4 s to 1.0 s, and to 0.27 s with sheets of sine 0.5 (the walk is 0.28 s). δ then stands 8.6 % past ε·A, inside the eighth that the told tolerance is stated to.
+- **Ruled**: that, at 0.5, and the reading in two steps of the entry above is withdrawn: it is not worth its code any more. A sharper angle for a part near the pole is not taken either.
