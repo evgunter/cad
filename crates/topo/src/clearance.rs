@@ -5605,7 +5605,7 @@ impl RegionMemo {
                     let boundary = self
                         .lifted
                         .entry((side_b, index))
-                        .or_insert_with(|| lift_boundary(w.body, w.face));
+                        .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
                     cell_region_lifted(
                         w.body,
                         w.face,
@@ -5651,7 +5651,7 @@ impl RegionMemo {
                     let boundary = self
                         .lifted
                         .entry((side_b, index))
-                        .or_insert_with(|| lift_boundary(w.body, w.face));
+                        .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
                     near_region_lifted(
                         w.body,
                         w.face,
