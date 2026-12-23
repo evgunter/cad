@@ -706,12 +706,11 @@
 //! walk crosses a span's end: the arc's own, or the line's as the foot
 //! passes it. That end is on both spans within `c`, so its own reading
 //! met it. Read in the zero it is a meeting on the list, and read in the
-//! gap (a near miss the end cuts off) it is held. So the found meeting is
-//! all there is *if the list is whole*: every end read, none held, and
-//! every ring by which one was taken for another decided. Over a box a
-//! ring can be undecided, the arc's gap parting the spans at some member
-//! and not at another, so only a list so decided is read ([`Every`]); any
-//! other is solved for.
+//! gap (a near miss the end cuts off) it is held, as is an end whose ring
+//! is open. A held end refuses the pair whatever the pose offers, unless a
+//! found meeting's ring holds it, and it is that meeting then
+//! (`Found::finish`). So where the pair is answered at all, the found
+//! meetings are all there are.
 //!
 //! **In one plane** (`curve_pair_pose_found_run`), the pair read flat
 //! (`curve_pair_pose_level_flat`). `R = c₀ + A·cos(θ − θ_hi)`, and the
@@ -946,33 +945,21 @@ pub fn pose<T: geom::StoresFoot>(
     }
 }
 
-/// **The meetings the spans' ends found**, and whether that is every end
-/// that meets the other span: `whole` where every end's reading, and its
-/// ring by the meetings before it, was decided. Over a box an end can be
-/// left undecided, and the list is then short. Each meeting on it is one
-/// all the same, so its root is divided out of a short list too; that
-/// they are all there are is [`Known::every`]'s to say.
+/// **The meetings the spans' ends found.** An end left undecided is not
+/// among them, and refuses the pair on its own ("On the spans", in the
+/// module docs).
 pub(super) struct Known<T: geom_core::Real> {
     found: Vec<Candidate<T>>,
-    whole: bool,
 }
-
-/// **Every end that meets the other span, one at least**: what a reading
-/// that the found meetings are all there are rests on ("On the spans", in
-/// the module docs). [`Known::every`] is its one constructor.
-struct Every<'a, T: geom_core::Real>(&'a [Candidate<T>]);
 
 impl<T: geom_core::Real> Known<T> {
     /// No end read.
     const fn none() -> Self {
-        Self {
-            found: Vec::new(),
-            whole: false,
-        }
+        Self { found: Vec::new() }
     }
 
     /// The meetings `read` holds of `a` and `b`, once both spans' ends are
-    /// read into it. The one way to a list that is whole.
+    /// read into it.
     pub(super) fn of(a: &Span<'_, T>, b: &Span<'_, T>, read: &super::Found<T>) -> Self
     where
         T: Decide,
@@ -983,7 +970,6 @@ impl<T: geom_core::Real> Known<T> {
                 .iter()
                 .map(|m| super::candidate(a, b, m))
                 .collect(),
-            whole: read.whole(),
         }
     }
 
@@ -991,13 +977,7 @@ impl<T: geom_core::Real> Known<T> {
     fn flipped(&self) -> Self {
         Self {
             found: self.found.iter().copied().map(flip).collect(),
-            whole: self.whole,
         }
-    }
-
-    /// The found meetings where they are every end's, and one at least.
-    fn every(&self) -> Option<Every<'_, T>> {
-        (self.whole && !self.found.is_empty()).then_some(Every(&self.found))
     }
 }
 
@@ -1751,9 +1731,7 @@ fn line_conic<T: geom::StoresFoot>(
         Route::Apart => return Ok(Pose::Apart),
         Route::Parallel => return Ok(Pose::Parallel),
         Route::Crossing => {
-            if let Some(every) = known.every()
-                && one_stretch(&every, k, den, band)
-            {
+            if !known.found.is_empty() && one_stretch(k, den, band) {
                 return Ok(Pose::Generic(Vec::new()));
             }
             // The line's height above the plane runs `|d̂·n̂|` per metre,
@@ -1834,8 +1812,8 @@ fn line_conic<T: geom::StoresFoot>(
         }))
     };
     if flat
-        && let Some(every) = known.every()
-        && level.found_run(&every, (k.speed_hi(), swing), band)
+        && let [j] = &known.found[..]
+        && level.found_run(j, (k.speed_hi(), swing), band)
     {
         return Ok(Pose::Generic(Vec::new()));
     }
@@ -1908,11 +1886,11 @@ fn first_road(answer: Sign, read: impl FnOnce() -> Result<Sign, geom_core::Indet
 }
 
 /// **Whether a line whose direction's cosine with `k`'s axis is `den`
-/// comes within the band of `k` in one stretch alone**, which `every` end
+/// comes within the band of `k` in one stretch alone**, which every end
 /// that meets lies on (`curve_pair_pose_found_one`, a proof's inequality;
 /// module docs, "A found meeting that is all of them"):
 /// `den²/(2κ) > e + 2e/|den|`, `κ` the conic's tightest bend.
-fn one_stretch<T: Decide>(_every: &Every<'_, T>, k: &dyn Conic<T>, den: T, band: Band) -> bool {
+fn one_stretch<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
     let two = T::from_f64(2.0);
     let e = band.escalate_width().at::<T>();
     let room = den.powi(2) / (two * k.curvature_hi()) - (e + two * e / den.abs());
@@ -1970,15 +1948,12 @@ impl<T: Decide> Slant<T> {
         (self.big_r(theta).powi(2) + self.big_h(theta).powi(2)).sqrt()
     }
 
-    /// **Whether the one meeting the ends found is the whole of what a
+    /// **Whether the one meeting `j` the ends found is the whole of what a
     /// flat pair meets in** (`curve_pair_pose_found_run`; module docs, "A
     /// found meeting that is all of them"): its reflection, the one root it
     /// leaves owed, runs no distance from it. `speed` is the conic's
     /// greatest and `swing` `R`'s. Read in the zero band.
-    fn found_run(&self, every: &Every<'_, T>, (speed, swing): (T, T), band: Band) -> bool {
-        let Every([j]) = every else {
-            return false;
-        };
+    fn found_run(&self, j: &Candidate<T>, (speed, swing): (T, T), band: Band) -> bool {
         let run = T::pi() * speed * self.r.slope(j.tb).abs() / swing;
         first_road(Sign::Zero, || {
             decide(row::FOUND_RUN, Margin::of(self.gap(j.tb) + run), band)
@@ -3104,7 +3079,7 @@ mod held_bound_rows {
                 tb: core::f64::consts::FRAC_PI_2,
                 bound: None,
             };
-            slant.found_run(&Every(&[j]), (1.0, r.swing()), band)
+            slant.found_run(&j, (1.0, r.swing()), band)
         };
         assert!(run(0.0), "in the plane");
         assert!(!run(5e-9), "over it by half the gap");

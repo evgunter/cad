@@ -20,9 +20,9 @@ use editor_core::UnitSym;
 use editor_core::{
     AssertionRelation, AssertionVerdict, Axis3, CancelToken, Dimension, DocEdit, DocumentId,
     EntityKind, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, GeomPred, LoopProgram,
-    MeasurePrimitive, NamePat, Node, NodeErrorKind, NodeResult, PersistError, ProfileDoc,
+    MeasurePrimitive, NamePat, Node, NodeErrorKind, NodeStanding, PersistError, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector,
-    SnapshotError, StableName, SurfaceKindSet, ValuePayload, VarName, apply, evaluate,
+    SnapshotError, StableName, Stand, SurfaceKindSet, ValuePayload, VarName, apply, evaluate,
     select_where,
 };
 use fixture::{ang, len, scl};
@@ -132,8 +132,8 @@ fn with_measure(
 }
 
 fn measured(ev: &Evaluation<f64>, id: RecipeNodeId) -> f64 {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, .. } => *value,
             other => panic!("node {id:?} is a {}", other.kind_name()),
         },
@@ -142,12 +142,15 @@ fn measured(ev: &Evaluation<f64>, id: RecipeNodeId) -> f64 {
 }
 
 fn outcome(ev: &Evaluation<f64>, id: RecipeNodeId) -> Result<f64, String> {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, .. } => Ok(*value),
             other => Err(format!("payload {}", other.kind_name())),
         },
-        Some(NodeResult::Failed(e)) => Err(format!("{:?}", e.kind)),
+        Err(NodeStanding::Failed { .. }) => Err(format!(
+            "{:?}",
+            ev.node_error(id).expect("a failed node's own error").kind
+        )),
         other => Err(format!("{other:?}")),
     }
 }
@@ -819,8 +822,8 @@ fn r2_no_op_consumes_a_measure_or_a_verdict() {
     let ev = eval(&d3);
     assert!(
         matches!(
-            ev.nodes.get(&assertion),
-            Some(NodeResult::Ok(v)) if matches!(&v.payload, ValuePayload::Assertion(AssertionVerdict::Violated { .. }))
+            ev.usable(assertion),
+            Ok(v) if matches!(&v.payload, ValuePayload::Assertion(AssertionVerdict::Violated { .. }))
         ),
         "the probe needs a Violated verdict to be meaningful"
     );
@@ -870,8 +873,8 @@ fn r2_no_op_consumes_a_measure_or_a_verdict() {
                 Ok(doc) => {
                     let id = crate::fixture::newest(&doc);
                     let ev = eval(&doc);
-                    match ev.nodes.get(&id) {
-                        Some(NodeResult::Failed(_)) => {}
+                    match ev.usable(id) {
+                        Err(NodeStanding::Failed { .. }) => {}
                         other => panic!(
                             "{what} over {victim:?} neither refused at the edit door nor \
                              failed typed at evaluation: {other:?}"
@@ -916,18 +919,22 @@ fn r2_a_violated_assertion_is_invisible_to_every_shared_node() {
     let c = eval(&with_measure_doc);
     assert!(
         matches!(
-            a.nodes.get(&assertion),
-            Some(NodeResult::Ok(v)) if matches!(&v.payload, ValuePayload::Assertion(AssertionVerdict::Violated { .. }))
+            a.usable(assertion),
+            Ok(v) if matches!(&v.payload, ValuePayload::Assertion(AssertionVerdict::Violated { .. }))
         ),
         "the probe needs a Violated verdict"
     );
-    for id in c.nodes.keys() {
-        let (x, y) = (
-            a.nodes.get(id).expect("shared"),
-            c.nodes.get(id).expect("shared"),
+    for (id, y) in c.stands() {
+        let x = a.stand(id);
+        assert!(
+            !matches!(
+                x,
+                Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. })
+            ),
+            "shared"
         );
         match (x, y) {
-            (NodeResult::Ok(x), NodeResult::Ok(y)) => {
+            (Ok(Stand::Value(x)), Ok(Stand::Value(y))) => {
                 assert_eq!(
                     x.content_key, y.content_key,
                     "node {id:?} content key moved"
@@ -939,12 +946,12 @@ fn r2_a_violated_assertion_is_invisible_to_every_shared_node() {
                         .collect()
                 };
                 assert_eq!(
-                    size(&a, *id),
-                    size(&c, *id),
+                    size(&a, id),
+                    size(&c, id),
                     "node {id:?} name table size moved"
                 );
             }
-            (NodeResult::Ok(_), other) | (other, NodeResult::Ok(_)) => {
+            (Ok(Stand::Value(_)), other) | (other, Ok(Stand::Value(_))) => {
                 panic!("node {id:?} changed outcome: {other:?}")
             }
             _ => {}
@@ -979,8 +986,8 @@ fn r2_a_measure_at_dual64_is_bit_identical_and_untangented() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match evd.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match evd.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, .. } => {
                 assert_eq!(
                     value.value.to_bits(),
@@ -1020,8 +1027,8 @@ fn r2_a_signed_gap_at_interval_contains_the_f64_value() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match evi.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match evi.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, .. } => assert!(
                 value.lo() <= at_f64 && at_f64 <= value.hi(),
                 "[{}, {}] must contain {at_f64}",
@@ -1176,8 +1183,8 @@ fn r2_e2e_nested_balls_authored_and_saved() {
             (g - want_gap).abs() < 1e-12,
             "|dc| + r - R = {offset} + 0.9 - 1.0 = {want_gap}, got {g}"
         );
-        let v = match ev.nodes.get(&assertion) {
-            Some(NodeResult::Ok(v)) => match &v.payload {
+        let v = match ev.usable(assertion) {
+            Ok(v) => match &v.payload {
                 ValuePayload::Assertion(v) => v.clone(),
                 other => panic!("not a verdict: {}", other.kind_name()),
             },
@@ -1358,12 +1365,11 @@ fn r2_a_measured_quotient_that_is_not_finite_refuses() {
     // The quotient is a definition, and the assertion reading it refuses
     // at the door every expression shares rather than reporting a
     // verdict over an infinity.
-    match ev.nodes.get(&assertion) {
-        Some(NodeResult::Failed(e)) => assert!(
+    match crate::fixture::own_failure(&ev, assertion) {
+        Some(e) => assert!(
             matches!(
                 e.kind,
                 editor_core::NodeErrorKind::PayloadExpr {
-                    index: 0,
                     source: editor_core::EvalError::NonFiniteResult,
                     ..
                 }
@@ -1424,8 +1430,8 @@ fn r2_an_assertion_over_a_non_finite_measure() {
     };
     let assertion = crate::fixture::newest(&d3);
     let ev = eval(&d3);
-    match ev.nodes.get(&assertion) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(assertion) {
+        Ok(v) => match &v.payload {
             ValuePayload::Assertion(verdict) => {
                 eprintln!("R2/nonfinite-assert: verdict = {verdict:?}");
             }

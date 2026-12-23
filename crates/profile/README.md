@@ -41,11 +41,11 @@ through-point stays a point, and the bulge is derived at replay.
   author does. Record and replay agree bit for bit.
 - **Replay can hand back each fillet's construction**, a refused fit's
   included, for an editor to draw. Nothing decides on it.
-- **Two refusals.** `Transition` is a verb that the tip's state does not
-  admit. No authoring surface can write one, so it means a corrupt or
-  hand-edited file, and refuses at load. `Path(PathError)` is a
-  well-typed chain whose geometry refuses at these values, which is
-  legal at rest.
+- **Two refusals, both legal at rest** (DESIGN `[recipe.doors]`).
+  `Transition` is a verb that the tip's state does not admit, or a
+  chain that ends before it closes: what an outline is on the way to
+  being one. `Path(PathError)` is a well-typed chain whose geometry
+  refuses at these values.
 - **A refusal is filed at the step its recourse edits**, which may be
   before the step that raised it, as a fillet's is
   (`PathError::Deferred`, naming both).
@@ -70,9 +70,16 @@ verifies that structure instead of choosing (the profile-parameter lift,
 - **`prefix_emission` says what a prefix has drawn**, each piece by step
   and role. No later step moves an emitted piece's start or carrier, but
   for a seam fillet's close, which retrims the first.
-- **The edit and load doors judge only what no value moves**, the
-  lattice of verbs (`chain_shape`). Geometry is judged at evaluation, at
-  every binding it runs.
+- **What is written and what is finished are two types.** A
+  `ProfileProgram` is the steps as they are written, closed or not, and
+  its type promises nothing of their order. A `ValidatedProfile` is a
+  finished outline, and a program becomes one only by evaluation. So
+  nothing that builds a body can be handed an outline that is not
+  finished.
+- **The edit and load doors do not judge an outline.** The order of its
+  verbs (`chain_shape`) and its geometry are judged at evaluation, at
+  every binding it runs. *Not yet*: the doors still judge the order
+  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
 
 **V3 — Derived values are never persisted.** Replayed segments, the
 structure record and the naming anchor are memoized under a key of the
@@ -166,7 +173,14 @@ the path door and validation share (`path_junction_turn`,
   refuses.
 - **The simplicity pass reads where a loop meets itself**, not how long
   two neighbours run together past their joint, which is the joint's own
-  (DESIGN `[topology.census]`).
+  (DESIGN `[topology.census]`). In a loop of two or three segments
+  every pair are neighbours, so that loop is also read across: a third
+  corner on the segment opposite it is a touch, and two arcs whose
+  middles meet are an overlap.
+- **A loop's orientation is the sign of its area**, held against no
+  tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
+  simplicity pass's question, and a loop that passes it is real however
+  small its area is over its perimeter.
 - **Whether a tangent cusp is a legal edge** is decided by the sweep,
   where it becomes one.
 
