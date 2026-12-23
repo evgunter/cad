@@ -3972,7 +3972,7 @@ impl<T: Decide> Segment<T> {
         read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Cover<K>, NamingError> {
-        let mut read = Vec::new();
+        let mut runs = Vec::new();
         for (k, p0, p1) in candidates {
             let stretch = if self.on_line_as(p0, read, bnd)? && self.on_line_as(p1, read, bnd)? {
                 match self.ahead_as(p0, p1, read, bnd)? {
@@ -3982,9 +3982,9 @@ impl<T: Decide> Segment<T> {
             } else {
                 Vec::new()
             };
-            read.push((k, stretch, true));
+            runs.push((k, stretch, true));
         }
-        walk_cover(read, (self.q0, self.q1), |p, q| {
+        walk_cover(runs, (self.q0, self.q1), |p, q| {
             Ok(self.ahead_as(p, q, read, bnd)? == Sign::Positive)
         })
     }
@@ -4315,12 +4315,12 @@ impl<T: Decide> Track<T> {
         read: NameRead,
         bnd: geom_core::Band,
     ) -> Result<Cover<K>, NamingError> {
-        let mut read = Vec::new();
+        let mut runs = Vec::new();
         for (k, arc) in candidates {
             let stretches = self.stretches_as(&arc, read, bnd)?.unwrap_or_default();
-            read.push((k, stretches, arc.closed || !self.closed));
+            runs.push((k, stretches, arc.closed || !self.closed));
         }
-        walk_cover(read, (T::zero(), self.len), |p, q| {
+        walk_cover(runs, (T::zero(), self.len), |p, q| {
             Ok(self.sign_as(p - q, read, bnd)? == Sign::Positive)
         })
     }
@@ -8760,7 +8760,7 @@ mod a_pairs_flush_line {
         };
         let (an, bn) = (RecipeNodeId::new(0, 1), RecipeNodeId::new(0, 2));
         let lid_table = table(&lid, an, [EdgeKey::default(); 2]);
-        let mut read = Vec::new();
+        let mut runs = Vec::new();
         for swap in [false, true] {
             let twins_table = table(&twins, bn, if swap { [*x, *y] } else { [*x; 2] });
             let a = OperandCtx {
@@ -8814,14 +8814,14 @@ mod a_pairs_flush_line {
             let [one] = at.as_slice() else {
                 panic!("swap {swap}: one vertex at the crossing: {at:?}");
             };
-            read.push(one.clone());
+            runs.push(one.clone());
         }
         assert_eq!(
-            read[0], read[1],
+            runs[0], runs[1],
             "trading the edges' names moves the crossing's reading"
         );
         assert_eq!(
-            read[0],
+            runs[0],
             (BTreeSet::from([*x, *y]), BTreeSet::from([up])),
             "the crossing cites both edges and enters along the one running up"
         );

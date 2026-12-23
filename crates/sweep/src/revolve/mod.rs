@@ -158,7 +158,6 @@ mod turn;
 mod turn_rows;
 mod upgrade;
 
-use crate::swept::CosurfaceRead;
 use core::fmt;
 
 pub use leg::PathTurnRead;
@@ -1423,7 +1422,7 @@ mod tests {
                 },
             ),
             (
-                CosurfaceRead::WallLines.key(),
+                crate::swept::CosurfaceRead::WallLines.key(),
                 "whether the walls meeting at loop 1 vertex 3 share one surface",
                 LEVER,
                 |source| RevolveError::CosurfaceEscalated {

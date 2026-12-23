@@ -238,6 +238,107 @@ fn walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_
     }
 }
 
+/// **Every rest of the slotted pyramid clears, at every slot width.** The
+/// pyramid over half-widths `s` from `1e-3` to `1e-6`: each rest of each
+/// pair that shares a vertex is read past the band of the other face. At
+/// `s = 1e-6` four rests lie in the plane of the wall they are read
+/// against and part from it only through its trim; their projection onto
+/// that plane stands apart from its trim, so one placement clears them
+/// (`part_distance::by_projection`). Red where a rest reads anything but
+/// clear: undecided at its cuts where the projection is not read. A
+/// half-width under a thousand ε is skipped (no body at the ε sweep's
+/// 1e-6).
+///
+/// At `Interval`, a half-width whose product with ε is under
+/// [`PROJECTION_WIDTH_LIMIT`] stands down: there the projection onto the
+/// slot's wall is as wide as the margin two rests beside the apex have
+/// past the stop's error, and they read undecided at the cutter's floor
+/// (the row `the-projection-onto-an-interval-plane-is-as-wide-as-its-…`
+/// records the law).
+#[test]
+fn every_rest_of_the_slotted_pyramid_clears_at_every_slot_width() {
+    let eps = tol().eps();
+    let widths = [1e-3, 1e-4, 1e-5, 1e-6];
+    for s in widths.into_iter().filter(|&s| s >= 1e3 * eps) {
+        if SCALAR == "Interval" && s * eps < PROJECTION_WIDTH_LIMIT {
+            test_utils::vacuity::stood_down(
+                "the slotted pyramid's rests at Interval",
+                &format!(
+                    "s = {s:e} at eps = {eps:e}: s·eps under {PROJECTION_WIDTH_LIMIT:e}, where the \
+                     projection onto the wall is as wide as two rests' margin"
+                ),
+            );
+            continue;
+        }
+        let finished = crate::test_support_meeting::posed_pyramid_at::<T>(
+            &base(s),
+            [0.0, 0.0, 1.0],
+            &crate::test_support_meeting::Pose::rest(),
+            tol(),
+        );
+        let body: &Body<T> = &finished;
+        let lines = crate::clearance::rest_census(body, band(), crate::clearance::STALL_CUTS);
+        assert!(
+            !lines.is_empty(),
+            "s = {s} at {SCALAR}: the pyramid has rests"
+        );
+        let not_clear: Vec<_> = lines
+            .iter()
+            .filter(|l| !matches!(l.rest, Some(crate::clearance::Read::Clear)))
+            .collect();
+        assert!(
+            not_clear.is_empty(),
+            "s = {s} at {SCALAR}: every rest clears: {not_clear:#?}"
+        );
+    }
+}
+
+/// **The least `s·ε` the slotted pyramid's rests are read at, at
+/// `Interval`**: the slot wall's normal is about `2.6e-16 / s` wide, so
+/// the projection's width goes as `1 / s` and the rests' margin past the
+/// stop's error as `ε`. Two rests read undecided at `s·ε = 1e-16` and
+/// every rest clears from `3e-16`, at ε from `3e-13` to `1e-9`; the
+/// limit stands ten times over the first red.
+const PROJECTION_WIDTH_LIMIT: f64 = 1e-15;
+
+/// **The neck's pinch is read within the band at its rests, and the
+/// clear neck's rests clear.** The neck prism with its top cap's edge
+/// returning to within half a band of the wall ([`neck`]): the eight
+/// rests that run along the pinch read inside the band, each with a
+/// distance under the band, and the other forty clear; a hundred bands
+/// clear, all forty-eight clear. Red where a placement is read on the
+/// wrong side of a face (`by_placement`'s station: a rest past the pinch
+/// clears).
+#[test]
+fn the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears() {
+    let k = band().escalate();
+    for (what, d, within) in [("pinch", 0.5 * k, 8), ("clear", 100.0 * k, 0)] {
+        let lines =
+            crate::clearance::rest_census(&neck::<T>(d).body, band(), crate::clearance::STALL_CUTS);
+        assert_eq!(lines.len(), 48, "{what} at {SCALAR}: the neck's rests");
+        let within_band = |l: &&RestLine| match l.rest {
+            Some(crate::clearance::Read::InBand(d)) => Some(d.hi()),
+            _ => None,
+        };
+        let inside: Vec<f64> = lines.iter().filter_map(|l| within_band(&l)).collect();
+        let clear = lines
+            .iter()
+            .filter(|l| matches!(l.rest, Some(crate::clearance::Read::Clear)))
+            .count();
+        assert_eq!(
+            (inside.len(), clear),
+            (within, 48 - within),
+            "{what} at {SCALAR}: {lines:#?}"
+        );
+        for hi in inside {
+            assert!(
+                hi < k,
+                "{what} at {SCALAR}: a pinch rest {hi:e} under the band"
+            );
+        }
+    }
+}
+
 /// **What each body's rests come to, and what they cost**
 /// (measurement): every rest of every pair that shares an edge or a
 /// vertex, on the cube, the slotted pyramid, the neck prism in band and

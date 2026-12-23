@@ -3394,8 +3394,8 @@ mod recourse_tests {
     /// [`BlendDecision`], from the closed set itself.
     fn seeds() -> Vec<BlendError> {
         let band = Band::new(1e-9, 1e-6).expect("a band");
-        let decided = |predicate, m: f64, sign| ClassifiedMargin {
-            predicate,
+        let decided = |decision: BlendDecision, m: f64, sign| ClassifiedMargin {
+            predicate: decision.predicate(),
             reading: MarginDiag::value(m),
             band,
             sign,
@@ -3529,7 +3529,7 @@ mod recourse_tests {
             },
             BlendError::ConvexitySignFlip {
                 edge: EdgeKey::default(),
-                margin: decided("dihedral_sign", -1e-3, Sign::Negative),
+                margin: decided(BlendDecision::ConvexitySign, -1e-3, Sign::Negative),
                 chain: Convexity::Convex,
             },
             BlendError::ObliqueMixedCorner {
@@ -3585,7 +3585,7 @@ mod recourse_tests {
             },
             BlendError::Size {
                 refusal: BlendSizeRefusal::Band(decided(
-                    BlendDecision::Size.predicate(),
+                    BlendDecision::Size,
                     1e-12,
                     Sign::Zero,
                 )),
@@ -3676,16 +3676,20 @@ mod recourse_tests {
                 },
             },
         ];
-        seeds.extend(BlendDecision::ALL.map(|decision| BlendError::Escalated {
-            site: BlendSite::Chain,
-            decision,
-            source: Indeterminate {
-                margin: MarginDiag::value(0.0),
-                band,
-                predicate: Some(decision.predicate()),
-                terminal_sliver: false,
-            },
-        }));
+        seeds.extend(
+            BlendDecision::ALL
+                .iter()
+                .map(|&decision| BlendError::Escalated {
+                    site: BlendSite::Chain,
+                    decision,
+                    source: Indeterminate {
+                        margin: MarginDiag::value(0.0),
+                        band,
+                        predicate: Some(decision.predicate()),
+                        terminal_sliver: false,
+                    },
+                }),
+        );
         let (vertex, edge) = (VertexKey::default(), EdgeKey::default());
         seeds.extend(
             [

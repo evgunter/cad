@@ -176,6 +176,7 @@ use core::ops::ControlFlow;
 use crate::enters::{LeverEscalation, OutwardNormal};
 use geom::Surface;
 use geom_core::NonzeroSign;
+use geom_core::decision::Names;
 use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
@@ -337,7 +338,7 @@ pub enum DihedralClass {
 /// clause (i)): each call site states its dimensional argument by the
 /// construction door it chooses; the per-site arguments are the rows of
 /// `docs/predicate-dimension-audit.md`.
-pub(crate) fn decide<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+pub(crate) fn decide<N: Names, T: Decide, A: geom_core::MarginTerms>(
     name: N,
     margin: Margin<T, A>,
     band: Band,
@@ -350,7 +351,7 @@ pub(crate) fn decide<N: geom_core::decision::Names, T: Decide, A: geom_core::Mar
 /// refusal whose words read it — a sized decision's quoting the
 /// tolerance that would decide it, and a residual's definite miss read
 /// against the file's ε_in at the import door.
-pub(crate) fn decide_reported<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+pub(crate) fn decide_reported<N: Names, T: Decide, A: geom_core::MarginTerms>(
     name: N,
     margin: Margin<T, A>,
     band: Band,
@@ -361,7 +362,7 @@ pub(crate) fn decide_reported<N: geom_core::decision::Names, T: Decide, A: geom_
 /// The crate's **magnitude door**
 /// ([`geom_core::k_stats::decide_magnitude`]): for a margin that is
 /// nonnegative by construction, whose two signs are both verdicts.
-pub(crate) fn decide_magnitude<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+pub(crate) fn decide_magnitude<N: Names, T: Decide, A: geom_core::MarginTerms>(
     name: N,
     margin: Margin<T, A>,
     band: Band,
@@ -371,7 +372,7 @@ pub(crate) fn decide_magnitude<N: geom_core::decision::Names, T: Decide, A: geom
 
 /// [`decide_magnitude`], keeping the reporting margin it decided on
 /// ([`geom_core::k_stats::decide_magnitude_reported`]).
-pub(crate) fn decide_magnitude_reported<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+pub(crate) fn decide_magnitude_reported<N: Names, T: Decide, A: geom_core::MarginTerms>(
     name: N,
     margin: Margin<T, A>,
     band: Band,
@@ -386,7 +387,7 @@ pub(crate) fn decide_magnitude_reported<N: geom_core::decision::Names, T: Decide
 /// definite non-positive sign is the funnel's escalation, recorded on
 /// the open frame, so no caller here mints an [`Indeterminate`] the
 /// verdict log cannot see.
-pub(crate) fn decide_positive<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+pub(crate) fn decide_positive<N: Names, T: Decide, A: geom_core::MarginTerms>(
     name: N,
     margin: Margin<T, A>,
     band: Band,
@@ -398,7 +399,7 @@ pub(crate) fn decide_positive<N: geom_core::decision::Names, T: Decide, A: geom_
 /// ([`geom_core::k_stats::decide_nonzero`]): for a predicate that reads
 /// a side off the margin's sign and has none to read at a definite
 /// zero.
-pub(crate) fn decide_nonzero<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+pub(crate) fn decide_nonzero<N: Names, T: Decide, A: geom_core::MarginTerms>(
     name: N,
     margin: Margin<T, A>,
     band: Band,
@@ -408,7 +409,7 @@ pub(crate) fn decide_nonzero<N: geom_core::decision::Names, T: Decide, A: geom_c
 
 /// [`decide_nonzero`], keeping the reporting margin the passing sign was
 /// decided on ([`geom_core::k_stats::decide_nonzero_reported`]).
-pub(crate) fn decide_nonzero_reported<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+pub(crate) fn decide_nonzero_reported<N: Names, T: Decide, A: geom_core::MarginTerms>(
     name: N,
     margin: Margin<T, A>,
     band: Band,

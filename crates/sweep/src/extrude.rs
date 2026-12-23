@@ -100,7 +100,6 @@
 //! is read off the body — by step 4's wedge, and by tier 3, which holds
 //! a jet-determinate wedge 0 legal.
 
-use crate::swept::CosurfaceRead;
 use geom_core::decision::Escalation;
 use topo::construction::Construct;
 
@@ -1578,7 +1577,7 @@ mod tests {
                 );
             }
         }
-        for (source, text) in readings(CosurfaceRead::SidePlanes.key())
+        for (source, text) in readings(crate::swept::CosurfaceRead::SidePlanes.key())
             .into_iter()
             .zip(expected(
                 "whether the walls meeting at loop 0 vertex 4 share one surface",
