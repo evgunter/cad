@@ -96,6 +96,7 @@ impl ViewerBehavior<'_> {
         // what is said about the selection is, so a pointer on one is
         // held when another above it arrives, leaves or wraps.
         super::hold::reserved(ui);
+        let from = self.ops.len();
         let edited = self.tools.edited(self.session.selection());
         if edited != Edited::Tool(ToolKind::Place) {
             self.drafts.sync_placement_door(None);
@@ -109,6 +110,12 @@ impl ViewerBehavior<'_> {
         }
         self.add_part_ui(ui);
         super::hold::settle(ui, &edited, self.tools.edited_node());
+        // **A Delete goes after the pane's other ops**: it is drawn above
+        // the fields, but the click on it is what takes the keyboard from
+        // one, whose entry the person made first (the sort is stable).
+        if let Some(asked) = self.ops.get_mut(from..) {
+            asked.sort_by_key(|op| matches!(op, SessionOp::DeleteNode { .. }));
+        }
     }
 
     /// **The selected node's failure under an open tool**: its name, what
@@ -425,7 +432,8 @@ impl ViewerBehavior<'_> {
         }
         let drawn = drawn_on_ui(ui, self.session, node, tol, waits, self.ops);
         if let Some(tool) = repick.or(drawn) {
-            self.tools.open_repick(tool);
+            self.tools
+                .open_repick(tool.reading(self.session.committed_doc(), self.session.evaluation()));
         }
     }
 
@@ -1563,7 +1571,7 @@ impl ViewerBehavior<'_> {
                     // and its words, so an expression has the rest.
                     let mut after = Vec::new();
                     if row.structural {
-                        after.push("structural".to_owned());
+                        after.push(WHOLE_NUMBER.to_owned());
                     }
                     // A range state's cell is budgeted while a reading
                     // stands for the field, so the field gives it room
@@ -1582,7 +1590,7 @@ impl ViewerBehavior<'_> {
                         ui.horizontal(|ui| self.range_state_ui(ui, node, row, ""));
                         ui.horizontal(|ui| self.offer_doors(ui, node, &[(row, "")]));
                         if row.structural {
-                            ui.weak("structural");
+                            ui.weak(WHOLE_NUMBER);
                         }
                     });
                 });
@@ -2438,6 +2446,9 @@ impl ViewerBehavior<'_> {
         }
     }
 }
+
+/// What the row of a count says beside its field: what it takes.
+const WHOLE_NUMBER: &str = "whole number";
 
 /// **An assertion's bound shape row**, `must be: at least`: the shapes
 /// its claim can take ([`crate::combine::shape_choices`]), the one it

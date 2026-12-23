@@ -71,11 +71,13 @@ keys all read, and a test holds this copy to it.
   as a click on the button does. So what is typed is entered before the
   save, and text that is refused stays, with its reason.
 - **What a person did is done in the order they did it**, even when one
-  slow frame brings all of it: a key is done before what comes after it
-  is read. So a click that comes with a key waits for it. If the thing
-  under the pointer is another one by then, the click is dropped, and the
-  status line says so. The repeats of held keys that piled up in a slow
-  frame are one.
+  slow frame brings all of it: a key is done, and the window drawn with
+  it done, before what comes after it is read. So a click that comes with
+  a key waits for it. If the thing under the pointer is another one by
+  then, the click is dropped, and the status line says so. A press on the
+  picture that can only move the camera is not dropped for a changed
+  document. The repeats of held keys that piled up in a slow frame are
+  one, also where the mouse moved among them.
 - **Text typed in a field and not in the document goes with what the
   field was of**, and the status line says so: by an Undo or a Redo, by
   the button or by the key, by a Delete, and, in the profile editor, by
@@ -494,7 +496,8 @@ changes the rule above.
 | `widgets` | the helpers over `egui::Ui` that the panes share |
 | `widgets::arrival` | whether a button came to stand under a resting pointer |
 | `widgets::escape` | every read of the Escape key |
-| `widgets::typing` | how far a text field's own undo reaches, and leaving the field |
+| `widgets::tabbing` | where the keyboard goes on from a field that Enter or Escape left |
+| `widgets::typing` | the one record of the text field with the keyboard: whether it was typed in, how far its own undo reaches, leaving it |
 | `gpu` | the wgpu viewport renderer |
 
 `session` is a driver and also the parent of the vocabularies below, so
@@ -882,6 +885,20 @@ entries only, and picking one closes it. *Not yet* in a menu inside a
 menu, whose own background is a stop
 (`work/ux/a-menu-in-a-menu-has-an-empty-tab-stop.md`).
 
+**A field is another case: the keyboard goes on from it.** Enter on a
+value field that Tab has just reached opens it, its text selected, and
+the Enter that lands a value leaves the keyboard on nothing, where the
+window's own keys are heard. Tab then goes on from that field, and
+Shift+Tab back from it, until the pointer is pressed. `widgets::tabbing`
+is the one place, for every text field in the window. **Which text field
+has the keyboard, and whether a person has typed in it, is one record**
+(`widgets::typing`), and each rule about a field between frames reads
+it. Text, a paste, a cut, a deletion and an input method's commit are
+typing. A Tab or an Enter is the last thing that its frame is handed, so
+what was pressed after it goes where the keyboard then is, however slow
+the frame. The size that a node is inserted at has the keyboard at once,
+whether or not the node built (`Drafts::creation_landed`).
+
 **Where a MESSAGE wraps** is a question about its region. So one home
 answers it, `widgets::message` with `widgets::message_link` and
 `widgets::message_toned`: at the region's width, down to a floor that
@@ -1080,6 +1097,22 @@ read. A boolean's members and a placement's seats are not its to change:
 a placement has its own editor. At a profile it is called **Draw on**.
 It holds its pick as the tool that made the node did, and commits one
 edit.
+
+**It opens on what the slot reads now**, held as if each part had been
+picked there, so a person changes the picks and does not make them all
+again. The picture lights what is held, as the inserting tool does. In a
+set, a second click on an entity lets it go, and the set has the
+inserting tool's own controls, a blend's `Select all edges` among them
+(`Tools::edges`); where the slot reads one thing, another pick takes its
+place. While what is held is what the slot reads there is nothing to
+commit, and closing loses nothing. What the slot reads is asked of the
+document each time: an Undo that changes it under the open tool changes
+what is held too, unless the person has changed the picks, which then
+stay. It opens with nothing held where no pick writes
+what is read: a selection of every member of a family, or a pose that
+was moved off its face. **After the commit the changed node is
+selected**, since that is what the person is at, and not the last thing
+picked for it.
 
 **While it is open, the picture stands before its node.** A fillet takes
 over the body that it reads. So at the document's end every face that

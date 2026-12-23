@@ -466,6 +466,8 @@ which is what actually moves the number.
 | dihedral_side.rs (`chart_station_jets`, an edge running along a line: which side its loop's material lies on; through `dihedral::decide_nonzero`) | wedge_chart_loop_side | `±b · ‖S_y‖ · reach/‖τ‖`, the loop's left across the line (the tangent's along-line component rotated, signed by the half-edge's walk), metered and levered as the crossing | m | OK (a signed length on the nonzero door: its sign and the face's sense pick the span the face lies in; zero, in band, or a walk whose half-edge is unknown escalates at `WedgeRung::Normal`) |
 | edge_wedge.rs (`StationStop::escalation`, a spline face given no image of a station on its chart) | wedge_chart_image | none: the kernel holds no value, so an unreadable margin goes through `dihedral::decide_positive` (`dihedral_side::unread`), which logs it and never classifies it positive | — | OK (nothing is decided: the fold escalates at `WedgeRung::Image`, which check 4 reports as a limit of the kernel) |
 | edge_wedge.rs (`WedgeWalk::covers`, a crease every station beside a spline face agrees on, its sign carried across each span) | wedge_chart_span | `Margin::levered(max over the span's stations s of (x_s·(1 − Θ²/2) − w⊥_s·Θ) − (Δn₊ + Δn₋), arm)`: one station at an edge's end span, two between stations; `x_s` the station's `|(n̂₊ × n̂₋)·τ̂|` and `w⊥_s` the part of `n̂₊ × n̂₋` square to `τ̂`, the least and greatest over its reads, dimensionless; `Θ = κ·L` the carrier's curvature bound (1/m) times its length bound over the span (m), the angle its tangent turns, dimensionless; `Δn` how far each face's unit normal turns over the span in radians (a spline chart's shape-operator norm in 1/m times the path its image's boxes carry in m; an analytic face's `L/(ρ − ε)`), dimensionless; levered at the stations' least folded arm, metres. Unreadable where a face has no bound over the span (`dihedral_side::unread`), and for a seam or a wedge end beside a spline face, which no span carries | m | OK (decided positive through `dihedral::decide_positive`: the crease's sign carries over the span; otherwise the fold escalates at `WedgeRung::Span` with this margin, which check 4 reads as an unmarked edge with no class and no finding) |
+| contact.rs (`net_pieces`, which way an edge runs along the row of a spline wall it shares; through `dihedral::decide_nonzero`) | contact_row_way | `Σⱼ (clampⱼ(u₁) − clampⱼ(u₀)) · sⱼ` over the row's knot spans `j`: `u₀`, `u₁` the row's parameters at the edge's two ends, `clampⱼ` to the span, `sⱼ` the row's greatest speed over it (`span_speed_upper_bounds`, metres a parameter) | m | OK (a signed length, a bound from above on the length the edge runs: its sign is the way along the row; zero or in band escalates) |
+| contact.rs (`spans_within`, a knot span's place against an end of the edge; through `dihedral::decide`) | contact_row_span | the same stretches summed from an end of the edge to the far knot of each span in turn; and, on the first and the last span read, `max(u₀ − b, 0) · sⱼ` (and its mirror), what of the span lies outside the edge | m | OK (a length no less than zero, bounded from above: positive reads the span, or cuts it at the edge's end; zero leaves it out, or reads it from its knot; in band escalates) |
 | edge_nurbs.rs (`probe_pick` through `first_within`; the label is `pick_arc_rim`'s) | pcurve_iso_arc_row_direction | the largest of the carrier's three 3-D distances from the chart's point at a candidate image's own parameter — at the edge's two ends and a quarter span in — over the four closed-form arc-rim images (two rows × two `u` directions), then the measured ones | m | OK (`Margin::of` a distance; as `pcurve_iso_line_rim`: only a decided `Zero` selects, an escalation is deferred, and the arc-rim certification follows the selection) |
 | pcurve_cache.rs (`Placement::turns`) | pcurve_chart_placement | (angle − mark)×the angle's lever through `Margin::metered` (the lever an `InfSpeed`: for the azimuth, the farthest of three sampled reaches, a floor on the span's largest azimuth rate and not on the rate everywhere, which the placement needs since every outcome of its marks is a placement of the same curve (`Levers`); the tube angle's minor radius and the latitude's sphere radius, each the exact rate), the half-period marks about the window's centre (`Period::decide`); one expression, the read's one cut being the window's (`pcurve_chart_cut_side`) | m | OK (metric door, clause (iii)) |
 | pcurve_cache.rs:1268 | pcurve_map_residual | mapped point distance | m | OK |
@@ -609,6 +611,7 @@ which is what actually moves the number.
 | boolean/join.rs (`along_sign`) | bool_join_foot_travel | a DIFFERENCE of two such parameters, metered by that speed: which partner's foot the germ reaches first | m | OK |
 | boolean/join.rs (`along_sign`) | bool_join_line_travel | a DIFFERENCE of two partners' foot parameters on a straight germ's line, each the germ's unit direction · the chord to the partner: which partner the germ reaches first | m | OK |
 | boolean/join.rs (`ring_run_ccw`, through `Body::planar_run_winding_decided`) | bool_ring_run_winding | (n̂ · Newell sum, each curved edge's bulge added) / run perimeter, the closing curve's length included — 2A/P, the run's mean width | m | FIXED (F4; was a bare **m² AREA**) |
+| boolean/fate.rs (`chord`, through `Body::planar_run_winding_decided`; `circular`, through `Body::closed_curve_winding`) | bool_ring_run_winding | the same sum over the ring a kept edge closes, its own curve the closing one: 2A/P, the mean width of the piece the cut makes | m | OK |
 | boolean/ops.rs:1194–1480 | bool_sphere_* | radius/gap differences; sin × radius | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_parallel | sin(n̂1,n̂2) × arm | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_orient | cos(n̂1,n̂2) × arm | m | FIXED (was bare cosine) |
@@ -1070,12 +1073,13 @@ speculative — each row below states what it measured):
   area B), so it flags the plate's 3 mm cube at 1e-9 and 1e-12 and not
   at 1e-6 (`test_support_volume`'s module docs; its
   `the_slack_is_eps_over_the_operands_boundary` pins the slack).
-- **F4** `bool_ring_run_winding` (one predicate, five readers — the
-  boolean join's ring lane `ring_run_ccw`, the merge's role assigner
+- **F4** `bool_ring_run_winding` (one predicate, six readers — the
+  boolean join's ring lane `ring_run_ccw`, the fate cut's ring
+  (`boolean/fate.rs`, `chord` and `circular`), the merge's role assigner
   `merged_outline_ring`, tier 3's check 6 planar arm, the splitter's
   `section_loops::loop_sense` and the chord joiner's
   `RimSide::holds_outer` — and one arithmetic home,
-  `crate::loop_winding`, which all five read): the Newell AREA is
+  `crate::loop_winding`, which all six read): the Newell AREA is
   divided by the region's boundary PERIMETER, giving `2A/P` — the
   ring's MEAN WIDTH, the distance the boundary would have to move to
   sweep the enclosed region away, and the same quantity
@@ -1092,9 +1096,8 @@ speculative — each row below states what it measured):
   region's margin under ε, which is decided Zero, so no edge is
   charged for its whole carrier's fastest stretch (measured before
   that held for a spline: 85× to 2500× the length, and Zero on regions
-  26ε to 5 mm wide). For the join's open run the perimeter includes
-  the curve that
-  closes it. This retires an
+  26ε to 5 mm wide). For an open run, the join's or the fate cut's, the perimeter
+  includes the curve that closes it. This retires an
   EXECUTED in-band refusal: at ε = 1e-6 the mm pocket-subtract twin
   refused typed on a 2e-6 m² margin inside Band{1e-6, 1e-5}; the same
   decisions now carry 5e-4 / 7.5e-4 / 1e-3 m and compute on every ε row

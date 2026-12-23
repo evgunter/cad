@@ -31,3 +31,7 @@ fields do the same, and are in
 
 The variable's row holding its refused text as a value field does, with
 the reason under it and Escape putting the value back.
+
+## Closed (2026-12-23)
+
+PR 10092. The row holds the text it refused with the reason under it, and Escape puts the value back.

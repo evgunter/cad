@@ -391,6 +391,9 @@ pub enum SeatError {
         /// Which one.
         seat: Seat,
     },
+    /// The re-pick tool holds what its slot already reads, so its commit
+    /// would write nothing.
+    AsRead,
     /// A seat of the assertion tool holds a pick the form's measure
     /// does not read: a face where it counts a body's solids, a body
     /// where it measures between two faces, or a family of copies, which
@@ -451,6 +454,9 @@ impl core::fmt::Display for SeatError {
                     "the {} is a split: choose its above or below half",
                     seat.name()
                 );
+            }
+            Self::AsRead => {
+                return f.write_str("this is what it reads already: change what is picked");
             }
             Self::Unread {
                 seat,

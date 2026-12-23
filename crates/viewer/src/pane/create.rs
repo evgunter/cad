@@ -29,7 +29,7 @@ use crate::session::{
     CombineOffer, Creation, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp, admits,
 };
 use crate::theme::Theme;
-use crate::tools::{FormKind, ToolKind, ToolNotice, Way};
+use crate::tools::{FormKind, ToolKind, Way};
 use crate::widgets::{
     CANCEL, FieldRoom, FieldVocabulary, GestureVocabulary, count_field, door, value_field_ops,
 };
@@ -3733,7 +3733,9 @@ impl ViewerBehavior<'_> {
     /// while it is open: the slot and the node, what is held for it
     /// ([`crate::combine::RepickTool`]), what moves with a profile put
     /// on another frame, a split's half where the seat holds a split,
-    /// and the one committed edit, withheld while the pick is missing.
+    /// the controls of the tool that inserts a set (`Select all edges`,
+    /// `Clear picks`), and the one committed edit, withheld while the pick
+    /// is missing or is what the slot reads already.
     pub(crate) fn repick_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.repick().cloned() else {
             return;
@@ -3778,13 +3780,25 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Repick));
         }
-        self.tool_commit_row_as(
+        // A set's own controls, the inserting tool's: a blend's
+        // `Select all edges`, and `Clear picks`.
+        let set = if let Some(edges) = tool.edges() {
+            self.all_edges_row(ui, edges.target().or(tool.set_on()));
+            Some((edges.count(), Picked::Edges))
+        } else {
+            tool.faces().map(|faces| (faces.count(), Picked::Faces))
+        };
+        if self.tool_commit_row_as(
             ui,
             ToolKind::Repick,
             tool.commit(),
-            None,
-            Some(formed(tool.op())),
-        );
+            set,
+            Some(formed(
+                tool.op(self.session.committed_doc(), self.session.evaluation()),
+            )),
+        ) {
+            self.tools.clear_picks();
+        }
     }
 
     /// The mirror tool's panel: the body and the plane it is reflected
@@ -3957,7 +3971,8 @@ impl ViewerBehavior<'_> {
         super::hold::block(ui, "blend target", |ui| {
             ui.weak(match target {
                 Some(target) => format!(
-                    "{count} edges picked on {}",
+                    "{} picked on {}",
+                    crate::blend::edges_said(count),
                     crate::nodes::said_in(doc, &Said(&target, Speaker::of(doc)).sentence())
                 ),
                 None => open_pick(EdgeRole::Blended.name()),
@@ -4026,11 +4041,11 @@ impl ViewerBehavior<'_> {
         // with no renderer, and this is its one widget.
         let event = self
             .tools
-            .blend_mut()
+            .edges_mut()
             .and_then(|tool| tool.load_all_edges(target, landed, eval, index));
         if let Some(event) = event {
             self.notices.push(frame::tool_notice(
-                &ToolNotice::Blend(event),
+                &self.tools.edges_notice(event),
                 Some((landed, eval)),
             ));
         }

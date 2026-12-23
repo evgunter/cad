@@ -1122,8 +1122,12 @@ impl Tools {
             .is_some_and(|on| on.stage == Stage::Waiting)
     }
 
-    /// Whether the open tool holds only what it was opened on.
+    /// Whether the open tool holds only what it was opened on, or, for the
+    /// re-pick tool, what its slot reads, however it came to hold that.
     fn untouched(&self) -> bool {
+        if let Some(tool) = self.repick() {
+            return tool.holds_its_read();
+        }
         self.opened_on
             .as_ref()
             .is_some_and(|on| on.stage != Stage::PickedSince)
@@ -1138,6 +1142,11 @@ impl Tools {
             Some(OpenTool::Loft(tool)) => tool.clear(),
             Some(OpenTool::Blend(tool)) => tool.clear(),
             Some(OpenTool::Shell(tool)) => tool.clear(),
+            Some(OpenTool::Repick(tool)) => {
+                if !tool.clear() {
+                    return;
+                }
+            }
             None
             | Some(
                 OpenTool::Place(_)
@@ -1146,7 +1155,6 @@ impl Tools {
                 | OpenTool::Split(_)
                 | OpenTool::Pattern(_)
                 | OpenTool::Mirror(_)
-                | OpenTool::Repick(_)
                 | OpenTool::ProfileOnFace(_),
             ) => return,
         }
@@ -1307,7 +1315,9 @@ impl Tools {
     }
 
     /// **Open the re-pick tool on `tool`'s slot**, closing whatever was
-    /// open: the reads row's `re-pick` button.
+    /// open: the reads row's `re-pick` button. What it holds as it opens
+    /// is what the slot reads ([`RepickTool::reading`]), which nobody
+    /// picked here: closing it loses nothing while it holds that.
     pub fn open_repick(&mut self, tool: RepickTool) {
         self.show();
         self.put(Some(OpenTool::Repick(tool)), DropWhy::ToolOpened);
@@ -1526,14 +1536,44 @@ impl Tools {
         }
     }
 
-    /// The open blend tool, mutably — the door the all-edges
-    /// affordance loads its set through, that being a tool-state
-    /// operation and not a document edit.
-    pub fn blend_mut(&mut self) -> Option<&mut BlendTool> {
+    /// **The set of edges the open tool holds**: the blend tool's, or the
+    /// re-pick tool's at a blend's edges. The picture lights it, and
+    /// `Select all edges` loads it, whichever it is.
+    pub fn edges(&self) -> Option<&BlendTool> {
+        match &self.open {
+            Some(OpenTool::Blend(tool)) => Some(tool),
+            Some(OpenTool::Repick(tool)) => tool.edges(),
+            _ => None,
+        }
+    }
+
+    /// [`Self::edges`], mutably — the door the all-edges affordance loads
+    /// its set through, that being a tool-state operation and not a
+    /// document edit.
+    pub fn edges_mut(&mut self) -> Option<&mut BlendTool> {
         self.picked();
         match &mut self.open {
             Some(OpenTool::Blend(tool)) => Some(tool),
+            Some(OpenTool::Repick(tool)) => tool.edges_mut(),
             _ => None,
+        }
+    }
+
+    /// The list of faces the open tool holds: the shell tool's, or the
+    /// re-pick tool's at a shell's open faces.
+    pub fn faces(&self) -> Option<&ShellTool> {
+        self.shell()
+            .or_else(|| self.repick().and_then(RepickTool::faces))
+    }
+
+    /// **A notice of the edges the open tool holds**
+    /// ([`Self::edges_mut`]), as the tool that holds them says it.
+    pub fn edges_notice(&self, event: crate::blend::BlendEvent) -> ToolNotice {
+        match self.repick() {
+            Some(tool) => {
+                ToolNotice::Repick(crate::combine::RepickEvent::Blend(event), tool.name())
+            }
+            None => ToolNotice::Blend(event),
         }
     }
 
@@ -1877,6 +1917,13 @@ impl Tools {
     ) -> Vec<ToolNotice> {
         let mut notices = Vec::new();
         self.answered.clear();
+        // What a re-picked blend read came as names: its circles are read
+        // off the first picture that draws its body, before a pick is.
+        if let (Ok(index), Some(OpenTool::Repick(tool))) = (index, &mut self.open)
+            && let Some(edges) = tool.edges_mut()
+        {
+            edges.group(index);
+        }
         if self.opening()
             && let Some(OpenedOn { selection, .. }) = self.opened_on.take()
             && self
@@ -2260,8 +2307,10 @@ impl Tools {
             .reconcile(doc, None)
             .map(ToolNotice::OnFace);
         // What a tool was opened on is no pick lost ([`Self::lost`]). What
-        // the placement editor says is of the draft, not of a pick.
-        let seed = self.untouched() && self.placement().is_none();
+        // the placement editor says is of the draft, not of a pick. What
+        // the re-pick tool opened on is what a node reads, so a part of it
+        // that is gone is news.
+        let seed = self.untouched() && self.placement().is_none() && self.repick().is_none();
         let mut notices = self.reconcile_open(doc, landed);
         if seed {
             notices.clear();

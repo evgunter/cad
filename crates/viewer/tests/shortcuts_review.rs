@@ -379,3 +379,241 @@ fn two_undos_in_one_frame_take_back_two_typings() {
     d.settle().expect("settles");
     assert_eq!((d.focused(), at(&d)), (opened, steps), "{}", d.dump());
 }
+
+/// Undo's keys held down over a hand that is on the mouse: `count`
+/// presses with a move of the pointer after each, then the release.
+fn held_over_a_moving_mouse(count: u8) -> Vec<Event> {
+    let mut events = Vec::new();
+    for i in 0..count {
+        events.push(event(Key::Z, CTRL, true));
+        events.push(Event::PointerMoved(Pos2::new(300.0 + f32::from(i), 400.0)));
+    }
+    events.push(event(Key::Z, CTRL, false));
+    events
+}
+
+/// **The repeats that pile up behind a slow frame are one, whatever else
+/// arrived among them**: a hand on the mouse moves it. Red where only
+/// repeats that touch each other count as piled up.
+#[test]
+fn the_repeats_of_a_slow_frame_are_one_over_a_moving_mouse() {
+    let mut d = plate("keys-piled-moves");
+    let steps = at(&d);
+    assert!(steps >= 3, "the premise: {steps}");
+    // The same presses with a still mouse, from the same place.
+    let mut still = plate("keys-piled-still");
+    let mut presses = held_over_a_moving_mouse(9);
+    presses.retain(|event| !matches!(event, Event::PointerMoved(_)));
+    still.step(presses);
+    rest(&mut still);
+    assert_eq!(at(&still), steps - 2, "the premise: {}", still.dump());
+
+    d.step(held_over_a_moving_mouse(9));
+    rest(&mut d);
+    assert_eq!(at(&d), steps - 2, "{}", d.dump());
+}
+
+/// **Every place a click can land, right after an Undo and one frame
+/// after it**: the document steps back once, and nothing else changes it.
+#[test]
+fn a_click_behind_an_undo_changes_nothing_else() {
+    let mut wrong = Vec::new();
+    let d = plate("keys-every-place");
+    let steps = at(&d);
+    let places: Vec<(String, Pos2)> = d
+        .screen()
+        .iter()
+        .filter_map(|landed| Some((landed.text.clone(), landed.visible()?.center())))
+        .filter(|(_, at)| at.x > 920.0 && at.y > 340.0)
+        .collect();
+    drop(d);
+    for (text, pos) in places {
+        for together in [true, false] {
+            let mut d = plate("keys-every-place");
+            d.move_to(pos);
+            let click = vec![button(pos, true), button(pos, false)];
+            if together {
+                d.step([tap(Key::Z, CTRL).to_vec(), click].concat());
+            } else {
+                d.step(tap(Key::Z, CTRL).to_vec());
+                d.step(click);
+            }
+            d.settle().expect("settles");
+            let nodes = d.session().committed_doc().ids().len();
+            if at(&d) != steps - 1 || nodes != 1 {
+                wrong.push(format!("{text}, one frame {together}: at {}", at(&d)));
+            }
+            if together && !d.dump().contains("click again") {
+                wrong.push(format!("{text}: dropped without a word"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **One Undo and a click on the Redo it makes live, in one frame**: the
+/// click lands, or is said to have been dropped. Red where it is handed on
+/// before the window was drawn with the undo done, and egui drops it.
+#[test]
+fn a_click_on_the_redo_an_undo_made_live_lands() {
+    let mut d = plate("keys-live-redo");
+    let steps = at(&d);
+    let redo = d.find("Redo", 0).expect("drawn");
+    d.move_to(redo);
+    // The same click once the undo has been drawn lands.
+    d.step(tap(Key::Z, CTRL).to_vec());
+    rest(&mut d);
+    d.step(vec![button(redo, true), button(redo, false)]);
+    rest(&mut d);
+    assert_eq!(at(&d), steps, "the premise: {}", d.dump());
+    d.step(
+        [
+            tap(Key::Z, CTRL).to_vec(),
+            vec![button(redo, true), button(redo, false)],
+        ]
+        .concat(),
+    );
+    d.settle().expect("settles");
+    let said = d.dump().contains("click again");
+    assert!(at(&d) == steps || said, "at {}\n{}", at(&d), d.dump());
+}
+
+/// **A drag of a value with a save inside it**, after its press or among
+/// its moves, is one step, and ends.
+#[test]
+fn a_drag_with_a_key_inside_it_is_one_step() {
+    for split in 0..5 {
+        let (mut d, _path) = filed("keys-drag-split");
+        // Leaves the field, since a press in one being typed in selects.
+        d.step(tap(Key::S, CTRL).to_vec());
+        d.settle().expect("settles");
+        let steps = at(&d);
+        let from = field(&d, "0.003 m");
+        d.move_to(from);
+        let mut parts = vec![
+            vec![button(from, true)],
+            vec![Event::PointerMoved(from + Vec2::new(30.0, 0.0))],
+            vec![Event::PointerMoved(from + Vec2::new(60.0, 0.0))],
+            vec![button(from + Vec2::new(60.0, 0.0), false)],
+        ];
+        parts.insert(split, tap(Key::S, CTRL).to_vec());
+        // A frame each: egui loses a whole drag in one, with no key in it.
+        for part in parts {
+            d.step(part);
+        }
+        d.settle().expect("settles");
+        assert!(!d.dump().contains("Cancel drag"), "{split}: {}", d.dump());
+        assert!(at(&d) == steps + 1, "{split}: {}", d.dump());
+    }
+}
+
+/// **A burst of keys, typing and clicks, in one frame or a frame each**,
+/// ends the same.
+#[test]
+fn one_frame_and_many_end_the_same() {
+    let mut seed = 0x1234_5678_9ABC_DEF1_u64;
+    let mut roll = |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let mut wrong = Vec::new();
+    for round in 0..12 {
+        let mut did = Vec::new();
+        let mut parts: Vec<Vec<Event>> = Vec::new();
+        for _ in 0..7 {
+            let (name, events) = match roll(7) {
+                0 => ("undo", tap(Key::Z, CTRL).to_vec()),
+                1 => ("redo", tap(Key::Z, SHIFTED).to_vec()),
+                2 => ("save", tap(Key::S, CTRL).to_vec()),
+                3 => ("4", vec![Event::Text("4".to_owned())]),
+                4 => ("enter", tap(Key::Enter, Modifiers::NONE).to_vec()),
+                5 => ("back", tap(Key::Backspace, Modifiers::NONE).to_vec()),
+                _ => ("left", tap(Key::ArrowLeft, Modifiers::NONE).to_vec()),
+            };
+            did.push(name);
+            parts.push(events);
+        }
+        let run = |together: bool| {
+            let (mut d, path) = filed("keys-same-end");
+            into_the_distance(&mut d, "0.003 m");
+            if together {
+                d.step(parts.concat());
+                rest(&mut d);
+            } else {
+                for part in &parts {
+                    d.step(part.clone());
+                    for _ in 0..5 {
+                        d.step(Vec::new());
+                    }
+                }
+            }
+            d.settle().expect("settles");
+            let slot = |text: &str| text.lines().filter(|line| !line.contains("id")).count();
+            (at(&d), d.focused(), slot(&read(&path)))
+        };
+        let (one, many) = (run(true), run(false));
+        if one != many {
+            wrong.push(format!("{round} {did:?}: together {one:?}, apart {many:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **Text typed and not entered, and the click that both enters it and
+/// takes its node away**: the text is refused, its node goes, and the line
+/// says so. Red where the refusal is recorded only once the node is gone.
+#[test]
+fn text_refused_by_the_click_that_takes_its_node_is_said() {
+    let mut silent = Vec::new();
+    for button in ["Undo", "Delete"] {
+        let mut d = plate("keys-refused-and-gone");
+        into_the_distance(&mut d, "0.003 m");
+        d.type_text("37 zz").expect("settles");
+        click(&mut d, button);
+        if !d.dump().contains("37 zz") {
+            silent.push(button);
+        }
+        // Refused first and its node taken after, it is said.
+        let mut d = plate("keys-refused-then-gone");
+        into_the_distance(&mut d, "0.003 m");
+        d.type_text("37 zz").expect("settles");
+        d.key(Key::Enter, Modifiers::NONE).expect("settles");
+        click(&mut d, button);
+        if !d.dump().contains("37 zz") {
+            silent.push("the premise");
+        }
+    }
+    assert!(silent.is_empty(), "nothing said: {silent:?}");
+}
+
+/// **`Driver::settle` leaves nothing in the queue of keys**, so that what
+/// a test reads after it is what the presses came to.
+#[test]
+fn settling_empties_the_queue_of_keys() {
+    let mut d = plate("keys-settle");
+    let steps = at(&d);
+    let mut events: Vec<Event> = (0..6).flat_map(|_| tap(Key::Y, CTRL)).collect();
+    events.extend(tap(Key::Z, CTRL));
+    d.step(events);
+    d.settle().expect("settles");
+    assert_eq!(at(&d), steps - 1, "the undo is still waiting");
+}
+
+/// **A click on a button that Ctrl+N moved** says so, and presses nothing.
+#[test]
+fn a_click_on_a_button_a_key_moved_is_said() {
+    let (mut d, _path) = filed("keys-moved-button");
+    let undo = d.find("Undo", 0).expect("drawn");
+    d.move_to(undo);
+    d.step(
+        [
+            tap(Key::N, CTRL).to_vec(),
+            vec![button(undo, true), button(undo, false)],
+        ]
+        .concat(),
+    );
+    d.settle().expect("settles");
+    assert!(d.dump().contains("click again"), "{}", d.dump());
+}

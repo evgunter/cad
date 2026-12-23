@@ -48,7 +48,9 @@
 //! a one-line field; `under`, which answers the widget at a point of the
 //! last frame; and `begins_at`, which reads a frame's time before it
 //! begins.
-//! Every read of Escape is [`escape`]'s.
+//! Every read of Escape is [`escape`]'s, the one record of the field with
+//! the keyboard is [`typing`]'s, and where the keyboard goes on from a
+//! field it left is [`tabbing`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -59,6 +61,7 @@
 
 pub(crate) mod arrival;
 pub(crate) mod escape;
+pub(crate) mod tabbing;
 pub(crate) mod typing;
 
 use eframe::egui;
@@ -1557,6 +1560,7 @@ pub(crate) fn let_go_of_the_focused_edit(ctx: &egui::Context) {
         }
         data.remove_by_type::<OpenEdit>();
     });
+    typing::forget(ctx);
 }
 
 /// **One open keyboard edit**, remembered under its field's own
@@ -1571,12 +1575,11 @@ pub(crate) fn let_go_of_the_focused_edit(ctx: &egui::Context) {
 #[derive(Clone, Default, PartialEq)]
 struct OpenEdit {
     /// What the edit opened on: the text the field shows as it first
-    /// draws the edit, `None` from [`type_over`] until then.
+    /// draws the edit, `None` from [`type_over`] until then. Until the
+    /// person types ([`typing::typed_in`]) it is the field's own text even
+    /// after the document moved under it; once they have, the same
+    /// characters are an act.
     seed: Option<String>,
-    /// Whether the user has typed since it opened. Until they have,
-    /// the seed is the field's own text even after the document moved
-    /// under it; once they have, the same characters are an act.
-    typed: bool,
     /// The buffer as of the last frame, for a field showing fixed text:
     /// an arrow key makes `egui::DragValue` step its number and discard
     /// the buffer (`drag_value.rs`, `change != 0.0`), and a field
@@ -1928,8 +1931,7 @@ pub(crate) fn value_field_ops<Op>(
     let id = widget.id;
     // Every edit opens one way ([`type_over`]), whether the person's
     // click or key gave the focus this frame or the chrome did before
-    // it. A field focused this frame has not been typed into yet; one
-    // focused before it has read this frame's keys.
+    // it. A field focused this frame has read none of its keys.
     let reads_keys = widget.has_focus() && !widget.gained_focus();
     if widget.gained_focus() {
         type_over(ui.ctx(), id);
@@ -1937,30 +1939,15 @@ pub(crate) fn value_field_ops<Op>(
     let mut open = ui
         .data(|data| data.get_temp::<OpenEdit>(id))
         .or_else(|| widget.has_focus().then(OpenEdit::default));
-    if let Some(edit) = open.as_mut().filter(|_| reads_keys) {
-        if arrowed && edit.seed.is_some() {
-            let copy = edit.copy.clone();
-            ui.data_mut(|data| data.insert_temp(id, copy));
-        }
-        edit.typed |= ui.input(|input| {
-            input.events.iter().any(|event| {
-                matches!(
-                    event,
-                    egui::Event::Text(_)
-                        | egui::Event::Paste(_)
-                        | egui::Event::Cut
-                        | egui::Event::Ime(
-                            egui::ImeEvent::Commit(_) | egui::ImeEvent::DeleteSurrounding { .. }
-                        )
-                        | egui::Event::Key {
-                            key: egui::Key::Backspace | egui::Key::Delete,
-                            pressed: true,
-                            ..
-                        }
-                )
-            })
-        });
+    if let Some(edit) = open.as_ref()
+        && arrowed
+        && reads_keys
+        && edit.seed.is_some()
+    {
+        let copy = edit.copy.clone();
+        ui.data_mut(|data| data.insert_temp(id, copy));
     }
+    let typed_in = typing::typed_in(ui.ctx(), id);
     if let Some(edit) = open
         .as_mut()
         .filter(|edit| widget.has_focus() && edit.seed.is_none())
@@ -1968,7 +1955,7 @@ pub(crate) fn value_field_ops<Op>(
         let seed = source.clone().unwrap_or_else(|| rendered.borrow().clone());
         // The widget seeds the edit with its render, which a driven
         // field's expression is not; what was typed already stands.
-        if !edit.typed {
+        if !typed_in {
             ui.data_mut(|data| data.insert_temp(id, seed.clone()));
             select_all(ui.ctx(), id);
         }
@@ -1985,14 +1972,14 @@ pub(crate) fn value_field_ops<Op>(
     // it is typed or entered: a blur over it alone enters nothing.
     let entered = standing && ui.input(|input| input.key_pressed(egui::Key::Enter));
     let own = |text: &str, edit: &OpenEdit| {
-        if standing && (edit.typed || entered) {
+        if standing && (typed_in || entered) {
             return false;
         }
         props::echoed(text, &rendered.borrow())
             || source
                 .as_deref()
                 .is_some_and(|source| props::echoed(text, source))
-            || (!edit.typed
+            || (!typed_in
                 && edit
                     .seed
                     .as_deref()
@@ -2040,6 +2027,8 @@ pub(crate) fn value_field_ops<Op>(
 /// typed replaces it**: the one way an edit opens, by the person's click
 /// or key ([`value_field_ops`], as the field takes focus) or by the
 /// chrome, which gives `field` the keyboard here once it is drawn.
+/// `field` is a value field's alone: the [`OpenEdit`] left under its id is
+/// taken up as [`value_field_ops`] draws it, and by nothing else.
 ///
 /// What the edit opened on is the field's to say, and it is recorded as
 /// the field next draws ([`OpenEdit::seed`]); a key that arrives with
@@ -5704,6 +5693,9 @@ mod value_field_tests {
         /// perform it — the frame entry point's own order.
         fn frame(&mut self, events: Vec<egui::Event>) {
             let ctx = self.ctx.clone();
+            // As the app does between frames (`ViewerApp::read_keys`).
+            super::typing::between_frames(&ctx);
+            super::typing::handed(&ctx, &events);
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,

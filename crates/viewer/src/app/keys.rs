@@ -17,7 +17,7 @@
 //! the next key of a control: that key is decided at the start of a frame
 //! of its own, over what everything before it has left, and what comes
 //! after the control's act waits until the window has been drawn with it
-//! done. A click that waited is dropped, and said, where what it was aimed
+//! done ([`Act`]). A click that waited is dropped, and said, where what it was aimed
 //! at is no longer under it ([`Aim`]).
 //!
 //! Module kind: **driver** — part of the app driver: it reads and
@@ -187,12 +187,41 @@ impl Control {
 /// **What a press of the pointer was aimed at**: the widget under it in
 /// the window as it stood when the press arrived, and the document that
 /// was drawn. A press that waited for a key's act is handed on only while
-/// both still hold, or on the toolbar the first alone, since the toolbar's
-/// controls are the same ones over any document.
+/// both still hold ([`Aim::holds`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Aim {
     widget: Option<(egui::LayerId, egui::Id, egui::Rect)>,
+    /// `None` for a press that is the same over any document: one on the
+    /// toolbar, whose controls stay, or one that can only move the camera
+    /// ([`crate::pane::viewport::only_moves_the_camera`]).
     over: Option<DocumentKey>,
+}
+
+impl Aim {
+    /// Whether a press at `pos` is still aimed so, over the document
+    /// `over`.
+    fn holds(self, ctx: &egui::Context, pos: egui::Pos2, over: DocumentKey) -> bool {
+        self.widget == widget_under(ctx, pos) && self.over.is_none_or(|was| was == over)
+    }
+}
+
+/// The widget under `pos`, and where it was drawn.
+fn widget_under(
+    ctx: &egui::Context,
+    pos: egui::Pos2,
+) -> Option<(egui::LayerId, egui::Id, egui::Rect)> {
+    crate::widgets::under(ctx, pos).map(|on| (on.layer_id, on.id, on.rect))
+}
+
+/// **A control's act by its key, and how far it is.** Nothing more of the
+/// queue is handed on while there is one.
+#[derive(Clone, Copy, Debug)]
+enum Act {
+    /// This frame does it.
+    Due(Control),
+    /// Done, in a frame that drew the window as it was before: the next
+    /// frame draws what it came to.
+    Undrawn,
 }
 
 /// What arrived, and what it was aimed at, where it is a press of the
@@ -226,8 +255,8 @@ pub(super) struct Pressed {
     /// Every event not yet handed to a frame, in the order they came. One
     /// at the front that presses a control is what the next frame decides.
     arrived: VecDeque<Arrived>,
-    /// The control this frame presses.
-    due: Option<Control>,
+    /// The act that the rest of the queue waits for.
+    act: Option<Act>,
     /// The key held down, whose further presses are repeats.
     held: Option<Held>,
     /// The field handed the undo at the front, which may have moved its
@@ -243,15 +272,10 @@ impl Pressed {
         self.toolbar = Some(at);
     }
 
-    /// What a press at `pos` is aimed at, over the document `over`.
-    fn aim(&self, ctx: &egui::Context, pos: egui::Pos2, over: DocumentKey) -> Aim {
-        Aim {
-            widget: crate::widgets::under(ctx, pos).map(|on| (on.layer_id, on.id, on.rect)),
-            over: self
-                .toolbar
-                .is_none_or(|toolbar| !toolbar.contains(pos))
-                .then_some(over),
-        }
+    /// Whether everything that arrived is done, and drawn.
+    #[cfg(all(any(test, feature = "test-support"), not(target_family = "wasm")))]
+    pub(super) fn is_done(&self) -> bool {
+        self.arrived.is_empty() && self.act.is_none()
     }
 }
 
@@ -275,7 +299,7 @@ impl Pressed {
             egui::Event::WindowFocused(false) => self.held = None,
             egui::Event::PointerButton {
                 pos, pressed: true, ..
-            } if next.aim.is_some_and(|aim| aim != self.aim(ctx, *pos, over)) => {
+            } if next.aim.is_some_and(|aim| !aim.holds(ctx, *pos, over)) => {
                 outrun();
                 return false;
             }
@@ -284,14 +308,39 @@ impl Pressed {
         true
     }
 
-    /// **The repeats of the held `key` at the front, dropped**: the ones
-    /// that piled up behind a slow frame are one with the one just read.
+    /// **The repeats of the held `key` that piled up behind a slow frame,
+    /// dropped**: they are one with the one just read, up to the first
+    /// thing a person did other than hold it ([`says_nothing`]).
     fn drop_repeats(&mut self, key: egui::Key) {
-        while self.arrived.front().is_some_and(|behind| {
-            matches!(&behind.event, egui::Event::Key { key: again, pressed: true, .. } if *again == key)
-        }) {
-            self.arrived.pop_front();
+        let mut at = 0;
+        while let Some(behind) = self.arrived.get(at) {
+            if matches!(&behind.event, egui::Event::Key { key: again, pressed: true, .. } if *again == key)
+            {
+                self.arrived.remove(at);
+            } else if says_nothing(&behind.event, key) {
+                at += 1;
+            } else {
+                break;
+            }
         }
+    }
+}
+
+/// **Whether `event`, among the repeats of the held `key`, is nothing a
+/// person did between two of them**: the pointer moves under a hand that
+/// rests on it, and another key goes up.
+fn says_nothing(event: &egui::Event, key: egui::Key) -> bool {
+    match event {
+        egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_) | egui::Event::PointerGone => {
+            true
+        }
+        egui::Event::Key {
+            key: other,
+            pressed: false,
+            ..
+        } => *other != key,
+        egui::Event::Ime(ime) => !typing::composes(ime),
+        _ => false,
     }
 }
 
@@ -346,18 +395,32 @@ impl ViewerApp {
         let paged = self.page.is_some();
         let now = crate::widgets::begins_at(ctx, input);
         let over = self.document_key();
+        let map = self.input;
         let pressed = &mut self.pressed;
         for event in core::mem::take(&mut input.events) {
             let aim = match &event {
                 egui::Event::PointerButton {
-                    pos, pressed: true, ..
-                } => Some(pressed.aim(ctx, *pos, over)),
+                    pos,
+                    button,
+                    pressed: true,
+                    ..
+                } => {
+                    let widget = widget_under(ctx, *pos);
+                    let anywhere = pressed
+                        .toolbar
+                        .is_some_and(|toolbar| toolbar.contains(*pos))
+                        || widget.is_some_and(|(_, id, _)| {
+                            crate::pane::viewport::only_moves_the_camera(ctx, &map, id, *button)
+                        });
+                    let over = (!anywhere).then_some(over);
+                    Some(Aim { widget, over })
+                }
                 _ => None,
             };
             pressed.arrived.push_back(Arrived { event, aim });
         }
-        // The control's act is still to be done: no frame drew since.
-        while pressed.due.is_none()
+        while pressed.act.is_none()
+            && !typing::still_moving(ctx)
             && let Some(next) = pressed.arrived.pop_front()
         {
             let control = match &next.event {
@@ -371,9 +434,17 @@ impl ViewerApp {
                 _ => None,
             };
             let Some((control, repeats, key)) = control else {
+                if typing::waits(&input.events, &next.event) {
+                    pressed.arrived.push_front(next);
+                    break;
+                }
+                let last = typing::ends_the_frame(&next.event);
                 let notices = &mut self.notices;
                 if pressed.passes(ctx, &next, over, || notices.push(said(CLICK_OUTRUN))) {
                     input.events.push(next.event);
+                }
+                if last {
+                    break;
                 }
                 continue;
             };
@@ -411,8 +482,6 @@ impl ViewerApp {
                 }
             }
             match Taker::of(ctx, control) {
-                Taker::Field(field, _) | Taker::Unsettled(field)
-                    if begun_in.is_some_and(|begun_in| begun_in != field) => {}
                 Taker::Keeps(_) | Taker::Document if begun_in.is_some() => {}
                 Taker::Field(field, steps) => {
                     pressed.held = hold(Some(field));
@@ -431,7 +500,7 @@ impl ViewerApp {
                     self.notices.push(said(NOTHING_TO_PUT_BACK));
                     break;
                 }
-                Taker::Document => pressed.due = Some(control),
+                Taker::Document => pressed.act = Some(Act::Due(control)),
             }
         }
         typing::handed(ctx, &input.events);
@@ -439,7 +508,9 @@ impl ViewerApp {
 
     /// **The press due this frame, done**, before anything draws.
     pub(super) fn press_due(&mut self, ctx: &egui::Context, ops: &mut Vec<SessionOp>) {
-        if let Some(control) = self.pressed.due.take() {
+        let act = self.pressed.act.take();
+        if let Some(Act::Due(control)) = act {
+            self.pressed.act = Some(Act::Undrawn);
             typing::leave(ctx);
             match self.stands(control).blocked {
                 None => self.press(ctx, control, ops),
