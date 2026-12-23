@@ -98,3 +98,27 @@ Nothing dispatched.
   rewritten. On text as an entry of a sketch, Ev asked what it would
   mean, and I answered on the PR (a "text" choice beside circle and
   rectangle); it is not yet agreed.
+- 2026-12-23 — **Text: a font is the font file.** Given Ev's comment,
+  both designers moved to the same answer, neither seeing the other's:
+  the file held as a value, `harfrust` and `skrifa` run at every
+  evaluation, and a second definition that reads the font of a pinned
+  document. This replaces the entry above on the carried table.
+  **Measured by the designers** (Python tools, not our build): the rule
+  "one glyph per character, plus pair kerning" differed from HarfBuzz on
+  823 of 6,240 short ASCII strings in 195 files, 325 of them with the
+  same number of glyphs. About 860,000 strings over 12 HarfBuzz releases,
+  9.0 to 15.0: one step of eleven changed anything, 216 results, all
+  Latin. Whole files: median 267 KB, largest 10.8 MB; cut to ASCII with
+  layout kept, 10 to 85 KB. Code of ours: 400 and 800 lines estimated,
+  against 1,150 and 1,800 for the table.
+  **Not measured:** `harfrust` itself between releases (17 since January
+  2026), whether it is bit-identical across platforms, and `skera`, the
+  crate that would cut a font down. The first text unit measures all
+  three before it builds on them.
+  **Taken by me:** a held font is cut down, with whole files as the
+  fallback if `skera` disappoints; the read across documents admits
+  `Font` alone and ignores the other document's ε, since a font decides
+  nothing by it; our versions of the two crates stay in step with egui's;
+  a wall of a letter is named by the piece of the string that the shaper
+  reports for it; the lettering in lines and arcs is dropped for a font
+  file of straight lines, so that there is one kind of font.
