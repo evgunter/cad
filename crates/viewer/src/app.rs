@@ -29975,6 +29975,10 @@ mod properties_pane_tests {
                             value: 0.005 + 0.001 * f64::from(step),
                         }]);
                         driven.frame(Vec::new());
+                        // Drawn afresh, as when a run lands that another step
+                        // has already followed.
+                        driven.app.planes = crate::pane::viewport::PlanesDrawn::default();
+                        assert!(driven.app.session.busy(), "the premise");
                         seen.push(drawn(&driven, EdgeLane::GivenFirst).is_some());
                         gate.store(true, SeqCst);
                         // The picture is built on a thread of its own, and
@@ -30686,8 +30690,14 @@ mod properties_pane_tests {
             }]);
             driven.hovered(Driven::ELSEWHERE);
             assert!(driven.app.session.busy(), "the premise");
-            let still = in_lane(&driven, EdgeLane::GivenFirst);
-            assert_eq!(format!("{still:?}"), format!("{held:?}"));
+            // Kept from before, and drawn anew while the picture is behind.
+            for anew in [false, true] {
+                if anew {
+                    driven.app.planes = crate::pane::viewport::PlanesDrawn::default();
+                }
+                let still = in_lane(&driven, EdgeLane::GivenFirst);
+                assert_eq!(format!("{still:?}"), format!("{held:?}"), "anew {anew}");
+            }
             let before = driven.app.session.committed_doc().ids();
             driven.app.perform_batch(vec![SessionOp::AddDatum {
                 space: VarId::WORLD,
