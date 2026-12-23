@@ -36,7 +36,7 @@ cannot name it: `probe_review.rs`'s
 CI runs as its falsifier — `work/chord/S237.md`), `budget_meter.rs` and
 `m7_nurbs_trimmed.rs`'s promise rows all spell their own messages, as do
 the `crates/geom-brep/tests/` rows in
-`work/ciw/enclosure-asserts-print-too-few-digits-to-show-a-last-bit-red.md`.
+`work/vigil/enclosure-asserts-print-too-few-digits-to-show-a-last-bit-red.md`.
 PR 2848's helper is a half-fix for that reason and says so in its body.
 
 ## What is asked

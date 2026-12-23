@@ -3443,3 +3443,18 @@ rows it answers are closed. **Main was red on clippy from 9789's merge until
 this one**: the merge left `DocumentId` imported and unused in
 `pane/create.rs`, and I had run that merged tree's tests and not clippy. From
 here every merge I resolve runs both.
+
+**01:02Z. 9804 (files in the browser) read again: merge after four small fixes.**
+The reviewer drove the browser table in Chromium and found no new way to lose
+work. The README will name the doors that don't ask yet (New…, the part
+chooser, Reopen), which `ux/ask-before-replacing` closes. Three questions asked
+when nothing would be lost go away: a name typed back, a document undone to its
+start after a download, and a cancelled tool's label. I read the last delta.
+
+**01:15Z. 9791 (an unfinished rounded outline is drawn as it is written) merged.** I
+read its last changes: once the picture can't be drawn further, that first
+reason stays on screen whichever later row is refused too, and the "not closed"
+sentence names a way to close that the next row really offers. Merged with main
+here; clippy is clean and 1005 of 1006 rows pass. The one red,
+`no_production_source_writes_a_vertex_table`, is main's own
+(`work/green/main-red-the-raw-door-census-names-sixteen-lines-of-sweeps-test-support.md`).
