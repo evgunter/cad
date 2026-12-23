@@ -8,6 +8,7 @@ closed: 2026-12-23
 priority: P0
 cost: M
 refs: [a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3, the-at-rest-gate-certifies-embedding]
+pr: 10215
 ---
 
 Found by the reviewer of PR 10130, 2026-12-23. Run on that PR's head,
