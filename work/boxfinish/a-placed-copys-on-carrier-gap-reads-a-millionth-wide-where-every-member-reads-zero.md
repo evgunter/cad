@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-20
 priority: P2
 cost: M
+parent: a-closed-foots-zero-reach-enters-its-gap-as-an-unknown
 ---
 
 
