@@ -908,7 +908,10 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// is one number only where both are the same bits on every platform.
 /// With the fixture's points and frames built on the workspace's
 /// pure-Rust `libm` ([`sin_cos`]) and the belly's `hypot` taken from it
-/// too, 33, still none answering against another. What is left is the
+/// too, 33, still none answering against another. With a line edge read
+/// beside a ruling leg ([`region::landings`]), 44: twelve queries off a
+/// generator that every frame refused are answered in some, and one that
+/// some answered is answered in all. What is left is the
 /// rulings, whose origin is their locus, and the frame a curve carries
 /// in its section
 /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
@@ -966,7 +969,7 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
 }
 
 /// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
-const KEPT_CONE: usize = 33;
+const KEPT_CONE: usize = 44;
 
 /// **A parallel from the cone's apex is set aside, not a panic**: the
 /// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),
