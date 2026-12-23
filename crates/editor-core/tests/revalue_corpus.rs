@@ -666,8 +666,9 @@ fn revalue_boss_union_apart_to_its_parting() {
     // (PR 10046). The comparison ends there; the parting was
     // `pcurve_cylinder_chart_incident` after 3,032 before the merge was a
     // reading. These numbers were read with the escalation assertion
-    // lifted: 18 checks escalate on main too, which is what the row reads
-    // red on until PR 10118.
+    // lifted: 18 `curve_face_near_surface` probes escalate on main too,
+    // and the row reads red on them
+    // (`work/splice/main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing.md`).
     holds_until_parting(
         "boss_union",
         (3033, 2540),
