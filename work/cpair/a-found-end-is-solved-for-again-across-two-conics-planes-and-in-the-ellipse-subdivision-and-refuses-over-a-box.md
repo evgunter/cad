@@ -19,17 +19,17 @@ have none.
 leave owed where the ends have already found the only one, and over a box
 the solve is as wide as the box:
 
-| pair | arm | reads | refuses |
-|---|---|---|---|
-| two arcs in square planes meeting at a shared end | `transverse` | ± 1e-6 | ± 1e-4 |
-| a circle inside an ellipse | `coplanar_ellipses` (the subdivision) | | ± 1e-6 |
+**What is boxed is one arc's radius, the shared end held**, its centre
+moving with the radius (measured at ε 1e-9, `Sym<Interval>`, by PR 9951's
+second review):
 
-The table is the reviewer's; which quantity it boxes is not recorded here.
-**Boxing the pair's common position does not show it** (measured on the
-PR's lane): arcs of radius 0.5 and 0.3 in square planes, and a circle of
-radius 0.2 inside an ellipse of 1 by 0.5, each pair moved along `x` by up to
-± 1e-4, read their one shared end in both orders. So the refusal needs the
-two to move against each other or a size to be boxed.
+| pair | boxed | reads | refuses |
+|---|---|---|---|
+| arcs of 0.5 and 0.3 in square planes | either radius | ± 1e-6 | from ± 1e-5, in the order that gives the boxed arc first (`curve_pair_pose_basin`); the other order reads to ± 1e-3 |
+| a circle of 0.2 inside an ellipse of 1 by 0.5 | the circle's radius | ± 1e-6 | from ± 1e-5, in both orders (`curve_pair_coplanar_sub_side`) |
+
+The ellipse pair reads to ± 1e-3 with either of the ellipse's semi-axes
+boxed, or with the two moved together.
 
 A refusal, so nothing is answered wrongly; a sound joint loses its leaf's
 certificate.

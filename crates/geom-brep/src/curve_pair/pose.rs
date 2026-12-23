@@ -700,18 +700,21 @@
 //! are one stretch. So a near miss in the band's gap adjoins the found
 //! meeting and is its stretch (C5).
 //!
-//! **On the spans.** The stretch lies within a quarter turn, so a line's
-//! foot on it is monotone, and a part of it on both spans that the found
-//! meeting is not on ends at a span's end in it, within `z` of the other
-//! span. That end is a meeting the ends' readings found, so it is on the
-//! list, *if the list is whole*: every end read, and every ring by which
-//! one was taken for another decided. Over a box a ring can be undecided,
-//! the arc's gap parting the spans at some member and not at another, so
-//! only a list so decided is read ([`Every`]); any other is solved for.
+//! **On the spans.** Walk the stretch by the conic's angle, each of its
+//! points with its foot on the line. A part of it on both spans, parted
+//! from the found meeting's by points off one of them, stops where the
+//! walk crosses a span's end: the arc's own, or the line's as the foot
+//! passes it. That end is on both spans within `c`, so its own reading
+//! met it. Read in the zero it is a meeting on the list, and read in the
+//! gap (a near miss the end cuts off) it is held. So the found meeting is
+//! all there is *if the list is whole*: every end read, none held, and
+//! every ring by which one was taken for another decided. Over a box a
+//! ring can be undecided, the arc's gap parting the spans at some member
+//! and not at another, so only a list so decided is read ([`Every`]); any
+//! other is solved for.
 //!
 //! **In one plane** (`curve_pair_pose_found_run`), the pair read flat
-//! (`curve_pair_pose_level_flat`; what a lean below the zero leaves is the
-//! item "In one plane" above names). `R = c₀ + A·cos(θ − θ_hi)`, and the
+//! (`curve_pair_pose_level_flat`). `R = c₀ + A·cos(θ − θ_hi)`, and the
 //! one root the found meeting `J` leaves owed is its reflection. With `δ ≤
 //! π/2` the angle from `θ_J` to `R`'s nearer extreme, `|R′(θ_J)| = A·sin δ`
 //! and `δ ≤ (π/2)·sin δ`, so the reflection is an arc of at most
@@ -732,7 +735,13 @@
 //! distance `g² = (νs)² + σ²` has
 //! `(g²)″/2 = ν² + σ′² + σσ″ ≥ ν² − 2κm`. Where `ν²/(2κ) > m`,
 //! which gives `m ≤ 1/(2κ)`, `g²` is convex, and its points within `c` are
-//! one stretch. Shallower than about `|ν|³ = 4eκ` the inequality is false.
+//! one stretch. The conic's side of it is one stretch too. Its points
+//! within `c` of the line's at `s` are one arc, since a disc of radius
+//! `c < 1/κ` meets a convex curve of bend at most `κ` in one, and that arc
+//! holds the conic's nearest point, which moves continuously with `s`; so
+//! the arcs join up over the stretch, and every conic point within `c` of
+//! the line is in the arc at its foot. Shallower than about `|ν|³ = 4eκ`
+//! the inequality is false.
 //!
 //! A reading that does not answer leaves nothing on the log, and the pose
 //! solves for the rest.
@@ -1868,7 +1877,9 @@ fn line_conic<T: geom::StoresFoot>(
 /// **A reading tried before a longer one that answers without it**,
 /// whether it reads `answer`: its record spliced where it does, and
 /// dropped whole where it does not, its verdict too, so an abandoned
-/// reading leaves nothing beside the longer one's.
+/// reading leaves nothing on the log beside the longer one's. The symbolic
+/// tier's counts of the abandoned reading stay on the node: `detached`
+/// frames the log alone, as `k_stats::trial` does not.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a found meeting is all of them: spliced where it answers, dropped where the pose solves for the rest instead"

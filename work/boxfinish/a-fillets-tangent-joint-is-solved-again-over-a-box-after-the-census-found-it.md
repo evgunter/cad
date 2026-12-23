@@ -2,8 +2,9 @@
 id: a-fillets-tangent-joint-is-solved-again-over-a-box-after-the-census-found-it
 kind: unit
 title: A fillet arc's joint with its leg and with its wall's edge is solved again after the span ends found it, and over a box neither re-solving reads (curve_pair_pose_level_arc, curve_pair_pose_basin)
-status: review
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/an-arc-pairs-level-angle-over-a-box

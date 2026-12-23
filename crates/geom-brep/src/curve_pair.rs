@@ -525,8 +525,9 @@ enum Ring {
     Out,
     /// Within the band's escalation of one, at every member of a box.
     In,
-    /// Neither: over a box some member may stand outside. A point reading
-    /// is never open, since the gap itself is within the escalation.
+    /// Neither: over a box some member may stand outside. A decided or
+    /// in-band point reading is never open, since the gap itself is within
+    /// the escalation. A poisoned reading is, the side that claims nothing.
     Open,
 }
 
