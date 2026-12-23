@@ -421,6 +421,7 @@ fn census(which: &str, scalars: &[&str], zeros: &[f64], full: bool) {
             "power" => power_cases(zero),
             "farpower" => far_power_cases(zero),
             "farzero" => far_zero_cases(zero),
+            "hard" => hard_cases(zero),
             _ => panic!("no census {which}"),
         };
         for case in &cases {
@@ -583,6 +584,118 @@ fn far_power_with(zero: f64, degrees: &[i32], tops: &[f64], cs: &[f64], steps: &
         }
     }
     out
+}
+
+
+/// The re-read's hunt: flattening ends on forms whose rounding is large
+/// (a far-off origin, a thin ring a long way out, a kilometre sphere) and
+/// at high degree. The carrier leaves the surface at `q` along `n` by
+/// `h(t) = a(t - 0.4)^p` while it moves `s` metres along a tangent `d`.
+fn hard_cases(zero: f64) -> Vec<Case> {
+    let unit = |v: Vec3<f64>| v * (1.0 / v.norm());
+    let axis = unit(Vec3::new(0.3, 0.5, 0.81));
+    let n = unit(axis.cross(Vec3::new(0.1, 0.9, 0.3)));
+    let d = axis.cross(n);
+    let tol = Tol::witness();
+    let o = Point3::origin();
+    let cyl = |origin: Point3<f64>| Surface::Cylinder {
+        frame: geom::Frame::new(origin, axis, n),
+        radius: geom::Radius::fixture(1000.0, tol),
+    };
+    let torus = |q: Point3<f64>, big: f64, small: f64| Surface::Torus {
+        frame: geom::Frame::new(q - n * (big + small), axis, n),
+        ring: geom::RingTorus::fixture(big, small, tol),
+    };
+    let far = o + n * 500.0 + axis * 400.0;
+    let configs: Vec<(&str, Surface<f64>, Point3<f64>, Vec3<f64>, f64, &[i32])> = vec![
+        ("cyl-off", cyl(far - n * 1000.0), far, axis, 1.0, &[3, 5]),
+        ("cyl-hi", cyl(o), o + n * 1000.0, axis, 1.0, &[9]),
+        ("torus-900-0.1", torus(o + n * 900.1, 900.0, 0.1), o + n * 900.1, d, 1e-6, &[3]),
+        ("torus-100-0.1-far", torus(far, 100.0, 0.1), far, d, 1e-6, &[3]),
+        ("torus-600-300", torus(o + n * 900.0, 600.0, 300.0), o + n * 900.0, d, 1e-6, &[3]),
+        (
+            "sphere-1km",
+            Surface::Sphere {
+                frame: geom::Frame::new(o, axis, n),
+                radius: geom::Radius::fixture(1000.0, tol),
+            },
+            o + n * 1000.0,
+            d,
+            1e-6,
+            &[3, 5],
+        ),
+    ];
+    let r0 = 0.4f64;
+    let mut out = Vec::new();
+    let only = std::env::var("HARD").unwrap_or_default();
+    for (name, surface, q, along, s, degrees) in configs {
+        if !name.contains(&only) {
+            continue;
+        }
+        eprintln!("config {name}");
+        for &p in degrees {
+            for top in [1e2, 1e4, 1e6] {
+                let a = top * zero / (1.0 - r0).powi(p);
+                for flip in [false, true] {
+                    let mut net: Vec<_> = (0..=p)
+                        .map(|i| {
+                            let h = a * (-r0).powi(p - i) * (1.0 - r0).powi(i);
+                            let x = f64::from(i) / f64::from(p);
+                            q + along * (s * if flip { 1.0 - x } else { x }) + n * h
+                        })
+                        .collect();
+                    if flip {
+                        net.reverse();
+                    }
+                    let net = bezier(net);
+                    let side = |t: f64| exact_side(&net, &surface, t);
+                    let mut roots = Vec::new();
+                    let cuts = 8;
+                    let sides: Vec<i8> = (0..=cuts)
+                        .map(|i| side(f64::from(i) / f64::from(cuts)))
+                        .collect();
+                    for i in 0..cuts {
+                        let (lo, hi) = (
+                            f64::from(i) / f64::from(cuts),
+                            f64::from(i + 1) / f64::from(cuts),
+                        );
+                        let (sa, sb) = (sides[i as usize], sides[i as usize + 1]);
+                        if sa != 0 && sa == -sb {
+                            roots.extend(exact_root(&net, &surface, (lo, hi)));
+                        }
+                    }
+                    eprintln!("  {name} p={p} top={top:e} flip={flip}: roots {roots:?}");
+                    for c in [0.03, 0.25, 0.5, 0.75, 0.9] {
+                        for k in [-3, 0, 3, 22] {
+                            let eta = (c * zero / a).powf(1.0 / f64::from(p));
+                            let t0 = stepped(r0 + eta, k);
+                            let (span, end) = if flip {
+                                ((0.0, 1.0 - t0), 1.0 - t0)
+                            } else {
+                                ((t0, 1.0), t0)
+                            };
+                            out.push(Case {
+                                label: format!("hard {name} p={p} top={top:e} c={c} k={k} flip={flip}"),
+                                net: net.clone(),
+                                surface: surface.clone(),
+                                span,
+                                roots: roots.clone(),
+                                end,
+                                speed: s,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+#[ignore = "review census: run by name with --nocapture"]
+fn census_hard() {
+    census("hard", &["f64", "interval"], &[1e-12, 2e-13, 1e-9], true);
 }
 
 #[test]

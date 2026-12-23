@@ -1425,9 +1425,15 @@ fn past_the_end<T: Decide>(
 ) -> Result<Meeting<T>, CompositeRefusal> {
     let end = if at_start { piece.a } else { piece.b };
     match decide(ROOT_ON, off(end).1, band) {
-        Ok(Sign::Positive | Sign::Negative) => return Ok(Meeting::Past),
+        Ok(Sign::Positive | Sign::Negative) => {
+            arm("past:off");
+            return Ok(Meeting::Past);
+        }
         Ok(Sign::Zero) => {}
-        Err(diag) => return Ok(Meeting::Stretch(run(), MeetFault::Escalated(diag))),
+        Err(diag) => {
+            arm("past:gap");
+            return Ok(Meeting::Stretch(run(), MeetFault::Escalated(diag)));
+        }
     }
     arm("past:on");
     let reach = outward(piece, at_start, far, past);
