@@ -1249,6 +1249,12 @@ mod document_name_and_checks_window {
     fn escape_closes_every_floating_window() {
         use viewer::app::Floating;
         let mut driver = started_empty("escape-every-window");
+        // Saved, so Add part… has a folder to list (it is greyed before
+        // the first save).
+        driver
+            .save(&common::tempdir("escape-every-window-doc").join("doc.pncad"))
+            .expect("the document saves");
+        assert!(driver.session().path().is_some(), "the premise: saved");
         for window in Floating::ALL {
             match window {
                 Floating::Checks => open_checks(&mut driver),
@@ -2075,6 +2081,14 @@ mod one_reader {
         let dump = d.dump();
         assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
         assert!(!dump.contains("were discarded"), "{dump}");
+        let stays = "made; the changes pending in the profile editor stay open on Profile";
+        assert!(dump.contains(stays), "and the line says so: {dump}");
+        // A creation too, whose press moves nothing in the pane.
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        let dump = d.dump();
+        assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
+        assert!(dump.contains(stays), "said again: {dump}");
     }
 
     /// **An assertion stands in no space, so a datum made with it

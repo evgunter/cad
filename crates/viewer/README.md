@@ -1369,7 +1369,7 @@ for a label, `Opens` for a control,
 which the advisory-checks badge is because a tooltip is the wrong home
 for text a reader keeps open while acting on it. There is one member
 per read — the at-rest verdict, the advisory checks, the nodes the
-landed run failed, the product fault, the budget's δ, the store that keeps no preferences, the
+landed run failed, the product fault, the standing product, the budget's δ, the store that keeps no preferences, the
 committed profiles this view cannot draw, the
 held edges the index cannot name, and
 the three display seams that hold a refusal (scene, pick index,
@@ -1381,14 +1381,16 @@ lowest) — `checks: clear`, `checks: 1 warning, 2 notes` — so whether
 any check is flagging anything reads at a glance without reading as a
 failure, which only a node that failed to evaluate does; a registry
 that was run and refused reads `checks: refused`, its own words on
-hover and in the window, never `not run`. The at-rest badge is
+hover and in the window, never `not run`. The standing product
+(`frame::product_entry`) is silent only while the product fault stands
+in its place. The at-rest badge is
 advisory for the same reason, whatever it counts. The profiles and held-edges
 reads are the two members that HOLD nothing: each writer
 re-takes its read every frame and the application zeroes it whether or
 not the viewport drew, so it says what the last frame found. The toolbar draws
 before the panes, so it trails the view it describes by one frame and
 no more — a bounded lag, where a latch with no sweeper is unbounded. **The population is every
-`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven — and that rule
+`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve — and that rule
 ranges over the property rather than over the `_badge` naming
 convention it happens to agree with today; it is complete because
 `Badge`'s fields and its three constructors are private to `frame`, so
@@ -2340,8 +2342,9 @@ performs each door's operation with no gesture open and compares both
 the rendering and the variant. **The controls that stand at rest keep
 the other posture** — disabled rather than absent, saying their
 refusal: Undo and Redo (`Refusal::nothing_to_step`), Open…, Save and
-Save As… with no chooser backend, and a part-chooser entry that cannot
-be picked (the open document's own file). **And reachable at every window width**:
+Save As… with no chooser backend, **Add part…** before the document's
+first save, and a part-chooser entry that cannot be picked (a document
+whose product is empty, or whose file does not load). **And reachable at every window width**:
 the cancel doors never fold into the toolbar's menu, and a window
 narrower than the floor scrolls the toolbar into reach rather than
 clipping it — a clipped control is not small, it is gone, and for these
@@ -2421,11 +2424,12 @@ names (the pattern, not the pattern's placement;
 `SessionOp::selects_what_it_makes`). **A selection the program makes
 never drops work a person has not finished**: where the editor on the
 selected profile holds changes the document does not, the selection
-stays (`Drafts::leaving_loses`). **Undo takes back the whole press, its
+stays (`Drafts::leaving_loses`), and the status line says what was made
+and what stays open (`offer::Stayed`). **Undo takes back the whole press, its
 selection included, and redo puts it back**: an undo that leaves the
 selection on what the document no longer holds goes back to what the
 press replaced, and its redo selects what the press made again, unless
-something else was selected in between. The session keeps this with the
+something has been selected since the last undo or redo. The session keeps this with the
 step, in memory (`OpOutcome::selects`). An act a finding offers
 (`SessionOp::AssertQuieting`) is no create gesture and keeps the
 selection. A default is the
@@ -2526,11 +2530,13 @@ is its preview.
   the history owns.
 - **New plane**, **New axis** and **New frame** each insert a datum
   (`SessionOp::AddDatum`, DESIGN `[placement.datums]`) into the selected
-  body's space, or the world with nothing selected or a node that
-  stands in no space (`world::datum_space`), at its origin, and
+  body's space, a selected new space, or the world with nothing
+  selected or any other node that stands in no space
+  (`world::datum_space`), at its origin, and
   open the placement editor on it with one mate row of that kind. A
-  face selected when the button is clicked is that row's first pick,
-  as a click on it would be, where the row reads it
+  face selected when the button is clicked is that row's far side,
+  written in the step that makes the datum so that one undo takes back
+  both (`DatumSeat`), where the row reads it
   (`ViewerBehavior::datum_reads`): New plane takes a flat face, New
   axis a face turned about an axis (a cylinder, a cone, a torus, a
   spindle), New frame none; the datum is then seated on the face, and

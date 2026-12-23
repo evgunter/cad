@@ -206,8 +206,8 @@ fn a_create_form_proposes_kind_n_counted_among_that_kinds_nodes() {
     let doc = relabelled(&doc, profile, "Extrude 5", tol);
     assert_eq!(
         proposal(&doc).as_deref(),
-        Some("Extrude 5"),
-        "a profile's label is not an extrude's"
+        Some("Extrude 6"),
+        "a label any node carries is taken, whatever its kind"
     );
     assert_eq!(
         proposed_label(&doc, "Ex\ttrude"),
@@ -813,6 +813,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         &mut session,
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         },
         "plane",
     );

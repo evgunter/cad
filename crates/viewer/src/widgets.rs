@@ -459,9 +459,15 @@ fn wrapped_in_region(
     ui: &egui::Ui,
     text: impl Into<egui::WidgetText>,
 ) -> std::sync::Arc<egui::Galley> {
+    // A region that asks for one line (a toolbar entry bounded in
+    // width) is cut with an ellipsis; every other region wraps.
+    let mode = match ui.style().wrap_mode {
+        Some(egui::TextWrapMode::Truncate) => egui::TextWrapMode::Truncate,
+        _ => egui::TextWrapMode::Wrap,
+    };
     text.into().into_galley(
         ui,
-        Some(egui::TextWrapMode::Wrap),
+        Some(mode),
         ui.available_width().max(message_floor(ui)),
         egui::FontSelection::Default,
     )

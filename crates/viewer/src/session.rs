@@ -100,8 +100,9 @@ pub mod select;
 pub use author::{BooleanSpec, EachMember, PartSelectSpec, PatternDirection, PatternRuleSpec};
 pub use delete::DeleteAffordance;
 pub use op::{
-    AssertedClaim, AssertedSeat, CancelDoor, Creation, FreeMoveName, GestureName, OpOutcome,
-    PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp, ToolPlane, ValueGestureName,
+    AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FreeMoveName, GestureName,
+    OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp, ToolPlane,
+    ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -554,6 +555,9 @@ pub struct DocSession {
     /// [`Self::inserts`] is keyed. In memory only: a step read from the
     /// folder has none, and its undo moves no selection.
     presses: std::collections::BTreeMap<HistoryId, Pressed>,
+    /// What the last undo or redo left selected: a selection still equal
+    /// to it is no choice the person has made since.
+    stepped: Option<Selection>,
     /// The document seam: the opened file's own directory, consulted
     /// lazily (the directory rule and the scan-at-resolution posture
     /// are [`DirResolver`]'s docs). A session over an in-memory
@@ -1316,6 +1320,7 @@ impl DocSession {
             landed_layout: Vec::new(),
             inserts: std::collections::BTreeMap::new(),
             presses: std::collections::BTreeMap::new(),
+            stepped: None,
             resolver: None,
             store: Arc::new(parts::StoreRead::unbacked()),
             read_head: None,
@@ -2653,8 +2658,7 @@ impl DocSession {
                 self.history.current(),
                 Pressed {
                     replaced,
-                    made: outcome.made,
-                    taken_back: false,
+                    made: outcome.made.filter(|_| selects),
                 },
             );
         }
@@ -2782,7 +2786,7 @@ impl DocSession {
                 OpOutcome::default()
             }
             SessionOp::ReadFolder => {
-                self.reread_store(None);
+                self.take_store_read(None, parts::Reach::Folder);
                 OpOutcome::default()
             }
             SessionOp::Open(path) => self.open(&path),
@@ -2999,12 +3003,7 @@ impl DocSession {
     fn creation_door(&self, op: SessionOp) -> Result<Creating, Refusal> {
         match op {
             SessionOp::AddProfile { loops } => self.add_profile(loops),
-            SessionOp::AddDatum { space } => Ok(creating(move |run| {
-                run.insert(Node::datum(
-                    Operand::Var(space),
-                    pncad::document::stand().bundle(),
-                ))
-            })),
+            SessionOp::AddDatum { space, seat } => Ok(self.add_datum(space, seat.as_deref())),
             SessionOp::DrawOnFace {
                 face,
                 traced,
@@ -3097,10 +3096,17 @@ impl DocSession {
     /// **Read the folder again** ([`parts::StoreRead::taken`]), for the
     /// committed document's references and the part `also`.
     fn reread_store(&mut self, also: Option<DocumentId>) {
+        self.take_store_read(also, parts::Reach::Referenced);
+    }
+
+    /// **Read the folder as far as `reach` says**, for the committed
+    /// document's references and the part `also`.
+    fn take_store_read(&mut self, also: Option<DocumentId>, reach: parts::Reach) {
         self.store = Arc::new(parts::StoreRead::taken(
             self.resolver.as_deref(),
             self.committed_doc(),
             also,
+            reach,
             self.tol,
         ));
     }
@@ -3901,26 +3907,25 @@ impl DocSession {
     ///
     /// An undo that leaves the selection on what the document no longer
     /// holds goes back to what the press replaced; a selection the
-    /// document still holds stands. A redo selects what the press made
-    /// where its undo took the selection back and nothing else has been
-    /// selected since.
+    /// document still holds stands. A redo selects what the press made,
+    /// unless something has been selected since the last undo or redo.
     fn selection_stepped(&mut self, direction: Step, left: HistoryId) -> Option<Selection> {
         let selection = &self.derived.selection;
-        match direction {
-            Step::Undo => {
-                if selection.held_by(self.history.doc()) {
-                    return None;
-                }
-                let press = self.presses.get_mut(&left)?;
-                press.taken_back = true;
-                Some(press.replaced.clone())
-            }
-            Step::Redo => {
-                let press = self.presses.get_mut(&self.history.current())?;
-                let back = core::mem::take(&mut press.taken_back) && press.replaced == *selection;
-                press.made.filter(|_| back).map(Selection::Node)
-            }
-        }
+        let selects = match direction {
+            Step::Undo => self
+                .presses
+                .get(&left)
+                .filter(|_| !selection.held_by(self.history.doc()))
+                .map(|press| press.replaced.clone()),
+            Step::Redo => self
+                .presses
+                .get(&self.history.current())
+                .filter(|_| self.stepped.as_ref() == Some(selection))
+                .and_then(|press| press.made)
+                .map(Selection::Node),
+        };
+        self.stepped = Some(selects.clone().unwrap_or_else(|| selection.clone()));
+        selects
     }
 
     /// Refused mid-gesture by BOTH tables
@@ -4253,6 +4258,7 @@ impl DocSession {
         // History ids are arena positions of the outgoing history.
         self.inserts.clear();
         self.presses.clear();
+        self.stepped = None;
         self.forget_priced_delete();
         // A bundle's scratch solve names a placement of the outgoing
         // document, which the incoming one may hold by the same id.
@@ -4646,6 +4652,56 @@ impl DocSession {
                 intact: run.doc().outputs(split),
             })
         }))
+    }
+
+    /// **A datum at `space`'s origin** ([`SessionOp::AddDatum`]), written
+    /// seated where `seat` lands ([`Self::datum_seated`]).
+    fn add_datum(&self, space: VarId, seat: Option<&DatumSeat>) -> Creating {
+        let seated = seat.and_then(|seat| self.datum_seated(space, seat));
+        creating(move |run| {
+            let datum = run.insert(datum_in(space))?;
+            if let Some(constraints) = seated {
+                bundle_run(run, datum, &PlaceTarget::Space(space), constraints)?;
+            }
+            Ok(datum)
+        })
+    }
+
+    /// **The bundle seating a new datum on `seat`**: the one the
+    /// placement editor writes for that mate, formed and solved over a
+    /// scratch copy the datum is inserted into, where it takes the id the
+    /// commit mints. `None` where the mate does not form or solve.
+    fn datum_seated(
+        &self,
+        space: VarId,
+        seat: &DatumSeat,
+    ) -> Option<Vec<pncad::document::Constraint<Formula>>> {
+        let run_over = |doc: &Doc<ProfileProgram>, memo: Option<&Evaluation<f64>>| {
+            pncad::document::evaluate(
+                doc,
+                memo,
+                &pncad::document::CancelToken::new(),
+                &self.eval_options(),
+                self.tol,
+            )
+        };
+        let mut run = Recording::start(self.committed_doc(), self.tol);
+        let datum = run.insert(datum_in(space)).ok()?;
+        let standing = run_over(run.doc(), self.evaluation());
+        let mut tool = crate::placement::PlacementEditor::edit(run.doc(), datum).ok()?;
+        tool.add_mate(seat.kind);
+        // What a pick does not fill is left out of the bundle, which then
+        // holds no mate.
+        let _ = tool.pick(run.doc(), seat.face.clone());
+        let bundle = tool.proposal(run.doc(), &standing, self.tol).ok()?.bundle;
+        if bundle.iter().all(|constraint| constraint.mate().is_none()) {
+            return None;
+        }
+        let target = PlaceTarget::Space(space);
+        bundle_run(&mut run, datum, &target, bundle.clone()).ok()?;
+        let seated = run_over(run.doc(), Some(&standing));
+        let solved = pncad::document::SolvedPoses::of(run.doc(), &seated);
+        (solved.fault(datum).is_none() && solved.relative(datum).is_some()).then_some(bundle)
     }
 
     /// **The plane a split or a mirror reads** ([`ToolPlane`]): a picked
@@ -6473,13 +6529,12 @@ struct Insert {
 }
 
 /// **What one step did to the selection**: what was selected when it was
-/// taken, as the document before it held it, the node it made where it
-/// was a creation, and whether an undo has gone back to `replaced`.
+/// taken, as the document before it held it, and the node it made where
+/// it selects one ([`SessionOp::selects_what_it_makes`]).
 #[derive(Debug, Clone)]
 struct Pressed {
     replaced: Selection,
     made: Option<RecipeNodeId>,
-    taken_back: bool,
 }
 
 /// **A creation's run, decided and not yet staged**: what a creating
@@ -6583,6 +6638,11 @@ fn creating(
     action: impl FnOnce(&mut Recording<'_, ProfileProgram>) -> Result<RecipeNodeId, EditError> + 'static,
 ) -> Creating {
     taking_over(Takeover::nothing(), move |run| action(run).map(Wrote::one))
+}
+
+/// A datum at `space`'s origin, every value zero.
+fn datum_in(space: VarId) -> pncad::document::AuthoredNode {
+    Node::datum(Operand::Var(space), pncad::document::stand().bundle())
 }
 
 /// Insert one solid tube ([`SessionOp::AddTube`]): it reads no node, so
@@ -7943,6 +8003,7 @@ impl core::fmt::Debug for DocSession {
             landed_layout: _,
             inserts: _,
             presses: _,
+            stepped: _,
             resolver,
             store,
             read_head,

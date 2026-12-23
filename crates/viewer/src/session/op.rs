@@ -17,7 +17,7 @@ use std::path::PathBuf;
 
 use pncad::document::{
     Coord, Doc, DocEdit, DocumentId, Formula, Frame, FreeVar, Label, LoopProgram, Maintenance,
-    Mate, MateRef, Operand, ProfileProgram, RecipeNodeId, SlotId, StepId, VarId, VarName,
+    Mate, MateRef, Operand, ProfileProgram, RecipeNodeId, SlotId, StepId, VarId, VarKind, VarName,
 };
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
@@ -39,6 +39,16 @@ pub enum SaveAct {
     Overwrite,
     /// [`SessionOp::SaveAsNewDocument`].
     NewDocument,
+}
+
+/// **The face a new datum is seated on**, by one mate of `kind`: its
+/// plane on a flat face, its axis on a turned one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DatumSeat {
+    /// What the mate reads of both sides.
+    pub kind: VarKind,
+    /// The face.
+    pub face: FaceSelection,
 }
 
 /// One typed operation on the session.
@@ -410,8 +420,10 @@ pub enum SessionOp {
     /// **Read the document's folder again** ([`crate::parts::StoreRead`]),
     /// evaluating nothing: the Add part listing and each reference's
     /// standing are read off the new read, so a part saved since the
-    /// last one is offered its accept. Opening the Add part chooser and
-    /// its Rescan push it.
+    /// last one is offered its accept. It reaches every document of the
+    /// folder ([`crate::parts::Reach::Folder`]), for the listing: opening
+    /// the Add part chooser and its Rescan push it, and the open chooser
+    /// pushes it again after a read that reached less.
     ReadFolder,
     /// Replace the session's document with a file's, and restore the
     /// display frames its saved layout holds ([`crate::layout`]); what
@@ -687,10 +699,16 @@ pub enum SessionOp {
     /// editor then places (create, then edit). A plane or an axis is
     /// read off it through a role; which one the editor's first row
     /// reads is the tool's, not the document's.
+    ///
+    /// With a `seat`, the same step seats it: one press, one undo. A
+    /// seat whose mate does not form or solve is left out, and the
+    /// placement editor, which opens holding it, says why.
     AddDatum {
         /// The space it is placed into: where the selected body is
         /// drawn, or the world.
         space: VarId,
+        /// The face it is seated on, where one is.
+        seat: Option<Box<DatumSeat>>,
     },
     /// **An empty profile drawn on a datum's frame** (D10
     /// `[placement.datums]`): the profile-on-a-face form with a datum

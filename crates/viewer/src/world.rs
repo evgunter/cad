@@ -1607,8 +1607,9 @@ impl core::fmt::Display for InSpaces {
 
 /// **The space a new datum goes in for the selected `node`**: the space
 /// it is drawn in ([`drawn_space`]), so the graph's path and the
-/// viewport's agree. A node in no space (an assertion, say) says nothing
-/// of where a datum goes, so it is read as nothing selected: the world.
+/// viewport's agree. A `new_space()` is in no space and names one, its
+/// own. Any other node in no space (an assertion, say) says nothing of
+/// where a datum goes, so it is read as nothing selected: the world.
 ///
 /// # Errors
 ///
@@ -1620,7 +1621,11 @@ pub fn datum_space(
 ) -> Result<VarId, InSpaces> {
     match drawn_space(doc, &shown_spaces(doc, standing), node) {
         Ok(space) => Ok(space),
-        Err(DrawnSpaceFault::NoSpace) => Ok(VarId::WORLD),
+        Err(DrawnSpaceFault::NoSpace) => Ok(doc
+            .node(node)
+            .filter(|held| crate::graph::is_new_space(held))
+            .and_then(|_| doc.outputs(node).first().copied())
+            .unwrap_or(VarId::WORLD)),
         Err(DrawnSpaceFault::InSpaces(in_spaces)) => Err(in_spaces),
     }
 }

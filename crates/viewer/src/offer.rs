@@ -134,14 +134,58 @@ pub struct Dropped {
     pub editor: Editor,
 }
 
-/// **The live editor a dropped draft was held in**: both drop a draft
-/// alike, and the notice names which.
+/// **A creation that left the selection where it was**, since moving it
+/// would have dropped a draft: what was made is not what the pane shows,
+/// so the line says it was made and what stays open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stayed {
+    /// The node made, as the document speaks it.
+    pub made: String,
+    /// The node the draft edits.
+    pub said: String,
+    /// Which editor holds it.
+    pub editor: Editor,
+}
+
+impl Stayed {
+    /// **As the line carries it**. [`crate::frame::Retold::Never`]:
+    /// nothing else says the press did something.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for Stayed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} made; the changes pending in the {} stay open on {}",
+            self.made, self.editor, self.said
+        )
+    }
+}
+
+/// **The live editor a draft is held in**: both drop a draft alike, and
+/// the notice names which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Editor {
     /// The profile editor.
     Profile,
     /// The placement editor (`crate::placement::PlacementEditor`).
     Placement,
+}
+
+impl std::fmt::Display for Editor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Profile => "profile editor",
+            Self::Placement => "placement editor",
+        })
+    }
 }
 
 /// Why a pending draft was let go of.
@@ -196,14 +240,10 @@ impl std::fmt::Display for Dropped {
             DropWhy::NodeGone => "it is no longer in the document",
             DropWhy::NotLanded => "the change they were made over did not land",
         };
-        let editor = match self.editor {
-            Editor::Profile => "profile editor",
-            Editor::Placement => "placement editor",
-        };
         write!(
             f,
-            "{}: the changes pending in the {editor} were discarded — {why}",
-            self.said
+            "{}: the changes pending in the {} were discarded — {why}",
+            self.said, self.editor
         )
     }
 }

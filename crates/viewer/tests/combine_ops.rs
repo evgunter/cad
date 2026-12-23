@@ -1137,6 +1137,7 @@ fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
         &mut session,
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
+            seat: None,
         },
     );
     tools.open_repick(
