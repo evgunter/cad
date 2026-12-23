@@ -53,8 +53,7 @@
 //!   the carrier is off the wall there ([`ImageRefusal::OffWall`], at
 //!   the wall's nearest foot's distance, not the lost path's); with one,
 //!   the path has lost a wall that is still there
-//!   ([`ImageRefusal::Foot`], or [`ImageRefusal::ClosedSide`] at a
-//!   seam).
+//!   ([`ImageRefusal::Foot`]), or the carrier has passed a seam.
 //! - **A side.** The projection is clamped to the wall's rectangle, so
 //!   where the carrier runs past a side the path is pressed against it,
 //!   and is accepted while the carrier is within the band beyond it.
@@ -64,16 +63,24 @@
 //!   once, with a break at each landing ([`landing`]), as at a knot line
 //!   of the wall. An image that misses at the cap with no landing is
 //!   refused as built.
-//! - **A seam.** A carrier that crosses a side the wall closes across
-//!   continues in the chart's cover. The cover is decided and not built
-//!   (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`):
-//!   limb 3's boxes are cut to the rectangle. Until it is, a carrier that
-//!   passes a seam by more than the band refuses typed
-//!   ([`ImageRefusal::ClosedSide`]), told apart from a carrier leaving
-//!   the wall across an open side. Within the band it is pressed against
-//!   the seam like any side. An arc that ends on a seam, or starts on
-//!   one, or runs along one, is imaged from the side it runs on, one
-//!   image.
+//! - **A seam.** A side the wall closes across is no side of the wall.
+//!   A carrier that passes one by more than the band is followed on in the
+//!   chart's cover, lap by lap ([`Laps`]): a foot pressed against the seam
+//!   is sought again from the seam's other side, in the next lap
+//!   ([`settle`]). The image is one curve running on past the seam, and
+//!   **breaks where the path crosses it**, with its foot on the seam line,
+//!   whether or not the unbroken image misses there: the wall on the two
+//!   sides of a seam is two boundary rows, a closure gap apart. The spans
+//!   beside a seam may miss by that gap on top of their share, since the
+//!   path steps across it; the certificate charges both. Within the band a
+//!   path is pressed against a seam as against any side, so an arc that
+//!   ends on a seam, or starts on one, or runs along one, is imaged from
+//!   the side it runs on, one image; and in the cover a stretch that stands
+//!   past a seam by no more than the image's own share of the band is put
+//!   on the seam line ([`settled_on_seams`]).
+//! - **The placed copy.** An image in the cover is moved whole laps, so its
+//!   point at the middle of the edge's interval lies in the wall's knot
+//!   domain: C4's principal window ([`crate::chart_cover`]).
 //! - **The miss.** Midway between each pair of feet the image is read
 //!   against the path: the distance on the wall between the image's
 //!   point and the path's own foot there, continued from the foot
@@ -107,7 +114,9 @@ use geom::{Curve3, NurbsCurve2, NurbsSurface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Decide, Point2, Point3};
 
+use crate::chart_cover::laps::{Laps, laps};
 use crate::edge_nurbs::CarrierDomainRefusal;
+use crate::ssi::ChartAxis;
 
 /// The image's least degree. A carrier of a higher degree is imaged at
 /// its own.
@@ -183,12 +192,6 @@ pub enum WallImageStop {
         /// The largest distance between two of them, in metres.
         apart: f64,
     },
-    /// The carrier passes a side of the wall's chart that the wall
-    /// closes across (a seam) by more than the band.
-    ClosedSide {
-        /// The carrier's parameter there.
-        t: f64,
-    },
 }
 
 impl core::fmt::Display for WallImageStop {
@@ -222,11 +225,6 @@ impl core::fmt::Display for WallImageStop {
                  of the carrier, {apart:e} m apart (sheets of the wall farther apart than the \
                  tolerance and nearer than its band's far edge reaches), so the carrier has no \
                  one image on it"
-            ),
-            Self::ClosedSide { t } => write!(
-                f,
-                "at its parameter {t:e} the carrier crosses a side of the wall's chart that the \
-                 wall closes across (a seam), and an image across a seam is not built yet"
             ),
         }
     }
@@ -304,17 +302,6 @@ pub(crate) enum ImageRefusal {
         /// The largest distance between two of them, in metres.
         apart: f64,
     },
-    /// The carrier passes a side of the wall's chart that the wall
-    /// closes across (a seam) by more than the band at the parameter
-    /// `t`: its path continues in the chart's cover, which the image
-    /// does not yet follow
-    /// (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`).
-    /// A carrier that leaves the wall across an open side is
-    /// [`Self::OffWall`].
-    ClosedSide {
-        /// The parameter.
-        t: f64,
-    },
     /// The interpolation through the feet refused.
     Fit,
     /// The image still missed the carrier's foot path at the cap. The
@@ -336,8 +323,8 @@ pub(crate) trait ImageLane: Sized {
     /// The foot path stopped short of the carrier's parameter `t`, at
     /// the chain's foot `node`.
     fn foot(t: f64, node: u32, last_distance: f64) -> Self;
-    /// The image stopped where and why `stop` says: off the wall, at an
-    /// ambiguous branch, or at a seam.
+    /// The image stopped where and why `stop` says: off the wall, or at an
+    /// ambiguous branch.
     fn stop(stop: WallImageStop) -> Self;
     /// The carrier's distance from the wall could not be read (poison):
     /// limb 1's refusal of the reading.
@@ -382,7 +369,6 @@ impl ImageRefusal {
             Self::AmbiguousBranch { t, apart } => {
                 E::stop(WallImageStop::AmbiguousBranch { t, apart })
             }
-            Self::ClosedSide { t } => E::stop(WallImageStop::ClosedSide { t }),
             Self::Fit => E::fit(),
             Self::Miss(read) => E::miss(read),
         }
@@ -421,6 +407,100 @@ impl<T: geom_core::Real> Read<'_, T> {
     }
 }
 
+/// A wall as the path reads it: its net, and the laps of the channels the
+/// path is followed past the seams of ([`Laps`]), none of which a path that
+/// passes no seam asks for. The path's chart points are in the cover along
+/// those channels and in the knot domain along the others.
+struct Wall<'a, T: geom_core::Real> {
+    net: &'a NurbsSurface<T>,
+    laps: [Option<Laps>; 2],
+}
+
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// wall as the foot path reads it, lap by lap past a seam, at carrier_image's bound; decides nothing
+impl<'a, T: Decide + Bounds> Wall<'a, T> {
+    /// The wall on its knot rectangle alone.
+    fn on_rectangle(net: &'a NurbsSurface<T>) -> Self {
+        Self {
+            net,
+            laps: [None; 2],
+        }
+    }
+
+    /// The wall with every channel it closes in read in the cover.
+    fn in_cover(net: &'a NurbsSurface<T>, band: Band) -> Self {
+        Self {
+            net,
+            laps: [ChartAxis::U, ChartAxis::V].map(|axis| laps(net, axis, band)),
+        }
+    }
+
+    /// The chart point's lap in each channel, zero where it has none.
+    fn lap(&self, uv: [f64; 2]) -> [i32; 2] {
+        core::array::from_fn(|k| self.laps[k].map_or(0, |l| l.lap(uv[k])))
+    }
+
+    /// The chart point of the laps `n` in the knot domain.
+    fn base(&self, uv: [f64; 2], n: [i32; 2]) -> [f64; 2] {
+        core::array::from_fn(|k| self.laps[k].map_or(uv[k], |l| l.base(uv[k], n[k])))
+    }
+
+    /// The knot domain's chart point in the laps `n`.
+    fn lifted(&self, uv: [f64; 2], n: [i32; 2]) -> [f64; 2] {
+        core::array::from_fn(|k| self.laps[k].map_or(uv[k], |l| l.lifted(uv[k], n[k])))
+    }
+
+    /// The wall's point at a chart point of the path.
+    fn point(&self, uv: Point2<f64>) -> Point3<T> {
+        let uv = [uv.x, uv.y];
+        let [u, v] = self.base(uv, self.lap(uv));
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Wall::point: a
+        //   chart point of the wall image's foot path, read as a place of the wall; the image is
+        //   evidence its certificate decides
+        self.net.eval(T::from_computed(u), T::from_computed(v))
+    }
+
+    /// The sides the path is held to: the wall's rectangle, less the sides
+    /// it is followed across.
+    fn sides(&self) -> [(f64, f64); 2] {
+        let sides = rectangle(self.net);
+        core::array::from_fn(|k| match self.laps[k] {
+            Some(_) => (f64::NEG_INFINITY, f64::INFINITY),
+            None => sides[k],
+        })
+    }
+
+    /// The seam line of the channel `axis` strictly between two feet, the
+    /// one nearest the first.
+    fn seam_between(&self, axis: usize, a: &Foot, b: &Foot) -> Option<f64> {
+        let laps = self.laps[axis]?;
+        let (x, y) = (a.along(axis), b.along(axis));
+        let line = if x < y {
+            laps.line(laps.lap(x) + 1)
+        } else {
+            let n = laps.lap(x);
+            laps.line(if laps.line(n) == x { n - 1 } else { n })
+        };
+        ((x < line && line < y) || (y < line && line < x)).then_some(line)
+    }
+
+    /// The closure gap a span beside the feet may miss by, in metres: that
+    /// of each channel one of them stands on a seam of.
+    fn gap(&self, feet: [&Foot; 2]) -> f64 {
+        (0..2)
+            .filter_map(|axis| {
+                let laps = self.laps[axis]?;
+                feet.iter()
+                    .any(|f| {
+                        let x = f.along(axis);
+                        laps.line(laps.lap(x)) == x
+                    })
+                    .then_some(laps.gap)
+            })
+            .sum()
+    }
+}
+
 /// A foot of the path: the unit fraction of the carrier's span, the
 /// wall's chart point there, and the carrier's distance from it.
 #[derive(Clone, Copy, Debug)]
@@ -428,6 +508,23 @@ struct Foot {
     at: f64,
     uv: Point2<f64>,
     standoff: f64,
+}
+
+impl Foot {
+    /// Its chart coordinate along the channel `axis` (`0` for `u`).
+    fn along(&self, axis: usize) -> f64 {
+        if axis == 0 { self.uv.x } else { self.uv.y }
+    }
+
+    /// The foot put on the line `k` of the channel `axis`.
+    fn on_line(self, axis: usize, k: f64) -> Self {
+        let uv = if axis == 0 {
+            Point2::new(k, self.uv.y)
+        } else {
+            Point2::new(self.uv.x, k)
+        };
+        Self { uv, ..self }
+    }
 }
 
 /// How many ulps of a wall point's largest coordinate a length there is
@@ -447,9 +544,15 @@ fn resolution<T: Decide + Bounds>(p: Point3<T>) -> f64 {
     RESOLUTION_ULPS * f64::EPSILON * mid(p.x).abs().max(mid(p.y).abs()).max(mid(p.z).abs())
 }
 
-/// **The wall's foot of the carrier's point at `at`, from the seed
-/// `(u, v)`**: Newton's run ([`NurbsSurface::project_from_seed`]), its
+/// **The wall's foot of the carrier's point at `at`, from the seed `uv`**:
+/// Newton's run ([`NurbsSurface::project_from_seed`]) in the seed's lap, its
 /// best iterate read as a foot at the band ([`wall_foot`]).
+///
+/// Newton's steps are clamped to the knot rectangle, so in the cover a run
+/// that ends pressed against a seam is run again from the same point of the
+/// seam's other side, in the next lap, and the nearer foot is the wall's. A
+/// carrier on the seam is as near from both, and keeps the seam line it was
+/// reached at.
 ///
 /// # Errors
 ///
@@ -460,23 +563,60 @@ fn resolution<T: Decide + Bounds>(p: Point3<T>) -> f64 {
 // carrier_image's bound; decides on no bracket
 fn settle<T>(
     read: &Read<'_, T>,
-    wall: &NurbsSurface<T>,
+    wall: &Wall<'_, T>,
     band: Band,
     at: f64,
-    (u, v): (f64, f64),
+    seed: Point2<f64>,
 ) -> Result<Foot, f64>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let run = wall.project_from_seed(read.point(at), u, v);
-    let last = run.best.map_or(f64::NAN, |best| mid(best.distance));
-    wall_foot(band, IMAGE_FOOT)(run)
-        .map(|foot| Foot {
-            at,
-            uv: Point2::new(foot.u, foot.v),
-            standoff: mid(foot.distance),
-        })
-        .ok_or(last)
+    let p = read.point(at);
+    // A run's last iterate in the domain, whether or not it is a foot, and
+    // the foot it is.
+    let run = |[u, v]: [f64; 2]| {
+        let run = wall.net.project_from_seed(p, u, v);
+        let last = run.best.map(|best| ([best.u, best.v], mid(best.distance)));
+        (last, wall_foot(band, IMAGE_FOOT)(run).map(|f| mid(f.distance)))
+    };
+    let mut lap = wall.lap([seed.x, seed.y]);
+    let mut here = run(wall.base([seed.x, seed.y], lap));
+    for axis in 0..2 {
+        let (Some(_), Some((uv, _))) = (wall.laps[axis], here.0) else {
+            continue;
+        };
+        let (lo, hi) = rectangle(wall.net)[axis];
+        let (far, step) = if uv[axis] == lo {
+            (hi, -1)
+        } else if uv[axis] == hi {
+            (lo, 1)
+        } else {
+            continue;
+        };
+        let mut across = uv;
+        across[axis] = far;
+        let there = run(across);
+        let nearer = match (here.1, there.1) {
+            (Some(here), Some(there)) => there < here,
+            (None, Some(_)) => true,
+            (_, None) => false,
+        };
+        if nearer && there.0.is_some_and(|(uv, _)| uv[axis] != far) {
+            here = there;
+            lap[axis] += step;
+        }
+    }
+    match here {
+        (Some((uv, _)), Some(standoff)) => {
+            let [u, v] = wall.lifted(uv, lap);
+            Ok(Foot {
+                at,
+                uv: Point2::new(u, v),
+                standoff,
+            })
+        }
+        (last, _) => Err(last.map_or(f64::NAN, |(_, distance)| distance)),
+    }
 }
 
 /// **A Newton run on the wall read as a foot at `band`**: the one reading
@@ -572,7 +712,9 @@ fn domain_refusal(t0: f64, t1: f64, e: &geom_core::spline::SplineError) -> Image
 }
 
 /// The image on the unit interval, in `f64`, and the carrier's span it
-/// is re-expressed on.
+/// is re-expressed on: built on the wall's knot rectangle, and in its
+/// cover where the path passes a seam (module docs), placed by its point
+/// at the middle of `params`.
 // bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: a
 // helper of carrier_image's one body, at its bound; reads the carrier's span through its middles
 // and decides nothing
@@ -599,11 +741,77 @@ where
         domain,
         ends,
     };
+    let refused = |halt| match halt {
+        Halt::Refused(refusal) => refusal,
+        // In the cover no seam is a side, so no path halts at one.
+        Halt::Seam => unreachable!("a path in the cover passes its wall's seams"),
+    };
+    match build(carrier, params, &read, &Wall::on_rectangle(wall), band) {
+        Ok(image) => Ok((image, domain)),
+        Err(Halt::Seam) => {
+            let cover = Wall::in_cover(wall, band);
+            let image = build(carrier, params, &read, &cover, band).map_err(refused)?;
+            let middle = (geom::mid_param(mid(params.0), mid(params.1)) - t0) / (t1 - t0);
+            Ok((placed(&image, &cover, middle.clamp(0.0, 1.0)), domain))
+        }
+        Err(halt) => Err(refused(halt)),
+    }
+}
+
+/// `image` moved whole laps until its point at the unit fraction `middle`
+/// is in the wall's knot domain, a seam line to a seam line. A point on the
+/// domain's own end stays.
+fn placed<T: Decide + Bounds>(
+    image: &NurbsCurve2<f64>,
+    wall: &Wall<'_, T>,
+    middle: f64,
+) -> NurbsCurve2<f64> {
+    let at = image.eval(middle);
+    let moves: [Option<(Laps, i32)>; 2] = core::array::from_fn(|k| {
+        let laps = wall.laps[k]?;
+        let x = if k == 0 { at.x } else { at.y };
+        let n = if x == laps.line(1) { 0 } else { laps.lap(x) };
+        (n != 0).then_some((laps, -n))
+    });
+    let along = |x: f64, by: Option<(Laps, i32)>| by.map_or(x, |(laps, n)| laps.moved(x, n));
+    image.map_points(|p| Point2::new(along(p.x, moves[0]), along(p.y, moves[1])))
+}
+
+/// Why an image's build stopped.
+enum Halt {
+    /// The path, held to the knot rectangle, passed a side the wall closes
+    /// across by more than the band: it is followed on in the cover.
+    Seam,
+    /// The carrier has no image on the wall.
+    Refused(ImageRefusal),
+}
+
+impl From<ImageRefusal> for Halt {
+    fn from(refusal: ImageRefusal) -> Self {
+        Self::Refused(refusal)
+    }
+}
+
+/// The image on the unit interval, on the wall as `wall` reads it.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review:
+// carrier_image's one body, at its bound; reads middles and decides nothing
+fn build<T>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    read: &Read<'_, T>,
+    wall: &Wall<'_, T>,
+    band: Band,
+) -> Result<NurbsCurve2<f64>, Halt>
+where
+    T: Decide + Bounds + geom_core::CertifiedEnclosure,
+{
+    let domain = read.domain;
+    let (t0, t1) = domain;
     let degree = chain_degree(carrier);
     let spans = chain(carrier, params, domain).ok_or(ImageRefusal::Fit)?;
     let chain_knots = spans.len();
     let tol = IMAGE_MISS * band.zero();
-    let lines = knot_lines(wall, degree);
+    let lines = knot_lines(wall.net, degree);
     let enter = entry_fraction(carrier, domain);
     // The path's entry: the wall's one point within the band of the
     // carrier at its own middle, read once the span has passed the
@@ -647,23 +855,20 @@ where
                 Some(first) => first,
                 // question-mark: not-a-search — the entry is read once, at the carrier's own point; a
                 //   carrier off the wall or on two sheets there is the image's refusal at every round.
-                None => *first.insert(entry(&read, wall, band, enter, &nodes)?),
+                None => *first.insert(entry(read, wall.net, band, enter, &nodes)?),
             };
             // question-mark: not-a-search — each round's foot path is the premise of its interpolant;
             //   a path that cannot be followed is the image's refusal at every round.
-            let mut feet = path(&read, wall, &nodes, first, band)?;
+            let mut feet = path(read, wall, &nodes, first, band)?;
+            settled_on_seams(wall, &mut feet, tol);
             landed |= feet
                 .windows(2)
-                .any(|pair| lands(rectangle(wall), &pair[0], &pair[1]).is_some());
+                .any(|pair| lands(wall.sides(), &pair[0], &pair[1]).is_some());
             // A foot at a crossing of a wall's knot line lies on the line:
             // the spans either side of it each end in their own cell.
             for foot in &mut feet {
                 if let Some(&(_, axis, k)) = on_line.iter().find(|(at, ..)| *at == foot.at) {
-                    foot.uv = if axis == 0 {
-                        Point2::new(k, foot.uv.y)
-                    } else {
-                        Point2::new(foot.uv.x, k)
-                    };
+                    *foot = foot.on_line(axis, k);
                 }
             }
             let collocation = geom::Collocation::on(&nodes, knots).map_err(|_| stalled(missed))?;
@@ -674,38 +879,47 @@ where
             // interpolation puts past a side is put on it. Its feet lie
             // inside, so where its net does it is inside whole, and what the
             // move costs is read with the rest of its miss below.
-            let [ud, vd] = rectangle(wall);
+            let [ud, vd] = wall.sides();
             let image =
                 image.map_points(|p| Point2::new(p.x.clamp(ud.0, ud.1), p.y.clamp(vd.0, vd.1)));
             // The spans that miss, by the knot each takes (at its middle, or
             // on a line of the wall the path crosses in it), and the largest
             // miss read.
             let (mut add, mut creases, mut worst) = (Vec::new(), Vec::new(), 0.0_f64);
+            // Whether a seam line was found this round to stand at a knot the
+            // chain already holds whole.
+            let mut named = false;
             for (i, pair) in feet.windows(2).enumerate() {
                 let at = 0.5 * (pair[0].at + pair[1].at);
                 #[allow(clippy::cast_possible_truncation)]
                 let miss = miss(
-                    &read,
+                    read,
                     wall,
                     band,
                     (pair[0], at, i as u32 + 1),
                     image.eval(at),
                 )?;
-                if miss <= tol {
+                // A seam between two feet is broken at whatever the miss.
+                let seam = (0..2).find_map(|axis| {
+                    let line = wall.seam_between(axis, &pair[0], &pair[1])?;
+                    Some([(axis, line, degree)])
+                });
+                if seam.is_none() && miss <= tol + wall.gap([&pair[0], &pair[1]]) {
                     continue;
                 }
                 worst = worst.max(miss);
-                match crossing(&read, wall, &lines, (pair[0], pair[1]), band).or_else(|| {
-                    pressed
-                        .then(|| landing(&read, wall, (pair[0], pair[1]), band, degree))
+                let lines = seam.as_ref().map_or(lines.as_slice(), |seam| seam);
+                match crossing(read, wall, lines, (pair[0], pair[1]), band).or_else(|| {
+                    (pressed && seam.is_none())
+                        .then(|| landing(read, wall, (pair[0], pair[1]), band, degree))
                         .flatten()
                 }) {
                     Some(crease) => creases.push((crease, at)),
                     None => add.extend(span_middle(&chain, at)),
                 }
             }
-            if worst == 0.0 {
-                return Ok((image, domain));
+            if creases.is_empty() && add.is_empty() && worst == 0.0 {
+                return Ok(image);
             }
             missed = Some(worst);
             add.sort_by(f64::total_cmp);
@@ -726,7 +940,14 @@ where
                 // whole, or an end of the span, is not that break's to mend:
                 // it takes its middle.
                 let whole = chain.iter().filter(|x| **x == k).count() >= multiplicity;
-                if whole || !(k > 0.0 && k < 1.0) {
+                let inside = k > 0.0 && k < 1.0;
+                let seam = wall.laps[axis].is_some_and(|l| l.line(l.lap(line)) == line);
+                if whole && inside && seam && !on_line.contains(&(k, axis, line)) {
+                    on_line.push((k, axis, line));
+                    named = true;
+                    continue;
+                }
+                if whole || !inside {
                     add.extend(span_middle(&chain, at).filter(|m| !add.contains(m)));
                     continue;
                 }
@@ -738,7 +959,7 @@ where
                     + add.iter().filter(|x| **x == k).count();
                 add.extend(core::iter::repeat_n(k, multiplicity.saturating_sub(held)));
             }
-            if capped(add.len(), round, chain.len() - chain_knots) {
+            if capped(add.len() + usize::from(named), round, chain.len() - chain_knots) {
                 refused = at_cap(worst, band);
                 break;
             }
@@ -746,7 +967,42 @@ where
             chain.sort_by(f64::total_cmp);
         }
     }
-    Err(refused)
+    Err(refused.into())
+}
+
+/// **The stretches of the path past a seam by no more than `within`, in
+/// metres, put on the seam line** (module docs): each run of feet on one
+/// side of a line the path meets, where the whole run stands that near it.
+/// An arc that ends on a seam runs past it by its rounding, and has no
+/// crossing there to break at.
+// bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
+// path's stretches within the image's share of a seam, the wall read at middles, at carrier_image's
+// bound; decides on no bracket
+fn settled_on_seams<T: Decide + Bounds>(wall: &Wall<'_, T>, feet: &mut [Foot], within: f64) {
+    for axis in 0..2 {
+        let Some(laps) = wall.laps[axis] else {
+            continue;
+        };
+        let (lo, hi) = feet
+            .iter()
+            .map(|f| laps.lap(f.along(axis)))
+            .fold((i32::MAX, i32::MIN), |(lo, hi), n| (lo.min(n), hi.max(n)));
+        for n in lo..=hi.saturating_add(1) {
+            let line = laps.line(n);
+            let side = |f: &Foot| f.along(axis).partial_cmp(&line);
+            let near = |f: &Foot| {
+                let on = wall.point(f.on_line(axis, line).uv);
+                mid((wall.point(f.uv) - on).norm()) <= within + laps.gap
+            };
+            for run in feet.chunk_by_mut(|a, b| side(a) == side(b)) {
+                if run.iter().all(near) {
+                    for foot in run {
+                        *foot = foot.on_line(axis, line);
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Whether a round that still misses is the last: no span can take a
@@ -827,7 +1083,7 @@ fn rectangle<T: Decide + Bounds>(wall: &NurbsSurface<T>) -> [(f64, f64); 2] {
 // bound; reads middles and decides on no bracket
 fn crossing<T>(
     read: &Read<'_, T>,
-    wall: &NurbsSurface<T>,
+    wall: &Wall<'_, T>,
     lines: &[KnotLine],
     (a, b): (Foot, Foot),
     band: Band,
@@ -835,12 +1091,21 @@ fn crossing<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let along = |f: &Foot, axis: usize| if axis == 0 { f.uv.x } else { f.uv.y };
+    let along = Foot::along;
     // A line the two feet lie on either side of, or one of them lies on
     // and the other does not: the path's kink is then at that foot.
-    let &(axis, k, multiplicity) = lines.iter().find(|(axis, k, _)| {
-        let (da, db) = (along(&a, *axis) - k, along(&b, *axis) - k);
+    let between = |axis: usize, k: f64| {
+        let (da, db) = (along(&a, axis) - k, along(&b, axis) - k);
         da * db < 0.0 || ((da == 0.0) != (db == 0.0))
+    };
+    let (axis, k, multiplicity) = lines.iter().find_map(|&(axis, k, multiplicity)| {
+        // A line of the wall is one in every lap the feet are in.
+        let copies = wall.laps[axis].map_or(vec![k], |l| {
+            let (n, m) = (l.lap(along(&a, axis)), l.lap(along(&b, axis)));
+            (n.min(m)..=n.max(m)).map(|n| l.moved(k, n)).collect()
+        });
+        let k = copies.into_iter().find(|k| between(axis, *k))?;
+        Some((axis, k, multiplicity))
     })?;
     for foot in [&a, &b] {
         if along(foot, axis) == k {
@@ -880,7 +1145,7 @@ where
 // carrier_image's bound; reads middles and decides on no bracket
 fn landing<T>(
     read: &Read<'_, T>,
-    wall: &NurbsSurface<T>,
+    wall: &Wall<'_, T>,
     (a, b): (Foot, Foot),
     band: Band,
     degree: usize,
@@ -888,8 +1153,8 @@ fn landing<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let along = |f: &Foot, axis: usize| if axis == 0 { f.uv.x } else { f.uv.y };
-    let (axis, side) = lands(rectangle(wall), &a, &b)?;
+    let along = Foot::along;
+    let (axis, side) = lands(wall.sides(), &a, &b)?;
     // `off` is the foot off the side, `on` the one pressed against it.
     let (mut off, mut on) = if along(&a, axis) == side {
         (b, a)
@@ -921,7 +1186,7 @@ where
 /// is not, as its chart axis and value: between them the path lands on
 /// the side or leaves it.
 fn lands(rectangle: [(f64, f64); 2], a: &Foot, b: &Foot) -> Option<(usize, f64)> {
-    let along = |f: &Foot, axis: usize| if axis == 0 { f.uv.x } else { f.uv.y };
+    let along = Foot::along;
     rectangle
         .into_iter()
         .enumerate()
@@ -1028,24 +1293,18 @@ fn span_middle(knots: &[f64], at: f64) -> Option<f64> {
 // read, at carrier_image's bound; decides on no bracket
 fn miss<T>(
     read: &Read<'_, T>,
-    wall: &NurbsSurface<T>,
+    wall: &Wall<'_, T>,
     band: Band,
     (near, at, node): (Foot, f64, u32),
     p: Point2<f64>,
-) -> Result<f64, ImageRefusal>
+) -> Result<f64, Halt>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
     let foot = follow(read, wall, near, at, band, FOLLOW_HALVINGS)
         .map_err(|stop| stopped(read, wall, band, &stop, node))?;
-    let on = |q: Point2<f64>| {
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — miss: a chart
-        //   point of the wall image's foot path, read as a place of the wall; the image is
-        //   evidence its certificate decides
-        wall.eval(T::from_computed(q.x), T::from_computed(q.y))
-    };
-    let here = on(p);
-    let d = mid((here - on(foot.uv)).norm());
+    let here = wall.point(p);
+    let d = mid((here - wall.point(foot.uv)).norm());
     if d.is_nan() {
         return Ok(f64::INFINITY);
     }
@@ -1276,16 +1535,16 @@ where
 // no bracket
 fn path<T>(
     read: &Read<'_, T>,
-    wall: &NurbsSurface<T>,
+    wall: &Wall<'_, T>,
     nodes: &[f64],
     entry: Foot,
     band: Band,
-) -> Result<Vec<Foot>, ImageRefusal>
+) -> Result<Vec<Foot>, Halt>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
     if nodes.is_empty() {
-        return Err(ImageRefusal::Fit);
+        return Err(ImageRefusal::Fit.into());
     }
     #[allow(clippy::cast_possible_truncation)]
     let node = |i: usize| i as u32;
@@ -1324,17 +1583,19 @@ where
                         match (&mut off, stopped(read, wall, band, &stop, node(i))) {
                             (
                                 Some(ImageRefusal::OffWall { all, .. }),
-                                ImageRefusal::OffWall { all: more, .. },
+                                Halt::Refused(ImageRefusal::OffWall { all: more, .. }),
                             ) => all.extend(more),
-                            (None, refusal @ ImageRefusal::OffWall { .. }) => off = Some(refusal),
-                            (_, refusal) => {
-                                other.get_or_insert(refusal);
+                            (None, Halt::Refused(refusal @ ImageRefusal::OffWall { .. })) => {
+                                off = Some(refusal);
+                            }
+                            (_, halt) => {
+                                other.get_or_insert(halt);
                             }
                         }
                     }
                 }
             }
-            if off_every_sheet(read, wall, band, nodes[i]) {
+            if off_every_sheet(read, wall.net, band, nodes[i]) {
                 bare.push(nodes[i]);
             }
         }
@@ -1344,7 +1605,7 @@ where
     if off.is_none()
         && let Some(at) = bare.first()
     {
-        off = off_at(read, wall, band, *at);
+        off = off_at(read, wall.net, band, *at);
     }
     match (off, other) {
         (
@@ -1368,9 +1629,11 @@ where
                 distance,
                 all,
                 every_sheet,
-            })
+            }
+            .into())
         }
-        (Some(refusal), _) | (None, Some(refusal)) => Err(refusal),
+        (Some(refusal), _) => Err(refusal.into()),
+        (None, Some(halt)) => Err(halt),
         (None, None) => Ok(feet),
     }
 }
@@ -1464,7 +1727,7 @@ struct Stopped {
 ///
 /// - a foot within the band, and the path's foot pressed against a side
 ///   the wall closes across: the wall goes on past the seam and the
-///   carrier with it ([`ImageRefusal::ClosedSide`]);
+///   carrier with it ([`Halt::Seam`]);
 /// - a foot within the band anywhere else: the path lost a wall that is
 ///   still under the carrier ([`ImageRefusal::Foot`]);
 /// - no foot within the band: the carrier is off the wall there
@@ -1480,11 +1743,11 @@ struct Stopped {
 // carrier_image's bound; decides on no bracket
 fn stopped<T>(
     read: &Read<'_, T>,
-    wall: &NurbsSurface<T>,
+    wall: &Wall<'_, T>,
     band: Band,
     stop: &Stopped,
     node: u32,
-) -> ImageRefusal
+) -> Halt
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
@@ -1495,11 +1758,11 @@ where
         last_distance,
     };
     match &stop.why {
-        Stop::Unsettled(last_distance) => lost(*last_distance),
+        Stop::Unsettled(last_distance) => lost(*last_distance).into(),
         Stop::Off(limb, uv, reached) => {
             // Lost to another sheet: the inversion reads a foot within
             // the band's far edge (or cannot be asked).
-            let found = wall.invert_within(
+            let found = wall.net.invert_within(
                 read.point(stop.at),
                 band.escalate(),
                 wall_foot(band, IMAGE_FOOT),
@@ -1507,13 +1770,15 @@ where
             let lost_to_a_sheet = found.as_ref().map_or(true, |found| !found.feet.is_empty());
             let every_sheet = found.is_ok_and(|found| found.unsettled.is_empty());
             if lost_to_a_sheet {
-                return if across_seam(wall, *uv, band).is_some() {
-                    ImageRefusal::ClosedSide { t }
+                // In the cover a seam is no side, and the path went on past it.
+                let held = wall.laps.iter().all(Option::is_none);
+                return if held && across_seam(wall.net, *uv, band).is_some() {
+                    Halt::Seam
                 } else {
-                    lost(*reached)
+                    lost(*reached).into()
                 };
             }
-            let distance = standoff(wall, read.point(stop.at), *reached, band);
+            let distance = standoff(wall.net, read.point(stop.at), *reached, band);
             let read =
                 crate::ssi::certify::off_wall(distance, band).unwrap_or_else(|| limb.clone());
             ImageRefusal::OffWall {
@@ -1523,6 +1788,7 @@ where
                 all: vec![t],
                 every_sheet,
             }
+            .into()
         }
     }
 }
@@ -1547,7 +1813,7 @@ where
 // bound; decides on no bracket
 fn follow<T>(
     read: &Read<'_, T>,
-    wall: &NurbsSurface<T>,
+    wall: &Wall<'_, T>,
     last: Foot,
     at: f64,
     band: Band,
@@ -1556,7 +1822,7 @@ fn follow<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let why = match settle(read, wall, band, at, (last.uv.x, last.uv.y)) {
+    let why = match settle(read, wall, band, at, last.uv) {
         Ok(foot) => match crate::ssi::certify::off_wall(foot.standoff, band) {
             None => return Ok(foot),
             Some(read) => Stop::Off(read, foot.uv, foot.standoff),

@@ -147,6 +147,15 @@ impl Box3 {
         }
     }
 
+    /// The box a point's coordinates are certified in.
+    pub(crate) fn point_of<T: CertifiedBounds>(p: Point3<T>) -> Self {
+        Self {
+            x: Interval::from_certified(p.x),
+            y: Interval::from_certified(p.y),
+            z: Interval::from_certified(p.z),
+        }
+    }
+
     /// The box spanned by two corners (componentwise hull).
     pub(crate) fn between<T: CertifiedBounds>(a: Point3<T>, b: Point3<T>) -> Self {
         Self {

@@ -470,7 +470,7 @@ fn carrier_domain_collapsed() -> geom_brep::CarrierDomainRefusal {
 }
 
 /// A wall image's three stops ([`geom_brep::WallImageStop`]).
-fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
+fn wall_image_stops() -> [geom_brep::WallImageStop; 2] {
     [
         geom_brep::WallImageStop::OffWall {
             t: 0.25,
@@ -482,7 +482,6 @@ fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
             t: 0.25,
             apart: 1e-8,
         },
-        geom_brep::WallImageStop::ClosedSide { t: 0.25 },
     ]
 }
 
