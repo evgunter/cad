@@ -5634,3 +5634,11 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - The reader door for this record is a stacked second PR. **Tier: single, FULL, letter M,** each.
 - 2026-12-23 01:45Z: **correction to the 01:20Z entry.** The pin and the cube overlap: 48 of the 52 undecided readings are the pin's seam line crossing three of the cube's faces, transversally, for every radius in the box. The ruling stands on that: nothing turns. Likely one cause (not tested): `pierce_inside` subtracts the crossing span's two rebuilt ends, which do not cancel over a box. **Measured on main:** pin and bore certify in one leaf each, about 1 s.
 - The bore's parting is the ray walk's (the lanes cast rays in different directions at ±1e-8); sent to the solid-rays lane. PR 9839's fix pass is at 0a59332978, its local runs owed before the delta review.
+
+**2026-12-23 01:50Z — The foot's reading: answered, building.** Branch `boxfinish/a-foots-reading-is-recorded-once`, row `a-point-past-a-spans-end-leaves-its-carriers-reading-on-the-record`.
+- **The reader that records its answer once is `Span::read`.** Tried alone on one variable: `splice_superseded` keeping nothing still parts, the foot alone still parts, `Span::read` alone gives equal records. With both, all six `kitchen_sink` variables certify in one leaf.
+- **My wider question is answered no.** `splice_superseded` sees only the losing run, while the parting comes from the lane whose same reading decided and was spliced whole. At three sites (`cover::holds_points`, `locus.rs`, `boolean/join.rs`) a superseded verdict is the answer's only trace, so dropping it there would be unsound. The wide fix is at `ladder`'s `Held`, on ATTEMPTS' slate.
+- **Approved:** one PR (`Span::read`, `Span::place`, the foot, `ConicArc::hit`), stacked on the solid rays; the reader door's answer generalised from a `Sign` to a type that states its own verdicts, with anything else handed back named as a value, not a choice.
+- **My condition:** two lanes that restart from different pieces must not log alike.
+- **Tier stands: dual, letter H,** two Opus (the outage).
+- CLASS: a verdict that no caller reads may be the only record of a choice. Before dropping verdicts from a log, ask of each what else would show that the answer changed.
