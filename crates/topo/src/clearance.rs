@@ -10231,13 +10231,17 @@ fn swept_at_stall<
 /// passes can. `None` where the move or the windows refuse, or `faces`
 /// does not hold `face`.
 ///
-/// **It asks a reading made by value, and no other.** A body has one curve
-/// at an edge, and a separator through a shared edge holds both faces to
-/// it by the edge's key, reading no value there. A face moved off its edge
-/// breaks that, so such a separator can read a crossing pair apart here
-/// that no body would show it. A row on this door is about a pair the
-/// other face's own carrier parts, or the end arm.
+/// # Panics
+///
+/// Where another of `faces` shares an edge with `face` that tier 3 does not
+/// class an end. A body has one curve at an edge, and a separator through
+/// a shared edge holds both faces to it by the edge's key, reading no value
+/// there. A face moved off such an edge can therefore read apart from a
+/// face it crosses, which no body would show. Beside an end the pair is
+/// read by the second-order arm alone, which reads the edge's place on the
+/// separating carrier by value.
 #[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::panic)]
 pub(crate) fn embedded_with_a_face_moved(
     of: &crate::Geometric<'_, f64>,
     faces: Vec<FaceKey>,
@@ -10257,6 +10261,26 @@ pub(crate) fn embedded_with_a_face_moved(
     let at = windows.of.iter().position(|w| w.face == face)?;
     windows.of[at] = moved.of.into_iter().next()?;
     let windows = windows.reading(of.facts());
+    let edges = |w: &Window<'_, f64>| -> BTreeSet<EdgeKey> {
+        w.boundary.edges.iter().map(|e| e.key).collect()
+    };
+    let own = edges(&windows.of[at]);
+    for w in windows.of.iter().filter(|w| w.face != face) {
+        for &edge in edges(w).intersection(&own) {
+            let class = w
+                .boundary
+                .facts
+                .as_ref()
+                .and_then(|f| f.class_for_tests(edge));
+            if !matches!(class, Some(crate::EdgeClass::End(_))) {
+                panic!(
+                    "{face:?} is moved off its edge {edge:?} with {:?}, classed {class:?}: a \
+                     separator through that edge holds both faces to it unread",
+                    w.face
+                );
+            }
+        }
+    }
     Some(swept_at_stall(&windows, band, budgets, AtStall::Refuses))
 }
 

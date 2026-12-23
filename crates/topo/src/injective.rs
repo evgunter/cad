@@ -138,7 +138,14 @@
 //!   stops that short of the cell's side reads as reaching it, here one
 //!   that runs that far into the cell reads as stopping short. What it
 //!   drops is the face beside that stub, within [`few_ulps`] of the
-//!   cell's side the edge enters by. An edge's end is read as its
+//!   cell's side the edge enters by. The span is the cell's clipped to
+//!   the face's extent, and where that clip leaves no more than the
+//!   touch, the cell's own: the edges lie in the extent, so an edge there
+//!   overlaps the cell by no more than the clip leaves, and is granted
+//!   [`few_ulps`] at the side it enters by as in any cell. Nothing is
+//!   granted that an unclipped cell is not. A face whose extent ends
+//!   inside the cell by more than the touch is read on the clip, and
+//!   reaches it. An edge's end is read as its
 //!   joint's one enclosure (`clearance::image_ends`,
 //!   `crate::pcurves::Lift::joint_reading`): the hull of the joint's
 //!   point (at a corner, where the edge's line meets a line on the other
@@ -1143,6 +1150,14 @@ fn crossed<T: geom_core::CertifiedBounds>(
     held: &crate::rest_facts::HeldResidual<T>,
 ) -> Option<geom_brep::Recorded<Interval>> {
     <T as geom_core::CertifiedEnclosure>::held(held).map(|r| r.crossed(Interval::from_certified))
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl Facts {
+    /// Tier 3's class of the edge named `edge`, `None` where it kept none.
+    pub(crate) fn class_for_tests(&self, edge: EdgeKey) -> Option<crate::EdgeClass> {
+        self.classes.get(&edge).copied()
+    }
 }
 
 impl Facts {
@@ -7980,10 +7995,12 @@ fn present_chart_in<'a>(
         // The span is the cell's, clipped to the face's extent. Where that
         // clip leaves no more than the touch, the cell lies at the extent's
         // end and overlaps it by a rounding: the cell's own span is read
-        // there, with the touch's concession at its end as in any cell. Read
-        // clipped, it has no room for the concession, and every edge reaches
-        // it: a cell a rounding past a rim's line, at the rim's corner with a
-        // meridian, would keep an extent of no width at every depth.
+        // there, with the reach's concession at its end as in any cell (the
+        // module docs, "The reach": no new one, and none where the extent
+        // ends inside the cell by more). Read clipped, it has no room for
+        // the concession, and every edge reaches it: a cell a rounding past
+        // a rim's line, at the rim's corner with a meridian, would keep an
+        // extent of no width at every depth.
         let clipped = along.of((x, y));
         let span = match inward(clipped) {
             (lo, hi) if lo < hi => clipped,
@@ -28306,6 +28323,29 @@ mod presentation_rows {
             None,
             "no direction, no side"
         );
+    }
+
+    /// **A cell a rounding past a rim, at its corner with a side edge,
+    /// holds none of the face; one the face truly ends inside holds that
+    /// part of it.** The rectangle `u ∈ [1, 2]`, `v ∈ [0, 1]`, in the cell
+    /// across its corner `(2, 1)` from `v = 1 − d` up: at `d` one ulp the
+    /// clip to the face's extent leaves an ulp, and the reach is read on
+    /// the cell's own span, where the side edge `u = 2` stops short by the
+    /// touch, so the cell is vacuous. At `d = 1e-12` and `1e-7`, below the
+    /// band and past it, the clip has room and the edge reaches the cell,
+    /// which holds the face from `1 − d`: no part of a face past the touch
+    /// is conceded. Red, `Local`, if a clip with no room is read as
+    /// reached; red, vacuous, if the cell's own span is read where the clip
+    /// has room for a face it would drop.
+    #[test]
+    fn a_cell_a_rounding_past_a_rims_corner_is_vacuous_and_one_past_the_touch_is_not() {
+        let (s, b) = (cylinder(), wide_rectangle(0.0));
+        let at = |lo: f64| chart(&s, &b, &all(4), (1.9, 2.1), (lo, 1.5));
+        assert_eq!(at(1.0_f64.next_down()), Read::Vacuous, "one ulp past");
+        for d in [1e-12, 1e-7] {
+            let lo = 1.0 - d;
+            assert_eq!(at(lo), Read::Of((1.9, 2.0), (lo, 1.0)), "{d:e} past");
+        }
     }
 
     /// The lines of `edges` held `w` wide either side of their values.
