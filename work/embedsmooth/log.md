@@ -562,3 +562,10 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
   - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23: end-concession fork, round 1 is in. Neither designer has seen the other's report until now.
+  - **Agreed:** no length bounds the in-band stretch, and a station inside it refutes nothing.
+  - **Open:** which ends may be conceded. A: only an end where the faces close within ε of that vertex. B: any end, conceding only the part of the value adverse to the crease's sign.
+  - **A's finding on main:** two unit cylinders with axes 1e-6 rad apart, from 0.9 mm before their tangent point, are certified as one convex crease, though the sine has the other sign over that 0.9 mm.
+  - **Round 2** is dispatched to both. It also asks them to weigh PR 9727 (check 4's new meter, decided by Ev on 2026-12-22, code not built).
+  - **For whoever builds 9727's meter (RESTFRONT):** the contact reader still decides sine × arm, so the edge reader and tier 3 measure different lengths until both move.
+- 2026-12-23: read the busy-mode rules and passed them to the PR 9707 lane. It stays in draft until its delta review is in.
