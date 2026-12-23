@@ -912,24 +912,25 @@ impl Subgroup<f64> {
 
     /// **Whether every motion of `other` is in this subgroup**: each
     /// turn and each slide generating it is ([`turn_line`],
-    /// [`slides_along`]). `None` where a verdict lands in the band.
+    /// [`slides_along`]). One that is not answers whatever the others
+    /// read; `None` where none is out and a verdict lands in the band.
     pub(crate) fn includes(&self, other: &Self, band: Band, arm: Arm) -> Option<bool> {
         let (turns, slides) = other.generators().ok()?;
-        for (p, d) in turns {
-            let held = match turn_line(*self, d, band, arm).ok()? {
-                None => false,
-                Some(None) => true,
-                Some(Some(q)) => spun_in_place(q, p, d, band).ok()?,
-            };
-            if !held {
-                return Some(false);
-            }
+        let turned = |(p, d)| match turn_line(*self, d, band, arm).ok()? {
+            None => Some(false),
+            Some(None) => Some(true),
+            Some(Some(q)) => spun_in_place(q, p, d, band).ok(),
+        };
+        let slid = |d| slides_along(*self, d, band, arm).ok();
+        let held: Vec<Option<bool>> = turns
+            .into_iter()
+            .map(turned)
+            .chain(slides.into_iter().map(slid))
+            .collect();
+        if held.contains(&Some(false)) {
+            Some(false)
+        } else {
+            held.into_iter().collect::<Option<Vec<_>>>().map(|_| true)
         }
-        for d in slides {
-            if !slides_along(*self, d, band, arm).ok()? {
-                return Some(false);
-            }
-        }
-        Some(true)
     }
 }
