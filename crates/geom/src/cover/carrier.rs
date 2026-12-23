@@ -97,20 +97,47 @@ pub fn cone_lines(
 /// Zero for any other carrier.
 #[must_use]
 pub fn off_meridian(surface: &Surface<Interval>, rho: Interval, h: Interval) -> f64 {
+    let m = probe_mutant();
+    let least_magnitude = |x: Interval| {
+        if m == "from-above" {
+            let (l, h) = (low_end(x), high_end(x));
+            l.abs().max(h.abs())
+        } else {
+            least_magnitude(x)
+        }
+    };
     let off_circle = |major: Interval, minor: Interval| {
         least_magnitude(((rho - major).powi(2) + h.powi(2)).sqrt() - minor)
     };
     match surface {
         Surface::Sphere { radius, .. } => off_circle(Interval::from_f64(0.0), radius.get()),
         Surface::Torus { ring, .. } => off_circle(ring.major_radius(), ring.minor_radius()),
-        Surface::Spindle { sheet, .. } => off_circle(sheet.major_radius(), sheet.minor_radius()),
+        Surface::Spindle { sheet, .. } => {
+            let major = sheet.major_radius();
+            let major = match m {
+                "unsigned-R" => major.abs(),
+                "other-sheet" => Interval::from_f64(0.0) - major,
+                _ => major,
+            };
+            off_circle(major, sheet.minor_radius())
+        }
         Surface::Cylinder { radius, .. } => least_magnitude(rho - radius.get()),
         Surface::Cone { half_angle, .. } => {
             let (sin, cos) = half_angle.sin_cos();
-            least_magnitude(rho * cos - h * sin).min(least_magnitude(rho * cos + h * sin))
+            match m {
+                "line-minus-only" => least_magnitude(rho * cos - h * sin),
+                "line-plus-only" => least_magnitude(rho * cos + h * sin),
+                _ => least_magnitude(rho * cos - h * sin).min(least_magnitude(rho * cos + h * sin)),
+            }
         }
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => 0.0,
     }
+}
+
+/// Reviewer probe: the mutant named by `PROBE_MUTANT`, or none.
+pub fn probe_mutant() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("PROBE_MUTANT").unwrap_or_default())
 }
 
 /// **An arc's distance off a surface of revolution, from below**, read
@@ -151,6 +178,11 @@ fn circle_off_round(
     let Some(frame) = round_frame(surface) else {
         return 0.0;
     };
+    if probe_mutant() == "arc-new-carriers-unread"
+        && !matches!(surface, Surface::Cone { .. } | Surface::Torus { .. })
+    {
+        return 0.0;
+    }
     let zero = Interval::from_f64(0.0);
     let (p0, d1, d2) = (
         circle.point_at(zero),

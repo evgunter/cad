@@ -789,8 +789,36 @@ fn off_round_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 {
         return 0.0;
     };
     let (w, n) = (s.mid - frame.origin(), frame.axis_unit().get());
-    let h = s.mean(w.dot(n), rate.dot(n));
-    let rho = s.mean(w.cross(n), rate.cross(n)).norm();
+    let m = geom::cover::probe_mutant();
+    if m == "off" || m.strip_prefix("unread-").is_some_and(|k| format!("{:?}", surface.kind()).to_lowercase() == k) {
+        return 0.0;
+    }
+    let mut h = s.mean(w.dot(n), rate.dot(n));
+    let across = s.mean(w.cross(n), rate.cross(n));
+    let mut rho = across.norm();
+    let zero = Interval::from_f64(0.0);
+    match m {
+        "rho-zero" => rho = zero,
+        "h-mid" => h = w.dot(n),
+        "rho-mid" => rho = w.cross(n).norm(),
+        "both-mid" => {
+            h = w.dot(n);
+            rho = w.cross(n).norm();
+        }
+        "no-range" => {
+            h = w.dot(n) + rate.dot(n);
+            rho = (w.cross(n) + rate.cross(n)).norm();
+        }
+        "no-straddle" => {
+            let fold = |c: Interval| {
+                let (a, b) = (lo_signed(c).abs(), hi(c).abs());
+                Interval::from_bounds(a.min(b), a.max(b))
+            };
+            let (x, y, z) = (fold(across.x), fold(across.y), fold(across.z));
+            rho = (x.powi(2) + y.powi(2) + z.powi(2)).sqrt();
+        }
+        _ => {}
+    }
     geom::cover::off_meridian(surface, rho, h)
 }
 
@@ -844,10 +872,25 @@ fn piece_of(
         .map_or(0.0, |piece| {
             off_level(surface, &piece).max(off_flat(surface, &piece, &on))
         });
+    PROBE.with(|p| p.pieces.set(p.pieces.get() + 1));
+    let probe_off = AXIS_OFF.with(core::cell::Cell::get);
+    let arc_read = !probe_off
+        || matches!(
+            surface,
+            geom::Surface::Cone { .. } | geom::Surface::Torus { .. }
+        );
     let floor = carrier_floor(surface, &enc)
         .max(along)
-        .max(geom::cover::arc_off_round(surface, carrier, (t0, t1)))
-        .max(off_round_along(surface, &stretch))
+        .max(if arc_read {
+            geom::cover::arc_off_round(surface, carrier, (t0, t1))
+        } else {
+            0.0
+        })
+        .max(if probe_off {
+            0.0
+        } else {
+            off_round_along(surface, &stretch)
+        })
         .max(off_carrier_along(surface, &stretch));
     Piece {
         t: Some((t0, t1)),
@@ -881,6 +924,89 @@ pub(super) fn distance_to_face(
 /// [`distance_to_face`], stopped at the band after `stall` idle cuts in a
 /// row ([`STALL_CUTS`] is the ask's).
 pub(super) fn read_to_face(
+    at: &PartAt<'_, Interval>,
+    w: &FaceRead<'_>,
+    boundary: &Keyed<Interval>,
+    region: &mut Regions<'_>,
+    band: Band,
+    stall: u32,
+) -> Read {
+    static LOG: std::sync::OnceLock<Option<std::ffi::OsString>> = std::sync::OnceLock::new();
+    if LOG.get_or_init(|| std::env::var_os("PROBE_LOG")).is_none() {
+        return read_to_face_inner(at, w, boundary, region, band, stall);
+    }
+    let kind = |r: &Read| match r {
+        Read::Clear => "Clear".to_owned(),
+        Read::InBand(_) => "InBand".to_owned(),
+        Read::Undecided(stop) => format!("Undecided({stop:?})"),
+        Read::AtBand(_) => "AtBand".to_owned(),
+    };
+    let run = |off: bool, region: &mut Regions<'_>| {
+        AXIS_OFF.with(|f| f.set(off));
+        PROBE.with(|p| p.pieces.set(0));
+        let got = read_to_face_inner(at, w, boundary, region, band, stall);
+        (got, PROBE.with(|p| p.pieces.get()))
+    };
+    let (off, off_n) = run(true, region);
+    let (on, on_n) = run(false, region);
+    PROBE.with(|p| {
+        p.calls.set(p.calls.get() + 1);
+        p.off.set(p.off.get() + off_n);
+        p.on.set(p.on.get() + on_n);
+    });
+    if kind(&off) != kind(&on) || off_n != on_n {
+        probe_line(&format!(
+            "DIFF {} -> {} pieces {off_n} -> {on_n} surface {:?}",
+            kind(&off),
+            kind(&on),
+            w.surface.kind()
+        ));
+    }
+    on
+}
+
+thread_local! {
+    pub(super) static AXIS_OFF: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    static PROBE: ProbeTotals = const { ProbeTotals {
+        pieces: core::cell::Cell::new(0),
+        calls: core::cell::Cell::new(0),
+        off: core::cell::Cell::new(0),
+        on: core::cell::Cell::new(0),
+    } };
+}
+
+struct ProbeTotals {
+    pieces: core::cell::Cell<u64>,
+    calls: core::cell::Cell<u64>,
+    off: core::cell::Cell<u64>,
+    on: core::cell::Cell<u64>,
+}
+
+impl Drop for ProbeTotals {
+    fn drop(&mut self) {
+        if self.calls.get() > 0 {
+            probe_line(&format!(
+                "TOTAL calls {} pieces {} -> {}",
+                self.calls.get(),
+                self.off.get(),
+                self.on.get()
+            ));
+        }
+    }
+}
+
+fn probe_line(line: &str) {
+    use std::io::Write as _;
+    let Some(path) = std::env::var_os("PROBE_LOG") else {
+        return;
+    };
+    let exe = std::env::args().skip(1).find(|a| !a.starts_with('-')).unwrap_or_default();
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{exe}\t{line}");
+    }
+}
+
+fn read_to_face_inner(
     at: &PartAt<'_, Interval>,
     w: &FaceRead<'_>,
     boundary: &Keyed<Interval>,
@@ -2515,6 +2641,10 @@ mod feet_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod axis_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::all, clippy::pedantic)]
+mod probe_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
