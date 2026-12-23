@@ -3451,7 +3451,7 @@ fn an_empty_loop_write_panics_at_a_broken_cycle_before_a_collision() {
 /// body as stale: such a key resolves, so the miss was a record's and
 /// had to panic (D2 row 4).
 #[cfg(not(debug_assertions))]
-const READ_DOORS: [&str; 20] = [
+const READ_DOORS: [&str; 19] = [
     "face_carrier_desc",
     "carrier_pair_relation",
     "carrier_pair_decided",

@@ -591,6 +591,21 @@ pub(crate) fn face_cover_unproven<T: Decide>(
     })
 }
 
+/// **The ball of a face's region bounded by its carrier and its boundary
+/// alone** ([`face_cover_unproven`], [`Cover::ball`]), a sphere face's
+/// its whole ball. It reads no decision. `None` where that region has no
+/// cover or its ball does not read.
+pub(crate) fn face_ball_unproven<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Option<geom_brep::ExtentBall<T>> {
+    let f = body.proven_face(face);
+    let boundary = || boundary_cover(body, f);
+    let cover =
+        face_cover_unproven(f.surface().ok()?, outer_bounds(f), Apex::MayHold, boundary).ok()?;
+    geom_brep::ExtentBall::of_cover(&cover).readable()
+}
+
 /// **Points known to lie on `face` where its extremes along the world
 /// axes need not be on its boundary**: the inside read of the session
 /// box (`crate::session_box`). They are its carrier's crests each way
