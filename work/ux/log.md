@@ -3952,3 +3952,9 @@ only where a loss has appeared that the question did not name. A change counts
 as kept only where its state can be read, not its node alone. New row, from
 winit's source and not run: `quit-on-a-mac-may-close-the-window-without-asking`
 (P1; it needs a Mac). 9818's lane is building again.
+
+**05:03Z. 9818's caption fixes are in (f1ab8f8205), read, and with
+their reviewer** for the camera sweep and one judgement: its hollow row looks
+across the caption's whole width now, and by the old reading, straight up from
+the middle, 3 of 34 captions still count as wrong. The lane goes on to main,
+the body and one gate meanwhile.
