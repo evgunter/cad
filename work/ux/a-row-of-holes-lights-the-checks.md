@@ -2,13 +2,13 @@
 id: a-row-of-holes-lights-the-checks
 kind: issue
 title: a row of holes made with the Pattern and Boolean tools lights one warning and eight cautions, in kernel words, on a correct part
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
-design: true
 branch: ux/connectedness
 pr: 9816
+closed: 2026-12-23
 ---
 
 
@@ -236,3 +236,11 @@ plate's side, and the note that the result is not in the product.
   Boolean tool places or moves a body only by a press that names it.
 - Left: decisions 1 and 2, connectedness as an advisory and the count
   asserted in one press, PR 9816. This row closes with it.
+
+## Closed
+
+PR 9816, the last of the four decisions; PR 9153 built the others. The plate
+less its row of pins lights nothing. The connectedness check counts each `⊔`'s
+arrivals and the product, reads the count it expects off the document, and
+where a body comes out in more pieces than that it says so, as a caution, at
+the earliest operation that did it, beside a button that asserts the count.
