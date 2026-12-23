@@ -460,8 +460,8 @@ mod certified {
     use crate::common::interval::{iv, p3, v3};
 
     fn encloses(value: Interval, pad: f64, exact: f64, what: &str) {
-        let lo = geom_core::Bounds::lo(value) - pad;
-        let hi = geom_core::Bounds::hi(value) + pad;
+        let lo = geom_core::test_support::RawEnds::lo(value) - pad;
+        let hi = geom_core::test_support::RawEnds::hi(value) + pad;
         assert!(lo <= exact && exact <= hi, "{what}: {exact} ∈ [{lo}, {hi}]");
     }
 
