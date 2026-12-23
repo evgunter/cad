@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::pcurve_cache::Limb2Locus;
+use geom_core::{Bounds, Interval};
 
 /// A pose: what it is, the operand, the carrier, its window, and the
 /// distance of a point `(ρ, z)` of the operand's frame from the locus.
@@ -194,4 +195,112 @@ fn limb_twos_bound_is_over_the_true_distance() {
         }
     }
     assert!(read > 20 && cleared > 0, "{read} read, {cleared} cleared");
+}
+
+/// **A nappe's part is not read at the double cone's distance.** Points
+/// beside the mirror nappe where the opening nappe's lever is still
+/// positive: `√|f|` is the distance from the nearer generator line, the
+/// mirror's, and is far under the point's distance from the opening
+/// nappe, which the bound holds. On the double cone the same part is read
+/// at `√|f|`, which is its distance's bound there.
+///
+/// Red where the lesser of the two readings is taken on a nappe.
+#[test]
+fn a_nappes_reading_is_not_undercut_by_the_double_cones() {
+    let pt = |x: f64| Interval::from_bounds(x, x);
+    for alpha in [0.05, 0.5, 1.2_f64] {
+        let (sin, cos) = alpha.sin_cos();
+        for by in [1e-3, 1e-6, 1e-9] {
+            // One metre down the mirror's ruling, `by` outside it.
+            let (rho, z) = (sin + by * cos, -cos + by * sin);
+            let (a, b) = (rho * cos - z * sin, rho * cos + z * sin);
+            let read = |locus| {
+                projected::Meters::Cone {
+                    sin: pt(sin),
+                    cos: pt(cos),
+                    locus,
+                }
+                .certified(pt((a * b).abs()), (pt(rho), pt(rho)), (z, z), |lever| {
+                    lever.is_certified() && lever.lo() > 0.0
+                })
+                .unwrap()
+                .hi()
+            };
+            let nappe = read(projected::Locus::Nappe(crate::Nappe::Opening));
+            let both = read(projected::Locus::Carrier);
+            let (far, near) = (
+                cone_distance(alpha, false, rho, z),
+                cone_distance(alpha, true, rho, z),
+            );
+            // `a` is the distance from the nappe's own generator line,
+            // which its ruling's far side past the apex does not reach.
+            let line = a.abs() * (1.0 - 1e-6);
+            assert!(line <= nappe, "{alpha} {by:e}: {nappe:e} under {line:e}");
+            assert!(near <= both * (1.0 + 1e-6), "{alpha} {by:e}: {both:e}");
+            assert!(both < 0.9 * far.min(line), "{alpha} {by:e}: the two part");
+        }
+    }
+}
+
+/// **A part with no certified bound refuses, and never reads as zero.** A
+/// degree-1 net on a plane at `Interval`, its last control's height no
+/// certified enclosure (`√[−1, 1]`): the limb refuses; and where a break
+/// before that part lies a metre off the plane, the rounds stop on the
+/// break with the miss, and the bound over the window is none, which
+/// [`projected::OffsetRead::upper`] reads as NaN.
+///
+/// Red where a NaN bound is read as `0`, in the round or in the miss.
+#[test]
+fn a_part_with_no_certified_bound_reads_no_bound() {
+    let at = Interval::from_f64;
+    let uncertified = Interval::from_bounds(-1.0, 1.0).sqrt();
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let plane =
+        Surface::Plane { frame: frame() }.fixture_at(geom_core::lift::Stated(Interval::from_f64));
+    let read = |mid: f64| {
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+        let control = [0.0, 0.5, 1.0].map(|x| Point3::new(x, 0.0, 0.0)).to_vec();
+        let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 3]).unwrap();
+        let Curve3::Nurbs(net) = Curve3::Nurbs(std::sync::Arc::new(net))
+            .fixture_at(geom_core::lift::Stated(Interval::from_f64))
+        else {
+            unreachable!("a lifted net is a net")
+        };
+        // Controls are told apart by their `x`, which nothing moves.
+        let net = net.map_points(|p| {
+            let z = if p.x.lo() == 1.0 {
+                uncertified
+            } else if p.x.lo() == 0.5 {
+                at(mid)
+            } else {
+                at(0.0)
+            };
+            Point3::new(p.x, p.y, z)
+        });
+        limb2_offset_sup(
+            &Curve3::Nurbs(std::sync::Arc::new(net)),
+            (at(0.0), at(1.0)),
+            &plane,
+            Limb2Locus::Face,
+            band,
+        )
+    };
+    let on = read(0.0);
+    assert!(
+        matches!(on, Err(PcurveCertifyError::ImageMismatch { .. })),
+        "{on:?}"
+    );
+    let off = read(1.0).unwrap();
+    assert!(
+        matches!(
+            off.offset,
+            projected::Offset::Miss {
+                bound: Err(PcurveCertifyError::ImageMismatch { .. }),
+                ..
+            }
+        ),
+        "{off:?}"
+    );
+    assert!(off.upper().is_nan() && off.floor() > 0.1, "{off:?}");
 }

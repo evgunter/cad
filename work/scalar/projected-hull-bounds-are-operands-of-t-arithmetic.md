@@ -85,18 +85,17 @@ run was cut off at 110 s), and the 19 tests of `sweep`'s
 | `f64`, about 18,900 in `sweep` | below it on 10 sheet parts, by at most `3.4e-5` of the band's zero: `certified` takes the least of three readings, `net_incidence` the lever's |
 | `Interval`, about 7,100 in `sweep` | equal to its upper end |
 
-No part stood on different sides of the band's zero in the two, though
-about 13,900 levers did not decide positive and took a fallback. So no
-floor widens by an amount that matters, and `Offset` can hold `f64`
-bounds read off `SpanHull::meters`, decided by `Margin::bound`. Two
+About 13,900 levers did not decide positive and took a fallback. The
+sample held no part where that moved a verdict, and random cones beside
+their apex do (below, "What limb 2's bound moved"). `Offset` can hold
+`f64` bounds read off `SpanHull::meters`, decided by `Margin::bound`. Two
 things come with it:
 
 - `net_incidence` escalates a lever in the band at
   `pcurve_projected_lever`. Limb 2 would stop taking that decision. Off
   the cone and the sheet (a torus) an escalated or refused lever refuses
   the limb, where `part_bound` takes any lever whose lower end is
-  positive. No part measured shows the difference. It is a verdict that
-  can move.
+  positive. It is a verdict that can move.
 - `ssi::certify::analytic_limbs` returns the bound into
   `SsiCertificate::hull_sup: T`, so the lift would only move there until
   `certificate-bound-fields-hold-limb-bounds-as-t` lands. That row goes
@@ -153,3 +152,27 @@ own. It takes no lever decision any more. The least-`ρ` ceiling that
 `net_incidence_past` lifted went with limb 2, its one reader, so group 3
 is seven sites and not eight. `fitted_lane` joined it when
 `certificate-bound-fields-hold-limb-bounds-as-t` was built.
+
+### What limb 2's bound moved
+
+The same 3,602 random readings on both trees (ring tori, sheets and cones
+by their thin levers, `1e-12 ≤ ε ≤ 1e-5`, both loci):
+
+- **Refused to certified: 143.** 119 are cones (69 at the Carrier locus,
+  50 at the Face, one pose of them the PR's reviewer's), whose lever is
+  in the band. The old reading took `√|f|` there, and the lever divides
+  now: half-angle 0.0473, a ruling `1.67e-7` off over `[0, 0.367]`, ε
+  `4.5e-7`, was `1.20e-6` and is `4.3e-7`. 24 are ring tori whose lever
+  is in the band, which escalated.
+- **Certified to refused: none.**
+- **A nappe's recorded bound is looser** where its lever varies much over
+  a part, by up to 1,120 times where both certify. Two causes. `|f|`'s sup
+  over the lever's floor is loose there, where `√|f|` divides by nothing;
+  but `√|f|` can be the distance to the other nappe, and is no bound on
+  this one's. And a first, coarser reading that clears is now taken,
+  where a lever in the band used to set it aside for the full rounds: a
+  ring torus's bound went from `1.6e-12` to `1.2e-6` that way, at an ε of
+  `9.0e-6`, under one and the same formula.
+
+A refused nappe can be told as metres off by the first cause:
+`work/pcert/a-nappe-parts-bound-beside-its-apex-is-its-form-over-its-least-lever.md`.

@@ -4173,34 +4173,26 @@ pub(crate) fn offset_cleared<T: Decide>(
 
 /// A round's bound, the greatest of its parts' ([`SpanHull::meters`]).
 ///
+/// No lever refuses here. A cone's part and a sheet's always read
+/// ([`Meters::certified`]), and a torus's lever is `ρ + R − r` with
+/// `ρ ≥ 0` and `R − r` decided positive where the ring was minted, on the
+/// numbers it holds ([`geom::RingTorus`]).
+///
 /// # Errors
 ///
-/// [`PcurveCertifyError::ImageMismatch`] where a part's composite did not
-/// certify, and [`SectorChannel::Lever`] at the first part of a torus
-/// whose lever is not certified positive, over which its form's bound
-/// says nothing of the distance.
+/// [`PcurveCertifyError::ImageMismatch`] where a part has no finite
+/// bound: its composite did not certify (a control that is no certified
+/// enclosure, NaN), or its reading overflowed.
 fn round_bound(
     round: &crate::ssi::certify::Hull<(ProjectedHull, NetSize)>,
 ) -> Result<f64, PcurveCertifyError> {
     if round.sup.is_finite() {
         return Ok(round.sup);
     }
-    if round.sup.is_nan() {
-        return Err(PcurveCertifyError::ImageMismatch {
-            image: PcurveKind::Projected,
-            why: "a knot span's canonical composite bound is not certified",
-        });
-    }
-    // The first such part of those the round read, by its place among
-    // the composite's.
-    let from = round.breaks.first().copied().unwrap_or(f64::NEG_INFINITY);
-    let part = round
-        .data
-        .0
-        .spans
-        .iter()
-        .position(|s| s.meters.is_infinite() && s.range.0 >= from);
-    Err(sector_refused(part.unwrap_or(0), SectorChannel::Lever))
+    Err(PcurveCertifyError::ImageMismatch {
+        image: PcurveKind::Projected,
+        why: "a knot span's canonical composite bound is not certified",
+    })
 }
 
 /// One round of limb 2 read on the parts `window` overlaps: its bound,

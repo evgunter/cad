@@ -16,10 +16,11 @@ certificate-kind fields now hold that by type (`EdgeCurve::certificate`
 and `::locus`, `PcurveCache`'s `RowCertificate`, as `Real::Carries`;
 branch `boxfinish/bare-fields`). The carried section's values do not:
 
-- `geom_brep::FittedCarrier::certificate: SsiCertificate<T>` and
-  `geom_brep::CarriedComponent::certificate: Option<SsiCertificate<T>>`
+- `geom_brep::FittedCarrier::certificate: SsiCertificate` and
+  `geom_brep::CarriedComponent::certificate: Option<SsiCertificate>`
   (`crates/geom-brep/src/pair_section.rs`) are bare, at `T: Real`.
-- `SsiCertificate<T>` (`crates/geom-brep/src/ssi/certify.rs`) is `Copy`
+- `SsiCertificate` (`crates/geom-brep/src/ssi/certify.rs`; every field a
+  bound, a rung or a count, so it has no scalar parameter) is `Copy`
   with public fields, so any code at any scalar can write one
   (`work/encl/certificate-types-have-public-fields-and-are-forgeable`
   is the forging half; this row is the dual half).
@@ -42,6 +43,6 @@ Found by the class sweep of `boxfinish/bare-fields` (pattern: fields of
 ## Asks
 
 Hold the component's certificate as the scalar holds a record
-(`T::Carries<SsiCertificate<T>>`, `Real::Carries` takes `Clone`
+(`T::Carries<SsiCertificate>`, `Real::Carries` takes `Clone`
 records since `boxfinish/bare-fields`), or say why a section value is
 outside DL3's reach and pin that a dual's section holds `None`.

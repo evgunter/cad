@@ -19,6 +19,7 @@
 use std::sync::Arc;
 
 use crate::shared::fixture::{quarter_cylinder_wall, segment, transverse_plane};
+use crate::shared::limb::assert_records;
 use crate::shared::tol::band;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::keys::SurfaceKey;
@@ -93,19 +94,33 @@ fn assert_on_pair(edge: &EdgeCurve<f64>, what: &str) {
         "{what}: the recorded residual is within ε: {:e}",
         edge.certificate().max_residual
     );
+    let bound = edge.certificate().limb_sup;
     assert!(
-        edge.certificate().limb_sup <= Tol::witness().get().eps,
-        "{what}: the recorded bound is within ε: {:e}",
-        edge.certificate().limb_sup
+        bound > 0.0 && bound <= Tol::witness().get().eps,
+        "{what}: the lane's limbs ran, and their bound is within ε: {bound:e}"
     );
 }
 
 /// The ruling on the transverse plane certifies as an `OnPair`, its
-/// recorded residual the lane's certified sup.
+/// recorded limb bound the lane's own incidence numbers on both operands.
 #[test]
 fn a_ruling_on_a_transverse_plane_certifies_on_the_pair() {
     let edge = on_pair(transverse_plane(), wall(), ruling(0.0)).expect("the ruling lies on both");
     assert_on_pair(&edge, "the transverse plane");
+    let lane = geom_brep::plane_nurbs_incidence(
+        edge.carrier(),
+        edge.params(),
+        &transverse_plane(),
+        &wall(),
+        None,
+        band(),
+    )
+    .expect("the lane alone reads the incidence");
+    assert_records(
+        edge.certificate(),
+        &[lane.on_locus_max, lane.hull_sup],
+        "the transverse plane",
+    );
 }
 
 /// **Incidence alone.** The tangent plane meets the wall along the same
@@ -657,7 +672,7 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
     .expect("the child alone certifies through the image picked for it");
     let [alone, own] = [&alone, &child].map(|e| e.certificate().limb_sup);
     assert!(
-        (alone - own).abs() < 1e-12,
+        alone > 0.0 && own > 0.0 && (alone - own).abs() < 1e-12,
         "the picked image and the parent's are one row: {alone} / {own}"
     );
     child

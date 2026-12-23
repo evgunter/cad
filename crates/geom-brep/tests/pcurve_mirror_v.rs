@@ -564,8 +564,25 @@ fn mirrored_chart_images_recertify_on_the_reverted_plane_with_the_same_certifica
         ),
     ];
     for (name, image, carrier, t0, t1) in cases {
+        let row = geom_brep::PcurveCache::certify_stated_image(
+            &image,
+            (t0, t1),
+            &carrier,
+            &plane(Vec3::unit_z()),
+            band,
+            Some(geom_brep::FittedLane::<f64>::certified()),
+        )
+        .unwrap_or_else(|e| panic!("{name}: the image alone certifies: {e:?}"));
         let fwd = chart_edge(key, image, carrier.clone(), t0, t1, Vec3::unit_z())
             .unwrap_or_else(|e| panic!("{name}: forward certification refused {e:?}"));
+        let envelope = row.certificate().envelope;
+        if name == "Harmonic" {
+            // A circle's plane image is its own coefficients: the bound is
+            // zero, and is what is recorded.
+            assert_eq!((fwd.certificate().limb_sup, envelope), (0.0, 0.0), "{name}");
+        } else {
+            crate::shared::limb::assert_records(fwd.certificate(), &[envelope], name);
+        }
         let (start, end) = (carrier.eval(t0), carrier.eval(t1));
         let rev = plane(-Vec3::unit_z());
         let stale = fwd.recertify(

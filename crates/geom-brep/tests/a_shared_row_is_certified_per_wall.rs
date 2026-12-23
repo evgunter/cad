@@ -287,6 +287,10 @@ fn a_rim_on_both_walls_rows_is_a_certified_shared_row() {
                 let certificate = edge.certificate();
                 let recorded = certificate.max_residual.max(certificate.limb_sup);
                 assert!(
+                    certificate.limb_sup > 0.0,
+                    "{what}: the walls' envelopes are recorded as the limbs' bound"
+                );
+                assert!(
                     recorded >= bound,
                     "{what}: the edge's recorded {recorded:e} reads each wall's row certificate \
                      ({bound:e})"

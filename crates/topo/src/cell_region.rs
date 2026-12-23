@@ -593,6 +593,33 @@ impl StopError {
     }
 }
 
+/// The greatest magnitude `x` encloses, where it is certified and
+/// bounded: a certified bracket holds no NaN, and may be unbounded.
+fn magnitude(x: Interval) -> Option<f64> {
+    geom_core::CertifiedEnclosure::certified_bracket(x)
+        .map(|(lo, hi)| hi.max(-lo))
+        .filter(|hi| hi.is_finite())
+}
+
+/// **How far a certificate lets its carrier lie from what it certifies**,
+/// in metres: the greater of what its schedule measured
+/// (`Certificate::max_residual`) and what its limbs left
+/// (`Certificate::limb_sup`). `None` where either is not finite, which
+/// bounds nothing.
+///
+/// [`EdgeErrors::of`] reads it on an edge with a locus certificate, an
+/// `Intersection` of two analytic surfaces, on which no limb that records
+/// a bound runs today; it reads both numbers, so an edge kind that comes
+/// to carry both is not read at the smaller.
+fn certified_error<T: Decide + CertifiedBounds>(
+    certificate: &geom_brep::Certificate<T>,
+) -> Option<f64> {
+    let limb = Some(certificate.limb_sup).filter(|limb| limb.is_finite())?;
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the bracket of an edge's
+    // measured residual, through Interval::from_certified
+    magnitude(Interval::from_certified(certificate.max_residual)).map(|own| own.max(limb))
+}
+
 /// **An edge's error from a face's carrier, along it and at its ends**
 /// ([`StopError`]).
 #[derive(Clone, Copy, Debug)]
@@ -641,33 +668,22 @@ impl EdgeErrors {
         let Some(locus) = certificate.locus() else {
             return Self::BAND;
         };
-        // A certified bracket holds no NaN; it may be unbounded.
-        let upper = |x: Interval| {
-            geom_core::CertifiedEnclosure::certified_bracket(x)
-                .map(|(lo, hi)| hi.max(-lo))
-                .filter(|hi| hi.is_finite())
-        };
         let lifted = geom_core::scalar_map::Reads::read_brackets(surface);
         let [s1, s2] = locus.pair();
         let own = [[surface, s2], [s1, surface]]
             .into_iter()
             .any(|pair| locus.reads(curve.carrier(), curve.params(), pair, band));
         let (miss, pin) = if own {
-            // A limb bound that is not finite bounds nothing, as a
-            // residual's end is not.
-            let limb = certificate.limb_sup;
             (
                 geom_brep::distance_within(&lifted, locus.decided_miss()),
-                upper(Interval::from_certified(certificate.max_residual))
-                    .filter(|_| limb.is_finite())
-                    .map(|residual| residual.max(limb)),
+                certified_error(&certificate),
             )
         } else {
             let (carrier, (t0, t1)) = arc;
             let pin = [*t0, *t1]
                 .into_iter()
                 .zip(ends)
-                .map(|(t, end)| upper((carrier.eval(t) - end?).norm()))
+                .map(|(t, end)| magnitude((carrier.eval(t) - end?).norm()))
                 .try_fold(0.0_f64, |worst, off| off.map(|off| worst.max(off)));
             (Self::derived(arc, &lifted, band), pin)
         };
@@ -1993,6 +2009,29 @@ mod margin_rows {
                     .all(|e| certified_in(*e, (off, eps * 12.0 / 11.0 * (1.0 + 1e-9)))),
                 "{what}: a rim {off} inside the wall: {arcs:?}"
             );
+        }
+    }
+
+    /// **A certificate's error is the greater of its two numbers**, the
+    /// limbs' bound where that is it, and none where the bound is not
+    /// finite. Red where either number is dropped.
+    #[test]
+    fn a_certificates_error_reads_its_limbs_bound_beside_its_residual() {
+        let body = cube(true);
+        let curve = body
+            .edge(top_front_edge(&body))
+            .and_then(|e| e.certified())
+            .unwrap();
+        let read = |max_residual: f64, limb_sup: f64| {
+            let mut certificate = curve.certificate().clone();
+            (certificate.max_residual, certificate.limb_sup) = (max_residual, limb_sup);
+            super::certified_error(&certificate)
+        };
+        assert_eq!(read(1e-12, 3e-10), Some(3e-10), "the limbs' bound");
+        assert_eq!(read(3e-10, 1e-12), Some(3e-10), "the residual");
+        assert_eq!(read(-3e-10, 0.0), Some(3e-10), "its magnitude");
+        for limb in [f64::NAN, f64::INFINITY] {
+            assert_eq!(read(1e-12, limb), None, "a limb bound of {limb}");
         }
     }
 

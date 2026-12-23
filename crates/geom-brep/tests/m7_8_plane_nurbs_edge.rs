@@ -24,6 +24,7 @@
 
 use crate::shared::fixture::segment;
 use crate::shared::fixture::{quarter_cylinder_wall, transverse_plane};
+use crate::shared::limb::assert_records;
 use crate::shared::tol::band;
 use geom::{Curve3, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
@@ -355,6 +356,15 @@ fn the_door_certifies_the_true_carrier_and_records_the_lane_sup() {
     let carrier = segment(Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 1.0));
     let ends = (carrier.eval(0.0), carrier.eval(1.0));
     let (arena, spec) = door_spec(transverse_plane(), quarter_cylinder_wall(), carrier);
+    let lane = plane_nurbs_limbs::<f64>(
+        &spec.carrier,
+        (spec.param_start, spec.param_end),
+        &transverse_plane(),
+        &quarter_cylinder_wall(),
+        fixture_lever(1.0),
+        band(),
+    )
+    .expect("the lane alone certifies");
     let edge = EdgeCurve::certify(
         spec,
         ends.0,
@@ -370,10 +380,10 @@ fn the_door_certifies_the_true_carrier_and_records_the_lane_sup() {
         edge.certificate().limb_sup,
         edge.certificate().samples
     );
-    assert!(
-        edge.certificate().limb_sup <= Tol::witness().get().eps,
-        "the recorded bound is inside ε_in: {:e}",
-        edge.certificate().limb_sup
+    assert_records(
+        edge.certificate(),
+        &[lane.on_locus_max, lane.hull_sup],
+        "the plane × NURBS lane",
     );
 }
 
