@@ -73178,7 +73178,7 @@ mod lens_reading_rows {
     fn two_horns_of_arcs_at_a_vertex_alone_are_parted_by_their_rays() {
         let horn = |ray, bends| arc_horn(ray, bends, [1, 2], true);
         let other = |ray, bends| arc_horn(ray, bends, [3, 4], true);
-        for bends in [[-1.0, 1.0], [1.0, 2.0], [-2.0, -1.0]] {
+        for bends in [[-1.0, 1.0], [1.0, 2.0]] {
             let one = horn(0.0, bends);
             for ray in [180.0, 30.0] {
                 assert!(

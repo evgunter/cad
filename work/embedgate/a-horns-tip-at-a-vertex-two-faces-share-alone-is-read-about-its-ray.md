@@ -2,10 +2,11 @@
 id: a-horns-tip-at-a-vertex-two-faces-share-alone-is-read-about-its-ray
 kind: issue
 title: A face's horn of two arcs at a vertex the pair shares alone is read by no corner, so two plane caps meeting there refuse Structural
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
+closed: 2026-12-23
 ---
 
 
@@ -42,3 +43,17 @@ quadrant holds, and it is not read.
 the quadrant within the cell. The boundary in reach is the two arcs, both
 decided strictly inside it, so the rest of the reach holds no boundary, and
 beside the vertex it is outside the face by the side above.
+
+## Measured
+
+With the reading on, no refusal at an unread cap corner is left in the four
+`rim_star_nodes` bodies. No test turns green by it alone. What each refuses on
+next (`f64`, default ε, on a probe that also has the arc horn's reading and the
+stall change of PR 9959):
+
+| test | refuses next on |
+|---|---|
+| `a_rods_steep_end_…` | cylinder pairs, two at a vertex and the rest along the node's ellipse |
+| `a_seam_near_a_node_…` | cylinder pairs, at a vertex and along the ellipse (cut off at 700 s) |
+| `a_trace_between_two_edges_…` | 12 cylinder pairs at a vertex, and 12 plane pairs whose rims run straight through it |
+| `the_steep_foot_off_the_node_…` | 3 cylinder pairs, and 1 plane pair of the same kind |

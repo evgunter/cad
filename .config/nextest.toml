@@ -48,6 +48,8 @@ failure-output = "immediate-final"
 # share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair,
 # 0.15 s, stay in the fast set.
 #   18.2 s  topo share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit
+# A cusp prism whose arcs cross again beside its kiss, and the one whose arcs do not, each finished (this box, opt 1, ε 1e-9, beside a build):
+#    0.8 s  topo tier3_tests::a_horn_whose_arcs_cross_again_beside_its_vertex_refuses
 # Three filleted line contacts whose end cap closes in a horn of two arcs, at Interval (this box, opt 0, ε 1e-9, beside five others):
 #   11.1 s  sweep a_line_contact_between_pieces_of_unequal_length_builds::a_cap_closing_in_a_horn_of_two_arcs_finishes_at_interval
 # Every rest of the planar bodies against the closed-form distance: the cube,
@@ -1924,6 +1926,7 @@ not (
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose))) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose))) |
   (binary_id(topo) & test(=narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance)) |
+  (binary_id(topo) & test(=tier3_tests::a_horn_whose_arcs_cross_again_beside_its_vertex_refuses)) |
   (binary_id(topo) & test(=share_nothing_rows::a_slit_ring_is_refused_by_the_caps_edge_across_its_slit)) |
   (binary_id(topo) & test(=rest_rows::oracle::every_rest_of_the_planar_bodies_holds_against_the_closed_form_distance)) |
   (binary_id(topo::all) & (test(=a_sliver_whose_wall_closes_a_lens_at_one_vertex::at_f64::a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose) | test(=a_sliver_whose_wall_closes_a_lens_at_one_vertex::at_interval::a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose))) |

@@ -2,10 +2,11 @@
 id: a-horn-of-two-arcs-on-a-plane-is-read-from-neither-arc
 kind: issue
 title: A plane face's horn between two arcs is read from neither arc, so the at-rest gate refuses a filleted line contact between pieces of unequal length
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
+closed: 2026-12-23
 ---
 
 
