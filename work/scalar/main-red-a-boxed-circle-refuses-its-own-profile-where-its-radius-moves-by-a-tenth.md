@@ -54,3 +54,10 @@ chord, the right of it where it turns counterclockwise. So two arcs of one turn 
 already held each apex past the band from it. `arcs_lie_along` can answer `false` there before it reads a foot. Two arcs that run
 one along the other turn opposite ways, and are asked as they are now. It holds for any lens and not only for one circle, and asks
 nothing about two carriers being one.
+
+**A fourth red of the same commit** (measured by a BOXFINISH lane,
+2026-12-23): editor-core's `m10_6`
+`scopes_that_meet_are_within_any_upper_bound_over_a_box` is red at
+3b9a1d506a and green at its first parent, like the other three. Its box is
+on a radius, ±0.05, so the same refusal at `ArcSpan` is likely; it was not
+traced.
