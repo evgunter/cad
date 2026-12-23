@@ -205,7 +205,17 @@ fn farthest(
         .try_fold(0.0_f64, |worst, off| off.map(|off| worst.max(off)))
 }
 
+/// PROBE: the reviewer's mutants.
+pub(crate) fn mutant(m: &str) -> bool {
+    std::env::var("STOPS_MUTANT").is_ok_and(|v| v == m)
+}
+
+#[cfg(test)]
+#[path = "spline_stops_second_probe.rs"]
+#[allow(clippy::all)]
+mod second_probe;
+
 #[cfg(test)]
 #[path = "spline_stops_rows.rs"]
 #[allow(clippy::unwrap_used, clippy::panic)]
-mod rows;
+pub(crate) mod rows;

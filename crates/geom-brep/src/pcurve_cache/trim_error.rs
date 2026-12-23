@@ -40,6 +40,11 @@ impl<T: CertifiedBounds> PcurveCache<T> {
         let chart = surface.spline_chart()?;
         let carrier = carrier.read_brackets();
         let span = (self.param_start, self.param_end).read_brackets();
+        let span = if std::env::var("STOPS_MUTANT").is_ok_and(|v| v == "half-span") {
+            (span.0, span.0 + (span.1 - span.0) * Interval::from_bounds(0.5, 0.5))
+        } else {
+            span
+        };
         // The premise the certificate's check 2 gives `fitted_lane`, which
         // reads the ends' brackets and not whether they stand for a value.
         span.0.certified_bracket().and(span.1.certified_bracket())?;

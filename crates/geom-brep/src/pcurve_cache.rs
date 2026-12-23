@@ -16480,6 +16480,9 @@ mod stated_image_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod trim_error_rows;
+#[cfg(test)]
+#[allow(clippy::all)]
+mod trim_error_probe;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

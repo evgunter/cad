@@ -18,13 +18,13 @@ use crate::live::BoundaryMember;
 use crate::spline_region::rows::{round, seeded};
 use crate::{Body, FaceKey};
 
-fn band() -> Band {
+pub(crate) fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
 /// The plane `z = 1` over the unit square as a biquadratic net, `x = u`,
 /// `y = v`.
-fn flat() -> NurbsSurface<f64> {
+pub(crate) fn flat() -> NurbsSurface<f64> {
     let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let control = [0.0, 0.5, 1.0]
         .into_iter()
@@ -34,7 +34,7 @@ fn flat() -> NurbsSurface<f64> {
 }
 
 /// The unit cube under [`flat`], or that body turned, and its top face.
-fn cube(turn: bool) -> (Body<f64>, FaceKey) {
+pub(crate) fn cube(turn: bool) -> (Body<f64>, FaceKey) {
     let (body, face) = crate::test_support_fixtures::cube_topped_by(flat());
     if !turn {
         return (body, face);
@@ -51,7 +51,7 @@ fn cube(turn: bool) -> (Body<f64>, FaceKey) {
 
 /// The top's net with each control point `k` moved by `by(k)` along the
 /// net's own `(S_u, S_v, normal)`, its edges and their rows as they were.
-fn moved(
+pub(crate) fn moved(
     (mut body, face): (Body<f64>, FaceKey),
     by: impl Fn(usize) -> [f64; 3],
 ) -> (Body<f64>, FaceKey) {
@@ -91,7 +91,7 @@ fn moved(
 }
 
 /// The errors of a face's stops, arcs then vertices.
-fn errors(body: &Body<f64>, face: FaceKey) -> [Vec<StopError>; 2] {
+pub(crate) fn errors(body: &Body<f64>, face: FaceKey) -> [Vec<StopError>; 2] {
     let (mut arcs, mut vertices) = (Vec::new(), Vec::new());
     for stop in lift_boundary(body, face, band()) {
         match stop {
@@ -121,7 +121,7 @@ fn fine() -> f64 {
 }
 
 /// The clamped Bézier net through `points` over `[0, end]`.
-fn net<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+pub(crate) fn net<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     points: &[(f64, f64)],
     end: T,
 ) -> Pcurve<T> {
@@ -146,14 +146,14 @@ fn net<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolic
 
 /// The row or column `by` beside the chart line from `a` to `b`, by arc
 /// length from the first.
-fn iso_beside([a, b]: [Point2<f64>; 2], by: (f64, f64)) -> Pcurve<f64> {
+pub(crate) fn iso_beside([a, b]: [Point2<f64>; 2], by: (f64, f64)) -> Pcurve<f64> {
     let along = (b - a) / (b - a).norm();
     Pcurve::iso_line_for_tests([a.x + by.0, a.y + by.1], [along.x, along.y]).unwrap()
 }
 
 /// The halves of `face`'s boundary, in walk order, with the chart points
 /// their rows run between in the edge's forward order.
-fn halves(body: &Body<f64>, face: FaceKey) -> Vec<(HalfEdgeKey, [Point2<f64>; 2])> {
+pub(crate) fn halves(body: &Body<f64>, face: FaceKey) -> Vec<(HalfEdgeKey, [Point2<f64>; 2])> {
     let of = |member| match member {
         BoundaryMember::Edge { he, .. } => {
             let row = body.pcurve(he).unwrap();
@@ -167,7 +167,7 @@ fn halves(body: &Body<f64>, face: FaceKey) -> Vec<(HalfEdgeKey, [Point2<f64>; 2]
 
 /// `he`'s row stated again as `image`, over the span `[0, end]` or the
 /// edge's own, and certified there as any stated image is.
-fn restate<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+pub(crate) fn restate<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
     he: HalfEdgeKey,
@@ -191,7 +191,7 @@ fn restate<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestP
 
 /// The end of, and the line edge between, the chart points `a` and `b` of `face`'s net, its
 /// image the chart's own line between them.
-fn side<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+pub(crate) fn side<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     a: (f64, f64),
@@ -217,7 +217,7 @@ fn side<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPoli
 
 /// The square tube's wall `v ∈ [0.2, 0.8]`, its whole turn, with a seam on
 /// `u = 0`: the edge its loop walks up at `u = 1` and down at `u = 0`.
-fn seamed_tube() -> (Body<f64>, FaceKey) {
+pub(crate) fn seamed_tube() -> (Body<f64>, FaceKey) {
     let turn = |v: f64| [0.0, 0.125, 0.375, 0.625, 0.875, 1.0].map(|u| (u, v));
     let chart = crate::spline_region::rows::square_tube();
     let (mut body, seed, lone) = seeded(chart, (0.0, 0.2));
@@ -245,7 +245,7 @@ fn at_he(he: HalfEdgeKey) -> MevSite {
 /// A sheet on [`flat`] over the polygon `uv`, with a strut from its third
 /// corner to the chart point `tip`: an edge the face uses twice. The
 /// strut's two halves, the one that runs to the tip first.
-fn strutted_on<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+pub(crate) fn strutted_on<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     chart: NurbsSurface<T>,
     uv: &[(f64, f64)],
     tip: (f64, f64),
@@ -261,7 +261,7 @@ fn strutted_on<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtR
 }
 
 /// [`strutted_on`] the [`flat`] net at `f64`.
-fn strutted(uv: &[(f64, f64)], tip: (f64, f64)) -> (Body<f64>, FaceKey, [HalfEdgeKey; 2]) {
+pub(crate) fn strutted(uv: &[(f64, f64)], tip: (f64, f64)) -> (Body<f64>, FaceKey, [HalfEdgeKey; 2]) {
     strutted_on(flat(), uv, tip)
 }
 
@@ -452,8 +452,8 @@ fn a_vertexs_error_holds_its_joints_meet_and_both_ends() {
 }
 
 /// The strut's rows: a square with a corner to grow it from, and its tip.
-const SQUARE: [(f64, f64); 4] = [(0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8)];
-const TIP: (f64, f64) = (0.5, 0.5);
+pub(crate) const SQUARE: [(f64, f64); 4] = [(0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8)];
+pub(crate) const TIP: (f64, f64) = (0.5, 0.5);
 
 /// **A face that uses an edge twice is placed at the whole band**, so a
 /// cell between the edge's two images is never out of the face, which lies

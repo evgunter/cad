@@ -205,11 +205,12 @@ fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     (u, v): (f64, f64),
     band: Band,
 ) -> CellRegion {
+    use crate::spline_stops::mutant;
     let placed = match chart_clearance(body, face, (stored, boundary), band) {
         Some(clear) => {
             let bands = crate::spline_trim::ChartBands {
-                chart: band,
-                clear: Some(clear),
+                chart: if mutant("chart-at-clear") { clear } else { band },
+                clear: if mutant("clear-none") { None } else { Some(clear) },
             };
             crate::spline_region::spline_chart_placement(body, face, (u, v), bands)
                 .ok()
@@ -254,17 +255,22 @@ fn chart_clearance<T: Decide>(
     (surface, boundary): (&Surface<T>, &[BoundaryStop]),
     band: Band,
 ) -> Option<Band> {
+    use crate::spline_stops::mutant;
     let twice = |member| {
         matches!(member, BoundaryMember::Edge { edge: e, .. }
             if e.certified().is_some() && used_twice(body, face, e.record()))
     };
     let floor = geom_core::tolerance::ADMISSION_FLOOR;
     (surface.spline_chart().is_some()
-        && certified_worst(boundary).is_some()
-        && geom_brep::chart_singularity::singular_points(surface).is_empty()
-        && !body.face(face)?.boundary().any(twice)
+        && (mutant("banded-unasked") || certified_worst(boundary).is_some())
+        && (mutant("singular-unasked")
+            || geom_brep::chart_singularity::singular_points(surface).is_empty())
+        && (mutant("twice-unasked") || !body.face(face)?.boundary().any(twice))
         && floor < band.escalate())
-    .then(|| Band::new(0.5 * floor, floor).ok())
+    .then(|| {
+        let top = if mutant("clear-at-error") { certified_worst(boundary)?.max(floor) } else if mutant("clear-tiny") { 1e-3 * floor } else { floor };
+        Band::new(0.5 * top, top).ok()
+    })
     .flatten()
 }
 
