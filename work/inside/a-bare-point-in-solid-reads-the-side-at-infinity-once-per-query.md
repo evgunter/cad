@@ -15,7 +15,7 @@ design: true
 The side at infinity of a selection whose rays all miss is read off its
 volume's sign. Where the closed form has no value for a face, that reading
 goes through the quadrature (`solid_contain::missed_side`, step 3).
-The reading is cached per selection (`SolidFaces`' `VolumeReads`). The
+The reading is cached per selection (`SolidFaces`' `SideRead`). The
 census arm, the boolean's witness ladder (`operand_faces`) and any caller
 holding `SolidFaces::of_body` pay for it once. A bare
 `point_in_solid(body, q)` builds a fresh selection on every call and pays
