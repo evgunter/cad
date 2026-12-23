@@ -31,3 +31,5 @@ Served models at the first reports: A `claude-opus-5-6`, B `claude-fable-5-2`, C
 ## Round 2 (dispatched 2026-12-23 10:07Z)
 
 Shown to all: the others' first reports, four facts that the orchestrator checked (the ruling of PR 5119 on a shell's role, PR 4690, check 9's silence off a plane, the embedding question not yet asked) and eight questions. `briefs/fork-loops-direction/round-2.md` on `scalar/briefs`.
+
+- B's round 2: `scalar-a-loops-direction/round-2/B.md` (10:11Z). **Moved**: from the area's sign alone to the ruling's form (a ray from outside aimed at an edge, refusing only on a pair of edges that do not meet; the area's sign, alone, where no ray reads); from "record first" to a record that answers only for the run that is its own pair, told by keys; from the embedding question to check 9 for the frame. Holds against breadth, as a second judge of thinness.
