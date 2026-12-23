@@ -17127,7 +17127,7 @@ fn present_line_corner<'a>(
             // A cylinder's horn: `O` leaves along the parallel's own ray,
             // tied there by tier 3, and is read from that tie at its one end
             // as a lens is at its two ([`lens_leaves`]).
-            let tied = (held == Axis::V && matches!(surface, Surface::Cylinder { .. }))
+            let tied = (held == Axis::V && parallels_are_lines(surface))
                 .then(|| {
                     let at = [Some(at_vertex), Some(end)];
                     LensVertex::tied(b, c.vertex, point(vm), (e.key, o.key), at)
@@ -17696,6 +17696,15 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
     !whole && matches!(surface, Surface::Plane { .. } | Surface::Cylinder { .. })
 }
 
+/// **Whether a surface's parallels are straight lines of a chart whose metric
+/// is one all over**, square to one fixed direction in space: a cylinder's.
+/// There a horn between a parallel and a curve is read by the curve's height
+/// along that direction ([`present_line_corner`], [`horn_graph`],
+/// [`present_vertex_corner`]).
+fn parallels_are_lines(surface: &Surface<Interval>) -> bool {
+    matches!(surface, Surface::Cylinder { .. })
+}
+
 /// **Whether a line's and a curve's corner at a vertex the pair shares
 /// alone is read as a quadrant** ([`vertex_corner_in`]): on a chart
 /// [`quadrant_chart`] reads, or on a sphere's, whose chart is regular off
@@ -17970,7 +17979,7 @@ fn present_vertex_corner<'a>(
     };
     // A cylinder's horn is the quadrant about its ray, both edges its legs
     // ([`present_horn`]). A plane's is left to the line's reading.
-    let ray = matches!(surface, Surface::Cylinder { .. })
+    let ray = parallels_are_lines(surface)
         .then(|| horn_ray(surface, b, v, (o, &chart), e))
         .flatten();
     if let Some(ray) = ray {
@@ -19589,7 +19598,7 @@ fn horn_graph(
     // ([`lens_graph`]): `E`'s face is between the two, so toward `E` from `O`.
     let (n, face) = if let Some(line) = chart_line(piece.surface, b, o) {
         (line.n, 1.0)
-    } else if matches!(piece.surface, Surface::Cylinder { .. })
+    } else if parallels_are_lines(piece.surface)
         && column == Axis::U
         && matches!(o.uses.as_slice(), [u] if u.iso.is_some_and(|i| i.held == Axis::V))
     {
