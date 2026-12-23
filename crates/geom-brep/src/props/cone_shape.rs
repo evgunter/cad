@@ -113,6 +113,8 @@ struct Frame<T: Real> {
     rho: T,
     /// The anchor's height above the apex.
     height: T,
+    /// The anchor's standing off the cone.
+    stand: T,
     anchor: FaceAnchor<T>,
     /// The reference slant `vᵣ` less the anchor's, and `rᵣ = vᵣ·sin α`.
     level: T,
@@ -120,12 +122,16 @@ struct Frame<T: Real> {
 }
 
 impl<T: Decide> Frame<T> {
-    /// A slant less the anchor's, off its height `rise` above the anchor
-    /// and its radius `gap` past the anchor's: by height on a cone no
-    /// flatter than 45°, by radius on a flatter one. The two part only by
-    /// one slant for the whole face, the anchor's standing off the cone.
+    /// A slant less the anchor's `h·cos α + ρ·sin α`, off its height
+    /// `rise` above the anchor and its radius `gap` past the anchor's: by
+    /// height on a cone no flatter than 45°, by radius on a flatter one,
+    /// each less what the anchor's standing off the cone puts between the
+    /// two.
     fn slant(&self, rise: T, gap: T) -> T {
-        self.steep(rise / self.cos_a, gap / self.sin_a)
+        self.steep(
+            (rise - self.stand * self.sin_a) / self.cos_a,
+            (gap + self.stand * self.cos_a) / self.sin_a,
+        )
     }
 
     /// Its first argument on a cone no flatter than 45°, else its second.
@@ -169,7 +175,7 @@ impl<T: Decide> Frame<T> {
     /// rim near the apex, whose azimuths read to no better than their
     /// points' rounding over its radius, weighs next to nothing.
     fn reference(&mut self, face: &ConeFace<'_, T>) {
-        let anchors = self.steep(self.height / self.cos_a, self.rho / self.sin_a);
+        let anchors = self.height * self.cos_a + self.rho * self.sin_a;
         if face.holds_apex {
             self.level = -anchors;
             self.radius = T::zero();
@@ -240,6 +246,7 @@ pub(super) fn shape_and_area<T: Decide>(face: &ConeFace<'_, T>) -> Option<ShapeA
         radial,
         rho,
         height,
+        stand: foot.offset,
         anchor,
         level: zero,
         radius: zero,
