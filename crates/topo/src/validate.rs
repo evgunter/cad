@@ -3134,7 +3134,7 @@ pub enum UnreadTie {
     EdgeMeetingTangent,
     /// A point meeting of two line edges where either is tied end
     /// to end, along a span or as a slit: the edge is read as pieces of a
-    /// class, and is not cut at the point.
+    /// class, and is not cut at the point, unless it is where the slit ends.
     EdgeMeetingOnTiedEdge,
     /// Two line edges along part of one line whose records name more than
     /// two ends of the span they share: no reading of one span. Two
@@ -3179,7 +3179,7 @@ pub enum UnreadTie {
     EdgeFaceEndUnrecorded,
     /// A line edge along part of a planar face's interior whose overlap
     /// ends where it crosses an edge of the face's boundary, a point
-    /// inside both that no record names as a vertex.
+    /// inside both, with no record of the two edges meeting there.
     EdgeFaceAcrossRim,
     /// A line edge along part of a planar face's interior that another tie
     /// already reads as pieces of a class (end to end, or along a span).

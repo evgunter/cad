@@ -7667,14 +7667,20 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
         // its interior, read as rims of no loop, one piece of the edge each,
         // with a use each way, one for each side of the face along it
         // ([`PointTies::slits`]). Each end is a vertex the face already
-        // names, a puncture or a vertex of its rim, and any cut between them
+        // names, a puncture, a vertex of its rim or a cut of it, and any cut between them
         // is one too. A slit from rim to rim divides nothing: the body keeps
         // the face whole, and the question reads the face on both sides of
         // the slit as one face, sharing the slit's pieces with the edge's
         // own faces as it shares a rim.
         for slit in &slits {
             let line = pieces.lined.get(&slit.edge)?;
-            let at = |v: VertexKey| line.names.iter().position(|&n| n == ties.class(v));
+            let at = |end: crate::rest_facts::TiePoint| {
+                let name = match end {
+                    crate::rest_facts::TiePoint::Vertex(v) => ties.class(v),
+                    crate::rest_facts::TiePoint::Meeting(_) => end.key(body)?,
+                };
+                line.names.iter().position(|&n| n == name)
+            };
             let (x, y) = (at(slit.ends[0])?, at(slit.ends[1])?);
             let (x, y) = (x.min(y), x.max(y));
             // Each end a vertex the lift already holds: a rim never ends

@@ -478,6 +478,22 @@ fn the_sweep_subset_ships_no_bad_body() {
     );
 }
 
+/// **An edge of the cube lying in a face of the prism and leaving it across
+/// that face's rim builds in every op**, in both operand orders, `SOUND` by
+/// [`outcome`] at its closed-form volume: `corner i=9 j=0 psi=0`. The union
+/// holds the whole edge, tied to the face up to the recorded crossing of the
+/// two edges, where no vertex is.
+#[test]
+fn an_edge_leaving_a_face_across_its_rim_builds_every_op() {
+    let (place, lo) = ("corner", [0.0, 0.0, 0.0]);
+    let bad: Vec<_> = pose_runs((place, lo), (9, 0, 0.0))
+        .into_iter()
+        .map(|(tag, r, want)| (tag, outcome(r, want, tol())))
+        .filter(|(_, line)| !line.starts_with("OK SOUND"))
+        .collect();
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
 /// **A reflex corner crossing a cube's edge or corner four times builds
 /// every op**, in both operand orders, `SOUND` by [`outcome`] against
 /// the clipping oracle. One pose per way the vertex-vertex lane used to
