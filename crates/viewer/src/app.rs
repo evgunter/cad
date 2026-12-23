@@ -711,6 +711,11 @@ pub struct ViewerApp {
     /// computed once, in [`ViewerApp::sync_scene`], and handed to the
     /// scene, the edge lane, the hover and the failed rows.
     site: marks::SiteMark,
+    /// **The landing's requirements, this frame**
+    /// ([`DocSession::requirement_rows`]): built once, in
+    /// [`ViewerApp::sync_scene`], and read by the picture's marks, the
+    /// `checks:` badge, the Checks window and the callouts.
+    requirements: std::rc::Rc<Vec<(pncad::document::RecipeNodeId, crate::nodes::NodeRow)>>,
     /// The placement preview `scene` was built under
     /// ([`ViewerApp::placement_preview`]), derived as the focus is.
     scene_placing: Option<crate::display::PreviewedPlacement>,
@@ -1476,6 +1481,7 @@ impl ViewerApp {
             scene_focus: BTreeSet::new(),
             scene_site: BTreeSet::new(),
             site: marks::SiteMark::default(),
+            requirements: std::rc::Rc::default(),
             scene_placing: None,
             scene_stands: SceneStands::default(),
             scene_fault: None,
@@ -1584,6 +1590,7 @@ impl ViewerApp {
         // builds none over a current index has nothing to say about it.
         self.step_note = None;
         self.session.pump();
+        self.requirements = std::rc::Rc::new(self.session.requirement_rows());
         // What the landings' prunes withdrew (DI5: a placement that pins
         // a free-moved space takes effect when its solve lands), said as
         // an operation's withdrawals are.
@@ -1701,14 +1708,16 @@ impl ViewerApp {
             self.step_edited,
         );
         self.step_note = note;
-        // Where each failure stands, lit on the parts carrying the
+        // Where each failure stands, and what each broken requirement is
+        // about, lit on the parts carrying the
         // bodies it reads: a function of the landed pair, which the index
         // draws, taken once for the frame.
         let view = self.session.display_view().placing(placing.clone());
+        let broken = self.session.broken_sites(&self.requirements);
         self.site = self
             .session
             .landed_pair()
-            .map(|(doc, run)| marks::site(index, doc, run, &view))
+            .map(|(doc, run)| marks::site(index, doc, run, &broken, &view))
             .unwrap_or_default();
         let site = self.site.faces.clone();
         if !rebuilt
@@ -2449,21 +2458,21 @@ impl ViewerApp {
         }
         let refusal = frame::batch_refusal(refusal, &performed, self.session.committed_doc());
         let retyped = frame::retype_draft(&performed, refusal.as_ref());
-        // A parse refusal held in its field is said under the field
-        // (`pane::properties::refused_words`), and not again here.
+        // A refusal of the text its field holds is said under the field
+        // (`ViewerBehavior::slot_notes_ui`), and not again here.
         let verdict = frame::frame_status(
             &notices,
             &performed,
             refusal.as_ref().filter(|_| retyped.is_none()),
             frame::refusal_speaker(&performed, self.session.committed_doc()),
         );
-        // The refuse-then-offer pair for a parse refusal: hold the
+        // The refuse-then-offer pair for a refusal of the text: hold the
         // refused text in the field it was typed into so acting on the
         // refusal does not cost it, and — for an unknown variable
         // name — prefill the add-variable affordance with the name it
         // offers to create (dimension deliberately left unpicked). Any
         // other entry at the field holding the text — a number or a
-        // text, landed or refused for any reason but its parse —
+        // text, landed or refused for any other reason —
         // releases it back to the document, which now says what became
         // of what the user asked for. An entry at another field leaves
         // it standing.
@@ -2700,6 +2709,11 @@ impl ViewerApp {
     /// each face it names, which a reader would otherwise have to find
     /// by counting rows.
     ///
+    /// **The document's requirements come first**, each that does not
+    /// hold ([`frame::requirement_rows`]): a link to it, what was asked
+    /// and what was found. They are listed whether or not the registry
+    /// made a report, since no check of its decides them.
+    ///
     /// The report's SKIPPED checks are shown too, for the reason the
     /// report carries them: "checked and fine" and "not checked" are
     /// different answers, and a window that showed only findings
@@ -2709,7 +2723,13 @@ impl ViewerApp {
     /// have gone — an edit answering a finding is exactly when
     /// somebody is looking — so it says so rather than emptying
     /// silently.
-    fn checks_window(&mut self, ctx: &egui::Context, room: egui::Rect, ops: &mut Vec<SessionOp>) {
+    fn checks_window(
+        &mut self,
+        ctx: &egui::Context,
+        room: egui::Rect,
+        requirements: &[(pncad::document::RecipeNodeId, crate::nodes::NodeRow)],
+        ops: &mut Vec<SessionOp>,
+    ) {
         if !self.checks_shown {
             return;
         }
@@ -2725,6 +2745,29 @@ impl ViewerApp {
             .vscroll(true)
             .default_width(420.0)
             .show(ctx, |ui| {
+                let listed = frame::requirement_rows(requirements, self.session.notation());
+                for row in &listed {
+                    ui.horizontal_top(|ui| {
+                        ui.label(toned(row.judged.word(), &self.theme, row.judged.tone()));
+                        if ui
+                            .button(&row.button)
+                            .on_hover_text("select this requirement")
+                            .clicked()
+                        {
+                            let select = crate::session::Selection::Node(row.node);
+                            ops.push(SessionOp::Follow(select));
+                        }
+                        crate::widgets::message(ui, &row.said);
+                    });
+                    if let Some(why) = &row.why {
+                        let quiet = Some((&self.theme, frame::Tone::Advisory));
+                        let said = crate::widgets::sentence(ui, why, self.session.doc(), quiet);
+                        ops.extend(said.map(SessionOp::Follow));
+                    }
+                }
+                if !listed.is_empty() {
+                    ui.separator();
+                }
                 match self.session.checks().zip(self.session.landed_pair()) {
                     None => match self
                         .session
@@ -2744,7 +2787,11 @@ impl ViewerApp {
                     },
                     Some((report, (landed, _))) => {
                         if report.findings.is_empty() && report.pending.is_empty() {
-                            ui.label("no findings");
+                            ui.label(if listed.is_empty() {
+                                "no findings"
+                            } else {
+                                "no other findings"
+                            });
                         }
                         // The offers are read off the run only while it
                         // is the committed document's.
@@ -3408,7 +3455,8 @@ impl ViewerApp {
             .checks_refusal()
             .zip(self.session.landed_pair())
             .map(|(refusal, (doc, _))| crate::nodes::said_in(doc, &refusal.spoken(doc)));
-        let checks = frame::checks_badge(self.session.checks(), refused.as_deref());
+        let requirements = frame::RequirementCount::of(&self.requirements);
+        let checks = frame::checks_badge(self.session.checks(), refused.as_deref(), requirements);
         if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
             self.checks_shown = !self.checks_shown;
         }
@@ -3505,9 +3553,10 @@ impl ViewerApp {
         }
         // The door's answer, the certified clearances and a
         // `range?` run's answer are background results too; they
-        // change the Checks window, its badge, the graph's boxes and
-        // the properties pane, not the picture, so a slower wake
-        // than a spinner's is enough.
+        // change the Checks window, its badge, the graph's boxes, the
+        // properties pane and the marks of a broken requirement, and
+        // nobody waits on a frame of them, so a slower wake than a
+        // spinner's is enough.
         if self.session.proving() || self.session.certifying() || self.session.ranging() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(250));
@@ -3669,6 +3718,7 @@ impl eframe::App for ViewerApp {
         // says.
         let mut notation = self.session.notation();
         let failed_rows = self.session.failed_rows();
+        let requirements = std::rc::Rc::clone(&self.requirements);
         crate::widgets::Scrubbing::over_picture(
             ui.ctx(),
             &self.scene,
@@ -3709,6 +3759,7 @@ impl eframe::App for ViewerApp {
                     unseen_display: &display,
                     site: &self.site,
                     failed_rows: &failed_rows,
+                    requirements: &requirements,
                     toggles: &toggles,
                     tools: &mut self.tools,
                     part_chooser: &mut self.part_chooser,
@@ -3753,7 +3804,7 @@ impl eframe::App for ViewerApp {
                 self.tree.ui(&mut behavior, ui);
             });
         ops.append(&mut toolbar_ops);
-        self.checks_window(ui.ctx(), below_toolbar, &mut ops);
+        self.checks_window(ui.ctx(), below_toolbar, &requirements, &mut ops);
         self.controls_window(ui.ctx(), below_toolbar);
         self.leave_window(ui.ctx(), below_toolbar);
         if notation != self.session.notation() {
@@ -3941,6 +3992,10 @@ pub(crate) struct ViewerBehavior<'a> {
     /// ([`crate::session::DocSession::failed_rows`]): every callout,
     /// status section and lead's field reads its failure from here.
     pub(crate) failed_rows: &'a [(pncad::document::RecipeNodeId, crate::nodes::NodeRow)],
+    /// Each requirement's row, built once for the frame
+    /// ([`crate::session::DocSession::requirement_rows`]): the broken
+    /// ones' callouts are drawn from it.
+    pub(crate) requirements: &'a [(pncad::document::RecipeNodeId, crate::nodes::NodeRow)],
     /// Every show/hide toggle, read once over the committed document:
     /// what the View pane lists and the Properties pane's checkboxes
     /// read.
@@ -13092,7 +13147,7 @@ mod properties_pane_tests {
         let areas = driven.ctx.memory(|memory| {
             ids.iter()
                 .filter(|id| {
-                    let layer = egui::LayerId::new(egui::Order::Foreground, **id);
+                    let layer = egui::LayerId::new(crate::pane::viewport::CALLOUT_ORDER, **id);
                     memory.areas().is_visible(&layer)
                 })
                 .filter_map(|id| memory.area_rect(*id))
@@ -13112,7 +13167,7 @@ mod properties_pane_tests {
             each_shape(&clipped.shape, &mut painted);
         }
         let line_area = egui::LayerId::new(
-            egui::Order::Foreground,
+            crate::pane::viewport::CALLOUT_ORDER,
             crate::pane::viewport::stand_in_area(),
         );
         let stand_in_line = driven.ctx.memory(|memory| {
@@ -14236,7 +14291,7 @@ mod properties_pane_tests {
                 rows.iter()
                     .map(|(node, _)| crate::pane::viewport::callout_area(*node))
                     .filter(|id| {
-                        let layer = egui::LayerId::new(egui::Order::Foreground, *id);
+                        let layer = egui::LayerId::new(crate::pane::viewport::CALLOUT_ORDER, *id);
                         memory.areas().is_visible(&layer)
                     })
                     .count()
@@ -14314,7 +14369,7 @@ mod properties_pane_tests {
                 .collect();
             shot(&mut driven, 1.0, 1.0);
             let stands = |driven: &Driven, id| {
-                let layer = egui::LayerId::new(egui::Order::Foreground, id);
+                let layer = egui::LayerId::new(crate::pane::viewport::CALLOUT_ORDER, id);
                 driven.ctx.memory(|memory| {
                     let shown = memory.areas().is_visible(&layer);
                     shown.then(|| memory.area_rect(id)).flatten()
@@ -14334,6 +14389,129 @@ mod properties_pane_tests {
             }
         }
         assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// Two blocks 10 mm apart, `clearance(left, right) ≥ 20 mm` asked of
+    /// them and broken, and the requirement.
+    fn too_close() -> (Driven, RecipeNodeId) {
+        let mut left_right = None;
+        let mut driven = Driven::in_window(
+            Vec::new(),
+            |app| {
+                let tol = pncad::tolerance::witness();
+                let (doc, blocks, _) = crate::test_support::two_blocks_apart(tol);
+                left_right = Some(blocks);
+                app.session = crate::session::DocSession::inline(doc, tol);
+                app.session.pump();
+            },
+            WINDOW,
+        );
+        driven.settle();
+        let [a, b] = left_right
+            .expect("the blocks")
+            .map(|block| crate::session::AssertedSeat::Body(block.into()));
+        driven.perform(SessionOp::AddAssertion {
+            a,
+            b,
+            claim: crate::session::AssertedClaim::Clearance(
+                pncad::document::ClearanceBounds::AtLeast(crate::test_support::len(0.02)),
+            ),
+        });
+        let id = driven.the_one(|node| matches!(node, Node::Assertion(_)));
+        (driven, id)
+    }
+
+    /// Whether `driven` draws the callout of `node`.
+    fn has_callout(driven: &mut Driven, node: RecipeNodeId) -> bool {
+        driven.quiet();
+        let id = crate::pane::viewport::callout_area(node);
+        let layer = egui::LayerId::new(crate::pane::viewport::CALLOUT_ORDER, id);
+        driven
+            .ctx
+            .memory(|memory| memory.areas().is_visible(&layer))
+    }
+
+    /// The middle of the button that puts the callout of `node` away.
+    fn puts_away(driven: &mut Driven, node: RecipeNodeId) -> egui::Pos2 {
+        let area = driven
+            .ctx
+            .memory(|memory| memory.area_rect(crate::pane::viewport::callout_area(node)))
+            .expect("the callout is drawn");
+        driven
+            .quiet()
+            .into_iter()
+            .find(|(run, at)| run == "×" && area.contains(at.center()))
+            .expect("its button")
+            .1
+            .center()
+    }
+
+    /// **A broken requirement's callout put away stays away while it is
+    /// broken the same way, and is drawn again when it breaks again**: a
+    /// bound that is still broken at the same measured number leaves it
+    /// away, and one that is met and then broken brings it back.
+    ///
+    /// Red if what was put away is kept once the requirement holds (the
+    /// last reads false), or is remembered by its sentence (the second
+    /// reads true: the sentence says the bound).
+    #[test]
+    fn a_requirement_put_away_is_said_again_once_it_has_held() {
+        let (mut driven, id) = too_close();
+        assert!(has_callout(&mut driven, id), "the premise: it is broken");
+        let at = puts_away(&mut driven, id);
+        driven.click_at(at);
+        assert!(!has_callout(&mut driven, id), "it was put away");
+        let mut seen = Vec::new();
+        for bound in [0.03, 0.005, 0.02] {
+            driven.perform(SessionOp::SetSlot {
+                node: id,
+                slot: SlotId::ClearanceBound(pncad::document::BoundEnd::Low),
+                value: crate::props::SlotValue::Continuous(bound),
+            });
+            driven.settle();
+            seen.push(has_callout(&mut driven, id));
+        }
+        assert_eq!(seen, [false, false, true]);
+    }
+
+    /// **The Checks window is over every callout**, one just pressed too.
+    ///
+    /// Red if callouts are drawn with egui's menus, over the windows.
+    #[test]
+    fn the_checks_window_is_over_the_callouts() {
+        let (mut driven, id) = too_close();
+        driven.app.checks_shown = true;
+        assert!(has_callout(&mut driven, id), "the premise: it is broken");
+        let order = |driven: &Driven| {
+            let callout = egui::LayerId::new(
+                crate::pane::viewport::CALLOUT_ORDER,
+                crate::pane::viewport::callout_area(id),
+            );
+            driven.ctx.memory(|memory| {
+                // The one floating window there is.
+                let window = memory
+                    .layer_ids()
+                    .find(|layer| layer.order == egui::Order::Middle)
+                    .expect("the window is open");
+                assert!(memory.areas().is_visible(&window), "and drawn");
+                let at = |layer| {
+                    memory
+                        .layer_ids()
+                        .position(|each| each == layer)
+                        .expect("a layer")
+                };
+                let background = at(egui::LayerId::background());
+                (background < at(callout), at(callout) < at(window))
+            })
+        };
+        assert_eq!(order(&driven), (true, true), "over the panes, under it");
+        let area = driven
+            .ctx
+            .memory(|memory| memory.area_rect(crate::pane::viewport::callout_area(id)))
+            .expect("drawn");
+        driven.click_at(area.left_center() + egui::vec2(4.0, 0.0));
+        assert!(has_callout(&mut driven, id));
+        assert_eq!(order(&driven), (true, true), "once it is pressed");
     }
 
     /// A failure's site is drawn under the marks

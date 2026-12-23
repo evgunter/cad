@@ -18,7 +18,7 @@
 //! `m10_bulge_renders.txt` beside this file is the record of those
 //! renders at the tree that shipped rule G. It is stale: it has not been
 //! re-rendered since PCERT B1 renamed the frame row to
-//! `pcurve_chart_cut_side`. Per document the whole split, then every
+//! `geom::AzimuthCut::Chart`. Per document the whole split, then every
 //! decision the tier was asked and left numeric on an arc-family
 //! predicate with its freeze causes and its attributed cause — every
 //! form attributed to the sign of `b` or of the apothem UNCUT, so the
@@ -75,7 +75,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// (SYM-3's measurement, before rule E) took the literal's
 /// `carrier_on_surface_2` to 18 and its `carrier_on_surface_1` to 0.
 /// The literal's shipped CEILING is not the residue: 0.56 of
-/// its real study, bounded by `arc_diameter_clearance` (the annulus's
+/// its real study, bounded by `profile::Gate::ArcDiameterClearance` (the annulus's
 /// real-margin class); the parameter's is `3.52e2·ε`, on and off
 /// alike. Both are unmeasured with the extrude's closing pcurve mint in
 /// the build, whose three `pcurve_*` rows below are its wall rows'
@@ -131,7 +131,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 ///
 /// **The frame decided across the window's cut** renames one row and
 /// moves no count: `pcurve_chart_azimuth_frame` 0/0/0/26 ->
-/// `pcurve_chart_cut_side` 0/0/0/26, the side of the principal window's
+/// `geom::AzimuthCut::Chart` 0/0/0/26, the side of the principal window's
 /// cut line each of the 26 azimuths lies on.
 ///
 /// **Check 4 decides no whole period** (PCERT B2b): a row is its
@@ -174,11 +174,11 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// **Validation reads a missed contact candidate's segment ends.** Where
 /// a span definitely misses a tangency or crossing candidate, each
 /// segment end is asked whether it touches the other segment, and its
-/// span only where it is not definitely off the carrier: `circle_side`
+/// span only where it is not definitely off the carrier: `profile::Gate::CircleSide`
 /// is new, 0/0/2/2, its registered rows the ends the arc shares with
-/// its neighbours, whose rim (`Arc2::rim`) the arc registers; `chord_side`
-/// 4/0/0/10 -> 6/0/0/12, `line_span` 4/0/0/4 -> 6/0/0/4, `arc_span`
-/// 4/0/0/4 -> 4/0/2/4 and `contact_at_shared_vertex` 8/0/0/4 ->
+/// its neighbours, whose rim (`Arc2::rim`) the arc registers; `profile::Gate::ChordSide`
+/// 4/0/0/10 -> 6/0/0/12, `profile::Gate::LineSpan` 4/0/0/4 -> 6/0/0/4, `profile::Gate::ArcSpan`
+/// 4/0/0/4 -> 4/0/2/4 and `profile::Gate::ContactAtSharedVertex` 8/0/0/4 ->
 /// 12/0/0/4.
 ///
 /// **The final non-finite check decides nothing**
@@ -187,10 +187,10 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// the table. Nothing else moves.
 ///
 /// **The joint pass reads its turn** (#5354's ruling): validation
-/// decides each joint by `path_junction_turn` after carrier identity,
-/// so the two line/arc joints' `carrier_line_circle` reads move to it
-/// and the two line/line joints add one each: `carrier_line_circle`
-/// 0/5 -> 0/3, `path_junction_turn` 0/4 -> 0/8. Its fix pass reads
+/// decides each joint by `profile::Gate::PathJunctionTurn` after carrier identity,
+/// so the two line/arc joints' `profile::Gate::CarrierLineCircle` reads move to it
+/// and the two line/line joints add one each: `profile::Gate::CarrierLineCircle`
+/// 0/5 -> 0/3, `profile::Gate::PathJunctionTurn` 0/4 -> 0/8. Its fix pass reads
 /// each junction a departing leg follows again at the shorter leg's
 /// arm once that leg is stored, three more: 0/8 -> 0/11.
 ///
@@ -221,7 +221,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// rows of the moved faces' charts), and `solve_copy_at_identity` is
 /// gone with the snap. The two spellings now part on
 /// `carrier_matches_mapped_source` alone. The parameter D-tab's
-/// map-running rows are main's since its merge: `pcurve_chart_cut_side`
+/// map-running rows are main's since its merge: `geom::AzimuthCut::Chart`
 /// 0/26 -> 0/42, `pcurve_chart_placement` 0/52 -> 0/84, and the four
 /// `pcurve_*azimuth*`/`pcurve_chart_winding` rows no longer decide.
 ///
@@ -232,7 +232,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// **D′2** (a value charts on the target space): the fold no longer
 /// takes the mated direction back through the target body's motion, so
 /// the chart decides one direction fewer (`pose_unit_norm` 0/5 -> 0/4).
-/// Nothing else moved. `segment_gap` is the tab profile's own
+/// Nothing else moved. `profile::Gate::SegmentGap` is the tab profile's own
 /// validation, over its line pairs that share no vertex (a pair that
 /// shares one is not read; `profile::seg`'s `line_line`).
 ///
@@ -268,41 +268,41 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// **The decided least-turn mint** (fork 270) reads no exactness off the
 /// nominal: this copy's mated directions agree, and their identity turn
 /// decides its pole verdict and its conditioning like any other pair,
-/// `mate_chart_pole` 0/1 and `least_turn_conditioning` 0/1.
+/// `MateRead::ChartPole` 0/1 and `least_turn_conditioning` 0/1.
 ///
 /// **An adjacent line pair's shared vertex is not read**
 /// (`profile::seg`'s `line_line`): the tab's two straight corners each
-/// lose their two `chord_side` sides, two `line_span` spans and two
-/// `contact_at_shared_vertex` coincidences, all of which the tier proved,
-/// so `chord_side` 6/12 -> 2/12, `line_span` 6/4 -> 2/4 and
-/// `contact_at_shared_vertex` 12/4 -> 8/4, in both spellings and at every
+/// lose their two `profile::Gate::ChordSide` sides, two `profile::Gate::LineSpan` spans and two
+/// `profile::Gate::ContactAtSharedVertex` coincidences, all of which the tier proved,
+/// so `profile::Gate::ChordSide` 6/12 -> 2/12, `profile::Gate::LineSpan` 6/4 -> 2/4 and
+/// `profile::Gate::ContactAtSharedVertex` 12/4 -> 8/4, in both spellings and at every
 /// ε row. What stands of the three is read elsewhere, the tab's
 /// line × arc joints among them, whose shared vertex is still read
 /// (`profile/an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`).
 /// Nothing else moved.
 const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
-    ("arc_apex_identity", [0, 1]),
-    ("arc_diameter_clearance", [0, 6]),
-    // The bulge arc against the lines it meets: two `arc_span` and two
-    // `circle_side` decisions the registered rim used to carry are
+    (profile::Gate::ArcApexIdentity.key(), [0, 1]),
+    (profile::Gate::ArcDiameterClearance.key(), [0, 6]),
+    // The bulge arc against the lines it meets: two `profile::Gate::ArcSpan` and two
+    // `profile::Gate::CircleSide` decisions the registered rim used to carry are
     // numeric at the nominal, the crossing found through the half
     // chord's root
     // (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
-    ("arc_span", [4, 6]),
-    ("assert_bound", [0, 1]),
-    ("carrier_circles_identity", [3, 0]),
+    (profile::Gate::ArcSpan.key(), [4, 6]),
+    (editor_core::AssertionRead::Bound.key(), [0, 1]),
+    (profile::Gate::CarrierCirclesIdentity.key(), [3, 0]),
     ("carrier_endpoint_end", [36, 0]),
     ("carrier_endpoint_start", [36, 0]),
-    ("carrier_line_circle", [0, 3]),
+    (profile::Gate::CarrierLineCircle.key(), [0, 3]),
     ("carrier_on_surface_1", [126, 18]),
     ("carrier_on_surface_2", [126, 18]),
     ("carrier_pose_axes_parallel", [1, 0]),
-    ("chord_side", [2, 12]),
+    (profile::Gate::ChordSide.key(), [2, 12]),
     // Two of the four were theorems through the registered rim; the
     // rim is not registered, and the D-tab's bulge outruns the
     // coefficient ring, so the gap reads them numerically.
-    ("circle_side", [0, 4]),
-    ("contact_at_shared_vertex", [8, 4]),
+    (profile::Gate::CircleSide.key(), [0, 4]),
+    (profile::Gate::ContactAtSharedVertex.key(), [8, 4]),
     ("pose_unit_norm", [0, 2]),
     // The extrude reads each of its 16 edges by its whole wedge, the
     // arm, the wedge and a corner's sign at 7 stations, where it read
@@ -310,15 +310,15 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("dihedral_arm", [0, 224]),
     ("dihedral_sign", [0, 112]),
     ("dihedral_wedge", [0, 224]),
-    ("extrusion_normal_component", [0, 2]),
+    (sweep::ExtrusionRead::NormalComponent.key(), [0, 2]),
     ("interval_span_forward", [0, 36]),
     ("interval_span_winding", [0, 12]),
     (geom_core::LeastTurn::Conditioning.key(), [0, 1]),
-    ("line_span", [2, 4]),
-    ("mate_chart_pole", [0, 1]),
-    ("path_circle_radius", [0, 1]),
-    ("path_junction_turn", [0, 11]),
-    ("pcurve_chart_cut_side", [0, 26]),
+    (profile::Gate::LineSpan.key(), [2, 4]),
+    (editor_core::mate::MateRead::ChartPole.key(), [0, 1]),
+    (profile::Gate::PathCircleRadius.key(), [0, 1]),
+    (profile::Gate::PathJunctionTurn.key(), [0, 11]),
+    (geom::AzimuthCut::Chart.key(), [0, 26]),
     ("pcurve_chart_orientation", [0, 12]),
     ("pcurve_chart_placement", [0, 52]),
     ("pcurve_chart_radial_moving", [10, 16]),
@@ -335,21 +335,21 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // whether a component is zero as an expression (no decision) and
     // reads the other's sign (audit row F43); the bulge's sign signs
     // its radials.
-    ("segment_direction_axis", [0, 3]),
-    ("segment_direction_sign", [0, 1]),
-    ("segment_gap", [0, 2]),
-    ("segment_straightness", [6, 6]),
+    (profile::Gate::SegmentDirectionAxis.key(), [0, 3]),
+    (profile::Gate::SegmentDirectionSign.key(), [0, 1]),
+    (profile::Gate::SegmentGap.key(), [0, 2]),
+    (profile::Gate::SegmentStraightness.key(), [6, 6]),
     // The d-tab's placement asks the session box of where it stands
     // (`topo::session_box_at`, PR 7088: the door that places a copy asks
     // it, its measure does not), one numeric decision; and each edge's
     // certification asks it of the edge first, 36 more.
     ("session_box_reach", [0, 37]),
-    ("side_cylinders_cosurface", [2, 0]),
-    ("side_planes_cosurface", [0, 2]),
+    (sweep::CosurfaceRead::SideCylinders.key(), [2, 0]),
+    (sweep::CosurfaceRead::SidePlanes.key(), [0, 2]),
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
     // the extrude mints each curved wall's radius through it
     // (`sweep::extrude`), two numeric decisions per document.
-    ("surface_radius_positive", [0, 2]),
+    (geom::RadiusMint::Convention.key(), [0, 2]),
     // Limb 2's distance bound (C2), owed by every Intersection carrier:
     // 40 = the 20 Intersection edges (180 = 20 × 9 samples on
     // `carrier_on_surface_1`) × 2 operands. 36 are theorems: the margin
@@ -362,7 +362,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // ONEHOME (`mate::solve::admitted` removed: a placement composed as
     // motions decides no rigidity margin): the placement's seven
     // `transform_rigid_*` margins, [1, 0] each at this scalar, log no row.
-    ("vertex_separation", [0, 12]),
+    (profile::Gate::VertexSeparation.key(), [0, 12]),
     ("witness_at_mid_parameter", [16, 0]),
     ("witness_on_surface_1", [14, 2]),
     ("witness_on_surface_2", [14, 2]),
@@ -388,7 +388,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// at the coefficient ring's width — are through the DOOR once the
 /// shared factor in the quotient is cancelled and the coefficients
 /// stay inside the ring (a 512-bit ring used to be what took them, and
-/// moved the ceiling `8.26e2 → 9.36e2·ε` onto `line_span`). No theorem
+/// moved the ceiling `8.26e2 → 9.36e2·ε` onto `profile::Gate::LineSpan`). No theorem
 /// moved; eighteen `carrier_on_surface_2` decisions and two
 /// `witness_on_surface_2` became THEOREMS with it. What stands:
 /// `carrier_on_surface_2` 9 of 90 (it was 27), `witness_on_surface_2`
@@ -407,23 +407,23 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// `symbolic`. A move between them recorded below is which walk
 /// answered then, and is no move in today's receipt.
 ///
-/// **DECIDE-3 takes one more of `arc_span`**, 4/0/0/2 -> 5/0/0/1, and
+/// **DECIDE-3 takes one more of `profile::Gate::ArcSpan`**, 4/0/0/2 -> 5/0/0/1, and
 /// **DECIDE-3 takes the `abs` wall the paragraph above describes.**
 /// The canonical root spells `sqrt(L²)` as `|L|`, which is the atom
 /// the carrier's own `abs` mints, so the radius `abs(signed_radius)`
 /// and the square it used to stand against meet on ONE indeterminate
 /// instead of two: `carrier_on_surface_1` and `carrier_on_surface_2`
 /// go 81/0/0/9 -> 90/0/0/0 each, `witness_on_surface_1` and
-/// `witness_on_surface_2` 9/0/0/1 -> 10/0/0/0, `arc_span` 4/0/0/2 ->
-/// 5/0/0/1 and `contact_at_shared_vertex` 4/0/0/5 -> 6/0/0/3 — every
-/// one of them a THEOREM, none of them a read. `line_span` gains four
+/// `witness_on_surface_2` 9/0/0/1 -> 10/0/0/0, `profile::Gate::ArcSpan` 4/0/0/2 ->
+/// 5/0/0/1 and `profile::Gate::ContactAtSharedVertex` 4/0/0/5 -> 6/0/0/3 — every
+/// one of them a THEOREM, none of them a read. `profile::Gate::LineSpan` gains four
 /// THEOREMS, `[0, 0, 0, 8] -> [4, 0, 0, 4]`: four of its eight
 /// comparisons are between two rational CONSTANTS, and A0 now decides
 /// those exactly — the fix
 /// `work/decide/a0-leaves-max-and-min-of-constants-opaque` asked for.
 /// The other four carry a parameter and no form settles them.
 ///
-/// **Rule G's exact quotient takes the last of `arc_span`**, 5/0/0/1
+/// **Rule G's exact quotient takes the last of `profile::Gate::ArcSpan`**, 5/0/0/1
 /// -> 6/0/0/0, a THEOREM. It was the one value-free residual on the
 /// boss and the decision that bounds its ceiling:
 /// `2^-59·sqrt(5)·|c + 2^59·h| − sqrt(P/Q)` with `Q = (1 + h/a)⁴`
@@ -459,8 +459,8 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// `expr_non_finite` (33/0/0/0) leaves the table. Nothing else moves.
 ///
 /// **The joint pass reads its turn** (#5354's ruling): the two
-/// line/arc joints' `carrier_line_circle` reads move to
-/// `path_junction_turn`, 0/3 -> 0/1 and 0/2 -> 0/4. Its fix pass reads
+/// line/arc joints' `profile::Gate::CarrierLineCircle` reads move to
+/// `profile::Gate::PathJunctionTurn`, 0/3 -> 0/1 and 0/2 -> 0/4. Its fix pass reads
 /// each door junction again at the shorter leg's arm once the leaving
 /// leg is stored, one more for the boss's arc junction: 0/4 -> 0/5.
 ///
@@ -483,7 +483,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 ///
 /// **Main's charts of a moved face** (merged into D): a copy whose
 /// placement runs its map derives its moved faces' charts again on
-/// main's pcurve rows, `pcurve_chart_cut_side` 0/26 -> 0/42,
+/// main's pcurve rows, `geom::AzimuthCut::Chart` 0/26 -> 0/42,
 /// `pcurve_chart_orientation` 0/12 -> 0/20, `pcurve_chart_placement`
 /// 0/52 -> 0/84, `pcurve_chart_radial_moving` 14/12 -> 22/20,
 /// `pcurve_envelope` 12/0 -> 20/0, `pcurve_fidelity_branch` 0/24 ->
@@ -527,7 +527,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// **The decided least-turn mint** (fork 270) reads no exactness off the
 /// nominal: this copy's mated directions agree, and their identity turn
 /// decides its pole verdict and its conditioning like any other pair,
-/// `mate_chart_pole` 0/1 and `least_turn_conditioning` 0/1.
+/// `MateRead::ChartPole` 0/1 and `least_turn_conditioning` 0/1.
 #[test]
 fn m10_bulge_the_bosss_split_at_the_nominal() {
     let tol = Tol::witness();
@@ -536,34 +536,34 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
         "segment_boss",
         &split_at_the_nominal(&doc, SymRules::shipped(), tol),
         &[
-            ("arc_apex_identity", [0, 1]),
-            ("arc_diameter_clearance", [0, 6]),
-            ("arc_span", [6, 0]),
-            ("assert_bound", [0, 1]),
-            ("carrier_circles_identity", [3, 0]),
+            (profile::Gate::ArcApexIdentity.key(), [0, 1]),
+            (profile::Gate::ArcDiameterClearance.key(), [0, 6]),
+            (profile::Gate::ArcSpan.key(), [6, 0]),
+            (editor_core::AssertionRead::Bound.key(), [0, 1]),
+            (profile::Gate::CarrierCirclesIdentity.key(), [3, 0]),
             ("carrier_endpoint_end", [24, 0]),
             ("carrier_endpoint_start", [24, 0]),
-            ("carrier_line_circle", [0, 1]),
+            (profile::Gate::CarrierLineCircle.key(), [0, 1]),
             ("carrier_matches_mapped_source", [126, 0]),
             ("carrier_on_surface_1", [90, 0]),
             ("carrier_on_surface_2", [90, 0]),
             ("carrier_pose_axes_parallel", [1, 0]),
-            ("contact_at_shared_vertex", [6, 3]),
+            (profile::Gate::ContactAtSharedVertex.key(), [6, 3]),
             ("pose_unit_norm", [0, 2]),
             // The extrude's 10 edges read whole: [0, 80] -> [0, 140],
             // and the sign new (the d-tab's table says how).
             ("dihedral_arm", [0, 140]),
             ("dihedral_sign", [0, 70]),
             ("dihedral_wedge", [0, 140]),
-            ("extrusion_normal_component", [0, 2]),
+            (sweep::ExtrusionRead::NormalComponent.key(), [0, 2]),
             ("interval_span_forward", [0, 24]),
             ("interval_span_winding", [0, 12]),
             (geom_core::LeastTurn::Conditioning.key(), [0, 1]),
-            ("line_span", [2, 0]),
-            ("mate_chart_pole", [0, 1]),
-            ("path_circle_radius", [0, 1]),
-            ("path_junction_turn", [0, 5]),
-            ("pcurve_chart_cut_side", [0, 26]),
+            (profile::Gate::LineSpan.key(), [2, 0]),
+            (editor_core::mate::MateRead::ChartPole.key(), [0, 1]),
+            (profile::Gate::PathCircleRadius.key(), [0, 1]),
+            (profile::Gate::PathJunctionTurn.key(), [0, 5]),
+            (geom::AzimuthCut::Chart.key(), [0, 26]),
             ("pcurve_chart_orientation", [0, 12]),
             ("pcurve_chart_placement", [0, 52]),
             ("pcurve_chart_radial_moving", [14, 12]),
@@ -579,20 +579,20 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // The direction mint reads the sign of its one straight
             // side's chord along its axis (audit row F43), and the
             // bulge's sign signs its radials.
-            ("segment_direction_axis", [0, 1]),
-            ("segment_direction_sign", [0, 1]),
-            ("segment_straightness", [2, 6]),
+            (profile::Gate::SegmentDirectionAxis.key(), [0, 1]),
+            (profile::Gate::SegmentDirectionSign.key(), [0, 1]),
+            (profile::Gate::SegmentStraightness.key(), [2, 6]),
             // The boss's placement asks the session box of where it
             // stands (`topo::session_box_at`, PR 7088: the door that
             // places a copy asks it, its measure does not), one numeric
             // decision; and each edge's certification asks it of the
             // edge first, 24 more.
             ("session_box_reach", [0, 25]),
-            ("side_cylinders_cosurface", [2, 0]),
+            (sweep::CosurfaceRead::SideCylinders.key(), [2, 0]),
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it
             // (`sweep::extrude`), two numeric decisions per document.
-            ("surface_radius_positive", [0, 2]),
+            (geom::RadiusMint::Convention.key(), [0, 2]),
             // Limb 2's distance bound (C2), owed by every Intersection
             // carrier: 28 = the 14 Intersection edges (one witness each,
             // below) × 2 operands. Each a theorem on the carrier's
@@ -604,7 +604,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // as motions decides no rigidity margin): the placement's seven
             // `transform_rigid_*` margins, [1, 0] each at this scalar, log no
             // row.
-            ("vertex_separation", [0, 8]),
+            (profile::Gate::VertexSeparation.key(), [0, 8]),
             ("witness_at_mid_parameter", [10, 0]),
             ("witness_on_surface_1", [10, 0]),
             ("witness_on_surface_2", [10, 0]),

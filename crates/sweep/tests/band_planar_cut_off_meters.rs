@@ -250,7 +250,11 @@ fn two_cut_offs_on_one_rim_build_apart_and_refuse_crossing() {
                 Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, margin })) if !in_band => {
                     assert_eq!(edge, rim, "{verb:?} h − 2d = {dh:e}: the rim");
                     let at = format!("{verb:?} h − 2d = {dh:e}");
-                    assert_eq!(margin.predicate, "fillet3_cut_off_feet", "{at}");
+                    assert_eq!(
+                        margin.predicate,
+                        sweep::blend::BlendDecision::CutOffFeet.key(),
+                        "{at}"
+                    );
                     let want = if dh < -eps {
                         Sign::Negative
                     } else {
