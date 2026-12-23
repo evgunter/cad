@@ -887,17 +887,19 @@ pub(crate) fn rw_ask(label: &str, body: &topo::Body<f64>) -> Option<bool> {
         let faces = body.faces_of_solid(solid).unwrap_or_default();
         let n = faces.len();
         let at = std::time::Instant::now();
-        let r = topo::clearance::embedded(
-            &of,
-            faces,
-            band,
-            topo::clearance::Budgets {
-                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: 65_536,
-            },
-        );
+        let (cuts, r) = geom_core::spline::restrictions::taken_by(|| {
+            topo::clearance::embedded(
+                &of,
+                faces,
+                band,
+                topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            )
+        });
         println!(
-            "RW {k} {label}: {n} faces, {:.1}s, {:?}, receipt {:?}",
+            "RW {k} {label}: {n} faces, {:.1}s, {cuts} cuts, {:?}, receipt {:?}",
             at.elapsed().as_secs_f64(),
             r.verdict,
             r.receipt
