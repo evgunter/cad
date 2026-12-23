@@ -3402,7 +3402,7 @@ impl eframe::App for ViewerApp {
         let declined = self.tools.feed_drawn(
             self.session.doc(),
             self.picks.index_or_why(self.fit.as_ref()),
-            crate::placement::Picture::of(&self.session),
+            self.session.landed_poses(),
             &ops,
         );
         // A pick that asked the placement editor for Place commits it
@@ -21757,7 +21757,6 @@ mod properties_pane_tests {
                 panic!("the premise: the ring is hovered")
             };
             let eval = driven.app.session.evaluation().expect("landed");
-            // standing-read: admitted — a test reads the axis the picture is drawn of
             let read = pncad::select::entity_pose(
                 eval,
                 face.node,
@@ -22837,7 +22836,7 @@ mod properties_pane_tests {
                         let drawn = offers(&driven) > 0;
                         let hover = driven.app.session.hover().cloned();
                         let offered = hover.as_ref().and_then(|over| {
-                            let picture = crate::placement::Picture::of(&driven.app.session);
+                            let picture = driven.app.session.landed_poses();
                             driven.app.tools.placement()?.offered(picture, over)
                         });
                         let before = editor(&mut driven).rows().to_vec();
@@ -22897,7 +22896,6 @@ mod properties_pane_tests {
                         .iter()
                         .filter_map(|&id| index.edge_name_of(id).ok().cloned())
                         .filter(|name| {
-                            // standing-read: admitted — a test picks a rim by its carrier
                             pncad::select::edge_carrier_kind(eval, node, name)
                                 .is_ok_and(|kind| kind == pncad::geom::CurveKind::Circle)
                         })

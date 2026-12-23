@@ -800,8 +800,7 @@ pub fn given(
     let turn = |dir: Vec3<f64>| map.map_or(dir, |map| map.transform_vec(dir));
     let pose = |kind| {
         let at = named_at(eval, on)?;
-        // standing-read: admitted — `given` draws what a pose reads and nothing where it reads
-        // none; the mate that reads it states the refusal on its row
+        // The mate that reads it states a refusal on its row.
         pncad::select::entity_pose(eval, at, name, kind, tol)
             .ok()?
             .ok()?
@@ -861,7 +860,7 @@ fn datum_given(drawing: &[Vec<Point3<f64>>], role: PoseRole) -> Vec<[f32; 3]> {
         return Vec::new();
     };
     let half = x.norm();
-    let unit = |v: Vec3<f64>| v * (half / v.norm());
+    let unit = |v: Vec3<f64>| v.direction_and_length().0 * half;
     let axis = |v: Vec3<f64>| {
         let v = unit(v);
         arrow(origin - v * 2.0, origin + v * 3.0, half * 0.5)
@@ -905,16 +904,15 @@ fn middle(corners: &[Point3<f64>], normal: Vec3<f64>) -> Option<(Point3<f64>, f6
 
 /// Two directions square to `along` and to each other, as long as it.
 fn across(along: Vec3<f64>) -> [Vec3<f64>; 2] {
-    let length = along.norm();
-    let dir = along * (1.0 / length);
+    let (dir, length) = along.direction_and_length();
     // Any direction off the line turns to one square to it.
     let off = if dir.x.abs() < 0.5 {
         Vec3::new(1.0, 0.0, 0.0)
     } else {
         Vec3::new(0.0, 1.0, 0.0)
     };
-    let u = dir.cross(off);
-    let u = u * (length / u.norm());
+    let (u, _) = dir.cross(off).direction_and_length();
+    let u = u * length;
     [u, dir.cross(u)]
 }
 
@@ -966,7 +964,7 @@ fn axis_legs(foot: Point3<f64>, dir: Vec3<f64>, body: &[Point3<f64>]) -> Vec<[f3
 fn arrow(tail: Point3<f64>, tip: Point3<f64>, head: f64) -> Vec<[f32; 3]> {
     let mut lane = LegLane::default();
     lane.leg(tail, tip);
-    let back = (tail - tip) * (head / (tail - tip).norm());
+    let back = (tail - tip).direction_and_length().0 * head;
     for side in across(back * 0.5) {
         lane.leg(tip, tip + back + side);
         lane.leg(tip, tip + back - side);

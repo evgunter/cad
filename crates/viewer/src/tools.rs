@@ -1206,7 +1206,7 @@ impl Tools {
         &mut self,
         doc: &Doc<ProfileProgram>,
         index: Result<&PickIndex, NotIndexed>,
-        landed: Option<crate::placement::Picture<'_>>,
+        landed: Option<crate::placement::LandedPoses<'_>>,
         ops: &[SessionOp],
     ) -> Vec<ToolNotice> {
         let mut notices = Vec::new();

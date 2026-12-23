@@ -361,24 +361,15 @@ pub enum ReadPose {
 
 /// **What a pick is read against**: the evaluation the picture draws, and
 /// the tolerance it is read at.
-#[derive(Clone, Copy)]
-pub struct Picture<'a> {
+#[derive(Clone, Copy, Debug)]
+pub struct LandedPoses<'a> {
     /// The evaluation.
     pub eval: &'a Evaluation<f64>,
     /// The tolerance.
     pub tol: Tol,
 }
 
-impl<'a> Picture<'a> {
-    /// The run `session` has landed.
-    #[must_use]
-    pub fn of(session: &'a crate::session::DocSession) -> Option<Self> {
-        Some(Self {
-            eval: session.evaluation()?,
-            tol: session.tol(),
-        })
-    }
-
+impl LandedPoses<'_> {
     /// **Whether `pick` has a pose of `kind`**, by the read a mate makes
     /// of it ([`pncad::select::entity_pose`]): `false` only where the
     /// entity has none. One that does not read at all is the document's
@@ -387,8 +378,7 @@ impl<'a> Picture<'a> {
         let Some(at) = crate::marks::named_at(self.eval, pick.on()) else {
             return true;
         };
-        // standing-read: admitted — `Picture::has` asks only whether a picked entity has a pose; a
-        // refusal keeps the kind, and the placement the mate is committed into states it on its row
+        // A refusal keeps the kind: the placement the mate is committed into states it on its row.
         !matches!(
             pncad::select::entity_pose(self.eval, at, pick.name(), kind, self.tol),
             Ok(Ok(None))
@@ -429,7 +419,7 @@ impl Clicked {
 
     /// **Whether a mate of `kind` reads it**, at the seat a click on it
     /// fills. With no evaluation in hand its entity kind alone answers.
-    fn read_as(&self, kind: VarKind, landed: Option<Picture<'_>>) -> bool {
+    fn read_as(&self, kind: VarKind, landed: Option<LandedPoses<'_>>) -> bool {
         match self {
             Self::Datum(_) => datum_role(kind).is_some(),
             Self::Entity(pick) => {
@@ -447,7 +437,7 @@ impl Clicked {
     /// the person last chose, where that reads it; else the kind it is
     /// itself, a flat face's plane, an edge's or a round face's axis, a
     /// vertex's or a ball's point, a datum's frame.
-    fn starts(&self, chosen: Option<VarKind>, landed: Option<Picture<'_>>) -> VarKind {
+    fn starts(&self, chosen: Option<VarKind>, landed: Option<LandedPoses<'_>>) -> VarKind {
         let own: &[VarKind] = match self {
             Self::Datum(_) => &[VarKind::Frame],
             Self::Entity(_) => &[VarKind::Plane, VarKind::Axis, VarKind::Point],
@@ -3294,7 +3284,7 @@ impl PlacementEditor {
     /// placement is open, the pick chooses the target, a profile, which no
     /// mate reads, or the datum being placed, no far side of its own.
     #[must_use]
-    pub fn offered(&self, landed: Option<Picture<'_>>, over: &Hovered) -> Option<Offered> {
+    pub fn offered(&self, landed: Option<LandedPoses<'_>>, over: &Hovered) -> Option<Offered> {
         let draft = self.draft.as_ref().filter(|_| !self.picking_target)?;
         let clicked = Clicked::of(over)?;
         if matches!(clicked, Clicked::Datum(node) if node == draft.door.placement) {
@@ -3552,7 +3542,7 @@ impl PlacementEditor {
     pub fn pick_drawn(
         &mut self,
         doc: &Doc<ProfileProgram>,
-        landed: Option<Picture<'_>>,
+        landed: Option<LandedPoses<'_>>,
         pick: impl Into<MatePick>,
     ) -> Option<PlacementEvent> {
         let pick = pick.into();

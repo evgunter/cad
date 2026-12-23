@@ -20,7 +20,7 @@ use crate::marks;
 use crate::narrowing::Narrow;
 use crate::pickcache;
 use crate::pickindex::{Aim, PickIndex, PictureKey};
-use crate::placement::{Offered, Picture};
+use crate::placement::Offered;
 use crate::screen::{self, view_of};
 use crate::session::SessionOp;
 use crate::sketch::{self, PreviewLoop, TIP_MARK_PX, heading};
@@ -1098,7 +1098,7 @@ mod composed {
     use crate::drafts::Drafts;
     use crate::marks::{self, EdgeOverlay, Highlight};
     use crate::pickindex::PickIndex;
-    use crate::placement::{Offered, Picture};
+    use crate::placement::Offered;
     use crate::session::DocSession;
     use crate::tools::Tools;
 
@@ -1250,7 +1250,7 @@ mod composed {
                 );
             }
         }
-        if let (Some(editor), Some(landed)) = (editor, Picture::of(session)) {
+        if let (Some(editor), Some(landed)) = (editor, session.landed_poses()) {
             let legs = |pair: &marks::Paired, gives| {
                 marks::given(index, display, landed.eval, landed.tol, &pair.what, gives)
             };
@@ -1961,7 +1961,7 @@ impl ViewerBehavior<'_> {
             .tools
             .placement()
             .zip(self.session.hover())
-            .and_then(|(editor, over)| editor.offered(Picture::of(self.session), over))
+            .and_then(|(editor, over)| editor.offered(self.session.landed_poses(), over))
         {
             response.clone().on_hover_text(said);
         }

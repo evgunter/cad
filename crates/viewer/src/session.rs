@@ -1752,6 +1752,15 @@ impl DocSession {
         Some((run.doc.as_ref(), run.evaluation.as_ref()))
     }
 
+    /// What a mate pick is read against: the landed evaluation, at the
+    /// session's tolerance.
+    pub fn landed_poses(&self) -> Option<crate::placement::LandedPoses<'_>> {
+        Some(crate::placement::LandedPoses {
+            eval: self.evaluation()?,
+            tol: self.tol(),
+        })
+    }
+
     /// **The evaluation that answers the shown document's spaces**
     /// (DI5): the landed one, when the document it answers is the
     /// committed one or the shown one; `None` while it answers an older
