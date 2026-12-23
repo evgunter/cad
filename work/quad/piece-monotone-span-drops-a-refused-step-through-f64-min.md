@@ -50,6 +50,6 @@ refused step refuses the span.
 
 Moved from SPANFOLD to QUAD on 2026-11-20, by `git mv`, when SPANFOLD merged into QUAD: SPANFOLD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one QUAD carries.
 
-## Closed (2026-12-22, PR PR2NUM)
+## Closed (2026-12-22, PR 9889)
 
 The span fold this row is about went with `piece_monotone` (Ev's decision on PR 9765). Its replacement, `PolyBlock::lune_winding`, reads each leg's bracketed advance and certifies the block one-way only where every advance has `lo > 0`. A NaN or a straddle reads as not positive and takes the ⌈p/2⌉ winding pad instead (`a_trv_block_is_not_certified_one_way`). No fold over the legs can drop a refused one.

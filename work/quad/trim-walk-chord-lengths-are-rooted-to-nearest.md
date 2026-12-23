@@ -21,7 +21,10 @@ differences, the squares, the sum and the root.
 - `lune_area`: `len`, the chord direction the block is projected on.
   If `len` is short of the true length, `(du, dv)` is longer than unit,
   and `along · across` overstates the area. That is the safe side. If
-  `len` is long, the area is understated.
+  `len` is long, the area is understated. The pad is this area times
+  `ImagePiece::lune_winding`, up to half its control legs, so an understated box is
+  understated that many times over; the relative error is the same few
+  ulps.
 - `ImagePiece::lune_winding` (which replaced `piece_monotone`): `len`,
   the same direction. Only the sign of each leg's advance along
   `(du, dv)` is read, and any direction the chord advances along serves

@@ -145,10 +145,12 @@ fn report_one(label: &str, shapes: &[DecisionShape], refusal: Option<&str>) {
     }
     let rigid: Vec<_> = split(shapes)
         .into_iter()
-        .filter(|(p, _)| p.starts_with("transform_rigid"))
+        .filter(|(p, _)| {
+            <geom_core::RigidCheck as geom_core::decision::Decision>::of_key(p).is_some()
+        })
         .collect();
     println!(
-        "    transform_rigid_* rows that DECIDED here: {}",
+        "    rigidity rows (geom_core::RigidCheck) that DECIDED here: {}",
         if rigid.is_empty() {
             "none".to_owned()
         } else {

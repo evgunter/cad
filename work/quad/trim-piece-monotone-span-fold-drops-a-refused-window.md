@@ -57,6 +57,6 @@ clamps elsewhere in it are already guarded and are not this shape.
 
 Moved from SPANFOLD to QUAD on 2026-11-20, by `git mv`, when SPANFOLD merged into QUAD: SPANFOLD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one QUAD carries.
 
-## Closed (2026-12-22, PR PR2NUM)
+## Closed (2026-12-22, PR 9889)
 
 `props_trim_piece_monotone` is retired, together with its margin and the span fold (Ev's decision on PR 9765). Nothing about a block's shape is decided against ε any more. A block either certifies one-way (every leg's advance has `lo > 0`, where NaN reads as not positive) or takes the ⌈p/2⌉ winding pad, so no refused window can drop out of a margin.
