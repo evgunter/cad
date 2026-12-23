@@ -188,7 +188,12 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
         eps,
         &[1e-6],
         "the steep ellipse at ε 1e-6",
-        &["k = 60, A ∪ B: 892.4802115430107 ± 0.0005682473351290205 holds 892.4802157373282"],
+        // The pad's last digits differ between builds; its leading ten
+        // and the measured volume do not.
+        &[
+            "k = 60, A ∪ B: 892.4802115430107 ± 0.00056824733",
+            "holds 892.4802157373282",
+        ],
         || {
             test_utils::pinned_red::row(
                 eps,
