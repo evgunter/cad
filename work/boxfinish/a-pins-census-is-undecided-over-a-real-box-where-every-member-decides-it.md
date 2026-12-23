@@ -2,12 +2,13 @@
 id: a-pins-census-is-undecided-over-a-real-box-where-every-member-decides-it
 kind: unit
 title: A round pin's finish is undecided over a real box on its radius, height or turn: its rim is read as an ellipse at the drive's scalar, and an edge's crossing with a plane is measured by subtracting its two ends
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/a-turned-pins-census-over-a-real-box
 refs: [delete-the-box-scalar-sweep-leaf-switch, an-ellipse-of-equal-semi-axes-is-round-at-f64-and-not-at-the-symbolic-scalar]
+pr: 9898
 ---
 
 
