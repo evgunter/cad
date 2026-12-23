@@ -1201,13 +1201,13 @@ pub fn level_clearance<T: Decide>((f, (gx, gy)): (T, (T, T)), small: T) -> T {
 /// straddles an end returns the end, which does not enclose what
 /// `max`/`min` would have given: sound, since an iterate held this way
 /// certifies nothing (a pair polish's, `curve_pair::polish`).
-/// An `x` reaching both ends returns the higher one. A bracket that is poison falls back to that
+/// An `x` reaching both ends returns the higher one. A value that does not certify falls back to that
 /// `max`/`min`, as do two ends whose brackets overlap.
 pub fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
     let (Some(xb), Some(lb), Some(hb)) = (
-        x.structure_bracket(),
-        lo.structure_bracket(),
-        hi.structure_bracket(),
+        x.structure_ends().map(geom_core::Ends::pair),
+        lo.structure_ends().map(geom_core::Ends::pair),
+        hi.structure_ends().map(geom_core::Ends::pair),
     ) else {
         return x.max(lo.min(hi)).min(lo.max(hi));
     };

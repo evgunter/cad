@@ -4853,9 +4853,7 @@ fn carrier_foot<T: Decide>(
             t,
             along,
             clamped: None,
-            place: t
-                .structure_bracket()
-                .map_or(f64::NAN, geom_core::bracket_mid),
+            place: t.middle().unwrap_or(f64::NAN),
         },
         geom_brep::SplineFootAt::End(HeldEnd::Lo) => CarrierFoot {
             t: held_lo,

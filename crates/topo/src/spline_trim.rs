@@ -593,7 +593,7 @@ impl<S: Decide<Value = S>> Piece<S> {
                 return None;
             }
             let held = |c: S| -> Option<(f64, f64)> {
-                let (lo, hi) = (c / w).structure_bracket()?;
+                let (lo, hi) = (c / w).structure_ends().map(geom_core::Ends::pair)?;
                 #[cfg(test)]
                 if mutant("spline-trim-node-middle") {
                     let m = geom::bracket_mid((lo, hi));
@@ -1076,8 +1076,8 @@ pub(crate) fn chart_side<T: Decide>(
     let reach = Trim::<T::Value>::reach_of(&pieces).ok_or(gap)?;
     let [ou, ov] = sheet.start;
     let origin = [
-        ou.structure_bracket().ok_or(gap)?,
-        ov.structure_bracket().ok_or(gap)?,
+        ou.structure_ends().map(geom_core::Ends::pair).ok_or(gap)?,
+        ov.structure_ends().map(geom_core::Ends::pair).ok_or(gap)?,
     ];
     let window = moved_out(reach, origin);
     let cells =
@@ -1432,10 +1432,10 @@ impl<T: Decide<Value = T>> Tiling<T> {
         let inf = geom_brep::chart_stretch_inf(&surface);
         let element = inf
             .area_inf
-            .structure_bracket()
+            .structure_ends().map(geom_core::Ends::pair)
             .map_or(0.0, |(lo, _)| if lo > 0.0 { lo } else { 0.0 });
         let sup = |x: T| {
-            let (_, hi) = x.structure_bracket()?;
+            let (_, hi) = x.structure_ends().map(geom_core::Ends::pair)?;
             hi.is_finite().then_some(hi)
         };
         let sup = [sup(inf.sup_u)?, sup(inf.sup_v)?];
@@ -1802,7 +1802,7 @@ fn chart_winding_by<S: Decide<Value = S>>(
 ) -> Result<Sign, ChartSideUnread> {
     let gap = ChartSideUnread::Chain(SplineTrimGap::NoBox);
     let lift = |c: S| {
-        c.structure_bracket()
+        c.structure_ends().map(geom_core::Ends::pair)
             .map(|(lo, hi)| Interval::from_bounds(lo, hi))
     };
     let lifted = pieces
@@ -2297,10 +2297,11 @@ fn close_gap<S: Decide<Value = S>>(chain: &mut Vec<Piece<S>>, to: Node<S>) {
     if let Some(last) = chain.last() {
         let from = last.last();
         let same = |a: S, b: S| {
-            a.structure_bracket()
-                .map(|(l, h)| (l.to_bits(), h.to_bits()))
-                == b.structure_bracket()
-                    .map(|(l, h)| (l.to_bits(), h.to_bits()))
+            let bits = |x: S| {
+                x.structure_ends()
+                    .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
+            };
+            bits(a).is_some_and(|a| bits(b) == Some(a))
         };
         if !(0..3).all(|c| same(from[c], to[c])) {
             chain.push(Piece::segment(from, to));
@@ -2443,7 +2444,7 @@ fn window_arms<T: Decide<Value = T>>(
             continue;
         };
         let surface = cell.restricted(part).surface().ok_or(None)?;
-        let floor = |x: T| x.structure_bracket().map_or(f64::NAN, |(lo, _)| lo);
+        let floor = |x: T| x.structure_ends().map(geom_core::Ends::pair).map_or(f64::NAN, |(lo, _)| lo);
         let (au, av) =
             crate::chart_region::spline_chart_arms(&surface, SPLINE_TRIM_ARM, floor, band)
                 .map_err(|gate| match gate {

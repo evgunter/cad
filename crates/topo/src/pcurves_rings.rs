@@ -746,11 +746,7 @@ impl<'a, T: Decide> Outer<'a, T> {
         Some(match self.v_period {
             None => q.y,
             Some(p) => {
-                let mid = |x: T| {
-                    x.structure_bracket()
-                        .map(|(lo, hi)| geom_core::mid_param(lo, hi))
-                };
-                let (v, length) = (mid(q.y)?, mid(p.length())?);
+                let (v, length) = (q.y.middle()?, p.length().middle()?);
                 q.y - p.times(whole((v / length + 0.5).floor())?)
             }
         })
@@ -765,7 +761,7 @@ impl<'a, T: Decide> Outer<'a, T> {
     fn lever(&self, q: Point2<T>, band: Band) -> f64 {
         self.sheet_v(q)
             .and_then(|v| self.arms(v, v, band).ok())
-            .and_then(|(u, _)| u.get().structure_bracket())
+            .and_then(|(u, _)| u.get().structure_ends().map(geom_core::Ends::pair))
             .map_or(f64::NEG_INFINITY, |(lo, _)| lo)
     }
 
@@ -790,7 +786,7 @@ impl<'a, T: Decide> Outer<'a, T> {
                 polar_arm(self.surface).unwrap_or_else(T::one),
             ),
         };
-        let floor = |x: T| x.structure_bracket().map_or(f64::NAN, |(lo, _)| lo);
+        let floor = |x: T| x.structure_ends().map(geom_core::Ends::pair).map_or(f64::NAN, |(lo, _)| lo);
         let gate = |arm: T| {
             crate::chart_region::gate_arm_as(RING_PLACE_ARM, arm, floor(arm), band).map_err(
                 |gate| match gate {

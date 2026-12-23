@@ -230,6 +230,16 @@ pub trait SpanLocate: sealed::Sealed + Real {
         self.point_value().map(|v| (v, v))
     }
 
+    /// **The ends of this value's bracket, where it certifies**: the read
+    /// of [`Bounds::ends`](crate::Bounds::ends) in a body that decides.
+    /// `(v, v)` at a point, the enclosure's ends at `Interval`, the value
+    /// part's at the wrappers; `None` at poison and for an enclosure
+    /// whose computation left a domain, whose ends bound only the part of
+    /// the value that was defined.
+    fn structure_ends(self) -> Option<crate::Ends> {
+        self.point_value().and_then(|v| crate::Ends::of(v, v))
+    }
+
     /// **A finite middle of this value's bracket**
     /// ([`bracket_mid`](crate::bracket_mid)), or `None` at poison and
     /// where the middle is not finite. A place to start a search, to cut
@@ -244,7 +254,7 @@ pub trait SpanLocate: sealed::Sealed + Real {
     }
 
     /// **Whether `other` is this value, on the value channel**: both
-    /// brackets ([`SpanLocate::structure_bracket`]) one point, the same
+    /// one point ([`SpanLocate::point_value`]), the same
     /// real. A structure two records share where they hold one value (a
     /// row both nets of a junction hold) is read here, so it is one
     /// answer at a value scalar and at every wrapper over it; a derivative
@@ -254,13 +264,10 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// (each is computed on its own), so equal wide enclosures are never
     /// read as one.
     fn same_structure(self, other: Self) -> bool {
-        match (self.structure_bracket(), other.structure_bracket()) {
-            // `==` on the ends: a bracket is never NaN, and `−0` is `0`,
-            // the one real both stand for.
-            #[allow(clippy::float_cmp)]
-            (Some((a, b)), Some((c, d))) => a == b && c == d && a == c,
-            _ => false,
-        }
+        // `==` on the values: neither is NaN, and `−0` is `0`, the one
+        // real both stand for.
+        self.point_value()
+            .is_some_and(|v| other.point_value() == Some(v))
     }
 
     /// **The spans of a carrier whose knots are held in the scalar** and
