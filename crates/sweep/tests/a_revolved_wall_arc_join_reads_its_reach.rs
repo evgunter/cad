@@ -12,10 +12,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::EdgeDescription;
-use geom_core::{Arc2, Decide, Interval, Point2, Real, Tol, Vec2};
+use geom_core::{Arc2, CertifiedBounds, Decide, Interval, Point2, Real, Tol, Vec2};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane, ValidatedProfile};
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
-use topo::{AtRestPolicy, Body, validate_geometric};
+use topo::{Body, CertifiedPolicy, validate_geometric};
 
 /// The loop, `x0` off the y axis: up the line, round the arc, and two
 /// lines home.
@@ -68,7 +68,11 @@ fn axis<T: Real>() -> RevolveAxis<T> {
 /// What a sweep of the profile stores at the joint: every edge between
 /// two walls that part by no more than the turn, one at least, holds a
 /// tangency, and tier 3 finds nothing.
-fn tangent_join<T: Decide + AtRestPolicy>(what: &str, body: &Body<T>, tol: Tol) {
+fn tangent_join<T: Decide + CertifiedPolicy + CertifiedBounds>(
+    what: &str,
+    body: &Body<T>,
+    tol: Tol,
+) {
     let joins = body
         .curves()
         .filter_map(|(_, curve)| curve.certified())
@@ -85,7 +89,11 @@ fn tangent_join<T: Decide + AtRestPolicy>(what: &str, body: &Body<T>, tol: Tol) 
     }
 }
 
-fn sweeps<T: Decide + AtRestPolicy>(phi: f64, v: &ValidatedProfile<T>, tol: Tol) {
+fn sweeps<T: Decide + CertifiedPolicy + CertifiedBounds>(
+    phi: f64,
+    v: &ValidatedProfile<T>,
+    tol: Tol,
+) {
     let at = |x: f64| T::from_f64(x);
     for depth in [1.0, 4.0, 40.0] {
         let what = format!("φ = {phi}ε, {depth} deep");
