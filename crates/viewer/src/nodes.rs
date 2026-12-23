@@ -1939,7 +1939,7 @@ fn readout_of(
 ) -> Option<Readout> {
     let stand = evaluation.stand(id).ok()?;
     if let Node::Assertion(claim) = node {
-        return requirement_readout(doc, id, claim, stand);
+        return requirement_readout(doc, evaluation, id, claim, stand);
     }
     let value = match stand {
         Stand::Value(value) => value,
@@ -1979,6 +1979,7 @@ fn readout_of(
 /// it reads. `None` only where a pattern has no member to ask it of.
 fn requirement_readout(
     doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
     id: RecipeNodeId,
     claim: &editor_core::Claim<pncad::document::VarId>,
     stand: Stand<'_, f64>,
@@ -1992,9 +1993,10 @@ fn requirement_readout(
         (Claim::Clearance { a, b, bounds }, stand) => {
             let answer = match stand {
                 Stand::Value(value) => match verdict(value) {
-                    AssertionVerdict::Clearance(report) => {
-                        pncad::analysis::ClearanceOutcome::of(report.verdict(), Speaker::of(doc))
-                    }
+                    AssertionVerdict::Clearance(report) => pncad::analysis::ClearanceOutcome::of(
+                        report.verdict(),
+                        Speaker::of(doc).within(evaluation),
+                    ),
                     AssertionVerdict::Holds { .. }
                     | AssertionVerdict::Violated { .. }
                     | AssertionVerdict::Unevaluated { .. } => {

@@ -161,7 +161,10 @@ than the one that it pins. **Accept updated version** moves every
 instance of that part, as one undo step. Until then the pinned version
 is drawn. **The toolbar says so too, once for a part and with the
 accept beside it**, since a node may be off the picture or in a graph
-nobody has open: the part's file, how many copies, and what is so.
+nobody has open: the part's file, how many copies, and what is so. It
+stands ahead of the reads, so the accept is in view whatever else the
+row says, and while the pointer rests on the row its coming or going
+moves nothing there.
 It says a part drawn from its kept version whose own file is gone or
 does not open in the same place, naming a copy where no file is left to
 name. Neither is an error: what is drawn is what the document pins. It

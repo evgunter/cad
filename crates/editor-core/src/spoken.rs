@@ -772,6 +772,17 @@ impl<T: topo::AtRestPolicy + geom_core::Decide> NameTables for crate::Evaluation
     }
 }
 
+/// The tables of the nodes it evaluated: a node left out has none.
+impl<T: topo::AtRestPolicy + geom_core::Decide> NameTables for crate::eval::ReadEvaluation<T> {
+    fn tables(&self, node: RecipeNodeId) -> Vec<&NameTable> {
+        self.evaluated().tables(node)
+    }
+
+    fn part(&self, part: &crate::ident::DocRef) -> Option<&Arc<crate::ProfileDoc>> {
+        self.evaluated().part(part)
+    }
+}
+
 /// **Where a name comes in from a part**: the instance it was read
 /// through, and the part that instance pins.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1062,7 +1073,7 @@ pub struct HeldNodes {
     /// where none is known (an empty hold, or one said by tag). Boxed,
     /// so that a refusal carrying a hold stays under clippy's 128-byte
     /// large-`Err` line.
-    document: Option<Box<DocumentId>>,
+    document: Option<Box<HeldFrom>>,
     nodes: Box<[SpokenNode]>,
     vars: Box<[SpokenVar]>,
     /// What the words read beyond a node's name — where a profile step
@@ -1071,9 +1082,25 @@ pub struct HeldNodes {
     /// fact rather than one per kind, so a refusal carrying a hold stays
     /// narrow.
     facts: Box<[NodeFact]>,
+}
+
+/// The document a hold is from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct HeldFrom {
+    document: DocumentId,
     /// The documents of the parts whose names were said, which outlive a
-    /// deleted copy here ([`held_within`]); boxed for the width.
-    parts: Option<Box<Vec<HeldPart>>>,
+    /// deleted copy here ([`held_within`]).
+    parts: Vec<HeldPart>,
+}
+
+impl HeldFrom {
+    /// A hold from `document` that said no part's name.
+    fn of(document: DocumentId) -> Box<Self> {
+        Box::new(Self {
+            document,
+            parts: Vec::new(),
+        })
+    }
 }
 
 /// A part's document as it was said from. A reference pins its content,
@@ -1210,11 +1237,10 @@ impl HeldNodes {
             }
         }
         Self {
-            document: document.into().map(Box::new),
+            document: document.into().map(HeldFrom::of),
             nodes: held.into_boxed_slice(),
             vars: Box::default(),
             facts: Box::default(),
-            parts: None,
         }
     }
 
@@ -1246,7 +1272,7 @@ impl HeldNodes {
     /// an empty hold, or one said by tag.
     #[must_use]
     pub fn document(&self) -> Option<DocumentId> {
-        self.document.as_deref().copied()
+        self.document.as_deref().map(|from| from.document)
     }
 
     /// Keeps `fact`, once per key.
@@ -1276,7 +1302,6 @@ impl HeldNodes {
                 .iter()
                 .filter_map(|fact| fact.respoken(doc))
                 .collect(),
-            parts: self.parts.clone(),
         }
     }
 }
@@ -1341,7 +1366,12 @@ impl HoldsNodes for HeldNodes {
     }
 
     fn part(&self, part: &crate::ident::DocRef) -> Option<&Arc<crate::ProfileDoc>> {
-        let held = self.parts.as_ref()?.iter().find(|held| held.0 == *part)?;
+        let held = self
+            .document
+            .as_ref()?
+            .parts
+            .iter()
+            .find(|held| held.0 == *part)?;
         Some(&held.1)
     }
 
@@ -1370,7 +1400,7 @@ struct Recording<'d, P> {
 impl<P> Recording<'_, P> {
     fn held(self) -> HeldNodes {
         HeldNodes {
-            document: Some(Box::new(self.doc.id())),
+            document: Some(HeldFrom::of(self.doc.id())),
             ..self.said.into_inner()
         }
     }
@@ -1535,9 +1565,11 @@ pub fn held_within<T: Say + ?Sized, P: ProfilePayload>(
         enclosing: Site::Unread,
     };
     let _ = sentence::saying(|| value.say(&mut Sentence::new(), speaker));
-    let parts = heard.parts.into_inner();
     HeldNodes {
-        parts: (!parts.is_empty()).then(|| Box::new(parts)),
+        document: Some(Box::new(HeldFrom {
+            document: doc.id(),
+            parts: heard.parts.into_inner(),
+        })),
         ..recording.held()
     }
 }

@@ -5824,6 +5824,12 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         })
     }
 
+    /// The run of the nodes asked for, for the name tables a speaker
+    /// reads: no door may take it for a whole document's.
+    pub(crate) fn evaluated(&self) -> &Evaluation<T> {
+        &self.0
+    }
+
     /// [`Evaluation::node_error`].
     pub fn node_error(&self, id: RecipeNodeId) -> Option<&NodeError> {
         self.0.node_error(id)
