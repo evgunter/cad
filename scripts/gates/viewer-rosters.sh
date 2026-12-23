@@ -12,10 +12,11 @@
 #    section (`pane/status.rs`), and the viewport's callout draws the
 #    failure value; any other reader says why it reads one (which site
 #    to light, which glyph) and that it says no word. The drawer is
-#    called once, by `node_status_ui` in `pane/properties.rs`, which is
-#    called once; a status's badge word is drawn by the status line's
-#    verdict alone (`status.badge` in `pane/status.rs`). Those three
-#    call sites are pinned below.
+#    called once, by `node_status_ui`, which `pane/properties.rs` calls
+#    twice, never in one frame: under the selection's name, and, with a
+#    tool open, under a failed selection's; a status's badge word is
+#    drawn by the status line's verdict alone (`status.badge` in
+#    `pane/status.rs`). Those call sites are pinned below.
 #  - `select-pick` — every production `SessionOp::Select`. Only a pick
 #    feeds an open tool (`Tools::feed` reads only `Select`), so a link
 #    door hands `SessionOp::Follow`; a Select says why it is a pick, or
@@ -152,7 +153,7 @@ def callers(word):
     return out_
 for word, want, why in [
     ("status_ui", ["pane/status.rs"], "the drawer is called once, by the method that hands it the selected node"),
-    ("node_status_ui", ["pane/properties.rs"], "and that method once, under the node's heading in Properties"),
+    ("node_status_ui", ["pane/properties.rs"] * 2, "and that method under the node's name in Properties alone: the selection's, or a failed one's under an open tool"),
     ("status.badge", ["pane/status.rs"], "a status's badge word is drawn by the status line's verdict alone"),
 ]:
     got = callers(word)
@@ -216,7 +217,7 @@ gate_plant_clean() {
   for i in $(seq 1 16); do printf '    let a%s = standing_as_drawn(ev.usable(n));\n' "$i" >> "$s/doors.rs"; done
   printf '}\n' >> "$s/doors.rs"
   printf 'pub fn status_ui() {}\npub fn node_status_ui() {\n    status_ui();\n}\nfn verdict(status: S) {\n    status.badge();\n    go(SessionOp::Follow(n));\n    // failure-read: admitted — the one drawer\n    let RowStatus::Failed { .. } = s;\n}\n' > "$s/pane/status.rs"
-  printf 'fn props() {\n    node_status_ui();\n    go(SessionOp::Follow(n));\n}\n' > "$s/pane/properties.rs"
+  printf 'fn props() {\n    node_status_ui();\n    node_status_ui();\n    go(SessionOp::Follow(n));\n}\n' > "$s/pane/properties.rs"
   for f in app.rs frame.rs pane/graph.rs pane/view.rs; do printf 'fn link() {\n    go(SessionOp::Follow(n));\n}\n' > "$s/$f"; done
   printf 'fn pick() {\n    // select-pick: admitted — the viewport pick itself\n    go(SessionOp::Select(n));\n}\n' > "$s/pickindex.rs"
 }

@@ -3,7 +3,7 @@
 //! Independent of the unit's own rows. It rebuilds the unit's fixture
 //! from public API only and asks the questions the unit's row does not:
 //!
-//!  1. What does `certify_general` answer for the interior column's
+//!  1. What does `admit_fit` answer for the interior column's
 //!     derived image, against its chart alone?
 //!  2. Does the WIDENED cap-rim branch's `IsoLine` output certify?
 //!     (The whole-body mint refuses during the WALK, so no row in the
@@ -208,9 +208,10 @@ fn main() {
     // ---- Q2: the derivation, and the mint's own certification call. ----
     let out = topo::pcurve_of(&body, he_bowed, band);
     match &out {
-        Ok(Pcurve::General(image)) => {
+        Ok(derived @ (Pcurve::General(_) | Pcurve::Fitted(_))) => {
+            let image = derived.net().expect("a net arm draws a net");
             println!(
-                "\nQ2  pcurve_of(seam) = Ok(General), {} controls, control u = {:?}",
+                "\nQ2  pcurve_of(seam) = Ok(a net), {} controls, control u = {:?}",
                 image.control().len(),
                 image
                     .control()
@@ -230,7 +231,7 @@ fn main() {
             };
             let surf = Surface::Nurbs(Arc::new(chart.clone()));
             let got = PcurveCache::certify_stated_image(
-                &geom_brep::Pcurve::General(Arc::clone(image)),
+                derived,
                 (ct0, ct1),
                 &cc,
                 &surf,
@@ -238,7 +239,7 @@ fn main() {
                 <f64 as topo::AtRestPolicy>::fitted_lane(),
             );
             println!(
-                "Q2  certify_general -> {}",
+                "Q2  admit_fit -> {}",
                 match &got {
                     Ok(c) => format!("Ok, envelope {:e}", c.certificate().envelope),
                     Err(e) => format!("{e:?}"),
@@ -312,14 +313,16 @@ fn main() {
             };
             let cc = c.carrier().clone();
             let r = match p {
-                Pcurve::General(img) => PcurveCache::certify_stated_image(
-                    &geom_brep::Pcurve::General(Arc::clone(img)),
-                    (*a, *b),
-                    &cc,
-                    &surf,
-                    band,
-                    <f64 as topo::AtRestPolicy>::fitted_lane(),
-                ),
+                net @ (Pcurve::General(_) | Pcurve::Fitted(_)) => {
+                    PcurveCache::certify_stated_image(
+                        net,
+                        (*a, *b),
+                        &cc,
+                        &surf,
+                        band,
+                        <f64 as topo::AtRestPolicy>::fitted_lane(),
+                    )
+                }
                 other => PcurveCache::certify(other.clone(), *a, *b, &cc, &surf, band),
             };
             println!(
@@ -350,10 +353,10 @@ fn main() {
             };
             let cc = c.carrier().clone();
             let (label, r) = match p {
-                Pcurve::General(img) => (
-                    "General",
+                net @ (Pcurve::General(_) | Pcurve::Fitted(_)) => (
+                    "a net",
                     PcurveCache::certify_stated_image(
-                        &geom_brep::Pcurve::General(Arc::clone(img)),
+                        net,
                         (*a, *b),
                         &cc,
                         &surf,
