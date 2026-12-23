@@ -40,25 +40,26 @@ pub(crate) fn touched(
 
 /// A net repeated along its first channel: that channel's knots, and the
 /// control and the weights, row-major.
-type Repeated<P> = (KnotVector, Vec<P>, Vec<f64>);
+type Repeated<P, W> = (KnotVector, Vec<P>, Vec<W>);
 
-/// The net of first-channel knots `ku` and rows of `nv` points, repeated over
+/// The net of first-channel degree and knot runs, clamps included, and rows of
+/// `nv` points, repeated over
 /// the laps `from ..= to` of `laps`, `seam` the row that stands for a lap's
 /// last and the next one's first. `None` where the repeated knots are no knot
 /// vector.
-pub(crate) fn repeat_rows<P: Copy>(
-    (ku, nv): (&KnotVector, usize),
-    (net, net_weights): (&[P], &[f64]),
+pub(crate) fn repeat_rows<P: Copy, W: Copy>(
+    (degree, runs, nv): (usize, &[(f64, usize)], usize),
+    (net, net_weights): (&[P], &[W]),
     (laps, from, to): (Laps, i32, i32),
     seam: impl Fn(P, P) -> P,
-) -> Option<Repeated<P>> {
-    let degree = ku.degree();
+) -> Option<Repeated<P, W>> {
+    let inner = runs.get(1..runs.len().checked_sub(1)?)?;
     let end = net.len() - nv;
     let mut knots = vec![laps.line(from); degree + 1];
     let mut control = net[..nv].to_vec();
     let mut weights = net_weights[..nv].to_vec();
     for n in from..=to {
-        for (k, m) in ku.interior_knots() {
+        for &(k, m) in inner {
             knots.extend(core::iter::repeat_n(laps.lifted(k, n), m));
         }
         control.extend_from_slice(&net[nv..end]);
@@ -183,12 +184,18 @@ fn repeated_u(
             geom::mid_param(a.z, b.z),
         )
     };
-    let ku = net.knots_u_f64_interim();
-    repeat_rows((ku, nv), (net.control(), weights), laps, middle)
-        .and_then(|(knots, control, weights)| {
-            NurbsSurface::new(knots, net.knot_values_v().clone(), control, weights).ok()
-        })
-        .ok_or("a closed chart whose knots do not repeat past its seam")
+    let ku = net.knot_values_u();
+    let runs: Vec<_> = ku.runs().collect();
+    repeat_rows(
+        (ku.degree(), &runs, nv),
+        (net.control(), weights),
+        laps,
+        middle,
+    )
+    .and_then(|(knots, control, weights)| {
+        NurbsSurface::new(knots, net.knot_values_v().clone(), control, weights).ok()
+    })
+    .ok_or("a closed chart whose knots do not repeat past its seam")
 }
 
 #[cfg(test)]

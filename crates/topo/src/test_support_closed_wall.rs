@@ -59,7 +59,7 @@ pub fn barrel(period: f64, gap: f64) -> NurbsSurface<f64> {
 pub fn barrel_volume() -> f64 {
     let turn = std::f64::consts::PI / 16.0;
     let half = turn.tan();
-    let section = 16.0 * (half - half * half * (2.0 * turn).sin() / 6.0);
+    let section = 16.0 * (half - half.powi(2) * (2.0 * turn).sin() / 6.0);
     section * (1.0 + 0.2 + 0.36 / 30.0)
 }
 
