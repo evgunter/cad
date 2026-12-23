@@ -2637,8 +2637,9 @@ impl ViewerBehavior<'_> {
                 close = true;
             }
             Some(PartPick::Open(path)) => {
+                // The chooser closes when that document arrives
+                // (`ViewerApp::document_replaced`).
                 self.ops.push(SessionOp::Open(path));
-                close = true;
             }
             None => {}
         }
@@ -3987,6 +3988,22 @@ mod tests {
     use crate::theme::Theme;
     use pncad::select::SplitHalf;
     use pncad::topo::BooleanOp;
+
+    /// **What a held field would show follows the document**: a text the
+    /// document has since come to say is no longer one it lacks.
+    #[test]
+    fn a_held_text_is_compared_with_what_the_field_would_show_now() {
+        let held = |shown: &str, text: &str| crate::drafts::Buffered {
+            key: 0,
+            shown: shown.to_owned(),
+            text: text.to_owned(),
+        };
+        let mut edits = vec![held("1", "2")];
+        let _ = painted_text(|ui| {
+            super::buffered_field(ui, &mut edits, 0, "2".to_owned(), 80.0, None);
+        });
+        assert_eq!(edits, [held("2", "2")]);
+    }
 
     /// **The assertion form asks for the measure and nothing about the
     /// bound's shape**: one create button, which inserts at least

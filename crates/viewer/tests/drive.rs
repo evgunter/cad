@@ -1340,7 +1340,8 @@ mod document_name_and_checks_window {
         );
     }
 
-    /// **Escape closes every floating window** (`app::Floating`).
+    /// **Escape closes every floating window** (`app::Floating`), the
+    /// question first and alone.
     #[test]
     fn escape_closes_every_floating_window() {
         use viewer::app::Floating;
@@ -1356,8 +1357,14 @@ mod document_name_and_checks_window {
         driver.settle().expect("settles");
         driver
             .click("New profile", 0)
-            .expect("an edit no file holds, for a chosen file to ask about");
+            .expect("an edit the folder keeps");
         driver.settle().expect("settles");
+        // Past a fork, which opening the file again does not reach, so
+        // that a chosen file asks.
+        for step in ["Undo", "Add", "New ring tube"] {
+            driver.click(step, 0).expect("clicked");
+            driver.settle().expect("settles");
+        }
         for window in Floating::ALL {
             match window {
                 Floating::Checks => open_checks(&mut driver),
@@ -1369,7 +1376,7 @@ mod document_name_and_checks_window {
                     driver.settle().expect("settles");
                     driver.click("Add part…", 0).expect("the chooser opens");
                 }
-                Floating::OpenFile => driver.in_page().chosen("other.pncad", text.as_bytes()),
+                Floating::Leave => driver.in_page().chosen("other.pncad", text.as_bytes()),
             }
             driver.settle().expect("settles");
         }
@@ -1386,17 +1393,21 @@ mod document_name_and_checks_window {
             .iter()
             .map(|window| painted(&driver, window.title()))
             .collect();
-        driver
-            .key(egui::Key::Escape, egui::Modifiers::NONE)
-            .expect("Escape");
-        driver.settle().expect("settles");
-        for (window, open) in Floating::ALL.iter().zip(closed) {
-            assert_eq!(
-                painted(&driver, window.title()),
-                open - 1,
-                "{window:?} closed: {}",
-                driver.dump()
-            );
+        // The question first, and nothing with it; then the rest.
+        for left in [true, false] {
+            driver
+                .key(egui::Key::Escape, egui::Modifiers::NONE)
+                .expect("Escape");
+            driver.settle().expect("settles");
+            for (window, open) in Floating::ALL.iter().zip(&closed) {
+                let stays = left && *window != Floating::Leave;
+                assert_eq!(
+                    painted(&driver, window.title()),
+                    open - usize::from(!stays),
+                    "{window:?}: {}",
+                    driver.dump()
+                );
+            }
         }
     }
 
