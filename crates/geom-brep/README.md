@@ -381,11 +381,16 @@ it, and answers where they meet.
 
 **Two curves on one surface are a different question.** Their distance
 in space is zero wherever they cross on the surface, so measuring it
-would read only rounding. There, one curve is met with the *plane* of
-the other (`curve_pair::on_surface`). A fixed table says which plane,
-choosing one that crosses the surface all along its curve where there is
-one, and escalating in the band where there is none. In a plane surface
-no such plane exists, so its curves are met by formulas of the plane. So
+would read only rounding. There, one curve is met with a surface that
+holds the other and crosses the carrier all along it
+(`curve_pair::on_surface`). That surface is the other's *plane* where the
+plane does so, and else one square to the carrier along the curve: a
+torus's parallel beside a spline takes a sphere or a cone, since by the
+torus's top and bottom circles its plane is tangent to the torus. A fixed
+table says which curve is met with which one's surface, and a pair with
+no such choice is fixed all the same and escalates in the band. In a
+plane surface no such plane exists, so its curves are met by formulas of
+the plane. So
 that a curve is really on its surface, a curve on a surface is built
 from chart coordinates on a surface record, and a pair on two records
 refuses.
