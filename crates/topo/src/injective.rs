@@ -10814,6 +10814,20 @@ impl Curved {
             && (self.run.is_none() || self.next.as_deref().is_some_and(zero))
     }
 
+    /// **Whether the side's chart curve moves by no more than a rounding
+    /// over `by` of its parameter**: on each axis, its rate over the side
+    /// times `by` within the slack `p`'s chart extents are read with
+    /// ([`chart_slack`]). Two parameters no farther apart name one chart
+    /// point to the rounding its chart is read at. `false` where the rate
+    /// is not bounded.
+    fn moves_a_rounding(&self, p: &Presented<'_>, by: f64) -> bool {
+        let slack = chart_slack(&[p.x.0, p.x.1, p.y.0, p.y.1]);
+        let chart = self.form.chart();
+        [Axis::U, Axis::V]
+            .into_iter()
+            .all(|axis| (chart.rate(axis, iv(self.t)).abs() * at(by)).hi() <= slack)
+    }
+
     /// `ψ` along the side, bounded ([`Trig::psi`], [`WallImage::psi`]);
     /// `None` for a row read by its enclosures alone.
     fn psi(&self, psi: &Psi) -> Option<Interval> {
@@ -23902,8 +23916,15 @@ fn anchor(x: &Piece<'_>, near: &Near) -> Option<Point3<Interval>> {
 ///   reaches no more than a rounding across its side has its middle on
 ///   the side to rounding, and the chord's part across the side is then
 ///   the rounding of `q` and of the image, of either sign.
-/// - **Across a curved side**: toward the middle of the rectangle's far
-///   side, which the face's side reaches.
+/// - **Across a curved side**: the same derivative, across the side the
+///   curve is read as a graph over. Its part square to the curve points
+///   into the face wherever the face is, which is the part a separator
+///   reads ([`bisector`]). Not toward the middle of the far side: `q` is
+///   taken where either face can reach, and where the curve bends away
+///   from the face and the face only just reaches past it, that middle
+///   lies under the curve's tangent at `q`, which turns the chord around.
+///   Where the derivative is no direction, toward the middle of the far
+///   side.
 /// - **Otherwise**: toward the rectangle's middle.
 fn heading(p: &Presented<'_>, q: Point3<f64>) -> Option<Vec3<f64>> {
     if let Some(s) = p.zero.leaving() {
@@ -23912,10 +23933,10 @@ fn heading(p: &Presented<'_>, q: Point3<f64>) -> Option<Vec3<f64>> {
     let toward = |x: f64, y: f64| unit(pmid(p.image((x, x), (y, y))) - q);
     let (x, y) = (geom::mid_param(p.x.0, p.x.1), geom::mid_param(p.y.0, p.y.1));
     match &p.zero {
-        &Zero::Curve(s, _) => match s.axis() {
+        &Zero::Curve(s, _) => unit(vmid(p.leaving(s))).or_else(|| match s.axis() {
             Axis::U => toward(p.bound(s.far()), y),
             Axis::V => toward(x, p.bound(s.far())),
-        },
+        }),
         Zero::None
         | Zero::Corner(..)
         | Zero::Point(..)
@@ -24664,6 +24685,16 @@ fn edge_piece(laps: &CarrierLaps<'_>, boxes: &[Point3<Interval>]) -> Option<(f64
 /// moved by the whole periods that bring them nearest it
 /// ([`Params::nearest`]): a turn, or a closed spline's lap.
 ///
+/// **Any other curved side** is its edge's own points over its parameters,
+/// so where the edge's own span holds them `ψ` vanishes there too and the
+/// piece may hold them. It is grown to them only by what a rounding
+/// explains ([`Curved::moves_a_rounding`]): the search that finds the piece
+/// reads the image's boxes, the side its chart's columns, and where the two
+/// end at one point each rounds it its own way. A side farther out is read
+/// under no graph. The root, the slope and both faces' signs are read over
+/// the piece as grown, never as found, so an edge that turns within the
+/// growth builds no graph.
+///
 /// **At a vertex `V` the pair shares alone**, the edge is the one a
 /// curve presented past `V` lies on ([`Reading::Conic`] at a corner
 /// whose two arcs are off the shared cell, or the arc a run through `V`
@@ -24807,8 +24838,21 @@ fn graph_pieces<'a>(
                 | Zero::Point(..)
                 | Zero::Through(..) => return None,
             };
-            ((along.whole || continued) && along.edges == [e.key])
-                .then(|| along.ending(reached, end.as_ref()))?
+            let ending = along.ending(reached, end.as_ref())?;
+            // A spline section's side: its own edge's points, on the
+            // carrier, missed by `reached` by no more than a rounding. An
+            // edge cut out of a longer spline has carrier past its span,
+            // and no points there.
+            let own = || match &p.zero {
+                Zero::Curve(_, c) => {
+                    let (over, under) = (reached.0 - ending.0, ending.1 - reached.1);
+                    span.0 <= ending.0
+                        && ending.1 <= span.1
+                        && c.moves_a_rounding(p, over.max(under).max(0.0))
+                }
+                _ => false,
+            };
+            (along.edges == [e.key] && (along.whole || continued || own())).then_some(ending)
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
@@ -25878,6 +25922,246 @@ mod presentation_rows {
             none.chart_extent(&surface, band()),
             Some(met),
             "nothing met at a corner"
+        );
+    }
+
+    /// The degree-one or degree-two net through `points`, its interior
+    /// knots `inner`, over `[0, 1]`.
+    fn net_on(degree: usize, inner: &[f64], points: &[[f64; 3]]) -> Curve3<Interval> {
+        let ends = |x: f64| core::iter::repeat_n(x, degree + 1);
+        let knots = ends(0.0).chain(inner.iter().copied()).chain(ends(1.0));
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots.collect(), degree).expect("knots"),
+            points
+                .iter()
+                .map(|p| Point3::new(p[0], p[1], p[2]))
+                .collect(),
+            vec![1.0; points.len()],
+        )
+        .expect("a net");
+        Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
+    }
+
+    /// The one edge of a face on [`floor`], its carrier `c` over `span`.
+    fn net_edge(c: Curve3<Interval>, span: (f64, f64)) -> Boundary {
+        Boundary {
+            edges: vec![Rim {
+                key: edge(1),
+                arc: Some((c, (iv0(span.0), iv0(span.1)))),
+                ends: [vertex(1), vertex(2)],
+                uses: vec![Use {
+                    plus: true,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            }],
+            ..Boundary::default()
+        }
+        .with_runs()
+    }
+
+    /// The part of [`floor`] on `side` of the plane net `c`, over the
+    /// rectangle `x × y`, its side's parameters `t`.
+    fn net_side<'a>(
+        s: &'a Surface<Interval>,
+        c: &Curve3<Interval>,
+        side: Side,
+        (x, y): ((f64, f64), (f64, f64)),
+        t: (f64, f64),
+    ) -> Presented<'a> {
+        let row = geom_brep::chart_pcurve_over(c, iv0(0.0), iv0(1.0), s, band()).expect("a row");
+        let chart = ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve");
+        let form = Form::of(s, chart).expect("a form");
+        assert!(matches!(form, Form::Row(_)), "read by its enclosures");
+        Presented {
+            surface: s,
+            map: Map::Chart,
+            x,
+            y,
+            zero: Zero::Curve(
+                side,
+                Box::new(Curved {
+                    form,
+                    t,
+                    along: Along {
+                        edges: vec![edge(1)],
+                        params: Some(Params::of_curve(t, c, (0.0, 1.0), false)),
+                        on_edges: true,
+                        ..Along::default()
+                    },
+                    past: None,
+                    run: None,
+                    next: None,
+                }),
+            ),
+            corner: false,
+            cache: Cache::default(),
+            origin: None,
+        }
+    }
+
+    /// The first graph over the net `b`'s edge between `p` and `q`, its
+    /// piece, and whether any graph parts them.
+    fn net_graph(b: &Boundary, p: &Presented<'_>, q: &Presented<'_>) -> (Option<(f64, f64)>, bool) {
+        let s = floor();
+        let local = Local {
+            edges: vec![0],
+            vertices: Vec::new(),
+        };
+        let x = piece_on(&s, b, &local, 1);
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: Vec::new(),
+        };
+        let lever = Some(geom_core::predicate::fixture_lever(iv0(1.0)));
+        let piece = graph_of(&x, &x, &near, p, q).map(|(psi, _)| match psi {
+            Psi::Graph { piece, .. } => piece,
+            _ => unreachable!("a graph"),
+        });
+        let parted = graphs_of(&x, &x, &near, p, q).any(|sep| read_apart(p, q, sep, lever, band()));
+        (piece, parted)
+    }
+
+    /// `x` moved `n` floats up, or down where `n` is negative.
+    fn ulps(x: f64, n: i32) -> f64 {
+        (0..n.abs()).fold(x, |x, _| if n > 0 { x.next_up() } else { x.next_down() })
+    }
+
+    /// **The graph's piece holds a spline side's own parameters where it
+    /// misses them by a rounding, and by no more** ([`graphs_of`],
+    /// [`Curved::moves_a_rounding`]): the floor's two parts either side of
+    /// the parabola `y = x²`, over `x ∈ [0.25, 0.3]`. The upper part's
+    /// parameters start one, seven or thirty ulps below the piece the
+    /// search finds: the pair is parted. They start `1e-13` below it, some
+    /// twenty times what the chart's slack explains: it is not. Beside the
+    /// start of an edge cut out of the same parabola, one ulp past its
+    /// span, where the carrier still reads: it is not. Red if the piece
+    /// is not grown, if it is grown whatever the gap, or if it is grown
+    /// past the span.
+    #[test]
+    fn a_graphs_piece_holds_a_spline_sides_parameters_a_rounding_out_and_no_farther() {
+        let s = floor();
+        let c = net_on(
+            2,
+            &[],
+            &[[-1.0, 1.0, 0.0], [0.0, -1.0, 0.0], [1.0, 1.0, 0.0]],
+        );
+        let b = net_edge(c.clone(), (0.0, 1.0));
+        // The two parts over `x × y`, the upper one's parameters `t`.
+        let ask = |x: (f64, f64), y: (f64, f64), t: (f64, f64), below: (f64, f64), b| {
+            let above = net_side(&s, &c, Side::YLo, (x, (y.0, y.1 + 0.1)), t);
+            let below = net_side(&s, &c, Side::YHi, (x, (y.0 - 0.1, y.1)), below);
+            net_graph(b, &above, &below)
+        };
+        let inner = |from: f64| ask((0.25, 0.3), (0.0625, 0.09), (from, 0.64), (0.63, 0.64), &b);
+        let (piece, parted) = inner(0.63);
+        assert!(parted, "parameters inside the piece");
+        let from = piece.expect("a piece").0;
+        for n in [1, 7, 30] {
+            let out = ulps(from, -n);
+            let (piece, parted) = inner(out);
+            assert_eq!(piece.map(|p| p.0), Some(out), "{n} ulps out: held");
+            assert!(parted, "{n} ulps out");
+        }
+        assert!(!inner(from - 1e-13).1, "past what a rounding explains");
+        let cut = net_edge(c.clone(), (0.25, 1.0));
+        let start = |from: f64| ask((-0.5, -0.4), (0.16, 0.25), (from, 0.3), (0.26, 0.3), &cut);
+        let (piece, parted) = start(0.25);
+        assert!(parted, "at the cut edge's start");
+        assert_eq!(piece.expect("a piece").0.to_bits(), 0.25_f64.to_bits());
+        assert!(!start(0.25_f64.next_down()).1, "past the edge's own span");
+    }
+
+    /// **The slope is read over the piece as grown** ([`graphs_of`]): the
+    /// floor's two parts either side of the line `y = 0`, their shared edge
+    /// a degree-one net whose one interior knot stands one ulp past the
+    /// piece the search finds, and the upper part's parameters end four
+    /// ulps past it. Where the edge runs straight on through the knot, the
+    /// pair is parted. Where it turns back there and leaves the floor, it
+    /// crosses the graph within the growth, and no graph is built. Red if
+    /// the piece is grown and the slope read over the piece as found.
+    #[test]
+    fn an_edge_that_turns_within_a_pieces_growth_builds_no_graph() {
+        let s = floor();
+        let line = |k: f64, back: bool| {
+            let x = 2.0 * k - 1.0;
+            let far = if back {
+                [x - 1e-9, 0.0, 10.0]
+            } else {
+                [1.0, 0.0, 0.0]
+            };
+            net_on(1, &[k], &[[-1.0, 0.0, 0.0], [x, 0.0, 0.0], far])
+        };
+        let straight = line(0.5, false);
+        let part = |c: &Curve3<Interval>, side, y, to| {
+            net_side(&s, c, side, ((-0.3, -0.1), y), (0.36, to))
+        };
+        let ask = |k: f64, back: bool, to: f64| {
+            let c = line(k, false);
+            let (above, below) = (
+                part(&c, Side::YLo, (0.0, 0.1), to),
+                part(&c, Side::YHi, (-0.1, 0.0), 0.44),
+            );
+            net_graph(&net_edge(line(k, back), (0.0, 1.0)), &above, &below)
+        };
+        let (above, below) = (
+            part(&straight, Side::YLo, (0.0, 0.1), 0.44),
+            part(&straight, Side::YHi, (-0.1, 0.0), 0.44),
+        );
+        let (_, to) = net_graph(&net_edge(straight.clone(), (0.0, 1.0)), &above, &below)
+            .0
+            .expect("a piece");
+        let (knot, out) = (ulps(to, 1), ulps(to, 4));
+        assert_eq!(
+            ask(knot, true, 0.44).0.map(|p| p.1),
+            Some(to),
+            "the search finds the same piece, short of the turn"
+        );
+        assert!(ask(knot, false, out).1, "straight on: parted");
+        assert_eq!(ask(knot, true, out), (None, false), "turned back: no graph");
+    }
+
+    /// **A curved side's heading is into the face where the face only just
+    /// reaches past a curve that bends away from it** ([`heading`]): the
+    /// floor above the parabola `y = −x²` over `x ∈ [1e-5, 3e-5]`, in a
+    /// cell that stops at the curve's highest point there, `y = −1e-10`,
+    /// and `q` on the curve at `x = 2e-6`, nearer its top. The middle of
+    /// the cell's far side lies under the curve's tangent at `q`; the
+    /// heading's part square to the curve is up all the same, and the graph
+    /// parts the cell from the face below. Red if the heading aims at the
+    /// middle of the rectangle's far side.
+    #[test]
+    fn a_curved_sides_heading_is_into_the_face_where_the_curve_bends_away_from_it() {
+        let s = floor();
+        let c = net_on(
+            2,
+            &[],
+            &[[-1.0, -1.0, 0.0], [0.0, 1.0, 0.0], [1.0, -1.0, 0.0]],
+        );
+        let t = |x: f64| 0.5 + 0.5 * x;
+        let above = net_side(
+            &s,
+            &c,
+            Side::YLo,
+            ((1e-5, 3e-5), (-9e-10, -1e-10)),
+            (t(1e-5), t(3e-5)),
+        );
+        let x = 2e-6;
+        let h = super::heading(&above, Point3::new(x, -x * x, 0.0)).expect("a heading");
+        let along = unit(Vec3::new(1.0, -2.0 * x, 0.0)).expect("a direction");
+        assert!(perp(h, along).y > 0.0, "into the face: {h:?}");
+        let below = net_side(
+            &s,
+            &c,
+            Side::YHi,
+            ((-2.6e-5, 1e-5), (-1e-5, 0.0)),
+            (t(-2.6e-5), t(1e-5)),
+        );
+        assert!(
+            net_graph(&net_edge(c, (0.0, 1.0)), &above, &below).1,
+            "the two parts are parted"
         );
     }
 
