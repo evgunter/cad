@@ -117,6 +117,7 @@ pub mod jet;
 pub mod march;
 pub(crate) mod node;
 pub(crate) mod one_arc;
+mod onward;
 pub(crate) mod pair;
 mod refine;
 pub(crate) mod residual;
@@ -3164,6 +3165,7 @@ impl OneArcRefusal {
             Self::Count { .. }
             | Self::Unlinked
             | Self::Short
+            | Self::TurnsBack { .. }
             | Self::AlongSide { .. }
             | Self::EndOnSides { .. }
             | Self::NodeUnclaimed { .. } => RefusedArm::SignCertain(None),

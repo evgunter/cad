@@ -1262,6 +1262,21 @@ impl ChartMargin {
     }
 }
 
+/// `∇φ` along the chart direction `across` over the window `rect`, as
+/// [`chart_transverse_margin`] reads it before its metre scale: zero-free
+/// where that margin is, and its sign is the section's sense along the
+/// direction `across` was turned from.
+pub(super) fn chart_transverse<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    phi: ChartPhi<'_>,
+    rect: UvWindow,
+    across: (f64, f64),
+) -> Interval {
+    let (ex, ey) = (Interval::point(across.0), Interval::point(across.1));
+    let n = phi.gradient(boxes, Some(rect));
+    boxes.transverse_readings(rect, n, ex, ey).along
+}
+
 /// The chart probe's transversality margin over one chart window
 /// `rect`: `∇φ = (∇f·S_u, ∇f·S_v)` read along the chart direction
 /// transverse to the pcurve's tangent, divided by the chart's stretch

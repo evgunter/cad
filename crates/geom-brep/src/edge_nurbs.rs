@@ -2280,7 +2280,11 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     }
     // The tube is owed unless the pair's section states, for this pose,
     // the crossing angle's floor and the tube's clearance (C2).
-    if crate::intersect::tube_bounds(carrier, params, s1, s2, band).is_ok() {
+    // Those say where the section runs, and not that the carrier runs it
+    // once, which is read in the tube they state.
+    if let Ok(bounds) = crate::intersect::tube_bounds(carrier, params, s1, s2, band)
+        && crate::ssi::certify::runs_once_within(&piece, (s1, s2), (bounds.radius, band.zero()))
+    {
         return Ok(());
     }
     if let Some(operand) = [s1, s2]
@@ -4022,6 +4026,8 @@ mod tests {
             OneArcRefusal::Count { solutions: 4 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
+            OneArcRefusal::TurnsBack { by: Some(0.2) },
+            OneArcRefusal::TurnsBack { by: None },
             OneArcRefusal::Undecided(undecided),
             OneArcRefusal::AlongSide { chart: 1 },
             OneArcRefusal::EndOnSides { sides: 4 },
