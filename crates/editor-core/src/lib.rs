@@ -157,7 +157,8 @@ pub use eval::{
     failure_notation, traced_faces,
 };
 pub use eval::{
-    BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
+    BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, ReadEvaluation, RecordMispairing,
+    evaluate_reads, evaluate_recorded,
 };
 pub use refusal::Refusal;
 pub use sentence::{

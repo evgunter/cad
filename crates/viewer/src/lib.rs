@@ -97,6 +97,7 @@ pub mod narrowing;
 pub mod offer;
 pub mod one_mate;
 pub mod onface;
+pub mod page;
 pub mod parts;
 pub mod pickcache;
 pub mod pickindex;
@@ -139,6 +140,8 @@ pub mod drafts;
 pub mod forms;
 #[cfg(feature = "app")]
 mod gpu;
+#[cfg(feature = "app")]
+mod loss;
 #[cfg(feature = "app")]
 pub mod pane;
 #[cfg(feature = "app")]

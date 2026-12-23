@@ -411,6 +411,22 @@ impl core::fmt::Display for FileName {
     }
 }
 
+/// What [`Refusal::NoDocumentDirectory`] says of a session with
+/// `folders`: saving first is the way through only where a save lands
+/// in a folder.
+#[must_use]
+pub fn no_document_directory(folders: crate::platform::Folders) -> &'static str {
+    match folders {
+        crate::platform::Folders::OnDisk => {
+            "parts are added from the folder this document is saved in: save it first"
+        }
+        crate::platform::Folders::None => {
+            "a browser tab has no folder to take a part from — save this document, and add the \
+             part in the desktop viewer, with both files in one folder"
+        }
+    }
+}
+
 /// Why an operation did not happen. Every arm is a value the chrome
 /// renders; none is a message this layer composed about someone else's
 /// failure.
@@ -609,8 +625,8 @@ pub enum Refusal {
     /// part reference to be picked from or to resolve against — the
     /// directory rule's consequence at authoring time. Its recourse
     /// rides the sentence, composed in `Display` like every other arm
-    /// here.
-    NoDocumentDirectory,
+    /// here, for the [`crate::platform::Folders`] the session has.
+    NoDocumentDirectory(crate::platform::Folders),
     /// The workspace refused — the scan (duplicate id, unreadable
     /// sibling) or the read of the part being referenced — in the
     /// store's own words.
@@ -896,7 +912,7 @@ impl Refusal {
             | Self::WrongGesture
             | Self::Io(_)
             | Self::NothingToDo { .. }
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
@@ -937,7 +953,7 @@ impl Refusal {
             | Self::Display(_)
             | Self::SlotUnit(_)
             | Self::Range(_)
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
@@ -995,7 +1011,7 @@ impl Refusal {
             | Self::Parse(_)
             | Self::SlotUnit(_)
             | Self::Range(_)
-            | Self::NoDocumentDirectory
+            | Self::NoDocumentDirectory(_)
             | Self::Workspace(_)
             | Self::SaveNotHeld { .. }
             | Self::SelfInstance { .. }
@@ -1466,10 +1482,10 @@ impl Refusal {
                 say!(out, text)
             }
             Self::Range(refusal) => say!(out, Said(&**refusal, by)),
-            Self::NoDocumentDirectory => say!(
-                out,
-                "parts are added from the folder this document is saved in: save it first"
-            ),
+            Self::NoDocumentDirectory(folders) => {
+                let text = no_document_directory(*folders);
+                say!(out, text)
+            }
             Self::Workspace(error) => say!(
                 out,
                 // docless-speaker: admitted — `Refusal`'s `Display` and `render`, its spelling with
