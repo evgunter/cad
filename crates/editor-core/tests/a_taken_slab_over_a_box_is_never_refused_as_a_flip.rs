@@ -23,7 +23,7 @@ use geom_core::Tol;
 
 /// The slab of depth `1 ± half`, under a one-member union where
 /// `taken`.
-fn slab(half: f64, taken: bool) -> editor_core::ProfileDoc {
+pub(crate) fn slab(half: f64, taken: bool) -> editor_core::ProfileDoc {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("depth"),

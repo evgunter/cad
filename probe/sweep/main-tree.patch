@@ -1,0 +1,1173 @@
+diff --git a/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs b/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs
+index 9bdfe31d0..892eb2066 100644
+--- a/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs
++++ b/crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs
+@@ -29,7 +29,7 @@ use geom_core::{SymRules, Tol};
+ 
+ /// How the rectangle is spelled.
+ #[derive(Clone, Copy, Debug)]
+-enum Form {
++pub(crate) enum Form {
+     /// The pen, turning by `turn/4`.
+     PenTurns,
+     /// The pen, turning by `π/2` written in radians.
+@@ -39,7 +39,7 @@ enum Form {
+ }
+ 
+ /// The width `w = 1 ± half`, depth and height 1, and its profile node.
+-fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
++pub(crate) fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: VarName::from_static("w"),
+diff --git a/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs b/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs
+index b9bde20f3..b361c69d0 100644
+--- a/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs
++++ b/crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs
+@@ -82,7 +82,7 @@ fn named(name: &'static str) -> Formula {
+ 
+ /// The slab, its far top corner at `x = v` where `two` names a second
+ /// variable and at `x = w` otherwise.
+-fn slab(two: bool) -> (ProfileDoc, RecipeNodeId) {
++pub(crate) fn slab(two: bool) -> (ProfileDoc, RecipeNodeId) {
+     let mut r = Recorder::new();
+     // The quotient hop's boxes sit inside the band, so `v − w` reads
+     // Zero over the whole box with nothing to prove it.
+diff --git a/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs b/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs
+index 78d1bac9e..3018a0d3d 100644
+--- a/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs
++++ b/crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs
+@@ -41,7 +41,7 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
+ /// The gathered copies, `theta` uniform over `±half` about 0, and
+ /// `takers` unions each of the gather alone. Returns the document, the
+ /// gather and the takers.
+-fn gathered(half: f64, takers: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
++pub(crate) fn gathered(half: f64, takers: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: VarName::from_static("theta"),
+diff --git a/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs b/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs
+index c0de98776..699244e57 100644
+--- a/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs
++++ b/crates/editor-core/tests/a_taken_slab_over_a_box_is_never_refused_as_a_flip.rs
+@@ -23,7 +23,7 @@ use geom_core::Tol;
+ 
+ /// The slab of depth `1 ± half`, under a one-member union where
+ /// `taken`.
+-fn slab(half: f64, taken: bool) -> editor_core::ProfileDoc {
++pub(crate) fn slab(half: f64, taken: bool) -> editor_core::ProfileDoc {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: VarName::from_static("depth"),
+diff --git a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs
+index 4ad1083d8..a6125a3fa 100644
+--- a/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs
++++ b/crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs
+@@ -34,7 +34,7 @@ use editor_core::{
+ use geom_core::Tol;
+ 
+ /// The cut, and the pocket under it where `roof` is given.
+-fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
++pub(crate) fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
+     let doc = ProfileDoc::empty_derived("boxfinish-m20-pruning", Tol::witness());
+     let (doc, _) = step(
+         doc,
+diff --git a/crates/editor-core/tests/all.rs b/crates/editor-core/tests/all.rs
+index 77233484b..97455cee0 100644
+--- a/crates/editor-core/tests/all.rs
++++ b/crates/editor-core/tests/all.rs
+@@ -1085,3 +1085,7 @@ mod review_binders_delta;
+ mod review_delta_dump;
+ #[path = "review_gather_records.rs"]
+ mod review_gather_records;
++#[path = "zz_hist.rs"]
++mod zz_hist;
++#[path = "zz_sweep.rs"]
++mod zz_sweep;
+diff --git a/crates/editor-core/tests/corpus_finish_count.rs b/crates/editor-core/tests/corpus_finish_count.rs
+index 9c0dd6aaa..f59daa6d5 100644
+--- a/crates/editor-core/tests/corpus_finish_count.rs
++++ b/crates/editor-core/tests/corpus_finish_count.rs
+@@ -15,7 +15,7 @@ use geom_core::Tol;
+ 
+ /// The corpus's finishes, per document in the registry's order.
+ #[cfg(debug_assertions)]
+-fn finishes() -> Vec<(&'static str, u64)> {
++pub(crate) fn finishes() -> Vec<(&'static str, u64)> {
+     corpus::documents()
+         .into_iter()
+         .map(|d| {
+diff --git a/crates/editor-core/tests/docm9_range.rs b/crates/editor-core/tests/docm9_range.rs
+index 35d264418..9d28f7b8d 100644
+--- a/crates/editor-core/tests/docm9_range.rs
++++ b/crates/editor-core/tests/docm9_range.rs
+@@ -171,7 +171,7 @@ fn slab_slot(depth: f64) -> (ProfileDoc, RecipeNodeId) {
+ 
+ /// A slab with a SECOND, annotated parameter that the query is not
+ /// about — the document the one-field contract has to pin.
+-fn two_param_slab() -> ProfileDoc {
++pub(crate) fn two_param_slab() -> ProfileDoc {
+     let mut r = Recorder::new();
+     declare(&mut r, "depth", 1.0);
+     r.push(DocEdit::DeclareVar {
+diff --git a/crates/editor-core/tests/m10_3_driver_interval.rs b/crates/editor-core/tests/m10_3_driver_interval.rs
+index 664c7baa2..ad7b9fbf9 100644
+--- a/crates/editor-core/tests/m10_3_driver_interval.rs
++++ b/crates/editor-core/tests/m10_3_driver_interval.rs
+@@ -186,7 +186,7 @@ pub(crate) fn notch_with(nominal: f64, dist: Distribution, height: Formula) -> P
+ /// profile geometry, reachable only through the lift's guided second
+ /// pass, and the depth feeds a magnitude slot. Before this unit the
+ /// first of those reached the interval lane as a constant.
+-fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
++pub(crate) fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: name("hole_r"),
+diff --git a/crates/editor-core/tests/m10_4_stackup_interval.rs b/crates/editor-core/tests/m10_4_stackup_interval.rs
+index 9a8697b38..d4c24d726 100644
+--- a/crates/editor-core/tests/m10_4_stackup_interval.rs
++++ b/crates/editor-core/tests/m10_4_stackup_interval.rs
+@@ -390,7 +390,7 @@ fn kink(dist: Distribution) -> (ProfileDoc, VarId) {
+ /// **The slab with a measured thickness**: a unit square extruded by
+ /// `depth`, measured cap to cap — a magnitude-slot parameter whose
+ /// sensitivity is exactly 1.
+-fn slab(half: f64) -> (ProfileDoc, VarId) {
++pub(crate) fn slab(half: f64) -> (ProfileDoc, VarId) {
+     let mut r = Recorder::new();
+     r.push(DocEdit::DeclareVar {
+         name: name("depth"),
+diff --git a/crates/editor-core/tests/m10_5_r1_probes_interval.rs b/crates/editor-core/tests/m10_5_r1_probes_interval.rs
+index 8adcf67b6..cf65f9d9a 100644
+--- a/crates/editor-core/tests/m10_5_r1_probes_interval.rs
++++ b/crates/editor-core/tests/m10_5_r1_probes_interval.rs
+@@ -926,7 +926,7 @@ fn the_fold_is_the_same_under_both_driver_schedules() {
+ /// parameter: nominal 0.5 of clearance to each wall and to the floor.
+ /// The macroscopic question is "does the slider keep ≥ c to the
+ /// channel across the placement tolerance?"
+-fn channel_and_slider(place_half: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
++pub(crate) fn channel_and_slider(place_half: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+     let mut r = Recorder::new();
+     declare_with(&mut r, "place", 0.0, place_half);
+     let channel = extruded(
+diff --git a/crates/editor-core/tests/m10_6_ci_rows_interval.rs b/crates/editor-core/tests/m10_6_ci_rows_interval.rs
+index 47aa81061..dce347bc5 100644
+--- a/crates/editor-core/tests/m10_6_ci_rows_interval.rs
++++ b/crates/editor-core/tests/m10_6_ci_rows_interval.rs
+@@ -216,7 +216,7 @@ fn registry() -> Vec<Entry> {
+ /// Authored here rather than imported from `demos/tour`, which is a
+ /// detached workspace the kernel must not depend on: the SHAPE is the
+ /// worked example's and the numbers are stop 2's.
+-fn distributed_plate() -> ProfileDoc {
++pub(crate) fn distributed_plate() -> ProfileDoc {
+     const SPACING: f64 = 3.1e-3;
+     const RADIUS: f64 = 1.25e-3;
+     let spread = half();
+@@ -371,7 +371,7 @@ fn half() -> f64 {
+ /// The clearance entry row 1 is required to carry: its assertion reads
+ /// the third state at the f64 witness build, and `Holds` over every
+ /// certified leaf.
+-fn min_clearance_neck() -> ProfileDoc {
++pub(crate) fn min_clearance_neck() -> ProfileDoc {
+     let (doc, _) = neck_with(Distribution::Uniform {
+         lo: -half(),
+         hi: half(),
+@@ -935,7 +935,7 @@ fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
+ /// clearance anywhere. It is here because the review's point was
+ /// that the key move is not confined to this unit's new primitive: it
+ /// reaches every assertion-carrying document in the tree.
+-fn plain_distance_doc() -> ProfileDoc {
++pub(crate) fn plain_distance_doc() -> ProfileDoc {
+     let mut r = Recorder::new();
+     let profile = r.insert(Node::Profile(ProfileProgram {
+         loops: vec![
+diff --git a/crates/editor-core/tests/m10_6_r1_probes_interval.rs b/crates/editor-core/tests/m10_6_r1_probes_interval.rs
+index 1a2246f9a..1dabed74c 100644
+--- a/crates/editor-core/tests/m10_6_r1_probes_interval.rs
++++ b/crates/editor-core/tests/m10_6_r1_probes_interval.rs
+@@ -425,7 +425,7 @@ fn a_body_against_itself_meets_itself_at_zero_clearance() {
+ /// A plate whose web is `distance(wall 0, wall 2) = 2`, placed by a
+ /// uniform parameter, with an assertion `web ≥ bound`. No
+ /// clearance anywhere.
+-fn web_plate(bound: f64, law: Distribution) -> (ProfileDoc, editor_core::VarId, RecipeNodeId) {
++pub(crate) fn web_plate(bound: f64, law: Distribution) -> (ProfileDoc, editor_core::VarId, RecipeNodeId) {
+     web_across(
+         &[(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)],
+         bound,
+@@ -727,7 +727,7 @@ fn report_key_tells_two_budgets_apart() {
+ // ------------------------------------------ 5. row 1's three reds
+ 
+ /// The unit's neck with the bound / the pairing / the box as arguments.
+-fn neck(bound: f64, wall_b: u32, law: Distribution) -> (ProfileDoc, RecipeNodeId) {
++pub(crate) fn neck(bound: f64, wall_b: u32, law: Distribution) -> (ProfileDoc, RecipeNodeId) {
+     neck_related(bound, wall_b, law, AssertionRelation::AtLeast)
+ }
+ 
+diff --git a/crates/editor-core/tests/read_door_cost_interval.rs b/crates/editor-core/tests/read_door_cost_interval.rs
+index 26a16ce82..3766c4848 100644
+--- a/crates/editor-core/tests/read_door_cost_interval.rs
++++ b/crates/editor-core/tests/read_door_cost_interval.rs
+@@ -20,7 +20,7 @@ use geom_core::Tol;
+ 
+ /// A 2×2 plate with a round hole, extruded: the hole's radius, the
+ /// extrude's depth and the hole's centre `x`, each `± half`.
+-fn three_parameter_plate(half: f64) -> ProfileDoc {
++pub(crate) fn three_parameter_plate(half: f64) -> ProfileDoc {
+     let mut doc = ProfileDoc::empty_derived("three-parameter-plate", Tol::witness());
+     for (n, v) in [("hole_r", 0.25), ("depth", 0.5), ("hole_x", 1.0)] {
+         doc = step(
+diff --git a/crates/editor-core/tests/zz_hist.rs b/crates/editor-core/tests/zz_hist.rs
+new file mode 100644
+index 000000000..37ccc0f86
+--- /dev/null
++++ b/crates/editor-core/tests/zz_hist.rs
+@@ -0,0 +1,332 @@
++//! Scratch. Never merged.
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, unused)]
++use crate::m10_8_arc_family_interval::replay;
++use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
++use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc, evaluate};
++use geom_core::sym::report::{DecisionShape, ShapeOutcome};
++use geom_core::{SymRules, Tol};
++use std::collections::BTreeMap;
++fn split(sh: &[DecisionShape]) -> BTreeMap<&'static str, [u64; 2]> {
++    let mut m = BTreeMap::new();
++    for s in sh {
++        let e: &mut [u64; 2] = m.entry(s.predicate).or_default();
++        if s.outcome == ShapeOutcome::Symbolic {
++            e[0] += 1
++        } else {
++            e[1] += 1
++        }
++    }
++    m
++}
++#[test]
++fn zz_hist() {
++    let tol = Tol::witness();
++    let eps = tol.eps();
++    let nom = |d: &ProfileDoc| {
++        crate::m10_8_harness::nominal_box(&analyzed_box(d, &AnalysisPolicy::default()))
++    };
++    let whole = |d: &ProfileDoc| ParamBox::of(&analyzed_box(d, &AnalysisPolicy::default()));
++    let p1 = crate::m10_7_plate::plate(5.0e-5 * 1.6e3 * eps, 1.0e-5 * 1.6e3 * eps, tol).0;
++    let p = crate::m10_7_plate::plate(5.0e-5, 1.0e-5, tol).0;
++    let p2 = crate::m10_7_plate::plate(5.0e-5 * 0.2, 1.0e-5 * 0.2, tol).0;
++    let br = crate::m10_7_r2_probes_interval::bracket(1.0e1 * eps, tol).0;
++    let pad = crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(1.0e1 * eps, tol).0;
++    let link = crate::m10_9_r2_probes_interval::link(1.0, tol).0;
++    let ship = SymRules::shipped();
++    let shut = SymRules {
++        registered: false,
++        ..ship
++    };
++    let alg = SymRules::without_the_algebra();
++    for (n, d, b, r) in [
++        ("plate1.6e3", &p1, whole(&p1), ship),
++        (
++            "plate1.6e3-noreg-noalg",
++            &p1,
++            whole(&p1),
++            SymRules {
++                registered: false,
++                ..alg
++            },
++        ),
++        ("plate1.6e3-noalg", &p1, whole(&p1), alg),
++        ("plate-nominal-noalg", &p, nom(&p), alg),
++        ("plate-nominal", &p, nom(&p), ship),
++        ("plate0.2", &p2, whole(&p2), ship),
++        ("bracket10", &br, whole(&br), ship),
++        ("pad10", &pad, whole(&pad), ship),
++        ("link-nominal", &link, nom(&link), ship),
++    ] {
++        let (sh, e, _) = replay(d, &b, r, tol);
++        for (k, v) in split(&sh) {
++            println!("H {n} {k} {} {}", v[0], v[1]);
++        }
++        println!("H {n} zz_refusal {}", e.is_some());
++    }
++}
++#[test]
++fn zz_m106() {
++    for (n, d) in [
++        ("neck", crate::m10_6_ci_rows_interval::min_clearance_neck()),
++        ("plain", crate::m10_6_ci_rows_interval::plain_distance_doc()),
++    ] {
++        let ev = evaluate::<f64>(
++            &d,
++            None,
++            &CancelToken::new(),
++            &editor_core::drive::witness_options(
++                &analyzed_box(&d, &AnalysisPolicy::default()),
++                &editor_core::Stop::default(),
++            ),
++            Tol::witness(),
++        );
++        for id in &ev.order {
++            let mut m: BTreeMap<String, u64> = BTreeMap::new();
++            if let Some(v) = ev.result(*id).and_then(|r| r.verdicts()) {
++                for x in v.iter() {
++                    *m.entry(x.predicate.to_string()).or_default() += 1;
++                }
++            }
++            let kind: String = d
++                .node(*id)
++                .map(|n| {
++                    format!("{n:?}")
++                        .chars()
++                        .take_while(|c| c.is_alphanumeric())
++                        .collect()
++                })
++                .unwrap_or_default();
++            println!(
++                "H {n}/{}{kind} zz_total {} 0",
++                id.0.ordinal(),
++                m.values().sum::<u64>()
++            );
++            for (k, c) in m {
++                println!("H {n}/{}{kind} {k} {c} 0", id.0.ordinal());
++            }
++        }
++    }
++}
++#[test]
++fn zz_corpus() {
++    println!("CORPUS {:?}", crate::corpus_finish_count::finishes());
++}
++#[test]
++fn zz_contact() {
++    let tol = Tol::witness();
++    let doc = crate::zz_sweep::loft(crate::zz_sweep::M::Other, false, 6.25e-11, false);
++    let (sh, _, _) = replay(
++        &doc,
++        &ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default())),
++        SymRules::shipped(),
++        tol,
++    );
++    let at: Vec<usize> = sh
++        .iter()
++        .enumerate()
++        .filter(|(_, s)| s.predicate.starts_with("contact_"))
++        .map(|(i, _)| i)
++        .collect();
++    for i in at.iter().take(170) {
++        let s = &sh[*i];
++        println!(
++            "{i} {} {:?} {:?} {}",
++            s.predicate,
++            s.outcome,
++            s.enclosure,
++            s.form
++                .as_deref()
++                .unwrap_or("")
++                .chars()
++                .take(160)
++                .collect::<String>()
++        );
++    }
++}
++/// Where a case's box record parts from the witness's, both sides around it.
++#[test]
++fn zz_part() {
++    use geom_core::sym::revalue::record;
++    use std::sync::Arc;
++    type SI = geom_core::Sym<geom_core::Interval>;
++    let tol = Tol::witness();
++    let (_, name, doc) = crate::zz_sweep::case();
++    for (id, p) in doc.free_vars() {
++        if let editor_core::FreeVar::Continuous {
++            value,
++            distribution: Some(d),
++            ..
++        } = p
++        {
++            println!(
++                "{name}: {} = {value} {d:?}",
++                editor_core::test_support::var_text(&doc.spoken_var(id))
++            );
++        }
++    }
++    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
++    let opts = EvalOptions {
++        param_box: Some(Arc::new(ParamBox::of(&analyzed))),
++        ..EvalOptions::default()
++    };
++    let w: Evaluation<f64> = evaluate(
++        &doc,
++        None,
++        &CancelToken::new(),
++        &EvalOptions::default(),
++        tol,
++    );
++    geom_core::sym::report::start_shape_report();
++    let (rows, _) = geom_core::sym::with_session_rules(
++        editor_core::drive::DriveConfig::default().symbolic.budget(),
++        SymRules::shipped(),
++        || {
++            let ev: Evaluation<SI> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);
++            ev.order
++                .iter()
++                .map(|id| {
++                    (
++                        *id,
++                        ev.result(*id).and_then(|r| r.verdicts()).map(|v| {
++                            v.iter()
++                                .map(|x| (x.predicate, x.sign, x.role))
++                                .collect::<Vec<_>>()
++                        }),
++                    )
++                })
++                .collect::<Vec<_>>()
++        },
++    );
++    let shapes = geom_core::sym::report::take_shape_report();
++    for (id, b) in rows {
++        let (Some(a), Some(b)) = (
++            w.result(id).and_then(|r| r.verdicts()).map(|v| {
++                v.iter()
++                    .map(|x| (x.predicate, x.sign, x.role))
++                    .collect::<Vec<_>>()
++            }),
++            b,
++        ) else {
++            continue;
++        };
++        let c = a.iter().zip(&b).take_while(|(p, q)| p == q).count();
++        if c == a.len().max(b.len()) {
++            continue;
++        }
++        println!("node {id:?} len {} / {} part {c}", a.len(), b.len());
++        for k in c.saturating_sub(40)..c + 30 {
++            println!(
++                "  {k}: {:?} | {:?}{}",
++                a.get(k),
++                b.get(k),
++                if a.get(k) == b.get(k) { "" } else { "   <<<" }
++            );
++        }
++        // Near-threshold parallel gates the box lane read, with their enclosures.
++        for (j, s) in shapes
++            .iter()
++            .enumerate()
++            .filter(|(_, s)| {
++                s.predicate == "bool_point_in_solid_denom"
++                    && !matches!(s.outcome, ShapeOutcome::Definite(_))
++            })
++            .take(12)
++        {
++            println!("  shape {j} {:?} {:?} {:?}", s.outcome, s.enclosure, s.form);
++        }
++        break;
++    }
++}
++#[test]
++fn zz_kitchen() {
++    let tol = Tol::witness();
++    for n in [
++        "kitchen_sink",
++        "heat_sink",
++        "measured_web",
++        "axis_projection",
++        "symmetric_plate",
++    ] {
++        let d = crate::corpus::documents()
++            .into_iter()
++            .find(|c| c.name == n)
++            .unwrap();
++        let t = topo::finishes_on_this_thread;
++        let a = t();
++        let ev: Evaluation<f64> = evaluate(
++            &d.doc,
++            None,
++            &CancelToken::new(),
++            &EvalOptions::default(),
++            tol,
++        );
++        let b = t();
++        let _p = editor_core::product_recorded(&d.doc, &ev, tol);
++        let c = t();
++        let _ = editor_core::run_checks(
++            &d.doc,
++            &ev,
++            &editor_core::ChecksConfig::default(),
++            &editor_core::Stop::default(),
++            tol,
++        );
++        println!(
++            "K {n}: evaluate {} product {} checks {}",
++            b - a,
++            c - b,
++            t() - c
++        );
++    }
++}
++#[test]
++fn zz_ray() {
++    let tol = Tol::witness();
++    let (_, _, doc) = crate::zz_sweep::case();
++    let (sh, _, _) = replay(
++        &doc,
++        &ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default())),
++        SymRules::shipped(),
++        tol,
++    );
++    let un: Vec<usize> = sh
++        .iter()
++        .enumerate()
++        .filter(|(_, s)| {
++            matches!(
++                s.outcome,
++                ShapeOutcome::Indeterminate | ShapeOutcome::Invalid
++            )
++        })
++        .map(|(i, _)| i)
++        .collect();
++    let mut m: BTreeMap<&str, usize> = BTreeMap::new();
++    for i in &un {
++        *m.entry(sh[*i].predicate).or_default() += 1;
++    }
++    println!("undecided {m:?}");
++    for i in un
++        .iter()
++        .filter(|i| {
++            sh[**i].predicate.starts_with("point_in_loop")
++                || sh[**i].predicate.starts_with("bool_point")
++        })
++        .take(3)
++    {
++        for j in i.saturating_sub(25)..(i + 12).min(sh.len()) {
++            println!(
++                "  {j} {} {:?} {:?} {}",
++                sh[j].predicate,
++                sh[j].outcome,
++                sh[j].enclosure,
++                sh[j]
++                    .form
++                    .as_deref()
++                    .unwrap_or("")
++                    .chars()
++                    .take(200)
++                    .collect::<String>()
++            );
++        }
++        println!("--");
++    }
++}
+diff --git a/crates/editor-core/tests/zz_sweep.rs b/crates/editor-core/tests/zz_sweep.rs
+new file mode 100644
+index 000000000..1ec3473d0
+--- /dev/null
++++ b/crates/editor-core/tests/zz_sweep.rs
+@@ -0,0 +1,612 @@
++//! NEVER MERGE. The certification sweep of the switch's deletion: each case
++//! is one document over a narrow box (`ZZ_H` half-width, default eps/16),
++//! driven with 8 leaves. `ZZ_CASE` is a case's index or its name
++//! (`zz_list` prints both), `zz_case` drives it and prints where each node's
++//! record parts from the witness's, and `zz_hist::zz_part` prints both
++//! records around the parting.
++//!
++//! A case is built only when it is driven: `ZZ_SET=narrow` (the default) is
++//! the list above, `ZZ_SET=wide` the one at real widths, `ZZ_LEAVES` the leaf
++//! budget (8), and `zz_vars` prints each wide case's boxed variables.
++#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, unused)]
++use crate::fixture::{self, Recorder, len};
++use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
++use editor_core::drive::{DriveConfig, drive};
++use editor_core::{
++    Bodies, CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
++    FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, TargetAxis,
++    UnitSym, VarId, VarName, evaluate,
++};
++use geom_core::{Interval, Sym, SymRules, Tol};
++use std::collections::BTreeMap;
++use std::sync::Arc;
++type SI = Sym<Interval>;
++
++fn uni(h: f64) -> Distribution {
++    Distribution::Uniform { lo: -h, hi: h }
++}
++fn vars(doc: &ProfileDoc) -> Vec<(VarId, f64)> {
++    doc.free_vars()
++        .filter_map(|(id, p)| match *p {
++            FreeVar::Continuous { value, .. } => Some((id, value)),
++            _ => None,
++        })
++        .collect()
++}
++/// `doc` with the variables of `h` boxed at those half-widths and no other.
++fn boxed_by(doc: &ProfileDoc, h: &BTreeMap<VarId, f64>) -> ProfileDoc {
++    let mut d = doc.clone();
++    for id in vars(doc).into_iter().map(|v| v.0) {
++        let distribution = h.get(&id).map(|h| uni(*h));
++        let held = d.free_vars().any(|(i, p)| {
++            i == id
++                && matches!(
++                    p,
++                    FreeVar::Continuous {
++                        distribution: Some(_),
++                        ..
++                    }
++                )
++        });
++        if distribution.is_none() && !held {
++            continue;
++        }
++        d = d
++            .apply(
++                &DocEdit::SetVarDistribution {
++                    var: editor_core::VarRef::Id(id),
++                    distribution,
++                },
++                Tol::witness(),
++            )
++            .expect("distribution")
++            .doc;
++    }
++    d
++}
++fn boxed(doc: &ProfileDoc, ids: &[VarId], h: f64) -> ProfileDoc {
++    boxed_by(doc, &ids.iter().map(|i| (*i, h)).collect())
++}
++/// Each of `ids` boxed at `w` of its own value. A variable at zero has no
++/// value to be relative to: it takes `w` of the smallest nonzero value of its
++/// dimension in the document, or `w` itself where there is none.
++fn relative(doc: &ProfileDoc, ids: &[VarId], w: f64) -> ProfileDoc {
++    let all: Vec<(VarId, Dimension, f64)> = doc
++        .free_vars()
++        .filter_map(|(id, p)| match *p {
++            FreeVar::Continuous { dim, value, .. } => Some((id, dim, value.abs())),
++            _ => None,
++        })
++        .collect();
++    let h = all
++        .iter()
++        .filter(|(id, ..)| ids.contains(id))
++        .map(|(id, dim, v)| {
++            let of = if *v > 0.0 {
++                *v
++            } else {
++                let least = all
++                    .iter()
++                    .filter(|(_, d, v)| d == dim && *v > 0.0)
++                    .map(|x| x.2)
++                    .fold(f64::INFINITY, f64::min);
++                if least.is_finite() { least } else { 1.0 }
++            };
++            (*id, w * of)
++        })
++        .collect();
++    boxed_by(doc, &h)
++}
++fn declare(r: &mut Recorder, n: &'static str, dim: Dimension, value: f64, h: f64) {
++    r.push(DocEdit::DeclareVar {
++        name: VarName::from_static(n),
++        def: editor_core::VarDecl::Free(FreeVar::Continuous {
++            dim,
++            value,
++            display_unit: UnitSym::canonical_for(dim),
++            distribution: (h > 0.0).then(|| uni(h)),
++        }),
++    });
++}
++fn p(n: &'static str) -> Formula {
++    Formula::named(VarName::from_static(n), Dimension::Length)
++}
++/// What moves on the loft.
++#[derive(Clone, Copy, PartialEq)]
++pub(crate) enum M {
++    Width,
++    Height,
++    Placement,
++    Other,
++    Nothing,
++}
++pub(crate) fn loft(m: M, arc: bool, h: f64, union: bool) -> ProfileDoc {
++    let mut r = Recorder::new();
++    let on = |x: M| if x == m { h } else { 0.0 };
++    declare(&mut r, "w", Dimension::Length, 2.0, on(M::Width));
++    declare(&mut r, "ht", Dimension::Length, 1.0, on(M::Height));
++    declare(&mut r, "th", Dimension::Angle, 0.0, on(M::Placement));
++    declare(&mut r, "o", Dimension::Length, 1.0, on(M::Other));
++    let section = || {
++        let top = ProgramTarget::Point([len(0.0), len(1.0)]);
++        let third = if arc {
++            ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
++                target: top,
++                b: fixture::scl(0.4),
++            })
++        } else {
++            ProgramStep::LineTo(top)
++        };
++        Node::Profile(ProfileProgram {
++            loops: vec![LoopProgram::Chain(vec![
++                ProgramStep::At([len(0.0), len(0.0)]),
++                ProgramStep::LineTo(ProgramTarget::Point([p("w"), len(0.0)])),
++                ProgramStep::LineTo(ProgramTarget::Point([p("w"), len(1.0)])),
++                third,
++                ProgramStep::LineTo(ProgramTarget::Start),
++            ])],
++            ids: Vec::new(),
++            on: None,
++        })
++    };
++    let a = r.insert(section());
++    let b = r.insert(section());
++    let l = r.insert(Node::Loft {
++        first: a.into(),
++        then: vec![editor_core::LoftSection {
++            id: None,
++            profile: b.into(),
++            station: vec![editor_core::StationMove::Slide {
++                along: editor_core::Axis3::Z,
++                by: p("ht"),
++            }],
++        }],
++        v_degree: Formula::count(1),
++        first_id: None,
++    });
++    if m == M::Placement {
++        r.in_world_by(
++            l,
++            fixture::turned_to(
++                [5.0, 0.0, 0.0],
++                &[(
++                    TargetAxis::Z,
++                    Formula::named(VarName::from_static("th"), Dimension::Angle),
++                )],
++            ),
++        );
++        r.assemble_world_copies();
++    }
++    if m == M::Other || union {
++        let q = r.insert(Node::Profile(ProfileProgram {
++            loops: vec![LoopProgram::polygon(fixture::square(10.0, 0.0, 0.5)).expect("sq")],
++            ids: Vec::new(),
++            on: None,
++        }));
++        let e = r.insert(Node::Extrude {
++            profile: q.into(),
++            distance: p("o"),
++        });
++        if union {
++            let e = r.against(l, e, &editor_core::Frame::IDENTITY);
++            r.insert(Node::Union {
++                members: Bodies::spelled(vec![l.into(), e.into()]),
++            });
++        }
++    }
++    r.doc
++}
++type Build = Box<dyn Fn() -> ProfileDoc>;
++type Cases = Vec<(String, Build)>;
++fn put(out: &mut Cases, n: impl Into<String>, f: impl Fn() -> ProfileDoc + 'static) {
++    out.push((n.into(), Box::new(f)));
++}
++/// A corpus document's sets of boxed variables: all, and up to four singly.
++fn sets(name: &str, doc: &ProfileDoc) -> Vec<(String, Vec<VarId>)> {
++    let ids: Vec<VarId> = vars(doc).iter().map(|x| x.0).collect();
++    if ids.is_empty() {
++        println!("NOVARS {name}");
++        return vec![];
++    }
++    let mut out = vec![(format!("{name}#all{}", ids.len()), ids.clone())];
++    let k = ids.len().min(4);
++    for j in 0..k {
++        let i = (2 * j + 1) * ids.len() / (2 * k);
++        out.push((format!("{name}#v{i}"), vec![ids[i]]));
++    }
++    out
++}
++pub(crate) fn cases() -> Cases {
++    if std::env::var("ZZ_SET").is_ok_and(|s| s == "wide") {
++        wide()
++    } else {
++        narrow()
++    }
++}
++fn narrow() -> Cases {
++    let tol = Tol::witness();
++    let h = std::env::var("ZZ_H")
++        .ok()
++        .and_then(|h| h.parse().ok())
++        .unwrap_or(tol.eps() / 16.0);
++    let mut out: Cases = vec![];
++    for (n, m, a, u) in [
++        ("loft_width", M::Width, false, false),
++        ("loft_height", M::Height, false, false),
++        ("loft_placed", M::Placement, false, false),
++        ("loft_other", M::Other, false, false),
++        ("arcloft_width", M::Width, true, false),
++        ("arcloft_height", M::Height, true, false),
++        ("arcloft_placed", M::Placement, true, false),
++        ("arcloft_other", M::Other, true, false),
++        ("loft_other_union", M::Other, false, true),
++        ("arcloft_other_union", M::Other, true, true),
++    ] {
++        put(&mut out, n, move || loft(m, a, h, u));
++    }
++    let s = (1.0e-4 - 20.0 * tol.eps()) / 1.6e-4;
++    put(&mut out, "plate_below_flip", move || {
++        crate::m10_7_plate::plate(5.0e-5 * s, 1.0e-5 * s, tol).0
++    });
++    for study in crate::m10_9_pins_interval::measured_studies(tol) {
++        let (name, by, at) = (
++            study.name,
++            study.certifies_at * tol.eps(),
++            std::rc::Rc::new(study.at),
++        );
++        let at2 = at.clone();
++        put(&mut out, format!("m10_9:{name}"), move || (*at)(by));
++        put(&mut out, format!("m10_9:{name}/16"), move || {
++            (*at2)(by / 16.0)
++        });
++    }
++    put(&mut out, "slab_wide", || {
++        crate::m10_3_driver_interval::slab(1.0, 0.25)
++    });
++    put(&mut out, "chamber", move || {
++        crate::m10_3_r1_probes_interval::bounded_chamber(
++            60.0 * tol.eps(),
++            30.0 * tol.eps(),
++            100.0 * tol.eps(),
++        )
++    });
++    for d in [false, true] {
++        put(&mut out, format!("boss_tilted_{d}"), move || {
++            crate::m10_derived_frame_tilted_interval::boss_on_tilted(tol.eps(), d)
++        });
++    }
++    for cd in crate::corpus::documents() {
++        for (n, ids) in sets(cd.name, &cd.doc) {
++            let doc = cd.doc.clone();
++            put(&mut out, n, move || boxed(&doc, &ids, h));
++        }
++    }
++    out
++}
++/// The list at real widths. `NAME~w` boxes each variable at `w` of its value;
++/// `row:` and `study:` are the widths a test or a study itself drives.
++fn wide() -> Cases {
++    let tol = Tol::witness();
++    let mut out: Cases = vec![];
++    const W: [f64; 2] = [1.0e-4, 1.0e-3];
++    for cd in crate::corpus::documents() {
++        for (n, ids) in sets(cd.name, &cd.doc) {
++            for w in W {
++                let (doc, ids) = (cd.doc.clone(), ids.clone());
++                put(&mut out, format!("{n}~{w:e}"), move || {
++                    relative(&doc, &ids, w)
++                });
++            }
++        }
++    }
++    type At = std::rc::Rc<dyn Fn(f64) -> ProfileDoc>;
++    let mut studies: Vec<(&str, At)> = vec![];
++    for study in crate::m10_9_pins_interval::measured_studies(tol) {
++        let at = study.at;
++        studies.push((study.name, std::rc::Rc::new(move |s| at(s))));
++    }
++    studies.push((
++        "segment_boss",
++        std::rc::Rc::new(move |s| crate::m10_10_r1_probes_interval::segment_boss(s, tol).0),
++    ));
++    studies.push((
++        "split_bore_disc",
++        std::rc::Rc::new(move |s| crate::m10_9_r1_probes_interval::split_bore_disc(s, tol).0),
++    ));
++    studies.push((
++        "d_tab_literal",
++        std::rc::Rc::new(move |s| crate::m10_10_r2_probes_interval::d_tab(s, false, tol).0),
++    ));
++    studies.push((
++        "d_tab_param",
++        std::rc::Rc::new(move |s| crate::m10_10_r2_probes_interval::d_tab(s, true, tol).0),
++    ));
++    studies.push((
++        "r1_bracket",
++        std::rc::Rc::new(move |s| {
++            crate::m10_7_r1_probes_interval::bracket_pub(0.5e-3 * s, false, tol).0
++        }),
++    ));
++    for (n, at) in studies {
++        let a = at.clone();
++        put(&mut out, format!("study:{n}@1"), move || a(1.0));
++        for w in W {
++            let a = at.clone();
++            put(&mut out, format!("{n}~{w:e}"), move || {
++                let doc = a(1.0);
++                let ids: Vec<VarId> = doc
++                    .free_vars()
++                    .filter(|(_, p)| {
++                        matches!(
++                            p,
++                            FreeVar::Continuous {
++                                distribution: Some(_),
++                                ..
++                            }
++                        )
++                    })
++                    .map(|x| x.0)
++                    .collect();
++                relative(&doc, &ids, w)
++            });
++        }
++    }
++    for h in [1.0e-4, 1.0e-3, 1.0e-2, 5.0e-2, 0.1, 0.25] {
++        for taken in [false, true] {
++            put(
++                &mut out,
++                format!("row:slab taken={taken} {h:e}"),
++                move || crate::a_taken_slab_over_a_box_is_never_refused_as_a_flip::slab(h, taken),
++            );
++        }
++    }
++    use crate::a_boxed_rectangle_certifies_over_its_box as rect;
++    put(&mut out, "row:rect_pen 5e-2", || {
++        rect::slab(0.05, rect::Form::PenTurns).0
++    });
++    put(&mut out, "row:rect_corners 5e-2", || {
++        rect::slab(0.05, rect::Form::Corners).0
++    });
++    put(&mut out, "row:wall_normals 5e-2", || {
++        crate::a_driven_leaf_holds_its_members_wall_normals::slab(false).0
++    });
++    for h in [1.0e-3, 1.0e-2, 5.0e-2] {
++        put(&mut out, format!("row:two_param_plate {h:e}"), move || {
++            crate::m10_3_driver_interval::two_param_plate(uni(h), uni(h))
++        });
++    }
++    for h in [1.0e-3, 5.0e-2, 0.1] {
++        put(
++            &mut out,
++            format!("row:three_param_plate {h:e}"),
++            move || crate::read_door_cost_interval::three_parameter_plate(h),
++        );
++    }
++    for h in [1.0e-3, 2.5e-2, 5.0e-2, 0.1, 0.2, 0.4] {
++        put(&mut out, format!("row:tilted_cut {h:e}"), move || {
++            crate::a_tilted_cut_is_read_through_the_door_interval::tilted_cut(0.5, h)
++        });
++    }
++    put(&mut out, "row:tilted_cut_pocket 2e-1", || {
++        crate::a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::pruning_doc(
++            -0.1,
++            0.2,
++            Some(0.2),
++        )
++    });
++    for takers in [0, 1, 2] {
++        put(
++            &mut out,
++            format!("row:gathered takers={takers} 1e-2"),
++            move || crate::a_gather_records_its_gate_once_at_every_taker::gathered(0.01, takers).0,
++        );
++    }
++    for h in [1.0e-3, 5.0e-2] {
++        use crate::m10_derived_frame_interval as frame;
++        put(&mut out, format!("row:boss_derived {h:e}"), move || {
++            frame::boss_on_widened_box(h).0
++        });
++        put(&mut out, format!("row:boss_authored {h:e}"), move || {
++            frame::boss_on_widened_authored_frame(h).0
++        });
++        put(&mut out, format!("row:boss_lifted {h:e}"), move || {
++            frame::transform_lifted_boss(h)
++        });
++        for d in [false, true] {
++            put(
++                &mut out,
++                format!("row:boss_tilted derived={d} {h:e}"),
++                move || crate::m10_derived_frame_tilted_interval::boss_on_tilted(h, d),
++            );
++        }
++    }
++    put(&mut out, "row:docm9_two_param_slab 1e-1", || {
++        crate::docm9_range::two_param_slab()
++    });
++    put(&mut out, "row:web_plate 5e-2", || {
++        crate::m10_6_r1_probes_interval::web_plate(1.0, uni(0.05)).0
++    });
++    put(&mut out, "row:neck 1e-3", || {
++        crate::m10_6_r1_probes_interval::neck(0.3, 9, uni(1.0e-3)).0
++    });
++    put(&mut out, "row:stackup_slab 5e-2", || {
++        crate::m10_4_stackup_interval::slab(0.05).0
++    });
++    put(&mut out, "row:channel_and_slider 5e-2", || {
++        crate::m10_5_r1_probes_interval::channel_and_slider(0.05).0
++    });
++    put(&mut out, "row:planted_flip 2.5e-1", || {
++        crate::m10_3_driver_interval::notch(0.0, 0.25)
++    });
++    out
++}
++/// The case `ZZ_CASE` names, by index or by name.
++pub(crate) fn case() -> (usize, String, ProfileDoc) {
++    let want = std::env::var("ZZ_CASE").expect("ZZ_CASE names a case");
++    let mut all = cases();
++    let i = want.parse().unwrap_or_else(|_| {
++        all.iter()
++            .position(|(n, _)| *n == want)
++            .expect("a case's name")
++    });
++    let (name, build) = all.swap_remove(i);
++    (i, name, build())
++}
++#[test]
++fn zz_list() {
++    for (i, (n, _)) in cases().iter().enumerate() {
++        println!("CASE {i} {n}");
++    }
++}
++#[test]
++fn zz_vars() {
++    for (i, (n, build)) in cases().iter().enumerate() {
++        let doc = build();
++        let boxed: Vec<String> = doc
++            .free_vars()
++            .filter_map(|(id, p)| match p {
++                FreeVar::Continuous {
++                    value,
++                    distribution: Some(d),
++                    ..
++                } => Some(format!(
++                    "{}={value:e} {d:?}",
++                    doc.var_name(id)
++                        .map_or_else(String::new, |n| format!("{n:?}"))
++                )),
++                _ => None,
++            })
++            .collect();
++        let mut hash = std::hash::DefaultHasher::new();
++        std::hash::Hash::hash(&format!("{doc:?}"), &mut hash);
++        println!(
++            "VARS {i} {n} {:016x} {} {}",
++            std::hash::Hasher::finish(&hash),
++            boxed.len(),
++            boxed.iter().take(6).cloned().collect::<Vec<_>>().join("; ")
++        );
++    }
++}
++
++fn hist<'a>(it: impl Iterator<Item = &'a str>) -> BTreeMap<String, usize> {
++    let mut m = BTreeMap::new();
++    for p in it {
++        *m.entry(p.to_owned()).or_default() += 1;
++    }
++    m
++}
++
++#[test]
++fn zz_case() {
++    let tol = Tol::witness();
++    let (i, name, doc) = case();
++    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
++    let t = std::time::Instant::now();
++    let v = drive(
++        &doc,
++        &analyzed,
++        &DriveConfig {
++            max_leaves: std::env::var("ZZ_LEAVES").map_or(8, |n| n.parse().unwrap()),
++            parallel: false,
++            ..DriveConfig::default()
++        },
++        &editor_core::Stop::default(),
++        tol,
++    );
++    let secs = t.elapsed().as_secs_f64();
++    match v {
++        Err(e) => println!(
++            "ROW {i}|{name}|DRIVE-ERR|{}|{secs:.1}",
++            format!("{e:?}").chars().take(300).collect::<String>()
++        ),
++        Ok(v) => {
++            let r = v.receipt();
++            let why = v
++                .refused()
++                .first()
++                .map(|l| {
++                    format!("{:?}", l.reason)
++                        .chars()
++                        .take(500)
++                        .collect::<String>()
++                })
++                .unwrap_or_default();
++            println!(
++                "ROW {i}|{name}|c{} r{} s{}|{why}|{secs:.1}",
++                r.certified, r.refused, r.splits
++            );
++            println!(
++                "MASS {i}|{name}|{:?}|{:?}|{:?}",
++                v.accounting().certified,
++                v.accounting().refused,
++                hist(
++                    v.refused()
++                        .iter()
++                        .map(|l| format!("{:?}", l.reason))
++                        .collect::<Vec<_>>()
++                        .iter()
++                        .map(|s| s.split([' ', '{']).next().unwrap())
++                )
++            );
++            if r.refused > 0 {
++                let opts = EvalOptions {
++                    param_box: Some(Arc::new(ParamBox::of(&analyzed))),
++                    ..EvalOptions::default()
++                };
++                let w: Evaluation<f64> = evaluate(
++                    &doc,
++                    None,
++                    &CancelToken::new(),
++                    &EvalOptions::default(),
++                    tol,
++                );
++                geom_core::sym::with_session_rules(
++                    DriveConfig::default().symbolic.budget(),
++                    SymRules::shipped(),
++                    || {
++                        let ev: Evaluation<SI> =
++                            evaluate(&doc, None, &CancelToken::new(), &opts, tol);
++                        for id in &ev.order {
++                            let (a, b) = (w.result(*id), ev.result(*id));
++                            let ea = a
++                                .and_then(|r| r.escalations())
++                                .map(|v| hist(v.iter().map(|e| e.predicate())))
++                                .unwrap_or_default();
++                            let eb = b
++                                .and_then(|r| r.escalations())
++                                .map(|v| hist(v.iter().map(|e| e.predicate())))
++                                .unwrap_or_default();
++                            let (va, vb) =
++                                (a.and_then(|r| r.verdicts()), b.and_then(|r| r.verdicts()));
++                            let part = va.zip(vb).and_then(|(x, y)| {
++                                let c = x.iter().zip(y.iter()).take_while(|(p, q)| p == q).count();
++                                (c < x.len().max(y.len())).then(|| {
++                                    format!(
++                                        "{c}: {:?} | {:?}",
++                                        x.iter().nth(c).map(|v| (v.predicate, v.sign)),
++                                        y.iter().nth(c).map(|v| (v.predicate, v.sign))
++                                    )
++                                })
++                            });
++                            let err = ev.node_error(*id).map(|e| {
++                                format!("{:?}", e.kind)
++                                    .chars()
++                                    .take(300)
++                                    .collect::<String>()
++                            });
++                            if !ea.is_empty() || !eb.is_empty() || part.is_some() || err.is_some() {
++                                println!(
++                                    "   NODE {i} {:?} esc_f64 {ea:?} esc_box {eb:?} part {part:?} err {err:?}",
++                                    doc.node(*id).map(|n| format!("{n:?}")
++                                        .chars()
++                                        .take(12)
++                                        .collect::<String>())
++                                );
++                            }
++                        }
++                    },
++                );
++            }
++        }
++    }
++}

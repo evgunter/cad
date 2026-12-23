@@ -390,7 +390,7 @@ fn kink(dist: Distribution) -> (ProfileDoc, VarId) {
 /// **The slab with a measured thickness**: a unit square extruded by
 /// `depth`, measured cap to cap — a magnitude-slot parameter whose
 /// sensitivity is exactly 1.
-fn slab(half: f64) -> (ProfileDoc, VarId) {
+pub(crate) fn slab(half: f64) -> (ProfileDoc, VarId) {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: name("depth"),

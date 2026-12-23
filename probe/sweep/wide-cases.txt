@@ -1,0 +1,421 @@
+VARS 0 die#all106~1e-4 a3dc947be566c86f 106 VarName("pip_depth")=1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =2e0 Uniform { lo: -0.0002, hi: 0.0002 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =2e0 Uniform { lo: -0.0002, hi: 0.0002 }
+VARS 1 die#all106~1e-3 a66962f5c2320d79 106 VarName("pip_depth")=1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =2e0 Uniform { lo: -0.002, hi: 0.002 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =2e0 Uniform { lo: -0.002, hi: 0.002 }
+VARS 2 die#v13~1e-4 5fba513d8358b6de 1 =-1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 3 die#v13~1e-3 cebf7c939feedc24 1 =-1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 4 die#v39~1e-4 2e1e1c96cc5e8925 1 =1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 5 die#v39~1e-3 58fe31207cc49856 1 =1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 6 die#v66~1e-4 90ad3cf7f0f7b7cc 1 =6.25e-1 Uniform { lo: -6.25e-5, hi: 6.25e-5 }
+VARS 7 die#v66~1e-3 704f425abf3d380e 1 =6.25e-1 Uniform { lo: -0.000625, hi: 0.000625 }
+VARS 8 die#v92~1e-4 f5609cb57ec1094f 1 =1.625e0 Uniform { lo: -0.00016250000000000002, hi: 0.00016250000000000002 }
+VARS 9 die#v92~1e-3 79c719472fdf2a2c 1 =1.625e0 Uniform { lo: -0.0016250000000000001, hi: 0.0016250000000000001 }
+VARS 10 corner_table#all50~1e-4 82eece487445aa42 50 =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }
+VARS 11 corner_table#all50~1e-3 5c0581aa81b9d506 50 =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }
+VARS 12 corner_table#v6~1e-4 7d9c91a30db7c5ee 1 =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }
+VARS 13 corner_table#v6~1e-3 ab7035ccb4dc9ff4 1 =0e0 Uniform { lo: -0.00025, hi: 0.00025 }
+VARS 14 corner_table#v18~1e-4 9342b922201886dd 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 15 corner_table#v18~1e-3 35a09e8f5e51833b 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 16 corner_table#v31~1e-4 4a83ac58dbcd635e 1 =4e0 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 17 corner_table#v31~1e-3 8120e89434d44cac 1 =4e0 Uniform { lo: -0.004, hi: 0.004 }
+VARS 18 corner_table#v43~1e-4 8fe493071d4b5025 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 19 corner_table#v43~1e-3 fed069a35f925101 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 20 heat_sink#all20~1e-4 e874f8e48325fc33 20 =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 21 heat_sink#all20~1e-3 9bec8db59c882923 20 =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 22 heat_sink#v2~1e-4 d5bdcea841364ad7 1 =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }
+VARS 23 heat_sink#v2~1e-3 fe480746aab4aad8 1 =3e0 Uniform { lo: -0.003, hi: 0.003 }
+VARS 24 heat_sink#v7~1e-4 069d634e7c30840b 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 25 heat_sink#v7~1e-3 e24e1376e8d22b6d 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 26 heat_sink#v12~1e-4 00a3395385feea25 1 =1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 27 heat_sink#v12~1e-3 1ebe7bf6e68ef55f 1 =1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 28 heat_sink#v17~1e-4 4156ab8891f54944 1 =8.125e-1 Uniform { lo: -8.125000000000001e-5, hi: 8.125000000000001e-5 }
+VARS 29 heat_sink#v17~1e-3 1c258363eb2ec4c1 1 =8.125e-1 Uniform { lo: -0.0008125000000000001, hi: 0.0008125000000000001 }
+VARS 30 crossing_slots#all29~1e-4 ae6c766adb91f473 29 =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }
+VARS 31 crossing_slots#all29~1e-3 92bd4f351d7cdd88 29 =0e0 Uniform { lo: -0.0005, hi: 0.0005 }; =0e0 Uniform { lo: -0.0005, hi: 0.0005 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }; =0e0 Uniform { lo: -0.0005, hi: 0.0005 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }
+VARS 32 crossing_slots#v3~1e-4 1eaa80aa80db56c6 1 =0e0 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 33 crossing_slots#v3~1e-3 97215b1d5d40d264 1 =0e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 34 crossing_slots#v10~1e-4 99da8f79314b6a2d 1 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 35 crossing_slots#v10~1e-3 7bf640e82265f917 1 =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 36 crossing_slots#v18~1e-4 f3fd43e9f284a025 1 =-5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 37 crossing_slots#v18~1e-3 711428684336f05f 1 =-5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 38 crossing_slots#v25~1e-4 bdafdb453b546325 1 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 39 crossing_slots#v25~1e-3 e2743db0c6f10acc 1 =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 40 nested_islands_105#all39~1e-4 722de14e59664c46 39 =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 41 nested_islands_105#all39~1e-3 2535036ab513e6a5 39 =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }
+VARS 42 nested_islands_105#v4~1e-4 6d0b2d7e92c96f38 1 =4e0 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 43 nested_islands_105#v4~1e-3 7396f2d5ec4ce8e5 1 =4e0 Uniform { lo: -0.004, hi: 0.004 }
+VARS 44 nested_islands_105#v14~1e-4 829520e58385fd23 1 =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }
+VARS 45 nested_islands_105#v14~1e-3 d6761a2abbbf468c 1 =3e0 Uniform { lo: -0.003, hi: 0.003 }
+VARS 46 nested_islands_105#v24~1e-4 03de206b5832c82b 1 =1.5e0 Uniform { lo: -0.00015000000000000001, hi: 0.00015000000000000001 }
+VARS 47 nested_islands_105#v24~1e-3 ccc0e8f2a8345e99 1 =1.5e0 Uniform { lo: -0.0015, hi: 0.0015 }
+VARS 48 nested_islands_105#v34~1e-4 34edbe149d75cb67 1 =2.25e0 Uniform { lo: -0.00022500000000000002, hi: 0.00022500000000000002 }
+VARS 49 nested_islands_105#v34~1e-3 9525afb4f1167c17 1 =2.25e0 Uniform { lo: -0.0022500000000000003, hi: 0.0022500000000000003 }
+VARS 50 nested_islands_106_depth1#all39~1e-4 263909f9a4a5404a 39 =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 51 nested_islands_106_depth1#all39~1e-3 a24240e3e5f1b277 39 =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }
+VARS 52 nested_islands_106_depth1#v4~1e-4 bfc6f4805e1a9b95 1 =4e0 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 53 nested_islands_106_depth1#v4~1e-3 74a0a0f06e83bc2f 1 =4e0 Uniform { lo: -0.004, hi: 0.004 }
+VARS 54 nested_islands_106_depth1#v14~1e-4 d1954996bbcead53 1 =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }
+VARS 55 nested_islands_106_depth1#v14~1e-3 e9b2113cf2951a62 1 =3e0 Uniform { lo: -0.003, hi: 0.003 }
+VARS 56 nested_islands_106_depth1#v24~1e-4 e94180c62b433660 1 =1.5e0 Uniform { lo: -0.00015000000000000001, hi: 0.00015000000000000001 }
+VARS 57 nested_islands_106_depth1#v24~1e-3 90031527a5ebba50 1 =1.5e0 Uniform { lo: -0.0015, hi: 0.0015 }
+VARS 58 nested_islands_106_depth1#v34~1e-4 509192a727869501 1 =5e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 59 nested_islands_106_depth1#v34~1e-3 941fcd398c8d6d44 1 =5e0 Uniform { lo: -0.005, hi: 0.005 }
+VARS 60 nested_islands_106_depth2#all49~1e-4 8650b2b6c01b515d 49 =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 61 nested_islands_106_depth2#all49~1e-3 f57f15701c7fdae0 49 =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }
+VARS 62 nested_islands_106_depth2#v6~1e-4 54152533374bd82d 1 =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }
+VARS 63 nested_islands_106_depth2#v6~1e-3 4c0ab897f5d8035f 1 =0e0 Uniform { lo: -0.00025, hi: 0.00025 }
+VARS 64 nested_islands_106_depth2#v18~1e-4 0fb5466bd484274c 1 =1.5e0 Uniform { lo: -0.00015000000000000001, hi: 0.00015000000000000001 }
+VARS 65 nested_islands_106_depth2#v18~1e-3 21d0f9ce3b19c938 1 =1.5e0 Uniform { lo: -0.0015, hi: 0.0015 }
+VARS 66 nested_islands_106_depth2#v30~1e-4 77bf948f529f8651 1 =1.75e0 Uniform { lo: -0.000175, hi: 0.000175 }
+VARS 67 nested_islands_106_depth2#v30~1e-3 357699662485df9e 1 =1.75e0 Uniform { lo: -0.00175, hi: 0.00175 }
+VARS 68 nested_islands_106_depth2#v42~1e-4 54434f7c7a37f4d8 1 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 69 nested_islands_106_depth2#v42~1e-3 c071e6a74589088e 1 =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 70 declared_tangency#all31~1e-4 0a25f6b2dbe6350a 31 =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 71 declared_tangency#all31~1e-3 c36d8fa0dfe37876 31 =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 72 declared_tangency#v3~1e-4 87f0e70dd9e09255 1 =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }
+VARS 73 declared_tangency#v3~1e-3 23c4e4b225cc0afb 1 =0e0 Uniform { lo: -0.00025, hi: 0.00025 }
+VARS 74 declared_tangency#v11~1e-4 28ad92955d3a73a0 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 75 declared_tangency#v11~1e-3 6f6bf6c944cb0d50 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 76 declared_tangency#v19~1e-4 a1e2394bddb2b7d7 1 =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }
+VARS 77 declared_tangency#v19~1e-3 60800eca17feea9e 1 =0e0 Uniform { lo: -0.00025, hi: 0.00025 }
+VARS 78 declared_tangency#v27~1e-4 c0dc6b73ce4b60f5 1 =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }
+VARS 79 declared_tangency#v27~1e-3 a90aec95a0be05e8 1 =0e0 Uniform { lo: -0.00025, hi: 0.00025 }
+VARS 80 kitchen_sink#all37~1e-4 6df1215b1c1c2f41 37 VarName("h")=1.25e0 Uniform { lo: -0.000125, hi: 0.000125 }; =0e0 Uniform { lo: -3.7500000000000003e-5, hi: 3.7500000000000003e-5 }; =0e0 Uniform { lo: -3.7500000000000003e-5, hi: 3.7500000000000003e-5 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =0e0 Uniform { lo: -3.7500000000000003e-5, hi: 3.7500000000000003e-5 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 81 kitchen_sink#all37~1e-3 de63de31baeed922 37 VarName("h")=1.25e0 Uniform { lo: -0.00125, hi: 0.00125 }; =0e0 Uniform { lo: -0.000375, hi: 0.000375 }; =0e0 Uniform { lo: -0.000375, hi: 0.000375 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =0e0 Uniform { lo: -0.000375, hi: 0.000375 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 82 kitchen_sink#v4~1e-4 21c584d8c37c8f9f 1 =0e0 Uniform { lo: -3.7500000000000003e-5, hi: 3.7500000000000003e-5 }
+VARS 83 kitchen_sink#v4~1e-3 696669955aca0577 1 =0e0 Uniform { lo: -0.000375, hi: 0.000375 }
+VARS 84 kitchen_sink#v13~1e-4 e55b3886f2227903 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 85 kitchen_sink#v13~1e-3 eaf1d852ad559c5a 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 86 kitchen_sink#v23~1e-4 bb845f22ad0b1718 1 =-4e0 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 87 kitchen_sink#v23~1e-3 184ab714c87aec2a 1 =-4e0 Uniform { lo: -0.004, hi: 0.004 }
+VARS 88 kitchen_sink#v32~1e-4 afda99cd23b75859 1 =1.5707963267948966e0 Uniform { lo: -0.00015707963267948965, hi: 0.00015707963267948965 }
+VARS 89 kitchen_sink#v32~1e-3 db13280f7f56936e 1 =1.5707963267948966e0 Uniform { lo: -0.0015707963267948967, hi: 0.0015707963267948967 }
+VARS 90 cut_cylinder#all6~1e-4 95ad4065d878212d 6 VarName("cut")=5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =3e-1 Uniform { lo: -3e-5, hi: 3e-5 }
+VARS 91 cut_cylinder#all6~1e-3 cc72b7baa5bff687 6 VarName("cut")=5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =0e0 Uniform { lo: -0.0005, hi: 0.0005 }; =0e0 Uniform { lo: -0.0005, hi: 0.0005 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =3e-1 Uniform { lo: -0.0003, hi: 0.0003 }
+VARS 92 cut_cylinder#v0~1e-4 f7aed23fa9f7a1fb 1 VarName("cut")=5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 93 cut_cylinder#v0~1e-3 b428832ecb72bbe6 1 VarName("cut")=5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 94 cut_cylinder#v2~1e-4 0d949bee5967c2ec 1 =0e0 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 95 cut_cylinder#v2~1e-3 efd1bef540bdc1d0 1 =0e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 96 cut_cylinder#v3~1e-4 7f3b3cbe1d9d0fa3 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 97 cut_cylinder#v3~1e-3 53063a8d5da6281d 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 98 cut_cylinder#v5~1e-4 031270d03ea03048 1 =3e-1 Uniform { lo: -3e-5, hi: 3e-5 }
+VARS 99 cut_cylinder#v5~1e-3 e047b57106f8926b 1 =3e-1 Uniform { lo: -0.0003, hi: 0.0003 }
+VARS 100 measured_web#all17~1e-4 980ba47477f88e8b 17 VarName("hole_r")=2e-1 Uniform { lo: -2e-5, hi: 2e-5 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 101 measured_web#all17~1e-3 0f487460569eeaea 17 VarName("hole_r")=2e-1 Uniform { lo: -0.0002, hi: 0.0002 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =-5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =-5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 102 measured_web#v2~1e-4 a5674a30ecd516a7 1 =-5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 103 measured_web#v2~1e-3 17dfd737884ed0b7 1 =-5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 104 measured_web#v6~1e-4 15550ededf253a6e 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 105 measured_web#v6~1e-3 dd40f33ac3882571 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 106 measured_web#v10~1e-4 201cdce872621cbe 1 =-3e-1 Uniform { lo: -3e-5, hi: 3e-5 }
+VARS 107 measured_web#v10~1e-3 f88c0a629976b61f 1 =-3e-1 Uniform { lo: -0.0003, hi: 0.0003 }
+VARS 108 measured_web#v14~1e-4 4a6849f1bfee2b4f 1 =0e0 Uniform { lo: -5.0000000000000004e-8, hi: 5.0000000000000004e-8 }
+VARS 109 measured_web#v14~1e-3 76ba2194e3db4645 1 =0e0 Uniform { lo: -5e-7, hi: 5e-7 }
+VARS 110 boss_union#all15~1e-4 a5e062b8df48fbcb 15 =0e0 Uniform { lo: -3e-5, hi: 3e-5 }; =0e0 Uniform { lo: -3e-5, hi: 3e-5 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }; =0e0 Uniform { lo: -3e-5, hi: 3e-5 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }
+VARS 111 boss_union#all15~1e-3 ad911bd7f525cb89 15 =0e0 Uniform { lo: -0.0003, hi: 0.0003 }; =0e0 Uniform { lo: -0.0003, hi: 0.0003 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }; =0e0 Uniform { lo: -0.0003, hi: 0.0003 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }
+VARS 112 boss_union#v1~1e-4 a5ae74f4f2167d05 1 =0e0 Uniform { lo: -3e-5, hi: 3e-5 }
+VARS 113 boss_union#v1~1e-3 5d85da9f3d27d0c7 1 =0e0 Uniform { lo: -0.0003, hi: 0.0003 }
+VARS 114 boss_union#v5~1e-4 985b1381b91971bd 1 =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }
+VARS 115 boss_union#v5~1e-3 8bdd4e437db0c9fd 1 =3e0 Uniform { lo: -0.003, hi: 0.003 }
+VARS 116 boss_union#v9~1e-4 1a382f659213801b 1 =1.2e0 Uniform { lo: -0.00012, hi: 0.00012 }
+VARS 117 boss_union#v9~1e-3 e6afeab4c6e18aaa 1 =1.2e0 Uniform { lo: -0.0012, hi: 0.0012 }
+VARS 118 boss_union#v13~1e-4 4985d2b24de095b1 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 119 boss_union#v13~1e-3 5c45233a424c2d75 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 120 die_fillet#all10~1e-4 e7c57992f4f3394f 10 =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 121 die_fillet#all10~1e-3 2a2110fa96be7f54 10 =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 122 die_fillet#v1~1e-4 2d2c439388843459 1 =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 123 die_fillet#v1~1e-3 85329be2d9824a61 1 =0e0 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 124 die_fillet#v3~1e-4 01c8af96fb6e512c 1 =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 125 die_fillet#v3~1e-3 26a3bb6f3ca9c30d 1 =0e0 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 126 die_fillet#v6~1e-4 5fe352b0647c3d10 1 =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 127 die_fillet#v6~1e-3 84f34685fcce48c1 1 =0e0 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 128 die_fillet#v8~1e-4 61de15ba440919ae 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 129 die_fillet#v8~1e-3 5464ef85095906f2 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 130 die_chamfer#all10~1e-4 83dd77b0d13c0277 10 =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 131 die_chamfer#all10~1e-3 ccc95ceb6be52e25 10 =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 132 die_chamfer#v1~1e-4 9822f5e0b5fd54d9 1 =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 133 die_chamfer#v1~1e-3 2397a5e63a3d1a9d 1 =0e0 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 134 die_chamfer#v3~1e-4 dfca73c4256e35ec 1 =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 135 die_chamfer#v3~1e-3 52e9ad95a26ecd21 1 =0e0 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 136 die_chamfer#v6~1e-4 10625ec3e191db3d 1 =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 137 die_chamfer#v6~1e-3 e233730c5363a0e2 1 =0e0 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 138 die_chamfer#v8~1e-4 2a47be1114dbbfb7 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 139 die_chamfer#v8~1e-3 e44f612f000109aa 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 140 die_pips#all20~1e-4 c4c0840025336a95 20 =0e0 Uniform { lo: -9e-6, hi: 9e-6 }; =0e0 Uniform { lo: -9e-6, hi: 9e-6 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =0e0 Uniform { lo: -9e-6, hi: 9e-6 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 141 die_pips#all20~1e-3 385b06dcb7c531f5 20 =0e0 Uniform { lo: -8.999999999999999e-5, hi: 8.999999999999999e-5 }; =0e0 Uniform { lo: -8.999999999999999e-5, hi: 8.999999999999999e-5 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =0e0 Uniform { lo: -8.999999999999999e-5, hi: 8.999999999999999e-5 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 142 die_pips#v2~1e-4 a7f9cc70a310f206 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 143 die_pips#v2~1e-3 709dcbf4bc6bd350 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 144 die_pips#v7~1e-4 92bbbf2d7d003c58 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 145 die_pips#v7~1e-3 91a855375ddbab50 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 146 die_pips#v12~1e-4 7c2904a298a425c5 1 =9e-2 Uniform { lo: -9e-6, hi: 9e-6 }
+VARS 147 die_pips#v12~1e-3 2f81b2f15d8f1b5c 1 =9e-2 Uniform { lo: -8.999999999999999e-5, hi: 8.999999999999999e-5 }
+VARS 148 die_pips#v17~1e-4 9909bb155068fef1 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 149 die_pips#v17~1e-3 847c97e3b867855a 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 150 heat_sink_fins#all11~1e-4 5372b6bc6c2082ea 11 =2.5e-1 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =4.375e-1 Uniform { lo: -4.375e-5, hi: 4.375e-5 }; =1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =4.375e-1 Uniform { lo: -4.375e-5, hi: 4.375e-5 }; =8.75e-1 Uniform { lo: -8.75e-5, hi: 8.75e-5 }
+VARS 151 heat_sink_fins#all11~1e-3 e3859d9c3a472d5e 11 =2.5e-1 Uniform { lo: -0.00025, hi: 0.00025 }; =1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }; =4.375e-1 Uniform { lo: -0.0004375, hi: 0.0004375 }; =1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }; =4.375e-1 Uniform { lo: -0.0004375, hi: 0.0004375 }; =8.75e-1 Uniform { lo: -0.000875, hi: 0.000875 }
+VARS 152 heat_sink_fins#v1~1e-4 2c704b1243a45c51 1 =1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 153 heat_sink_fins#v1~1e-3 0ad0c1a62eb21182 1 =1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 154 heat_sink_fins#v4~1e-4 8ad9bc81ca659979 1 =4.375e-1 Uniform { lo: -4.375e-5, hi: 4.375e-5 }
+VARS 155 heat_sink_fins#v4~1e-3 ec0252575dcb79ce 1 =4.375e-1 Uniform { lo: -0.0004375, hi: 0.0004375 }
+VARS 156 heat_sink_fins#v6~1e-4 b056e3c8564d9932 1 =2.5e-1 Uniform { lo: -2.5e-5, hi: 2.5e-5 }
+VARS 157 heat_sink_fins#v6~1e-3 23b2b22284cee616 1 =2.5e-1 Uniform { lo: -0.00025, hi: 0.00025 }
+VARS 158 heat_sink_fins#v9~1e-4 75071e840b5ea906 1 =3.125e-1 Uniform { lo: -3.125e-5, hi: 3.125e-5 }
+VARS 159 heat_sink_fins#v9~1e-3 049a6827b3a14a04 1 =3.125e-1 Uniform { lo: -0.0003125, hi: 0.0003125 }
+VARS 160 die_tool#all33~1e-4 d24c44cbc2158baa 33 =0e0 Uniform { lo: -4.000000000000004e-6, hi: 4.000000000000004e-6 }; =0e0 Uniform { lo: -4.000000000000004e-6, hi: 4.000000000000004e-6 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =0e0 Uniform { lo: -4.000000000000004e-6, hi: 4.000000000000004e-6 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 161 die_tool#all33~1e-3 8aafd41783be64be 33 =0e0 Uniform { lo: -4.000000000000004e-5, hi: 4.000000000000004e-5 }; =0e0 Uniform { lo: -4.000000000000004e-5, hi: 4.000000000000004e-5 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =0e0 Uniform { lo: -4.000000000000004e-5, hi: 4.000000000000004e-5 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 162 die_tool#v4~1e-4 2e91990d4cc83a6b 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 163 die_tool#v4~1e-3 526be844c1c505f9 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 164 die_tool#v12~1e-4 ebbcff6da815396d 1 =9e-2 Uniform { lo: -9e-6, hi: 9e-6 }
+VARS 165 die_tool#v12~1e-3 16a3c0aa2b3c7999 1 =9e-2 Uniform { lo: -8.999999999999999e-5, hi: 8.999999999999999e-5 }
+VARS 166 die_tool#v20~1e-4 71aaba61b24445ba 1 =-4.0000000000000036e-2 Uniform { lo: -4.000000000000004e-6, hi: 4.000000000000004e-6 }
+VARS 167 die_tool#v20~1e-3 2258a58068481da0 1 =-4.0000000000000036e-2 Uniform { lo: -4.000000000000004e-5, hi: 4.000000000000004e-5 }
+VARS 168 die_tool#v28~1e-4 e0482f6d009dee54 1 =1.04e0 Uniform { lo: -0.00010400000000000001, hi: 0.00010400000000000001 }
+VARS 169 die_tool#v28~1e-3 d3864bbb2b4a72ed 1 =1.04e0 Uniform { lo: -0.0010400000000000001, hi: 0.0010400000000000001 }
+VARS 170 face_sketch#all19~1e-4 d066bae280f8c194 19 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 171 face_sketch#all19~1e-3 3e4550f01532a38b 19 =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 172 face_sketch#v2~1e-4 99a6f81ac9e052a5 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 173 face_sketch#v2~1e-3 fb40ae8f4ff8785b 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 174 face_sketch#v7~1e-4 3c39ef00ce7312e8 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 175 face_sketch#v7~1e-3 9d9181efd5eb803c 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 176 face_sketch#v11~1e-4 2e17bc0d1f70cebb 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 177 face_sketch#v11~1e-3 7eb8a1ecbb33cd64 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 178 face_sketch#v16~1e-4 3e6900923d40ac35 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 179 face_sketch#v16~1e-3 516f2901e6a8f35a 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 180 part_select#all12~1e-4 9647293a5d6c70c6 12 VarName("h")=1e0 Uniform { lo: -0.0001, hi: 0.0001 }; VarName("cut")=5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 181 part_select#all12~1e-3 32dbc2d5bd4933fa 12 VarName("h")=1e0 Uniform { lo: -0.001, hi: 0.001 }; VarName("cut")=5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 182 part_select#v1~1e-4 a8594f09a9beaf8e 1 VarName("cut")=5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 183 part_select#v1~1e-3 ea7ab8fa7a90b1e2 1 VarName("cut")=5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 184 part_select#v4~1e-4 77f0ea6b70e5b126 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 185 part_select#v4~1e-3 c2ea44238a00b679 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 186 part_select#v7~1e-4 56213eced4360122 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 187 part_select#v7~1e-3 a35205e70231f3ae 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 188 part_select#v10~1e-4 d5e62171a8496375 1 =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }
+VARS 189 part_select#v10~1e-3 546d4a2612380a94 1 =3e0 Uniform { lo: -0.003, hi: 0.003 }
+VARS 190 symmetric_plate#all13~1e-4 5b6ddeb8237fb50b 13 VarName("t")=5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =2e0 Uniform { lo: -0.0002, hi: 0.0002 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =2e0 Uniform { lo: -0.0002, hi: 0.0002 }
+VARS 191 symmetric_plate#all13~1e-3 acadf13b6f382911 13 VarName("t")=5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =0e0 Uniform { lo: -0.0005, hi: 0.0005 }; =0e0 Uniform { lo: -0.0005, hi: 0.0005 }; =2e0 Uniform { lo: -0.002, hi: 0.002 }; =0e0 Uniform { lo: -0.0005, hi: 0.0005 }; =2e0 Uniform { lo: -0.002, hi: 0.002 }
+VARS 192 symmetric_plate#v1~1e-4 9c162f4b58552121 1 =0e0 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 193 symmetric_plate#v1~1e-3 9d340faa00c876d2 1 =0e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 194 symmetric_plate#v4~1e-4 515ec04fec63d050 1 =0e0 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 195 symmetric_plate#v4~1e-3 76f25ef200bc1719 1 =0e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 196 symmetric_plate#v8~1e-4 f945b1b86d2430e1 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 197 symmetric_plate#v8~1e-3 1d9d3a38cbdf5c65 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 198 symmetric_plate#v11~1e-4 3bed42d4915017b6 1 =0e0 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 199 symmetric_plate#v11~1e-3 ec73e52c5b991f41 1 =0e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 200 loft_prism#all26~1e-4 89fd9ecc55f8e838 26 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 201 loft_prism#all26~1e-3 8a75198b941d17cc 26 =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 202 loft_prism#v3~1e-4 f02f97f7a050ce26 1 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 203 loft_prism#v3~1e-3 39be9a9ef54c529d 1 =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 204 loft_prism#v9~1e-4 5d54f8da521e973c 1 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 205 loft_prism#v9~1e-3 7b698d2ccc2e47db 1 =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 206 loft_prism#v16~1e-4 c8b8f982e7fbaef3 1 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 207 loft_prism#v16~1e-3 5c703dd280692140 1 =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 208 loft_prism#v22~1e-4 2ae8d11b65d5a647 1 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 209 loft_prism#v22~1e-3 1c774e00db3d9212 1 =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 210 die_composed#all21~1e-4 5513e3871e9433ab 21 =0e0 Uniform { lo: -5e-6, hi: 5e-6 }; =0e0 Uniform { lo: -5e-6, hi: 5e-6 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =0e0 Uniform { lo: -5e-6, hi: 5e-6 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 211 die_composed#all21~1e-3 d339611d69f6baa5 21 =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 212 die_composed#v2~1e-4 2932aec8a37316a2 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 213 die_composed#v2~1e-3 01a7cceef587276e 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 214 die_composed#v7~1e-4 18b7c3835feb2d36 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 215 die_composed#v7~1e-3 67e0a43c0572fa92 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 216 die_composed#v13~1e-4 1989320489088ba7 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 217 die_composed#v13~1e-3 ee2adf5c545c8bf5 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 218 die_composed#v18~1e-4 83f77fb9e827c44f 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 219 die_composed#v18~1e-3 fbdde06c73cc794f 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 220 die_composed_tour#all165~1e-4 037b2d5bfa470e96 165 =0e0 Uniform { lo: -2.0000000000000003e-6, hi: 2.0000000000000003e-6 }; =0e0 Uniform { lo: -2.0000000000000003e-6, hi: 2.0000000000000003e-6 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =0e0 Uniform { lo: -2.0000000000000003e-6, hi: 2.0000000000000003e-6 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 221 die_composed_tour#all165~1e-3 872bfcb3819c7abb 165 =0e0 Uniform { lo: -2e-5, hi: 2e-5 }; =0e0 Uniform { lo: -2e-5, hi: 2e-5 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =0e0 Uniform { lo: -2e-5, hi: 2e-5 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 222 die_composed_tour#v20~1e-4 409a3f9d40d03f69 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 223 die_composed_tour#v20~1e-3 09cf9baa7e70a1d3 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 224 die_composed_tour#v61~1e-4 1239acfdec3385ea 1 =7.2e-1 Uniform { lo: -7.2e-5, hi: 7.2e-5 }
+VARS 225 die_composed_tour#v61~1e-3 46b02379fa97b1c4 1 =7.2e-1 Uniform { lo: -0.0007199999999999999, hi: 0.0007199999999999999 }
+VARS 226 die_composed_tour#v103~1e-4 e0b96bffec308043 1 =-4.0000000000000036e-2 Uniform { lo: -4.000000000000004e-6, hi: 4.000000000000004e-6 }
+VARS 227 die_composed_tour#v103~1e-3 7d158d1e917deea5 1 =-4.0000000000000036e-2 Uniform { lo: -4.000000000000004e-5, hi: 4.000000000000004e-5 }
+VARS 228 die_composed_tour#v144~1e-4 a679e35a2f92a386 1 =7.2e-1 Uniform { lo: -7.2e-5, hi: 7.2e-5 }
+VARS 229 die_composed_tour#v144~1e-3 99a5dd1944fa924d 1 =7.2e-1 Uniform { lo: -0.0007199999999999999, hi: 0.0007199999999999999 }
+VARS 230 plate_param#all24~1e-4 0278c659ea3389d4 24 VarName("hole_r")=2.5e-1 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }; =0e0 Uniform { lo: -1.25e-5, hi: 1.25e-5 }; =4e0 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 231 plate_param#all24~1e-3 be8b9648a93a019a 24 VarName("hole_r")=2.5e-1 Uniform { lo: -0.00025, hi: 0.00025 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }; =0e0 Uniform { lo: -0.000125, hi: 0.000125 }; =4e0 Uniform { lo: -0.004, hi: 0.004 }
+VARS 232 plate_param#v3~1e-4 4407de52c9869fee 1 =4e0 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 233 plate_param#v3~1e-3 da09e27d2a1fcd9a 1 =4e0 Uniform { lo: -0.004, hi: 0.004 }
+VARS 234 plate_param#v9~1e-4 0b48fde120f69a03 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 235 plate_param#v9~1e-3 69c9889efa691c90 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 236 plate_param#v15~1e-4 66a16e6708de474c 1 =1.75e0 Uniform { lo: -0.000175, hi: 0.000175 }
+VARS 237 plate_param#v15~1e-3 5dfbf20480973d5d 1 =1.75e0 Uniform { lo: -0.00175, hi: 0.00175 }
+VARS 238 plate_param#v21~1e-4 10f328916e238d99 1 =2.5e0 Uniform { lo: -0.00025, hi: 0.00025 }
+VARS 239 plate_param#v21~1e-3 7764501ed72e0419 1 =2.5e0 Uniform { lo: -0.0025, hi: 0.0025 }
+VARS 240 kiss_carry#all29~1e-4 6aa1c7cde05f732c 29 =0e0 Uniform { lo: -0.0001, hi: 0.0001 }; =0e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =0e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 241 kiss_carry#all29~1e-3 a636e6f0e572e0fe 29 =0e0 Uniform { lo: -0.001, hi: 0.001 }; =0e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =0e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 242 kiss_carry#v3~1e-4 57c728173efef9b5 1 =0e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 243 kiss_carry#v3~1e-3 9d2c723c38c41cba 1 =0e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 244 kiss_carry#v10~1e-4 3bbaa289191c0034 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 245 kiss_carry#v10~1e-3 d6013dfd513461e0 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 246 kiss_carry#v18~1e-4 b5421802ead319ca 1 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 247 kiss_carry#v18~1e-3 39bbd44183685a00 1 =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 248 kiss_carry#v25~1e-4 338f27898b28ce9f 1 =1.5e0 Uniform { lo: -0.00015000000000000001, hi: 0.00015000000000000001 }
+VARS 249 kiss_carry#v25~1e-3 4c7db3f1e4debdb3 1 =1.5e0 Uniform { lo: -0.0015, hi: 0.0015 }
+VARS 250 tube_ring#all2~1e-4 b9c3ee55b053869c 2 =2e0 Uniform { lo: -0.0002, hi: 0.0002 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 251 tube_ring#all2~1e-3 fea1436cc5a90552 2 =2e0 Uniform { lo: -0.002, hi: 0.002 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 252 tube_ring#v0~1e-4 9ecb154fc1f898b5 1 =2e0 Uniform { lo: -0.0002, hi: 0.0002 }
+VARS 253 tube_ring#v0~1e-3 c763421545f6fc7b 1 =2e0 Uniform { lo: -0.002, hi: 0.002 }
+VARS 254 tube_ring#v1~1e-4 8e8f288493545330 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 255 tube_ring#v1~1e-3 45130146e998f675 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 256 tube_arc#all4~1e-4 0786fd118b0e00ef 4 =2e0 Uniform { lo: -0.0002, hi: 0.0002 }; =0e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 257 tube_arc#all4~1e-3 c1f7370b254152fa 4 =2e0 Uniform { lo: -0.002, hi: 0.002 }; =0e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 258 tube_arc#v0~1e-4 33f1411ee49fbca6 1 =2e0 Uniform { lo: -0.0002, hi: 0.0002 }
+VARS 259 tube_arc#v0~1e-3 413c92b9a87061c5 1 =2e0 Uniform { lo: -0.002, hi: 0.002 }
+VARS 260 tube_arc#v1~1e-4 6605d58baa2a8f27 1 =0e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 261 tube_arc#v1~1e-3 39658a84b2490e20 1 =0e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 262 tube_arc#v2~1e-4 475571e8403693da 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 263 tube_arc#v2~1e-3 08742087b94304c1 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 264 tube_arc#v3~1e-4 232bed927b4aefd1 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 265 tube_arc#v3~1e-3 558fbaf11f6b09d7 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 266 hollow_tube_elbow#all5~1e-4 1c19548ce81c3795 5 =2e0 Uniform { lo: -0.0002, hi: 0.0002 }; =0e0 Uniform { lo: -0.00015000000000000001, hi: 0.00015000000000000001 }; =1.5e0 Uniform { lo: -0.00015000000000000001, hi: 0.00015000000000000001 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 267 hollow_tube_elbow#all5~1e-3 e2f6848113b3f5d5 5 =2e0 Uniform { lo: -0.002, hi: 0.002 }; =0e0 Uniform { lo: -0.0015, hi: 0.0015 }; =1.5e0 Uniform { lo: -0.0015, hi: 0.0015 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 268 hollow_tube_elbow#v0~1e-4 ed606e31cbc5653c 1 =2e0 Uniform { lo: -0.0002, hi: 0.0002 }
+VARS 269 hollow_tube_elbow#v0~1e-3 2e0fbf8b23cfaa34 1 =2e0 Uniform { lo: -0.002, hi: 0.002 }
+VARS 270 hollow_tube_elbow#v1~1e-4 e1f4552becc7c465 1 =0e0 Uniform { lo: -0.00015000000000000001, hi: 0.00015000000000000001 }
+VARS 271 hollow_tube_elbow#v1~1e-3 d256fe278e49df30 1 =0e0 Uniform { lo: -0.0015, hi: 0.0015 }
+VARS 272 hollow_tube_elbow#v3~1e-4 ad3f76197123bb0c 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 273 hollow_tube_elbow#v3~1e-3 34ef1e447b5732c3 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 274 hollow_tube_elbow#v4~1e-4 e876a669e2d32f90 1 =1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 275 hollow_tube_elbow#v4~1e-3 e8b07a020aeabdb6 1 =1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 276 hollow_tube_ring#all3~1e-4 9e9f7a4a9a843489 3 =2e0 Uniform { lo: -0.0002, hi: 0.0002 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 277 hollow_tube_ring#all3~1e-3 5f293aa79c5464d4 3 =2e0 Uniform { lo: -0.002, hi: 0.002 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 278 hollow_tube_ring#v0~1e-4 459c51bf212fd484 1 =2e0 Uniform { lo: -0.0002, hi: 0.0002 }
+VARS 279 hollow_tube_ring#v0~1e-3 c2e187ec15b9d36f 1 =2e0 Uniform { lo: -0.002, hi: 0.002 }
+VARS 280 hollow_tube_ring#v1~1e-4 e3c0ed2c76b54179 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 281 hollow_tube_ring#v1~1e-3 76d59020eec2d813 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 282 hollow_tube_ring#v2~1e-4 364fdd906cd8adeb 1 =1.25e-1 Uniform { lo: -1.25e-5, hi: 1.25e-5 }
+VARS 283 hollow_tube_ring#v2~1e-3 8fbced6857c4bb0e 1 =1.25e-1 Uniform { lo: -0.000125, hi: 0.000125 }
+VARS 284 reshaped_rod#all18~1e-4 cf446a3f379343ca 18 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e-1 Uniform { lo: -1e-5, hi: 1e-5 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 285 reshaped_rod#all18~1e-3 61e82647d721b066 18 =1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e-1 Uniform { lo: -0.0001, hi: 0.0001 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 286 reshaped_rod#v2~1e-4 2dee2782b003f977 1 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 287 reshaped_rod#v2~1e-3 81ee178ceed26b94 1 =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 288 reshaped_rod#v6~1e-4 9a5e3196ee3df98d 1 =2.5e-1 Uniform { lo: -2.5e-5, hi: 2.5e-5 }
+VARS 289 reshaped_rod#v6~1e-3 c0f6d2448416dbc0 1 =2.5e-1 Uniform { lo: -0.00025, hi: 0.00025 }
+VARS 290 reshaped_rod#v11~1e-4 a8ea6455c69abc25 1 =4e-1 Uniform { lo: -4e-5, hi: 4e-5 }
+VARS 291 reshaped_rod#v11~1e-3 f26f85e1a7abce34 1 =4e-1 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 292 reshaped_rod#v15~1e-4 ff5edfe4f6efd8da 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 293 reshaped_rod#v15~1e-3 b2a1d36cfc225eaf 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 294 pin_in_bore#all39~1e-4 6c0699f68ce5c704 39 VarName("bore")=2.5e-1 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; VarName("loose")=1.875e-1 Uniform { lo: -1.8750000000000002e-5, hi: 1.8750000000000002e-5 }; =0e0 Uniform { lo: -1.8750000000000002e-5, hi: 1.8750000000000002e-5 }; =7.5e-1 Uniform { lo: -7.500000000000001e-5, hi: 7.500000000000001e-5 }; =0e0 Uniform { lo: -1.8750000000000002e-5, hi: 1.8750000000000002e-5 }; =7.5e-1 Uniform { lo: -7.500000000000001e-5, hi: 7.500000000000001e-5 }
+VARS 295 pin_in_bore#all39~1e-3 c94c3cf5227b418b 39 VarName("bore")=2.5e-1 Uniform { lo: -0.00025, hi: 0.00025 }; VarName("loose")=1.875e-1 Uniform { lo: -0.0001875, hi: 0.0001875 }; =0e0 Uniform { lo: -0.0001875, hi: 0.0001875 }; =7.5e-1 Uniform { lo: -0.00075, hi: 0.00075 }; =0e0 Uniform { lo: -0.0001875, hi: 0.0001875 }; =7.5e-1 Uniform { lo: -0.00075, hi: 0.00075 }
+VARS 296 pin_in_bore#v4~1e-4 97cf4e7ab52b5ba1 1 =0e0 Uniform { lo: -1.8750000000000002e-5, hi: 1.8750000000000002e-5 }
+VARS 297 pin_in_bore#v4~1e-3 d0da2b9b372fe445 1 =0e0 Uniform { lo: -0.0001875, hi: 0.0001875 }
+VARS 298 pin_in_bore#v14~1e-4 f92da6007b4a0a23 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 299 pin_in_bore#v14~1e-3 6ba9779b137e9919 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 300 pin_in_bore#v24~1e-4 3ebad8d6442014e9 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 301 pin_in_bore#v24~1e-3 82330f05d1fb6fda 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 302 pin_in_bore#v34~1e-4 a2c0c091897918b5 1 =2.5e-1 Uniform { lo: -2.5e-5, hi: 2.5e-5 }
+VARS 303 pin_in_bore#v34~1e-3 02f71ab5939fdb61 1 =2.5e-1 Uniform { lo: -0.00025, hi: 0.00025 }
+VARS 304 axis_projection#all19~1e-4 98aaaa1e6ce7d121 19 =2.5e-1 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =0e0 Uniform { lo: -2.5e-5, hi: 2.5e-5 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 305 axis_projection#all19~1e-3 7b94ee47b69657d2 19 =2.5e-1 Uniform { lo: -0.00025, hi: 0.00025 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =0e0 Uniform { lo: -0.00025, hi: 0.00025 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 306 axis_projection#v2~1e-4 498e74844039daa1 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 307 axis_projection#v2~1e-3 ad49090ee54a2439 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 308 axis_projection#v7~1e-4 beb7354a96265199 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 309 axis_projection#v7~1e-3 d865ebf79d638fc8 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 310 axis_projection#v11~1e-4 ca622f9c9a00a13f 1 =1.5e0 Uniform { lo: -0.00015000000000000001, hi: 0.00015000000000000001 }
+VARS 311 axis_projection#v11~1e-3 8dfd7d6e8bb5d7cc 1 =1.5e0 Uniform { lo: -0.0015, hi: 0.0015 }
+VARS 312 axis_projection#v16~1e-4 e9b1828c8d59dc16 1 =6.283185307179586e0 Uniform { lo: -0.0006283185307179586, hi: 0.0006283185307179586 }
+VARS 313 axis_projection#v16~1e-3 75ecf12cc9f16b77 1 =6.283185307179586e0 Uniform { lo: -0.006283185307179587, hi: 0.006283185307179587 }
+VARS 314 blocks_on_one_floor#all29~1e-4 68b50f5da9a151f6 29 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }; =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }; =2e0 Uniform { lo: -0.0002, hi: 0.0002 }
+VARS 315 blocks_on_one_floor#all29~1e-3 cdbd5d675d03bba5 29 =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }; =-1e0 Uniform { lo: -0.001, hi: 0.001 }; =3e0 Uniform { lo: -0.003, hi: 0.003 }; =2e0 Uniform { lo: -0.002, hi: 0.002 }
+VARS 316 blocks_on_one_floor#v3~1e-4 b90901758f689843 1 =-1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 317 blocks_on_one_floor#v3~1e-3 71423a71c19259b3 1 =-1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 318 blocks_on_one_floor#v10~1e-4 257d4d6de958797b 1 =0e0 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 319 blocks_on_one_floor#v10~1e-3 7d600ebe0fb12096 1 =0e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 320 blocks_on_one_floor#v18~1e-4 edec635c0d451d34 1 =0e0 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 321 blocks_on_one_floor#v18~1e-3 3c99b532a7e87da9 1 =0e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 322 blocks_on_one_floor#v25~1e-4 e1fbfbcfe04eb0d7 1 =0e0 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 323 blocks_on_one_floor#v25~1e-3 9e656d3335dc76d8 1 =0e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 324 revolves_on_one_axis#all20~1e-4 adb50dc2bcfc841b 20 VarName("ax")=5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; VarName("ay")=0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =7.5e-1 Uniform { lo: -7.500000000000001e-5, hi: 7.500000000000001e-5 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }; =1e0 Uniform { lo: -0.0001, hi: 0.0001 }; =0e0 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 325 revolves_on_one_axis#all20~1e-3 f609fadb392eeb78 20 VarName("ax")=5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; VarName("ay")=0e0 Uniform { lo: -0.0005, hi: 0.0005 }; =7.5e-1 Uniform { lo: -0.00075, hi: 0.00075 }; =0e0 Uniform { lo: -0.0005, hi: 0.0005 }; =1e0 Uniform { lo: -0.001, hi: 0.001 }; =0e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 326 revolves_on_one_axis#v2~1e-4 215744fdaf96aa42 1 =7.5e-1 Uniform { lo: -7.500000000000001e-5, hi: 7.500000000000001e-5 }
+VARS 327 revolves_on_one_axis#v2~1e-3 48b49a4ac4abe2c6 1 =7.5e-1 Uniform { lo: -0.00075, hi: 0.00075 }
+VARS 328 revolves_on_one_axis#v7~1e-4 7e922751e0153c93 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 329 revolves_on_one_axis#v7~1e-3 2744f8b39b69e535 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 330 revolves_on_one_axis#v12~1e-4 e6860908ac6adee4 1 =1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 331 revolves_on_one_axis#v12~1e-3 0dedc8850208adee 1 =1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 332 revolves_on_one_axis#v17~1e-4 87292f0cb5610274 1 =7.5e-1 Uniform { lo: -7.500000000000001e-5, hi: 7.500000000000001e-5 }
+VARS 333 revolves_on_one_axis#v17~1e-3 9b20b27037a7bd96 1 =7.5e-1 Uniform { lo: -0.00075, hi: 0.00075 }
+VARS 334 path_sweeps#all34~1e-4 65ff15a3e32fdf88 34 =-5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =-5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =-5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }; =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 335 path_sweeps#all34~1e-3 ec0c8c9cdb984876 34 =-5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =-5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =-5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }; =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 336 path_sweeps#v4~1e-4 e6ce9eef89590604 1 =5e-1 Uniform { lo: -5e-5, hi: 5e-5 }
+VARS 337 path_sweeps#v4~1e-3 50ec71dda492a8db 1 =5e-1 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 338 path_sweeps#v12~1e-4 f817c8a6a187f5e6 1 =5e0 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 339 path_sweeps#v12~1e-3 95618c129c4bb5b3 1 =5e0 Uniform { lo: -0.005, hi: 0.005 }
+VARS 340 path_sweeps#v21~1e-4 00ace8d3614513a9 1 =5.5e0 Uniform { lo: -0.00055, hi: 0.00055 }
+VARS 341 path_sweeps#v21~1e-3 565c5ce74aa131a2 1 =5.5e0 Uniform { lo: -0.0055, hi: 0.0055 }
+VARS 342 path_sweeps#v29~1e-4 1b496cdf6da0fef9 1 =3e0 Uniform { lo: -0.00030000000000000003, hi: 0.00030000000000000003 }
+VARS 343 path_sweeps#v29~1e-3 5ce954c1ef9ef504 1 =3e0 Uniform { lo: -0.003, hi: 0.003 }
+VARS 344 study:two_hole_plate@1 74393a876625b2d4 3 VarName("half_spacing")=1.55e-3 Uniform { lo: -5e-5, hi: 5e-5 }; VarName("hole_a_r")=1.25e-3 Normal { sigma: 1e-5 }; VarName("hole_b_r")=1.25e-3 Normal { sigma: 1e-5 }
+VARS 345 two_hole_plate~1e-4 43626244da11cda6 3 VarName("half_spacing")=1.55e-3 Uniform { lo: -1.55e-7, hi: 1.55e-7 }; VarName("hole_a_r")=1.25e-3 Uniform { lo: -1.2500000000000002e-7, hi: 1.2500000000000002e-7 }; VarName("hole_b_r")=1.25e-3 Uniform { lo: -1.2500000000000002e-7, hi: 1.2500000000000002e-7 }
+VARS 346 two_hole_plate~1e-3 67ae0bc104bbc1f1 3 VarName("half_spacing")=1.55e-3 Uniform { lo: -1.55e-6, hi: 1.55e-6 }; VarName("hole_a_r")=1.25e-3 Uniform { lo: -1.25e-6, hi: 1.25e-6 }; VarName("hole_b_r")=1.25e-3 Uniform { lo: -1.25e-6, hi: 1.25e-6 }
+VARS 347 study:r1_annulus@1 186b4592c255567b 3 VarName("outer_r")=4e-3 Uniform { lo: -5e-5, hi: 5e-5 }; VarName("offset")=1e-3 Uniform { lo: -5e-5, hi: 5e-5 }; VarName("bore_r")=7.5e-4 Normal { sigma: 1e-5 }
+VARS 348 r1_annulus~1e-4 744b35a02aa0452f 3 VarName("outer_r")=4e-3 Uniform { lo: -4.0000000000000003e-7, hi: 4.0000000000000003e-7 }; VarName("offset")=1e-3 Uniform { lo: -1.0000000000000001e-7, hi: 1.0000000000000001e-7 }; VarName("bore_r")=7.5e-4 Uniform { lo: -7.500000000000001e-8, hi: 7.500000000000001e-8 }
+VARS 349 r1_annulus~1e-3 cb8c85ad1a2ded45 3 VarName("outer_r")=4e-3 Uniform { lo: -4e-6, hi: 4e-6 }; VarName("offset")=1e-3 Uniform { lo: -1e-6, hi: 1e-6 }; VarName("bore_r")=7.5e-4 Uniform { lo: -7.5e-7, hi: 7.5e-7 }
+VARS 350 study:r2_link@1 0e7fb5d7c2d7c7c6 2 VarName("half_w")=1.5e-3 Uniform { lo: -2e-5, hi: 2e-5 }; VarName("bore_r")=6e-4 Normal { sigma: 1e-5 }
+VARS 351 r2_link~1e-4 634a237e6390cdd3 2 VarName("half_w")=1.5e-3 Uniform { lo: -1.5000000000000002e-7, hi: 1.5000000000000002e-7 }; VarName("bore_r")=6e-4 Uniform { lo: -6e-8, hi: 6e-8 }
+VARS 352 r2_link~1e-3 59c1d602ead03a61 2 VarName("half_w")=1.5e-3 Uniform { lo: -1.5e-6, hi: 1.5e-6 }; VarName("bore_r")=6e-4 Uniform { lo: -6e-7, hi: 6e-7 }
+VARS 353 study:r2_filleted_bracket@1 c95a626db0fed176 4 VarName("arm")=3e-3 Uniform { lo: -2e-5, hi: 2e-5 }; VarName("fillet_r")=5e-4 Uniform { lo: -1e-5, hi: 1e-5 }; VarName("bore_a")=2.5e-4 Normal { sigma: 5e-6 }; VarName("bore_b")=2.5e-4 Normal { sigma: 5e-6 }
+VARS 354 r2_filleted_bracket~1e-4 0aaca0a078baca53 4 VarName("arm")=3e-3 Uniform { lo: -3.0000000000000004e-7, hi: 3.0000000000000004e-7 }; VarName("fillet_r")=5e-4 Uniform { lo: -5.0000000000000004e-8, hi: 5.0000000000000004e-8 }; VarName("bore_a")=2.5e-4 Uniform { lo: -2.5000000000000002e-8, hi: 2.5000000000000002e-8 }; VarName("bore_b")=2.5e-4 Uniform { lo: -2.5000000000000002e-8, hi: 2.5000000000000002e-8 }
+VARS 355 r2_filleted_bracket~1e-3 696f5aa14d2700c2 4 VarName("arm")=3e-3 Uniform { lo: -3e-6, hi: 3e-6 }; VarName("fillet_r")=5e-4 Uniform { lo: -5e-7, hi: 5e-7 }; VarName("bore_a")=2.5e-4 Uniform { lo: -2.5e-7, hi: 2.5e-7 }; VarName("bore_b")=2.5e-4 Uniform { lo: -2.5e-7, hi: 2.5e-7 }
+VARS 356 study:r2_rounded_pad@1 2d97142ff4baac13 2 VarName("corner_r")=8e-4 Uniform { lo: -2e-5, hi: 2e-5 }; VarName("bore_r")=1e-3 Normal { sigma: 1e-5 }
+VARS 357 r2_rounded_pad~1e-4 add8a7c7a184415e 2 VarName("corner_r")=8e-4 Uniform { lo: -8e-8, hi: 8e-8 }; VarName("bore_r")=1e-3 Uniform { lo: -1.0000000000000001e-7, hi: 1.0000000000000001e-7 }
+VARS 358 r2_rounded_pad~1e-3 6c783cc69914d0c9 2 VarName("corner_r")=8e-4 Uniform { lo: -8.000000000000001e-7, hi: 8.000000000000001e-7 }; VarName("bore_r")=1e-3 Uniform { lo: -1e-6, hi: 1e-6 }
+VARS 359 study:segment_boss@1 f9561021e8453dea 2 VarName("chord_half")=2e-3 Uniform { lo: -5e-5, hi: 5e-5 }; VarName("bore_r")=3e-4 Normal { sigma: 1e-5 }
+VARS 360 segment_boss~1e-4 17600018c78c630f 2 VarName("chord_half")=2e-3 Uniform { lo: -2.0000000000000002e-7, hi: 2.0000000000000002e-7 }; VarName("bore_r")=3e-4 Uniform { lo: -3e-8, hi: 3e-8 }
+VARS 361 segment_boss~1e-3 a73a81a0aff21af8 2 VarName("chord_half")=2e-3 Uniform { lo: -2e-6, hi: 2e-6 }; VarName("bore_r")=3e-4 Uniform { lo: -3e-7, hi: 3e-7 }
+VARS 362 study:split_bore_disc@1 8bbfc26774c9e343 3 VarName("outer_r")=6e-3 Uniform { lo: -5e-5, hi: 5e-5 }; VarName("offset")=1.5e-3 Uniform { lo: -5e-5, hi: 5e-5 }; VarName("bore_r")=2e-3 Normal { sigma: 1e-5 }
+VARS 363 split_bore_disc~1e-4 354dced4214404ab 3 VarName("outer_r")=6e-3 Uniform { lo: -6.000000000000001e-7, hi: 6.000000000000001e-7 }; VarName("offset")=1.5e-3 Uniform { lo: -1.5000000000000002e-7, hi: 1.5000000000000002e-7 }; VarName("bore_r")=2e-3 Uniform { lo: -2.0000000000000002e-7, hi: 2.0000000000000002e-7 }
+VARS 364 split_bore_disc~1e-3 1453baa6c72d5c4e 3 VarName("outer_r")=6e-3 Uniform { lo: -6e-6, hi: 6e-6 }; VarName("offset")=1.5e-3 Uniform { lo: -1.5e-6, hi: 1.5e-6 }; VarName("bore_r")=2e-3 Uniform { lo: -2e-6, hi: 2e-6 }
+VARS 365 study:d_tab_literal@1 266a10e412c03377 2 VarName("hole_x")=2.5e-3 Uniform { lo: -5e-5, hi: 5e-5 }; VarName("hole_r")=5e-4 Normal { sigma: 1e-5 }
+VARS 366 d_tab_literal~1e-4 e40f6b58f93131c8 2 VarName("hole_x")=2.5e-3 Uniform { lo: -2.5000000000000004e-7, hi: 2.5000000000000004e-7 }; VarName("hole_r")=5e-4 Uniform { lo: -5.0000000000000004e-8, hi: 5.0000000000000004e-8 }
+VARS 367 d_tab_literal~1e-3 e0cc9b670ba22bb7 2 VarName("hole_x")=2.5e-3 Uniform { lo: -2.5e-6, hi: 2.5e-6 }; VarName("hole_r")=5e-4 Uniform { lo: -5e-7, hi: 5e-7 }
+VARS 368 study:d_tab_param@1 92154a10af9fdcfc 3 VarName("hole_x")=2.5e-3 Uniform { lo: -5e-5, hi: 5e-5 }; VarName("hole_r")=5e-4 Normal { sigma: 1e-5 }; VarName("bulge")=4e-1 Uniform { lo: -0.05, hi: 0.05 }
+VARS 369 d_tab_param~1e-4 bd06079756cc23ed 3 VarName("hole_x")=2.5e-3 Uniform { lo: -2.5000000000000004e-7, hi: 2.5000000000000004e-7 }; VarName("hole_r")=5e-4 Uniform { lo: -5.0000000000000004e-8, hi: 5.0000000000000004e-8 }; VarName("bulge")=4e-1 Uniform { lo: -4e-5, hi: 4e-5 }
+VARS 370 d_tab_param~1e-3 d1ab795e94dcab8a 3 VarName("hole_x")=2.5e-3 Uniform { lo: -2.5e-6, hi: 2.5e-6 }; VarName("hole_r")=5e-4 Uniform { lo: -5e-7, hi: 5e-7 }; VarName("bulge")=4e-1 Uniform { lo: -0.0004, hi: 0.0004 }
+VARS 371 study:r1_bracket@1 c86a0b290a3b8422 1 VarName("w")=2e-2 Uniform { lo: -0.0005, hi: 0.0005 }
+VARS 372 r1_bracket~1e-4 4874d7ff673efdb6 1 VarName("w")=2e-2 Uniform { lo: -2.0000000000000003e-6, hi: 2.0000000000000003e-6 }
+VARS 373 r1_bracket~1e-3 1b34c8ea1bf01a79 1 VarName("w")=2e-2 Uniform { lo: -2e-5, hi: 2e-5 }
+VARS 374 row:slab taken=false 1e-4 6fdf1e3ec96e41b3 1 VarName("depth")=1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 375 row:slab taken=true 1e-4 ef8f09862e6881b8 1 VarName("depth")=1e0 Uniform { lo: -0.0001, hi: 0.0001 }
+VARS 376 row:slab taken=false 1e-3 3440af473780d786 1 VarName("depth")=1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 377 row:slab taken=true 1e-3 e4e14a1e950ce3c4 1 VarName("depth")=1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 378 row:slab taken=false 1e-2 3264f6ff06dd90ab 1 VarName("depth")=1e0 Uniform { lo: -0.01, hi: 0.01 }
+VARS 379 row:slab taken=true 1e-2 4e2493d8b3c55ba8 1 VarName("depth")=1e0 Uniform { lo: -0.01, hi: 0.01 }
+VARS 380 row:slab taken=false 5e-2 67ebb9a053aaa18f 1 VarName("depth")=1e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 381 row:slab taken=true 5e-2 33b3b6564b98d008 1 VarName("depth")=1e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 382 row:slab taken=false 1e-1 b3f5a014b28e5abd 1 VarName("depth")=1e0 Uniform { lo: -0.1, hi: 0.1 }
+VARS 383 row:slab taken=true 1e-1 302a38c122d8465c 1 VarName("depth")=1e0 Uniform { lo: -0.1, hi: 0.1 }
+VARS 384 row:slab taken=false 2.5e-1 b71995834f43b61b 1 VarName("depth")=1e0 Uniform { lo: -0.25, hi: 0.25 }
+VARS 385 row:slab taken=true 2.5e-1 cef1bcb64106d2c1 1 VarName("depth")=1e0 Uniform { lo: -0.25, hi: 0.25 }
+VARS 386 row:rect_pen 5e-2 0eedcf3dbaeaf4b8 1 VarName("w")=1e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 387 row:rect_corners 5e-2 0c9184b7ba65d29f 1 VarName("w")=1e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 388 row:wall_normals 5e-2 0c9184b7ba65d29f 1 VarName("w")=1e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 389 row:two_param_plate 1e-3 b034ee177cf475c6 2 VarName("hole_r")=2.5e-1 Uniform { lo: -0.001, hi: 0.001 }; VarName("depth")=5e-1 Uniform { lo: -0.001, hi: 0.001 }
+VARS 390 row:two_param_plate 1e-2 3723f10ce81a7a8e 2 VarName("hole_r")=2.5e-1 Uniform { lo: -0.01, hi: 0.01 }; VarName("depth")=5e-1 Uniform { lo: -0.01, hi: 0.01 }
+VARS 391 row:two_param_plate 5e-2 722490c0d912f169 2 VarName("hole_r")=2.5e-1 Uniform { lo: -0.05, hi: 0.05 }; VarName("depth")=5e-1 Uniform { lo: -0.05, hi: 0.05 }
+VARS 392 row:three_param_plate 1e-3 2c4654be5bd16d71 3 VarName("hole_r")=2.5e-1 Uniform { lo: -0.001, hi: 0.001 }; VarName("depth")=5e-1 Uniform { lo: -0.001, hi: 0.001 }; VarName("hole_x")=1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 393 row:three_param_plate 5e-2 fbd5afb3bde7d8ad 3 VarName("hole_r")=2.5e-1 Uniform { lo: -0.05, hi: 0.05 }; VarName("depth")=5e-1 Uniform { lo: -0.05, hi: 0.05 }; VarName("hole_x")=1e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 394 row:three_param_plate 1e-1 9815077016c85e62 3 VarName("hole_r")=2.5e-1 Uniform { lo: -0.1, hi: 0.1 }; VarName("depth")=5e-1 Uniform { lo: -0.1, hi: 0.1 }; VarName("hole_x")=1e0 Uniform { lo: -0.1, hi: 0.1 }
+VARS 395 row:tilted_cut 1e-3 8548fb5df9626a1c 1 VarName("lift")=5e-1 Uniform { lo: -0.001, hi: 0.001 }
+VARS 396 row:tilted_cut 2.5e-2 55622557823613c0 1 VarName("lift")=5e-1 Uniform { lo: -0.025, hi: 0.025 }
+VARS 397 row:tilted_cut 5e-2 8a5f68e51226f6cf 1 VarName("lift")=5e-1 Uniform { lo: -0.05, hi: 0.05 }
+VARS 398 row:tilted_cut 1e-1 bc84512d0f87fe4f 1 VarName("lift")=5e-1 Uniform { lo: -0.1, hi: 0.1 }
+VARS 399 row:tilted_cut 2e-1 9daefced41080ac3 1 VarName("lift")=5e-1 Uniform { lo: -0.2, hi: 0.2 }
+VARS 400 row:tilted_cut 4e-1 0b6095698f0a3037 1 VarName("lift")=5e-1 Uniform { lo: -0.4, hi: 0.4 }
+VARS 401 row:tilted_cut_pocket 2e-1 8e9c81910d50e753 1 VarName("lift")=-1e-1 Uniform { lo: -0.2, hi: 0.2 }
+VARS 402 row:gathered takers=0 1e-2 3592c0d364ca4a79 1 VarName("theta")=0e0 Uniform { lo: -0.01, hi: 0.01 }
+VARS 403 row:gathered takers=1 1e-2 01b6146af428c98f 1 VarName("theta")=0e0 Uniform { lo: -0.01, hi: 0.01 }
+VARS 404 row:gathered takers=2 1e-2 44afd6a2e3fc846f 1 VarName("theta")=0e0 Uniform { lo: -0.01, hi: 0.01 }
+VARS 405 row:boss_derived 1e-3 606f28779c734fcb 1 VarName("h")=1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 406 row:boss_authored 1e-3 331dd7f9e41bbc61 1 VarName("z0")=1e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 407 row:boss_lifted 1e-3 4c274266429b7bee 1 VarName("lift")=0e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 408 row:boss_tilted derived=false 1e-3 cb8762d8b6ebfe00 1 VarName("t")=2.5e-1 Uniform { lo: -0.001, hi: 0.001 }
+VARS 409 row:boss_tilted derived=true 1e-3 e9e77c2458479f45 1 VarName("t")=2.5e-1 Uniform { lo: -0.001, hi: 0.001 }
+VARS 410 row:boss_derived 5e-2 85140dcce74e93fe 1 VarName("h")=1e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 411 row:boss_authored 5e-2 79d6c55bb694a930 1 VarName("z0")=1e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 412 row:boss_lifted 5e-2 8522a0172b65e573 1 VarName("lift")=0e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 413 row:boss_tilted derived=false 5e-2 d65bf476f5df03a5 1 VarName("t")=2.5e-1 Uniform { lo: -0.05, hi: 0.05 }
+VARS 414 row:boss_tilted derived=true 5e-2 16666337fd2668a1 1 VarName("t")=2.5e-1 Uniform { lo: -0.05, hi: 0.05 }
+VARS 415 row:docm9_two_param_slab 1e-1 a13c2d57af98d861 1 VarName("side")=1e0 Uniform { lo: -0.1, hi: 0.1 }
+VARS 416 row:web_plate 5e-2 2f2d03af253805ed 1 VarName("place")=0e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 417 row:neck 1e-3 25cd4bf59b497395 1 VarName("place")=0e0 Uniform { lo: -0.001, hi: 0.001 }
+VARS 418 row:stackup_slab 5e-2 e961ea0ccf239621 1 VarName("depth")=1e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 419 row:channel_and_slider 5e-2 e987d6904fb6962a 1 VarName("place")=0e0 Uniform { lo: -0.05, hi: 0.05 }
+VARS 420 row:planted_flip 2.5e-1 ff650f4c6fbac9a9 1 VarName("height")=0e0 Uniform { lo: -0.25, hi: 0.25 }

@@ -216,7 +216,7 @@ fn registry() -> Vec<Entry> {
 /// Authored here rather than imported from `demos/tour`, which is a
 /// detached workspace the kernel must not depend on: the SHAPE is the
 /// worked example's and the numbers are stop 2's.
-fn distributed_plate() -> ProfileDoc {
+pub(crate) fn distributed_plate() -> ProfileDoc {
     const SPACING: f64 = 3.1e-3;
     const RADIUS: f64 = 1.25e-3;
     let spread = half();

@@ -34,7 +34,7 @@ use editor_core::{
 use geom_core::Tol;
 
 /// The cut, and the pocket under it where `roof` is given.
-fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
+pub(crate) fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
     let doc = ProfileDoc::empty_derived("boxfinish-m20-pruning", Tol::witness());
     let (doc, _) = step(
         doc,
