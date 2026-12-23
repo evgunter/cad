@@ -150,7 +150,7 @@ fn worn(solid: &SolidSpec) -> Vec<Worn> {
     let mut by: BTreeMap<(usize, u64), Vec<Placed>> = BTreeMap::new();
     for (fi, face) in solid.faces.iter().enumerate() {
         let surface = solid.surface_of(face);
-        if matches!(surface, Surface::Plane { .. }) || round(surface) {
+        if joinable(surface) {
             by.entry(solid.order(face.record))
                 .or_default()
                 .push(Placed {
@@ -340,11 +340,13 @@ fn plane_gap(own: geom::Frame<f64>, to: geom::Frame<f64>, region: &Reach) -> f64
     off(m, height(to)).max(off(m - n * cosine, height(to) - height(own) * cosine))
 }
 
-/// A cylinder, cone, sphere or torus.
-fn round(surface: &Surface<f64>) -> bool {
+/// Whether the pass reads records of `surface`'s kind: a plane, or a round
+/// one.
+fn joinable(surface: &Surface<f64>) -> bool {
     matches!(
         surface,
-        Surface::Cylinder { .. }
+        Surface::Plane { .. }
+            | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
             | Surface::Torus { .. }
