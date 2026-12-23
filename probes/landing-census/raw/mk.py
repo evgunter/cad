@@ -156,7 +156,7 @@ for r in rows:
 rows.append(['b','GRAZE-CYL','slow set','sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width','default','local, trial merge of 2026-12-23 (0df9d83fea and five PRs)','split refused, finding not printed','','new on main; a sliver built at Interval, its split refused in 1.8 s'])
 rows.append(['b','CUBIC-NET','fast set','topo boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand','default','merge lane, embedgate/merge-main-3 0627fe6bd2, 2026-12-23','Departure at Edge','Plane Plane Nurbs','new on main; Edge(7v1), 40 s; the other cubic prism\'s cause'])
 for r in rows:
-    if '::a_kill_across_a_closed_meridian' in r[3]: r[8]=(r[8]+'; ' if r[8] else '')+'on 0df9d83fea (801 s) and merge-main-3 0627fe6bd2 (416 s) Budget/Pairs, 2v1/3v1, read by the merge lane; passes on the trial merge, which holds PRs 10091, 10028 and 10076 besides'
+    if '::a_kill_across_a_closed_meridian' in r[3]: r[8]=(r[8]+'; ' if r[8] else '')+'on 0df9d83fea (801 s) and merge-main-3 0627fe6bd2 (416 s) Budget/Pairs, 2v1/3v1, read by the merge lane; and on merge 3 with PR 10091, 81b220626a (435 s); passes on the trial merge, which holds PRs 10028 and 10076 besides'
     if '::a_turned_sliver_validates' in r[3]: r[8]=(r[8]+'; ' if r[8] else '')+'passes on merge-main-3 0627fe6bd2 in 2073 s (merge lane)'
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:

@@ -53,7 +53,7 @@ def holder(r):
 M2=json.load(open(S+'t2marks.json'))
 def freed(r):
     if not r[2].startswith('passes'): return ''
-    if '::a_kill_across_a_closed_meridian' in r[0]: return 'one of PRs 10091, 10028 and 10076: still refused with 9967 and 10055 alone'
+    if '::a_kill_across_a_closed_meridian' in r[0]: return 'PR 10076 most likely, else 10028: still refused with 9967, 10055 and 10091 in (81b220626a)'
     if any('::'+a in r[0] for a in ALREADY): return 'merge-main-2 alone'
     return BY[r[1]]+', by its subject' if r[1] in BY else 'not attributed'
 if __name__=='__main__':
