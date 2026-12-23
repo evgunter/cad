@@ -110,9 +110,8 @@ Left is a boundary circle **tilted to the chart**:
   the common case: a ball a boolean cuts tilted to, or beside, its poles
   ("a ball cut tilted to its poles", "a ball cut beside its poles").
 - **Seamless** (the rim winds the axis alone) the face reads the latitudes
-  its projected image's chart box encloses. That box is conservative: a rim
-  at height −0.6 tilted 0.3 rad ends the zone at −0.936 where the face ends
-  at −0.810.
+  its projected image's chart boxes enclose, piece by piece: a rim at height
+  −0.6 tilted 0.3 rad ends the zone at −0.828 where the face ends at −0.810.
 
 The shape of a fix for the first: a bound on the area between a projected
 image's piece and its chord, as `curved_piece_slack` gives a harmonic one,

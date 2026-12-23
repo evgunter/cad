@@ -2269,7 +2269,9 @@ pub(crate) fn bounded_chart_window<T: Decide>(
 /// out to each pole it holds.
 ///
 /// An image is read by its box ([`geom_brep::Pcurve::chart_box`]), which
-/// every image kind has, so a circle tilted to the poles reads here.
+/// every image kind has, so a circle tilted to the poles reads here. A
+/// harmonic image's box is exact; any other's is an enclosure that widens
+/// with the span, and is read over [`PIECES`] equal pieces of it.
 fn latitude_window<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -2287,9 +2289,17 @@ fn latitude_window<T: Decide>(
         }
         for step in &lp.steps {
             let ((t0, t1), image, _) = step.as_ref()?;
-            let b = image.chart_box(*t0, *t1);
-            let v = (b.v_min, b.v_max);
-            hull = Some(hull.map_or(v, |h| hull_of(h, v)));
+            let spans = if image.harmonic_rates().is_some() {
+                vec![(*t0, *t1)]
+            } else {
+                let cut = |k| piece_cut((*t0, *t1), k);
+                (0..PIECES).map(|k| (cut(k), cut(k + 1))).collect()
+            };
+            for (s0, s1) in spans {
+                let b = image.chart_box(s0, s1);
+                let v = (b.v_min, b.v_max);
+                hull = Some(hull.map_or(v, |h| hull_of(h, v)));
+            }
         }
     }
     let (lo, hi) = on_sheet(hull?, end, slack)?;
