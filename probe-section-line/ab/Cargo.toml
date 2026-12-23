@@ -1,0 +1,16 @@
+[package]
+name = "fz"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+topo = { path = "/home/user/fix-wt/crates/topo", features = ["test-support"] }
+geom-core = { path = "/home/user/fix-wt/crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "/home/user/fix-wt/crates/geom-brep", features = ["test-support"] }
+geom = { path = "/home/user/fix-wt/crates/geom", features = ["test-support"] }
+[profile.dev]
+opt-level = 1
+debug = 0
+[profile.dev.package."*"]
+opt-level = 1
+debug = 0

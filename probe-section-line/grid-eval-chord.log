@@ -1,0 +1,208 @@
+GRID split true 0.1 0.05 1e-7 | ok
+GRID split true 0.1 0.05 1e-6 | ok
+GRID split true 0.1 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6190334604
+GRID split true 0.1 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6220960703
+GRID split true 0.1 0.3 1e-7 | ok
+GRID split true 0.1 0.3 1e-6 | ok
+GRID split true 0.1 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6183187833
+GRID split true 0.1 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6191028194
+GRID split true 0.1 0.6 1e-7 | ok
+GRID split true 0.1 0.6 1e-6 | ok
+GRID split true 0.1 0.6 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6979494963
+GRID split true 0.1 0.6 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6987195548
+GRID split true 0.1 1 1e-7 | ok
+GRID split true 0.1 1 1e-6 | ok
+GRID split true 0.1 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1666593581
+GRID split true 0.1 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1669865183
+GRID split true 1 0.05 1e-7 | ok
+GRID split true 1 0.05 1e-6 | ok
+GRID split true 1 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6190334604
+GRID split true 1 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6220960703
+GRID split true 1 0.3 1e-7 | ok
+GRID split true 1 0.3 1e-6 | ok
+GRID split true 1 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6183187833
+GRID split true 1 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6191028194
+GRID split true 1 0.6 1e-7 | ok
+GRID split true 1 0.6 1e-6 | ok
+GRID split true 1 0.6 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6979494963
+GRID split true 1 0.6 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6987195548
+GRID split true 1 1 1e-7 | ok
+GRID split true 1 1 1e-6 | ok
+GRID split true 1 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1666593581
+GRID split true 1 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1669865183
+GRID split true 3 0.05 1e-7 | ok
+GRID split true 3 0.05 1e-6 | ok
+GRID split true 3 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6190334604
+GRID split true 3 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6220960703
+GRID split true 3 0.3 1e-7 | ok
+GRID split true 3 0.3 1e-6 | ok
+GRID split true 3 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6183187833
+GRID split true 3 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6191028194
+GRID split true 3 0.6 1e-7 | ok
+GRID split true 3 0.6 1e-6 | ok
+GRID split true 3 0.6 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6979494963
+GRID split true 3 0.6 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6987195548
+GRID split true 3 1 1e-7 | ok
+GRID split true 3 1 1e-6 | ok
+GRID split true 3 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1666593581
+GRID split true 3 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1669865183
+GRID split true 10 0.05 1e-7 | ok
+GRID split true 10 0.05 1e-6 | ok
+GRID split true 10 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6190334604
+GRID split true 10 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6220960703
+GRID split true 10 0.3 1e-7 | ok
+GRID split true 10 0.3 1e-6 | ok
+GRID split true 10 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6183187833
+GRID split true 10 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6191028194
+GRID split true 10 0.6 1e-7 | ok
+GRID split true 10 0.6 1e-6 | ok
+GRID split true 10 0.6 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6979494963
+GRID split true 10 0.6 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6987195548
+GRID split true 10 1 1e-7 | ok
+GRID split true 10 1 1e-6 | ok
+GRID split true 10 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1666593581
+GRID split true 10 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1669865183
+GRID split true 50 0.05 1e-7 | ok
+GRID split true 50 0.05 1e-6 | ok
+GRID split true 50 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6190334604
+GRID split true 50 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6220960703
+GRID split true 50 0.3 1e-7 | ok
+GRID split true 50 0.3 1e-6 | ok
+GRID split true 50 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6183187833
+GRID split true 50 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6191028194
+GRID split true 50 0.6 1e-7 | ok
+GRID split true 50 0.6 1e-6 | ok
+GRID split true 50 0.6 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6979494963
+GRID split true 50 0.6 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6987195548
+GRID split true 50 1 1e-7 | ok
+GRID split true 50 1 1e-6 | ok
+GRID split true 50 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1666593581
+GRID split true 50 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.1669865183
+GRID split false 0.1 0.05 1e-7 | ok
+GRID split false 0.1 0.05 1e-6 | ok
+GRID split false 0.1 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0012846403
+GRID split false 0.1 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0015217813
+GRID split false 0.1 0.3 1e-7 | ok
+GRID split false 0.1 0.3 1e-6 | ok
+GRID split false 0.1 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0467918780
+GRID split false 0.1 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0470344350
+GRID split false 0.1 0.6 1e-7 | ok
+GRID split false 0.1 0.6 1e-6 | ok
+GRID split false 0.1 0.6 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 4.9684099433
+GRID split false 0.1 0.6 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 4.9707166855
+GRID split false 0.1 1 1e-7 | ok
+GRID split false 0.1 1 1e-6 | ok
+GRID split false 0.1 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 8.7639856458
+GRID split false 0.1 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 8.7649449270
+GRID split false 1 0.05 1e-7 | ok
+GRID split false 1 0.05 1e-6 | ok
+GRID split false 1 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0012846403
+GRID split false 1 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0015217813
+GRID split false 1 0.3 1e-7 | ok
+GRID split false 1 0.3 1e-6 | ok
+GRID split false 1 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0467918780
+GRID split false 1 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0470344350
+GRID split false 1 0.6 1e-7 | ok
+GRID split false 1 0.6 1e-6 | ok
+GRID split false 1 0.6 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 4.9684099433
+GRID split false 1 0.6 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 4.9707166855
+GRID split false 1 1 1e-7 | ok
+GRID split false 1 1 1e-6 | ok
+GRID split false 1 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 8.7639856458
+GRID split false 1 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 8.7649449270
+GRID split false 3 0.05 1e-7 | ok
+GRID split false 3 0.05 1e-6 | ok
+GRID split false 3 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0012846403
+GRID split false 3 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0015217813
+GRID split false 3 0.3 1e-7 | ok
+GRID split false 3 0.3 1e-6 | ok
+GRID split false 3 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0467918780
+GRID split false 3 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0470344350
+GRID split false 3 0.6 1e-7 | ok
+GRID split false 3 0.6 1e-6 | ok
+GRID split false 3 0.6 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 4.9684099433
+GRID split false 3 0.6 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 4.9707166855
+GRID split false 3 1 1e-7 | ok
+GRID split false 3 1 1e-6 | ok
+GRID split false 3 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 8.7639856458
+GRID split false 3 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 8.7649449270
+GRID split false 10 0.05 1e-7 | ok
+GRID split false 10 0.05 1e-6 | ok
+GRID split false 10 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0012846403
+GRID split false 10 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0015217813
+GRID split false 10 0.3 1e-7 | ok
+GRID split false 10 0.3 1e-6 | ok
+GRID split false 10 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0467918780
+GRID split false 10 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0470344350
+GRID split false 10 0.6 1e-7 | ok
+GRID split false 10 0.6 1e-6 | ok
+GRID split false 10 0.6 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 4.9684099433
+GRID split false 10 0.6 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 4.9707166855
+GRID split false 10 1 1e-7 | ok
+GRID split false 10 1 1e-6 | ok
+GRID split false 10 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 8.7639856458
+GRID split false 10 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 8.7649449270
+GRID split false 50 0.05 1e-7 | ok
+GRID split false 50 0.05 1e-6 | ok
+GRID split false 50 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0012846403
+GRID split false 50 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0015217813
+GRID split false 50 0.3 1e-7 | ok
+GRID split false 50 0.3 1e-6 | ok
+GRID split false 50 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0467918780
+GRID split false 50 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.0470344350
+GRID split false 50 0.6 1e-7 | ok
+GRID split false 50 0.6 1e-6 | ok
+GRID split false 50 0.6 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 4.9684099433
+GRID split false 50 0.6 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 4.9707166855
+GRID split false 50 1 1e-7 | ok
+GRID split false 50 1 1e-6 | ok
+GRID split false 50 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 8.7639856458
+GRID split false 50 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 8.7649449270
+GRID bool 0.1 0.05 1e-7 | ok
+GRID bool 0.1 0.05 1e-6 | ok
+GRID bool 0.1 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6190575709
+GRID bool 0.1 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6220963195
+GRID bool 0.1 0.3 1e-7 | ok
+GRID bool 0.1 0.3 1e-6 | ok
+GRID bool 0.1 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6183310310
+GRID bool 0.1 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6191029406
+GRID bool 0.1 1 1e-7 | ok
+GRID bool 0.1 1 1e-6 | ok
+GRID bool 0.1 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.3994651391
+GRID bool 0.1 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.3997725957
+GRID bool 1 0.05 1e-7 | ok
+GRID bool 1 0.05 1e-6 | ok
+GRID bool 1 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6190590639
+GRID bool 1 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6220963309
+GRID bool 1 0.3 1e-7 | ok
+GRID bool 1 0.3 1e-6 | ok
+GRID bool 1 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6183332101
+GRID bool 1 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6191029618
+GRID bool 1 1 1e-7 | ok
+GRID bool 1 1 1e-6 | ok
+GRID bool 1 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.3994688551
+GRID bool 1 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.3997726322
+GRID bool 10 0.05 1e-7 | ok
+GRID bool 10 0.05 1e-6 | ok
+GRID bool 10 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6190623933
+GRID bool 10 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6220963617
+GRID bool 10 0.3 1e-7 | ok
+GRID bool 10 0.3 1e-6 | ok
+GRID bool 10 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6183369792
+GRID bool 10 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6191029995
+GRID bool 10 1 1e-7 | ok
+GRID bool 10 1 1e-6 | ok
+GRID bool 10 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.4022607612
+GRID bool 10 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.4026295303
+GRID bool 50 0.05 1e-7 | ok
+GRID bool 50 0.05 1e-6 | ok
+GRID bool 50 0.05 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6190658080
+GRID bool 50 0.05 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 9.6220963919
+GRID bool 50 0.3 1e-7 | ok
+GRID bool 50 0.3 1e-6 | ok
+GRID bool 50 0.3 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6183382030
+GRID bool 50 0.3 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.6191030117
+GRID bool 50 1 1e-7 | ok
+GRID bool 50 1 1e-6 | ok
+GRID bool 50 1 1e-5 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.4022629165
+GRID bool 50 1 1e-4 | check: EndpointEnd, sample: 8, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 1.4026295533

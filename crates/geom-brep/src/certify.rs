@@ -5011,7 +5011,10 @@ fn holding_spare<T: Real>(
     surfaces: [&Surface<T>; 2],
     band: Band,
 ) -> Option<T> {
-    let mut miss = line.distance(ends.0).max(line.distance(ends.1));
+    let off = |p: Point3<T>| {
+        lab::across(line, p, surfaces, lab::pick()).map_or_else(|| line.distance(p), |v| v.norm())
+    };
+    let mut miss = off(ends.0).max(off(ends.1));
     for surface in surfaces {
         let flat = matches!(surface, Surface::Plane { .. });
         for i in 0..CERT_SAMPLES {
@@ -5057,6 +5060,13 @@ pub fn planes_segment<T: Decide>(
     let [Some(one), Some(other)] = planes.map(|p| p.site()) else {
         return Ok(None);
     };
+    if lab::mode() != 1 && lab::guard() > 0.0 {
+        let sine = one.normal().cross(other.normal()).norm();
+        let m = Margin::of(sine - T::from_f64(lab::guard()));
+        if geom_core::k_stats::prove("chord_planes_sine", m)? != Sign::Positive {
+            return Ok(None);
+        }
+    }
     let line = geom::Line {
         origin: ends.0,
         dir: geom_core::UnitVec3::squared(one.normal().cross(other.normal())),
@@ -5101,7 +5111,8 @@ fn segment_on<T: Decide>(
     surfaces: [&Surface<T>; 2],
     band: Band,
 ) -> Result<Option<EdgeCurveSpec<T>>, Indeterminate> {
-    let EdgeLine { line, length } = edge_line([line], ends, surfaces, band)?;
+    lab::hint(&surfaces.map(Clone::clone));
+    let EdgeLine { line, length } = edge_line((lab::mode() != 1).then_some(line), ends, surfaces, band)?;
     Ok(EdgeCurveSpec::segment_of_line(
         Curve3::Line(line),
         T::zero(),
@@ -5352,6 +5363,36 @@ fn mapped_source<T: Decide>(
         band,
         max_residual,
     )
+}
+
+/// How far the carrier's point at `t` stands from `vertex`.
+fn end_gap<T: Decide>(
+    carrier: &Curve3<T>,
+    t: T,
+    vertex: Point3<T>,
+    resolved: &Resolved<T>,
+) -> T {
+    let mode = lab::gap();
+    let Some(line) = carrier.as_line().filter(|_| mode != "eval") else {
+        return carrier.eval(t).distance(vertex);
+    };
+    let (w, d) = (vertex - line.origin, line.dir.get());
+    let along = t - w.dot(d);
+    if mode == "sum" {
+        return w.cross(d).norm() + along.abs();
+    }
+    let planes: Option<[Surface<T>; 2]> = match resolved {
+        Resolved::Intersection { surfs: [(_, a), (_, b)], .. } => Some([(*a).clone(), (*b).clone()]),
+        Resolved::Scaffold(_) => lab::hinted(),
+        _ => None,
+    };
+    if let Some(across) = planes
+        .filter(|_| mode.starts_with('p'))
+        .and_then(|p| lab::across(&line, vertex, [&p[0], &p[1]], mode))
+    {
+        return (across + d * along).norm();
+    }
+    (w.cross(d) + d * along).norm()
 }
 
 /// **The pin of one end**, [`check_residual`]'s read with the residual
@@ -6522,7 +6563,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "carrier_endpoint_start",
             CertCheck::EndpointStart,
             0,
-            spec.carrier.eval(t0).distance(start),
+            end_gap(&spec.carrier, t0, start, resolved),
             band,
             &mut max_residual,
         )?,
@@ -6530,7 +6571,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             "carrier_endpoint_end",
             CertCheck::EndpointEnd,
             CERT_SAMPLES - 1,
-            spec.carrier.eval(t1).distance(end),
+            end_gap(&spec.carrier, t1, end, resolved),
             band,
             &mut max_residual,
         )?,
@@ -12964,5 +13005,58 @@ mod edge_contact_tests {
             "{touch:?}"
         );
         assert!(edge_contact([&ball, &pipe], &equator, span, true, reach, band()).is_ok());
+    }
+}
+
+/// Scratch switches.
+#[allow(missing_docs)]
+pub mod lab {
+    use super::*;
+    use std::any::Any;
+    use std::cell::{Cell, RefCell};
+    use std::sync::OnceLock;
+    thread_local! {
+        pub static MODE: Cell<u8> = const { Cell::new(0) };
+        static HINT: RefCell<Option<Box<dyn Any>>> = const { RefCell::new(None) };
+    }
+    pub fn mode() -> u8 { MODE.with(Cell::get) }
+    fn env(cell: &'static OnceLock<String>, k: &str, or: &str) -> &'static str {
+        cell.get_or_init(|| std::env::var(k).unwrap_or_else(|_| or.into()))
+    }
+    /// The end's reading: `ZZ_GAP` with the planes' line, `ZZ_CGAP` with chords.
+    pub fn gap() -> &'static str {
+        static A: OnceLock<String> = OnceLock::new();
+        static B: OnceLock<String> = OnceLock::new();
+        if mode() == 1 { env(&B, "ZZ_CGAP", "eval") } else { env(&A, "ZZ_GAP", "vec") }
+    }
+    /// The pick's reading of the ends' offsets.
+    pub fn pick() -> &'static str {
+        static A: OnceLock<String> = OnceLock::new();
+        if mode() == 1 { "cur" } else { env(&A, "ZZ_PICK", "cur") }
+    }
+    pub fn guard() -> f64 {
+        static A: OnceLock<String> = OnceLock::new();
+        env(&A, "ZZ_GUARD", "0").parse().unwrap_or(0.0)
+    }
+    pub fn hint<T: Real>(s: &[Surface<T>; 2]) { HINT.with(|h| *h.borrow_mut() = Some(Box::new(s.clone()))); }
+    pub fn hinted<T: Real>() -> Option<[Surface<T>; 2]> {
+        HINT.with(|h| h.borrow().as_ref().and_then(|b| b.downcast_ref::<[Surface<T>; 2]>().cloned()))
+    }
+    /// The part of `p - line.origin` across the line, from its heights over
+    /// two planes: `po` offsets apart, `pw` `w . n`, `px` that less the
+    /// line's own slope to the plane.
+    pub(super) fn across<T: Real>(line: &geom::Line<T>, p: Point3<T>, planes: [&Surface<T>; 2], mode: &str) -> Option<geom_core::Vec3<T>> {
+        use crate::SectionPlane as _;
+        if !mode.starts_with('p') { return None; }
+        let [Some(a), Some(b)] = planes.map(|s| s.site()) else { return None };
+        let (w, d) = (p - line.origin, line.dir.get());
+        let h = |s: &crate::PlaneSite<T>| match mode {
+            "po" => s.offset(p) - s.offset(line.origin),
+            "px" => w.dot(s.normal()) - w.dot(d) * d.dot(s.normal()),
+            _ => w.dot(s.normal()),
+        };
+        let (n1, n2) = (a.normal(), b.normal());
+        let det = n1.dot(n2.cross(d));
+        Some((n2.cross(d) * h(&a) + d.cross(n1) * h(&b)) / det)
     }
 }

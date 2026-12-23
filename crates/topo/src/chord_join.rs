@@ -2576,7 +2576,7 @@ fn planes_chord<T: Decide>(
     (u1, u2): (VertexKey, VertexKey),
     band: Band,
 ) -> Result<Option<SectionChord<T>>, JoinError> {
-    if u1 == u2 {
+    if u1 == u2 || geom_brep::lab::mode() == 1 {
         return Ok(None);
     }
     let at = |u| body.resolve_vertex_point(u, Proven);
@@ -2599,7 +2599,7 @@ fn ruling_chord<T: Decide>(
     (u1, u2): (VertexKey, VertexKey),
     band: Band,
 ) -> Result<Option<SectionChord<T>>, JoinError> {
-    if u1 == u2 {
+    if u1 == u2 || geom_brep::lab::mode() == 1 {
         return Ok(None);
     }
     let at = |u| body.resolve_vertex_point(u, Proven);

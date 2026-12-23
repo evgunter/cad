@@ -1,0 +1,208 @@
+GRID split true 0.1 0.05 1e-7 | ok
+GRID split true 0.1 0.05 1e-6 | ok
+GRID split true 0.1 0.05 1e-5 | ok
+GRID split true 0.1 0.05 1e-4 | ok
+GRID split true 0.1 0.3 1e-7 | ok
+GRID split true 0.1 0.3 1e-6 | ok
+GRID split true 0.1 0.3 1e-5 | ok
+GRID split true 0.1 0.3 1e-4 | ok
+GRID split true 0.1 0.6 1e-7 | ok
+GRID split true 0.1 0.6 1e-6 | ok
+GRID split true 0.1 0.6 1e-5 | ok
+GRID split true 0.1 0.6 1e-4 | ok
+GRID split true 0.1 1 1e-7 | ok
+GRID split true 0.1 1 1e-6 | ok
+GRID split true 0.1 1 1e-5 | ok
+GRID split true 0.1 1 1e-4 | ok
+GRID split true 1 0.05 1e-7 | ok
+GRID split true 1 0.05 1e-6 | ok
+GRID split true 1 0.05 1e-5 | ok
+GRID split true 1 0.05 1e-4 | ok
+GRID split true 1 0.3 1e-7 | ok
+GRID split true 1 0.3 1e-6 | ok
+GRID split true 1 0.3 1e-5 | ok
+GRID split true 1 0.3 1e-4 | ok
+GRID split true 1 0.6 1e-7 | ok
+GRID split true 1 0.6 1e-6 | ok
+GRID split true 1 0.6 1e-5 | ok
+GRID split true 1 0.6 1e-4 | ok
+GRID split true 1 1 1e-7 | ok
+GRID split true 1 1 1e-6 | ok
+GRID split true 1 1 1e-5 | ok
+GRID split true 1 1 1e-4 | ok
+GRID split true 3 0.05 1e-7 | ok
+GRID split true 3 0.05 1e-6 | ok
+GRID split true 3 0.05 1e-5 | ok
+GRID split true 3 0.05 1e-4 | ok
+GRID split true 3 0.3 1e-7 | ok
+GRID split true 3 0.3 1e-6 | ok
+GRID split true 3 0.3 1e-5 | ok
+GRID split true 3 0.3 1e-4 | ok
+GRID split true 3 0.6 1e-7 | ok
+GRID split true 3 0.6 1e-6 | ok
+GRID split true 3 0.6 1e-5 | ok
+GRID split true 3 0.6 1e-4 | ok
+GRID split true 3 1 1e-7 | ok
+GRID split true 3 1 1e-6 | ok
+GRID split true 3 1 1e-5 | ok
+GRID split true 3 1 1e-4 | ok
+GRID split true 10 0.05 1e-7 | ok
+GRID split true 10 0.05 1e-6 | ok
+GRID split true 10 0.05 1e-5 | ok
+GRID split true 10 0.05 1e-4 | ok
+GRID split true 10 0.3 1e-7 | ok
+GRID split true 10 0.3 1e-6 | ok
+GRID split true 10 0.3 1e-5 | ok
+GRID split true 10 0.3 1e-4 | ok
+GRID split true 10 0.6 1e-7 | ok
+GRID split true 10 0.6 1e-6 | ok
+GRID split true 10 0.6 1e-5 | ok
+GRID split true 10 0.6 1e-4 | ok
+GRID split true 10 1 1e-7 | ok
+GRID split true 10 1 1e-6 | ok
+GRID split true 10 1 1e-5 | ok
+GRID split true 10 1 1e-4 | ok
+GRID split true 50 0.05 1e-7 | ok
+GRID split true 50 0.05 1e-6 | ok
+GRID split true 50 0.05 1e-5 | ok
+GRID split true 50 0.05 1e-4 | ok
+GRID split true 50 0.3 1e-7 | ok
+GRID split true 50 0.3 1e-6 | ok
+GRID split true 50 0.3 1e-5 | ok
+GRID split true 50 0.3 1e-4 | ok
+GRID split true 50 0.6 1e-7 | ok
+GRID split true 50 0.6 1e-6 | ok
+GRID split true 50 0.6 1e-5 | ok
+GRID split true 50 0.6 1e-4 | ok
+GRID split true 50 1 1e-7 | ok
+GRID split true 50 1 1e-6 | ok
+GRID split true 50 1 1e-5 | ok
+GRID split true 50 1 1e-4 | ok
+GRID split false 0.1 0.05 1e-7 | ok
+GRID split false 0.1 0.05 1e-6 | ok
+GRID split false 0.1 0.05 1e-5 | ok
+GRID split false 0.1 0.05 1e-4 | ok
+GRID split false 0.1 0.3 1e-7 | ok
+GRID split false 0.1 0.3 1e-6 | ok
+GRID split false 0.1 0.3 1e-5 | ok
+GRID split false 0.1 0.3 1e-4 | ok
+GRID split false 0.1 0.6 1e-7 | ok
+GRID split false 0.1 0.6 1e-6 | ok
+GRID split false 0.1 0.6 1e-5 | ok
+GRID split false 0.1 0.6 1e-4 | ok
+GRID split false 0.1 1 1e-7 | ok
+GRID split false 0.1 1 1e-6 | ok
+GRID split false 0.1 1 1e-5 | ok
+GRID split false 0.1 1 1e-4 | ok
+GRID split false 1 0.05 1e-7 | ok
+GRID split false 1 0.05 1e-6 | ok
+GRID split false 1 0.05 1e-5 | ok
+GRID split false 1 0.05 1e-4 | ok
+GRID split false 1 0.3 1e-7 | ok
+GRID split false 1 0.3 1e-6 | ok
+GRID split false 1 0.3 1e-5 | ok
+GRID split false 1 0.3 1e-4 | ok
+GRID split false 1 0.6 1e-7 | ok
+GRID split false 1 0.6 1e-6 | ok
+GRID split false 1 0.6 1e-5 | ok
+GRID split false 1 0.6 1e-4 | ok
+GRID split false 1 1 1e-7 | ok
+GRID split false 1 1 1e-6 | ok
+GRID split false 1 1 1e-5 | ok
+GRID split false 1 1 1e-4 | ok
+GRID split false 3 0.05 1e-7 | ok
+GRID split false 3 0.05 1e-6 | ok
+GRID split false 3 0.05 1e-5 | ok
+GRID split false 3 0.05 1e-4 | ok
+GRID split false 3 0.3 1e-7 | ok
+GRID split false 3 0.3 1e-6 | ok
+GRID split false 3 0.3 1e-5 | ok
+GRID split false 3 0.3 1e-4 | ok
+GRID split false 3 0.6 1e-7 | ok
+GRID split false 3 0.6 1e-6 | ok
+GRID split false 3 0.6 1e-5 | ok
+GRID split false 3 0.6 1e-4 | ok
+GRID split false 3 1 1e-7 | ok
+GRID split false 3 1 1e-6 | ok
+GRID split false 3 1 1e-5 | ok
+GRID split false 3 1 1e-4 | ok
+GRID split false 10 0.05 1e-7 | ok
+GRID split false 10 0.05 1e-6 | ok
+GRID split false 10 0.05 1e-5 | ok
+GRID split false 10 0.05 1e-4 | ok
+GRID split false 10 0.3 1e-7 | ok
+GRID split false 10 0.3 1e-6 | ok
+GRID split false 10 0.3 1e-5 | ok
+GRID split false 10 0.3 1e-4 | ok
+GRID split false 10 0.6 1e-7 | ok
+GRID split false 10 0.6 1e-6 | ok
+GRID split false 10 0.6 1e-5 | ok
+GRID split false 10 0.6 1e-4 | ok
+GRID split false 10 1 1e-7 | ok
+GRID split false 10 1 1e-6 | ok
+GRID split false 10 1 1e-5 | ok
+GRID split false 10 1 1e-4 | ok
+GRID split false 50 0.05 1e-7 | ok
+GRID split false 50 0.05 1e-6 | ok
+GRID split false 50 0.05 1e-5 | ok
+GRID split false 50 0.05 1e-4 | ok
+GRID split false 50 0.3 1e-7 | ok
+GRID split false 50 0.3 1e-6 | ok
+GRID split false 50 0.3 1e-5 | ok
+GRID split false 50 0.3 1e-4 | ok
+GRID split false 50 0.6 1e-7 | ok
+GRID split false 50 0.6 1e-6 | ok
+GRID split false 50 0.6 1e-5 | ok
+GRID split false 50 0.6 1e-4 | ok
+GRID split false 50 1 1e-7 | ok
+GRID split false 50 1 1e-6 | ok
+GRID split false 50 1 1e-5 | ok
+GRID split false 50 1 1e-4 | ok
+GRID bool 0.1 0.05 1e-7 | ok
+GRID bool 0.1 0.05 1e-6 | ok
+GRID bool 0.1 0.05 1e-5 | ok
+GRID bool 0.1 0.05 1e-4 | ok
+GRID bool 0.1 0.3 1e-7 | ok
+GRID bool 0.1 0.3 1e-6 | ok
+GRID bool 0.1 0.3 1e-5 | ok
+GRID bool 0.1 0.3 1e-4 | ok
+GRID bool 0.1 1 1e-7 | ok
+GRID bool 0.1 1 1e-6 | ok
+GRID bool 0.1 1 1e-5 | ok
+GRID bool 0.1 1 1e-4 | ok
+GRID bool 1 0.05 1e-7 | ok
+GRID bool 1 0.05 1e-6 | ok
+GRID bool 1 0.05 1e-5 | ok
+GRID bool 1 0.05 1e-4 | ok
+GRID bool 1 0.3 1e-7 | ok
+GRID bool 1 0.3 1e-6 | ok
+GRID bool 1 0.3 1e-5 | ok
+GRID bool 1 0.3 1e-4 | ok
+GRID bool 1 1 1e-7 | ok
+GRID bool 1 1 1e-6 | ok
+GRID bool 1 1 1e-5 | ok
+GRID bool 1 1 1e-4 | ok
+GRID bool 10 0.05 1e-7 | ok
+GRID bool 10 0.05 1e-6 | ok
+GRID bool 10 0.05 1e-5 | ok
+GRID bool 10 0.05 1e-4 | ok
+GRID bool 10 0.3 1e-7 | ok
+GRID bool 10 0.3 1e-6 | ok
+GRID bool 10 0.3 1e-5 | ok
+GRID bool 10 0.3 1e-4 | ok
+GRID bool 10 1 1e-7 | ok
+GRID bool 10 1 1e-6 | ok
+GRID bool 10 1 1e-5 | ok
+GRID bool 10 1 1e-4 | ok
+GRID bool 50 0.05 1e-7 | ok
+GRID bool 50 0.05 1e-6 | ok
+GRID bool 50 0.05 1e-5 | ok
+GRID bool 50 0.05 1e-4 | ok
+GRID bool 50 0.3 1e-7 | ok
+GRID bool 50 0.3 1e-6 | ok
+GRID bool 50 0.3 1e-5 | ok
+GRID bool 50 0.3 1e-4 | ok
+GRID bool 50 1 1e-7 | ok
+GRID bool 50 1 1e-6 | ok
+GRID bool 50 1 1e-5 | ok
+GRID bool 50 1 1e-4 | ok

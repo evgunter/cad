@@ -172,6 +172,7 @@ pub use carrier_pose::{
     POSE_PLANES_FACING, POSE_PLANES_PARALLEL, POSE_ROUND_LARGER, POSE_ROUND_SIDE, PlanePair,
     PlaneRound, Posed, RoundPair, carrier_pose, directions_parallel,
 };
+pub use certify::lab;
 pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
     EdgeCurve, EdgeCurveSpec, EdgeLine, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf,
