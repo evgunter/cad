@@ -28,3 +28,4 @@
 
 - Spec deviations: reported, the prism is not mended; not reported, 1 and 4.
 - Fix pass dispatched about 2026-12-23T15:05Z (Opus, a fresh session).
+- R1 tokens in/out/cache write/cache read, read 15:28Z with the addendum included: 701/103,190/244,503/18,530,656. Addendum 15:19:35Z: MINOR 2 withdrawn on a head with 4fef40a1df, MINOR 3 narrowed; counts as first reported 0/4/4.
