@@ -204,8 +204,8 @@ fn leave(off: impl Fn(f64) -> f64, far: f64) -> f64 {
 /// loft's wall has at its corner), from each of two corners into the face,
 /// at sines from `1e-4` to 0.8: the wall's leave, by its own form. A trim
 /// of a spline face carries no error and is cleared at the band, so where
-/// the path at the leave is still within the band of a side, the head
-/// stops short of it, never past.
+/// the path is still within the band of a side when the side's own stratum
+/// lets the edge go, the head stops there, short of its leave.
 ///
 /// Red where a spline face is not read: the head of the sine `0.04` stops
 /// a ninth of the way, where the corner's sides leave the level. Red
@@ -239,11 +239,14 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
                 }
                 let want = leave(|s| off(p + d * s), far);
                 let got = head(&chart, &rect((0.1, 0.9), (0.1, 0.9)), p, d, 0.05);
-                // The path at the leave, off the nearer side of the corner.
-                let turned = (a * j.du.norm()).min(b * j.dv.norm()) * j.du.cross(j.dv).norm()
-                    / (j.du.norm() * j.dv.norm() * (j.du * a + j.dv * b).norm());
-                let clear = want * (1.0f64 - sine * sine).sqrt() * turned;
-                let reaches = clear > 1.05 * band().escalate();
+                // Where the nearer side's stratum lets go, the edge a level
+                // off that side: how far the path stands from it.
+                let turned = a.min(b) * j.du.cross(j.dv).norm()
+                    / ((j.du * a + j.dv * b).norm()
+                        * if a < b { j.dv.norm() } else { j.du.norm() });
+                let flat = (1.0f64 - sine * sine).sqrt() * turned;
+                let clear = level * flat / flat.hypot(sine);
+                let reaches = clear > 1.02 * band().escalate();
                 reached += usize::from(reaches);
                 let floor = if reaches { 0.999 * want } else { level };
                 assert!(
@@ -253,7 +256,7 @@ fn a_head_leaving_a_spline_faces_corner_ends_at_its_leave() {
             }
         }
     }
-    assert!(reached >= 20, "heads held to their leave: {reached}");
+    assert!(reached >= 16, "heads held to their leave: {reached}");
 }
 
 /// **A head runs no farther than the face, and through what is no edge of
