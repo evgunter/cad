@@ -2256,3 +2256,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 10129**, on its merge with main: the dependents' fast sets pass too (`sweep`, `verbs` and `editor-core`, 6,426 of 6,426), and rustdoc is clean. Three reds, none of them this PR's: `the_public_surface_door_is_read_only_outside_the_crate` (main's); `every_decided_name_is_read`, on `far_edge`, which main brought in (CIW's `main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site`; PR 10061 deletes the test); and the fuzz seed named above, which a clean main `b377fe3537b` fails with the same words. It is added to GREEN's row.
 - **PR 10159's lane** has two reds of its own, each one line: `recourse_roster` (a local helper shares a name) and the Python stub census (`Body.measure` for `Body.validate_geometric_measured`). Both are fixed locally, and are pushed after the review.
+
+## 2026-12-23 21:53Z: PR 10173's review starts
+
+- **PR 10173** is frozen at `0ecd49c3269`, its merge with CLEAR's PR 10161 and main. CLEAR's own one-sided reading of a clearance gives way to `k_stats::decide_bound`; the author compared the two over 628 enclosures and they agree, which the review is asked to test. The reviewer drawn at 20:43Z starts on this head. The author's list runs beside it, and so do `sweep`'s slow injectivity rows, here.
