@@ -377,6 +377,31 @@ fn draw_badge(
     }
 }
 
+/// The faces and cells a finding names, each a button that selects it:
+/// the act of the one clicked.
+fn named_buttons(ui: &mut egui::Ui, named: Vec<frame::NamedButton>) -> Option<SessionOp> {
+    let mut clicked = None;
+    for frame::NamedButton {
+        label,
+        whole,
+        select,
+    } in named
+    {
+        let button = ui.button(label);
+        let button = match whole {
+            Some(whole) => button.on_hover_text(whole),
+            None => button,
+        };
+        if button
+            .on_hover_text("select what the finding names")
+            .clicked()
+        {
+            clicked = Some(SessionOp::Follow(select));
+        }
+    }
+    clicked
+}
+
 /// **The height of one toolbar row**: the tallest one-line control it
 /// holds — a button, or the single-line field New… opens, whose text
 /// stands inside a margin — so no control is cut by the row.
@@ -2626,13 +2651,13 @@ impl ViewerApp {
     /// open.**
     ///
     /// The badge in the toolbar says how many there are; this says
-    /// what they are. Each finding renders through its OWN `Display`
-    /// — one composed sentence carrying its subject, its story and
-    /// its recourse (`editor_core::finding`) — so the window states
-    /// no vocabulary of its own, and beside it sits the one thing
-    /// chrome can add: a jump to the body the finding is about, which
-    /// is the feature a reader would otherwise have to find by
-    /// counting rows.
+    /// what they are. Each finding is said in the kernel's words, so the
+    /// window states no vocabulary of its own: its headline, which is
+    /// what a person acts on, and under a closed fold the whole sentence
+    /// a log says ([`frame::CheckRow`]). Beside it sits the one thing
+    /// chrome can add: a jump to the body the finding is about and to
+    /// each face it names, which a reader would otherwise have to find
+    /// by counting rows.
     ///
     /// The report's SKIPPED checks are shown too, for the reason the
     /// report carries them: "checked and fine" and "not checked" are
@@ -2695,26 +2720,33 @@ impl ViewerApp {
                                 }
                                 let said = crate::widgets::sentence(
                                     ui,
-                                    &row.sentence,
+                                    &row.headline,
                                     self.session.doc(),
                                     None,
                                 );
                                 ops.extend(said.map(SessionOp::Follow));
                             });
                             if let Some(offer) =
-                                crate::widgets::offer_controls(ui, &row.offers, &self.theme, &loses)
+                                crate::widgets::row_offers(ui, &row.offers, &self.theme, &loses)
                             {
                                 taken = Some(offer);
                             }
-                            for (label, select) in row.cells {
-                                if ui
-                                    .button(label)
-                                    .on_hover_text("select this cell of the coincidence")
-                                    .clicked()
-                                {
-                                    ops.push(SessionOp::Follow(select));
-                                }
-                            }
+                            ops.extend(named_buttons(ui, row.cells));
+                            // Keyed by which finding it is, so a fold left
+                            // open stays its finding's as rows come and go.
+                            egui::CollapsingHeader::new(frame::DETAILS)
+                                .id_salt(&row.key)
+                                .default_open(false)
+                                .show(ui, |ui| {
+                                    let said = crate::widgets::sentence(
+                                        ui,
+                                        &row.whole,
+                                        self.session.doc(),
+                                        None,
+                                    );
+                                    ops.extend(said.map(SessionOp::Follow));
+                                    ops.extend(named_buttons(ui, row.bounds));
+                                });
                         }
                         if let Some(line) = frame::pending_line(report) {
                             ui.separator();
@@ -3731,6 +3763,11 @@ impl eframe::App for ViewerApp {
         // back as a notice through the same door as a survival drop.
         // A declined pick answers an act the user aimed at the
         // document, like every other rank-2 notice this frame.
+        // A tool opened this frame drew before what it was opened on is
+        // fed to it: one more frame shows it held.
+        if self.tools.opening() {
+            ui.ctx().request_repaint();
+        }
         let declined = self.tools.feed_drawn(
             self.session.doc(),
             self.picks.index_or_why(self.fit.as_ref()),
@@ -9989,6 +10026,94 @@ mod properties_pane_tests {
         );
     }
 
+    /// **Opening a tool writes nothing to the document**: each kind's
+    /// button pressed with each kind of thing selected leaves the
+    /// committed document equal and undo with nothing new to take back.
+    /// Red where a tool whose first pick is its commit is handed the
+    /// selection as a pick, as the Place tool would be a body.
+    #[test]
+    fn opening_a_tool_writes_nothing_whatever_is_selected() {
+        use crate::tools::ToolKind;
+        let mut driven = Driven::with(vec![SessionOp::AddDatum {
+            space: pncad::document::VarId::WORLD,
+            seat: None,
+        }]);
+        let node = |driven: &Driven, of: fn(&Node<pncad::document::ProfileProgram>) -> bool| {
+            let doc = driven.app.session.committed_doc();
+            *doc.ids()
+                .iter()
+                .rfind(|&&id| doc.node(id).is_some_and(of))
+                .expect("the node")
+        };
+        let datum = node(&driven, Node::is_datum);
+        let profile = node(&driven, |at| matches!(at, Node::Profile(_)));
+        // The plate is placed, and placing it again asks for a name before
+        // it writes: a body in no copy is what one pick places.
+        driven.app.perform_batch(vec![SessionOp::AddExtrude {
+            profile,
+            distance: crate::test_support::len(0.03),
+        }]);
+        driven.settle();
+        let Selection::Node(unplaced) = *driven.app.session.selection() else {
+            panic!("the extrude made is selected");
+        };
+        let doc = driven.app.session.committed_doc().clone();
+        let index = driven.app.picks.index().expect("an index");
+        // The plate is drawn through its copy, and both are picked.
+        let drawn = index.parts()[0].node();
+        assert_ne!(drawn, extrude(), "the premise");
+        let named = index.edges_in(drawn, 0)[0];
+        let edge = crate::session::EdgeSelection {
+            name: index.edge_name_of(named).expect("a name").clone(),
+            node: drawn,
+            body: 0,
+        };
+        let (_, eval) = driven.app.session.landed_pair().expect("landed");
+        let face = crate::session::FaceSelection {
+            name: pncad::select::all_faces(eval, extrude()).remove(0),
+            node: extrude(),
+            body: 0,
+        };
+        let steps = driven.app.session.history().len();
+        for selection in [
+            Selection::None,
+            Selection::Node(unplaced),
+            Selection::Node(extrude()),
+            Selection::Node(drawn),
+            Selection::Node(profile),
+            Selection::Node(datum),
+            Selection::Variable(doc.output(datum, 0).expect("its frame")),
+            Selection::Face(face),
+            Selection::Edge(edge),
+        ] {
+            for kind in ToolKind::ALL {
+                driven.select(selection.clone());
+                driven.settle();
+                match section_of(kind) {
+                    Host::Section(section) => driven.click(section),
+                    // Drawn on a node that reads something, and nowhere else.
+                    Host::ReadsRow if selection == Selection::Node(extrude()) => {
+                        unfold(&mut driven, "Reads (");
+                    }
+                    Host::ReadsRow => continue,
+                }
+                driven.click(&kind.button());
+                driven.settle();
+                assert_eq!(
+                    driven.app.tools.open_kind(),
+                    Some(kind),
+                    "the premise, with {selection:?}"
+                );
+                let session = &driven.app.session;
+                assert!(
+                    session.committed_doc() == &doc && session.history().len() == steps,
+                    "{kind:?} opened with {selection:?} wrote to the document"
+                );
+                driven.app.tools.close();
+            }
+        }
+    }
+
     /// **The picture stands before the node the re-pick tool is open
     /// on, and at the document's end again once it closes**, however it
     /// closes — cancelled, by its own commit, or by an undo taking its
@@ -13497,7 +13622,7 @@ mod properties_pane_tests {
             .iter()
             .find(|row| row.select == Selection::Node(revolve))
             .expect("the revolve's unused finding");
-        let text = crate::nodes::said(&row.sentence);
+        let text = crate::nodes::said(&row.headline);
         let name = crate::nodes::spelled(&driven.app.session.doc().spoken(revolve));
         let landed = driven.landed();
         let sentence = crate::pane::headless::find(&landed, &text);
