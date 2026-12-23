@@ -36,7 +36,7 @@ use super::march::{
     newton_refine,
 };
 use super::system::SectionSystem;
-use super::{SsiBranch, SsiError};
+use super::{SsiBranch, SsiError, SsiLimb};
 use geom_core::linalg::svd::Svd;
 
 /// A cell of a certified tube, read against a state of the lane's
@@ -166,6 +166,25 @@ fn on_the_trace<const N: usize>(states: &[[f64; N]], x: &[f64; N]) -> bool {
     })
 }
 
+/// Whether limb 3 refused the arc: at its tube, over every rung and grade.
+/// What decides there is the surfaces about the arc and its ends, and
+/// asking costs the whole ladder. Any other refusal is of the samples the
+/// carrier was fitted through, which another seed on the arc settles
+/// elsewhere, and may certify.
+fn at_the_tube(e: &SsiError) -> bool {
+    matches!(
+        e,
+        SsiError::TubeStraddles { .. }
+            | SsiError::TubeNotOneArc { .. }
+            | SsiError::TubeProbeSilent { .. }
+            | SsiError::NodeGradesExhausted { .. }
+            | SsiError::CertificateEscalated {
+                limb: SsiLimb::Tube,
+                ..
+            }
+    )
+}
+
 /// The share of a step within which a state is taken to lie on it
 /// ([`on_the_trace`]): a march's step turns little enough that its curve
 /// stands off its chord by less.
@@ -287,9 +306,9 @@ impl<T: Copy> Banked<T> {
     /// The first refusal of a closed loop's fit or certificate, and a
     /// march's or a traced arc's refusal from a seed no tube holds by the
     /// end: one some later branch's tube turns out to hold was a wasted
-    /// march, not the operation's refusal. A refused arc is refused once:
-    /// a later seed on its traced states ([`on_the_trace`]) waits for the
-    /// end, where that refusal answers for it if its own seed is still
+    /// march, not the operation's refusal. An arc refused at its tube
+    /// ([`at_the_tube`]) is refused once: a later seed on its traced
+    /// states ([`on_the_trace`]) waits for the end, where that refusal answers for it if its own seed is still
     /// held by no tube, and where the seed is traced itself if it is.
     pub(crate) fn closed_loops<const M: usize, const N: usize, S>(
         &mut self,
@@ -360,8 +379,10 @@ impl<T: Copy> Banked<T> {
                             match ends.through_seed(landed, crossings) {
                                 Ok((states, end)) => {
                                     if let Err(e) = self.traced(ends, landed, (&states, end)) {
+                                        if at_the_tube(&e) {
+                                            arcs.push(states);
+                                        }
                                         refused.push((landed, e));
-                                        arcs.push(states);
                                     }
                                 }
                                 Err(e) => refused.push((landed, e)),

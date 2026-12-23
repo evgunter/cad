@@ -338,7 +338,9 @@ fn an_oblique_nodes_lines_are_its_null_lines() {
 /// claimed once between them, one node-joined set. Red against the node
 /// box left out of the march (each loop closes on its seed through the
 /// node and certifies nowhere) and against a between-node arc never traced
-/// from its seeds.
+/// from its seeds. At ε 1e-11, red against a loop whose first seed's
+/// samples refuse it not marched again from its next
+/// (`crate::ssi::handle`'s `at_the_tube`).
 #[test]
 fn a_loop_through_a_node_names_both_its_ends() {
     let wall = separable(
