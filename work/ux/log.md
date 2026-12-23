@@ -4018,3 +4018,9 @@ tree: 5925 of 5927 rows of viewer, editor-core and pncad, slow ones of its own
 ground included. The two reds are main's, the coaxial walls that do not glue
 (`a_bushing_stacked_on_its_own_axis_glues_its_walls`,
 `two_copies_on_one_axis_glue_their_walls_on_one_axis`).
+
+**06:22Z. 9782 is merged (44734cfc2a) and 9873 lands behind it.** The
+coincidence door replays only the operations its rows read: a landing that
+asked it took 6 to 7 s on a mirrored block with a fillet, a chamfer and a
+shell beside it, and takes 0.3 to 0.5 s. Its own whole gate was green on
+c7117714b6 and the tree of both on the run above.
