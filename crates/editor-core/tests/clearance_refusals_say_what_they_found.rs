@@ -142,6 +142,40 @@ fn a_corner_opening_within_the_band_names_its_vertex_and_edge() {
     );
 }
 
+/// **Two readings that disagree at a corner are both named**: the engine's
+/// words, its payload and its name, and the cavity's sentence for it, which
+/// says that it is not yet read.
+#[test]
+fn two_readings_that_disagree_at_a_corner_are_both_named() {
+    let k = FaceKey::default();
+    let disagree = EngineRefusal::ReadingsDisagree {
+        a: k,
+        b: k,
+        vertex: VertexKey::default(),
+        edge: EdgeKey::default(),
+    };
+    assert_eq!(
+        disagree.to_string(),
+        "face FaceKey(null) of the first side and face FaceKey(null) of the second side are read \
+         apart across their shared edge EdgeKey(null) up to VertexKey(null), and tangent at that \
+         vertex, so the body's own validity check holds no side of one the other stands on there"
+    );
+    assert_eq!(
+        disagree.payload(),
+        "first=FaceKey(null) second=FaceKey(null) VertexKey(null) EdgeKey(null)"
+    );
+    assert_eq!(disagree.name(), "readings_disagree");
+    assert_eq!(
+        topo::ShellError::<f64>::CavityUncertified { refusal: disagree }.to_string(),
+        format!(
+            "whether the thin solid's inner walls stay clear of each other could not be \
+             certified: two walls are read apart along an edge they share and tangent at its \
+             end, so neither reading says which side of one the other is on there. {}",
+            geom_core::NOT_YET_ENDING
+        )
+    );
+}
+
 /// **The band refusal carries why the band did not construct**: the
 /// two arms want opposite repairs (a smaller tolerance for an overflow,
 /// a larger one for a collapse), so the sentence names which one.

@@ -3453,6 +3453,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",
         ValidationError::PinchCornerEscalated { .. } => "pinch_corner_escalated",
         ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
+        ValidationError::TiedFacesUnparted { .. } => "tied_faces_unparted",
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",
         ValidationError::CycleSideUndecided { .. } => "cycle_side_undecided",

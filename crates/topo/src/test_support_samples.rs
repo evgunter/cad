@@ -2229,6 +2229,19 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             },
         ));
     }
+    for (name, cause) in [
+        ("Cross", crate::TiedFacesRefused::Cross),
+        ("Narrow", crate::TiedFacesRefused::Narrow),
+    ] {
+        s.push((
+            format!("TiedFacesUnparted/{name}"),
+            ValidationError::TiedFacesUnparted {
+                vertex,
+                faces: [face, face],
+                cause,
+            },
+        ));
+    }
     let reading = crate::OrientationUnread::Pair(aimed_pair());
     s.push((
         label("OrientationUndecided", &reading),

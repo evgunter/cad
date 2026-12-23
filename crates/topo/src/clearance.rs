@@ -1402,6 +1402,23 @@ pub enum EngineRefusal {
         /// The edge that leaves the other face there.
         edge: EdgeKey,
     },
+    /// **Two of tier 3's readings of one corner disagree, each to within the
+    /// band**: two faces share `edge` from `vertex`, and check 4 read them
+    /// apart across it up to the vertex, while their corners there read
+    /// tangent. So the crease does not close there and gives no side, tier 3
+    /// keeps none ([`crate::TiedFaces`]), and nothing parts the two at the
+    /// vertex. A refusal, not a finding: the body may be valid, its angle
+    /// there within the band over one length and past it over another.
+    ReadingsDisagree {
+        /// The pair's face on the first side.
+        a: FaceKey,
+        /// Its face on the second side.
+        b: FaceKey,
+        /// The vertex the corners read tangent at.
+        vertex: VertexKey,
+        /// The shared edge the two are read apart across.
+        edge: EdgeKey,
+    },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
     /// touching pair that no reading at the side decides. The blow-up
@@ -1418,9 +1435,10 @@ pub enum EngineRefusal {
         /// The vertex of the face's body the chart collapses to.
         vertex: VertexKey,
     },
-    /// **A sign the question proved across a creased edge is the other
-    /// turn than tier 3's verdict holds there.** The question reads the
-    /// turn from the verdict and decides none, so the two disagreeing is
+    /// **A side the question proved is the other one than tier 3's verdict
+    /// holds there**: across a creased edge, whose turn check 4 read, or at
+    /// a vertex the two are tangent at ([`crate::TiedFaces`]). The question
+    /// reads both from the verdict and decides neither, so the two disagreeing is
     /// a defect in one of the readings, never a property of the body a
     /// tolerance moves.
     TurnContradicted {
@@ -1428,8 +1446,8 @@ pub enum EngineRefusal {
         a: FaceKey,
         /// The second's.
         b: FaceKey,
-        /// The shared edge.
-        edge: EdgeKey,
+        /// The shared edge or vertex.
+        shared: SharedCell,
     },
     /// A cell pair the interval pass classified as a definite violation
     /// of a lower bound, or as within an upper one, whose witness the
@@ -1563,13 +1581,16 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
-            Self::OpensWithinBand { a, b, vertex, edge } => {
+            Self::OpensWithinBand { a, b, vertex, edge }
+            | Self::ReadingsDisagree { a, b, vertex, edge } => {
                 format!("first={a:?} second={b:?} {vertex:?} {edge:?}")
             }
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
-            Self::TurnContradicted { a, b, edge } => format!("first={a:?} second={b:?} {edge:?}"),
+            Self::TurnContradicted { a, b, shared } => {
+                format!("first={a:?} second={b:?} {}", shared.payload())
+            }
             Self::EmptyScope { side } => side.name().to_owned(),
             Self::MaterialUnread { side, face, what } => {
                 format!("{}={face:?} {what}", side.name())
@@ -1592,6 +1613,7 @@ impl EngineRefusal {
             Self::EmptyScope { .. } => "empty_scope",
             Self::Uncertified { .. } => "uncertified",
             Self::OpensWithinBand { .. } => "opens_within_band",
+            Self::ReadingsDisagree { .. } => "readings_disagree",
             Self::CollapsedChart { .. } => "collapsed_chart",
             Self::TurnContradicted { .. } => "turn_contradicted",
             Self::MaterialUnread { .. } => "material_unread",
@@ -1854,15 +1876,16 @@ impl EngineRefusal {
                     separation.0, separation.1
                 )
             }
-            Self::TurnContradicted { a, b, edge } => {
+            Self::TurnContradicted { a, b, shared } => {
                 write!(f, "face {a:?} of ")?;
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
                 second(f)?;
                 write!(
                     f,
-                    " leave their shared edge {edge:?} the other way than the body's own \
-                     validity check read there, which is a defect in one of the two readings"
+                    " leave their shared {} the other way than the body's own validity check \
+                     read there, which is a defect in one of the two readings",
+                    shared.payload()
                 )
             }
             Self::EmptyScope { side } => {
@@ -1893,6 +1916,18 @@ impl EngineRefusal {
                      face's other edge there part at a chord that, levered, reads within the \
                      band, and no reading at the shared edge's far end parts them in a cell \
                      holding it"
+                )
+            }
+            Self::ReadingsDisagree { a, b, vertex, edge } => {
+                write!(f, "face {a:?} of ")?;
+                first(f)?;
+                write!(f, " and face {b:?} of ")?;
+                second(f)?;
+                write!(
+                    f,
+                    " are read apart across their shared edge {edge:?} up to {vertex:?}, and \
+                     tangent at that vertex, so the body's own validity check holds no side of \
+                     one the other stands on there"
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {
@@ -15096,37 +15131,68 @@ mod lens_pencil_rows {
         );
     }
 
-    /// **The relative curvature is read from below, at any angle and
-    /// radius**: the lens with `B`'s axis turned `θ` from `A`'s, radius
-    /// `r`, whose relative curvature at the node is greatest,
-    /// `sin θ / r`, along the bisector of the arcs. At the run's band the
-    /// lens is certified. With each face's run stated so that the greatest
-    /// curvature's sagitta is 0.99 of the band's escalation, it refuses: a
-    /// curvature read above the greatest would pass it. With the run so
-    /// that the curvature the pencil reads, `(2/3)·sin θ / r`, gives a
-    /// sagitta of 1.05 of the escalation, it is certified: a curvature
-    /// read low by more, or with the radius dropped, would not. Red if the
-    /// curvature is read above its greatest, scaled, or off its radius.
+    /// **The lens is parted at any angle and radius, whatever its faces'
+    /// runs**: the lens with `B`'s axis turned `θ` from `A`'s, radius `r`,
+    /// at the run's band, with the runs its body has and with each stated so
+    /// short that the relative curvature's greatest, `sin θ / r`, has a
+    /// sagitta of 0.99 of the band's escalation over it. That the two part
+    /// at the node is tier 3's fact ([`crate::TiedFaces`]), and the
+    /// question decides no curvature of its own there. Red if it does.
     #[test]
-    fn the_curvature_is_read_from_below_at_any_angle_and_radius() {
+    fn the_lens_is_parted_at_any_angle_and_radius_whatever_its_runs() {
         let esc = band().escalate();
         for (theta, r) in [(0.5_f64, 0.7_f64), (0.7, 1.3)] {
             let done = node_lens(r, theta, 0.0);
             let what = format!("θ = {theta}, r = {r}");
             certified(&what, &ask(&done, r, band(), None));
-            let greatest = theta.sin() / r;
-            let short = (2.0 * 0.99 * esc / greatest).sqrt();
-            refuses_at_the_node(
+            let short = (2.0 * 0.99 * esc * r / theta.sin()).sqrt();
+            certified(
                 &format!("{what}, a run short of the greatest's sagitta"),
                 &ask(&done, r, band(), Some(short)),
             );
-            let read = 2.0 / 3.0 * greatest;
-            let long = (2.0 * 1.05 * esc / read).sqrt();
-            certified(
-                &format!("{what}, a run past the read curvature's sagitta"),
-                &ask(&done, r, band(), Some(long)),
-            );
         }
+    }
+
+    /// **Tier 3's fact at the node is what parts the lens**: the exact
+    /// lens at right angles refuses at the node with its faces' facts
+    /// taken off, and with the side turned over names the node a
+    /// contradiction. Red if the pencil parts a pair tier 3 kept no side
+    /// of, or does not hold its own side to the one it kept.
+    #[test]
+    fn a_lens_is_parted_only_on_the_side_tier_3_kept() {
+        let done = node_lens(1.0, core::f64::consts::FRAC_PI_2, 0.0);
+        let asked = |doctor: fn(injective::Boundary) -> injective::Boundary| {
+            on_node(&done, 1.0, band(), None, |x, y, near, poses| {
+                let (bx, by) = (doctor(x.boundary.clone()), doctor(y.boundary.clone()));
+                let (px, py) = (
+                    Piece {
+                        boundary: &bx,
+                        ..*x
+                    },
+                    Piece {
+                        boundary: &by,
+                        ..*y
+                    },
+                );
+                injective::certify_pair_in(&px, &py, near, band(), poses)
+            })
+        };
+        certified("as tier 3 kept it", &asked(|b| b));
+        refuses_at_the_node(
+            "with no fact",
+            &asked(injective::Boundary::without_tied_faces),
+        );
+        let turned = asked(injective::Boundary::with_tied_faces_turned_over);
+        assert!(
+            matches!(
+                turned,
+                Outcome::Refuse(EngineRefusal::TurnContradicted {
+                    shared: SharedCell::Vertex(_),
+                    ..
+                })
+            ),
+            "the side turned over: {turned:?}"
+        );
     }
 
     /// **A carrier moved within the band is read; moved past it, or into
