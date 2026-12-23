@@ -2,8 +2,10 @@
 id: the-plane-part-reading-of-an-undecided-cell-is-reached-by-no-row-since-placement-reads-planes
 kind: issue
 title: The part reading's plane part of an undecided cell (clearance::part_gap) is reached by no row since placement reads plane faces: its mutant survives
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-23
+branch: embed/thin-slab-spends
 priority: P2
 ---
 
@@ -30,3 +32,12 @@ declines: a station on the face's edge, or `L` not past the band beside
 a short trim) and the plane part is what decides within the budget; or,
 if none exists, the reading's removal argued against the fin crown's
 cost.
+
+## Reached (2026-12-23, `embed/thin-slab-spends`)
+
+A turned thin slab's cap and the end wall that leans out past it: the
+edge's feet are under ε off the trim, so the projection and the placement
+decline, and the plane part decides the pair in at most 306 cuts. With
+every plane part read `Unread`, three rows of
+`crates/sweep/tests/a_thin_slabs_end_face_is_read_whole.rs` are red at ε
+1e-9 and 1e-6 (a local build, not committed), on `RunCuts`.

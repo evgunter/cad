@@ -2,7 +2,7 @@
 //!
 //! A curved rim's rolling ball has its centre where the two supports'
 //! `r`-offsets cross, and past some radius they do not. That radius is
-//! decided under `fillet3_ball_room` when the link resolves, so no arm
+//! decided under `sweep::blend::BlendDecision::BallRoom` when the link resolves, so no arm
 //! takes the root of a negative number and no later predicate — the
 //! clearance screen above all — is handed the poison such a root would
 //! carry. These rows ladder each curved-rim family the arms cover
@@ -75,7 +75,7 @@ fn ladder_with(boundary: Option<f64>) -> Vec<f64> {
 const NEAR: f64 = 1e-6;
 
 /// The ladder on one rim against `room`, the closed form of
-/// `fillet3_ball_room`'s margin at radius `r`:
+/// `sweep::blend::BlendDecision::BallRoom`'s margin at radius `r`:
 ///
 /// - no refusal carries `MarginDiag(Invalid)`, read off its `Debug`
 ///   form wherever it is nested;
@@ -115,7 +115,11 @@ where
                     want <= NEAR,
                     "{what} at r = {r}: the room {want:e} is open, yet refused"
                 );
-                assert_eq!(margin.predicate, "fillet3_ball_room", "{what} at r = {r}");
+                assert_eq!(
+                    margin.predicate,
+                    sweep::blend::BlendDecision::BallRoom.key(),
+                    "{what} at r = {r}"
+                );
                 assert_eq!(*radius, r, "{what}: the refusal names the request");
                 let got = margin
                     .reading

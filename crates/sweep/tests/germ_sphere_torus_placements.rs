@@ -20,6 +20,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::germ_pair;
+use crate::conic_edge_curved_face::ball as through_the_wall;
 use crate::revolve_common::{axis_y, validated};
 use geom::SurfaceKind;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
@@ -343,10 +345,17 @@ fn the_rings_solid_is_embedded_through_its_sections_join() {
     }
 }
 
-/// The last pair of the ball's and `kind`'s faces of `a ∪ b` that share
-/// two edges, a section loop cut in two, asked by themselves as the
-/// at-rest gate asks a solid (depth 40, 65,536 pairs), is embedded.
-fn a_loop_cut_in_two_is_embedded(a: &AtRestBody<f64>, b: &AtRestBody<f64>, kind: SurfaceKind) {
+/// The pair of a `kinds[0]` and a `kinds[1]` face of `a ∪ b` that share
+/// `halves` of a section loop cut in two, the `nth` such pair, asked by
+/// themselves as the at-rest gate asks a solid (depth 40, 65,536 pairs), is
+/// embedded.
+fn a_loop_cut_in_two_is_embedded(
+    a: &AtRestBody<f64>,
+    b: &AtRestBody<f64>,
+    kinds: [SurfaceKind; 2],
+    halves: usize,
+    nth: usize,
+) {
     let tol = Tol::witness();
     let built = topo::union(a, b, tol).expect("the union builds");
     let at = &built.body().expect("a body").body;
@@ -359,16 +368,18 @@ fn a_loop_cut_in_two_is_embedded(a: &AtRestBody<f64>, b: &AtRestBody<f64>, kind:
     };
     let faces: Vec<_> = at.faces().map(|(f, _)| f).collect();
     let of = |f, kind| topo::query::face_surface_kind(at, f) == Some(kind);
-    let (ball_face, other_face) = faces
+    let pairs: Vec<_> = faces
         .iter()
         .flat_map(|&a| faces.iter().map(move |&b| (a, b)))
-        .filter(|&(a, b)| of(a, SurfaceKind::Sphere) && of(b, kind))
-        .rfind(|&(a, b)| topo::query::edges_between(at, a, b).is_some_and(|e| e.len() == 2))
-        .expect("a section loop cut in two");
-    let verdict = topo::clearance::embedded(&g, vec![ball_face, other_face], band, budgets).verdict;
+        .filter(|&(a, b)| of(a, kinds[0]) && of(b, kinds[1]))
+        .filter(|&(a, b)| kinds[0] != kinds[1] || a < b)
+        .filter(|&(a, b)| topo::query::edges_between(at, a, b).is_some_and(|e| e.len() == halves))
+        .collect();
+    let &(x, y) = pairs.get(nth).expect("a section loop cut in two");
+    let verdict = topo::clearance::embedded(&g, vec![x, y], band, budgets).verdict;
     assert!(
         matches!(verdict, topo::clearance::Embedding::Embedded),
-        "{ball_face:?}, {other_face:?}: {verdict:?}"
+        "{x:?}, {y:?} of {pairs:?}: {verdict:?}"
     );
 }
 
@@ -391,8 +402,9 @@ fn a_sphere_and_a_torus_sharing_two_halves_of_their_section_are_embedded() {
         Vec3::new(0.05, 0.1, 0.02),
     );
     let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
-    // Either section loop's pair would do: the last is the cheaper.
-    a_loop_cut_in_two_is_embedded(&ball0, &about, SurfaceKind::Torus);
+    // Either section loop's pair would do: the second is the cheaper.
+    let kinds = [SurfaceKind::Sphere, SurfaceKind::Torus];
+    a_loop_cut_in_two_is_embedded(&ball0, &about, kinds, 2, 1);
 }
 
 /// **A sphere and a cylinder that share their section's two halves are
@@ -421,5 +433,47 @@ fn a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded(
     .into_body();
     let rod = placed(&rod, Vec3::unit_z(), 0.7, Vec3::new(0.1, 0.0, 0.0));
     let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
-    a_loop_cut_in_two_is_embedded(&ball0, &rod, SurfaceKind::Cylinder);
+    let kinds = [SurfaceKind::Sphere, SurfaceKind::Cylinder];
+    a_loop_cut_in_two_is_embedded(&ball0, &rod, kinds, 2, 0);
+}
+
+/// **A ball and one half of a wall that share one half of their section are
+/// embedded**: a cylinder of radius ½ and a ball of radius 0.7, its centre
+/// 0.1 off the axis (`cylinder_sphere_frame`'s pose of two loops). An
+/// extruded wall is two faces, so a section loop is cut where it crosses the
+/// wall's seams, and each half wall shares one half with the ball's face. At
+/// each cut the ball's two halves meet at a straight angle, one shared by
+/// the pair and one not, which the ball reads as one run on past the vertex.
+///
+/// The cuts lie on a line the walk splits the ball's cells at, so the shared
+/// half ends on a cell's last column and the other starts a rounding past
+/// it. Red, `Uncertified` at the section edge: as stuck together where the
+/// ball reads no such run, and at the depth floor where its cell is not
+/// widened to the other half's start.
+#[test]
+fn a_ball_and_a_half_wall_sharing_one_half_of_their_section_are_embedded() {
+    let wall = germ_pair::cyl(0.5, 1.0);
+    let wall = finished("the cylinder", wall, Tol::witness());
+    let ball0 = through_the_wall(0.7, [0.1, 0.0, 0.0]);
+    let kinds = [SurfaceKind::Cylinder, SurfaceKind::Sphere];
+    a_loop_cut_in_two_is_embedded(&wall, &ball0, kinds, 1, 0);
+}
+
+/// **Two half walls that share one half of their section are embedded**: a
+/// cylinder of radius 1 and one of radius 0.6 across it at a right angle
+/// (`verbs_germarms2`'s unequal radii), cut and read as
+/// [`a_ball_and_a_half_wall_sharing_one_half_of_their_section_are_embedded`]'s.
+/// Here the run's other half, fitted to the section within the tolerance,
+/// misses the image of the cell that ends at the cut. Red, `Uncertified` at
+/// the section edge: as stuck together where a wall reads no such run, and at
+/// the depth floor where the graph is not read over what the cell holds of
+/// the other half.
+#[test]
+fn two_half_walls_sharing_one_half_of_their_section_are_embedded() {
+    let (tol, quarter) = (Tol::witness(), core::f64::consts::FRAC_PI_2);
+    let wide = finished("the wide wall", germ_pair::cyl(1.0, 2.0), tol);
+    let thin = germ_pair::spin(&germ_pair::cyl(0.6, 2.0), Vec3::unit_x(), quarter);
+    let thin = finished("the thin wall", thin, tol);
+    let kinds = [SurfaceKind::Cylinder; 2];
+    a_loop_cut_in_two_is_embedded(&wide, &thin, kinds, 1, 1);
 }

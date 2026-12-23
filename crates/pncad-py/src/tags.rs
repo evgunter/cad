@@ -524,6 +524,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::StationSpin { .. } => "station_spin",
         SlotId::ClearanceBound(BoundEnd::Low) => "clearance_low",
         SlotId::ClearanceBound(BoundEnd::High) => "clearance_high",
+        SlotId::Bound => "bound",
     }
 }
 
@@ -815,7 +816,7 @@ pub fn range_refusal_tag(refusal: &RangeRefusal) -> &'static str {
         RangeRefusal::NotAContinuousParam { .. } => "not_a_continuous_param",
         RangeRefusal::UnknownNode { .. } => "unknown_node",
         RangeRefusal::UnknownSlot { .. } => "unknown_slot",
-        RangeRefusal::StructuralSlot { .. } => "structural_slot",
+        RangeRefusal::CountSlot { .. } => "count_slot",
         RangeRefusal::SlotIsDefined { .. } => "slot_is_defined",
         RangeRefusal::Derivation(_) => "derivation",
         RangeRefusal::SeedIsNotTheAnalyzedAxis { .. } => "seed_is_not_the_analyzed_axis",
@@ -1750,6 +1751,9 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
         TransformError::NoCarrier { .. } => "no_carrier",
         TransformError::Corrupt { .. } => "corrupt",
         TransformError::Unrestated { .. } => "unrestated",
+        TransformError::Band(_) => "band",
+        TransformError::Unplaced { .. } => "unplaced",
+        TransformError::PlacedOffItsRow { .. } => "placed_off_its_row",
     }
 }
 

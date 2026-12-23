@@ -24,10 +24,9 @@ PR 6702 (72496d084c) ratified `docs/DESIGN.md`'s `[failure.taxonomy]` text (`doc
 
 1. **`Refusal::Unbuilt` in `geom_core::ladder`:** its ranking beside `Limit` in every ladder read, its ending (`Refusal::recourse`), and the frontier it makes listable.
 2. **The `Standing` trait,** with each type's `refusal()` as its one exhaustive method.
-3. **`Limit` narrowed to row 1(b)** at every site: each arm whose comment or doc says row 2 moves to `Unbuilt`. Among them, `geom_brep::SectionError::refusal`'s three row-2 arms (`onecopy/section-error-standing`):
+3. **`Limit` narrowed to row 1(b)** at every site: each arm whose comment or doc says row 2 moves to `Unbuilt`. Among them, `geom_brep::SectionError::refusal`'s two row-2 arms (`onecopy/section-error-standing`):
    - `RoutesToGeneralRung`
    - `NoMarch`
-   - `BeyondOperandExtent`
 
    `Carrier(EllipseInvalid::SemiAxisNotFinite)` stays `Limit`, since it is row 1(b).
 4. **Measure** which ladder outcomes move where `Unbuilt` ranks apart from `Limit`.

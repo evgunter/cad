@@ -2,9 +2,10 @@
 id: main-red-rustdoc-rejects-two-redundant-evidence-links-in-ray-walk-rs
 kind: issue
 title: Main red: rustdoc rejects two redundant explicit links to Evidence in topo's ray_walk.rs
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
+closed: 2026-12-23
 cost: C
 ---
 
@@ -21,3 +22,5 @@ main's text is the same. A failing crate stops the pass, so crates after
 
 **Done when** both are written `` [`Evidence`] `` and the pass runs to its
 end.
+
+**Closed 2026-12-23 (GREEN orchestrator):** both links read `` [`Evidence`] `` on main since `cd90c4aa7e`.

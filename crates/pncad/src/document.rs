@@ -143,8 +143,8 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // environment (`Doc::member_envs`) are what a reader of one evaluates in.
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftSection, MintId,
-    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotId, SlotKind, Spell,
-    StationMove, TubeWindow, VectorSlot,
+    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotDimension, SlotId,
+    SlotKind, Spell, StationMove, TubeWindow, VectorSlot,
 };
 pub use editor_core::{
     Index, IndexFault, IndexSeat, MemberAt, MemberCountFault, MemberEnv, Reached, SourceFault,
@@ -174,13 +174,14 @@ pub use editor_core::{Label, LabelFault};
 // of `Node::Assertion` for the same reason. `ObservedRefusal` is what
 // `Evaluation::reading` refuses a measured value with. `AssertionVerdict` and `UnevaluatedReason` are the READING
 // half — the payload an evaluated assertion carries — and E10's whole
-// point is that a verdict is consumed by reports. `ASSERT_BOUND` is
-// the funnel site name, carried like `SEL_PLANE_DISTANCE` so a
-// K-census consumer can name the row rather than spell the string.
+// point is that a verdict is consumed by reports. `AssertionRead`
+// is what it decides, carried like `SelectionRead` so a K-census
+// consumer can name the row rather than spell its key.
 // `Claim` and `ClearanceBounds` are what `Node::Assertion` holds: a
 // value against a bound, or a clearance between two seats within its
-// bounds; `BoundEnd` addresses a clearance's bound slot
-// (`SlotId::ClearanceBound`), `BoundShape` is how a claim bounds
+// bounds; a value claim's bound is the slot `SlotId::Bound`, and
+// `BoundEnd` addresses a clearance's (`SlotId::ClearanceBound`),
+// `BoundShape` is how a claim bounds
 // (`DocEdit::SetBoundShape`), and `ReshapedEnd` is what each end holds
 // when `ClearanceBounds::reshaped` changes that shape.
 // `SitedFace` is a mate's head — a `SitedRef` whose name is a
@@ -190,7 +191,7 @@ pub use editor_core::{Label, LabelFault};
 // mate needs all three: the constructor is the door, and its refusal
 // is what a caller who read a name out of a file has to handle.
 pub use editor_core::{
-    ASSERT_BOUND, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
+    AssertionRead, AssertionRelation, AssertionVerdict, BoundEnd, BoundShape, Claim,
     ClearanceBounds, FaceName, MeasureOutcome, MeasurePrimitive, MeasureReads, MeasureVerb,
     Measured, NotAFaceName, ObservedRefusal, PairMeasure, ReshapedEnd, SitedFace, SitedRef,
     UnevaluatedReason, measure,

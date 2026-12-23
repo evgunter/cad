@@ -126,8 +126,10 @@ enum Closed {
 /// - whether an extent along the channel is short of one turn, a whole
 ///   turn, or over one ([`Period::turn`]).
 ///
-/// No whole-period integer is read off a value: [`Period::decide`]
-/// decides it through the marks, and every other integer is structure.
+/// No whole-period integer that an answer rests on is read off a value:
+/// [`Period::decide`] decides it through the marks, and every other
+/// integer is structure. [`Period::turn_from`] counts turns off an `f64`
+/// for a schedule, which decides nothing.
 /// A chart places its angles in principal windows by deciding turns
 /// off them through these marks (`geom::Window`, and `geom_brep`'s
 /// placement, which re-exports this type).
@@ -196,6 +198,25 @@ pub fn domain_end<T: Real>(x: T, (lo, hi): (T, T)) -> Option<DomainEnd> {
         Some(DomainEnd::High)
     } else {
         None
+    }
+}
+
+impl Period<f64> {
+    /// **The turn that holds `t`, counted from the one that starts at
+    /// `start`**: `k` with `t` in `[start + kP, start + (k + 1)P)`, by one
+    /// floored quotient, so a `t` within rounding of a turn's end may be
+    /// named on either side of it. Where a reader's walk over the turns
+    /// begins or ends, and never an answer: a reader whose answer turns
+    /// on the side asks [`Period::at_or_above`]. `None` where the count
+    /// is not a number an `i32` holds.
+    #[must_use]
+    pub fn turn_from(self, t: f64, start: f64) -> Option<i32> {
+        let k = ((t - start) / self.length()).floor();
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a whole number inside i32's range"
+        )]
+        (k.abs() < f64::from(i32::MAX)).then_some(k as i32)
     }
 }
 
@@ -663,13 +684,13 @@ impl<T: Decide> Period<T> {
     /// # Errors
     ///
     /// [`TurnUndecided`] where no reading settles a [`Turn`].
-    pub fn turn<R: TurnRate<T>>(
+    pub fn turn<R: TurnRate<T>, N: Names>(
         self,
-        rows: TurnRows<R::Straddle>,
+        rows: TurnRows<R::Straddle<N>, N>,
         extent: Extent<T>,
         rate: R,
         band: Band,
-    ) -> Result<Turn, TurnUndecided> {
+    ) -> Result<Turn, TurnUndecided<N::Escalation>> {
         rate.read(rows, Headroom(self.length() - extent.0), band)
     }
 
@@ -686,13 +707,13 @@ impl<T: Decide> Period<T> {
         clippy::disallowed_methods,
         reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: whether a turn is not over: an undecided turn not over at its sup supersedes the reading, else the turn's run is spliced"
     )]
-    pub fn not_over<R: TurnRate<T>>(
+    pub fn not_over<R: TurnRate<T>, N: Names>(
         self,
-        rows: TurnRows<R::Straddle>,
+        rows: TurnRows<R::Straddle<N>, N>,
         extent: Extent<T>,
         rate: R,
         band: Band,
-    ) -> Result<bool, TurnUndecided> {
+    ) -> Result<bool, TurnUndecided<N::Escalation>> {
         let (turn, recording) = crate::scope::detached(|| self.turn(rows, extent, rate, band));
         match turn {
             Err(undecided) if undecided.not_over_at_sup() => {
@@ -712,13 +733,13 @@ impl<T: Decide> Period<T> {
     /// # Errors
     ///
     /// [`TurnUndecided`] where no reading settles a [`Turn`].
-    pub fn strictly_partial<R: TurnRate<T>>(
+    pub fn strictly_partial<R: TurnRate<T>, N: Names>(
         self,
-        rows: TurnRows<R::Straddle>,
+        rows: TurnRows<R::Straddle<N>, N>,
         extent: Extent<T>,
         rate: R,
         band: Band,
-    ) -> Result<bool, TurnUndecided> {
+    ) -> Result<bool, TurnUndecided<N::Escalation>> {
         self.turn(rows, extent, rate, band)
             .map(|turn| matches!(turn, Turn::Short(_)))
     }
@@ -729,13 +750,13 @@ impl<T: Decide> Period<T> {
     /// # Errors
     ///
     /// [`TurnUndecided`] where no reading settles a [`Turn`].
-    pub fn whole_turn<R: TurnRate<T>>(
+    pub fn whole_turn<R: TurnRate<T>, N: Names>(
         self,
-        rows: TurnRows<R::Straddle>,
+        rows: TurnRows<R::Straddle<N>, N>,
         extent: Extent<T>,
         rate: R,
         band: Band,
-    ) -> Result<bool, TurnUndecided> {
+    ) -> Result<bool, TurnUndecided<N::Escalation>> {
         self.turn(rows, extent, rate, band)
             .map(|turn| matches!(turn, Turn::Whole(_)))
     }
@@ -749,9 +770,10 @@ pub struct Extent<T>(T);
 
 /// Why [`Extent::forward`] gave no extent.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum NotForward {
-    /// The span is in the band.
-    Undecided(Indeterminate),
+pub enum NotForward<E = Indeterminate> {
+    /// The span is in the band: the escalation of the decision it was
+    /// read under ([`Names::Escalation`]).
+    Undecided(E),
     /// The span is within the zero band: no extent.
     Zero(MarginDiag),
     /// The span runs definitely backwards.
@@ -806,7 +828,7 @@ impl<T: Decide> Extent<T> {
         t1: T,
         rate: InfSpeed<T>,
         band: Band,
-    ) -> Result<Self, NotForward> {
+    ) -> Result<Self, NotForward<N::Escalation>> {
         let span = t1 - t0;
         // A rate that is not positive decides every span not forward: the
         // span's magnitude against it, never a reversed span's product
@@ -825,7 +847,7 @@ impl<T: Decide> Extent<T> {
                 sign: Sign::Negative,
                 margin,
             }) => Err(NotForward::Reversed(margin)),
-            Err(cause) => Err(NotForward::Undecided(N::erase(cause))),
+            Err(cause) => Err(NotForward::Undecided(cause)),
         }
     }
 
@@ -847,14 +869,14 @@ impl<T: Decide> Extent<T> {
     /// # Errors
     ///
     /// [`Extent::forward`]'s, where neither reading settles it.
-    pub fn forward_by_arc(
-        (name, chord_name, sense_name): (impl Names, impl Names, impl Names),
+    pub fn forward_by_arc<N: Names>(
+        (name, chord_name, sense_name): (N, N, N),
         t0: T,
         t1: T,
         (inf, sup): (InfSpeed<T>, SupSpeed<T>),
         chord: crate::Vec3<T>,
         band: Band,
-    ) -> Result<Self, NotForward> {
+    ) -> Result<Self, NotForward<N::Escalation>> {
         let short = match Self::forward(name, t0, t1, inf, band) {
             Ok(extent) => return Ok(extent),
             Err(NotForward::Reversed(margin)) => return Err(NotForward::Reversed(margin)),
@@ -898,9 +920,8 @@ impl<T: Decide> Extent<T> {
         net: T,
         rate: InfSpeed<T>,
         band: Band,
-    ) -> Result<(NonzeroSign, Self), Indeterminate> {
-        let (sign, _) =
-            decide_nonzero_reported(name, Margin::metered(net, rate), band).map_err(N::erase)?;
+    ) -> Result<(NonzeroSign, Self), N::Escalation> {
+        let (sign, _) = decide_nonzero_reported(name, Margin::metered(net, rate), band)?;
         Ok(match sign {
             NonzeroSign::Positive => (sign, Self(net)),
             NonzeroSign::Negative => (sign, Self(-net)),
@@ -998,17 +1019,17 @@ crate::decisions! {
 /// is the plain-site census's question
 /// (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
 #[derive(Clone, Copy, Debug)]
-pub struct TurnRows<S> {
+pub struct TurnRows<S, N = &'static str> {
     /// The headroom's row, `(period − extent)` at the rate.
-    turn: &'static str,
+    turn: N,
     /// The row a straddle of the two readings is named by.
     straddle: S,
 }
 
-impl<S: Copy> TurnRows<S> {
+impl<S: Copy, N: Copy> TurnRows<S, N> {
     /// The headroom's row.
     #[must_use]
-    pub const fn turn(&self) -> &'static str {
+    pub const fn turn(&self) -> N {
         self.turn
     }
 
@@ -1019,10 +1040,10 @@ impl<S: Copy> TurnRows<S> {
     }
 }
 
-impl TurnRows<()> {
+impl<N: Copy> TurnRows<(), N> {
     /// The rows of an [`Exact`] site.
     #[must_use]
-    pub const fn exact(turn: &'static str) -> Self {
+    pub const fn exact(turn: N) -> Self {
         Self { turn, straddle: () }
     }
 }
@@ -1061,9 +1082,9 @@ pub enum TurnRow {
 /// **No [`Turn`] settled**: the escalation, the row it is named by, and
 /// the sign the sup reading decided, where it was read and decided.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TurnUndecided {
-    /// The escalation (the row's name inside).
-    pub diag: Indeterminate,
+pub struct TurnUndecided<E = Indeterminate> {
+    /// The escalation, keyed by the row it is named by.
+    pub diag: E,
     /// The row it is named by.
     pub on: TurnRow,
     /// The sign of the headroom at the sup rate: `None` at an [`Exact`]
@@ -1072,7 +1093,7 @@ pub struct TurnUndecided {
     pub sup: Option<Sign>,
 }
 
-impl TurnUndecided {
+impl<E> TurnUndecided<E> {
     /// Whether the sup reading put the extent definitely over a turn.
     #[must_use]
     pub fn over_at_sup(&self) -> bool {
@@ -1150,34 +1171,34 @@ impl<T> sealed::Sealed for Bounded<T> {}
 /// Sealed: the rule's readings are these two.
 pub trait TurnRate<T: Decide>: sealed::Sealed + Copy {
     /// What a caller names a straddle by: `()` where none can arise.
-    type Straddle: Copy;
+    type Straddle<N: Names>: Copy;
 
     /// The lower bound, the rate `Over` and `Short` read the headroom at.
     fn inf(self) -> InfSpeed<T>;
 
     /// The rule at this rate, on the headroom [`Period::turn`] formed.
     #[doc(hidden)]
-    fn read(
+    fn read<N: Names>(
         self,
-        rows: TurnRows<Self::Straddle>,
+        rows: TurnRows<Self::Straddle<N>, N>,
         headroom: Headroom<T>,
         band: Band,
-    ) -> Result<Turn, TurnUndecided>;
+    ) -> Result<Turn, TurnUndecided<N::Escalation>>;
 }
 
 impl<T: Decide> TurnRate<T> for Exact<T> {
-    type Straddle = ();
+    type Straddle<N: Names> = ();
 
     fn inf(self) -> InfSpeed<T> {
         InfSpeed::new(self.0)
     }
 
-    fn read(
+    fn read<N: Names>(
         self,
-        rows: TurnRows<()>,
+        rows: TurnRows<(), N>,
         Headroom(headroom): Headroom<T>,
         band: Band,
-    ) -> Result<Turn, TurnUndecided> {
+    ) -> Result<Turn, TurnUndecided<N::Escalation>> {
         decide_reported(rows.turn, Margin::metered(headroom, self.inf()), band)
             .map(Turn::of)
             .map_err(|diag| TurnUndecided {
@@ -1189,18 +1210,18 @@ impl<T: Decide> TurnRate<T> for Exact<T> {
 }
 
 impl<T: Decide> TurnRate<T> for Bounded<T> {
-    type Straddle = &'static str;
+    type Straddle<N: Names> = N;
 
     fn inf(self) -> InfSpeed<T> {
         self.inf
     }
 
-    fn read(
+    fn read<N: Names>(
         self,
-        rows: TurnRows<&'static str>,
+        rows: TurnRows<N, N>,
         Headroom(headroom): Headroom<T>,
         band: Band,
-    ) -> Result<Turn, TurnUndecided> {
+    ) -> Result<Turn, TurnUndecided<N::Escalation>> {
         let low = decide_reported(rows.turn, Margin::metered(headroom, self.inf), band);
         if let Ok(
             decided @ Decided {
@@ -1212,7 +1233,7 @@ impl<T: Decide> TurnRate<T> for Bounded<T> {
             return Ok(Turn::of(decided));
         }
         let high = decide_reported(rows.turn, Margin::metered_sup(headroom, self.sup), band);
-        let sup = high.ok().map(|decided| decided.sign);
+        let sup = high.as_ref().ok().map(|decided| decided.sign);
         let undecided = |diag, on| Err(TurnUndecided { diag, on, sup });
         match (low, high) {
             (
