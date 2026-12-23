@@ -220,8 +220,9 @@ fn a_boxs_crossing_answer_is_every_members() {
 }
 
 /// A span from `from` over `length` of a line at `place`, its direction
-/// given ([`span_along`]), and a side starting `g.0` past the span's start
-/// and ending `g.1` past its end.
+/// given ([`span_along`]) and its coordinates read from its start, and a
+/// side starting `g.0` past the span's start and ending `g.1` past its
+/// end.
 #[derive(Clone, Copy, Debug)]
 struct Lap {
     place: f64,
@@ -345,7 +346,7 @@ fn a_boxs_overlap_answer_is_every_members() {
                 None => false,
                 Some(None) => max > 3.01 * eps,
                 Some(Some(((a, b), (c, d)))) => {
-                    let (lo, hi) = (l.from + l.g.0.max(0.0), l.from + l.length + l.g.1.min(0.0));
+                    let (lo, hi) = (l.g.0.max(0.0), l.length + l.g.1.min(0.0));
                     min < (K - 2.01) * eps
                         || lo < a - 1.01 * eps
                         || lo > b + 1.01 * eps

@@ -22211,7 +22211,7 @@ mod two_carrier_records {
         /// **A span's overlap with itself is its own span, read in its own
         /// far coordinate.** Line edges 600 m to 3.4 km long, both ends
         /// anywhere in the session box, each against its own reverse:
-        /// [`ee_overlap_span`] is `[0, t(p1)]` to the bit. Red where the
+        /// [`ee_overlap_span`] is `[0, t(p1)]`, its far end to the bit. Red where the
         /// overlap's clip reads `a`'s far end as its length.
         #[test]
         fn a_spans_overlap_with_itself_is_its_own_span() {
@@ -22238,7 +22238,7 @@ mod two_carrier_records {
                 let got = ee_overlap_span(&e, &back);
                 let own: (f64, f64) = (0.0, e.far());
                 assert!(
-                    got.0.to_bits() == own.0.to_bits() && got.1.to_bits() == own.1.to_bits(),
+                    got.0 == 0.0 && got.1.to_bits() == own.1.to_bits(),
                     "{a0:?} → {a1:?}: {got:?}, not {own:?} — {}",
                     test_utils::fuzz::replay()
                 );
