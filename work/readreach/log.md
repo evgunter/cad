@@ -46,3 +46,10 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 - **PR 9973 frozen at 7e6812b62a, single FULL review dispatched on Opus**, judged low-risk: a removed spelling that mattered makes a read wider, which refuses and does not certify. Fable's outage: no draw, no row. Emphasis: a value with real width and no door, `f64` near a decision, and the three rewritten rows.
 - **PR 9980 is not frozen.** Its lane found that a reader taking equal ends for one number is a class, not an instance: `same_point`, `same_frame`, `close_gap` and `vertex_rings` now also ask `Real::same_number`, beside limb 2's memo key and `exact_pair`. The review is to be told the class. At `Interval` the older form of it is filed as `equal-wide-enclosures-are-read-as-one-value-by-six-readers`.
 - **PR 9946, its base, conflicts with main in nine files** (noted on that PR for CERTREAD). PR 9980 can be reviewed on top of it but not merged before it.
+
+## 2026-12-23 16:10Z: PR 9973's review in, fix pass out (READREACH orchestrator)
+
+- **NOT-MERGEABLE-AS-IS, 1 MAJOR, taken.** The loops' plain turn refuses a boxed slab less a tilted rod that main's `topo::subtract` builds, door open, at all three ε. The turn goes back, and so does the drift rung's cross (worse plain near parallel, on the same evidence that kept `turn_arms`). The aim's step stays removed. Probes: branch `readreach/review-9973-probes`.
+- **The class: a boxed body whose margin holds an opaque node has a real width and no door.** The unit measured "door open" on slabs, bricks and prisms and "no door" at bare `Interval`, and nobody measured the case between. Any row closed because "the door reads it" has to answer for it; both open lanes are told.
+- I had called this review low-risk because a lost spelling refuses and does not certify. That held (no wrong answer was found), but the refusal is a body main builds, so it was not a small thing to miss.
+- Main is red beside this: the tilted cut certifies nothing since PR 9799 (SPLICE's row, P1). PR 9980's leaf table was measured before it.
