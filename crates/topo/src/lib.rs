@@ -1336,8 +1336,11 @@ pub mod test_support {
 
     /// **Tier 3's facts on a body it refuses for `expected` findings**:
     /// for a row that asks the embedding question of a body tier 3 refuses
-    /// at rest, where the findings leave the facts the question reads whole
-    /// ([`crate::validate::ConstructionFacts`]).
+    /// at rest ([`crate::validate::ConstructionFacts`]). The facts are the
+    /// battery's as it left them: a finding that stands for a fact it could
+    /// not keep (a tie or an edge along a face not decided) leaves that fact
+    /// out, and the question answers without it. `expected` is where the row
+    /// says which findings it means, by entity and cause.
     ///
     /// # Errors
     ///
