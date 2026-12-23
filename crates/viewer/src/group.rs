@@ -366,14 +366,10 @@ fn in_each(doc: &Doc<ProfileProgram>, copies: &[VarId]) -> String {
     }
 }
 
-/// [`NoOnePress::Apart`] over `copies`, of which there are two at least.
+/// [`NoOnePress::Apart`] over `copies`, each once, in document order.
 fn apart(mut copies: Vec<RecipeNodeId>) -> NoOnePress {
     copies.sort();
     copies.dedup();
-    assert!(
-        copies.len() > 1,
-        "one placement holds nothing apart: {copies:?}"
-    );
     NoOnePress::Apart(copies)
 }
 
@@ -758,40 +754,26 @@ fn mated_with(
     body: VarId,
     lists: &[RecipeNodeId],
 ) -> Result<BTreeSet<VarId>, Several> {
-    // Each placement in the space with what its mates read there, and
-    // what of it no click has said.
-    let mut together: Vec<(BTreeSet<VarId>, Vec<Several>)> = doc
-        .placements()
-        .into_iter()
-        .filter(|&placement| doc.node_space(placement) == Some(space))
-        .filter_map(|placement| {
-            let mates = doc
-                .node(placement)?
-                .bundle()?
-                .iter()
-                .filter_map(|c| c.mate());
-            // A mate between two bodies one feature took both of is inside
-            // that feature's body.
-            let own = become_of(doc, standing, doc.output(placement, 0)?);
-            let read: BTreeSet<VarId> = mates
-                .flat_map(|mate| anchors(doc, mate.to.read))
-                .filter(|&anchor| doc.space_of(anchor) == Some(space))
-                .filter(|&anchor| become_of(doc, standing, anchor).is_disjoint(&own))
-                .collect();
-            if read.is_empty() {
-                return None;
-            }
-            let mut said = BTreeSet::new();
-            let mut unsaid = Vec::new();
-            for var in read.into_iter().chain(doc.output(placement, 0)) {
-                match reached(doc, standing, var, body, lists) {
-                    Ok(now) => said.extend(now),
-                    Err(several) => unsaid.push(several),
-                }
-            }
-            Some((said, unsaid))
-        })
-        .collect();
+    // Each mate in the space with the bodies it holds together, and what
+    // of it no click has said.
+    let mut together: Vec<(BTreeSet<VarId>, Vec<Several>)> =
+        doc.placements()
+            .into_iter()
+            .filter(|&placement| doc.node_space(placement) == Some(space))
+            .filter_map(|placement| {
+                let own = doc.output(placement, 0)?;
+                let mates = doc.node(placement)?.bundle()?.iter();
+                let read: BTreeSet<VarId> = mates
+                    .filter_map(|c| c.mate())
+                    .flat_map(|mate| anchors(doc, mate.to.read))
+                    .filter(|&anchor| doc.space_of(anchor) == Some(space))
+                    .collect();
+                Some(read.into_iter().filter_map(move |anchor| {
+                    held_together(doc, standing, [own, anchor], body, lists)
+                }))
+            })
+            .flatten()
+            .collect();
     let (mut group, unsaid) = match reached(doc, standing, body, body, lists) {
         Ok(now) => (now, None),
         Err(several) => (several.now.iter().copied().collect(), Some(several)),
@@ -815,6 +797,53 @@ fn mated_with(
         Some(_) => Ok(BTreeSet::from([body])),
         None => Ok(group),
     }
+}
+
+/// **The drawn bodies a mate between the two `sides` holds together, for
+/// a click on `clicked`**, and what of them the click does not say.
+///
+/// `None` for a mate inside one body, a feature having taken both sides.
+/// Where that feature took one member of a family, the mate still holds
+/// the others: every body the family has become but that feature's, with
+/// what the other side reaches.
+fn held_together(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    sides: [VarId; 2],
+    clicked: VarId,
+    lists: &[RecipeNodeId],
+) -> Option<(BTreeSet<VarId>, Vec<Several>)> {
+    let [a, b] = sides.map(|side| become_of(doc, standing, side));
+    let shared: BTreeSet<VarId> = a.intersection(&b).copied().collect();
+    // What a side has left of each family the shared body took members of.
+    let others = |side: &BTreeSet<VarId>| -> BTreeSet<VarId> {
+        side.difference(&shared)
+            .map(|&body| become_of(doc, standing, body))
+            .filter(|now| !now.is_disjoint(&shared))
+            .flatten()
+            .filter(|now| !shared.contains(now))
+            .collect()
+    };
+    let left = [others(&a), others(&b)];
+    if !shared.is_empty() && left.iter().all(BTreeSet::is_empty) {
+        return None;
+    }
+    let mut said = BTreeSet::new();
+    let mut unsaid = Vec::new();
+    if left.iter().all(|left| !left.is_empty()) {
+        said.extend(shared);
+    }
+    for (side, left) in sides.into_iter().zip(left) {
+        if left.is_empty() {
+            match reached(doc, standing, side, clicked, lists) {
+                Ok(now) => said.extend(now),
+                Err(several) => unsaid.push(several),
+            }
+        } else {
+            said.extend(left);
+        }
+    }
+    Some((said, unsaid))
 }
 
 /// **The drawn body a mate on `var` reaches, for a click on `clicked`**:

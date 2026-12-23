@@ -779,6 +779,7 @@ test_utils::f6_variants! {
         WhichCopy,
         WhichBody,
         CopiesAnEarlierBody,
+        NotBroughtIn,
         NoValue,
         ClaimHeld,
     ];

@@ -840,6 +840,12 @@ pub enum Refusal {
         /// The member as it is now.
         now: SpokenNode,
     },
+    /// **Add to the product** was asked of a body whose press, tried,
+    /// leaves it outside the world or listed twice.
+    NotBroughtIn {
+        /// The body.
+        body: VarId,
+    },
     /// **Add to the product** was asked of a node the landed run gave
     /// no value ([`super::SessionOp::AddToProduct`]): a node that failed
     /// to evaluate has no body to add.
@@ -932,6 +938,7 @@ impl Refusal {
                 copy: again(copy),
                 now: again(now),
             },
+            Self::NotBroughtIn { body } => Self::NotBroughtIn { body },
             Self::NoValue { node } => Self::NoValue { node: again(node) },
             Self::ClaimHeld { assertion } => Self::ClaimHeld {
                 assertion: again(assertion),
@@ -1040,6 +1047,7 @@ impl Refusal {
             | Self::WhichCopy { .. }
             | Self::WhichBody { .. }
             | Self::CopiesAnEarlierBody { .. }
+            | Self::NotBroughtIn { .. }
             | Self::NoValue { .. }
             | Self::ClaimHeld { .. } => None,
         }
@@ -1104,6 +1112,7 @@ impl Refusal {
             | Self::WhichCopy { .. }
             | Self::WhichBody { .. }
             | Self::CopiesAnEarlierBody { .. }
+            | Self::NotBroughtIn { .. }
             | Self::NoValue { .. }
             | Self::ClaimHeld { .. }
             | Self::Io(_) => 1,
@@ -1780,6 +1789,12 @@ impl Refusal {
                 " was made from: re-point it onto ",
                 node(now),
                 " in that body's Properties first"
+            ),
+            Self::NotBroughtIn { body } => say!(
+                out,
+                "no one press brings ",
+                by.read(*body),
+                " into the world: place it there with \"Place\", then add that copy"
             ),
             Self::NoValue { node: failed } => {
                 say!(

@@ -24394,6 +24394,7 @@ mod properties_pane_tests {
                 editor(&mut driven).strike(0, true);
                 let painted = driven.frame(Vec::new());
                 assert!(!painted.iter().any(|(run, _)| run == "to:"), "no lines");
+                driven.settled(crate::app::drive::index_answered, None);
                 assert_eq!(faces_lit(&driven, PairRole::First), 0, "and no marks");
             }
         }
@@ -25327,9 +25328,26 @@ mod properties_pane_tests {
                 .quiet()
                 .into_iter()
                 .map(|(run, _)| run)
-                .find(|run| run.starts_with("Into "))
-                .expect("the elbow's space is offered");
-            driven.click(&into);
+                .find(|run| run.starts_with("Into "));
+            assert_eq!(
+                into.is_none(),
+                in_product,
+                "\"Into\" is a button only where it leaves the product reading the world"
+            );
+            match into {
+                Some(into) => driven.click(&into),
+                // The editor's target row takes it there all the same.
+                None => {
+                    let doc = driven.app.session.committed_doc();
+                    let space = doc.node_space(elbow).expect("the elbow's space");
+                    driven
+                        .app
+                        .tools
+                        .placement_mut()
+                        .expect("open")
+                        .set_target(crate::session::PlaceTarget::space(space));
+                }
+            }
             driven.quiet();
             let doc = driven.app.session.committed_doc();
             assert_eq!(
@@ -25354,6 +25372,9 @@ mod properties_pane_tests {
         fn a_long_offer_on_the_toolbar_is_cut_and_whole_on_hover() {
             let (mut driven, _, _, _) = mated(true);
             driven.window = egui::vec2(700.0, 800.0);
+            // The edit's own message, which shares the line until the next
+            // act.
+            driven.app.status = None;
             driven.quiet();
             let offers = driven
                 .app
@@ -25565,7 +25586,7 @@ mod properties_pane_tests {
             };
             let copy = doc.operation_of(read).expect("a placement");
             let edit = format!(
-                "{EDIT_PLACEMENT} of {}",
+                "{EDIT_PLACEMENT} of {} within its group",
                 crate::tree::spelled(&doc.spoken(tube))
             );
             let piece = piece_of(&driven, tube, placed, copy);

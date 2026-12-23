@@ -370,10 +370,9 @@ impl Bench {
                 let door = Door::of(run.doc(), &self.standing, &product, read)?;
                 product =
                     self.write_door(run, door, read, product, press, (&mut moved, &mut seed))?;
-                assert!(
-                    !world::strays_of(run.doc(), &product).contains(&read),
-                    "the product door brings the body it is asked for into the world"
-                );
+                if world::strays_of(run.doc(), &product).contains(&read) {
+                    return Err(Refusal::NotBroughtIn { body: read });
+                }
             }
             if product == was {
                 return Ok(());
@@ -440,7 +439,7 @@ impl Bench {
             Door::Place(body) => {
                 super::placed_in_world(run, Operand::Var(body)).map_err(refused)?
             }
-            Door::Group(group) => self.write_group(run, &group, press, (moved, seed))?,
+            Door::Group(group) => self.write_group(run, (&group, read), press, (moved, seed))?,
         };
         let mut product: Vec<VarId> = Vec::new();
         for at in was {
@@ -488,7 +487,7 @@ impl Bench {
     fn write_group(
         &self,
         run: &mut Recording<'_, ProfileProgram>,
-        group: &Group,
+        (group, read): (&Group, VarId),
         press: Press<'_>,
         (moved, seed): (&mut Moved, &mut Option<crate::evalseam::Seed>),
     ) -> Result<VarId, Refusal> {
@@ -537,10 +536,11 @@ impl Bench {
                 run.insert(Node::Assemble { members }).map_err(refused)?
             }
         };
-        assert!(
-            group::lists_each_body_once(run.doc(), &self.standing, list),
-            "a group's `⊔` lists each body once, as the latest body it has become"
-        );
+        // The list as written holds each body once, as the latest it has
+        // become, or the press is none.
+        if !group::lists_each_body_once(run.doc(), &self.standing, list) {
+            return Err(Refusal::NotBroughtIn { body: read });
+        }
         let place = match &group.in_world {
             InWorld::Copies { one, .. } => return Ok(*one),
             InWorld::Nowhere => {

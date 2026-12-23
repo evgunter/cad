@@ -812,6 +812,65 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
     );
 }
 
+/// **One bolt of a pattern united with the plate leaves the others mated
+/// to it**: from either body, the press takes the others and the united
+/// one.
+///
+/// Red if the mate is dropped for the whole pattern once one feature has
+/// taken the plate and one bolt of it.
+#[test]
+fn a_family_with_a_member_united_stays_the_plates_group() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-family-united");
+    let copy = rested(&mut session, plate, bolt);
+    let family = common::session_insert(
+        &mut session,
+        SessionOp::AddPattern {
+            input: copy.into(),
+            count: 3,
+            rule: viewer::session::PatternRuleSpec::Linear {
+                direction: viewer::session::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: common::len(0.01),
+            },
+        },
+    );
+    session.pump();
+    let united = common::session_insert(
+        &mut session,
+        SessionOp::AddBoolean {
+            spec: viewer::session::BooleanSpec::Union(vec![
+                pncad::document::BodyRead::plain(Operand::Node(plate)),
+                pncad::document::BodyRead::indexed(
+                    Operand::Node(family),
+                    vec![pncad::document::Formula::count(1)],
+                ),
+            ]),
+        },
+    );
+    session.pump();
+    let drawn = |node| !session.run_standing().lacks(node);
+    assert!(drawn(united) && drawn(family), "the premise");
+    let made = session.committed_doc().clone();
+    for clicked in [family, united] {
+        let act = act_on(&mut session, clicked, None).answer.expect("a body");
+        assert_eq!(act.held, None, "one press takes them all");
+        did(
+            &mut session,
+            SessionOp::AddToProduct {
+                node: clicked,
+                body: None,
+            },
+        );
+        let (_, _, mut listed) = group_of(&session);
+        listed.sort();
+        listed.dedup();
+        let mut want = vec![family, united];
+        want.sort();
+        assert_eq!(listed, want, "from {clicked:?}");
+        did(&mut session, SessionOp::Undo);
+        assert!(session.committed_doc().bit_eq(&made), "one undo");
+    }
+}
+
 /// A world copy of `bolt` resting on `on`, a face of the world's copy
 /// `of`.
 fn rested_in_the_world(
