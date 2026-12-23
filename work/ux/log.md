@@ -3934,3 +3934,9 @@ out an edit arriving in the same frame as the close. The rule is that a close
 is judged on what stands once the frame's input is taken, so the same answer is
 given again after the frame's operations; `logic` alone serves a hidden window.
 Main is merged into it once, after 9782.
+
+**04:52Z. 9818 carries on: the user said yes in chat.** Its lane has
+the 03:08Z rulings unchanged (a body's bottom read from the drawn triangles; one
+place for a caption) and takes main for its last merge, which merges without
+textual conflicts. `captions.rs` goes to its reviewer's sweep before the gate.
+Messages to lanes go with priority `next`; `now` is only to stop one.
