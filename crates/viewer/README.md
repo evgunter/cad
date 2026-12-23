@@ -592,7 +592,7 @@ above as well, and neither is a header edit alone.
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section, at the top of the property pane: the one place a failure is said in words |
 | `pane::view` | the view pane |
-| `pane::captions` | the captions the viewport paints beside the bodies of each space that is not the world |
+| `pane::captions` | the captions the viewport paints under the bodies of each space that is not the world |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
 | `widgets::escape` | every read of the Escape key: who of egui's takers and this crate's readers claims a frame's Escape, and whether the floating windows get it |
@@ -3033,16 +3033,23 @@ the working unit (`Notation::length`) that fits its room, at the orbit
 target's depth, and says that length (`pane::viewport::scale_bar`). A
 bar the room leaves shorter than 24 points is not drawn.
 
-**A shown space that is not the world is captioned** (`pane::captions`):
-"the space of Extrude 1, not the world", in the bearings' type and
-colour, beside the bodies drawn in it. Every space is drawn where the
-recipe stands it, so without the words a body in its own space looks
-like one in the world. A caption stands under its bodies, over them or
-to either side, and else in a corner of the view, wherever it is clear
-of every drawn body, of the other captions and of what else is written
-over the picture; where nothing is clear, the part filling the view, it
-is not drawn. It takes no pointer. A document whose shown bodies are
-all in the world has none.
+**A shown space that is not the world is captioned where the picture
+can be misread** (`pane::captions`): "in the space of Extrude 1, not in
+the world", in the bearings' type and colour, under the bodies drawn in
+it. Every space is drawn where the recipe stands it, so without the
+words a body in its own space looks to stand among the world's. A
+picture of one body has nothing to misread, and one whose bodies are all
+in the world stands as it looks, so neither has a caption
+(`PickIndex::mixes_spaces`).
+
+**A caption has one place, or it is not drawn**: under what it captions,
+as the view shows it past the near plane, and under an earlier caption
+where the two would overlap. Its place is clear of every drawn body, of
+the drawn profiles and datums, which a person clicks, and of what else
+is written over the picture; where it is not, or is out of the view, the
+caption goes, and the Properties still say the space. It is read off the
+frame alone, so nothing moves a caption but the camera and the picture.
+It takes no pointer.
 
 **A profile is drawn on the frame it is drawn on.** Its loops stand on
 its own `xy` carried by the frame its evaluation stood it on — a face's
@@ -3066,26 +3073,41 @@ profile's outline is hidden.
 `spaces::Stands` is where a body stands in words: the space
 `Doc::node_space` answers, as `Doc::spoken_space` names it. Everything
 that names a space reads it: its `name` where a control names one among
-others (the View pane's headings, "Into <space>", a new datum's), and
-its `said` where the line is about where something stands, which adds
-that a space other than the world is not the world (the Properties, the
-placement editor's first row, the picture's caption).
+others (the View pane's headings, "Into <space>", a new datum's); its
+`target` on the placement editor's first row; and its `within` where
+the line is about where something stands (the Properties, the picture's
+caption). The last two add that a space other than the world is not the
+world.
 
 **The Properties say it under the selection's name**, for whatever
-stands in a space: "in the world", or "in the space of Extrude 1, not
-the world, with Extrude 1", naming the first few bodies the default
-picture draws there and counting the rest. For a pick it is the copy
-the ray met that is spoken of. Under that, each copy of the selected
-body has a line saying where it stands, its name a link to it; more than
-a few fold into one row. Each line is a block of the pane's hold, so
-one arriving moves no row under a resting pointer.
+stands in a space: "in the world"; "in its own space, not in the world"
+for the body the space is named by; or "in the space of Extrude 1, not
+in the world, with Extrude 2", naming the first few other bodies the
+default picture draws there and counting the rest. A body the line has
+named already is not listed again. For a pick it is the copy the ray met
+that is spoken of. Under that, each copy of the selected body has a line
+saying where it stands, its name a link to it; more than a few fold into
+one row. Each line, and the fold's own row, is a block of the pane's
+hold, so a copy coming or going moves no row under a resting pointer.
 
 **A placement with no label is said by what it copies**
-(`tree::spelled`, over `SpokenNode::copy`): "the copy of Extrude 1";
-"copy 2 of Extrude 1" where several copy it, numbered in the order they
-were placed, labelled ones counted, so labelling one renumbers no
-other; "the copies of Extrude 1" for a pattern. The words are the
-viewer's: the kernel's plain text keeps a placement's kind and tag.
+(`tree::called`): "the copy of Extrude 1"; "copy 2 of Extrude 1" where
+several copy it; "the pattern of Extrude 1" and "pattern 2 of Extrude 1"
+for a pattern, counted apart from the single copies. What is copied is
+an operation's one output, so a split's halves are two things: "the
+copy of Split's above half". The number is a position in the document's
+order, and no name: a second copy turns "the copy of" into "copy 1 of",
+and deleting one renumbers those after it. Labelled copies are counted,
+so labelling one renumbers no other. A label is there for a name that
+lasts.
+
+The document answers what a placement copies as data
+(`Doc::copy_index`, one walk per document, kept with it), and the words
+are the viewer's, put on where it speaks a node over a document:
+`tree::called` for a node, `tree::said_in` for a sentence as text,
+`widgets::sentence` for a drawn one, and `tree::Named` for a node a
+fault holds past its document. A sentence said with no document at hand,
+and the kernel's plain text, keep a placement's kind.
 
 ### The placement editor commits a placement's whole bundle
 
@@ -3125,7 +3147,7 @@ Properties (`edit placement`, a mate's `remove`), a held target change
 new row of the kind its button named), or a pick on its copy in the
 picture or in the graph — by **one opening rule** (`placement::door_on`):
 a copy opens its placement, a pattern's member opens the pattern's
-placement, which the panel names as the pattern (`editing the copies of
+placement, which the panel names as the pattern (`editing the pattern of
 X: 3 members, its values read i`, `PlacementEditor::prompt`), a body
 picked as itself is Place, and a split picked whole asks which half is
 the body (`PlacementEditor::awaiting_half`). **The opening pick only

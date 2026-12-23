@@ -1074,7 +1074,9 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         // selected it is disabled, in the op's refusal's words. C2's is
         // the offer's button.
         let c1_source = doc.copied_read(c1).expect("C1's source");
-        let withheld = session.repoint_button(c1_source, Some(u));
+        let withheld = session
+            .repoint_button(c1_source, Some(u))
+            .expect("a button");
         assert!(
             withheld.label.starts_with("Re-point copy 1 of "),
             "gesture={gesture}: {}",
@@ -1100,6 +1102,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         // selected.
         let onto_itself = session
             .repoint_button(c1_source, Some(c1))
+            .expect("a button")
             .op
             .expect_err("C1's copy-of row is disabled with C1 selected");
         let refused = session
@@ -1114,7 +1117,9 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
             viewer::shown(&refused),
             "gesture={gesture}: C1 onto itself says the op's refusal"
         );
-        let copy_of = session.repoint_button(doc.copied_read(c2).expect("C2's source"), Some(u));
+        let copy_of = session
+            .repoint_button(doc.copied_read(c2).expect("C2's source"), Some(u))
+            .expect("a button");
         assert_eq!(
             (copy_of.label.as_str(), copy_of.op.as_ref()),
             (offer.label.as_str(), Ok(&offer.op)),
@@ -1123,6 +1128,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         assert_eq!(
             session
                 .repoint_button(doc.copied_read(c2).expect("C2's source"), None)
+                .expect("a button")
                 .op,
             Err(viewer::frame::SELECT_A_BODY_TO_RE_POINT_ONTO.to_owned()),
             "gesture={gesture}: with nothing selected the button waits for a body"
@@ -1175,7 +1181,7 @@ fn the_offer_and_its_button_re_point_the_same_placements() {
         Some(bracket),
         "C1's copy-of row reads bracket"
     );
-    let button = session.repoint_button(bracket, Some(u));
+    let button = session.repoint_button(bracket, Some(u)).expect("a button");
     assert!(
         button.label.starts_with("Re-point bracket onto "),
         "{}",

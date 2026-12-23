@@ -7412,7 +7412,7 @@ fn check_appearance_body<P: crate::ProfilePayload>(
 /// writing. A node the edit is minting is spoken by
 /// [`SpokenNode::entering`]. An id neither holds is
 /// [`SpokenNode::absent`].
-fn written<P: crate::ProfilePayload>(doc: &Doc<P>, id: RecipeNodeId, node: &Node<P>) -> SpokenNode {
+fn written<P>(doc: &Doc<P>, id: RecipeNodeId, node: &Node<P>) -> SpokenNode {
     if doc.node(id).is_some() {
         doc.spoken(id)
     } else {
@@ -7424,11 +7424,7 @@ fn written<P: crate::ProfilePayload>(doc: &Doc<P>, id: RecipeNodeId, node: &Node
 /// `before` when it holds the node, else by its kind as `after` mints
 /// it ([`written`]), else [`SpokenNode::absent`]: a refusal speaks the
 /// node as the author handed it.
-fn spoken_before_else_after<P: crate::ProfilePayload>(
-    before: &Doc<P>,
-    after: &Doc<P>,
-    id: RecipeNodeId,
-) -> SpokenNode {
+fn spoken_before_else_after<P>(before: &Doc<P>, after: &Doc<P>, id: RecipeNodeId) -> SpokenNode {
     match after.node(id) {
         Some(node) => written(before, id, node),
         None => before.spoken(id),
@@ -7560,11 +7556,7 @@ impl EditError {
     /// spelling of the refusal, which every door that writes or deletes
     /// a variable asks, and a client opening such an edit asks first.
     #[must_use]
-    pub fn output_refusal<P: crate::ProfilePayload>(
-        doc: &Doc<P>,
-        var: VarId,
-        door: CarryForwardDoor,
-    ) -> Option<Self> {
+    pub fn output_refusal<P>(doc: &Doc<P>, var: VarId, door: CarryForwardDoor) -> Option<Self> {
         let (node, _) = doc.var(var)?.def().output()?;
         Some(Self::VarIsAnOutput {
             var: doc.spoken_var(var),
@@ -7575,11 +7567,7 @@ impl EditError {
 }
 
 /// [`EditError::output_refusal`], as a door's early return.
-fn refuse_output<P: crate::ProfilePayload>(
-    doc: &Doc<P>,
-    id: VarId,
-    door: CarryForwardDoor,
-) -> Result<(), EditError> {
+fn refuse_output<P>(doc: &Doc<P>, id: VarId, door: CarryForwardDoor) -> Result<(), EditError> {
     EditError::output_refusal(doc, id, door).map_or(Ok(()), Err)
 }
 
@@ -7587,7 +7575,7 @@ fn refuse_output<P: crate::ProfilePayload>(
 /// that door's refusal: a variable the document does not hold, an
 /// output, or a defined one, which holds no value, notation or
 /// distribution of its own.
-fn standing_var<P: crate::ProfilePayload>(
+fn standing_var<P>(
     doc: &Doc<P>,
     var: &VarRef,
     door: CarryForwardDoor,
@@ -9586,7 +9574,7 @@ fn reread_seated(
 }
 
 /// `placement`'s bundle in `new`, as [`rebundle`] reads it.
-fn held_bundle<P: crate::ProfilePayload>(
+fn held_bundle<P>(
     doc: &Doc<P>,
     new: &Doc<P>,
     placement: RecipeNodeId,
@@ -11150,10 +11138,7 @@ fn stranded_reads<P: crate::ProfilePayload>(
 /// ([`crate::doc::witness_site_fault`], the same question the load
 /// door's walk asks of a file's store), rendered in this door's
 /// vocabulary.
-fn check_witness_site<P: crate::ProfilePayload>(
-    doc: &Doc<P>,
-    id: RecipeNodeId,
-) -> Result<(), EditError> {
+fn check_witness_site<P>(doc: &Doc<P>, id: RecipeNodeId) -> Result<(), EditError> {
     match crate::doc::witness_site_fault(doc, id) {
         None => Ok(()),
         Some(WitnessSiteFault::NoSuchNode) => Err(EditError::UnknownNode {

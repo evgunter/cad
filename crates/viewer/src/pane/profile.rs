@@ -572,10 +572,7 @@ pub(crate) fn edit_door_ui(
                 .push(frame::tool_news(&FormKind::EditProfile.refuses(&fault))),
         }
     }
-    ui.label(format!(
-        "profile {}",
-        crate::tree::spelled(&landed.spoken(node))
-    ));
+    ui.label(format!("profile {}", crate::tree::name_of(landed, node)));
     let loops = edit.loops().len();
     // Whether the draft is ahead of the landed run: it holds what the
     // document does not, or the run that answers the document is owed.

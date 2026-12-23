@@ -881,6 +881,11 @@ pub struct Doc<P> {
     /// else. Absent from the wire while empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) product: Option<VarId>,
+    /// What each placement copies, once asked ([`Doc::copy_index`]):
+    /// derived, never written, equal in every document and empty in a
+    /// clone.
+    #[serde(skip)]
+    pub(crate) kept_copies: crate::copies::KeptCopies,
 }
 
 /// **Which of the document's own fields hold a [`StableName`]** — one
@@ -1120,6 +1125,7 @@ impl<P> Doc<P> {
             appearance: AppearanceMap::new(),
             labels: BTreeMap::new(),
             product: None,
+            kept_copies: crate::copies::KeptCopies::default(),
         }
     }
 
@@ -2981,9 +2987,14 @@ impl<P> Doc<P> {
     /// nothing, and for a pick's copy: a copy of one piece of another
     /// placement reads that placement ([`Self::read_by`]) and copies no
     /// body of it.
-    pub(crate) fn copied_node(&self, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+    fn copied_node(&self, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+        self.copied_output(placement).map(|(node, _)| node)
+    }
+
+    /// [`Self::copied_node`], with the port of the body copied.
+    pub(crate) fn copied_output(&self, placement: RecipeNodeId) -> Option<(RecipeNodeId, u8)> {
         let root = *self.copy_chain(self.copied_read(placement)?).last()?;
-        self.vars.get(&root)?.def().output().map(|(node, _)| node)
+        self.vars.get(&root)?.def().output()
     }
 
     /// **The placements copying `var`**, in document order: each whose

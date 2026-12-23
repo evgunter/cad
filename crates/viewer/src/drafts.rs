@@ -1683,7 +1683,7 @@ impl Drafts {
                         };
                         self.let_go(why);
                         let base = sketch::held_written(doc, node)?;
-                        ProfileEdit::load(node, base, crate::tree::spelled(&doc.spoken(node)))
+                        ProfileEdit::load(node, base, crate::tree::name_of(doc, node))
                     }
                 };
                 if !deferred.is_empty() {
@@ -2225,7 +2225,7 @@ impl Drafts {
                 if !self.latch_on_datum(*node, doc) || let_go.is_empty() {
                     return None;
                 }
-                return Some(let_go_said(&let_go, Speaker::of(doc)));
+                return Some(let_go_said(&let_go, doc));
             }
             _ => return None,
         };
@@ -2759,10 +2759,13 @@ pub(crate) fn latch(slot: &mut Option<HeldPick>, doc: &Doc<ProfileProgram>, face
 
 /// **What a datum latched over the form's faces says**: that it draws on
 /// the datum now, and which faces it let go, each as it was said.
-fn let_go_said(let_go: &[HeldPick], by: Speaker<'_>) -> Sentence {
+fn let_go_said(let_go: &[HeldPick], doc: &Doc<ProfileProgram>) -> Sentence {
     let faces: Vec<String> = let_go
         .iter()
-        .map(|held| crate::tree::said(&pncad::document::Said(held, by).sentence()))
+        .map(|held| {
+            let said = pncad::document::Said(held, Speaker::of(doc)).sentence();
+            crate::tree::said_in(doc, &said)
+        })
         .collect();
     Sentence::from(format!(
         "{}: drawing on the selected datum; let go: {}",
@@ -2771,13 +2774,18 @@ fn let_go_said(let_go: &[HeldPick], by: Speaker<'_>) -> Sentence {
     ))
 }
 
-/// **A form's latch row, said**: the held pick by `by` ([`HeldPick`]), a
+/// **A form's latch row, said**: the held pick by `by` ([`HeldPick`]) and
+/// over the document `landed`, a
 /// node `by` no longer holds as the latch kept it; the empty pick's one
 /// spelling ([`crate::seats::NONE_PICKED`]) while nothing is held.
-pub(crate) fn latch_said(held: Option<&HeldPick>, by: Speaker<'_>) -> String {
+pub(crate) fn latch_said(
+    held: Option<&HeldPick>,
+    by: Speaker<'_>,
+    landed: Option<&Doc<ProfileProgram>>,
+) -> String {
     held.map_or_else(
         || crate::seats::NONE_PICKED.to_owned(),
-        |held| crate::tree::said(&pncad::document::Said(held, by).sentence()),
+        |held| crate::tree::said_landed(landed, &pncad::document::Said(held, by).sentence()),
     )
 }
 

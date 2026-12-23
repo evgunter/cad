@@ -333,7 +333,7 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
     // names, which are keyed by the `⊔` that gathered them.
     let assertion = finding.carried_assertion().map(|carried| match carried {
         CarriedAssertion::Claim(quieting) => Offer::commit(
-            format!("Assert {}", crate::tree::said(&quieting.said(by))),
+            format!("Assert {}", crate::tree::said_in(doc, &quieting.said(by))),
             SessionOp::AssertQuieting {
                 quieting: quieting.clone(),
             },
@@ -341,7 +341,7 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
         CarriedAssertion::Pair(pair) => Offer::Lead(Lead::AssertGap {
             label: format!(
                 "Assert a negative Gap between {}…",
-                crate::tree::said(&pair.said(by))
+                crate::tree::said_in(doc, &pair.said(by))
             ),
             pair: Box::new(pair.clone()),
         }),
@@ -401,7 +401,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                     add(
                         format!(
                             "Add {} to the product",
-                            crate::tree::said(&pncad::document::sentence!(by.node(node)))
+                            crate::tree::said_in(doc, &pncad::document::sentence!(by.node(node)))
                         ),
                         node,
                     )
@@ -416,7 +416,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                 add(
                     format!(
                         "Move {} into the world",
-                        crate::tree::said(&pncad::document::sentence!(by.node(node)))
+                        crate::tree::said_in(doc, &pncad::document::sentence!(by.node(node)))
                     ),
                     node,
                 )

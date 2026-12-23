@@ -418,6 +418,14 @@ impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
         let set = self.of_node(id);
         self.order(&set)
     }
+
+    /// [`Doc::repeats_source`], for a walk that asks of many; `None` for
+    /// a node that copies nothing.
+    pub(crate) fn repeats_source(&mut self, id: RecipeNodeId) -> Option<bool> {
+        let read = self.doc.copied_read(id)?;
+        let own = self.node(id);
+        Some(!own.is_none() && own != self.var(read))
+    }
 }
 
 impl<P: crate::ProfilePayload> Doc<P> {
@@ -610,12 +618,7 @@ impl<P: crate::ProfilePayload> Doc<P> {
     /// nothing.
     #[must_use]
     pub fn repeats_source(&self, id: RecipeNodeId) -> bool {
-        let Some(read) = self.copied_read(id) else {
-            return false;
-        };
-        let mut reach = Reach::new(self);
-        let own = reach.node(id);
-        !own.is_none() && own != reach.var(read)
+        Reach::new(self).repeats_source(id).unwrap_or(false)
     }
 
     /// **The indices `expr` reaches**, ordered outermost first

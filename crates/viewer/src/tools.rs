@@ -575,7 +575,10 @@ impl ToolNotice {
     /// ([`Speaker::within`]); with nothing landed, a node is words
     /// ([`crate::tree::by_tag_text`]), never its tag.
     pub fn said(&self, landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>) -> String {
-        crate::tree::said(&Said(self, crate::frame::landed_speaker(landed)).sentence())
+        crate::tree::said_landed(
+            landed.map(|(doc, _)| doc),
+            &Said(self, crate::frame::landed_speaker(landed)).sentence(),
+        )
     }
 }
 

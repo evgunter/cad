@@ -221,7 +221,7 @@ impl SpokenVar {
     /// have minted. An id names one variable within a document's
     /// history, as [`SpokenNode::respoken`] says of a node.
     #[must_use]
-    pub fn respoken<P: ProfilePayload>(&self, doc: &Doc<P>) -> Self {
+    pub fn respoken<P>(&self, doc: &Doc<P>) -> Self {
         if doc.var(self.id).is_some() {
             doc.spoken_var(self.id)
         } else {
@@ -283,7 +283,7 @@ impl Say for SpokenSpace {
     }
 }
 
-impl<P: ProfilePayload> Doc<P> {
+impl<P> Doc<P> {
     /// `id`, a space, as a sentence names it ([`SpokenSpace`]).
     pub fn spoken_space(&self, id: crate::var::VarId) -> SpokenSpace {
         let of = self.defined_by(id).map(|(node, _)| {
@@ -318,63 +318,16 @@ pub struct SpokenNode {
     id: RecipeNodeId,
     /// The kind noun, `None` for an id the document does not hold.
     kind: Option<&'static str>,
-    /// What it is called beyond its kind, `None` when it has neither a
-    /// label nor a body it copies, or is not held. Boxed so that a
-    /// spoken node stays 40 bytes on a 64-bit target (the id's two
-    /// words, the kind's two words, the box): the edit refusals hold up
-    /// to two, and every edit door returns them by value.
-    called: Option<Box<Called>>,
+    /// The node's label, `None` when it has none or is not held. Boxed
+    /// so that a spoken node stays 40 bytes on a 64-bit target (the
+    /// id's two words, the kind's two words, the box): the edit
+    /// refusals hold up to two, and every edit door returns them by
+    /// value.
+    label: Option<Box<Label>>,
 }
 
-/// **What a node is called beyond its kind**: its label, or, for a
-/// placement with none, what it copies.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Called {
-    Label(Label),
-    Copy(SpokenCopy),
-}
-
-/// **A placement as what it copies** ([`SpokenNode::copy`]): the source,
-/// and which of that source's placements this one is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpokenCopy {
-    of: SpokenNode,
-    piece: bool,
-    which: Option<usize>,
-    family: bool,
-}
-
-impl SpokenCopy {
-    /// The operation whose body it copies.
-    #[must_use]
-    pub fn of(&self) -> &SpokenNode {
-        &self.of
-    }
-
-    /// Whether it copies one piece of [`Self::of`] (a pick) rather than
-    /// its body.
-    #[must_use]
-    pub fn is_piece(&self) -> bool {
-        self.piece
-    }
-
-    /// Its 1-based position, in document order, among the placements
-    /// copying the same thing, `None` where it is the only one. Labelled
-    /// placements are counted, so labelling one renumbers no other.
-    #[must_use]
-    pub fn which(&self) -> Option<usize> {
-        self.which
-    }
-
-    /// Whether it is a pattern: a family of copies its own rule repeats.
-    #[must_use]
-    pub fn is_family(&self) -> bool {
-        self.family
-    }
-}
-
-// The width the box buys, held where clippy measures it: an unboxed
-// label makes it 56 bytes, and `PersistError`, which carries an
+// The width the label's box buys, held where clippy measures it: an
+// unboxed label makes it 56 bytes, and `PersistError`, which carries an
 // `EditError`, crosses clippy's 128-byte large-`Err` line.
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(core::mem::size_of::<SpokenNode>() == 40);
@@ -391,7 +344,7 @@ impl SpokenNode {
         Self {
             id,
             kind,
-            called: label.map(|label| Box::new(Called::Label(label))),
+            label: label.map(Box::new),
         }
     }
 
@@ -402,19 +355,17 @@ impl SpokenNode {
         Self {
             id,
             kind: None,
-            called: None,
+            label: None,
         }
     }
 
     /// The node an insert is minting, before the document holds it:
-    /// its kind and tag. An insert carries no label, so it has none, and
-    /// what it copies is said once the document holds it
-    /// ([`Doc::spoken`]).
+    /// its kind and tag. An insert carries no label, so it has none.
     pub(crate) fn entering<P, S: crate::Slot>(id: RecipeNodeId, node: &Node<P, S>) -> Self {
         Self {
             id,
             kind: Some(node_kind_noun(node)),
-            called: None,
+            label: None,
         }
     }
 
@@ -435,22 +386,7 @@ impl SpokenNode {
     /// `None` when it had none.
     #[must_use]
     pub fn label(&self) -> Option<&Label> {
-        match self.called.as_deref() {
-            Some(Called::Label(label)) => Some(label),
-            _ => None,
-        }
-    }
-
-    /// **What this node copies**, as the document held it when this was
-    /// built: a placement with no label is said by its source. `None`
-    /// for a labelled node, for one that is no placement, and for a
-    /// placement whose source the document does not hold.
-    #[must_use]
-    pub fn copy(&self) -> Option<&SpokenCopy> {
-        match self.called.as_deref() {
-            Some(Called::Copy(copy)) => Some(copy),
-            _ => None,
-        }
+        self.label.as_deref()
     }
 
     /// This node where the sentence knows what it is, mentioned in
@@ -480,7 +416,7 @@ impl SpokenNode {
     /// these ids. Every `respoken` in this tree and the viewer cites
     /// this paragraph.
     #[must_use]
-    pub fn respoken<P: ProfilePayload>(&self, doc: &Doc<P>) -> Self {
+    pub fn respoken<P>(&self, doc: &Doc<P>) -> Self {
         if self.kind.is_some() && doc.node(self.id).is_some() {
             doc.spoken(self.id)
         } else {
@@ -492,7 +428,7 @@ impl SpokenNode {
 impl SpokenNode {
     /// The node as text ([`sentence::spell`]'s, for a node).
     fn spell(&self, f: &mut dyn fmt::Write) -> fmt::Result {
-        match (self.kind, self.label()) {
+        match (self.kind, &self.label) {
             (Some(_), Some(label)) => {
                 f.write_str("\"")?;
                 // The quote and the escape are escaped, so a label
@@ -689,62 +625,18 @@ impl<P: ProfilePayload> Doc<P> {
     }
 }
 
-impl<P: ProfilePayload> Doc<P> {
+impl<P> Doc<P> {
     /// The node `id` as a sentence speaks it ([`SpokenNode`]), read off
     /// this document now.
     #[must_use]
     pub fn spoken(&self, id: RecipeNodeId) -> SpokenNode {
-        self.spoken_past(id, &mut Vec::new())
-    }
-
-    /// [`Self::spoken`], for a node reached down the copies `past`: a
-    /// copy of one of them is said by its kind, so a document whose
-    /// placements copy each other in a ring (one the edit door and the
-    /// load refuse) is still said.
-    fn spoken_past(&self, id: RecipeNodeId, past: &mut Vec<RecipeNodeId>) -> SpokenNode {
-        let Some(node) = self.node(id) else {
-            return SpokenNode::absent(id);
-        };
-        let called = match self.label(id) {
-            Some(label) => Some(Called::Label(label.clone())),
-            None if past.contains(&id) => None,
-            None => {
-                past.push(id);
-                self.spoken_copy(id, past).map(Called::Copy)
-            }
-        };
-        SpokenNode {
-            id,
-            kind: Some(node_kind_noun(node)),
-            called: called.map(Box::new),
-        }
-    }
-
-    /// The placement `id` as what it copies ([`SpokenCopy`]).
-    fn spoken_copy(&self, id: RecipeNodeId, past: &mut Vec<RecipeNodeId>) -> Option<SpokenCopy> {
-        let source = self.copy_origin(id)?;
-        let of = self.spoken_past(source.0, past);
-        of.kind?;
-        let copies: Vec<RecipeNodeId> = self
-            .copies()
-            .into_iter()
-            .filter(|&copy| self.copy_origin(copy) == Some(source))
-            .collect();
-        let which = copies.iter().position(|&copy| copy == id)? + 1;
-        Some(SpokenCopy {
-            of,
-            piece: source.1,
-            which: (copies.len() > 1).then_some(which),
-            family: self.repeats_source(id),
-        })
-    }
-
-    /// The operation the placement `id` copies, and whether it copies
-    /// one piece of it (a pick) rather than its body.
-    fn copy_origin(&self, id: RecipeNodeId) -> Option<(RecipeNodeId, bool)> {
-        match self.copied_node(id) {
-            Some(body) => Some((body, false)),
-            None => Some((self.operation_of(self.copied_read(id)?)?, true)),
+        match self.node(id) {
+            Some(node) => SpokenNode {
+                id,
+                kind: Some(node_kind_noun(node)),
+                label: self.label(id).cloned().map(Box::new),
+            },
+            None => SpokenNode::absent(id),
         }
     }
 }
@@ -2013,92 +1905,6 @@ mod tests {
             crate::test_support::node_text(&gone),
             format!("node {}", test_utils::refusal::tag(id.0.digest()))
         );
-    }
-
-    /// A tube, copied into the world twice, and a copy of the first copy.
-    fn copied() -> (Doc<ProfileProgram>, [RecipeNodeId; 4]) {
-        let tol = Tol::witness();
-        let insert = |doc: &Doc<ProfileProgram>, node| {
-            let edit = DocEdit::InsertNode {
-                node: Box::new(node),
-                fresh: Vec::new(),
-            };
-            let doc = doc.apply(&edit, tol).expect("inserts").doc;
-            let id = *doc.ids().last().expect("inserted");
-            (doc, id)
-        };
-        let copy = |body: RecipeNodeId| {
-            crate::Node::place(
-                crate::BodyRead::plain(crate::Operand::Node(body)),
-                crate::Operand::Var(crate::VarId::WORLD),
-                crate::stand().bundle(),
-            )
-        };
-        let (doc, tube) = insert(
-            &Doc::empty_derived("copied", tol),
-            crate::node::Node::Tube {
-                major_radius: test_support::len(1.0),
-                window: crate::node::TubeWindow::Full,
-                minor_radius: test_support::len(0.25),
-            },
-        );
-        let (doc, first) = insert(&doc, copy(tube));
-        let (doc, second) = insert(&doc, copy(tube));
-        let (doc, nested) = insert(&doc, copy(first));
-        (doc, [tube, first, second, nested])
-    }
-
-    /// A placement with no label carries what it copies, and which of
-    /// that body's placements it is where there are several; its text is
-    /// its kind and tag still, since a kept sentence finds it by them. A
-    /// label is said instead, and renumbers no other copy.
-    #[test]
-    fn an_unlabelled_placement_is_spoken_by_what_it_copies() {
-        let (doc, [tube, first, second, nested]) = copied();
-        let of = |doc: &Doc<ProfileProgram>, copy| {
-            let spoken = doc.spoken(copy);
-            spoken.copy().map(|copy| {
-                (
-                    copy.of().id(),
-                    copy.which(),
-                    copy.is_family(),
-                    copy.is_piece(),
-                )
-            })
-        };
-        assert_eq!(of(&doc, first), Some((tube, Some(1), false, false)));
-        assert_eq!(of(&doc, second), Some((tube, Some(2), false, false)));
-        assert_eq!(of(&doc, nested), Some((first, None, false, false)));
-        assert_eq!(of(&doc, tube), None, "a body copies nothing");
-        assert_eq!(
-            crate::test_support::node_text(&doc.spoken(first)),
-            format!("Place {}", test_utils::refusal::tag(first.0.digest()))
-        );
-        let labelled = DocEdit::SetLabel {
-            node: first,
-            label: Some(Label::new("inlet").expect("a label")),
-        };
-        let doc = doc.apply(&labelled, Tol::witness()).expect("labels").doc;
-        assert_eq!(of(&doc, first), None, "a label is what it is called");
-        assert_eq!(of(&doc, second), Some((tube, Some(2), false, false)));
-    }
-
-    /// Two placements copying each other, which no door admits, are
-    /// still said: the walk ends at the one it came from.
-    #[test]
-    fn placements_copying_in_a_ring_are_said() {
-        let (mut doc, [_, first, _, nested]) = copied();
-        let read = doc.output(nested, 0).expect("the copy's body");
-        let Some(crate::node::Node::Place { source, .. }) = doc.nodes.get_mut(&first) else {
-            panic!("a placement");
-        };
-        source.read = read;
-        let spoken = doc.spoken(first);
-        let outer = spoken.copy().expect("it copies the nested one");
-        assert_eq!(outer.of().id(), nested);
-        let inner = outer.of().copy().expect("which copies the first");
-        assert_eq!(inner.of().id(), first);
-        assert_eq!(inner.of().copy(), None, "and is said by its kind there");
     }
 
     /// A speaker that keeps nodes says a node its document holds as the

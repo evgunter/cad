@@ -349,7 +349,8 @@ fn draw_badge(
         // Frameless, so a control the reader can open still reads as a
         // badge in a row of badges.
         frame::Affordance::Opens => {
-            ui.add(egui::Button::new(toned(badge.label(), theme, badge.tone())).frame(false))
+            let label = crate::tree::said_in(on_screen, badge.said());
+            ui.add(egui::Button::new(toned(label, theme, badge.tone())).frame(false))
         }
     };
     match badge.detail() {
@@ -1870,7 +1871,7 @@ impl ViewerApp {
         let Some(placement) = self.tools.undo_pending(doc) else {
             return false;
         };
-        let said = crate::tree::spelled(&doc.spoken(placement));
+        let said = crate::tree::name_of(doc, placement);
         self.drafts.placement_undone(said);
         true
     }
@@ -3033,7 +3034,7 @@ impl ViewerApp {
             .session
             .checks_refusal()
             .zip(self.session.landed_pair())
-            .map(|(refusal, (doc, _))| crate::tree::said(&refusal.spoken(doc)));
+            .map(|(refusal, (doc, _))| crate::tree::said_in(doc, &refusal.spoken(doc)));
         let checks = frame::checks_badge(self.session.checks(), refused.as_deref());
         if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
             self.checks_shown = !self.checks_shown;
@@ -6791,98 +6792,73 @@ mod properties_pane_tests {
         );
     }
 
-    /// **A copy arriving in the lines under the name moves no row under
-    /// the pointer** ([`crate::spaces::copies`]): the extrude is copied
-    /// again while the pointer rests on its depth's doors.
+    /// **The copies listed under the name move no row under the
+    /// pointer** ([`crate::spaces::copies`]), whatever their number comes
+    /// to: from none to six and back, across the count they fold at,
+    /// each while the pointer rests on the depth's doors.
     ///
-    /// *Breaks if* a copy's line is drawn outside a hold's block.
+    /// *Breaks if* a copy's line, or the fold's own row, is drawn
+    /// outside a hold's block.
     #[test]
-    fn a_copys_line_arriving_moves_no_row_under_the_pointer() {
+    fn the_copies_listed_move_no_row_under_the_pointer() {
         let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
-        let doors = |painted: &[(String, egui::Rect)]| {
+        let at = |painted: &[(String, egui::Rect)], wanted: &str| {
             painted
                 .iter()
-                .find(|(run, _)| run == crate::widgets::DOORS)
+                .find(|(run, _)| run == wanted)
                 .map(|(_, rect)| rect.center())
-                .expect("the depth row's doors are painted")
         };
-        let before = doors(&pane.quiet());
-        pane.hovered(before);
-        pane.app.perform_batch(vec![
-            SessionOp::Place {
-                body: extrude().into(),
-                target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
-                name: Some(pncad::document::VarName::new("plate").expect("a name")),
-            },
-            SessionOp::Select(Selection::Node(extrude())),
-        ]);
-        pane.settled(quiescent, Some(before));
-        let painted = pane.hovered(before);
-        let copies = painted
-            .iter()
-            .filter(|(run, _)| run.starts_with("copy ") && run.ends_with(" is in the world"))
-            .count();
-        assert_eq!(
-            copies, 2,
-            "the premise: both copies are listed: {painted:?}"
-        );
-        let after = doors(&painted);
-        assert!(
-            (after.y - before.y).abs() < 1.0,
-            "the line under the pointer stays put: {before:?} then {after:?}"
-        );
-    }
-
-    /// **A fifth copy folds the lines under the name into one row, and
-    /// moves no row under the pointer.**
-    ///
-    /// *Breaks if* the fold's own row is drawn outside a hold's block.
-    #[test]
-    fn the_copies_folding_moves_no_row_under_the_pointer() {
-        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
         let doors = |painted: &[(String, egui::Rect)]| {
-            painted
-                .iter()
-                .find(|(run, _)| run == crate::widgets::DOORS)
-                .map(|(_, rect)| rect.center())
-                .expect("the depth row's doors are painted")
+            at(painted, crate::widgets::DOORS).expect("the depth row's doors are painted")
         };
-        let another = || {
+        let place = |second: bool| {
             vec![
                 SessionOp::Place {
                     body: extrude().into(),
                     target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
-                    name: None,
+                    name: second.then(|| pncad::document::VarName::new("plate").expect("a name")),
                 },
                 SessionOp::Select(Selection::Node(extrude())),
             ]
         };
+        let listed = |painted: &[(String, egui::Rect)]| {
+            let lines = painted
+                .iter()
+                .filter(|(run, _)| run.ends_with(" is in the world"))
+                .count();
+            painted
+                .iter()
+                .find_map(|(run, _)| run.strip_suffix(" copies")?.parse().ok())
+                .unwrap_or(lines)
+        };
+        // The startup document places it once.
         pane.app.perform_batch(vec![
-            SessionOp::Place {
-                body: extrude().into(),
-                target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
-                name: Some(pncad::document::VarName::new("plate").expect("a name")),
-            },
+            SessionOp::DeleteNode { node: placement() },
             SessionOp::Select(Selection::Node(extrude())),
         ]);
-        for _ in 0..2 {
-            pane.app.perform_batch(another());
-        }
         pane.settled(quiescent, None);
-        let before = doors(&pane.quiet());
-        pane.hovered(before);
-        pane.app.perform_batch(another());
-        pane.settled(quiescent, Some(before));
-        let painted = pane.hovered(before);
-        assert!(
-            painted.iter().any(|(run, _)| run == "5 copies"),
-            "the premise: the copies fold: {painted:?}"
-        );
-        let after = doors(&painted);
-        assert!(
-            (after.y - before.y).abs() < 1.0,
-            "the line under the pointer stays put: {before:?} then {after:?}"
-        );
+        assert_eq!(listed(&pane.quiet()), 0, "the premise: no copy yet");
+        for count in (1..=6usize).chain((0..6).rev()) {
+            let from = doors(&pane.quiet());
+            pane.hovered(from);
+            let held = pane.app.session.doc().placements_of(extrude());
+            pane.app.perform_batch(if count > held.len() {
+                place(held.len() == 1)
+            } else {
+                vec![
+                    SessionOp::Undo,
+                    SessionOp::Select(Selection::Node(extrude())),
+                ]
+            });
+            pane.settled(quiescent, Some(from));
+            let painted = pane.hovered(from);
+            assert_eq!(listed(&painted), count, "the premise: {painted:?}");
+            let to = doors(&painted);
+            assert!(
+                (to.y - from.y).abs() < 1.0,
+                "to {count} copies: {from:?} then {to:?}"
+            );
+        }
     }
 
     /// **A status arriving above the rows moves no row under the
@@ -11050,7 +11026,7 @@ mod properties_pane_tests {
                 failures.push((
                     crate::tree::said(&failure.title),
                     crate::tree::said(&failure.headline(notation)),
-                    crate::tree::spelled(&doc.spoken(id)),
+                    crate::tree::name_of(doc, id),
                 ));
             }
         }
@@ -13801,7 +13777,8 @@ mod properties_pane_tests {
             refused: 1,
         };
         let (landed, _) = driven.app.session.landed_pair().expect("the plate lands");
-        let refused_said = crate::tree::said(
+        let refused_said = crate::tree::said_in(
+            landed,
             &pncad::document::Said(&refused, pncad::document::Speaker::of(landed)).sentence(),
         );
         assert!(
@@ -13811,9 +13788,10 @@ mod properties_pane_tests {
         let spelled = crate::frame::Spelled::in_landed(refused.clone(), Some(landed));
         let badge =
             crate::frame::held_edges_badge(Some(&spelled), Some(landed)).expect("a refusal badges");
+        let badge_said = crate::tree::said_in(driven.app.session.doc(), badge.said());
         let badged = driven.quiet();
         assert!(
-            badged.iter().any(|(run, _)| *run == badge.label()),
+            badged.iter().any(|(run, _)| *run == badge_said),
             "the toolbar reads the held mark's refusal: {badged:?}"
         );
 
@@ -13849,7 +13827,7 @@ mod properties_pane_tests {
             "a viewport that did not draw leaves none of its reads standing"
         );
         driven.app.tree.set_visible(viewport, true);
-        assert!(driven.quiet().iter().any(|(run, _)| *run == badge.label()));
+        assert!(driven.quiet().iter().any(|(run, _)| *run == badge_said));
 
         driven.click("Select all edges");
         let said = driven.quiet();
@@ -22498,7 +22476,7 @@ mod properties_pane_tests {
                 .session
                 .node_row(placement())
                 .expect("the startup placement has a row");
-            crate::tree::headline(&row.spoken, row.which.as_deref()).lead
+            crate::tree::headline(row.name.clone(), row.which.as_deref()).lead
         }
 
         /// **A box hovered is the row hovered, and a click on it seats

@@ -1717,7 +1717,7 @@ pub enum PlacementError {
         /// Which side.
         side: MateSide,
         /// The node, by the label the tool kept.
-        node: SpokenNode,
+        node: crate::tree::Named,
     },
     /// A pick on a drawn family is read in no one member of it: a side
     /// reads one body (REFERENCES DM3), and the landed evaluation finds
@@ -1726,12 +1726,12 @@ pub enum PlacementError {
         /// Which side.
         side: MateSide,
         /// The family.
-        node: SpokenNode,
+        node: crate::tree::Named,
     },
     /// A node the editor was asked to open on is no placement.
     NotAPlacement {
         /// The node.
-        node: SpokenNode,
+        node: crate::tree::Named,
     },
     /// The constraint a `remove` asked to strike is no mate of
     /// its placement's bundle.
@@ -1807,21 +1807,15 @@ impl core::fmt::Display for PlacementError {
             Self::PickGone { side, node } => write!(
                 f,
                 "the {} pick is on {node}, which the document no longer holds",
-                side.name(),
-                node = crate::tree::spelled(node)
+                side.name()
             ),
             Self::MemberUnread { side, node } => write!(
                 f,
                 "the {} pick is on {node}, a family, and a side reads one body: pick on one \
                  drawn member of it, once the document has landed",
-                side.name(),
-                node = crate::tree::spelled(node)
+                side.name()
             ),
-            Self::NotAPlacement { node } => write!(
-                f,
-                "{node} is no placement",
-                node = crate::tree::spelled(node)
-            ),
+            Self::NotAPlacement { node } => write!(f, "{node} is no placement"),
             Self::NotAMate { .. } => {
                 f.write_str("the constraint is no mate of its placement's bundle")
             }
@@ -2137,14 +2131,14 @@ struct DraftInputs {
 }
 
 /// **A target as the editor's first row says it**: the space, and that
-/// it is not the world where it is not ([`crate::spaces::Stands::said`]),
+/// it is not the world where it is not ([`crate::spaces::Stands::target`]),
 /// or "a new space".
 #[must_use]
 pub fn said_target(doc: &Doc<ProfileProgram>, target: &PlaceTarget) -> String {
     match target {
         PlaceTarget::NewSpace => "a new space".to_owned(),
         PlaceTarget::Space(space) => {
-            crate::tree::said(&crate::spaces::Stands::at(doc, *space).said())
+            crate::tree::said_in(doc, &crate::spaces::Stands::at(doc, *space).target())
         }
     }
 }
@@ -2632,7 +2626,7 @@ impl PlacementEditor {
     ) -> Result<Self, PlacementError> {
         let Some(_) = doc.node(placement).and_then(Node::bundle) else {
             return Err(PlacementError::NotAPlacement {
-                node: doc.spoken(placement),
+                node: crate::tree::Named::of(doc, placement),
             });
         };
         Ok(Self::loaded(doc, placement))
@@ -3815,19 +3809,19 @@ impl PlacementEditor {
         if let Some(split) = &self.awaiting_half {
             return format!(
                 "{} is two bodies: choose the half to place",
-                crate::tree::spelled(split)
+                crate::tree::called(doc, split)
             );
         }
         let Some(door) = self.door() else {
             return NOTHING_OPEN.to_owned();
         };
         let placement = door.placement;
-        let spoken = doc.spoken(placement);
-        let said = crate::tree::spelled(&spoken);
-        // A placement with no label is said as the copy it is, which
-        // says its kind.
+        let said = crate::tree::name_of(doc, placement);
+        // A placement with no label is said as the copy or the pattern
+        // it is, which says its kind.
+        let as_copy = crate::tree::named_as_copy(doc, placement).is_some();
         let kind = |noun: &str| {
-            let noun = if spoken.copy().is_some() { "" } else { noun };
+            let noun = if as_copy { "" } else { noun };
             format!("{noun}{said}")
         };
         let entities = said_entities(&reads(self.active_kind()));
@@ -4079,12 +4073,13 @@ impl PlacementEditor {
             if let Some(datum) = drafted.datum() {
                 if doc.node(datum).is_none() {
                     let gone = drafted.held_nodes();
+                    let said = gone
+                        .into_iter()
+                        .next()
+                        .map_or_else(|| doc.spoken(datum), |(_, said)| said);
                     return Err(PlacementError::PickGone {
                         side,
-                        node: gone
-                            .into_iter()
-                            .next()
-                            .map_or_else(|| doc.spoken(datum), |(_, said)| said),
+                        node: crate::tree::Named::spoken(doc, said),
                     });
                 }
                 let read =
@@ -4132,7 +4127,7 @@ impl PlacementEditor {
                 if doc.node(pick.node()).is_none() {
                     return Err(PlacementError::PickGone {
                         side,
-                        node: Self::spoken(doc, held, pick.node()),
+                        node: crate::tree::Named::spoken(doc, Self::spoken(doc, held, pick.node())),
                     });
                 }
                 let entity = pick.entity();
@@ -4142,7 +4137,7 @@ impl PlacementEditor {
                 }
                 .ok_or_else(|| PlacementError::MemberUnread {
                     side,
-                    node: Self::spoken(doc, held, pick.node()),
+                    node: crate::tree::Named::spoken(doc, Self::spoken(doc, held, pick.node())),
                 })?;
                 let reading = MateReading::at_site(row.kind, seat, entity, ev, &site).ok_or(
                     PlacementError::KindDoesNotRead {

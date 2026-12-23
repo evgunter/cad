@@ -1677,7 +1677,7 @@ impl MeasureUnavailable {
     /// version of the document it was raised over
     /// ([`SpokenVar::respoken`]).
     #[must_use]
-    pub fn respoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> Self {
+    pub fn respoken<P>(&self, doc: &crate::doc::Doc<P>) -> Self {
         match self {
             Self::BandHasNoMeasure { param } => Self::BandHasNoMeasure {
                 param: param.respoken(doc),

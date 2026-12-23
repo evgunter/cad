@@ -245,7 +245,7 @@ fn a_joined_line_splits_back_into_the_notices_it_was_made_from() {
     let dashes = frame::Message::new(
         frame::Subject::Document,
         AdmissionFault::NotShown {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(3))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(3))).into(),
             space: Box::new(spoken_space(9)),
         }
         .to_string(),
@@ -382,47 +382,47 @@ fn spoken_space(tag: u64) -> pncad::document::SpokenSpace {
 fn every_cause() -> Vec<AdmissionFault> {
     vec![
         AdmissionFault::NoSuchNode {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(4))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(4))).into(),
         },
         AdmissionFault::DrawsNothing {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(5))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(5))).into(),
         },
         AdmissionFault::NotASpace {
             space: Box::new(spoken_space(19)),
         },
         AdmissionFault::NotDrawn {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(20))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(20))).into(),
         },
         AdmissionFault::InTheWorld {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(6))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(6))).into(),
         },
         AdmissionFault::NotEvaluated {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(7))).into(),
         },
         AdmissionFault::DrawnOnAFrame {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(21))).into(),
             into: Some(Box::new(spoken_space(25))),
         },
         AdmissionFault::DrawnInSpaces(viewer::world::InSpaces {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(22))).into(),
             spaces: vec![spoken_space(23), spoken_space(24)],
         }),
         AdmissionFault::NoSpace {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(8))).into(),
         },
         AdmissionFault::Stranded {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(26))).into(),
         },
         AdmissionFault::MovedSpace {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(9))).into(),
             into: Box::new(spoken_space(10)),
         },
         AdmissionFault::NoSuchSpace {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(15))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(15))).into(),
             space: Box::new(spoken_space(16)),
         },
         AdmissionFault::NotShown {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(17))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(17))).into(),
             space: Box::new(spoken_space(18)),
         },
     ]
@@ -463,7 +463,7 @@ fn a_withdrawn_cause_never_carries_the_list_mark() {
     assert_eq!(
         covered.len(),
         cause_ordinal(&AdmissionFault::NotShown {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))).into(),
             space: Box::new(spoken_space(2)),
         }) + 1,
         "the vocabulary is bigger than this row covers — see `cause_ordinal`'s obligation",
@@ -495,10 +495,10 @@ fn a_withdrawn_cause_never_carries_the_list_mark() {
 fn a_space_not_known_yet_ranks_below_a_space_that_refuses() {
     let admission = |fault| Refusal::Display(DisplayFault::Admission(fault));
     let waiting = admission(AdmissionFault::NotEvaluated {
-        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))),
+        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(1))).into(),
     });
     let refused = admission(AdmissionFault::InTheWorld {
-        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(2))),
+        node: SpokenNode::absent(RecipeNodeId::new(0, tagged(2))).into(),
     });
     assert!(waiting.rank() > refused.rank());
     let kept = Refusal::preferred(Some(waiting), refused);
@@ -1127,7 +1127,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
         .expect("the unrun copy badges");
     assert_eq!(badge.tone(), frame::Tone::Actionable);
     assert_eq!(
-        badge.label(),
+        viewer::tree::said_in(&later, badge.said()),
         "picture: copy 2 of Extrude is not drawn: pick: this node is not a node of the document \
          this evaluation ran over. Recourse: ask about one of that document's nodes, or evaluate the \
          document the node is in",
@@ -3837,7 +3837,7 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
     // placement went: two typed values, each rendering itself, which
     // is the join's rule.
     // The space is named by its kind, never its tag (GUI-DESIGN G4).
-    let in_the_world = "InstantiatePart is in the world, the product's space, so the free-move \
+    let in_the_world = "InstantiatePart is in the world, so the free-move \
          probe refuses. Free-move moves another shown space";
     let not_shown = "InstantiatePart's free-move moves Space, which is not shown — every body \
          in it is read by an operation and drawn there — so there is no picture of it to move";
@@ -4249,7 +4249,7 @@ fn every_withdrawal_kind_rides_beside_a_refusal() {
     let gone = |node: u64| Withdrawn {
         held: viewer::display::Held::Node(RecipeNodeId::new(0, tagged(node))),
         cause: AdmissionFault::NoSuchNode {
-            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(node))),
+            node: SpokenNode::absent(RecipeNodeId::new(0, tagged(node))).into(),
         },
     };
     let report = PruneReport {

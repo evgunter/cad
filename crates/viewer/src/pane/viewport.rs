@@ -1943,6 +1943,23 @@ impl ViewerBehavior<'_> {
             .clone()
             .filter(|_| !self.session.names_ahead_of_the_picture())
             .map(|refused| frame::Spelled::in_landed(refused, landed));
+        // What a caption stands clear of, read only where one is drawn.
+        let captioned = self.index.is_some_and(|index| index.mixes_spaces(&display));
+        let outlines = if captioned {
+            [
+                &framed.profiles,
+                &framed.stand_ins,
+                &framed.lit,
+                &framed.preview,
+                &framed.construction,
+            ]
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect()
+        } else {
+            Vec::new()
+        };
         let mut construction = framed.construction;
         construction.extend(self.revolve_axes_lane(&display));
         let marks = composed
@@ -2085,11 +2102,19 @@ impl ViewerBehavior<'_> {
             pixels_per_point,
             *self.notation,
         );
-        self.step_overlay(ui, rect, viewport, pixels_per_point);
+        let steps = self.step_overlay(ui, rect, viewport, pixels_per_point);
         self.stand_in_captions(ui, rect);
         self.failure_callouts(ui, rect, viewport, pixels_per_point);
-        let overlays = self.overlays(ui, rect);
-        self.space_captions(ui, rect, &display, (viewport, pixels_per_point), &overlays);
+        if captioned {
+            let overlays = [self.overlays(ui, rect), steps].concat();
+            let eye = super::captions::Eye {
+                camera: self.camera,
+                rect,
+                viewport,
+                pixels_per_point,
+            };
+            self.space_captions(ui, eye, &display, &outlines, &overlays);
+        }
     }
 
     /// **What is written over the picture as it was last drawn**: the
@@ -2169,15 +2194,16 @@ impl ViewerBehavior<'_> {
         rect: egui::Rect,
         viewport: ViewportSize,
         pixels_per_point: f64,
-    ) {
+    ) -> Vec<egui::Rect> {
+        let mut written = Vec::new();
         let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
-            return;
+            return written;
         };
         let Some((drawn, loops)) = self.edited_drawing(node) else {
-            return;
+            return written;
         };
         let Some(aspect) = viewport.aspect() else {
-            return;
+            return written;
         };
         #[allow(clippy::cast_possible_truncation)]
         let scale = pixels_per_point as f32;
@@ -2227,6 +2253,7 @@ impl ViewerBehavior<'_> {
                     at - egui::vec2(2.0, galley.size().y),
                     galley.size() + egui::vec2(4.0, 0.0),
                 );
+                written.push(frame);
                 painter.rect_filled(
                     frame,
                     2.0,
@@ -2257,6 +2284,7 @@ impl ViewerBehavior<'_> {
                 ));
             }
         }
+        written
     }
 
     /// **What each stand-in is standing in for, said on the picture**:
@@ -2272,8 +2300,8 @@ impl ViewerBehavior<'_> {
         for (row, (stand_in, reader)) in pairs.into_iter().enumerate() {
             let said = format!(
                 "showing {} in place of {}",
-                crate::tree::spelled(&doc.spoken(stand_in)),
-                crate::tree::spelled(&doc.spoken(reader))
+                crate::tree::name_of(doc, stand_in),
+                crate::tree::name_of(doc, reader)
             );
             egui::Area::new(stand_in_caption_id(ui, row))
                 .order(egui::Order::Foreground)
@@ -2547,7 +2575,7 @@ impl ViewerBehavior<'_> {
         if let (Some(corner), false) = (overflow_at, overflowed.is_empty()) {
             let names: Vec<String> = overflowed
                 .iter()
-                .map(|node| crate::tree::spelled(&doc.spoken(*node)))
+                .map(|node| crate::tree::name_of(doc, *node))
                 .collect();
             let of = egui::Id::new((laid_out, overflow_width.to_bits(), &names));
             let drawn = egui::Area::new(overflow_id)
@@ -3638,7 +3666,8 @@ mod tests {
             .iter()
             .map(|face| {
                 let by = pncad::document::Speaker::of(landed).within(eval);
-                crate::tree::said(
+                crate::tree::said_in(
+                    landed,
                     &pncad::document::Said(&crate::tree::PickedName::face(face), by).sentence(),
                 )
             })

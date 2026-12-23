@@ -1345,7 +1345,7 @@ impl ViewerBehavior<'_> {
         });
         let waiting = tool
             .awaiting_half()
-            .map(|split| (0, crate::tree::spelled(split)));
+            .map(|split| (0, crate::tree::called(self.session.committed_doc(), split)));
         if let Some((_, half)) = half_rows(ui, waiting, &self.theme) {
             // The open tool takes the half itself, as a test drives it;
             // the panel is drawn over what it opened next frame.
@@ -1380,8 +1380,10 @@ impl ViewerBehavior<'_> {
                 {
                     edited.pick_target();
                 }
-                if ui.button("the world").clicked() {
-                    edited.set_target(PlaceTarget::space(pncad::document::VarId::WORLD));
+                let world = pncad::document::VarId::WORLD;
+                let named = crate::spaces::Stands::at(self.session.committed_doc(), world).name();
+                if ui.button(named).clicked() {
+                    edited.set_target(PlaceTarget::space(world));
                 }
                 if ui.button("a new space").clicked() {
                     edited.set_target(PlaceTarget::NewSpace);
@@ -1802,7 +1804,9 @@ impl ViewerBehavior<'_> {
                     ui.label(crate::pane::properties::THROUGH);
                     crate::pane::properties::related_entry(ui, doc, through, ops);
                 }
-                crate::widgets::repoint_button(ui, button, ops);
+                if let Some(button) = button {
+                    crate::widgets::repoint_button(ui, button, ops);
+                }
             });
         });
     }
@@ -2156,6 +2160,7 @@ impl ViewerBehavior<'_> {
             _ => None,
         };
         let speaker = frame::landed_speaker(self.session.landed_pair());
+        let landed = self.session.landed_pair().map(|(doc, _)| doc);
         // A datum drawn on traces nothing: its row alone.
         let rows: &[(&str, bool)] = if self.drafts.on_datum.is_some() {
             &[(ON_THE_FACE, true)]
@@ -2211,10 +2216,11 @@ impl ViewerBehavior<'_> {
                     // After the button, so a long name wraps rather than
                     // pushing the button out of the pane.
                     let said = match &self.drafts.on_datum {
-                        Some(datum) if plane => {
-                            crate::tree::said(&pncad::document::sentence!(speaker.mention(datum)))
-                        }
-                        _ => crate::drafts::latch_said(held.as_ref(), speaker),
+                        Some(datum) if plane => crate::tree::said_landed(
+                            landed,
+                            &pncad::document::sentence!(speaker.mention(datum)),
+                        ),
+                        _ => crate::drafts::latch_said(held.as_ref(), speaker, landed),
                     };
                     ui.label(said);
                 })
@@ -2634,7 +2640,9 @@ impl ViewerBehavior<'_> {
             return;
         };
         let by = frame::landed_speaker(self.session.landed_pair());
-        let node = crate::tree::said(&pncad::document::sentence!(by.node(tool.node())));
+        let landed = self.session.landed_pair().map(|(doc, _)| doc);
+        let node =
+            crate::tree::said_landed(landed, &pncad::document::sentence!(by.node(tool.node())));
         // What moves with a profile put on another frame, read once per
         // document change (`DocSession::moved_with`).
         let moves = tool
@@ -2661,7 +2669,7 @@ impl ViewerBehavior<'_> {
         if let Some(moves) = &moves {
             crate::widgets::message_toned(
                 ui,
-                crate::combine::moves_line(moves, by),
+                crate::combine::moves_line(moves, self.session.committed_doc()),
                 &self.theme,
                 Tone::Advisory,
             );
@@ -2839,7 +2847,7 @@ impl ViewerBehavior<'_> {
             ui.weak(match target {
                 Some(target) => format!(
                     "{count} edges picked on {}",
-                    crate::tree::said(&Said(&target, Speaker::of(doc)).sentence())
+                    crate::tree::said_in(doc, &Said(&target, Speaker::of(doc)).sentence())
                 ),
                 None => open_pick(EdgeRole::Blended.name()),
             })
@@ -4061,8 +4069,11 @@ mod sketch_face_said {
         let by = crate::frame::landed_speaker(session.landed_pair());
         let last = "the end cap of plinth".to_owned();
         assert_eq!(
-            [&drafts.on_face, &drafts.trace_face]
-                .map(|held| crate::drafts::latch_said(held.as_ref(), by)),
+            [&drafts.on_face, &drafts.trace_face].map(|held| crate::drafts::latch_said(
+                held.as_ref(),
+                by,
+                session.landed_pair().map(|(doc, _)| doc)
+            )),
             [last.clone(), last],
             "each latch says its face's node by its last label"
         );

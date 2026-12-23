@@ -1,11 +1,16 @@
 //! **The caption of each space the picture shows that is not the
 //! world** (GUI-DESIGN G6): the picture draws every space where the
 //! recipe stands it, so a body in a space of its own looks as if it
-//! stood among the world's. Its space is said beside it, in the words
+//! stood among the world's. Its space is said under it, in the words
 //! every pane says it in ([`crate::spaces::Stands`]).
 //!
-//! A document whose shown bodies are all in the world has no caption,
-//! and nothing here reads its meshes.
+//! **Only where a picture can be misread**: one body stands beside
+//! nothing, and bodies that are all in the world stand where they look
+//! to ([`PickIndex::mixes_spaces`]). There nothing here reads a mesh.
+//!
+//! **A caption has one place, under what it captions, or it is not
+//! drawn** ([`place`]), read off this frame alone: the selected body's
+//! Properties say its space whether the picture does or not.
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, Module
 //! boundaries).
@@ -14,6 +19,7 @@ use std::collections::BTreeMap;
 
 use eframe::egui;
 use pncad::document::VarId;
+use pncad::geom_core::Point3;
 
 use crate::camera::Camera;
 use crate::display::DisplayView;
@@ -21,7 +27,7 @@ use crate::input::ViewportSize;
 use crate::pickindex::PickIndex;
 use crate::spaces::Stands;
 
-/// The gap a caption keeps from a body, from another caption and from
+/// The gap a caption keeps from everything it stands clear of and from
 /// the viewport's edge.
 const GAP: f32 = 8.0;
 
@@ -37,39 +43,65 @@ struct Seen {
     spaces: BTreeMap<VarId, egui::Rect>,
 }
 
-/// What the picture shows of `index` under `display`, `None` where every
-/// drawn body is in the world.
-fn seen(
-    index: &PickIndex,
-    display: &DisplayView,
-    camera: &Camera,
-    rect: egui::Rect,
-    (viewport, pixels_per_point): (ViewportSize, f64),
-) -> Option<Seen> {
-    if !index.shows_a_space(display) {
+/// A frame's camera, over the viewport `rect` of the window.
+#[derive(Clone, Copy)]
+pub(super) struct Eye<'a> {
+    pub(super) camera: &'a Camera,
+    pub(super) rect: egui::Rect,
+    pub(super) viewport: ViewportSize,
+    pub(super) pixels_per_point: f64,
+}
+
+impl Eye<'_> {
+    /// The part of `from`–`to` at the near plane or past it, in points
+    /// on the window; `None` where all of it is nearer, which the
+    /// picture draws none of.
+    fn leg(&self, from: Point3<f64>, to: Point3<f64>) -> Option<[egui::Pos2; 2]> {
+        let (eye, forward) = (self.camera.eye(), self.camera.forward());
+        let past = |p: Point3<f64>| (p - eye).dot(forward) - self.camera.near();
+        let clipped = match (past(from), past(to)) {
+            (a, b) if a < 0.0 && b < 0.0 => return None,
+            (a, b) if a < 0.0 => [from + (to - from) * (a / (a - b)), to],
+            (a, b) if b < 0.0 => [from, from + (to - from) * (a / (a - b))],
+            _ => [from, to],
+        };
+        let aspect = self.viewport.aspect()?;
+        let [Some(from), Some(to)] = clipped.map(|p| {
+            let ndc = self.camera.project(p, aspect).ok()??;
+            let px = self.viewport.cursor_of([ndc[0], ndc[1]])?;
+            Some(on_screen(self.rect, px, self.pixels_per_point))
+        }) else {
+            return None;
+        };
+        Some([from, to])
+    }
+
+    /// What the view shows of the box with these corners, bit `k` of a
+    /// corner's place its side along axis `k`.
+    fn boxed(&self, corners: &[Point3<f64>; 8]) -> Option<egui::Rect> {
+        let ends: Vec<egui::Pos2> = (0..8usize)
+            .flat_map(|from| (0..3).map(move |axis| (from, from | 1 << axis)))
+            .filter(|(from, to)| from != to)
+            .filter_map(|(from, to)| self.leg(corners[from], corners[to]))
+            .flatten()
+            .collect();
+        let held = egui::Rect::from_points(&ends);
+        (!ends.is_empty() && held.intersects(self.rect)).then(|| held.intersect(self.rect))
+    }
+}
+
+/// What the picture shows of `index` under `display`, `None` where no
+/// space needs saying.
+fn seen(index: &PickIndex, display: &DisplayView, eye: Eye<'_>) -> Option<Seen> {
+    if !index.mixes_spaces(display) {
         return None;
     }
-    let aspect = viewport.aspect()?;
     let mut seen = Seen {
         faces: Vec::new(),
         spaces: BTreeMap::new(),
     };
     for part in index.drawn_boxes(display) {
-        for corners in part.faces {
-            // A corner behind the eye has no place on screen, and its
-            // face reaches past the edge of the view: the ones in front
-            // still say which side of the view it covers.
-            let at: Vec<egui::Pos2> = corners
-                .into_iter()
-                .filter_map(|corner| camera.project(corner, aspect).ok().flatten())
-                .filter_map(|ndc| viewport.cursor_of([ndc[0], ndc[1]]))
-                .map(|px| on_screen(rect, px, pixels_per_point))
-                .collect();
-            let face = egui::Rect::from_points(&at);
-            if at.is_empty() || !face.intersects(rect) {
-                continue;
-            }
-            let face = face.intersect(rect);
+        for face in part.faces.iter().filter_map(|face| eye.boxed(face)) {
             seen.faces.push(face);
             if let Some(space) = part.space.filter(|&space| space != VarId::WORLD) {
                 seen.spaces
@@ -92,83 +124,107 @@ fn on_screen(rect: egui::Rect, px: [f64; 2], pixels_per_point: f64) -> egui::Pos
         )
 }
 
-/// **Where each caption stands**: beside the box of what it captions —
-/// under it, over it, right of it, left of it, whichever is free first —
-/// and else in a corner of the view. Free is inside `rect`, and a gap
-/// clear of everything in `taken` and of the captions placed before it.
-/// `None` where nothing is free: a caption never covers the part, so a
-/// view the part fills shows none.
+/// **What a caption stands clear of**: boxes (drawn faces, and what
+/// else is written over the picture) and legs (the drawn profiles and
+/// datums, which a person clicks), in points.
+#[derive(Default)]
+struct Taken {
+    boxes: Vec<egui::Rect>,
+    legs: Vec<[egui::Pos2; 2]>,
+}
+
+impl Taken {
+    /// Whether `at` is a gap clear of all of it.
+    fn clears(&self, at: egui::Rect) -> bool {
+        // A hair inside, so a box exactly a gap away is clear.
+        let clear = at.expand(GAP - 0.5);
+        !self.boxes.iter().any(|taken| taken.intersects(clear))
+            && !self.legs.iter().any(|&leg| crosses(clear, leg))
+    }
+}
+
+/// Whether any of the leg `from`–`to` is in `held`: what is left of it
+/// between each pair of sides in turn.
+fn crosses(held: egui::Rect, [from, to]: [egui::Pos2; 2]) -> bool {
+    let along = to - from;
+    let (mut start, mut end) = (0.0f32, 1.0f32);
+    for (at, step, low, high) in [
+        (from.x, along.x, held.left(), held.right()),
+        (from.y, along.y, held.top(), held.bottom()),
+    ] {
+        if step == 0.0 {
+            if at < low || at > high {
+                return false;
+            }
+            continue;
+        }
+        let (a, b) = ((low - at) / step, (high - at) / step);
+        start = start.max(a.min(b));
+        end = end.min(a.max(b));
+    }
+    start <= end
+}
+
+/// **Where each caption stands**: under the box of what it captions,
+/// centred on it and slid inside `rect`; where that would run into a
+/// caption placed before it, under that one. `None`, and not drawn,
+/// where the place is outside `rect` or not a gap clear of `taken`:
+/// there is no second place to jump to.
 fn place(
     rect: egui::Rect,
     wanted: &[(egui::Vec2, egui::Rect)],
-    taken: &[egui::Rect],
+    taken: &Taken,
 ) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(GAP);
-    let mut taken = taken.to_vec();
+    let mut placed: Vec<egui::Rect> = Vec::new();
     wanted
         .iter()
         .map(|&(size, about)| {
-            let across = |at: f32, low: f32, high: f32| at.min(high).max(low);
-            let x = across(
-                about.center().x - size.x / 2.0,
-                room.left(),
-                room.right() - size.x,
-            );
-            let y = across(
-                about.center().y - size.y / 2.0,
-                room.top(),
-                room.bottom() - size.y,
-            );
-            let place = [
-                egui::pos2(x, about.bottom() + GAP),
-                egui::pos2(x, about.top() - GAP - size.y),
-                egui::pos2(about.right() + GAP, y),
-                egui::pos2(about.left() - GAP - size.x, y),
-                room.left_top(),
-                egui::pos2(room.right() - size.x, room.top()),
-                egui::pos2(room.left(), room.bottom() - size.y),
-                egui::pos2(room.right() - size.x, room.bottom() - size.y),
-            ]
-            .into_iter()
-            .map(|at| egui::Rect::from_min_size(at, size))
-            .find(|at| {
-                // A hair inside, so a box exactly a gap away is clear.
-                let clear = at.expand(GAP - 0.5);
-                rect.shrink(GAP - 0.5).contains_rect(*at)
-                    && !taken.iter().any(|t| t.intersects(clear))
-            })?;
-            taken.push(place);
-            Some(place)
+            let left = (about.center().x - size.x / 2.0)
+                .min(room.right() - size.x)
+                .max(room.left());
+            let under =
+                |bottom: f32| egui::Rect::from_min_size(egui::pos2(left, bottom + GAP), size);
+            let mut at = under(about.bottom());
+            // Each step goes under a caption lower than the last, so
+            // each caption is passed at most once.
+            while let Some(earlier) = placed
+                .iter()
+                .find(|held| held.intersects(at.expand(GAP - 0.5)))
+            {
+                at = under(earlier.bottom());
+            }
+            let stands = rect.shrink(GAP - 0.5).contains_rect(at) && taken.clears(at);
+            stands.then(|| {
+                placed.push(at);
+                at
+            })
         })
         .collect()
 }
 
 impl crate::app::ViewerBehavior<'_> {
-    /// **Each shown space that is not the world, captioned beside what
+    /// **Each shown space that is not the world, captioned under what
     /// stands in it**, sized and coloured as the picture's other labels
-    /// and clear of every drawn body and of `overlays`, what else is
-    /// written over the picture. Painted, not laid out: it takes no
+    /// and clear of every drawn body, of `outlines`, the ends of each
+    /// drawn leg of a profile or a datum, and of `overlays`, what else
+    /// is written over the picture. Painted, not laid out: it takes no
     /// pointer, so a pick passes through it.
     pub(super) fn space_captions(
         &self,
         ui: &egui::Ui,
-        rect: egui::Rect,
+        eye: Eye<'_>,
         display: &DisplayView,
-        (viewport, pixels_per_point): (ViewportSize, f64),
+        outlines: &[[f32; 3]],
         overlays: &[egui::Rect],
     ) {
         let (Some(index), Some((doc, _))) = (self.index, self.session.landed_pair()) else {
             return;
         };
-        let Some(seen) = seen(
-            index,
-            display,
-            self.camera,
-            rect,
-            (viewport, pixels_per_point),
-        ) else {
+        let Some(seen) = seen(index, display, eye) else {
             return;
         };
+        let rect = eye.rect;
         let painter = ui.painter_at(rect);
         let ink = ui.visuals().text_color();
         let (galleys, wanted): (Vec<_>, Vec<_>) = seen
@@ -178,7 +234,7 @@ impl crate::app::ViewerBehavior<'_> {
             .filter(|&(&space, _)| doc.var(space).is_some())
             .map(|(&space, &about)| {
                 let galley = painter.layout(
-                    crate::tree::said(&Stands::at(doc, space).said()),
+                    crate::tree::said_in(doc, &Stands::at(doc, space).within()),
                     super::viewport::label_font(),
                     ink,
                     WIDTH.min(rect.width() - 2.0 * GAP),
@@ -187,8 +243,14 @@ impl crate::app::ViewerBehavior<'_> {
                 (galley, (size, about))
             })
             .unzip();
-        let mut taken = seen.faces;
-        taken.extend_from_slice(overlays);
+        let point = |p: [f32; 3]| Point3::from_array(p.map(f64::from));
+        let taken = Taken {
+            boxes: [seen.faces.as_slice(), overlays].concat(),
+            legs: outlines
+                .chunks_exact(2)
+                .filter_map(|leg| eye.leg(point(leg[0]), point(leg[1])))
+                .collect(),
+        };
         for (galley, at) in galleys.into_iter().zip(place(rect, &wanted, &taken)) {
             if let Some(at) = at {
                 painter.galley(at.min, galley, ink);
@@ -200,7 +262,7 @@ impl crate::app::ViewerBehavior<'_> {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use super::{GAP, place};
+    use super::{Eye, GAP, Taken, place};
     use eframe::egui::{Rect, Vec2, pos2, vec2};
 
     const SIZE: Vec2 = vec2(120.0, 14.0);
@@ -213,62 +275,91 @@ mod tests {
         Rect::from_min_size(pos2(x, y), vec2(w, h))
     }
 
+    /// Boxes a caption stands clear of.
+    fn boxes(boxes: &[Rect]) -> Taken {
+        Taken {
+            boxes: boxes.to_vec(),
+            legs: Vec::new(),
+        }
+    }
+
     /// Reds if a caption is centred on its body, or stood on it with no
     /// gap.
     #[test]
     fn a_caption_stands_under_its_body_and_off_it() {
         let own = body(300.0, 150.0, 100.0, 80.0);
-        let placed = place(view(), &[(SIZE, own)], &[own])[0].expect("there is room");
+        let placed = place(view(), &[(SIZE, own)], &boxes(&[own]))[0].expect("there is room");
         assert_eq!(placed.top(), own.bottom() + GAP);
         assert_eq!(placed.center().x, own.center().x);
     }
 
-    /// Two spaces side by side, a third behind them: every caption is
-    /// placed, none over another nor over any body. Reds if a caption
-    /// reads only its own body, or none of the captions before it.
+    /// Spaces side by side: where two captions would overlap, the later
+    /// stands under the earlier. Reds if a caption reads none of the
+    /// captions before it, or moves aside instead of down.
     #[test]
-    fn several_captions_cover_neither_a_body_nor_each_other() {
-        let bodies = [
-            body(250.0, 150.0, 80.0, 80.0),
-            body(340.0, 150.0, 80.0, 80.0),
-            body(300.0, 245.0, 80.0, 60.0),
-        ];
+    fn a_later_caption_stands_under_the_one_it_would_overlap() {
+        let bodies = [250.0, 300.0, 350.0].map(|x| body(x, 150.0, 40.0, 80.0));
         let wanted: Vec<_> = bodies.iter().map(|&own| (SIZE, own)).collect();
-        let placed: Vec<Rect> = place(view(), &wanted, &bodies)
+        let placed: Vec<Rect> = place(view(), &wanted, &boxes(&bodies))
             .into_iter()
             .map(|at| at.expect("there is room for three"))
             .collect();
         for (i, at) in placed.iter().enumerate() {
-            assert!(view().contains_rect(*at), "in the view: {at:?}");
-            assert!(bodies.iter().all(|b| !b.intersects(*at)), "{at:?}");
-            assert!(
-                placed[i + 1..].iter().all(|other| !other.intersects(*at)),
-                "{placed:?}"
-            );
+            assert_eq!(at.center().x, bodies[i].center().x, "{placed:?}");
+            let above = if i == 0 { bodies[0] } else { placed[i - 1] };
+            assert_eq!(at.top(), above.bottom() + GAP, "{placed:?}");
         }
     }
 
-    /// A part running off every edge leaves no caption rather than one
-    /// over it. Reds if the last candidate is taken unread.
+    /// **Where its one place is taken, a caption is not drawn**: by
+    /// another body, by a leg of an outline running through it, or by
+    /// the edge of the view. A leg that only passes by leaves it. Reds
+    /// if a second place is tried, a leg is not read, or a leg is read as
+    /// its box.
     #[test]
-    fn a_part_that_fills_the_view_is_not_written_on() {
-        assert_eq!(place(view(), &[(SIZE, view())], &[view()]), [None]);
+    fn a_caption_whose_place_is_taken_is_not_drawn() {
+        let own = body(300.0, 150.0, 100.0, 80.0);
+        let wanted = [(SIZE, own)];
+        let at = place(view(), &wanted, &boxes(&[own]))[0].expect("the premise: it is free");
+        let below = body(at.left(), at.top(), 10.0, 10.0);
+        assert_eq!(place(view(), &wanted, &boxes(&[own, below])), [None]);
+        let legged = |from, to| Taken {
+            boxes: vec![own],
+            legs: vec![[from, to]],
+        };
+        let through = legged(pos2(150.0, at.center().y), pos2(600.0, at.center().y + 1.0));
+        assert_eq!(place(view(), &wanted, &through), [None]);
+        // From the right of the place to under it: the two share a box.
+        let beside = legged(
+            pos2(at.right() + 60.0, at.top()),
+            pos2(at.center().x, at.bottom() + 60.0),
+        );
+        assert_eq!(place(view(), &wanted, &beside), [Some(at)]);
+        let low = body(300.0, 380.0, 100.0, 60.0);
+        assert_eq!(place(view(), &[(SIZE, low)], &boxes(&[low])), [None]);
     }
 
-    /// A body against the view's foot and one side: the caption goes
-    /// over it, slid inside the view. Reds if a caption may leave the
-    /// view.
+    /// A part running off every edge leaves no caption rather than one
+    /// over it.
+    #[test]
+    fn a_part_that_fills_the_view_is_not_written_on() {
+        assert_eq!(place(view(), &[(SIZE, view())], &boxes(&[view()])), [None]);
+    }
+
+    /// A body against one side of the view: the caption is slid inside
+    /// it. Reds if a caption may leave the view.
     #[test]
     fn a_caption_stays_inside_the_view() {
-        let own = body(100.0, 300.0, 60.0, 150.0);
-        let placed = place(view(), &[(SIZE, own)], &[own])[0].expect("there is room");
-        assert_eq!(placed.bottom(), own.top() - GAP);
+        let own = body(100.0, 200.0, 60.0, 150.0);
+        let placed = place(view(), &[(SIZE, own)], &boxes(&[own]))[0].expect("there is room");
+        assert_eq!(placed.top(), own.bottom() + GAP);
         assert_eq!(placed.left(), view().left() + GAP);
     }
 
     /// **No caption is placed over a body part of which is behind the
     /// eye**: a long bar in its own space, from every camera about its
-    /// middle whose eye is over it, against points of the bar itself.
+    /// middle whose eye is over it, against points of the bar itself. A
+    /// block stands beside it, since a picture of one body has no caption.
     ///
     /// Reds if a face with a corner behind the eye is boxed by the
     /// corners in front alone.
@@ -285,6 +376,16 @@ mod tests {
             rectangle([-HALF[0], -HALF[1]], 2.0 * HALF[0], 2.0 * HALF[1]),
             tol,
         );
+        let (doc, _, _) = inserted_and_evaluated(
+            &doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(TOP),
+            },
+            tol,
+        );
+        let (doc, profile) =
+            crate::test_support::inserted(&doc, rectangle([0.4, 0.3], 0.01, 0.01), tol);
         let (doc, eval, _) = inserted_and_evaluated(
             &doc,
             Node::Extrude {
@@ -324,8 +425,14 @@ mod tests {
                         0.5,
                     )
                     .expect("a camera");
-                    let seen = super::seen(&index, &display, &camera, rect, (size, 1.0))
-                        .expect("the bar is in its own space");
+                    let eye = Eye {
+                        camera: &camera,
+                        rect,
+                        viewport: size,
+                        pixels_per_point: 1.0,
+                    };
+                    let seen =
+                        super::seen(&index, &display, eye).expect("the bar is in its own space");
                     let wanted: Vec<_> = seen
                         .spaces
                         .values()
@@ -348,7 +455,10 @@ mod tests {
                             })
                         })
                     };
-                    for at in place(rect, &wanted, &seen.faces).into_iter().flatten() {
+                    for at in place(rect, &wanted, &boxes(&seen.faces))
+                        .into_iter()
+                        .flatten()
+                    {
                         placed += 1;
                         if covers(at) {
                             over.push((distance, yaw, pitch, at));

@@ -1831,16 +1831,21 @@ impl PickIndex {
         SceneMesh::build_parts_marked(&parts, self.key.delta(), focus, site)
     }
 
-    /// **Whether a body standing in a space other than the world is
-    /// drawn** under `display`.
-    pub fn shows_a_space(&self, display: &DisplayView) -> bool {
-        self.parts.iter().any(|part| {
-            !display.hides(part.node(), part.body())
-                && self
-                    .spaces
+    /// **Whether the bodies drawn under `display` can look to stand
+    /// together where they do not**: there are two or more, and one of
+    /// them stands in a space other than the world.
+    pub fn mixes_spaces(&self, display: &DisplayView) -> bool {
+        let drawn = || {
+            self.parts
+                .iter()
+                .filter(|part| !display.hides(part.node(), part.body()))
+        };
+        drawn().nth(1).is_some()
+            && drawn().any(|part| {
+                self.spaces
                     .get(&part.node())
                     .is_some_and(|&space| space != VarId::WORLD)
-        })
+            })
     }
 
     /// **Each drawn body as the boxes about its faces** ([`DrawnBoxes`]),
@@ -3912,9 +3917,7 @@ mod tests {
             "the copy, by name, in the build's own words"
         );
         assert!(
-            badge
-                .label()
-                .contains(&crate::tree::spelled(&doc.spoken(copy))),
+            crate::tree::said_in(&doc, badge.said()).contains(&crate::tree::name_of(&doc, copy)),
             "the label names the copy: {}",
             badge.label()
         );

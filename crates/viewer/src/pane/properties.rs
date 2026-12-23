@@ -211,9 +211,12 @@ impl ViewerBehavior<'_> {
             }
         };
         if copies.len() > COPIES_LISTED {
-            egui::CollapsingHeader::new(format!("{} copies", copies.len()))
-                .id_salt("copies stand")
-                .show(ui, listed);
+            // The fold's own row is held with what it folds.
+            super::hold::block(ui, "copies fold", |ui| {
+                egui::CollapsingHeader::new(format!("{} copies", copies.len()))
+                    .id_salt("copies stand")
+                    .show(ui, listed);
+            });
         } else {
             listed(ui);
         }
@@ -316,7 +319,7 @@ impl ViewerBehavior<'_> {
             // Each node once, however many of its seats reach this one.
             let mut seen: Vec<(Option<Selection>, String)> = Vec::new();
             for entry in rows.iter().flat_map(|row| row.entries.iter()) {
-                let one = (entry.selects(), crate::tree::said(entry.said()));
+                let one = (entry.selects(), crate::tree::said_in(doc, entry.said()));
                 if !seen.contains(&one) {
                     seen.push(one);
                 }
@@ -620,7 +623,9 @@ impl ViewerBehavior<'_> {
                 self.ops
                     .push(SessionOp::Follow(Selection::Variable(row.var)));
             }
-            crate::widgets::repoint_button(ui, button, self.ops);
+            if let Some(button) = button {
+                crate::widgets::repoint_button(ui, button, self.ops);
+            }
         });
     }
 
@@ -875,7 +880,7 @@ impl ViewerBehavior<'_> {
         };
         let hover = crate::tree::node_label(doc, node, self.session.part_files());
         let hover = format!("{}\n{hover}", crate::tree::node_hover(&spoken));
-        let name = crate::tree::spelled(&spoken);
+        let name = crate::tree::called(doc, &spoken);
         let edit = egui::TextEdit::singleline(&mut text)
             .font(egui::TextStyle::Heading)
             .margin(LABEL_FIELD_MARGIN);
@@ -1663,6 +1668,7 @@ impl ViewerBehavior<'_> {
         let Some(first) = lines.first() else {
             return;
         };
+        let doc = self.session.doc();
         let height = ui.spacing().interact_size.y;
         // Right to left: the stop's slot stands rightmost, nearest the
         // doors, drawn empty once the run has stopped.
@@ -1678,11 +1684,14 @@ impl ViewerBehavior<'_> {
             },
         );
         let state = if tag.is_empty() {
-            crate::tree::said(first)
+            crate::tree::said_in(doc, first)
         } else {
-            format!("{tag} {}", crate::tree::said(first))
+            format!("{tag} {}", crate::tree::said_in(doc, first))
         };
-        let detail: Vec<String> = lines.iter().map(crate::tree::said).collect();
+        let detail: Vec<String> = lines
+            .iter()
+            .map(|line| crate::tree::said_in(doc, line))
+            .collect();
         let cell = ui.add_sized(
             egui::vec2(RANGE_STATE_WIDTH, height),
             egui::Label::new(crate::app::toned(state, &self.theme, Tone::Advisory)).truncate(),
@@ -2278,7 +2287,7 @@ fn drawn_on_ui(
             // Said only on hover, read once per document change.
             let said = || {
                 let moves = session.moved_with(node);
-                crate::combine::moves_line(&moves, pncad::document::Speaker::of(doc))
+                crate::combine::moves_line(&moves, doc)
             };
             if ui
                 .small_button(DRAW_FREE)
@@ -2699,7 +2708,7 @@ pub(crate) fn reading_faults(
             .collect(),
         Err(error) => vec![format!(
             "{subject}: {}",
-            crate::tree::said(&Said(error, Speaker::of(doc)).sentence())
+            crate::tree::said_in(doc, &Said(error, Speaker::of(doc)).sentence())
         )],
     }
 }
@@ -4425,7 +4434,7 @@ mod verdict_tests {
                 .is_some_and(|(landed, _)| landed.node(profile).is_none()),
             "the landed run does not hold the profile yet"
         );
-        let labelled = crate::tree::spelled(&session.doc().spoken(profile));
+        let labelled = crate::tree::name_of(session.doc(), profile);
         assert_eq!(labelled, "floor");
         session.perform(SessionOp::Select(Selection::Node(profile)));
         let deleted = session.perform(SessionOp::DeleteNode { node: profile });

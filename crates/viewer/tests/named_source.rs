@@ -820,7 +820,7 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
         tool_row.said,
         format!(
             "the copy of {} copies a body this one is built on",
-            viewer::tree::said(&pncad::document::sentence!(by.read(t)))
+            viewer::tree::said_in(&doc, &pncad::document::sentence!(by.read(t)))
         ),
         "the tool's row names its copy by the body it copies, once"
     );

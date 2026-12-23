@@ -1267,7 +1267,7 @@ impl Unavailable {
     /// version of the document the stackup was taken of
     /// ([`SpokenVar::respoken`]).
     #[must_use]
-    pub fn respoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Self {
+    pub fn respoken<P>(&self, doc: &Doc<P>) -> Self {
         let mut again = self.clone();
         match &mut again {
             Self::TangentDegraded { var }

@@ -1553,7 +1553,7 @@ pub fn drawn_space(
         [Some(space)] => Ok(*space),
         [None] | [] => Err(DrawnSpaceFault::NoSpace),
         _ => Err(DrawnSpaceFault::InSpaces(InSpaces {
-            node: doc.spoken(node),
+            node: crate::tree::Named::of(doc, node),
             spaces: spaces
                 .iter()
                 .flatten()
@@ -1579,7 +1579,7 @@ pub enum DrawnSpaceFault {
 #[derive(Debug, Clone, PartialEq)]
 pub struct InSpaces {
     /// The node, as the document held it.
-    pub node: pncad::document::SpokenNode,
+    pub node: crate::tree::Named,
     /// The spaces it is drawn in, in id order, as the document held
     /// them.
     pub spaces: Vec<pncad::document::SpokenSpace>,
@@ -1622,7 +1622,7 @@ impl core::fmt::Display for InSpaces {
             f,
             "{node} is drawn through copies in {spaces}, so it stands in no one space: pick \
              the copy you mean",
-            node = crate::tree::spelled(&self.node)
+            node = self.node
         )
     }
 }
@@ -1642,7 +1642,7 @@ pub fn datum_space(
 ) -> Result<VarId, DatumSpaceFault> {
     drawn_space(doc, &shown_spaces(doc, standing), node).map_err(|fault| match fault {
         DrawnSpaceFault::NoSpace => DatumSpaceFault::NoSpace {
-            node: crate::tree::spelled(&doc.spoken(node)),
+            node: crate::tree::name_of(doc, node),
         },
         DrawnSpaceFault::InSpaces(in_spaces) => DatumSpaceFault::InSpaces(in_spaces),
     })

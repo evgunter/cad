@@ -610,7 +610,7 @@ pub struct DocSession {
     /// check as an offer's row, so once per document change.
     repoints: crate::generation::GenerationMap<
         (VarId, Option<RecipeNodeId>),
-        crate::frame::RepointButton,
+        Option<crate::frame::RepointButton>,
     >,
     /// **The door's judgement of the placement editor's last bundle**
     /// ([`DocSession::bundle_judgement`]), kept per generation and op:
@@ -1232,7 +1232,7 @@ impl OutOfBudget {
     pub fn said(&self, doc: &Doc<ProfileProgram>) -> String {
         format!(
             "ran out of the member budget at {} ({} of {} listing steps held before it); {}",
-            crate::tree::spelled(&doc.spoken(self.at)),
+            crate::tree::name_of(doc, self.at),
             self.held,
             self.budget,
             pncad::document::RAISE_THE_MEMBER_BUDGET
@@ -2009,7 +2009,7 @@ impl DocSession {
         &self,
         source: VarId,
         onto: Option<RecipeNodeId>,
-    ) -> crate::frame::RepointButton {
+    ) -> Option<crate::frame::RepointButton> {
         self.repoints.get_or(self.generation, &(source, onto), || {
             crate::frame::repoint_button(self.committed_doc(), source, onto, self.tol)
         })
@@ -6022,7 +6022,7 @@ impl DocSession {
         let Some(base) = held_placement(doc, placement) else {
             return OpOutcome::refused(Refusal::Draft(Box::new(
                 crate::placement::PlacementError::NotAPlacement {
-                    node: doc.spoken(placement),
+                    node: crate::tree::Named::of(doc, placement),
                 },
             )));
         };

@@ -23,6 +23,7 @@ pub mod checks;
 pub mod clearance;
 pub mod coincide;
 pub mod continuation;
+mod copies;
 mod decision;
 pub mod diff;
 pub mod distribution;
@@ -123,6 +124,7 @@ pub use checks::{
 pub use coincide::{
     CitedInput, NamedCell, NamedCoincidence, Proof, Residual, RowOrigin, Rung, Unreplayed,
 };
+pub use copies::{Copied, CopyIndex, CopyOf};
 pub use diff::{DocDiff, NodeChange};
 pub use distribution::{Distribution, DistributionFault, DistributionField};
 pub use doc::{
@@ -165,9 +167,8 @@ pub use sentence::{
 };
 pub use spoken::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
-    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenCopy, SpokenName, SpokenNode, SpokenSpace,
-    SpokenVar, ToldText, display_said, held_by, node_kind_noun, node_text, spoken_by,
-    spoken_within, var_text,
+    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
+    ToldText, display_said, held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
 };
 
 pub use expr::{

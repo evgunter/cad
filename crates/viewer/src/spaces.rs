@@ -2,8 +2,8 @@
 //! every body is in one space, and the world is the one the product is
 //! read from. [`Stands`] is that fact in words, read off the recipe
 //! ([`Doc::node_space`]) and never derived a second time: the
-//! Properties, the placement editor's first row, the offers that name a
-//! space and the picture's caption all say it through here.
+//! Properties, the placement editor's first row, the offers and the faults
+//! that name a space and the picture's caption all say it through here.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
@@ -15,6 +15,13 @@ use crate::display::SpaceToggles;
 /// How many of the bodies sharing a space a line names before it counts
 /// the rest.
 const NAMED: usize = 3;
+
+/// **What stands in the world, said**, here and where a fault says so
+/// with no document at hand ([`Stands::within`]).
+pub(crate) const IN_THE_WORLD: &str = "in the world";
+
+/// What follows a space that is not the world.
+const NOT_IN_THE_WORLD: &str = ", not in the world";
 
 /// **Where a body stands**: a space, as its document says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,10 +54,10 @@ impl Stands {
         crate::tree::said(&self.name)
     }
 
-    /// **The space, and that it is not the world where it is not**: `the
-    /// world`, or `the space of Extrude 1, not the world`.
+    /// **The space as a target**: `the world`, or `the space of Extrude
+    /// 1, not the world`.
     #[must_use]
-    pub fn said(&self) -> Sentence {
+    pub fn target(&self) -> Sentence {
         let mut said = self.name.clone();
         if self.space != VarId::WORLD {
             said.append(", not the world".into());
@@ -58,10 +65,24 @@ impl Stands {
         said
     }
 
+    /// **What stands in the space, said**: `in the world`, or `in the
+    /// space of Extrude 1, not in the world`.
+    #[must_use]
+    pub fn within(&self) -> Sentence {
+        if self.space == VarId::WORLD {
+            return IN_THE_WORLD.into();
+        }
+        let mut said = Sentence::from("in ");
+        said.append(self.name.clone());
+        said.append(NOT_IN_THE_WORLD.into());
+        said
+    }
+
     /// **Where the selected body stands and what stands there with it**:
-    /// `in the world`, or `in the space of Extrude 1, not the world,
-    /// with Extrude 1`. The world's others are not listed: every product
-    /// body is there.
+    /// `in the world`; `in its own space, not in the world`; or `in the
+    /// space of Extrude 1, not in the world, with Extrude 2`. What the
+    /// space is named by is not listed again. The world's others are not
+    /// listed: every product body is there.
     #[must_use]
     pub fn line(
         &self,
@@ -69,12 +90,19 @@ impl Stands {
         toggles: &[SpaceToggles],
         node: RecipeNodeId,
     ) -> Sentence {
-        let mut said = Sentence::from("in ");
-        said.append(self.said());
         if self.space == VarId::WORLD {
-            return said;
+            return self.within();
         }
-        let others = self.others(doc, toggles, node);
+        let owner = doc.operation_of(self.space);
+        let mut said = if owner == Some(node) {
+            let mut said = Sentence::from("in its own space");
+            said.append(NOT_IN_THE_WORLD.into());
+            said
+        } else {
+            self.within()
+        };
+        let mut others = self.others(doc, toggles, node);
+        others.retain(|&other| Some(other) != owner);
         let by = Speaker::of(doc);
         let mut listed: Vec<Sentence> = others
             .iter()
@@ -126,9 +154,25 @@ pub fn copies(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Vec<(RecipeNodeI
     doc.placements_of(node)
         .into_iter()
         .filter_map(|copy| {
-            let mut said = pncad::document::sentence!(by.node(copy), " is in ");
-            said.append(Stands::of(doc, copy)?.said());
+            let mut said = pncad::document::sentence!(by.node(copy), " is ");
+            said.append(Stands::of(doc, copy)?.within());
             Some((copy, said))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{IN_THE_WORLD, Stands};
+    use pncad::document::{Doc, VarId};
+
+    /// The world's standing is its name's, `in` before it, as every
+    /// other space's is. Reds if either is reworded alone.
+    #[test]
+    fn the_world_is_said_by_its_name() {
+        let doc = Doc::empty_derived("world", pncad::geom_core::Tol::witness());
+        let world = Stands::at(&doc, VarId::WORLD);
+        assert_eq!(IN_THE_WORLD, format!("in {}", world.name()));
+        assert_eq!(crate::tree::said(&world.target()), world.name());
+    }
 }

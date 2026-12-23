@@ -1593,7 +1593,7 @@ fn a_tree_pick_refuses_what_is_no_body_opens_a_pattern_and_asks_a_split_for_its_
     );
     let prompt = editor.prompt(&doc);
     assert!(
-        prompt.starts_with("editing the copies of Extrude: ")
+        prompt.starts_with("editing the pattern of Extrude: ")
             && prompt.contains(": 3 members, its values read "),
         "the panel names it as the pattern: {prompt}"
     );

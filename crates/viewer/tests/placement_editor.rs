@@ -1575,7 +1575,7 @@ fn a_pattern_member_opens_the_patterns_placement_from_every_door() {
         })
         .collect();
     assert!(
-        prompts[0].starts_with("editing the copies of ")
+        prompts[0].starts_with("editing the pattern of ")
             && prompts[0].contains(": 2 members, its values read "),
         "the panel names it as the pattern: {}",
         prompts[0]

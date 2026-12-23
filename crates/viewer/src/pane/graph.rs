@@ -265,7 +265,7 @@ fn cone_colour(cone: Cone, theme: &Theme) -> egui::Color32 {
 /// **What a box says it is**: its name, as it is drawn and as the find
 /// field matches it.
 fn label(row: &TreeRow) -> String {
-    let tree::Headline { lead, muted } = tree::headline(&row.spoken, row.which.as_deref());
+    let tree::Headline { lead, muted } = tree::headline(row.name.clone(), row.which.as_deref());
     match muted {
         Some(muted) => format!("{lead} {muted}"),
         None => lead,
@@ -1026,10 +1026,7 @@ mod tests {
         let poisoned = rows.next().expect("the extrude");
         poisoned.status = RowStatus::Poisoned {
             through,
-            message: Some(tree::downstream_wording(&crate::test_support::spoken(
-                through,
-                Some("Profile"),
-            ))),
+            message: Some(tree::downstream_wording("Profile")),
         };
         drop(rows);
         let drawn = painted(&graph, 2, &Selection::None);
@@ -1074,6 +1071,7 @@ mod tests {
         profile.placements = Vec::new();
         let instance = rows.next().expect("the extrude");
         instance.spoken = crate::test_support::spoken(instance.id, Some("InstantiatePart"));
+        instance.name = crate::tree::spelled(&instance.spoken);
         instance.which = Some("bracket.pncad".to_owned());
         drop(rows);
         let copies = |n: u64| -> Vec<RecipeNodeId> {

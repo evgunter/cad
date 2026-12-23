@@ -28,7 +28,7 @@ mod said {
     use viewer::session::Selection;
 
     /// The space of the elbow, as every line says it.
-    const ELBOWS: &str = "the space of HollowTube 1, not the world";
+    const ELBOWS: &str = "in the space of HollowTube 1, not in the world";
 
     /// The mated pair, opened from its file (a document whose product is
     /// empty, as a person's is until they place something), with its
@@ -81,8 +81,9 @@ mod said {
 
     /// **The elbow, the tube's copy and the placement, each selected from
     /// the picture and from the graph, say where they stand**: the space
-    /// of the elbow, that it is not the world, and what else is there;
-    /// and the copy is said by the body it copies. The elbow and the tube
+    /// of the elbow, the elbow's own, that it is not the world, and what
+    /// else is there that the line has not named; and the copy is said by
+    /// the body it copies. The elbow and the tube
     /// list their copies' standing.
     ///
     /// *Breaks if* the line is not drawn, reads a placement's source
@@ -91,17 +92,16 @@ mod said {
     #[test]
     fn a_selected_body_says_the_space_it_stands_in() {
         let (mut driver, [elbow, tube], copy) = mated("spaces-selected");
-        let with_the_copy = format!("in {ELBOWS}, with the copy of HollowTube 2");
-        let with_the_elbow = format!("in {ELBOWS}, with HollowTube 1");
-        let copys = format!("the copy of HollowTube 2 is in {ELBOWS}");
+        let with_the_copy = "in its own space, not in the world, with the copy of HollowTube 2";
+        let copys = format!("the copy of HollowTube 2 is {ELBOWS}");
 
         pick(&mut driver, elbow, [0.6, 0.4]);
-        assert!(driver.shows(&with_the_copy), "{}", driver.dump());
+        assert!(driver.shows(with_the_copy), "{}", driver.dump());
         pick(&mut driver, copy, [0.45, 0.68]);
-        assert!(driver.shows(&with_the_elbow), "{}", driver.dump());
+        assert!(driver.shows(ELBOWS), "{}", driver.dump());
 
         choose(&mut driver, elbow, "HollowTube 1");
-        assert!(driver.shows(&with_the_copy), "{}", driver.dump());
+        assert!(driver.shows(with_the_copy), "{}", driver.dump());
         choose(&mut driver, copy, "the copy of HollowTube 2");
         assert!(
             driver
@@ -111,7 +111,7 @@ mod said {
             "the copy's name is read whole: {}",
             driver.dump()
         );
-        assert!(driver.shows(&with_the_elbow), "{}", driver.dump());
+        assert!(driver.shows(ELBOWS), "{}", driver.dump());
         choose(&mut driver, tube, "HollowTube 2");
         assert!(driver.shows(&copys), "{}", driver.dump());
         assert!(
@@ -141,7 +141,7 @@ mod said {
         let away = driver.in_viewport(0.02, 0.02).expect("the view");
         driver.rest_at(away);
         assert!(
-            driver.shows(&format!("into: {ELBOWS}")),
+            driver.shows("into: the space of HollowTube 1, not the world"),
             "{}",
             driver.dump()
         );
@@ -201,12 +201,12 @@ mod said {
             let from = driver.in_viewport(0.9, 0.5).expect("the view");
             let to = driver.in_viewport(0.7, 0.4).expect("the view");
             driver
-                .drag(from, to, Button::Secondary, Modifiers::NONE, 6)
+                .drag(from, to, Button::Middle, Modifiers::NONE, 6)
                 .expect("orbits");
         }
         for node in [bodies[0], copy] {
             if driver.session().selection() != &Selection::Node(node) {
-                let name = viewer::tree::spelled(&driver.session().doc().spoken(node));
+                let name = viewer::tree::name_of(driver.session().doc(), node);
                 choose(&mut driver, node, &name);
             }
             if !driver.shows("shown in viewport") {
@@ -267,7 +267,7 @@ mod said {
             tol,
         );
         let said = |doc: &pncad::document::Doc<_>| {
-            [first, second].map(|copy| viewer::tree::spelled(&doc.spoken(copy)))
+            [first, second].map(|copy| viewer::tree::name_of(doc, copy))
         };
         assert_eq!(
             said(&doc),
@@ -275,12 +275,12 @@ mod said {
         );
         let lines: Vec<String> = viewer::spaces::copies(&doc, tube)
             .iter()
-            .map(|(_, line)| viewer::tree::said(line))
+            .map(|(_, line)| viewer::tree::said_in(&doc, line))
             .collect();
         assert_eq!(
             lines,
             [
-                format!("copy 1 of HollowTube 2 is in {ELBOWS}"),
+                format!("copy 1 of HollowTube 2 is {ELBOWS}"),
                 "copy 2 of HollowTube 2 is in the world".to_owned(),
             ]
         );
