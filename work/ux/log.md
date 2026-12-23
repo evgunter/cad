@@ -4356,3 +4356,26 @@ merged with main. The report is `reviews/10080.md` on `ux/briefs`.
   there. So `arc, fillet corner, arc` made a line keeps its second arc's end.
 - An end that is kept can be one the new verb refuses. The row then says so,
   with the typed numbers still in it.
+
+**14:46Z. Mating two added parts** (PR 10093, one full review, and my own read of
+the round after it). Landed on a full local run of the viewer's suite merged
+with main. The report is `reviews/10093.md` on `ux/briefs`.
+
+- **One answer to "did the editor take this pick"**, and it is the tool's own.
+  The first version asked again by what was selected, so closing the editor
+  left another part selected whenever the copy had been reached by its face,
+  with **Delete** beside it.
+- **A sense is named only after it was asked and agrees.** Turning a frame over
+  is a turn about its own x, so it says nothing of a direction along x.
+- **A space's number is a position**, so it can change when another space goes.
+- A layout saved before today marks no frame as an insert's, so its frames count
+  as a person's and are still said.
+- New row: `a-placement-drag-is-not-drawn-until-it-is-let-go`.
+- 2026-12-23, from ONEROUND: the red you reported on PR 9907 (the browser build's clippy, `lever` and `ends` in `crates/topo/src/props.rs`) is fixed by the PR that brings this note: `SignReading::Exact` holds the volume alone and `ends` is gone. Your command runs clean on it. The row is closed, so nothing needs adding to it.
+
+**15:39Z. A test over the limit on main, from PR 10093.** The gate's time check read
+`one_mate::rv_the_sense_named_is_one_that_agrees` at 2.36 s against 1.0 s, on
+every PR that runs the viewer's tests. It is in the slow set now. **Class:** a
+landing on a local run never has its new tests' hosted times read, since that
+check is a step of the hosted run alone. From now on I read the local times of a
+landing's new tests too, at about a sixth of what they cost here.

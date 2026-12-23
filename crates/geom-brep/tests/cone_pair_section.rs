@@ -893,8 +893,8 @@ fn the_coaxial_and_parallel_poses_read_two_loops() {
 /// cylinder's radius centred on the axis at `±R·cot α = ±1`, winding
 /// about both carriers, its carrier the closed form's, so the section
 /// carries with no march. A region about the apex of radius `½`, whose
-/// reach from the apex falls short of the station `1`, admits neither
-/// (the closed form's admission, `coc_station_reach`). A value that
+/// window along the axis falls short of both stations, lists neither.
+/// A value that
 /// sweeps the pose (general carriers, which carry only through a march),
 /// or mints a circle past its region's reach: red.
 #[test]
@@ -946,8 +946,11 @@ fn a_wall_on_the_cones_axis_is_two_closed_circles_either_way_round() {
 /// `(0, 0, 1)` of radius ½ and over one about `(1, 0, 1)` of radius 0.3.
 /// The upper circle's ball reaches each, so it is listed whole; the
 /// lower circle's (about `(0, 0, −1)`, radius 1) is clear of both, so it
-/// is dropped. A value that admits a circle by its station alone (both
-/// listed), or drops one its region reaches: red.
+/// is dropped. Over the ball about `(0, 0, 0.3)` of radius 0.9 the lower
+/// circle's ball meets the region, but the plane it lies in, `z = −1`,
+/// does not, so it is dropped there too. A value that admits a circle by
+/// its station's distance from the apex (both listed), or drops one its
+/// region reaches: red.
 #[test]
 fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
     let cone = unit_cone();
@@ -960,6 +963,10 @@ fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
         (
             "a ball straddling the upper circle",
             ExtentBall::fixture(p(1.0, 0.0, 1.0), 0.3),
+        ),
+        (
+            "a ball reaching into the lower circle's, short of its plane",
+            ExtentBall::fixture(p(0.0, 0.0, 0.3), 0.9),
         ),
     ] {
         for (a, b) in [(&cone, &wall), (&wall, &cone)] {
@@ -981,6 +988,41 @@ fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
                 "{what}: the upper circle, whole: {c:?}"
             );
         }
+    }
+}
+
+/// **A region that holds a point of both surfaces lists a circle.** A
+/// cone of `α = 1e-3` whose axis passes `0.8` of the zero band off the
+/// wall's: the two meet at stations `800` zeros either side of the closed
+/// form's circle, so a region that ends `400` zeros past such a point
+/// ends as far short of the circle's plane, and an empty section would
+/// say it holds no point of both. Red where the region is held to the
+/// circle's plane alone.
+#[test]
+fn a_region_holding_a_point_of_both_surfaces_lists_a_circle() {
+    let (alpha, r) = (1e-3_f64, 0.1);
+    let off = 0.8 * band().zero();
+    let cone = cone_about(Point3::origin(), Vec3::unit_z(), alpha);
+    let wall = cylinder(p(off, 0.0, 0.0), Vec3::unit_z(), r);
+    let deep = 0.5 * off / alpha.tan();
+    assert!(
+        deep > 2.0 * band().escalate(),
+        "past what the station alone reads"
+    );
+    for side in [1.0, -1.0] {
+        // The surfaces' point in the axes' plane, where the wall stands
+        // `r + side·off` from the cone's axis.
+        let radius = r + side * off;
+        let on_both = p(side * radius, 0.0, radius / alpha.tan());
+        for s in [&cone, &wall] {
+            let residual = geom_brep::implicit_residual(s, on_both).abs();
+            assert!(residual < 0.1 * band().zero(), "{residual:e} off {s:?}");
+        }
+        let region =
+            ExtentBall::fixture(p(side * radius, 0.0, on_both.z + side * (1.0 - deep)), 1.0);
+        let section = built(&cone, &wall, region);
+        let listed = section.counted().expect("counted");
+        assert_eq!(listed.len(), 1, "side {side}: {listed:?}");
     }
 }
 
