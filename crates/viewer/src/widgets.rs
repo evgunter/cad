@@ -350,7 +350,7 @@ pub(crate) fn sentence_drawn(
                     Some(var) if var.name().is_none() && on_screen.var(var.id()).is_some() => {
                         crate::props::variable_label(on_screen, var.id())
                     }
-                    _ => crate::tree::mention_text(mention),
+                    _ => crate::tree::mention_in(on_screen, mention),
                 };
                 (text, crate::relations::link(on_screen, mention))
             }
@@ -6444,7 +6444,7 @@ mod sentence_tests {
             "the sentence wraps at {REGION}: {:?}",
             landed.rows
         );
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::tree::name_of(&doc, extrude);
         let start = landed.text[..landed.text.find(&name).expect("the mention is painted")]
             .chars()
             .count();
@@ -6504,7 +6504,7 @@ mod sentence_tests {
         let other = doc
             .clone()
             .under_identity(DocumentId::derive("another part"));
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::tree::name_of(&doc, extrude);
         let here = said(Speaker::of(&doc), &doc, extrude);
         let there = said(Speaker::of(&other), &other, extrude);
         assert!(
@@ -6543,7 +6543,7 @@ mod sentence_tests {
             .expect("the profile is added");
         let held = session.committed_doc().clone();
         let mentioned = said(Speaker::of(&held), &held, added);
-        let name = crate::tree::spelled(&held.spoken(added));
+        let name = crate::tree::name_of(&held, added);
         assert_eq!(
             click(&mentioned, &held, mention_at(&mentioned, &held, &name)),
             Some(Selection::Node(added)),
@@ -6647,11 +6647,11 @@ mod sentence_tests {
         }
         let text = crate::tree::said(&said);
         assert!(
-            copied.iter().any(
-                |copy| copy.contains(&crate::tree::spelled(&doc.spoken(extrude)))
+            copied
+                .iter()
+                .any(|copy| copy.contains(&crate::tree::name_of(&doc, extrude))
                     && text.contains(copy.as_str())
-                    && copy.len() > text.len() / 2
-            ),
+                    && copy.len() > text.len() / 2),
             "the copy is the sentence's text, its mention in it: {copied:?} of {text:?}"
         );
     }
@@ -6667,7 +6667,7 @@ mod sentence_tests {
         let (doc, extrude) = plate();
         let said = said(Speaker::of(&doc), &doc, extrude);
         let landed = galley(&said, &doc);
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::tree::name_of(&doc, extrude);
         let grounds = |at: egui::Pos2| {
             let ctx = egui::Context::default();
             let mut found = 0;

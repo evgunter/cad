@@ -554,6 +554,69 @@ pub fn two_blocks_apart(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], [R
     (doc, blocks, copies)
 }
 
+/// **A straight tube placed and mated in an elbow's own space**, the
+/// elbow unplaced and nothing in the world: a quarter-turn hollow tube
+/// labelled `HollowTube 1`, a straight one labelled `HollowTube 2`, and
+/// an unlabelled placement standing the second on the first's end,
+/// mated to the elbow's own geometry ([`against_in`]). Answers the
+/// document, the two bodies and the placement.
+pub fn tube_on_an_elbow(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], RecipeNodeId) {
+    const BEND: f64 = 0.03;
+    const OUTER: f64 = 0.008;
+    const BORE: f64 = 0.006;
+    let labelled = |doc: &Doc<ProfileProgram>, node, label| {
+        let label = Some(pncad::document::Label::new(label).expect("a label"));
+        edited(doc, DocEdit::SetLabel { node, label }, tol).0
+    };
+    let (doc, elbow) = inserted(
+        &Doc::empty_derived("tube-on-an-elbow", tol),
+        Node::HollowTube {
+            major_radius: len(BEND),
+            window: pncad::document::TubeWindow::Arc {
+                t0: ang(0.0),
+                t1: ang(core::f64::consts::FRAC_PI_2),
+            },
+            minor_radius: len(OUTER),
+            wall: len(OUTER - BORE),
+        },
+        tol,
+    );
+    let doc = labelled(&doc, elbow, "HollowTube 1");
+    let (doc, ring) = inserted(
+        &doc,
+        Node::Profile(ProfileProgram {
+            loops: [OUTER, BORE]
+                .map(|r| LoopProgram::circle(0.0, 0.0, r).expect("a finite circle"))
+                .into(),
+            ids: Vec::new(),
+            on: None,
+        }),
+        tol,
+    );
+    let (doc, tube) = inserted(
+        &doc,
+        Node::Extrude {
+            profile: ring.into(),
+            distance: len(0.05),
+        },
+        tol,
+    );
+    let doc = labelled(&doc, tube, "HollowTube 2");
+    let on_the_end = pncad::document::Frame {
+        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        translation: [BEND, 0.0, 0.0],
+    };
+    let (doc, copy) = against_in(
+        &doc,
+        elbow.into(),
+        tube.into(),
+        &on_the_end,
+        &EvalOptions::default(),
+        tol,
+    );
+    (doc, [elbow, tube], copy)
+}
+
 /// The mating scene's bodies' centres, along x ([`two_mating_bodies`]).
 pub const MATING_AT: [f64; 2] = [0.0, 0.05];
 /// Their heights, the left's and the right's.

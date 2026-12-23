@@ -333,6 +333,7 @@ A file may be under more than one decision.
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
 | G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
 | The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn) |
+| Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
 | Picking (GQ7) | `src/pickindex.rs` (the index and its queries), `src/pickcache.rs` (when one is built), `src/marks.rs` (what a frame marks), `src/idpass.rs`, `crates/bvh` |
@@ -392,6 +393,7 @@ changes the rule above.
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section: the one place where a failure is said in words |
 | `pane::view` | the view pane |
+| `pane::captions` | the captions under the bodies of a space that is not the world |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the helpers over `egui::Ui` that the panes share |
 | `widgets::escape` | every read of the Escape key |
@@ -417,6 +419,7 @@ changes the rule above.
 |---|---|
 | `forms` | what the panels offer for authoring, and how a typed field behaves |
 | `drafts` | what the forms hold before it lands, and its lowering to expressions, programs and operations |
+| `spaces` | where a body stands, in words |
 | `loss` | what would be lost if the document went away |
 | `frame` | the rules of one frame, as values: what the chrome says, on which channel, and which news wins. A rule that reads the machine is `platform`'s, and one that remembers across frames is `idpass`'s |
 | `recourse` | what a failure offers: the acts that its recourse names and this viewer can take, over every kind of failure |
@@ -985,7 +988,42 @@ is selected, and cannot be picked.
 drawn, so a small part and a large one look alike. So a triad shows the
 axes, and a bar shows a round length at the target's depth.
 
+**A space that is not the world is captioned where the picture can be
+misread**: "in the space of Extrude 1, not in the world", under its
+bodies. A body in a space of its own is drawn where it was written, so
+without the words it looks as if it stands among the world's. A picture
+of one body, or with all its bodies in the world, has no caption.
+
+- **A caption has one place, or is not drawn.** The place is clear of
+  everything drawn, of what else is written there, and of the other
+  captions' places. It is under a body that it is about, and no
+  body of another space reaches nearly as low there.
+- **Only the camera and the picture move it**: no caption comes, goes or
+  moves for another. It takes no pointer. Where it is not drawn, the
+  Properties pane still says the space.
+
 ## Placing
+
+### Where a body stands is said one way
+
+Everything that names a space reads `spaces::Stands`. The Properties
+pane says it under the selection's name: "in the world", "in its own
+space, not in the world", or "in the space of Extrude 1, not in the
+world, with Extrude 2". A pick is said of the copy that was picked.
+Under it, each copy of the body has a line that says where it stands,
+and links to it.
+
+**A placement with no label is named by what it copies** (G4): "the copy
+of Extrude 1", "copy 2 of Extrude 1", "the pattern of Extrude 1".
+
+- The number is a position in the document's order, and no name:
+  deleting a copy renumbers those after it. Copies with a label are
+  counted too, so giving one a label renumbers no other. A label is there
+  for a name that lasts.
+- The document answers what a placement copies (`Doc::copy_index`), and
+  the words are the viewer's, put on where it speaks a node over a
+  document (`tree::called`, `tree::said_in`, `widgets::sentence`). *Not
+  yet*: a sentence with no document at hand says the placement's kind.
 
 ### The placement editor commits a placement's whole bundle
 
