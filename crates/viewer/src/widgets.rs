@@ -1974,7 +1974,7 @@ pub(crate) fn value_field_ops<Op>(
     // it is typed or entered: a blur over it alone enters nothing.
     let entered = standing && ui.input(|input| input.key_pressed(egui::Key::Enter));
     let own = |text: &str, edit: &OpenEdit| {
-        if standing && (edit.typed || entered) {
+        if standing && (typed_in || entered) {
             return false;
         }
         props::echoed(text, &rendered.borrow())
