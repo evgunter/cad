@@ -1039,15 +1039,6 @@ mod tests {
         NurbsSurface::new(k.clone(), k, control, vec![1.0; 16]).unwrap()
     }
 
-    /// The admission floor at the session box's diagonal: 32 unit
-    /// roundoffs of `D = 2√3·box` (PR 9580's budget, `[ev]`, decided).
-    fn diagonal_floor() -> f64 {
-        32.0 * (f64::EPSILON / 2.0)
-            * 2.0
-            * 3.0_f64.sqrt()
-            * geom_core::tolerance::SESSION_BOX_EXTENT
-    }
-
     /// Whether the `f64` value `v` stands within `floor` of both ends of
     /// the certified enclosure `e`.
     fn fits(v: f64, e: geom_core::Interval, floor: f64) -> bool {
@@ -1055,8 +1046,8 @@ mod tests {
         e.is_certified() && (v - e.lo()).abs() <= floor && (v - e.hi()).abs() <= floor
     }
 
-    /// **The march's residual chains fit the admission floor** (PR 9580's
-    /// interval test, per family). The 1×2 lane's residual, a plane's
+    /// **The march's residual chains fit the admission floor**
+    /// ([`geom_core::tolerance::ADMISSION_FLOOR`], read per family). The 1×2 lane's residual, a plane's
     /// height of the wall's point, and the ℝ⁴ lane's, the difference of
     /// two walls' points, each read at `f64` as the march reads it and at
     /// `Interval` by the same generic formula on the world operands, with
@@ -1069,7 +1060,7 @@ mod tests {
     fn the_marchs_residual_chains_fit_the_admission_floor() {
         use geom_core::Interval;
         use geom_core::interval::certification::Certification;
-        let floor = diagonal_floor();
+        let floor = geom_core::tolerance::ADMISSION_FLOOR;
         let b = geom_core::tolerance::SESSION_BOX_EXTENT;
         let lift = |w: &NurbsSurface<f64>| w.fixture_at(Interval::point);
         let states = [[0.13, 0.71], [0.5, 0.5], [0.97, 0.02], [0.33, 0.66]];
