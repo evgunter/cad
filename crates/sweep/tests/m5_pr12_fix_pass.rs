@@ -83,7 +83,11 @@ fn f2_every_corner_face_of_a_hexagonal_prism_is_tier3_valid() {
     assert_eq!(f.corner_faces.len(), 12, "one octant per prism vertex");
     assert_eq!(f.blend_faces.len(), 18, "one blend per prism edge");
     let props = topo::mass_properties(
-        &f.body,
+        &topo::test_support::finished(
+            "the measured body",
+            topo::Body::clone(&f.body),
+            Tol::witness(),
+        ),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

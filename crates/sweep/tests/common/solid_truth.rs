@@ -20,7 +20,7 @@
 use core::f64::consts::{PI, TAU};
 
 use geom_core::{Affine3, Band, Point3, Tol, Vec3};
-use topo::{BooleanError, BooleanResult, SolidContainment};
+use topo::{Body, BooleanError, BooleanResult, SolidContainment};
 
 /// How deep a point must sit, inside or out, for its truth to count.
 pub const MARGIN: f64 = 1e-4;
@@ -215,7 +215,7 @@ pub fn assert_is(
 /// On any check failing.
 pub fn assert_body_is(
     label: &str,
-    body: &topo::AtRestBody<f64>,
+    body: &Body<f64>,
     (v, tolerance): (f64, f64),
     truth: &dyn Fn(Point3<f64>) -> f64,
     named: &[Point3<f64>],
@@ -223,7 +223,12 @@ pub fn assert_body_is(
 ) -> f64 {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let got_v = topo::test_support::pinned_volume("the measured body", body, tol).volume;
+    let got_v = topo::test_support::pinned_volume(
+        "the measured body",
+        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol),
+        tol,
+    )
+    .volume;
     assert!(
         (got_v - v).abs() <= tolerance,
         "{label}: volume {got_v} against {v} (± {tolerance})"

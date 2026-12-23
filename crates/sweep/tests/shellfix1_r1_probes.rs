@@ -105,7 +105,11 @@ fn assert_coherent(what: &str, cup: &topo::AtRestBody<f64>, want_volume: Option<
     }
     if let Some(want) = want_volume {
         let props = topo::mass_properties(
-            cup,
+            &topo::test_support::finished(
+                "the measured body",
+                topo::Body::clone(cup),
+                Tol::witness(),
+            ),
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -574,7 +578,11 @@ fn p8_hollow_operand_thickens_every_boundary() {
         assert_eq!(got.shell, data.shell, "{face:?} keeps its shell");
     }
     let props = topo::mass_properties(
-        &shelled,
+        &topo::test_support::finished(
+            "the measured body",
+            topo::Body::clone(&shelled),
+            Tol::witness(),
+        ),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

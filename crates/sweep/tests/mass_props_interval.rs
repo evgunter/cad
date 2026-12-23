@@ -182,7 +182,11 @@ fn f64_value_within_interval_enclosure() {
     )
     .unwrap();
     let v_f = topo::mass_properties(
-        &t_f.body,
+        &topo::test_support::finished(
+            "the measured body",
+            topo::Body::clone(&t_f.body),
+            Tol::witness(),
+        ),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

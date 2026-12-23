@@ -97,7 +97,11 @@ fn helix_oracle_gap(turns: f64, stations: usize) -> f64 {
     let swept = sweep_body::<f64>(&profile, place, &path, stations, 3, Tol::witness())
         .unwrap_or_else(|e| panic!("a {turns}-turn helical sweep must build now: {e:?}"));
     let m = topo::mass_properties(
-        &swept.body,
+        &topo::test_support::finished(
+            "the measured body",
+            topo::Body::clone(&swept.body),
+            Tol::witness(),
+        ),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

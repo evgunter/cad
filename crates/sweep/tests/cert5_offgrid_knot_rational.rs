@@ -207,7 +207,11 @@ fn oracle_volume() -> f64 {
     )
     .expect("extrude");
     let want = topo::mass_properties(
-        &oracle.body,
+        &topo::test_support::finished(
+            "the measured body",
+            topo::Body::clone(&oracle.body),
+            Tol::witness(),
+        ),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )

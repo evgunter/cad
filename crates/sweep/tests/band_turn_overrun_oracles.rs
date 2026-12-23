@@ -899,7 +899,7 @@ fn the_bracket_corners_carve_at_the_certified_scalar() {
                 .expect("mass properties")
                 .volume;
         let after = topo::mass_properties(
-            &out.body,
+            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

@@ -34,8 +34,13 @@ fn moved(body: &AtRestBody<f64>, by: Affine3<f64>) -> AtRestBody<f64> {
     finished(topo::transform_rigid(body, &geom_core::test_support::rigid(&by, tol())).unwrap())
 }
 
-fn volume(body: &topo::AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume("the measured body", body, tol()).volume
+fn volume(body: &Body<f64>) -> f64 {
+    topo::test_support::pinned_volume(
+        "the measured body",
+        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        tol(),
+    )
+    .volume
 }
 
 /// The ladder, as `(label, ψ)`.

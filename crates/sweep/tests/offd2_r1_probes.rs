@@ -374,7 +374,11 @@ fn probe_adjacent_two_face_opening() {
                 "adjacent-pair opening returned an INVALID body"
             );
             let props = topo::mass_properties(
-                &open,
+                &topo::test_support::finished(
+                    "the measured body",
+                    topo::Body::clone(&open),
+                    Tol::witness(),
+                ),
                 Tol::witness(),
                 topo::test_support::pinned_resolution(Tol::witness()),
             )
@@ -494,7 +498,11 @@ fn probe_opened_vessel_cup() {
                 });
             }
             let props = topo::mass_properties(
-                &cup,
+                &topo::test_support::finished(
+                    "the measured body",
+                    topo::Body::clone(&cup),
+                    Tol::witness(),
+                ),
                 Tol::witness(),
                 topo::test_support::pinned_resolution(Tol::witness()),
             )

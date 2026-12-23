@@ -109,7 +109,11 @@ fn shape_iii_volume_matches_the_derived_closed_form() {
     let (sections, places) = shape_iii_sections();
     let lofted = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("loft builds");
     let m = topo::mass_properties(
-        &lofted.body,
+        &topo::test_support::finished(
+            "the measured body",
+            topo::Body::clone(&lofted.body),
+            Tol::witness(),
+        ),
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
