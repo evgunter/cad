@@ -3789,3 +3789,8 @@ judges every act tried before it is offered. The united bolt was real: a
 pattern with one member united with the plate left the plate's group. Its
 lane asked whether "Into <space>" and the fault's press should be one press:
 left as two, since "Into" is a button only where it lands with nothing owed.
+
+**03:25Z. 9816's last gap is closed and read** (e36cb8bacc, nothing to
+change): a count whose number cannot be worked out is pointed at, and no
+claim is offered that its own edit would refuse. It merges main once the
+stack is in, then its one run.
