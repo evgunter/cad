@@ -347,15 +347,17 @@ fn read(what: &str, built: &Built) -> (Embedding, Embedding) {
 
 /// [`read`] of the pair `faces`.
 fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embedding) {
+    let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
+    let pair = faces.map(|name| built.faces[name]).to_vec();
+    (ask(what, built, pair), ask(what, built, all))
+}
+
+/// The embedding question over `faces` of `built`, tier 3 having passed.
+fn ask(what: &str, built: &Built, faces: Vec<FaceKey>) -> Embedding {
     let band = Band::linear(tol()).unwrap();
     let geometric = crate::geometric(&built.body, tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3 passes: {e:?}"));
-    let pair = faces.map(|name| built.faces[name]).to_vec();
-    let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
-    (
-        crate::clearance::embedded(&geometric, pair, band, budgets()).verdict,
-        crate::clearance::embedded(&geometric, all, band, budgets()).verdict,
-    )
+    crate::clearance::embedded(&geometric, faces, band, budgets()).verdict
 }
 
 /// The pair holding the shared edge refuses of its own reading: a part
@@ -478,7 +480,11 @@ fn a_corner_with_a_short_edge_is_read_past_the_depth_floor() {
     for pose in short_corner_poses() {
         let built = the_short_corner(d, false, pose);
         for faces in [["F", "G"], ["G", "F"]] {
-            let (pair, _) = read_pair(pose.name, &built, faces);
+            let pair = ask(
+                pose.name,
+                &built,
+                faces.map(|name| built.faces[name]).to_vec(),
+            );
             assert!(
                 matches!(pair, Embedding::Embedded),
                 "{}, {faces:?}: {pair:?}",
@@ -500,7 +506,11 @@ fn a_crossing_just_past_a_corners_short_edge_is_never_certified() {
         for d in [17.0, 40.0, 300.0] {
             let built = the_short_corner(d * tol().eps(), true, pose);
             for faces in [["F", "G"], ["G", "F"]] {
-                let (pair, _) = read_pair(pose.name, &built, faces);
+                let pair = ask(
+                    pose.name,
+                    &built,
+                    faces.map(|name| built.faces[name]).to_vec(),
+                );
                 assert!(
                     !matches!(pair, Embedding::Embedded),
                     "{}, {d}ε, {faces:?}: {pair:?}",
