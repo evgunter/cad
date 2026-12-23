@@ -3517,45 +3517,22 @@ mod smooth_arm_rows {
     /// **A refused material pairing ends as the pairing, offering a
     /// tolerance that decides it.** The neighbour is a unit cylinder
     /// along the edge, tilted about it so its normal leans `tilt` off the
-    /// section's: arm 1, pairing margin `m = cos tilt`, and the wall
-    /// bending back to the plane, a wedge of `w = sin²tilt / 2` from below
-    /// and less than `sin tilt` from above. Each row reads smooth with its
-    /// pairing refused. At `K = 1.2` the 45° and 42° leans decide the
-    /// pairing zero and the 30° lean leaves it in band; at `K = 10` a lean
-    /// of `sin tilt = 0.0998` leaves it in band. Where the wedge from above
-    /// reads zero at `m/K` (30° and `K = 10`) that is the offer; elsewhere
-    /// a tolerance just below `m/K` would leave the wedge undecided, so the
-    /// offer is `w/K`, which decides both.
+    /// section's: arm 1, pairing margin `m = cos tilt`, and a wedge of no
+    /// more than `sin tilt` over the half unit the neighbour runs. Each row
+    /// reads smooth with its pairing refused. At `K = 1.2` the 45° and 42°
+    /// leans decide the pairing zero and the 30° lean leaves it in band; at
+    /// `K = 10` a lean of `sin tilt = 0.0998` leaves it in band. The wedge
+    /// reads zero at `m/K`, so that is the offer, which decides both.
     #[test]
     fn a_refused_pairing_ends_as_the_pairing_decision() {
         let deg = |d: f64| d.to_radians().sin();
         let rows = [
-            (
-                "45°, decided zero",
-                (0.75, 0.9),
-                deg(45.0),
-                deg(45.0).powi(2) / 2.0 / 1.2,
-            ),
-            (
-                "42°, decided zero",
-                (0.75, 0.9),
-                deg(42.0),
-                deg(42.0).powi(2) / 2.0 / 1.2,
-            ),
-            (
-                "30°, in band",
-                (0.75, 0.9),
-                deg(30.0),
-                30.0_f64.to_radians().cos() / 1.2,
-            ),
-            (
-                "K = 10, in band",
-                (0.0999, 0.999),
-                0.0998,
-                (1.0 - 0.0998_f64.powi(2)).sqrt() / 10.0,
-            ),
+            ("45°, decided zero", (0.75, 0.9), deg(45.0)),
+            ("42°, decided zero", (0.75, 0.9), deg(42.0)),
+            ("30°, in band", (0.75, 0.9), deg(30.0)),
+            ("K = 10, in band", (0.0999, 0.999), 0.0998),
         ];
-        for (label, (zero, escalate), sin, offered) in rows {
+        for (label, (zero, escalate), sin) in rows {
             let band = Band::new(zero, escalate).unwrap();
             let SectionEdge {
                 mut body,
@@ -3567,6 +3544,7 @@ mod smooth_arm_rows {
                 ..
             } = section_edge();
             let cos = (1.0 - sin * sin).sqrt();
+            let offered = cos * zero / escalate;
             let lean = Vec3::unit_z() * cos + Vec3::unit_z().cross(along) * sin;
             *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
                 frame: geom::Frame::new(mid - lean, along, lean),

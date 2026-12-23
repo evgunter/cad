@@ -1067,6 +1067,53 @@ pub(crate) fn face_extent_below<T: SpanLocate>(
         .reduce(geom_core::Lever::max)
 }
 
+/// **How far a face held by `cover` can go from any station of the edge
+/// on `carrier` over `interval`, along its section by the plane across
+/// the edge there.** That plane holds the station and is square to the
+/// carrier:
+///
+/// - of a line, the plane's nearest point of the line is the station, so
+///   a point of the plane is as far from the station as from the line;
+/// - of a circle of radius `r`, the plane meets the circle at the station
+///   and opposite it, so a point within `D` of the circle is within `D`
+///   of one of them. For `D < r` the two neighbourhoods are apart and the
+///   section, which leaves from the station, stays in its own; else it is
+///   within `2r + D`;
+/// - of any other carrier, a point of the face is no farther from the
+///   station than the two are from the carrier's middle.
+///
+/// `None` where the edge has no cover to bound its stations by.
+pub(crate) fn section_above<T: geom_brep::ScalarLanes>(
+    cover: &Cover<T>,
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+) -> Option<geom_core::Lever<T>> {
+    let about = |around| cover.range_about(&around).1;
+    let far = match carrier {
+        geom::Curve3::Line(line) => about(geom::cover::Around::Line(*line)),
+        geom::Curve3::Circle(circle) => {
+            let radius = circle.radius();
+            let axis = geom_brep::centre_line(carrier)?;
+            let d = about(geom::cover::Around::Circle(geom::cover::Core {
+                axis,
+                radius,
+            }));
+            (d - radius).select_le_zero(d, T::integer(2) * radius + d)
+        }
+        _ => {
+            let at = carrier.mid_point(t0, t1);
+            let face = geom_brep::ExtentBall::of_cover_from(Some(cover), at).lever();
+            let edge =
+                edge_cover_over(carrier, (t0, t1), (carrier.eval(t0), carrier.eval(t1))).ok()?;
+            face.length()
+                + geom_brep::ExtentBall::of_cover_from(Some(&edge), at)
+                    .lever()
+                    .length()
+        }
+    };
+    Some(geom_brep::face_run_lever(far))
+}
+
 /// **The boundary's cover**: each boundary edge's cover
 /// ([`edge_cover_linked`]), hulled with each isolated vertex and each
 /// placeholder's one point (a null edge whose two ends are one point,

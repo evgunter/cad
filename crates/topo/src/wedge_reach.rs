@@ -709,7 +709,8 @@ impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T> for EdgeReach<'_, '_, '
             let [a, b] = self.faces.map(|face| {
                 let read = self.reader.face(face);
                 let cover = self.reader.cover(&read, face)?;
-                section_above(cover, self.carrier, self.interval)
+                // cover-reader: refuses — the covers bound the parting's run from above (geom_brep::ReachBounds::run_above), read only where the parting reads Zero from below: a looser cover turns that Zero into a straddle the door refuses, never into a different granted sign
+                crate::cover::section_above(cover, self.carrier, self.interval)
             });
             match (a, b) {
                 (Some(a), Some(b)) => Some(a.min(b)),
@@ -717,54 +718,6 @@ impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T> for EdgeReach<'_, '_, '
             }
         })
     }
-}
-
-/// **How far a face held by `cover` can go from any station of the edge
-/// on `carrier` over `interval`, along its section by the plane across
-/// the edge there.** That plane holds the station and is square to the
-/// carrier:
-///
-/// - of a line, the plane's nearest point of the line is the station, so
-///   a point of the plane is as far from the station as from the line;
-/// - of a circle of radius `r`, the plane meets the circle at the station
-///   and opposite it, so a point within `D` of the circle is within `D`
-///   of one of them. For `D < r` the two neighbourhoods are apart and the
-///   section, which leaves from the station, stays in its own; else it is
-///   within `2r + D`;
-/// - of any other carrier, a point of the face is no farther from the
-///   station than the two are from the carrier's middle.
-///
-/// `None` where the edge has no cover to bound its stations by.
-fn section_above<T: geom_brep::ScalarLanes>(
-    cover: &Cover<T>,
-    carrier: &Curve3<T>,
-    (t0, t1): (T, T),
-) -> Option<Lever<T>> {
-    let about = |around| cover.range_about(&around).1;
-    let far = match carrier {
-        Curve3::Line(line) => about(geom::cover::Around::Line(*line)),
-        Curve3::Circle(circle) => {
-            let radius = circle.radius();
-            let axis = geom_brep::centre_line(carrier)?;
-            let d = about(geom::cover::Around::Circle(geom::cover::Core {
-                axis,
-                radius,
-            }));
-            (d - radius).select_le_zero(d, T::integer(2) * radius + d)
-        }
-        _ => {
-            let at = carrier.mid_point(t0, t1);
-            let face = ExtentBall::of_cover_from(Some(cover), at).lever();
-            let edge = crate::cover::edge_cover_over(
-                carrier,
-                (t0, t1),
-                (carrier.eval(t0), carrier.eval(t1)),
-            )
-            .ok()?;
-            face.length() + ExtentBall::of_cover_from(Some(&edge), at).lever().length()
-        }
-    };
-    Some(geom_brep::face_run_lever(far))
 }
 
 /// **The farther of two edges' reaches**, each read in its own body (two

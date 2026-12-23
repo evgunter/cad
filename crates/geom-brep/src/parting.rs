@@ -153,6 +153,10 @@ fn lever_over<T: Real>(sin: T, bend: T, run: Lever<T>) -> Lever<T> {
 /// zero the bend's turning point is `0/0` and `run` meters nothing, though
 /// both are read: no parting is proven there, the least a parting can be,
 /// a Zero. A sine or a run that is not read stays unread.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the parting, then its first order where the bend's turning point is 0/0; the one that answers is spliced"
+)]
 fn at_run<T: Decide>(
     sin: T,
     bend: T,
@@ -220,6 +224,10 @@ pub(crate) fn levers<T: Decide>(
 ///
 /// The parting in band from below, or from above where it is Zero from
 /// below; the straddle, where the two read apart.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the run every station has, then the station's own where that settles no crease, then the parting from above; the rung that answers is spliced and the ones it stands over superseded"
+)]
 pub(crate) fn decide_parting<T: Decide>(
     sin: T,
     bend: AcrossBend<T>,

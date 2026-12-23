@@ -219,6 +219,7 @@ impl<T: Decide> RimEdge<T> {
         let k = (station.point() - conic.frame().origin()).dot(c1) / v;
         let (a, b) = conic.semi_axes();
         let again = two * v * a * b / (v.powi(2) + k.powi(2));
+        // atan2: harmonic — the harmonic's other zero, read once
         let u = two * v.atan2(k);
         let (start, end) = self.span;
         let t = station.param();
