@@ -478,6 +478,79 @@ fn a_seat_the_measure_cannot_read_is_refused_in_the_kernels_words() {
     );
 }
 
+/// **A count's bound takes a typed count and refuses a length; a gap's
+/// is dragged as any length is**, one undo step each.
+///
+/// Red if the bound is written at a fixed dimension: a typed `3` over
+/// solids would be a length or a scalar, which the door refuses, and
+/// the dragged value would not be the length it was dragged to.
+#[test]
+fn a_bound_is_written_at_the_dimension_of_what_it_bounds() {
+    use pncad::document::SlotId;
+    use viewer::props::SlotValue;
+    let (mut session, copies) = touching(Tol::witness());
+    let solids = add(
+        &mut session,
+        SessionOp::AssertSolids {
+            of: AssertedSeat::Body(Operand::Node(copies[0])),
+            relation: AssertionRelation::AtLeast,
+            bound: Formula::count(1),
+        },
+    );
+    let slot = SlotId::Bound;
+    let bound = |session: &DocSession, node| session.committed_doc().slot_expansion(node, slot);
+    let typed = session.perform(SessionOp::SetSlot {
+        node: solids,
+        slot,
+        value: SlotValue::Count(3),
+    });
+    assert!(typed.refusal.is_none(), "{:?}", typed.refusal);
+    assert_eq!(bound(&session, solids), Some(Formula::count(3)));
+    let refused = session.perform(SessionOp::SetSlotExpression {
+        node: solids,
+        slot,
+        text: "3 mm".to_owned(),
+    });
+    assert!(
+        matches!(&refused.refusal, Some(Refusal::Edit(edit)) if matches!(
+            **edit,
+            pncad::document::EditError::AssertionDimension {
+                measured: Dimension::Count,
+                bound: Dimension::Length,
+                ..
+            }
+        )),
+        "a length bounds no count: {:?}",
+        refused.refusal
+    );
+
+    let [a, b] = walls(&session, copies);
+    let gap = add(
+        &mut session,
+        SessionOp::AddAssertion {
+            a,
+            b,
+            claim: valued(PairMeasure::Gap, AssertionRelation::AtLeast),
+        },
+    );
+    let steps = session.history().len();
+    for op in [
+        SessionOp::BeginGesture { node: gap, slot },
+        SessionOp::PreviewGesture {
+            node: gap,
+            slot,
+            value: 0.004,
+        },
+        SessionOp::CommitGesture { node: gap, slot },
+    ] {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    }
+    let dragged = bound(&session, gap).and_then(|bound| bound.literal_value());
+    assert_eq!(dragged, Some(0.004));
+    assert_eq!(session.history().len(), steps + 1);
+}
+
 /// **Through the tool, `solids(x) ≥ 1` over one picked block is the
 /// kernel's count and the assertion over it, which holds**: the tool
 /// reads the first seat alone, though a second is held, the op is

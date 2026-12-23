@@ -2196,13 +2196,16 @@ mod one_reader {
             pick(&mut d, right);
             click(&mut d, measure);
             click(&mut d, "Commit assertion");
+            // The value at the end of the row, past its label and any
+            // formula written before it.
             let bound_field = |d: &Driver| {
                 let label = d.find("bound", 1).expect("the bound's own row");
                 d.screen()
                     .iter()
-                    .filter(|run| run.text.ends_with("mm"))
+                    .filter(|run| run.text != "…" && run.text != "bound")
+                    .filter(|run| !run.text.starts_with("= "))
                     .filter_map(|run| run.at(&run.text))
-                    .find(|at| (at.y - label.y).abs() < 4.0)
+                    .find(|at| at.x > label.x && (at.y - label.y).abs() < 4.0)
                     .unwrap_or_else(|| panic!("{measure}'s bound: {}", d.dump()))
             };
             assert_eq!(bound_value(&d), 0.0, "{measure} starts at contact");
