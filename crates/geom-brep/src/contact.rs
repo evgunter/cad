@@ -1863,6 +1863,99 @@ pub(crate) fn plane_cover<T: Decide>(
     ))
 }
 
+/// **How long the row runs over one knot span, from above**: the greatest
+/// length of its derivative's numerator's coefficients over the least
+/// weight squared, `|C′| = |a′w − aw′| / w²` in the span's own `[0, 1]`
+/// (a form lies in its coefficients' hull). `None` past the degree a
+/// product is exact at.
+fn span_length<T: Real>((a, w): &(BVec<T>, Bern<T>)) -> Option<T> {
+    let numerator = row_derivative(a, w)?;
+    let most = (0..numerator[0].0.len())
+        .map(|i| Vec3::new(numerator[0].0[i], numerator[1].0[i], numerator[2].0[i]).norm())
+        .reduce(T::max)?;
+    Some(most / w.hull().0.powi(2))
+}
+
+/// The numerator of a homogeneous row's derivative over its weight
+/// squared.
+fn row_derivative<T: Real>(a: &BVec<T>, w: &Bern<T>) -> Option<BVec<T>> {
+    Some(bvec_minus(
+        &bvec_times(&a.clone().map(|c| c.derivative()), w)?,
+        &bvec_times(a, &w.derivative())?,
+    ))
+}
+
+/// **The knot spans the edge `[ua, ub]` runs over**, first and last, and
+/// where in each of those two its ends fall (`0` and `1` at their outer
+/// knots), over the row's knots `breaks` with each span's length bounded
+/// by `lengths` ([`span_length`]). `None` where the edge is no longer
+/// than the band along the row.
+///
+/// A parameter is no length, so nothing here is decided on a difference
+/// of two: each span's stretch within the edge is measured at the span's
+/// length, and a span is left out only where all of the row from the
+/// edge's end to its far knot is decided within the band, as a sum over
+/// the spans between. Every point left out is then within the band, along
+/// the row, of one that is read, and the piece beside it starts at its
+/// own knot and is not run past it. An end within the band of the outer
+/// knot is read from the knot.
+///
+/// # Errors
+///
+/// A stretch in band (`"contact_row_span"`).
+fn spans_within<T: Decide>(
+    breaks: &[T],
+    lengths: &[T],
+    (ua, ub): (T, T),
+    band: Band,
+) -> Result<Option<[(usize, T); 2]>, Indeterminate> {
+    use geom_core::Sign;
+    let place = |x: T| crate::dihedral::decide("contact_row_span", Margin::of(x), band);
+    let stretches: Vec<T> = breaks
+        .windows(2)
+        .zip(lengths)
+        .map(|(b, &length)| {
+            let (b0, b1) = (b[0], b[1]);
+            let within = (b1 - ua).min(ub - b0).min(b1 - b0).min(ub - ua);
+            within.max(T::zero()) / (b1 - b0) * length
+        })
+        .collect();
+    // The first span, in `order`, that the row reaches past the band.
+    let reached = |order: &mut dyn Iterator<Item = usize>| {
+        let mut run = T::zero();
+        for j in order {
+            run = run + stretches[j];
+            if place(run)? == Sign::Positive {
+                return Ok(Some(j));
+            }
+        }
+        Ok(None)
+    };
+    let (Some(first), Some(last)) = (
+        reached(&mut (0..stretches.len()))?,
+        reached(&mut (0..stretches.len()).rev())?,
+    ) else {
+        return Ok(None);
+    };
+    if first > last {
+        return Ok(None);
+    }
+    let span = |j: usize| breaks[j + 1] - breaks[j];
+    let (cut_a, cut_b) = (
+        (ua - breaks[first]) / span(first),
+        (breaks[last + 1] - ub) / span(last),
+    );
+    let start = match place(cut_a * lengths[first])? {
+        Sign::Positive => cut_a,
+        Sign::Zero | Sign::Negative => T::zero(),
+    };
+    let end = match place(cut_b * lengths[last])? {
+        Sign::Positive => (ub - breaks[last]) / span(last),
+        Sign::Zero | Sign::Negative => T::one(),
+    };
+    Ok(Some([(first, start), (last, end)]))
+}
+
 fn net_pieces<T: Decide>(
     plus: &Posed<T>,
     partner: Partner<'_, T>,
@@ -1870,8 +1963,52 @@ fn net_pieces<T: Decide>(
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
-    use geom_core::Sign;
-    let way = crate::dihedral::decide_nonzero("contact_row_way", Margin::of(rate), band)?;
+    let knots = plus.chart.knot_values_u();
+    let p = knots.degree();
+    let values = knots.values();
+    let runs: Vec<(T, usize)> = knots.runs().collect();
+    let breaks: Vec<T> = runs.iter().map(|&(b, _)| b).collect();
+    // Each knot span's index into the net, one per pair of `breaks`.
+    let spans: Vec<usize> = runs[..runs.len() - 1]
+        .iter()
+        .scan(0, |last, &(_, multiplicity)| {
+            *last += multiplicity;
+            Some(*last - 1)
+        })
+        .collect();
+    let unread = || crate::dihedral_side::unread(CONTACT_CROSSING, band);
+    // A span's homogeneous point and weight in Bernstein form, by the
+    // blossom (`geom_core::spline::pieces::span_row`).
+    let read = |net: &[[T; 4]], k: usize| -> Result<(BVec<T>, Bern<T>), Indeterminate> {
+        let channel = |c: usize| {
+            let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
+            geom_core::spline::pieces::span_row(&active, values, k - p, (values[k], values[k + 1]))
+                .map(Bern)
+                .ok_or_else(unread)
+        };
+        Ok(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
+    };
+    let plus_rows = [plus.row(0), plus.row(1)];
+    let along: Vec<(BVec<T>, Bern<T>)> = spans
+        .iter()
+        .map(|&k| read(&plus_rows[0], k))
+        .collect::<Result<_, _>>()?;
+    let lengths: Vec<T> = along
+        .iter()
+        .map(|row| span_length(row).ok_or_else(unread))
+        .collect::<Result<_, _>>()?;
+    // Which way the edge runs along the row, read as the length it runs:
+    // its parameter's change at the row's fastest span.
+    let fastest = breaks
+        .windows(2)
+        .zip(&lengths)
+        .map(|(b, &length)| length / (b[1] - b[0]))
+        .fold(T::zero(), T::max);
+    let way = crate::dihedral::decide_nonzero(
+        "contact_row_way",
+        Margin::of(rate * (t1 - t0) * fastest),
+        band,
+    )?;
     // The sine is read as `(N₊ × N₋)·C′`: the posed charts' normals
     // turned back to the faces' own, and `C′` along the carrier. A plane
     // that is the plus face swaps the order.
@@ -1888,69 +2025,31 @@ fn net_pieces<T: Decide>(
         }
     };
     let t_of = |u: T| (u - at0) / rate;
-    let knots = plus.chart.knot_values_u();
-    let p = knots.degree();
-    let values = knots.values();
     /// The partner as each span reads it.
     enum Across<T: Real> {
         /// The other chart's two rows.
         Rows([Vec<[T; 4]>; 2]),
         Normal(Vec3<T>, Vec3<T>),
     }
-    let rows = |posed: &Posed<T>| [posed.row(0), posed.row(1)];
-    let plus_rows = rows(plus);
     let across_side = match &partner {
-        Partner::Row(minus) => Across::Rows(rows(minus)),
+        Partner::Row(minus) => Across::Rows([minus.row(0), minus.row(1)]),
         Partner::Plane { normal, origin, .. } => Across::Normal(*normal, *origin),
     };
-    let breaks: Vec<(T, usize)> = knots.runs().collect();
-    let mut last = 0_usize;
+    let Some([(first, start), (last, end)]) = spans_within(&breaks, &lengths, (ua, ub), band)?
+    else {
+        return Ok(Vec::new());
+    };
     let mut pieces = Vec::new();
-    let place = |x: T| crate::dihedral::decide("contact_row_span", Margin::of(x), band);
-    for (j, w) in breaks.windows(2).enumerate() {
-        last += w[0].1;
-        let ((b0, _), (b1, _)) = (w[0], w[1]);
-        // Whether the span reaches into the edge past the band, and where
-        // the edge's ends fall inside it. A span the edge enters only
-        // within the band of its far knot is read by its neighbour, whose
-        // piece starts at the edge's end itself, a sliver before its own
-        // knot included.
-        if place(b1 - ua)? != Sign::Positive || place(ub - b0)? != Sign::Positive {
-            continue;
-        }
-        let span = b1 - b0;
-        let xa = if place(ua - b0)? == Sign::Negative {
-            T::zero()
-        } else {
-            (ua - b0) / span
-        };
-        let xb = if place(b1 - ub)? == Sign::Negative {
-            T::one()
-        } else {
-            (ub - b0) / span
-        };
-        let k = last - 1;
-        let restrict = |b: &Bern<T>| b.split_at(xb).0.split_at(xa / xb).1;
-        // The span's homogeneous point and weight in Bernstein form, by the
-        // blossom (`geom_core::spline::pieces::span_row`), restricted to
-        // the edge.
-        let read = |net: &[[T; 4]]| -> Result<(BVec<T>, Bern<T>), Indeterminate> {
-            let channel = |c: usize| {
-                let active: Vec<T> = net[k - p..=k].iter().map(|q| q[c]).collect();
-                geom_core::spline::pieces::span_row(
-                    &active,
-                    values,
-                    k - p,
-                    (values[k], values[k + 1]),
-                )
-                .map(|row| restrict(&Bern(row)))
-                .ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))
-            };
-            Ok(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
-        };
-        let ((a0, w0), (a1, w1)) = (read(&plus_rows[0])?, read(&plus_rows[1])?);
+    for j in first..=last {
+        let (b0, span) = (breaks[j], breaks[j + 1] - breaks[j]);
+        let xa = if j == first { start } else { T::zero() };
+        let xb = if j == last { end } else { T::one() };
+        let cut = |b: &Bern<T>| b.split_at(xb).0.split_at(xa / xb).1;
+        let restrict = |(a, w): (BVec<T>, Bern<T>)| (a.map(|c| cut(&c)), cut(&w));
+        let on_edge = |net: &[[T; 4]]| read(net, spans[j]).map(restrict);
+        let ((a0, w0), (a1, w1)) = (restrict(along[j].clone()), on_edge(&plus_rows[1])?);
         let minus_rows = match &across_side {
-            Across::Rows([r0, r1]) => Some((read(r0)?, read(r1)?)),
+            Across::Rows([r0, r1]) => Some((on_edge(r0)?, on_edge(r1)?)),
             Across::Normal(..) => None,
         };
         if let Across::Normal(normal, origin) = &across_side {
@@ -1969,10 +2068,7 @@ fn net_pieces<T: Decide>(
         }
         // The span's forms, `None` past the degree a product is exact at.
         let formed = || -> Option<Forms<T>> {
-            let bn = bvec_minus(
-                &bvec_times(&a0.clone().map(|c| c.derivative()), &w0)?,
-                &bvec_times(&a0, &w0.derivative())?,
-            );
+            let bn = row_derivative(&a0, &w0)?;
             let across = |row0: &BVec<T>, wt0: &Bern<T>, row1: &BVec<T>, wt1: &Bern<T>| {
                 Some(bvec_minus(&bvec_times(row1, wt0)?, &bvec_times(row0, wt1)?))
             };
@@ -1998,8 +2094,7 @@ fn net_pieces<T: Decide>(
                 ),
             })
         };
-        let (raw, up, down) =
-            formed().ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))?;
+        let (raw, up, down) = formed().ok_or_else(unread)?;
         let sine = if flip { raw.scaled(-T::one()) } else { raw };
         let (s, e) = (b0 + span * xa, b0 + span * xb);
         pieces.push(Piece::first(
@@ -2453,5 +2548,167 @@ mod tests {
         );
         let read = field(&lemon(), &carrier, band);
         assert!(matches!(read, Ok(Field::Negated)), "{read:?}");
+    }
+
+    /// Two walls over one row `[0,0,0] → [1,0,0] → [2,0,0]` of degree 1
+    /// on `knots`, each stepping off it by a vector per control point.
+    fn strips<T: Decide>(
+        knots: [f64; 3],
+        steps: [[[f64; 3]; 3]; 2],
+    ) -> [(Surface<T>, crate::Pcurve<T>); 2] {
+        let runs = |b: &[f64]| {
+            let n = b.len() - 1;
+            let run = |(i, &k): (usize, &f64)| {
+                let times = if i == 0 || i == n { 2 } else { 1 };
+                (c(k), core::num::NonZeroUsize::new(times).unwrap())
+            };
+            geom_core::spline::Knots::new(b.iter().enumerate().map(run).collect(), 1).unwrap()
+        };
+        let ends = (c(knots[0]), c(knots[2]));
+        steps.map(|step| {
+            let control = (0..3_u8)
+                .flat_map(|i| {
+                    let (x, [dx, dy, dz]) = (f64::from(i), step[usize::from(i)]);
+                    [p([x, 0.0, 0.0]), p([x + dx, dy, dz])]
+                })
+                .collect();
+            let chart = geom::NurbsSurface::new(
+                runs(&knots),
+                runs(&[0.0, 1.0]),
+                control,
+                vec![T::one(); 6],
+            )
+            .unwrap();
+            (
+                Surface::Nurbs(std::sync::Arc::new(chart)),
+                crate::Pcurve::iso_row(T::zero(), ends, ends),
+            )
+        })
+    }
+
+    /// The two walls read along their whole row, at a reach of one.
+    fn read_strips<T: Decide>(
+        knots: [f64; 3],
+        steps: [[[f64; 3]; 3]; 2],
+    ) -> Result<Contact<T>, Indeterminate> {
+        let [(plus, image_plus), (minus, image_minus)] = strips::<T>(knots, steps);
+        let arm = geom_core::test_support::fixture_lever(T::one());
+        contact_over(
+            [(&plus, Some(&image_plus)), (&minus, Some(&image_minus))],
+            &line([0.0; 3], [1.0, 0.0, 0.0]),
+            (c(knots[0]), c(knots[2])),
+            ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            },
+            band(),
+        )
+        .expect("one row of both nets")
+    }
+
+    /// A step off the row to `y` and up by `z` at each control point.
+    fn off(y: f64, z: [f64; 3]) -> [[f64; 3]; 3] {
+        z.map(|z| [0.0, y, z])
+    }
+
+    /// **A knot span at an end of the edge is read however short it is in
+    /// the parameter**: a metre long in space and ε/2 long in the
+    /// parameter, it holds the turn of a crease whose sine is of one sign
+    /// over the other span, at either end of the edge. Red (one crossing
+    /// over the whole edge) where the span is placed by its parameters.
+    #[test]
+    fn a_short_knot_span_at_an_end_is_read() {
+        fn case<T: Decide + Debug>() {
+            let sliver = 0.5 * band().zero();
+            let flat = off(1.0, [0.0; 3]);
+            for (knots, lean) in [
+                ([0.0, 1.0, 1.0 + sliver], [0.5, 0.5, -0.5]),
+                ([0.0, sliver, 1.0], [-0.5, 0.5, 0.5]),
+            ] {
+                let got = read_strips::<T>(knots, [flat, off(-1.0, lean)]);
+                assert!(
+                    !matches!(got, Ok(Contact::Crossing(_) | Contact::Touching)),
+                    "one class over an edge whose sine turns: {got:?}"
+                );
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **A wall that leans over a span short in the parameter touches
+    /// nothing there**: it leans 45° at the edge's end and lies flat over
+    /// the other span. Red (a touch) where the span is placed by its
+    /// parameters.
+    #[test]
+    fn a_lean_over_a_short_knot_span_is_no_touch() {
+        fn case<T: Decide + Debug>() {
+            let got = read_strips::<T>(
+                [0.0, 0.5 * band().zero(), 1.0],
+                [off(1.0, [0.0; 3]), off(-1.0, [1.0, 0.0, 0.0])],
+            );
+            assert!(!touching(&got), "a touch over a wall leaning 45°: {got:?}");
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **A row on a short parameter domain is read as on a long one**: the
+    /// same crease with every knot scaled to a domain of ε/2, read a
+    /// crossing. Red (undecided) where the way along the row, or a span's
+    /// place, is read off the parameter.
+    #[test]
+    fn a_crease_reads_alike_on_a_domain_of_any_length() {
+        fn case<T: Decide + Debug>() {
+            for scale in [1.0, 0.5 * band().zero(), 1e6] {
+                let got = read_strips::<T>(
+                    [0.0, 0.25 * scale, scale],
+                    [off(1.0, [0.0; 3]), off(-1.0, [0.5; 3])],
+                );
+                assert!(crossing(&got), "{scale}: {got:?}");
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **The spans an edge runs over are found by length**: an edge that
+    /// ends within the band past a knot stops at the knot, and one that
+    /// ends a metre past it reads the span past it, at one difference of
+    /// parameters; an end span within the band is left out, and one in
+    /// band, or two that are together, escalate; and an edge within the
+    /// band along the row reads no span.
+    #[test]
+    fn an_edges_spans_are_found_by_length() {
+        let e = band().zero();
+        let read = |breaks: &[f64], lengths: &[f64], ends| {
+            spans_within(breaks, lengths, ends, band()).map(|r| r.map(|r| r.map(|(j, _)| j)))
+        };
+        let knots = [0.0, 1.0, 2.0];
+        assert_eq!(
+            read(&knots, &[1.0, 1.0], (0.0, 1.0 + 0.5 * e)),
+            Ok(Some([0, 0]))
+        );
+        assert_eq!(
+            read(&knots, &[1.0, 2.0 / e], (0.0, 1.0 + 0.5 * e)),
+            Ok(Some([0, 1]))
+        );
+        assert_eq!(read(&knots, &[1.0, 0.5 * e], (0.0, 2.0)), Ok(Some([0, 0])));
+        assert!(read(&knots, &[1.0, 3.0 * e], (0.0, 2.0)).is_err());
+        assert_eq!(read(&knots, &[0.5 * e, 0.25 * e], (0.0, 2.0)), Ok(None));
+        // Two spans each within the band are no sliver together: what is
+        // left out is measured to the edge's end, not span by span.
+        let four = [0.0, 1.0, 2.0, 3.0];
+        assert!(read(&four, &[1.0, 0.9 * e, 0.9 * e], (0.0, 3.0)).is_err());
+        assert!(read(&four, &[0.9 * e, 0.9 * e, 1.0], (0.0, 3.0)).is_err());
+        // The cut of an edge that ends inside a span is where it ends, and
+        // no piece runs past a knot its end is within the band of.
+        let at = |ends| {
+            spans_within(&knots, &[1.0, 1.0], ends, band())
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(at((0.25, 1.5)), [(0, 0.25), (1, 0.5)]);
+        assert_eq!(at((1.0 - 0.5 * e, 2.0)), [(1, 0.0), (1, 1.0)]);
     }
 }
