@@ -589,11 +589,11 @@ fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
             ..
         },
         Some(pcurve),
-    ) = (b.certificate.tube, b.pcurve_b.as_ref())
+    ) = (b.certificate().tube, b.pcurve_b.as_ref())
     else {
         return None;
     };
-    let mid = geom::mid_param(b.params.0, b.params.1);
+    let mid = geom::mid_param(b.params().0, b.params().1);
     // A node's box is no window of the arc's own: limb 3 holds the arc
     // one there by the node's reading alone.
     let window = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)?
@@ -1406,11 +1406,11 @@ fn ray_at(
     };
     // The end tangent, leaving the node.
     let (t, sense) = if end == 0 {
-        (b.params.0, 1.0)
+        (b.params().0, 1.0)
     } else {
-        (b.params.1, -1.0)
+        (b.params().1, -1.0)
     };
-    let tangent = b.carrier.ders1(t).1 * sense;
+    let tangent = b.carrier().ders1(t).1 * sense;
     named_ray(along, tangent, node, extent, band)
 }
 
@@ -1434,7 +1434,7 @@ fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
             ..
         },
         Some(pcurve),
-    ) = (b.certificate.tube, b.pcurve_b.as_ref())
+    ) = (b.certificate().tube, b.pcurve_b.as_ref())
     else {
         return Err(unread(
             "an arc to a node holds no chart tube on the wall's pcurve",

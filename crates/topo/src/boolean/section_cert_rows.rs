@@ -410,7 +410,12 @@ fn a_general_torus_pose_is_read_from_its_march() {
             );
             // Closeness: the witness lies on the carrier, within its
             // certified limb-2 bound of each surface.
-            let sup = k.certificate.as_ref().expect("a fitted loop").hull_sup;
+            let sup = k
+                .certificate()
+                .expect("a fitted loop")
+                .limbs()
+                .unwrap()
+                .hull_sup;
             for surface in [&donut(), &partner] {
                 let d = metric_distance(surface, w);
                 assert!(

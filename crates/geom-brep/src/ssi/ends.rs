@@ -50,7 +50,11 @@ use super::march::{
 use super::refine::refine_by_certificate;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{ImplicitChartR2, LocalSystem, ParametricPairR4, SectionSystem};
-use super::{BranchBound, SsiBranch, SsiError, SsiOperand, certify, fit_branch, seam_tol};
+use super::{
+    BranchBound, SsiBranch, SsiError, SsiOperand, branch_limbs, certify, fit_branch, proved,
+    seam_tol,
+};
+use crate::locus_certificate::LocusCertificate;
 
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
 pub(crate) const NODE_GRADES: usize = 512;
@@ -784,7 +788,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         end: BranchEnd,
     ) -> Result<SsiBranch, SsiError> {
         let march_tol = seam_tol(self.ctx.tol, self.band)?;
-        let (carrier, pa, pb, cert) = refine_by_certificate(
+        let (pa, pb, locus) = refine_by_certificate(
             self.sys,
             states.to_vec(),
             &self.ctx,
@@ -807,14 +811,9 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                     //   `graded` did.
                     let (pa, pb) = self.operands.images(&carrier, self.band)?;
                     let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
-                    match certify::certify_located(
-                        &carrier,
-                        lane,
-                        self.ctx.extent,
-                        self.band,
-                        limbs,
-                    ) {
-                        Ok(cert) => return Ok((carrier, pa, pb, cert)),
+                    let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+                    match branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs) {
+                        Ok(locus) => return Ok((pa, pb, locus)),
                         Err(certify::Located { error, .. })
                             if grades_on(&error)
                                 && matches!(end, BranchEnd::Node { .. })
@@ -827,7 +826,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                 }
             },
         )?;
-        Ok(self.branch(carrier, pa, pb, cert, end, march_tol))
+        Ok(SsiBranch::of(proved(locus), end, (pa, pb), march_tol))
     }
 
     /// **A fitted carrier graded toward its node ends**, at grade `level`:
@@ -902,17 +901,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             .operands
             .images(&carrier, self.band)
             .map_err(|located| located.error)?;
-        let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
-        let cert = certify::certify_branch(
-            &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
-            carrier.knot_values().domain(),
-            lane,
-            self.ctx.extent,
-            self.band,
-            certify::Limbs::All,
-            &mut certify::Refused::default(),
-        )?;
-        Ok(self.branch(carrier, pa, pb, cert, end, march_tol))
+        self.certified_with(carrier, (pa, pb), end, march_tol)
     }
 
     /// **The certificate on a row known in advance**, and the branch:
@@ -925,43 +914,22 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         march_tol: f64,
     ) -> Result<SsiBranch, SsiError> {
         let (carrier, line) = known.into_parts();
-        let pb = Some(line);
-        let lane = self.operands.lane(None, pb.as_ref())?;
-        let cert = certify::certify_branch(
-            &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
-            carrier.knot_values().domain(),
-            lane,
-            self.ctx.extent,
-            self.band,
-            certify::Limbs::All,
-            &mut certify::Refused::default(),
-        )?;
-        Ok(self.branch(carrier, None, pb, cert, end, march_tol))
+        self.certified_with(carrier, (None, Some(line)), end, march_tol)
     }
 
-    /// The branch a certified triple is.
-    fn branch(
+    /// The three limbs on a carrier with its images, and the branch.
+    fn certified_with(
         &self,
         carrier: NurbsCurve3<f64>,
-        pa: Option<NurbsCurve2<f64>>,
-        pb: Option<NurbsCurve2<f64>>,
-        cert: certify::SsiCertificate,
+        (pa, pb): (Option<NurbsCurve2<f64>>, Option<NurbsCurve2<f64>>),
         end: BranchEnd,
         march_tol: f64,
-    ) -> SsiBranch {
-        let params = carrier.domain();
+    ) -> Result<SsiBranch, SsiError> {
+        let lane = self.operands.lane(pa.as_ref(), pb.as_ref())?;
         let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
-        let witness = carrier.mid_point(params.0, params.1);
-        SsiBranch {
-            carrier,
-            params,
-            end,
-            certificate: cert,
-            witness,
-            pcurve_a: pa,
-            pcurve_b: pb,
-            march_tol,
-        }
+        let locus = LocusCertificate::searched(carrier, lane, self.ctx.extent, self.band)
+            .map_err(|located| located.error)?;
+        Ok(SsiBranch::of(locus, end, (pa, pb), march_tol))
     }
 
     /// **The Hermite candidate**: the cubic from `a` to `b`

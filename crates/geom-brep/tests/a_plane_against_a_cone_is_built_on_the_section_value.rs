@@ -502,9 +502,9 @@ fn each_pose_carries_as_its_components_say() {
                             // no span: a site on it a thousandth past
                             // either cut end reads its foot there.
                             for (j, c) in carried.components().iter().enumerate() {
-                                let (lo, hi) = c.span;
+                                let (lo, hi) = c.span();
                                 for t in [lo - 1e-3, hi + 1e-3] {
-                                    let got = carried.site(c.carrier.eval(t), band());
+                                    let got = carried.site(c.carrier().eval(t), band());
                                     assert!(
                                         matches!(got, Ok(SiteReading::OnArc(foot)) if foot.component == j),
                                         "{what}: a site past a cut end of generator {j} reads \
@@ -522,8 +522,8 @@ fn each_pose_carries_as_its_components_say() {
                             "{what}: the apex is the node"
                         );
                         for (j, c) in carried.components().iter().enumerate() {
-                            let (lo, hi) = c.span;
-                            let q = c.carrier.eval(lo + (hi - lo) / 3.0);
+                            let (lo, hi) = c.span();
+                            let q = c.carrier().eval(lo + (hi - lo) / 3.0);
                             let got = carried.site(q, band());
                             assert!(
                                 matches!(got, Ok(SiteReading::OnArc(foot)) if foot.component == j),

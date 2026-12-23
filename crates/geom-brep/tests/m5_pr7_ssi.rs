@@ -270,29 +270,29 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         );
         // The full three-limb certificate rode along.
         assert!(
-            b.certificate.on_locus_max <= eps(),
+            b.certificate().on_locus_max <= eps(),
             "SHAPE-IV: {:?}",
-            b.certificate
+            b.certificate()
         );
         assert!(
-            b.certificate.hull_sup <= eps(),
+            b.certificate().hull_sup <= eps(),
             "SHAPE-IV: {:?}",
-            b.certificate
+            b.certificate()
         );
         assert!(
-            b.certificate.tube_boxes >= 1,
+            b.certificate().tube_boxes >= 1,
             "SHAPE-IV: {:?}",
-            b.certificate
+            b.certificate()
         );
         // TUBE-LEVER: limb 3's clearance is a least sine over the tube,
         // levered by the feature extent alone. A sine levered by the
         // cylinder's radius, the pair's shorter curvature radius, could
         // not exceed that radius.
         assert!(
-            b.certificate.tube_transversality > 0.08,
+            b.certificate().tube_transversality > 0.08,
             "TUBE-LEVER: the tube's clearance {:e} m is no more than the cylinder's \
              radius, so a curvature radius levered it, not the extent",
-            b.certificate.tube_transversality
+            b.certificate().tube_transversality
         );
         // MARCH-TOL: the tolerance the carrier was actually GENERATED
         // at, read off the branch the door returned.
@@ -325,19 +325,19 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         // assertion above still passes, because they are all monotone
         // in the easy direction. This one is not.
         assert!(
-            spatial_radius(&b.certificate) >= SSI_TUBE_RADIUS * band().zero(),
+            spatial_radius(&b.certificate()) >= SSI_TUBE_RADIUS * band().zero(),
             "TUBE-FLOOR: a tube of {:e} m is below the run band's own floor \
              ({} · {:e} m) — the certificate was obtained at a finer tolerance \
              than the one it is banded at: {:?}",
-            spatial_radius(&b.certificate),
+            spatial_radius(&b.certificate()),
             SSI_TUBE_RADIUS,
             band().zero(),
-            b.certificate
+            b.certificate()
         );
         assert!(
-            b.certificate.tube_transversality > 0.0,
+            b.certificate().tube_transversality > 0.0,
             "SHAPE-IV: the uniqueness tube must have positive headroom: {:?}",
-            b.certificate
+            b.certificate()
         );
         // The witness is carrier(mid), unchanged from M2.
         let n = &*b.net();
@@ -379,7 +379,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     let e = out.exhaustiveness;
     println!("exhaustiveness = {e:?}, seeds = {}", out.seeds);
     for b in out.branches.iter() {
-        println!("certificate = {:?}", b.certificate);
+        println!("certificate = {:?}", b.certificate());
     }
     assert!(e.examined > 0, "RECEIPT: {e:?}");
     assert_eq!(
@@ -536,7 +536,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         2,
         "DEDUP: the fixture has two components"
     );
-    let radius = spatial_radius(&out.branches[0].certificate);
+    let radius = spatial_radius(&out.branches[0].certificate());
     // A point off the locus by several tube radii — a tube box is the
     // span hull padded by exactly `radius`, so nothing contains this.
     let off = out.branches[0].witness + Vec3::new(0.0, 0.0, 3.0 * radius);
@@ -589,7 +589,7 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         // the idealized stepper's own Newton residual — both scale with
         // the resolved ε, so this row means the same thing at every row
         // of the battery.
-        let tol = b.certificate.hull_sup + 2.0 * eps();
+        let tol = b.certificate().hull_sup + 2.0 * eps();
         for (i, p) in pts.iter().enumerate() {
             let d = distance_to_carrier(realized, *p);
             assert!(
@@ -1083,7 +1083,7 @@ fn shape_iii_the_wall_cut_certifies_all_three_limbs_and_refuses_a_corrupted_pcur
     // degraded-but-still-`Ok` regime, so an assertion here would
     // document rather than test.
     let b = &out.branches[0];
-    let cert = &b.certificate;
+    let cert = &b.certificate();
     assert_eq!(cert.samples, CERT_SAMPLES, "SUBSTRATE: the PR 6 schedule");
     // Limb 1 and limb 2 certified within the band's zero region — and
     // limb 2 is the number that certifies (C2.2), so it is the pin
@@ -1206,18 +1206,18 @@ fn shape_iii_bit_replay() {
     assert_eq!(a.branches.len(), b.branches.len());
     for (x, y) in a.branches.iter().zip(b.branches.iter()) {
         assert_eq!(
-            x.certificate.hull_sup.to_bits(),
-            y.certificate.hull_sup.to_bits()
+            x.certificate().hull_sup.to_bits(),
+            y.certificate().hull_sup.to_bits()
         );
         assert_eq!(
-            x.certificate.on_locus_max.to_bits(),
-            y.certificate.on_locus_max.to_bits()
+            x.certificate().on_locus_max.to_bits(),
+            y.certificate().on_locus_max.to_bits()
         );
         assert_eq!(
-            x.certificate.tube_transversality.to_bits(),
-            y.certificate.tube_transversality.to_bits()
+            x.certificate().tube_transversality.to_bits(),
+            y.certificate().tube_transversality.to_bits()
         );
-        let (Curve3::Nurbs(cx), Curve3::Nurbs(cy)) = (&x.carrier, &y.carrier) else {
+        let (Curve3::Nurbs(cx), Curve3::Nurbs(cy)) = (&x.carrier(), &y.carrier()) else {
             panic!("rung-3 carriers are NURBS curves");
         };
         for (u, v) in cx.control().iter().zip(cy.control().iter()) {
@@ -1242,7 +1242,7 @@ fn an_inflected_wall_is_refined_where_the_hull_limb_refused() {
     match ssi::plane_nurbs_ssi(&p, &w, wall_domain(), band()) {
         Ok(out) => {
             assert_eq!(out.branches.len(), 1, "{out:?}");
-            assert!(out.branches[0].certificate.hull_sup <= eps());
+            assert!(out.branches[0].certificate().hull_sup <= eps());
         }
         Err(other) => panic!("expected the refined carrier certified, got {other}"),
     }
@@ -2730,7 +2730,7 @@ fn a_tiny_net_the_plane_meets_traces_or_refuses_by_the_kind_its_size_earns() {
             assert_eq!(out.branches.len(), 1, "{at}");
             assert!(out.boundary.is_empty(), "{at}: {:?}", out.boundary);
             let b = &out.branches[0];
-            let span = (b.carrier.eval(b.params.1) - b.carrier.eval(b.params.0)).norm();
+            let span = (b.carrier().eval(b.params().1) - b.carrier().eval(b.params().0)).norm();
             // The net's columns run from 0 to 3·spread along x.
             assert!(
                 (span - 3.0 * s).abs() <= 1.0e-6 * s,
@@ -3269,7 +3269,7 @@ fn a_short_branch_traces_at_the_callers_extent() {
         .unwrap_or_else(|e| panic!("the short branch is not traced: {e}"));
     assert_eq!(out.branches.len(), 1);
     let b = &out.branches[0];
-    let span = (b.carrier.eval(b.params.1) - b.carrier.eval(b.params.0)).norm();
+    let span = (b.carrier().eval(b.params().1) - b.carrier().eval(b.params().0)).norm();
     assert!(
         (span - 3.0 * spread).abs() < 1.0e-6,
         "the carrier spans {span:e} m"
@@ -3335,7 +3335,7 @@ fn a_plane_clipping_a_walls_corner_traces_the_clip_however_short() {
             .unwrap_or_else(|e| panic!("{at}: the clip is not traced: {e}"));
         assert_eq!(out.branches.len(), 1, "{at}");
         let b = &out.branches[0];
-        let span = (b.carrier.eval(b.params.1) - b.carrier.eval(b.params.0)).norm();
+        let span = (b.carrier().eval(b.params().1) - b.carrier().eval(b.params().0)).norm();
         assert!(
             (span - d * std::f64::consts::SQRT_2).abs() < 1.0e-6 * d,
             "{at}: the carrier spans {span:e} m"
@@ -3596,7 +3596,7 @@ fn one_branch(
     let [b] = out.branches.as_slice() else {
         panic!("{what}: expected one branch, got {}", out.branches.len());
     };
-    let span = (b.carrier.eval(b.params.1) - b.carrier.eval(b.params.0)).norm();
+    let span = (b.carrier().eval(b.params().1) - b.carrier().eval(b.params().0)).norm();
     (out, span)
 }
 
@@ -3742,7 +3742,10 @@ fn a_corner_within_eps_whose_cover_reads_past_eps_answers_the_branch_cutting_it(
     let (out, _) = one_branch(what, run(0.9 * eps));
     let b = &out.branches[0];
     let cover = 0.9 * eps * n.norm();
-    let ends = [b.carrier.eval(b.params.0), b.carrier.eval(b.params.1)];
+    let ends = [
+        b.carrier().eval(b.params().0),
+        b.carrier().eval(b.params().1),
+    ];
     for p in ends {
         let from = (p - origin).norm();
         assert!(
@@ -4110,8 +4113,8 @@ fn a_curved_branch_the_hermite_cannot_certify_is_marched() {
     );
     assert!(!one_cubic_span(&at, b), "{at}: marched, not the Hermite");
     for i in 0..=16 {
-        let t = b.params.0 + (b.params.1 - b.params.0) * f64::from(i) / 16.0;
-        let p = b.carrier.eval(t);
+        let t = b.params().0 + (b.params().1 - b.params().0) * f64::from(i) / 16.0;
+        let p = b.carrier().eval(t);
         let off = (p.x.hypot(p.y) - 0.5).abs().max((p.z - 0.5).abs());
         assert!(
             off <= 1.0e-6,
@@ -4244,7 +4247,12 @@ fn converging_crossings_certify_no_wrong_pairing() {
         let ends: Vec<(Point3<f64>, Point3<f64>)> = out
             .branches
             .iter()
-            .map(|b| (b.carrier.eval(b.params.0), b.carrier.eval(b.params.1)))
+            .map(|b| {
+                (
+                    b.carrier().eval(b.params().0),
+                    b.carrier().eval(b.params().1),
+                )
+            })
             .collect();
         for (n, b) in out.branches.iter().enumerate() {
             let BranchEnd::Rim { from, to } = b.end else {
@@ -4275,11 +4283,11 @@ fn converging_crossings_certify_no_wrong_pairing() {
                 );
             }
             let pcurve = b.pcurve_b.as_ref().expect("a wall pcurve");
-            let (a, z) = segment(p, pcurve.eval(b.params.0).x, &wall);
-            let sup = b.certificate.hull_sup;
+            let (a, z) = segment(p, pcurve.eval(b.params().0).x, &wall);
+            let sup = b.certificate().hull_sup;
             for i in 0..=200 {
-                let t = b.params.0 + (b.params.1 - b.params.0) * f64::from(i) / 200.0;
-                let x = b.carrier.eval(t);
+                let t = b.params().0 + (b.params().1 - b.params().0) * f64::from(i) / 200.0;
+                let x = b.carrier().eval(t);
                 let s = ((x - a).dot(z - a) / (z - a).norm_squared()).clamp(0.0, 1.0);
                 let off = (x - (a + (z - a) * s)).norm();
                 let uv = pcurve.eval(t);
@@ -4326,8 +4334,8 @@ fn a_plane_three_eps_off_a_flat_walls_edge_traces_the_edge_long_branch() {
         "{what}: from the bottom side to the top: {from:?} → {to:?}"
     );
     for i in 0..=16 {
-        let t = b.params.0 + (b.params.1 - b.params.0) * f64::from(i) / 16.0;
-        let p = b.carrier.eval(t);
+        let t = b.params().0 + (b.params().1 - b.params().0) * f64::from(i) / 16.0;
+        let p = b.carrier().eval(t);
         assert!(
             (p.x - 3.0 * eps).abs() <= eps && p.y.abs() <= eps,
             "{what}: the carrier at {t} is {p:?}"
@@ -4830,7 +4838,7 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
                 Err(e) => panic!("{at}: expected one certified branch, got {e:?}"),
             };
             assert_eq!(out.branches.len(), 1, "{at}: {out:?}");
-            let cert = &out.branches[0].certificate;
+            let cert = &out.branches[0].certificate();
             match cert.tube {
                 SsiTube::Chart { rung, .. } => assert_eq!(
                     rung,
@@ -4890,7 +4898,7 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
             panic!("{at}: expected one branch, got {}", out.branches.len());
         };
         assert_eq!(branch.end, BranchEnd::Closed, "{at}: a loop");
-        let n = marched_samples(&branch.carrier);
+        let n = marched_samples(&branch.carrier());
         assert!(
             samples.contains(&n),
             "{at}: {n} samples, against {samples:?} at the carrier's curvature"
@@ -4943,7 +4951,7 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
         "{at}: an arc between two crossings: {:?}",
         branch.end
     );
-    let n = marched_samples(&branch.carrier);
+    let n = marched_samples(&branch.carrier());
     assert!(samples.contains(&n), "{at}: {n} samples");
 }
 
@@ -4973,7 +4981,7 @@ fn a_curved_domes_open_arc_certifies_on_the_marchs_samples() {
         let [branch] = out.branches.as_slice() else {
             panic!("d = {d}: expected one branch, got {}", out.branches.len());
         };
-        let n = marched_samples(&branch.carrier);
+        let n = marched_samples(&branch.carrier());
         assert!(samples.contains(&n), "d = {d}: {n} samples");
     }
 }
@@ -5011,8 +5019,8 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
         let traced = branch.pcurve_b.as_ref().expect("the wall's image");
         let minted = geom_brep::FittedLane::<f64>::certified()
             .general_image(
-                &branch.carrier,
-                branch.params,
+                &branch.carrier(),
+                branch.params(),
                 &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
                 band(),
             )
@@ -5035,15 +5043,15 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
             "{what}: the image the trace certified is the image the mint derives"
         );
         let rest = geom_brep::plane_nurbs_limbs(
-            &branch.carrier,
-            branch.params,
+            &branch.carrier(),
+            branch.params(),
             &plane,
             &wall,
             fixture_lever(dom.extent),
             band(),
         )
         .unwrap_or_else(|e| panic!("{what}: the arc certifies at rest: {e:?}"));
-        let cert = &branch.certificate;
+        let cert = &branch.certificate();
         assert_eq!(
             (
                 cert.on_locus_max.to_bits(),
@@ -5093,8 +5101,8 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
         let traced = branch.pcurve_b.as_ref().expect("the wall's image");
         let minted = geom_brep::FittedLane::<f64>::certified()
             .general_image(
-                &branch.carrier,
-                branch.params,
+                &branch.carrier(),
+                branch.params(),
                 &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
                 band(),
             )
@@ -5120,15 +5128,15 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
             minted.control().len()
         );
         let rest = geom_brep::plane_nurbs_limbs(
-            &branch.carrier,
-            branch.params,
+            &branch.carrier(),
+            branch.params(),
             &level,
             &wall,
             fixture_lever(dom.extent),
             band(),
         )
         .unwrap_or_else(|e| panic!("d = {d}: the loop certifies at rest: {e:?}"));
-        let cert = &branch.certificate;
+        let cert = &branch.certificate();
         assert_eq!(
             (
                 cert.on_locus_max.to_bits(),
@@ -5520,7 +5528,7 @@ fn a_straight_marched_branch_takes_the_fits_four_samples() {
     let [first, second] = out.branches.as_slice() else {
         panic!("{at}: expected two branches, got {}", out.branches.len());
     };
-    let n = marched_samples(&first.carrier);
+    let n = marched_samples(&first.carrier());
     assert_eq!(n, 4, "{at}: the marched metre's samples");
     assert!(one_cubic_span(&at, second), "{at}: the second branch");
 }
@@ -5717,11 +5725,11 @@ fn a_flat_wall_whose_chart_bends_answers_as_the_plane_it_is() {
         assert!(one_cubic_span(&at, b), "{at}: the Hermite span");
         // Within the certificate's distance to both surfaces, over the
         // sine of their angle, of the line.
-        let sup = b.certificate.hull_sup;
+        let sup = b.certificate().hull_sup;
         for k in 0..=200 {
             let x = b
-                .carrier
-                .eval(b.params.0 + (b.params.1 - b.params.0) * f64::from(k) / 200.0);
+                .carrier()
+                .eval(b.params().0 + (b.params().1 - b.params().0) * f64::from(k) / 200.0);
             assert!(
                 x.z.abs() <= sup && x.x.abs() <= 2.0 * sup / alpha,
                 "{at}: the carrier at {x:?} is off the line x = z = 0 (sup {sup:e})"
@@ -5799,7 +5807,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
         let n: Vec<usize> = out
             .branches
             .iter()
-            .map(|b| marched_samples(&b.carrier))
+            .map(|b| marched_samples(&b.carrier()))
             .collect();
         let [a, b] = n[..] else {
             panic!("{at}: expected two branches, got {n:?}");
@@ -5814,7 +5822,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
         let mut sides = Vec::new();
         for (k, br) in out.branches.iter().enumerate() {
             let pc = br.pcurve_b.as_ref().expect("the wall's pcurve");
-            let mut ends = [pc.eval(br.params.0), pc.eval(br.params.1)];
+            let mut ends = [pc.eval(br.params().0), pc.eval(br.params().1)];
             ends.sort_by(|p, q| p.y.total_cmp(&q.y));
             let side = (ends[0].x - 0.5).signum();
             for (end, v, du) in [(ends[0], 0.0, 0.5 * gap), (ends[1], 1.0, top)] {
@@ -6224,7 +6232,10 @@ fn pairs_as_the_truth(
                 .min_by(|a, b| a.1.total_cmp(&b.1))
                 .unwrap()
         };
-        let ((i, di), (j, dj)) = (nearest(pc.eval(b.params.0)), nearest(pc.eval(b.params.1)));
+        let ((i, di), (j, dj)) = (
+            nearest(pc.eval(b.params().0)),
+            nearest(pc.eval(b.params().1)),
+        );
         assert!(
             di <= 1e-6 && dj <= 1e-6,
             "{at}: branch {k} ends off the crossings ({di:e}, {dj:e})"
@@ -6248,7 +6259,7 @@ fn pairs_as_the_truth(
             chart_dist(p, [a[0] + t * d[0], a[1] + t * d[1]])
         };
         for m in 0..=400 {
-            let t = b.params.0 + (b.params.1 - b.params.0) * f64::from(m) / 400.0;
+            let t = b.params().0 + (b.params().1 - b.params().0) * f64::from(m) / 400.0;
             let e = pc.eval(t);
             let q = chart_settle(&f, [e.x, e.y]);
             let off = path
@@ -6398,11 +6409,11 @@ fn a_flat_wall_whose_chart_path_bends_answers_as_the_plane_it_is() {
                 && from.side != to.side,
             "{at}: from the v = 0 side to the v = 1: {from:?} → {to:?}"
         );
-        let sup = b.certificate.hull_sup;
+        let sup = b.certificate().hull_sup;
         for k in 0..=200 {
             let x = b
-                .carrier
-                .eval(b.params.0 + (b.params.1 - b.params.0) * f64::from(k) / 200.0);
+                .carrier()
+                .eval(b.params().0 + (b.params().1 - b.params().0) * f64::from(k) / 200.0);
             assert!(
                 x.z.abs() <= sup && x.x.abs() <= 2.0 * sup / alpha,
                 "{at}: the carrier at {x:?} is off the line x = z = 0 (sup {sup:e})"

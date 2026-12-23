@@ -1593,9 +1593,9 @@ fn hand_built(
     carrier: geom::NurbsCurve3<f64>,
     node: [Option<(f64, f64)>; 2],
 ) -> crate::ssi::SsiBranch {
+    use crate::ssi::SsiTube;
     use crate::ssi::certify::SsiCertificate;
-    use crate::ssi::{BranchEnd, SsiTube};
-    use geom::{Curve3, NurbsCurve2};
+    use geom::NurbsCurve2;
     use geom_core::Point2;
     let mut k = vec![0.0, 0.0];
     k.extend_from_slice(inner);
@@ -1606,11 +1606,10 @@ fn hand_built(
         vec![1.0; pts.len()],
     )
     .unwrap();
-    crate::ssi::SsiBranch {
-        carrier: Curve3::Nurbs(std::sync::Arc::new(carrier)),
-        params: (0.0, 1.0),
-        end: BranchEnd::Closed,
-        certificate: SsiCertificate {
+    crate::ssi::SsiBranch::stand_in(
+        carrier,
+        pcurve,
+        SsiCertificate {
             samples: 0,
             on_locus_max: 0.0,
             hull_sup: 0.0,
@@ -1624,11 +1623,8 @@ fn hand_built(
             tube_transversality: 1.0,
             tube_boxes: 3,
         },
-        witness: pt(0.7, 0.5, 0.0),
-        pcurve_a: None,
-        pcurve_b: Some(pcurve),
-        march_tol: 1e-9,
-    }
+        0.7,
+    )
 }
 
 /// The flat wall `S(u, v) = (u, v, 0)` and the node at its centre on

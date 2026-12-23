@@ -641,8 +641,8 @@ impl EdgeErrors {
     /// **The errors of an edge that carries a locus certificate**, an
     /// `Intersection`'s between analytic surfaces; every other edge reads
     /// the band. The bound between the carrier and the face's is read off
-    /// the certificate where the edge and the face are its support, value
-    /// for value ([`geom_brep::LocusCertificate::reads`]), and derived on
+    /// the certificate where it covers the edge and the face, value
+    /// for value ([`geom_brep::LocusCertificate::covers`]), and derived on
     /// the two as they are stored where they are not ([`Self::derived`];
     /// `[topology.tiers]`): on a moved body, whose certificate keeps the
     /// support it had, and at `Sym` and the probe, where no two values are
@@ -672,7 +672,7 @@ impl EdgeErrors {
         let [s1, s2] = locus.pair();
         let own = [[surface, s2], [s1, surface]]
             .into_iter()
-            .any(|pair| locus.reads(curve.carrier(), curve.params(), pair, band));
+            .any(|pair| locus.covers(curve.carrier(), curve.params(), pair, band));
         let (miss, pin) = if own {
             (
                 geom_brep::distance_within(&lifted, locus.decided_miss()),

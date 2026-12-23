@@ -1538,10 +1538,10 @@ mod apex_rows {
                     panic!("{p:?}, ray {j}: an arc");
                 };
                 let c = &section.components()[k];
-                let leaves = [(c.span.0, 1.0), (c.span.1, -1.0)]
+                let leaves = [(c.span().0, 1.0), (c.span().1, -1.0)]
                     .into_iter()
-                    .filter(|&(t, _)| (c.carrier.eval(t) - node.point).norm() < 1e-9)
-                    .map(|(t, sign)| (c.carrier.deriv(t) * sign).normalize())
+                    .filter(|&(t, _)| (c.carrier().eval(t) - node.point).norm() < 1e-9)
+                    .map(|(t, sign)| (c.carrier().deriv(t) * sign).normalize())
                     .any(|d| (d - ray).norm() < 1e-9);
                 assert!(leaves, "{p:?}, ray {j}: arc {k} leaves along it");
             }

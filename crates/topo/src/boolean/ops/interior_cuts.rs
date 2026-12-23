@@ -187,7 +187,7 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
         return Ok(None);
     };
     let Some(net) = component
-        .carrier
+        .carrier()
         .whole_net()
         .map(geom::NurbsCurve3::control)
     else {

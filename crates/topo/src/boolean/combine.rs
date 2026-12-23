@@ -223,7 +223,7 @@ pub(crate) fn graft_solid<T: crate::props::AtRestPolicy>(
 
 /// The scalar's edge door as a graft's re-certifying bridge runs it,
 /// under the graft's [`crate::policy_lane::Origin`], reading the source
-/// edge's certificate's locus where the copy keeps its support.
+/// edge's certificate's locus where it covers the copy.
 #[allow(clippy::too_many_arguments)] // the door's inputs, plus the source's certificate
 fn graft_door<T: crate::props::AtRestPolicy>(
     spec: geom_brep::EdgeCurveSpec<T>,
@@ -232,7 +232,7 @@ fn graft_door<T: crate::props::AtRestPolicy>(
     surfaces: &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: geom_core::Band,
-    kept: &[&T::Carries<geom_brep::Certificate<T>>],
+    kept: &[geom_brep::Kept<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError> {
     let origin = crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::Graft);
     crate::policy_lane::attach(origin, spec, start, end, surfaces, reach, band, None, kept)
@@ -246,7 +246,7 @@ pub(crate) type GraftDoor<T> = fn(
     &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
     geom_brep::ReachBounds<'_, T>,
     geom_core::Band,
-    &[&<T as geom_core::Real>::Carries<geom_brep::Certificate<T>>],
+    &[geom_brep::Kept<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError>;
 
 #[cfg(any(test, feature = "test-support"))]
@@ -947,7 +947,7 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
             &surfaces,
             reach,
             band,
-            &[curve.certificate()],
+            &[geom_brep::Kept::of_edge(curve)],
         )
         .map_err(BooleanError::GraftRecertify)?;
         *proven_mut(&mut dst.curves, dk, GeomRef::Curve) = CurveGeom::Certified(recert);

@@ -40,9 +40,15 @@
 //! points differ by the rounding of those knots (about `1e-15` of the
 //! loop's size; their `Interval` enclosures can be disjoint), and
 //! [`PeriodicNurbs3::eval`] at a parameter and a view's value there are
-//! likewise two readings. Nothing rests on their agreeing: a
-//! certificate of the whole loop is taken on the base opening, and
-//! whoever certifies an edge certifies it on that edge's own view.
+//! likewise two readings.
+//!
+//! At an enclosure scalar nothing rests on their agreeing: a certificate
+//! of the whole loop is taken on the base opening, and an edge past the
+//! base turn is certified on its own view. At `f64`, whose every
+//! certificate is a reading to rounding, one thing does: a certificate of
+//! the whole loop is read for an edge whose view leaves the base turn
+//! (`geom_brep::LocusCertificate`), so it stands for a view that far
+//! from the net it was taken on.
 //!
 //! # A view that ends beside a knot
 //!

@@ -175,7 +175,7 @@ fn the_surveys_crossing_poses_are_on_the_value_and_carry() {
             .unwrap_or_else(|e| panic!("{label}: carries: {e:?}"));
         assert!(!carried.components().is_empty(), "{label}: the walls cross");
         for c in carried.components() {
-            assert!(c.certificate.is_some(), "{label}: a fitted component");
+            assert!(c.certificate().is_some(), "{label}: a fitted component");
             near_both(c.witness, c.pad + band().zero(), &a, b, label);
             match (&section.components(), c.shape) {
                 (Components::Counted(_), ComponentShape::Loop | ComponentShape::Open { .. }) => {}
@@ -251,8 +251,8 @@ fn a_region_that_cuts_the_loop_carries_cut_components() {
     // Each branch ends where its arc leaves the region, not past it on
     // the march domain's cube.
     for c in carried.components() {
-        for t in [c.span.0, c.span.1] {
-            let off = (c.carrier.eval(t) - region.center()).norm() - region.radius();
+        for t in [c.span().0, c.span().1] {
+            let off = (c.carrier().eval(t) - region.center()).norm() - region.radius();
             assert!(
                 off.abs() <= c.pad + 10.0 * band().zero(),
                 "a branch end on the region's sphere: {off:e} (pad {:e})",
@@ -740,8 +740,8 @@ fn the_carried_loop_lies_within_the_pairs_ball() {
     let carried = section.carry(Some(SsiLane::marched()), band()).unwrap();
     for c in carried.components() {
         for i in 0..=64 {
-            let t = c.span.0 + (c.span.1 - c.span.0) * f64::from(i) / 64.0;
-            let out = (c.carrier.eval(t) - ball.center()).norm() - ball.radius();
+            let t = c.span().0 + (c.span().1 - c.span().0) * f64::from(i) / 64.0;
+            let out = (c.carrier().eval(t) - ball.center()).norm() - ball.radius();
             assert!(out <= c.pad, "{out:e} past the pair's ball");
         }
     }
@@ -1095,10 +1095,10 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
         .carry(None::<geom_core::NoLane>, band())
         .expect("closed forms carry");
     for (k, c) in carried.components().iter().enumerate() {
-        let (lo, hi) = c.span;
+        let (lo, hi) = c.span();
         for f in [0.1, 0.5, 0.9] {
             let t = lo + f * (hi - lo);
-            match carried.site(c.carrier.eval(t), band()) {
+            match carried.site(c.carrier().eval(t), band()) {
                 Ok(SiteReading::OnArc(foot)) => {
                     assert_eq!(foot.component, k, "arc {k} at {f}: its own arc");
                     assert!(

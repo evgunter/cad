@@ -14,8 +14,8 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_brep::recourse::Reading;
 use geom_brep::{
-    AnalyticRung3Refusal, CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, NurbsLane,
-    SurfaceKey, SurfacePair, chart_pcurve_over,
+    AnalyticRung3Refusal, CertifyError, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, Kept,
+    NurbsLane, SurfaceKey, SurfacePair, chart_pcurve_over,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{
@@ -721,7 +721,7 @@ fn a_dense_interpolant_of_a_section_certifies_its_tube() {
 /// `f64`, the plane and the cylinder.
 fn certify_kept(
     carrier: &NurbsCurve3<f64>,
-    kept: &[&geom_brep::Certificate<f64>],
+    kept: &[Kept<f64>],
 ) -> Result<EdgeCurve<f64>, CertifyError> {
     let c = Curve3::Nurbs(Arc::new(carrier.clone()));
     let (t0, t1) = carrier.domain();
@@ -764,14 +764,15 @@ fn a_kept_locus_is_read_by_its_own_support_and_not_by_a_moved_carrier() {
     let locus = flat.certificate();
     locus.locus().expect("an intersection's locus");
     let before = counts::of(Certified::Locus);
-    certify_kept(&bulged(8, 0.0), &[locus]).expect("the same net, another allocation, reads");
+    certify_kept(&bulged(8, 0.0), &[Kept::Edge(locus.clone())])
+        .expect("the same net, another allocation, reads");
     let after = counts::of(Certified::Locus);
     assert_eq!(
         (after.0 - before.0, after.1 - before.1),
         (1, 0),
         "the same net reads the kept locus once and derives none"
     );
-    let moved = certify_kept(&bulged(8, 1e-3), &[locus]);
+    let moved = certify_kept(&bulged(8, 1e-3), &[Kept::Edge(locus.clone())]);
     assert!(
         matches!(moved, Err(CertifyError::AnalyticRung3(_))),
         "the bulged quarter with the flat one's locus: {moved:?}"
@@ -911,7 +912,7 @@ fn a_read_records_what_a_derivation_records() {
     let flat = certify(&carrier, cylinder_z(), plane()).expect("the flat quarter");
     let locus = flat.certificate();
     locus.locus().expect("an intersection's locus");
-    let frame = |kept: &[&geom_brep::Certificate<f64>]| {
+    let frame = |kept: &[Kept<f64>]| {
         let bracket = Bracket::open();
         let before = counts::of(Certified::Locus);
         certify_kept(&carrier, kept).expect("the flat quarter certifies");
@@ -919,7 +920,7 @@ fn a_read_records_what_a_derivation_records() {
         (bracket.finish(), after.0 - before.0)
     };
     let (derived, derived_reads) = frame(&[]);
-    let (read, reads) = frame(&[locus]);
+    let (read, reads) = frame(&[Kept::Edge(locus.clone())]);
     assert_eq!(
         (derived_reads, reads),
         (0, 1),

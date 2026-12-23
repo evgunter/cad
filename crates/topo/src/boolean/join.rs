@@ -1731,15 +1731,15 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             .or_else(|e| glued_slit_roles(e, red, Operand::B, (eb, rb), &b_loose))?;
         let minted = sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, tol)?;
         // B's chords are copies of A's first on the same section: the
-        // edge door reads its certificate's locus where the support is a
-        // chord's of B's (`Body::certify_edge_spec`).
+        // edge door reads its certificate's locus where it covers a
+        // chord of B's (`Body::certify_edge_spec`).
         let mut curve_b = curve_b;
-        curve_b.keep(minted.first().and_then(|&chord| {
-            red.a
-                .proven_edge(chord)
-                .certified()
-                .map(|curve| curve.certificate().clone())
-        }));
+        if let Some(curve) = minted
+            .first()
+            .and_then(|&chord| red.a.proven_edge(chord).certified())
+        {
+            curve_b.keep(geom_brep::Kept::of_edge(curve));
+        }
         sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, tol)?;
         for (r, slot) in seg.ends {
             open[r].a[slot].1 = true;
@@ -2591,9 +2591,9 @@ impl<T: Decide> EdgeLoop<T> {
     /// position (a circle's or an ellipse's parameter is an angle, and
     /// half a turn of it is that point), so no centre is read.
     pub(super) fn antipode(&self, t: T) -> Point3<T> {
-        let (lo, hi) = self.carrier.span;
+        let (lo, hi) = self.carrier.span();
         self.carrier
-            .carrier
+            .carrier()
             .eval(t + (hi - lo) / (T::one() + T::one()))
     }
 }
@@ -3634,7 +3634,7 @@ pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
         geom_brep::SiteRefusal::Escalated(diag) if diag.predicate == Some(SITE_GAP) => {
             let resolution = section.components().iter().try_fold(T::zero(), |rho, c| {
                 // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-                geom_brep::carrier_resolution::resolution(&c.carrier, c.span.0, c.span.1)
+                geom_brep::carrier_resolution::resolution(&c.carrier(), c.span().0, c.span().1)
                     .map(|r| rho.max(r))
             });
             match (
@@ -3810,7 +3810,7 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
                         foot: geom_brep::SiteFoot {
                             component: k,
                             t,
-                            tangent: section.components()[k].carrier.ders1(t).1,
+                            tangent: section.components()[k].carrier().ders1(t).1,
                         },
                         up: end == geom_brep::SpanEnd::Start,
                     }),
@@ -3918,8 +3918,8 @@ fn foot_travel<T: Decide>(
     ((t1, up), (t2, p2)): ((T, bool), (T, Point3<T>)),
     band: Band,
 ) -> Result<Faced<T>, BooleanError> {
-    let (lo, hi) = component.span;
-    let speed = FootSpeed::of(&component.carrier, component.span, band)?;
+    let (lo, hi) = component.span();
+    let speed = FootSpeed::of(&component.carrier(), component.span(), band)?;
     let forward = if up { t2 - t1 } else { t1 - t2 };
     let ahead = Margin::metered(forward, speed.between(t1, t2));
     let travel = match decide("bool_join_foot_ahead", ahead, band).map_err(join_escalate)? {
@@ -4000,7 +4000,7 @@ fn edge_foot_of<T: crate::props::AtRestPolicy>(
             "a germ along a conic edge stands off the edge's carrier",
         ));
     };
-    let tangent = carrier.carrier.ders1(t).1;
+    let tangent = carrier.carrier().ders1(t).1;
     let heading = Margin::of(dir.dot(tangent.map(Real::without_tangent)));
     let up = match decide("bool_join_edge_heading", heading, band) {
         Ok(Sign::Positive) => true,

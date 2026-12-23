@@ -2633,11 +2633,12 @@ impl<T: Decide> EdgeCurve<T> {
     /// the mint and holds [`geom_core::Uncertified`] (DL3).
     ///
     /// `stated` is a chart image the caller already holds for the edge
-    /// ([`EdgeCurve::certify_stated`]); `kept` are the certificates of
-    /// edges whose carrier, interval and surfaces the door keeps, of
-    /// which check 6 reads the locus ([`Certificate::locus`]) whose
-    /// support is this spec's carrier, interval, surface pair and band,
-    /// and derives it again where none is. At a scalar that never
+    /// ([`EdgeCurve::certify_stated`]); `kept` is what the door holds of
+    /// the curve this edge is a piece of ([`Kept`]), of
+    /// which check 6 reads the locus certificate that covers this spec's
+    /// carrier, interval, surface pair and band
+    /// ([`LocusCertificate::covers`]),
+    /// and proves one where none does. At a scalar that never
     /// certifies a kept certificate is [`geom_core::Uncertified`], which
     /// nothing opens because no check runs there, so a door keeps what
     /// an edge holds with one spelling at every scalar.
@@ -2655,7 +2656,7 @@ impl<T: Decide> EdgeCurve<T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
         stated: Option<&StatedImage<T>>,
-        kept: &[&T::Carries<Certificate<T>>],
+        kept: &[Kept<T>],
     ) -> Result<Self, CertifyError> {
         let minted = MintedEdge::of(spec, (start, end), &surfaces, band)?;
         let certificate = T::certified(EdgeChecks {
@@ -2701,6 +2702,27 @@ impl<T: Decide> EdgeCurve<T> {
             stated,
         })?;
         Ok(held)
+    }
+}
+
+/// **What a door holds of the curve an edge is a piece of**: a
+/// certificate check 6 reads the edge's locus from where it covers the
+/// edge ([`LocusCertificate::covers`]), in the shape the scalar holds a
+/// record in ([`Real::Carries`]).
+#[derive(Clone, Debug)]
+pub enum Kept<T: Real> {
+    /// The certificate of an edge on the same curve: the edge restated,
+    /// copied, rebased or split, or the partner operand's.
+    Edge(T::Carries<Certificate<T>>),
+    /// The certificate of the section component the edge is a chord of.
+    Component(T::Carries<LocusCertificate<T>>),
+}
+
+impl<T: Real> Kept<T> {
+    /// What the edge `curve` holds.
+    #[must_use]
+    pub fn of_edge(curve: &EdgeCurve<T>) -> Self {
+        Self::Edge(curve.certificate().clone())
     }
 }
 
@@ -2828,7 +2850,7 @@ struct EdgeChecks<'a, 'r, T: Real> {
     reach: crate::ReachBounds<'r, T>,
     band: Band,
     stated: Option<&'a StatedImage<T>>,
-    kept: &'a [&'a T::Carries<Certificate<T>>],
+    kept: &'a [Kept<T>],
 }
 
 impl<T: Real> geom_core::CertifyHalf<T> for EdgeChecks<'_, '_, T> {
@@ -2844,7 +2866,10 @@ impl<T: Real> geom_core::CertifyHalf<T> for EdgeChecks<'_, '_, T> {
         let kept: Vec<&LocusCertificate<T>> = self
             .kept
             .iter()
-            .filter_map(|held| T::held(held).locus())
+            .filter_map(|kept| match kept {
+                Kept::Edge(held) => T::held(held).locus(),
+                Kept::Component(held) => Some(T::held(held)),
+            })
             .collect();
         run_checks(
             self.minted,
@@ -3791,7 +3816,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
 
     /// C2's limbs of a carrier of any kind between two analytic
     /// surfaces ([`crate::analytic_edge_limbs`]).
-    fn analytic_limbs(
+    pub(crate) fn analytic_limbs(
         self,
         carrier: &Curve3<T>,
         params: (T, T),
@@ -6926,50 +6951,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             surfs: [(_, surf1), (_, surf2)],
             ..
         } => {
-            // The limbs read the pair in one order whatever order a door
-            // names it in, so that every door asks one question and a
-            // certificate's support (its order included: the limbs
-            // decide operand by operand) is the same at each: by kind,
-            // and as named between two of one kind. That last order is
-            // the edge's `SurfacePair`'s, so a partner copy naming a
-            // same-kind pair the other way misses and derives (time,
-            // never a wrong read): SECT's row
-            // `a-same-kind-pairs-canonical-order-reads-arena-keys`.
+            // The limbs read the pair by kind, and as named between two
+            // of one kind; a certificate covers its pair in either order.
             let (surf1, surf2) = if surf2.kind() < surf1.kind() {
                 (surf2, surf1)
             } else {
                 (surf1, surf2)
             };
-            let pair = [surf1, surf2];
-            let held = kept
-                .iter()
-                .find(|c| c.reads(stored, (t0, t1), pair, band))
-                .map(|&c| (c.clone(), c.recorded()));
-            let derive = || {
-                lane.analytic_limbs(&spec.carrier, (t0, t1), surf1, surf2, band)
-                    .map(|()| {
-                        LocusCertificate::derived(stored, (t0, t1), pair, band, Default::default())
-                    })
-            };
-            // The limbs return no number: a certificate derived again
-            // agrees by holding on the same support (and, the pin's other
-            // half, by recording the same decisions).
-            let agree = |_: &LocusCertificate<T>, again: &LocusCertificate<T>| {
-                again.reads(stored, (t0, t1), pair, band)
-            };
-            let got = crate::locus_certificate::read_or_derive(
-                crate::locus_certificate::Certified::Locus,
-                held,
-                derive,
-                agree,
+            Some(
+                LocusCertificate::of_edge(kept, stored, (t0, t1), [surf1, surf2], band, lane)
+                    .map_err(CertifyError::AnalyticRung3)?,
             )
-            .map_err(CertifyError::AnalyticRung3)?;
-            Some(match got {
-                crate::locus_certificate::Got::Read(held) => held,
-                crate::locus_certificate::Got::Derived(_, recorded) => {
-                    LocusCertificate::derived(stored, (t0, t1), pair, band, recorded)
-                }
-            })
         }
         _ => None,
     };
@@ -12399,12 +12391,12 @@ mod a_locus_is_compared_by_its_numbers {
         };
         let band = Band::linear(geom_core::Tol::witness()).expect("a band");
         let over = |plane: &Surface<f64>| {
-            LocusCertificate::derived(
-                edge.carrier(),
+            LocusCertificate::stand_in(
+                edge.carrier().clone(),
                 edge.params(),
                 [plane, &other],
                 band,
-                Default::default(),
+                None,
             )
         };
         // The control: the helper the comparison reads.

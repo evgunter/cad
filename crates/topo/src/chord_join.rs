@@ -2345,6 +2345,8 @@ pub(crate) struct SectionChord<T: Real> {
     ends: Option<SectionEndReading>,
     /// A carried chord's arc, with its evidence of lying on the face.
     arc: Option<SplineArc<T>>,
+    /// The certificate of the component a carried chord is a piece of.
+    kept: Option<geom_brep::Kept<T>>,
 }
 
 impl<T: Real> SectionChord<T> {
@@ -2354,6 +2356,7 @@ impl<T: Real> SectionChord<T> {
             spec,
             ends: None,
             arc: None,
+            kept: None,
         }
     }
 }
@@ -2802,6 +2805,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
         },
         ends,
         arc: None,
+        kept: None,
     }))
 }
 
@@ -3235,6 +3239,7 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
         },
         ends,
         arc: None,
+        kept: None,
     }))
 }
 
@@ -3260,18 +3265,19 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 /// when it runs forward and at its end when it runs back, one arriving
 /// there the other way round, and a one-site loop's chord is the whole
 /// loop. No chord straddles the seat: the arc runs forward from its
-/// start's parameter to its end's (`chord_carried_forward`), cut from
-/// the carrier's net over that interval ([`cut_arc`]) and reflected
-/// where it leaves backward ([`geom_brep::reversed_column`]), so the two
-/// solids' chords are cut from one carrier's bits. The chord carries
-/// its arc with the component's evidence of lying on both surfaces
+/// start's parameter to its end's (`chord_carried_forward`).
+///
+/// **A chord is the component's whole carrier and the span between its
+/// sites**, whatever the carrier's kind, run back where the chord leaves
+/// backward ([`carrier_run_back`], `t ↦ −t`). So the two solids' chords
+/// hold one curve, and the edge door reads the component's certificate for
+/// each ([`geom_brep::Kept::Component`]). A fitted component's chord also
+/// carries its arc with that evidence of lying on both surfaces
 /// ([`SplineArc::of_section`]), which the ring lane's closing reads.
 ///
 /// A closed-form component (a line, a circle, an ellipse or a spiric
-/// oval) is its own evidence: it lies on both surfaces exactly, so its chord is the
-/// carrier itself over the two sites' parameters, run back where it
-/// leaves backward ([`geom::Curve3::reversed`], `t ↦ −t`, as the
-/// spline's reflection), with no spline arc; the ring lane reads its arc
+/// oval) is its own evidence: it lies on both surfaces exactly, so its
+/// chord has no spline arc; the ring lane reads its arc
 /// as the curve it is. A site's foot on a closed loop of closed form
 /// is read in the turn its seat starts, its angle reduced into the
 /// span.
@@ -3280,7 +3286,7 @@ type NodeRayOf<'r, T> = &'r dyn Fn(
 ///
 /// [`JoinError::Escalated`] for a reading in the band;
 /// [`JoinError::SectionInvariant`] for a component whose carrier is a
-/// spline holding no certificate, a site off the
+/// spline holding no certificate that covers the chord, a site off the
 /// component, a departure across it or of the split's datum, and an arc
 /// that would cross the seat.
 fn carried_chord_spec<T: geom::StoresFoot>(
@@ -3298,21 +3304,8 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         .ok_or_else(|| corrupt_face(face))?
         .surface;
     let component = &ctx.component;
-    let carrier = &component.carrier;
-    // An open fitted component's chord is cut from its net; every other
-    // carrier's is the carrier and a span. Of those a periodic cubic, a
-    // closed fitted loop, is no closed form: its chord carries the
-    // component's evidence, as a cut one does.
-    let fitted_loop = matches!(carrier, geom::Curve3::Periodic(_));
-    let spline = match carrier {
-        geom::Curve3::Nurbs(net) => Some(net),
-        geom::Curve3::Line(_)
-        | geom::Curve3::Circle(_)
-        | geom::Curve3::Ellipse(_)
-        | geom::Curve3::Spiric { .. }
-        | geom::Curve3::Periodic(_) => None,
-    };
-    let (lo, hi) = component.span;
+    let carrier = component.carrier();
+    let (lo, hi) = component.span();
     // A closed form's parameter is an angle: a foot on a closed one is
     // read in the turn its seat starts, `[lo, hi)`, as an open arc's is
     // read in the turn its span starts (`CarriedComponent::reads`). That
@@ -3435,45 +3428,28 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             "a carried chord would cross its component's seat",
         ));
     }
-    let (lo_cut, hi_cut) = if up { (t1, t2) } else { (t2, t1) };
-    let ((forward, backward), arc) = match spline {
-        Some(net) => {
-            let piece = cut_arc(net, (lo_cut, hi_cut)).ok_or(invariant(
-                "a carried chord's arc could not be cut from its component's carrier",
-            ))?;
-            let forward_arc = geom::Curve3::Nurbs(std::sync::Arc::new(piece.clone()));
-            let arc = SplineArc::of_section(component, &forward_arc, (lo_cut, hi_cut)).ok_or(
-                invariant(
-                    "a carried chord's component holds no certificate of lying on its surfaces",
-                ),
-            )?;
-            let back = || {
-                Some(geom::Curve3::Nurbs(std::sync::Arc::new(
-                    geom_brep::reversed_column(&piece),
-                )))
-            };
-            ((forward_arc, if up { None } else { back() }), Some(arc))
+    // Every chord is the component's own carrier and a span of it. A
+    // fitted one, open or a loop, is no closed form: its chord carries the
+    // component's evidence.
+    let arc = match carrier {
+        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
+            let span = if up { (t1, t2) } else { (t2, t1) };
+            Some(SplineArc::of_section(component, span).ok_or(invariant(
+                "a carried chord's component holds no certificate of lying on its surfaces over \
+                 the chord's span, or has no clamped view over it",
+            ))?)
         }
-        None => {
-            let arc = fitted_loop
-                .then(|| {
-                    SplineArc::of_section(component, carrier, (lo_cut, hi_cut)).ok_or(invariant(
-                        "a carried chord's loop holds no certificate of lying on its surfaces, \
-                         or has no clamped view over the chord's span",
-                    ))
-                })
-                .transpose()?;
-            (
-                (carrier.clone(), if up { None } else { carrier.reversed() }),
-                arc,
-            )
-        }
+        geom::Curve3::Line(_)
+        | geom::Curve3::Circle(_)
+        | geom::Curve3::Ellipse(_)
+        | geom::Curve3::Spiric { .. } => None,
     };
     let (carrier, t_start, t_end) = if up {
-        (forward, t1, t2)
+        (carrier.clone(), t1, t2)
     } else {
         (
-            backward.ok_or(invariant("a carried chord's carrier could not be run back"))?,
+            carrier_run_back(carrier)
+                .ok_or(invariant("a carried chord's carrier could not be run back"))?,
             T::zero() - t1,
             T::zero() - t2,
         )
@@ -3499,29 +3475,11 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         },
         ends: None,
         arc,
+        kept: component
+            .certificate()
+            .cloned()
+            .map(geom_brep::Kept::Component),
     })
-}
-
-/// **The arc of `net` over `[lo, hi]`, cut from its bits**: the net
-/// split at each end inside its domain ([`geom::NurbsCurve3::split_at`],
-/// which keeps the parent's parameter), so the arc is the carrier's own
-/// net over the interval and every reader of the chord reads only that.
-/// `None` where an end is no point, or the split refuses.
-fn cut_arc<T: Decide>(
-    net: &geom::NurbsCurve3<T>,
-    (lo, hi): (T, T),
-) -> Option<geom::NurbsCurve3<T>> {
-    let (d0, d1) = net.knot_values().domain();
-    let (a, b) = (lo.point_value()?, hi.point_value()?);
-    let (e0, e1) = (d0.point_value()?, d1.point_value()?);
-    let mut piece = net.clone();
-    if a > e0 {
-        piece = piece.split_at(a).ok()?.1;
-    }
-    if b < e1 {
-        piece = piece.split_at(b).ok()?.0;
-    }
-    Some(piece)
 }
 
 /// **A section segment's chord curve**: the curve both of its chords
@@ -3548,10 +3506,11 @@ pub(crate) struct SegmentCurve<T: Real> {
     /// ([`SplineArc::of_section`]): the closing a ring-lane island on the
     /// carried lane reads.
     arc: Option<SplineArc<T>>,
-    /// The certificate of a chord the partner operand already minted on
-    /// this curve ([`Self::keep`]), whose locus the edge door reads where
-    /// its support is a chord's here.
-    kept: Option<T::Carries<geom_brep::Certificate<T>>>,
+    /// What is held of the curve: the certificate of the carried
+    /// component it is a piece of, and of a chord the partner operand
+    /// already minted on it ([`Self::keep`]). The edge door reads the
+    /// locus of one that covers a chord here.
+    kept: Vec<geom_brep::Kept<T>>,
     /// Whether the chord rides the carried lane ([`JoinLane::Carried`]):
     /// an arc of two faces' carried section.
     carried: bool,
@@ -3567,7 +3526,7 @@ impl<T: Real> SegmentCurve<T> {
             spec,
             ends: None,
             arc: None,
-            kept: None,
+            kept: Vec::new(),
             carried: false,
         }
     }
@@ -3588,8 +3547,8 @@ impl<T: Real> SegmentCurve<T> {
 
     /// Hands the curve the certificate of a chord the partner operand
     /// minted on the same section, for this operand's chords.
-    pub(crate) fn keep(&mut self, kept: Option<T::Carries<geom_brep::Certificate<T>>>) {
-        self.kept = kept;
+    pub(crate) fn keep(&mut self, kept: geom_brep::Kept<T>) {
+        self.kept.push(kept);
     }
 }
 
@@ -3680,10 +3639,21 @@ impl<T: Decide> SegmentCurve<T> {
     }
 }
 
-/// `spec` run back: the same locus from its other end. A spline runs
-/// back by its net reflected through 0, exact
-/// ([`geom_brep::reversed_column`]); every closed form has its own
-/// reversal. A scaffold names its start point's trajectory, so it is
+/// `carrier` run back, the curve whose point at `t` is its own at `−t`:
+/// a net by its reflection through 0, exact
+/// ([`geom_brep::reversed_column`]), any other kind by its own reversal
+/// ([`geom::Curve3::reversed`]).
+fn carrier_run_back<T: Decide>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<T>> {
+    match carrier {
+        geom::Curve3::Nurbs(net) => Some(geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom_brep::reversed_column(net),
+        ))),
+        other => other.reversed(),
+    }
+}
+
+/// `spec` run back: the same locus from its other end
+/// ([`carrier_run_back`]). A scaffold names its start point's trajectory, so it is
 /// re-stated from the other end; any other description is read as
 /// [`chord_description`] reads it.
 fn run_back<T: Decide>(
@@ -3692,14 +3662,8 @@ fn run_back<T: Decide>(
     chart: Option<SurfaceKey>,
 ) -> Result<EdgeCurveSpec<T>, JoinError> {
     let invariant = |what| JoinError::SectionInvariant { face, what };
-    let carrier = match &spec.carrier {
-        geom::Curve3::Nurbs(net) => {
-            geom::Curve3::Nurbs(std::sync::Arc::new(geom_brep::reversed_column(net)))
-        }
-        other => other
-            .reversed()
-            .ok_or(invariant("a segment curve with no reversal"))?,
-    };
+    let carrier =
+        carrier_run_back(&spec.carrier).ok_or(invariant("a segment curve with no reversal"))?;
     let (t0, t1) = (T::zero() - spec.param_end, T::zero() - spec.param_start);
     match &spec.description {
         geom_brep::EdgeDescriptionSpec::Scaffold(_) => match carrier {
@@ -5707,14 +5671,15 @@ impl ChordJoiner {
                 )?,
             },
         };
-        let (spec, ends, arc) =
-            section.map_or((None, None, None), |c| (Some(c.spec), c.ends, c.arc));
+        let (spec, ends, arc, kept) = section.map_or((None, None, None, None), |c| {
+            (Some(c.spec), c.ends, c.arc, c.kept)
+        });
         Ok(Some(SegmentCurve {
             arc,
             halves: (chord.from, to),
             spec,
             ends,
-            kept: None,
+            kept: kept.into_iter().collect(),
             carried,
         }))
     }
@@ -5764,7 +5729,7 @@ impl ChordJoiner {
                         Some(spec) => body
                             .mef(
                                 site,
-                                NewCurve::keeping(spec, curve.kept.clone()),
+                                NewCurve::Kept(spec, curve.kept.clone()),
                                 FaceSurface::Inherit,
                                 tol,
                             )
@@ -5781,7 +5746,7 @@ impl ChordJoiner {
                     let ring = match spec {
                         None => body.mekr_chord(site, tol)?,
                         Some(spec) => body
-                            .mekr(site, NewCurve::keeping(spec, curve.kept.clone()), tol)
+                            .mekr(site, NewCurve::Kept(spec, curve.kept.clone()), tol)
                             .map_err(refused)?,
                     };
                     made.push((ring.edge, oldf));
@@ -5807,7 +5772,7 @@ impl ChordJoiner {
                 Some(spec) => body
                     .mef(
                         site,
-                        NewCurve::keeping(spec, curve.kept.clone()),
+                        NewCurve::Kept(spec, curve.kept.clone()),
                         FaceSurface::Inherit,
                         tol,
                     )

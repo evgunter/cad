@@ -358,9 +358,9 @@ fn a_coaxial_cone_is_read_elsewhere() {
 fn worst(out: &geom_brep::SsiOutcome, k: &Surface<f64>, t: &Surface<f64>) -> [f64; 2] {
     let mut worst = [0.0f64; 2];
     for branch in &out.branches {
-        let (t0, t1) = branch.params;
+        let (t0, t1) = branch.params();
         for i in 0..=256 {
-            let q = branch.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 256.0);
+            let q = branch.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 256.0);
             worst[0] = worst[0].max(cone_elevation(k, q).abs());
             worst[1] = worst[1].max(torus_distance(t, q).abs());
         }
@@ -481,8 +481,9 @@ fn the_meridian_triangles_cone_crosses_its_torus_certified() {
         };
         assert!(
             out.branches.iter().any(|b| {
-                let (t0, t1) = b.params;
-                (0..=64).all(|i| on_meridian(b.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 64.0)))
+                let (t0, t1) = b.params();
+                (0..=64)
+                    .all(|i| on_meridian(b.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 64.0)))
             }),
             "one branch is the meridian circle"
         );

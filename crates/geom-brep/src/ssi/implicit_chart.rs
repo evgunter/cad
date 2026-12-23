@@ -788,9 +788,9 @@ mod tests {
             .clone()
             .expect("a side region has a row")
             .expect("the bottom row certifies");
-        assert_eq!(branch.params, (0.0, 1.0), "the row runs the whole side");
+        assert_eq!(branch.params(), (0.0, 1.0), "the row runs the whole side");
         for t in [0.0, 0.3, 1.0] {
-            let p = branch.carrier.eval(t);
+            let p = branch.carrier().eval(t);
             assert!(
                 p.z.abs() <= 1e-12,
                 "the row at {t} lies on the plane: {p:?}"

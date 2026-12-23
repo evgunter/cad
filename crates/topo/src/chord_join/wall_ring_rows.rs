@@ -465,7 +465,7 @@ fn bystander(
     let (theta, z) = if rng.below(4) == 0 {
         (rng.range(-1.1, 1.1), rng.range(-0.85, 0.85))
     } else {
-        let p = c.carrier.eval(rng.range(c.span.0, c.span.1));
+        let p = c.carrier().eval(rng.range(c.span().0, c.span().1));
         let off = rng.log_uniform(1e-5, 5e-2);
         let turn = rng.range(-core::f64::consts::PI, core::f64::consts::PI);
         (
@@ -516,8 +516,8 @@ fn spline_island_rehome(
     points: &[Point3<f64>],
 ) -> Result<Vec<bool>, JoinError> {
     let net = c
-        .carrier
-        .clamped_net(c.span)
+        .carrier()
+        .clamped_net(c.span())
         .expect("a fitted component's carrier is a spline")
         .expect("over its own span");
     let mut rest = (*net).clone();
@@ -606,7 +606,7 @@ fn a_spline_bounded_wall_island_decides_its_bystanders() {
     let (c, frame) = carried_loop(centre, big);
     let on = |u: f64, z: f64| Point3::new(0.5 * u.cos(), 0.5 * u.sin(), z);
     let points = [on(0.0, 0.0), on(0.2, 0.1), on(-0.9, 0.5), on(0.3, 0.5)];
-    let mid = 0.5 * (c.span.0 + c.span.1);
+    let mid = 0.5 * (c.span().0 + c.span().1);
     let moved = spline_island_rehome((&c, frame), &ball(centre, big), &[mid], &points).unwrap();
     assert_eq!(moved, [true, true, false, false], "each bystander's face");
 }
@@ -633,7 +633,7 @@ fn a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says() {
     for (centre, big) in poses {
         let (c, frame) = carried_loop(centre, big);
         for _ in 0..fuzz::scaled(1) {
-            let (lo, hi) = c.span;
+            let (lo, hi) = c.span();
             let mut cuts: Vec<f64> = (0..=rng.below(3))
                 .map(|_| rng.range(lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo)))
                 .collect();
@@ -792,18 +792,7 @@ fn closed_form(
     span: (f64, f64),
     shape: geom_brep::ComponentShape,
 ) -> geom_brep::CarriedComponent<f64> {
-    geom_brep::CarriedComponent {
-        witness: carrier.mid_point(span.0, span.1),
-        boxes: Vec::new(),
-        runs: Vec::new(),
-        carrier,
-        span,
-        shape,
-        certificate: None,
-        winds: [false, false],
-        pad: 0.0,
-        reach: 0.0,
-    }
+    geom_brep::CarriedComponent::uncertified(carrier, span, shape)
 }
 
 /// The chord's carrier runs from `from` at its start parameter to `to`
@@ -1061,18 +1050,12 @@ fn a_carried_chord_on_an_unwalkable_spline_refuses_unwalked() {
         vec![1.0; 2],
     )
     .unwrap();
-    let component = geom_brep::CarriedComponent {
-        witness: still,
-        boxes: Vec::new(),
-        runs: Vec::new(),
-        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)),
-        span: (0.0, 1.0),
-        shape: geom_brep::ComponentShape::Loop,
-        certificate: None,
-        winds: [false, false],
-        pad: 0.0,
-        reach: 0.0,
-    };
+    let mut component = geom_brep::CarriedComponent::uncertified(
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (0.0, 1.0),
+        geom_brep::ComponentShape::Loop,
+    );
+    component.witness = still;
     let partner = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(1.6, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(0.8, geom_core::Tol::witness()),

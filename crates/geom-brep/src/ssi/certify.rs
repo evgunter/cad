@@ -3651,16 +3651,7 @@ impl SpansOnly {
 
     /// The branch of the carrier and its pcurve under `certificate`.
     pub(crate) fn branch(&self, certificate: SsiCertificate) -> super::SsiBranch {
-        super::SsiBranch {
-            witness: self.carrier.eval(0.5),
-            carrier: Curve3::Nurbs(std::sync::Arc::new(self.carrier.clone())),
-            params: (0.0, 1.0),
-            end: super::BranchEnd::Closed,
-            certificate,
-            pcurve_a: None,
-            pcurve_b: Some(self.pcurve.clone()),
-            march_tol: 1e-9,
-        }
+        super::SsiBranch::stand_in(self.carrier.clone(), self.pcurve.clone(), certificate, 0.5)
     }
 }
 
@@ -3685,7 +3676,7 @@ pub(crate) fn chart_proves(
         pad_v,
         nodes,
         layout,
-    } = branch.certificate.tube
+    } = branch.certificate().tube
     else {
         return Err(ChartProofMiss::NoChartTube);
     };
@@ -3693,8 +3684,8 @@ pub(crate) fn chart_proves(
         .pcurve_b
         .as_ref()
         .ok_or(ChartProofMiss::NoWallPcurve)?;
-    let ends = [branch.params.0, branch.params.1].map(|t| {
-        let p = branch.carrier.eval(t);
+    let ends = [branch.params().0, branch.params().1].map(|t| {
+        let p = branch.carrier().eval(t);
         Box3 {
             x: Interval::from_certified(p.x),
             y: Interval::from_certified(p.y),
@@ -6585,11 +6576,11 @@ mod tests {
                 pad_v,
                 nodes,
                 layout,
-            } = b.certificate.tube
+            } = b.certificate().tube
             else {
                 panic!(
                     "branch {i}: the plane × NURBS arm proved {:?}",
-                    b.certificate.tube
+                    b.certificate().tube
                 );
             };
             let pc = b
@@ -6650,8 +6641,8 @@ mod tests {
             assert_eq!(
                 (levered.to_bits(), boxes),
                 (
-                    b.certificate.tube_transversality.to_bits(),
-                    b.certificate.tube_boxes
+                    b.certificate().tube_transversality.to_bits(),
+                    b.certificate().tube_boxes
                 ),
                 "branch {i}: the probe at the recorded pad is not the certificate's"
             );
