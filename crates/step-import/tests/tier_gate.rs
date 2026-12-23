@@ -957,7 +957,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/low_cost_robot/gripper_trigger.step",
-        Refused("internal: a built carrier that does not reverse"),
+        Refused("a tangency of its cylinder and its torus with no closed-form locus"),
     ),
     (
         "tests/fixtures/wild/zoo/cube.step",
@@ -965,7 +965,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step",
-        Refused("a curved ADVANCED_FACE with more than one bound"),
+        Pass(1, 1, 15, 33, 22),
     ),
     (
         "tests/fixtures/wild/cad_to_dagmc/extrude_rectangle.stp",
@@ -974,6 +974,18 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/wild/foxtrot/abstract_pca.step",
         Refused("is an unrecorded contact"),
+    ),
+    (
+        "tests/fixtures/wild/framework/13_5_hinge_l_assy.stp",
+        Refused("a circle's radius, which must be positive"),
+    ),
+    (
+        "tests/fixtures/wild/framework/ExpansionCard_SelfTapping.stp",
+        Refused("(step_import::Reading::OneRecord) lies in the band"),
+    ),
+    (
+        "tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
+        Refused("(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset"),
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",

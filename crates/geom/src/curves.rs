@@ -1655,13 +1655,14 @@ impl<T: Real> Curve3<T> {
     /// flips its direction; a circle and an ellipse flip their axis (θ ↦
     /// −θ about the flipped axis, `v_ref = axis × u_ref` flipping with
     /// it); a spiric flips its axis, its `u_ref` and its offset, the
-    /// two spellings its docs name as one oval in opposite senses.
-    /// `None` for a NURBS, whose knot vector a reversal would mirror; a
-    /// periodic cubic is the same data read back
-    /// ([`PeriodicNurbs3::reversed`]).
+    /// two spellings its docs name as one oval in opposite senses; a
+    /// NURBS reverses its net onto its negated knots
+    /// ([`NurbsCurve3::reversed`]); a periodic cubic is the same data
+    /// read back ([`PeriodicNurbs3::reversed`]). Total, and no arm
+    /// rounds.
     #[must_use]
-    pub fn reversed(&self) -> Option<Self> {
-        Some(match self.clone() {
+    pub fn reversed(&self) -> Self {
+        match self.clone() {
             Curve3::Line(Line { origin, dir }) => Curve3::line(origin, -dir),
             // The seam is kept, so the point at parameter zero is too.
             // A circle's frame stands at its centre, so the frame's
@@ -1686,9 +1687,9 @@ impl<T: Real> Curve3<T> {
                     offset: T::zero() - offset,
                 }
             }
-            Curve3::Nurbs(_) => return None,
+            Curve3::Nurbs(n) => Curve3::Nurbs(Arc::new(n.reversed())),
             Curve3::Periodic(p) => Curve3::Periodic(Arc::new(p.reversed())),
-        })
+        }
     }
 }
 
@@ -2449,7 +2450,7 @@ mod tests {
             },
         ];
         for curve in curves {
-            let back = curve.reversed().expect("a closed-form carrier reverses");
+            let back = curve.reversed();
             let by = Vec3::new(-1.25, 0.5, 3.0);
             let moved = curve.translated(by).expect("a closed-form carrier moves");
             for t in [-2.5, -0.3, 0.0, 0.7, 1.9, 4.0] {
@@ -2459,6 +2460,47 @@ mod tests {
                 assert!(d < 1e-14, "{curve:?} moved, at {t}: {d}");
             }
         }
+    }
+
+    /// **A spline runs back exactly, on any knots**: a rational net with
+    /// no symmetry, on knots whose reflection about their own domain
+    /// rounds (`3 + 0.5 − fl(0.7)`). The reversed weights ride with
+    /// their points, or the points read here would differ.
+    #[test]
+    fn a_spline_carrier_runs_the_same_locus_back() {
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.5, 0.5, 0.5, 0.7, 3.0, 3.0, 3.0], 2)
+                .unwrap();
+        let control = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 2.0, -1.0),
+            Point3::new(2.5, 1.0, 3.0),
+            Point3::new(4.0, -2.0, 0.5),
+        ];
+        let net = NurbsCurve3::new(knots, control, vec![1.0, 2.0, 0.5, 3.0]).unwrap();
+        let curve = Curve3::Nurbs(Arc::new(net.clone()));
+        let back = curve.reversed();
+        let Curve3::Nurbs(back_net) = &back else {
+            panic!("a spline runs back as a spline: {back:?}")
+        };
+        assert_eq!(
+            back_net.knot_values().values(),
+            [-3.0, -3.0, -3.0, -0.7, -0.5, -0.5, -0.5],
+            "the knots negated, none rounded"
+        );
+        for t in [0.5, 0.6, 0.7, 1.1, 2.9, 3.0] {
+            let d = (back.eval(-t) - curve.eval(t)).norm();
+            assert!(d < 1e-14, "at {t}: {d}");
+            let d = (back.deriv(-t) + curve.deriv(t)).norm();
+            assert!(d < 1e-12, "the tangent turns round, at {t}: {d}");
+        }
+        let Curve3::Nurbs(twice) = back.reversed() else {
+            unreachable!()
+        };
+        assert!(
+            twice.same_values(&net, |a, b| a == b),
+            "twice is the source"
+        );
     }
 
     /// A unit-ish circle fixture in a tilted frame: axis +z rotated is

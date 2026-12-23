@@ -2,10 +2,13 @@
 id: an-edge-refusal-reports-a-distance-that-follows-the-band
 kind: issue
 title: step-import: an edge refuses as in band at every ε_in it is told to try, because the distance it reports follows the band
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+closed: 2026-12-23
+pr: PRNUM
+branch: importgate/curved-rings
 ---
 
 Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused.
@@ -21,3 +24,56 @@ code. Open CASCADE reads the file as one solid of 101 faces.
 
 The advice does work where the gap is real: NIST's `motor_flange.stp`
 (3.8e-9 m) imports at that ε_in with Open CASCADE's volume.
+
+## The cause (2026-12-23, `importgate/spline-runs-back`)
+
+Traced on a second file, `low_cost_robot/gripper_trigger.step` (committed
+under `crates/step-import/tests/fixtures/wild/`), whose edge `#351` refuses
+in the same way: `9.999999998390214e-5` m at its declared 1e-5 m, and just
+under ten times ε_in again at 5e-6, 2e-6, 1e-6 and 1e-7.
+
+- **The number is not a distance from the edge.** `ambiguous`
+  (`crates/step-import/src/build.rs`) reports any reading of the section
+  that escalates at the file's band as `Reading::EdgeOnDescription`. The
+  reading here is `ruling_cut` (`Row::Cut`,
+  `crates/geom-brep/src/pair_section/ruling.rs`): how far a meeting on a
+  cell of the ruling sweep stands past the region's ball.
+- **Why it sits at the band's top edge.** `Sweeper::tiled` places the first
+  32 cuts where the discriminant decides, and does not ask whether the
+  ball's side decides there. The region is the edge's own ball, so its
+  sphere passes through the edge's ends. `#351` ends on the plane of the
+  two axes, which is a first cut (`φ = 0`), so that cut stands in the band
+  at every ε. `off_a_zero`'s doc says what follows: a cut in the band holds
+  the cells it ends undecided at any width. `Sweeper::leaf` halves them to
+  the floor, where the reading left is the band's edge.
+- **Checked.** With `tiled` also asking that both sheets' side of the ball
+  decide at a cut (through the same `decided_at` ladder, falling back to
+  the discriminant alone), both files get past the refusal:
+  `AeroFrame_Cap.step`'s `#923` then refuses because its built spline is
+  one the printed middle does not project onto, and `gripper_trigger.step`
+  refuses at `#393`
+  (`an-imported-tangency-with-no-closed-form-locus-refuses`). That change
+  was an experiment on those two files only, and is not in the tree: the
+  sweep is every ruled pair's, so it wants its own rows and its own review.
+
+**Done when** a first cut on the ball's sphere holds no cell undecided, and
+an escalated section reading is reported as what it read and not as a
+distance between the edge and its description.
+
+## Closed
+
+The cure is in the importer and not in the sweep, so no boolean moves:
+`step-import`'s `build.rs` hands the section of two ruled surfaces the
+edge's ball widened by an eighth, and by no less than four escalation
+widths (`swept_region`), so no cut stands where the edge ends. The sweep
+still leaves a first cut on the ball's sphere undecided if a caller hands it
+one. A section reading that does escalate at the file's band is named
+`Reading::EdgeSection`, and a printed middle that has no foot on the built
+spline is reported by its distance from it.
+
+- `AeroFrame_Cap.step`'s `#923` refuses at 2.44313788189137e-7 m, at its own
+  ε_in of 2e-8 and at 1e-7 alike: the printed curve is that far from the
+  section, a gap in the file. At 1e-6 it gets past the edge and refuses at
+  `#1075` on a snap relation in the band.
+- `gripper_trigger.step` gets past `#351` and refuses at `#393`
+  (`an-imported-tangency-with-no-closed-form-locus-refuses`).

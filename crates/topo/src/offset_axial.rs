@@ -2981,9 +2981,7 @@ fn mint_carrier<T: Decide>(
             band,
         ) {
             Ok(Sign::Positive) => Ok(chosen),
-            Ok(Sign::Negative) => Ok(chosen
-                .reversed()
-                .unwrap_or_else(|| unreachable!("{edge:?}: a closed-form carrier reverses"))),
+            Ok(Sign::Negative) => Ok(chosen.reversed()),
             Ok(Sign::Zero) => Err(refuse(
                 "a rim whose old curve's plane is not parallel to its cap's, so its direction \
                  does not carry over",

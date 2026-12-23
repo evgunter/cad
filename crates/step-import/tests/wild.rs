@@ -36,7 +36,7 @@ use step_import::{ImportOptions, StepImport, StepImportError, import_step};
 
 /// The imports-class corpus: files that import to a first-class,
 /// tier-valid body, each with an oracle-derived `.expect` sidecar.
-pub(crate) const WILD_IMPORTS: [&str; 13] = [
+pub(crate) const WILD_IMPORTS: [&str; 14] = [
     "adafruit/328_2500mAh_battery.step",
     "adafruit/1982_MPR121.step",
     "adafruit/805_slide_switch.step",
@@ -59,12 +59,14 @@ pub(crate) const WILD_IMPORTS: [&str; 13] = [
     "zoo/helix_defaults_negative_extrude_output.step",
     // Five solids placed as an assembly, AP242.
     "partcad/Arm.step",
+    // A seamless band with two holes through it, their edges marched.
+    "odri/motor_antigravity_4004_custom_shaft.step",
 ];
 
 /// The refusal corpus: files whose typed refusal is itself the
 /// contract being pinned. Each entry is the fixture and the substring
 /// its message must carry — the class, not the prose.
-const WILD_REFUSALS: [(&str, &str); 10] = [
+const WILD_REFUSALS: [(&str, &str); 12] = [
     // **Two refusals retired under this row, and it is still a
     // refusal.** The M7-4 Leg D instancing gate went in M8 (all seven
     // occurrences materialize under their own frames); the D7 ladder's
@@ -114,21 +116,15 @@ const WILD_REFUSALS: [(&str, &str); 10] = [
         "openbot/glue_connector_top_A.step",
         "(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset",
     ),
-    // `a-built-spline-edge-run-against-its-printed-one-refuses-as-an-internal-error`:
-    // a kernel bug on a sound file, pinned until it is fixed.
+    // `an-imported-tangency-with-no-closed-form-locus-refuses`.
     (
         "low_cost_robot/gripper_trigger.step",
-        "internal: a built carrier that does not reverse",
+        "a tangency of its cylinder and its torus with no closed-form locus",
     ),
     // `an-untyped-uncertainty-value-refuses`.
     (
         "zoo/cube.step",
         "expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)",
-    ),
-    // `step-import-refuses-a-ring-the-kernel-measures`.
-    (
-        "odri/motor_antigravity_4004_custom_shaft.step",
-        "a curved ADVANCED_FACE with more than one bound",
     ),
     // `an-assembly-that-places-an-empty-component-refuses`.
     (
@@ -137,6 +133,22 @@ const WILD_REFUSALS: [(&str, &str); 10] = [
     ),
     // `dm1s-touching-instances-refuse-at-the-aggregate-gate-unrecorded`.
     ("foxtrot/abstract_pca.step", "is an unrecorded contact"),
+    // `three-assemblies-refuse-past-their-uncertainties`: Creo assemblies
+    // whose parts declare different uncertainties, each read at its own. In
+    // one part of each, ten times that reaches a real feature.
+    (
+        "framework/13_5_hinge_l_assy.stp",
+        "a circle's radius, which must be positive",
+    ),
+    (
+        "framework/ExpansionCard_SelfTapping.stp",
+        "(step_import::Reading::OneRecord) lies in the band",
+    ),
+    // `a-surface-of-linear-extrusion-is-refused-at-import`.
+    (
+        "framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
+        "(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset",
+    ),
 ];
 
 /// Whether the wild fixture `name` refuses at the run's ε, by its
@@ -789,17 +801,17 @@ fn the_band_re_mint_reports_its_normalizations() {
 /// be quietly dropped as the subset widens.
 /// **Two cells, because in-window the corpus is already swept.**
 ///
-/// INVARIANT: every one of the 23 committed fixtures goes through
+/// INVARIANT: every one of the 26 committed fixtures goes through
 /// `import_step` on every run, and a panic in any of them is red.
 ///
 /// * INSIDE the window, this row does nothing but pin the corpus
-///   count. All 23 are imported with an EXACT disposition by the two
+///   count. All 26 are imported with an EXACT disposition by the two
 ///   rows above — [`wild_files_import_and_agree_with_the_oracle`]
-///   walks all 13 `WILD_IMPORTS` (census, three tiers, oracle volume)
-///   and [`wild_refusals_are_typed_and_name_their_class`] walks 10 of
-///   the 11 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
+///   walks all 14 `WILD_IMPORTS` (census, three tiers, oracle volume)
+///   and [`wild_refusals_are_typed_and_name_their_class`] walks 11 of
+///   the 12 `WILD_REFUSALS`, with `dm1-id-214`'s disposition pinned by
 ///   `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate`.
-///   A panic anywhere in those 23 imports fails a row that asserts
+///   A panic anywhere in those 26 imports fails a row that asserts
 ///   strictly more than "did not panic", so a fourth sweep of the same
 ///   corpus would buy nothing.
 /// * OUTSIDE it, those rows skip (their certifying claims do not hold
@@ -814,12 +826,12 @@ fn no_wild_file_panics() {
         .chain(WILD_REFUSALS.iter().map(|(n, _)| n))
         .copied()
         .collect();
-    assert_eq!(names.len(), 23, "the whole committed wild corpus");
+    assert_eq!(names.len(), 26, "the whole committed wild corpus");
     let eps = geom_core::Tol::witness().get().eps;
     if (WILD_EPS_FLOOR..=WILD_EPS_CEILING).contains(&eps) {
         println!(
             "no_wild_file_panics: ambient ε {eps:e} m is inside [{WILD_EPS_FLOOR:e}, \
-             {WILD_EPS_CEILING:e}] — all 23 fixtures are imported with an exact \
+             {WILD_EPS_CEILING:e}] — all 26 fixtures are imported with an exact \
              disposition by the certifying rows, which a panic would fail first."
         );
         return;

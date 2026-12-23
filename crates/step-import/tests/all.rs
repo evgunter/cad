@@ -77,6 +77,8 @@ mod a_revolved_pole_or_apex_imports_as_built;
 mod a_ringed_curved_face_reads_back;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
+#[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
+mod a_section_edge_printed_against_its_build_is_carried_on_it_run_back;
 #[path = "a_smooth_join_imports_by_the_must_carry_rule.rs"]
 mod a_smooth_join_imports_by_the_must_carry_rule;
 #[path = "a_spline_walls_pole_is_read_where_its_half_bands_meet.rs"]

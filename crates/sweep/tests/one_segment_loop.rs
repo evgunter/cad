@@ -79,13 +79,9 @@ fn tiers<T: geom_core::Decide + geom_core::CertifiedBounds + topo::CertifiedPoli
 /// A body's volume and its certified half-width: a curved-cut face
 /// contributes a quadrature enclosure converged to an ε-scaled target,
 /// so the closed form is only certified within `volume ± pad`.
-fn volume(body: &Body<f64>) -> (f64, f64) {
-    let m = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
-        tol(),
-        topo::test_support::pinned_resolution(tol()),
-    )
-    .unwrap();
+fn volume(body: &topo::AtRestBody<f64>) -> (f64, f64) {
+    let m =
+        topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol())).unwrap();
     (m.enclosure.volume, m.enclosure.volume_pad)
 }
 
@@ -833,11 +829,7 @@ fn a_lofted_one_segment_wall_measures_as_the_two_arc_wall() {
                 )
             });
         let m = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&lofted.body),
-                tol(),
-            ),
+            &lofted.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )
@@ -1248,7 +1240,7 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
     )
     .expect("a closed flat ring");
     // The wrap column run top to bottom, on `[−1, 0]`.
-    let column = geom_brep::reversed_column(&geom_brep::boundary_iso_u(&tube, false).unwrap());
+    let column = geom_brep::boundary_iso_u(&tube, false).unwrap().reversed();
     // Lifts RechartStrandsDescriptions: the strut is re-described onto
     // the new chart next, and only the strut is planned.
     let wall_key = body

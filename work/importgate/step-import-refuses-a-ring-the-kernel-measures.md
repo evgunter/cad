@@ -72,8 +72,8 @@ cadquery-ocp 8.0.1.1):
 | Amazing Hand Link | imports | 1559.3701954382 | 1559.3701954382 |
 | transmission pulley | imports | 226.9848232942 | 226.9848232942 |
 | varistor | imports | 223.2692892832 (± 6e-7) | 223.2692892671 |
-| custom shaft | SHAFTNOW | | 413.3991345330 |
-| foot structure | FOOTNOW | | 3172.3246262972 |
+| custom shaft | imports (its edges are printed up to 1.3e-7 m off their surfaces) | 413.3991773 (± 1.4e-6) | 413.3991345330 |
+| foot structure | refuses at `#114`, whose printed curve stands 8.2e-8 m off its surfaces' section where the file declares 1e-8 m; at ε_in 1e-7 it refuses at `#301`, `an-imported-tangency-with-no-closed-form-locus-refuses` | | 3172.3246262972 |
 | clevis21 | refuses at the at-rest census: `the-census-cannot-pose-two-tiny-rims-of-an-imported-cone-band` | | 1712743.5687404 |
 | mohne | refuses at `#2191`: `a-seamless-band-with-a-rim-that-is-not-coaxial-refuses` | | 231879.2916232796 |
 | piston | refuses at `#265`: `degenerate-toroidal-surface-imports-as-a-spindle-sheet` | | 113104.9016505486 |

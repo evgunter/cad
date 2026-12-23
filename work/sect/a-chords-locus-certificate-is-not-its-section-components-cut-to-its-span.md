@@ -33,7 +33,7 @@ carrier. It does not, so that item was left out of the unit.
   opening's end, where only a shifted copy covers it.
 - An open component's chord is `chord_join::cut_arc` → `split_at`, a
   re-cut net; a chord leaving backward is that net reversed
-  (`reversed_column`) on the negated interval, and the partner
+  (`NurbsCurve3::reversed`) on the negated interval, and the partner
   operand's copy of a chord can run the other way, which is why ball ∪
   rod still takes 12 rung-3 calls on 8 chords, not 8.
 - `edge_nurbs::analytic_rung3` cuts the carrier again for the tube

@@ -170,7 +170,7 @@ impl<T: Decide + Bounds> EndCut<T> {
                 None => return Err(unbuilt()),
             };
             Ok(EndCurve::Round(if backward {
-                placed.reversed().ok_or_else(unbuilt)?
+                placed.reversed()
             } else {
                 placed
             }))

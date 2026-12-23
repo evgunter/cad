@@ -3107,7 +3107,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             let (row, fixed) = geom_brep::iso_boundary_row(approx.fit(), axis, at, band)
                 .map_err(|error| ReplaceFaceError::IsoRow { edge, error })?;
             // An edge laid against the row runs on the row reflected
-            // through 0 (`geom_brep::reversed_column`), `t ↦ −t`, so its
+            // through 0 (`geom::NurbsCurve3::reversed`), `t ↦ −t`, so its
             // span runs forward on its carrier.
             // The span's sign along the row: a parameter difference with no
             // certifiable inf rate to meter it (a fit's stretch floor can
@@ -3118,7 +3118,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 Sign::Negative
             );
             let (row, (s0, s1), along) = if against {
-                (geom_brep::reversed_column(&row), (-s0, -s1), -T::one())
+                (row.reversed(), (-s0, -s1), -T::one())
             } else {
                 (row, (s0, s1), T::one())
             };
