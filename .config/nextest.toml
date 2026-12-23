@@ -1587,22 +1587,24 @@ failure-output = "immediate-final"
 # CI's build settings, taken alone; default, 1e-12, 1e-9; at 1e-6 its
 # profile refuses at once):
 #   48.0 / 53.6 / 56.0 s  sweep a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall
-# The horn's lunes revolved part way: their rim is read once the end arm
-# splits a pair whose sheet is stuck only at its cusp, off the rim
+# The horn's lunes revolved part way. Expected red on the gate, both of the
+# lunes the tests build at the finish's own pair budget
+# (work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md,
+# which has their time at every ε): their rim is read
 # (work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md),
-# and then each cell pair holding the cusp splits until the pair budget is
-# spent, refused, never told it crosses
-# (work/embedgate/the-depth-floor-names-departure-where-a-face-is-stuck-at-an-unread-corner.md).
-# The disc across the needle's sheet is the crossing beside that rim
-# (local, CI's build settings, default ε, taken alone; the cusp row,
-# work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md,
-# gives the lunes' time at every ε):
-#   ~340 s           sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below (refused at its first lune)
-#    15.0 s          sweep::all the_football_revolves::a_disc_crossing_the_needles_sheet_beside_its_rim_is_never_embedded
-#     8.0 s          sweep::all the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses
+# and then each cell pair holding the cusp splits until the budget is
+# spent. The second is filtered below, with the rows it came in with.
+# Expected green: the lune asked at a small budget, and the two crossings
+# of a disc and the needle's sheet, one beside the rim they share and one
+# between two solids (local, CI's build settings, default ε):
+#   TIME1   sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below (red, at its first lune)
+#   TIME2   sweep::all the_football_revolves::a_horns_cusp_revolved_part_way_is_its_lune (red, at its first lune)
+#   TIME3   sweep::all the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded
+#   TIME4   sweep::all the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses
+#   TIME5   sweep::all the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded
 default-filter = """
 not (
-  (binary_id(sweep::all) & (test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below) | test(=the_football_revolves::a_disc_crossing_the_needles_sheet_beside_its_rim_is_never_embedded) | test(=the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses))) |
+  (binary_id(sweep::all) & (test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses))) |
   (binary_id(sweep::all) & test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one)) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |

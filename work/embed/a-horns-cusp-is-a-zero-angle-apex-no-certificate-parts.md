@@ -91,9 +91,10 @@ here by family, a horn's cusp, and were not traced.
 ## 2026-12-23: three of its asks were the rim's (EMBEDGATE)
 
 `work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md`.
-The needle tip, the lower needle and the bullet's band closed by a rim
-were refused at the root on their disc's tangency to the sheet along the
-rim. The sheet was stuck at its cusp, off the rim. With the end arm
+The needle tip, the lower needle, and the needle
+`a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it` asks
+beside its bullets (which build), were refused at the root on their
+disc's tangency to the sheet along the rim. The sheet was stuck at its cusp, off the rim. With the end arm
 reading that, they certify, and the cusp is read by kind (the sheet
 reaches it from one side).
 
@@ -109,7 +110,7 @@ the rim refused it at once. The two rows run long until the cusp is read
 | `a_horns_cusp_revolved_part_way_is_its_lune` | 336 s | 291 s | 293 s |
 
 Measured at the cusp, on the lune from above with the rim read (a probe
-on `first_order`'s stuck exits, `probes/football-rim/stuck-exit-probe.patch`):
+on `first_order`'s stuck exits):
 
 - 22,791 departure fallbacks with a face unpresented, essentially all
   of them cap × sheet (`1v1` or `2v1`, planes through the axis, against

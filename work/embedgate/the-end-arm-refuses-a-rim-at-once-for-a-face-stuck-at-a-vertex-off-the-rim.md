@@ -37,28 +37,27 @@ rim radially, in the disc's plane, so the rim is an `EdgeClass::End`
 ## Diagnosis
 
 The refusal is the end arm's at the root cell, not the cusp's. A probe on
-`injective::departure`'s end branch (`probes/football-rim/end-stuck-probe.patch`)
-reads, in all four bodies, one call:
+`injective::departure`'s end branch reads, in all four bodies, one call:
 `classes [(rim, Some(End(Cusp)))] read Undecided stuck true`. The plane
 is `Local(None)`, and the spindle sheet is
 `Structural(Vertices([cusp]))`, stuck at its cusp vertex (`3v1` or
 `1v1`), which is not an end of the rim.
 
-`end_exit` (`crates/topo/src/injective.rs:2873`) refuses an `Undecided`
-end where a face is stuck (`:2877`). The end branch computes `stuck` as
-any `stuck(..)` at all (`:21760`). Its premise is that a stuck face is
-"stuck, which no smaller cell near the edge changes" (`end_exit`'s doc).
-That holds for a stuck vertex on the edge, which every cell near the
-edge's end holds. It does not hold for a vertex off the edge: a cell near
-the rim and clear of the cusp holds no cusp and is not stuck. So the pair
-is refused at the root, naming the rim, before any split could part the
-rim from the cusp.
+`end_exit` (`crates/topo/src/injective.rs`) refuses an `Undecided` end
+where a face is stuck, and the end branch counted any `stuck(..)` at
+all. Its premise was that a stuck face is one "no smaller cell near the
+edge changes". A face stuck at a point of the edge is stuck again in the
+sub-pair holding that point, at every depth, so no split presents the
+whole pair. A vertex off the edge gives no such sub-pair at the edge: a
+cell near the rim and clear of the cusp is not stuck. So the pair is
+refused at the root, naming the rim, before any split could part the rim
+from the cusp.
 
 ## The local fix (ruled local by the orchestrator, built)
 
-Count a face stuck at the end only where its `Stuck::Vertices` hold one
-of the edge's ends; `Stuck::Edge` and `Stuck::Face` stay as they are
-(`injective::stuck_at_edge`, which `departure`'s end branch asks).
+Count a face stuck at the end only where what it is stuck at touches the
+edge: the edge itself, one of its ends, an edge sharing an end, or the
+whole face (`injective::stuck_at_edge`, `Stuck::at_edge`).
 This decides the same premise more tightly and adds no reading. A
 refusal becomes a split, so no certificate moves. It touches neither
 `sign_on` nor `tie_between`.
@@ -91,19 +90,29 @@ Measured with the prototype (local, CI's build settings, default ε):
 
 Must-refuse neighbours the prototype does not reach: the football
 restored on the other sheet and the flipped sheet bit are refused before
-the gate (`revolve`, tier 3 `NegativeVolume`). A disc crossing the sheet
-near its rim has no row; the change only turns a refusal into a split,
-which certifies nothing by itself.
+the gate (`revolve`, tier 3 `NegativeVolume`).
 
 Rows (`sweep::all the_football_revolves`):
-- `a_disc_crossing_the_needles_sheet_beside_its_rim_is_never_embedded`:
-  the needle with a disc grafted across its sheet just below the rim, the
-  must-refuse neighbour. It is told it crosses
-  (`Crosses(Coincidence)`, 15 s).
+- `the_needles_disc_moved_into_its_sheet_is_never_embedded`: the
+  must-refuse neighbour, the needle's own disc read moved down into the
+  sheet, its rim with it, and the rim's key and `End` class kept. The end
+  arm splits the pair and must not certify it: at a hundred ε it spends
+  4,096 pairs, at 0.01 it is told it crosses. Moving the disc's plane alone
+  would not ask this: the disc is then stuck along its own rim, and the
+  pair refuses at the root as it did before.
+- `a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded`:
+  a crossing of a plane and a horn's sheet between two solids. They share
+  no edge, so it does not reach the end arm. It is told it crosses
+  (`Crosses(Coincidence)`).
 - `a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses`:
   the part-way lune's construction asked directly at a pair budget of
-  4096, pinned refused, never told it crosses.
+  4096, pinned to spend it, never told it crosses.
 - The three freed rows certify their bodies.
+
+Rows in `topo::injective`: which parts are stuck at an edge
+(`a_part_is_stuck_at_an_edge_only_where_the_two_touch`), and the end
+branch's exit with a face stuck at the edge, off it, and as either face
+(`an_end_beside_a_pinched_vertex_splits_where_read_and_refuses_where_not`).
 
 ## The cusp's budget (not taken here)
 
@@ -111,7 +120,7 @@ The two part-way lunes spend the pair budget at the cusp. That fix (the
 P3 `the-depth-floor-names-departure-where-a-face-is-stuck-at-an-unread-corner`)
 was ruled to refuse early only where both faces are stuck at the same
 vertex with no reading of the corner. A probe on `first_order`'s stuck
-exits (`probes/football-rim/`) shows that condition never holds here:
+exits shows that condition never holds here:
 
 - In 22,791 departure fallbacks, the caps (`1v1`, `2v1`, planes)
   against the sheet `4v1` at or beside the cusp, the sheet is

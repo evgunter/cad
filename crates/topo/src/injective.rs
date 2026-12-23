@@ -2869,7 +2869,7 @@ enum EndExit {
 /// it; split where it is undecided and neither face is stuck at the edge
 /// ([`stuck_at_edge`]), since a smaller cell may decide it; refused at
 /// once where no depth decides it, or a face is stuck at the edge, which
-/// no smaller cell near the edge changes.
+/// some smaller cell pair is at every depth.
 fn end_exit(read: EndRead, stuck: bool) -> EndExit {
     match read {
         EndRead::Parted => EndExit::Certify,
@@ -2878,13 +2878,23 @@ fn end_exit(read: EndRead, stuck: bool) -> EndExit {
     }
 }
 
-/// **Whether `piece`'s part is stuck at `edge`** ([`end_exit`]): stuck
-/// ([`stuck`]) along an edge or across the face, or at a vertex of
-/// `edge`'s own. Every cell near the edge's end holds that vertex, so no
-/// smaller cell near the edge changes it. A part stuck only at vertices
-/// off `edge` is not: a cell near the edge and clear of them holds none,
-/// and is read again (a horn's sheet stuck at its cusp, against the disc
-/// it meets tangent along its rim,
+/// **Whether `piece`'s part is stuck at `edge`** ([`end_exit`]): where it
+/// is stuck ([`stuck`]) meets `edge` ([`Stuck::at_edge`]).
+///
+/// **Why a pair stuck there is refused at once.** It is
+/// [`stuck_together`]'s argument, of one face: the sub-pair holding the
+/// point the part is stuck at exists at every depth, and the part is
+/// stuck there again, so splitting does not present it. Not every cell
+/// near the edge holds that point (one near the edge's middle holds
+/// neither end); one that does is enough for the whole pair. It can
+/// refuse a pair a split would decide, never certify one: a part stuck
+/// everywhere near a point still lends its carrier to
+/// [`second_order_edge`], which may part the other face there in a
+/// smaller cell, and the other cell may not hold the point.
+///
+/// **A part stuck only off `edge` is not stuck at it**: a cell near the
+/// edge and clear of where it is stuck is read again (a horn's sheet stuck
+/// at its cusp, against the disc it meets tangent along its rim,
 /// `work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md`).
 fn stuck_at_edge(
     piece: &Piece<'_>,
@@ -2892,17 +2902,7 @@ fn stuck_at_edge(
     near: &Near,
     edge: EdgeKey,
 ) -> bool {
-    let ends = piece
-        .boundary
-        .edges
-        .iter()
-        .find(|r| r.key == edge)
-        .map(|r| r.ends);
-    match stuck(piece, p, near) {
-        None => false,
-        Some(Stuck::Vertices(vs)) => ends.is_none_or(|ends| vs.iter().any(|v| ends.contains(v))),
-        Some(Stuck::Edge(_) | Stuck::Face) => true,
-    }
+    stuck(piece, p, near).is_some_and(|at| at.at_edge(edge, piece.boundary))
 }
 
 /// **The second-order arm at a tangent edge** ([`departure`]): one
@@ -4350,6 +4350,20 @@ impl Stuck {
             }
             (Self::Vertices(vs), Self::Vertices(ws)) => common(vs.clone(), ws),
         }
+    }
+
+    /// **Whether the part is stuck at `edge` of its boundary `b`**
+    /// ([`stuck_at_edge`]): along it, at one of its ends, along an edge
+    /// that ends where it does, or everywhere ([`Self::meet`]). A stuck
+    /// vertex or edge that touches `edge` nowhere is not. Where `b` holds
+    /// no such edge it fails closed, stuck: the end branch, the one
+    /// caller, takes `edge` from an edge both faces hold, so none reaches
+    /// that.
+    fn at_edge(&self, edge: EdgeKey, b: &Boundary) -> bool {
+        b.edges
+            .iter()
+            .position(|r| r.key == edge)
+            .is_none_or(|i| self.meet(&Self::Edge(i), b).is_some())
     }
 
     /// Whether the part is stuck along the edge `i` of its boundary.
@@ -21771,8 +21785,10 @@ fn first_order(
     // An end: no first-order separator parts two faces that leave an
     // edge in one tangent plane to one side; the second-order arm reads
     // it, or a smaller cell may. Where neither face has a carrier it
-    // reads, or a face is stuck, no depth does, and the pair refuses
-    // naming the edge at once.
+    // reads, no depth does; where a face is stuck at the edge
+    // (`stuck_at_edge`), a sub-pair is stuck there at every depth. Either
+    // way the pair refuses naming the edge at once. A face stuck only off
+    // the edge splits.
     if let Some(&(edge, _)) = classes
         .iter()
         .find(|(_, class)| matches!(class, Some(crate::EdgeClass::End(_))))
@@ -29860,9 +29876,14 @@ mod presentation_rows {
     /// (`WedgeEnd::Cusp`) on both, so [`departure`] asks the second-order
     /// arm, which two planes leave undecided. With the floor's walk the
     /// floor is presented, and the pair splits for a smaller cell to
-    /// decide. With no walk the floor is `Structural` at the vertex, and
-    /// [`end_exit`] refuses at once: a stuck face is the same in every
-    /// smaller cell holding the vertex. Red if either exit moves.
+    /// decide. With no walk the floor is `Structural` at the vertex, an
+    /// end of the rim, and [`end_exit`] refuses at once: a stuck face is
+    /// the same in every smaller cell holding the vertex. With no walk and
+    /// the rim's ends named off the vertex on both faces (a presentation
+    /// fixture: its line still runs from there), the floor is stuck only
+    /// off the rim, and the pair splits. Each is asked with either face
+    /// first. Red if an exit moves, if only the first face's part is read,
+    /// or if a part stuck off the edge counts.
     #[test]
     fn an_end_beside_a_pinched_vertex_splits_where_read_and_refuses_where_not() {
         use crate::EdgeClass as C;
@@ -29886,41 +29907,77 @@ mod presentation_rows {
             edges: vec![(0, 0), (3, 3)],
             vertices: vec![vertex(1)],
         };
-        for walk in [true, false] {
+        for (what, walk, off, splits) in [
+            ("read", true, false, true),
+            ("unread at the rim's end", false, false, false),
+            ("unread off the rim", false, true, true),
+        ] {
             let mut floor = floor_pinched(WITNESS);
             if !walk {
                 floor.1.outer = None;
             }
-            let floor = (floor.0, floor.1.with_class(edge(1), end));
+            let mut floor = (floor.0, floor.1.with_class(edge(1), end));
+            let mut mirror = mirror.clone();
+            if off {
+                for b in [&mut floor.1, &mut mirror.1] {
+                    b.edges[0].ends = [vertex(50), vertex(101)];
+                }
+            }
             let (x, y) = (
                 cell_keyed(1, &floor, &local, about, about),
                 cell_keyed(2, &mirror, &local, about, about),
             );
-            let got = first_order(&x, &y, &near, band(), true, (&none, &none));
-            if walk {
-                assert!(
+            for (order, a, b) in [("the floor first", &x, &y), ("the mirror first", &y, &x)] {
+                let got = first_order(a, b, &near, band(), true, (&none, &none));
+                let as_said = if splits {
                     matches!(
                         got,
                         Outcome::Split {
                             arm: CertificateArm::SecondOrder,
                             ..
                         }
-                    ),
-                    "read: {got:?}"
-                );
-            } else {
-                assert!(
+                    )
+                } else {
                     matches!(
                         got,
                         Outcome::Refuse(EngineRefusal::Uncertified {
                             arm: CertificateArm::SecondOrder,
                             ..
                         })
-                    ),
-                    "unread: {got:?}"
-                );
+                    )
+                };
+                assert!(as_said, "{what}, {order}: {got:?}");
             }
         }
+    }
+
+    /// **A part is stuck at an edge only where the two touch**
+    /// ([`Stuck::at_edge`]): on [`WITNESS`]'s floor, whose four rims leave
+    /// vertex 1, with rim 3's ends named off it. Asked of rim 0: stuck
+    /// along it, at either of its ends, along rim 1 (which shares vertex
+    /// 1), or everywhere is stuck there; stuck at rim 1's far end, or
+    /// along rim 3, is not. An edge the boundary does not hold fails
+    /// closed. Red if any stuck edge or vertex counts.
+    #[test]
+    fn a_part_is_stuck_at_an_edge_only_where_the_two_touch() {
+        let mut floor = floor_pinched(WITNESS).1;
+        floor.edges[3].ends = [vertex(50), vertex(104)];
+        let far = |i: usize| floor.edges[i].ends[1];
+        for (what, at, stuck) in [
+            ("along the edge", Stuck::Edge(0), true),
+            ("at its near end", Stuck::at(vertex(1)), true),
+            ("at its far end", Stuck::at(far(0)), true),
+            ("along an edge sharing an end", Stuck::Edge(1), true),
+            ("everywhere", Stuck::Face, true),
+            ("at another edge's far end", Stuck::at(far(1)), false),
+            ("along an edge apart from it", Stuck::Edge(3), false),
+        ] {
+            assert_eq!(at.at_edge(edge(1), &floor), stuck, "{what}");
+        }
+        assert!(
+            Stuck::at(far(1)).at_edge(edge(77), &floor),
+            "an edge the boundary does not hold"
+        );
     }
 
     /// **A piece the carrier does not sign leaves the face uncertified.**
@@ -67930,9 +67987,11 @@ mod tied_rows {
     }
 
     /// **An end's exit**, read through [`end_exit`] alone: certified
-    /// where parted, split where undecided and neither face stuck, refused
-    /// at once where no depth decides it or a face is stuck. Red if a stuck
-    /// face is split or a reading no depth decides splits.
+    /// where parted, split where undecided and neither face stuck at the
+    /// edge, refused at once where no depth decides it or a face is stuck
+    /// there. Red if a face stuck at the edge is split or a reading no
+    /// depth decides splits. Which faces are stuck at the edge is
+    /// [`a_part_is_stuck_at_an_edge_only_where_the_two_touch`]'s.
     /// Whether [`second_order_edge`] reads a pair with no run as such is
     /// [`an_end_with_no_run_is_never_read_at_second_order`]'s.
     #[test]
@@ -67943,7 +68002,7 @@ mod tied_rows {
         assert_eq!(
             end_exit(EndRead::Undecided, true),
             EndExit::Refuse,
-            "a stuck face"
+            "a face stuck at the edge"
         );
         assert_eq!(
             end_exit(EndRead::Never, false),
