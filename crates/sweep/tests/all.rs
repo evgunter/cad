@@ -282,6 +282,8 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
+#[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
+mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
 #[path = "a_tied_vertex_is_kept_as_a_fact.rs"]
 mod a_tied_vertex_is_kept_as_a_fact;
 #[path = "a_torus_class_is_read_over_both_tori.rs"]

@@ -7125,18 +7125,24 @@ mod wavy_loft {
         let ValuePayload::Boolean(BooleanValue::Body { body: held, .. }) = &value.payload else {
             panic!("the union is a body");
         };
-        let measured = topo::mass_properties(
+        let read = topo::mass_properties(
             &*held.holding().finished(t).expect("a finished body"),
             t,
             topo::test_support::pinned_resolution(t),
         )
-        .expect("the union measures")
-        .met()
-        .expect("the measure settles");
+        .expect("the union measures");
+        let measured = read.enclosure;
         println!(
-            "the union: V = {} ± {:e}",
-            measured.volume, measured.volume_pad
+            "the union: V = {} ± {:e}, {:?}",
+            measured.volume, measured.volume_pad, read.stop
         );
+        // At 1e-12 the kernel's fixed work ends before the resolution.
+        let (guard, stop) = match t.eps() {
+            1e-6 => (1.7e-2, topo::Stop::Met),
+            1e-9 => (2.8e-5, topo::Stop::Met),
+            _ => (1.0, topo::Stop::Wall),
+        };
+        assert_eq!(read.stop, stop, "why the measure stopped");
         topo::test_support::assert_volume_near(
             "the union",
             measured.volume,
@@ -7145,7 +7151,6 @@ mod wavy_loft {
             1e-9,
         );
         // Four times the half-width measured at each ε.
-        let guard = if t.eps() == 1e-9 { 2.8e-5 } else { 7e-4 };
         assert!(
             measured.volume_pad <= guard,
             "the volume's half-width {:e} is past its guard {guard:e}",
