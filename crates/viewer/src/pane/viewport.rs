@@ -20,6 +20,7 @@ use crate::marks;
 use crate::narrowing::Narrow;
 use crate::pickcache;
 use crate::pickindex::{Aim, PickIndex, PictureKey};
+use crate::placement::Offered;
 use crate::screen::{self, view_of};
 use crate::session::SessionOp;
 use crate::sketch::{self, PreviewLoop, TIP_MARK_PX, heading};
@@ -555,64 +556,290 @@ const CALLOUT_WIDTH: f32 = 420.0;
 /// about every anchor no callout covers.
 const CALLOUT_CLEARANCE: f32 = 48.0;
 
+/// The most of the viewport the callouts take together, unless one alone
+/// takes more: they leave most of the picture free, as a picture whose
+/// faults hide the thing that is wrong does not help anyone fix it.
+const CALLOUT_SHARE: f32 = 1.0 / 3.0;
+
 /// The gap between two callouts, and between one and the viewport's edge.
 const CALLOUT_GAP: f32 = 8.0;
 
-/// The size a callout is placed at before it has been drawn once: the
-/// frame it is first drawn in is laid out again at its measured size.
-const CALLOUT_UNMEASURED: egui::Vec2 = egui::vec2(CALLOUT_WIDTH, 120.0);
+/// The widest the overflow line is, its frame included: room for its
+/// count and a name or two, and little enough that a callout stands
+/// beside it in a viewport of moderate width.
+const OVERFLOW_WIDTH: f32 = 240.0;
 
-/// **A drawn callout's size, and what it was measured of** ([`measure`]).
-#[derive(Clone, Copy, Debug)]
-struct Measured {
-    of: egui::Id,
-    size: egui::Vec2,
-}
+/// What the overflow line's hover leaves of the window on each side: its
+/// frame, and a gap.
+const HOVER_MARGIN: egui::Vec2 = egui::vec2(16.0, 16.0);
 
-/// Where the size of the callout drawn in the area `id` is kept.
-fn measured_at(id: egui::Id) -> egui::Id {
-    id.with("measured")
-}
+/// The narrowest room a callout or the overflow line is drawn in: under
+/// it nothing legible fits, and nothing is drawn.
+const CALLOUT_LEAST: f32 = 48.0;
 
-/// The size the callout drawn in the area `id` was last measured at.
-fn measured(ctx: &egui::Context, id: egui::Id) -> Option<egui::Vec2> {
-    ctx.data(|data| data.get_temp::<Measured>(measured_at(id)))
-        .map(|last| last.size)
-}
+/// Where the copies laid out for their sizes stand ([`laid_out_size`]):
+/// farther out than a window is wide, and a power of two, so the sizes
+/// egui rounds to parts of a point come out as they do on screen.
+const COPIES_AT: egui::Pos2 = egui::pos2(-16384.0, -16384.0);
 
-/// **Keep the size a callout was drawn at, and answer whether the pass
-/// is to be drawn again with it**: `of` names everything the size is
-/// laid out from, and one `of` asks at most once, so a still frame asks
-/// for nothing whatever size it draws. egui lays an area's first pass
-/// out its own way (`sizing`), so that pass is drawn again and measures
-/// nothing.
-fn measure(
+/// **The size `contents` is drawn at, before it is placed or drawn**:
+/// laid out in an invisible copy. The copy stands far outside any
+/// window, since an invisible widget still takes the clicks of what is
+/// under it. Its id is its own (`id`, distinct for each copy in a
+/// frame), and it is hidden from a screen reader. This is not egui's
+/// sizing pass, which lays a row out another way than the one drawn.
+fn laid_out_size(
     ctx: &egui::Context,
     id: egui::Id,
-    of: egui::Id,
-    placed: egui::Vec2,
-    (drawn, sizing): (egui::Vec2, bool),
-) -> bool {
-    if sizing {
-        return true;
-    }
-    let last = ctx.data_mut(|data| {
-        let last = data.get_temp::<Measured>(measured_at(id));
-        data.insert_temp(measured_at(id), Measured { of, size: drawn });
-        last
-    });
-    last.is_none_or(|last| last.of != of) && (drawn - placed).length() > 0.5
+    contents: impl FnOnce(&mut egui::Ui),
+) -> egui::Vec2 {
+    let id = id.with("laid out");
+    let mut ui = egui::Ui::new(
+        ctx.clone(),
+        id,
+        egui::UiBuilder::new()
+            .layer_id(egui::LayerId::new(egui::Order::Foreground, id))
+            .max_rect(egui::Rect::from_min_size(
+                COPIES_AT,
+                ctx.content_rect().size(),
+            ))
+            .invisible(),
+    );
+    ctx.accesskit_node_builder(id, |node| node.set_hidden());
+    contents(&mut ui);
+    ui.min_size()
 }
 
-/// **The callouts the overflow line says, over one picture**: `of`
-/// names all their places are chosen from but the line's own size. The
-/// line's size depends on which it names, and which it names on the room
-/// its size leaves, so over one `of` a callout it has said stays in it:
-/// the set only grows, and so comes to rest.
-#[derive(Clone, Debug)]
-struct Overflowed {
-    of: egui::Id,
-    nodes: Vec<RecipeNodeId>,
+/// **Draw `contents` in an area of its own at `place`**, painting
+/// nothing outside `within`. egui draws an area it holds no size for
+/// invisibly and shows it a frame late; `place` is the size
+/// ([`laid_out_size`]), so the area is given it first.
+fn draw_placed<R>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    place: egui::Rect,
+    within: egui::Rect,
+    contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let area = || {
+        egui::Area::new(id)
+            .order(egui::Order::Foreground)
+            .fixed_pos(place.min)
+            .default_size(place.size())
+            .constrain(false)
+    };
+    if egui::AreaState::load(ctx, id).is_none() {
+        area().show(ctx, |ui| ui.allocate_space(place.size()));
+    }
+    area()
+        .show(ctx, |ui| {
+            ui.set_clip_rect(ui.clip_rect().intersect(within));
+            contents(ui)
+        })
+        .inner
+}
+
+/// What a callout says, and what it is drawn with.
+struct CalloutWords<'a> {
+    title: &'a pncad::document::Sentence,
+    headline: pncad::document::Sentence,
+    offers: &'a [crate::recourse::Offer],
+    doc: &'a pncad::document::Doc<pncad::document::ProfileProgram>,
+    notation: crate::props::Notation,
+    theme: &'a crate::theme::Theme,
+}
+
+/// What was clicked in a callout.
+struct CalloutClicked {
+    followed: Option<crate::session::Selection>,
+    taken: Option<crate::widgets::Taken>,
+    close: bool,
+}
+
+/// A callout's contents, wrapped to `width` in `frame`; `loses` answers
+/// a lead's hover ([`crate::widgets::offer_control`]).
+fn callout_contents(
+    ui: &mut egui::Ui,
+    frame: egui::Frame,
+    width: f32,
+    words: &CalloutWords<'_>,
+    loses: crate::widgets::Loses<'_>,
+) -> CalloutClicked {
+    frame
+        .show(ui, |ui| {
+            ui.set_max_width(width);
+            let (followed, close) = ui
+                .horizontal(|ui| {
+                    // The title wraps short of the control beside it.
+                    let control = egui::WidgetText::from(PUT_AWAY)
+                        .into_galley(
+                            ui,
+                            Some(egui::TextWrapMode::Extend),
+                            f32::INFINITY,
+                            egui::TextStyle::Button,
+                        )
+                        .size()
+                        .x
+                        + 2.0 * ui.spacing().button_padding.x
+                        + ui.spacing().item_spacing.x;
+                    let title = (ui.available_width() - control).max(0.0);
+                    let followed = ui
+                        .scope(|ui| {
+                            ui.set_max_width(title);
+                            crate::widgets::sentence(
+                                ui,
+                                words.title,
+                                words.doc,
+                                Some((words.theme, crate::frame::Tone::Actionable)),
+                            )
+                        })
+                        .inner;
+                    let close = ui
+                        .small_button(PUT_AWAY)
+                        .on_hover_text("put this callout away until the failure changes")
+                        .clicked();
+                    (followed, close)
+                })
+                .inner;
+            let followed =
+                crate::widgets::sentence(ui, &words.headline, words.doc, None).or(followed);
+            // Each offer on a line of its own, its bound beside it: one
+            // arriving ahead of another moves it down, never sideways
+            // under a resting pointer.
+            let mut taken = None;
+            for offer in words.offers {
+                ui.horizontal_wrapped(|ui| {
+                    taken = taken.take().or(crate::widgets::offer_control(
+                        ui,
+                        offer,
+                        words.theme,
+                        loses,
+                    ));
+                    if let Some(bound) = offer.bound(words.notation) {
+                        ui.label(crate::app::voiced(
+                            egui::RichText::new(bound).strong(),
+                            words.theme,
+                            crate::frame::Tone::Actionable,
+                        ));
+                    }
+                });
+            }
+            CalloutClicked {
+                followed,
+                taken,
+                close,
+            }
+        })
+        .inner
+}
+
+/// The height of the overflow line inside its frame: one row, whatever
+/// its names are written in.
+fn overflow_row(style: &egui::Style) -> f32 {
+    let text = egui::TextStyle::Body.resolve(style).size;
+    (1.5 * text).max(style.spacing.interact_size.y).ceil()
+}
+
+/// **The overflow line's contents: one row of `size` in `frame`**. It
+/// leads with how many failures have no callout, then a link to each as
+/// far as they fit, the first that does not cut with "…". Its hover
+/// names them all. Answers the link clicked, by its place in `names`.
+fn overflow_contents(
+    ui: &mut egui::Ui,
+    frame: egui::Frame,
+    size: egui::Vec2,
+    names: &[&String],
+) -> Option<usize> {
+    frame
+        .show(ui, |ui| {
+            let (row, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let count = format!(
+                "and {} more failure{}:",
+                names.len(),
+                if names.len() == 1 { "" } else { "s" }
+            );
+            let every = names
+                .iter()
+                .map(|name| name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let all = format!("{count} {every}");
+            let mut line = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(row)
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            line.set_clip_rect(line.clip_rect().intersect(row));
+            line.add(egui::Label::new(count).truncate());
+            let width = |ui: &egui::Ui, text: &str| {
+                egui::WidgetText::from(text)
+                    .into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Extend),
+                        f32::INFINITY,
+                        egui::TextStyle::Body,
+                    )
+                    .size()
+                    .x
+            };
+            let cut = width(&line, "…");
+            let mut followed = None;
+            for (k, name) in names.iter().enumerate() {
+                let left = line.available_width();
+                if left < cut {
+                    break;
+                }
+                // A name another follows leaves room for the "…" that
+                // would say so.
+                let more = if k + 1 < names.len() {
+                    line.spacing().item_spacing.x + cut
+                } else {
+                    0.0
+                };
+                let fits = width(&line, name) + more <= left;
+                let text = if fits || more == 0.0 {
+                    (*name).clone()
+                } else {
+                    format!("{name}…")
+                };
+                let link = egui::RichText::new(text).color(line.visuals().hyperlink_color);
+                let link = egui::Label::new(link)
+                    .truncate()
+                    .show_tooltip_when_elided(false)
+                    .sense(egui::Sense::click());
+                let link = line
+                    .add(link)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if link.clicked() {
+                    followed = Some(k);
+                }
+                if !fits {
+                    break;
+                }
+            }
+            ui.interact(row, ui.id().with("every name"), egui::Sense::hover())
+                .on_hover_ui(|ui| {
+                    // The one place on the picture that names them all:
+                    // inside the window, scrolled where that is too low.
+                    let window = ui.ctx().content_rect().size() - 2.0 * HOVER_MARGIN;
+                    ui.set_max_width(ui.spacing().tooltip_width.min(window.x));
+                    egui::ScrollArea::vertical()
+                        .max_height(window.y)
+                        .show(ui, |ui| ui.label(all));
+                });
+            followed
+        })
+        .inner
+}
+
+/// The area the callout of `node`'s failure is drawn in.
+pub(crate) fn callout_area(node: RecipeNodeId) -> egui::Id {
+    egui::Id::new(("failure callout", node))
+}
+
+/// The area the overflow line is drawn in.
+pub(crate) fn overflow_area() -> egui::Id {
+    egui::Id::new("failure callouts overflow")
 }
 
 /// The label of the control that puts a callout away.
@@ -634,39 +861,112 @@ fn crosses(leader: [egui::Pos2; 2], rect: egui::Rect) -> bool {
     })
 }
 
+/// Where a callout wants to stand.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stands {
+    /// A callout with no point in view: the viewport's top left.
+    Docked,
+    /// A callout over the point on the picture its failure is at.
+    Over(egui::Pos2),
+}
+
+impl Stands {
+    fn anchor(self) -> Option<egui::Pos2> {
+        match self {
+            Self::Over(at) => Some(at),
+            Self::Docked => None,
+        }
+    }
+}
+
 /// **What a callout asks of the layout** ([`place_callouts`]): its
-/// measured size, the point on the picture it stands over, `None` for
-/// one docked at the viewport's top edge, and whether it is said in the
-/// overflow line already ([`Overflowed`]), so it is given no place.
+/// size ([`laid_out_size`]) and where it wants to stand.
 #[derive(Clone, Copy, Debug)]
 struct CalloutWanted {
     size: egui::Vec2,
-    anchor: Option<egui::Pos2>,
-    overflowed: bool,
+    stands: Stands,
+    /// Whether its failure's site has a point on the model, in view or
+    /// not.
+    sited: bool,
 }
 
-/// **Where each callout stands, none over another**: one pass over the
-/// callouts sorted docked first, then by where each wants to stand, top
-/// to bottom. Each takes the free place nearest the one it wants
-/// (above its anchor, or under the docked ones already placed), inside
-/// `rect` less a gap, clear by a gap of every callout placed before it,
-/// of `reserved`, and of the square about every anchor, so what a
-/// callout points at stays pickable. A callout with no such place is
-/// `None`: it is said in the overflow line instead. Sizes are measured
-/// before the pass, so no callout is moved after it is placed.
+/// **Where the overflow line stands, drawn or not**: one row in the
+/// viewport's top right corner, of a size only `rect` and the style
+/// decide. It says no point of the picture, so nothing about the model
+/// or its failures moves it, and the callouts keep clear of it from the
+/// first one on, so its arrival moves none of them. `None` where the
+/// viewport has no room for it.
+fn overflow_place(rect: egui::Rect, frame: egui::Frame, style: &egui::Style) -> Option<egui::Rect> {
+    let room = rect.shrink(CALLOUT_GAP);
+    let size = egui::vec2(
+        OVERFLOW_WIDTH.min(room.width()),
+        overflow_row(style) + frame.total_margin().sum().y,
+    );
+    (room.width() >= CALLOUT_LEAST && room.height() >= size.y)
+        .then(|| egui::Rect::from_min_size(egui::pos2(room.right() - size.x, room.top()), size))
+}
+
+/// **Which callouts are drawn, and where**. They are tried in one order:
+/// those whose failure's site has a point on the model, as a callout is
+/// there to show where the fault is, then the rest, each group in the
+/// order given. The first that together take at most [`CALLOUT_SHARE`]
+/// of `rect` are placed, and the first whatever it takes; where none of
+/// those has a place, the first that has one alone is. So which are tried
+/// is decided by the failures and their sizes and not by the camera, and
+/// one is drawn wherever one fits. `None` is a callout said in the
+/// overflow line instead, whose rect is `line`.
 fn place_callouts(
     rect: egui::Rect,
     wanted: &[CalloutWanted],
-    reserved: &[egui::Rect],
+    line: egui::Rect,
+) -> Vec<Option<egui::Rect>> {
+    let mut tried: Vec<usize> = (0..wanted.len()).collect();
+    tried.sort_by_key(|&i| !wanted[i].sited);
+    let mut left = CALLOUT_SHARE * rect.area();
+    let within = tried
+        .iter()
+        .take_while(|&&i| {
+            left -= wanted[i].size.x * wanted[i].size.y;
+            left >= 0.0
+        })
+        .count()
+        .max(1)
+        .min(tried.len());
+    let mut places = vec![None; wanted.len()];
+    let first: Vec<CalloutWanted> = tried[..within].iter().map(|&i| wanted[i]).collect();
+    for (&i, place) in tried.iter().zip(place_each(rect, &first, line)) {
+        places[i] = place;
+    }
+    if places.iter().all(Option::is_none) {
+        let alone = |&i: &usize| Some((i, place_each(rect, &[wanted[i]], line).pop()??));
+        if let Some((i, place)) = tried.iter().find_map(alone) {
+            places[i] = Some(place);
+        }
+    }
+    places
+}
+
+/// **Where each callout stands, none over another**: one pass over the
+/// callouts sorted docked first, those with no point on the model before
+/// those whose point is out of view, then by where each wants to stand,
+/// top to bottom. Each takes the free place nearest the one it wants
+/// (above its anchor, or under the docked ones already placed), inside
+/// `rect` less a gap, clear by a gap of every callout placed before it
+/// and of the square about each of their anchors, so what a callout
+/// points at stays pickable, and of the overflow line's rect, `line`,
+/// over an anchor or not. `None` is a callout with no such place.
+fn place_each(
+    rect: egui::Rect,
+    wanted: &[CalloutWanted],
+    line: egui::Rect,
 ) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(CALLOUT_GAP);
-    let mut taken: Vec<egui::Rect> = reserved.to_vec();
-    taken.extend(
-        wanted
-            .iter()
-            .filter_map(|w| w.anchor)
-            .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE))),
-    );
+    let mut taken: Vec<egui::Rect> = wanted
+        .iter()
+        .filter_map(|w| w.stands.anchor())
+        .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE)))
+        .chain([line])
+        .collect();
     let inside = |r: egui::Rect| {
         let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
         let dy = (room.top() - r.top()).max(0.0) - (r.bottom() - room.bottom()).max(0.0);
@@ -674,26 +974,24 @@ fn place_callouts(
     };
     let desired: Vec<egui::Rect> = wanted
         .iter()
-        .map(|w| match w.anchor {
-            Some(at) => egui::Rect::from_min_size(
+        .map(|w| match w.stands {
+            Stands::Over(at) => egui::Rect::from_min_size(
                 egui::pos2(at.x - w.size.x / 2.0, at.y - CALLOUT_CLEARANCE - w.size.y),
                 w.size,
             ),
-            None => egui::Rect::from_min_size(room.min, w.size),
+            Stands::Docked => egui::Rect::from_min_size(room.min, w.size),
         })
         .collect();
     let mut order: Vec<usize> = (0..wanted.len()).collect();
+    let rank = |i: usize| match wanted[i].stands {
+        // One with no point on the model never leaves the edge, so one
+        // whose point has left the view docks after it, and moves none.
+        Stands::Docked => u8::from(wanted[i].sited),
+        Stands::Over(_) => 2,
+    };
     order.sort_by(|&a, &b| {
-        (
-            wanted[a].anchor.is_some(),
-            desired[a].top(),
-            desired[a].left(),
-        )
-            .partial_cmp(&(
-                wanted[b].anchor.is_some(),
-                desired[b].top(),
-                desired[b].left(),
-            ))
+        (rank(a), desired[a].top(), desired[a].left())
+            .partial_cmp(&(rank(b), desired[b].top(), desired[b].left()))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     let mut placed = vec![None; wanted.len()];
@@ -701,11 +999,8 @@ fn place_callouts(
     // callout placed later stands off them as it stands off a callout.
     let mut leaders: Vec<[egui::Pos2; 2]> = Vec::new();
     for i in order {
-        if wanted[i].overflowed {
-            continue;
-        }
         let want = desired[i];
-        let anchor = wanted[i].anchor;
+        let anchor = wanted[i].stands.anchor();
         let free = |r: &egui::Rect, taken: &[egui::Rect]| {
             room.contains_rect(*r)
                 && !taken
@@ -1094,6 +1389,7 @@ mod composed {
     use crate::display::DisplayView;
     use crate::marks::{self, EdgeOverlay, Highlight};
     use crate::pickindex::PickIndex;
+    use crate::placement::Offered;
     use crate::session::DocSession;
     use crate::tools::Tools;
 
@@ -1212,7 +1508,7 @@ mod composed {
         };
         let editor = tools.placement();
         let pairs = editor
-            .and_then(|editor| Some(editor.pairs(editor.active()?)))
+            .and_then(|editor| Some(editor.pairs(editor.lit_row()?)))
             .unwrap_or_default();
         let held = marks::Held {
             faces: [
@@ -1252,15 +1548,40 @@ mod composed {
                 );
             }
         }
+        if let (Some(editor), Some(landed)) = (editor, session.landed_pair()) {
+            let legs = |pair: &marks::Paired, gives| {
+                marks::given(index, display, landed.1, session.tol(), &pair.what, gives)
+            };
+            for pair in &pairs {
+                if let Some(gives) = pair.gives {
+                    edges.given[pair.role as usize].extend(legs(pair, gives));
+                }
+            }
+            // One held already is drawn as held.
+            if let Some(Offered::Seats(pair)) = session
+                .hover()
+                .and_then(|over| editor.offered(Some(landed), over))
+                && !pairs.contains(&pair)
+            {
+                edges.offered[pair.role as usize] = match pair.gives {
+                    Some(gives) => legs(&pair, gives),
+                    None => marks::drawn_legs(index, display, &pair.what),
+                };
+            }
+        }
         Composed { highlight, edges }
     }
 }
 
-/// **The corners the focused mate's empty point seats ask for**
-/// ([`PlacementEditor::point_candidates`]), gathered once a frame: the
-/// pick reaches further for them, and the marks draw them.
+/// **The vertices the focused mate's empty point seats ask for**, gathered
+/// once a frame: the pick reaches further for them, and the marks draw
+/// them. Each corner on a side with such a seat
+/// ([`PlacementEditor::point_candidates`]), and, where the side has its
+/// rim and no corner is on that, the rim's joints
+/// ([`PlacementEditor::rims_without_a_point`], [`PickIndex::rim_joints`]).
 ///
 /// [`PlacementEditor::point_candidates`]: crate::placement::PlacementEditor::point_candidates
+/// [`PlacementEditor::rims_without_a_point`]: crate::placement::PlacementEditor::rims_without_a_point
 pub(crate) fn asked_corners(
     on_screen: Option<&PickIndex>,
     display: &DisplayView,
@@ -1269,7 +1590,13 @@ pub(crate) fn asked_corners(
 ) -> Vec<crate::session::VertexSelection> {
     match (on_screen, tools.placement()) {
         (Some(index), Some(editor)) => {
-            editor.point_candidates(session.doc(), index.drawn_corners(display))
+            let mut asked = editor.point_candidates(session.doc(), index.drawn_corners(display));
+            if let Some(eval) = session.evaluation() {
+                for rim in editor.rims_without_a_point() {
+                    asked.extend(index.rim_joints(eval, &rim));
+                }
+            }
+            asked
         }
         _ => Vec::new(),
     }
@@ -1930,10 +2257,20 @@ impl ViewerBehavior<'_> {
         {
             let site =
                 landed.and_then(|doc| marks::site_said(self.site, doc, self.session.hover()));
-            response.clone().on_hover_text(match site {
+            response.clone().on_hover_text_at_pointer(match site {
                 Some(site) => format!("{said}; {site}"),
                 None => said,
             });
+        }
+        // A click that would seat what the row's kind reads nothing off
+        // draws nothing, so the hover says what to pick instead.
+        if let Some(Offered::Unread(said)) = self
+            .tools
+            .placement()
+            .zip(self.session.hover())
+            .and_then(|(editor, over)| editor.offered(self.session.landed_pair(), over))
+        {
+            response.clone().on_hover_text_at_pointer(said);
         }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that
@@ -2233,23 +2570,37 @@ impl ViewerBehavior<'_> {
         };
         let doc = self.session.doc();
         let pairs = index.stand_in_pairs();
+        let mut foot = rect.bottom() - 64.0;
         for (row, (stand_in, reader)) in pairs.into_iter().enumerate() {
             let said = format!(
                 "showing {} in place of {}",
                 crate::nodes::spelled(&doc.spoken(stand_in)),
                 crate::nodes::spelled(&doc.spoken(reader))
             );
-            egui::Area::new(ui.id().with(("stand-in caption", row)))
-                .order(egui::Order::Foreground)
-                .fixed_pos(rect.center_bottom() - egui::vec2(0.0, 64.0 + 22.0 * row as f32))
-                .pivot(egui::Align2::CENTER_BOTTOM)
-                .constrain_to(rect)
-                .interactable(false)
-                .show(ui.ctx(), |ui| {
-                    egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.label(egui::RichText::new(said).italics());
-                    });
+            let frame = egui::Frame::popup(ui.style());
+            let width = rect.width() - 2.0 * CALLOUT_GAP - frame.total_margin().sum().x;
+            let caption = |ui: &mut egui::Ui| {
+                frame.show(ui, |ui| {
+                    ui.set_max_width(width.max(0.0));
+                    let said = egui::RichText::new(&said).italics();
+                    ui.add(egui::Label::new(said).selectable(false));
                 });
+            };
+            let id = ui.id().with(("stand-in caption", row));
+            let size = laid_out_size(ui.ctx(), id, caption);
+            let place = egui::Rect::from_min_size(
+                egui::pos2(
+                    rect.center().x - size.x / 2.0,
+                    (foot - size.y).max(rect.top()),
+                ),
+                size,
+            );
+            // Painted on the picture itself, so every callout and every
+            // window is over it, whichever was drawn first.
+            let mut on = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(place));
+            on.set_clip_rect(on.clip_rect().intersect(rect));
+            caption(&mut on);
+            foot = place.top() - CALLOUT_GAP / 2.0;
         }
     }
 
@@ -2259,14 +2610,15 @@ impl ViewerBehavior<'_> {
     /// leader from the entity its site lights
     /// ([`crate::marks::SiteMark::anchors`]) to the callout as drawn; a
     /// failure whose site lights nothing, or stands out of view, docks at
-    /// the viewport's top edge. Every callout is measured, then all are
-    /// placed in one pass ([`place_callouts`]), none over another nor
-    /// over an anchor; those with no room are said in one line, "and 2
-    /// more failures:", naming each failed node as a link to it. A size
-    /// is laid out from the words and a width no measurement sets, and is
-    /// measured once per change of either ([`measure`]); what the line
-    /// names comes to rest too ([`Overflowed`]). Each
-    /// can be put away until its failure changes. Every word is the
+    /// the viewport's top edge. Every callout's size is known before any is
+    /// placed ([`laid_out_size`]), then all are placed ([`place_callouts`]),
+    /// none over another nor over the anchor of one drawn, and together
+    /// they leave most of the picture free; the rest are said in one row in
+    /// the top right corner, "and 2 more failures:", naming the failed
+    /// nodes as links to them ([`overflow_contents`]), and that corner is
+    /// kept clear whether the row is drawn or not. Nothing is kept between
+    /// frames but which are put away.
+    /// Each can be put away until its failure changes. Every word is the
     /// failure value's, its offers the frame's failed row's
     /// ([`ViewerBehavior::failed_rows`]).
     fn failure_callouts(
@@ -2283,19 +2635,20 @@ impl ViewerBehavior<'_> {
         let theme = self.theme;
         let ink = crate::app::chrome(theme.site.tint);
         let ctx = ui.ctx().clone();
-        // What every callout's layout reads beside its own words: the
-        // document its links resolve in, and the scale its glyphs are
-        // rounded at.
-        let laid_out = (self.session.landed_generation(), pixels_per_point.to_bits());
+        // The shadows are painted on the picture, under every callout: egui
+        // stacks areas by when each was first drawn, and a shadow is all
+        // of one callout that reaches another.
+        let popup = egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.5, ink));
+        let frame = popup.shadow(egui::Shadow::NONE);
+        let Some(line_place) = overflow_place(rect, frame, ui.style()) else {
+            return;
+        };
+        // The width a callout's words wrap to.
+        let room = rect.shrink(CALLOUT_GAP).width();
+        let width = (room - frame.total_margin().sum().x).clamp(0.0, CALLOUT_WIDTH);
         // Gather: each failure not put away, its words, its anchor on
-        // the picture, and its size as last drawn.
-        let mut shown: Vec<(
-            RecipeNodeId,
-            &crate::nodes::NodeRow,
-            &pncad::document::Failure,
-            String,
-            egui::Id,
-        )> = Vec::new();
+        // the picture, and its size.
+        let mut shown: Vec<(RecipeNodeId, CalloutWords<'_>, String, egui::Id)> = Vec::new();
         let mut wanted: Vec<CalloutWanted> = Vec::new();
         for (node, row) in self.failed_rows {
             // failure-read: admitted — `failure_callouts` draws the failure value's title and
@@ -2345,226 +2698,75 @@ impl ViewerBehavior<'_> {
                 },
                 None => None,
             };
-            let id = ui.id().with(("failure callout", *node));
+            let id = callout_area(*node);
+            let words = CalloutWords {
+                title: &failure.title,
+                headline: failure.headline(notation),
+                offers: &row.offers,
+                doc,
+                notation,
+                theme: &theme,
+            };
             wanted.push(CalloutWanted {
-                size: measured(&ctx, id).unwrap_or(CALLOUT_UNMEASURED),
-                anchor,
-                overflowed: false,
+                size: laid_out_size(&ctx, id, |ui| {
+                    callout_contents(ui, frame, width, &words, &|_| None);
+                }),
+                stands: anchor.map_or(Stands::Docked, Stands::Over),
+                sited: self.site.anchors.contains_key(node),
             });
-            shown.push((*node, row, failure, line, id));
+            shown.push((*node, words, line, id));
         }
         if shown.is_empty() {
             return;
         }
-        // Place: once with the whole picture, and where some callouts
-        // find no room, again with the overflow line's corner held for it.
-        let overflow_id = ui.id().with("failure callouts overflow");
-        let frame = egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.5, ink));
-        let room = rect.shrink(CALLOUT_GAP).size();
-        // The widest the overflow line's words run: a callout's, or the
-        // room less its frame.
-        let overflow_width = (room.x - frame.total_margin().sum().x).clamp(0.0, CALLOUT_WIDTH);
-        let mut places = place_callouts(rect, &wanted, &[]);
-        let mut overflow_at = None;
-        if places.iter().any(Option::is_none) {
-            let size = measured(&ctx, overflow_id)
-                .unwrap_or(egui::vec2(CALLOUT_WIDTH, 2.0 * CALLOUT_GAP + 18.0))
-                .min(room);
-            let corner = egui::Rect::from_min_size(
-                egui::pos2(
-                    rect.right() - CALLOUT_GAP - size.x,
-                    rect.top() + CALLOUT_GAP,
-                ),
-                size,
-            );
-            let of = egui::Id::new((
-                laid_out,
-                [rect.min, rect.max].map(|at| [at.x.to_bits(), at.y.to_bits()]),
-                shown
-                    .iter()
-                    .zip(&wanted)
-                    .map(|((node, ..), want)| {
-                        (
-                            *node,
-                            [want.size.x.to_bits(), want.size.y.to_bits()],
-                            want.anchor.map(|at| [at.x.to_bits(), at.y.to_bits()]),
-                        )
-                    })
-                    .collect::<Vec<_>>(),
-            ));
-            let kept = overflow_id.with("said");
-            let said = ctx
-                .data(|data| data.get_temp::<Overflowed>(kept))
-                .filter(|said| said.of == of)
-                .map_or_else(Vec::new, |said| said.nodes);
-            for ((node, ..), want) in shown.iter().zip(&mut wanted) {
-                want.overflowed = said.contains(node);
-            }
-            places = place_callouts(rect, &wanted, &[corner]);
-            let nodes = shown
-                .iter()
-                .zip(&places)
-                .filter(|(_, place)| place.is_none())
-                .map(|((node, ..), _)| *node)
-                .collect();
-            ctx.data_mut(|data| data.insert_temp(kept, Overflowed { of, nodes }));
-            overflow_at = Some(corner);
-        }
-        // Draw: each callout where it was placed, its leader to the rect
-        // it was drawn in.
+        let names: Vec<String> = shown
+            .iter()
+            .map(|(node, ..)| crate::nodes::spelled(&doc.spoken(*node)))
+            .collect();
+        let places = place_callouts(rect, &wanted, line_place);
+        let said: Vec<usize> = (0..places.len()).filter(|&i| places[i].is_none()).collect();
+        // Draw: each callout where it was placed, its leader to it.
+        let nodes: Vec<RecipeNodeId> = shown.iter().map(|(node, ..)| *node).collect();
         let painter = ui.painter_at(rect);
-        let mut remeasure = false;
-        let mut overflowed: Vec<RecipeNodeId> = Vec::new();
-        for ((node, row, failure, line, id), (place, want)) in
+        let line_drawn = (!said.is_empty()).then_some(line_place);
+        for place in places.iter().flatten().chain(&line_drawn) {
+            painter.add(popup.shadow.as_shape(*place, popup.corner_radius));
+        }
+        for ((node, words, line, id), (place, want)) in
             shown.into_iter().zip(places.into_iter().zip(&wanted))
         {
             let Some(place) = place else {
-                overflowed.push(node);
                 continue;
             };
-            let headline = failure.headline(notation);
-            let of = egui::Id::new((
-                laid_out,
-                failure.title.to_string(),
-                headline.to_string(),
-                row.offers
-                    .iter()
-                    .map(|offer| {
-                        let said = match offer {
-                            crate::recourse::Offer::Unoffered(act) => Some(act.words()),
-                            _ => offer.label(),
-                        };
-                        (said.map(str::to_owned), offer.bound(notation))
-                    })
-                    .collect::<Vec<_>>(),
-            ));
-            let drawn = egui::Area::new(id)
-                .order(egui::Order::Foreground)
-                .fixed_pos(place.min)
-                .pivot(egui::Align2::LEFT_TOP)
-                .constrain(false)
-                .show(ui.ctx(), |ui| {
-                    let sizing = ui.is_sizing_pass();
-                    let inner = frame
-                        .show(ui, |ui| {
-                            ui.set_max_width(CALLOUT_WIDTH);
-                            let (followed, close) = ui
-                                .horizontal(|ui| {
-                                    let followed = crate::widgets::sentence(
-                                        ui,
-                                        &failure.title,
-                                        doc,
-                                        Some((&theme, crate::frame::Tone::Actionable)),
-                                    );
-                                    let close = ui
-                                        .small_button(PUT_AWAY)
-                                        .on_hover_text(
-                                            "put this callout away until the failure changes",
-                                        )
-                                        .clicked();
-                                    (followed, close)
-                                })
-                                .inner;
-                            let followed =
-                                crate::widgets::sentence(ui, &headline, doc, None).or(followed);
-                            // Each offer on a line of its own, its bound
-                            // beside it: one arriving ahead of another moves
-                            // it down, never sideways under a resting
-                            // pointer.
-                            let mut taken = None;
-                            for offer in &row.offers {
-                                ui.horizontal(|ui| {
-                                    taken = taken
-                                        .take()
-                                        .or(crate::widgets::offer_control(ui, offer, &theme));
-                                    if let Some(bound) = offer.bound(notation) {
-                                        ui.label(crate::app::voiced(
-                                            egui::RichText::new(bound).strong(),
-                                            &theme,
-                                            crate::frame::Tone::Actionable,
-                                        ));
-                                    }
-                                });
-                            }
-                            (followed, taken, close)
-                        })
-                        .inner;
-                    (inner, sizing)
-                });
-            let at = drawn.response.rect;
-            let ((followed, taken, close), sizing) = drawn.inner;
-            remeasure |= measure(&ctx, id, of, want.size, (at.size(), sizing));
-            if let Some(on) = want.anchor {
-                painter.line_segment([on, at.clamp(on)], egui::Stroke::new(1.5, ink));
+            let clicked = draw_placed(&ctx, id, place, rect, |ui| {
+                callout_contents(ui, frame, width, &words, &|lead| {
+                    self.leaving_loses(lead.way())
+                })
+            });
+            if let Some(on) = want.stands.anchor() {
+                painter.line_segment([on, place.clamp(on)], egui::Stroke::new(1.5, ink));
                 painter.circle_filled(on, 4.0, ink);
             }
-            if close {
+            if clicked.close {
                 ctx.data_mut(|data| {
                     data.insert_temp(egui::Id::new(("failure callout put away", node)), line);
                 });
             }
-            if let Some(followed) = followed {
+            if let Some(followed) = clicked.followed {
                 self.ops.push(crate::session::SessionOp::Follow(followed));
             }
-            self.take_callout_offer(node, taken);
+            self.take_callout_offer(node, clicked.taken);
         }
-        if let (Some(corner), false) = (overflow_at, overflowed.is_empty()) {
-            let names: Vec<String> = overflowed
-                .iter()
-                .map(|node| crate::nodes::spelled(&doc.spoken(*node)))
-                .collect();
-            let of = egui::Id::new((laid_out, overflow_width.to_bits(), &names));
-            let drawn = egui::Area::new(overflow_id)
-                .order(egui::Order::Foreground)
-                .fixed_pos(corner.min)
-                .pivot(egui::Align2::LEFT_TOP)
-                .constrain(false)
-                .show(ui.ctx(), |ui| {
-                    let sizing = ui.is_sizing_pass();
-                    let inner = frame
-                        .show(ui, |ui| {
-                            ui.set_max_width(overflow_width);
-                            ui.horizontal_wrapped(|ui| {
-                                let more = overflowed.len();
-                                ui.label(format!(
-                                    "and {more} more failure{}:",
-                                    if more == 1 { "" } else { "s" }
-                                ));
-                                let mut followed = None;
-                                for (node, name) in overflowed.iter().zip(&names) {
-                                    if ui.link(name).clicked() {
-                                        followed = Some(*node);
-                                    }
-                                }
-                                followed
-                            })
-                            .inner
-                        })
-                        .inner;
-                    (inner, sizing)
-                });
-            let (followed, sizing) = drawn.inner;
-            remeasure |= measure(
-                &ctx,
-                overflow_id,
-                of,
-                corner.size(),
-                (drawn.response.rect.size().min(room), sizing),
-            );
-            if let Some(node) = followed {
+        if !said.is_empty() {
+            let named: Vec<&String> = said.iter().map(|&i| &names[i]).collect();
+            let size = line_place.size() - frame.total_margin().sum();
+            let followed = draw_placed(&ctx, overflow_area(), line_place, rect, |ui| {
+                overflow_contents(ui, frame, size, &named)
+            });
+            if let Some(k) = followed {
                 self.ops.push(crate::session::SessionOp::Follow(
-                    crate::session::Selection::Node(node),
+                    crate::session::Selection::Node(nodes[said[k]]),
                 ));
-            }
-        }
-        if remeasure {
-            ctx.request_discard(
-                "a failure callout was drawn at another size than it was placed at",
-            );
-            // On the frame's last pass the discard is refused, and the
-            // size measured is placed by the next frame.
-            if !ctx.will_discard() {
-                ctx.request_repaint();
             }
         }
     }
@@ -6281,7 +6483,121 @@ mod callout_leader_tests {
 
     use eframe::egui;
 
-    use super::{CALLOUT_WIDTH, CalloutWanted, place_callouts};
+    use super::{CALLOUT_WIDTH, CalloutWanted, Stands, place_callouts};
+
+    /// A row in the top right corner of `rect`, as the overflow line's.
+    fn line_in(rect: egui::Rect) -> egui::Rect {
+        let size = egui::vec2(240.0, 36.0);
+        egui::Rect::from_min_size(
+            egui::pos2(rect.right() - 8.0 - size.x, rect.top() + 8.0),
+            size,
+        )
+    }
+
+    /// **A callout whose point the overflow line covers stands beside
+    /// the line, or, with no room there, has no place.**
+    #[test]
+    fn a_callout_whose_point_the_line_covers_stands_clear_of_the_line() {
+        let wanted = [CalloutWanted {
+            size: egui::vec2(60.0, 30.0),
+            stands: Stands::Over(egui::pos2(150.0, 20.0)),
+            sited: true,
+        }];
+        for (height, fits) in [(200.0, true), (60.0, false)] {
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(256.0, height));
+            let line = line_in(rect);
+            assert!(line.contains(egui::pos2(150.0, 20.0)), "the premise");
+            let places = place_callouts(rect, &wanted, line);
+            assert_eq!(places[0].is_some(), fits, "{height} high: {places:?}");
+            assert!(places[0].is_none_or(|at| !at.intersects(line)));
+        }
+    }
+
+    /// **One callout is drawn wherever one fits**, though the first has no
+    /// place, and though the one that fits takes more than its share.
+    #[test]
+    fn one_callout_is_drawn_wherever_one_fits() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
+        let docked = |width: f32, height: f32| CalloutWanted {
+            size: egui::vec2(width, height),
+            stands: Stands::Docked,
+            sited: false,
+        };
+        let (wide, large) = (docked(400.0, 30.0), docked(280.0, 130.0));
+        let drawn = |wanted: &[CalloutWanted]| -> Vec<bool> {
+            place_callouts(rect, wanted, line_in(rect))
+                .iter()
+                .map(Option::is_some)
+                .collect()
+        };
+        assert_eq!(drawn(&[large, large]), [true, false]);
+        assert_eq!(
+            drawn(&[wide, wide, large, large]),
+            [false, false, true, false]
+        );
+        assert_eq!(drawn(&[]), [false; 0]);
+    }
+
+    /// **A failure with a point on the model is drawn before one with
+    /// none**, though it is later in the list and its point is out of
+    /// view, so its callout is docked as the others are.
+    #[test]
+    fn a_failure_with_a_point_on_the_model_is_drawn_first() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
+        let wanted = [false, false, true, true].map(|sited| CalloutWanted {
+            size: egui::vec2(200.0, 50.0),
+            stands: Stands::Docked,
+            sited,
+        });
+        let places = place_callouts(rect, &wanted, line_in(rect));
+        let drawn: Vec<bool> = places.iter().map(Option::is_some).collect();
+        assert_eq!(drawn, [false, false, true, true]);
+    }
+
+    /// **A callout whose point leaves the view moves no docked one**: it
+    /// docks after those that have no point on the model, though it is
+    /// tried before them.
+    #[test]
+    fn a_callout_whose_point_leaves_the_view_moves_no_docked_one() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(700.0, 500.0));
+        let at = |stands: Stands, sited: bool| CalloutWanted {
+            size: egui::vec2(200.0, 50.0),
+            stands,
+            sited,
+        };
+        let docked = [at(Stands::Docked, false), at(Stands::Docked, false)];
+        let places = |stands: Stands| {
+            let wanted = [at(stands, true), docked[0], docked[1]];
+            place_callouts(rect, &wanted, line_in(rect))
+        };
+        let in_view = places(Stands::Over(egui::pos2(350.0, 400.0)));
+        let out_of_view = places(Stands::Docked);
+        assert!(in_view.iter().chain(&out_of_view).all(Option::is_some));
+        assert_eq!(in_view[1..], out_of_view[1..]);
+    }
+
+    /// **Nothing an area draws is painted outside the viewport**, though
+    /// its place reaches past it.
+    #[test]
+    fn an_area_reaching_past_the_viewport_is_cut_to_it() {
+        let ctx = egui::Context::default();
+        let within = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0));
+        let place = egui::Rect::from_min_size(egui::pos2(60.0, 10.0), egui::vec2(80.0, 30.0));
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            super::draw_placed(ui.ctx(), egui::Id::new("a callout"), place, within, |ui| {
+                ui.painter().rect_filled(place, 0.0, egui::Color32::RED);
+            });
+        });
+        output.textures_delta.clear();
+        let cuts: Vec<egui::Rect> = output
+            .shapes
+            .iter()
+            .filter(|drawn| drawn.shape.visual_bounding_rect() == place)
+            .map(|drawn| drawn.clip_rect)
+            .collect();
+        assert_eq!(cuts.len(), 1, "the premise: the area's one shape");
+        assert!(within.contains_rect(cuts[0]), "{cuts:?}");
+    }
 
     /// Whether the segment `a`–`b` meets `rect`, exactly (Liang–Barsky).
     fn meets(a: egui::Pos2, b: egui::Pos2, rect: egui::Rect) -> bool {
@@ -6339,18 +6655,20 @@ mod callout_leader_tests {
                         CALLOUT_WIDTH.min(window.x - 40.0),
                         80.0 + 90.0 * seeded.next(),
                     ),
-                    overflowed: false,
-                    anchor: (seeded.next() > 0.15).then(|| {
-                        egui::pos2(
+                    sited: true,
+                    stands: if seeded.next() > 0.15 {
+                        Stands::Over(egui::pos2(
                             20.0 + (window.x - 40.0) * seeded.next(),
                             20.0 + (window.y - 40.0) * seeded.next(),
-                        )
-                    }),
+                        ))
+                    } else {
+                        Stands::Docked
+                    },
                 })
                 .collect();
-            let places = place_callouts(rect, &wanted, &[]);
+            let places = place_callouts(rect, &wanted, line_in(rect));
             for (i, (place, want)) in places.iter().zip(&wanted).enumerate() {
-                let (Some(place), Some(at)) = (place, want.anchor) else {
+                let (Some(place), Some(at)) = (place, want.stands.anchor()) else {
                     continue;
                 };
                 placed_count += 1;

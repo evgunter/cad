@@ -399,6 +399,11 @@ impl BlendTool {
         self.target.as_ref().map(|held| held.at)
     }
 
+    /// Its node, as the document last spoke it.
+    pub(crate) fn spoken_target(&self) -> Option<&SpokenNode> {
+        self.target.as_ref().map(|held| &held.node)
+    }
+
     /// How many edges are held — the panel's live count, a rim
     /// counting once.
     pub fn count(&self) -> usize {

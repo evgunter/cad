@@ -16,8 +16,7 @@ use pncad::geom_core::Tol;
 use viewer::placement::PlacementEditor;
 use viewer::session::{DocSession, PatternRuleSpec, SessionOp};
 
-const TWO_FLAT: &str = "an axis mate cannot read the two flat faces it held: pick a cylindrical, \
-                        conical or ring-shaped face, or a straight or round edge for each side";
+const TWO_FLAT: &str = "an axis mate cannot read the two flat faces it held";
 
 /// **A part instance's faces are said as flat**: post_b seated under the
 /// shelf, both instances.

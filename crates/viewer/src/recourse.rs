@@ -106,6 +106,19 @@ pub enum Lead {
     },
 }
 
+impl Lead {
+    /// The way out of the open tool that taking it is
+    /// (`Drafts::take_lead`).
+    pub(crate) fn way(&self) -> crate::tools::Way {
+        use crate::tools::{ToolKind, Way};
+        match self {
+            Self::AssertGap { .. } => Way::Open(ToolKind::Assertion),
+            Self::EditPlacement { .. } => Way::Open(ToolKind::Place),
+            Self::Slot { .. } => Way::Leave,
+        }
+    }
+}
+
 /// **A form a refusal opens as it is heard**, filled with what the
 /// refusal determines.
 #[derive(Debug, Clone, PartialEq)]
