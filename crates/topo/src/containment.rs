@@ -105,9 +105,9 @@
 //!   else is an arc, a whole turn included (its two ends coincide).
 //! - **A boundary point against a conic arc** ([`ConicArc::hit`]) is
 //!   read by the two readings at the point's foot on the carrier:
-//!   `geom`'s on-carrier reading (`curve_carrier_gap`, and off only on the
-//!   lower bound `curve_carrier_clear`, the ellipse's Hessian-bounded
-//!   root, the two straddling on `curve_carrier_straddle`), and the span's
+//!   `geom`'s on-carrier reading (`geom::CarrierRead::Gap`, and off only on the
+//!   lower bound `geom::CarrierRead::Clear`, the ellipse's Hessian-bounded
+//!   root, the two straddling on `geom::CarrierRead::Straddle`), and the span's
 //!   reading of its ends (`curve_pair_span_end_*`).
 //! - **A ray's crossing of a conic or a spiric arc** ([`arc_crossings`])
 //!   is a co-surface pair's (C5): the arc across the ray's square plane
@@ -3008,10 +3008,10 @@ mod tests {
     /// the arc's span clears the point, an `Off` stands on that
     /// certificate: the point is truly off (`distance` past the band's
     /// zero), the reading's record holds no escalation but the walk's own
-    /// pieces refined on the way to its `Clear` (`curve_carrier_piece` and
-    /// `curve_carrier_piece_clear`;
+    /// pieces refined on the way to its `Clear` (`geom::CarrierRead::Piece` and
+    /// `geom::CarrierRead::PieceClear`;
     /// the carrier's straddle superseded), and the closed-form lower bound
-    /// (`curve_carrier_clear`) is not what decided it. Otherwise the
+    /// (`geom::CarrierRead::Clear`) is not what decided it. Otherwise the
     /// straddle stands
     /// ([`assert_straddle`]). Never `On`.
     fn assert_straddle_or_walked_off(
@@ -3026,7 +3026,7 @@ mod tests {
                 recorded,
                 (
                     LoopDecision::Boundary,
-                    "curve_carrier_straddle",
+                    geom::CarrierRead::Straddle.key(),
                     "curve_pair_span_on",
                 ),
                 bounds,
@@ -3039,8 +3039,8 @@ mod tests {
                 );
                 assert!(
                     recorded.escalations.iter().all(|e| matches!(
-                        e.source.predicate,
-                        Some("curve_carrier_piece" | "curve_carrier_piece_clear")
+                        e.source.decided(),
+                        Some(geom::CarrierRead::Piece | geom::CarrierRead::PieceClear)
                     )),
                     "{label}: an Off resting on an undecided reading: {:?}",
                     recorded.escalations

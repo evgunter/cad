@@ -314,6 +314,20 @@ pub enum OneWall {
     ContactUndecided,
 }
 
+geom_core::decisions! {
+    /// What a loft decides of the slab between two adjacent sections.
+    pub enum LoftRead {
+        /// A corner is one world point in both sections.
+        CornerPinned,
+        /// A segment is one curve in both sections: every control row is
+        /// one point.
+        RimPinned,
+        /// The step from a section to the next runs forward along a
+        /// section's normal.
+        Stacking,
+    }
+}
+
 /// Typed refusal of the loft/sweep body assembly (closed enum, D4 ¶3).
 #[derive(Debug, Clone)]
 pub enum LoftError {
@@ -410,7 +424,7 @@ pub enum LoftError {
     /// or more): the wall's boundary over that corner passes through
     /// one point twice, so it retraces itself and is not embedded.
     /// A corner is pinned where it is one world point in the slab's two
-    /// sections (`loft_corner_pinned`); two adjacent pinned corners are
+    /// sections (`LoftRead::CornerPinned`); two adjacent pinned corners are
     /// a hinge, named as their segment.
     PinnedCorner {
         /// The loop, in canonical order (the outer first).
@@ -423,7 +437,7 @@ pub enum LoftError {
         moving: usize,
     },
     /// Whether a corner is the same world point in a slab's two
-    /// sections escalated (`loft_corner_pinned`).
+    /// sections escalated (`LoftRead::CornerPinned`).
     CornerEscalated {
         /// The loop, in canonical order (the outer first).
         loop_index: usize,
@@ -436,7 +450,7 @@ pub enum LoftError {
     },
     /// Whether a sub-arc joint of a segment (a C⁰ knot its compatible
     /// strip carries, where the loft cuts the wall) is the same world
-    /// point in a slab's two sections escalated (`loft_corner_pinned`,
+    /// point in a slab's two sections escalated (`LoftRead::CornerPinned`,
     /// the corner's one predicate).
     JointEscalated {
         /// The loop, in canonical order (the outer first).
@@ -2230,7 +2244,11 @@ mod undecided_tests {
             "whether loft section 3's plane faces along the stack from section 2",
             SIZED,
         );
-        for ((source, near), far) in readings("loft_stacking").into_iter().zip(near).zip(far) {
+        for ((source, near), far) in readings(LoftRead::Stacking.key())
+            .into_iter()
+            .zip(near)
+            .zip(far)
+        {
             assert_eq!(
                 LoftError::StackingEscalated { slab: 1, source }
                     .render(geom_brep::recourse::Reading::Build),
@@ -2263,7 +2281,7 @@ mod undecided_tests {
             loop_index,
             segment,
         };
-        for ((source, corner), apart) in readings("loft_corner_pinned")
+        for ((source, corner), apart) in readings(LoftRead::CornerPinned.key())
             .into_iter()
             .zip(corner)
             .zip(apart)

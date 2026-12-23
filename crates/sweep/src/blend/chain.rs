@@ -281,7 +281,7 @@ pub struct Link<T: Real, B = EdgeBlend<T>, S = EdgeSite> {
     /// A curved arm's coaxiality, decided from values: the two supports
     /// read as sharing the axis ([`topo::Relation::Coaxial`]) or the
     /// ruling ([`topo::Relation::CoRuled`]) the band is minted on, the
-    /// margin `fillet3_support_coaxiality` decided Zero. `None` on a
+    /// margin `BlendDecision::SupportCoaxiality` decided Zero. `None` on a
     /// planar row, which decides none.
     pub support_axis: Option<topo::Coincidence>,
 }

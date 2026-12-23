@@ -572,7 +572,7 @@ fn a_point_on_a_circles_axis_is_off_with_no_side_read() {
             assert!(matches!(got, Ok(None)), "{label}: {got:?}");
             assert!(placed.is_empty(), "{label}: a side was read: {placed:?}");
             assert!(
-                names.contains(&"curve_carrier_gap"),
+                names.contains(&geom::CarrierRead::Gap.key()),
                 "{label}: the carrier's reading is not recorded: {names:?}"
             );
         }
@@ -658,7 +658,7 @@ fn a_refusal_names_the_reading_it_rests_on() {
     let read = span.read(both, 0.5, band());
     assert!(
         matches!(read, Err(SpanRefusal::Both(refused))
-            if refused.escalation().is_ok_and(|d| d.predicate == Some("curve_carrier_gap"))),
+            if refused.escalation().is_ok_and(|d| d.predicate == Some(geom::CarrierRead::Gap.key()))),
         "off the carrier in band, in band of the start: {read:?}"
     );
 }
@@ -705,11 +705,12 @@ fn a_window_piece_at_the_balls_reach_or_astride_it_is_kept() {
 fn a_standings_ending_is_its_rows() {
     use geom_core::ladder::{Ending, Refusal};
     let diag = geom_core::k_stats::decide(
-        "curve_carrier_gap",
+        geom::CarrierRead::Gap,
         geom_core::Margin::of(0.5 * (band().zero() + band().escalate())),
         band(),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .erased();
     for (standing, ending, words) in [
         (
             Refusal::Margin(diag),
@@ -775,11 +776,12 @@ fn a_point_on_span_refusal_stands_as_its_carrier_refusal() {
     use geom::{CarrierEscalation, CarrierRefusal, PieceWalkRefusal};
     use geom_core::ladder::Refusal;
     let diag = geom_core::k_stats::decide(
-        "curve_carrier_gap",
+        geom::CarrierRead::Gap,
         geom_core::Margin::of(0.5 * (band().zero() + band().escalate())),
         band(),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .erased();
     for (refused, standing) in [
         (
             CarrierRefusal::Escalated(CarrierEscalation::InBand(diag)),
@@ -1653,7 +1655,7 @@ fn a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes() {
 /// end's own point, over a box whose chord to the end decides zero and
 /// whose gap at the foot is in band: the end answers, and the carrier is
 /// not asked. Red where the carrier is read first (`f64` logs
-/// `curve_carrier_gap`, the box `curve_carrier_clear`).
+/// `CarrierRead::Gap`, the box `CarrierRead::Clear`).
 #[test]
 fn a_point_at_an_end_logs_alike_over_a_box() {
     use geom_core::k_stats::Bracket;

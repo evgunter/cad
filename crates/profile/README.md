@@ -41,11 +41,11 @@ through-point stays a point, and the bulge is derived at replay.
   author does. Record and replay agree bit for bit.
 - **Replay can hand back each fillet's construction**, a refused fit's
   included, for an editor to draw. Nothing decides on it.
-- **Two refusals.** `Transition` is a verb that the tip's state does not
-  admit. No authoring surface can write one, so it means a corrupt or
-  hand-edited file, and refuses at load. `Path(PathError)` is a
-  well-typed chain whose geometry refuses at these values, which is
-  legal at rest.
+- **Two refusals, both legal at rest** (DESIGN `[recipe.doors]`).
+  `Transition` is a verb that the tip's state does not admit, or a
+  chain that ends before it closes: what an outline is on the way to
+  being one. `Path(PathError)` is a well-typed chain whose geometry
+  refuses at these values.
 - **A refusal is filed at the step its recourse edits**, which may be
   before the step that raised it, as a fillet's is
   (`PathError::Deferred`, naming both).
@@ -70,9 +70,16 @@ verifies that structure instead of choosing (the profile-parameter lift,
 - **`prefix_emission` says what a prefix has drawn**, each piece by step
   and role. No later step moves an emitted piece's start or carrier, but
   for a seam fillet's close, which retrims the first.
-- **The edit and load doors judge only what no value moves**, the
-  lattice of verbs (`chain_shape`). Geometry is judged at evaluation, at
-  every binding it runs.
+- **What is written and what is finished are two types.** A
+  `ProfileProgram` is the steps as they are written, closed or not, and
+  its type promises nothing of their order. A `ValidatedProfile` is a
+  finished outline, and a program becomes one only by evaluation. So
+  nothing that builds a body can be handed an outline that is not
+  finished.
+- **The edit and load doors do not judge an outline.** The order of its
+  verbs (`chain_shape`) and its geometry are judged at evaluation, at
+  every binding it runs. *Not yet*: the doors still judge the order
+  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
 
 **V3 — Derived values are never persisted.** Replayed segments, the
 structure record and the naming anchor are memoized under a key of the
@@ -157,7 +164,7 @@ The form is redundant, and its consistency is never trusted (below).
 
 **Profile tangency.** Each junction's tangency is a margined verdict:
 its turn, levered by the shorter of its legs' arms, in one reading that
-the path door and validation share (`path_junction_turn`,
+the path door and validation share (`Gate::PathJunctionTurn`,
 `seg::junction_turn`).
 
 - **Every joint decided to have no turn is a tangent joint**, whether a
@@ -234,9 +241,9 @@ joints with it, while the arc barely moves. Rounding decides where. So
 no verdict reads a joint's place along its leg, nor the centre's place
 along the curves at a small sweep. Instead:
 
-- **Reach** (`fillet_leg_reach`) is which side of the corner the centre
+- **Reach** (`Gate::FilletLegReach`) is which side of the corner the centre
   is on. A centre past the corner on either leg rounds nothing.
-- **Fit** (`fillet_leg_fit`) is how far the fillet's *arc* would move if
+- **Fit** (`Gate::FilletLegFit`) is how far the fillet's *arc* would move if
   it ended exactly at the leg's end (`Leg::fit`). Under a quarter turn
   that is read as a clearance from the other leg's offset curve, which
   needs no crossing, and from a quarter turn up as the distance between

@@ -23,7 +23,7 @@
 //! `f·K·ε/sin θ` across ([`short_side`]).
 //!
 //! The in-plane component is built at [`IN_PLANE`]·ε rather than at ε
-//! exactly: `extrusion_obliquity`'s band is OPEN at ε, so a vector one
+//! exactly: `sweep::ExtrusionRead::Obliquity`'s band is OPEN at ε, so a vector one
 //! ulp over the threshold escalates rather than being admitted, and on
 //! a tilted sketch plane — whose frame axes are irrational — building
 //! `u·ε + n·K·ε` and reading its in-plane part back rounds. It came
