@@ -1224,3 +1224,7 @@ pub(super) const RUN_PAST_THE_BOUNDARY: &str = "a span end's meeting by a run on
 #[cfg(test)]
 #[path = "face_reading_rows.rs"]
 mod face_reading_rows;
+
+#[cfg(test)]
+#[path = "review_trim_sweeps.rs"]
+mod review_trim_sweeps;
