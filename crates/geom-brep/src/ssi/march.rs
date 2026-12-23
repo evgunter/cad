@@ -368,10 +368,13 @@ impl MarchTol {
         } else {
             residual
         };
-        let verdict = band_verdict("ssi_settle_residual", Margin::of(-read), self.band).expect(
-            "a residual is never below zero, and one that is not a number is undecided, so its \
-             negation never passes positive",
-        );
+        let Some(verdict) = band_verdict("ssi_settle_residual", Margin::of(-read), self.band)
+        else {
+            unreachable!(
+                "a residual is never below zero, and one that is not a number is undecided, so \
+                 its negation never passes positive"
+            )
+        };
         Unsettled {
             residual,
             stop,
