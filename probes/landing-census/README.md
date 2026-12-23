@@ -10,6 +10,7 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   wherever a refusal was logged. "Traced" means logged on the old gate. The
   merged-gate columns count only tests rerun there: the slow set and mesh by
   this lane, topo's and sweep's fast sets by the merge lane, default eps.
+- `witnesses.md`: solids to ask that no test builds.
 - `raw/`: the local runs' results and the scripts that make the tables.
 - `refusal-trace.patch`: logs each finding of the at-rest gate with its face
   kinds and the departure arm's exits (`CAD_GATE_LOG=<file>`);
