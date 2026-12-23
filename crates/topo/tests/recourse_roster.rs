@@ -427,6 +427,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_BEND"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_DEPTH"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE"),
+    NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE_TWO"),
+    NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_FOLD"),
     // The opposed pair's depth, read in turn through the reader door
     // (`census.rs`, `pm_census_opposed_sink_corner`).
     NameCarrier::Const("OPPOSED_SINK_CORNER"),
@@ -841,6 +843,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("injective.rs: definite_as: row", FORWARDS),
     ("injective.rs: interval_sign_as: row", FORWARDS),
+    ("injective.rs: zero_as: site", FORWARDS),
     ("injective.rs: present_plane: x", CLOSURE_FORWARDS),
     (
         "link.rs: a_corner_off_the_point_by_its_tie_reads_nothing_in_band: band",
