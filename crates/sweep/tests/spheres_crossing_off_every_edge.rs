@@ -264,7 +264,7 @@ fn both_witnesses_build_under_every_boolean() {
 #[test]
 fn the_plain_witness_builds_its_seam_crossing_at_the_interval_scalar() {
     use crate::common::interval::iv;
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     let tol = Tol::witness();
     let ball_iv = |r: f64, z: f64| {
         finished(

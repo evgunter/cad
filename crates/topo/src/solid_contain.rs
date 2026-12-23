@@ -1256,8 +1256,7 @@ pub(crate) const POINT_AXIS: &str = "bool_point_axis";
 /// the box rules' one map), read along directions that turn with the
 /// body: each planar face's outward normal, and the axis from the
 /// faces' anchor to the point asked ([`crate::separating`]'s
-/// candidates, each read both ways; this scalar carries no bracket to
-/// merge a normal with its negation by). World axes are not read: a
+/// candidates, each read both ways). World axes are not read: a
 /// turned body's world hull widens with the turn, so a verdict read on
 /// them would be the pose's. The hull is padded by the sweep pad, as
 /// [`crate::separating`] pads each item it reads; a point asked is
@@ -1280,7 +1279,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
     pub(crate) fn of(body: &'b Body<T>, faces: &'b [FaceKey], band: Band) -> Self {
         use crate::separating::{self, Item};
         let items = || faces.iter().map(|&f| Item::Face(f));
-        let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None)
+        let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band)
             .into_iter()
             .filter_map(|dir| Some((dir, separating::support_along(body, items(), dir, band)?)))
             .collect();
@@ -6160,7 +6159,8 @@ mod torn_hop_rows {
 #[test]
 #[allow(clippy::unwrap_used, reason = "a row over its own fixture")]
 fn a_short_arc_edges_room_is_its_distance() {
-    use geom_core::{Bounds as _, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let tol = Tol::witness();
     let zero = tol.eps();
     let of = |x: f64| Interval::from_bounds(x, x);
