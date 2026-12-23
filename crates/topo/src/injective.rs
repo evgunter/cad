@@ -22208,6 +22208,108 @@ fn held_to_ties(
     !tangent.is_empty() && tangent.iter().all(held)
 }
 
+/// **The cylinder a plane face's circular rim sweeps along its axis, as a
+/// separator the face stands on one side of** ([`rim_cylinder_parts`]): the
+/// face `p` presents of `sep`, bounded over its whole rectangle by one circle
+/// run on through the vertex `v` they share alone. The cylinder, the side
+/// the face stands on and the sine it leaves it at.
+///
+/// **The face's side is read, not taken from the rim.** That the cylinder
+/// holds the rim says nothing of the face, so:
+/// - the rim is on the cylinder by value: `ψ` along the curve's image in the
+///   face's plane, over every column of the rectangle, is zero within ε
+///   ([`Curved::run_zero`]). The image is the stored circle put into the
+///   plane, so this is what the circle's lying in the plane is worth here;
+/// - across the rim `ψ`'s derivative is one sign over the whole rectangle
+///   ([`leaves_across`]). A cell that reaches the axis reads none, as `ψ` has
+///   no gradient there.
+///
+/// So off the rim the face stands strictly on that side of a surface within
+/// ε of the cylinder.
+///
+/// **Every edge the face has at `v` is that circle** ([`one_conic`]): its
+/// closed rim, or two arcs of it. [`held_to_ties`] is asked of the edges of
+/// `sep` as edges on `ψ`, and an edge elsewhere is not on it; nor is a rim
+/// that runs on along another edge ([`RunOn`]) bounded by the circle alone.
+/// A circle only: the wall an ellipse sweeps is no carrier `ψ` is written
+/// for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the conic's centre: the cylinder through a circle about its axis is a separator whose signs are read, owed a reading through the position as the sphere through it is (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+fn rim_cylinder(
+    (sep, p): (&Piece<'_>, &Presented<'_>),
+    v: VertexKey,
+    band: Band,
+) -> Option<(Psi, Sign, Interval)> {
+    let (Surface::Plane { .. }, Zero::Curve(s, c)) = (sep.surface, &p.zero) else {
+        return None;
+    };
+    let (&[key], Some(w), None) = (c.along.edges.as_slice(), c.past, c.run) else {
+        return None;
+    };
+    let edges = &sep.boundary.edges;
+    let rim = edges.iter().find(|r| r.key == key)?;
+    let (Curve3::Circle(circle), _) = rim.arc.as_ref()? else {
+        return None;
+    };
+    let alone = edges
+        .iter()
+        .filter(|r| r.ends.contains(&v))
+        .all(|r| r.key == key || one_conic(rim, r));
+    if w != v || !alone {
+        return None;
+    }
+    let psi = Psi::Carrier(Implicit::Cylinder {
+        o: circle.frame().origin(),
+        axis: circle.frame().axis_unit(),
+        r: circle.radius(),
+    });
+    if !c.run_zero(&psi, band) {
+        return None;
+    }
+    leaves_across(&psi, p, *s).map(|(side, sine)| (psi, side, sine))
+}
+
+/// **Two faces whose rims touch at the vertex `v` they share alone, parted
+/// by the cylinder one's circular rim sweeps** ([`rim_cylinder`]), either
+/// face's tried. It is for two faces of one plane, a disc in a hole it
+/// touches at one point: each face's surface is the other's, and the common
+/// tangent line has both faces on one of its sides.
+///
+/// **Why it is sound.** Say `x`'s rim is the circle. Off its rim `x` stands
+/// strictly on one side of `ψ`. The other face stands on the opposite side:
+/// tangent to `ψ` at `v` it is read at order two ([`tangent_at`]), held to
+/// the ties tier 3 kept of its edges there with `x`'s, which are on `ψ`
+/// ([`held_to_ties`]). So the two meet at `v` alone, up to what is conceded.
+/// Nothing else reads such a pair: in one plane, an overlap crosses no
+/// surface of either face.
+///
+/// **What is conceded.** Two facts, each held within ε and not summed, as
+/// DESIGN `[topology.tiers]` holds the orders of one piece: how far `x`'s
+/// rim lies off the cylinder, order zero, and the depth the other face may
+/// stand past it before its bend carries it off. The two offsets are of two
+/// faces from one separator, as in every arm of [`departure`].
+fn rim_cylinder_parts(
+    (x, px): (&Piece<'_>, &Presented<'_>),
+    (y, py): (&Piece<'_>, &Presented<'_>),
+    n: (VertexKey, Point3<Interval>),
+    extent: Lever<Interval>,
+    band: Band,
+) -> bool {
+    let sides = [((x, px), (y, py)), ((y, py), (x, px))];
+    sides.into_iter().any(|((sep, p), (of, other))| {
+        let Some((psi, side, sine)) = rim_cylinder((sep, p), n.0, band) else {
+            return false;
+        };
+        tangent_at(&psi, other, n, band).into_iter().any(|t| {
+            t.side == flip(side)
+                && parts([sine, t.sine], &psi, Some(extent), band)
+                && held_to_ties(of, sep, &psi, n, t.side, (extent, band))
+        })
+    })
+}
+
 /// **A tangency of the body at a vertex the pair shares alone that tier 3
 /// has not read** ([`EngineRefusal::TangencyUnread`]): an edge of one face
 /// that leaves `v` tangent to the other, a plane, inside its corner there,
@@ -22796,7 +22898,11 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///    ([`one_shared_vertex`]; the argument is at its site below);
 /// 5. at a vertex the pair shares alone where an edge of each is tied
 ///    (tier 3's kept tie), the plane of the tie's ray and parting, the
-///    two tied sides read apart at second order ([`tied_apart`]).
+///    two tied sides read apart at second order ([`tied_apart`]);
+/// 6. at a vertex the pair shares alone, the cylinder a plane face's
+///    circular rim through it sweeps, the other face read against it at
+///    order two and held to tier 3's ties ([`rim_cylinder_parts`]). It is
+///    asked straight after separator 1.
 ///
 /// Where none parts a pair at a vertex the two share alone, and a face
 /// collapses a side of its chart to it, all of [`first_order`] is read again
@@ -23485,6 +23591,22 @@ fn first_order(
             }
             return Outcome::Certified {
                 corner: corner(&pieces),
+            };
+        }
+    }
+    // Two faces' rims tangent at the vertex the pair shares alone, one of
+    // them a circle about a plane face: that circle's own cylinder. Asked
+    // here because two rims read on through one vertex are stuck together
+    // below, and no smaller cell reads them otherwise.
+    if two
+        && let (Some(n), Some(extent), Ok(px), Ok(py)) = (node, extent, &px, &py)
+    {
+        let (qxs, qys) = (px.pieces(), py.pieces());
+        if every_piece_pair(&qxs, &qys, |qx, qy| {
+            rim_cylinder_parts((x, qx), (y, qy), n, extent, band)
+        }) {
+            return Outcome::Certified {
+                corner: corner(&qxs) || corner(&qys),
             };
         }
     }
@@ -25020,6 +25142,7 @@ pub(crate) fn pencil_plane_read(
 /// bend is decided over every cell that reads it, short of a quarter turn, and
 /// off a curved surface a smaller cell may decide what this one does not
 /// (`work/embedgate/two-curved-faces-read-on-through-a-vertex-refuse-before-a-smaller-cell-is-asked.md`).
+/// By a circular rim's cylinder ([`rim_cylinder_parts`]) likewise.
 /// A locus that is too large refuses a pair a split
 /// would decide; one too small costs the walk. A pair stuck together is
 /// still asked of the lens's pencil ([`first_order`]), whose own argument
