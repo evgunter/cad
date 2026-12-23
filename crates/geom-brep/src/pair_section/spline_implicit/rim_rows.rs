@@ -314,10 +314,11 @@ fn a_shallow_tangent_end_is_cut_past_its_box() {
 }
 
 /// **An angle the kernel cannot bound is not the faces' fault**: a wall
-/// crossing at 11° all along the rim, the pair turned 0.7 rad, refuses
-/// beside the sphere and the cone on the tube's bound, the enclosure
+/// crossing at 11° all along the rim, the pair turned 0.7 rad, refuses at
+/// 1e-6 beside the sphere and the cone on the tube's bound, the enclosure
 /// there being loose, and the refusal of an edge the kernel built ends in
-/// the kernel's limit.
+/// the kernel's limit. Under a finer band, whose tubes are narrower, the
+/// same walls certify.
 #[test]
 fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
     let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
@@ -327,6 +328,10 @@ fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
             continue;
         }
         let got = read(&rim, [LEAN; 3], &by);
+        if band().zero() < 1e-7 {
+            assert!(got.is_ok(), "{}: {got:?}", rim.what);
+            continue;
+        }
         assert!(straddles(&got), "{}: {got:?}", rim.what);
         let ending = got.unwrap_err().built_ending(false);
         assert_eq!(ending, geom_core::KERNEL_LIMIT_RECOURSE, "{}", rim.what);
