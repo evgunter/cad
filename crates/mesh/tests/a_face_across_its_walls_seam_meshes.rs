@@ -6,11 +6,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use mesh::validate::{check_mesh, check_volume};
+use mesh::validate::{check_mesh, check_volume, signed_volume};
 use topo::test_support::{barrel, barrel_solid, barrel_volume, finished, pinned_volume};
 
 /// The barrel meshes wherever its wall is cut, each mesh's volume the closed
-/// form's to δ times the area, and every vertex of it on the wall or a cap.
+/// form's to a fifth of what reading the net's extension puts it off by.
 ///
 /// *Breaks if* the lane evaluates or bounds the net past its domain on the
 /// boundary cell's extension (cut at `0.2` and `0.7` the volume is `0.15`
@@ -29,5 +29,7 @@ fn a_barrel_meshes_wherever_its_wall_is_cut() {
         check_mesh(&mesh).expect("watertight, manifold, outward");
         check_volume(&mesh, barrel_volume(), area, delta)
             .unwrap_or_else(|e| panic!("cut at {cuts:?}, δ = {delta:e}: {e:?}"));
+        let off = signed_volume(&mesh) - barrel_volume();
+        assert!(off.abs() < 0.03, "cut at {cuts:?}: {off:e} off");
     }
 }
