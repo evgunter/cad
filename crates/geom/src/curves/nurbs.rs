@@ -213,10 +213,13 @@ const SPEED_PIECE_SPLITS: usize = 32;
 pub(crate) struct SpanMemo {
     enclosures: Table<[u64; 2], Option<Point3<Interval>>>,
     derivs: Table<[u64; 2], Option<Vec3<Interval>>>,
-    /// The cover over a window, as its nearest from a point is read, by
-    /// the window's two ends as stored ([`Interval::repr_bits`]).
-    covers: Table<[(u64, u64, u8); 2], Arc<Pieced<Interval>>>,
+    /// The cover over a window, as its nearest from a point is read.
+    covers: Table<[EndKey; 2], Arc<Pieced<Interval>>>,
 }
+
+/// A window's end as [`SpanMemo`]'s covers are keyed by it: its bounds'
+/// bits, and whether it is certified.
+type EndKey = (u64, u64, bool);
 
 /// A curve and a plan chain to apply to its net
 /// (`apply_plans`, at either half of [`spline::ProjectiveSplit`]).
@@ -2239,12 +2242,16 @@ impl NurbsCurve3<Interval> {
         window: ParamWindow<Interval>,
         read: impl FnOnce() -> Pieced<Interval>,
     ) -> Arc<Pieced<Interval>> {
-        // The ends as stored, bounds and decoration, so two windows share
-        // an entry only where they are one value.
+        use geom_core::real::Bounds as _;
+        // Certification is in the key, so an uncertified window is never
+        // served a certified one's cover. The certified levels are not: a
+        // cover's reading asks no level.
+        let key =
+            |x: Interval| -> EndKey { (x.lo().to_bits(), x.hi().to_bits(), x.is_certified()) };
         kept(
             self.spans.as_deref(),
             |m| &m.covers,
-            [window.lo, window.hi].map(Interval::repr_bits),
+            [window.lo, window.hi].map(key),
             || Arc::new(read()),
         )
     }
