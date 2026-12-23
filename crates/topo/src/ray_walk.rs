@@ -913,27 +913,29 @@ mod tests {
     }
 
     /// **A ray that did not settle keeps the question's escalation from
-    /// being terminal**: beside a ray in the sliver band, which no
-    /// narrower box decides, a ray whose own walk no ray settled
-    /// ([`PointInSolidError::RayExhausted`], unsettled on no margin) is
-    /// one a narrower box may. Red with every ending
+    /// being terminal**: an enclosure wholly inside the sliver band is
+    /// one no narrower box decides, and beside it a ray whose own walk no
+    /// ray settled ([`crate::PointInSolidError::RayExhausted`], unsettled
+    /// on no margin) is one a narrower box may. Red with every ending
     /// [`AttemptEnd::Unread`].
-    ///
-    /// [`PointInSolidError::RayExhausted`]: crate::PointInSolidError::RayExhausted
     #[test]
     fn an_unsettled_ray_leaves_the_escalation_refinable() {
-        use crate::PointInSolidError;
-        let terminal = |rays: &[Option<f64>]| {
+        use crate::PointInSolidError::{RayExhausted, VolumeUncertified};
+        let terminal = |slivers: &[bool]| {
             let bracket = geom_core::k_stats::Bracket::open();
             let got = walk(
                 READ,
-                rays.iter().copied(),
-                |ray| match ray {
-                    Some(m) => scripted(m)
-                        .map_err(|fault| fault.map(|_| PointInSolidError::VolumeUncertified)),
-                    None => Err(RayFault::InBand(PointInSolidError::RayExhausted)),
+                slivers.iter().copied(),
+                |sliver| {
+                    if !sliver {
+                        return Err(RayFault::InBand(RayExhausted));
+                    }
+                    let inside = geom_core::Interval::from_bounds(4e-9, 6e-9);
+                    crossing_side(decide("test_ray_walk_advance", Margin::of(inside), band()))
+                        .map(|_| Strict::In)
+                        .map_err(|fault| fault.map(|_| VolumeUncertified))
                 },
-                || PointInSolidError::RayExhausted,
+                || RayExhausted,
             );
             assert!(got.is_err(), "no ray answers: {got:?}");
             let log = bracket.finish();
@@ -942,9 +944,9 @@ mod tests {
             };
             only.source.terminal_sliver
         };
-        assert!(terminal(&[Some(5e-9)]), "a sliver alone is terminal");
-        assert!(!terminal(&[Some(5e-9), None]), "an unsettled ray beside it");
-        assert!(!terminal(&[None, Some(5e-9)]), "in either order");
+        assert!(terminal(&[true]), "a sliver alone is terminal");
+        assert!(!terminal(&[true, false]), "an unsettled ray after it");
+        assert!(!terminal(&[false, true]), "an unsettled ray before it");
     }
 
     /// **Where no ray decides the record holds one escalation, the
