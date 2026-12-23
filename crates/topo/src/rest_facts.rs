@@ -1315,10 +1315,8 @@ mod rows {
         fn at<'a>(
             kept: &'a Tier3Facts<f64>,
             face: crate::FaceKey,
-            (edges, vertices): (
-                &[(crate::EdgeKey, crate::EdgeKey)],
-                &[(crate::VertexKey, crate::VertexKey)],
-            ),
+            edges: &[(crate::EdgeKey, crate::EdgeKey)],
+            vertices: &[(crate::VertexKey, crate::VertexKey)],
         ) -> FaceFacts<'a, f64> {
             FaceFacts::of(
                 kept,
@@ -1328,13 +1326,16 @@ mod rows {
             )
         }
         let same = |a: &Tier3Facts<f64>, b: &Tier3Facts<f64>| {
-            let places = (&edges[..], &vertices[..]);
-            at(a, face, places).same_as(&at(b, face, places), &edges, &vertices)
+            at(a, face, &edges, &vertices).same_as(
+                &at(b, face, &edges, &vertices),
+                &edges,
+                &vertices,
+            )
         };
         assert!(same(&kept, &kept), "a face against itself");
         // Another face's edge, which tier 3 classed, is no cell of this
         // one: its facts answer nothing of it.
-        let facts = at(&kept, face, (&edges, &vertices));
+        let facts = at(&kept, face, &edges, &vertices);
         let foreign = (body.edges())
             .map(|(e, _)| e)
             .find(|&e| edges.iter().all(|&(own, _)| own != e))
