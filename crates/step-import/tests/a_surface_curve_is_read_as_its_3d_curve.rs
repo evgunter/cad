@@ -48,38 +48,49 @@ fn import(text: &str) -> Result<StepImport, StepImportError> {
     import_step(text, &ImportOptions::default(), Tol::witness())
 }
 
-#[test]
-fn every_freecad_file_imports_the_same_on_each_surface_curve_wrapper() {
-    // The sphere is one face with no edge to re-point.
+/// Every FreeCAD file re-stated on `keyword`'s wrapper imports as its
+/// plain self. The sphere is one face with no edge to re-point.
+fn every_freecad_file_imports_the_same_on(keyword: &str) {
     for name in FREECAD_FIXTURES.into_iter().filter(|n| *n != "sphere") {
         let plain = freecad_fixture(name);
-        let StepImport::Solid { body: bare, .. } = import(&plain).expect(name) else {
-            panic!("{name}: a solid");
+        let (text, n) = rewrap(&plain, |c| format!("{keyword}('',{c},({c}),.PCURVE_S1.)"));
+        assert!(n > 0, "{name}: re-points an edge");
+        let solid = |text: &str| match import(text) {
+            Ok(StepImport::Solid { body, .. }) => body,
+            other => panic!("{name} on {keyword}: a solid, got {other:?}"),
         };
-        for keyword in ["SURFACE_CURVE", "SEAM_CURVE", "INTERSECTION_CURVE"] {
-            let (text, n) = rewrap(&plain, |c| format!("{keyword}('',{c},({c}),.PCURVE_S1.)"));
-            assert!(n > 0, "{name}: re-points an edge");
-            let wrapped = import(&text).unwrap_or_else(|e| panic!("{name} on {keyword}: {e}"));
-            let StepImport::Solid { body, .. } = wrapped else {
-                panic!("{name} on {keyword}: a solid");
-            };
-            assert_eq!(
-                arena_census(&body),
-                arena_census(&bare),
-                "{name} on {keyword}"
-            );
-            let points = |b: &topo::Body<f64>| {
-                b.points()
-                    .map(|(_, p)| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
-                    .collect::<Vec<_>>()
-            };
-            assert_eq!(
-                points(&body),
-                points(&bare),
-                "{name} on {keyword}: its points"
-            );
-        }
+        let (bare, body) = (solid(&plain), solid(&text));
+        assert_eq!(
+            arena_census(&body),
+            arena_census(&bare),
+            "{name} on {keyword}"
+        );
+        let points = |b: &topo::Body<f64>| {
+            b.points()
+                .map(|(_, p)| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            points(&body),
+            points(&bare),
+            "{name} on {keyword}: its points"
+        );
     }
+}
+
+#[test]
+fn every_freecad_file_imports_the_same_on_surface_curves() {
+    every_freecad_file_imports_the_same_on("SURFACE_CURVE");
+}
+
+#[test]
+fn every_freecad_file_imports_the_same_on_seam_curves() {
+    every_freecad_file_imports_the_same_on("SEAM_CURVE");
+}
+
+#[test]
+fn every_freecad_file_imports_the_same_on_intersection_curves() {
+    every_freecad_file_imports_the_same_on("INTERSECTION_CURVE");
 }
 
 #[test]
