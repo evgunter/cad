@@ -83,7 +83,7 @@ impl HeldRow {
     /// is the point `t`.
     fn piece(&self, t: (f64, f64), middle: bool) -> Option<&Piece> {
         static OFF: OnceLock<bool> = OnceLock::new();
-        if *OFF.get_or_init(|| std::env::var_os("RW_FRESH").is_some()) {
+        if *OFF.get_or_init(|| std::env::var_os("RW_FRESH").is_some_and(|v| v != "cover")) {
             return None;
         }
         let (t0, t1) = self.span;
