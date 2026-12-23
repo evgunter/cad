@@ -66,8 +66,9 @@ use std::sync::Arc;
 
 use geom::Curve3;
 use geom::Surface;
-use geom_brep::{EdgeDescription, MappedCurve, MappedSource};
-use geom_core::{Affine3, Decide, Real, RigidMotion, Vec3};
+use geom_brep::recourse::Ended as _;
+use geom_brep::{EdgeDescription, MappedCurve, MappedSource, PcurveCertifyError};
+use geom_core::{Affine3, BandError, Decide, Real, RigidMotion, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -104,6 +105,17 @@ pub enum TransformError {
     Unrestated {
         /// What the map could not restate, as a clause.
         found: &'static str,
+    },
+    /// The tolerance forms no band to place a mirrored edge's chart
+    /// images at ([`crate::mirror_body`]; a motion places none).
+    Band(BandError),
+    /// A mirrored edge's chart image could not be placed in its chart's
+    /// window ([`crate::mirror_body`]; a motion places none).
+    Unplaced {
+        /// The edge whose description states the image.
+        edge: EdgeKey,
+        /// The placing door's refusal.
+        refusal: PcurveCertifyError,
     },
 }
 
@@ -145,6 +157,22 @@ impl TransformError {
             }
             Self::Unrestated { found } => {
                 write!(f, "the map cannot restate {found}")
+            }
+            Self::Band(error) => {
+                write!(
+                    f,
+                    "the mirror image's edges have no band to be placed at: {error}"
+                )
+            }
+            Self::Unplaced { edge, refusal } => {
+                write!(
+                    f,
+                    "edge {edge}'s chart image cannot be placed on the mirror image: "
+                )?;
+                match at {
+                    Some(at) => f.write_str(&refusal.ended(at)),
+                    None => write!(f, "{refusal}"),
+                }
             }
         }
     }
@@ -653,7 +681,7 @@ fn reflected_image<T: Real>(
 /// classification: how a face reverses is revert's to say
 /// ([`crate::revert`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum OrientationClass {
+pub(crate) enum OrientationClass {
     /// A plane: a reflection writes it so its chart is unmoved
     /// ([`map_surface`]).
     Plane,
@@ -667,7 +695,7 @@ enum OrientationClass {
 
 impl OrientationClass {
     /// The class of `s`.
-    fn of<T: Real>(s: &Surface<T>) -> Self {
+    pub(crate) fn of<T: Real>(s: &Surface<T>) -> Self {
         match s {
             Surface::Plane { .. } => Self::Plane,
             Surface::Cylinder { .. }
@@ -705,8 +733,9 @@ pub(crate) struct Mapped<T: Real> {
 /// ([`Hand`]): the analytic faces' outward side is flipped on their
 /// `sense`, since their mapped frames carry the outward normal across,
 /// and an edge image on an analytic chart has its azimuth negated with
-/// the chart. Its pcurve rows and joints are left as found, for the
-/// mirror to drop and the image's completion to derive again
+/// the chart, which can stand it a period off its chart's window. Its
+/// pcurve rows and joints are left as found. The mirror places the first
+/// again and drops the second for the image's completion to derive
 /// ([`crate::mirror`]).
 ///
 /// Under either hand, a line whose image direction the map squared has
@@ -971,6 +1000,73 @@ mod tests {
                     assert!((b.y - a.y).abs() <= 1e-12, "the minor angle is unmoved");
                 }
             }
+        }
+    }
+
+    /// **A reflected image is no row until it is placed again**
+    /// ([`geom_brep::Pcurve::placed_again`], [`crate::mirror`] step 4):
+    /// a rim of a cylinder (a shared row's image) and an oblique circle
+    /// of a sphere (a projected image), over a quarter turn, reflected
+    /// across a generic plane. The restated image, its azimuth negated,
+    /// is refused at `FidelityU`; the placed one certifies.
+    #[test]
+    fn a_reflected_image_certifies_once_placed_again() {
+        use geom_brep::EnvelopeTerm;
+        use geom_brep::{PcurveCache, PcurveCertifyError, PcurveCheck, chart_pcurve_over};
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let reflection =
+            crate::Reflection::across(Point3::new(0.2, -0.1, 0.3), Vec3::new(0.3, -0.5, 0.81), tol)
+                .unwrap();
+        let iso = Isometry::Improper(reflection);
+        let map = iso.to_affine();
+        let upright = geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        let axis = Vec3::new(0.48, 0.6, 0.64);
+        let tilted = geom::Frame::new(
+            Point3::origin() + axis * 0.6,
+            axis,
+            Vec3::new(0.8, 0.0, -0.6),
+        );
+        let rim = geom::Frame::new(Point3::new(0.0, 0.0, 0.7), Vec3::unit_z(), Vec3::unit_x());
+        let (t0, t1) = (1.0, 1.0 + core::f64::consts::FRAC_PI_2);
+        for (what, wall, carrier) in [
+            (
+                "a cylinder's rim",
+                Surface::Cylinder {
+                    frame: upright,
+                    radius: geom::Radius::fixture(1.0, tol),
+                },
+                Curve3::Circle(geom::Circle::new(rim, geom_core::Size::fixture(1.0))),
+            ),
+            (
+                "a sphere's oblique circle",
+                Surface::Sphere {
+                    frame: upright,
+                    radius: geom::Radius::fixture(1.0, tol),
+                },
+                Curve3::Circle(geom::Circle::new(tilted, geom_core::Size::fixture(0.8))),
+            ),
+        ] {
+            let image = chart_pcurve_over(&carrier, t0, t1, &wall, band).unwrap();
+            let wall = map_surface(&map, Hand::Improper, None, &wall).unwrap();
+            let carrier = map_carrier_stretched(&iso, &carrier).unwrap().0;
+            let certify = |image| PcurveCache::certify(image, t0, t1, &carrier, &wall, band);
+            let restated = reflected_image(&image, OrientationClass::Analytic).unwrap();
+            let refusal = certify(restated.clone()).map(|_| ());
+            assert!(
+                matches!(
+                    refusal,
+                    Err(PcurveCertifyError::ResidualExceeded {
+                        check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
+                        ..
+                    })
+                ),
+                "{what}, restated: {refusal:?}"
+            );
+            let placed = restated
+                .placed_again(&carrier, (t0, t1), &wall, band)
+                .unwrap();
+            assert!(certify(placed).is_ok(), "{what}, placed again");
         }
     }
 

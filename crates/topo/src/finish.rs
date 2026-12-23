@@ -776,6 +776,9 @@ impl MoveError {
             Self::NotFinished(findings) => return findings,
             Self::Map(E::NoCarrier { .. }) => "a null-scaffold edge",
             Self::Map(E::Corrupt { found } | E::Unrestated { found }) => found,
+            Self::Map(E::Band(_) | E::Unplaced { .. }) => {
+                unreachable!("a motion places no chart image: only a mirror does")
+            }
         };
         NotFinished::new(vec![ValidationError::Unmovable { found }])
     }
@@ -1475,7 +1478,7 @@ pub(crate) fn moved_and_asked<T: AtRestPolicy>(
     logged: bool,
     tol: Tol,
 ) -> Result<Body<T>, MoveError> {
-    let (mut body, owed) = moved_body(body, iso).map_err(MoveError::Map)?;
+    let (mut body, owed) = moved_body(body, iso, tol).map_err(MoveError::Map)?;
     let refused = match owed {
         Owed::Nothing => Vec::new(),
         // A motion keeps the source's topology and keys, so the image
@@ -1616,6 +1619,7 @@ pub(crate) enum Owed {
 pub(crate) fn moved_body<T: AtRestPolicy>(
     body: &Body<T>,
     iso: &crate::Isometry<T>,
+    tol: Tol,
 ) -> Result<(Body<T>, Owed), crate::TransformError> {
     match iso {
         crate::Isometry::Proper(_) => {
@@ -1647,7 +1651,7 @@ pub(crate) fn moved_body<T: AtRestPolicy>(
             Ok((mapped.body, owed))
         }
         crate::Isometry::Improper(r) => {
-            crate::mirror::mirror_body(body, r).map(|b| (b, Owed::Whole))
+            crate::mirror::mirror_body(body, r, tol).map(|b| (b, Owed::Whole))
         }
     }
 }
@@ -1775,7 +1779,7 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
     /// ([`Self::MOVE_LOGS_ITS_ASK`]).
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
         // The leaf's finish completes every row, the owed ones among them.
-        let (image, _owed) = moved_body(self, iso).map_err(MoveError::Map)?;
+        let (image, _owed) = moved_body(self, iso, tol).map_err(MoveError::Map)?;
         // The image's gate reads its records again; the bar is its
         // source's, which an isometry does not change.
         T::leaf(Built::of(image).recording(self.records().clone()), tol)
