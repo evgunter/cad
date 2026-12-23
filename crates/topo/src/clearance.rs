@@ -231,6 +231,15 @@ pub(crate) mod ask_stand_in {
 
     thread_local! {
         static ON: Cell<bool> = const { Cell::new(false) };
+        static ASKED: Cell<u32> = const { Cell::new(0) };
+    }
+
+    /// What `f` returns, and the pairs of faces asked under it on this
+    /// thread.
+    pub(crate) fn counting<R>(f: impl FnOnce() -> R) -> (R, u32) {
+        let before = ASKED.with(Cell::get);
+        let out = f();
+        (out, ASKED.with(Cell::get) - before)
     }
 
     /// Runs `f` with every ask refusing as spent.
@@ -248,6 +257,7 @@ pub(crate) mod ask_stand_in {
         a: FaceKey,
         b: FaceKey,
     ) -> Option<EngineRefusal> {
+        ASKED.with(|n| n.set(n.get() + 1));
         if ON.with(Cell::get) {
             Some(EngineRefusal::Budget {
                 stop: CellBudget::RunCuts {
@@ -300,6 +310,26 @@ enum RegionAnswer {
     Cell(CellRegion),
     Station(Option<FaceContainment>),
     Part(PartGap),
+}
+
+/// **A [`RegionAsk`] of window `w`, `index` of its side, answered**
+/// through a sweep's memos: what a caller's [`Regions`] reads.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
+fn answer<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    (memo, locals): (&mut RegionMemo, &mut LocalMemo),
+    (side_b, index): (bool, usize),
+    w: &Window<'_, T>,
+    ask: RegionAsk,
+) -> RegionAnswer {
+    match ask {
+        RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(side_b, index, w, cell)),
+        RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(side_b, index, w, uv)),
+        RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(side_b, index, w, &near, uv)),
+        RegionAsk::Part(cell, enc, band) => {
+            RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, enc, band))
+        }
+    }
 }
 
 /// **How far a box stands from a plane face's part of a cell**
@@ -402,25 +432,7 @@ macro_rules! asks_of_at {
                 let mut locals = LocalMemo::default();
                 let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
                     let w = if of.side_b { &y } else { &x };
-                    match ask {
-                        RegionAsk::Cell(cell) => {
-                            RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell))
-                        }
-                        RegionAsk::Station(uv) => {
-                            RegionAnswer::Station(memo.station(of.side_b, 0, w, uv))
-                        }
-                        RegionAsk::Near(near, uv) => {
-                            RegionAnswer::Cell(memo.near(of.side_b, 0, w, &near, uv))
-                        }
-                        RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
-                            &mut locals,
-                            (of.side_b, 0),
-                            w,
-                            cell,
-                            enc,
-                            band,
-                        )),
-                    }
+                    answer((&mut memo, &mut locals), (of.side_b, 0), w, ask)
                 };
                 Ok(part_distance::ask(
                     (&x.face_read(false), &y.face_read(true)),
@@ -453,11 +465,11 @@ pub(crate) struct RestLine {
     pub(crate) secs: (f64, f64),
 }
 
-pub(crate) use part_distance::piece_farthest_from_carrier;
 #[cfg(test)]
 pub(crate) use part_distance::{
-    Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of, rows::head_of,
+    Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of,
 };
+pub(crate) use part_distance::{piece_farthest_from_carrier, piece_off_plane};
 
 /// The door of [`rest_reads`], one per scalar.
 #[cfg(test)]
@@ -505,14 +517,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let mut locals = LocalMemo::default();
     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
         let w = if of.side_b { y } else { x };
-        match ask {
-            RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell)),
-            RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, w, uv)),
-            RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, w, &near, uv)),
-            RegionAsk::Part(cell, enc, band) => {
-                RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), w, cell, enc, band))
-            }
-        }
+        answer((&mut memo, &mut locals), (of.side_b, 0), w, ask)
     };
     let mut regions = Regions { read: &mut read };
     let (kx, ky) = (Keyed::of(&x.boundary), Keyed::of(&y.boundary));
@@ -560,6 +565,38 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
         }
     }
     out
+}
+
+/// **One head, asked alone** (test support): how far along `carrier`
+/// from the start of `span` every point is within the head's level of
+/// `face` ([`part_distance::within_band_from`]), through the engine's own
+/// region door; `Err` where the face's window is not built.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+// bracket; the bound carries the body to window_of and the region memo, which read it
+#[cfg(test)]
+pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    carrier: &geom::Curve3<Interval>,
+    span: (f64, f64),
+    band: Band,
+) -> Result<Within, EngineRefusal> {
+    let w = window_of(body, face, Which::First, None)?;
+    let mut memo = RegionMemo::at(band);
+    let mut locals = LocalMemo::default();
+    let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+        answer((&mut memo, &mut locals), (of.side_b, 0), &w, ask)
+    };
+    Ok(part_distance::within_band_from(
+        carrier,
+        span,
+        false,
+        &w.face_read(false),
+        &crate::injective::near_run::Keyed::of(&w.boundary),
+        &mut Regions { read: &mut read },
+        head_level(band),
+        band,
+    ))
 }
 
 /// **Every rest of every pair of `body`'s faces that share an edge or a
@@ -2914,31 +2951,14 @@ impl Sweep {
                     continue;
                 }
                 // **Beside what two faces share, the two asks**, before any
-                // cell of the pair is read ([`part_distance`]).
-                if injective && x.face != y.face && !sh.is_empty() {
-                    let memo = &mut q.region;
-                    let locals = &mut q.locals;
+                // cell of the pair is read ([`part_distance`]), and none once
+                // a refusal is held: the first is the one kept, and only the
+                // walk's crossing outranks it.
+                if injective && held.is_none() && x.face != y.face && !sh.is_empty() {
+                    let (memo, locals) = (&mut q.region, &mut q.locals);
                     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
                         let (w, index) = if of.side_b { (y, j) } else { (x, i) };
-                        match ask {
-                            RegionAsk::Cell(cell) => {
-                                RegionAnswer::Cell(memo.ask(of.side_b, index, w, cell))
-                            }
-                            RegionAsk::Station(uv) => {
-                                RegionAnswer::Station(memo.station(of.side_b, index, w, uv))
-                            }
-                            RegionAsk::Near(near, uv) => {
-                                RegionAnswer::Cell(memo.near(of.side_b, index, w, &near, uv))
-                            }
-                            RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
-                                locals,
-                                (of.side_b, index),
-                                w,
-                                cell,
-                                enc,
-                                band,
-                            )),
-                        }
+                        answer((&mut *memo, &mut *locals), (of.side_b, index), w, ask)
                     };
                     let asked = part_distance::ask(
                         (&x.face_read(false), &y.face_read(true)),
@@ -2953,9 +2973,7 @@ impl Sweep {
                     // budget, is held and the pair is walked; the verdict is
                     // the walk's crossing where it proves one, else the held
                     // refusal, which no certification of the walk's lifts.
-                    if let Some(r) = asked {
-                        held.get_or_insert(r);
-                    }
+                    held = asked;
                 }
                 if injective && x.face == y.face && !matches!(x.surface, Surface::Nurbs(_)) {
                     // **Injective by its carrier's kind**: one leaf, never
@@ -5597,7 +5615,7 @@ impl RegionMemo {
                     let boundary = self
                         .lifted
                         .entry((side_b, index))
-                        .or_insert_with(|| lift_boundary(w.body, w.face));
+                        .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
                     cell_region_lifted(
                         w.body,
                         w.face,
@@ -5643,7 +5661,7 @@ impl RegionMemo {
                     let boundary = self
                         .lifted
                         .entry((side_b, index))
-                        .or_insert_with(|| lift_boundary(w.body, w.face));
+                        .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
                     near_region_lifted(
                         w.body,
                         w.face,
@@ -10079,6 +10097,67 @@ mod wiring_rows {
             table, expected,
             "(scalar, (answers embedded, read the cube's cell pairs))"
         );
+    }
+
+    /// **Once an ask's refusal is held, no later pair is asked**, and the
+    /// refusal told is that of the first pair met: a unit cube with every
+    /// ask refusing ([`super::ask_stand_in`]), its faces in each of two
+    /// orders. Twelve of its pairs of faces share an edge; one is asked,
+    /// the first face given and the next that meets it. Red where a later
+    /// pair is asked, or names the refusal.
+    #[test]
+    #[allow(clippy::expect_used, clippy::panic)]
+    fn once_a_refusal_is_held_no_later_pair_is_asked() {
+        use super::ask_stand_in::{counting, refusing};
+        let tol = geom_core::Tol::witness();
+        let cube: crate::Body<f64> =
+            crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let geometric = crate::geometric(&cube, tol).expect("a brick passes tier 3");
+        let ask = |faces: &[crate::FaceKey]| {
+            counting(|| {
+                super::embedded(
+                    &geometric,
+                    faces.to_vec(),
+                    geom_core::Band::linear(tol).expect("the witness tolerance has a band"),
+                    super::Budgets {
+                        max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    },
+                )
+                .verdict
+            })
+        };
+        let vertices = |f: crate::FaceKey| -> Vec<crate::VertexKey> {
+            cube.vertices()
+                .map(|(v, _)| v)
+                .filter(|&v| cube.faces_of_vertex(v).expect("a live vertex").contains(&f))
+                .collect()
+        };
+        let mut faces: Vec<crate::FaceKey> = cube.faces().map(|(k, _)| k).collect();
+        assert_eq!(
+            ask(&faces),
+            (super::Embedding::Embedded, 12),
+            "no refusal held: each pair that shares an edge is asked"
+        );
+        for order in ["as stored", "reversed"] {
+            let first = faces[0];
+            let next = faces[1..]
+                .iter()
+                .copied()
+                .find(|&f| vertices(f).iter().any(|v| vertices(first).contains(v)))
+                .expect("a face meets the first");
+            let (verdict, asked) = refusing(|| ask(&faces));
+            assert_eq!(asked, 1, "{order}: one pair is asked");
+            let super::Embedding::Refused(super::EngineRefusal::Budget { a, b, .. }) = verdict
+            else {
+                panic!("{order}: the held refusal: {verdict:?}");
+            };
+            assert!(
+                [a, b] == [first, next] || [b, a] == [first, next],
+                "{order}: the first pair met is named: {a:?}, {b:?}, not {first:?}, {next:?}"
+            );
+            faces.reverse();
+        }
     }
 
     #[test]
