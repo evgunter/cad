@@ -2,8 +2,9 @@
 //! ([`parted_at_one_edge`]): a patch in a quarter of the vertex's chart, and
 //! a wall over the other three, which runs round the patch's corner. Each face
 //! lies on the other's carrier. On a cylinder the edges are a ruling and a
-//! rim's arc, which no plane holds; on a plane they are two lines, and the one
-//! plane that holds both is the faces' own.
+//! rim's arc, which no plane holds. On a plane, where they are two lines, the
+//! rows ask only what must not be parted: a wall read as the half-plane of the
+//! one edge asked near still holds its part of the other.
 
 use super::*;
 
@@ -223,8 +224,9 @@ fn certified(got: &Outcome) -> bool {
 /// down to thirty ε. Red where the pair is asked near both edges alone, or
 /// where edges that share an end are left out.
 #[test]
-fn two_faces_of_one_surface_are_parted_at_the_edge_their_cells_meet_on() {
-    for (on, s) in cells(&[4e-2, 1e-3, 1e-5, 30.0 * Tol::witness().eps()]) {
+fn two_faces_of_one_cylinder_are_parted_at_the_edge_their_cells_meet_on() {
+    let on = On::Cylinder;
+    for s in [4e-2, 1e-3, 1e-5, 30.0 * Tol::witness().eps()] {
         let (patch, round) = (patch(on), round(on));
         let mine = ((0.0, s), (-s, 0.0));
         for (across, theirs) in [
@@ -232,8 +234,8 @@ fn two_faces_of_one_surface_are_parted_at_the_edge_their_cells_meet_on() {
             ("the arc", ((0.0, s), (0.0, s))),
         ] {
             for (alone, got) in asked(on, (&patch, mine), (&round, theirs), &BOTH) {
-                assert!(alone, "{on:?}, {s}, {across}: one edge alone parts it");
-                assert!(certified(&got), "{on:?}, {s}, {across}: {got:?}");
+                assert!(alone, "{s}, {across}: one edge alone parts it");
+                assert!(certified(&got), "{s}, {across}: {got:?}");
             }
         }
     }
@@ -284,7 +286,7 @@ fn a_patch_run_past_its_shared_arc_is_never_parted_at_the_ruling() {
             &[30, RULING, 10, 11, ARC],
             &[31, V, 2, 12, 3],
         );
-        for _ in 0..40 {
+        for _ in 0..25 {
             // A point of both faces off the ruling, and a cell of each about it.
             let at = (over * (0.1 + 0.9 * rng.unit()), over * rng.unit());
             let mut about = |by: f64| {

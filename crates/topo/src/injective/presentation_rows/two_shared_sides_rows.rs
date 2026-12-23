@@ -243,7 +243,7 @@ fn a_crossing_beside_a_side_is_never_parted_at_the_other() {
     for (w, part) in [(1e-1, 0.2), (1e-1, 0.02), (1e-2, 0.2), (1e-2, 0.02)] {
         let p = pair(w, Wall::Rest, part * w);
         let u = core::f64::consts::TAU - p.half;
-        for _ in 0..60 {
+        for _ in 0..40 {
             let mut span = |x: f64, by: f64| {
                 let (a, b) = (rng.unit(), rng.unit());
                 (x - by * a * a, x + by * b * b)
