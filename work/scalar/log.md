@@ -2288,3 +2288,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 10241** (unit 1 of eight) is open as a draft at `077b986cff9`, on the main of 21:56Z. Its new rows in `geom-brep`, `topo` and `sweep` have not run yet, so its review waits for them and for the author's mutants, and then starts at once: the brief is ready.
 - Two rows filed with it: `work/shell/a-shelled-loft-stops-at-a-section-of-its-fitted-walls.md` and `work/vseam/the-viewer-cannot-allow-more-work.md`.
+
+## 2026-12-23 22:55Z: PR 10173's review, and its fix pass
+
+- **PR 10173's review** (61 minutes): approve with fixes. The door for a claim on a bound answers as `[verdicts.bound]` says at every scalar, every cell of its sign table is pinned, and no definite answer of PR 10161 moved. What it found: a claim is one record in the log and two at the recorder, the shape report and the symbolic scalar's counts, so the K sweep counts a refusal for a claim that held.
+- **Ruled**: one claim is one decision at every instrument. How is the author's to choose, with a band that has one side as the orchestrator's lean. The cue in `eval/wire.rs` becomes the verifier's own reading in place of a second copy of its margin; the PR no longer calls it a fix, since both spellings are undecided on the same enclosures.
+- It lands after PR 10161 (CLEAR's), which it contains.
