@@ -544,18 +544,17 @@ fn a_spiric_root_stated_a_turn_off_its_span_is_placed_in_it() {
 }
 
 /// **A line's run from its root to an end on a plane is read at the end,
-/// whatever the root's enclosure** (`carrier_distance::line_run_from_a_root`):
+/// whatever the root's enclosure** (`carrier_distance::run_reading`):
 /// at `Interval`, a plane tilted off every axis but `y`, its frame's zero
 /// data widened by `0.05ε` either way, and a line starting `0.5ε` above it
 /// that leaves it at a slope of `100ε`, so it crosses the plane `5·10⁻³`
 /// along and its root is enclosed over a stretch of about `10⁻³`. The
 /// offset is affine along the line and zero at the root, so the start's
 /// own offset, decided in the band's zero, bounds the run: one meeting,
-/// the start's by its run. Red where the run is read along its pieces from
-/// the root's enclosure, whose offset the tilted normal reads over
-/// micrometres (asserted below as the pieces' reading): the run is not
-/// joined, and the root, its chord to the start past the band, is an
-/// inside crossing.
+/// the start's by its run. Red where the root's own point is read, whose
+/// offset the tilted normal reads over micrometres: the run is not joined,
+/// and the root, its chord to the start past the band, is an inside
+/// crossing.
 #[test]
 fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
     use geom_core::{Bounds, Interval};
@@ -595,18 +594,7 @@ fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
         hi - lo > 1e-4 && lo < 5e-3 && 5e-3 < hi,
         "the root's enclosure holds the crossing over a long stretch: [{lo}, {hi}]"
     );
-    assert!(
-        super::carrier_distance::run_reading(
-            &surface,
-            &carrier,
-            Run {
-                root,
-                end: point(0.0)
-            },
-            band()
-        ) != super::carrier_distance::RunReading::On,
-        "the run's pieces read from the root's enclosure do not certify it: run {run:?}"
-    );
+    assert_eq!((run.0.lo(), run.1.hi()), (0.0, hi), "the start to the root");
 }
 
 /// **A run whose end is decided off the surface is read at that end, and
@@ -733,23 +721,26 @@ fn two_open_ends_escalate_once() {
     }
 }
 
-/// **A run off at its root alone is off, decided**: a line on a plane at
-/// the run's end and `1.2·Kε` off it at its root, and the same run told
-/// the other way. Its middle stands in the band's gap, so its pieces
-/// alone leave it uncertified. Red with either end not asked.
+/// **A run off at its root alone is off, decided**: a unit circle rising
+/// square off a plane, on it at the run's end and `1.2·Kε` off it at its
+/// root, and the same run told the other way. Its middle stands in the
+/// band's gap, so its pieces alone leave it uncertified. Red with either
+/// end not asked.
 #[test]
 fn a_run_off_at_either_end_alone_is_off() {
     use super::carrier_distance::RunReading;
     use geom_core::k_stats;
-    let slope = 1.2 * k() * eps();
-    let line = Curve3::line(
+    let hoop = Curve3::circle(
         Point3::origin(),
-        UnitVec3::squared(Vec3::new((1.0f64 - slope * slope).sqrt(), 0.0, slope)),
+        Vec3::unit_y(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
     );
-    for (root, end) in [(0.0, 1.0), (1.0, 0.0)] {
+    let far = 1.2 * k() * eps();
+    for (root, end) in [(0.0, far), (far, 0.0)] {
         let run = Run { root, end };
         let (read, record) = k_stats::detached(|| {
-            super::carrier_distance::run_reading(&plane_z(), &line, run, band())
+            super::carrier_distance::run_reading(&plane_z(), &hoop, run, band())
         });
         assert_eq!(read, RunReading::Off, "root {root}");
         assert!(record.recorded().escalations.is_empty(), "root {root}");
