@@ -13,8 +13,8 @@ use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_MAX_DEPTH, DriveConfig, drive};
 use editor_core::{
     Bodies, CancelToken, ChecksConfig, ChecksError, ChecksReport, Dimension, DocEdit, EvalOptions,
-    Evaluation, FreeVar, LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, RecipeNodeId,
-    UnitSym, VarName, evaluate, run_checks,
+    Evaluation, FreeVar, LoopProgram, Node, NodeError, NodeStanding, ProfileDoc, ProfileProgram,
+    RecipeNodeId, UnitSym, VarName, evaluate, run_checks,
 };
 use geom_core::{Interval, Sym, Tol};
 
@@ -131,7 +131,8 @@ fn a_boxed_loft_finishes_at_its_door_and_its_placements_are_counted() {
 /// **A body too wide to finish refuses at its door, and is never
 /// counted** (F6): over a box too wide for the loft's walls to certify,
 /// the loft's own node refuses, and the connectedness check refuses the
-/// run for want of the copies' bodies.
+/// run for want of the copies' bodies, naming the loft, as it does at
+/// `f64` (`node_standing`).
 ///
 /// *Breaks if* a body tier 3 cannot certify leaves its door, or a copy
 /// with no body is passed over.
@@ -146,7 +147,11 @@ fn a_body_too_wide_to_finish_refuses_at_its_door() {
             "the finish is what refuses: {loft:?}"
         );
         assert!(
-            matches!(report, Err(ChecksError::Placement(_))),
+            matches!(
+                report,
+                Err(ChecksError::Placement(NodeStanding::Poisoned { through, .. }))
+                    if through == loft.node
+            ),
             "a copy with no body is no count: {report:?}"
         );
     });
