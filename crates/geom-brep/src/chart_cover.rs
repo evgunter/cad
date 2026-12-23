@@ -211,26 +211,60 @@ pub(crate) fn window_beside<T: Decide>(
 /// which is no window an edge's span has.
 const WINDOW_COPIES: i32 = 4;
 
+/// The first and the last copy of the domain of `chart`'s channel `axis`
+/// that `[lo, hi]` meets, an end on or in the band of a seam read as
+/// `outer` says: in the copy beyond the seam, or in the one the rest of
+/// the interval is in. `None` where an end names no copy.
+fn copies<T: Decide>(
+    chart: &NurbsSurface<T>,
+    axis: ChartAxis,
+    (lo, hi): (T, T),
+    outer: bool,
+    band: Band,
+) -> Option<(i32, i32)> {
+    let at = |x| past(chart, axis, x, band).map_or(Some([0, 0]), |p| p.turns(band).ok());
+    let ([lo_below, lo_above], [hi_below, hi_above]) = (at(lo)?, at(hi)?);
+    if outer {
+        return Some((lo_below, hi_above));
+    }
+    Some(if lo_above <= hi_below {
+        (lo_above, hi_below)
+    } else {
+        // The whole interval is on one seam: one copy, as `Past::copy`'s.
+        let one = if hi_above == 0 { 0 } else { hi_below };
+        (one, one)
+    })
+}
+
 /// The part of `[lo, hi]` in each copy of the domain of `chart`'s channel
 /// `axis` it meets, named in the domain, in order; itself where it lies in
-/// the domain or the channel does not close. `None` where an end names no
-/// copy, or the copies are more than [`WINDOW_COPIES`].
+/// the domain or the channel does not close.
+///
+/// **An end on or in the band of a seam** is read in the copy beyond it
+/// too, so the seam is between two of the parts, one of them no wider than
+/// the band. Where `chain` is given, the interval the whole chain of
+/// windows covers, only the copies the chain meets are read, and the
+/// chain's own ends are not read beyond a seam they are on: the chain does
+/// not cross it.
+///
+/// `None` where an end names no copy, or the copies are more than
+/// [`WINDOW_COPIES`].
 fn split<T: Decide>(
     chart: &NurbsSurface<T>,
     axis: ChartAxis,
     (lo, hi): (T, T),
+    chain: Option<(T, T)>,
     band: Band,
 ) -> Option<Vec<(T, T)>> {
-    let ends = [lo, hi].map(|x| past(chart, axis, x, band));
-    let Some(either) = ends.iter().flatten().next() else {
+    let Some(either) = past(chart, axis, lo, band).or_else(|| past(chart, axis, hi, band)) else {
         return Some(vec![(lo, hi)]);
     };
     let (period, (d0, d1)) = (either.period(), either.domain);
-    let copies = |end: &Option<Past<T>>| match end {
-        None => Some([0, 0]),
-        Some(past) => past.turns(band).ok(),
-    };
-    let (first, last) = (copies(&ends[0])?[0], copies(&ends[1])?[1]);
+    let (mut first, mut last) = copies(chart, axis, (lo, hi), true, band)?;
+    if let Some(chain) = chain {
+        let (from, to) = copies(chart, axis, chain, false, band)?;
+        (first, last) = (first.clamp(from, to), last.clamp(from, to));
+    }
     (last - first < WINDOW_COPIES).then(|| {
         (first..=last)
             .map(|k| {
@@ -267,17 +301,38 @@ fn turn_across<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, beside: T) -
 /// The turn of the normal over `windows` is at most that over the windows
 /// answered, summed, and the turn across the seams: two points of a window
 /// on both sides of a seam are joined by a path in its parts that crosses
-/// the seam once, where the turn is read. `None` where a window's copies
-/// are not read ([`split`]).
+/// the seam once, where the turn is read.
+///
+/// **A window that ends on a seam, or in its band, is charged the seam's
+/// turn**, since the next window may start there and neither reach past
+/// the band. `chain` is the box of the whole chain the windows are part
+/// of, where the chain has two ends: a seam the chain itself passes by no
+/// more than the band is not crossed by it, and is not charged. `None` for
+/// a chain that closes on itself, which has no end to leave out.
+///
+/// `None` is answered where a window's copies are not read ([`split`]).
 pub(crate) fn windows_in_domain<T: Decide>(
     chart: &NurbsSurface<T>,
     windows: &[ChartWindow<T>],
+    chain: Option<&ChartWindow<T>>,
     band: Band,
 ) -> Option<(Vec<ChartWindow<T>>, T)> {
     let (mut parts, mut turn) = (Vec::with_capacity(windows.len()), T::zero());
     for w in windows {
-        let us = split(chart, ChartAxis::U, (w.u_min, w.u_max), band)?;
-        let vs = split(chart, ChartAxis::V, (w.v_min, w.v_max), band)?;
+        let us = split(
+            chart,
+            ChartAxis::U,
+            (w.u_min, w.u_max),
+            chain.map(|c| (c.u_min, c.u_max)),
+            band,
+        )?;
+        let vs = split(
+            chart,
+            ChartAxis::V,
+            (w.v_min, w.v_max),
+            chain.map(|c| (c.v_min, c.v_max)),
+            band,
+        )?;
         let middle = |(lo, hi): (T, T)| geom::mid_param(lo, hi);
         for _ in 1..us.len() {
             turn = turn + turn_across(chart, ChartAxis::U, middle(vs[0]));

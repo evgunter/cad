@@ -1192,6 +1192,32 @@ fn a_span_along_a_seam_is_bounded_on_both_sides_rows() {
     }
 }
 
+/// **A span that ends where two seams meet is charged the row across
+/// both**: the wall is one point but for the control point at the low end
+/// of both channels, so the copy past both seams alone is off the carrier.
+/// *Breaks if* the cells a span's end touches in both channels at once are
+/// not read.
+#[test]
+fn a_span_ending_on_both_seams_owes_the_cell_past_both() {
+    let gap = 1e-3;
+    for (lo, hi) in [(0.0, 1.0), (0.1, 0.8), (0.1, 0.75)] {
+        let mid = 0.5 * (lo + hi);
+        let k = KnotVector::clamped(vec![lo, lo, lo, mid, hi, hi, hi], 2).unwrap();
+        let mut coords = vec![vec![0.0; 16]; 3];
+        coords[2][0] = gap;
+        let wall: Wall = (k.clone(), k, vec![1.0; 16], coords);
+        let line = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let run = vec![mid + 0.25 * (hi - lo), hi];
+        let image: Curve = (line(), vec![1.0; 2], vec![run; 2]);
+        let point: Curve = (line(), vec![1.0; 2], vec![vec![0.0; 2]; 3]);
+        let sup = sup_in_cover(&wall, &image, &point, [true, true], 1);
+        assert!(
+            sup >= gap && sup < 1.01 * gap,
+            "[{lo}, {hi}]: {sup:e} of {gap:e}"
+        );
+    }
+}
+
 /// A small seeded generator (SplitMix64), each draw in `[0, 1)`.
 struct Draw(u64);
 

@@ -842,7 +842,7 @@ fn a_window_across_a_seam_is_its_parts_and_the_turn_between_them() {
             v_min: v.0,
             v_max: v.1,
         };
-        crate::chart_cover::windows_in_domain(wall, &[window], band()).map(|(parts, turn)| {
+        crate::chart_cover::windows_in_domain(wall, &[window], None, band()).map(|(parts, turn)| {
             let us: Vec<_> = parts.iter().map(|w| (w.u_min, w.u_max)).collect();
             (us, turn)
         })
@@ -883,4 +883,55 @@ fn a_window_across_a_seam_is_its_parts_and_the_turn_between_them() {
     assert_eq!(parts, [(0.2, 0.4)]);
     let (parts, turn) = split(&doughnut(), (0.9, 1.1), (0.9, 1.1)).unwrap();
     assert!(parts.len() == 4 && turn < 1e-12, "{parts:?}, {turn}");
+}
+
+/// **A chain of windows is charged no seam it only reaches the band of**,
+/// and is read there in the copy the rest of it is in; one that lies along
+/// a seam is read in one copy. A window that ends in the band of a seam
+/// its chain passes is charged it. The wall is square, its seam a right
+/// angle.
+#[test]
+fn a_chain_of_windows_is_charged_the_seams_it_passes() {
+    let square = square();
+    let window = |(u_min, u_max): (f64, f64)| super::ChartWindow {
+        u_min,
+        u_max,
+        v_min: 0.2,
+        v_max: 0.8,
+    };
+    let off = 8.0 * f64::EPSILON;
+    for (u, chain, parts, charged) in [
+        ((-off, 0.2), (-off, 0.2), 1, false),
+        ((0.8, 1.0 + off), (0.8, 1.0 + off), 1, false),
+        ((-off, 1.0 + off), (-off, 1.0 + off), 1, false),
+        ((-off, -off), (-off, -off), 1, false),
+        ((1.0 + off, 1.0 + off), (1.0 + off, 1.0 + off), 1, false),
+        ((2.0 + off, 2.0 + off), (2.0 + off, 2.0 + off), 1, false),
+        ((0.8, 1.0 + off), (0.8, 1.2), 2, true),
+        ((1.0 + off, 1.2), (0.8, 1.2), 2, true),
+        ((-off, 0.2), (-0.2, 0.2), 2, true),
+    ] {
+        let read = crate::chart_cover::windows_in_domain(
+            &square,
+            &[window(u)],
+            Some(&window(chain)),
+            band(),
+        );
+        let (read, turn) = read.unwrap();
+        assert_eq!(
+            (read.len(), turn > 1.0),
+            (parts, charged),
+            "{u:?} of {chain:?}: {turn}"
+        );
+        let inside = |w: &super::ChartWindow<f64>| 0.0 <= w.u_min && w.u_max <= 1.0;
+        assert!(read.iter().all(inside), "{u:?} of {chain:?}: {read:?}");
+    }
+    // Along a seam of the domain's own, the side read is that end's, as a
+    // station there is read.
+    for (u, end) in [(-off, 0.0), (1.0 + off, 1.0)] {
+        let along = window((u, u));
+        let read = crate::chart_cover::windows_in_domain(&square, &[along], Some(&along), band());
+        let (read, _) = read.unwrap();
+        assert_eq!((read[0].u_min, read[0].u_max), (end, end), "at {u}");
+    }
 }
