@@ -1470,6 +1470,7 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     let per = (Interval::point(stretch) * Interval::point(gradient)).hi();
     let least = (Interval::point(stretch_inf) * Interval::point(norm_inf(&n))).lo();
     let den = (least > 0.0).then(|| Interval::from_bounds(least.min(per), per));
+    let along = along_at_corners(boxes, phi, (rect, [ex, ey]), along);
     // The reading about the middle costs several times the first, so a
     // slope the first holds off zero answers alone.
     let slope = if super::exhaust::excludes_zero(along) {
@@ -1488,6 +1489,49 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
             None => Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY),
         })),
     })
+}
+
+/// The share of a slope's far end its near one must reach for the slope
+/// to be read in one frame alone ([`along_at_corners`]): a steer on what is
+/// worth reading again, and no bound of a margin, which the band decides.
+const LOOSE_SLOPE: f64 = 0.125;
+
+/// `along`, `φ`'s slope over the window `w` along the chart direction `e`
+/// as its middle's frame reads it, met with the readings in the frames at
+/// the window's corners while the bound is loose: while it holds zero, or
+/// its end nearer zero is under [`LOOSE_SLOPE`] of the farther.
+///
+/// Where the slope falls to nothing toward one end of a window the wall
+/// turns over, the frame there bounds it best on that side: the pair's
+/// parts across the partner's normal are both zero at the frame's own
+/// place and grow away from it with one sign, so their product is one
+/// signed over the window, where about the middle it takes both.
+fn along_at_corners<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    phi: ChartPhi<'_>,
+    (w, e): (UvWindow, [Interval; 2]),
+    along: Interval,
+) -> Interval {
+    if phi.0.turns_with().is_none() {
+        return along;
+    }
+    let (u, v) = ([w.u.start(), w.u.end()], [w.v.start(), w.v.end()]);
+    let corners = [(u[0], v[0]), (u[1], v[0]), (u[0], v[1]), (u[1], v[1])];
+    let tight = |x: Interval| {
+        let (near, far) = (x.lo().abs(), x.hi().abs());
+        super::exhaust::excludes_zero(x) && near.min(far) >= LOOSE_SLOPE * near.max(far)
+    };
+    let mut met = along;
+    for (u, v) in corners {
+        if tight(met) {
+            break;
+        }
+        let seated = phi.seat(boxes, UvWindow::new(u, u, v, v));
+        let n = ChartPhi::gradient(&seated.form, &seated.boxes, Some(w));
+        let read = seated.boxes.transverse_readings(w, n, e[0], e[1]).along;
+        met = met.meet_sound(read);
+    }
+    met
 }
 
 /// A certified lower bound on `‖v‖` over the box `v`, `NaN` when it is
@@ -1775,9 +1819,10 @@ pub(crate) struct Seat {
 
 /// How many steps of the wall's knot rectangle a window's middle is
 /// rounded to, on each axis, for the frame it is read in ([`station`]).
-/// Windows of one step share their frame and the nets written in it; the
-/// wall's turn over half a step is what they read past the frame of their
-/// own middle.
+/// Windows of one step share their frame and the nets written in it. That
+/// is sound of any frame: a box holds the wall over the window whichever
+/// orthonormal frame it is taken in, and the frame decides its width
+/// alone. What sharing costs is the wall's turn over half a step.
 const STATIONS: u32 = 16;
 
 /// The step of [`STATIONS`] nearest the middle of `r`, of the range `(from, to)`,
