@@ -5412,12 +5412,12 @@ fn piece_boxes(c: &ChartCurve) -> Option<Vec<ChartRect>> {
 /// [`piece_boxes`], each with its piece's span.
 fn cut_row(c: &ChartCurve) -> Option<Vec<((f64, f64), ChartRect)>> {
     if !matches!(
-        c.span.0.partial_cmp(&c.span.1),
+        c.span().0.partial_cmp(&c.span().1),
         Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
     ) {
         return None;
     }
-    cuts_of(c.span, PIECES)
+    cuts_of(c.span(), PIECES)
         .into_iter()
         .map(|t| Some((t, piece_rect(c, t)?)))
         .collect()
@@ -12378,7 +12378,7 @@ impl ChartCurve {
     /// through a closed edge's join by evaluation. Read in a frame, the
     /// mapped row is the same form.
     fn extends_past_span(&self) -> bool {
-        self.row.extends_past_span()
+        self.row().extends_past_span()
     }
 
     /// **The curve read in the affine frame `w ↦ lin(w − o)`**, `lin`
@@ -12632,7 +12632,7 @@ impl ChartCurve {
     /// `geom_brep`.
     fn second_rate(&self, axis: Axis, t: Interval) -> Interval {
         self.derivative(axis, t, |row_t| {
-            self.row
+            self.row()
                 .second_rate_box(at(row_t.lo()), at(row_t.hi()))
                 .ok()
         })
