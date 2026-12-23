@@ -210,6 +210,9 @@ pub enum ByTag {
     /// A variable read, said by its tag where no document says what
     /// defines it ([`super::Speaker::read`]).
     Read(crate::var::VarId),
+    /// The body a variable holds, said the same way
+    /// ([`super::Speaker::body`]).
+    Body(crate::var::VarId),
     /// The read a name's carry came through (`through read <tag> at
     /// …`): the name's own, which no document is asked to say.
     Carry(crate::var::VarId),
@@ -236,6 +239,10 @@ impl ByTag {
             Self::Absent(noun, id) => write!(f, "{noun} {id}"),
             Self::Space(id) => write!(f, "the space {id}"),
             Self::Read(var) | Self::Carry(var) => write!(f, "{}", super::ReadTag(var)),
+            Self::Body(var) => {
+                f.write_str("body ")?;
+                super::write_tag(f, var.0)
+            }
             Self::Aside(var) => write!(f, " ({var})"),
             Self::Step(step) => write!(f, "the profile step {step}"),
             Self::Section(section) => write!(f, "the loft section {section}"),

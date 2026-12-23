@@ -22,8 +22,9 @@ is their home (DISCIPLINES-DESIGN DS6, `editor_core::checks`,
   length taken from the size of the model, or of a pixel at the current
   zoom. It is the easiest one.
 - **(0b) Connectedness.** Built: the registry's first check. It counts
-  the separate pieces of a body, and warns when there are more than
-  expected.
+  the separate pieces of a body, and warns when there are more than the
+  document states. A count that is meant is an assertion,
+  `solids(x) = n`.
 - **(a) Molding.** Can the part come out of its mold: does it have no
   undercut along the pull direction, and is every face tilted enough?
   This can be certified, from bounds on the faces' normals. DRAFT-DESIGN
