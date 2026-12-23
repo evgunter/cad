@@ -334,3 +334,128 @@ fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
          nothing holds it to its chart's knot domain",
     ))
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use geom_core::{Tol, spline};
+
+    /// A wall closed in `u` over `[0, period]` and curved up `v`: a square's
+    /// quadratic loop, its last row `gap` outside its first, its middle
+    /// column's weights `w`.
+    fn wall(period: f64, gap: f64, w: f64) -> NurbsSurface<f64> {
+        let ring = [
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (1.0, -1.0),
+        ];
+        let ring = ring.into_iter().chain([(1.0 + gap, 0.0)]);
+        let inner = [0.25, 0.5, 0.75].map(|k| k * period);
+        let ku = [vec![0.0; 3], inner.to_vec(), vec![period; 3]].concat();
+        NurbsSurface::new(
+            spline::KnotVector::clamped(ku, 2).unwrap(),
+            spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+            ring.flat_map(|(x, y)| {
+                [(1.0, 0.0), (1.4, 0.5), (1.0, 1.0)].map(|(s, z)| Point3::new(s * x, s * y, z))
+            })
+            .collect(),
+            (0..18).map(|k| if k % 3 == 1 { w } else { 1.0 }).collect(),
+        )
+        .unwrap()
+    }
+
+    /// A chord from `a` to `b` in `u`, at mid-height.
+    fn chord(a: f64, b: f64) -> TrimChord {
+        let at = |u: f64| (Interval::point(u), Interval::point(0.5));
+        TrimChord {
+            a: at(a),
+            b: at(b),
+            piece: None,
+            forward: true,
+            env: Interval::point(0.0),
+        }
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The net's own point at `(u, v)`, its polynomial basis summed in
+    /// certification arithmetic.
+    fn point(net: &CoverNet, (u, v): (f64, f64)) -> RVec3 {
+        let nv = net.knots[1].control_count();
+        let along = |kv: &KnotVector, x: f64, p: &[RVec3]| {
+            let points = p.iter().map(|&[x, y, z]| Point3::new(x, y, z)).collect();
+            let knots = Knots::from(kv.clone()).map(Interval::point).unwrap();
+            let c = NurbsCurve3::new(knots, points, vec![Interval::point(1.0); p.len()]).unwrap();
+            let q = c.eval(Interval::point(x));
+            [q.x, q.y, q.z]
+        };
+        let rows: Vec<RVec3> = (net.control.chunks(nv))
+            .map(|row| along(&net.knots[1], v, row))
+            .collect();
+        along(&net.knots[0], u, &rows)
+    }
+
+    /// **The repeated net is the wall in its cover, and charges what it is
+    /// off by**: over a period no knot moves exactly on, it holds the wall's
+    /// point a period back to the drift each chord is widened by; and at a
+    /// seam whose rows stand apart it holds both sides' points.
+    /// *Breaks if* the net is repeated uncut where its knots round and nothing
+    /// is charged, if the drift is dropped, or if the seam's row is one side's.
+    #[test]
+    fn a_repeated_net_encloses_the_wall_in_its_cover() {
+        for (period, rounds) in [(1.0, false), (1.1, true), (0.3, true)] {
+            let wall = wall(period, 0.0, 1.0);
+            let over = 1.4 * period;
+            let (chords, net) =
+                trim_in_cover(vec![chord(0.9 * period, over)], &wall, band()).unwrap();
+            let (net, env) = (net.unwrap(), chords[0].env.hi());
+            assert_eq!(env > 0.0, rounds, "period {period}: {env:e} charged");
+            for k in 0..=40 {
+                let u = over * f64::from(k) / 40.0;
+                let back = if u > period { u - period } else { u };
+                let (got, want) = (point(&net, (u, 0.3)), wall.eval(back, 0.3));
+                for (g, w) in got.iter().zip([want.x, want.y, want.z]) {
+                    let (lo, hi) = (g.lo() - env - 1e-15, g.hi() + env + 1e-15);
+                    assert!(
+                        (lo..=hi).contains(&w),
+                        "period {period}, u {u}: {w} past {g:?}"
+                    );
+                }
+            }
+        }
+        let gap = 0.25 * band().zero();
+        let wall = wall(1.0, gap, 1.0);
+        let (_, net) = trim_in_cover(vec![chord(0.9, 1.4)], &wall, band()).unwrap();
+        let seam = point(&net.unwrap(), (1.0, 0.0));
+        assert!(
+            seam[0].lo() <= 1.0 && 1.0 + gap <= seam[0].hi(),
+            "the seam's row is {:?}",
+            seam[0]
+        );
+    }
+
+    /// **A wall with unequal weights is repeated where its knots move
+    /// exactly, and refuses where they round.** *Breaks if* its weights are
+    /// dropped by the cut into cells.
+    #[test]
+    fn a_weighted_wall_whose_knots_round_refuses() {
+        let read = |period: f64| {
+            trim_in_cover(
+                vec![chord(0.9 * period, 1.4 * period)],
+                &wall(period, 0.0, 0.7),
+                band(),
+            )
+        };
+        let (_, net) = read(1.0).unwrap();
+        assert!(net.unwrap().weights.contains(&0.7));
+        assert!(matches!(
+            read(1.1),
+            Err(PropsError::QuadratureUnsupported { what }) if what.contains("unequal weights")
+        ));
+    }
+}
