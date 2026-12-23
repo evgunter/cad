@@ -57,13 +57,13 @@ Reproduce, with an eye on the process's memory: `cargo nextest run -p editor-cor
 
 Timed per decision on `box`, the numbers read every touch Zero, and the tier was then asked whether the Zero is an identity, which only marks it proven. It answered no, at about 110 s and 690 MB for each of the eight first-cut pieces; none was halved. The form is the hull bound's nested maximum over a piece's coefficients. A contact margin is now decided as a bound (`Margin::hull_bound`): on its number, then on its expression's first-order enclosure, and by the identity test only where neither decides.
 
-CPU time and peak resident memory on one box, at `48ce8e0285` and at the PR's head before its review (`8b08e9b682`):
+CPU time and peak resident memory on one box, at `48ce8e0285` and at the PR's head before its review (`8b08e9b682`); after it (`f2cb455816`) `box` takes 625 s and 1.28 GB:
 
 | row | before | after |
 |---|---|---|
 | `box` | 676 s, 1.25 GB | 713 s, 1.26 GB |
 | `spine` | 1577 s, 1.35 GB | 1729 s, 1.22 GB |
 
-`lanes` and `zero-width` ran together on one hosted runner (probe 51407662455): `zero-width` passed in 697 s, and `lanes` finished in 357 s, red at `curve_face_stretch_order`, main's red that PR 10097 repairs.
+On hosted runners `zero-width` passes in 697 s (probe 51407662455) and `lanes` in 356 s (probe 51413736242, on a main that has PR 10097, whose absence had left `lanes` red).
 
-**Left before this closes:** `lanes` green, and the peak memory of `lanes` and `zero-width` read. A wider parameter than these rows hold is `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes`.
+**Left before this closes:** the peak memory of `lanes` and `zero-width`. `lanes`, run alone under a 5 GB limit on its address space, ran out at 1,089 s of CPU with 4.3 GB resident, so its peak is above that; it was 5.4 GB before PR 9514. Probe 51455521069 (branch `embedsmooth/contact-asks-the-tier-once-peak-probe`) reads both peaks: each row panics on purpose with "ROW GREEN" and its peak. A wider parameter than these rows hold is `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes`.

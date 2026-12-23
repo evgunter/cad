@@ -1,7 +1,7 @@
 ---
 id: a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes
 kind: issue
-title: A curved touch whose parameter is wider than about 1.7e-5 is still asked of the identity test piece by piece, and passes 4 GB undecided
+title: A curved touch whose parameter is wider than about 1.7e-5 is still asked of the identity test piece by piece, and reaches gigabytes undecided
 status: open
 opened: 2026-12-23
 priority: P1
@@ -16,13 +16,13 @@ A torus on a cone along its contact circle, as a fillet meets a cone, its radius
 
 | ±w | old | first head | now |
 |---|---|---|---|
-| 0 | 3.9 s, 650 MB | 0.02 s, 22 MB | 0.12 s, 43 MB |
-| 1e-9 | not run | 4.3 s, 657 MB | 0.30 s, 51 MB |
-| 1e-8 | 3.6 s, 657 MB | 3.9 s, 656 MB | 0.29 s, 50 MB |
-| 1e-6 | not run | 3.9 s, 655 MB | 0.29 s, 51 MB |
-| 1e-5 | not run | 3.9 s, 655 MB | 0.51 s, 51 MB |
-| 2e-5 | not run | not run | unfinished at 100 s |
-| 1e-4 | out of memory at 4.7 GB | out of memory at 4.3 GB, 20 s | unfinished at 100 s |
+| 0 | 3.9 s, 650 MB | 0.02 s, 22 MB | 0.13 s, 43 MB |
+| 1e-9 | not run | 4.3 s, 657 MB | 0.32 s, 51 MB |
+| 1e-8 | 3.6 s, 657 MB | 3.9 s, 656 MB | 0.41 s, 51 MB |
+| 1e-6 | not run | 3.9 s, 655 MB | 0.39 s, 51 MB |
+| 1e-5 | not run | 3.9 s, 655 MB | 0.39 s, 51 MB |
+| 2e-5 | not run | not run | stopped at 100 s, 3.9 GB |
+| 1e-4 | out of memory at 4.7 GB | out of memory at 4.3 GB, 20 s | stopped at 100 s, 3.0 GB |
 
 ## What the ask buys, and what decides
 
