@@ -1210,13 +1210,27 @@ pub struct CoMeeting<T: Real> {
     /// Its place on the edge's span: inside at the edge's parameter, or
     /// at an end.
     pub on_edge: OnEdge<T::Value>,
-    /// `false` where the section reading could not tell the curve from
-    /// another of its plane's at every point the meeting could be (a
-    /// point both share: the axis, where a chart's angle has no
-    /// direction). Such a meeting may be none of the curve's: the caller
-    /// reads it where its own reach decides it, and otherwise sets it
-    /// aside.
-    pub sided: bool,
+    /// Whether it is known to be on the curve's own section.
+    pub side: MeetSide,
+}
+
+/// **What a kept meeting's section reading said** ([`CoMeeting::side`]).
+/// A meeting not known to be the curve's may be none of it: the caller
+/// reads it where the meeting's own place and reach decide it (past the
+/// curve's end, no section matters), and otherwise sets it aside.
+#[derive(Clone, Copy, Debug)]
+pub enum MeetSide {
+    /// On the curve's own section, at every point the meeting could be.
+    Own,
+    /// The section reading could not tell the curve from another of its
+    /// plane's at any point the meeting could be (a point both share: the
+    /// axis, where a chart's angle has no direction).
+    Shared,
+    /// The reading decided nothing: in band, or one way at one bound of
+    /// the meeting's reach and another way at the other. It carries the
+    /// escalation, which the caller owes where it does not drop the
+    /// meeting.
+    Unread(Unreached),
 }
 
 /// **Where an edge on a surface meets a curve on it, read by the direction
@@ -1250,12 +1264,6 @@ pub enum MeetRefusal<T: Real> {
         /// The stretches not read.
         windows: Vec<crate::curve_face::Undecided<T, crate::curve_face::CrossWhy>>,
     },
-    /// A meeting's section of its plane read in band.
-    Section(Indeterminate),
-    /// A searched meeting's section of its plane read one way at one
-    /// bound of its reach and another way at the other
-    /// ([`Unreached::Straddle`]).
-    Straddle(Indeterminate),
     /// A meeting's place on the edge's span read in band.
     Place(Indeterminate),
     /// The curve's nearer extreme over the edge's plane is not clear of
@@ -1648,11 +1656,11 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     ///
     /// Each meeting is kept where it lies on both curves' own sections of
     /// their planes: the read curve's by construction, the other's decided
-    /// on `row`, and one that reading cannot tell kept unsided
-    /// ([`CoMeeting::sided`]) for the caller to place. A searched
-    /// crossing's side is decided for every point within its reach
-    /// ([`Reached`]): where the reach's two bounds read apart, the
-    /// meeting is the straddle ([`MeetRefusal::Straddle`]). It is then
+    /// on `row`, and one that reading cannot tell, or reads in band, kept
+    /// with what it said ([`CoMeeting::side`]) for the caller to place. A
+    /// searched crossing's side is decided for every point within its
+    /// reach ([`Reached`]): where the reach's two bounds read apart, that
+    /// is the straddle ([`Unreached::Straddle`]). It is then
     /// placed on the edge's span by the span's own reading, and a meeting
     /// past the span is none. `span` gives the
     /// curve's span and whether it is a whole turn with no ends; it is
@@ -1768,12 +1776,11 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     Some(point) => section_at(point, from_edge),
                     None => m.place.decide(|_, point| section_at(point, from_edge)),
                 };
-                let sided = match side {
-                    Ok(Sign::Positive) => true,
-                    Ok(Sign::Zero) => false,
+                let side = match side {
+                    Ok(Sign::Positive) => MeetSide::Own,
+                    Ok(Sign::Zero) => MeetSide::Shared,
                     Ok(Sign::Negative) => continue,
-                    Err(Unreached::InBand(diag)) => return Err(MeetRefusal::Section(diag)),
-                    Err(Unreached::Straddle(diag)) => return Err(MeetRefusal::Straddle(diag)),
+                    Err(why) => MeetSide::Unread(why),
                 };
                 let on_edge = match read {
                     Read::EdgeOverLeg => match m.on_span {
@@ -1803,7 +1810,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                         reach: reach.map(|reach| reach.map(T::without_tangent)),
                     },
                     on_edge,
-                    sided,
+                    side,
                 });
             }
             Ok(out)
@@ -2259,7 +2266,7 @@ mod tests {
                 at.x.lo() * u.cos() + at.y.lo() * u.sin() > 5.0 - 1.5,
                 "azimuth {u}: the meeting is on the edge's side of the axis"
             );
-            assert!(meeting.sided, "azimuth {u}");
+            assert!(matches!(meeting.side, MeetSide::Own), "azimuth {u}");
             assert!(
                 record.recorded().escalations.is_empty(),
                 "azimuth {u}: {:?}",

@@ -947,6 +947,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
             | R::Cross
             | R::ArcSpan
             | R::ArcStraddle
+            | R::SplineNappe
             | R::EdgeLength
             | R::Edge => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
         });

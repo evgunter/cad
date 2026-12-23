@@ -21,7 +21,7 @@
 //!    great circle `cos s·p̂ + sin s·t`, `s ∈ (0, 2π)`, in the plane
 //!    through the centre with normal `ĝ = p̂ × t`.
 //! 2. Every arc of every loop meets the ray where the arc crosses the
-//!    ray's plane ([`region::landings`], through the plane door, a
+//!    ray's plane ([`region::meetings`], through the plane door, a
 //!    spline's piece by piece): the
 //!    plane cuts the sphere in the ray's circle alone, so every root of
 //!    the arc on it is a meeting, and a root within the band of an arc's
@@ -142,7 +142,7 @@
 //!   ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)'s rows).
 //! - Where a spline arc crosses a leg's plane, and whether an end of it
 //!   is near the plane, is the ring composite's (`spline_composite_*`,
-//!   [`region::landings`]).
+//!   [`region::meetings`]).
 
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
@@ -244,7 +244,7 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// its certified carrier (a periodic cubic's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed with a leg's plane by the curve × face
-/// table's ring composite at the region's scalar ([`region::landings`]).
+/// table's ring composite at the region's scalar ([`region::meetings`]).
 ///
 /// # Errors
 ///

@@ -3413,12 +3413,27 @@ pub(super) mod rows {
         .unwrap()
     }
 
-    /// The plane part's gap, and the whole part's reading where it is asked.
+    /// The door [`beside_the_top`] reads a whole part through.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Door {
+        /// None: the plane part's gap alone is asked.
+        Shut,
+        /// The engine's own.
+        Engine,
+        /// The engine's for the plane part, placing no cell and no station, the
+        /// face's boundary not read, stopped at its first idle cut: with no
+        /// distance found from above, a low end past the band clears, so a
+        /// gap too large does.
+        Unplaced,
+    }
+
+    /// The plane part's gap, and the whole part's reading through its door.
     type Beside = (super::PartGap, Option<super::Read>);
 
     /// [`beside_the_top`] on a body at `$t`.
     macro_rules! beside_the_top_at {
-        ($t:ty, $turn:expr, $piece:expr, $foot:expr, $whole:expr) => {{
+        ($t:ty, $turn:expr, $piece:expr, $foot:expr, $door:expr) => {{
+            use super::super::{CellRegion, RegionAnswer, RegionAsk};
             let tol = Tol::witness();
             let band = geom_core::Band::linear(tol).unwrap();
             let (carrier, span): (&Curve3<Interval>, (Interval, Interval)) = $piece;
@@ -3440,10 +3455,37 @@ pub(super) mod rows {
                 let t = (super::place(span.0).0, super::place(span.1).1);
                 let piece = piece_of(carrier, t, face.surface);
                 let part = crate::injective::near_run::PartAt::Edge(carrier, span);
-                (
-                    regions.part(face, cell, piece.stretch.extent(), band),
-                    $whole.then(|| super::distance_to_face(&part, face, keyed, regions, band)),
-                )
+                let gap = regions.part(face, cell, piece.stretch.extent(), band);
+                let read = match $door {
+                    Door::Shut => None,
+                    Door::Engine => {
+                        Some(super::distance_to_face(&part, face, keyed, regions, band))
+                    }
+                    Door::Unplaced => {
+                        let mut unplaced =
+                            |of: &super::super::FaceRead<'_>, ask: RegionAsk| match ask {
+                                RegionAsk::Part(cell, piece, band) => {
+                                    RegionAnswer::Part(regions.part(of, cell, piece, band))
+                                }
+                                RegionAsk::Station(_) => RegionAnswer::Station(None),
+                                RegionAsk::Cell(_) | RegionAsk::Near(..) => {
+                                    RegionAnswer::Cell(CellRegion::Undecided)
+                                }
+                            };
+                        let boundary = crate::injective::Boundary::default();
+                        Some(super::read_to_face(
+                            &part,
+                            face,
+                            &crate::injective::near_run::Keyed::of(&boundary),
+                            &mut super::super::Regions {
+                                read: &mut unplaced,
+                            },
+                            band,
+                            1,
+                        ))
+                    }
+                };
+                (gap, read)
             };
             through_the_door!(&body, cube_top(tol).1, None, band, read)
         }};
@@ -3452,18 +3494,18 @@ pub(super) mod rows {
     /// **A piece beside the described cube's top face**, the cube as built or
     /// [`turned`], a body at `f64` and one at `Interval`, by name: the plane
     /// part's gap from `piece` over the cell about `foot`'s, four bands across,
-    /// and, where `whole`, the reading of the whole part.
+    /// and the whole part's reading through `door`.
     fn beside_the_top(
         turn: bool,
         piece: (&Curve3<Interval>, (Interval, Interval)),
         foot: Point3<f64>,
-        whole: bool,
+        door: Door,
     ) -> [(&'static str, Beside); 2] {
         [
-            ("f64", beside_the_top_at!(f64, turn, piece, foot, whole)),
+            ("f64", beside_the_top_at!(f64, turn, piece, foot, door)),
             (
                 "Interval",
-                beside_the_top_at!(Interval, turn, piece, foot, whole),
+                beside_the_top_at!(Interval, turn, piece, foot, door),
             ),
         ]
     }
@@ -3482,8 +3524,10 @@ pub(super) mod rows {
     /// body at `f64` and at `Interval`. The gap over the cell about its foot
     /// is never past the distance and within a hundredth of it, so it is
     /// past the band at 11 ε alone. The whole reading refuses the first and
-    /// clears the second. Red where the piece is read as its box, and where
-    /// the gap is read past the distance.
+    /// clears the second. Red where a line's extent is its box, and where the
+    /// gap is read past the distance. What the whole reading hands the gap is
+    /// held by [`a_segment_parted_by_its_slant_alone_is_clear_whichever_end_is_nearer`]
+    /// and by the row at a slant.
     #[test]
     fn a_turned_segments_gap_to_a_faces_part_is_its_distance_on_both_sides_of_the_band() {
         use super::Read;
@@ -3499,7 +3543,7 @@ pub(super) mod rows {
                     };
                     let (line, span) = exact_segment(end(0.5), end(0.5 + b));
                     let (piece, foot) = ((&line, span), at(0.5 + 0.5 * b, trim, 1.0));
-                    for (scalar, (gap, read)) in beside_the_top(true, piece, foot, true) {
+                    for (scalar, (gap, read)) in beside_the_top(true, piece, foot, Door::Engine) {
                         let what = format!("{scalar}: {d} from y = {trim}, {up} up");
                         assert!(is_its_distance(gap, d), "{what}: the part's gap {gap:?}");
                         assert!(
@@ -3521,8 +3565,10 @@ pub(super) mod rows {
     /// from `9/10` or `11/10` of a band off its plane to a band farther, at 45
     /// degrees, run either way and on either side of the plane, on a body at
     /// `f64` and at `Interval`: the gap over the cell about the trim there is
-    /// its nearer end's height, from below. Red where either end alone is
-    /// read, and where the piece is read as its box.
+    /// its nearer end's height, from below; and the whole reading, with no
+    /// distance found from above, clears the segment only past the band. Red
+    /// where either end alone is read, by [`Stretch::extent`] or where
+    /// [`super::read_to_face`] asks, and where a line's extent is its box.
     #[test]
     fn a_slanted_segments_gap_to_a_faces_part_is_its_nearer_ends_whichever_end_that_is() {
         let b = geom_core::Band::linear(Tol::witness()).unwrap().escalate();
@@ -3536,14 +3582,52 @@ pub(super) mod rows {
                 for (nearer, a, z) in [("first", 0.0, b), ("second", b, 0.0)] {
                     let (line, span) = exact_segment(end(a), end(z));
                     let (piece, foot) = ((&line, span), at(0.5, 0.0, 1.0));
-                    for (scalar, (gap, _)) in beside_the_top(true, piece, foot, false) {
+                    for (scalar, (gap, unplaced)) in
+                        beside_the_top(true, piece, foot, Door::Unplaced)
+                    {
                         assert!(
                             is_its_distance(gap, d),
                             "{scalar}: {d} off, {up} up, its {nearer} end nearer: {gap:?}"
                         );
+                        assert_eq!(
+                            matches!(unplaced, Some(super::Read::Clear)),
+                            d > b,
+                            "{scalar}: {d} off, {up} up, its {nearer} end nearer: {unplaced:?}"
+                        );
                     }
                 }
             }
+        }
+    }
+
+    /// **A segment parted from a face by its slant alone is clear, whichever
+    /// end is nearer.** Beside the turned cube's top face, a segment a band
+    /// long whose nearer end is a band over the face's plane and `3/10` of an ε
+    /// outside its trim, so `√(K² + 0.09)·ε` from the face, under a thousandth
+    /// past the band, and whose other end is a ten-thousandth of a band higher;
+    /// run either way, on a body at `f64`. Its foot is too near the trim to be
+    /// placed, so the cells part it, in two cuts. Red where
+    /// [`super::read_to_face`] asks the part's gap of the piece's box, which
+    /// stalls. (At `Interval` it holds nothing: it is clear before any cut,
+    /// whichever is asked, or the turned body is enclosed too loosely, at ε
+    /// 1e-12.)
+    #[test]
+    fn a_segment_parted_by_its_slant_alone_is_clear_whichever_end_is_nearer() {
+        let band = geom_core::Band::linear(Tol::witness()).unwrap();
+        let (b, eps) = (band.escalate(), band.zero());
+        let at = |x: f64, y: f64, z: f64| turned::<f64>().transform_point(Point3::new(x, y, z));
+        let end = |out: f64| {
+            let p = at(0.5 + out, -0.3 * eps, 1.0 + b + 1e-4 * out);
+            [p.x, p.y, p.z]
+        };
+        for (nearer, a, z) in [("first", 0.0, b), ("second", b, 0.0)] {
+            let (line, span) = exact_segment(end(a), end(z));
+            let [(_, (_, read)), _] =
+                beside_the_top(true, (&line, span), at(0.5, 0.0, 1.0), Door::Engine);
+            assert!(
+                matches!(read, Some(super::Read::Clear)),
+                "its {nearer} end nearer: {read:?}"
+            );
         }
     }
 
@@ -3590,7 +3674,7 @@ pub(super) mod rows {
                             along(Vec3::new(0.0, 0.0, -up)),
                         ));
                     let (piece, foot) = ((&arc, span), posed(Point3::new(0.5, 0.0, 1.0)));
-                    for (scalar, (gap, _)) in beside_the_top(turn, piece, foot, false) {
+                    for (scalar, (gap, _)) in beside_the_top(turn, piece, foot, Door::Shut) {
                         let holds = if turn {
                             matches!(gap, PartGap::Low(g) if g <= d * (1.0 + 1e-4))
                         } else {
