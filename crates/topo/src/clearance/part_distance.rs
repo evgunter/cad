@@ -383,6 +383,8 @@ const PLACEMENT_PIECES: u32 = 1 << 16;
 /// station on the chart's singular set or not within `L` of the piece,
 /// the door answering neither `In` nor `Out`, a window read through a
 /// motion, or [`PLACEMENT_PIECES`] read; the cell reading then runs.
+fn tr(m: impl FnOnce() -> String) { if TRACE.with(|t| t.get()) { eprintln!("  TR {}", m()); } }
+thread_local! { static TRACE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 fn by_placement(
     at: &PartAt<'_, Interval>,
     w: &FaceRead<'_>,
@@ -394,7 +396,7 @@ fn by_placement(
         return None;
     }
     let surface = w.surface;
-    let quarter = crate::cell_region::one_disc_radius(surface)?;
+    let quarter = crate::cell_region::one_disc_radius(surface); tr(|| format!("placement quarter={quarter:?} trim_low={trim_low:e}")); let quarter = quarter?;
     // The caller asks only where `trim_low` is past the band
     // ([`distance_to_face`]); what is left to check is the reach's share.
     if !past_the_band(quarter, band) {
@@ -420,7 +422,7 @@ fn by_placement(
     let mut read = 0u32;
     while let Some(t) = pieces.pop() {
         read += 1;
-        if read > PLACEMENT_PIECES {
+        if read > PLACEMENT_PIECES { tr(|| format!("placement SPENT at {t:?}"));
             return None;
         }
         let Stretch { enc, mid, .. } = match (at, t) {
@@ -476,7 +478,7 @@ fn by_placement(
                 {
                     return None;
                 }
-                match region.station(w, uv)? {
+                let got = region.station(w, uv); tr(|| format!("placement read={read} t={t:?} top={top:e} l={l:e} -> {got:?}")); match got? {
                     p @ (FaceContainment::In | FaceContainment::Out) => p,
                     _ => return None,
                 }
@@ -500,6 +502,106 @@ fn by_placement(
             }
         }
     }
+    Some(Read::Clear)
+}
+
+thread_local! { static BOXED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+fn by_feet(
+    at: &PartAt<'_, Interval>,
+    w: &FaceRead<'_>,
+    trim_low: f64,
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Option<Read> {
+    if !past_the_band(trim_low, band) || w.posed {
+        return None;
+    }
+    let PartAt::Edge(carrier, span) = at else { return None };
+    BOXED.with(|b| b.set(0));
+    let mut pieces = vec![(place(span.0).0, place(span.1).1)];
+    // The run of trim-free pieces: its pieces, in order.
+    let mut run: Vec<(f64, f64)> = Vec::new();
+    let mut runs: Vec<Vec<(f64, f64)>> = Vec::new();
+    let (mut read, mut off) = (0u32, 0u32);
+    let mut needs = false;
+    while let Some(t) = pieces.pop() {
+        read += 1;
+        if read > 4096 {
+            tr(|| format!("feet: SPENT at {t:?}"));
+            return None;
+        }
+        let s = Stretch::of(carrier, t)?;
+        let past = past_the_band(piece_of(carrier, t, w.surface).floor, band);
+        let free = farthest_from_carrier(w.surface, &s).is_some_and(|within| {
+            // from_f64: concrete — scratch
+            let arc = ((*carrier).clone(), (Interval::from_f64(t.0), Interval::from_f64(t.1)));
+            let near = crate::cell_region::Near { piece: crate::cell_region::NearPiece::Span(Box::new(arc)), within };
+            region.near(w, near, (f64::NAN, f64::NAN)) == CellRegion::Inside || {
+                // the feet themselves: a box of the carrier, read at its own thickness
+                let foot = |p: Point3<Interval>| carrier_distance::distance(w.surface, p).map(|(_, f, _)| f);
+                let box_ = if is_plane(w.surface) {
+                    s.straight_ends().and_then(|e| plane_feet(w, e)).map(|(p, _)| p)
+                } else { None }.or_else(|| foot(s.enc).map(crate::cell_region::NearPiece::Point));
+                box_.is_some_and(|piece| {
+                    piece_farthest_from_carrier(w.surface, &piece).is_some_and(|within| {
+                        BOXED.with(|b| b.set(b.get() + 1));
+                        region.near(w, crate::cell_region::Near { piece, within }, (f64::NAN, f64::NAN)) == CellRegion::Inside
+                    })
+                })
+            }
+        });
+        if free {
+            run.push(t);
+            needs |= !past;
+            continue;
+        }
+        if past {
+            // It clears by the carrier; it ends the run.
+            off += 1;
+            if needs { runs.push(core::mem::take(&mut run)); } else { run.clear(); }
+            needs = false;
+            continue;
+        }
+        let tm = geom::mid_param(t.0, t.1);
+        if !(t.0 < tm && tm < t.1) {
+            tr(|| format!("feet: FLOOR at {t:?} within={:?}", farthest_from_carrier(w.surface, &s)));
+            return None;
+        }
+        pieces.push((tm, t.1));
+        pieces.push((t.0, tm));
+    }
+    if needs { runs.push(run); }
+    let shape: Vec<usize> = runs.iter().map(Vec::len).collect();
+    let mut stations = 0u32;
+    for run in &runs {
+        let mut order = run.clone();
+        order.sort_by(|a, b| (b.1 - b.0).total_cmp(&(a.1 - a.0)));
+        let mut placed = None;
+        for t in order.iter().take(8) {
+            stations += 1;
+            // from_f64: concrete — scratch
+            let mid = carrier.eval(middle(*t));
+            let Some(uv) = foot_station(w.surface, mid, band) else { continue };
+            match region.station(w, uv) {
+                Some(p @ (FaceContainment::In | FaceContainment::Out)) => { placed = Some(p); break; }
+                _ => {}
+            }
+            let s = Stretch::of(carrier, *t)?;
+            let Some(within) = farthest_from_carrier(w.surface, &s) else { continue };
+            let arc = ((*carrier).clone(), (Interval::from_f64(t.0), Interval::from_f64(t.1)));
+            let near = crate::cell_region::Near { piece: crate::cell_region::NearPiece::Span(Box::new(arc)), within };
+            match region.near(w, near, uv) {
+                CellRegion::Inside => { placed = Some(FaceContainment::In); break; }
+                CellRegion::Outside => { placed = Some(FaceContainment::Out); break; }
+                CellRegion::Undecided => {}
+            }
+        }
+        if placed != Some(FaceContainment::Out) {
+            tr(|| format!("feet: run {placed:?} of {} pieces, read={read} off={off}", run.len()));
+            return None;
+        }
+    }
+    tr(|| format!("feet: CLEAR read={read} off={off} runs={shape:?} stations={stations} boxed={}", BOXED.with(|b| b.get())));
     Some(Read::Clear)
 }
 
@@ -796,7 +898,16 @@ pub(super) fn read_to_face(
         } else {
             Some(lo(run.low()))
         };
+        tr(|| format!("run low={:e} high={:?} cuts={} trim_low={trim_low:?} posed={}", lo(run.low()), run.high().map(|(h, _)| hi(h)), run.cuts(), w.posed));
         if let Some(trim_low) = trim_low {
+            if std::env::var_os("FEET").is_some() {
+                let was = std::time::Instant::now();
+                TRACE.with(|t| t.set(true));
+                let got = by_feet(at, w, trim_low, region, band);
+                TRACE.with(|t| t.set(false));
+                eprintln!("FEET {:?} {got:?}", was.elapsed());
+                if let Some(read) = got { return read; }
+            }
             if let Some(read) = by_projection(at, w, trim_low, region, band) {
                 return read;
             }
@@ -901,6 +1012,16 @@ pub(super) fn read_to_face(
             return Read::AtBand((low, high_at));
         }
         if cuts >= RUN_CUTS {
+            if TRACE.with(|t| t.get()) {
+                let mut ps: Vec<&Pair> = live.iter().filter(|p| !past_the_band(p.low, band)).collect();
+                ps.sort_by(|a, b| a.low.total_cmp(&b.low));
+                let n = ps.len(); let step = (n / 10).max(1);
+                tr(|| format!("SPENT low={low:e} high={high_at:e} inband={n}"));
+                for p in ps.iter().step_by(step) {
+                    let part = match region.part(w, p.cell, p.piece.enc, band) { PartGap::Vacant => "Vacant".to_string(), PartGap::Unread => "Unread".into(), PartGap::Low(g) => format!("Low({g:e})") };
+                    tr(|| format!("pair t={:?} floor={:e} pw={:e} u={:?} v={:?} cw={:e} low={:e} sep={:e} part={part} {:?}", p.piece.t, p.piece.floor, width(&p.piece.enc), p.cell.u, p.cell.v, width(&p.cell.enc), p.low, lo(separation(&p.piece.enc, &p.cell.enc)), region.ask(w, p.cell)));
+                }
+            }
             return Read::Undecided(RunStop::Cuts);
         }
         let pair = live.remove(k);
@@ -2230,6 +2351,10 @@ pub(super) fn ask(
                 return Some(budget(stop));
             }
             if std::env::var_os("CURVED").is_some() && !matches!(read, Read::Clear) {
+                eprintln!("SPAN {span:?} rest ({a:?}, {b:?}) on {:?}\n  CARRIER {:?}\n  SURFACE {:?}", rest.on, rest.carrier, face.surface);
+                for (k, e) in &theirs.edges { eprintln!("  BEDGE {k:?} {:?}", e.arc); }
+                for (k, v) in &theirs.vertices { eprintln!("  BVERT {k:?} {:?}", v.map(place_mid)); }
+                TRACE.with(|t| t.set(true)); let _ = distance_to_face(&at, face, theirs, region, band); TRACE.with(|t| t.set(false));
                 eprintln!("REST {:?} vs {:?} {:?} {:?} {stops:?} {read:?}", rest.key, face.face, &format!("{:?}", rest.carrier)[..7], &format!("{:?}", face.surface)[..7]);
             }
             if let Some(refusal) = refused(read, of, StrangerPart::Edge(rest.key)) {
