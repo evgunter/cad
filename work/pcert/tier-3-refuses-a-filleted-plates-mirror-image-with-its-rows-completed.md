@@ -2,12 +2,13 @@
 id: tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed
 kind: issue
 title: tier 3's battery refuses the uneven filleted plate's mirror image with its rows completed (EdgeCertification, the image's FidelityU envelope term), across x = 0 and a generic plane, where the embedding question asked bare reads it Embedded
-status: review
+status: closed
 opened: 2026-12-01
 priority: P1
 cost: M
 branch: pcert/mirrored-shared-rows
 pr: 10073
+closed: 2026-12-23
 ---
 
 
@@ -119,3 +120,8 @@ exhaustive walk over the images a description states
 main too, before it reaches the mirror: the finish of its moved image
 refuses on `contact_touch`
 (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
+
+## Closed
+
+PR 10073, as above. The holed plate's row stays red at ε 1e-12 on its moved
+image, which is EMBEDSMOOTH's row, and not on its mirror.
