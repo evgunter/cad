@@ -89,3 +89,9 @@ escalation. One of the 12 ways of asking
 `lane_rows::a_needle_hides_no_lap_of_some_member`'s member does so. Over a
 box a leaf would not certify on it. A certificate does not rest on the
 points before it, so the escalation is superseded by it.
+
+## 2026-12-23 (SECTARMS): `pair_section::gap`
+
+`turn` is gone. `Sweep::turn_in` reads a slope with no proved sign as no
+turn found, and that loses no refusal: the cell stays open, is halved, and
+escalates at the floor.

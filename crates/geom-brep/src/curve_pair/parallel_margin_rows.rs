@@ -207,7 +207,7 @@ fn square_edges_meeting_at_a_point_route_alike_with_nothing_escalated() {
 /// **A line leaving a circle's rim square to its plane reads its
 /// parallel margin alike at every scalar**: Negative, never in band.
 /// The polish that places the meeting logs escalations of its own
-/// (`curve_carrier_piece_clear_by`), which this row does not read.
+/// (`geom::CarrierRead::PieceClearBy`), which this row does not read.
 /// Red where the window has no pad, and where the pad is `e` with no
 /// rounding charge (the margin, `−|d̂·n̂|·e` with the dot at `1 ±
 /// ulp`, straddles the escalation edge at the box scalars).

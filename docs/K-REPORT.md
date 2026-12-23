@@ -1168,7 +1168,7 @@ for its boundary pre-pass:
 
 | name | carrier |
 |---|---|
-| `bool_torus_region_component` | a bare literal: which of a plane's two curves a root lies on, in metres (a meridian plane's `(y − c)·ρ̂`, on a leg's meridian and on a ring torus's meridian edge alike; an oval's `(y − c)·m`; any other circle edge's distance from its own circle); which of those a ring's circle edge is (its lean off the axis at `R` less half a Villarceau circle's, `√(R² − r²)/2`); and whether an edge in a leg's plane is on the leg's own circle (a meridian's centre against the leg's `ρ̂`, a parallel's radius less the leg's) |
+| `bool_torus_region_component` | a bare literal: which of a plane's two curves a root lies on, in metres (a leg's meridian's `(y − c)·ρ̂`; an oval's `(y − c)·m`; how much nearer it stands to a circle or ellipse edge than to that edge's mirror through the torus's centre); and whether an edge in a leg's plane is on the leg's own circle (a meridian's centre against the leg's `ρ̂`, a parallel's radius less the leg's) |
 | `bool_torus_region_span` | a bare literal: a crossing's parameter against its edge's span ends, at the circle's radius or the tube's; where that is in band, the cosine of its angle from the span's middle against the half-span's, at the same lever |
 | `bool_torus_region_at` | a bare literal: a crossing's place along its leg from the leg's start, at the leg's radius |
 | `bool_torus_region_corner` | a bare literal: a first leg's crossing, or an end of an edge on its circle, against its corner; on a spindle sheet, a meridian's crossing or corner against its apex |
@@ -3441,6 +3441,7 @@ no ray through the segment. `bool_cone_apex_nappe` left the tree with
 |---|---|
 | `bool_ruled_region_frame` | a bare literal: the point's distance from a cylinder's axis, or from a cone's apex (`Zero` reads the point from the apex) |
 | `bool_ruled_region_nappe` | a bare literal: a point's height over the cone's apex along the axis — the query's, a generator's target, a conic edge's middle, a line edge's end, a conic's root on a ruling leg's meridian plane |
+| `bool_ruled_region_spline_nappe` | a bare literal: a spline edge's control point's height over a cone's apex on the query's nappe, less the band's zero and escalation |
 | `bool_ruled_region_component` | a bare literal: which curve of a leg's plane a root lies on, and an edge's offset from that plane: anywhere on an edge parallel to it, and beside a ruling leg a line edge's at its two ends and at the two ends of its stretch along the leg |
 | `bool_ruled_region_collinear` | a bare literal: whether a line edge lies on a ruling leg's line, by its ends' larger distance from it |
 | `bool_ruled_region_span` | a bare literal: a root's parameter against its edge's span ends, at the conic's smaller semi-axis or the line's unit speed |
@@ -3719,7 +3720,7 @@ the old spellings, as the sweeps wrote them.
 
 **Roster change: seventeen names leave, and two join.** The sphere, torus
 and ruled region doors (`topo/src/boolean/{sphere,torus,ruled}_region.rs`)
-read where a leg meets a boundary edge in one place, `region::landings`:
+read where a leg meets a boundary edge in one place, `region::meetings`:
 one curve across the other's plane through the plane door
 (`geom_brep::curve_face::plane_crossing::span_plane_meet`), whose own
 `plane_crossing_*` rows now carry those roots, and the root then on its

@@ -22,7 +22,7 @@ use pncad::geom_core::Tol;
 use pncad::prelude::MM;
 use viewer::evalseam::{CertifyDone, CertifyRequest, CertifyService};
 use viewer::generation::Generation;
-use viewer::nodes::{Certified, NodeRow, Readout};
+use viewer::nodes::{Certified, Judged, NodeRow, Readout};
 use viewer::props::Notation;
 use viewer::session::{AssertedSeat, DocSession, SessionOp};
 use viewer::test_support::{CLEARANCE_SIDE as SIDE, STEP_GAP as GAP, len, two_blocks_apart};
@@ -190,7 +190,7 @@ fn a_landing_asks_the_certify_seam_only_when_it_holds_a_clearance() {
         "the requirement's landing asks once, under its own generation"
     );
     assert_eq!(cleared(&session, id).answer, Certified::Certifying);
-    assert_eq!(cleared(&session, id).state(), viewer::nodes::CERTIFYING);
+    assert_eq!(cleared(&session, id).judged(), Judged::Pending);
 }
 
 /// **A newer request cancels the older job, and its answer is dropped**:
@@ -250,8 +250,8 @@ fn a_newer_request_cancels_the_certify_job_and_its_late_answer_settles_nothing()
     );
 }
 
-/// **A cancelled evaluation leaves its row saying certifying stopped**,
-/// never `certifying…`: the request that replaced the landing stopped
+/// **A cancelled evaluation leaves its row pending, saying certifying
+/// stopped**: the request that replaced the landing stopped
 /// its certify job, and the cancel means no landing comes to certify
 /// again — so the row says what is true, and how to resume.
 ///
@@ -276,7 +276,7 @@ fn a_cancelled_evaluation_leaves_its_row_saying_certifying_stopped() {
     session.pump();
     assert!(!session.certifying(), "the premise: nothing is certifying");
     let row = cleared(&session, id);
-    assert_eq!(row.state(), "not certified");
+    assert_eq!(row.judged(), Judged::Pending);
     assert_eq!(
         row.sentence().map(|said| said.to_string()).as_deref(),
         Some(viewer::nodes::CERTIFY_STOPPED)
@@ -308,32 +308,32 @@ fn each_certified_verdict_reads_as_its_equation_in_the_documents_words() {
         (
             ClearanceBounds::AtLeast(len(0.005)),
             format!("clearance({l}, {r}) ≥ 5 mm"),
-            "Holds",
+            Judged::Holds,
             None,
         ),
         (
             ClearanceBounds::AtLeast(len(0.02)),
             format!("clearance({l}, {r}) ≥ 20 mm"),
-            "Violated",
-            Some("a violating pair 10 mm apart"),
+            Judged::Broken,
+            Some("found a pair 10 mm apart"),
         ),
         (
             ClearanceBounds::AtMost(len(0.02)),
             format!("clearance({l}, {r}) ≤ 20 mm"),
-            "Within",
-            Some("a pair 10 mm apart lies within it"),
+            Judged::Holds,
+            Some("found a pair 10 mm apart"),
         ),
         (
             ClearanceBounds::AtMost(len(0.005)),
             format!("clearance({l}, {r}) ≤ 5 mm"),
-            "Exceeded",
-            Some("every pair is farther apart than the upper bound"),
+            Judged::Broken,
+            Some("found every pair farther apart than that"),
         ),
         (
             ClearanceBounds::Equal(len(0.02)),
             format!("clearance({l}, {r}) = 20 mm"),
-            "Violated",
-            Some("a violating pair 10 mm apart"),
+            Judged::Broken,
+            Some("found a pair 10 mm apart"),
         ),
         (
             ClearanceBounds::Within {
@@ -341,8 +341,8 @@ fn each_certified_verdict_reads_as_its_equation_in_the_documents_words() {
                 hi: len(0.02),
             },
             format!("5 mm ≤ clearance({l}, {r}) ≤ 20 mm"),
-            "Within",
-            Some("a pair 10 mm apart lies within it"),
+            Judged::Holds,
+            Some("found a pair 10 mm apart"),
         ),
     ];
     let ids: Vec<RecipeNodeId> = cases
@@ -353,8 +353,8 @@ fn each_certified_verdict_reads_as_its_equation_in_the_documents_words() {
     for (id, (_, equation, state, detail)) in ids.into_iter().zip(cases) {
         let row = cleared(&session, id);
         assert_eq!(row.equation(IN_MM), equation);
-        assert_eq!(row.state(), state, "{equation}: {:?}", row.answer);
-        assert_eq!(row.detail(IN_MM).as_deref(), detail, "{equation}");
+        assert_eq!(row.judged(), state, "{equation}: {:?}", row.answer);
+        assert_eq!(row.found(IN_MM).as_deref(), detail, "{equation}");
         assert_eq!(
             row.sentence(),
             None,
@@ -394,7 +394,7 @@ fn a_face_seat_reads_as_the_face_the_document_names() {
             wall = viewer::nodes::said(&pncad::document::sentence!(wall))
         ),
     );
-    assert_eq!(row.state(), "Holds", "{:?}", row.answer);
+    assert_eq!(row.judged(), Judged::Holds, "{:?}", row.answer);
 }
 
 /// The left block's wall at `x = SIDE`, the one facing the right block,
@@ -457,7 +457,7 @@ fn a_refused_bound_reads_as_the_kernels_sentence_and_recourse() {
             panic!("{name}: the kernel refuses the bound: {:?}", row.answer);
         };
         assert_eq!(*got, name);
-        assert_eq!(row.state(), "Refused");
+        assert_eq!(row.judged(), Judged::Undecided);
         assert_eq!(
             row.sentence().as_ref(),
             Some(sentence),
@@ -842,7 +842,11 @@ fn a_clearances_bounds_are_rows_that_take_a_formula_and_round_trip() {
         requirement(left, right, ClearanceBounds::AtLeast(len(0.0))),
     );
     session.pump();
-    assert_eq!(cleared(&session, id).state(), "Holds", "contact holds");
+    assert_eq!(
+        cleared(&session, id).judged(),
+        Judged::Holds,
+        "contact holds"
+    );
     let declared = session.perform(SessionOp::DeclareVar {
         name: pncad::document::VarName::new("gap").expect("a name"),
         value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, 0.005),
@@ -856,8 +860,8 @@ fn a_clearances_bounds_are_rows_that_take_a_formula_and_round_trip() {
     assert!(written.refusal.is_none(), "{:?}", written.refusal);
     session.pump();
     assert_eq!(
-        cleared(&session, id).state(),
-        "Holds",
+        cleared(&session, id).judged(),
+        Judged::Holds,
         "10 mm apart is at least 5 mm"
     );
     let gap = session.committed_doc().var_named("gap").expect("declared");
@@ -868,8 +872,8 @@ fn a_clearances_bounds_are_rows_that_take_a_formula_and_round_trip() {
     assert!(moved.refusal.is_none(), "{:?}", moved.refusal);
     session.pump();
     assert_eq!(
-        cleared(&session, id).state(),
-        "Violated",
+        cleared(&session, id).judged(),
+        Judged::Broken,
         "10 mm apart is not at least 20 mm"
     );
 
