@@ -3242,8 +3242,8 @@ where
         let floor = walk.budgets.max_cell_depth;
         let probe_here = pair.fresh
             || pair.depth == floor
-            || at_floor_of(&pair.a, (x.u, x.v), floor)
-            || at_floor_of(&pair.b, (y.u, y.v), floor);
+            || at_floor(pair.a.cuts, floor)
+            || at_floor(pair.b.cuts, floor);
         let mut split = Open {
             below: false,
             above: false,
@@ -6262,10 +6262,9 @@ struct Cell {
     /// [`CellRegion::Outside`] ([`RegionMemo::ask`]), since the cap's
     /// points are none of its image's.
     capped: bool,
-    /// Probe r25: what [`at_floor`] multiplies the cell's area share by:
-    /// 1, but for the sliver a far-end cut left, which is charged one
-    /// halving of its parent and not its width.
-    credit: f64,
+    /// How many cuts made the cell from its window, whatever each left:
+    /// the count the depth floor is read on ([`at_floor`]).
+    cuts: u32,
 }
 
 impl Cell {
@@ -6296,7 +6295,7 @@ impl Cell {
                 v,
                 enc: image,
                 capped: false,
-                credit: 1.0,
+                cuts: 0,
             };
         };
         let pad = Interval::from_bounds(-cap.outset, cap.outset);
@@ -6305,7 +6304,7 @@ impl Cell {
             v,
             enc: Point3::new(image.x + pad, image.y + pad, image.z + pad),
             capped: true,
-            credit: 1.0,
+            cuts: 0,
         }
     }
 
@@ -6318,7 +6317,7 @@ impl Cell {
             v,
             enc: enclosure(surface, u, v),
             capped: false,
-            credit: 1.0,
+            cuts: 0,
         }
     }
 
@@ -7162,6 +7161,18 @@ fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
     (u != v).then_some(v)
 }
 
+/// `axis`, or the other one where no float lies strictly between the
+/// cell's sides on it: such an axis is at its own floor, and a cut there
+/// would leave a copy of the cell.
+fn splittable(cell: Cell, axis: Axis) -> Axis {
+    let (lo, hi) = cell.along(axis);
+    if lo.next_up() < hi {
+        axis
+    } else {
+        axis.other()
+    }
+}
+
 /// The axis `cell` of `root` is halved on.
 fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
     let (ru, rv) = match axes {
@@ -7433,7 +7444,7 @@ fn split_by<T: Real>(
     // A named axis decides nothing but cost.
     let halve = |split_b: bool, named: Option<Axis>| -> Result<(CellPair, CellPair), Uncut> {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis = named.unwrap_or_else(|| split_axis(cell, root, axes));
+        let axis = splittable(cell, named.unwrap_or_else(|| split_axis(cell, root, axes)));
         let at = match axes {
             Axes::Metric => {
                 let shared = near.map(|(n, band)| (n.side(split_b), band));
@@ -7478,7 +7489,7 @@ fn split_self<T: Real>(
     floor: u32,
 ) -> Result<[CellPair; 3], Uncut> {
     let cell = pair.a;
-    let axis = split_axis(cell, w, Axes::Metric);
+    let axis = splittable(cell, split_axis(cell, w, Axes::Metric));
     let (lo, hi) = cell.along(axis);
     let [p, q] = halves(cell, w, axis, geom::mid_param(lo, hi), floor)?;
     let depth = pair.depth + 1;
@@ -7510,62 +7521,26 @@ fn halves<T: Real>(
     at: f64,
     floor: u32,
 ) -> Result<[Cell; 2], Uncut> {
-    if cell.credit == 1.0 && !far_end(cell, root, axis, at) {
-        return cut((cell.u, cell.v), (root.u, root.v), axis, at, floor)
-            .map(|parts| parts.map(|(u, v)| Cell::on(root, u, v)));
-    }
-    if at_floor_of(&cell, (root.u, root.v), floor) {
-        return Err(Uncut::Floor);
-    }
-    let half = area_share((cell.u, cell.v), (root.u, root.v)) * cell.credit / 2.0;
-    let lined = far_end(cell, root, axis, at);
-    cut((cell.u, cell.v), (root.u, root.v), axis, at, u32::MAX).map(|parts| {
-        parts.map(|(u, v)| {
-            let own = area_share((u, v), (root.u, root.v));
-            let mut c = Cell::on(root, u, v);
-            c.credit = if lined && own * cell.credit < half {
-                half / own
-            } else {
-                cell.credit
-            };
-            c
+    cut((cell.u, cell.v), cell.cuts, axis, at, floor).map(|parts| {
+        parts.map(|(u, v)| Cell {
+            cuts: cell.cuts + 1,
+            ..Cell::on(root, u, v)
         })
     })
-}
-
-/// Probe r25 (`P24_FLOOR`): whether `at` is the far-end cut of `cell`.
-fn far_end<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis, at: f64) -> bool {
-    std::env::var_os("P24_FLOOR").is_some()
-        && injective::line_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v)) == Some(at)
-}
-
-/// Probe r25: the share of a window's area a cell takes.
-fn area_share((u, v): Rect, root: Rect) -> f64 {
-    share(u, root.0).unwrap_or(1.0) * share(v, root.1).unwrap_or(1.0)
-}
-
-/// Probe r25: [`at_floor`] of a cell, its [`Cell::credit`] read.
-fn at_floor_of(c: &Cell, root: Rect, floor: u32) -> bool {
-    if c.credit == 1.0 {
-        return at_floor(c.u, c.v, root.0, root.1, floor);
-    }
-    let least = 0.5f64.powi(i32::try_from(floor).unwrap_or(i32::MAX));
-    area_share((c.u, c.v), root) * c.credit < least * core::f64::consts::SQRT_2
 }
 
 /// A cell's `u` and `v` ranges, or a window's.
 type Rect = ((f64, f64), (f64, f64));
 
-/// **The cell `u × v` of a window `root`, cut on `axis` at `at`**: its
-/// two parts, or why there are none. The floor is read first, on the
-/// CELL ([`at_floor`]): a cell at the depth floor is [`Uncut::Floor`]
-/// wherever the cut would land, and a cell above it is cut, even where
-/// the cut is a reflex corner's line ([`cut_at`]) that leaves one part a
-/// sliver past the floor. Then the grid: `at` not strictly inside the
-/// cell is [`Uncut::Grid`]. A part is read by its own area from then
-/// on, so a sliver is at the floor sooner than its sibling.
-fn cut((u, v): Rect, root: Rect, axis: Axis, at: f64, floor: u32) -> Result<[Rect; 2], Uncut> {
-    if at_floor(u, v, root.0, root.1, floor) {
+/// **The cell `u × v`, made by `cuts` cuts, cut on `axis` at `at`**: its
+/// two parts, or why there are none. The floor is read first
+/// ([`at_floor`]): a cell at the depth floor is [`Uncut::Floor`] wherever
+/// the cut would land. Then the grid: `at` not strictly inside the cell
+/// is [`Uncut::Grid`], so no cut makes an empty part and a copy of the
+/// cell. Each part costs one cut, wherever the cut fell: a sliver a
+/// line's cut leaves may be cut along its length as often as its sibling.
+fn cut((u, v): Rect, cuts: u32, axis: Axis, at: f64, floor: u32) -> Result<[Rect; 2], Uncut> {
+    if at_floor(cuts, floor) {
         return Err(Uncut::Floor);
     }
     let (lo, hi) = match axis {
@@ -7583,31 +7558,18 @@ fn cut((u, v): Rect, root: Rect, axis: Axis, at: f64, floor: u32) -> Result<[Rec
 
 /// The share of a window's span `(rlo, rhi)` that `(lo, hi)` takes on
 /// one axis; `None` where the window spans no width there. Read by
-/// [`Cell::relative`] (as `0`, never the axis halved) and [`at_floor`]
-/// (as `1`, an axis no cut narrows).
+/// [`Cell::relative`] as `0`, never the axis halved.
 fn share((lo, hi): (f64, f64), (rlo, rhi): (f64, f64)) -> Option<f64> {
     (rhi > rlo).then(|| (hi - lo) / (rhi - rlo))
 }
 
-/// **Whether the cell `u × v` of a window `ru × rv` is at the depth
-/// floor `floor`** ([`Budgets::max_cell_depth`]): whether a halving
-/// would take it below `2^-floor` of the window's area, read to the
-/// nearest halving — its area share under `2^-floor·√2`.
-///
-/// Area, so the floor is one cell's and counts its halvings on both
-/// axes together; the cell's own, so one cell's halvings do not spend
-/// its partner's. To the nearest halving, so a cell halved `k` times on
-/// a dyadic window is at the floor exactly when `k >= floor`, and the
-/// rounding of a cell's bounds on a window that is not dyadic moves no
-/// cell across it. An axis the window spans no width of counts whole
-/// ([`share`]). The one predicate both the split ([`cut`]) and the
-/// walk's probe read.
-fn at_floor(u: (f64, f64), v: (f64, f64), ru: (f64, f64), rv: (f64, f64), floor: u32) -> bool {
-    let area = share(u, ru).unwrap_or(1.0) * share(v, rv).unwrap_or(1.0);
-    // `2^-floor`, exact; past the exponent range it is 0, which no area
-    // is under.
-    let floor = 0.5f64.powi(i32::try_from(floor).unwrap_or(i32::MAX));
-    area < floor * core::f64::consts::SQRT_2
+/// **Whether a cell made by `cuts` cuts is at the depth floor `floor`**
+/// ([`Budgets::max_cell_depth`]): the count of the cuts on both axes that
+/// made it from its window, the cell's own, so one cell's cuts do not
+/// spend its partner's. The one predicate both the split ([`cut`]) and
+/// the walk's probe read.
+const fn at_floor(cuts: u32, floor: u32) -> bool {
+    cuts >= floor
 }
 
 // ------------------------------------------------------ the lane door
@@ -13913,7 +13875,7 @@ mod collapse_rows {
             v,
             enc: Point3::<f64>::origin().map(|x| Interval::from_bounds(x, x)),
             capped: false,
-            credit: 1.0,
+            cuts: 0,
         }
     }
 
@@ -13975,7 +13937,7 @@ mod collapse_rows {
             v,
             enc: Point3::<f64>::origin().map(|x| Interval::from_bounds(x, x)),
             capped: false,
-            credit: 1.0,
+            cuts: 0,
         }
     }
 
@@ -14458,7 +14420,7 @@ mod floor_rows {
                 Axis::U => cell.0,
                 Axis::V => cell.1,
             };
-            match cut(cell, root, axis, geom::mid_param(lo, hi), floor) {
+            match cut(cell, taken, axis, geom::mid_param(lo, hi), floor) {
                 Ok([part, _]) => cell = part,
                 Err(Uncut::Floor) => return taken,
                 Err(Uncut::Grid) => panic!("{root:?}: the grid at {taken} cuts"),
@@ -14518,7 +14480,6 @@ mod floor_rows {
         for floor in [1, 6, 40] {
             assert_eq!(cuts_to_the_floor(root, floor, Axis::V, false), floor);
         }
-        assert!(!at_floor(root.0, (0.0, 0.5), root.0, root.1, 6));
     }
 
     /// **A corner cut is read on the cell, not on its sliver**: a
@@ -14530,9 +14491,10 @@ mod floor_rows {
     #[test]
     fn a_corner_cut_is_read_on_the_cell_not_its_sliver() {
         let root: Rect = ((0.0, 1.0), (0.0, 1.0));
-        let [sliver, rest] = cut(root, root, Axis::U, 1e-13, 40).expect("the whole window is cut");
-        assert!(at_floor(sliver.0, sliver.1, root.0, root.1, 40));
-        assert!(!at_floor(rest.0, rest.1, root.0, root.1, 40));
+        let [sliver, rest] = cut(root, 0, Axis::U, 1e-13, 40).expect("the whole window is cut");
+        for part in [sliver, rest] {
+            assert!(cut(part, 1, Axis::V, 0.5, 40).is_ok(), "{part:?}");
+        }
     }
 
     /// **The floor is read before the grid**: a cell at the floor whose
@@ -14541,10 +14503,9 @@ mod floor_rows {
     /// read first.
     #[test]
     fn the_floor_is_read_before_the_grid() {
-        let root: Rect = ((0.0, 1.0), (0.0, 1.0));
         let cell: Rect = ((0.0, 0.5), (0.0, 1.0));
-        assert_eq!(cut(cell, root, Axis::U, 0.75, 1), Err(Uncut::Floor));
-        assert_eq!(cut(cell, root, Axis::U, 0.75, 2), Err(Uncut::Grid));
+        assert_eq!(cut(cell, 1, Axis::U, 0.75, 1), Err(Uncut::Floor));
+        assert_eq!(cut(cell, 1, Axis::U, 0.75, 2), Err(Uncut::Grid));
     }
 
     /// The halvings a cell's area share stands for, to the nearest.
@@ -14593,8 +14554,7 @@ mod floor_rows {
         let report = sweep.run(&windows, &windows, true, |c| {
             let (ra, rb) = ((c.x.u, c.x.v), (c.y.u, c.y.v));
             offered.push((
-                at_floor(c.ca.u, c.ca.v, ra.0, ra.1, floor)
-                    || at_floor(c.cb.u, c.cb.v, rb.0, rb.1, floor),
+                at_floor(c.ca.cuts, floor) || at_floor(c.cb.cuts, floor),
                 halvings(&c.ca, ra) + halvings(&c.cb, rb),
             ));
             Err::<(), _>("no witness".to_owned())

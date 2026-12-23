@@ -3989,9 +3989,14 @@ pub(crate) fn line_cut(
     let omid = geom::mid_param(olo, ohi);
     b.edges
         .iter()
-        .filter(|e| e.arc.is_some())
-        .flat_map(|e| &e.uses)
-        .find_map(|u| {
+        // A seam's two halves are the chart's identification: the face
+        // goes on across its line, and no part beside it is empty.
+        .filter(|e| {
+            e.arc.is_some()
+                && (e.uses.len() == 1 || std::env::var_os("P25_SEAMCUT").is_some())
+        })
+        .flat_map(|e| e.uses.iter().map(move |u| (e, u)))
+        .find_map(|(e, u)| {
             let iso = u.iso.filter(|iso| iso.held == axis)?;
             let at = if periodic(surface, axis) {
                 wrap(iso.at, middle)
@@ -4002,6 +4007,13 @@ pub(crate) fn line_cut(
                 .any(|r| r.lo() <= ohi && olo <= r.hi());
             if !beside {
                 return None;
+            }
+            if std::env::var_os("P25_CUTPRINT").is_some() {
+                eprintln!(
+                    "P25C edge={:?} uses={} axis={axis:?} stored=[{}, {}] at=[{}, {}] cell=({}, {}) cross=({olo}, {ohi})",
+                    e.key, e.uses.len(), p24::b(iso.at.lo()), p24::b(iso.at.hi()),
+                    p24::b(at.lo()), p24::b(at.hi()), p24::b(lo), p24::b(hi)
+                );
             }
             // The face past the cell's high end, or past its low end.
             if face_side(u, iso, b.orientation())? > 0.0 {
@@ -20406,7 +20418,15 @@ fn departure(
     p24::arm(0);
     p24::SUB.with(|a| a.borrow_mut().clear());
     p24::WIDEONLY.with(|w| w.set(false));
-    let got = first_order(x, y, near, band, two, faces);
+    let got = match two.then(|| joint_box(x, y, near, band)).flatten() {
+        Some(v) => {
+            if std::env::var_os("P25_VPRINT").is_some() {
+                eprintln!("P25V at {v:?} | {} / {}", p24::cell(x), p24::cell(y));
+            }
+            Outcome::Certified { corner: false }
+        }
+        None => first_order(x, y, near, band, two, faces),
+    };
     if p24::WIDEONLY.with(|w| w.get()) {
         let a = p24::ARM.with(|a| a.get());
         let kind = match &got {
@@ -20775,6 +20795,80 @@ impl<'r> PlaneCorner<'r> {
             enclosure_sign_as(arrive.dot(leave), SELF_INTERSECTION_CORNER),
         )
     }
+}
+
+/// **The vertex whose joint a cell of the pair lies whole inside**
+/// (probe r25, `P25_VBOX`): the pair then meets there, if at all, within
+/// the vertex both faces hold, which the joint concession (the module
+/// docs) already takes as one point. A verdict on where the faces can
+/// meet, not a separator: nothing is signed. Each of these is read:
+///
+/// - the vertex is one both faces hold, by key (`P25_MUT_PARTNER` drops
+///   it);
+/// - exactly two of the cell's face's half-edges end at it, by key, on
+///   lines of the two axes ([`chart_corners`]; `P25_MUT_ENDS` takes any
+///   two lines), and the cell lies whole inside both lines' enclosures;
+/// - no other vertex's joint reaches the cell;
+/// - the cell's ball is within the `4ε` in metres the joint concedes.
+fn joint_box(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Option<VertexKey> {
+    std::env::var_os("P25_VBOX")?;
+    let holds = |p: &Piece<'_>, v: VertexKey| p.boundary.edges.iter().any(|e| e.ends.contains(&v));
+    let partner = std::env::var_os("P25_MUT_PARTNER").is_none();
+    let of = |p: &Piece<'_>, q: &Piece<'_>| -> Option<VertexKey> {
+        if p.ball.reach().hi() > 2.0 * band.zero() {
+            return None;
+        }
+        let inside = |iso: Iso| {
+            let (lo, hi) = iso.held.of((p.u, p.v));
+            let at = if periodic(p.surface, iso.held) {
+                wrap(iso.at, geom::mid_param(lo, hi))
+            } else {
+                iso.at
+            };
+            at.is_certified() && at.lo() <= lo && hi <= at.hi()
+        };
+        let reaches = |e: &Rim, k: usize| {
+            e.uses.iter().any(|u| {
+                let Some(end) = u.image.map(|i| i[k]) else {
+                    return true;
+                };
+                [Axis::U, Axis::V].into_iter().all(|axis| {
+                    let (lo, hi) = axis.of((p.u, p.v));
+                    let c = match axis {
+                        Axis::U => end.x,
+                        Axis::V => end.y,
+                    };
+                    turned_copies(c, geom::mid_param(lo, hi), periodic(p.surface, axis))
+                        .any(|c| !(c.hi() < lo || hi < c.lo()))
+                })
+            })
+        };
+        if std::env::var_os("P25_MUT_ENDS").is_some() {
+            let on = |axis: Axis| {
+                p.boundary.edges.iter().flat_map(|e| &e.uses).any(|u| {
+                    u.iso.is_some_and(|iso| iso.held == axis && inside(iso))
+                })
+            };
+            return (on(Axis::U) && on(Axis::V))
+                .then(|| near.vertices.first().copied())
+                .flatten();
+        }
+        let (v, _) = chart_corners(p.boundary)
+            .into_iter()
+            .find(|(v, [a, b])| {
+                (!partner || near.vertices.contains(v) && holds(q, *v))
+                    && inside(a.2)
+                    && inside(b.2)
+            })?;
+        let other = p.boundary.edges.iter().any(|e| {
+            e.ends
+                .iter()
+                .enumerate()
+                .any(|(k, w)| *w != v && reaches(e, k))
+        });
+        (!other).then_some(v)
+    };
+    of(x, y).or_else(|| of(y, x))
 }
 
 /// [`departure`]'s separators, before a tied vertex is read.
