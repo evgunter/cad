@@ -648,8 +648,8 @@ impl<T: Decide> ConeLine<T> {
     /// steep as the cone or steeper has no such point.
     ///
     /// The least elevation over the stretch is read at that point held to
-    /// it, and the whole line's at the point itself, met at an enclosure
-    /// with its closed form.
+    /// it, and the whole line's, from this side's nappe, at the point itself,
+    /// met at an enclosure with its closed form.
     fn on_side(
         &self,
         side: Side<T>,
@@ -673,7 +673,13 @@ impl<T: Decide> ConeLine<T> {
                 out * self.cos - climb * self.sin
             },
             lowest: || {
-                Some(T::meet_readings(self.dist(free), || {
+                let (from, n) = (
+                    point(self.line, free) - self.axis.origin,
+                    self.axis.dir.get(),
+                );
+                let over = height + climb * (free - self.nearest);
+                let there = from.cross(n).norm() * self.cos - over * self.sin;
+                Some(T::meet_readings(there, || {
                     self.off_axis * turn / self.across - height * self.sin
                 }))
             },

@@ -1,4 +1,4 @@
-//! **A line's run on a cone** (`carrier_distance::cone_run`): on one nappe
+//! **A line's run on a cone** (`carrier_distance::ConeLine`): on one nappe
 //! by its ends and its least point, across the apex by its two sides, and
 //! what `cross` answers from it. Every length is a multiple of the session
 //! band, so the rows read the same question at each ε row.
