@@ -480,4 +480,68 @@ mod tests {
         let anywhere = cells.arm_outward([zero; 3], 0.0, hull((0.5, f64::INFINITY)));
         assert_eq!(anywhere, Ok(0.5), "a reach with no upper end");
     }
+
+    /// The unit-wide strip `x ∈ [0, 2]` in `z = 0`, rational, with a crease
+    /// at `x = 1` (a double knot at degree 2).
+    fn creased() -> geom::NurbsSurface<f64> {
+        let kv = geom_core::spline::KnotVector::clamped;
+        let ku = kv(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+        let along = [(0.0, 1.0), (0.5, 2.0), (1.0, 1.0), (1.5, 2.0), (2.0, 1.0)];
+        let control = along
+            .iter()
+            .flat_map(|&(x, _)| [0.0, 1.0].map(|y| Point3::new(x, y, 0.0)))
+            .collect();
+        let weights = along.iter().flat_map(|&(_, w)| [w, w]).collect();
+        geom::NurbsSurface::new(
+            ku,
+            kv(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control,
+            weights,
+        )
+        .unwrap()
+    }
+
+    /// **A crease within the reach's upper end refuses, on the end itself
+    /// and at `∞`**: the least reach at which a point's arm refuses, found
+    /// to the last bit, is refused as a bracket's upper end too, and one
+    /// number less is read; and a bracket with no upper end takes in the
+    /// crease wherever it is. Red where the walk stops one number short of
+    /// the upper end, and where an upper end of `∞` is walked to the lower
+    /// one.
+    #[test]
+    fn a_crease_on_the_reachs_upper_end_or_under_infinity_refuses() {
+        use crate::ChartArmRefusal::CreaseWithinReach;
+        let cells = crate::ChartArmCells::spans(&creased().included()).unwrap();
+        let p = [-1.0, 0.5, 0.0];
+        let at = |reach: f64| cells.arm_within(Point3::new(p[0], p[1], p[2]), 0.0, reach);
+        let (mut read, mut refused) = (0.5_f64, 4.0_f64);
+        assert!(at(read).is_ok() && at(refused) == Err(CreaseWithinReach));
+        while read.next_up() < refused {
+            let middle =
+                geom_core::mid_param(read, refused).clamp(read.next_up(), refused.next_down());
+            match at(middle) {
+                Ok(_) => read = middle,
+                Err(why) => {
+                    assert_eq!(why, CreaseWithinReach);
+                    refused = middle;
+                }
+            }
+        }
+        let boxed = |hi: f64| cells.arm_outward(p.map(|x| hull((x, x))), 0.0, hull((0.5, hi)));
+        assert_eq!(boxed(read), Ok(0.5), "short of the crease");
+        assert_eq!(boxed(refused), Err(CreaseWithinReach), "on the upper end");
+        assert_eq!(boxed(f64::INFINITY), Err(CreaseWithinReach), "no upper end");
+    }
+
+    /// **A reach that may be no length reads no arm**: its lower end zero
+    /// or negative. Red where the arm cut at the lower end is answered
+    /// whatever its sign.
+    #[test]
+    fn a_reach_that_may_be_no_length_reads_no_arm() {
+        let cells = crate::ChartArmCells::spans(&dented().included()).unwrap();
+        for lo in [0.0, -1.0] {
+            let got = cells.arm_outward([hull((0.0, 0.0)); 3], 0.0, hull((lo, 1.0)));
+            assert_eq!(got, Err(crate::ChartArmRefusal::Unbounded), "from {lo}");
+        }
+    }
 }
