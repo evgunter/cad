@@ -2832,8 +2832,8 @@ fn a_slit_ends_inside_an_edge_of_its_faces_rim() {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Edge, Face, Vertex};
     let across = |b: [f64; 3], c: [f64; 3]| -> Part { ([0.5, 0.0, 0.0], [0.0, 1.0, 0.0], b, c) };
-    let down = across([0.0, 0.0, -0.3], [0.2, 0.0, -0.1]);
-    let up = across([0.2, 0.0, 0.1], [0.0, 0.0, 0.3]);
+    let down = across([0.2, 0.0, -0.1], [0.0, 0.0, -0.3]);
+    let up = across([0.0, 0.0, 0.3], [0.2, 0.0, 0.1]);
     let block: Part = (
         [0.2, 0.4, -0.1],
         [0.1, 0.0, 0.0],

@@ -2,8 +2,9 @@
 id: a-face-parted-after-a-substitution-does-not-union-on-the-gate
 kind: issue
 title: A brick unioned with a tile under its face and a keel parting that face does not build on the gate
-status: open
+status: closed
 opened: 2026-12-17
+closed: 2026-12-23
 priority: P2
 cost: E
 ---
@@ -26,3 +27,18 @@ reads at the at-rest gate, so that gate is the likely refuser. Not traced.
 
 Print the refusal at `:373`, then attach the test to the row that owns
 it, or keep this row.
+
+## Closed
+
+The refuser was the gate's tie reading, `SelfContactUnread { EdgeFaceEndUnrecorded }`,
+on a valid body. The keel's edge lies in the parted face from rim to rim. Each
+of its ends rests inside an **edge** of that rim, and the op records it there (a
+vertex–edge record at each end, beside the edge–face record).
+`census::ties::slit_ends` read an end at a corner of the rim, inside the face, or
+at a rim corner inside the edge, and not that one. It reads it now, and the test
+passes in both mirrors.
+
+An end named on the rim need not be where the edge enters the face, so the two
+named ends are also held to the bounds of the one stretch the edge lies in the
+face over (`census::ties::one_overlap`;
+`record_ties::a_slits_end_is_where_its_edge_enters_the_face`).

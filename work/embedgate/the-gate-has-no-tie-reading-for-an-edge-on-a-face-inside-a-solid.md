@@ -50,6 +50,7 @@ Branch `embedgate/edge-face-ties`, stacked on `embedgate/edge-span-ties` (PR 875
   - Caveat: the census's `Declared::index` lets an edge–face record back the vertex-on-face event at `e`'s conventional vertices. A door may therefore have folded that vertex–face record into the edge–face one. That is the doors' gap, and the census below counts it.
 - **a vertex of `f`'s rim inside `e`**: a confirmed vertex–edge record of that vertex on `e` (8729's cut).
 - **an end of `e` at a vertex of `f`'s rim**: one vertex, one point key or a vertex–vertex record.
+- **an end of `e` inside an edge of `f`'s rim**: a confirmed vertex–edge record of that end on that edge (`a-face-parted-after-a-substitution-does-not-union-on-the-gate`, 2026-12-23).
 - **`e` crossing an edge of `f`'s rim at a point inside both**: this needs an edge–edge crossing record, a kind that refuses `EdgeCrossing`. It refuses `EdgeFaceAcrossRim`.
 
 Fewer than two named ends refuse `EdgeFaceEndUnrecorded`. More than two refuse `EdgeFace` (contradictory records; kept fail-loud, with a comment on its producer).
