@@ -1052,8 +1052,7 @@ pub fn scene_of_body(
 /// the rung. The terms, by direction:
 ///
 /// - **Under the budget.** A planar face that has stopped subdividing
-///   is priced as if it would go on. This is the large term, and it is
-///   why the tour's die lands at 0.927 of the budget.
+///   is priced as if it would go on.
 /// - **Over it: the `sagitta_step` curvature.** `mesh::sizing`'s
 ///   `sagitta_step` (cylinders, cones, spheres) is `2·acos(1 − δ/ρ)`,
 ///   steeper than `√δ`, so across a factor of 8 its step shrinks by up
