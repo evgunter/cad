@@ -2,12 +2,12 @@
 id: a-nurbs-face-against-a-torus-has-no-section-arm
 kind: issue
 title: A NURBS face against a torus face has no C5 section arm, so lily wall 8 (the leaf grown out of the stem) cannot join once its spline seams cross
-status: parked
 opened: 2026-10-29
 priority: P0
 cost: H
 refs: [a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm, a-spline-span-against-a-curved-face-is-not-dispatched-to-the-composite]
-blocked_on: [the-chart-tube-never-narrows-a-window-below-its-pcurve-span, an-unread-rider-related-only-by-its-own-vertices-refuses]
+status: closed
+closed: 2026-12-22
 ---
 
 
@@ -114,3 +114,25 @@ At the K sweep's scalar the pin still reads `NoMarch`. — (SSIARITH orchestrato
 ## 2026-12-17 — a blocker pruned by SECTTORUS's c5 survey
 
 `c5-plane-torus-cone-cylinder-arms` closed and is off `blocked_on`: lily wall 8's tilted cap is read on the section value's march, and wall 8 builds at ε 1e-9 (`demos/tour/src/lily.rs` `wall8_measures`). Whether this row's own NURBS × torus arm is now carried, so that the row itself closes, was not measured.
+
+## Closed (2026-12-22, `sectarms/demo-joins-remeasure`)
+
+The arm is carried. `pair_section::spline_implicit` takes a torus as a
+partner beside the plane, cylinder and sphere (Ev's NURBS × implicit arm,
+PR 6121), and `edge_nurbs::residual_nurbs_limbs` certifies its chords at
+rest. On main `cef6ddf28e` this row's consumer, lily wall 8, gets its
+torus × spline sections, mints its edges and passes the join at every ε:
+
+- 1e-6: the union builds and meshes closed; its volume refuses
+  (`quad/a-trim-pieces-one-way-test-refuses-two-demo-joins-at-1e-6`);
+- 1e-9: the union builds, meshes closed, and measures 0.0579238 ± 1.7e-6 m³;
+- 1e-12: the union is built and refused at its result's volume
+  (`a-trimmed-faces-round-cost-does-not-count-its-images-own-knots`).
+
+Neither stop left is the section's. Of the two blockers,
+`ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span`
+closed with this row, and
+`splice/an-unread-rider-related-only-by-its-own-vertices-refuses` no
+longer reaches the wall. At the K sweep's scalar the section still
+refuses `NoMarch`, which is
+`the-torus-spline-germ-section-has-no-march-lane-at-the-recording-scalar`'s.
