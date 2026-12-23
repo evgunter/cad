@@ -224,6 +224,8 @@ impl<T: Decide> ReachBounds<'_, T> {
                 band,
             )
         });
+        // This verdict is the answer's only record: a splice that dropped
+        // it would let two runs answer differently unseen.
         geom_core::k_stats::splice_superseded(log);
         if matches!(
             binds,

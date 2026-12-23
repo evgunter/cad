@@ -4054,3 +4054,12 @@ Times in this entry are clock readings where given. The first three items happen
 - 2026-12-23 19:29Z — **The motion step starts now, stacked on PR 9031's branch** (`oneround/motion-step` from `ca18c0256e`; `briefs/motion-step.md`), since the direction unit waits for it and nothing in PR 9031 is likely to be reshaped. Letter M, single FULL review, as its item says. It sends a sheet of every mint before it writes code: what becomes of PR 9031's keep is the open part. Session `session_01EdpJs8owQU8YZBKYaCn9eB`.
 - 2026-12-23 19:30Z — **The near-tangent line starts too, stacked on PR 9825's branch** (`oneround/near-tangent-line` from `44f3cb90ad`; `briefs/near-tangent-line.md`). Letter M, single FULL review: the claims are whether three points read a line's run whole, at `f64` and at `Interval`. The route: a line's distance from an axis or a centre is convex along it, so its run needs no bisection. SPLICE's PR 9793 is open on the same reader, and the brief says so. PR 9825's lane and PR 9580's are not slowed by either new lane, since each has a machine of its own.
   Sessions: the near-tangent line is `session_01EdpJs4rQs38RtdfaieDGSP`. SPLICE has a note on its log.
+
+- 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
+  convert many files and are knocked out by nearly every merge that touches the same ones:
+  9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
+  Until all three are merged, or until 2026-12-24 00:00Z, whichever is first, please do not merge
+  PRs that change `crates/geom-brep/src/{curve_face,curve_pair,pair_section}*` or
+  `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
+  waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
+  PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
