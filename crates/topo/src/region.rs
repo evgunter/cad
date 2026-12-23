@@ -1863,7 +1863,13 @@ mod beside_rows {
         ];
         for (what, offset, place, end, want, red) in rows {
             let at = T::from_f64;
-            let got = one_side_along(offset.map(at), place.map(at), end.map(at), "beside", band);
+            let got = one_side_along(
+                offset.map(at),
+                place.map(at),
+                end.map(at),
+                "test_beside",
+                band,
+            );
             assert_eq!(
                 got,
                 want,
