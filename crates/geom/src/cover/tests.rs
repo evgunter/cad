@@ -2465,6 +2465,7 @@ fn a_far_sections_cover_holds_its_stored_arc() {
 mod gauge_rows;
 mod held_arc_rows;
 mod held_arc_sweep;
+mod whole_span_review_rows;
 mod whole_span_rows;
 
 /// **A crest beside the anchor of a far arc-held ellipse reads at the
