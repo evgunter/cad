@@ -53808,7 +53808,7 @@ mod presentation_rows {
         (0.7, 0.0),
         (0.7, core::f64::consts::PI),
         (2.0, 1.4),
-        (3.14, -3.14),
+        (core::f64::consts::PI - 2e-3, 2e-3 - core::f64::consts::PI),
     ];
 
     /// **A torus's coordinate line beside a section's row is read by the
