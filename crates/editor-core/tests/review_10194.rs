@@ -502,6 +502,7 @@ fn review_no_door_panics_on_a_read_whose_body_is_gone() {
     let mut tried = 0;
     let mut met = 0;
     let mut gone = 0;
+    let mut stranded = 0;
     let mut kinds: BTreeMap<String, [usize; 3]> = BTreeMap::new();
     let mut panics: BTreeMap<String, usize> = BTreeMap::new();
     for walk in 0..walks {
@@ -535,8 +536,20 @@ fn review_no_door_panics_on_a_read_whose_body_is_gone() {
                 }
             }
         }
+        let ran = catch_unwind(AssertUnwindSafe(|| let_through(&doc, &resolver)));
+        match ran {
+            Ok((read, passed)) => {
+                stranded += read;
+                for at in passed {
+                    *panics.entry(format!("let through: {at}")).or_default() += 1;
+                }
+            }
+            Err(_) => *panics.entry("evaluation".to_owned()).or_default() += 1,
+        }
     }
-    println!("tried {tried}, met a dead read {met}, refused as gone {gone}");
+    println!(
+        "tried {tried}, met a dead read {met}, refused as gone {gone}, evaluated over one {stranded}"
+    );
     println!("[tried, met dead, took] by kind: {kinds:#?}");
     assert!(panics.is_empty(), "{panics:#?}");
     assert!(met * 5 > tried, "too few met a dead read: {met} of {tried}");
@@ -706,4 +719,152 @@ fn doc_node(doc: &ProfileDoc, is: impl Fn(&Node<ProfileProgram>) -> bool) -> Rec
         .copied()
         .find(|&id| doc.node(id).is_some_and(&is))
         .expect("one")
+}
+
+fn evaluated(
+    doc: &ProfileDoc,
+    resolver: Option<&std::sync::Arc<dyn editor_core::PartResolver>>,
+) -> editor_core::Evaluation<f64> {
+    editor_core::evaluate::<f64>(
+        doc,
+        None,
+        &editor_core::CancelToken::new(),
+        &editor_core::EvalOptions {
+            resolver: resolver.cloned(),
+            ..Default::default()
+        },
+        Tol::witness(),
+    )
+}
+
+/// The nodes that read a body that is gone and evaluate all the same.
+fn let_through(
+    doc: &ProfileDoc,
+    resolver: &std::sync::Arc<dyn editor_core::PartResolver>,
+) -> (usize, Vec<String>) {
+    let ev = evaluated(doc, Some(resolver));
+    let mut read = 0;
+    let passed = doc
+        .ids()
+        .iter()
+        .copied()
+        .filter(|&id| {
+            let node = doc.node(id).unwrap();
+            // What the node spells, read off its own words and not off
+            // `operand_rows`, which evaluation asks.
+            let text = format!("{:?}", node.authored(doc));
+            let dead = doc.var_ids().into_iter().any(|v| {
+                doc.source(v).is_some()
+                    && doc.unresolved_read(v).is_some()
+                    && (text.contains(&format!("{v:?}"))
+                        || doc
+                            .var_name(v)
+                            .is_some_and(|n| text.contains(&format!("{n:?}"))))
+            });
+            read += usize::from(dead);
+            dead && ev.usable(id).is_ok()
+        })
+        .map(|id| {
+            format!("{:?}", doc.node(id).unwrap().authored(doc))
+                .chars()
+                .take(60)
+                .collect()
+        })
+        .collect();
+    (read, passed)
+}
+
+/// **Evaluation says the read a person wrote**: a source or a member by
+/// its name; and where nothing read has a name left, that a body or a
+/// source was deleted, by no id. The body `dropped` read still stands
+/// when `dropped` is deleted, so no sentence may say that it is gone.
+#[test]
+fn review_evaluation_says_what_the_seat_reads() {
+    let tol = Tol::witness();
+    let doc = ProfileDoc::empty_derived("rv-10194-words", tol);
+    let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, live) = fixture::stood_in(doc, a, a);
+    let (doc, held) = fixture::stood_in(doc, a, a);
+    let (doc, _, row) = fixture::row(doc, a, ("k", 2), editor_core::TargetAxis::X, 2.0);
+    let (doc, bracket) = declare(doc, "bracket", VarDecl::source(Operand::Node(held)));
+    let (doc, spare) = declare(doc, "spare", VarDecl::source(Operand::Var(bracket)));
+    let (doc, dropped) = declare(doc, "dropped", VarDecl::source(Operand::Node(live)));
+    let (doc, grid) = declare(doc, "grid", VarDecl::source(Operand::Node(row)));
+    let (doc, copy) = step(doc, insert(stood(Operand::Node(live))));
+    let copy = copy.unwrap();
+    let anon = doc.copied_read(copy).unwrap();
+    let doc = step(
+        doc,
+        Edit::DefineVar {
+            var: anon.into(),
+            def: VarDecl::source(Operand::Var(bracket)),
+            fresh: Vec::new(),
+        },
+    )
+    .0;
+    assert!(doc.var_name(anon).is_none());
+    let member = || Read::indexed(Operand::Var(grid), vec![Formula::count(0)]);
+    let mut doc = doc;
+    let mut at = Vec::new();
+    for (what, read) in [
+        ("source", Read::plain(Operand::Var(bracket))),
+        ("source of a source", Read::plain(Operand::Var(spare))),
+        ("deleted source", Read::plain(Operand::Var(dropped))),
+        ("member of a named pattern", member()),
+        (
+            "member of a pattern",
+            Read::indexed(Operand::Node(row), vec![Formula::count(0)]),
+        ),
+        ("a node itself", Read::plain(Operand::Node(held))),
+    ] {
+        let (next, id) = step(
+            doc,
+            insert(Node::Union {
+                members: Bodies::spelled(vec![Operand::Node(live).into(), read.into()]),
+            }),
+        );
+        doc = next;
+        at.push((what, id.unwrap()));
+    }
+    let (next, placed) = step(
+        doc,
+        insert(Node::place(
+            member(),
+            Operand::Var(VarId::WORLD),
+            editor_core::stand().bundle(),
+        )),
+    );
+    doc = next;
+    at.push(("a placement of a member", placed.unwrap()));
+    at.push(("an unnamed source of a named one", copy));
+    let doc = step(
+        doc,
+        Edit::DeleteVar {
+            var: dropped.into(),
+        },
+    )
+    .0;
+    let doc = step(doc, Edit::DeleteNode { id: row }).0;
+    let doc = step(doc, Edit::DeleteNode { id: held }).0;
+    let ev = evaluated(&doc, None);
+    let unnamed = "a body or a source that was deleted";
+    for (what, id) in at {
+        let said = ev
+            .node_error(id)
+            .unwrap_or_else(|| panic!("{what}: let through"))
+            .spoken(&doc, &ev)
+            .to_string();
+        let reads = match what {
+            "source" => "bracket, which",
+            "source of a source" => "spare, which",
+            "member of a named pattern" | "a placement of a member" => "grid, which",
+            _ => unnamed,
+        };
+        assert!(
+            said.contains(&format!(" reads {reads}")),
+            "{what} is said as what the seat reads: {said}"
+        );
+        assert!(!said.contains('#'), "{what} is said by no id: {said}");
+    }
+    assert!(doc.node(live).is_some(), "the body `dropped` read stands");
 }

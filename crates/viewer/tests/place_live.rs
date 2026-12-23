@@ -336,7 +336,7 @@ fn the_source_question_goes_with_the_body_it_is_about() {
     assert!(
         matches!(
             asking(&tools),
-            Some(PlaceAsk::Source { space: at, sources }) if at == space && sources.len() == 2
+            Some(PlaceAsk::Source { space: at, sources, .. }) if at == space && sources.len() == 2
         ),
         "{:?}",
         asking(&tools)

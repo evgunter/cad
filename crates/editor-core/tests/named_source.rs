@@ -980,7 +980,7 @@ fn a_union_over_a_source_whose_body_is_gone_is_evaluations_to_refuse() {
         let said = error.spoken(&doc, &ev).to_string();
         assert!(
             said.contains(" reads bracket, which no live operation defines")
-                && said.contains("the operation it read was deleted"),
+                && said.contains("what it read was deleted"),
             "{said}"
         );
     }

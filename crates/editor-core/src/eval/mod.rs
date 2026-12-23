@@ -3331,14 +3331,16 @@ impl crate::spoken::Say for NodeErrorKind {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
             // What was read has gone, and an unnamed source of it has
-            // nothing of its own to be called by.
+            // nothing of its own to be called by. A document keeps no
+            // word of what a deleted variable was, so a body seat says
+            // both: the body, or a source whose body may still stand.
             Self::UnresolvedRead { slot, var } if by.nameless(*var) => write!(
                 f,
                 "its {slot} reads {} that was deleted. {}",
                 match slot.kind() {
                     crate::SlotKind::Is(crate::VarKind::Body)
                     | crate::SlotKind::Placeable
-                    | crate::SlotKind::Cleared => "a body",
+                    | crate::SlotKind::Cleared => "a body or a source",
                     crate::SlotKind::Is(crate::VarKind::Profile) => "a profile",
                     crate::SlotKind::Is(crate::VarKind::Path) => "a path",
                     _ => "something",
@@ -3350,7 +3352,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 format_args!("its {slot} reads "),
                 by.said_var(*var),
                 format_args!(
-                    ", which no live operation defines: the operation it read was deleted. {}",
+                    ", which no live operation defines: what it read was deleted. {}",
                     crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
                 )
             ),
