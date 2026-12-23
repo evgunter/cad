@@ -1107,9 +1107,10 @@ impl<T: Decide> ConicArc<T> {
 
 /// One boundary edge of a planar loop, on its own carrier.
 pub(crate) enum LoopEdge<T: geom_core::Real> {
-    /// A line — which IS its chord — or null scaffolding, a zero-length
-    /// coincident copy.
-    Chord, // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine (a variant, not the boolean's `Chord`)
+    /// A line, with the one its edge holds, read through its two vertices
+    /// ([`geom_brep::line_through`]); or null scaffolding, a zero-length
+    /// coincident copy, which holds none.
+    Chord(Option<geom::Line<T>>), // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine (a variant, not the boolean's `Chord`)
     /// A circle or ellipse arc.
     Conic(ConicArc<T>),
     /// An arc of a spiric oval.
@@ -1193,8 +1194,13 @@ impl<T: Decide> LoopEdge<T> {
         T: geom::StoresFoot,
     {
         Ok(match self {
-            Self::Chord => {
-                match ray_walk::on_segment_margin(a, b, q, &rows.line().segment_rows(), band)? {
+            Self::Chord(held) => {
+                let distance = || {
+                    let read = crate::census::read_through(*held, (a, b));
+                    read.line.distance_within(q, (T::zero(), read.length))
+                };
+                let rows = rows.line().segment_rows();
+                match ray_walk::on_segment_margin(a, b, q, distance, &rows, band)? {
                     Some(on) => EdgeContact::On(on),
                     None => EdgeContact::Off,
                 }
@@ -1218,7 +1224,7 @@ impl<T: Decide> LoopEdge<T> {
             Self::Conic(k) => Some(k.ends),
             Self::Spiric(k) => Some(k.ends()),
             Self::Spline(k) => Some(k.ends()),
-            Self::Chord => None,
+            Self::Chord(_) => None,
         }
     }
 }
@@ -1398,7 +1404,7 @@ pub(crate) fn carrier_loop<T: Decide>(
         keys.push(step.edge);
         covers.extend(step_cover(body, r#loop, step)?);
         let Some(curve) = step.curve else {
-            edges.push(LoopEdge::Chord);
+            edges.push(LoopEdge::Chord(None));
             continue;
         };
         match ConicArc::of(curve.carrier(), curve.turn(), conic, band) {
@@ -1408,7 +1414,7 @@ pub(crate) fn carrier_loop<T: Decide>(
                     unreachable!("a circle or an ellipse is a conic arc above")
                 }
                 // A line: its segment is its two end vertices'.
-                geom::Curve3::Line(_) => LoopEdge::Chord,
+                geom::Curve3::Line(line) => LoopEdge::Chord(Some(line)),
                 geom::Curve3::Spiric { .. } => LoopEdge::Spiric(SpiricArc::new(
                     SpiricOval::of(curve.carrier()).ok_or_else(corrupt)?,
                     curve.params(),
@@ -1803,7 +1809,7 @@ pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<LoopContainment, PointInLoopError> {
     let lp = carrier_loop(cycle, WALK_ROWS.conic(), band)?;
-    if lp.edges.iter().all(|e| matches!(e, LoopEdge::Chord)) {
+    if lp.edges.iter().all(|e| matches!(e, LoopEdge::Chord(_))) {
         return point_in_vertex_polygon(cycle, normal, q, band);
     }
     Ok(
@@ -1881,7 +1887,7 @@ pub(crate) fn carrier_loop_side<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, PointInLoopError> {
     let OffLoop { lp, off } = read;
-    if lp.edges.iter().all(|e| matches!(e, LoopEdge::Chord)) {
+    if lp.edges.iter().all(|e| matches!(e, LoopEdge::Chord(_))) {
         return Ok(polygon_walk(r#loop, &lp.verts, normal, q, band)? == LoopContainment::In);
     }
     Ok(carrier_walk(r#loop, lp, normal, q, band, Boundary::Decided(off))? == WalkSide::In)
@@ -1929,7 +1935,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
         let pieced = match edge {
             LoopEdge::Spiric(_) => Some(UncrossableCarrier::Spiric),
             LoopEdge::Spline(_) => Some(UncrossableCarrier::Spline),
-            LoopEdge::Chord | LoopEdge::Conic(_) => None,
+            LoopEdge::Chord(_) | LoopEdge::Conic(_) => None,
         };
         match (off, pieced) {
             (OffEdge::Unread, Some(carrier)) => {
@@ -1956,7 +1962,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
         |d, side_axis| {
             let mut crossings = RayFault::of(
                 ray_walk::ray_crossings(verts, q, d, side_axis, &ARC_LOOP_ROWS, band, |i| {
-                    matches!(edges[i], LoopEdge::Chord)
+                    matches!(edges[i], LoopEdge::Chord(_))
                 }),
                 escalate,
             )?;
@@ -1983,7 +1989,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
                     LoopEdge::Spline(k) => {
                         k.crossings(q, d, side_axis, band).ok_or(RayFault::Graze)?
                     }
-                    LoopEdge::Chord => 0,
+                    LoopEdge::Chord(_) => 0,
                 };
             }
             Ok(!crossings.is_multiple_of(2))
@@ -2145,7 +2151,7 @@ mod tests {
             face: Default::default(),
             verts: vec![p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)],
             keys: vec![EdgeKey::default(); 4],
-            edges: (0..4).map(|_| LoopEdge::Chord).collect(),
+            edges: (0..4).map(|_| LoopEdge::Chord(None)).collect(),
             covers: Vec::new(),
         };
         assert!(

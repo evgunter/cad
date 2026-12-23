@@ -666,11 +666,12 @@ where
     T: Decide,
     P: RaySpace<T>,
 {
-    on_segment_margin(a, b, q, rows, band).map(|on| on.is_some())
+    on_segment_margin(a, b, q, || P::segment_distance(a, b, q), rows, band).map(|on| on.is_some())
 }
 
 /// [`on_segment`], answering the margin that decided `q` on the segment
-/// (`None` off it).
+/// (`None` off it), with `distance` the reading of how far `q` stands from
+/// it, asked where the segment has a length.
 ///
 /// # Errors
 ///
@@ -679,6 +680,7 @@ pub(crate) fn on_segment_margin<T, P>(
     a: P,
     b: P,
     q: P,
+    distance: impl FnOnce() -> T,
     rows: &SegmentRows,
     band: Band,
 ) -> Result<Option<geom_core::MarginDiag>, Indeterminate>
@@ -692,7 +694,7 @@ where
     // which `Margin::of` admits. The two are the same norm, bit for bit.
     let gap = match decide(rows.segment(), P::length_margin(b.disp(a)), band)? {
         Sign::Zero => P::length_margin(q.disp(a)),
-        _ => Margin::of(P::segment_distance(a, b, q)),
+        _ => Margin::of(distance()),
     };
     // Zero ⇒ on boundary; Positive (Negative unreachable for a
     // distance) ⇒ strictly off this segment.

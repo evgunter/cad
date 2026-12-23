@@ -2,11 +2,13 @@
 id: the-census-reads-an-edges-direction-off-its-two-ends
 kind: issue
 title: The census reads an edge's direction off its two vertices where the ray's pass reads its stored line
-status: open
+status: closed
 opened: 2026-11-15
 priority: P2
 cost: M
 refs: [6958]
+closed: 2026-12-23
+pr: 10137
 ---
 
 Left by the aimed-ray unit (PR 6958), disclosed in its body and raised by
@@ -74,3 +76,21 @@ row schedules a re-spelling, so it waits for the door and is re-judged
 with it: whether the defect is still there with the door on, and
 whether what remains is the door's or the site's
 (`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
+
+## Closed: read along the held line, through both vertices
+
+`edge_geo` takes the direction the edge's line holds, from the first
+vertex, where that passes the second to rounding, and the chord otherwise
+(`geom_brep::line_through`). The disagreement this row was left for, a
+direction from the carrier with ends from the vertices, is then rounding:
+it is carried as `EdgeGeo::miss` and charged where a reading goes by
+lengths.
+
+Un-parked on its own merits, as E12 asks: the change stands at `f64`,
+where a chord's direction is worth its vertices' rounding over the edge's
+length and the held one is exact. A millimetre edge 600 m out reads more
+than `1e-12` off by its chord
+(`a_short_edge_far_out_is_read_along_its_held_line`).
+
+What still reads a chord is
+`a-straight-edge-whose-vertices-stand-off-its-line-is-read-on-its-chord`.
