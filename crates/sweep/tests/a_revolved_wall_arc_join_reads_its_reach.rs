@@ -128,3 +128,35 @@ fn a_join_the_profile_reads_tangent_is_swept_tangent() {
         sweeps(phi, &lifted, tol);
     }
 }
+
+/// At `φ = 19ε` the walls part by `0.95ε` over the narrow face, at the
+/// band's edge: the extrusions and the partial revolution are proved
+/// tangent and stand at rest, and the full turn, whose touch is not
+/// proved, is refused at the join.
+#[test]
+fn a_join_at_the_bands_edge_is_a_tangency_or_refused() {
+    let tol = Tol::witness();
+    let (v, _) = validated(&wall_arc(20.0, 19.0 * tol.eps()));
+    assert_eq!(v.loops()[0].tangent_joints(), &[1]);
+    for depth in [1.0, 4.0, 40.0] {
+        let along = Extrusion::Distance {
+            depth,
+            side: ExtrudeSide::Along,
+        };
+        let got = extrude(&v, along, tol).unwrap_or_else(|e| panic!("{depth} deep: {e:?}"));
+        tangent_join(&format!("{depth} deep"), &got.body, tol);
+    }
+    let got = revolve(&v, axis(), Revolution::Partial(1.0), tol)
+        .unwrap_or_else(|e| panic!("a radian round: {e:?}"));
+    tangent_join("a radian round", &got.body, tol);
+    let refused = revolve(&v, axis(), Revolution::Full, tol)
+        .map(|_| ())
+        .expect_err("the full turn is refused at the join");
+    assert!(
+        matches!(
+            refused,
+            sweep::RevolveError::SliverJoin { .. } | sweep::RevolveError::SmoothJoinRefuted { .. }
+        ),
+        "{refused:?}"
+    );
+}
