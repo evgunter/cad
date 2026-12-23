@@ -1,6 +1,6 @@
-# Review brief: PR @@N@@, every stored meeting keeps its tangent
+# Review brief: PR 10129, every stored meeting keeps its tangent
 
-- **The PR:** @@N@@, branch `scalar/a-stored-meeting-keeps-its-tangent`, FROZEN HEAD `@@HEAD@@`. Diff: `git diff @@BASE@@...@@HEAD@@`; compare with main at `@@BASE@@`. The PR body is the author's account, and what it says ran is a claim.
+- **The PR:** 10129, branch `scalar/a-stored-meeting-keeps-its-tangent`, FROZEN HEAD `9f2217b60cecea9e2c202e811bd4d5e2f2aad4b1`. Diff: `git diff a128cda869a00f00f1d6b35cba218630cd0ca48c...9f2217b60cecea9e2c202e811bd4d5e2f2aad4b1`; compare with main at `a128cda869a00f00f1d6b35cba218630cd0ca48c`. The PR body is the author's account, and what it says ran is a claim.
 - **Unit rows:** `work/scalar/stored-beside-reads-a-huge-tangent-off-a-touch-at-a-dual-over-f64.md` and `work/scalar/other-arms-split-at-a-boundary-meeting-with-a-zero-tangent-at-a-dual-over-interval.md`.
 - **Implementer brief**, on `scalar/briefs`: `a-stored-meeting-keeps-its-tangent.md`.
 - **Tier:** SINGLE, letter M, FULL. A wrong tangent is a wrong gradient with nothing that says so.
@@ -15,8 +15,8 @@
 
 Each is my belief about the head, not a finding.
 
-1. **No value moves at `f64`, `Probe`, `Interval` or `Sym`.** `carried` gives its input back there. But `reduce::spline_face` used to store `curve.carrier().eval(t)` as the pierce's point and stores the meeting's `p` now: are the two the same bits, for every way that a meeting is found? Does the decision log move, at any scalar? The angle that an unread candidate is selected on is said not to be logged.
-2. **One Gauss–Newton step is the implicit derivative.** This is the claim I trust least. It is exact where the two curves do meet. A pair that the band takes as a meeting may stand apart by up to ε, and then the step leaves out terms of the order of `κ·|w|` beside `sin²`. For a pair at a small angle, just past what the turning test lets through, that ratio need not be small. Take two curves that pass at a gap between ε/10 and ε, at angles from the threshold up, and compare the tangent with finite differences of the pair that `meet` finds, and with the full second-order system.
+1. **No value moves at `f64`, `Probe`, `Interval` or `Sym`.** `carried` gives its input back there. Does the decision log move, at any scalar? The angle that an unread candidate is selected on is said not to be logged. `reduce::spline_face` stores `curve.carrier().eval(t)` as the pierce's point, as before.
+2. **One full Newton step of the closest pair's equations is the implicit derivative**, for a pair that stands a gap apart too. The first form was the Gauss-Newton step, which the author measured to be up to 5% off there, and the terms in `w·a″` and `w·b″` went in. The body says that finite differences could be read at 152 of 229 poses, and that at the rest the check is against the same second-order formula, which proves nothing. Look at those: the shallowest poses that `meet` answers, at a gap up to the band's zero, by a means that is not that formula (a finer difference on the closest pair solved by hand in higher precision will do). Is the divisor held off zero at every path that gives a `Root::Crossing`, and not only for a polished pair?
 3. **The contact's equations are the right ones, and their divisor is held off zero** by what the module doc names, for each of: line and circle, line and ellipse, two circles (outside and inside each other, radii close to equal), two ellipses, and a touch found beside a crossing. Check signs with each curve reversed, and with the two swapped.
 4. **`Root` is said right at each of its sites.** `Crossing` is claimed for: a polish's candidate, two lines, a harmonic's roots with nothing found beside them, a subdivision's certified roots, and a double root of a height over the other's *plane*. Look for one that can be a touch of the two curves within the band. For a harmonic's two roots about a near touch, "its extremes were read either side of zero" may leave a sine as small as the band's.
 5. **An unread candidate is selected well.** `angle_past_turning` uses the curvature near the pair and the band's escalation. Try a spline whose curvature jumps just outside the window, and a pair right at the threshold at `Dual<Interval>`, where the selection straddles.
@@ -35,7 +35,7 @@ Whether DL5.2's door should refuse a tangent with no bound (`work/scalar/a-cross
 
 ## Running things
 
-- The PR is a draft and its hosted jobs are skipped. Do not wait for them.
+- Do not wait for hosted jobs. The PR's own runs are on earlier heads for `sweep` and the topo mutants, by its body: claim 13 matters.
 - The slow sets hold long tests: the seven `a_rod_crossing_a_cones_side_at_a_tangency` tests take 28 to 53 minutes each, and `every_poked_crowns_crossing_faces_are_never_read_embedded` over an hour. Leave them out.
 - Build with `CARGO_INCREMENTAL=0`, one target directory for each tree, and fewer jobs if a build is killed.
 - Aim to report within about an hour and a half. If a claim is not settled by then, say so and what would settle it.
