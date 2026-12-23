@@ -1562,15 +1562,19 @@ mod drive_review_unclosed {
     /// **The first minute of an outline**: from a profile with no rows, a
     /// straight, an arc and a rounded outline are written a row at a time in
     /// the app, and the editor's verdict is read after each. Until the row
-    /// that closes it, the one verdict is that the loop is not closed, and
-    /// that nothing is drawn while no side has both its ends written.
+    /// that closes it, the one verdict is that the loop is not closed, with
+    /// a way to close it that the next row offers (after a fillet, closing
+    /// with it), and that nothing is drawn while no side has both its ends
+    /// written.
     ///
     /// Red if the pane says anything of a step nobody has written, or says
     /// a refusal of an outline that goes on to close.
     #[test]
     fn review_the_first_minute_of_an_outline_says_only_what_is_missing() {
         let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\"";
-        let nothing_yet = format!("{not_closed}; {}", crate::pane::profile::NOTHING_DRAWN_YET);
+        let filleted = "loop 0 is not closed: its last row can be \"close with the fillet\"";
+        let no_rows = "loop 0 is not closed: it has no rows yet, and its last row has to end at \"Start (close)\" or be \"close with the fillet\"";
+        let nothing_yet = crate::pane::profile::NOTHING_DRAWN_YET;
         let side = |x: f64, y: f64, th: f64| [at(x, y), Step::Angle(th), fillet(0.006)];
         let mut rounded = [
             side(0.03, 0.0, 0.0),
@@ -1615,7 +1619,7 @@ mod drive_review_unclosed {
             let empty = said(&driver);
             eprintln!("{name}, no rows: {empty:?}");
             assert!(
-                empty.iter().any(|t| t.contains("it has no rows yet")),
+                empty.contains(&format!("{no_rows}; {nothing_yet}")),
                 "{name}: {empty:?}"
             );
             for (row, &step) in steps.iter().enumerate() {
@@ -1633,68 +1637,19 @@ mod drive_review_unclosed {
                 let verdicts: Vec<&str> = (read.iter().map(String::as_str))
                     .filter(|t| !others.contains(t))
                     .collect();
+                let open = match step {
+                    Step::Fillet { .. } => filleted,
+                    _ => not_closed,
+                };
                 let want = if rows == steps.len() {
-                    "1 loop(s), drawn in the viewport"
+                    "1 loop(s), drawn in the viewport".to_owned()
                 } else if rows < draws_at {
-                    &nothing_yet
+                    format!("{open}; {nothing_yet}")
                 } else {
-                    not_closed
+                    open.to_owned()
                 };
                 assert_eq!(verdicts, [want], "{name}, after {rows} rows");
             }
-        }
-    }
-
-    /// Prints what is said of a cusp that no later step can finish, a side at
-    /// a time, and a failed profile's stand-in.
-    #[test]
-    #[ignore = "prints; asserts nothing"]
-    fn review_print_dead_ends_and_stand_ins() {
-        let seed = outlines()[0].1.clone();
-        let cusped = vec![
-            at(0.0, 0.0),
-            to(0.04, 0.0),
-            Step::Cusp,
-            Step::Line(0.02),
-            Step::Angle(FRAC_PI_2),
-            fillet(0.002),
-            at(0.0, 0.03),
-            Step::Angle(PI),
-            fillet(0.002),
-            at(-0.02, 0.01),
-        ];
-        let mut driver = started(&seed);
-        edit(&mut driver, RowEdit::Clear);
-        for (row, &step) in cusped.iter().enumerate() {
-            edit(&mut driver, RowEdit::Insert { at: row, step });
-            eprintln!("cusp row {row} {:?}: {:?}", step.verb(), said(&driver));
-        }
-        let side = |x: f64, y: f64, th: f64, r: f64| [at(x, y), Step::Angle(th), fillet(r)];
-        for (name, radii) in [
-            ("second", [0.006, 1.0, 0.006, 0.006]),
-            ("third", [0.006, 0.006, 1.0, 0.006]),
-            ("seam", [0.006, 0.006, 0.006, 1.0]),
-        ] {
-            let mut steps = [
-                side(0.03, 0.0, 0.0, radii[0]),
-                side(0.06, 0.02, FRAC_PI_2, radii[1]),
-                side(0.03, 0.04, PI, radii[2]),
-                side(0.0, 0.02, -FRAC_PI_2, radii[3]),
-            ]
-            .concat();
-            steps.push(Step::CloseTo);
-            let mut driver = started(&steps);
-            driver
-                .app
-                .perform_batch(vec![SessionOp::Select(crate::session::Selection::None)]);
-            driver.settle().expect("settles");
-            let node = *driver.app.session.committed_doc().ids().last().unwrap();
-            let shown = driver.app.display_view();
-            eprintln!(
-                "stand-in {name}: site {:?} | {:?}",
-                driver.index().and_then(|i| i.stand_in_site(node, &shown)),
-                said(&driver)
-            );
         }
     }
 }

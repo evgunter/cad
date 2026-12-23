@@ -193,23 +193,6 @@ fn review_a_dead_end_stays_said_while_a_fillet_is_pending() {
     }
 }
 
-/// Prints each dead end's readings, for reading beside another tree's.
-#[test]
-#[ignore = "prints; asserts nothing"]
-fn review_dump_dead_ends() {
-    for (name, steps) in dead_ends() {
-        eprintln!("== {name}");
-        for end in 1..=steps.len() {
-            let (legs, tip, said) = read(&steps[..end]);
-            eprintln!(
-                "  {end:2} {:?}: {legs} legs to {tip:?}: {said} | builds {}",
-                steps[end - 1].verb(),
-                sketch::replayable_prefix(&steps[..end], Tol::witness())
-            );
-        }
-    }
-}
-
 /// An outline of `sides` sides around a circle, sharp or filleted.
 #[allow(clippy::cast_precision_loss)]
 fn polygon(sides: usize, filleted: bool) -> Vec<Step<f64>> {
@@ -311,4 +294,31 @@ fn review_a_dead_end_keeps_its_step_when_the_close_is_written() {
         assert_eq!(step_of(&open).as_deref(), Some("4"), "{open}");
         assert_eq!(step_of(&closed), step_of(&open), "{rows} rows: {closed}");
     }
+}
+
+/// **A dead end is what a refused outline says too**, at its own step and
+/// loud, wherever the refused step is: a fillet too big, written after the
+/// cusp's leg, waits for it. With no dead end before it the refused step
+/// is what is said, the close included.
+///
+/// Red if a later step's refusal is said in place of the first.
+#[test]
+fn a_refused_step_after_a_dead_end_waits_for_it() {
+    let (_, steps) = dead_ends().swap_remove(1);
+    let cusp = read(&steps[..5]).2.replace("[unfinished]", "[refused]");
+    let mut later = steps[..6].to_vec();
+    later.extend([
+        fillet(1.0),
+        at(0.01, 0.01),
+        Step::Angle(-FRAC_PI_2),
+        to(0.0, 0.0),
+    ]);
+    let mut closed = steps[..5].to_vec();
+    closed.push(Step::LineTo(Target::Start));
+    for dead in [later, closed] {
+        assert_eq!(read(&dead).2, cusp, "{dead:?}");
+    }
+    let back = [at(0.0, 0.0), to(0.04, 0.0), Step::LineTo(Target::Start)];
+    let said = read(&back).2;
+    assert!(said.starts_with("[refused] loop 0 step 2: "), "{said}");
 }

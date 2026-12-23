@@ -1196,8 +1196,9 @@ pub enum LoopEnd {
     /// which refusal it carries). Either way what is drawn is what its
     /// steps draw ([`drawable_prefix`]).
     Unfinished(Option<Cut>),
-    /// **Refused**: replay refused a step the author wrote, and the cut
-    /// names it. What is drawn is the longest prefix before that step
+    /// **Refused**: replay refused a step the author wrote. The cut names
+    /// it, or an earlier one whose geometry already stopped the drawing
+    /// ([`preview`]). What is drawn is the longest prefix before that step
     /// whose drawing is fixed by authored steps alone, so the drawn tip
     /// is where the chain stops being drawable and a step after it is
     /// what has to change.
@@ -1373,11 +1374,12 @@ pub enum PreviewHold<'a> {
     /// shape can be looked at while it is written; what it is not yet
     /// is a loop, and the commit door refuses a program that does not
     /// close. Its sentence says so, rather than leaving a disabled
-    /// button with a lattice refusal beside it. The loop's index.
+    /// button with a lattice refusal beside it. The loop's index; its
+    /// tip is a leg end ([`TipState::DirectedPoint`]).
     OpenChain(usize),
     /// What is drawn of a loop is the prefix before a written step's
-    /// refusal ([`LoopEnd::Refused`]), and the sentence is that
-    /// refusal's own.
+    /// refusal ([`LoopEnd::Refused`]), and the sentence is the first
+    /// refusal of its steps.
     Refusal(&'a PreviewError),
     /// An unfinished chain with more to say than that it is open
     /// ([`LoopEnd::unfinished_refusal`]): its written steps stop drawing
@@ -1420,33 +1422,92 @@ impl core::fmt::Display for PreviewHold<'_> {
 impl Tell for PreviewHold<'_> {
     fn tell(&self, notation: Notation, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::OpenChain(loop_) => not_closed(f, *loop_, None),
+            Self::OpenChain(loop_) => not_closed(f, *loop_, TipState::DirectedPoint),
             Self::Refusal(refused) | Self::Unfinished(refused) => refused.tell(notation, f),
             Self::Invalid(invalid) => write!(f, "does not validate: {invalid}"),
         }
     }
 }
 
-/// **What a loop that does not close says**, in the editor's words: the
-/// row, and the end its target picker names ([`START_LABEL`]). The one
-/// sentence for it, whether the preview drew the chain or could not.
-/// `state` is the tip the program ended at, where it is known: a loop
-/// that has no rows yet is told to get them.
+/// **What a loop that does not close says**, in the editor's words: a
+/// way to close it that a row added at its tip, `state`, is offered
+/// ([`RowClose::at`]). The one sentence for it, whether the preview drew
+/// the chain or could not. Where a row there cannot close the loop yet
+/// it names both ways a last row does, and a loop that has no rows yet
+/// is told to get them.
 fn not_closed(
     f: &mut core::fmt::Formatter<'_>,
     loop_: usize,
-    state: Option<TipState>,
+    state: TipState,
 ) -> core::fmt::Result {
-    if state == Some(TipState::Entry) {
-        write!(
+    write!(f, "loop {loop_} is not closed: ")?;
+    if state == TipState::Entry {
+        write!(f, "it has no rows yet, and ")?;
+    }
+    let offers =
+        |close| (Verb::ALL.iter()).filter(move |&&v| RowClose::at(v, state) == Some(close));
+    if offers(RowClose::EndsAtStart).next().is_some() {
+        return write!(f, "its last row has to end at {START_LABEL:?}");
+    }
+    let mut closers = offers(RowClose::Itself).map(|&verb| step_phrase(verb, Some(state)));
+    let Some(first) = closers.next() else {
+        return write!(
             f,
-            "loop {loop_} is not closed: it has no rows yet, and its last row has to end at {START_LABEL:?}"
-        )
-    } else {
-        write!(
-            f,
-            "loop {loop_} is not closed: its last row has to end at {START_LABEL:?}"
-        )
+            "its last row has to end at {START_LABEL:?} or be {:?}",
+            verb_phrase(Verb::CloseTo)
+        );
+    };
+    write!(f, "its last row can be {first:?}")?;
+    closers.try_for_each(|verb| write!(f, " or {verb:?}"))
+}
+
+/// **How one more row closes a chain.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowClose {
+    /// Its target picker offers the start ([`START_LABEL`]).
+    EndsAtStart,
+    /// The verb closes with no target to pick.
+    Itself,
+}
+
+impl RowClose {
+    /// How a row of `verb` closes a chain whose tip is in `state`, where
+    /// it is offered there and does: read off the table the row's verb
+    /// menu greys by ([`admits_at`]) and, for an arc, the forms its
+    /// target picker greys by ([`arc_specs_at`]). `None` at the entry,
+    /// where there is no chain to close yet.
+    fn at(verb: Verb, state: TipState) -> Option<Self> {
+        if state == TipState::Entry {
+            return None;
+        }
+        admits_at(Some(state), verb).ok()?;
+        match verb {
+            Verb::LineTo | Verb::ContinueTo | Verb::TangentArcTo | Verb::ArcOnto => {
+                Some(Self::EndsAtStart)
+            }
+            Verb::ArcTo | Verb::FilletArc | Verb::ArcFillet | Verb::ArcFilletArc => {
+                (arc_specs_at(verb, state).iter())
+                    .flat_map(|specs| specs.forms())
+                    .any(|&(_, target)| target == Some(TargetKind::Start))
+                    .then_some(Self::EndsAtStart)
+            }
+            Verb::CloseTo => Some(Self::Itself),
+            // An arc already ending at the start waits for its heading.
+            Verb::Angle | Verb::Toward => {
+                matches!(state, TipState::ViaArrivalStart | TipState::ArcOntoStart)
+                    .then_some(Self::Itself)
+            }
+            Verb::At
+            | Verb::Tangent
+            | Verb::Cusp
+            | Verb::Turn
+            | Verb::Line
+            | Verb::Fillet
+            | Verb::FarEndTo
+            | Verb::Circle
+            | Verb::CircleSplit
+            | Verb::Rectangle => None,
+        }
     }
 }
 
@@ -1563,7 +1624,7 @@ impl Tell for PreviewError {
                     "loop {loop_} step {step}: {}",
                     not_well_typed(step_phrase(*verb, Some(*state)), *state)
                 ),
-                None => not_closed(f, *loop_, Some(*state)),
+                None => not_closed(f, *loop_, *state),
             },
             Self::Unflattenable { loop_, vertex } => write!(
                 f,
@@ -1680,7 +1741,9 @@ impl PreviewError {
 ///   not asked.
 /// - A chain **refused** at step `k` is drawn as the longest prefix
 ///   its own steps fix ([`drawable_prefix`]) and ends
-///   [`LoopEnd::Refused`] carrying the refusal.
+///   [`LoopEnd::Refused`] carrying the refusal, or, where the geometry
+///   of the steps before `k` already stops the drawing, that one, which
+///   the chain said before step `k` was written.
 ///
 /// # Errors
 ///
@@ -1849,9 +1912,10 @@ fn preview_replayed(
         let replay_refused = refusal(index, &error);
         let unfinished = replay_refused.is_unfinished();
         let drawable = drawable_prefix(steps, error.raised_at(), tol);
-        // A written step the replay refuses is said before one that only
-        // the drawing stops at.
-        let stopped = drawable.stopped.filter(|_| unfinished);
+        // Where the steps before the refused one already stop drawing,
+        // that is the first thing wrong, and is said until it is changed:
+        // a later step's refusal, the close's included, waits for it.
+        let stopped = drawable.stopped;
         let at_a_leg_end = matches!(
             error.kind,
             ReplayErrorKind::Transition {
@@ -5401,6 +5465,123 @@ mod tests {
             matches!(refused, PreviewError::Transition { loop_: 1, .. }),
             "{refused}"
         );
+    }
+
+    /// **The way to close a loop that its sentence names is one a row
+    /// added there has**: at every tip the table has a row for, each verb
+    /// it names with no target to pick closes the chain (or is refused
+    /// for its geometry alone), and no other verb does with a fresh step.
+    ///
+    /// Red if the sentence sends a filleted side to a picker its next row
+    /// does not have, or a verb that closes is left out.
+    #[test]
+    fn a_loop_that_is_not_closed_names_a_close_its_next_row_offers() {
+        use core::f64::consts::FRAC_PI_2;
+        let tol = Tol::witness();
+        let start = Step::At(Point2::new(0.0, 0.0));
+        let leg = [start, line_to(0.04, 0.0)];
+        let via = |target| ArcData::Via {
+            q: Point2::new(0.05, 0.01),
+            target,
+        };
+        let after = |before: &[Step<f64>], more: &[Step<f64>]| [before, more].concat();
+        let arrival = |spec| {
+            after(
+                &leg,
+                &[Step::FilletArc {
+                    radius: 0.001,
+                    spec,
+                }],
+            )
+        };
+        let radius = arrival(super::fresh_arc(super::ArcMode::Radius));
+        let point = Target::Point(Point2::new(0.05, 0.03));
+        let at_start = "its last row has to end at \"Start (close)\"";
+        let either = "its last row has to end at \"Start (close)\" or be \"close with the fillet\"";
+        let heading = "its last row can be \"head at angle\" or \"head toward\"";
+        let no_rows = format!("it has no rows yet, and {either}");
+        let filleted = after(&leg, &[Step::Fillet { radius: 0.001 }]);
+        let chains = [
+            (TipState::Entry, vec![], no_rows.as_str()),
+            (TipState::PlainPoint, vec![start], at_start),
+            (TipState::DirectedPoint, leg.to_vec(), at_start),
+            (
+                TipState::DirectedPlain,
+                vec![start, Step::Angle(0.0)],
+                at_start,
+            ),
+            (
+                TipState::DirectedIncoming,
+                after(&leg, &[Step::Angle(FRAC_PI_2)]),
+                at_start,
+            ),
+            (
+                TipState::Open,
+                filleted.clone(),
+                "its last row can be \"close with the fillet\"",
+            ),
+            (
+                TipState::Angle,
+                after(&filleted, &[Step::Angle(FRAC_PI_2)]),
+                either,
+            ),
+            (TipState::RadiusArrival, radius.clone(), either),
+            (
+                TipState::RadiusArrivalAt,
+                after(&radius, &[Step::At(Point2::new(0.05, 0.03))]),
+                either,
+            ),
+            (
+                TipState::RadiusArrivalDir,
+                after(&radius, &[Step::Angle(FRAC_PI_2)]),
+                either,
+            ),
+            (TipState::ViaArrival, arrival(via(point)), either),
+            (
+                TipState::ViaArrivalStart,
+                arrival(via(Target::Start)),
+                heading,
+            ),
+            (
+                TipState::ArcOnto,
+                after(&leg, &[Step::ArcOnto(point)]),
+                either,
+            ),
+            (
+                TipState::ArcOntoStart,
+                after(&leg, &[Step::ArcOnto(Target::Start)]),
+                heading,
+            ),
+        ];
+        let reached: Vec<_> = chains.iter().map(|(s, ..)| *s).collect();
+        for state in Verb::ALL.iter().flat_map(|verb| verb.states()) {
+            assert!(reached.contains(state), "no chain ends at {state:?}");
+        }
+        for (state, steps, says) in chains {
+            assert_eq!(super::tip_state_at(&steps, steps.len(), tol), Some(state));
+            let said = PreviewError::Transition {
+                loop_: 0,
+                step: steps.len(),
+                state,
+                verb: None,
+            };
+            assert_eq!(said.to_string(), format!("loop 0 is not closed: {says}"));
+            for &verb in Verb::ALL {
+                if super::admits_at(Some(state), verb).is_err() || verb.is_loop_form() {
+                    continue;
+                }
+                let with = after(&steps, &[super::fresh_step_at(verb, Some(state))]);
+                let refused = super::replay(&with, tol).err().map(|e| e.kind);
+                if super::RowClose::at(verb, state) == Some(super::RowClose::Itself) {
+                    assert!(
+                        matches!(refused, None | Some(super::ReplayErrorKind::Path(_))),
+                        "{verb} at {state:?} leaves the loop open: {refused:?}"
+                    );
+                } else {
+                    assert!(refused.is_some(), "{verb} at {state:?} closes, unsaid");
+                }
+            }
+        }
     }
 
     /// **An unfinished chain no straight close could finish draws the
