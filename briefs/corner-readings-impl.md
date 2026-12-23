@@ -68,7 +68,7 @@ Message me at once with any newly refusing class and its smallest body. If it is
   - Then push the PR branch once per pass.
 - **Git.** Merge-only: no rebase, no squash, no force-push, and no amend of a pushed commit. Read `git status` before every `git add`; never `git add -A`.
 - **GitHub.** Only `gh api` REST works. Post no comments, and do not edit PR 9588. No email addresses or personal identifiers in commits or files.
-- **The hosted run is the verification of record.** Read `test (kernel)` step by step, not by the job's colour. For each red, show whether it is on main, by name, in main's nightly or by your own run of main. Any other red is yours.
+- **Verify once, locally or on CI, whichever is faster (`docs/prompts/implementer-discipline.md` §2).** If you leave it to CI, read `test (kernel)` step by step, not by the job's colour. For each red, show whether it is on main, by name, in main's nightly or by your own run of main. Any other red is yours.
 - **Findings outside the unit** are filed as item files (`python3 scripts/work.py new <semantic-name> --kind issue --title "..." --program <p>`; `python3 scripts/work.py territory --files -` says whose ground a path is). `python3 scripts/work.py lint` must pass. Leave the unit row's status to me.
 - **Tests.**
   - Rows for each reading's three arms, and for the two types.

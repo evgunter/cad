@@ -8,7 +8,11 @@ STANDING RULES OF THIS TRACK.
 - Where a ratified sentence cannot be turned into an instruction, or the item is wrong about today's tree, stop and tell me. Do not choose.
 - GitHub is `gh api` REST only (no `gh pr`, no GraphQL). Open the PR, and do not comment on it. Merge commits only: no rebase, squash or force-push.
 
-RUNS before the push: your rows at ε default, 1e-6 and 1e-12 and at `Interval`; the whole suite, slow set included (`--ignore-default-filter`), of each crate you change and the slow set of each crate that reads a function you change; clippy `--workspace --exclude viewer --all-targets --all-features -- -D warnings`, fmt, the rustdoc gate, `scripts/run-gates.sh`, `check-python-lint`, `python3 scripts/work.py lint`. Tell a red of main's from yours by running it on your merge base.
+VERIFY once, locally or on CI, whichever is faster, as `docs/prompts/implementer-discipline.md` §2 says. Beyond what the gate runs, this track adds two things, because its slow-set reds have reached main unseen:
+- The slow set (`--ignore-default-filter`) of each crate that reads a shared function whose behaviour you change.
+- Your own rows at 1e-6, 1e-12 and `Interval`, where the change could move them there.
+
+Neither is owed by a change that cannot reach them. Say in the PR body what you ran and on which head. Tell a red of main's from yours by running it on your merge base.
 
 SHAPE. Push interim work to `<branch>-wip`, and the finished branch once. Close the item in the PR (`python3 scripts/work.py set <id> status=closed closed=<date>`). The PR body says what changed, what it moves (with counts), the mutants you planted and what caught each, and every deviation from the item.
 
