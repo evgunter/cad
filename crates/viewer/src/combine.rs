@@ -362,6 +362,53 @@ impl BooleanTool {
             .collect()
     }
 
+    /// `edit` made to the picks as one list, in pick order, the operation
+    /// kept and what is left seated again ([`Self::set_operation`]).
+    fn relist(&mut self, edit: impl FnOnce(&mut Vec<Pick>)) {
+        let op = self.op;
+        self.set_operation(BooleanOp::Union);
+        if let BooleanPicks::Members(members) = &mut self.held {
+            edit(members);
+        }
+        self.set_operation(op);
+    }
+
+    /// Drop the first pick that is `node`, the picks after it closing up.
+    /// Answers whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = self.picks().iter().position(|&held| held == node);
+        if let Some(at) = at {
+            self.relist(|members| {
+                members.remove(at);
+            });
+        }
+        at.is_some()
+    }
+
+    /// **The body the tool's one pick stands on** ([`crate::world::stands_on`]),
+    /// which the panel offers as the other pick; `None` while it holds no
+    /// pick or several.
+    pub fn stands_on(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        standing: &crate::world::RunStanding,
+    ) -> Option<crate::nodes::DrawnBody> {
+        match self.picks()[..] {
+            [only] => crate::world::stands_on(doc, standing, only),
+            _ => None,
+        }
+    }
+
+    /// **The body the one pick stands on, picked ahead of it**: the first
+    /// member, or a subtraction's body kept, the pick that stands on it
+    /// being what is added to it or cut from it.
+    pub fn pick_under(&mut self, doc: &Doc<ProfileProgram>, under: crate::nodes::DrawnBody) {
+        let (node, body) = (under.node(), Some(under.body()));
+        let read = crate::world::seat_read(doc, node, body);
+        let port = Port::at_seat(doc, node, read, body, Seat::Member);
+        self.relist(|members| members.insert(0, (doc.spoken(read.0), port)));
+    }
+
     /// Drop every pick, keeping the operation.
     pub fn clear(&mut self) {
         match &mut self.held {
@@ -2029,6 +2076,21 @@ impl AssertionTool {
         self.picks[i] = Some(AssertedPick::Face(HeldPick::new(doc, face)));
     }
 
+    /// Drop the first pick on `node`, a second taking its seat. Answers
+    /// whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = (0..self.picks.len()).find(|&i| {
+            self.body(i) == Some(node) || self.face(i).is_some_and(|face| face.node == node)
+        });
+        if let Some(at) = at {
+            self.picks[at] = None;
+            if at == 0 {
+                self.picks.swap(0, 1);
+            }
+        }
+        at.is_some()
+    }
+
     /// The face seat `i` holds, if it holds one.
     pub fn face(&self, i: usize) -> Option<&FaceSelection> {
         match self.picks.get(i)? {
@@ -3012,14 +3074,9 @@ pub(crate) fn operand_said(
             _ => Sentence::from("a body"),
         };
     };
-    // An index is a `Count` literal at every read a tool writes; the
+    // An index is an integer at every read a tool writes; the
     // per-member creation's own index names no one member.
-    #[allow(clippy::cast_possible_truncation)]
-    let at: Vec<i64> = read
-        .at
-        .iter()
-        .filter_map(|index| index.literal_value().map(|value| value as i64))
-        .collect();
+    let at: Vec<i64> = read.at.iter().filter_map(Formula::as_integer).collect();
     let member = if at.is_empty() {
         String::new()
     } else {
@@ -3142,7 +3199,7 @@ pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::Bod
 /// member's kind to its door.
 ///
 /// **Each later section stands one step further along the first's own
-/// `z`** ([`LOFT_SECTION_STEP`] times its place), its station a single
+/// `z`** ([`loft_step`] times its place), its station a single
 /// slide the Properties slot rows then edit, and the v degree is 1,
 /// which every count of sections admits. A station's SHAPE (which
 /// moves, along which axes) is not edited here: only
@@ -3152,14 +3209,32 @@ pub struct LoftTool {
     sections: Vec<SpokenNode>,
 }
 
-/// How far each later loft section stands from the one before it, along
-/// the first section's own `z`, as the loft tool commits it, metres.
-pub const LOFT_SECTION_STEP: f64 = 0.01;
+/// **How far each later loft section stands from the one before it**,
+/// along the first section's own `z`, as the loft tool commits it,
+/// metres: a quarter ([`crate::sketch::SCALED_SHARE`]) of the sections'
+/// `longest` side at one figure of `unit`, as deep as an extrude of it
+/// is inserted, and [`crate::sketch::NOTHING_DRAWN`] where no side is to
+/// hand.
+pub fn loft_step(longest: Option<f64>, unit: pncad::quantity::LengthUnit) -> f64 {
+    let step = longest.map_or(crate::sketch::NOTHING_DRAWN, |side| {
+        crate::sketch::SCALED_SHARE * side
+    });
+    crate::props::one_figure(step, unit, crate::props::Rounding::Nearest)
+}
 
 impl LoftTool {
     /// Feed one node pick: the next section, in skin order.
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
         self.sections.push(doc.spoken(node));
+    }
+
+    /// Drop the first section that is `node`. Answers whether one was.
+    pub(crate) fn drop_pick(&mut self, node: RecipeNodeId) -> bool {
+        let at = self.sections.iter().position(|held| held.id() == node);
+        if let Some(at) = at {
+            self.sections.remove(at);
+        }
+        at.is_some()
     }
 
     /// The held sections' nodes, in skin order.
@@ -3235,8 +3310,8 @@ impl LoftTool {
 
 /// **The loft the loft tool commits** ([`SessionOp::AddLoft`]): through
 /// `first` and then `then` in skin order, each later section slid
-/// [`LOFT_SECTION_STEP`] further along the first's own `z` than the one
-/// before, written in `notation`'s length unit, at v degree 1.
+/// [`loft_step`] further along the first's own `z` than the one before
+/// (the sections' `longest` side, metres), written in `notation`'s length unit, at v degree 1.
 ///
 /// # Errors
 ///
@@ -3245,14 +3320,22 @@ impl LoftTool {
 pub fn loft_op(
     first: RecipeNodeId,
     then: &[RecipeNodeId],
+    longest: Option<f64>,
     notation: crate::props::Notation,
 ) -> Result<SessionOp, pncad::document::DimensionError> {
     use crate::props::WorkingNotation as _;
+    let unit = notation.length.def();
+    // Counted in the figure's own power of ten: a float times a place is
+    // not the decimal a person would write.
+    let step = unit.quotient(loft_step(longest, notation.length));
+    #[allow(clippy::cast_possible_truncation)]
+    let figure = libm::log10(step).floor() as i32;
     let then = then
         .iter()
         .zip(1_u32..)
         .map(|(&node, place)| {
-            let by = notation.length_literal(LOFT_SECTION_STEP * f64::from(place))?;
+            let by = crate::props::round_at(step * f64::from(place), figure);
+            let by = notation.length_literal(crate::props::from_written(by, unit))?;
             Ok((
                 node,
                 vec![pncad::document::StationMove::Slide {

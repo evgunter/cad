@@ -8,9 +8,9 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, DocEdit, EditError, EvalOptions, LoopProgram, Node, NodeResult, PathFault,
-    ProfileDoc, ProfileProgram, ProgramRefusal, ProgramStep, ProgramTarget, RecipeNodeId,
-    ValuePayload, apply, evaluate,
+    CancelToken, DocEdit, EditError, EvalOptions, LoopProgram, Node, PathFault, ProfileDoc,
+    ProfileProgram, ProgramRefusal, ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply,
+    evaluate,
 };
 use fixture::{ang, insert, len, len2};
 use geom_core::test_support::RawEnds as _;
@@ -53,8 +53,8 @@ fn a_path_evaluates_to_its_chain_at_f64() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let Some(NodeResult::Ok(v)) = ev.result(path) else {
-        panic!("the path evaluates: {:?}", ev.result(path));
+    let Ok(v) = ev.usable(path) else {
+        panic!("the path evaluates: {:?}", ev.stand(path));
     };
     let ValuePayload::Path(chain) = &v.payload else {
         panic!("a path's value is a path, not {}", v.payload.kind_name());
@@ -84,8 +84,8 @@ fn a_path_evaluates_at_the_interval_lane_holding_the_f64_chain() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let Some(NodeResult::Ok(v)) = ev.result(path) else {
-        panic!("the path evaluates at the lane: {:?}", ev.result(path));
+    let Ok(v) = ev.usable(path) else {
+        panic!("the path evaluates at the lane: {:?}", ev.stand(path));
     };
     let ValuePayload::Path(chain) = &v.payload else {
         panic!("a path's value is a path, not {}", v.payload.kind_name());

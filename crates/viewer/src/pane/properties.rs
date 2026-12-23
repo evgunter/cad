@@ -102,9 +102,9 @@ impl ViewerBehavior<'_> {
         super::hold::settle(ui, &edited, self.tools.edited_node());
     }
 
-    /// **The selected node's failure under an open tool**: its name and
-    /// its status, with the offers it carries, and nothing that edits
-    /// it. Nothing where the node did not fail. This pane is the one
+    /// **The selected node's failure under an open tool**: its name, what
+    /// is shown in its place, and its status, with the offers it carries,
+    /// and nothing that edits it. Nothing where the node did not fail. This pane is the one
     /// place a failure is read whole (GUI-DESIGN G6).
     fn failure_under_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Standing::Node {
@@ -122,6 +122,7 @@ impl ViewerBehavior<'_> {
             ui.separator();
             ui.strong(name);
         });
+        self.stand_in_ui(ui);
         self.node_status_ui(ui, node);
     }
 
@@ -135,6 +136,7 @@ impl ViewerBehavior<'_> {
         let standing = self.session.standing();
         super::hold::block(ui, "name", |ui| self.standing_ui(ui, &standing));
         self.stands_ui(ui);
+        self.stand_in_ui(ui);
         // Under the node's name, above everything that edits it: what
         // its run said, the one place a failure is put into words.
         // Its status draws each of its pieces as a block of its own
@@ -258,6 +260,33 @@ impl ViewerBehavior<'_> {
             listed(ui);
         }
         self.ops.extend(followed.map(SessionOp::Follow));
+    }
+
+    /// **What the picture shows of the selection in place of what**
+    /// ([`crate::pickindex::InPlace`]), where the selection is a stand-in
+    /// or a node one stands in for: the picture's own words, each node
+    /// named a link to it.
+    fn stand_in_ui(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.doc();
+        let node = self.session.selection().seat_node();
+        let said: Vec<_> = self
+            .index
+            .zip(node)
+            .map(|(index, node)| {
+                index
+                    .shown_in_place(self.unseen_display)
+                    .into_iter()
+                    .filter(|one| one.node == node || one.readers.contains(&node))
+                    .filter_map(|one| one.said(doc))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (k, said) in said.iter().enumerate() {
+            let followed = super::hold::block(ui, ("stand-in", k), |ui| {
+                crate::widgets::sentence(ui, said, doc, None)
+            });
+            self.ops.extend(followed.map(SessionOp::Follow));
+        }
     }
 
     /// **The Variables pane**: the document's variables, each its own
@@ -1244,7 +1273,11 @@ impl ViewerBehavior<'_> {
         let op = super::hold::block(ui, "product act", |ui| {
             let out = held.map(|var| crate::group::take_out_label(doc, var));
             let taken = out
-                .is_some_and(|label| ui.add(egui::Button::new(label).wrap()).clicked())
+                .is_some_and(|label| {
+                    crate::widgets::losing(ui, "take out", (node, body), |ui| {
+                        ui.add(egui::Button::new(label).wrap()).clicked()
+                    })
+                })
                 .then_some(SessionOp::TakeFromProduct { node, body });
             let Some(act) = act.filter(|act| {
                 held.is_none() || (act.joins && (act.held.is_none() || unread.is_some()))
@@ -1397,8 +1430,8 @@ impl ViewerBehavior<'_> {
     /// `thickness * 2` is a parse refusal at best and a DIFFERENT
     /// variable at worst.
     ///
-    /// The number is shown in the unit the slot is WRITTEN in, scrubbed
-    /// at a tick in that same unit, and authored back through the same
+    /// The number is shown in the unit the slot is WRITTEN in, dragged
+    /// to round numbers of that same unit, and authored back through the same
     /// factor ([`FieldWriting`], the text door's one-multiply
     /// semantics), the unit said after the number
     /// ([`FieldShowing::unit`]): the field is where the unit is read,
@@ -1820,7 +1853,7 @@ impl ViewerBehavior<'_> {
             } else {
                 format!("{tag} ▾")
             };
-            ui.menu_button(label, |ui| {
+            crate::widgets::menu(ui, label, |ui| {
                 for offer in offered {
                     let named = self.session.committed_doc().var_name(offer.var).is_some();
                     let hover = if named { OFFER_HOVER } else { SHARE_HOVER };
@@ -1842,11 +1875,8 @@ impl ViewerBehavior<'_> {
                         self.open_name_field(ui.ctx(), node, slot, offer.var, true);
                     }
                 }
-                if ui
-                    .button(KEEP_SEPARATE)
-                    .on_hover_text(DECLINE_HOVER)
-                    .clicked()
-                {
+                let keep = ui.button(KEEP_SEPARATE).on_hover_text(DECLINE_HOVER);
+                if crate::widgets::clicked_away(&keep) {
                     self.ops.push(SessionOp::DeclineOffer { node, slot });
                 }
             });
@@ -2368,7 +2398,10 @@ pub(crate) fn placement_controls(
     for mate in constraints.iter().filter(|held| held.is_mate) {
         ui.horizontal(|ui| {
             ui.label(&mate.said);
-            if ui.small_button(REMOVE_CONSTRAINT).clicked() {
+            let removes = crate::widgets::losing(ui, "remove mate", mate.mate, |ui| {
+                ui.small_button(REMOVE_CONSTRAINT).clicked()
+            });
+            if removes {
                 clicks.remove = Some(mate.mate);
             }
         });
@@ -3120,7 +3153,7 @@ const EDIT_DOOR_SEPARATOR: &str = "·";
 /// types them onto `ops`.
 ///
 /// A LENGTH field written in the working notation — so the conversion
-/// and the drag tick are the panel's own ([`FieldWriting`]) and the
+/// and the drag's rate are the panel's own ([`FieldWriting`]) and the
 /// probe reads in the unit every other value nobody wrote reads in.
 /// Three components of one frame, one writing.
 fn free_move_probe(
@@ -4261,7 +4294,7 @@ mod verdict_tests {
     // Panicking is a test's failure mechanism (workspace lint note).
     #![allow(clippy::expect_used, clippy::panic)]
 
-    use editor_core::RecipeEditRef;
+    use editor_core::resolve::RecipeEditRef;
     use pncad::document::{
         Doc, HeldNodes, Label, NodeStanding, ProfileProgram, RecipeNodeId, SpokenVar, VarId,
         VarName,
@@ -4408,7 +4441,7 @@ mod verdict_tests {
         let gone = face(Resolution::Failed(ResolutionFailure {
             error: ResolveError::Vanished {
                 name: name.clone(),
-                diagnosis: editor_core::Diagnosis::BorderDelta {
+                diagnosis: editor_core::resolve::Diagnosis::BorderDelta {
                     node: block,
                     gone: Vec::new(),
                     new: Vec::new(),

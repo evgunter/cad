@@ -142,6 +142,8 @@ mod index_memo;
 mod input_mapping;
 #[path = "instance_authoring.rs"]
 mod instance_authoring;
+#[path = "keyboard_menu.rs"]
+mod keyboard_menu;
 #[path = "landing_gathers.rs"]
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]
@@ -195,6 +197,10 @@ mod one_editor;
 mod one_editor_review;
 #[path = "one_reader_review.rs"]
 mod one_reader_review;
+#[path = "open_on_selection.rs"]
+mod open_on_selection;
+#[path = "open_on_selection_review.rs"]
+mod open_on_selection_review;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
@@ -241,6 +247,8 @@ mod refusal_concision_edits;
 mod review_6302;
 #[path = "review_9792.rs"]
 mod review_9792;
+#[path = "review_9997.rs"]
+mod review_9997;
 #[path = "review_bundle_r1.rs"]
 mod review_bundle_r1;
 #[path = "review_denotes_body.rs"]
