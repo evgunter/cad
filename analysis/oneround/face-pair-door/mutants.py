@@ -24,7 +24,10 @@ M = {
     ],
     'abs_kept_on_the_witness': [('claim', "        Some((value, _)) => (value, true),", "        Some((value, _)) => (value.abs(), true),")],
     'tilt_ends_swapped': [('claim', "        (self.datum - half, self.datum + half)", "        (self.datum + half, self.datum - half)")],
-    'two_at_a_point_of_neither_face': [('verdict', "                reach.known().iter().filter_map(move |&point| {\n                    some_point_as(reach, point, &seat.against, PAIR_SOME_POINT, band).ok()", "                reach.known().iter().map(|&p| geom_brep::KnownPoint(p.point() + geom_core::Vec3::new(T::one(), T::one(), T::one()))).filter_map(move |point| {\n                    some_point_as(reach, point, &seat.against, PAIR_SOME_POINT, band).ok()")],
+    # The Some door reads a point off the one listed (A2 keeps a known
+    # point from being minted outside its face, so the shift is planted
+    # where the door reads the point).
+    'two_at_a_point_of_neither_face': [('claim', "    let p = point.point();\n    let signed = Cover::points(vec![p])", "    let p = point.point() + geom_core::Vec3::new(T::one(), T::one(), T::one());\n    let signed = Cover::points(vec![p])")],
     # The point inside a face (PR 9596's design).
     'mint_any_placement': [
         ('face_reach', "(CurvedPlacement::Trim(Some(FaceContainment::In)), PlacementPass::Plane(margin)) => {", "(CurvedPlacement::Trim(Some(_)), PlacementPass::Plane(margin)) => {"),
