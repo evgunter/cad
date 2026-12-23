@@ -2,10 +2,11 @@
 id: a-toolbar-menu-by-keyboard-has-an-empty-stop-and-stays-open
 kind: issue
 title: A toolbar menu reached by keyboard has a tab stop that is nothing, stays open after Enter picks an entry, and a tool's offer drops the focus
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/keyboard-menu
 ---
 
 
