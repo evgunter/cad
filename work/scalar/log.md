@@ -2064,3 +2064,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **10047** (a spline face's split keeps its tangents) read at `d85bff494`. The weak spot in `stored_beside` was real: on a skewed spline edge the tangent came out −1.56 where the model's is −2.18, with no refusal. The door now takes the member's place from the meeting and searches for nothing.
 - **One thing is back with the lane before it merges.** At `Dual<f64>` the door gives a huge tangent off two curves that touch, and that arm read the right one before. The search keeps its tangent at that scalar, so the door may be needed only where an enclosure dropped it. The lane tries to break that first; if it breaks, the limit is filed as it stands.
+
+## 2026-12-23 12:44Z — a third red that 9799 left; 10084 read
+
+- **Main has been red in `editor-core`'s slow set since 10:39Z by PR 9799**: twelve witnesses of `the_lanes_record_alike_at_the_nominal_interval` part at `curve_face_stretch_order`. BOXES found it and filed it on SPLICE's board (`a-stretchs-halving-stops-on-a-tie-its-own-steps-build-so-the-lanes-halve-differently`, P1). The halving loop is older, and 9799's `near_surface` sends every crossing through it. SCALAR takes the row: letter E, no review lane, read by the orchestrator, lane dispatched.
+- **What 9799 teaches:** its three reds (the payload sweep, `geom`'s seed census, these parity rows) all stood outside the crates it touched. The lanes' common brief now names the three checks and when each applies.
+- **10084** (the 60 refusals that blamed a sound operand) read at `2ab40b63fd`: no operand was at fault in any. 12 now escalate with their margin and 48 say the walk ended at its floor. Accepted with one change: the run's placement ranks what it kept by `ladder::Evidence`, not by the first.
+- **10047** stands as built: the idea of leaving a meeting's own tangent alone at `Dual<f64>` failed, since a meeting at the middle of a span is a constant there. The touch stays filed as P1, and the same lane has it next, with the three filed arms (`briefs/a-stored-meeting-keeps-its-tangent.md`).
