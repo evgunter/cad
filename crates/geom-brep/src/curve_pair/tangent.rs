@@ -166,3 +166,6 @@ fn contact<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, (s, t): (T, T), n: Vec3<
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod review_rows;
