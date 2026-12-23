@@ -229,11 +229,12 @@
 //! [`chart_slack`] of each other into a cluster no wider than that, and
 //! a coincidence inside a cluster is read as beside the row. **The
 //! shared-pole sliver**: a coincidence at or past the pole band's
-//! latitude (`pole_band`'s `south`, `north`) is read as at a pole both
-//! faces hold as a vertex. A column's station is placed by the point
-//! door, as [`sphere_pole_slivers`]' is, or where the door puts it
-//! neither in the face nor off it (on an edge or a vertex by the band, or
-//! undecided), by the face's rows in the chart, with no slack
+//! latitude (`pole_band`'s `south`, `north`, each within [`chart_slack`]
+//! of the pole's) is read as at a pole both faces hold as a vertex. A
+//! column's station is placed by the point door, as
+//! [`sphere_pole_slivers`]' is, or where the door puts it neither in the
+//! face nor off it (on an edge or a vertex by the band, or undecided), by
+//! the face's rows in the chart, with no slack
 //! ([`SphereChain::places_off`], whose premise is more than P).
 //!
 //! **A corner at a listed vertex.** A separator concedes once more, at
@@ -5243,7 +5244,9 @@ pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
 ///    at most `−π − v_lo`, enclosed, `v_lo` the least latitude of them
 ///    all. Likewise `north`. The boxes' latitudes lie within
 ///    [`chart_slack`] of the poles' ([`on_canonical_sheet`]), so the fold
-///    moves `south` and `north` by no more than that slack.
+///    moves `south` and `north` by no more than that slack. Nor does
+///    ending the band at the boxes at a pole ([`pole_band`]), which only
+///    narrows it: 2 to 4 hold of any narrower band.
 /// 2. Let `x` be a point of the face, `x = S(u, v)` with `(u, v)` in the
 ///    band. Then `−π/2 < v < π/2`, so `x` is no pole and its latitude is
 ///    `v`. `x = S(u', v')` for a point of the region. If `v' > π/2`, then
@@ -5306,7 +5309,7 @@ pub(crate) fn sphere_pole_slivers(
     }
     let boxes = pole_boxes(b)?;
     // No boundary, the whole sphere, has no latitudes and is not read.
-    let (south, north) = pole_band(range_hull(boxes.iter().map(|&(_, bv)| bv))?)?;
+    let (south, north) = pole_band(boxes.iter().map(|&(_, bv)| bv), [])?;
     let slivers = [
         (v.0 <= south).then(|| (u, (v.0, v.1.min(south)))),
         (north <= v.1).then(|| (u, (v.0.max(north), v.1))),
@@ -5342,15 +5345,34 @@ pub(crate) fn sphere_pole_slivers(
 const POLE_REACH_SLACKS: f64 = 2.0;
 
 /// **The latitudes `(south, north)` the sphere readers read as the
-/// poles'**, for chart boxes whose latitudes span `(vlo, vhi)`: `south`
-/// the greater of the south pole's latitude and `−π − vlo`, the latitude
-/// of a chart point at `vlo` folded over the pole
-/// (`S(u, v) = S(u + π, −π − v)`), each enclosed; `north` likewise. So a
-/// chart point of those boxes whose image lies strictly between them has
-/// its own `v` there. `None` where the span is not on the canonical sheet
-/// ([`on_canonical_sheet`]), a latitude does not certify, or `south` is
-/// not below `north`.
-fn pole_band((vlo, vhi): (f64, f64)) -> Option<(f64, f64)> {
+/// poles'**, for the latitudes of a boundary's chart boxes, `boundary`,
+/// and of the cells read against it, `cells`, whose hull is `(vlo, vhi)`.
+/// `south` is the greatest of the south pole's latitude and of these,
+/// each enclosed:
+///
+/// - `−π − vlo`, the latitude of a chart point at `vlo` folded over the
+///   pole (`S(u, v) = S(u + π, −π − v)`). So a chart point of those boxes
+///   whose image lies strictly between `south` and `north` has its own
+///   `v` there;
+/// - the high end of each boundary box lying within the sheet's slack
+///   ([`chart_slack`]) of the pole's latitude. A boundary that reaches the
+///   pole ends at its rows' values there, each a rounding to EITHER side
+///   of the pole's latitude ([`Boundary::extent`]). The fold reads one
+///   that rounds past it, and this one that rounds short, so such a joint
+///   is at the pole and not in the band whichever way it rounds.
+///
+/// `north` likewise. Both lie within the sheet's slack of the poles'
+/// latitudes, the fold's by [`on_canonical_sheet`]. A box that reaches
+/// past the slack is not at the pole, and stays in the band, whatever
+/// vertex it is at and however near the pole that is by the tolerance.
+///
+/// `None` where the hull is not on the canonical sheet, a latitude does
+/// not certify, or `south` is not below `north`.
+fn pole_band(
+    boundary: impl Iterator<Item = (f64, f64)> + Clone,
+    cells: impl IntoIterator<Item = (f64, f64)>,
+) -> Option<(f64, f64)> {
+    let (vlo, vhi) = range_hull(boundary.clone().chain(cells))?;
     let poles = (pole_latitude(false), pole_latitude(true));
     if !on_sheet(poles, (vlo, vhi)) {
         return None;
@@ -5360,8 +5382,17 @@ fn pole_band((vlo, vhi): (f64, f64)) -> Option<(f64, f64)> {
     if !(south_twin.is_certified() && north_twin.is_certified()) {
         return None;
     }
-    let south = poles.0.hi().max(south_twin.hi());
-    let north = poles.1.lo().min(north_twin.lo());
+    let slack = sheet_slack(poles, (vlo, vhi));
+    let (at_south, at_north) = (poles.0.hi() + slack, poles.1.lo() - slack);
+    let south = boundary
+        .clone()
+        .map(|(_, hi)| hi)
+        .filter(|&hi| hi <= at_south)
+        .fold(poles.0.hi().max(south_twin.hi()), f64::max);
+    let north = boundary
+        .map(|(lo, _)| lo)
+        .filter(|&lo| at_north <= lo)
+        .fold(poles.1.lo().min(north_twin.lo()), f64::min);
     (south < north).then_some((south, north))
 }
 
@@ -5581,11 +5612,19 @@ pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
 ///
 /// 1. `(south, north)` is [`pole_band`]'s over every mark's and both
 ///    cells' latitudes, so a point of either whose image lies strictly
-///    between them (the BAND) has its own `v` there.
+///    between them (the BAND) has its own `v` there. That holds of any
+///    narrower band too, so ending it at the joints' own latitudes at a
+///    pole, short of the pole's, keeps it.
 /// 2. If `x` lies at or below `south`, both cells reach `south`, and `x`
-///    lies within `R·(south + π/2)`, a few ulps, of the pole. That is
-///    conceded only where a vertex of both faces, by key, has a joint at
-///    or below `south` in each. Likewise north.
+///    lies within `R·(south + π/2)` of the pole, `south` being within
+///    [`chart_slack`] of the pole's latitude, however it was reached. That
+///    is conceded only where a vertex of both faces, by key, has a joint
+///    at or below `south` in each: that joint is as near the pole, so `x`
+///    lies within twice `R` times that slack of a vertex the faces share.
+///    A shared vertex farther than the slack from the pole, within the
+///    tolerance or not, is not at it and concedes nothing here. Likewise
+///    north. Every coincidence beyond the slack is in the band, and 3 to
+///    6 read it.
 /// 3. In the band `S` is one to one up to whole turns of `u`, so `p` lies
 ///    in `R_k = ra ∩ (rb + kτ)` for a `k` of the [`turn_ladder`].
 /// 4. Every mark meeting a whole-turn copy of `R_k`'s band is the row of
@@ -5627,7 +5666,7 @@ fn meets_on_shared(
 ) -> Option<()> {
     // Step 1.
     let marks = || fa.iter().chain(fb);
-    let (south, north) = pole_band(range_hull(marks().map(|m| m.v).chain([ra.1, rb.1]))?)?;
+    let (south, north) = pole_band(marks().map(|m| m.v), [ra.1, rb.1])?;
     // Step 2: a vertex of both faces with a joint at the pole in each.
     let at_pole = |f: &[Mark], north_pole: bool| -> BTreeSet<VertexKey> {
         f.iter()
@@ -5853,7 +5892,7 @@ impl SphereChain {
     fn of(links: Vec<Link>, forms: Vec<ChartCurve>, ccw: bool) -> Option<Self> {
         let finite = |&(lo, hi): &(f64, f64)| lo.is_finite() && hi.is_finite();
         let reach = range_hull(links.iter().map(|l| l.rect.0).filter(finite))?;
-        let poles = pole_band(range_hull(links.iter().map(|l| l.rect.1))?)?;
+        let poles = pole_band(links.iter().map(|l| l.rect.1), [])?;
         Some(Self {
             links,
             forms,
@@ -6404,8 +6443,14 @@ fn on_sheet((low, high): (Interval, Interval), (lo, hi): (f64, f64)) -> bool {
     if !(low.is_certified() && high.is_certified()) {
         return false;
     }
-    let slack = chart_slack(&[lo, hi, low.lo(), high.hi()]);
+    let slack = sheet_slack((low, high), (lo, hi));
     low.lo() - slack <= lo && hi <= high.hi() + slack
+}
+
+/// The slack a latitude span is read against the singular latitudes with
+/// ([`on_sheet`], [`pole_band`]).
+fn sheet_slack((low, high): (Interval, Interval), (lo, hi): (f64, f64)) -> f64 {
+    chart_slack(&[lo, hi, low.lo(), high.hi()])
 }
 
 /// **Whether every line of the face's boundary meets `extent` and has
@@ -73220,7 +73265,7 @@ mod torus_carrier_rows {
 mod one_sphere_steps {
     use core::f64::consts::{FRAC_PI_2, TAU};
 
-    use super::{Mark, MarkKind, meridian_of, one_sphere_meets_on_shared, pole_band};
+    use super::{Mark, MarkKind, chart_slack, meridian_of, one_sphere_meets_on_shared, pole_band};
     use crate::entity::{EdgeKey, VertexKey};
 
     fn edge(n: u64) -> EdgeKey {
@@ -73362,6 +73407,91 @@ mod one_sphere_steps {
         }
     }
 
+    /// `n` floats from `x`, up where `n` is positive.
+    fn floats(x: f64, n: i32) -> f64 {
+        (0..n.abs()).fold(x, |x, _| if n > 0 { x.next_up() } else { x.next_down() })
+    }
+
+    /// `v` at the north pole's end, or its mirror at the south's.
+    fn at_end(north: bool, v: f64) -> f64 {
+        if north { v } else { -v }
+    }
+
+    /// A face of the shared meridian `u = 1` alone, running from the
+    /// equator to a joint of latitude `end` at the vertex `w`.
+    fn to_the_pole(w: u64, end: f64) -> [Mark; 2] {
+        [meridian(1, 1.0, (0.0, end)), joint(1, w, (1.0, end))]
+    }
+
+    /// The cell `[0.9, 1.1]` from latitude `1.4` to a float past the
+    /// north pole, or its mirror.
+    fn pole_cell(north: bool) -> Rect {
+        let (a, b) = (at_end(north, 1.4), at_end(north, floats(FRAC_PI_2, 1)));
+        ((0.9, 1.1), (a.min(b), a.max(b)))
+    }
+
+    /// **A joint is at the pole whichever way its latitude rounds.** The
+    /// two faces across the shared meridian `u = 1`, which runs into the
+    /// pole both hold, their joints there two floats short of the pole's
+    /// latitude to one past it, each on its own: the cells at the pole are
+    /// read. The pole's vertex is still asked of both faces, and each
+    /// column's station still off one: short joints at two vertices, and
+    /// faces that overlap beside the meridian, are not read.
+    ///
+    /// *Breaks if* a joint short of a pole is left in the band, at either
+    /// pole; if the pole is conceded without a vertex both faces hold; or
+    /// if a column at the pole is not asked its station.
+    #[test]
+    fn a_joint_is_at_the_pole_whichever_way_it_rounds() {
+        for north in [false, true] {
+            let cell = pole_cell(north);
+            let end = |n| at_end(north, floats(FRAC_PI_2, n));
+            for (na, nb) in (-2..=1).flat_map(|na| (-2..=1).map(move |nb| (na, nb))) {
+                let what = format!("north {north}, the joints {na} and {nb} floats past the pole");
+                let (fa, fb) = (to_the_pole(5, end(na)), to_the_pole(5, end(nb)));
+                assert!(read_in(&fa, &fb, (cell, cell), apart), "{what}");
+                assert!(
+                    !read_in(&fa, &to_the_pole(6, end(nb)), (cell, cell), apart),
+                    "{what}, at two vertices"
+                );
+                let overlap = |b: bool, (u, _): (f64, f64)| if b { u < 0.8 } else { u > 1.0 };
+                assert!(
+                    !read_in(&fa, &fb, (cell, cell), overlap),
+                    "{what}, `b` holding `u > 0.8`"
+                );
+            }
+        }
+    }
+
+    /// **A shared vertex near the pole is not at it.** The faces of
+    /// [`a_joint_is_at_the_pole_whichever_way_it_rounds`], their joints
+    /// short of the pole by twice the sheet's slack, by half the tolerance
+    /// and by twice it (the sphere is the unit one, so latitude is
+    /// length): the cells at the pole are not read, nor where only one
+    /// face's joint stands off it.
+    ///
+    /// *Breaks if* the joints read as at the pole are taken by the
+    /// tolerance, or by a slack wider than the sheet's.
+    #[test]
+    fn a_shared_vertex_near_the_pole_is_not_at_it() {
+        let eps = geom_core::Tol::witness().eps();
+        for north in [false, true] {
+            let cell = pole_cell(north);
+            let at = |short: f64| at_end(north, FRAC_PI_2 - short);
+            for short in [2.0 * chart_slack(&[]), 0.5 * eps, 2.0 * eps] {
+                let near = to_the_pole(5, at(short));
+                for other in [&near, &to_the_pole(5, at(0.0))] {
+                    for (fa, fb) in [(&near, other), (other, &near)] {
+                        assert!(
+                            !read_in(fa, fb, (cell, cell), apart),
+                            "north {north}, a joint {short:e} short of the pole"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     /// **Every whole-turn copy is read: of `b`'s cell against `a`'s, and
     /// of a mark against the cells.** `b`'s cell a turn on from `a`'s,
     /// and the meridian `u = 1` there of an edge `a` alone holds: the
@@ -73440,7 +73570,7 @@ mod one_sphere_steps {
         // folded latitude's parity rounds the middle down.
         let (mut low, mut found) = (-FRAC_PI_2, None);
         for _ in 0..64 {
-            let (south, _) = pole_band((low, 0.0)).expect("on the sheet");
+            let (south, _) = pole_band([(low, 0.0)].into_iter(), []).expect("on the sheet");
             if geom::mid_param(south, south.next_up()) == south {
                 found = Some((low, south));
                 break;

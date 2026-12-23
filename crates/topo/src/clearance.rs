@@ -16052,6 +16052,53 @@ mod pole_part_rows {
         );
     }
 
+    /// The window with every joint of its boundary at a pole moved to `n`
+    /// floats past the pole's latitude, short of it where `n` is negative:
+    /// a rounding a row's value there may land on.
+    pub(super) fn poles_rounded<'a>(w: &Window<'a, f64>, n: i32) -> Window<'a, f64> {
+        let end = (0..n.abs()).fold(
+            FRAC_PI_2,
+            |v, _| {
+                if n > 0 { v.next_up() } else { v.next_down() }
+            },
+        );
+        let mut w = w.clone();
+        let uses = w.boundary.edges.iter_mut().flat_map(|e| &mut e.uses);
+        let mut moved = 0;
+        for joint in uses.flat_map(|us| us.image.iter_mut().flatten()) {
+            let v = joint.y.hi();
+            if FRAC_PI_2 - v.abs() < 1e-12 {
+                let v = end.copysign(v);
+                joint.y = Interval::from_bounds(v, v);
+                moved += 1;
+            }
+        }
+        assert_eq!(moved, 4, "the lune's two meridians each end at both poles");
+        w
+    }
+
+    /// **A cell no taller than the pole joints' rounding is the pole.** The
+    /// lune's joints one to eight floats short of each pole's latitude,
+    /// and its cell `u ∈ [1, 1.1]`, inside the lune, from the window's end
+    /// to the joints' own latitude: it holds the face at the pole alone,
+    /// and is its sliver there. (The rows' own boxes run past the pole,
+    /// and their fold alone reaches the joints up to four floats short.)
+    ///
+    /// *Breaks if* a joint short of a pole is read as in the band.
+    #[test]
+    fn a_cell_at_the_latitude_a_pole_joint_rounds_to_is_the_pole() {
+        let (body, face, _) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        for n in 1..=8 {
+            let short = poles_rounded(&x, -n);
+            let joint = (0..n).fold(FRAC_PI_2, |v, _| v.next_down());
+            for v in [(south_end(), -joint), (joint, north_end())] {
+                let read = slivers(&short, &short.boundary, (1.0, 1.1), v);
+                assert_eq!(read, Some(vec![((1.0, 1.1), v)]), "{n} floats short, {v:?}");
+            }
+        }
+    }
+
     /// **The injectivity walk on one task**, `(a of w[i], b of w[j])`, at
     /// depth 20 (so nothing above it is asked): whether the walk went on,
     /// its receipt, and whether it queued nothing. The walk's own [`Bound`], as [`Sweep::run`]
@@ -16494,7 +16541,7 @@ mod one_chart_rows {
     use geom_core::{Bounds, Point3, Tol, Vec3};
 
     use super::pole_part_rows::{
-        door, lune, lune_tilted, off, south_end, task, two_sided, walk_one,
+        door, lune, lune_tilted, off, poles_rounded, south_end, task, two_sided, walk_one,
     };
     use super::{
         Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, injective, one_sphere,
@@ -16651,6 +16698,42 @@ mod one_chart_rows {
         assert!(!asked(Some(&slide), None), "the lune placed");
         assert!(!asked(None, Some(&slide)), "the rest placed");
         assert!(!asked(Some(&slide), Some(&slide)), "both placed");
+    }
+
+    /// **The pair at a pole the two faces share is read whichever way its
+    /// joints round.** The two faces' cells `[1.8, 2.0]` and `[1.85, 2.0]`
+    /// at each pole, the two faces' joints there each two floats short of
+    /// the pole's latitude to one past it. A second copy of the lune in
+    /// the rest's place, its joints rounded alike, overlaps the lune at
+    /// the pole, and is not read.
+    ///
+    /// *Breaks if* a joint short of a pole is read as in the band, where
+    /// its box over the face's whole `u` crosses the cells, or if a column
+    /// at the pole is not shown off one face.
+    #[test]
+    fn a_pair_at_a_shared_pole_is_read_whichever_way_its_joints_round() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let mut place = |b: bool, p| door(&body, if b { other } else { face }, p);
+        let mut as_lune = |_: bool, p| door(&body, face, p);
+        for (na, nb) in (-2..=1).flat_map(|na| (-2..=1).map(move |nb| (na, nb))) {
+            let (x, y) = (poles_rounded(&x, na), poles_rounded(&y, nb));
+            let mut twin = poles_rounded(&x, nb);
+            twin.face = other;
+            for (va, vb) in [
+                ((south_end(), -1.4), (south_end(), -1.45)),
+                ((1.4, -south_end()), (1.45, -south_end())),
+            ] {
+                let cells = |y| (Cell::on(&x, (1.8, 2.0), va), Cell::on(y, (1.85, 2.0), vb));
+                let what = format!("the joints {na} and {nb} floats past the pole, {va:?}");
+                assert!(read(&x, &y, cells(&y), &mut place), "{what}");
+                assert!(
+                    !read(&x, &twin, cells(&twin), &mut as_lune),
+                    "{what}, two copies of the lune"
+                );
+            }
+        }
     }
 
     /// **The walk certifies the meridian pair unsplit, on the touching
