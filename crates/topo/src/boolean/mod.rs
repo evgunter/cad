@@ -336,6 +336,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "edge_along_face_bend_straddle" => {
             "which way an edge leaving a vertex along a face bends off it at every reach of it"
         }
+        "edge_along_face_on_arm" => "whether a point of an edge is as near its vertex as asked",
+        "edge_along_face_clear" => "which side of a face a point of an edge along it stands on",
         // The one reading of how an edge's faces meet along all of it.
         geom_brep::contact::CONTACT_CROSSING => {
             "whether an edge's faces cross one way along all of the edge"

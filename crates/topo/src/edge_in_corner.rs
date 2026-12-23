@@ -2,9 +2,7 @@
 //! `[topology.tiers]`, the body's tangency: "the edge leaves along a ray
 //! in the face's tangent plane, inside its corner"): legal only where the
 //! edge's bend off the face is decided one order down, and kept as a fact
-//! of the vertex ([`crate::EdgeAlongFace`]). An edge along the corner's
-//! own rim is two edges on one ray, the tied vertex's
-//! ([`crate::tied_vertex`]).
+//! of the vertex ([`crate::EdgeAlongFace`]).
 //!
 //! **What is read.** Each edge leaving a vertex against each face with a
 //! corner there that the edge does not bound. The edge is along the face
@@ -18,40 +16,111 @@
 //! agree. That arm is the shortest of the edge's extent and the corner's
 //! two sides': past it the face or the edge may have ended.
 //!
-//! **What refuses** ([`crate::ValidationError::EdgeAlongFaceUnread`]): a
-//! sagitta in band or read differently at the two bounds, one within the
-//! band's zero, and a curvature that does not read.
+//! **The bend is the vertex's and says nothing of the edge further on**,
+//! which its third order may bring back to the face. So the side is kept
+//! only where a point of the edge on the arm is itself decided past the
+//! band on that side ([`clears`]). An edge that leaves the face at a decided
+//! angle and ends back on it is asked the same over its own extent: a lune
+//! narrower than the band is refused, as one between two edges is
+//! ([`crate::tied_vertex`]). Nothing is kept of one that clears.
+//!
+//! **Its order beside `order_two`.** [`crate::injective`]'s order-two
+//! reading bounds a second derivative over a cell and proves a depth; this
+//! one reads the jet at the vertex and proves a side, which that reading
+//! is held to. Neither can stand for the other.
+//!
+//! **An edge along the corner's own rim** is two edges on one ray, and the
+//! tied vertex's ([`crate::tied_vertex`]) says on which side of the rim it
+//! runs: one that curves into the corner within the face's plane is read
+//! here, one that parts from the rim out of that plane is off the face by
+//! that tie. A rim the edge lies on is a coincidence of the two edges.
+//!
+//! **What refuses** ([`crate::ValidationError::EdgeAlongFaceUnread`], each
+//! by its [`AlongRefused`]): a sagitta in band or read differently at the
+//! two bounds, one within the band's zero, a curvature that does not read,
+//! and an edge no point of which clears the face.
 //!
 //! **An edge lying on the face is no tangency** but a coincidence
-//! ([`lies`]), as two edges along one carrier are: tier 3 keeps no fact
-//! of it and refuses nothing for it, and the at-rest gate, which reads the
-//! record that states it, refuses it where there is none.
+//! ([`lies`]), as two edges along one carrier are: it is handed on
+//! ([`crate::rest_facts::EdgeOnFace`]) and the at-rest gate refuses it
+//! where no edge–face record backs it.
+//!
+//! **An undecided place is read on.** Where the edge's order against a
+//! bound of the corner is not decided, or it leaves along a straight rim it
+//! does not lie on, it is taken as inside: a decided bend is a fact
+//! wherever the ray runs, and one not decided refuses. A corner whose two
+//! sides are one line is a slit's end, the face all round it.
 //!
 //! **What is not read.** A face with no normal at the vertex (a cone at
 //! its apex, or a normal in band); a spline face, which has no certified
-//! bend; a corner whose own two sides' order was refused; an edge with no
-//! certified carrier (check 2's); and an edge of another vertex on the
-//! same point, which is a tie of the solid with itself, tier 3′'s.
+//! bend; a corner or a rim whose tie tier 3 refused, whose refusal stands;
+//! an edge with no certified carrier (check 2's); and an edge of another
+//! vertex on the same point, which is a tie of the solid with itself,
+//! tier 3′'s. None of these keeps a fact.
 
-use geom_core::{Band, Decide, Lever, Margin, Sign};
+use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign};
 
 use crate::body::Body;
-use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
-use crate::rest_facts::{EdgeAlongFace, Tier3Facts};
-use crate::tied_vertex::{Leaving, TieGap, TieRefused, leaving};
+use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::rest_facts::{Coincidences, EdgeAlongFace, EdgeOnFace, Tier3Facts};
+use crate::tied_vertex::{Leaving, leaving};
+use crate::validate::{InCorner, TieReads};
+
+/// Why the side an edge along a face goes to was not decided, and why
+/// tier 3 refused it ([`crate::ValidationError::EdgeAlongFaceUnread`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph), for
+/// [`crate::TieRefused`]'s reasons: `pncad` re-exports `topo` whole, so a
+/// Rust caller can match it, and the prelude row and the Python word are
+/// the façade crate's to write
+/// (`work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md`).
+///
+/// **The falsifier is a Python caller who must tell the four apart**: the
+/// first's recourse is the relative curvature's lever, the second's a
+/// defect report, the last two's to move the edge or the face. When the
+/// façade carries it, delete this paragraph and the disposition row with
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AlongRefused {
+    /// The bend's sagitta landed in the band, or the two bounds of its arm
+    /// read it differently.
+    InBand(Indeterminate),
+    /// The edge's curvature, or the face's, did not read at the vertex.
+    Unread,
+    /// The bend's sagitta is within the band's zero: the edge curves with
+    /// the face to second order, or leaves it too slowly to be told.
+    Flat,
+    /// The bend is decided at the vertex, and no point read of the edge
+    /// along the arm is decided past the band on that side.
+    NeverClear,
+}
 
 /// A face's corner at a vertex: the face, its leaving side and the side
 /// its loop arrives along.
 type Corner = (FaceKey, HalfEdgeKey, HalfEdgeKey);
 
+/// What one edge is to one corner ([`along`]).
+#[derive(Clone, Copy, Debug)]
+enum Along {
+    /// Its side decided.
+    Bends(EdgeAlongFace),
+    /// The edge lies on the face.
+    Lies,
+    /// Not decided.
+    Refused(AlongRefused),
+}
+
 /// **Every edge along a face inside its corner at a vertex, decided**:
-/// each decided one kept in `facts`, each other refused, in vertex-arena
-/// order. After the tied vertices, whose kept order a cusp corner is read
-/// by.
+/// each decided one kept in `facts`, each lying on its face handed on in
+/// `handed`, each other refused, in vertex-arena order. After the tied
+/// vertices, whose kept order places an edge in a corner.
 pub(crate) fn edge_in_corner_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     facts: &mut Tier3Facts<T>,
+    handed: &mut Coincidences,
     errors: &mut Vec<crate::ValidationError>,
 ) {
     let mut fans: slotmap::SecondaryMap<VertexKey, (Vec<Leaving<T>>, Vec<Corner>)> =
@@ -68,52 +137,105 @@ pub(crate) fn edge_in_corner_errors<T: geom_brep::ScalarLanes>(
             fans[h.start].1.push((face, he, back));
         }
     }
-    let mut kept = Vec::new();
-    let mut refused = Vec::new();
+    let refused_ties = TieReads::<T>::refused_of(errors);
+    let mut found = Vec::new();
     for (vertex, (sides, corners)) in &fans {
         for &corner in corners {
             for side in sides {
-                match along(body, facts, errors, (vertex, corner), side, band) {
-                    None => {}
-                    Some(Ok(fact)) => kept.push((vertex, fact)),
-                    Some(Err(cause)) => {
-                        refused.push(crate::ValidationError::EdgeAlongFaceUnread {
-                            vertex,
-                            edge: side.edge,
-                            face: corner.0,
-                            cause,
-                        });
-                    }
-                }
+                let ties = TieReads::new(body, facts, &refused_ties);
+                let read = along(body, &ties, handed, (vertex, corner), side, band);
+                found.extend(read.map(|read| (vertex, corner.0, side.edge, read)));
             }
         }
     }
-    for (vertex, fact) in kept {
-        facts.keep_edge_along(vertex, fact);
+    for (vertex, face, edge, read) in found {
+        match read {
+            Along::Bends(fact) => facts.keep_edge_along(vertex, fact),
+            Along::Lies => handed.hand_on_face(EdgeOnFace { vertex, edge, face }),
+            Along::Refused(cause) => errors.push(crate::ValidationError::EdgeAlongFaceUnread {
+                vertex,
+                edge,
+                face,
+                cause,
+            }),
+        }
     }
-    errors.extend(refused);
 }
 
 /// **`side` read against the corner**: `None` where it is not along the
 /// face inside the corner, or is not read (module docs).
 fn along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    facts: &Tier3Facts<T>,
-    errors: &[crate::ValidationError],
+    ties: &TieReads<'_, T>,
+    handed: &Coincidences,
+    (vertex, corner): (VertexKey, Corner),
+    side: &Leaving<T>,
+    band: Band,
+) -> Option<Along> {
+    let read = at_vertex(body, ties, handed, (vertex, corner), side, band)?;
+    let record = body.face(corner.0)?;
+    let surface = record.surface().ok()?;
+    let at = crate::validate::vertex_point(body, vertex)?;
+    let clear = |arm, outward| {
+        let face = (surface, record.sense());
+        clears(body, side, face, (at, arm), outward, band)
+    };
+    let read = match read {
+        // It leaves the face, so nothing is kept of it: a lune is refused.
+        AtVertex::Off { outward, normal } => {
+            if !comes_back(body, side, corner.0)
+                || !holds(body, ties, handed, corner, (side, normal), band)?
+                || clear(side.extent, outward)
+            {
+                return None;
+            }
+            Err(AlongRefused::NeverClear)
+        }
+        AtVertex::Tangent { bend, arm } => bend.and_then(|fact| {
+            clear(arm, fact.outward)
+                .then_some(fact)
+                .ok_or(AlongRefused::NeverClear)
+        }),
+    };
+    Some(match read {
+        Ok(fact) => Along::Bends(fact),
+        Err(AlongRefused::Unread) => Along::Refused(AlongRefused::Unread),
+        Err(_) if lies(body, side, surface, band) => Along::Lies,
+        Err(cause) => Along::Refused(cause),
+    })
+}
+
+/// What [`along`] reads at the vertex alone ([`at_vertex`]).
+#[derive(Clone, Copy, Debug)]
+enum AtVertex<T: geom_core::Real> {
+    /// The edge leaves the face at a decided angle, toward its outer side
+    /// or not, `normal` the face's outward normal there. Where it leaves
+    /// against the corner is not read.
+    Off {
+        outward: bool,
+        normal: geom_core::Vec3<T>,
+    },
+    /// It leaves along the face: its bend, and the arm that was read at.
+    Tangent {
+        bend: Result<EdgeAlongFace, AlongRefused>,
+        arm: Lever<T>,
+    },
+}
+
+/// [`along`]'s reading at the vertex, before the edge is read past it;
+/// `None` where the edge bounds the face, is along it outside the corner, or
+/// is not read.
+
+fn at_vertex<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    ties: &TieReads<'_, T>,
+    handed: &Coincidences,
     (vertex, (face, out, back)): (VertexKey, Corner),
     side: &Leaving<T>,
     band: Band,
-) -> Option<Result<EdgeAlongFace, TieRefused>> {
+) -> Option<AtVertex<T>> {
     let bounds = |he| body.face_of_half_edge(he) == Some(face);
     if bounds(side.he) || crate::validate::mate(body, side.he).is_some_and(bounds) {
-        return None;
-    }
-    let (a, b) = (leaving(body, out)?, leaving(body, back)?);
-    // Along the corner's rim: the tied vertex's.
-    if [&a, &b]
-        .into_iter()
-        .any(|rim| crate::tied_vertex::tied(rim, side, band))
-    {
         return None;
     }
     let normal = crate::validate::corner_normal(body, face, vertex, band).ok()??;
@@ -122,47 +244,77 @@ fn along<T: geom_brep::ScalarLanes>(
         Margin::levered(side.dir.dot(normal), side.extent),
         band,
     );
-    if matches!(off, Ok(Sign::Positive | Sign::Negative)) {
+
+    if let Ok(sign @ (Sign::Positive | Sign::Negative)) = off {
+        return Some(AtVertex::Off {
+            outward: sign == Sign::Positive,
+            normal,
+        });
+    }
+    if !holds(body, ties, handed, (face, out, back), (side, normal), band)? {
         return None;
     }
-    // An undecided place is read on: a bend decided is a fact wherever the
-    // ray runs, and one not decided refuses.
-    if matches!(
-        crate::validate::corner_holds_side(body, facts, errors, normal, [&a, &b], side, band),
-        Some(Ok(false)) | None
-    ) {
-        return None;
-    }
-    let arm = side.extent.min(a.extent).min(b.extent);
-    let reach = side.reach.min(a.reach).min(b.reach);
+    let (a, b) = (leaving(body, out)?, leaving(body, back)?);
+
     let record = body.face(face)?;
     let surface = record.surface().ok()?;
     let at = crate::validate::vertex_point(body, vertex)?;
     let section =
         crate::bound_side::FaceBend::at(surface, record.sense(), at).section(side.dir, normal)?;
-    let fact = read(side, (face, normal, section), (arm, reach), band);
-    if matches!(fact, Err(TieRefused::Narrow(TieGap::Zero))) && lies(body, side, surface, band) {
-        return None;
-    }
-    Some(fact)
+    let arm = side.extent.min(a.extent).min(b.extent);
+    let reach = side.reach.min(a.reach).min(b.reach);
+    Some(AtVertex::Tangent {
+        bend: bends(side, (face, normal, section), (arm, reach), band),
+        arm,
+    })
 }
 
-/// **The edge's bend off the face, decided** (module docs): `section` the
-/// face's curvature toward `normal` along the edge's ray.
+/// Whether the corner holds `side`, about its face's outward `normal`: an
+/// undecided place is read on (module docs). `None` where a side of the
+/// corner is not read.
+fn holds<T: Decide>(
+    body: &Body<T>,
+    ties: &TieReads<'_, T>,
+    handed: &Coincidences,
+    (_, out, back): Corner,
+    (side, normal): (&Leaving<T>, geom_core::Vec3<T>),
+    band: Band,
+) -> Option<bool> {
+    let (a, b) = (leaving(body, out)?, leaving(body, back)?);
+    let one_line = |x: EdgeKey, y: EdgeKey| handed.holds(x, y);
+    Some(
+        match ties.corner_holds_side(normal, [&a, &b], side, one_line, band) {
+            InCorner::Inside | InCorner::Undecided => true,
+            InCorner::Outside | InCorner::Settled => false,
+        },
+    )
+}
+
+/// Whether `side`'s edge ends at a vertex of `face`: the edge and the face
+/// then bound a lune between them, if the edge ever clears it.
+fn comes_back<T: geom_core::Real>(body: &Body<T>, side: &Leaving<T>, face: FaceKey) -> bool {
+    body.half_edge_end(side.he).is_some_and(|end| {
+        body.face(face)
+            .is_some_and(|f| f.boundary().any(|m| m.vertex() == end))
+    })
+}
+
+/// **The edge's bend off the face at the vertex, decided** (module docs):
+/// `section` the face's curvature toward `normal` along the edge's ray.
 ///
 /// # Errors
 ///
-/// [`TieRefused::Unread`], [`TieRefused::InBand`], and
-/// [`TieRefused::Narrow`] at [`TieGap::Zero`].
-pub(crate) fn read<T: Decide>(
+/// Every [`AlongRefused`] but [`AlongRefused::NeverClear`], which reads the
+/// edge past the vertex.
+fn bends<T: Decide>(
     side: &Leaving<T>,
     (face, normal, section): (FaceKey, geom_core::Vec3<T>, T),
     (arm, reach): (Lever<T>, Lever<T>),
     band: Band,
-) -> Result<EdgeAlongFace, TieRefused> {
+) -> Result<EdgeAlongFace, AlongRefused> {
     let kappa_rel = side.bend.dot(normal) - section;
     if !geom_core::Real::is_bounded(kappa_rel) {
-        return Err(TieRefused::Unread);
+        return Err(AlongRefused::Unread);
     }
     let decided = geom_brep::decide_at_lever(
         ("edge_along_face_bend", "edge_along_face_bend_straddle"),
@@ -181,14 +333,65 @@ pub(crate) fn read<T: Decide>(
             face,
             outward: sign == Sign::Positive,
         }),
-        Ok(Sign::Zero) => Err(TieRefused::Narrow(TieGap::Zero)),
-        Err(diag) => Err(TieRefused::InBand(diag)),
+        Ok(Sign::Zero) => Err(AlongRefused::Flat),
+        Err(diag) => Err(AlongRefused::InBand(diag)),
     }
 }
 
+/// How many points of the edge [`clears`] reads, evenly along the arm.
+const POINTS: i32 = 8;
+
+/// **Whether a point of the edge on the arm is decided past the band off
+/// the face, on the side `outward` names**: the edge read at even steps of
+/// the parameter its speed at the vertex takes over the arm, each point no
+/// farther from the vertex than the arm, against the face's carrier. Such a
+/// point is a certificate that the edge gets to that side; where it is the
+/// arm's far end alone, an arch that comes back to the face would be
+/// refused. It bounds nothing between the points, nor how near the vertex
+/// the edge leaves the band.
+fn clears<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    side: &Leaving<T>,
+    (surface, sense): (&geom::Surface<T>, geom_brep::FaceSense),
+    (at, arm): (geom_core::Point3<T>, Lever<T>),
+    outward: bool,
+    band: Band,
+) -> bool {
+    let Some(curve) = body.edge(side.edge).and_then(|e| e.certified()) else {
+        return false;
+    };
+    let from_start = side.leaves_edge_start();
+    let speed = curve.walk_tangents(from_start).0.norm();
+    let (t0, t1) = curve.params();
+    let run = (arm.length() / speed).min(t1 - t0);
+    let want = if outward {
+        Sign::Positive
+    } else {
+        Sign::Negative
+    };
+    (1..=POINTS).rev().any(|k| {
+        let step = run * T::from_f64(f64::from(k) / f64::from(POINTS));
+        let p = curve
+            .carrier()
+            .eval(if from_start { t0 + step } else { t1 - step });
+        let past = crate::validate::decide(
+            "edge_along_face_on_arm",
+            Margin::of(arm.length() - (p - at).norm()),
+            band,
+        );
+        let height = crate::validate::decide(
+            "edge_along_face_clear",
+            Margin::of(sense.signed(geom_brep::implicit_residual(surface, p))),
+            band,
+        );
+        !matches!(past, Ok(Sign::Negative)) && height.is_ok_and(|s| s == want)
+    })
+}
+
 /// Whether the edge lies on the face's carrier over its whole span, by the
-/// curve × surface reading the census takes; `false` where that does not
-/// read, which leaves the refusal standing.
+/// curve × surface reading the census takes. A reading that refuses is
+/// `false`: the edge is then refused for the bend that was not decided,
+/// which is true of it whether it lies on the face or not.
 fn lies<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     side: &Leaving<T>,
@@ -201,8 +404,10 @@ fn lies<T: geom_brep::ScalarLanes>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
-    use super::{along, edge_in_corner_errors};
-    use crate::tied_vertex::{Leaving, TieGap, TieRefused, leaving};
+    use super::{AlongRefused, AtVertex, at_vertex, clears, edge_in_corner_errors};
+    use crate::rest_facts::Coincidences;
+    use crate::tied_vertex::{Leaving, leaving};
+    use crate::validate::TieReads;
     use crate::{Body, EdgeAlongFace, Tier3Facts};
     use geom_core::interval::Interval;
     use geom_core::{Band, Lever, Point3, Tol, Vec3};
@@ -236,7 +441,17 @@ mod rows {
         dir: [f64; 3],
         bend: [f64; 3],
         extent: f64,
-    ) -> Option<Result<EdgeAlongFace, TieRefused>> {
+    ) -> Option<Result<EdgeAlongFace, AlongRefused>> {
+        read_reaching(x, dir, bend, (extent, extent))
+    }
+
+    /// [`read`], the side's extent from below and from above apart.
+    fn read_reaching<T: crate::props::AtRestPolicy>(
+        x: f64,
+        dir: [f64; 3],
+        bend: [f64; 3],
+        (extent, reach): (f64, f64),
+    ) -> Option<Result<EdgeAlongFace, AlongRefused>> {
         fn built<T: crate::props::AtRestPolicy>(x: f64) -> Body<T> {
             crate::test_support_fixtures::brick::<T>(
                 (0.0, x),
@@ -280,16 +495,28 @@ mod rows {
         let mut side = *up;
         side.dir = v(dir).normalize();
         side.bend = v(bend);
-        (side.extent, side.reach) = (lever(extent), lever(extent));
-        let facts = Tier3Facts::default();
-        along(
+        (side.extent, side.reach) = (lever(extent), lever(reach));
+        // The rims' ties, as the tied vertices are read before this.
+        let mut facts = Tier3Facts::default();
+        for rim in at.iter().filter(|l| l.he == out || l.he == back) {
+            if crate::tied_vertex::tied(rim, &side, band())
+                && let Ok(tie) = crate::tied_vertex::read_tie(rim, &side, None, band())
+            {
+                facts.keep_tie(origin, tie);
+            }
+        }
+        let read = at_vertex(
             &body,
-            &facts,
-            &[],
+            &TieReads::new(&body, &facts, &[]),
+            &Coincidences::default(),
             (origin, (face, out, back)),
             &side,
             band(),
-        )
+        );
+        match read? {
+            AtVertex::Tangent { bend, .. } => Some(bend),
+            AtVertex::Off { .. } => None,
+        }
     }
 
     /// The diagonal of the floor's corner.
@@ -317,8 +544,8 @@ mod rows {
     /// **An edge off the face, outside the corner, or along its rim is not
     /// along the face**: a ray leaning off the floor by twice the band's
     /// escalation over the edge; one in the floor's plane past the corner;
-    /// one along the corner's own edge, the tied vertex's. A lean in band is
-    /// along it. Red if any of the three exits is dropped, or a lean in band
+    /// one along the corner's own edge that bends up off it, the tied
+    /// vertex's. A lean in band is along it. Red if any of the three exits is dropped, or a lean in band
     /// is read as off.
     #[test]
     fn an_edge_off_the_face_or_its_corner_is_not_along_it() {
@@ -346,12 +573,12 @@ mod rows {
             let hug = |s: f64| read::<T>(1.0, INSIDE, [0.0, 0.0, 2.0 * s], 1.0);
             let zero = hug(0.3 * band().zero());
             assert!(
-                matches!(zero, Some(Err(TieRefused::Narrow(TieGap::Zero)))),
+                matches!(zero, Some(Err(AlongRefused::Flat))),
                 "{what}: {zero:?}"
             );
             let gap = hug(in_band());
             assert!(
-                matches!(gap, Some(Err(TieRefused::InBand(_)))),
+                matches!(gap, Some(Err(AlongRefused::InBand(_)))),
                 "{what}: {gap:?}"
             );
         }
@@ -365,10 +592,83 @@ mod rows {
     #[test]
     fn an_edge_curving_only_within_the_faces_plane_refuses() {
         let got = read::<f64>(1.0, INSIDE, [2.0, -2.0, 0.0], 1.0);
+        assert!(matches!(got, Some(Err(AlongRefused::Flat))), "{got:?}");
+    }
+
+    /// **An edge along the corner's rim that curves into the corner is read
+    /// against the face.** It curves at 2 per metre off the rim within the
+    /// floor's plane, and off the floor by nothing, or by 0.3 of the zero
+    /// over the metre: the tie says which side of the rim it runs, and the
+    /// floor still has no side for it, so both are flat. Curving out of the
+    /// corner it is none of the face's; bending clear of the floor as it
+    /// curves in, its side is kept. Red if a tie with the rim ends the
+    /// reading.
+    #[test]
+    fn an_edge_that_curves_off_the_rim_into_the_corner_is_read_against_the_face() {
+        let along = |bend| read::<f64>(1.0, [1.0, 0.0, 0.0], bend, 1.0);
+        for lift in [0.0, 0.6 * band().zero()] {
+            let got = along([0.0, 2.0, lift]);
+            assert!(
+                matches!(got, Some(Err(AlongRefused::Flat))),
+                "{lift}: {got:?}"
+            );
+        }
+        let got = along([0.0, -2.0, 0.0]);
+        assert!(got.is_none(), "out of the corner: {got:?}");
+        let got = along([0.0, 2.0, 2.0]);
         assert!(
-            matches!(got, Some(Err(TieRefused::Narrow(TieGap::Zero)))),
-            "{got:?}"
+            matches!(got, Some(Ok(f)) if !f.outward()),
+            "in and up: {got:?}"
         );
+    }
+
+    /// **A straight edge in band of a straight rim is read on.** It leaves
+    /// 5 zeros inside the rim over a metre, in the floor's plane: no tie is
+    /// kept, no coincidence found, and its place in the corner is not
+    /// decided. It refuses. Red if a rim not decided apart ends the reading.
+    #[test]
+    fn a_straight_edge_in_band_of_the_rim_is_read_on() {
+        let dir = [1.0, 5.0 * band().zero(), 0.0];
+        let got = read::<f64>(1.0, dir, [0.0; 3], 1.0);
+        assert!(matches!(got, Some(Err(AlongRefused::Flat))), "{got:?}");
+    }
+
+    /// **A point past the band on the side asked is what clears**: a unit
+    /// cube's upright edge against its floor, whose outward normal is down.
+    /// It clears behind the floor, not outside it, and an arm within the
+    /// band of the vertex reaches no such point. Red if the side is dropped,
+    /// or the reach is the edge's whatever the arm.
+    #[test]
+    fn an_edge_clears_on_its_own_side_within_its_arm() {
+        let body = crate::test_support_fixtures::brick::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            Tol::witness(),
+        );
+        let on = |v| crate::validate::vertex_point(&body, v).unwrap().z == 0.0;
+        let floor = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| body.face(f).unwrap().boundary().all(|m| on(m.vertex())))
+            .unwrap();
+        let mut read = 0;
+        for (he, h) in body.half_edges() {
+            let at = crate::validate::vertex_point(&body, h.start).unwrap();
+            let side = leaving(&body, he).unwrap();
+            if at.z != 0.0 || side.dir.z < 0.5 {
+                continue;
+            }
+            read += 1;
+            let record = body.face(floor).unwrap();
+            let face = (record.surface().unwrap(), record.sense());
+            let clear =
+                |arm: f64, outward| clears(&body, &side, face, (at, lever(arm)), outward, band());
+            assert!(clear(1.0, false), "behind the floor");
+            assert!(!clear(1.0, true), "outside it");
+            assert!(!clear(band().zero(), false), "within the band");
+        }
+        assert_eq!(read, 4, "the cube's upright edges");
     }
 
     /// **The arm is the shorter of the edge and the corner.** An edge a
@@ -384,10 +684,122 @@ mod rows {
         let bend = [0.0, 0.0, kappa];
         assert!(matches!(read::<f64>(1.0, INSIDE, bend, 1.0), Some(Ok(_))));
         let got = read::<f64>(x, INSIDE, bend, 1.0);
-        assert!(
-            matches!(got, Some(Err(TieRefused::Narrow(TieGap::Zero)))),
-            "{got:?}"
-        );
+        assert!(matches!(got, Some(Err(AlongRefused::Flat))), "{got:?}");
+    }
+
+    /// **The arm is the edge's where the edge is the shorter**: a bend
+    /// within the zero over an edge a thousandth long, and far past the band
+    /// over the corner's metre, refuses. Red if the arm is the corner's
+    /// alone.
+    #[test]
+    fn a_bend_clear_only_past_the_edges_end_refuses() {
+        let extent = 1e-3;
+        let bend = [0.0, 0.0, band().zero() / (extent * extent)];
+        let got = read::<f64>(1.0, INSIDE, bend, extent);
+        assert!(matches!(got, Some(Err(AlongRefused::Flat))), "{got:?}");
+        assert!(matches!(read::<f64>(1.0, INSIDE, bend, 1.0), Some(Ok(_))));
+    }
+
+    /// **The two bounds of the arm must agree**: a bend within the zero over
+    /// the edge's extent from below and past the band over its extent from
+    /// above straddles, and refuses as undecided. Red if one bound is read
+    /// for both.
+    #[test]
+    fn a_bend_the_two_bounds_read_apart_refuses() {
+        let extent = 1e-3;
+        let bend = [0.0, 0.0, band().zero() / (extent * extent)];
+        let got = read_reaching::<f64>(1.0, INSIDE, bend, (extent, 1.0));
+        assert!(matches!(got, Some(Err(AlongRefused::InBand(_)))), "{got:?}");
+    }
+
+    /// **The face's own bend is taken off the edge's.** At every corner of a
+    /// sheet of the unit cylinder, a ray at 45° to its rulings, on which the
+    /// cylinder curves at 1/2 toward its axis: a straight edge goes outside
+    /// the cylinder, an arc curving at 1 toward the axis inside it, and one
+    /// curving with the cylinder is flat. The side is the outward normal's,
+    /// so it turns with the face's sense. Red if the face's bend is dropped
+    /// (the line reads flat) or taken with its sign turned (the line reads
+    /// inside).
+    #[test]
+    fn an_edge_along_a_curved_face_is_read_against_the_faces_own_bend() {
+        use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, set_sheet_sense};
+        let tol = Tol::witness();
+        let mut read = 0;
+        for sense in [geom_brep::FaceSense::ALONG, geom_brep::FaceSense::AGAINST] {
+            let mut body = Body::<f64>::new();
+            let wall = cyl_wall_sheet(
+                &mut body,
+                CylFrame::canonical(1.0),
+                (0.2, 1.4),
+                (0.0, 1.0),
+                tol,
+            );
+            set_sheet_sense(&mut body, wall, sense, tol);
+            // An edge of no face of the sheet, restated at its corners.
+            let solid = body.solids().next().unwrap().0;
+            let body = crate::test_support::grafted_reverted_unrefused(
+                &body,
+                solid,
+                &brick::<f64>((5.0, 6.0), (0.0, 1.0), (0.0, 1.0), tol),
+            );
+            let away = body
+                .half_edges()
+                .map(|(he, _)| he)
+                .find(|&he| {
+                    let at = body.get_half_edge(he).unwrap().start;
+                    body.vertex_points().any(|(v, p)| v == at && p.x > 2.0)
+                })
+                .unwrap();
+            let corners: Vec<_> = body
+                .half_edges()
+                .filter(|&(he, _)| body.face_of_half_edge(he) == Some(wall))
+                .map(|(he, h)| {
+                    (
+                        h.start,
+                        (wall, he, crate::validate::mate(&body, h.prev).unwrap()),
+                    )
+                })
+                .collect();
+            assert_eq!(corners.len(), 4);
+            for (vertex, corner) in corners {
+                let p = crate::validate::vertex_point(&body, vertex).unwrap();
+                let out = Vec3::new(p.x, p.y, 0.0);
+                for (around, up) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                    let dir =
+                        (Vec3::unit_z().cross(out) * around + Vec3::unit_z() * up).normalize();
+                    for (toward_axis, outside) in
+                        [(0.0, Some(true)), (1.0, Some(false)), (0.5, None)]
+                    {
+                        let mut side = leaving(&body, away).unwrap();
+                        (side.dir, side.bend) = (dir, out * -toward_axis);
+                        (side.extent, side.reach) = (lever(1.0), lever(1.0));
+                        let facts = Tier3Facts::default();
+                        let got = at_vertex(
+                            &body,
+                            &TieReads::new(&body, &facts, &[]),
+                            &Coincidences::default(),
+                            (vertex, corner),
+                            &side,
+                            band(),
+                        );
+                        let Some(AtVertex::Tangent { bend: got, .. }) = got else {
+                            continue;
+                        };
+                        read += 1;
+                        let normal = crate::validate::corner_normal(&body, wall, vertex, band())
+                            .unwrap()
+                            .unwrap();
+                        let want = outside.map(|o| o == (normal.dot(out) > 0.0));
+                        assert_eq!(
+                            got.ok().map(|f| f.outward()),
+                            want,
+                            "sense {sense:?}, curving {toward_axis} toward the axis: {got:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(read >= 24, "the four corners at both senses: {read} read");
     }
 
     /// **A corner's short side does not make a leaning edge a tangency.** A
@@ -430,14 +842,16 @@ mod rows {
         }
     }
 
-    /// A box has no edge along a face: nothing kept, nothing refused.
+    /// A box has no edge along a face: nothing kept, handed on or refused.
     #[test]
     fn a_box_keeps_no_edge_along_a_face() {
         let body: Body<f64> =
             crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
         let (mut facts, mut errors) = (Tier3Facts::default(), Vec::new());
-        edge_in_corner_errors(&body, band(), &mut facts, &mut errors);
+        let mut handed = Coincidences::default();
+        edge_in_corner_errors(&body, band(), &mut facts, &mut handed, &mut errors);
         assert!(errors.is_empty(), "{errors:?}");
+        assert!(handed.on_faces().is_empty(), "{handed:?}");
         assert!(
             body.vertices()
                 .all(|(v, _)| facts.edges_along(v).is_empty())

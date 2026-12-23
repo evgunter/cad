@@ -3278,8 +3278,12 @@ pub(crate) mod standing_tests {
             "two sides that curve alike: no act reads them as one yet",
         ),
         (
-            "EdgeAlongFaceUnread/Narrow(Zero)",
-            "an edge within the zero of a face it leaves along: no act reads it as lying there yet",
+            "EdgeAlongFaceUnread/Flat",
+            "an edge that curves with the face it leaves along: no act reads past second order yet",
+        ),
+        (
+            "EdgeAlongFaceUnread/NeverClear",
+            "an edge that never clears the face it leaves along: no act reads a gap that narrow yet",
         ),
         (
             "TiedVertexUnread/Narrow(Zero)",

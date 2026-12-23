@@ -18,7 +18,8 @@
 //!   ([`crate::tied_vertex`]).
 //! - **An edge along a face at a vertex** ([`EdgeAlongFace`]): each edge
 //!   that leaves the vertex in a face's tangent plane, inside its corner,
-//!   its bend off the face decided one order down
+//!   with the side of the face it goes to: its bend at the vertex, decided
+//!   one order down, and a point of it past the band there
 //!   ([`crate::edge_in_corner`]).
 //! - **A plane face's line edges on its plane**: each that check 5 read
 //!   within ε of the face's plane over its span.
@@ -30,8 +31,9 @@
 //!
 //! Every fact is keyed by entity and is a fact of the shape up to
 //! isometry, so a finished body moved by one keeps them, a tie's
-//! directions moved with it and, under a reflection, its sides read off
-//! the image's reversed loops ([`Tier3Facts::moved`]).
+//! directions moved with it and, under a reflection, the sides of a tie
+//! and of an edge along a face read off the image's reversed loops
+//! ([`Tier3Facts::moved`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -96,8 +98,9 @@ pub struct TiedVertex<T: geom_core::Real> {
 /// **An edge that leaves a vertex along a face, inside the face's corner
 /// there, decided off it one order down** (`[topology.tiers]`, "an edge
 /// and a face at a vertex"). A tie of its own kind, beside
-/// [`TiedVertex`]'s two edges. It holds the side alone: how far the two run
-/// within the band of each other is the embedding question's distances'.
+/// [`TiedVertex`]'s two edges. It holds the side alone ([`Self::outward`]):
+/// how far the two run within the band of each other is the embedding
+/// question's distances'.
 #[derive(Clone, Copy, Debug)]
 pub struct EdgeAlongFace {
     pub(crate) side: HalfEdgeKey,
@@ -132,13 +135,21 @@ impl EdgeAlongFace {
         self.face
     }
 
-    /// Whether the edge bends off the face's outer side, else in behind it.
+    /// Whether the edge goes to the face's outer side, the side its outward
+    /// normal points to and its body's material is not on, else behind it.
+    /// It bends that way at the vertex, and a point of it over the shorter
+    /// of its own extent and the corner's sides' stands past the band there.
     ///
     /// **Which side, not that it is the right one**: tier 3 does not read
     /// whether the edge's own material faces the face there, so an edge
     /// bending into the other face's material is kept like any other. A
     /// reader holds its own reading to this side only where it is the side
     /// that reading proves.
+    ///
+    /// **No evidence of any run or distance near the vertex.** Between the
+    /// vertex and the point that clears, the edge may stand within the band
+    /// of the face for any length, on either side of it. A reader of this
+    /// fact must itself refuse such an edge.
     #[must_use]
     pub fn outward(&self) -> bool {
         self.outward
@@ -394,26 +405,59 @@ pub(crate) struct Coincident {
     pub(crate) edges: [EdgeKey; 2],
 }
 
-/// **The coincidences tier 3 found**, each pair once, returned beside
-/// its facts and never among them. The at-rest gate takes them
-/// ([`Self::into_pairs`]) and refuses each that no record backs; every
+/// **An edge leaving a vertex along a face it lies on**, inside the face's
+/// corner there, as tier 3 found it (`crate::edge_in_corner`): a
+/// coincidence, as two edges along one carrier are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct EdgeOnFace {
+    pub(crate) vertex: VertexKey,
+    pub(crate) edge: EdgeKey,
+    pub(crate) face: FaceKey,
+}
+
+/// **The coincidences tier 3 found**, each pair of cells once, returned
+/// beside its facts and never among them. The at-rest gate reads them
+/// (`crate::census::unbacked`) and refuses each that no record backs; every
 /// other reader of tier 3 says it leaves them
 /// ([`Self::left_to_the_gate`]).
 #[derive(Debug, Default)]
 #[must_use]
-pub(crate) struct Coincidences(Vec<Coincident>);
+pub(crate) struct Coincidences {
+    edges: Vec<Coincident>,
+    on_faces: Vec<EdgeOnFace>,
+}
 
 impl Coincidences {
     /// Hands on `found`, once per pair of edges.
     pub(crate) fn hand_on(&mut self, found: Coincident) {
-        if !self.0.iter().any(|c| c.edges == found.edges) {
-            self.0.push(found);
+        if !self.holds(found.edges[0], found.edges[1]) {
+            self.edges.push(found);
         }
     }
 
-    /// The pairs, for the gate that reads them.
-    pub(crate) fn into_pairs(self) -> Vec<Coincident> {
-        self.0
+    /// Hands on `found`, once per edge and face.
+    pub(crate) fn hand_on_face(&mut self, found: EdgeOnFace) {
+        let same = |c: &EdgeOnFace| (c.edge, c.face) == (found.edge, found.face);
+        if !self.on_faces.iter().any(same) {
+            self.on_faces.push(found);
+        }
+    }
+
+    /// Whether tier 3 found `x` and `y` along one carrier.
+    pub(crate) fn holds(&self, x: EdgeKey, y: EdgeKey) -> bool {
+        self.edges
+            .iter()
+            .any(|c| c.edges == [x, y] || c.edges == [y, x])
+    }
+
+    /// The pairs of edges along one carrier, for the gate that reads them.
+    pub(crate) fn edges(&self) -> &[Coincident] {
+        &self.edges
+    }
+
+    /// The edges lying on a face, for the gate that reads them.
+    pub(crate) fn on_faces(&self) -> &[EdgeOnFace] {
+        &self.on_faces
     }
 
     /// **Read by no one here**: a door that runs tier 3 alone, or a
@@ -628,8 +672,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
     /// **These facts on the aggregate `dst` their body `src` was grafted
     /// into** with `keys` ([`crate::Assembled::graft_finished`]): every
-    /// key re-keyed to the one the graft minted for it. A tie's sides are
-    /// half-edges, which the key bridge does not name: each is the side
+    /// key re-keyed to the one the graft minted for it. The sides of a tie
+    /// and of an edge along a face are half-edges, which the key bridge does
+    /// not name: each is the side
     /// of its edge's image in the same slot (`he_plus` or `he_minus`), as
     /// the transplant mints it. Nothing else changes: a disjoint graft
     /// moves no datum, so every length and class is the source's.
@@ -790,16 +835,18 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// Under a reflection the image's loops run the other way, each
     /// half-edge arriving where it left, so a tie's sides are the mates
     /// of its sides, in the other order: the image's corner leaves along
-    /// the edge it arrived along. Its edges swap with them, and the
-    /// directions from the first side to the second turn over. Every
-    /// other fact is a length, a class or a key of an edge, a face or a
+    /// the edge it arrived along. Its edges swap with them, and which end of
+    /// each it leaves, and the directions from the first side to the second
+    /// turn over. An edge along a face has the mate of its side; the side of
+    /// the face it goes to is kept, the outward normal reflected with the
+    /// body. Every other fact is a length, a class or a key of an edge, a face or a
     /// vertex, the same on the image.
     ///
     /// # Errors
     ///
-    /// [`crate::TransformError::Corrupt`] where, under a reflection, a
-    /// tie's side has no mate on `body`: a kept tie names its body's
-    /// half-edges, so that is a stored contradiction.
+    /// [`crate::TransformError::Corrupt`] where, under a reflection, a side
+    /// of a tie or of an edge along a face has no mate on `body`: a kept
+    /// fact names its body's half-edges, so that is a stored contradiction.
     pub(crate) fn moved(
         &self,
         body: &Body<T>,

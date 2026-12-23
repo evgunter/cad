@@ -11,8 +11,8 @@
 //! carrier, range and direction, its pcurve row and joint, and each
 //! vertex's point; how the face meets itself (a seam's two uses, a closed
 //! edge, a vertex met twice); and tier 3's facts on that boundary (each
-//! edge's class and run, each vertex's run, its singular vertices, no
-//! tie). A pair of two such faces of one solid of one operand is
+//! edge's class and run, each vertex's run, its singular vertices, no tie
+//! and no edge along a face at its vertices). A pair of two such faces of one solid of one operand is
 //! unchanged where the two share, place for place, the edges, vertices
 //! and points they shared there. The question asked of a pair reads only
 //! those, so its answer is the operand's.

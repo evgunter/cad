@@ -219,6 +219,7 @@ pub(crate) mod source_walk;
 mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
+pub use edge_in_corner::AlongRefused;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]

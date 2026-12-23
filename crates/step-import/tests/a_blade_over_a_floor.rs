@@ -215,6 +215,82 @@ fn hugging(end: f64, at_end: f64) -> Edge {
     }
 }
 
+/// The edge of height `c[0]·u + c[1]·u² + c[2]·u³ + c[3]·u⁴` at `x = 4u`.
+fn polynomial(c: [f64; 4]) -> Edge {
+    // Each control height is the polynomial's blossom at `i` ones.
+    let height = |i: usize| {
+        let ways = |n: usize, k: usize| (0..k).map(|j| (n - j) as f64 / (j + 1) as f64).product();
+        (1..=4)
+            .filter(|&k| k <= i)
+            .map(|k| {
+                let (at, all): (f64, f64) = (ways(i, k), ways(4, k));
+                c[k - 1] * at / all
+            })
+            .sum()
+    };
+    Edge {
+        degree: 4,
+        interior: Vec::new(),
+        heights: (0..=4).map(height).collect(),
+    }
+}
+
+/// The bump `16·h·x²(end − x)²/end⁴` up to `x = end`, at most `h` high, then
+/// `(x − end)²/10`: an edge that bends off the floor at the origin, comes
+/// back to it, and clears it past `end`.
+fn bump(end: f64, h: f64) -> Edge {
+    let t = end / 4.0;
+    // The blossoms at four knots of `u²`, `u³` and `u⁴`.
+    let blossoms = |k: [f64; 4]| {
+        let e = |n: u32| -> f64 {
+            (0..16u32)
+                .filter(|m| m.count_ones() == n)
+                .map(|m| {
+                    (0..4)
+                        .filter(|i| m >> i & 1 == 1)
+                        .map(|i| k[i])
+                        .product::<f64>()
+                })
+                .sum()
+        };
+        [e(2) / 6.0, e(3) / 4.0, e(4)]
+    };
+    let first = |k| {
+        let [b2, b3, b4] = blossoms(k);
+        16.0 * h * (b2 / t.powi(2) - 2.0 * b3 / t.powi(3) + b4 / t.powi(4))
+    };
+    let second = |k: [f64; 4]| 1.6 * blossoms(k.map(|u| u - t))[0];
+    Edge {
+        degree: 4,
+        interior: vec![t; 3],
+        heights: vec![
+            first([0.0; 4]),
+            first([0.0, 0.0, 0.0, t]),
+            first([0.0, 0.0, t, t]),
+            first([0.0, t, t, t]),
+            second([t, t, t, 1.0]),
+            second([t, t, 1.0, 1.0]),
+            second([t, 1.0, 1.0, 1.0]),
+            second([1.0; 4]),
+        ],
+    }
+}
+
+/// The quartic that touches the floor at the origin and once more, and
+/// stands at most `2·h` off it over its whole length: the fourth Chebyshev
+/// polynomial, raised onto the floor, from its first low point on.
+fn never_clear(h: f64) -> Edge {
+    let a = 0.5f64.sqrt();
+    let b = 1.0 + a;
+    let k = 8.0 * h * b * b;
+    polynomial([0.0, 4.0 * a * a * k, -4.0 * a * b * k, b * b * k])
+}
+
+/// The arch `4h·u(1 − u)` from the origin to `x = 4`, `h` high.
+fn arch(h: f64) -> Edge {
+    polynomial([4.0 * h, -4.0 * h, 0.0, 0.0])
+}
+
 /// A file's faces, each a loop of named points run counterclockwise from
 /// outside the solid.
 struct Solid<'a> {
@@ -362,13 +438,65 @@ fn blade(edge: Edge) -> Solid<'static> {
     }
 }
 
-/// What the import of `edge`'s blade refuses at rest.
-fn refused(edge: Edge) -> Vec<topo::ValidationError> {
+/// **[`blade`] with its slot closed at both ends of the edge**: the edge
+/// ends at the floor's far side, at a vertex of the floor.
+fn closed(edge: Edge) -> Solid<'static> {
+    let mut solid = blade(edge);
+    solid.points.retain(|(n, _)| *n != "dm");
+    solid.points.push(("cm", (4.0, 0.0, 0.0)));
+    for (_, end, _) in &mut solid.splines {
+        if *end == "dm" {
+            *end = "cm";
+        }
+    }
+    let plane_loops = solid.planes.iter_mut().map(|(l, _)| l);
+    let ruled_loops = solid.ruled.iter_mut().map(|(l, ..)| l);
+    for l in plane_loops.chain(ruled_loops) {
+        for n in l.iter_mut().filter(|n| **n == "dm") {
+            *n = "cm";
+        }
+        // The floor's far side, split at its middle, either way along it.
+        for (p, q) in [("c0", "c1"), ("c1", "c0")] {
+            if let Some(i) = l.windows(2).position(|w| w == [p, q]) {
+                l.insert(i + 1, "cm");
+            }
+        }
+    }
+    solid
+}
+
+/// What the import of `solid` refuses at rest.
+fn findings(solid: &Solid<'_>) -> Vec<topo::ValidationError> {
     let tol = Tol::witness();
-    match import_step(&blade(edge).step(tol.eps()), &ImportOptions::default(), tol) {
+    match import_step(&solid.step(tol.eps()), &ImportOptions::default(), tol) {
         Err(StepImportError::TierInvalid { errors, .. }) => errors,
         other => panic!("refuses at rest: {other:?}"),
     }
+}
+
+/// What the import of `edge`'s blade refuses at rest.
+fn refused(edge: Edge) -> Vec<topo::ValidationError> {
+    findings(&blade(edge))
+}
+
+/// Whether `e` refuses the blade's edge along the floor at the origin, by
+/// the keys the import gives the three, for a cause `is` takes.
+fn at_the_origin(e: &topo::ValidationError, is: impl Fn(topo::AlongRefused) -> bool) -> bool {
+    let topo::ValidationError::EdgeAlongFaceUnread {
+        vertex,
+        edge,
+        face,
+        cause,
+    } = e
+    else {
+        return false;
+    };
+    let keys = [
+        format!("{vertex:?}"),
+        format!("{edge:?}"),
+        format!("{face:?}"),
+    ];
+    keys == ["VertexKey(15v1)", "EdgeKey(17v1)", "FaceKey(8v1)"] && is(*cause)
 }
 
 /// **A blade whose edge hugs the floor is refused by tier 3, naming the
@@ -382,15 +510,7 @@ fn a_blade_whose_edge_hugs_the_floor_is_refused_by_tier_3() {
     for bands in [1e-4, 0.3] {
         let errors = refused(hugging(3.0, bands * Tol::witness().eps()));
         assert!(
-            !errors.is_empty()
-                && errors.iter().all(|e| matches!(
-                    e,
-                    topo::ValidationError::EdgeAlongFaceUnread {
-                        cause: topo::TieRefused::Narrow(topo::TieGap::Zero)
-                            | topo::TieRefused::InBand(_),
-                        ..
-                    }
-                )),
+            matches!(&errors[..], [e] if at_the_origin(e, |c| c == topo::AlongRefused::Flat)),
             "{bands} ε: {errors:?}"
         );
     }
@@ -422,15 +542,96 @@ fn a_blade_whose_edge_bends_clear_of_the_floor_passes_tier_3() {
 fn a_blade_that_parts_past_second_order_is_refused_by_tier_3() {
     let errors = refused(flat_at_the_vertex());
     assert!(
-        matches!(
-            errors.as_slice(),
-            [topo::ValidationError::EdgeAlongFaceUnread {
-                cause: topo::TieRefused::Narrow(topo::TieGap::Zero),
-                ..
-            }]
-        ),
+        matches!(&errors[..], [e] if at_the_origin(e, |c| c == topo::AlongRefused::Flat)),
         "{errors:?}"
     );
+}
+
+/// **A bend at the vertex is no side where the edge never clears the floor
+/// there.** Each edge's curvature at the origin makes a sagitta past the
+/// band over the floor's 2 m, and none has a point past the band on the side
+/// it bends to: a bump 0.7 ε high that lands at 2 m, one 0.7 ε deep that
+/// comes up through the floor and clears it above, and a quartic at most
+/// 2 ε off the floor for its whole 4 m. Red if the side is kept on the
+/// vertex's curvature alone.
+#[test]
+fn a_blade_that_bends_off_the_floor_and_never_clears_it_is_refused_by_tier_3() {
+    let eps = Tol::witness().eps();
+    for (what, edge) in [
+        ("a bump of 2 m", bump(2.0, 0.7 * eps)),
+        ("a bump below", bump(1.0, -0.7 * eps)),
+        ("a quartic within 2 ε", never_clear(eps)),
+    ] {
+        let errors = refused(edge);
+        assert!(
+            matches!(&errors[..], [e] if at_the_origin(e, |c| c == topo::AlongRefused::NeverClear)),
+            "{what}: {errors:?}"
+        );
+    }
+}
+
+/// **A bump that clears the floor further on keeps its side, and the
+/// question refuses it**: 0.7 ε, and 0.3 ε, high for a metre, then up. A
+/// point of the edge within the floor's 2 m is clear above it, so tier 3
+/// says which side it goes to, and that says nothing of the metre it hugs.
+/// The question refuses the body today for want of a reading at the vertex.
+/// The reader that is given the side must refuse it itself. Red when nothing
+/// refuses the bump.
+#[test]
+fn a_blade_that_hugs_the_floor_and_then_clears_it_is_the_questions_to_refuse() {
+    let eps = Tol::witness().eps();
+    for bands in [0.7, 0.3] {
+        let errors = refused(bump(1.0, bands * eps));
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [topo::ValidationError::EmbeddingUncertified { .. }]
+            ),
+            "{bands} ε: {errors:?}"
+        );
+    }
+}
+
+/// **A lune between the edge and the floor narrower than the band is refused
+/// at both its ends.** The edge arches 5 ε over the floor from the origin to
+/// a vertex of the floor's far side, and leaves each at an angle decided
+/// over its 4 m, so it is along the floor at neither. Red if an edge off the
+/// face at its vertex is read no further.
+#[test]
+fn a_lune_between_an_edge_and_a_face_within_the_band_is_refused_by_tier_3() {
+    let errors = findings(&closed(arch(5.0 * Tol::witness().eps())));
+    let lunes = errors.iter().filter(|e| {
+        matches!(
+            e,
+            topo::ValidationError::EdgeAlongFaceUnread {
+                cause: topo::AlongRefused::NeverClear,
+                ..
+            }
+        )
+    });
+    assert_eq!((lunes.count(), errors.len()), (2, 2), "{errors:?}");
+}
+
+/// **An edge lying on the floor is refused by name where no record states
+/// it.** The edge runs from the origin to a vertex of the floor's far side,
+/// on the floor and at most 0.3 ε over it: a coincidence, which tier 3 hands
+/// to the gate and the gate refuses as an unrecorded overlap of that edge
+/// and that face. Red if it is dropped without a trace.
+#[test]
+fn a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap() {
+    for bands in [0.0, 0.3] {
+        let errors = findings(&closed(arch(bands * Tol::witness().eps())));
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [topo::ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::EdgeFaceOverlap { .. },
+                    ..
+                }]
+            ),
+            "{bands} ε: {errors:?}"
+        );
+    }
 }
 
 /// **A blade whose edge bends down through the floor is not a finding of
