@@ -26141,6 +26141,67 @@ mod decided_meeting_rows {
         }
     }
 
+    /// REVIEW, never-merge. [`census`] with the certified region door,
+    /// which every door but the `_structural` twin passes.
+    fn census_at_the_door(body: &Body<f64>) -> Vec<ValidationError> {
+        super::census_and_certify(
+            body,
+            &ContactRecords::default(),
+            band(),
+            Tol::witness(),
+            <f64 as crate::props::AtRestPolicy>::region_lane(),
+        )
+    }
+
+    /// REVIEW, never-merge. **The region door loses no refusal**: arm 1
+    /// leaves the same pairs undecided with it as without it.
+    #[test]
+    fn the_region_door_leaves_the_same_pairs_undecided() {
+        for (pose, at) in POSES {
+            let body = block_and_post(at);
+            assert_eq!(
+                undecided(&census_at_the_door(&body)),
+                undecided(&census(&body)),
+                "{pose}"
+            );
+        }
+    }
+
+    /// REVIEW, never-merge. **At the certified door the search is asked
+    /// beside the block**: the confirmed pair answers for its boundary's
+    /// touches, no finding names them, and arm 1 reads every curved pair
+    /// there though they touch. Red where those pairs are skipped too,
+    /// which is the row to turn round then.
+    #[test]
+    fn a_touch_a_confirmed_pair_answers_for_still_asks_the_search() {
+        let body = block_and_post((0.5, 1.0, 0.5));
+        assert_eq!(gaps_read(|| drop(census(&body))), 0);
+        assert!(gaps_read(|| drop(census_at_the_door(&body))) > 0);
+    }
+
+    /// REVIEW, never-merge. **Two curved walls decided to meet** at a
+    /// corner on a rim are asked nothing, and stay undecided.
+    #[test]
+    fn two_curved_walls_that_meet_at_a_corner_are_asked_no_gap() {
+        let tol = Tol::witness();
+        let mut body = crate::tier3_tests::half_disc(0.5, 0.5, (0.0, 0.0, 0.0), false, tol);
+        let post = crate::tier3_tests::half_disc(0.3, 0.5, (0.3, 0.5, 0.5), false, tol);
+        crate::graft_disjoint_all_keyed(&mut body, &post).unwrap();
+        let walls: Vec<FaceKey> = body
+            .face_views()
+            .filter(|f| matches!(f.surface().unwrap(), geom::Surface::Cylinder { .. }))
+            .map(|f| f.key())
+            .collect();
+        let &[a, b] = &walls[..] else {
+            panic!("two walls: {walls:?}");
+        };
+        let mut findings = Vec::new();
+        assert_eq!(gaps_read(|| findings = census_at_the_door(&body)), 0);
+        assert!(met(&body, &findings).contains(&(a, b)), "{findings:?}");
+        let left = undecided(&findings);
+        assert!(left.contains(&(a, b)) || left.contains(&(b, a)));
+    }
+
     /// How many gaps in depth `work` decides or leaves in band.
     fn gaps_read(work: impl FnOnce()) -> usize {
         let bracket = k_stats::Bracket::open();
