@@ -82,6 +82,10 @@ fn a_folder_keeps_the_changes_a_reopened_file_reaches() {
     stands(Some(edit(0.04)), Kept::Nowhere);
     stands(Some(SessionOp::Undo), Kept::Folder);
     stands(Some(SessionOp::Undo), Kept::Folder);
+    // Past a fork, on the branch made first.
+    stands(Some(SessionOp::Save(path.clone())), Kept::File);
+    stands(Some(edit(0.02)), Kept::Folder);
+    stands(Some(edit(0.03)), Kept::Nowhere);
 }
 
 /// **A version the history holds twice** is reached only where both
