@@ -310,10 +310,10 @@ mod tests {
             }),
             ("node_reach", |doc, id| drop(doc.node_reach(id))),
             ("copy_index", |doc, id| {
-                doc.copy_index().get(id);
+                let _ = doc.copy_index().get(id);
             }),
             ("read_index", |doc, id| {
-                doc.read_index().read_by(id);
+                let _ = doc.read_index().read_by(id);
             }),
         ];
         type AskVar = fn(&Doc<ProfileProgram>, VarId);

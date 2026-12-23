@@ -1797,7 +1797,7 @@ fn an_instances_own_copy_side_links_nowhere_either_way() {
     let [shelf] = owners[..] else {
         panic!("one instance reads its own copy: {owners:?}")
     };
-    let related = relations(doc, &index, shelf, session.part_files());
+    let related = relations(doc, index, shelf, session.part_files());
     assert!(
         related.reads.iter().any(|row| row
             .entries
