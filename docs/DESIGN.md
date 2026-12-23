@@ -1054,7 +1054,8 @@ The type is `EdgeDescription<T>`
   transverse to the locus. A locus certifiable as neither fails loudly,
   at construction exactly as at import, and so does one that reads
   definitely transverse at some stations and definitely smooth at
-  others.
+  others, unless the smooth ones lie beside an end toward which its
+  faces close (`crates/geom-brep/README.md`, C7).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
   order k), and the description keeps no second record of it. *Not yet:*
