@@ -105,3 +105,17 @@ placement against). Both plates' mirrors read `Embedded`, at `f64` and
 `Interval`, and their rows ask it. The split cone's refusal
 (`the-mirror-of-a-split-cone-escalates-its-pcurve-envelope-at-1e-12`) is
 unrelated: an enclosure's width at 1e-12.
+
+**The same omission in the reversal.** `Body::revert` negates a plane's
+`v` and restated the chart images on it, but not a shared row's. A D and a
+triangle swept along a line, a turn and a line have such joints between a
+plane and an analytic wall, and their reverse, their mirror and a
+subtraction of them were refused at `MapResidual`, on main as well. The
+isometry map, the reversal and the mirror's placing now read one
+exhaustive walk over the images a description states
+(`geom_brep::EdgeDescription::try_map_stated_images`).
+
+**At 1e-12** the uneven plate's row passes. The holed plate's is red, on
+main too, before it reaches the mirror: the finish of its moved image
+refuses on `contact_touch`
+(`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
