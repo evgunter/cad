@@ -692,11 +692,12 @@ of both faces:
   a vertex of its boundary that is on no rim. The face lies on its own
   carrier, and what rests on it has to leave that carrier at first order.
   This reading rests on tier 3′'s sides. A cone that meets the face at the
-  vertex alone from inside the face's own material meets it nowhere else,
-  so the question reads it embedded, and only the sides refuse it. The gate
-  reads the sides first, and is the only door that hands the question such
-  a tie. One that asks with tier 3's facts alone, as the shell does of a
-  cavity, reads the vertex untied, and refuses.
+  vertex alone may stand in the face's own material, and the question, which
+  asks where surfaces meet and not what they bound, reads it embedded. The
+  sides at the vertex refuse it. The gate reads them first, does not ask a
+  solid they refuse, and is the only door that hands the question such a
+  tie. One that asks with tier 3's facts alone, as the shell does of a
+  cavity, has the vertex untied, and the question refuses.
 - **Two line edges between planar faces** are one edge over the span that
   they share. Each is cut where the other ends inside it.
 - **A line edge along a planar face's interior** is a slit of that face:

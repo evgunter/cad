@@ -3456,98 +3456,110 @@ fn a_block_through_a_drums_wall_crosses_there_beside_a_corner_tied_to_it() {
     assert_crosses_the_wall_at_the_block(&tied);
 }
 
-/// **A corner on a wall from inside its material is refused by the sides,
+/// **A corner on a wall from inside its material is refused by its sides,
 /// which the finish reads before it asks the question.** A cavity of the
 /// drum's solid whose corner rests on the wall, with a vertex–face record:
 ///
-/// - inside the drum, the material between them pinched to nothing at the
-///   corner: finished, and with the record dropped, refused where the two
-///   meet;
+/// - inside the drum, the material between the two pinched to nothing at
+///   the corner: finished, and with the record dropped, refused where the
+///   two meet;
+/// - inside it but for one edge, which leaves the drum at the corner: the
+///   question handed the tie reads a crossing beside it, and the finish
+///   refuses `BoundaryCrossesItself` alone: it read the sides, and did not
+///   ask;
 /// - outside it, so that the drum's material and the material about the
-///   cavity overlap at the corner: refused `BoundaryCrossesItself`. The two
-///   surfaces meet at the corner alone, so the question handed the tie reads
-///   it embedded: nothing but the sides stands between that body and a
-///   finish. Handed tier 3's facts alone, as the shell's cavity gate hands
-///   them, it reads the meeting no tie states.
+///   cavity overlap at the corner. The two surfaces meet at the corner
+///   alone, so the question handed the tie reads it embedded, and the sides
+///   read it crossing. The finish refuses it sooner, by the cavity's
+///   winding. With tier 3's facts alone, as the shell's cavity gate asks,
+///   the question reads the meeting no tie states.
 #[test]
 fn a_corner_on_a_wall_from_inside_its_material_is_refused_by_its_sides() {
+    use crate::ValidationError as E;
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Face, Vertex};
     let cavity = |edges| {
         let (body, corners, _) = drum_and_shells(&[on_the_wall(0.0, edges)], true);
-        let tie = (corners[0], drum_wall(&body));
-        (body, tie)
+        let (v, wall) = (corners[0], drum_wall(&body));
+        let tied = RecordTies {
+            on_faces: vec![(v, wall)],
+            ..RecordTies::default()
+        };
+        let asked = [tied, RecordTies::default()].map(|ties| verdict_tied(&body, ties));
+        (body, decided(&[(Vertex(v), Face(wall))]), asked)
     };
-    let (body, (v, wall)) = cavity(INTO_THE_DRUM);
-    let record = || decided(&[(Vertex(v), Face(wall))]);
-    let finished = refinished(&body, record());
-    assert!(finished.is_ok(), "a cavity inside, tied: {finished:?}");
-    let untied = refinished(&body, decided(&[]));
-    assert!(
-        untied.as_ref().err().is_some_and(|e| e
-            .as_slice()
-            .iter()
-            .all(|f| matches!(f, crate::ValidationError::BoundaryMeetsItself { .. }))),
-        "a cavity inside, untied: {untied:?}"
-    );
-    let (body, (v, wall)) = cavity(OFF_THE_WALL);
-    let refused = refinished(&body, decided(&[(Vertex(v), Face(wall))]));
-    assert!(
-        refused.as_ref().err().is_some_and(|e| matches!(
-            e.as_slice(),
-            [crate::ValidationError::BoundaryCrossesItself { .. }]
-        )),
-        "a cavity outside, tied: {refused:?}"
-    );
-    let tied = RecordTies {
-        on_faces: vec![(v, wall)],
-        ..RecordTies::default()
+    let findings = |finish: Result<AtRestBody<f64>, crate::NotFinished>| match finish {
+        Ok(_) => Vec::new(),
+        Err(e) => e.as_slice().to_vec(),
     };
-    let got = verdict_tied(&body, tied);
+    let (body, record, [tied, _]) = cavity(INTO_THE_DRUM);
+    assert!(matches!(tied, Embedding::Embedded), "inside: {tied:?}");
+    let got = findings(refinished(&body, record));
+    assert!(got.is_empty(), "inside, tied: {got:?}");
+    let got = findings(refinished(&body, decided(&[])));
     assert!(
-        matches!(got, Embedding::Embedded),
-        "the question alone passes it: {got:?}"
+        matches!(got[..], [E::BoundaryMeetsItself { .. }]),
+        "inside, untied: {got:?}"
     );
-    let got = verdict_tied(&body, RecordTies::default());
+    let mut one_out = INTO_THE_DRUM;
+    one_out[0] = [0.1, 0.2, 0.0];
+    let (body, record, [tied, _]) = cavity(one_out);
+    assert!(matches!(tied, Embedding::Crosses(_)), "one out: {tied:?}");
+    let got = findings(refinished(&body, record));
     assert!(
-        matches!(got, Embedding::Crosses(_)),
-        "with tier 3's facts alone it does not: {got:?}"
+        matches!(got[..], [E::BoundaryCrossesItself { .. }]),
+        "one edge out, tied: {got:?}"
+    );
+    let (body, record, [tied, untied]) = cavity(OFF_THE_WALL);
+    assert!(matches!(tied, Embedding::Embedded), "outside: {tied:?}");
+    assert!(
+        matches!(untied, Embedding::Crosses(_)),
+        "outside, tier 3's facts alone: {untied:?}"
+    );
+    let read = crate::census::self_ties(&body, &record, false, band());
+    assert!(
+        read.unread.is_empty() && matches!(read.sides[..], [E::BoundaryCrossesItself { .. }]),
+        "outside, the sides: {read:?}"
+    );
+    let got = findings(refinished(&body, record));
+    assert!(
+        matches!(got[..], [E::ShellWinding { .. }]),
+        "outside, tied: {got:?}"
     );
 }
 
-/// **An edge along the wall's ruling is refused at its corner's tie**: a
+/// **An edge along a wall's ruling is not read by its corner's tie.** A
 /// part standing off the wall with an edge on the ruling through its
-/// corner, tied there and nowhere else along it. The sides at the corner do
-/// not read, two sheets of the part's wedge and the wall's sharing a ray.
-///
-/// **On any other surface a vertex refuses `VertexCurvedFace`**, a sphere
-/// here.
+/// corner, tied there and nowhere else along it: the sides at the corner
+/// are clear, and the question does not read the solid embedded, the edge
+/// lying on the wall with no tie to say so.
 #[test]
-fn a_vertex_on_a_wall_refuses_beside_its_ruling_and_on_a_sphere() {
+fn an_edge_along_a_drums_ruling_is_not_read_by_its_corners_tie() {
+    let ruling = [[0.0, 0.0, 0.3], [0.3, -0.1, 0.0], [0.3, 0.1, 0.0]];
+    let [tied, _] = on_the_wall_tied_and_not(&[on_the_wall(0.0, ruling)]);
+    assert!(
+        matches!(tied, Embedding::Refused(_)),
+        "an edge on the ruling, its corner tied: {tied:?}"
+    );
+}
+
+/// **A vertex on a face that is neither a plane nor a cylinder refuses
+/// `VertexCurvedFace`**: a sphere's.
+#[test]
+fn a_vertex_on_a_sphere_is_no_tie() {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::Cell::{Face, Vertex};
-    let ruling = [[0.0, 0.0, 0.3], [0.3, -0.1, 0.0], [0.3, 0.1, 0.0]];
-    let (body, corners, _) = drum_and_parts(&[on_the_wall(0.0, ruling)]);
-    let record = decided(&[(Vertex(corners[0]), Face(drum_wall(&body)))]);
-    let read = crate::census::self_ties(&body, &record, false, band());
+    let (cap, round) = crate::test_support_fixtures::sphere_cap(0.5, tol());
     assert!(
-        read.unread.is_empty() && !read.sides.is_empty(),
-        "an edge on the ruling: {read:?}"
+        matches!(cap.face_surface(round), Ok(geom::Surface::Sphere { .. })),
+        "the cap's sphere"
     );
-    let (cap, _) = crate::test_support_fixtures::sphere_cap(0.5, tol());
-    let round = cap
-        .faces()
-        .map(|(f, _)| f)
-        .find(|&f| matches!(cap.face_surface(f), Ok(geom::Surface::Sphere { .. })))
-        .expect("the cap's sphere");
     let v = cap.vertices().map(|(v, _)| v).next().expect("a vertex");
-    let read = crate::census::self_ties(&cap, &decided(&[(Vertex(v), Face(round))]), false, band());
+    let record = decided(&[(Vertex(v), Face(round))]);
+    let read = crate::census::self_ties(&cap, &record, false, band());
+    let kinds: Vec<_> = read.unread.iter().map(|u| u.2).collect();
     assert!(
-        read.ties.on_faces.is_empty()
-            && read
-                .unread
-                .iter()
-                .any(|u| u.2 == crate::UnreadTie::VertexCurvedFace),
+        read.ties.on_faces.is_empty() && kinds == [crate::UnreadTie::VertexCurvedFace],
         "a vertex on a sphere: {read:?}"
     );
 }
