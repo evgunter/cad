@@ -1117,8 +1117,9 @@ fn window_off<T: geom::StoresFoot>(
 /// gap**, on the carrier either way: an arc's circle goes on past its stop to
 /// its start. Along the span, the span's own middle is in the run, nearer the
 /// point halfway than the two ends are to each other. Over the gap it is
-/// across the circle. So such a run is joined only where the middle is proved
-/// that near (`curve_pair_meet_over_gap`). Between any other two meetings the
+/// across the circle. So such a run is joined only where the middle reads that
+/// near (`curve_pair_meet_over_gap`), two distances compared and no place read
+/// on a turn. Between any other two meetings the
 /// run holds no gap, since an end it passed would be a meeting nearer.
 fn joined_to_ends<T: Decide>(
     a: &Span<'_, T>,
@@ -1141,9 +1142,9 @@ fn joined_to_ends<T: Decide>(
                     let (t0, t1) = other.params();
                     let middle = other.carrier().eval(geom::mid_param(t0, t1));
                     let ends = (other.carrier().eval(t0) - other.carrier().eval(t1)).norm();
-                    let nearer = geom_core::Margin::of(ends - (middle - halfway).norm());
-                    geom_core::k_stats::prove("curve_pair_meet_over_gap", nearer)
-                        != Ok(geom_core::Sign::Positive)
+                    let off = (middle - halfway).norm();
+                    compare("curve_pair_meet_over_gap", off, ends)
+                        != Some(geom_core::Sign::Negative)
                 }
                 _ => false,
             };
