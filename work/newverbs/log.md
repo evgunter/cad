@@ -181,3 +181,12 @@ Nothing dispatched.
   one toolchain, gave the same hash. **Owed by the first unit:** ARM, a
   real browser, a rebuild in CI. Lengths are not read across documents
   yet, since two parts reading one toleranced length are correlated.
+- 2026-12-23 — **The draft kernel is in review** (PR 10205, one full
+  review), and the document and Python unit is stacked on it
+  (`newverbs/draft-document`, a cloud session). **Taken by me:** the angle
+  is the wall's own angle with the pull, and not an amount added to its
+  lean. DR6 already speaks of a body that certifies "at its own angle",
+  and the two agree on an upright wall. The lane says that a plane wall
+  beside a curved face refuses, so a part with filleted upright edges
+  drafts before it is filleted and not after: the row
+  `a-wall-beside-a-curved-face-cannot-be-drafted` is the likely next one.
