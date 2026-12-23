@@ -26,7 +26,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::interval::iv;
-use geom_core::{Bounds, Interval, Real, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Real, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::test_support::{
     RevolvedBody, assert_full_revolve_rim, bowl_rims, hemisphere_on_flat_base_rims, keyed,
