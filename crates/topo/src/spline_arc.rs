@@ -319,6 +319,42 @@ mod tests {
         short_of_reads_the_whole_arc::<Interval>("interval");
     }
 
+    /// **An arc whose nearest point is not decided short is not short**
+    /// ([`SplineArc::short_of_as`]): the arc rises to its end, and `q`
+    /// stands over that end by twice the band's top, midway between its two
+    /// thresholds, and by half its zero. Only the first is decided. Red
+    /// where an undecided margin counts as short.
+    fn short_of_never_reads_the_band_as_short<T: Decide>(lane: &str) {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (zero, top) = (band.zero(), band.escalate());
+        let f = T::from_f64;
+        let (t0, t1) = (0.0, 0.1);
+        let k = arc::<T>((t0, t1));
+        for (gap, want) in [
+            (2.0 * top, true),
+            (0.5 * (zero + top), false),
+            (0.5 * zero, false),
+        ] {
+            let q = Point3::new(f(9.0), f(at(t1).1 + gap), f(-3.0));
+            let up = Vec3::new(f(0.0), f(1.0), f(0.0));
+            assert_eq!(
+                k.short_of_as(ROWS.clear(), q, up, band),
+                want,
+                "{lane}: {gap} over the arc's end"
+            );
+        }
+    }
+
+    #[test]
+    fn short_of_never_reads_the_band_as_short_at_f64() {
+        short_of_never_reads_the_band_as_short::<f64>("f64");
+    }
+
+    #[test]
+    fn short_of_never_reads_the_band_as_short_at_interval() {
+        short_of_never_reads_the_band_as_short::<Interval>("interval");
+    }
+
     /// **The arc closed by its chord, read by the row, against the
     /// region sampled densely** — the whole arc, a window of it that
     /// starts and ends inside spans and runs across both knots, one that
