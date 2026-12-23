@@ -98,16 +98,16 @@ pub struct MassProperties<T: Real> {
     /// half-widths of the certified quadrature enclosures; `0.0` when
     /// every face took a closed form, which states nothing of the
     /// value's rounding (the type's docs), so it certifies nothing there.
-    /// The tier-3 +V backstop consumes this.
+    /// At a scalar whose sums are enclosures, check 7 reads the sum
+    /// with it ([`Round::certify`]).
     pub volume_pad: f64,
     /// Half-width of the quadrature's area bracket (m²), as `volume_pad`.
     pub area_pad: f64,
 }
 
 impl<T: Real> MassProperties<T> {
-    /// This certificate's volume BRACKET and the lever check 7 meters
-    /// it against — the reading a decision about the volume's SIGN is
-    /// entitled to make of a certified quadrature.
+    /// This certificate's volume BRACKET, and the surface area a bound's
+    /// margin is metered over ([`VolumeEnclosure`]).
     ///
     /// # The ends are RECONSTRUCTED, and what that costs
     ///
@@ -127,10 +127,8 @@ impl<T: Real> MassProperties<T> {
     ///   `≈ (n − 1)·u·Σ_f |flux_f| / 3` over `n` faces. That scales with
     ///   the terms, not with `|volume|`: a body at distance `D` from the
     ///   origin has `Σ_f |flux_f| ≈ D·A`, so its fold error is
-    ///   `≈ n·u·D·A/3` however small its volume. Against check 7's
-    ///   threshold `volume_lo / surface_area ≥ K·ε` it reaches the band
-    ///   at `D ≈ 3·K·ε / (n·u)`: `≈ 10⁷ m` for ten faces at `ε = 10⁻⁹`,
-    ///   `K = 10`, and proportionally nearer for more. This
+    ///   `≈ n·u·D·A/3` however small its volume: it outgrows a volume
+    ///   `V`, and can turn its sign, at `D ≈ 3·V / (n·u·A)`. This
     ///   reconstruction adds a few ulps of `|volume|`. The pads cover the
     ///   quadrature, not the fold, so **no certified sign reads these
     ///   ends there**: check 7 reads the round re-derived in interval
@@ -141,11 +139,6 @@ impl<T: Real> MassProperties<T> {
     ///   ([`AtRestPolicy::roles_at_base`]).
     ///
     /// Everywhere they give a refusal its words.
-    ///
-    /// The UPPER end's arithmetic is untouched and deliberately so:
-    /// it is the end the +V refusal has always read, its rounding is
-    /// the rounding that refusal has always carried, and nudging it
-    /// would move a margin the reporting door's telemetry pins.
     #[must_use]
     pub fn enclosure(&self) -> VolumeEnclosure<T> {
         // A body with no quadrature face has no pad, structurally rather
@@ -165,25 +158,27 @@ impl<T: Real> MassProperties<T> {
     }
 }
 
-/// **A volume BRACKET and its lever** — what a certified quadrature
-/// is entitled to say of a volume's sign.
+/// **A volume BRACKET, and the surface area beside it** — what a
+/// certified quadrature is entitled to say of a volume.
 ///
 /// There is no `volume` here, deliberately (D9 row 0): a quadrature
 /// stopped early has an enclosure and no number, and a type that
 /// offered one would be offering an arbitrary point of it. The two
-/// ends are what a sign decision reads, and `surface_area` is the
-/// V/A lever the +V invariant meters both against.
+/// ends are what a decision on the volume reads. A comparison with a
+/// bound ([`Settle::AtMost`], [`Settle::AtLeast`], [`Settle::Contains`])
+/// meters its margin over `surface_area`; the volume's sign is read off
+/// its enclosure alone (D10), metered over nothing.
 #[derive(Clone, Copy, Debug)]
 pub struct VolumeEnclosure<T: Real> {
     /// The volume enclosure's lower end — definitely positive means
     /// the body's volume is definitely positive, at this round and at
     /// every finer one.
     pub volume_lo: T,
-    /// The volume enclosure's upper end — the end the +V invariant
-    /// refuses on (a thin positive volume inside a wide bracket must
-    /// never refuse).
+    /// The volume enclosure's upper end — definitely negative means
+    /// the body's volume is definitely negative, at this round and at
+    /// every finer one.
     pub volume_hi: T,
-    /// The surface-area enclosure's midpoint: check 7's lever.
+    /// The surface-area enclosure's midpoint: a bound's lever.
     pub surface_area: T,
 }
 
@@ -877,7 +872,7 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
 /// ([`volume_sign`]). Where the scalar's sums are
 /// enclosures, the walk's own settlement stands. Where they round, it is
 /// confirmed on the round re-derived in interval arithmetic
-/// ([`Round::interval_volume`]), whatever lane the walk was measured
+/// ([`Round::rederived`]), whatever lane the walk was measured
 /// through, as a sign is ([`Round::certify`]): `step` reads the
 /// re-derived enclosure again, its ends carried into the scalar as
 /// computed values and metered over the area's upper end. A settlement
@@ -897,26 +892,23 @@ fn deciding_walk<T: AtRestPolicy>(
     let walked = walk_set(&mut [&mut *certificate], |rounds| {
         let round = &rounds[0];
         let read = match step(round.props().enclosure()) {
-            settled @ settle::Step::Settled(_) => match round.interval_volume() {
-                Some(Ok((volume, area))) if volume.is_certified() && area.is_certified() => {
-                    step(VolumeEnclosure {
-                        // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
-                        //   a bracket end held as a T field
-                        volume_lo: T::from_computed(volume.lo()),
-                        volume_hi: T::from_computed(volume.hi()),
-                        surface_area: T::from_computed(area.hi()),
-                    })
-                }
-                Some(Ok(_)) => settle::Step::Refine,
-                Some(Err(source)) => return Ask::Decided(Err(source)),
-                None => match volume_sign::<T>() {
-                    VolumeSignRead::OwnSum => settled,
-                    VolumeSignRead::AtBase => step(round.props().enclosure()),
-                    VolumeSignRead::Rederived(_) => {
-                        unreachable!(
-                            "a scalar that reads the re-derivation has one (Round::interval_volume)"
-                        )
+            settled @ settle::Step::Settled(_) => match volume_sign::<T>() {
+                VolumeSignRead::OwnSum => settled,
+                VolumeSignRead::AtBase => step(round.props().enclosure()),
+                VolumeSignRead::Rederived(lane) => match round.rederived(lane, true) {
+                    Ok(Rederived { volume, area, .. })
+                        if volume.is_certified() && area.is_certified() =>
+                    {
+                        step(VolumeEnclosure {
+                            // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
+                            //   a bracket end held as a T field
+                            volume_lo: T::from_computed(volume.lo()),
+                            volume_hi: T::from_computed(volume.hi()),
+                            surface_area: T::from_computed(area.hi()),
+                        })
                     }
+                    Ok(_) => settle::Step::Refine,
+                    Err(source) => return Ask::Decided(Err(source)),
                 },
             },
             read => read,
@@ -1627,18 +1619,14 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
     }
 
     /// This round re-derived in interval arithmetic ([`rederive`])
-    /// through the scalar's own lane ([`AtRestPolicy::quad_lane`]),
-    /// whatever lane the walk was measured through, at a scalar that
-    /// rounds; `None` at one whose sums are enclosures, whose own sums
-    /// are what a decision reads, and at a dual, whose lane holds no
-    /// values.
+    /// through `lane`, the scalar's own ([`VolumeSignRead::Rederived`]'s),
+    /// whatever lane the walk was measured through.
     ///
     /// # Errors
     ///
     /// [`rederive`]'s.
-    pub(crate) fn interval_volume(&self) -> Option<Result<(Interval, Interval), MassPropsError>> {
-        rederived_round(self.body, self.band, self.tol, self.runs)
-            .map(|r| r.map(|r| (r.volume, r.area)))
+    fn rederived(&self, lane: T::QuadLane, tight: bool) -> Result<Rederived, MassPropsError> {
+        lane.rederive(self.body, self.band, self.tol, self.runs, tight)
     }
 
     /// The walk's own sum as check 7 reads its sign where the scalar's
@@ -1684,7 +1672,7 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
             }
             VolumeSignRead::Rederived(lane) => certify_role(
                 |tight| {
-                    lane.rederive(self.body, self.band, self.tol, self.runs, tight)
+                    self.rederived(lane, tight)
                         .map(|r| (SignReading::exact(r.volume, r.area), r.limit()))
                 },
                 name,
@@ -1705,7 +1693,7 @@ pub(crate) enum SignReading<U: Real> {
     Exact {
         /// The signed volume.
         volume: U,
-        /// The surface area it is metered over.
+        /// The surface area beside it, which no read of the sign takes.
         lever: U,
     },
     /// A quadrature bracket, read end by end.
@@ -1764,7 +1752,7 @@ impl RoleUnread {
     /// Whether this read is a zero volume, a verdict: both its ends
     /// decided zero. The ends are the certified reading's
     /// ([`Round::certify`]). The true volume lies between the ends, so
-    /// only two ends in the zero band place it there; an end decided off
+    /// only two zero ends make it zero; an end decided off
     /// zero with no role read (a bracket straddling zero, or reaching from
     /// zero to one side) is a volume left unmeasured, not a zero one.
     pub(crate) fn reads_zero(&self) -> bool {
@@ -1829,7 +1817,7 @@ pub(crate) enum RoleRead {
 /// What a certified role read concluded.
 #[derive(Clone, Debug)]
 pub(crate) enum Certified {
-    /// The role, decided on the exact value.
+    /// The role, decided on the certified enclosure.
     Role(ShellRole),
     /// No role: the certified enclosure holds zero, taken about the body
     /// with every face in closed form, so its width is the body's own
@@ -4462,7 +4450,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
 }
 
 /// **Check 7's volume reading of `body`, finished or not**: the role walk
-/// over every face through the certified lane under check 7's names, as
+/// over every face through the certified lane under check 7's name, as
 /// the at-rest gate makes it, and the volume's bracket it leaves
 /// (`(lo, hi)`): at a scalar that rounds, the interval re-derivation; at
 /// one whose sums are enclosures, the walk's own enclosure stepped
@@ -7241,8 +7229,8 @@ impl std::error::Error for ShellClassifyError {}
 ///
 /// [`ShellClassifyError`] — the first shell that cannot be classified
 /// refuses the call: an inherited flux refusal, an aimed ray's pair in
-/// band, or, where no aim read, an escalated sign, a volume zero at
-/// this tolerance, or a bracket straddling zero. (A component count over
+/// band, or, where no aim read, a volume whose certified enclosure holds
+/// zero. (A component count over
 /// a partial classification would be a guess; the caller gets the
 /// refusal instead.)
 ///
@@ -7453,7 +7441,7 @@ fn shell_role_reading<T: geom_brep::ScalarLanes>(
 /// fallback, where no face of the shell offers an aim that reads: the
 /// role walk ([`role_walk`]) over its own faces, measured through `quad`
 /// and certified through the scalar's own lane, logged under check 7's
-/// names.
+/// name.
 ///
 /// # Errors
 ///
@@ -7779,7 +7767,7 @@ fn members_at_base<T: AtRestPolicy>(
     members: &[&mut SignCertificate<'_, T>],
     name: &'static str,
 ) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>> {
-    if !T::reads_roles_at_base(crate::lane_seal::Token(())) {
+    if !matches!(volume_sign::<T>(), VolumeSignRead::AtBase) {
         return None;
     }
     let first = members.first()?;
@@ -8827,18 +8815,10 @@ pub trait AtRestPolicy:
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
 
-    /// Whether this scalar reads its roles at its base
-    /// ([`Self::roles_at_base`] answers `Some`), asked before a set of
-    /// certificates is handed over, so their bodies are checked first.
-    #[doc(hidden)]
-    fn reads_roles_at_base(seal: crate::lane_seal::Token) -> bool {
-        let _ = seal;
-        false
-    }
-
     /// **The roles of `selections` of `body` read at this scalar's
-    /// base**, one per selection in their order: `None` where the
-    /// scalar's own role read is its base's. At a dual, whose lane holds
+    /// base**, one per selection in their order: `None` at a scalar that
+    /// reads its own, which is one with a quadrature lane
+    /// ([`Self::quad_lane`]), so a scalar with no lane answers `Some`. At a dual, whose lane holds
     /// no values, a role is its base's read and never its own: `body` is
     /// copied out and the selections walked there through the base's lane
     /// (`base_roles`), a selection resting on certifying arithmetic at the
@@ -9988,10 +9968,6 @@ where
         None
     }
 
-    fn reads_roles_at_base(_: crate::lane_seal::Token) -> bool {
-        true
-    }
-
     fn roles_at_base(
         _: crate::lane_seal::Token,
         body: &Body<Self>,
@@ -10301,6 +10277,46 @@ pub(crate) mod role_unread_rows {
         );
     }
 
+    /// **An untight refusal is carried, not asked again, and a NaN
+    /// enclosure is poisoned under every limit**, never open or
+    /// unresolved. Red with the refusal asked again tight, and with a
+    /// poisoned read taken as open.
+    #[test]
+    fn a_certifying_read_carries_its_refusal_and_poisons_a_nan() {
+        use super::{MassPropsError, SignLimit};
+        let asked = core::cell::Cell::new(0);
+        let refused = certify_role(
+            |_| {
+                asked.set(asked.get() + 1);
+                Err(MassPropsError::Corrupt { what: "planted" })
+            },
+            "role_unread_rows",
+        );
+        assert!(
+            matches!(
+                refused,
+                Certified::Refused(MassPropsError::Corrupt { what: "planted" })
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(asked.get(), 1, "the refusal is not asked again");
+        for limit in [
+            None,
+            Some(SignLimit::WorldOrigin),
+            Some(SignLimit::Quadrature),
+        ] {
+            let nan = Interval::from_bounds(f64::NAN, f64::NAN);
+            let read = certify_role(
+                |_| Ok((SignReading::exact(nan, nan), limit)),
+                "role_unread_rows",
+            );
+            assert!(
+                matches!(read, Certified::Poisoned(_)),
+                "{limit:?}: {read:?}"
+            );
+        }
+    }
+
     /// A certificate wholly on one side of zero is that role, however
     /// thin: the band never holds it.
     #[test]
@@ -10415,8 +10431,7 @@ mod at_rest_policy_tests {
         );
         // Every role at the scalar is certified through this lane and no
         // door hands one in (`Round::certify`), so an arm answering `None`
-        // would read every role off the walk's sums against the stated
-        // bound.
+        // would be read as a dual's, with no base to read at.
         let lane = T::quad_lane().expect("a certifying scalar holds its quadrature lane");
         let certified = super::QuadLane::<T>::certified();
         assert!(
@@ -10652,6 +10667,18 @@ mod face_list_door_tests {
     /// across, in m³: these rows' oracle. The widest miss is `1.2e-14`.
     const WALK_ROUNDING: f64 = 1e-13;
 
+    /// How far `volume` lies outside `exact`, in m³: NaN where the walk
+    /// read NaN, which is inside no bound.
+    fn miss_of(volume: f64, exact: Interval) -> f64 {
+        use geom_core::Bounds;
+        let (above, below) = (volume - exact.lo(), exact.hi() - volume);
+        // `f64::max` drops a NaN.
+        if above.is_nan() || below.is_nan() {
+            return f64::NAN;
+        }
+        above.max(below).max(0.0)
+    }
+
     /// Every plane record of `body` slid `slide` along its own `u_ref`.
     fn slide_plane_records<T: AtRestPolicy>(body: &mut Body<T>, slide: f64) {
         for (_, slot) in body.surfaces.iter_mut() {
@@ -10662,8 +10689,8 @@ mod face_list_door_tests {
     }
 
     /// **A plane record's origin slid far along its plane moves the walk
-    /// by no more than rounding at the brick's own size**: a brick turned off the axes,
-    /// every plane record's origin slid `1e3` to `1e12` along its own
+    /// by no more than rounding at the brick's own size**: a brick turned
+    /// off the axes, every plane record's origin slid `1e3` to `1e12` along its own
     /// plane, read by the walk at `f64` and at a dual, against the exact
     /// reading of the same stored records
     /// ([`quad_lane::exact_record_volume`]). The miss stays inside
@@ -10688,7 +10715,7 @@ mod face_list_door_tests {
             let volume = fold_runs(&runs).volume;
             let polygons = shell_polygons(&body, lane, &runs).unwrap().unwrap();
             let exact = quad_lane::exact_record_volume(&polygons).unwrap();
-            let miss = (volume - exact.lo()).max(exact.hi() - volume).max(0.0);
+            let miss = miss_of(volume, exact);
             assert!(
                 miss <= WALK_ROUNDING,
                 "slide {slide:e}: the walk reads {volume} against the exact [{}, {}], a miss of \
@@ -10725,12 +10752,13 @@ mod face_list_door_tests {
     /// at: unanchored, the slide rounds the term at its length squared.
     /// The plane-only bodies are also slid `1e4` to `1e12` and read by
     /// the walk against the exact reading of the records they then hold,
-    /// inside [`WALK_ROUNDING`]: a slide that far moves each stored origin off its plane by its own rounding, so
-    /// only an exact reading of the stored records can say what the walk
-    /// should read.
+    /// inside [`WALK_ROUNDING`]: a slide that far moves each stored origin
+    /// off its plane by its own rounding, so only an exact reading of the
+    /// stored records can say what the walk should read. Of them `skew`
+    /// and `trio` can feel an origin carried before it is read; `unit`,
+    /// `tall` and `pair`, whose planes lie along the axes, cannot.
     #[test]
     fn sliding_every_record_along_its_symmetry_moves_no_reading() {
-        use geom_core::Bounds;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let lean = 1e-9;
@@ -10784,7 +10812,7 @@ mod face_list_door_tests {
                     let lane = QuadLane::<f64>::certified();
                     let polygons = shell_polygons(&slid, lane, &runs).unwrap().unwrap();
                     let exact = quad_lane::exact_record_volume(&polygons).unwrap();
-                    let miss = (volume - exact.lo()).max(exact.hi() - volume).max(0.0);
+                    let miss = miss_of(volume, exact);
                     assert!(
                         miss <= WALK_ROUNDING,
                         "{name}: every record slid {far:e} along its plane reads {volume}, a miss \

@@ -76,7 +76,8 @@
 //! limit that blocked a ray, else the first in-band reading, else
 //! [`PointInSolidError::RayExhausted`].
 //!
-//! # Predicates (all K-tagged through the Q1 funnel, meters)
+//! # Predicates (all K-tagged through the Q1 funnel; meters, but for the
+//! volume's sign, which is read against no length)
 //!
 //! - **`bool_point_in_solid_plane`**: signed elevation of `q` off a
 //!   face's carrier (boundary pre-pass; Zero ⇒ on the carrier ⇒ trim
@@ -280,8 +281,9 @@ pub enum PointInSolidError {
     /// for a point the boundary pre-pass placed off every face
     /// ([`crate::ray_walk::NoRaySettled`]).
     RayExhausted,
-    /// The at-infinity orientation probe found a (near-)zero signed
-    /// volume — the body bounds no material to be inside of.
+    /// The at-infinity orientation probe found a zero signed volume,
+    /// its certified enclosure zero at both ends — the body bounds no
+    /// material to be inside of.
     ZeroVolumeBody,
     /// A body read as given ([`SolidFaces::read_as_given`]) holds the side at
     /// infinity in its material: a ray that met none of its boundary
@@ -367,9 +369,8 @@ pub enum PointInSolidError {
     /// `q` then sits on the at-infinity side, and which side that IS
     /// depends on the body's orientation. A body whose volume's sign the
     /// props lane cannot certify (a face outside the closed-form inventory
-    /// at a scalar with no quadrature lane, a quadrature that ran out of
-    /// budget, or a bracket that still straddles zero at the reporting
-    /// target), and none of whose aimed rays decides
+    /// at a scalar with no quadrature lane, or a quadrature whose bracket
+    /// still straddles zero at the last round its budget runs), and none of whose aimed rays decides
     /// without reading in band, leaves that question unanswerable along
     /// that ray; where no ray of the schedule decides, this says so
     /// rather than reporting a HEALTHY body as broken. A body with no
@@ -5128,7 +5129,8 @@ fn sided(
 /// ([`crate::props::role_walk`]) measured by `measure` and certified
 /// through the scalar's lane ([`crate::props::AtRestPolicy::quad_lane`]),
 /// so a volume below its own rounding reads no side rather than a wrong
-/// one. Margin is scaled to a length (V / surface area, meters).
+/// one. The sign is read off the volume's certified enclosure alone, at
+/// no tolerance ([`crate::props::read_sign`]).
 ///
 /// The volume is the SELECTION's, not the body's: for
 /// [`point_in_solid`] the two coincide (the arena list), and for
@@ -5288,7 +5290,8 @@ fn unread_refusal(unread: &crate::props::RoleUnread, first: FaceKey) -> PointInS
     }
 }
 
-/// The side-at-infinity decision's name.
+/// The side-at-infinity decision's name. A recorded name: its suffix
+/// tells it from no other, and stays so that a recorded baseline compares.
 const AT_INFINITY: &str = "bool_point_in_solid_infinity_enclosure";
 
 /// **A face holding the point answers past a face read in band**
@@ -5466,6 +5469,39 @@ mod census_probe_ranking {
             Probe::Clear,
             "a vertex answered in band is passed, even where its refusal would abort"
         );
+    }
+}
+
+#[cfg(test)]
+mod infinity_name_rows {
+    //! The name the side at infinity's volume is recorded under.
+
+    use super::*;
+
+    /// **Point containment's volume read is recorded under its own name**
+    /// at a scalar that rounds, at an enclosure and at a dual, never under
+    /// check 7's. Red with [`at_infinity_side`] handing the role walk
+    /// `PLUS_V_SIGN`.
+    #[test]
+    fn the_side_at_infinitys_volume_is_recorded_under_its_own_name() {
+        fn names<T: Decide + crate::props::AtRestPolicy>() -> Vec<&'static str> {
+            let tol = Tol::witness();
+            let band = Band::linear(tol).unwrap();
+            let body =
+                crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+            let faces = crate::query::all_faces(&body);
+            let bracket = geom_core::k_stats::Bracket::open();
+            at_infinity_side(&body, &faces, band, tol, Measure::ClosedForm).unwrap();
+            let recorded = bracket.finish().verdicts;
+            recorded
+                .iter()
+                .map(|v| v.predicate)
+                .filter(|p| [AT_INFINITY, crate::validate::PLUS_V_SIGN].contains(p))
+                .collect()
+        }
+        assert_eq!(names::<f64>(), [AT_INFINITY], "f64");
+        assert_eq!(names::<geom_core::Interval>(), [AT_INFINITY], "Interval");
+        assert_eq!(names::<geom_core::Dual64>(), [AT_INFINITY], "Dual64");
     }
 }
 

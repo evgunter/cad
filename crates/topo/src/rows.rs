@@ -21,9 +21,10 @@
 //!   tree-wide test walks this roster with every other crate's.
 //!
 //! **Not here, and why.** A carrier of a name minted elsewhere is a
-//! plain site in a wrapper, not a bundle: `geom_core::period::TurnRows::exact` /
-//! `::bounded` called with a passed-in name. Their uniqueness is the
-//! plain-site census's question
+//! plain site in a wrapper, not a bundle: `geom_core::period::TurnRows::exact`
+//! or `::bounded` called with a name its caller passes in, and the volume's
+//! sign (`props::role_walk`) under check 7's name or point containment's.
+//! That no two readers share such a name is the plain-site census's question
 //! (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
 //! A reader minting its own conic rows ([`ConicRows`]) is a bundle here.
 
