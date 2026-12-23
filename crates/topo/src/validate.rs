@@ -4468,9 +4468,11 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
                 DEFECT.into(),
                 source.refusal(),
             ),
-            // Raised on an extent decided zero at the band and on a
-            // quadrature area whose enclosure reaches zero: a face too
-            // thin to certify, not a contradiction in the body.
+            // Raised on an extent decided zero at the band (a quadrature
+            // area whose upper bound is in the band; one that straddles it
+            // escalates instead) and by the convergence meter's guard on
+            // an area enclosure reaching zero: a face too thin to
+            // certify, not a contradiction in the body.
             P::DegenerateFace => {
                 let end = geom_brep::recourse::End::Sized(
                     geom_brep::props::FACE_EXTENT,
