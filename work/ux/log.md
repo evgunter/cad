@@ -3373,3 +3373,13 @@ the rest of the report.** The session it was written for holds by hand.
 
 The class in the first: a memo keyed by the document whose answer also reads
 the last run. The lane lists every one.
+
+**00:33Z. 9789 (`mate-marks`, two P1 rows) read, approved and merged.** With a
+mate row focused, what `on` and `to` read is lit on both bodies in matching
+marks; the row says each seat with a swatch of its mark, and not by its kernel
+address; and a corner can be found and picked from 16 px while a seat is
+waiting for one. GQ7 is reworded to say so. Its lane ran the whole gate on
+its own machine. The merge with main (9272's and 9798's lines beside its own)
+was resolved here and compiled, and the 71 tests where the changes meet pass.
+One case has no test: a side that reads both a face and a datum. 9810 is
+next, and is stacked on this branch.
