@@ -353,7 +353,7 @@ pub enum ReplaceFaceError<T: Real> {
     /// offset.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
-    PlaceholderSurface {
+    PendingSurface {
         /// The pending face.
         face: FaceKey,
     },
@@ -1038,7 +1038,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::SharedSurfaceKey { .. }
             | Self::EmptyGroup
             | Self::GroupChartsDiffer { .. }
-            | Self::PlaceholderSurface { .. }
+            | Self::PendingSurface { .. }
             | Self::ApexWindow { .. }
             | Self::NappeStraddles { .. }
             | Self::ApexWindowUnknown { .. }
@@ -1129,7 +1129,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 "the faces named to offset together lie on different surfaces, and one offset \
                  moves one surface. Recourse: name only faces that share a surface"
             ),
-            Self::PlaceholderSurface { .. } => write!(
+            Self::PendingSurface { .. } => write!(
                 f,
                 "the face has no surface described yet, so there is nothing to offset. \
                  {KERNEL_OR_FILE_DEFECT_ENDING}"
@@ -2341,7 +2341,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         }
         let old_surface = view
             .surface()
-            .map_err(|_| ReplaceFaceError::PlaceholderSurface { face })?
+            .map_err(|_| ReplaceFaceError::PendingSurface { face })?
             .clone();
         // **The cone's mirror nappe is a consumer obligation, and this is
         // where this door discharges it.** `geom_brep::ConeOffset`'s
@@ -3300,7 +3300,6 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 | geom_brep::SectionError::NoRegion { .. }
                 | geom_brep::SectionError::DegenerateOperand { .. }
                 | geom_brep::SectionError::ConeAtTheBand { .. }
-                | geom_brep::SectionError::BeyondOperandExtent { .. }
                 | geom_brep::SectionError::CoincidentSurfaces
                 | geom_brep::SectionError::RoutesToGeneralRung { .. }
                 | geom_brep::SectionError::Carrier(_)
@@ -3539,7 +3538,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     })
 }
 
-/// The surface a face beside a moved edge wears: [`ReplaceFaceError::PlaceholderSurface`]
+/// The surface a face beside a moved edge wears: [`ReplaceFaceError::PendingSurface`]
 /// naming that face where it is still pending, which has no locus to
 /// hold or section.
 fn held_surface<T: Real>(
@@ -3559,7 +3558,7 @@ fn held_surface<T: Real>(
             } else {
                 b
             };
-            Err(ReplaceFaceError::PlaceholderSurface { face })
+            Err(ReplaceFaceError::PendingSurface { face })
         }
     }
 }
@@ -3834,7 +3833,6 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         | geom_brep::SectionError::NoRegion { .. }
         | geom_brep::SectionError::DegenerateOperand { .. }
         | geom_brep::SectionError::ConeAtTheBand { .. }
-        | geom_brep::SectionError::BeyondOperandExtent { .. }
         | geom_brep::SectionError::CoincidentSurfaces
         | geom_brep::SectionError::RoutesToGeneralRung { .. }
         | geom_brep::SectionError::Carrier(_)
@@ -6682,7 +6680,7 @@ mod pose_reach_rows {
         let refusal = |cyl: &Surface<f64>| match geom_brep::cone_cylinder_section(
             &cone,
             cyl,
-            geom_brep::ExtentBall::point(Point3::origin()).lever_from(Point3::new(1.0, 0.0, 1.1)),
+            geom_brep::ExtentBall::point(Point3::new(1.0, 0.0, 1.1)),
             band(),
         ) {
             Err(geom_brep::SectionError::RoutesToGeneralRung {

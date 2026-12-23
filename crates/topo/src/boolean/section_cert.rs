@@ -823,10 +823,18 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
         }
         (
             S::Nurbs(_) | S::Approx(_),
-            S::Plane { .. } | S::Cylinder { .. } | S::Sphere { .. } | S::Torus { .. },
+            S::Plane { .. }
+            | S::Cylinder { .. }
+            | S::Cone { .. }
+            | S::Sphere { .. }
+            | S::Torus { .. },
         )
         | (
-            S::Plane { .. } | S::Cylinder { .. } | S::Sphere { .. } | S::Torus { .. },
+            S::Plane { .. }
+            | S::Cylinder { .. }
+            | S::Cone { .. }
+            | S::Sphere { .. }
+            | S::Torus { .. },
             S::Nurbs(_) | S::Approx(_),
         ) => spline_implicit(f, g, lane, band),
         (S::Nurbs(_) | S::Approx(_), S::Nurbs(_) | S::Approx(_)) => {
@@ -854,8 +862,8 @@ fn spline_pair<T: crate::props::AtRestPolicy>(
     of_pair_section(&read, band, |_| Section::Unmarched)
 }
 
-/// **A spline face against an implicit one (a plane, cylinder, sphere
-/// or torus), read off the pair's classification**
+/// **A spline face against an implicit one (a plane, cylinder, cone,
+/// sphere or torus), read off the pair's classification**
 /// ([`geom_brep::pair_section()`] through `lane`, module docs): the
 /// hull's apart is W0 and its coincidence R-tan; the door's and the
 /// boundary pass's refusals map by name; the regularity sweep's
@@ -1589,8 +1597,8 @@ pub(super) fn of_pair_section<T: Decide>(
         // Two surfaces decided one share a carrier: no component count
         // is certified, as at a tangency. Two tori (`tt_coincident`), two
         // cylinders, and a spline wall on a plane
-        // (`section_nurbs_plane_coincident`) or on a cylinder, sphere or
-        // torus (`section_nurbs_implicit_coincident`) are decided one; the
+        // (`section_nurbs_plane_coincident`) or on a cylinder, cone,
+        // sphere or torus (`section_nurbs_implicit_coincident`) are decided one; the
         // refusal carries no pose, so it is named by the value.
         Err(SectionError::CoincidentSurfaces) => {
             return Section::Tangent("pair_section_coincident");
@@ -1603,7 +1611,6 @@ pub(super) fn of_pair_section<T: Decide>(
             | SectionError::WrongLane { .. }
             | SectionError::RoutesToGeneralRung { .. }
             | SectionError::NoRegion { .. }
-            | SectionError::BeyondOperandExtent { .. }
             | SectionError::Carrier(_)
             | SectionError::Size { .. }
             | SectionError::Spiric(_)

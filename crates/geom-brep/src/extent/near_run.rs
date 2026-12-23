@@ -526,13 +526,10 @@ fn turned_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<(
         return None;
     };
     let (a, b) = (t0.point_value()?, t1.point_value()?);
-    let period = spline.period().point_value()?;
+    let period = geom_core::period::Period::new(spline.period().point_value()?);
     let lo = spline.base_span_in().0.point_value()?;
-    let turns = ((a - lo) / period).floor();
-    if turns == 0.0 || !turns.is_finite() {
-        return None;
-    }
-    let shift = turns * period;
+    let turns = period.turn_from(a, lo).filter(|&turns| turns != 0)?;
+    let shift = period.times(turns);
     // from_f64: owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar) — the cut's ends, shifted by whole turns at f64
     Some((T::from_f64(a - shift), T::from_f64(b - shift)))
 }

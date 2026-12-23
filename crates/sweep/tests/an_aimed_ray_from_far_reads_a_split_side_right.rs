@@ -218,14 +218,17 @@ fn a_seam_split_a_hair_off_tangency_reads_no_side_inside_out() {
         !reads.contains(&Read::Unsettled),
         "no pose of the family stops a measure short of the pinned resolution: {reads:?}"
     );
-    // Measured: at 1e-9 18 build and 3 refuse on the ellipse's rounding;
-    // at 1e-12 all 21 refuse so, where five read inside out with the
-    // reach at the ellipse's whole carrier; at 1e-6 8 build and 13 refuse
-    // the split.
+    // Measured: at 1e-9 19 build, and the 17th and 21st poses (`ψ 1e-7`)
+    // refuse the split at their section end's pin
+    // (work/conic/a-section-end-pin-reads-its-miss-along-a-grazing-ruling.md);
+    // at 1e-12 none build, 3 refusing on the ellipse's rounding and 18
+    // refusing the split, where five read inside out with the reach at
+    // the ellipse's whole carrier; at 1e-6 8 build and 13 refuse the
+    // split.
     let built = reads.iter().filter(|r| **r == Read::Built).count();
     let eps = tol.eps();
     let floor = if eps == 1e-9 {
-        18
+        19
     } else if eps == 1e-6 {
         8
     } else {

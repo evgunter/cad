@@ -12,7 +12,7 @@ use geom_core::spline::SpanLocate;
 use geom_core::{Bounds, Interval, Point3, Real, Size, Vec3};
 use test_utils::fuzz;
 
-use super::super::{Cover, EllipseGauge, ParamWindow, Site, semi_axes};
+use super::super::{Cover, CoverSpan, EllipseGauge, ParamWindow, Site, semi_axes};
 use crate::{Curve3, Ellipse, Frame};
 
 fn iv(x: f64) -> Interval {
@@ -28,7 +28,7 @@ fn ivec(v: Vec3<f64>) -> Vec3<Interval> {
 /// The least of `f` over `[lo, hi]`: `n` samples, each sampled local
 /// least (an end among them) refined by golden section within its
 /// neighbours.
-fn least_of(f: impl Fn(f64) -> f64, (lo, hi): (f64, f64), n: usize) -> f64 {
+pub(crate) fn least_of(f: impl Fn(f64) -> f64, (lo, hi): (f64, f64), n: usize) -> f64 {
     let t = |k: usize| lo + (hi - lo) * (k as f64) / (n as f64);
     let at: Vec<f64> = (0..=n).map(|k| f(t(k))).collect();
     let mut least = at.iter().copied().fold(f64::INFINITY, f64::min);
@@ -476,14 +476,10 @@ fn a_degenerate_ellipse_reads_its_own_distance_and_no_nan() {
     ] {
         let gauge = EllipseGauge::new(o, frame.u_ref() * semi.0, frame.v_ref() * semi.1);
         assert_eq!(gauge.distance_below(p), 0.0, "{semi:?}: the gauge");
-        let cover = Cover::arc(&frame, semi, ParamWindow::new(0.0, TAU)).expect("a cover");
+        let cover = Cover::arc(&frame, semi, CoverSpan::Whole).expect("a cover");
         let near = cover.distance_range(&Site::Point(p)).0;
-        let icover = Cover::arc(
-            &iframe,
-            (iv(semi.0), iv(semi.1)),
-            ParamWindow::new(iv(0.0), iv(TAU)),
-        )
-        .expect("a cover");
+        let icover =
+            Cover::arc(&iframe, (iv(semi.0), iv(semi.1)), CoverSpan::Whole).expect("a cover");
         let inear = icover.distance_range(&Site::Point(ipt(p))).0;
         assert!(
             (near - want).abs() < 1e-12 && inear.lo() <= want && inear.lo() > want - 1e-9,
@@ -500,7 +496,7 @@ fn a_degenerate_ellipse_reads_its_own_distance_and_no_nan() {
 fn a_circle_and_a_line_site_read_their_closed_forms() {
     let o = Point3::new(0.0, 0.0, 0.0);
     let frame = Frame::new(o, Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
-    let circle = Cover::arc(&frame, (2.0, 2.0), ParamWindow::new(0.0, TAU)).expect("a cover");
+    let circle = Cover::arc(&frame, (2.0, 2.0), CoverSpan::Whole).expect("a cover");
     let p = Point3::new(0.5, 0.0, 1.0);
     let near = circle.distance_range(&Site::Point(p)).0;
     let want = (1.5f64 * 1.5 + 1.0).sqrt();
@@ -508,7 +504,7 @@ fn a_circle_and_a_line_site_read_their_closed_forms() {
         (near - want).abs() < 1e-15,
         "the circle reads {near} against {want}"
     );
-    let oval = Cover::arc(&frame, (3.0, 1.0), ParamWindow::new(0.0, TAU)).expect("a cover");
+    let oval = Cover::arc(&frame, (3.0, 1.0), CoverSpan::Whole).expect("a cover");
     let axis = crate::Line {
         origin: o,
         dir: geom_core::UnitVec3::squared(Vec3::new(0.0, 0.0, 1.0)),
@@ -794,7 +790,7 @@ fn an_undecided_determinant_reads_zero_from_below_and_keeps_its_decoration() {
         let cover = Cover::arc(
             &frame,
             (iv(2.0), Interval::from_bounds(0.0, h)),
-            ParamWindow::new(iv(0.0), iv(TAU)),
+            CoverSpan::Whole,
         )
         .expect("a cover");
         let near = cover.distance_range(&Site::Point(site)).0;

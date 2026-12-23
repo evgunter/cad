@@ -142,8 +142,6 @@ test_utils::gated_to![
     "crates/bvh/src/",
     "crates/dev-externals/src/",
     "crates/editor-core/src/",
-    "crates/gate-features/src/",
-    "crates/gate-features-app/src/",
     "crates/geom/src/",
     "crates/geom-brep/src/",
     "crates/geom-core/src/",
@@ -264,6 +262,7 @@ const HOLDERS: &[&str] = &[
     "crates/geom-brep/src/ssi/certify.rs",
     "crates/geom-brep/src/ssi/enclose.rs",
     "crates/geom-brep/src/ssi/exhaust.rs",
+    "crates/geom-brep/src/ssi/implicit_chart.rs",
     "crates/geom-core/src/interval.rs",
     "crates/geom-core/src/lib.rs",
     "crates/geom-core/src/real.rs",
@@ -542,10 +541,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/quad/trimmed.rs",
-        11,
+        9,
         3,
-        "2 are not yet dispositioned, the area's ends in the ratio test beside `face_extent`: \
-         they are settled when this file reads through `Bounds::ends` (PR 9769). `norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
+        "`norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
          remainder is `composite_piece`'s 3: the located cell's containment test only picks \
          which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
          the same chord, whose slope's decoration rides into the piece's value (an uncertified \
@@ -555,10 +553,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          clamped to the chart's domain to place the hull blocks the quotient's area reads. Each \
          block is read over its own cell, and a region the blocks do not cover reads refused \
          (`QuotientBlocks::area_over`), so a refused box moves coverage, never what a block \
-         encloses; and `area_settled`'s 2, whether a share's area is narrow enough to stand for \
-         the whole count's, conjoined with `face_extent` of the same area, which reads it through \
-         `lo_or_refuse`: an area that does not certify is `NaN` there, the gate refuses it, and \
-         the face is read again at the whole count. Every other read in `props/quad/` goes through \
+         encloses. The area's own ends, which `area_settled`, `lever_met` and `lever_in_reach` \
+         read to choose what to read next, go through `lo_or_refuse` and `certified_hi`, so an \
+         area that does not certify is `NaN` and no choice holds of it. Every other read in \
+         `props/quad/` goes through \
          `lo_or_refuse`/`certified_hi`/`mid` (`props/bracket.rs`), which are the guarded ones, \
          or asks `is_certified()` of the bracket it reads (`rotational.rs`)",
     ),
@@ -654,13 +652,18 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/enclose.rs",
-        51,
-        40,
+        61,
+        42,
         "`Box3`'s disjointness, containment, centre, split, reach meet and intersection all \
          refuse by name, and so do a cone's apex standing alone (`apex_alone`, 3), the mignitude (`zero_free_lower_bound`, 4), `a_positive` \
          and the cone's gate (`Elevation::gate`, 3: `h`'s sign and `ρ²`'s floor, each read \
          only after its enclosure is certified, a box it cannot decide refused), `tube_margin` \
-         (2) and `norm_inf` (1). Of the 11 that do not ask, `chart_transverse_margin` reads 3: \
+         (2), `norm_inf` (1) and `seated_at` (2), whose key for a frame it keeps holds each \
+         enclosure's certification beside its ends. Of the 19 that do not ask, `Seat::at`'s 2, \
+         `Seat::on`'s 2 and `frame_at`'s 2 are midpoints that choose a frame's directions, \
+         where any frame is sound, and the axes built on them carry their own enclosures' \
+         refusals; `along_at_corners`' 2 choose whether a slope is read again, after \
+         `excludes_zero` has asked, and every reading is met through `meet_sound`; `chart_transverse_margin` reads 3: \
          the upper end of the stretch times the gradient's supremum, two finite positive points \
          (each refused otherwise above it), so the product certifies; the lower end of the \
          stretch's infimum times `norm_inf`'s, two points, so the product refuses only on a \
@@ -743,7 +746,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          reading it. The other 2, `mid`'s, select the fold's centre and the preconditioner's \
          point, where any point is sound",
     ),
-    ("crates/geom-brep/src/ssi/residual.rs", 8, 8, ""),
+    ("crates/geom-brep/src/ssi/residual.rs", 10, 10, ""),
     ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
     (
         "crates/geom-brep/src/within_band.rs",
@@ -859,9 +862,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom/src/azimuth.rs", 3, 3, ""),
     (
         "crates/geom/src/curves/nurbs.rs",
+        4,
         2,
-        0,
-        "the 2 are `restricted`'s knot clip ends, safe whatever the ask: they select a span and \
+        "the 2 asked are `held_cover`'s key, a window end's two bounds beside its certification. The other 2 are `restricted`'s knot clip ends, safe whatever the ask: they select a span and \
          are re-admitted, clamped to the span's own knots, by the blossom door (`admit`), which \
          refuses one outside it. Its hull weight (`h[3]`) is asked through \
          `certainly_positive`, which reads no endpoint here",
@@ -950,7 +953,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        471,
+        469,
         193,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \

@@ -2721,6 +2721,16 @@ fn window_tangent<T: Decide + Bounds + CertifiedEnclosure>(
     })
 }
 
+/// How much of a rung's chain limb 3 reads ([`climb_tube`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChainRead {
+    /// Up to the first window whose margin holds zero, past which the
+    /// rung proves nothing.
+    ToStraddle,
+    /// Every window: what a refusal reports.
+    Whole,
+}
+
 /// Limb 3's enclosure probe for the **plane × NURBS** arm: the same
 /// criterion in the NURBS chart, where the locus is
 /// `φ(u,v) = n·(S(u,v) − p₀) = 0` and `∇φ = (n·S_u, n·S_v)`.
@@ -2732,6 +2742,8 @@ fn window_tangent<T: Decide + Bounds + CertifiedEnclosure>(
 ///
 /// The region is [`chart_tube`] at `pad`, the ladder's `rung`
 /// over each axis's chart speed.
+///
+/// The chain is read as far as `read` ([`ChainRead`]).
 ///
 /// `Ok(None)` when no window can be probed at this pad; a smaller rung
 /// may still answer.
@@ -2754,6 +2766,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     phi: impl Into<ChartPhi<'p>>,
     (rung, pad, nodes, layout): (f64, (f64, f64), NodeHalves, ChartLayout),
     (ends, band): ([Box3; 2], Band),
+    read: ChainRead,
 ) -> Result<Option<Rung>, SsiError> {
     #[cfg(test)]
     tests::CHART_PROBES.with(|n| n.set(n.get() + 1));
@@ -2809,6 +2822,9 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
         };
         worst = Some(worst.map_or(margin, |w| w.least(margin)));
         probed.push((w, (-ty / tn, tx / tn)));
+        if read == ChainRead::ToStraddle && margin.clear().is_none() {
+            break;
+        }
     }
     if probed.is_empty() {
         return Ok(None);
@@ -2994,11 +3010,13 @@ pub(crate) const BOX_CHAIN_NEEDS_SPLINE: &str = "the ℝ³ uniqueness tube of tw
      does not have";
 
 /// [`certify_branch`]'s routing boundary for a NURBS operand whose
-/// analytic partner has no form the chart tube reads: not a plane, a
-/// cylinder, a sphere or a ring torus.
-pub(crate) const CHART_TUBE_NEEDS_FORM: &str = "the chart uniqueness tube reads a plane, a \
-     cylinder, a sphere or a ring torus against a NURBS surface; this partner has no form it \
-     reads";
+/// analytic partner has no form the chart tube reads
+/// ([`super::residual::ImplicitForm::kind`]): a spindle.
+pub(crate) const CHART_TUBE_NEEDS_FORM: &str = concat!(
+    "the chart uniqueness tube reads ",
+    implicit_partners!(),
+    " against a NURBS surface; this partner has no form it reads"
+);
 
 /// [`certify_branch`]'s refusal of a chart's partner whose parameters are
 /// not exact at the certificate's scalar: its canonical form is `f64`
@@ -3026,7 +3044,7 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
 /// does not carry. A frame wider than rounding still refuses.
 ///
 /// **What the midpoint surface is read for**: the partner's kind (which
-/// form), its radii (exact, as before), and the form's `f64` residual and
+/// form), its radii or half-angle (exact), and the form's `f64` residual and
 /// rate ([`super::residual::ImplicitForm::residual`]), which only the
 /// boundary pass's settling reads, a seed it then holds to a tolerance.
 /// Limb 3's tube reads the form only through [`ChartPhi`] (`φ`, `∇f`,
@@ -3101,6 +3119,12 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
         Surface::Cylinder { radius, .. } => Surface::Cylinder {
             frame: mid,
             radius: radius
+                .try_lifted(&geom_core::lift::CertifiedPoint)
+                .ok_or_else(inexact)?,
+        },
+        Surface::Cone { half_angle, .. } => Surface::Cone {
+            frame: mid,
+            half_angle: half_angle
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
@@ -3235,8 +3259,19 @@ pub enum OneArcRefusal {
     /// it, sit where faces of the box meet, or lie below the walk's
     /// resolution. The cause carries the escalation as the funnel
     /// recorded it. On the two-chart tube the two shapes below are
-    /// renamed out of it.
+    /// renamed out of it, and on the chart tube the end's.
     Undecided(Indeterminate),
+    /// The chart tube's boxes each hold one piece and link, and whether
+    /// the arc reaches the carrier's `end` (`0` its start) resolved
+    /// nothing: no solution is certified within ε of that end, nor
+    /// certified absent there. The cause carries the escalation as the
+    /// funnel recorded it.
+    EndUndecided {
+        /// Which end of the carrier.
+        end: u32,
+        /// The escalation.
+        cause: Indeterminate,
+    },
     /// The two-chart tube's walk resolved nothing, and the carrier's
     /// image on a chart lies along a side of that chart's domain (a
     /// boundary row or column) within the end box: the locus may run on
@@ -3314,6 +3349,14 @@ impl core::fmt::Display for OneArcRefusal {
                 "a box's boundary walk resolved no count: a solution tangent to it, where \
                  its faces meet, or below the walk's resolution"
             }
+            Self::EndUndecided { end, .. } => {
+                let end = if *end == 0 { "start" } else { "end" };
+                return write!(
+                    f,
+                    "the boxes hold one arc, and no reading resolves whether it comes within the \
+                     tolerance of the carrier's {end}"
+                );
+            }
             Self::NodeUnclaimed { end, half, node } => {
                 let (end, node) = (
                     if *end == 0 { "start" } else { "end" },
@@ -3359,16 +3402,17 @@ impl core::fmt::Display for OneArcRefusal {
 fn chart_ladder<T: Decide>(
     (widest, extent): (f64, T),
     band: Band,
-    mut probe: impl FnMut(f64, ChartLayout) -> Result<Option<Rung>, SsiError>,
+    mut probe: impl FnMut(f64, ChartLayout, ChainRead) -> Result<Option<Rung>, SsiError>,
 ) -> Result<(Rung, T), SsiError> {
-    match limb_three((widest, extent), band, |radius| {
-        probe(radius, ChartLayout::Runs)
+    let first = ChainRead::ToStraddle;
+    match climb_tube((widest, extent), band, first, |radius, read| {
+        probe(radius, ChartLayout::Runs, read)
     }) {
         Err(e) if layout_can_change(&e) => {
             #[cfg(test)]
             tests::LADDER_FALLBACKS.with(|n| n.set(n.get() + 1));
-            limb_three((widest, extent), band, |radius| {
-                probe(radius, ChartLayout::Spans)
+            climb_tube((widest, extent), band, first, |radius, read| {
+                probe(radius, ChartLayout::Spans, read)
             })
         }
         answered => answered,
@@ -3595,6 +3639,7 @@ pub(crate) fn chart_proves(
         ChartPhi(form),
         (rung, (pad_u, pad_v), nodes, layout),
         (ends, band),
+        ChainRead::Whole,
     )
     .map_err(ChartProofMiss::Refused)?
     .ok_or(ChartProofMiss::NoChain)?;
@@ -3648,9 +3693,28 @@ pub(crate) enum ChartProofMiss {
 /// A narrower rung is the more specific reading of the same carrier, so
 /// it speaks over every wider one.
 fn limb_three<T: Decide>(
-    (widest, extent): (f64, T),
+    span: (f64, T),
     band: Band,
     mut probe: impl FnMut(f64) -> Result<Option<Rung>, SsiError>,
+) -> Result<(Rung, T), SsiError> {
+    climb_tube(span, band, ChainRead::Whole, |radius, _| probe(radius))
+}
+
+/// [`limb_three`] with each rung's chain read as far as `first` on the
+/// climb. Where no rung is taken and the narrowest that answered was read
+/// [`ChainRead::ToStraddle`], the refusal is read off whole chains, from
+/// the narrowest rung up to the first that answers: a proof and a refusal
+/// alike are what reading every rung whole gives, and a ladder that
+/// proves nothing costs one whole chain and a part of each other rung's.
+///
+/// # Errors
+///
+/// As [`limb_three`].
+fn climb_tube<T: Decide>(
+    (widest, extent): (f64, T),
+    band: Band,
+    first: ChainRead,
+    mut probe: impl FnMut(f64, ChainRead) -> Result<Option<Rung>, SsiError>,
 ) -> Result<(Rung, T), SsiError> {
     // The ladder is materialised so its EMPTINESS is a distinguishable
     // outcome. An empty ladder means every rung fell below the floor —
@@ -3668,7 +3732,7 @@ fn limb_three<T: Decide>(
     let mut refused = 0u32;
     let mut narrowest: Option<(Rung, Clearance)> = None;
     for radius in ladder.iter().copied() {
-        let Some(rung) = probe(radius)? else {
+        let Some(rung) = probe(radius, first)? else {
             continue;
         };
         let Some(clearance) = rung.clearance else {
@@ -3685,6 +3749,21 @@ fn limb_three<T: Decide>(
             not_one_arc += 1;
         }
         narrowest = Some((rung, clearance));
+    }
+    let cut_short = |(_, c): &(Rung, Clearance)| c.clear().is_none();
+    if first == ChainRead::ToStraddle && narrowest.as_ref().is_some_and(cut_short) {
+        (narrowest, refused) = (None, 0);
+        for radius in ladder.iter().rev().copied() {
+            let Some(rung) = probe(radius, ChainRead::Whole)? else {
+                continue;
+            };
+            let Some(clearance) = rung.clearance else {
+                refused += 1;
+                continue;
+            };
+            narrowest = Some((rung, clearance));
+            break;
+        }
     }
     let Some((rung, clearance)) = narrowest else {
         // Rungs were offered and none answered. Structural, and it
@@ -3716,9 +3795,12 @@ fn limb_three<T: Decide>(
         // The walk read no margin it could classify, and the funnel
         // records that as it records any unreadable one; an unreadable
         // margin never classifies positive.
-        Shortfall::Undecided => {
+        Shortfall::Undecided | Shortfall::EndUndecided(_) => {
             match decide_positive("ssi_tube_one_arc", Margin::of(T::from_f64(f64::NAN)), band) {
-                Err(cause) => OneArcRefusal::Undecided(cause),
+                Err(cause) => match shortfall {
+                    Shortfall::EndUndecided(end) => OneArcRefusal::EndUndecided { end, cause },
+                    _ => OneArcRefusal::Undecided(cause),
+                },
                 Ok(()) => {
                     return Err(SsiError::TubeProbeSilent {
                         rungs: not_one_arc,
@@ -3855,7 +3937,7 @@ pub(crate) enum Lane<'a, T: geom_core::CertifiedBounds> {
     /// or a residual × NURBS search's, its chain cut to the wall's knot
     /// rectangle, which the search banks.
     Chart {
-        /// The partner: a plane, cylinder, sphere or torus.
+        /// The partner: a plane, cylinder, cone, sphere or torus.
         partner: &'a Surface<T>,
         /// The wall, its chart speeds minted.
         wall: super::ChartedNurbs<'a, T>,
@@ -4259,7 +4341,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 let form = chart_partner_form(partner)?;
                 let phi = ChartPhi(&form);
                 let nodes = node_ends(p, n, &form, band);
-                chart_ladder((widest, extent), band, |radius, layout| {
+                chart_ladder((widest, extent), band, |radius, layout, read| {
                     // The pad per axis: the rung ÷ the operand's minted chart
                     // speed along that axis. The padded windows are the
                     // proved region and the certificate records them; the
@@ -4273,6 +4355,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                         phi,
                         (radius, pad, nodes, layout),
                         (ends, band),
+                        read,
                     )
                 })?
             }
@@ -5053,7 +5136,7 @@ mod tests {
         use geom_core::spline::KnotVector;
         use geom_core::{Interval, Point2, Point3, Real, Vec3};
 
-        use super::super::probe_tube_chart;
+        use super::super::{ChainRead, probe_tube_chart};
         use crate::ssi::enclose::{Box3, NurbsBoxes};
         use crate::ssi::{SsiError, TubeDegeneracy};
 
@@ -5153,6 +5236,7 @@ mod tests {
                     crate::ssi::ChartLayout::Runs,
                 ),
                 at_ends(),
+                ChainRead::Whole,
             )
             .expect("the unit patch's chart is not degenerate")
             .expect("the probe must reach a verdict");
@@ -5315,6 +5399,7 @@ mod tests {
                     crate::ssi::ChartLayout::Runs,
                 ),
                 at_ends(),
+                ChainRead::Whole,
             );
             assert!(
                 matches!(verdict, Ok(None)),
@@ -5352,6 +5437,7 @@ mod tests {
                     crate::ssi::ChartLayout::Runs,
                 ),
                 at_ends(),
+                ChainRead::Whole,
             );
             assert!(
                 matches!(
@@ -5396,6 +5482,7 @@ mod tests {
                     crate::ssi::ChartLayout::Runs,
                 ),
                 at_ends(),
+                ChainRead::Whole,
             );
             assert!(
                 matches!(
@@ -5432,6 +5519,7 @@ mod tests {
                     crate::ssi::ChartLayout::Runs,
                 ),
                 at_ends(),
+                ChainRead::Whole,
             );
             assert!(
                 matches!(
@@ -5470,6 +5558,7 @@ mod tests {
                     phi,
                     (radius, (radius, radius), [None, None], layout),
                     (ends, pose.band),
+                    ChainRead::Whole,
                 )
             };
             let on_runs = limb_three((pose.extent, 1.0f64), pose.band, |radius| {
@@ -5477,8 +5566,10 @@ mod tests {
             });
             assert!(on_runs.is_err(), "runs refuse at every rung: {on_runs:?}");
             LADDER_FALLBACKS.with(|k| k.set(0));
-            let (rung, _) = chart_ladder((pose.extent, 1.0f64), pose.band, probe)
-                .expect("the ladder laid per span certifies");
+            let (rung, _) = chart_ladder((pose.extent, 1.0f64), pose.band, |r, layout, _| {
+                probe(r, layout)
+            })
+            .expect("the ladder laid per span certifies");
             assert_eq!(
                 LADDER_FALLBACKS.with(core::cell::Cell::get),
                 1,
@@ -5612,6 +5703,7 @@ mod tests {
                     &plane_at(on_line(), normal),
                     (0.0, (pad, pad), [None, None], crate::ssi::ChartLayout::Runs),
                     ([at(0.1), at(0.3)], band),
+                    ChainRead::Whole,
                 );
                 assert!(
                     matches!(&verdict, Ok(Some(r)) if r.clearance.is_some_and(|c| c.clear().is_some())),
@@ -6374,7 +6466,7 @@ mod tests {
         use geom_core::spline::KnotVector;
         use geom_core::{Band, Margin, Point3, Vec3};
 
-        use super::{Box3, Interval, NurbsBoxes, SsiTube, chart_tube, probe_tube_chart};
+        use super::{Box3, ChainRead, Interval, NurbsBoxes, SsiTube, chart_tube, probe_tube_chart};
         use crate::ssi::{ChartedNurbs, SsiDomain, branch_chart_tubes, plane_nurbs_ssi};
 
         let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
@@ -6466,6 +6558,7 @@ mod tests {
                 &crate::ssi::residual::ImplicitForm::of(&plane).unwrap(),
                 (rung, (pad_u, pad_v), nodes, layout),
                 ends,
+                ChainRead::Whole,
             )
             .unwrap()
             .expect("the recorded pad probes");
@@ -6500,6 +6593,7 @@ mod tests {
                 &crate::ssi::residual::ImplicitForm::of(&plane).unwrap(),
                 (rung, (folded, folded), nodes, layout),
                 ends,
+                ChainRead::Whole,
             )
             .unwrap();
             assert!(

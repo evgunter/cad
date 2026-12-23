@@ -318,10 +318,6 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
             r#loop,
             cause: OffPlaneCause::Query,
         })),
-        S::Loop(L::OffPlane(OffPlane {
-            r#loop,
-            cause: OffPlaneCause::NormalNotUnit,
-        })),
         S::CorruptFace { face },
         S::PendingFace { face },
         S::BaseUncopied {
@@ -564,6 +560,13 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 3,
             cause: geom_brep::ssi::OneArcRefusal::Undecided(diag()),
+        },
+        PlaneNurbsRefusal::TubeNotOneArc {
+            rungs: 3,
+            cause: geom_brep::ssi::OneArcRefusal::EndUndecided {
+                end: 1,
+                cause: diag(),
+            },
         },
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 3,
@@ -1108,7 +1111,7 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
         PcurveMintError::MissingCache { half_edge },
         PcurveMintError::Unminted { face },
         PcurveMintError::RowInterval { half_edge },
-        PcurveMintError::PlaceholderChart { face },
+        PcurveMintError::PendingChart { face },
         PcurveMintError::Escalated {
             half_edge,
             cause: diag(),
@@ -2126,7 +2129,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "VolumeSignUnresolved".to_owned(),
         ValidationError::VolumeSignUnresolved {
             solid,
-            limit: crate::props::SignLimit::Scalar,
+            limit: crate::props::SignLimit::Quadrature,
             volume: Some((-1e-9, 1e-9)),
         },
     ));
