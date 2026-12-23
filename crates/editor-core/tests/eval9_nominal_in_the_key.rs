@@ -158,7 +158,8 @@ mod over_a_box_of_no_width {
         CancelToken, DocEdit, Evaluation, FreeValue, ProfileDoc, ValuePayload, eval::ContentKey,
         evaluate,
     };
-    use geom_core::{Bounds, Interval, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Tol};
 
     /// The same document with `p`'s value re-applied — the edit under
     /// test. `SetVarValue` is a value-only edit, so applying the

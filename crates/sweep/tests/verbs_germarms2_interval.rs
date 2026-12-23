@@ -42,7 +42,8 @@ use core::f64::consts::PI;
 use sweep::ExtrudeSide;
 
 use crate::common::interval::{iv, p2, p3, v3};
-use geom_core::{Affine3, Bounds, Interval, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Affine3, Interval, Point3, Tol, Vec3};
 use profile::{Profile, SketchPlane};
 use sweep::test_support::finished;
 use sweep::{Extrusion, extrude};

@@ -722,7 +722,7 @@ impl<T: Decide> Walk<T> {
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for x in points(&cell.net) {
             for (k, c) in [x.x, x.y, x.z].into_iter().enumerate() {
-                let c = c.structure_bracket().map_or(f64::NAN, geom::bracket_mid);
+                let c = c.middle().unwrap_or(f64::NAN);
                 lo[k] = lo[k].min(c);
                 hi[k] = hi[k].max(c);
             }
