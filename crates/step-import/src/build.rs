@@ -2894,6 +2894,61 @@ mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
 
+    /// **An edge ending on the plane of two cylinders' axes has a section**:
+    /// the ruling sweep places its first cut there, and the edge's own ball
+    /// passes through the edge's end, so the cut reads in the band at every
+    /// ε. `swept_region` clears it, for an edge millimetres long and for one
+    /// shorter than a few bands.
+    #[test]
+    fn a_ruled_section_is_swept_clear_of_its_edges_end() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let cylinder = |origin: Point3<f64>, axis, u_ref, radius: f64| Surface::Cylinder {
+            frame: geom::Frame::new(origin, axis, u_ref),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        };
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let (r, big, across) = (0.02_f64, 0.0275_f64, 0.014);
+        let a = cylinder(Point3::origin(), y, z, r);
+        let b = cylinder(Point3::new(-across, 0.0, 0.0), z, x, big);
+        let on_both = |x: f64| {
+            Point3::new(
+                x,
+                (big * big - (x + across).powi(2)).sqrt(),
+                -(r * r - x * x).sqrt(),
+            )
+        };
+        let reads = |region: &geom_brep::Reach<f64>| {
+            geom_brep::pair_section(
+                &a,
+                &b,
+                Some(region.ball()),
+                Some(geom_brep::SsiLane::marched()),
+                band,
+            )
+        };
+        for length in [3.5e-3, 3.0 * band.escalate()] {
+            let (end, start) = (on_both(0.0), on_both(length));
+            let (dir, len) = (end - start).checked_direction().unwrap();
+            let chord = Curve3::line(start, geom_core::UnitVec3::stated(dir).unwrap());
+            let region = || geom_brep::Reach::of_span(&chord, (0.0, len)).unwrap();
+            let own = reads(&region()).err();
+            assert!(
+                matches!(
+                    &own,
+                    Some(geom_brep::SectionError::Escalated(cause))
+                        if cause.predicate.is_some_and(|p| p.starts_with("ruling_cut"))
+                ),
+                "{length}: the edge's own ball leaves the cut undecided: {own:?}"
+            );
+            let swept = reads(&swept_region((&a, &b), region(), band));
+            assert!(
+                matches!(swept, Ok(geom_brep::SectionRead::Built(_))),
+                "{length}: {:?}",
+                swept.err()
+            );
+        }
+    }
+
     /// **A spline edge's root against a plane, read as an import reads it**
     /// (`root_read(root_on(..))`): a quadratic touching the plane `z = 0`,
     /// the touch moved 10ε below it (two roots the band does not part),

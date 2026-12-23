@@ -44,3 +44,10 @@ corpus), at its edge `#393`, a cylinder and a torus. A fifth, read at
 `66af1522b4fb`,
 `mechanics/foot_contact_switch_v1/step_files/foot_structure.STEP`
 (sha256 `0a8abaa62780`), at `#301`, two tori.
+
+## Two poses our own exports reach (2026-12-23, PR 10224)
+
+Each has its own row: a swept pipe's bend
+(`a-swept-pipes-bend-refuses-to-re-import-where-it-leaves-tangent`), and a
+revolved blend beside a cone or another blend
+(`a-revolved-blend-beside-a-cone-or-another-blend-refuses-to-re-import`).

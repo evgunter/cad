@@ -2373,7 +2373,8 @@ mod tests {
     /// at `t` encloses the `f64` line's.
     #[test]
     fn a_line_lifts_its_direction_as_a_unit_vector() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let line = Curve3::line(
             Point3::new(1.0, -2.0, 0.5),
             stated_direction(Vec3::new(0.6, 0.8, 0.0)),
@@ -3619,7 +3620,8 @@ mod tests {
     }
 
     mod spiric_interval {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
 
         use super::*;
 
@@ -3736,7 +3738,8 @@ mod tests {
     }
 
     mod ellipse_interval {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
 
         use super::*;
 
@@ -4110,7 +4113,8 @@ mod tests {
     // ------------------------------------------------------------------
 
     mod interval {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
 
         use super::*;
 

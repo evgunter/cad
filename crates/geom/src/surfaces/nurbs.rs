@@ -1682,7 +1682,10 @@ impl NurbsSurface<Interval> {
         // knots (`blossom`'s `admit`) and refuses one outside it.
         let inside = |knots: &Knots<Interval>, (lo, hi): (f64, f64)| {
             let (start, end) = knots.domain();
-            start.hi() <= lo && lo <= hi && hi <= end.lo()
+            start
+                .ends()
+                .zip(end.ends())
+                .is_some_and(|(start, end)| start.hi() <= lo && lo <= hi && hi <= end.lo())
         };
         if !(inside(&self.knots_u, u) && inside(&self.knots_v, v)) {
             return None;
@@ -1690,8 +1693,8 @@ impl NurbsSurface<Interval> {
         let (su, sv) = (self.knots_u.locate(iu)?, self.knots_v.locate(iv)?);
         let clip_to_span = |knots: &Knots<Interval>, span: Span<'_>, (lo, hi): (f64, f64)| {
             let values = knots.values();
-            let a = lo.max(values.get(span.index())?.lo());
-            let b = hi.min(values.get(span.index() + 1)?.hi());
+            let a = lo.max(values.get(span.index())?.ends()?.lo());
+            let b = hi.min(values.get(span.index() + 1)?.ends()?.hi());
             (a <= b).then(|| (Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
         };
         let mut points = Vec::new();
@@ -1768,7 +1771,10 @@ impl NurbsSurface<Interval> {
         // knots (`blossom`'s `admit`) and refuses one outside it.
         let inside = |knots: &Knots<Interval>, (lo, hi): (f64, f64)| {
             let (start, end) = knots.domain();
-            start.hi() <= lo && lo <= hi && hi <= end.lo()
+            start
+                .ends()
+                .zip(end.ends())
+                .is_some_and(|(start, end)| start.hi() <= lo && lo <= hi && hi <= end.lo())
         };
         if !(inside(&self.knots_u, u) && inside(&self.knots_v, v)) {
             return None;
@@ -1776,8 +1782,8 @@ impl NurbsSurface<Interval> {
         let (su, sv) = (self.knots_u.locate(iu)?, self.knots_v.locate(iv)?);
         let clip_to_span = |knots: &Knots<Interval>, span: Span<'_>, (lo, hi): (f64, f64)| {
             let values = knots.values();
-            let a = lo.max(values.get(span.index())?.lo());
-            let b = hi.min(values.get(span.index() + 1)?.hi());
+            let a = lo.max(values.get(span.index())?.ends()?.lo());
+            let b = hi.min(values.get(span.index() + 1)?.ends()?.hi());
             (a < b).then(|| (Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
         };
         let mut acc: Option<(Vec3<Interval>, Vec3<Interval>, Vec3<Interval>)> = None;
@@ -1891,10 +1897,10 @@ fn restricted_jet(
     ev: (Interval, Interval),
 ) -> Option<(Vec3<Interval>, Vec3<Interval>, Vec3<Interval>)> {
     let mid = |(a, b): (Interval, Interval)| {
-        let m = geom_core::mid_param(a.lo(), b.hi());
-        Interval::from_bounds(m, m)
+        let m = a.enclosure_hull(b).middle()?;
+        Some(Interval::from_bounds(m, m))
     };
-    let c = net::cell_origin(win.eval_in_span(mid(eu), mid(ev)))?;
+    let c = net::cell_origin(win.eval_in_span(mid(eu)?, mid(ev)?))?;
     let hull = |u: Along, v: Along| -> Option<[Interval; 4]> {
         read_net(win, c, (eu, u), (ev, v))?
             .into_iter()
@@ -1962,7 +1968,7 @@ fn quotient_slopes(
 
 /// Whether `x` is certified with finite ends.
 fn certified_finite(x: Interval) -> bool {
-    x.is_certified() && x.lo().is_finite() && x.hi().is_finite()
+    x.ends().is_some_and(|x| x.mag().is_finite())
 }
 
 /// [`quotient_slopes`]' pieces of `S_u` and `S_v` on the meet, each
@@ -2002,10 +2008,8 @@ fn quotient_pieces(
     let cut = |knots: &Knots<Interval>, span: Span<'_>, (a, b): (Interval, Interval)| {
         let values = knots.values();
         let (s0, s1) = (values.get(span.index())?, values.get(span.index() + 1)?);
-        if s0.lo() != s0.hi() || s1.lo() != s1.hi() {
-            return None;
-        }
-        let (s0, s1, a, b) = (s0.lo(), s1.lo(), a.lo(), b.hi());
+        let (s0, s1) = (s0.ends()?.point()?, s1.ends()?.point()?);
+        let (a, b) = (a.ends()?.lo(), b.ends()?.hi());
         let kept: Option<AxisCut> = (a > s0 || b < s1).then_some(((s0, s1), (a, b)));
         Some(kept)
     };
@@ -2440,6 +2444,7 @@ mod a_collapsed_side_through_the_knot_algebra {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod meet_tests {
     use super::*;
+    use geom_core::test_support::RawEnds as _;
 
     fn v(lo: f64, hi: f64) -> Vec3<Interval> {
         let x = Interval::from_bounds(lo, hi);

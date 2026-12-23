@@ -2,11 +2,12 @@
 id: a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span
 kind: issue
 title: A chord's locus certificate is derived again at its join door: the carried component's SsiCertificate is taken on another net than the one the chord reads
-status: open
+status: dispatched
 opened: 2026-11-20
 priority: P1
 cost: H
 refs: [a-certificate-is-read-by-its-support]
+branch: sect/certificate-over-a-span
 ---
 
 

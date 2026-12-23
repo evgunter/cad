@@ -2,10 +2,11 @@
 id: a-count-in-a-form-cuts-its-fraction
 kind: issue
 title: 2.5 typed in a form's own count field reads as 2 and says nothing
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-said
 ---
 
 

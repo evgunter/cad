@@ -1733,7 +1733,7 @@ fn bisect(
 /// curve's [`NurbsCurve3::speed_upper_bound`] read at `Interval`, whose
 /// upper end bounds the exact quotient bound from above.
 fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
-    geom_core::Bounds::hi(
+    geom_core::interval::certified_hi(
         geom_core::scalar_map::Included::included::<geom_core::Interval>(c)
             .speed_upper_bound()
             .get(),
