@@ -7,7 +7,7 @@ use std::sync::Arc;
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Band, CertifiedBounds, Decide, Interval, Point2, Point3, Real, Tol, Vec3};
+use geom_core::{Band, Decide, Interval, Point2, Point3, Real, Tol, Vec3};
 
 use super::Axis;
 use crate::cell_region::{BoundaryStop, CellRegion, StopError, cell_region, lift_boundary};
@@ -91,7 +91,7 @@ fn moved(
 
 /// The errors of a face's stops, arcs then vertices, and those of each use
 /// of the edges it uses twice.
-fn all_errors<T: Fixture>(body: &Body<T>, face: FaceKey) -> [Vec<StopError>; 3] {
+fn all_errors(body: &Body<f64>, face: FaceKey) -> [Vec<StopError>; 3] {
     let [mut arcs, mut vertices, mut twice] = [const { Vec::new() }; 3];
     for stop in lift_boundary(body, face, band()) {
         match stop {
@@ -128,18 +128,17 @@ fn fine() -> f64 {
     8.0 * geom_core::tolerance::ADMISSION_FLOOR
 }
 
-/// A scalar these bodies are built at: `f64`, or its enclosures.
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that carries the
-// row's body to the clearance engine's door, which reads the bracket; its own read of one is an
-// edge's length, from above, for its fixture image's knots, and decides nothing
-trait Fixture: Decide + CertifiedBounds + geom_brep::ScalarLanes + crate::props::AtRestPolicy {}
-impl Fixture for f64 {}
-impl Fixture for Interval {}
-
 /// The clamped Bézier net through `points` over `[0, end]`.
-fn net<T: Fixture>(points: &[(f64, f64)], end: T) -> Pcurve<T> {
+fn net<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+    points: &[(f64, f64)],
+    end: T,
+) -> Pcurve<T> {
     let p = points.len() - 1;
-    let knots = [vec![0.0; p + 1], vec![end.hi(); p + 1]].concat();
+    let knots = [
+        vec![0.0; p + 1],
+        vec![end.structure_bracket().unwrap().1; p + 1],
+    ]
+    .concat();
     Pcurve::General(Arc::new(
         NurbsCurve2::new(
             Knots::from(KnotVector::clamped(knots, p).unwrap()).fixture_at(T::from_f64),
@@ -176,7 +175,7 @@ fn halves(body: &Body<f64>, face: FaceKey) -> Vec<(HalfEdgeKey, [Point2<f64>; 2]
 
 /// `he`'s row stated again as `image`, over the span `[0, end]` or the
 /// edge's own, and certified there as any stated image is.
-fn restate<T: Fixture>(
+fn restate<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
     he: HalfEdgeKey,
@@ -192,7 +191,7 @@ fn restate<T: Fixture>(
         curve.stored_carrier(),
         body.face(face).unwrap().surface().unwrap(),
         band(),
-        Some(geom_brep::FittedLane::<T>::certified()),
+        T::fitted_lane(),
     )
     .unwrap();
     body.pcurves.insert(he, row);
@@ -200,7 +199,7 @@ fn restate<T: Fixture>(
 
 /// The line edge between the chart points `a` and `b` of `face`'s net, its
 /// image the chart's own line between them.
-fn side<T: Fixture>(
+fn side<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     a: (f64, f64),
@@ -212,7 +211,7 @@ fn side<T: Fixture>(
     // whose edge's end has width yet (its row in the tracker:
     // `the-spline-trim-reads-no-pieces-off-a-straight-diagonal-image-at-interval`).
     let line = EdgeCurveSpec {
-        param_end: T::from_f64(line.param_end.hi()),
+        param_end: T::from_f64(line.param_end.structure_bracket().unwrap().1),
         ..line
     };
     let image = net(&[a, b], line.param_end);
@@ -224,7 +223,10 @@ fn side<T: Fixture>(
 
 /// A body of one vertex at `at` of `chart`, its face's surface that chart,
 /// and where its first edge grows.
-fn seeded<T: Fixture>(chart: NurbsSurface<T>, at: (f64, f64)) -> (Body<T>, FaceKey, MevSite) {
+fn seeded<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+    chart: NurbsSurface<T>,
+    at: (f64, f64),
+) -> (Body<T>, FaceKey, MevSite) {
     let mut body = Body::<T>::new();
     let from = chart.eval_at(at.0, at.1);
     let seed = body.mvfs(from, geom_brep::FaceSense::ALONG).unwrap();
@@ -243,7 +245,7 @@ fn seeded<T: Fixture>(chart: NurbsSurface<T>, at: (f64, f64)) -> (Body<T>, FaceK
 /// round to its last, the same point of space, and closed into a new face
 /// on their right, `face` keeping their left: the new face, and `face`'s
 /// half along each side but the last.
-fn round<T: Fixture>(
+fn round<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
     turn: &[(f64, f64)],
@@ -301,7 +303,7 @@ fn seamed_tube() -> (Body<f64>, FaceKey) {
 /// A sheet on [`flat`] over the polygon `uv`, with a strut from its third
 /// corner to the chart point `tip`: an edge the face uses twice. The
 /// strut's two halves, the one that runs to the tip first.
-fn strutted_on<T: Fixture>(
+fn strutted_on<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     chart: NurbsSurface<T>,
     uv: &[(f64, f64)],
     tip: (f64, f64),
