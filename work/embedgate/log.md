@@ -1459,3 +1459,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 23:25Z **Pyramids, flush − y:** certified on the gate already; nothing to fix. The second test's five reds are one scene by the look of it, the end of a notch 1.4 µm wide, 9v1/15v1 `Departure` (NOTCH-END, whose row names an old pair). Trace only, on a tree with 10100. If it would need a reading of its own, pin the refusal and file P3, by what Ev said of very short edges on PR 10175.
 
 2026-12-23 23:25Z **CIW asks, on PR 10076, for merges touching `topo` or `geom-brep` to hold until PR 10065 is in or 00:15Z.** Kept for every EMBEDGATE merge into main, PR 10100 included; its hosted run isn't in yet anyway. Work, reviews and pushes go on. After 10065 the two crates' decision names are enum variants, so each open PR takes a small port with its next merge of main.
+
+2026-12-23 23:26Z **PR 10233's review is in: APPROVE-WITH-FIXES**, soundness held; three breaks turn no row red, one of them the refusal of a slit on an edge tied end to end. List of 6 sent. PR 10239's full review starts here in its place.
