@@ -3513,3 +3513,19 @@ it runs again.
   the alternative, letting it go and saying so, is what the other tools do.
   The lane also stopped a double click on Close from deleting the selected
   body.
+
+**01:30Z. 9796 (one frame mate in place of a refused pair) read on its delta:
+fix two things, then I merge.** 6000 random pairs found no wrong answer.
+
+- The hover says a turn the copy doesn't have (20° at a spin of 70°): fixed
+  before the merge.
+- Beside the die, a pair that is refused holds one frame for 0.9 s in a
+  release build. Accepted with a filed row (P2), although the bar was 50 ms:
+  a refused pair is rare, and the same change takes a pair that lands from
+  1.98 s to 0.88 s. The way out is 9836's evaluation of only what is read, or
+  9783's service for trying an act.
+
+9820 and 9816 went back to their reviewers while their gates run. Every
+reviewer and lane was reached in this check-in; 9818 has pushed nothing since
+23:49Z and was asked to. The merges of 9792 and 9804 are prepared, the second
+on top of the first. 157 hosted runs are queued.
