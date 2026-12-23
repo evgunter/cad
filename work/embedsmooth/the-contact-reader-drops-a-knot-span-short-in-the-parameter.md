@@ -5,6 +5,7 @@ title: The contact reader drops an end knot span shorter than ε in the paramete
 status: closed
 opened: 2026-12-23
 closed: 2026-12-23
+pr: 10049
 branch: boxfinish/a-short-knot-span-is-read
 priority: P1
 cost: E
