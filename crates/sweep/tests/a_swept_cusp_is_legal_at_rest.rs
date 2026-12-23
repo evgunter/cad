@@ -388,3 +388,38 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
         );
     }
 }
+
+/// **A crease between two spline walls that closes to a cusp is embedded**:
+/// the loft of [`a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`],
+/// closing at its first section and at its last. The arc's wall is the unit
+/// cylinder. The other's point a fraction `t` out from the seam at height
+/// `z` stands at `|p|² = 1 + 2t·c·z + t²·d²` off the axis, `c > 0` and `d`
+/// the ruling's length, so past the cylinder wherever `t > 0`. The first
+/// closing in the program's poses, the other as built. Without the quadric
+/// at the closing vertex the pair spends its budget beside it.
+#[test]
+fn a_crease_closing_to_a_cusp_between_two_lofted_walls_is_embedded() {
+    let tol = Tol::witness();
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    let cusp = crescent_raw(Point2::new(2.0 * h, 0.0));
+    let corner = crescent_raw(Point2::new(1.5, 0.2));
+    let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
+    let loft = |from: &ProfileLoop<f64>, to: &ProfileLoop<f64>| {
+        loft_body::<f64>(&[vec![from.clone()], vec![to.clone()]], &places, 1, tol)
+            .expect("mixed sections loft")
+            .body
+    };
+    crate::band_open_mixed_chain::embedded_in_every_pose(
+        "closing at the first section",
+        loft(&cusp, &corner),
+    );
+    let (what, report) =
+        crate::band_open_mixed_chain::door_in_every_pose(loft(&corner, &cusp)).swap_remove(0);
+    assert!(
+        matches!(report.verdict, topo::clearance::Embedding::Embedded),
+        "closing at the last section, {what}: {:?} {:?}",
+        report.verdict,
+        report.receipt
+    );
+    println!("[closing] {:?}", report.receipt);
+}

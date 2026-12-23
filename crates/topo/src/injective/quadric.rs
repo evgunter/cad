@@ -30,22 +30,54 @@
 //!
 //! `ψ ≥ −δ − r·s + m·s²/2 ≥ −δ − r²/(2m)`,
 //!
-//! `δ` the greatest `|ψ|` on `Z`, `r` the greatest `|ψ_s|` on `Z`, and `m`
-//! the least magnitude of `ψ_ss` over the rectangle. Four things are
-//! decided:
+//! `δ` the greatest `|ψ|` on `Z`, `r ≥ 0` the most `ψ_s` runs against the
+//! bend anywhere on `Z`, and `m` the least magnitude of `ψ_ss` over the
+//! rectangle. A rate toward the bend costs nothing: `r = 0`, and `ψ ≥ −δ`.
+//!
+//! **Why `s ≥ 0` at every point of the face.** The face's part of the cell
+//! lies in the rectangle ([`Presented`]), and `Z` is one of its sides, so
+//! each point is reached from `Z` by the rectangle's own line across it,
+//! run inward: a rectangle is convex, and the line stays in it. Where the
+//! surface runs in space, back over the edge or not, plays no part. That
+//! the face is on that one side of its edge's chart line is what makes `Z` a
+//! side ([`super::Zero::Side`]): a side past whose edges the face runs on is
+//! [`super::Zero::Past`], which is not read, and an edge the face lies on
+//! both sides of is refused by its two uses ([`super::between_splines`],
+//! [`super::closing_crease`]). Only the rate along those lines is read, at
+//! every point of `Z` at once.
+//!
+//! Four things are decided:
 //! - **the bend is one strict sign over the rectangle**, its sagitta at
 //!   tier 3's run past the band ([`super::curves_off`]): the whole cell,
 //!   and not only its part near the edge, bends one way;
-//! - **the depth** `r²/(2m)` is within ε
+//! - **the depth** `r²/(2m)`, the two faces' summed, is within ε
 //!   ([`super::SELF_INTERSECTION_END_DEPTH`]);
 //! - **the edge's own height** `δ` is within ε. It is of third order in the
 //!   cell's length on a curved edge, and nothing on a straight one whose
 //!   faces keep their normal, so a smaller cell reads a smaller one;
 //! - **the two faces bend to opposite sides.**
 //!
-//! So a common point of the two parts off the edge lies within `δ` and the
-//! depth of `ψ`'s zero set on both faces, the concession
-//! `docs/DESIGN.md` `[topology.tiers]` makes beside a tangency.
+//! **What is conceded of a pair, in all.** At a common point off the edge
+//! the first face has `ψ ≥ −δ₁ − d₁` and the second `ψ ≤ δ₂ + d₂`. So the
+//! faces overlap across `ψ` by at most `(d₁ + d₂) + (δ₁ + δ₂)`:
+//! - `d₁ + d₂ ≤ ε`, one decision: what the first order leaves
+//!   (`docs/DESIGN.md` `[topology.tiers]`, "conceded only within ε");
+//! - `δ₁ ≤ ε` and `δ₂ ≤ ε`, each its own: the shared edge's own error, each
+//!   face's image of it off `ψ` (`crates/topo/README.md`, "held within ε
+//!   separately").
+//!
+//! Tier 3's tie at a closing crease's vertex ([`closed`]) is of the two
+//! rims, which bound the faces there; it adds no distance to these. It is a
+//! fact that the arm requires, and no term of its bound.
+//!
+//! **An end and a closing crease.** Along an end the faces leave the edge in
+//! one tangent plane, and the rate is zero but for rounding. Along a crease
+//! that closes at a vertex they open from there, each toward its own bend,
+//! and `ψ` chosen at the vertex reads that opening as a rate toward it. Were
+//! the opening the other way the faces would cross from the vertex on, and
+//! the rate is against the bend: a cell is parted only while that crossing
+//! is within ε deep. No turn is asked of tier 3, as the rate's own sign says
+//! which it is.
 //!
 //! **Taylor's theorem steps over no jump of the first derivative**, so a
 //! chart with a crease in it is not read ([`smooth`]).
@@ -61,7 +93,7 @@ use geom_core::{Band, Bounds as _, Interval, Lever, Point3, Real as _, Sign, Vec
 
 use super::{
     Axis, EndRead, Map, Partials, Presented, SELF_INTERSECTION_END_DEPTH, Side, Surface, at,
-    curves_off, is_zero, iv, lift, pmid, unit, vmid,
+    curves_off, is_zero, iv, lift, pmid, unit, vmid, zero_at,
 };
 
 /// A box of a presentation's parameters.
@@ -79,6 +111,15 @@ pub(super) struct Quadric {
     pub(super) bb: Interval,
 }
 
+/// **How a face stands off the separator over a box** ([`Quadric::off`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Off {
+    /// The side it bends to.
+    pub(super) side: Sign,
+    /// How far across `ψ` its rate on the edge could carry it first, metres.
+    pub(super) depth: Interval,
+}
+
 /// A face's part beside the edge: its presentation, and the one side of it
 /// that holds the edge.
 #[derive(Clone, Copy)]
@@ -91,6 +132,17 @@ impl Beside<'_, '_> {
     /// The side at its parameter `c` as a box.
     fn point(&self, c: f64) -> Rect {
         self.p.side_box(self.side, (c, c))
+    }
+
+    /// It with its whole rectangle.
+    fn whole(self) -> (Self, Rect) {
+        (self, (self.p.x, self.p.y))
+    }
+
+    /// The side's middle parameter.
+    fn middle(&self) -> f64 {
+        let (lo, hi) = self.p.span(self.side);
+        geom::mid_param(lo, hi)
     }
 
     /// The axis along the side.
@@ -215,15 +267,16 @@ impl Quadric {
     }
 
     /// **`ψ` and its rate across, on the edge** over the stretch `s` of
-    /// `f.side`'s parameters: `ψ` by Taylor's theorem to second order from
-    /// the stretch's middle, and the rate to first.
+    /// `f.side`'s parameters, by Taylor's theorem from the point `m` of it:
+    /// `ψ` to second order, and the rate to first.
     ///
-    /// Both are near zero there and their derivatives along the edge too,
-    /// `ψ` following the edge to third order, so read this way each closes
-    /// with the stretch an order or two faster than its own box does.
-    fn on_edge(&self, f: Beside<'_, '_>, s: (f64, f64)) -> Option<(Interval, Interval)> {
+    /// Where `ψ` is chosen on the stretch both are near zero, and their
+    /// derivatives along the edge too, as `ψ` follows the edge to third
+    /// order: read so, each closes with the stretch an order or two faster
+    /// than its own box does. From the end of a closing crease the rate
+    /// grows from nothing, so its derivative's sign is its own.
+    fn on_edge(&self, f: Beside<'_, '_>, s: (f64, f64), m: f64) -> Option<(Interval, Interval)> {
         let (across, along) = (f.side.axis(), f.along());
-        let m = geom::mid_param(s.0, s.1);
         let step = iv(s) - at(m);
         let jet = |r| f.jet(&self.frame, r);
         let (mid, all) = (jet(f.point(m))?, jet(f.p.side_box(f.side, s))?);
@@ -237,8 +290,9 @@ impl Quadric {
     }
 
     /// **The side of `ψ` the face bends to over the box `r`**, whose one
-    /// side on the edge is `f.side`'s: `Some` where the module docs' first
-    /// three decisions hold there.
+    /// side on the edge is `f.side`'s, and its depth: `Some` where the bend
+    /// and the edge's height are decided there. `from` is the point of the
+    /// edge that is read off ([`Self::on_edge`]), on the box's side.
     ///
     /// The derivatives on the edge are read on the edge ([`Self::on_edge`]).
     /// A spline's rates over the whole rectangle ([`Presented::jet`]) hold
@@ -246,13 +300,13 @@ impl Quadric {
     /// the cell's width, and the depth read off it never comes within ε.
     pub(super) fn off(
         &self,
-        f: Beside<'_, '_>,
-        r: Rect,
+        (f, r): (Beside<'_, '_>, Rect),
+        from: f64,
         extent: Lever<Interval>,
         band: Band,
-    ) -> Option<Sign> {
+    ) -> Option<Off> {
         let axis = f.side.axis();
-        let (height, rate) = self.on_edge(f, f.along().of(r))?;
+        let (height, rate) = self.on_edge(f, f.along().of(r), from)?;
         if !is_zero(height, band) {
             return None;
         }
@@ -267,29 +321,37 @@ impl Quadric {
         }
         // One strict sign: the comparison above reads the least magnitude,
         // and an enclosure holding zero has none.
-        let ends = bend.ends()?;
-        let least = ends.lo().abs().min(ends.hi().abs());
-        crate::order_two::depth_within(SELF_INTERSECTION_END_DEPTH, rate, least, 1.0, band)?;
-        Some(if ends.lo() > 0.0 {
-            Sign::Positive
-        } else {
-            Sign::Negative
+        let bend = bend.ends()?;
+        let least = bend.lo().abs().min(bend.hi().abs());
+        let toward = if bend.lo() > 0.0 { 1.0 } else { -1.0 };
+        // The rate inward, toward the bend; what is below zero is against.
+        let inward: f64 = f.side.into();
+        let rate = (rate * at(inward * toward)).ends()?;
+        Some(Off {
+            side: if toward > 0.0 {
+                Sign::Positive
+            } else {
+                Sign::Negative
+            },
+            depth: crate::order_two::depth((-rate.lo()).max(0.0), least, 1.0)?,
         })
     }
 
     /// **Whether the two faces bend off `ψ` to opposite sides**, each over
-    /// its own box.
+    /// its own box, their depths summed within ε.
     pub(super) fn parts(
         &self,
-        (x, rx): (Beside<'_, '_>, Rect),
-        (y, ry): (Beside<'_, '_>, Rect),
+        x: (Beside<'_, '_>, Rect),
+        y: (Beside<'_, '_>, Rect),
+        [from_x, from_y]: [f64; 2],
         extent: Lever<Interval>,
         band: Band,
     ) -> bool {
-        let off = |f, r| self.off(f, r, extent, band);
-        off(x, rx)
-            .zip(off(y, ry))
-            .is_some_and(|(a, b)| a == super::flip(b))
+        let off = |f, from| self.off(f, from, extent, band);
+        off(x, from_x).zip(off(y, from_y)).is_some_and(|(a, b)| {
+            a.side == super::flip(b.side)
+                && zero_at(SELF_INTERSECTION_END_DEPTH, a.depth + b.depth, band)
+        })
     }
 }
 
@@ -335,14 +397,43 @@ pub(super) fn parted(
     let Some(psi) = Quadric::between(x, cx, y, cy) else {
         return EndRead::Undecided;
     };
-    if !psi.parts((x, x.point(cx)), (y, y.point(cy)), extent, band) {
+    if !psi.parts((x, x.point(cx)), (y, y.point(cy)), [cx, cy], extent, band) {
         return EndRead::Never;
     }
-    if psi.parts((x, (x.p.x, x.p.y)), (y, (y.p.x, y.p.y)), extent, band) {
+    if psi.parts(x.whole(), y.whole(), [x.middle(), y.middle()], extent, band) {
         EndRead::Parted
     } else {
         EndRead::Undecided
     }
+}
+
+/// **Two spline faces beside a crease that closes at the vertex at `v`**,
+/// read by the quadric chosen there (the module docs, "An end and a closing
+/// crease"): whether it parts them over their whole cells. Both sides end at
+/// `v` within the band, or it reads nothing. A pair it does not part may be
+/// parted in a smaller cell, as the opening is less there.
+pub(super) fn closed(
+    x: Beside<'_, '_>,
+    y: Beside<'_, '_>,
+    v: Point3<Interval>,
+    extent: Lever<Interval>,
+    band: Band,
+) -> bool {
+    let end = |f: Beside<'_, '_>| {
+        let (lo, hi) = f.p.span(f.side);
+        (matches!(f.p.map, Map::Chart) && smooth(f.p.surface))
+            .then(|| {
+                [lo, hi]
+                    .into_iter()
+                    .find(|&c| is_zero((f.image(c) - v).norm(), band))
+            })
+            .flatten()
+    };
+    let (Some(cx), Some(cy)) = (end(x), end(y)) else {
+        return false;
+    };
+    Quadric::between(x, cx, y, cy)
+        .is_some_and(|psi| psi.parts(x.whole(), y.whole(), [cx, cy], extent, band))
 }
 
 #[cfg(test)]

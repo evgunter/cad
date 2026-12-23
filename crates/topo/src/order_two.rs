@@ -40,8 +40,19 @@ pub(crate) fn depth_within(
     metres_per_unit: f64,
     band: Band,
 ) -> Option<Interval> {
-    let first = first.ends()?;
-    if !(least_second.is_finite()
+    let depth = depth(first.ends()?.mag(), least_second, metres_per_unit)?;
+    matches!(decide(site, Margin::of(depth), band), Ok(Sign::Zero)).then_some(depth)
+}
+
+/// **How far a function falls short of zero past what is shared, at most**:
+/// `r²/(2b)` in metres, the greatest `s ≥ 0` can make `r·s − b·s²/2`, for a
+/// rate `against` the bend of size `r`. Zero for a rate of zero. `None`
+/// where an input is not finite, `r` is negative, or `least_second` or
+/// `metres_per_unit` ([`depth_within`]) is not positive.
+pub(crate) fn depth(against: f64, least_second: f64, metres_per_unit: f64) -> Option<Interval> {
+    if !(against.is_finite()
+        && against >= 0.0
+        && least_second.is_finite()
         && least_second > 0.0
         && metres_per_unit.is_finite()
         && metres_per_unit > 0.0)
@@ -49,9 +60,7 @@ pub(crate) fn depth_within(
         return None;
     }
     let point = |x: f64| Interval::from_bounds(x, x);
-    let r = point(first.mag());
-    let depth = r.powi(2) / (point(least_second) * point(2.0)) * point(metres_per_unit);
-    matches!(decide(site, Margin::of(depth), band), Ok(Sign::Zero)).then_some(depth)
+    Some(point(against).powi(2) / (point(least_second) * point(2.0)) * point(metres_per_unit))
 }
 
 #[cfg(test)]

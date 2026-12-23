@@ -3093,7 +3093,7 @@ fn second_order_edge(
         .any(|(e, class)| *e == edge && matches!(class, Some(crate::EdgeClass::End(_))));
     if carried {
         EndRead::Undecided
-    } else if ended {
+    } else if ended && ![x, y].iter().any(|p| both_sides(p.boundary, edge)) {
         between_splines(
             (x.surface, px),
             (y.surface, py),
@@ -3103,6 +3103,71 @@ fn second_order_edge(
         )
     } else {
         EndRead::Never
+    }
+}
+
+/// **Two spline faces across a crease that closes to a cusp at a vertex both
+/// cells hold** ([`quadric::closed`]), where no first-order separator parts
+/// them: their opening there is less than either face's bend over any cell.
+///
+/// **It rests on a fact of tier 3's**: a tie at the vertex between a rim of
+/// one face and a rim of the other ([`rims_tied`]), neither the crease,
+/// which says the two leave it along one ray and part at second order. The
+/// tangency is the body's, and with no such fact nothing is read
+/// (`crates/topo/README.md`, "Whose tangency is it?").
+///
+/// Read only where the crease is the one edge the pair is near, each face
+/// uses it once, so lies on one side of it, and presents its part by one
+/// rectangle with one side on it. `false` for any other pair, which splits.
+fn closing_crease(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    (px, py): (&Presentation<'_>, &Presentation<'_>),
+    classes: &EdgeClasses,
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> bool {
+    let &[(edge, Some(crate::EdgeClass::Crease(_)))] = classes else {
+        return false;
+    };
+    let once = |p: &Piece<'_>| {
+        let rim = p.boundary.edges.iter().find(|r| r.key == edge)?;
+        (matches!(p.surface, Surface::Nurbs(_)) && !both_sides(p.boundary, edge) && !closed(rim))
+            .then_some(rim.ends)
+    };
+    let (Some(ends), Some(_), Some(extent)) = (once(x), once(y), extent) else {
+        return false;
+    };
+    let beside = |p| sided(p, |zero| zero.lone_side_on(edge));
+    let (Some(qx), Some(qy)) = (beside(px), beside(py)) else {
+        return false;
+    };
+    ends.into_iter()
+        .filter(|v| x.local.vertices.contains(v) && y.local.vertices.contains(v))
+        .filter(|&v| rims_tied(x, y, v, edge))
+        .filter_map(|v| x.boundary.vertices.get(&v))
+        .any(|&at| quadric::closed(qx, qy, at, extent, band))
+}
+
+/// Whether tier 3 kept a tie at `v` between an edge of `x`'s face and one of
+/// `y`'s, neither the crease `edge` the two share.
+fn rims_tied(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, edge: EdgeKey) -> bool {
+    let of = |p: &Piece<'_>, e| e != edge && p.boundary.index(e).is_some();
+    tie_between(x.boundary, v, |e| of(x, e), |e| of(y, e)).is_some()
+}
+
+/// A face presented by one rectangle whose zero is a side that `on` holds
+/// of, as the quadric reads it.
+fn sided<'p, 'a>(
+    p: &'p Presentation<'a>,
+    on: impl Fn(&Zero) -> bool,
+) -> Option<quadric::Beside<'p, 'a>> {
+    let Presentation::Of(p) = p else {
+        return None;
+    };
+    match p.zero {
+        Zero::Side(side, _) if on(&p.zero) => Some(quadric::Beside { p, side }),
+        _ => None,
     }
 }
 
@@ -3126,26 +3191,23 @@ fn between_splines(
     if [x, y].iter().any(|s| !matches!(s, Surface::Nurbs(_))) {
         return EndRead::Never;
     }
-    let (Ok(Presentation::Of(qx)), Ok(Presentation::Of(qy))) = (px, py) else {
+    let (Ok(px), Ok(py)) = (px, py) else {
         return EndRead::Undecided;
     };
-    let unread = |p: &Presented<'_>| matches!(p.zero, Zero::Curve(..) | Zero::Point(..));
-    if unread(qx) || unread(qy) {
+    let unread = |p: &Presentation<'_>| matches!(p, Presentation::Of(p) if matches!(p.zero, Zero::Curve(..) | Zero::Point(..)));
+    if unread(px) || unread(py) {
         return EndRead::Never;
     }
-    let beside = |p| -> Option<quadric::Beside<'_, '_>> {
-        let p: &Presented<'_> = p;
-        match p.zero {
-            Zero::Side(side, _) if tangent_along(&p.zero, edge, classes) => {
-                Some(quadric::Beside { p, side })
-            }
-            _ => None,
-        }
-    };
-    match (beside(qx), beside(qy)) {
+    let beside = |p| sided(p, |zero| tangent_along(zero, edge, classes));
+    match (beside(px), beside(py)) {
         (Some(x), Some(y)) => quadric::parted(x, y, extent, band),
         _ => EndRead::Undecided,
     }
+}
+
+/// Whether a face uses `edge` more than once, so lies on both its sides.
+fn both_sides(b: &Boundary, edge: EdgeKey) -> bool {
+    b.edges.iter().any(|r| r.key == edge && r.uses.len() > 1)
 }
 
 /// Tier 3's class of each edge a pair shares, `None` where it reads none.
@@ -4114,6 +4176,13 @@ impl Zero {
             Self::Corner((_, a), (_, b)) => on(a) || on(b),
             Self::Curve(_, c) => on(&c.along),
         }
+    }
+}
+
+impl Zero {
+    /// Whether this is one side, on `edge` and on no other edge.
+    fn lone_side_on(&self, edge: EdgeKey) -> bool {
+        matches!(self, Self::Side(_, a) if a.vertex.is_none() && a.edges == [edge])
     }
 }
 
@@ -23684,6 +23753,9 @@ fn first_order(
     }
     if let Some(corner) = seamed() {
         return Outcome::Certified { corner };
+    }
+    if closing_crease(x, y, (px, py), &classes, extent, band) {
+        return Outcome::Certified { corner: false };
     }
     // A node of one shared arc: the pencil with its second plane read off
     // the carriers, a carrier arm, under separator 1's own guard.
