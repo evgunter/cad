@@ -4,6 +4,8 @@ kind: issue
 title: harmonic_range and harmonic_span_box are two ranges of one harmonic over a span in one module tree
 status: open
 opened: 2026-11-14
+priority: P2
+cost: M
 ---
 
 Filed by TESSLANE's `one-chord-rule-over-each-boundary-images-speed-bound`,
