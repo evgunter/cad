@@ -122,11 +122,26 @@ fn two_arcs_over_one_chord_are_a_loop_by_their_gap() {
     for (gap, refuses) in [
         (0.05, Some(Read::Overlap)),
         (0.2, Some(Read::Overlap)),
-        (0.3, Some(Read::Undecided("path_junction_turn"))),
-        (0.98, Some(Read::Undecided("path_junction_turn"))),
-        (1.02, Some(Read::Undecided("carrier_circles_internal"))),
-        (5.0, Some(Read::Undecided("carrier_circles_internal"))),
-        (9.8, Some(Read::Undecided("carrier_circles_internal"))),
+        (
+            0.3,
+            Some(Read::Undecided(profile::Gate::PathJunctionTurn.key())),
+        ),
+        (
+            0.98,
+            Some(Read::Undecided(profile::Gate::PathJunctionTurn.key())),
+        ),
+        (
+            1.02,
+            Some(Read::Undecided(profile::Gate::CarrierCirclesInternal.key())),
+        ),
+        (
+            5.0,
+            Some(Read::Undecided(profile::Gate::CarrierCirclesInternal.key())),
+        ),
+        (
+            9.8,
+            Some(Read::Undecided(profile::Gate::CarrierCirclesInternal.key())),
+        ),
         (10.2, None),
         (12.0, None),
         (14.5, None),
@@ -280,8 +295,8 @@ fn a_third_corner_on_the_arc_opposite_is_a_touch() {
     for (gap, want) in [
         (0.2, Read::Touch(2)),
         (-0.2, Read::Touch(2)),
-        (5.0, Read::Undecided("circle_side")),
-        (-5.0, Read::Undecided("circle_side")),
+        (5.0, Read::Undecided(profile::Gate::CircleSide.key())),
+        (-5.0, Read::Undecided(profile::Gate::CircleSide.key())),
         (12.0, Read::Valid { reversed: true }),
         (-12.0, Read::Valid { reversed: false }),
     ] {
@@ -307,7 +322,10 @@ fn an_arc_and_its_chord_are_a_loop_by_the_bow() {
     for bow in [2.0, 9.8] {
         match bowed(bow).validate(Tol::witness()) {
             Err(ProfileError::Escalated { source, .. }) => {
-                assert_eq!(source.predicate, Some("segment_straightness"));
+                assert_eq!(
+                    source.predicate,
+                    Some(profile::Gate::SegmentStraightness.key())
+                );
             }
             other => panic!("bow {bow}ε: {:?}", other.map(|_| "valid")),
         }
