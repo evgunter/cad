@@ -8,7 +8,7 @@
 //! role; and the chord joiner's `loop_holds_outer`, which reads
 //! which side of a one-site loop holds a face's outer. Of an OPEN run
 //! closed by the chord the join will mint: the boolean join's ring lane
-//! (`boolean::join::ring_run_ccw`), to pick an island's new outer
+//! (`boolean::join::ring_run_turn`), to pick an island's new outer
 //! boundary. Of a spline face's loops in its `(u, v)` chart: tier 3's
 //! check 6 spline reading (`crate::spline_trim::chart_side`), which
 //! reads the chart's chains itself and decides their metered area
@@ -279,7 +279,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// the `next`-order arc from `h1` through `h2` — closed by `closing`
     /// from `h2`'s end back to `h1`'s start: the region the boolean
     /// join's ring lane walls off as an island's new face
-    /// (`boolean::join::ring_run_ccw`). The sum, the carrier set and the
+    /// (`boolean::join::ring_run_turn`). The sum, the carrier set and the
     /// claim are [`Body::planar_loop_winding_decided`]'s; the closing
     /// curve is the one thing a run adds. `Ok(Err(_))` for a run the sum
     /// does not wind, as for a cycle; [`RunMissesEnd`]

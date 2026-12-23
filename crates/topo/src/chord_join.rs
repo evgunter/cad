@@ -3522,7 +3522,7 @@ fn cut_arc<T: Decide>(
 /// and read by everything that needs the chord's geometry — the joiner's
 /// `mef`/`mekr` ([`ChordJoiner::join`]) and the boolean join's role
 /// resolution, whose ring lane winds the run the first chord closes
-/// (`boolean::join::ring_run_ccw`). A curve read in one place and
+/// (`boolean::join::ring_run_turn`). A curve read in one place and
 /// assumed in another is two answers to one question.
 ///
 /// `spec` runs from the site of `halves.0` to the site of `halves.1` (the
@@ -4640,7 +4640,7 @@ impl<T: Decide> IslandReading<T> {
     /// ([`climb_agreeing`]): the island lies in the face, so every
     /// outer-loop point is on one side of it. That is the input's
     /// premise, not a theorem. The boolean's ring lane reads it
-    /// mid-operation (`boolean::join`'s `ring_run_ccw`), on a run of a ring
+    /// mid-operation (`boolean::join`'s `ring_run_turn`), on a run of a ring
     /// of the operand's face closed by a section piece, where no gate has
     /// placed the island in the face, so the premise is read here rather
     /// than assumed. A reference set aside beside the answer is
