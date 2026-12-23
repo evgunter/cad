@@ -2,9 +2,10 @@
 id: main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2
 kind: issue
 title: main red: six sweep loft rows are red on main at 5d6d276dc2 (rim checks read twice, seams judged, an iso image lost, lens-blade bits)
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
+closed: 2026-12-23
 ---
 
 
@@ -47,3 +48,9 @@ these rows.
 **What done is.** Each row is green on main, at its cause: either the change
 is a defect and is fixed, or it is a correct new reading and the pin is
 re-cut, with the reason recorded on the row.
+
+- 2026-12-23 (GREEN, lane B, PR 9849): every row settled, each bisected locally over main's first-parent merges (sweep's `all` at opt-level 1, and at CI's opt-level-0 test-crate wrapper for the lens blade's bits, which an opt-1 build does not reproduce). Not PR 7537.
+  - The two cusp-seam rows turn at PR 9514 (EMBEDSMOOTH, one reader of an edge's contact class over the whole edge). It closed the gap they pinned: the cusp seam is now a cusp end (`SmoothUnderdetermined`, `End(Cusp)`), the disagreeing seam a convex crease (`Transverse`, `Crease(Convex)`). Re-blessed.
+  - The arc wall's and the sheath's iso-check counts (2 extra against 1; 56 against 52) turn at PR 9677 (EMBEDSMOOTH, a loft's junctions minted as shared rows). Re-cut at main's readings, the extra reads filed as `work/embedsmooth/a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677.md`.
+  - The split-edge row turns at PR 9677 too: its fixtures hold no iso-image edge. Pinned red at every ε on `work/embedsmooth/split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677.md`.
+  - The lens blade's bits turn at PR 9719 (BOXFINISH, check 7 off the walk's own sum): the pad's last digits, two parts in 10¹¹; the volume is unchanged. Re-blessed.
