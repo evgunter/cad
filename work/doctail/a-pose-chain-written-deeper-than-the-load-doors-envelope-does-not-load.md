@@ -100,3 +100,16 @@ smallest stack or refuses it typed, naming a bound:
   step alone, so the depth only shows at evaluation;
 - `PoseDef.slide` and the other pose constructors in pncad-py, which
   meet the same bound.
+
+## 2026-12-23: a range proof costs five times what an evaluation does
+
+Measured by `ux/stack-room` in the release profile on Linux, over a chain of slides on a spin, by the stack pages each call touched:
+
+| slides | evaluation at `f64` | certified range of the extrude's distance (`Sym<Interval>`) |
+|---|---|---|
+| 1 | 116 KiB | 600 KiB |
+| 64 | 208 KiB | 920 KiB |
+| 128 | 364 KiB | 1712 KiB |
+| 256 | 676 KiB | 3292 KiB |
+
+A slide costs 2.4 KiB at `f64` (`eval_pose_as` 1904 bytes and its closure in `definition` 592) and 12.4 KiB at `Sym<Interval>`. So a range proof passes a worker's 2 MiB at about 155 slides, where an evaluation passes it at about 800. A bound chosen from the evaluation alone would be too loose: the range is the call to choose it by, on the page's 1 MiB. Chains of placed parts, of unions and of variables were measured beside it, and their depth does not grow.
