@@ -5,6 +5,7 @@ title: Main red (1e-12): the lens sliver's Interval row has refused its turned p
 status: closed
 opened: 2026-12-20
 priority: P1
+closed: 2026-12-23
 ---
 
 
