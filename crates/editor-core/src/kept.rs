@@ -298,22 +298,57 @@ mod tests {
         }
     }
 
-    /// **Asking every node costs the document a few times over, whatever
-    /// its size**: the entries walked for each entry held are the same at
-    /// six copies and at twenty-four. Red where one node's answer walks the
-    /// document, which is a walk more for each copy.
+    /// **A question asked of every node walks the document once**, and
+    /// asked again walks nothing: the entries walked for each entry held
+    /// are a few at six copies and at twenty-four, and none after. Each
+    /// question alone, so it is red for whichever of them walks the
+    /// document to answer of one node or one variable.
     #[test]
-    fn asking_every_node_walks_the_document_a_fixed_number_of_times() {
+    fn a_question_of_every_node_walks_the_document_once() {
+        type Ask = fn(&Doc<ProfileProgram>, RecipeNodeId);
+        let of_nodes: [(&str, Ask); 5] = [
+            ("outputs", |doc, id| drop(doc.outputs(id))),
+            ("node_space", |doc, id| {
+                doc.node_space(id);
+            }),
+            ("node_reach", |doc, id| drop(doc.node_reach(id))),
+            ("copy_index", |doc, id| {
+                doc.copy_index().get(id);
+            }),
+            ("read_index", |doc, id| {
+                doc.read_index().read_by(id);
+            }),
+        ];
+        type AskVar = fn(&Doc<ProfileProgram>, VarId);
+        let of_vars: [(&str, AskVar); 3] = [
+            ("var_reach", |doc, id| drop(doc.var_reach(id))),
+            ("placements_of_var", |doc, id| {
+                drop(doc.placements_of_var(id));
+            }),
+            ("nominal_env", |doc, _| {
+                doc.nominal_env();
+            }),
+        ];
         for copies in [6, 24] {
             let doc = document(copies);
-            let held = doc.ids().len() + doc.var_ids().len();
-            let walked = entries_walked(|| {
-                core::hint::black_box(answers(&doc));
-            });
-            assert!(
-                walked <= 12 * held,
-                "{copies} copies: {walked} entries walked of the {held} held"
-            );
+            let (nodes, vars) = (doc.ids(), doc.var_ids());
+            let held = nodes.len() + vars.len();
+            let judge = |name: &str, ask: &dyn Fn(&Doc<ProfileProgram>)| {
+                let doc = doc.clone();
+                let first = entries_walked(|| ask(&doc));
+                assert!(
+                    first <= 8 * held,
+                    "{name}, {copies} copies: {first} entries walked of the {held} held"
+                );
+                let again = entries_walked(|| ask(&doc));
+                assert_eq!(again, 0, "{name}, {copies} copies, asked again");
+            };
+            for (name, ask) in of_nodes {
+                judge(name, &|doc| nodes.iter().for_each(|&id| ask(doc, id)));
+            }
+            for (name, ask) in of_vars {
+                judge(name, &|doc| vars.iter().for_each(|&id| ask(doc, id)));
+            }
         }
     }
 }
