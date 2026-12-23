@@ -50,6 +50,10 @@ pub(crate) const NO_MATCH: &str = "no node matches";
 /// The closest and furthest the pane zooms; a fit never zooms past 1.
 const ZOOM: (f32, f32) = (0.1, 4.0);
 
+/// The furthest the pane zooms out by itself: a box's name is about ten
+/// points tall there.
+const READABLE: f32 = 0.75;
+
 /// The margin a fit leaves around the graph, in points.
 const FIT_MARGIN: f32 = 16.0;
 
@@ -85,10 +89,20 @@ pub(crate) struct GraphView {
     find: String,
     /// Whether the last find matched no box.
     missed: bool,
-    /// The canvas size the camera was fitted to, while nothing has
-    /// moved it since: a canvas the stack resized is fitted again, and
-    /// a camera a drag, a zoom or a pan to a selection moved is kept.
-    fitted_for: Option<egui::Vec2>,
+    /// The canvas size the camera was fitted to and how, while nothing
+    /// has moved it since: a canvas resized is fitted again, and a
+    /// camera a drag, a zoom or a pan to a selection moved is kept.
+    fitted_for: Option<(egui::Vec2, Fitted)>,
+}
+
+/// **How the camera was fitted.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fitted {
+    /// By the pane itself: at a size whose names can be read, all of it
+    /// or not ([`Camera::readable`]).
+    Readable,
+    /// By a person's press: all of it, however small ([`Camera::fit`]).
+    Whole,
 }
 
 /// **Where the pane looks**: the screen offset of the layout's origin
@@ -118,6 +132,28 @@ impl Camera {
         Self {
             pan: canvas / 2.0 - centre * zoom,
             zoom,
+        }
+    }
+
+    /// **[`Self::fit`], but no further out than [`READABLE`]**: where
+    /// that leaves some of the drawing off the canvas, `toward` is on it,
+    /// or with none the last box made of the lowest ones, which is what
+    /// the document has come to.
+    fn readable(layout: &Layout, shown: &Shown, canvas: egui::Vec2, toward: Option<Rect>) -> Self {
+        let whole = Self::fit(layout, shown, canvas);
+        if whole.zoom >= READABLE {
+            return whole;
+        }
+        let near = whole.zoomed(READABLE / whole.zoom, canvas / 2.0);
+        let lowest = || {
+            let drawn = layout.boxes.iter().zip(&shown.boxes);
+            drawn
+                .filter_map(|(at, &drawn)| drawn.then_some(*at))
+                .max_by(|a, b| a.max.y.total_cmp(&b.max.y))
+        };
+        match toward.or_else(lowest) {
+            Some(at) => near.brought_into_view(at, canvas),
+            None => near,
         }
     }
 
@@ -441,7 +477,8 @@ pub(crate) struct GraphClicks {
 /// asked for. A free function over the `Ui` so a headless drive can
 /// reach it (`crate::pane::headless`).
 ///
-/// The first frame fits the whole graph, as [`FIT`] does; after that a
+/// The first frame fits the graph as far as its names can be read
+/// ([`Camera::readable`]), and [`FIT`] fits all of it; after that a
 /// drag pans and the wheel zooms about the pointer, at the viewport's
 /// rate per notch (`zoom_rate_per_notch`, [`crate::input::InputMap`]). A selection made
 /// outside the pane — a viewport pick, a link, what a commit made —
@@ -477,7 +514,7 @@ pub(crate) fn draw_graph(
         missed,
         fitted_for,
     } = view;
-    let (refit, submitted) = ui
+    let (asked, submitted) = ui
         .horizontal(|ui| {
             ui.label(match graph.boxes().len() {
                 1 => "1 node".to_owned(),
@@ -524,21 +561,34 @@ pub(crate) fn draw_graph(
     // So no box moves from under the pointer.
     let pointed = ui.rect_contains_pointer(ui.available_rect_before_wrap());
     let arrived = !pointed && owed.is_some_and(boxed);
-    let refit = refit || (*only_around && (changed || arrived));
+    let refit = asked || (*only_around && (changed || arrived));
     let (canvas, response) =
         ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
-    let resized = fitted_for.is_some_and(|size| size != canvas.size());
-    let mut cam = match *camera {
-        Some(cam) if !refit && !resized => cam,
-        _ => {
-            *fitted_for = Some(canvas.size());
-            Camera::fit(layout, &shown, canvas.size())
-        }
-    };
-    let fitted = cam;
     let selected = selection.node();
     let position = |id: RecipeNodeId| graph.boxes().iter().position(|held| held.id() == id);
     let laid_at = |id: RecipeNodeId| position(id).and_then(|at| layout.boxes.get(at)).copied();
+    let size = canvas.size();
+    let refits = if asked {
+        Some(Fitted::Whole)
+    } else if refit {
+        Some(Fitted::Readable)
+    } else {
+        fitted_for.and_then(|(before, how)| (before != size).then_some(how))
+    };
+    let mut cam = match (*camera, refits) {
+        (Some(cam), None) => cam,
+        (_, how) => {
+            let how = how.unwrap_or(Fitted::Readable);
+            *fitted_for = Some((size, how));
+            match how {
+                Fitted::Whole => Camera::fit(layout, &shown, size),
+                Fitted::Readable => {
+                    Camera::readable(layout, &shown, size, selected.and_then(laid_at))
+                }
+            }
+        }
+    };
+    let fitted = cam;
     let centre_of =
         |id: RecipeNodeId| laid_at(id).map(|rect| (vec(rect.min) + vec(rect.max)) / 2.0);
     if refit {
@@ -1413,8 +1463,8 @@ mod tests {
         );
     }
 
-    /// **A fitted camera is fitted again when the canvas is resized**,
-    /// as the app's share fitting resizes it; **a camera the user moved
+    /// **A fitted camera is fitted again when the canvas is resized**, as
+    /// a window or a divider resizes it; **a camera the user moved
     /// is kept** through a resize.
     ///
     /// *Breaks if* a resize leaves the first fit's camera on a canvas it
@@ -1460,6 +1510,59 @@ mod tests {
             Some(moved),
             "a moved camera survives the resize"
         );
+    }
+
+    /// **The pane never shrinks the graph past reading by itself**: on a
+    /// canvas too low for the plate's three boxes, it opens at
+    /// [`super::READABLE`] with the last of them wholly on it, or with the
+    /// selected one. [`super::FIT`] shows them all, smaller. A resize fits
+    /// again in the way that was fitted last.
+    ///
+    /// *Breaks if* the first fit is the whole graph's, `Fit` stops at the
+    /// readable size, or a resize turns the one into the other.
+    #[test]
+    fn a_graph_too_tall_opens_readable_and_fit_shows_it_whole() {
+        let graph = plate();
+        let low = egui::vec2(SIZE.x, 180.0);
+        let ids: Vec<RecipeNodeId> = graph.boxes().iter().map(|held| held.id()).collect();
+        let last = *ids.last().expect("the placement");
+        let on = |painted: &Painted, ctx: &egui::Context| -> Vec<RecipeNodeId> {
+            let canvas = canvas_of(painted, ctx);
+            let frames = painted.frames(&graph).into_iter();
+            frames
+                .filter(|(_, frame)| canvas.expand(0.5).contains_rect(frame.rect))
+                .map(|(id, _)| id)
+                .collect()
+        };
+        for (selection, shown) in [(Selection::None, last), (Selection::Node(ids[0]), ids[0])] {
+            let ctx = egui::Context::default();
+            let mut view = GraphView::default();
+            let opened = sized(&ctx, low, Vec::new(), &graph, &mut view, &selection);
+            assert_eq!(view.camera.expect("drawn").zoom, super::READABLE);
+            let seen = on(&opened, &ctx);
+            assert!(seen.contains(&shown), "{selection:?}: {seen:?}");
+            assert_ne!(seen.len(), ids.len(), "the premise: not all fit");
+            sized(&ctx, SIZE, Vec::new(), &graph, &mut view, &selection);
+            assert_eq!(view.camera.expect("drawn").zoom, 1.0, "room for all");
+            sized(&ctx, low, Vec::new(), &graph, &mut view, &selection);
+            assert_eq!(view.camera.expect("drawn").zoom, super::READABLE);
+
+            let fit = crate::pane::headless::find(&opened.landed, super::FIT);
+            sized(
+                &ctx,
+                low,
+                click_at(fit.allocated.center()),
+                &graph,
+                &mut view,
+                &selection,
+            );
+            for size in [low, low + egui::vec2(0.0, 5.0)] {
+                let whole = sized(&ctx, size, Vec::new(), &graph, &mut view, &selection);
+                assert_eq!(on(&whole, &ctx).len(), ids.len(), "{selection:?}: all");
+                let zoom = view.camera.expect("drawn").zoom;
+                assert!(zoom < super::READABLE, "{selection:?}: at {zoom}");
+            }
+        }
     }
 
     /// **The keyboard reaches every box, and focus brings an off-canvas
