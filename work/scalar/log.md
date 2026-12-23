@@ -2009,3 +2009,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - The five are built with `certificate-bound-fields-hold-limb-bounds-as-t` in one PR, since that row's fields are where they come out. Letter M, SINGLE, as before.
 - **PR 9799:** the code is final and accepted (`c89f26ff5b`). Against main in 504 Booleans of the public door, no case is lost and 168 that main refuses now build. 60 that both refuse now say `InvalidInput` of a sound operand, through an arm that main has too: a follow-up PR of its own, letter E.
 - **Loop direction:** the first of three reports, and its addendum, are recorded on the fork's branch. EMBEDGATE's P0 `the-at-rest-gate-certifies-embedding` bears on what happens in the meantime.
+
+## 2026-12-23 09:32Z — the reached cap goes to Ev (PR 10010)
+
+- Two designers, three rounds, agreed on all of it. Four decisions are asked: what counts as a cap reached (work that ran out while refining still helped, and not a stall), that a cap never picks which answer, one work factor for the whole run, and that the document does not record it.
+- The means and the seven units are in the row's section "The design (2026-12-23)", on the PR's branch.
+- The first unit waits for the answer: it is the class, the factor and the offset fit.
