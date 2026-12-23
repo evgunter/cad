@@ -902,4 +902,12 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
   - P3 `the-pencils-residual-left-undecided-over-a-wide-cell-refuses-at-once`;
   - P3 `the-strips-plane-hull-is-a-second-way-to-grow-a-piece-to-a-shared-edge`;
   - the remaining P2/P3 rows on the board.
+
+## 2026-12-22 — a seam: EMBED reads two shared edges as one run on any chart
+
+EMBED's `embed/section-run-through-junction` changes `reading_in`'s
+both-shared arm and `graph_read`'s `runs_on`: `ruled_run` is gone, and
+`shared_run` asks each edge's reach in the chart in its place. The row is
+`embed/two-curved-faces-stuck-together-at-a-junction-of-their-section-are-refused-at-the-root-with-no-lens`.
+The one-shared scope (`curved(e)` beside an unshared curve) is unchanged.
 - 2026-12-22: the P0 `the-departure-arm-refuses-valid-bodies-at-the-merged-gate` moved to EMBEDGATE, which Ev asked in chat to adopt it. Its re-measure runs with EMBEDGATE's landing census.
