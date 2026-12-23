@@ -16,7 +16,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
 use topo::clearance::{CertificateArm, Crossing, Embedding, EngineRefusal, SharedCell};
-use topo::{Body, Cell, EdgeKey, FaceKey, ValidationError};
+use topo::{Body, Cell, CurvedUnread, EdgeKey, FaceKey, TouchUnread, ValidationError};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -167,30 +167,70 @@ fn one_of_each((x, y): (FaceKey, FaceKey), a: &[FaceKey], b: &[FaceKey]) -> bool
     (a.contains(&x) && b.contains(&y)) || (a.contains(&y) && b.contains(&x))
 }
 
-/// **Two lips that leave the rim along one tangent are not certified.** The
-/// underside leaves the rim along the flat top and curves up off it, so the
-/// solid is embedded, but the order of the two round the rim is read at
-/// first order nowhere. The wedges' sides let it through: they read a sheet
-/// along the other's bound as not inside it. The question is what refuses
-/// it, by its second-order arm, which parts no two faces across a tie.
-/// *Breaks if* that refusal is dropped as one the sides already make.
+/// The bulge whose arc from the rim to `(2.8, 1.24)` leaves along the flat
+/// top: the tangent of half the chord's angle, a rise of 0.24 over 0.8.
+fn tangent_bulge() -> f64 {
+    (1.09_f64.sqrt() - 1.0) / 0.3
+}
+
+/// Whether the question refuses the two lips of `r` at second order.
+fn refused_at_second_order(verdict: &Embedding, r: &Rings) -> bool {
+    matches!(
+        verdict,
+        Embedding::Refused(EngineRefusal::Uncertified {
+            a,
+            b,
+            arm: CertificateArm::SecondOrder,
+            ..
+        }) if one_of_each((*a, *b), &r.lips[..1], &r.lips[1..])
+    )
+}
+
+/// **Two lips that leave the rim along one tangent are refused by the sides
+/// and by the question.** The underside leaves the rim along the flat top
+/// and curves up off it, so the solid is embedded, but the order of the two
+/// round the rim is read at first order nowhere. Tier 3′ refuses it at the
+/// rim's vertex, whose link does not read; the reading of the two rims'
+/// wedges says nothing, since it reads a sheet along the other's bound as
+/// not inside it. The question refuses the pair by its second-order arm,
+/// which parts no two faces across a tie. *Breaks if* either stops refusing.
 #[test]
-fn two_lips_tangent_along_the_rim_are_refused_by_the_question_alone() {
-    // The bulge whose arc leaves the rim along the flat top: the tangent of
-    // half the chord's angle, a rise of 0.24 over 0.8.
-    let r = rings("tangent", (1.24, (1.09_f64.sqrt() - 1.0) / 0.3));
+fn two_lips_tangent_along_the_rim_are_refused_by_the_sides_and_the_question() {
+    let r = rings("tangent", (1.24, tangent_bulge()));
+    let (sides, verdict) = asked(&r, r.lips.to_vec());
+    assert!(
+        matches!(
+            sides[..],
+            [ValidationError::BoundaryCrossesItselfUndecided {
+                why: TouchUnread::Curved(CurvedUnread::Unreadable),
+                ..
+            }]
+        ),
+        "{sides:?}"
+    );
+    assert!(
+        refused_at_second_order(&verdict, &r),
+        "the lips {:?}: {verdict:?}",
+        r.lips
+    );
+}
+
+/// **Two lips a hair off one tangent pass the sides, and the question is
+/// what refuses them.** The underside leaves the rim 100 ε below the flat
+/// top, an angle past the band, and curves up through it at once: it is
+/// never more than about `3 (100 ε)²` through the other lip, far within
+/// the band. The wedges
+/// read apart, so tier 3′ lets the solid through, and nothing but the
+/// question's refusal keeps it from being certified. *Breaks if* that
+/// refusal is dropped as one the sides already make.
+#[test]
+fn two_lips_a_hair_off_one_tangent_are_refused_by_the_question_alone() {
+    let hair = 100.0 * tol().eps();
+    let r = rings("a hair off", (1.24, tangent_bulge() + hair));
     let (sides, verdict) = asked(&r, r.lips.to_vec());
     assert!(sides.is_empty(), "{sides:?}");
     assert!(
-        matches!(
-            &verdict,
-            Embedding::Refused(EngineRefusal::Uncertified {
-                a,
-                b,
-                arm: CertificateArm::SecondOrder,
-                ..
-            }) if [*a, *b] == r.lips || [*b, *a] == r.lips
-        ),
+        refused_at_second_order(&verdict, &r),
         "the lips {:?}: {verdict:?}",
         r.lips
     );
