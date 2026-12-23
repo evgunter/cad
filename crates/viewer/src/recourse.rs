@@ -794,7 +794,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::Display(_)
         | Refusal::SlotUnit(_)
         | Refusal::Range(_)
-        | Refusal::NoDocumentDirectory
+        | Refusal::NoDocumentDirectory(_)
         | Refusal::SelfInstance { .. }
         | Refusal::PartHasNoProduct { .. }
         | Refusal::ProfileEditStale { .. }
