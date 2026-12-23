@@ -1808,7 +1808,7 @@ doc = Doc()
 doc.apply(DocEdit.declare_var(VarName("hole_r"), FreeVar.length(0.25 * m)))
 hole_r = doc.var(VarName("hole_r"))
 holes = [circle((1 * m, 1 * m), hole_r), circle((2.2 * m, 1 * m), doc.parse_formula("hole_r"))]
-profile = doc.insert(Node.profile([rectangle((2 * m, 1 * m), 4 * m, 2 * m)] + holes))
+profile = doc.insert(Node.profile([rectangle((2 * m, 1 * m), 4 * m, 2 * m), *holes]))
 plate = doc.insert(Node.extrude(profile, 0.5 * m))
 ```
 

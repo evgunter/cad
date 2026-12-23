@@ -207,9 +207,9 @@ class TestALoopFollowsAParameter(unittest.TestCase):
         holes = [circle((1 * m, 1 * m), hole_r), circle((2.2 * m, 1 * m), doc.parse_formula("hole_r"))]
         self.assertEqual([h.step.verb for h in holes], ["circle", "circle"])
         with self.assertRaises(ValueError):
-            holes[0].vertex_count
+            _ = holes[0].vertex_count
         outline = rectangle((2 * m, 1 * m), 4 * m, 2 * m)
-        profile = doc.insert(Node.profile([outline] + holes))
+        profile = doc.insert(Node.profile([outline, *holes]))
         plate = doc.insert(Node.extrude(profile, 0.5 * m))
 
         def plate_volume(r):
