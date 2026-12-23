@@ -2468,3 +2468,15 @@ still calls the bar less the ring untraced — the carrier moves it.
   - **The two tipped cones hold** in the wired tree, and PR 10050's door is what cures them.
   - **The teapot vessel**: with PR 9992 and a trim error on its spline faces supposed, every rest of it clears, and it is still refused later, for a departure at a torus/torus edge. Main is being asked for its own verdict. If main refuses it too, it does not gate the rest ask.
   - **PRs 8537 and 8634 are merged with main.** `EngineRefusal::OpensWithinBand` goes with 8537: the proof behind it leans on the lever that PR 8452 retired, and PR 9735's sentence admits a refusal at once only where no split could show either answer.
+
+- 2026-12-23, 12:35Z to 14:55Z (EMBED orchestrator):
+  - **PR 10050 is on main**: a cone's door counts two rulings. With the rest ask wired, it is what lets the two tipped cones' common body stand.
+  - **The same wrong side on a cone**: a leg along a cone's parallel reads a plane section's edge at the wrong place (1,152 of 14,760 stations on faces steeper than 70°). P0, `embed/leg-by-the-cones-parallel`, stacked on the crest's unit. Tier: dual, letter M, for the crest unit's reason.
+  - **One surface for all of them was tried and does not hold.** A sphere square to the face along the leg serves the cone and the sphere faces. On a torus of 200 m it leaves up to all of the legs near an equator without a reading, so the torus and the spindle sheet keep the crest unit's three arms.
+  - **PR 9992 lands after the crest's unit.** Through `cell_region` on a torus face moved within its error, main reads 12 of 256 cells on the wrong side and PR 9992 alone 28. The two together read all 1,024 right.
+  - **For GERM**: `ring_path.rs` reads a loop arc by its plane with the same term missing. A wrong side shows at `path_parity`, on steep cone faces, and no door is shown to ask it. The row is `a-ring-paths-piece-is-read-across-a-loop-arcs-plane-with-no-term-for-the-arcs-stand-off-its-surface`; it is P0 if one can.
+  - **The spline trim's error** is the worst sampled error, held above a floor, plus each station's measured distance from its own lift. The tour's 84 bodies keep their verdicts.
+  - **PR 10051's reviews** raised no major finding on either side. Its slow set shows 16 reds, each main's with the same first message.
+  - **The slow set, by a new rule.** The whole of `sweep`'s takes about a day on one box, so a lane runs the rows that its change can move, and compares a red one with the last nightly in place of a run on main. The whole set runs once, on the final merged head.
+  - **Class**: the `ci` profile skips the rosters (`recourse_roster::…`), which are in the slow set. A new const that names a decision reds them only on the hosted slow set or at night. A lane that adds one runs its crate's roster by name.
+  - **Main's kernel gate** was red for every PR reaching topo, since a slow-set entry stood twice in `.config/nextest.toml` after a merge. PR 10103 took one out.
