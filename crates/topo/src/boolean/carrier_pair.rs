@@ -18,7 +18,7 @@ use crate::face_normal::{face_plane, seated_carrier_desc};
 mod verdict;
 use verdict::Over;
 pub(in crate::boolean) use verdict::{CarrierUse, OneCarrierGlue};
-pub(crate) use verdict::{FaceReading, SharedArea};
+pub(crate) use verdict::{FaceReading, FacesParted};
 pub use verdict::{PairVerdict, SameCarrier};
 
 /// **The one flush-pair door**: the carrier ladder for a single
@@ -276,9 +276,10 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
     verdict::read((a, fa), (b, fb), &Over::Pair, band)
 }
 
-/// **[`SharedArea`] of two faces of one body or two**: the face-pair
-/// door's reading face by face, for a reader whose question is the area
-/// the two faces share (the census's planar pair arm). Read after
+/// **[`FacesParted`] of two faces of one body or two**: whether each is
+/// parted from the other's carrier, read face by face, for a reader whose
+/// question is the area the two faces share (the census's planar pair
+/// arm), which is part of each face. Read after
 /// [`carrier_pair_decided`] answered [`PairVerdict::Two`], which stops at
 /// the first point past the band: the second face's reading is paid only
 /// here.
@@ -290,14 +291,14 @@ pub fn seated_pair_decided<T: geom_brep::ScalarLanes>(
 /// # Panics
 ///
 /// As [`carrier_pair_relation`].
-pub(crate) fn carrier_pair_shared_area<T: geom_brep::ScalarLanes>(
+pub(crate) fn carrier_pair_faces_parted<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     fa: FaceKey,
     b: &Body<T>,
     fb: FaceKey,
     band: Band,
-) -> Result<SharedArea, PairUnread> {
-    verdict::shared_area((Seat::own(a), fa), (Seat::own(b), fb), band)
+) -> Result<FacesParted, PairUnread> {
+    verdict::faces_parted((Seat::own(a), fa), (Seat::own(b), fb), band)
 }
 
 /// **The glue's reading of a one-carrier pair**: [`carrier_pair_decided`]

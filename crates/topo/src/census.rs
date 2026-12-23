@@ -8041,7 +8041,7 @@ enum DoorOne {
     Undecided(geom_brep::CarrierEqError),
     /// Two carriers of one kind: a point of one face decided past the
     /// band from the other's carrier, which may lie outside the area the
-    /// two share ([`crate::boolean::carrier_pair_shared_area`]).
+    /// two share ([`crate::boolean::carrier_pair_faces_parted`]).
     Two,
     /// Two kinds of carrier, or no reading.
     Neither,
@@ -8121,7 +8121,7 @@ fn door_one<T: geom_brep::ScalarLanes>(
 /// - **Two carriers**: Door 1's two carriers answer for the area the
 ///   faces share only where each face holds a point decided past the
 ///   band from the other's carrier
-///   ([`crate::boolean::carrier_pair_shared_area`]); the shared area is
+///   ([`crate::boolean::carrier_pair_faces_parted`]); the shared area is
 ///   part of each face. Where one face holds none, nothing shows two
 ///   carriers over it, and the pair is read as in band on that face's own
 ///   reading ([`undecided_carriers`]). Where each does, the pair is not
@@ -8171,20 +8171,20 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                     // one holds none, its own reading is the pair's.
                     let reading = match door {
                         DoorOne::Undecided(err) => UndecidedReading::Refused(err),
-                        _ => match crate::boolean::carrier_pair_shared_area(
+                        _ => match crate::boolean::carrier_pair_faces_parted(
                             body, fa.key, body, fb.key, band,
                         ) {
-                            Ok(crate::boolean::SharedArea::Unparted {
+                            Ok(crate::boolean::FacesParted::Unparted {
                                 relation: Ok(relation),
                                 reading,
                             }) => UndecidedReading::Unparted { relation, reading },
-                            Ok(crate::boolean::SharedArea::Unparted {
+                            Ok(crate::boolean::FacesParted::Unparted {
                                 relation: Err(refusal),
                                 ..
                             }) => UndecidedReading::Refused(refusal),
                             Ok(
-                                crate::boolean::SharedArea::EachParted
-                                | crate::boolean::SharedArea::TwoKinds,
+                                crate::boolean::FacesParted::Each
+                                | crate::boolean::FacesParted::TwoKinds,
                             )
                             | Err(_) => continue,
                         },
@@ -8423,7 +8423,7 @@ enum UndecidedCarriers {
 ///
 /// A pair Door 1 decided two carriers of, where one face holds no point
 /// past the band from the other's carrier
-/// ([`crate::boolean::SharedArea::Unparted`]), is read here the same way
+/// ([`crate::boolean::FacesParted::Unparted`]), is read here the same way
 /// on that face's own reading: nothing shows two carriers over the area
 /// the faces share, which is part of that face.
 fn undecided_carriers<T: geom_brep::ScalarLanes>(

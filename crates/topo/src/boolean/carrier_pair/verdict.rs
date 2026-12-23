@@ -695,7 +695,7 @@ fn held<T: ScalarLanes>(
 }
 
 /// **One face's own reading against the other's carrier, over its
-/// region** ([`SharedArea::Unparted`]): the All door's claim of every
+/// region** ([`FacesParted::Unparted`]): the All door's claim of every
 /// point Zero, or the in-band reading it refused on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum FaceReading {
@@ -706,21 +706,21 @@ pub(crate) enum FaceReading {
     InBand(Indeterminate),
 }
 
-/// **The face-pair door's reading of two faces, face by face, for a
-/// reader whose question is the area the two faces share**
-/// ([`shared_area`]). The shared area is part of each face, so a point
-/// past the band on one face alone shows two carriers somewhere on that
-/// face, not over the shared area.
+/// **Whether each of two faces is parted from the other's carrier**
+/// ([`faces_parted`]): holds a known point decided past the band from
+/// it, each face read over its own region. A reader whose question is
+/// the area the two faces share reads it so: that area is part of each
+/// face, so where one face is not parted, nothing shows two carriers
+/// over it, whatever the other face does elsewhere.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum SharedArea {
+pub(crate) enum FacesParted {
     /// Each face holds a known point decided past the band from the
     /// other's carrier.
-    EachParted,
+    Each,
     /// No known point of one face, on its boundary or decided inside it
-    /// (the first such face), stands past the band from the other's carrier: nothing shows
-    /// two carriers over the area the faces share, whatever the other
-    /// face does elsewhere. With that face's own reading, and the two
-    /// carriers' orientation (its refusal where it is undecided).
+    /// (the first such face), stands past the band from the other's
+    /// carrier. With that face's own reading, and the two carriers'
+    /// orientation (its refusal where it is undecided).
     Unparted {
         /// Its own reading over its region.
         reading: FaceReading,
@@ -731,13 +731,13 @@ pub(crate) enum SharedArea {
     TwoKinds,
 }
 
-/// **[`SharedArea`] of two faces**, each read from its seat: each face
+/// **[`FacesParted`] of two faces**, each read from its seat: each face
 /// held against the other's carrier over its own region, as [`read`]
 /// holds it; a face is parted where a known point of its boundary, or
 /// else a point decided inside it
 /// ([`crate::face_reach::face_region_inside`]), is decided past the band
 /// by the Some door ([`some_point_as`]). Read only by a reader whose
-/// question is the shared area, after [`read`] answered
+/// question is the area the faces share, after [`read`] answered
 /// [`PairVerdict::Two`]: [`read`] stops at the first point past the band,
 /// so the second face's reading is paid here alone.
 ///
@@ -748,18 +748,18 @@ pub(crate) enum SharedArea {
 /// # Panics
 ///
 /// As [`read`].
-pub(super) fn shared_area<T: ScalarLanes>(
+pub(super) fn faces_parted<T: ScalarLanes>(
     (a, fa): (Seat<'_, T>, FaceKey),
     (b, fb): (Seat<'_, T>, FaceKey),
     band: Band,
-) -> Result<SharedArea, PairUnread> {
+) -> Result<FacesParted, PairUnread> {
     let (ca, cb) = seated_carriers((a, fa), (b, fb))?;
     let held = [
         held((a, PairSide::First, &[fa].into()), (b, fb), band)?,
         held((b, PairSide::Second, &[fb].into()), (a, fa), band)?,
     ];
     if ca.kind() != cb.kind() {
-        return Ok(SharedArea::TwoKinds);
+        return Ok(FacesParted::TwoKinds);
     }
     let parted = |seat: &Held<T>, reach: &Reach<T>| {
         reach
@@ -832,9 +832,9 @@ pub(super) fn shared_area<T: ScalarLanes>(
         );
         let relation = geom_brep::carrier_eq::carrier_orientation(&ca, &cb, arm, band)
             .unwrap_or_else(|| unreachable!("two descriptions of one kind"));
-        return Ok(SharedArea::Unparted { reading, relation });
+        return Ok(FacesParted::Unparted { reading, relation });
     }
-    Ok(SharedArea::EachParted)
+    Ok(FacesParted::Each)
 }
 
 /// **A point known on a face read, past the band from the other seat's

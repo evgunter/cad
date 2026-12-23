@@ -285,7 +285,7 @@ pub use crate::solid_contain::{
     point_in_solid_of,
 };
 pub(in crate::boolean) use carrier_pair::{CarrierUse, OneCarrierGlue};
-pub(crate) use carrier_pair::{FaceReading, SharedArea, carrier_pair_shared_area};
+pub(crate) use carrier_pair::{FaceReading, FacesParted, carrier_pair_faces_parted};
 pub use carrier_pair::{
     InsideGap, PairUnread, PairVerdict, SameCarrier, carrier_pair_arm, carrier_pair_decided,
     carrier_pair_relation, cylinder_pair_data, flush_pair_relation, seated_pair_decided,

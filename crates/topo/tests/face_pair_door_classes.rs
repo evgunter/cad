@@ -32,11 +32,7 @@ fn word(
 fn cubes(k: f64, band: Band, tol: Tol) -> &'static str {
     let theta = k * band.zero();
     let (s, c) = theta.sin_cos();
-    let lower = topo::test_support::finished(
-        "lower",
-        mapped_cube(Point3::new, tol),
-        tol,
-    );
+    let lower = topo::test_support::finished("lower", mapped_cube(Point3::new, tol), tol);
     let upper = topo::test_support::finished(
         "upper",
         mapped_cube(
