@@ -1599,8 +1599,23 @@ pub fn drive(
                 format!("{e:?}").chars().take(160).collect::<String>()
             ),
         };
+        let parts = {
+            let of: Vec<String> = doc
+                .nodes
+                .keys()
+                .filter_map(|id| doc.node(*id))
+                .filter_map(|n| match n {
+                    crate::Node::Assemble { members } => Some(match members {
+                        crate::operand::Bodies::Family(_) => "family".to_owned(),
+                        crate::operand::Bodies::Spelled(v) => v.len().to_string(),
+                    }),
+                    _ => None,
+                })
+                .collect();
+            format!("assembles [{}]", of.join(" "))
+        };
         let line = format!(
-            "DRIVE|{}|max {}|{}|{read}|{took:.1}\n",
+            "DRIVE|{}|max {}|{}|{read}|{took:.1}|{parts}\n",
             std::thread::current().name().unwrap_or("?"),
             config.max_leaves,
             {
