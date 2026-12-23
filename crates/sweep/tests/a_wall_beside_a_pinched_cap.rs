@@ -5,7 +5,9 @@
 //! above. The two rims are ellipses in that plane, tangent at `(2, 0, 0)`,
 //! so the cap left between them narrows to the touch from both sides and
 //! no presentation reads it there. The outer wall is read there, its two
-//! rim arcs as one run, and leaves the cap's plane: the plane signs it.
+//! rim arcs as one run, and leaves the cap's plane: the plane signs it. The
+//! two walls share the touch alone, and are parted there by their two rims
+//! (`injective::tied_apart`), one of them read on from one arc into the next.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
@@ -69,18 +71,52 @@ fn rod(r: f64, cx: f64, below: bool) -> AtRestBody<f64> {
     cut.unwrap().body().unwrap().body.clone()
 }
 
+/// The two rods united at their touch.
+fn united() -> AtRestBody<f64> {
+    let united = topo::union(&rod(1.0, 1.0, true), &rod(2.0, 0.0, false), tol());
+    united.unwrap().body().unwrap().body.clone()
+}
+
+/// The verdict on `faces` of `body`.
+fn asked_of(body: &AtRestBody<f64>, faces: Vec<FaceKey>) -> Embedding {
+    let budgets = Budgets {
+        max_cell_pairs: 1 << 16,
+        ..Budgets::MIN_SEPARATION
+    };
+    let band = geom_core::Band::linear(tol()).unwrap();
+    embedded(&body.geometric(), faces, band, budgets).verdict
+}
+
+/// **The whole body is `Embedded`**, as built and turned about a generic axis:
+/// its two walls stand on opposite sides of the slanted plane, their rims
+/// tangent at the touch, and one rim runs on through it from one arc into
+/// another of its own statement. Red if the tied-vertex arm reads no such run.
+#[test]
+fn two_rods_tangent_at_a_slanted_cut_are_embedded() {
+    let turn =
+        Affine3::rotation_about_axis(Point3::new(0.3, -0.2, 0.7), Vec3::new(1.0, 2.0, 3.0), 0.7);
+    let turn = geom_core::test_support::rigid(&turn, tol());
+    let built = united();
+    let turned = topo::transform_rigid(&built, &turn).unwrap();
+    for (pose, body) in [
+        ("as built", built),
+        ("turned", finished("the turned body", turned, tol())),
+    ] {
+        let faces: Vec<FaceKey> = body.geometric().body().faces().map(|(f, _)| f).collect();
+        let verdict = asked_of(&body, faces);
+        assert!(
+            matches!(verdict, Embedding::Embedded),
+            "{pose}: {verdict:?}"
+        );
+    }
+}
+
 /// **The cap between the rims and the outer wall, asked alone, are
 /// `Embedded`.** Red if a wall whose two shared arcs are one run the cap's
 /// plane signs is typed stuck against the cap where the cap is unread.
-///
-/// The two are asked alone because the union's two walls are refused at the
-/// same touch
-/// (`work/embedgate/the-tied-vertex-arm-reads-no-rim-run-on-along-a-second-arc.md`
-/// on `embedgate/tangent-at-a-vertex`).
 #[test]
 fn the_cap_between_two_tangent_rims_and_its_wall_are_embedded() {
-    let united = topo::union(&rod(1.0, 1.0, true), &rod(2.0, 0.0, false), tol());
-    let body = united.unwrap().body().unwrap().body.clone();
+    let body = united();
     let of = body.geometric();
     let b = of.body();
     let touch = Point3::new(2.0, 0.0, 0.0);
@@ -102,13 +138,7 @@ fn the_cap_between_two_tangent_rims_and_its_wall_are_embedded() {
                 continue;
             }
             asked += 1;
-            let budgets = Budgets {
-                max_cell_pairs: 1 << 16,
-                ..Budgets::MIN_SEPARATION
-            };
-            let band = geom_core::Band::linear(tol()).unwrap();
-            let verdict = embedded(&of, vec![cap, wall], band, budgets).verdict;
-            println!("{cap:?} {wall:?}: {verdict:?}");
+            let verdict = asked_of(&body, vec![cap, wall]);
             assert!(
                 matches!(verdict, Embedding::Embedded),
                 "{cap:?} × {wall:?}: {verdict:?}"
