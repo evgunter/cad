@@ -43,12 +43,14 @@ Tier 3 keeps one tie at each node, between the rim circle and the ruling.
 `injective::arc_pencil`. The pencil's second plane is no edge's, so it is
 read off the carriers: the quotient of what is left of the two quadrics by
 the shared arc's plane. It is a choice, and the residual is decided within
-the band for whatever it is, as PR 8236 decides it. The plane must read past
-the band, on one side, along the shared arc and along each face's own edge
-at the node. Its sign over the cell is read over the corner's quadrant
-(`present_quadrant`), which holds the face's own edge as it bends. The
-sagitta is levered at its least over the half of the corner away from the
-shared arc.
+the band for whatever it is, as PR 8236 decides it. Its sign over the cell is
+read over the corner's quadrant (`present_quadrant`), which holds the face's
+own edge as it bends.
+
+That the walls' curvatures are apart is tier 3's fact, its tie between the
+two walls' own edges at the node (`[topology.tiers]`, PR 9753). Where tier 3
+holds none the pair refuses `SecondOrder` at the node. It refuses the same
+way, at once, where no smaller cell could be read.
 
 The six solids now read `Embedded`, each in 0 to 1 s.
 
