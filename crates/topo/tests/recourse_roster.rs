@@ -218,11 +218,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("sector_apex_window", &BOOLEAN),
     ("sector_apex_window_straddle", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
-    // Whether a crossing or meeting a spline edge or face found lies on
-    // the face (`boolean::reduce`, SCALAR's `113470b685`), the boolean's
-    // own subjects.
-    ("spline_composite_root_on", &BOOLEAN),
-    ("spline_face_root_on", &BOOLEAN),
     // A point against a spline face's trim (`spline_trim`). Two doors
     // raise them: the boolean's spline arm (`BooleanError`, through
     // `ContainError::Escalated`) and the ring door
@@ -247,8 +242,7 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("forward_window_row", &REPLACE_FACE),
     ("iso_row_runs_against", &REPLACE_FACE),
     ("keep_turn_row", &REPLACE_FACE),
-    ("positive_volume", &VALIDATION),
-    ("positive_volume_enclosure", &VALIDATION),
+    ("positive_volume_exact", &VALIDATION),
     ("period_fold_row", &CHART_REGION),
     ("each_branch_row", &PCURVES),
     ("first_within_row", &PCURVES),
@@ -357,6 +351,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("resolved_as"),
     NameCarrier::Call("ring_outer_contact_about_as"),
     NameCarrier::Call("side_at_closest_as"),
+    NameCarrier::Call("one_side_along"),
     NameCarrier::Call("signed_is_zero_as"),
     NameCarrier::Call("span_clear_as"),
     // The identity data's names ([`IDENTITY`]).
@@ -486,7 +481,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("ArcRows"),
     NameCarrier::Call("ParityRows"),
     NameCarrier::Call("RayRows"),
-    NameCarrier::Call("RoleNames"),
+    NameCarrier::Const("AT_INFINITY"),
+    NameCarrier::Const("PLUS_V_SIGN"),
     NameCarrier::Call("SegmentRows"),
     NameCarrier::Call("WedgeNames"),
     // `geom_brep`'s `ConicRows::bounded`, a row and its straddle row.
@@ -547,6 +543,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("enclosure_sign_as"),
     NameCarrier::Const("RIDER_CLOSED_DISC"),
     NameCarrier::Const("SELF_INTERSECTION_PENCIL"),
+    NameCarrier::Const("TIED_VERTEX_NORMAL"),
     NameCarrier::Const("MOVED_RADIUS"),
     NameCarrier::Const("SPLIT_SIDE_FACE_REACH"),
     NameCarrier::Const("SPLIT_EDGE_SIDE"),
@@ -673,6 +670,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("boolean/reduce.rs: vf: row", NOT_A_NAME),
     ("boolean/reduce.rs: vv: row", NOT_A_NAME),
     ("region.rs: short_of_end: end.row", ROW_FIELD),
+    ("region.rs: clear_of: offset", NOT_FIRST),
+    ("region.rs: one_side_along: row", FORWARDS),
     ("region.rs: side_at_closest_as: cross", FORWARDS),
     ("rim_wedge.rs: touch: a", CARRIER_CALL),
     ("rim_wedge.rs: touch: b", CARRIER_CALL),
@@ -1014,8 +1013,6 @@ const INDIRECT: &[(&str, &str)] = &[
     ("props.rs: mass_properties_one_point: &faces", NOT_A_NAME),
     ("props.rs: one_verdict_as: name", FORWARDS),
     ("props.rs: read_sign: name", CLOSURE_FORWARDS),
-    ("props.rs: read_sign: names.high()", ROW_FIELD),
-    ("props.rs: read_sign: names.low()", ROW_FIELD),
     ("props.rs: walked: &faces", NOT_A_NAME),
     ("props.rs: walked_runs: &faces", NOT_A_NAME),
     ("props.rs: drum_runs: &faces", NOT_A_NAME),
