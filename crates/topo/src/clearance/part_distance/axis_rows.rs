@@ -218,7 +218,7 @@ fn a_segment_on_a_cones_apex_stands_at_no_floor() {
 /// arc stands `(sin t + cos t − 1)/√2` from the cone. Over each doubling
 /// of `t` from a thousand ε to a quarter the pieces' floors are past a
 /// quarter of `t` and no more than the truth at the piece's near end. Red
-/// where the curve's own turn is not read over the piece.
+/// while such a piece is read by its distance's gradient alone.
 #[test]
 fn a_curve_tangent_to_a_cones_axis_at_its_apex_is_read_by_its_pieces() {
     let half = core::f64::consts::FRAC_1_SQRT_2;

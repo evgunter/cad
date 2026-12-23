@@ -39,7 +39,8 @@
 //! (a plane, a sphere, a cylinder, a torus, a spindle sheet's outer side,
 //! a cone), a distance to the whole carrier and so to any part of it from
 //! below; off a plane a straight piece is read exactly in any pose, where
-//! its box is as thick as it is long. The high end is a distance between a
+//! its box is as thick as it is long, and so is one along the axis of a
+//! surface of revolution ([`off_round_along`]). The high end is a distance between a
 //! point of the part and a point certainly on the face: a point of the
 //! face's boundary ([`NearRun`]'s high end, over every boundary edge and
 //! vertex of the face, each over its own span), or the centre station
