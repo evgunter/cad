@@ -58,4 +58,12 @@ The six solids now read `Embedded`, each in 0 to 1 s.
 
 Two operations of the same grid still refuse plane against plane at the
 node (`foot ∖ half rod`, `mouth ∪ half rod`). In the first, both faces run
-straight through the node along one line.
+straight through the node along one line:
+`embedcorner/two-plane-faces-at-a-vertex-alone-a-corner-sector-against-a-side-through-it-are-parted-by-no-separator`
+is the nearest row, and `embedgate/pinned-two-face-pair` may read it.
+
+A corner whose curved own edge leaves within about `atan(1/16)` (3.6°) of
+the second ellipse is refused at the node, at once: the quadrant it is read
+over leans past the ellipse. Pinned by
+`a_corner_close_to_the_second_ellipse_is_parted_once_its_quadrant_is_signed`.
+No measured body stands there.

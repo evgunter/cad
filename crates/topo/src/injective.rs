@@ -46,7 +46,10 @@
 //!   the pencil ([`pencil`]): on one face the other's quadric is the
 //!   product of the two arcs' planes, each signed at first order, up to a
 //!   residual decided within the band. A lens it does not read refuses
-//!   typed, naming it.
+//!   typed, naming it. Where the two share one conic arc and each has an
+//!   edge of its own there, the second plane is no edge's and is read off
+//!   the two carriers ([`arc_pencil`]), on tier 3's tie between the two
+//!   own edges; without the tie the pair refuses, naming the vertex.
 //! - **One chart** ([`one_sphere_meets_on_shared`]), two faces of one
 //!   sphere: read in their one chart, the pair's cells are cut only along
 //!   meridians both faces bound, and each column between them is placed
@@ -438,10 +441,10 @@ pub(crate) const SELF_INTERSECTION_CORNER: &str = "self_intersection_corner";
 /// The funnel site of a cone face's nappe: a vertex's signed height
 /// along the axis from the apex, metres. Its sign is the nappe.
 pub(crate) const SELF_INTERSECTION_NAPPE: &str = "self_intersection_nappe";
-/// The funnel site of a pencil's residual at a node ([`pencil`],
-/// [`arc_pencil`]), metres: one carrier's quadric less the other's and the
-/// product of the pencil's two planes, over the first carrier's radius. `Zero` is "one pencil
-/// to within the band"; the pencil's sagitta is decided at
+/// The funnel site of a pencil's residual at a node ([`one_pencil`]),
+/// metres: one carrier's quadric less the other's and the product of the
+/// pencil's two planes, over the first carrier's radius. `Zero` is "one
+/// pencil to within the band". A lens's pencil decides its sagitta at
 /// [`SELF_INTERSECTION_SECOND_ORDER`].
 pub(crate) const SELF_INTERSECTION_PENCIL: &str = "self_intersection_pencil";
 /// The funnel site of a wedge-0/2π shared edge: the length of the sum of
@@ -21380,7 +21383,12 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///    ([`one_shared_vertex`]; the argument is at its site below);
 /// 5. at a vertex the pair shares alone where an edge of each is tied
 ///    (tier 3's kept tie), the plane of the tie's ray and parting, the
-///    two tied sides read apart at second order ([`tied_apart`]).
+///    two tied sides read apart at second order ([`tied_apart`]);
+/// 6. at a node of two cylinders' walls, one wall's carrier read on the
+///    other face as their pencil: at a lens, where both faces are stuck and
+///    nothing above signs them, the two shared arcs' planes ([`pencil`]);
+///    where they share one arc, last of all, its plane and one read off the
+///    carriers ([`arc_pencil`]).
 ///
 /// Across a wedge-0/2π edge none of these runs: the second-order arm
 /// reads it alone ([`second_order_edge`]). Across a seam the arm is read
@@ -21990,26 +21998,11 @@ fn first_order(
         } else {
             Pencil::Unread
         };
-        let shared = SharedCell::Vertex(v);
-        return match read {
-            Pencil::Parted { corner, .. } => Outcome::Certified { corner },
-            Pencil::Contradicted(edge) => Outcome::Refuse(EngineRefusal::TurnContradicted {
-                a: x.face,
-                b: y.face,
-                edge,
-            }),
-            Pencil::Smaller => Outcome::Split {
-                arm: CertificateArm::SecondOrder,
-                shared,
-                refine: None,
-            },
-            Pencil::Unread => Outcome::Refuse(EngineRefusal::Uncertified {
-                a: x.face,
-                b: y.face,
-                shared,
-                arm: CertificateArm::SecondOrder,
-            }),
-        };
+        return node_outcome(x, y, v, read).unwrap_or(Outcome::Split {
+            arm: CertificateArm::SecondOrder,
+            shared: SharedCell::Vertex(v),
+            refine: None,
+        });
     }
     let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
@@ -22151,15 +22144,35 @@ fn first_order(
     // the carriers, a carrier arm, under separator 1's own guard.
     if two
         && creased
-        && let Some(read) = arc_pencil(x, y, near, band, &classes, (&sx, &sy))
+        && let Some((v, read)) = arc_pencil(x, y, near, band, &classes, (&sx, &sy))
+        && let Some(outcome) = node_outcome(x, y, v, read)
     {
-        return read;
+        return outcome;
     }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
         refine,
     }
+}
+
+/// **What a pencil's reading at the node `v` makes of the pair**, `None`
+/// where a smaller cell may be read.
+fn node_outcome(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, read: Pencil) -> Option<Outcome> {
+    let (a, b) = (x.face, y.face);
+    Some(match read {
+        Pencil::Parted { corner, .. } => Outcome::Certified { corner },
+        Pencil::Contradicted(edge) => {
+            Outcome::Refuse(EngineRefusal::TurnContradicted { a, b, edge })
+        }
+        Pencil::Unread => Outcome::Refuse(EngineRefusal::Uncertified {
+            a,
+            b,
+            shared: SharedCell::Vertex(v),
+            arm: CertificateArm::SecondOrder,
+        }),
+        Pencil::Smaller => return None,
+    })
 }
 
 /// **A seam read at second order** ([`first_order`], where no
@@ -22553,7 +22566,7 @@ enum Held {
 /// `classes` the signed part lies `along`, the turn `side` reads off
 /// `sep`'s carrier `psi` ([`turn_read`]) is the crease's. A class that is
 /// no crease, or none, holds nothing. The one spelling for the carrier
-/// arm (separator 1) and the lens's pencil ([`pencil`]).
+/// arm (separator 1) and the two pencils ([`pencil`], [`arc_pencil`]).
 fn held_to_turns(
     classes: &[(EdgeKey, Option<crate::EdgeClass>)],
     along: impl Fn(EdgeKey) -> bool,
@@ -22638,8 +22651,9 @@ fn stuck(
 /// such walls at a decided angle are the clips' corner ([`Zero::Corner`]),
 /// which [`sign_on`] does not read, and a corner holding an arc is read,
 /// where at all, as a run through it: both are stuck. A pair left to the
-/// walk here is not asked of the pencil; where it is parted, it is by the
-/// carrier arm, under that arm's own turn check ([`held_to_turns`]).
+/// walk here is not asked of the lens's pencil; where it is parted, it is
+/// by the carrier arm, or by [`arc_pencil`] where both faces are presented,
+/// each under the one turn check ([`held_to_turns`]).
 fn unsigned_against(
     piece: &Piece<'_>,
     near_edges: &[usize],
@@ -22898,11 +22912,83 @@ fn one_pencil(residual: &Quadratic, r: Interval, parts: &[&Presented<'_>], band:
     })
 }
 
-/// What the pencil read of a lens cell ([`pencil`]).
+/// **Whether a cell of the pair reaches boundary of its face other than
+/// the node `v` and the edges at it**: a smaller cell may shed it.
+fn crowded_about(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey) -> bool {
+    [x, y].iter().any(|p| {
+        p.local.vertices.iter().any(|&w| w != v)
+            || p.local
+                .edges
+                .iter()
+                .any(|&i| p.boundary.edges.get(i).is_none_or(|r| !r.ends.contains(&v)))
+    })
+}
+
+/// **Two walls' quadrics about a node's point** `c`, `sep`'s then
+/// `other`'s, with `sep`'s carrier and its radius; `None` where either is
+/// no cylinder.
+fn wall_quadrics(
+    sep: &Piece<'_>,
+    other: &Piece<'_>,
+    c: Point3<f64>,
+    band: Band,
+) -> Option<([Quadratic; 2], Psi, Interval)> {
+    let of = |p: &Piece<'_>| match implicit_of(p, band)? {
+        Implicit::Cylinder { o, axis, r } => Some((Quadratic::cylinder(c, o, axis.get(), r), r)),
+        _ => None,
+    };
+    let ((qs, r), (qo, _)) = (of(sep)?, of(other)?);
+    Some(([qs, qo], Psi::Carrier(implicit_of(sep, band)?), r))
+}
+
+/// **A face presented against its one arc `i`**, with that arc's ends the
+/// pair is near.
+fn present_on_arc<'a>(
+    p: &Piece<'a>,
+    i: usize,
+    near: &Near,
+    band: Band,
+    poses: &Poses<'_>,
+) -> Result<Presentation<'a>, Unpresented> {
+    let ends: Vec<VertexKey> = p.boundary.edges[i]
+        .ends
+        .into_iter()
+        .filter(|w| near.vertices.contains(w))
+        .collect();
+    present(p, &[i], &ends, band, poses)
+}
+
+/// **The relative curvature of two walls along `t`, from below**: `sep`'s
+/// carrier over `other` is `P_e·P_f/(ρ + r)` about the node, `n` the two
+/// planes' normals (any factor `μ` in one of them), and `ρ + r ≤ 3r`
+/// ([`pencil`]).
+fn curvature_along(n: [Vec3<Interval>; 2], t: Vec3<f64>, r: Interval) -> Interval {
+    let [a, b] = n.map(|n| n.dot(lift(t)).abs());
+    at(2.0) * a * b / (r * at(3.0))
+}
+
+/// **Whether a cell reaches past the ball a pencil's reading concedes**,
+/// `√(2ε/κ)`. Inside it cells clear of the node stand within the band of
+/// the other face, and no walk parts them.
+fn past_the_ball(x: &Piece<'_>, y: &Piece<'_>, kappa: Interval, band: Band) -> bool {
+    let ball = (at(2.0) * at(band.zero()) / kappa).sqrt();
+    [x, y].iter().any(|p| p.ball.reach().hi() > ball.lo())
+}
+
+/// The sign of the product of two planes' values, of signs `a` and `b`,
+/// times a factor positive where `positive`.
+fn product_side(positive: bool, a: Sign, b: Sign) -> Sign {
+    if positive == (a == b) {
+        Sign::Positive
+    } else {
+        Sign::Negative
+    }
+}
+
+/// What a pencil read of a node's cell ([`pencil`], [`arc_pencil`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pencil {
-    /// One face's carrier signs the other's part, parted past the band:
-    /// the side of `sep`'s carrier `other`'s part was decided on, and
+    /// One face's carrier signs the other's part: the side of `sep`'s carrier `other`'s part was decided on, and
     /// whether a presentation read a corner ([`present_corner`]).
     Parted { side: Sign, corner: bool },
     /// The side read contradicts tier 3's turn on this arc.
@@ -22951,14 +23037,13 @@ fn certified(c: &Curve3<Interval>) -> bool {
     }
 }
 
-/// **The direction an arc leaves `v` along**: its carrier's derivative
-/// at `v`'s parameter, turned away from `v`, at `f64`. A choice, and no
-/// claim.
-fn leaving_dir(r: &Rim, v: VertexKey) -> Option<Vec3<f64>> {
+/// **The direction an edge leaves `v` along**, a unit vector: its
+/// carrier's derivative over its parameter at `v`, turned away from `v`,
+/// enclosed.
+fn leaving_dir(r: &Rim, v: VertexKey) -> Option<Vec3<Interval>> {
     let end = End::of(r, v)?;
     let (carrier, span) = r.arc.as_ref()?;
-    let t = end.pick(*span);
-    unit(vmid(carrier.deriv(at(mid(t)))) * end.away())
+    unit_iv(carrier.deriv(end.pick(*span)) * at(end.away()))
 }
 
 /// **One plane's side over a face presented against its one arc**: the
@@ -23131,16 +23216,7 @@ fn pencil<'p>(
             .collect();
         found.try_into().ok()
     };
-    // Whether a cell reaches boundary of its face other than `v` and the
-    // edges at it.
-    let crowded = |p: &Piece<'_>| {
-        p.local.vertices.iter().any(|&w| w != v)
-            || p.local
-                .edges
-                .iter()
-                .any(|&i| p.boundary.edges.get(i).is_none_or(|r| !r.ends.contains(&v)))
-    };
-    let crowded = crowded(x) || crowded(y);
+    let crowded = crowded_about(x, y, v);
     let mut unread = if crowded {
         Pencil::Smaller
     } else {
@@ -23160,7 +23236,7 @@ fn pencil<'p>(
     ) else {
         return unread;
     };
-    let Some(t) = unit(te + tf) else {
+    let Some(t) = unit(vmid(te + tf)) else {
         return unread;
     };
     let Some(c) = x.boundary.vertices.get(&v).map(|p| pmid(*p)) else {
@@ -23178,15 +23254,7 @@ fn pencil<'p>(
         }
     };
     for (sep, other, edges, poses) in [(y, x, ex, poses.0), (x, y, ey, poses.1)] {
-        let (
-            Some(Implicit::Cylinder { o, axis, r }),
-            Some(Implicit::Cylinder {
-                o: oo,
-                axis: oa,
-                r: or,
-            }),
-        ) = (implicit_of(sep, band), implicit_of(other, band))
-        else {
+        let Some(([qs, qo], psi, r)) = wall_quadrics(sep, other, c, band) else {
             continue;
         };
         let (oe, of) = (
@@ -23196,36 +23264,24 @@ fn pencil<'p>(
         let (Some(plane_e), Some(plane_f)) = (plane_of(oe), plane_of(of)) else {
             return Pencil::Unread;
         };
-        let qs = Quadratic::cylinder(c, o, axis.get(), r);
-        let qo = Quadratic::cylinder(c, oo, oa.get(), or);
         let qp = Quadratic::product(c, [plane_e, plane_f]);
         let Some((lambda, mu)) = pencil_weights(&qs, &qo, &qp) else {
             continue;
         };
         // The relative curvature along `t`, from below.
         let (dot_e, dot_f) = (plane_e.1.dot(lift(t)), plane_f.1.dot(lift(t)));
-        let kappa = at(2.0 * mu.abs()) * dot_e.abs() * dot_f.abs() / (r * at(3.0));
+        let kappa = curvature_along([plane_e.1, plane_f.1 * at(mu)], t, r);
         if !curves_off(kappa, extent, band) {
             return Pencil::Unread;
         }
-        // A smaller cell may be read only while the cell reaches past the
-        // ball the reading concedes: inside it, cells clear of `v` stand
-        // within the band of the other face, and no walk parts them.
-        let ball = (at(2.0) * at(band.zero()) / kappa).sqrt();
-        let wide = [x, y].iter().any(|p| p.ball.reach().hi() > ball.lo());
+        // A smaller cell may be read only while the cell reaches past it.
+        let wide = past_the_ball(x, y, kappa, band);
         unread = if crowded && wide {
             Pencil::Smaller
         } else {
             Pencil::Unread
         };
-        let presented = edges.map(|i| {
-            let ends: Vec<VertexKey> = other.boundary.edges[i]
-                .ends
-                .into_iter()
-                .filter(|w| near.vertices.contains(w))
-                .collect();
-            present(other, &[i], &ends, band, poses)
-        });
+        let presented = edges.map(|i| present_on_arc(other, i, near, band, poses));
         // An order left unread may be read in a smaller cell
         // ([`narrows`]). Every way an order is unread answers alike: it
         // is noted and the next order is read, and the answer waits for
@@ -23259,11 +23315,7 @@ fn pencil<'p>(
         if !one_pencil(&residual, r, &[qe, qf], band) {
             continue;
         }
-        let side = match (mu > 0.0, side_e == side_f) {
-            (true, true) | (false, false) => Sign::Positive,
-            _ => Sign::Negative,
-        };
-        let psi = Psi::Carrier(Implicit::Cylinder { o, axis, r });
+        let side = product_side(mu > 0.0, side_e, side_f);
         let on_arcs = |edge: EdgeKey| edge == oe.key || edge == of.key;
         return match held_to_turns(classes, on_arcs, &psi, sep, side) {
             Ok(()) => Pencil::Parted {
@@ -23279,7 +23331,7 @@ fn pencil<'p>(
 
 /// **The node of one shared arc the pair holds**, if any ([`arc_pencil`]):
 /// a vertex `v` both cells hold at which each face's loop has two edges,
-/// one of them shared, near the pair and a conic crease (tier 3's class
+/// one of them shared, near the pair and a crease (tier 3's class
 /// along it), the other the face's own. Two shared arcs are a [`lens`].
 /// This reads keys and kinds alone and decides nothing.
 fn one_arc_node(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<OneArcNode> {
@@ -23350,14 +23402,6 @@ fn quotient_plane(s: &Quadratic, o: &Quadratic, n: Vec3<f64>) -> Option<(f64, Ve
     let mn = along(&left, n);
     let m = mn * 2.0 - n * n.dot(mn);
     (lambda.is_finite() && m.dot(m).is_finite()).then_some((lambda, m))
-}
-
-/// **The direction an edge leaves `v` along**, a unit vector enclosed
-/// over its parameter at `v`: [`leaving_dir`]'s, as a claim.
-fn leaving_unit(r: &Rim, v: VertexKey) -> Option<Vec3<Interval>> {
-    let end = End::of(r, v)?;
-    let (carrier, span) = r.arc.as_ref()?;
-    unit_iv(carrier.deriv(end.pick(*span)) * at(end.away()))
 }
 
 /// **Whether two walls are tangent at the node they hold**, as closely as
@@ -23440,8 +23484,11 @@ fn quadrant_is_signed(m: Vec3<Interval>, [arc, own]: [Vec3<Interval>; 2], straig
 /// ([`sign_on`]), so `P₂` is conceded up to `ε/|m|` off it, `m` its normal
 /// as the quotient leaves it.
 ///
-/// **Where it does not part them.** `None` leaves the pair to the walk: a
-/// smaller cell may read it. Where none does, the pair refuses at once,
+/// `None` where the pair holds no such node, or an untied one this does not
+/// refuse.
+///
+/// **Where it does not part them.** [`Pencil::Smaller`] leaves the pair to
+/// the walk: a smaller cell may read it. Where none does, the pair refuses at once,
 /// `SecondOrder` at `v`: with the tie the shared arc and the tied ray span
 /// one tangent plane, so no first-order arm parts a pair holding `v` at any
 /// depth. That is so in a cell reaching no boundary but the node's edges,
@@ -23458,27 +23505,8 @@ fn arc_pencil<'p>(
     band: Band,
     classes: &[(EdgeKey, Option<crate::EdgeClass>)],
     poses: (&Poses<'p>, &Poses<'p>),
-) -> Option<Outcome> {
+) -> Option<(VertexKey, Pencil)> {
     let OneArcNode { v, edges } = one_arc_node(x, y, near)?;
-    let refused = || {
-        Outcome::Refuse(EngineRefusal::Uncertified {
-            a: x.face,
-            b: y.face,
-            shared: SharedCell::Vertex(v),
-            arm: CertificateArm::SecondOrder,
-        })
-    };
-    let (
-        Some(Implicit::Cylinder { o, axis, r }),
-        Some(Implicit::Cylinder {
-            o: oy,
-            axis: ay,
-            r: ry,
-        }),
-    ) = (implicit_of(x, band), implicit_of(y, band))
-    else {
-        return None;
-    };
     let arc = &x.boundary.edges[edges[0][0]];
     let own = [
         &x.boundary.edges[edges[0][1]],
@@ -23486,12 +23514,9 @@ fn arc_pencil<'p>(
     ];
     let plane_e = arc_plane(arc)?;
     let c = pmid(*x.boundary.vertices.get(&v)?);
-    let along_e = leaving_unit(arc, v)?;
-    let along = [leaving_unit(own[0], v)?, leaving_unit(own[1], v)?];
-    let quadrics = [
-        (Quadratic::cylinder(c, o, axis.get(), r), r),
-        (Quadratic::cylinder(c, oy, ay.get(), ry), ry),
-    ];
+    let along_e = leaving_dir(arc, v)?;
+    let along = [leaving_dir(own[0], v)?, leaving_dir(own[1], v)?];
+    let ([qx, qy], ..) = wall_quadrics(x, y, c, band)?;
     let unposed = FacePoses::default();
     let unposed = Poses::none(&unposed);
     let corners = [x, y].map(|p| present(p, &[], &[v], band, &unposed));
@@ -23507,21 +23532,14 @@ fn arc_pencil<'p>(
         return (convex
             && beside[0].is_some()
             && beside[0] == beside[1]
-            && tangent_at_the_node(&quadrics[0].0, &quadrics[1].0, band))
-        .then(refused);
+            && tangent_at_the_node(&qx, &qy, band))
+        .then_some((v, Pencil::Unread));
     }
-    let crowded = [x, y].iter().any(|p| {
-        p.local.vertices.iter().any(|&w| w != v)
-            || p.local
-                .edges
-                .iter()
-                .any(|&i| p.boundary.edges.get(i).is_none_or(|r| !r.ends.contains(&v)))
-    });
     // Whether a smaller cell holding `v` may part them.
-    let mut narrower = crowded;
+    let mut narrower = crowded_about(x, y, v);
     for (n, (sep, other)) in [(y, x), (x, y)].into_iter().enumerate() {
-        let ((qo, _), (qs, r)) = (&quadrics[n], &quadrics[1 - n]);
-        let Some((lambda, m)) = unit(vmid(plane_e.1)).and_then(|n| quotient_plane(qs, qo, n))
+        let ([qs, qo], carrier, r) = wall_quadrics(sep, other, c, band)?;
+        let Some((lambda, m)) = unit(vmid(plane_e.1)).and_then(|n| quotient_plane(&qs, &qo, n))
         else {
             continue;
         };
@@ -23530,22 +23548,12 @@ fn arc_pencil<'p>(
         if !quadrant_is_signed(plane_2.1, [along_e, along[n]], straight) {
             continue;
         }
-        // Inside the ball the reading concedes no smaller cell adds to it.
-        let kappa = unit(vmid(along_e + along[n])).map(|t| {
-            at(2.0) * plane_e.1.dot(lift(t)).abs() * plane_2.1.dot(lift(t)).abs() / (*r * at(3.0))
-        });
-        let wide = kappa.is_some_and(|kappa| {
-            let ball = (at(2.0) * at(band.zero()) / kappa).sqrt();
-            [x, y].iter().any(|p| p.ball.reach().hi() > ball.lo())
+        let wide = unit(vmid(along_e + along[n])).is_some_and(|t| {
+            past_the_ball(x, y, curvature_along([plane_e.1, plane_2.1], t, r), band)
         });
         let edge = &other.boundary.edges[edges[n][0]];
-        let ends: Vec<VertexKey> = edge
-            .ends
-            .into_iter()
-            .filter(|w| near.vertices.contains(w))
-            .collect();
         let poses = if n == 0 { poses.0 } else { poses.1 };
-        let presented = present(other, &[edges[n][0]], &ends, band, poses);
+        let presented = present_on_arc(other, edges[n][0], near, band, poses);
         let (qe, corner) = match (&presented, &corners[n]) {
             (Ok(Presentation::Of(qe)), Ok(corner)) => (qe, corner),
             (Ok(Presentation::Of(_)) | Err(Unpresented::Local(_)), Err(Unpresented::Local(_)))
@@ -23581,31 +23589,29 @@ fn arc_pencil<'p>(
         // `Q_other` vanishes on `other`, so the residual need be read over
         // its part alone, which `e`'s rectangle holds.
         let residual = qs
-            .less(lambda, qo)
+            .less(lambda, &qo)
             .less(1.0, &Quadratic::product(c, [plane_e, plane_2]));
-        let Some(side_2) = side_2.filter(|_| one_pencil(&residual, *r, &[qe], band)) else {
+        let Some(side_2) = side_2.filter(|_| one_pencil(&residual, r, &[qe], band)) else {
             narrower |= wide;
             continue;
         };
-        let side = if side_e == side_2 {
-            Sign::Positive
-        } else {
-            Sign::Negative
+        let side = product_side(true, side_e, side_2);
+        let read = match held_to_turns(classes, |k| k == edge.key, &carrier, sep, side) {
+            Ok(()) => Pencil::Parted {
+                side,
+                corner: qe.corner || corner.pieces().iter().any(|q| q.corner),
+            },
+            Err(Held::Contradicted(edge)) => Pencil::Contradicted(edge),
+            Err(Held::Unread) => Pencil::Unread,
         };
-        let psi = Psi::Carrier(implicit_of(sep, band)?);
-        return match held_to_turns(classes, |k| k == edge.key, &psi, sep, side) {
-            Ok(()) => Some(Outcome::Certified { corner: true }),
-            Err(Held::Contradicted(edge)) => {
-                Some(Outcome::Refuse(EngineRefusal::TurnContradicted {
-                    a: x.face,
-                    b: y.face,
-                    edge,
-                }))
-            }
-            Err(Held::Unread) => Some(refused()),
-        };
+        return Some((v, read));
     }
-    (!narrower).then(refused)
+    let read = if narrower {
+        Pencil::Smaller
+    } else {
+        Pencil::Unread
+    };
+    Some((v, read))
 }
 
 /// **The pencil asked of a cell pair, for its rows**: the side it decided
@@ -48781,6 +48787,10 @@ mod presentation_rows {
     /// is left to the walk's floor.
     #[test]
     fn a_second_ellipse_on_an_edge_or_inside_a_corner_refuses_at_once() {
+        for h in REACHES {
+            let got = OneArc::tied(0.0, h).ask();
+            assert!(certifies(&got), "the control, reach {h}: {got:?}");
+        }
         let on = -core::f64::consts::FRAC_PI_4;
         for phi in [on, on + band().zero() / 2.0, -0.8, -1.0, -1.4] {
             for h in REACHES {
@@ -48886,6 +48896,8 @@ mod presentation_rows {
                 let got = moved(within, 0.02);
                 assert!(certifies(&got), "{what}, within the band: {got:?}");
                 for h in REACHES {
+                    let got = moved(0.0, h);
+                    assert!(certifies(&got), "unmoved, reach {h}: {got:?}");
                     let got = moved(past, h);
                     assert!(!certifies(&got), "{what}, reach {h}, past it: {got:?}");
                 }

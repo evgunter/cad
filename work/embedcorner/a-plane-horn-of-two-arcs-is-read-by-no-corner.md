@@ -25,9 +25,9 @@ one another at the vertex, with the face between them. No reading takes
 the tie for it. `lens_graph` reads a tied curve against a parallel only on
 a cylinder.
 
-No measured body has this shape yet. A body with one would refuse every
-plane cell beside the vertex, whichever arc is shared. If a body is found,
-the reading is the same argument as `horn_graph`. The only change is that
+When this was filed no measured body had this shape; four do now (below). A
+body with one refuses every plane cell beside the vertex, whichever arc is
+shared. The reading is the same argument as `horn_graph`. The only change is that
 the straight side becomes the other arc, whose own bend `lens_leaves`
 does not read.
 

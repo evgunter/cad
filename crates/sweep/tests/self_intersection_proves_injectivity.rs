@@ -357,10 +357,7 @@ fn assert_holds<T: Real>(what: &str, report: &BoundReport<Witness>, body: &Body<
         !touching.is_empty(),
         "{what}: the row is about touching faces"
     );
-    let dropped: Vec<&(FaceKey, FaceKey)> = touching
-        .iter()
-        .filter(|p| report.across.get(p).is_none_or(|&n| n == 0))
-        .collect();
+    let dropped = uncertified(report, &touching);
     assert!(
         dropped.is_empty(),
         "{what}: every face pair sharing a vertex is certified across faces, and these \
@@ -369,6 +366,18 @@ fn assert_holds<T: Real>(what: &str, report: &BoundReport<Witness>, body: &Body<
         touching.len(),
         report.across
     );
+}
+
+/// The pairs of `touching` the report certifies across nowhere.
+fn uncertified(
+    report: &BoundReport<Witness>,
+    touching: &[(FaceKey, FaceKey)],
+) -> Vec<(FaceKey, FaceKey)> {
+    touching
+        .iter()
+        .filter(|p| report.across.get(p).is_none_or(|&n| n == 0))
+        .copied()
+        .collect()
 }
 
 /// A verdict's class: `Holds`, `Violated`, or the refusal's arm — an
@@ -5813,26 +5822,11 @@ fn a_nodes_lens_is_parted_by_its_pencil() {
             mirrored_generically(&twin.clone().into_body()),
         ));
         for (what, float, twin) in poses {
-            for (solid, _) in float.solids() {
+            // Every pair of a solid's faces sharing a vertex, the two lens
+            // pairs at each node among them, is certified across.
+            each_solid_holds(&what, &float);
+            for (solid, _) in twin.solids() {
                 let what = format!("{what}, solid {solid:?}");
-                let faces = float.faces_of_solid(solid).unwrap();
-                let report = injective(&float, Some(faces.clone()), BUDGET);
-                assert!(
-                    matches!(report.verdict, BoundVerdict::Holds),
-                    "{what} is embedded: {:?}",
-                    report.verdict
-                );
-                // Every pair of the solid's faces sharing a vertex, the two
-                // lens pairs at each node among them, is certified across.
-                let dropped: Vec<(FaceKey, FaceKey)> = touching_pairs(&float)
-                    .into_iter()
-                    .filter(|(a, b)| faces.contains(a) && faces.contains(b))
-                    .filter(|p| report.across.get(p).is_none_or(|&n| n == 0))
-                    .collect();
-                assert!(
-                    dropped.is_empty(),
-                    "{what}: these touching pairs are not certified across: {dropped:?}"
-                );
                 let faces = twin.faces_of_solid(solid).unwrap();
                 let at_interval = injective(&twin, Some(faces), BUDGET);
                 match at_interval.verdict {
@@ -6017,11 +6011,11 @@ fn each_solid_holds<T: Scalar>(what: &str, body: &Body<T>) {
             "{what}, solid {solid:?} is embedded: {:?}",
             report.verdict
         );
-        let dropped: Vec<(FaceKey, FaceKey)> = touching_pairs(body)
+        let touching: Vec<_> = touching_pairs(body)
             .into_iter()
             .filter(|(a, b)| faces.contains(a) && faces.contains(b))
-            .filter(|p| report.across.get(p).is_none_or(|&n| n == 0))
             .collect();
+        let dropped = uncertified(&report, &touching);
         assert!(
             dropped.is_empty(),
             "{what}, solid {solid:?}: these touching pairs are not certified across: {dropped:?}"
