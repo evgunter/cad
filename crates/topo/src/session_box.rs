@@ -11,7 +11,9 @@
 //!   carrier and its boundary alone (`cover::face_cover_unproven`, which
 //!   reads no decision), and, only where that reaches past the box, each
 //!   face's own cover (`cover::face_cover`, its proven constraints met
-//!   in). A face with no cover is a region the box cannot bound.
+//!   in), and toward each face of the box that reaches past, its support
+//!   that way (`cover::face_reach_along`). A face with no cover is a
+//!   region the box cannot bound.
 //! - **From inside, by points known to lie on it**: each vertex, each
 //!   certified edge's own points over its span, toward each face of
 //!   the box (`geom_brep::edge_coordinate_along_below`, exact on lines
@@ -114,6 +116,17 @@ impl BoxWall {
             BoxAxis::Z => p.z,
         };
         if self.positive { c } else { -c }
+    }
+
+    /// The unit direction toward this face: [`Self::along`] is a point's
+    /// coordinate along it.
+    fn outward<T: Decide>(self) -> geom_core::Vec3<T> {
+        let axis = match self.axis {
+            BoxAxis::X => geom_core::Vec3::unit_x(),
+            BoxAxis::Y => geom_core::Vec3::unit_y(),
+            BoxAxis::Z => geom_core::Vec3::unit_z(),
+        };
+        if self.positive { axis } else { -axis }
     }
 }
 
@@ -634,7 +647,9 @@ pub(crate) fn points_reach_in_session_box(
 
 /// **The box past `body`'s carriers and boundaries**, which reach past
 /// it: each face's own cover ([`crate::cover::face_cover`]) bounds the
-/// body from outside, and where that too reaches past a face of the box,
+/// body from outside, met toward each face of the box it reaches past
+/// with the body face's support that way
+/// ([`crate::cover::face_reach_along`]), and where that too reaches past,
 /// the points known to lie on it decide which refusal it is. `points` is
 /// the fold's inside read of the vertices and edges ([`Reads::points`]);
 /// each face's extremes are read here
@@ -650,7 +665,19 @@ fn past_its_carriers<T: geom_brep::ScalarLanes>(
     for (face, _) in body.faces() {
         // cover-reader: refuses — each face's own cover, read only where the carrier and boundary bound reaches past the box: a looser one refuses as a limit (SessionBoxUnshown) a body that lies in the box, never as past it, since past the box is read off points on the body
         match crate::cover::face_cover(body, face, band) {
-            Ok(c) => cover = cover.max(Walls::of_box(c.box_in(&BoxAxes::World))),
+            Ok(c) => {
+                let mut reach = Walls::of_box(c.box_in(&BoxAxes::World));
+                for wall in BoxWall::ALL {
+                    let toward = &mut reach.0[wall.slot()];
+                    let past = geom_brep::session_box::past_the_box_as;
+                    if past(SESSION_BOX_REACH, *toward, band).is_some() {
+                        *toward =
+                            // cover-reader: refuses — the face's reach toward the one wall its cover passes, the lesser of its cover's and its support's: a looser one refuses as a limit a body that lies in the box, never as past it
+                            crate::cover::face_reach_along(body, face, &c, wall.outward(), band);
+                    }
+                }
+                cover = cover.max(reach);
+            }
             Err(why) => uncovered.push((face, why)),
         }
     }
