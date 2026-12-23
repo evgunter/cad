@@ -72,7 +72,9 @@ for r in R: # the merge lane's fast sets at the default eps, 2026-12-23
     if r[2]=='kernel job' and 'default' in r[4].split('/') and r[3].split(' ')[0].split('::')[0] in('topo','sweep'): S.setdefault(r[3],'FAIL')
 S['sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row']='FAIL'
 SHAPE={
-'JUNCTION-A':('a_curved_mate_with','a_tilted_rod_through','the_reorder_leg','the_fenced_poses','a_turn_a_microradian','every_reachable_crossing','a_rod_through_a_drum','every_op_on_a_cone_wall','the_unit_ball_and','a_rim_crossing_builds','in_two_loops','a_rod_off_the_axis','a_radial_hole','the_door_names_the_flipped_face','a_flipped_curved_face_of_the_transversal_union'),
+'JUNCTION-A':('a_curved_mate_with','a_tilted_rod_through','the_reorder_leg','the_fenced_poses','a_turn_a_microradian','every_reachable_crossing','a_rod_through_a_drum','every_op_on_a_cone_wall','the_unit_ball_and','a_rim_crossing_builds','in_two_loops','a_rod_off_the_axis','a_radial_hole','the_door_names_the_flipped_face','a_flipped_curved_face_of_the_transversal_union','a_transversal_pose_builds','a_loops_cut_beside','the_unions_ask_refuses','the_filed_turn_builds'),
+'V-THROUGH':('a_crescents_bodies_read_right','ellipse_rims_tangent_inside'),
+'_none':(),
 'JUNCTION-B':('a_rod_inside_the_tubes','a_plane_nearly_through','a_rod_across_the_tube','a_plane_at_45','a_general_pose_builds','the_spline_edge_placement','two_donuts_in','a_drum_against','a_ball_against_a_donut_carries','a_torus_operand_passes'),
 'JUNCTION-C':('a_split_through_a_hole_walls','a_plane_tangent_to_a_holes','a_boolean_tangent_to_a_holes'),
 'CONE-APEX':('two_cones_through_one_apex_cross',),
@@ -85,7 +87,7 @@ m.ROW['JUNCTION-FREED']=('',None); m.ROW['CAP-CORNER']=('','embedcorner/a-plane-
 m.ROW['THIN-BORE']=('','embedwalk/a-bore-under-one-and-a-tenth-bands-spends-the-pair-budget')
 SAY['THIN-BORE']='a torus bore about one band wide: its cells are halved until the budget'
 m.ROW['STALL']=('','embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts')
-SAY.update({'STALL':'nothing new: main ends a distance reading after 256 idle cuts, so the search gives up','JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 7, sphere 7, torus 2, cone 1)',
+SAY.update({'STALL':'nothing new: main ends a distance reading after 256 idle cuts, so the search gives up','JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 9, sphere 9, torus 2, cone 1)',
 'JUNCTION-B':'a torus face\'s corner between its own circle, shared, and an unshared section spline, at a decided angle',
 'JUNCTION-C':'a cap and a hole\'s wall that each pass one vertex twice, where the cut touches the rim',
 'JUNCTION-FREED':'nothing: passes with PR 9827','CAP-CORNER':'a plane cap\'s corner between two ellipse arcs that leave a vertex in one direction, at a vertex two caps share alone',

@@ -53,7 +53,7 @@ EXTRA=[
 ('sweep::all a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row','JUNCTION','PR 9689 slow job 156425260544; edge-in-a-corner lane, gate plus its branch with the new reading off','Departure at Edge','never reached by the tip probes; dropped from this table by mistake until 2026-12-23'),
 ('sweep::all a_reflex_corner_on_a_cells_side::the_notched_half_donut_is_embedded_at_f64','SINGLE','PR 9689 slow job 156425260544 (0144d487a7)','','never reached by the tip probes; dropped from this table by mistake until 2026-12-23')]
 LANE='edge-in-a-corner lane, gate plus its branch with the new reading off'
-EXTRA+=[(t,c,LANE,r,'never reached by the tip probes; reported by that lane 2026-12-23, cause by subject') for t,c,r in [
+EXTRA+=[(t,c,LANE,r,'never reached by the tip probes; reported by that lane 2026-12-23; causes.tsv has its traced cause where the census logged one') for t,c,r in [
 ('sweep::all verbs_cylsph_opening::a_transversal_pose_builds_in_both_poses','JUNCTION','Departure at Edge'),
 ('sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families','CONE-APEX','Departure at Vertex'),
 ('sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair','SINGLE','Uncertified'),
