@@ -2,10 +2,12 @@
 id: three-planar-lane-rows-are-over-the-new-row-time-bar-so-every-pr-editing-reduce-is-red
 kind: issue
 title: Three planar_lane_rows are over the 0.25 s bar, so every PR that edits reduce.rs is red on test (kernel)
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
+closed: 2026-12-23
+pr: 10046
 ---
 
 Three tests in `crates/topo/src/boolean/planar_lane_rows.rs` cost more
@@ -32,6 +34,6 @@ pairs and runs three operations on each), or on the slow list in
 `.config/nextest.toml` if SPLICE judges the nightly enough for it.
 Filed by BOXES.
 
-**Two of the three are settled (BOXES, 2026-12-23).** PR 9852 put the two
-`..._half_a_band_over_its_trim_edge_builds` rows on the slow list. What is
-left is `a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand`.
+**Closed (BOXES, 2026-12-23).** All three are on main's slow list: the
+two `..._half_a_band_over_its_trim_edge_builds` rows by PR 9852, and
+`a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand` since.

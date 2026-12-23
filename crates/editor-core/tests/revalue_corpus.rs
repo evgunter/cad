@@ -650,6 +650,11 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
 /// the plate's split 78 and 78.
+///
+/// Six more compared since PR 10043 (`2948 → 2954`): the boss's circle is
+/// drawn as three arcs, and a loop of three asks whether the corner
+/// opposite each edge lies on it, for an arc its circle's side and its
+/// span (`profile::Gate::CircleSide` and `ArcSpan`, three each).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // The counts and floors are this row's since a point's rays left the
@@ -662,20 +667,17 @@ fn revalue_boss_union_apart_to_its_parting() {
     //
     // The nominal's axis-aligned faces are one axis each way and the
     // moved ones, tilted, are kept (`topo`'s `separating::face_axes`,
-    // F60), so the builds read other axes from the first merge that turns
+    // F61), so the builds read other axes from the first merge that turns
     // (PR 10046). The comparison ends there; the parting was
-    // `pcurve_cylinder_chart_incident` after 3,032 before the merge was a
-    // reading. These numbers were read with the escalation assertion
-    // lifted: 18 `curve_face_near_surface` probes escalate on main too,
-    // and the row reads red on them
-    // (`work/splice/main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing.md`).
+    // `pcurve_cylinder_chart_incident` after 2,954 before the merge was a
+    // reading.
     holds_until_parting(
         "boss_union",
-        (3033, 2540),
+        (2955, 2540),
         PerRow {
-            at_1e6: 2003,
-            at_1e9: 1909,
-            at_1e12: 1914,
+            at_1e6: 1972,
+            at_1e9: 1878,
+            at_1e12: 1883,
         },
         &[],
         (Some("bool_pair_same_axis"), "bool_pair_same_axis"),

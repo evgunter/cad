@@ -121,7 +121,7 @@ const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 /// dropped and the one kept. A pair parted by less than that past the
 /// band can read "not apart", and never the other way: a gap decided
 /// along any axis is the certificate, so the merge is taken off the log
-/// (ledger row F60).
+/// (ledger row F61).
 ///
 /// **Where the set is the same at every scalar**: over a nominal
 /// (zero-width) box, but for a sine on the band's own edge. Over a wide
@@ -131,7 +131,7 @@ const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 /// merges.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F60): an undecided sine keeps both axes, each sound to read"
+    reason = "reader door, dropped (ledger row F61): an undecided sine keeps both axes, each sound to read"
 )]
 pub(crate) fn face_axes<'b, T: Decide + 'b>(
     faces: impl IntoIterator<Item = (&'b Body<T>, FaceKey)>,
@@ -151,11 +151,11 @@ pub(crate) fn face_axes<'b, T: Decide + 'b>(
     let one_direction = |n: UnitVec3<T>, k: UnitVec3<T>| {
         let parted = Margin::levered(n.get().cross(k.get()).norm(), lever);
         matches!(
-            check_unlogged(PAIR_SAME_AXIS, parted.value(), band, "F60"),
+            check_unlogged(PAIR_SAME_AXIS, parted.value(), band, "F61"),
             Ok(Sign::Zero)
         )
     };
-    unlogged("F60", || {
+    unlogged("F61", || {
         let mut kept: Vec<UnitVec3<T>> = Vec::new();
         for n in normals {
             if !kept.iter().any(|&k| one_direction(n, k)) {

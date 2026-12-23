@@ -2,11 +2,13 @@
 id: main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing
 kind: issue
 title: Main red: the search for where a span leaves a surface records its undecided probes on the node, so the tilted cut certifies no leaf
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: scalar/a-searchs-probes-are-not-the-bodys-questions
+closed: 2026-12-23
+pr: 10148
 ---
 
 
@@ -83,3 +85,7 @@ PR 10118's reviewer read the escalated decisions of the gate's build as
 that leaves a surface squarely puts a probe at 8 steps of `29/128`, 1.81
 escalations from it, which is between on and decided past, so the search
 escalates on a plain span at `f64` too and not only over a box.
+
+## Closed by PR 10148 (2026-12-23)
+
+How far a crossing is read along its edge is a choice now, and its probes are on no record of the node (`k_stats::trial`). On the PR's code merged with main, the four rows of `a_tilted_cut_is_read_through_the_door_interval` pass, and so do all 16 `revalue` rows, four of which the same search had made red.

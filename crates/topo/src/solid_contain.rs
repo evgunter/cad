@@ -394,9 +394,10 @@ pub enum PointInSolidError {
     },
     /// A `Cone` face whose region cannot be read
     /// ([`crate::ruled_region::ruled_face_region`]'s `None`): a boundary
-    /// edge that is not a line, a circle or an ellipse — a spline, or the
-    /// parabola or hyperbola a plane parallel to a generator leaves — or
-    /// one with no certified carrier between two points.
+    /// edge that is not a line, a circle, an ellipse or a spline (the
+    /// parabola or hyperbola a plane parallel to a generator leaves is
+    /// carried on one), or one with no certified carrier between two
+    /// points.
     ///
     /// The point-in-solid door refuses it only where such a face could
     /// decide the answer: the point on that cone within reach of the
@@ -468,8 +469,8 @@ pub enum PointInSolidError {
     /// A ray's hit on a `Cylinder` wall face could land inside it, and
     /// the face's region cannot be read
     /// ([`crate::ruled_region::ruled_face_region`]'s `None`): a boundary
-    /// edge that is not a line, a circle or an ellipse, or one with no
-    /// certified carrier between two points.
+    /// edge that is not a line, a circle, an ellipse or a spline, or one
+    /// with no certified carrier between two points.
     ///
     /// Confined the way [`Self::PartialConeFace`] is: a hit definitely
     /// outside a ball holding the face is a miss ([`FaceGeo::PartialWall`]),
@@ -689,8 +690,7 @@ impl PointInSolidError {
             }
             Self::WallOutlineUnsupported { .. } => {
                 "a probe ray from the material witness met a cylinder wall edged by a \
-                 curve that is not a flat cut across it, so the hit cannot be placed on it \
-                 exactly"
+                 curve the test cannot read, so the hit cannot be placed on it exactly"
             }
             Self::RootCountDisagrees { .. } => {
                 "a probe ray from the material witness met a torus face where the kernel's \
@@ -810,8 +810,7 @@ impl PointInSolidError {
                 "cannot tell what is inside the solid: one of its cone faces has an \
                  outline the inside/outside test cannot read. The solid itself is fine. \
                  Recourse: bound the cone face with straight lines through its apex, \
-                 circles about its axis, or flat cuts that cross it in an ellipse, \
-                 rather than a spline"
+                 circles about its axis, or curves where another surface cuts it"
             ),
             Self::PartialTorusFace { .. } => write!(
                 f,
@@ -848,10 +847,9 @@ impl PointInSolidError {
             Self::WallOutlineUnsupported { .. } => write!(
                 f,
                 "cannot tell what is inside the solid: the point, or where a test ray \
-                 from it met the boundary, lies where a cylinder wall with an edge that \
-                 is not a flat cut across it could hold it, and that outline cannot be \
-                 read. The solid itself is fine. Recourse: test a point farther from that \
-                 wall"
+                 from it met the boundary, lies where a cylinder wall with an edge the \
+                 test cannot read could hold it. The solid itself is fine. Recourse: \
+                 test a point farther from that wall"
             ),
             Self::RootCountDisagrees {
                 certified,
@@ -1027,8 +1025,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     },
     /// A cone face whose region this door cannot read
     /// ([`crate::ruled_region::ruled_face_region`]'s `None`: an edge that
-    /// is not a line, a circle or an ellipse). A query refuses only where
-    /// that region could matter: `q` on the double cone within the
+    /// is not a line, a circle, an ellipse or a spline). A query refuses
+    /// only where that region could matter: `q` on the double cone within the
     /// face's apex ball, or a ray that may meet the cone ahead within it
     /// — the sweep then tries the next ray, and the query refuses
     /// `PartialConeFace` only when every ray does ([`partial_ball`]).
@@ -6140,6 +6138,54 @@ mod torn_hop_rows {
             &mut body,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| ruled_face_region(b, face).map(|r| r.is_some()),
+        );
+    }
+}
+
+/// **An arc edge's room is read from its own ends** ([`edge_clearance`]):
+/// a millimetre's arc, and a box a hundredth of a zero wide about a point
+/// of its circle thirty zeros of arc to either side of its start. Zero
+/// inside and the chord to the start past it, to a tenth of a zero. Red
+/// where the box straddles whether its foot is in the arc.
+#[cfg(test)]
+#[test]
+#[allow(clippy::unwrap_used, reason = "a row over its own fixture")]
+fn a_short_arc_edges_room_is_its_distance() {
+    use geom_core::{Bounds as _, Interval};
+    let tol = Tol::witness();
+    let zero = tol.eps();
+    let of = |x: f64| Interval::from_bounds(x, x);
+    let long = (1e-3_f64).max(1e4 * zero);
+    let circle: geom::Curve3<Interval> = geom::Curve3::circle(
+        Point3::new(of(0.0), of(0.0), of(0.0)),
+        Vec3::new(of(0.0), of(0.0), of(1.0)),
+        geom_core::Size::fixture(of(1.0)),
+        Vec3::new(of(1.0), of(0.0), of(0.0)),
+    );
+    let (body, cap) = crate::test_support_fixtures::arc_cap(
+        circle.clone(),
+        (of(0.0), of(long)),
+        Vec3::zero(),
+        tol,
+    );
+    let edges = body
+        .linked_face(cap, crate::entity::EntityId::Face(cap), "face")
+        .edges();
+    let arc = edges
+        .iter()
+        .find(|e| {
+            let curve = body.edge(e.edge).and_then(crate::live::EdgeView::certified);
+            matches!(curve.unwrap().carrier(), geom::Curve3::Circle(_))
+        })
+        .unwrap();
+    for (along, want) in [(30.0, 0.0), (-30.0, 30.0)] {
+        let t: f64 = along * zero;
+        let about = |x: f64| Interval::from_bounds(x - 0.01 * zero, x + 0.01 * zero);
+        let m = Point3::new(about(t.cos()), about(t.sin()), of(0.0));
+        let got = edge_clearance(&body, arc, m, None).unwrap();
+        assert!(
+            got.lo() > (want - 0.1) * zero && got.hi() < (want + 0.1) * zero,
+            "{along} zeros along: {got:?}"
         );
     }
 }
