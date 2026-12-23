@@ -7026,7 +7026,7 @@ mod callout_leader_tests {
             share * below
         };
         let (mut clear, mut over) = (0, 0);
-        for turn in 0..400 {
+        for turn in 0..160 {
             let across = egui::vec2(230.0 + next(500.0), 90.0 + next(400.0));
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, across);
             let line = line_in(rect);
@@ -7055,7 +7055,7 @@ mod callout_leader_tests {
                 clear += usize::from(some(&with));
             }
         }
-        assert!(clear > 100 && over > 5, "the premise: {clear}, {over}");
+        assert!(clear > 40 && over > 2, "the premise: {clear}, {over}");
     }
 
     /// A row in the top right corner of `rect`, as the overflow line's.

@@ -1303,6 +1303,13 @@ pub fn mate_line(
     }))
 }
 
+/// The ends of a drawn plane's circle, and the foot and the tip of its
+/// normal.
+pub type DrawnPlane = (
+    Vec<pncad::geom_core::Point3<f64>>,
+    [pncad::geom_core::Point3<f64>; 2],
+);
+
 /// **A plane as it is drawn**: the ends of its circle's sides, and the foot
 /// and the tip of its normal, whose arrowhead's four legs run back from the
 /// tip. Of several planes, the last. `None` where `legs` is empty.
@@ -1310,12 +1317,7 @@ pub fn mate_line(
 /// # Panics
 ///
 /// Where the legs are not a plane's.
-pub fn drawn_plane(
-    legs: &[[f32; 3]],
-) -> Option<(
-    Vec<pncad::geom_core::Point3<f64>>,
-    [pncad::geom_core::Point3<f64>; 2],
-)> {
+pub fn drawn_plane(legs: &[[f32; 3]]) -> Option<DrawnPlane> {
     let ends = |of: &[[f32; 3]]| -> Vec<_> {
         of.iter()
             .map(|&[x, y, z]| pncad::geom_core::Point3::new(x.into(), y.into(), z.into()))

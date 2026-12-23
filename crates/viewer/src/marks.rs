@@ -916,9 +916,9 @@ const ARROWHEAD: f64 = 0.35;
 /// what the plane is drawn for, and half as wide.
 const NORMAL_HEAD: f64 = 0.15;
 
-/// How long the normal of a plane drawn across a body is, as a share of the
-/// body's reach over it: a face's own is as long as the face's reach
-/// ([`given`]), and the body's is the longer.
+/// How long the normal of a plane drawn across a body is
+/// ([`plane_across`]), as a share of the body's reach over it. A face's own
+/// is as long as the face's reach, which is the shorter.
 const ACROSS_NORMAL: f64 = 0.5;
 
 /// **The body `on` as a name read on it is scoped**: a node's one output,
@@ -1017,9 +1017,9 @@ pub fn given(
 ///
 /// It is drawn where the picture draws the body: across the body itself,
 /// or, where only copies of it are drawn, across each of them, carried as
-/// the copy is. A body drawn as neither (it went into another), or none
-/// held, leaves it across what is drawn of the plane's space, by the same
-/// rule. Empty where nothing of that space is drawn, and where the body and
+/// the copy is. A body drawn as neither (it went into another, or is
+/// hidden), or none held, leaves it across what is drawn of the plane's
+/// space, by the same rule. Empty where nothing of that space is drawn, and where the body and
 /// the plane are in different spaces, which the commit refuses.
 ///
 /// `landed` is the pair `index` was built from.
