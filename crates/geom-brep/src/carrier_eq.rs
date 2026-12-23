@@ -593,7 +593,7 @@ pub fn pair_door_reading<T: Decide>(
     extent: &ConsumedExtent<T>,
     band: Band,
 ) -> Result<PairDoorReading, CarrierEqError> {
-    pair_door_reading_over(c1, c2, extent, &FacesReach::none(), band)
+    pair_door_reading_over(c1, c2, extent, FacesReach::none, band)
 }
 
 /// [`pair_door_reading`] with two planes' displacement read over the
@@ -611,7 +611,9 @@ pub fn pair_door_reading<T: Decide>(
 /// the consumed extent; DESIGN `[coincidence.door]`). Each face lies in
 /// the ball, so on two planes the faces' reading is that region's, from
 /// above, where the ball's bounds it over the whole ball. The door reads
-/// the faces' geometry itself: no caller hands it a bound.
+/// the faces' geometry itself: no caller hands it a bound. `faces` is
+/// asked only of two planes the ladder reads one, the one pair read over
+/// them.
 ///
 /// # Errors
 ///
@@ -620,14 +622,14 @@ pub fn pair_door_reading_over<T: Decide>(
     c1: &CarrierDesc<T>,
     c2: &CarrierDesc<T>,
     extent: &ConsumedExtent<T>,
-    faces: &FacesReach<T>,
+    faces: impl FnOnce() -> FacesReach<T>,
     band: Band,
 ) -> Result<PairDoorReading, CarrierEqError> {
     match ladder_reading(c1, c2, extent, band)? {
         PairDoorReading::Verdict(CarrierVerdict::One { relation, margin }) => {
             let over_faces = match (c1, c2) {
                 (CarrierDesc::Plane(p1), CarrierDesc::Plane(p2)) => {
-                    faces.sup(&PlaneGap::of(p1, p2, relation))
+                    faces().sup(&PlaneGap::of(p1, p2, relation))
                 }
                 _ => None,
             };
@@ -1455,7 +1457,7 @@ mod tests {
                 ),
             ],
         );
-        match pair_door_reading_over(&a, &b, &extent, &faces, band()) {
+        match pair_door_reading_over(&a, &b, &extent, || faces.clone(), band()) {
             Ok(PairDoorReading::Verdict(CarrierVerdict::One {
                 relation: CarrierRelation::SameOriented,
                 ..
@@ -1472,7 +1474,7 @@ mod tests {
         let s1 = sphere([0.0, 0.0, 0.0], 2.0, true);
         let s2 = sphere([0.6 * e, 0.0, 0.0], 2.0 + 0.6 * e, true);
         assert_eq!(
-            pair_door_reading_over(&s1, &s2, &extent, &faces, band()),
+            pair_door_reading_over(&s1, &s2, &extent, || faces.clone(), band()),
             pair_door_reading(&s1, &s2, &extent, band()),
             "a sphere pair reads the ball"
         );
