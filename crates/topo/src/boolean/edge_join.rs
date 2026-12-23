@@ -2401,6 +2401,51 @@ mod join_door {
         }
     }
 
+    /// **`gone`'s line is run the way the joined edge runs**, whichever
+    /// way its own edge ran: the long piece of [`bent_at`] with its two
+    /// halves exchanged and its line drawn the other way. Red with `gone`'s
+    /// line taken as it stands, whose interval runs backward.
+    #[test]
+    fn a_long_line_is_turned_to_run_with_the_joined_edge() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for at in [1e-3, 10.0 - 1e-3] {
+            let (mut body, w, pieces) = bent_at(at, 0.4 * band.zero());
+            let &(_, long) = pieces.iter().max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+            let edges = body.edges_of_vertex(w).unwrap();
+            let e = edges
+                .into_iter()
+                .find(|&e| {
+                    direction(&body, e).dot(long) == long.dot(long) && {
+                        let d = body.get_edge(e).unwrap();
+                        let c = body.get_curve_geom(d.curve).unwrap().certified().unwrap();
+                        c.params().1 - c.params().0 > 1.0
+                    }
+                })
+                .unwrap();
+            let d = body.edges.get_mut(e).unwrap();
+            core::mem::swap(&mut d.he_plus, &mut d.he_minus);
+            let d = d.clone();
+            let (sf, sg) = crate::readback::edge_sides_of(&body, e, &d).surfaces();
+            let (v0, v1) = crate::query::edge_ends(&body, e);
+            let point = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let on = [sf, sg].map(|k| body.get_surface(k).unwrap());
+            let drafted = geom_brep::IntersectionDraft::of(None, (point(v0), point(v1)), on, band)
+                .into_intersection(geom_brep::SurfacePair::new(sf, sg));
+            let geom_brep::DraftedIntersection::Chord(spec) = drafted else {
+                panic!("no carrier to keep")
+            };
+            body.set_edge_curve(e, spec, tol).unwrap();
+            assert!(direction(&body, e).dot(long) < 0.0, "the long piece turned");
+            let now = joined_direction(&mut body, w);
+            let turn = now.cross(long).norm();
+            assert!(
+                turn < 1e-3 * band.zero(),
+                "split at {at}: turned by {turn:e}"
+            );
+        }
+    }
+
     /// **Where neither piece's line reaches, the joined line is drawn
     /// anew**, through the two ends: a ten-metre edge split at its middle,
     /// the split vertex nine tenths of the band's zero off its line, so

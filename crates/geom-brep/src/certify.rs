@@ -8149,6 +8149,105 @@ mod tests {
         );
     }
 
+    /// Review row (PR 10113). An edge along x between two vertices `0.9ε`
+    /// off `wall`, its line `0.4ε` past them, held from a record it was
+    /// certified on: whether the chord certifies against `wall`, and
+    /// whether what the draft picks does.
+    fn redescribed_on(wall: Surface<f64>, other: Surface<f64>) -> (bool, bool) {
+        let e = eps();
+        let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+        let (p0, p1) = (at(0.0, 0.9 * e), at(1.0, 0.9 * e));
+        let lever = || crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0));
+        let held = EdgeCurve::certify(
+            line_spec(at(0.0, 1.3 * e), at(1.0, 1.3 * e)),
+            p0,
+            p1,
+            |_| Err(crate::SurfaceMiss::Stale),
+            lever(),
+            band(),
+            NurbsLane::certified(),
+        )
+        .unwrap();
+        let (keys, lookup) = table(vec![wall.clone(), other.clone()]);
+        let pair = SurfacePair::new(keys[0], keys[1]);
+        let certifies = |existing: Option<&EdgeCurve<f64>>| {
+            let draft = IntersectionDraft::of(existing, (p0, p1), [&wall, &other], band());
+            let spec = match draft.into_intersection(pair) {
+                DraftedIntersection::Chord(spec) => spec,
+                DraftedIntersection::Kept(description) => EdgeCurveSpec {
+                    description,
+                    ..held.restated_spec()
+                },
+            };
+            EdgeCurve::certify(
+                spec,
+                p0,
+                p1,
+                &lookup,
+                lever(),
+                band(),
+                NurbsLane::certified(),
+            )
+            .is_ok()
+        };
+        (certifies(None), certifies(Some(&held)))
+    }
+
+    fn flat(n: Vec3<f64>) -> Surface<f64> {
+        Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), n, Vec3::unit_x()),
+        }
+    }
+
+    /// Review row (PR 10113): the plane `y = 0`, stated as a plane and as a
+    /// bilinear spline. The chord certifies on both, `0.9ε` off. Red on the
+    /// spline, where the test reads no distance, keeps the line `1.3ε` off
+    /// and the certificate refuses it.
+    #[test]
+    #[ignore = "review row, red on 7984b1998: a line is kept unasked on a spline wall"]
+    fn a_redescribed_edge_certifies_wherever_its_chord_does() {
+        let k = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = [(-1.0, -1.0), (-1.0, 1.0), (2.0, -1.0), (2.0, 1.0)]
+            .map(|(x, z)| Point3::new(x, 0.0, z))
+            .to_vec();
+        let net = geom::NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap();
+        let spline = Surface::Nurbs(std::sync::Arc::new(net));
+        for (name, wall) in [("plane", flat(Vec3::unit_y())), ("spline", spline)] {
+            let (chord, drafted) = redescribed_on(wall, flat(Vec3::unit_z()));
+            assert!(chord, "{name}: the chord certifies");
+            assert!(drafted, "{name}: so does what the draft picked");
+        }
+    }
+
+    /// Review row (PR 10113): a cylinder's generator one metre long, ten
+    /// metres along its line from the line's origin, leaning `0.4ε` a metre.
+    /// It is a ruling over its span, and its chord's image is the closed
+    /// form; the kept line's image reads its lean from the line's origin,
+    /// `4.4ε`, and is a projected one.
+    #[test]
+    #[ignore = "review row, red on 7984b1998: a kept generator's image is read from a far origin"]
+    fn a_kept_generators_image_is_its_chords_kind() {
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, -1.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let lean = 0.4 * eps();
+        let line = geom::Line {
+            origin: Point3::new(0.0, 0.0, -10.5 * lean),
+            dir: geom_core::UnitVec3::checked(Vec3::new(1.0, 0.0, lean).normalize()),
+        };
+        let ends = (line.at(10.0), line.at(11.0));
+        let on = [&wall, &flat(Vec3::unit_z())];
+        assert!(line_holds(&line, ends, on, band()), "the line is kept");
+        let closed = |line: geom::Line<f64>, (t0, t1): (f64, f64)| {
+            let image = crate::chart_pcurve_over(&Curve3::Line(line), t0, t1, &wall, band());
+            matches!(image, Ok(Pcurve::Harmonic { .. }))
+        };
+        let (chord, length) = geom::Line::chord(ends.0, ends.1);
+        assert!(closed(chord, (0.0, length)), "the chord's image");
+        assert!(closed(line, (10.0, 11.0)), "the kept line's");
+    }
+
     /// **The box is asked before the span, whatever the span**: an edge
     /// the box shows past it is refused as past it however its span
     /// stands. A line 2 km out over a reversed span, and the chord of a
