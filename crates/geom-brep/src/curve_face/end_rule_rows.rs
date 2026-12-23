@@ -600,7 +600,7 @@ fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
             &surface,
             &carrier,
             Run {
-                root: root,
+                root,
                 end: point(0.0)
             },
             band()
