@@ -281,6 +281,7 @@ const HOLDERS: &[&str] = &[
     "crates/mesh/src/chords.rs",
     "crates/mesh/src/nurbs_cert.rs",
     "crates/step-import/src/recognize_curve.rs",
+    "crates/topo/src/injective/one_run.rs",
     "crates/topo/src/props/quad_lane.rs",
 ];
 
@@ -1086,6 +1087,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          as `rate` does. \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
+    ),
+    (
+        "crates/topo/src/injective/one_run.rs",
+        2,
+        0,
+        "`reaches_under_a_turn`'s 2 are an edge's parameter span's ends, outward, off the \
+         boundary `boundary_of` returns only where every lifted value certifies; an infinite \
+         or not-a-number end reaches no range, which refuses the run",
     ),
     (
         "crates/topo/src/order_two.rs",
