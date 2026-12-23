@@ -28,6 +28,6 @@ Protocol `e4f7f90fbdb` (`docs/DESIGN-FORK-PROTOCOL.md`). Brief: `briefs/designer
 Agreement on the final state: A and C on what determines a direction; B differs. A and C differ on the face (check 6) and on what a record needs before it answers.
 Served models at the first reports: A `claude-opus-5-6`, B `claude-fable-5-2`, C `claude-opus-5-6`.
 
-## Round 2 (dispatched 2026-12-23 10:12Z)
+## Round 2 (dispatched 2026-12-23 10:07Z)
 
 Shown to all: the others' first reports, four facts that the orchestrator checked (the ruling of PR 5119 on a shell's role, PR 4690, check 9's silence off a plane, the embedding question not yet asked) and eight questions. `briefs/fork-loops-direction/round-2.md` on `scalar/briefs`.
