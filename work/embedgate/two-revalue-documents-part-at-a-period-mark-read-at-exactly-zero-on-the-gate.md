@@ -2,9 +2,11 @@
 id: two-revalue-documents-part-at-a-period-mark-read-at-exactly-zero-on-the-gate
 kind: issue
 title: On the gate, two documents built at two parameter values take different decisions after a period mark reads exactly 0 in one and a rounding below in the other
-status: open
+status: review
 opened: 2026-12-23
 priority: P2
+pr: 10118
+branch: embedgate/revalue-period-mark
 ---
 
 ## Finding
