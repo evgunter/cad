@@ -4860,11 +4860,14 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
 /// classifies at, and the carrier and interval the description is
 /// certified against if the class is transverse.
 ///
-/// A curved certified carrier ([`Curve3::is_curved`]) is kept with its
-/// interval — only the description changes — and is read at its
-/// [`EdgeCurve::mid_point`]. Anything else (a line, or no certified
-/// carrier yet) becomes the chord `p0 → p1`
-/// ([`EdgeCurveSpec::line_between`]), whose midpoint is on it.
+/// A certified carrier is kept with its interval: only the description
+/// changes, and the draft is read at its [`EdgeCurve::mid_point`]. A line
+/// is kept as a curve is, where it still holds the edge ([`line_holds`]).
+/// An edge's line is held once. Redrawn between the two ends, its direction
+/// would be worth the ends' rounding over the edge's length, and over a
+/// parameter box the box's width over it. Anything else (a line that no
+/// longer holds the edge, or no certified carrier yet) becomes the chord
+/// `p0 → p1` ([`EdgeCurveSpec::line_between`]), whose midpoint is on it.
 #[derive(Clone, Debug)]
 pub struct IntersectionDraft<T: Real> {
     /// The point the dihedral classifies at and the description pins.
@@ -4875,11 +4878,61 @@ pub struct IntersectionDraft<T: Real> {
     kept: bool,
 }
 
-impl<T: SpanLocate> IntersectionDraft<T> {
-    /// Reads the edge from its certified curve, if it has one, and the
-    /// points of `start(he_plus)` and `end(he_plus)`.
-    pub fn of(existing: Option<&EdgeCurve<T>>, p0: Point3<T>, p1: Point3<T>) -> Self {
-        match existing.filter(|c| c.carrier().is_curved()) {
+/// **Whether `line` is still the line of an edge between `ends` on
+/// `surfaces`**: each end within half the band's zero of the line, and the
+/// line's point there within half of it of each surface
+/// (`edge_line_holds`, a choice, ledger row F59).
+///
+/// A line certified on one span or on one surface record is not one on the
+/// next. Run on over a longer span, it leaves the far vertex by its own
+/// slack times the ratio of the lengths. Against another record of the
+/// surface, a vertex near the band's zero off it stands the line past the
+/// zero, where the chord, between two vertices each within it, cannot. So a
+/// line is kept where it holds the edge with room to spare, and is
+/// otherwise redrawn.
+///
+/// The pick decides nothing about the edge. The chord is what an edge with
+/// no line held gets, and the line that is stored is certified on the log,
+/// whichever it is. A surface with no distance in closed form (a spindle's
+/// sheet, a spline) is not asked, and the certificate alone reads the line
+/// against it, as it does a curve that is kept.
+pub fn line_holds<T: Decide>(
+    line: &geom::Line<T>,
+    ends: (Point3<T>, Point3<T>),
+    surfaces: [&Surface<T>; 2],
+    band: Band,
+) -> bool {
+    let mut miss = T::zero();
+    for end in [ends.0, ends.1] {
+        miss = miss.max(line.distance(end));
+        let at = line.at(line.param(end));
+        for surface in surfaces {
+            if let Some((off, _)) = crate::curve_face::carrier_distance::height(surface, at) {
+                miss = miss.max(off.abs());
+            }
+        }
+    }
+    let spare = band.zero_width().at::<T>() * T::from_f64(0.5) - miss;
+    let pick = geom_core::k_stats::choose("edge_line_holds", Margin::of(spare), "F59");
+    pick == geom_core::k_stats::Pick::Positive
+}
+
+impl<T: Decide> IntersectionDraft<T> {
+    /// Reads the edge from its certified curve, if it has one, the points
+    /// of `start(he_plus)` and `end(he_plus)`, and the surfaces it is to be
+    /// described on.
+    pub fn of(
+        existing: Option<&EdgeCurve<T>>,
+        (p0, p1): (Point3<T>, Point3<T>),
+        surfaces: [&Surface<T>; 2],
+        band: Band,
+    ) -> Self {
+        let kept = existing.filter(|c| {
+            c.carrier()
+                .as_line()
+                .is_none_or(|line| line_holds(&line, (p0, p1), surfaces, band))
+        });
+        match kept {
             Some(c) => {
                 let (t0, t1) = c.params();
                 Self {
@@ -8041,6 +8094,58 @@ mod tests {
                  {}",
                 crate::recourse::defect_ending(crate::recourse::Reading::Build)
             )
+        );
+    }
+
+    /// **A line is kept where it holds the edge on the surfaces it is
+    /// described on, and redrawn where it does not.** An edge ten metres
+    /// along x between two vertices `0.9ε` off the plane `y = 0`, its line
+    /// `lift` past them. At rounding it is kept against a plane its
+    /// vertices stand on, turned from the chord as it was stored. `0.4ε`
+    /// past them it is still an edge of its vertices, but `1.3ε` off that
+    /// plane, where the chord is `0.9ε` off. Red where a line is kept on its
+    /// ends alone, and where every line is redrawn.
+    #[test]
+    fn a_line_is_kept_only_where_it_holds_the_edge_on_its_surfaces() {
+        let eps = band().zero();
+        let plane = |y: f64, n: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, y, 0.0), n, Vec3::unit_x()),
+        };
+        let (floor, near) = (plane(0.0, Vec3::unit_y()), plane(0.9 * eps, Vec3::unit_y()));
+        let wall = plane(0.0, Vec3::unit_z());
+        let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+        let ends = (at(0.0, 0.9 * eps), at(10.0, 0.9 * eps));
+        let edge = |lift: f64| {
+            EdgeCurve::certify(
+                EdgeCurveSpec::line_between(
+                    at(0.0, 0.9 * eps + lift),
+                    at(10.0, 0.9 * eps + 0.5 * lift),
+                ),
+                ends.0,
+                ends.1,
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+            .unwrap()
+        };
+        let kept = |lift: f64, on: &Surface<f64>| {
+            let edge = edge(lift);
+            let draft = IntersectionDraft::of(Some(&edge), ends, [on, &wall], band());
+            let same = draft.span().0.same_content(edge.carrier());
+            assert_eq!(draft.kept, same, "a kept draft is the edge's own line");
+            same
+        };
+        assert!(
+            kept(0.1 * eps, &near),
+            "a line at its vertices, on the plane"
+        );
+        assert!(kept(0.4 * eps, &near), "a line within the slack of both");
+        assert!(!kept(0.6 * eps, &near), "a line past the slack of a vertex");
+        assert!(
+            !kept(0.4 * eps, &floor),
+            "a line past the zero of the plane"
         );
     }
 
