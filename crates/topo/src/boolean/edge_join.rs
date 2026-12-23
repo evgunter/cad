@@ -1470,15 +1470,15 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
 /// by content ([`geom::Curve3::same_content`]) and stands at `kept`'s
 /// parameter `tw` at the vertex, its interval is one of that carrier with
 /// `tw` at one end, so its far end `gx` is the joined edge's far
-/// parameter. Two chords of one fitted section are spans of one spline,
-/// and one that leaves its site backward holds it run back
-/// ([`geom_brep::carrier_run_back`]), whose point at `t` is the spline's
+/// parameter. Two chords of one section are spans of one curve, and one
+/// that leaves its site backward holds it run back
+/// ([`geom_brep::carrier_run_back`]), whose point at `t` is the curve's
 /// own at `−t`: such a `gone` is read at its negated parameters. `None`
 /// otherwise, or where `gx` does not lie past `tw` away from `kept`.
 /// Exact, since a split restates its parent's carrier verbatim on both
-/// children, and a net's reflection through 0 is exact; at a scalar whose values are not plain
-/// constants (an interval wider than a point, a derivative, a symbol)
-/// nothing carries.
+/// children, and running a curve back is exact; at a scalar whose values
+/// are not plain constants (an interval wider than a point, a
+/// derivative, a symbol) nothing carries.
 fn carried_far<T: Decide>(
     carrier: &geom::Curve3<T>,
     tw: T,
@@ -1492,10 +1492,7 @@ fn carried_far<T: Decide>(
             (Some(x), Some(y)) if x == y
         )
     };
-    let run_back = || {
-        matches!(gone, geom::Curve3::Nurbs(_))
-            && carrier.same_content(&geom_brep::carrier_run_back(gone))
-    };
+    let run_back = || carrier.same_content(&geom_brep::carrier_run_back(gone));
     let gx = if at_tw(gw) && carrier.same_content(gone) {
         gx
     } else if at_tw(-gw) && run_back() {
@@ -2044,43 +2041,46 @@ mod carry {
         }
     }
 
-    /// **A spline beside itself run back carries at the negated
-    /// parameters**: two chords of one fitted section that leave their
-    /// sites opposite ways hold its net and the net's reflection, and a
-    /// clamped net has no walk to fall back on, so the join refuses where
-    /// this reads nothing. Red under a carry of the same net alone, and
-    /// under one that answers in the reflection's own parameter.
+    /// **A curve beside itself run back carries at the negated
+    /// parameters**, of every kind: two chords of one section that leave
+    /// their sites opposite ways hold its curve and that curve run back,
+    /// and a clamped net has no walk to fall back on, so the join refuses
+    /// where this reads nothing. Red under a carry of the same curve
+    /// alone, and under one that answers in the reversed curve's own
+    /// parameter.
     #[test]
-    fn a_spline_beside_itself_run_back_carries_at_the_negated_parameters() {
-        let (_, kept, twin) = carriers().pop().expect("the spline is last");
-        let back = geom_brep::carrier_run_back;
-        let gone = back(&kept);
-        assert_eq!(
-            carried_far(&kept, 0.4, false, &gone, (-0.4, -0.7)),
-            Some(0.7),
-            "forward"
-        );
-        assert_eq!(
-            carried_far(&kept, 0.4, true, &gone, (-0.4, -0.2)),
-            Some(0.2),
-            "backward"
-        );
-        assert_eq!(
-            carried_far(&gone, -0.4, true, &kept, (0.4, 0.7)),
-            Some(-0.7),
-            "the kept one the one run back"
-        );
-        for (what, gone, at) in [
-            ("a twin's reflection", back(&twin), (-0.4, -0.7)),
-            (
-                "another parameter",
-                gone.clone(),
-                (f64::next_up(-0.4), -0.7),
-            ),
-            ("the parameter not negated", gone.clone(), (0.4, 0.7)),
-            ("the kept one's side", gone.clone(), (-0.4, -0.3)),
-        ] {
-            assert_eq!(carried_far(&kept, 0.4, false, &gone, at), None, "{what}");
+    fn a_curve_beside_itself_run_back_carries_at_the_negated_parameters() {
+        for (kind, kept, twin) in carriers() {
+            let back = geom_brep::carrier_run_back;
+            let gone = back(&kept);
+            assert_eq!(
+                carried_far(&kept, 0.4, false, &gone, (-0.4, -0.7)),
+                Some(0.7),
+                "{kind}: forward"
+            );
+            assert_eq!(
+                carried_far(&kept, 0.4, true, &gone, (-0.4, -0.2)),
+                Some(0.2),
+                "{kind}: backward"
+            );
+            assert_eq!(
+                carried_far(&gone, -0.4, true, &kept, (0.4, 0.7)),
+                Some(-0.7),
+                "{kind}: the kept one the one run back"
+            );
+            let near = f64::next_up(-0.4);
+            for (what, gone, at) in [
+                ("a twin's reversal", back(&twin), (-0.4, -0.7)),
+                ("another parameter", gone.clone(), (near, -0.7)),
+                ("the parameter not negated", gone.clone(), (0.4, 0.7)),
+                ("the kept one's side", gone.clone(), (-0.4, -0.3)),
+            ] {
+                assert_eq!(
+                    carried_far(&kept, 0.4, false, &gone, at),
+                    None,
+                    "{kind}: {what}"
+                );
+            }
         }
     }
 
