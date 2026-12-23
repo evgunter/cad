@@ -11905,6 +11905,14 @@ fn unread_corners(
                     || beside_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
                     || far_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
             };
+            if let Some(path) = std::env::var_os("JTRACE").filter(|_| on_shared(&v) && at_v.len() > 1 && at_v.iter().any(curved) && !reads(piece.surface, b, piece.whole)) {
+                use std::io::Write;
+                let line = format!("unread {:?} {:?} at {v:?}: walls {:?} near {:?} shared {:?}\n", piece.face, piece.surface.kind(), at_v.iter().map(|&i| { let e = &b.edges[i]; (e.key, e.ends, e.uses.len(), curved(&i), e.uses.iter().map(|u| u.iso.map(|i| (i.held == Axis::U, mid(i.at)))).collect::<Vec<_>>(), e.arc.as_ref().map(|(k, t)| (format!("{:?}", k.kind()), mid(t.0), mid(t.1)))) }).collect::<Vec<_>>(), near_edges.iter().map(|&i| b.edges[i].key).collect::<Vec<_>>(), near_vertices);
+                static SEEN: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+                if SEEN.lock().expect("log").insert(line.clone()) {
+                    std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log").write_all(line.as_bytes()).expect("log");
+                }
+            }
             on_shared(&v)
                 && at_v.len() > 1
                 && at_v.iter().any(curved)
