@@ -726,7 +726,7 @@ fn a_live_mirrors_plane_re_picks_onto_another_face() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("a plane is held");
     let steps = session.history().len();
     let outcome = session.perform(op);

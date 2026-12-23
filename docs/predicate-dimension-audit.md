@@ -611,6 +611,7 @@ which is what actually moves the number.
 | boolean/join.rs (`along_sign`) | bool_join_foot_travel | a DIFFERENCE of two such parameters, metered by that speed: which partner's foot the germ reaches first | m | OK |
 | boolean/join.rs (`along_sign`) | bool_join_line_travel | a DIFFERENCE of two partners' foot parameters on a straight germ's line, each the germ's unit direction · the chord to the partner: which partner the germ reaches first | m | OK |
 | boolean/join.rs (`ring_run_ccw`, through `Body::planar_run_winding_decided`) | bool_ring_run_winding | (n̂ · Newell sum, each curved edge's bulge added) / run perimeter, the closing curve's length included — 2A/P, the run's mean width | m | FIXED (F4; was a bare **m² AREA**) |
+| boolean/fate.rs (`chord`, through `Body::planar_run_winding_decided`; `circular`, through `Body::closed_curve_winding`) | bool_ring_run_winding | the same sum over the ring a kept edge closes, its own curve the closing one: 2A/P, the mean width of the piece the cut makes | m | OK |
 | boolean/ops.rs:1194–1480 | bool_sphere_* | radius/gap differences; sin × radius | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_parallel | sin(n̂1,n̂2) × arm | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_orient | cos(n̂1,n̂2) × arm | m | FIXED (was bare cosine) |
@@ -1072,12 +1073,13 @@ speculative — each row below states what it measured):
   area B), so it flags the plate's 3 mm cube at 1e-9 and 1e-12 and not
   at 1e-6 (`test_support_volume`'s module docs; its
   `the_slack_is_eps_over_the_operands_boundary` pins the slack).
-- **F4** `bool_ring_run_winding` (one predicate, five readers — the
-  boolean join's ring lane `ring_run_ccw`, the merge's role assigner
+- **F4** `bool_ring_run_winding` (one predicate, six readers — the
+  boolean join's ring lane `ring_run_ccw`, the fate cut's ring
+  (`boolean/fate.rs`, `chord` and `circular`), the merge's role assigner
   `merged_outline_ring`, tier 3's check 6 planar arm, the splitter's
   `section_loops::loop_sense` and the chord joiner's
   `RimSide::holds_outer` — and one arithmetic home,
-  `crate::loop_winding`, which all five read): the Newell AREA is
+  `crate::loop_winding`, which all six read): the Newell AREA is
   divided by the region's boundary PERIMETER, giving `2A/P` — the
   ring's MEAN WIDTH, the distance the boundary would have to move to
   sweep the enclosed region away, and the same quantity
@@ -1094,9 +1096,8 @@ speculative — each row below states what it measured):
   region's margin under ε, which is decided Zero, so no edge is
   charged for its whole carrier's fastest stretch (measured before
   that held for a spline: 85× to 2500× the length, and Zero on regions
-  26ε to 5 mm wide). For the join's open run the perimeter includes
-  the curve that
-  closes it. This retires an
+  26ε to 5 mm wide). For an open run, the join's or the fate cut's, the perimeter
+  includes the curve that closes it. This retires an
   EXECUTED in-band refusal: at ε = 1e-6 the mm pocket-subtract twin
   refused typed on a 2e-6 m² margin inside Band{1e-6, 1e-5}; the same
   decisions now carry 5e-4 / 7.5e-4 / 1e-3 m and compute on every ε row
@@ -2634,6 +2635,20 @@ Flagged, NOT fixed here (dispositions):
   certification arithmetic. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
+
+- **F59** (added by BOXFINISH's ring reader)
+  `topo/src/pcurves_rings.rs` `reference_point`: the azimuth's lever at
+  each of a ring's sampled points, under `ring_place_arm`, in metres.
+  It ranks the points and picks the one a ring is placed by. What keeps
+  it off the logged doors is that no answer rests on the pick: two loops
+  of a face do not cross, though they may touch, so every point of a ring
+  is placed by the same shift (the module's docs). The pick decides only
+  whether the reading that follows settles, and that reading decides its
+  own arms inside the question `ring_place_side`, whose answer the log
+  holds. Logged, a sample beside a pole whose lever is in band would leave
+  an escalation on a ring that was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
+  `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
