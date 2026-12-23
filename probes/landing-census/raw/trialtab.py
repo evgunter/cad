@@ -40,7 +40,7 @@ def holder(r):
     if any(a in t for a in EDGE): return 'shared-edge lane'
     if any(a in t for a in CARRY) or k=='VT 7+8+9+10': return 'carry lane'
     if k=='VT 1+14': return '1: embedgate/pinned-two-face-pair; 14: carry lane, after its cause 6'
-    if 'a_round_tilted_to_bend' in t: return 'shared-edge lane (not in its brief)'
+    if 'a_round_tilted_to_bend' in t: return 'carry lane, after its cause 6'
     h=lane.get(k) or 'none'
     return h
 def freed(r):

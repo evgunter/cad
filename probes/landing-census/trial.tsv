@@ -115,7 +115,7 @@ sweep::all sign_walk_plus_v::the_sign_walks_narrower_bracket_holds_the_closed_fo
 sweep::all parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region	SEAM-ON-WALL	shared-edge lane	still refused			Uncertified	same stop		25.1	
 sweep::all a_long_bound_beside_a_short_arm::a_boss_poking_out_of_a_hole	V-NEAR	plane-vertex lane (PR 10100, depth floor)	still refused			Uncertified	same stop		0.7	
 sweep::all a_tangent_joint_on_near_concentric_carriers::a_joint_at_a_crossing_builds_a_corner	SINGLE	budget lane	still refused	3v1/4v1		Budget/Pairs	same stop		164.6	
-sweep::all an_arc_tangent_at_a_boolean_vertex::a_round_tilted_to_bend_its_arc_out_of_the_slab_answers	SINGLE	shared-edge lane (not in its brief)	still refused	8v3/13v1	Edge 21v3	Departure at Edge	same stop		2.0	
+sweep::all an_arc_tangent_at_a_boolean_vertex::a_round_tilted_to_bend_its_arc_out_of_the_slab_answers	SINGLE	carry lane, after its cause 6	still refused	8v3/13v1	Edge 21v3	Departure at Edge	same stop		2.0	
 sweep::all bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window	SINGLE	budget lane	still refused	2v1/6v1		Budget/Pairs	same stop		61.3	
 editor-core::all intent_e_operation_frame_of_reads::every_corpus_document_reads_alike_in_a_second_computing_frame	SINGLE	shared-edge lane	still refused	1v21/3v1	Edge 19v5	Departure at Edge	same stop		52.3	
 sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling	SINGLE	shared-edge lane	still refused			Uncertified	same stop		13.0	
