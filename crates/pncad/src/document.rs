@@ -143,8 +143,8 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // environment (`Doc::member_envs`) are what a reader of one evaluates in.
 pub use editor_core::{
     Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftSection, MintId,
-    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotId, SlotKind, Spell,
-    StationMove, TubeWindow, VectorSlot,
+    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotDimension, SlotId,
+    SlotKind, Spell, StationMove, TubeWindow, VectorSlot,
 };
 pub use editor_core::{
     Index, IndexFault, IndexSeat, MemberAt, MemberCountFault, MemberEnv, Reached, SourceFault,
@@ -179,8 +179,9 @@ pub use editor_core::{Label, LabelFault};
 // K-census consumer can name the row rather than spell the string.
 // `Claim` and `ClearanceBounds` are what `Node::Assertion` holds: a
 // value against a bound, or a clearance between two seats within its
-// bounds; `BoundEnd` addresses a clearance's bound slot
-// (`SlotId::ClearanceBound`), `BoundShape` is how a claim bounds
+// bounds; a value claim's bound is the slot `SlotId::Bound`, and
+// `BoundEnd` addresses a clearance's (`SlotId::ClearanceBound`),
+// `BoundShape` is how a claim bounds
 // (`DocEdit::SetBoundShape`), and `ReshapedEnd` is what each end holds
 // when `ClearanceBounds::reshaped` changes that shape.
 // `SitedFace` is a mate's head — a `SitedRef` whose name is a

@@ -19,7 +19,7 @@
 //!   boxes ([`NurbsBoxes::deriv_box_closed`], [`NurbsBoxes::speed_sup`])
 //!   and `∇f` over the cell's box (the plane's unit normal), its
 //!   numerator met with its readings about the cell's middle
-//!   ([`ChartPhi::partial_closed`]), levered by the feature extent, is decided off
+//!   ([`crate::ssi::enclose::ClosedWindow::partial`]), levered by the feature extent, is decided off
 //!   zero (`spline_sweep_regular`), as the march decides
 //!   transversality;
 //! - **claimed** where a decided critical point's region holds it;
@@ -213,7 +213,7 @@ pub(super) fn sweep(
     };
     // Whether the wall's slope off the partner along `u` or `v` over a
     // cell is decided off zero: `φ`'s partial over the closed cell
-    // ([`ChartPhi::partial_closed`]), over the upper bounds of `‖∇f‖` and
+    // ([`crate::ssi::enclose::ClosedWindow::partial`]), over the upper bounds of `‖∇f‖` and
     // `‖S_d‖` there.
     let chart = ChartPhi(phi);
     let regular = |cell: UvRect| {
@@ -225,20 +225,13 @@ pub(super) fn sweep(
                 if !(speed.is_finite() && speed > 0.0) {
                     return false;
                 }
-                let slope = ChartPhi::partial_closed(boxes, &at, along_u)
-                    / (length * Interval::from_certified(speed));
+                let slope = at.partial(along_u) / (length * Interval::from_certified(speed));
                 off_as("spline_sweep_regular", Margin::levered(slope, extent))
             })
         })
     };
     // `φ` over a cell, in metres: a floor on its distance, signed.
-    let value = |cell: UvRect| {
-        let b = cell
-            .window()
-            .map_or_else(crate::ssi::enclose::refused_box, |w| boxes.rect_box(w));
-        let q = phi.framed(b);
-        floor_metres(phi, phi.value(q), q)
-    };
+    let value = |cell: UvRect| certified_metres(chart.metres(boxes, cell.window()));
     // The side of the partner a cell is decided on (`true` above), or
     // `None` where it is not excluded.
     let side = |cell: UvRect, metres: Interval| {
@@ -463,29 +456,23 @@ pub(super) fn sweep(
 /// ([`super::sides`]).
 pub(super) const EXCLUDED: &str = "spline_sweep_excluded";
 
-/// **`φ` over a piece of the wall, in metres**: a signed floor on the
-/// distance from the partner `phi` of the piece's points, from `f`, the
-/// form's enclosure over it, and `q`, its box in the partner's frame.
+/// **`φ` over a piece of the wall, in metres** ([`ChartPhi::metres`],
+/// [`ChartPhi::metres_of`]), where it certifies.
 ///
 /// # Errors
 ///
-/// [`SsiError::UnsupportedCertificate`] where it does not certify.
-pub(super) fn floor_metres(
-    phi: Phi<'_>,
-    f: Interval,
-    q: Vec3<Interval>,
-) -> Result<Interval, SsiError> {
-    let metres = phi.floor_metres(f, q);
+/// [`SsiError::UnsupportedCertificate`] where it does not.
+pub(super) fn certified_metres(metres: Interval) -> Result<Interval, SsiError> {
     if metres.is_certified() {
         Ok(metres)
     } else {
         Err(SsiError::UnsupportedCertificate {
-            what: "a partner's form over a cell of the wall does not certify",
+            what: "a partner's form over a cell or a side's stretch of the wall does not certify",
         })
     }
 }
 
-/// **Why a piece's `φ` in metres is not excluded** ([`floor_metres`]):
+/// **Why a piece's `φ` in metres is not excluded** ([`certified_metres`]):
 /// the band's escalation, where it reads within the band, decided Zero or
 /// in band; `None` where it is decided past it. A piece decided within
 /// zero of the partner is nearer than one in band.

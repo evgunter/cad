@@ -1255,7 +1255,7 @@ fn a_slot_the_rewrite_cannot_name_refuses_typed() {
             seed,
             tol()
         ),
-        Err(RangeRefusal::StructuralSlot {
+        Err(RangeRefusal::CountSlot {
             node: doc.spoken(pattern),
             slot: INDEX
         })
@@ -1369,7 +1369,7 @@ fn a_structural_slot_on_a_node_that_has_none_is_an_unknown_slot() {
             RangeSeed::symmetric(0.25),
             tol()
         ),
-        Err(RangeRefusal::StructuralSlot {
+        Err(RangeRefusal::CountSlot {
             node: patterned_doc.spoken(pattern),
             slot: INDEX
         })
