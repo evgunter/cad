@@ -1782,3 +1782,8 @@ mod tests {
         symbolic((0.0, 0.0), |h| row("Sym<Interval>", h));
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "ring_side_review_rows.rs"]
+mod review_rows;
