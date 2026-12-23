@@ -11,7 +11,9 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use super::on_surface::{Charted, MeetingReach, Met, OnEdge, OnSurface, Shape, SurfaceCurve};
+use super::on_surface::{
+    Charted, MeetSide, MeetingReach, Met, OnEdge, OnSurface, Shape, SurfaceCurve,
+};
 use crate::SurfaceKey;
 use core::f64::consts::{PI, TAU};
 use geom::Curve3;
@@ -316,7 +318,7 @@ fn met<T: crate::ScalarLanes>(
                 return None;
             };
             let width = (y.map(hi) - y.map(|c| ends(c).0)).norm();
-            m.sided.then(|| (y.map(hi), hi(t), hi(reach) + width))
+            matches!(m.side, MeetSide::Own).then(|| (y.map(hi), hi(t), hi(reach) + width))
         })
         .collect()
 }
@@ -326,7 +328,7 @@ fn alone(x: f64) -> (f64, f64) {
     (x, x)
 }
 fn enclosed(x: Interval) -> (f64, f64) {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     (x.lo(), x.hi())
 }
 

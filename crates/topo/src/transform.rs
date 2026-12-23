@@ -20,7 +20,7 @@
 //! the image would catch it, and the type is what keeps it out.
 //!
 //! Every certificate is **carried**, never re-derived. A certificate
-//! states distances (an edge's `{samples, max_residual}`, a pcurve
+//! states distances (an edge's `{samples, max_residual, limb_sup}`, a pcurve
 //! row's norms, an offset fit's limbs) and a turn in the carrier's own
 //! parameter, and an isometry keeps every distance, so each certificate
 //! of the source is one of the image. It keeps every parameter too, but
@@ -813,7 +813,7 @@ pub(crate) fn map_isometry<T: Decide>(
         // A squared line's parameter is stretched, so its chart images are
         // read on the new one: each stated image restated, each stored row
         // as the row answers ([`geom_brep::PcurveCache::stretched`]).
-        let stretched = stretch.structure_bracket() != Some((1.0, 1.0));
+        let stretched = stretch.point_value() != Some(1.0);
         if stretched {
             let edge = out.edges.get(ek).ok_or(TransformError::Corrupt {
                 found: "an edge vanished mid-walk",

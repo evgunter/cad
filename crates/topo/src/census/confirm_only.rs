@@ -164,7 +164,7 @@ pub(crate) fn decided_apart<T: crate::props::AtRestPolicy>(
         Item::Face(f) => Some((body, f)),
         _ => None,
     });
-    let mut axes = crate::separating::face_axes(faces, band, None);
+    let mut axes = crate::separating::face_axes(faces, band);
     axes.extend(crate::separating::world_axes());
     crate::separating::apart((body, x), (body, y), &axes, 0.0, band).then(|| record.kind().stale())
 }

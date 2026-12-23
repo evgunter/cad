@@ -54,7 +54,8 @@ fn cert4r1_my_fused_tangency_replays_at_f64() {
 /// before the unit, a profile of this shape came back refused.
 #[test]
 fn cert4r1_my_fused_tangency_is_input_width_at_interval() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let prog = my_eye();
     let iv = try_replay_at::<Interval>(&prog)
         .unwrap_or_else(|e| panic!("the interval lane refused my authored tangency: {e}"));
@@ -95,7 +96,8 @@ fn cert4r1_my_fused_tangency_is_input_width_at_interval() {
 /// over four decades of scale and REPORTS the widths.
 #[test]
 fn cert4r1_the_enclosure_width_scales_with_the_profile() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     fn eye_at(s: f64) -> Vec<Step<f64>> {
         Open.arc_fillet_arc(
             Center {
