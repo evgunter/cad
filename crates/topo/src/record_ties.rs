@@ -401,6 +401,156 @@ fn a_recorded_edge_tie_is_shared_and_only_there() {
     }
 }
 
+/// **An end pin is kept only at a vertex no tie names**
+/// (`injective::Facts::end_pins`). A pin is one edge's carrier from its
+/// own vertex's stored point, and a tie reads that vertex as one with
+/// another point, so the composed corner read is handed no pin there. Each
+/// body holds real ties: two pinches tied by record on point keys of their
+/// own, wedge corners resting inside an edge, pyramid apexes resting inside
+/// a face, and two wedges' edges tied end to end. On every face, each end of
+/// each whole rim holds a pin exactly where neither its vertex nor its edge
+/// is in a tie. Red if a pin is kept at a class of vertices, at a vertex
+/// tied inside an edge or a face, which its own faces name as itself, or on
+/// a tied edge.
+#[test]
+fn an_end_pin_is_withheld_at_every_tied_vertex_and_nowhere_else() {
+    let mut pinched = two_pinches();
+    let pairs = [at_pinch(&pinched, TOP), at_pinch(&pinched, BOTTOM)];
+    // Read before the move, which changes no point: a tie by record alone
+    // is one tier 3 would have joined.
+    let facts = crate::geometric(&pinched, tol()).expect("the pinched body passes tier 3");
+    let mut facts = facts.facts().clone();
+    for [_, v] in pairs {
+        let key = pinched.get_vertex(v).expect("a live vertex").point;
+        let p = *pinched.get_point(key).expect("the vertex's point resolves");
+        (pinched.move_vertices(&[v], p)).expect("the vertex moves onto a key of its own");
+    }
+    let ties = RecordTies {
+        vertices: pairs.to_vec(),
+        ..RecordTies::default()
+    };
+    facts.keep_record_ties(&pinched, ties, band());
+    let corners = corners_on_an_edge(&[0.25, 0.75]);
+    let apexes = apexes_on_a_face(&[0.25, 0.75]);
+    let lines = united(
+        &wedge((0.0, 0.0), (0.0, 90.0), (0.5, 1.5)),
+        &wedge((0.0, 0.0), (200.0, 250.0), (0.5, 1.5)),
+    );
+    let block = block((-0.5, 1.5), (-0.5, 0.5), (0.5, 1.0));
+    let lines = united(&lines, &block);
+    for (what, of) in [
+        ("pinches", crate::Geometric::new(&pinched, Arc::new(facts))),
+        ("corners on an edge", corners.geometric()),
+        ("apexes on a face", apexes.geometric()),
+        ("edges end to end", lines.geometric()),
+    ] {
+        let ties = of.facts().record_ties();
+        let mut tied: std::collections::BTreeSet<VertexKey> =
+            ties.vertices.iter().flatten().copied().collect();
+        tied.extend(ties.on_edges.iter().map(|&(v, _)| v));
+        tied.extend(ties.on_faces.iter().map(|&(v, _)| v));
+        assert!(!tied.is_empty(), "{what}: the body holds a tie");
+        let lined: std::collections::BTreeSet<crate::EdgeKey> =
+            ties.edges.iter().flatten().map(|&(e, _)| e).collect();
+        let (mut withheld, mut kept) = (0, 0);
+        for (face, boundary) in crate::clearance::gate_boundaries(&of).expect("each face reads") {
+            for rim in &boundary.edges {
+                // A piece of a cut rim is named by no edge of the body.
+                if of.body().edge(rim.key).is_none() {
+                    assert_eq!(boundary.pins_held(rim), Some([false; 2]), "{what}: a piece");
+                    continue;
+                }
+                let ends = <[_; 2]>::from(crate::query::edge_ends(of.body(), rim.key));
+                // A tied edge's rim is read on its class's carrier: neither
+                // of its pins is kept, whatever its far end is.
+                let whole = !lined.contains(&rim.key);
+                let free = ends.map(|v| whole && !tied.contains(&v));
+                assert_eq!(
+                    boundary.pins_held(rim),
+                    Some(free),
+                    "{what}: {face:?}'s rim {:?} from {ends:?}, tied {tied:?}",
+                    rim.key
+                );
+                withheld += free.iter().filter(|f| !**f).count();
+                kept += free.iter().filter(|f| **f).count();
+            }
+        }
+        assert!(
+            withheld > 0 && kept > 0,
+            "{what}: {withheld} pins withheld, {kept} kept"
+        );
+    }
+}
+
+/// **An open edge whose two ends a record ties is read on its span**
+/// (`injective::Rim::tied_ends`): its names close it, and its carrier's two
+/// ends stand apart by the tie's own distance, so it is read by no lap. A
+/// reading of the facts alone: a brick's edge with its own two ends kept as
+/// a tie, which no valid body holds. One that did would hold an open edge
+/// whose ends stand within the band of each other and nowhere near it
+/// between, which no fixture here poses. The other edges are closed by no
+/// name. Red if a rim is read by laps wherever its names close it.
+#[test]
+fn an_open_edge_with_tied_ends_is_read_by_no_lap() {
+    let body = block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
+    let (edge, _) = body.edges().next().expect("an edge");
+    let (a, b) = crate::query::edge_ends(&body, edge);
+    let mut facts = body.geometric().facts().clone();
+    let ties = RecordTies {
+        vertices: vec![[a, b]],
+        ..RecordTies::default()
+    };
+    facts.keep_record_ties(&body, ties, band());
+    let of = crate::Geometric::new(&body, Arc::new(facts));
+    let mut read = 0;
+    for (_, boundary) in crate::clearance::gate_boundaries(&of).expect("each face reads") {
+        for rim in &boundary.edges {
+            let own = rim.key == edge;
+            assert_eq!(rim.ends[0] == rim.ends[1], own, "closed by name: {rim:?}");
+            assert_eq!(rim.tied_ends, own, "by a tie alone: {rim:?}");
+            assert!(!rim.read_by_laps(), "an open edge has no lap: {rim:?}");
+            read += usize::from(own);
+        }
+    }
+    assert_eq!(read, 2, "the edge's two faces");
+}
+
+/// **An open arc whose two ends a tie names as one is no whole turn of its
+/// chart line** (`injective::Iso::full`): a face's rim along it is covered
+/// from end to end, never all the way round. Each edge in turn of a torus
+/// patch bounded by coordinate lines, its own two ends kept as a tie: a
+/// reading of the facts alone, as above. Red if an arc closed by its names
+/// is read as its whole line.
+#[test]
+fn an_open_arc_with_tied_ends_is_not_its_whole_chart_line() {
+    let (body, face) = crate::boxes::tests::torus_wall(
+        Point3::new(1.7, -2.3, 0.45),
+        geom_core::Vec3::unit_z(),
+        geom_core::Vec3::unit_x(),
+        2.0,
+        0.5,
+        (0.3, 1.9),
+        (-0.7, 0.8),
+    );
+    for (edge, _) in body.edges() {
+        let (a, b) = crate::query::edge_ends(&body, edge);
+        let ties = RecordTies {
+            vertices: vec![[a, b]],
+            ..RecordTies::default()
+        };
+        let ties = crate::clearance::PointTies::of_tied(&body, &ties);
+        let (_, boundary, _) =
+            crate::clearance::boundary_of(&body, face, &ties).expect("the patch lifts");
+        let rim = boundary.edges.iter().find(|r| r.key == edge);
+        let rim = rim.expect("the patch holds the edge");
+        assert!(rim.ends[0] == rim.ends[1] && rim.tied_ends, "{rim:?}");
+        for u in &rim.uses {
+            let iso = u.iso.expect("the edge runs along a coordinate line");
+            assert!(!iso.full, "an arc is no whole line: {rim:?}");
+        }
+    }
+}
+
 /// **The box `[0, 1] × [−1, 0] × [−1, 0]` with a wedge's corner resting
 /// inside its edge along `y = z = 0` at each of `xs`**: each wedge over
 /// the triangle cornered at `(x, 0)` with sides at 45° and 135°, over

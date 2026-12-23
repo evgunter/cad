@@ -124,8 +124,12 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
 }
 
 /// The drive's leaves, by what they are called. With the read door
-/// shut, 16 leaves certify, 32 part and 16 are refused for the budget,
-/// at every ε row. With it open (the shipped drive) the door decides
+/// shut, 16 leaves certify, 35 part and 13 are refused for the budget,
+/// at every ε row: since check 7 decides a subtract's volume over a box,
+/// 3 leaves the budget took read on into the glue query and part there
+/// (32 and 16 before; they go back when
+/// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`
+/// closes). With it open (the shipped drive) the door decides
 /// margins the interval reading left undecided, so the 16 leaves that
 /// certified read on into both subtracts' glue query and part there as
 /// the 32 do: none certifies, and a depth or leaf budget or a terminal
@@ -182,9 +186,9 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
                 (
                     verdict.certified().len(),
                     parted,
-                    count(|r| matches!(r, RefusalReason::Budget(_))),
+                    count(|r| matches!(r, RefusalReason::Budget { .. })),
                 ),
-                (16, 32, 16),
+                (16, 35, 13),
                 "door shut: certified, parted and budget leaves: {}",
                 verdict.serialize()
             );

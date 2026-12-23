@@ -2628,7 +2628,14 @@ fn an_uncertified_sector_bound_escalates() {
         )
         .unwrap();
     for (k, piece) in hull.pieces.iter().enumerate() {
-        hull_sector(piece, k, &image.chart, b).expect("the clean hull's sectors hold");
+        hull_sector(
+            piece,
+            k,
+            &image.chart,
+            super::super::projected::Positivity::Metres,
+            b,
+        )
+        .expect("the clean hull's sectors hold");
     }
     for poison in [
         |p: &mut super::super::projected::PieceHull| p.x_lo = f64::NAN,
@@ -2636,7 +2643,13 @@ fn an_uncertified_sector_bound_escalates() {
     ] {
         let mut piece = hull.pieces[0];
         poison(&mut piece);
-        let got = hull_sector(&piece, 0, &image.chart, b);
+        let got = hull_sector(
+            &piece,
+            0,
+            &image.chart,
+            super::super::projected::Positivity::Metres,
+            b,
+        );
         assert!(
             matches!(
                 got,
@@ -2685,7 +2698,13 @@ fn the_hull_lane_reads_an_uncertified_control_as_escalating() {
             &[],
         )
         .unwrap();
-    let got = hull_sector(&hull.pieces[0], 0, &image.chart, b);
+    let got = hull_sector(
+        &hull.pieces[0],
+        0,
+        &image.chart,
+        super::super::projected::Positivity::Metres,
+        b,
+    );
     assert!(
         matches!(
             got,
@@ -2737,7 +2756,13 @@ fn a_corrupt_net_escalates_the_azimuth_sector_on_a_cylinder() {
         )
         .unwrap();
     assert!(hull.pieces[0].x_lo.is_nan(), "{:?}", hull.pieces[0]);
-    let got = hull_sector(&hull.pieces[0], 0, &image.chart, b);
+    let got = hull_sector(
+        &hull.pieces[0],
+        0,
+        &image.chart,
+        super::super::projected::Positivity::Metres,
+        b,
+    );
     assert!(
         matches!(
             got,

@@ -2,11 +2,10 @@
 id: delete-the-box-scalar-sweep-leaf-switch
 kind: issue
 title: Delete the box-scalar sweep-leaf switch: the sweep doors finish their own result at every scalar
-status: parked
+status: open
 opened: 2026-11-02
 priority: P1
 cost: M
-blocked_on: [a-walls-aim-hangs-from-its-moving-edge-so-its-ray-reads-a-box-a-tenth-as-wide, the-two-parameter-plates-volume-refuses-on-a-junction-margin-that-is-not-a-number]
 refs: [f64-tier-3-reads-volume-uncomputable-in-band-on-hairline-revolves, 6371]
 ---
 
@@ -190,3 +189,5 @@ Closed section).
 four blockers closed (the aimed face's advance, the tilted cap's side);
 it waits on the walls' edge gap and the plate's junction, whose rows
 carry the measurements.
+- 2026-12-20 — the wall's-aim row closed (`boxfinish/form-remainder-bound`) and leaves `blocked_on`: every face's own ray on the door's slab reads at `± 0.25`. (BOXFINISH form-remainder-bound lane)
+- 2026-12-21 — the plate's row closed (PR 9719: check 7 reads an enclosing scalar's own sum, and the plate certifies whole with the box arm off), so its last blocker leaves `blocked_on` and the row is open. Dispatch is the orchestrator's. (boxfinish/plate-past-the-junction lane)

@@ -1,6 +1,6 @@
 //! **A wedge's reach, known from both sides, and the one door that
 //! decides a reading levered at it** (`crates/geom-core/README.md`,
-//! "Float rounding", the lever bullet).
+//! "A verdict's lever arm").
 //!
 //! A reach is the faces' extent from an edge: read from below off points
 //! of the faces (their vertices and the edge's ends), from above off

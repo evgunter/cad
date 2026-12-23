@@ -121,6 +121,15 @@ fn one_surface_seam<T: geom_core::Real>(
     })
 }
 
+/// [`one_surface_seam`] of `edge`, its sides read off the body; `None`
+/// too where they do not resolve.
+pub(crate) fn one_surface_seam_of<T: geom_core::Real>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<geom_brep::WedgeVerdict> {
+    one_surface_seam(body, crate::readback::edge_sides(body, edge).ok()?)
+}
+
 /// The one composition of an edge's verdict over its walk, levered at
 /// `reach`.
 fn verdict_of<T: Decide>(
@@ -130,8 +139,33 @@ fn verdict_of<T: Decide>(
     band: Band,
     side: geom_core::scope::Role,
 ) -> geom_brep::WedgeVerdict {
-    one_surface_seam(body, read.sides)
-        .unwrap_or_else(|| geom_brep::edge_wedge_over_as(&read.walk, reach, band, side))
+    one_surface_seam(body, read.sides).unwrap_or_else(|| fold_of(read, reach, band, side))
+}
+
+/// The whole-edge fold of an edge's walk, levered at `reach`: the arm
+/// of [`verdict_of`] after the seam by identity.
+fn fold_of<T: Decide>(
+    read: &EdgeRead<'_, T>,
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+    side: geom_core::scope::Role,
+) -> geom_brep::WedgeVerdict {
+    geom_brep::edge_wedge_over_as(&read.walk, reach, band, side)
+}
+
+/// An edge's walk and what `compose` reads over it, levered at its
+/// faces' extent ([`crate::edge_wedge_reach`]). `None` as
+/// [`edge_wedge`].
+fn levered<T: crate::props::AtRestPolicy, V>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+    compose: impl FnOnce(&EdgeRead<'_, T>, geom_brep::ReachBounds<'_, T>) -> V,
+) -> Option<(EdgeRead<'_, T>, V)> {
+    let read = walk_of(body, edge, band)?;
+    let reach_read = crate::edge_wedge_reach(body, edge, band)?;
+    let read_over = compose(&read, reach_read.bounds());
+    Some((read, read_over))
 }
 
 /// **An edge's wedge** (module docs), levered at its faces' extent
@@ -145,16 +179,10 @@ pub fn edge_wedge<T: crate::props::AtRestPolicy>(
     edge: EdgeKey,
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
-    let read = walk_of(body, edge, band)?;
-    let reach_read = crate::edge_wedge_reach(body, edge, band)?;
-    let reach = reach_read.bounds();
-    Some(verdict_of(
-        body,
-        &read,
-        reach,
-        band,
-        geom_core::scope::Role::Choice,
-    ))
+    levered(body, edge, band, |read, reach| {
+        verdict_of(body, read, reach, band, geom_core::scope::Role::Choice)
+    })
+    .map(|(_, verdict)| verdict)
 }
 
 /// [`edge_wedge`] levered at a `reach` the caller has read for the edge
@@ -173,6 +201,22 @@ pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
         band,
         geom_core::scope::Role::Choice,
     ))
+}
+
+/// The fold of [`edge_wedge`]'s composition alone, its class
+/// ([`geom_brep::WedgeClass`]) read with its sign and end recorded as
+/// checks: for a reader that has taken the seam by identity
+/// ([`one_surface_seam_of`]) and read what the edge stores before it
+/// falls back to the fold (a loop's joint, [`crate::face_loop_joints`]).
+pub(crate) fn edge_wedge_fold_class<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> Option<geom_brep::WedgeClass> {
+    levered(body, edge, band, |read, reach| {
+        geom_brep::WedgeClass::from(fold_of(read, reach, band, geom_core::scope::Role::Check))
+    })
+    .map(|(_, class)| class)
 }
 
 /// **What an edge's wedge demands it store**
@@ -202,15 +246,9 @@ pub(crate) fn edge_wedge_read<T: crate::props::AtRestPolicy>(
     geom_brep::WedgeClass,
     Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>,
 )> {
-    let read = walk_of(body, edge, band)?;
-    let reach_read = crate::edge_wedge_reach(body, edge, band)?;
-    let verdict = verdict_of(
-        body,
-        &read,
-        reach_read.bounds(),
-        band,
-        geom_core::scope::Role::Check,
-    );
+    let (read, verdict) = levered(body, edge, band, |read, reach| {
+        verdict_of(body, read, reach, band, geom_core::scope::Role::Check)
+    })?;
     let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
     let class = geom_brep::WedgeClass::from(verdict);
     Some((class, read.walk.description(class, pair)))

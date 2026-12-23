@@ -2,15 +2,14 @@
 id: the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid
 kind: issue
 title: PR 7926's rule leaves unsaid what seven sites do: a later member's record, the half revolve's reading, import, the tool-material fold, the pair door's other readers, the step's vertex-on-face read, an unheld merge run
-status: parked
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: M
-design: true
 pr: 8221
 branch: oneround/ev-import-keeps
 refs: [8220]
-blocked_on: [8221]
+closed: 2026-12-15
 ---
 
 
@@ -57,3 +56,12 @@ Found on 2026-12-04 by a read-only scoping of PR 7926's approved text (branch `o
 7. An unheld run at the merge: typed (`MergeCoplanarError::ClassUnheld`) and classed as an inventory refusal (`merge_faces.rs`, the `E::ClassUnheld` arm beside `DescriptionUncertified`), so it refuses the call under `GroupRegime::RefusesTheCall` and records a skip under `RecordsASkip`, where the settlement on 2026-12-04 said both regimes refuse; the kept clause names the run's arena-first member's record. Answered by main, the other way on the regime.
 
 What is left of this row is PR 8221's open case alone.
+
+## Closed (2026-12-15)
+
+The reading of 2026-12-11 leaves this row PR 8221's open case alone. Ev
+answered it on 2026-12-12 ("sounds good!") and PR 8221 merged on
+2026-12-15: an undecided pair on faces that share no edge stays two
+records. The build is
+`work/importgate/import-one-record-joins-or-refuses-by-the-files-order-and-moves-other-facing-faces-unread.md`,
+now open.

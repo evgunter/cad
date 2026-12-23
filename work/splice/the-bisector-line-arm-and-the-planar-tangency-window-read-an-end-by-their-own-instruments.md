@@ -2,11 +2,13 @@
 id: the-bisector-line-arm-and-the-planar-tangency-window-read-an-end-by-their-own-instruments
 kind: issue
 title: factored_crossing's line arm and the planar lane's end_owned_tangencies each read what an end owns by an instrument of their own
-status: open
+status: closed
+pr: 9688
+branch: splice/one-owner-of-an-end
 opened: 2026-12-02
 priority: P1
 cost: M
-design: true
+closed: 2026-12-21
 ---
 
 
@@ -29,3 +31,12 @@ Found in the review of PR 7920 (`one-end-rule-for-every-lane`) and by its fix pa
 ## What to decide
 
 Whether each reads `place_root` and the one guard, or stays as the reading of the windows the certificate leaves, with that stated at its site. Both files are shared ground (`python3 scripts/work.py territory --files -`).
+
+## Closed
+
+PR 9688 (`one-owner-of-an-end`), 2026-12-21. Neither reader keeps an instrument of its own. What an end owns is `Span::place_root`'s answer through `cross`, and whether its vertex lies on the object is the vertex rows'. One check, `curve_face::ends_agree`, holds the two against each other, one way: a meeting `cross` gives an end, or the span lying in the object, stands on a vertex not decided off it. Its callers today are the three plane readers (`classify::edge_roots`, `factored_crossing::plane_reads`, the planar lane in `reduce`). A disagreement refuses typed on the carrier's end: `Escalated` in the band's gap, `Contradiction` decided either way; on a surface with no distance (a cone, a spline) the carrier's end is unread and nothing is checked.
+
+- **The bisector line arm.** `factored_crossing::plane_reads` takes `cross`'s answer as the rule gives it. `Inside` is a crossing to land. `End` and `Joined` are that end's meeting and go to the endpoint posture. `own_place` and the line branch that decided ownership are gone. `plane_side` and the straddle test survive only as agreement checks. The posture reads an end on the partner wall by its plane distance times the plane's lever, so `crossing_equal_rods`' sloped rim escalates typed on that end, where the containment's held reading panicked.
+- **The planar lane's tangency window.** `end_owned_tangencies` and its predicate `bool_plane_end_tangency` are deleted. The planar lane's line arm reads `cross` through the trim as the conic arm does. `covered_posture` reads a joined end as a meeting at that end.
+
+What it cost is recorded on the unit's rows. A boundary meeting between a joined root on the face and an end off it refuses typed (`a-joined-runs-boundary-meeting-is-not-read-as-its-event`). In `sweep`'s `bisector_nodes`, the rim's vertex one zero off a node now reaches the join with its end's root and aborts there: the reader reads the vertex's distance from the node `0.99999997ζ` and the join reads it again `1.00000016ζ`, two f64 readings of one distance straddling the band's edge, the class of `work/embedcorner/a-cap-ten-zeros-off-a-node-aborts-at-the-join` (the evidence is there; the row excludes the cell).

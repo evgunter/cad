@@ -230,6 +230,7 @@ the split's side. Measured 2026-12-07 (`heldrecords/split-3prime-gate-measure`,
 every ε): editor-core `ops_over_an_overlapping_assemble`
 `a_split_of_the_crossed_bars_keeps_each_bars_pieces_and_the_one_finding`,
 `a_split_of_a_tee_whose_end_lies_inside_its_neighbour_refuses_today`
+(now `..._splits_each_piece`, which builds since PR 9739)
 and `a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses`
 refuse `InstanceInterference`, `SameSideInterference` and
 `UnrecordedContact { EdgeFacePierce }` between the two bars.
@@ -338,3 +339,27 @@ row) and the pad's bore at `Sym<Interval>` escalate
 circle, the margin's enclosure across the zero bound), so the leaf
 refuses and the drive runs out of depth. The diagnosis rows no longer
 move to `Parted`.
+
+## 2026-12-21 — from RESTFRONT: a bare finish of overlapping solids
+
+Measured on main `73c398b400` (lane `restfront/two-solids-measure`; pins in `crates/topo/tests/two_solids_whose_material_overlaps.rs`).
+
+- `topo::graft_disjoint_all_keyed` of `cube(0..6)` with `cube(2..4)` as a second solid, or with `brick((4,8),(2,4),(2,4))` crossing it, then `topo::finish(Built::of(b))`, **finishes** at `Bar::Tier3` with no record and no finding.
+- Tier 3′ refuses both (`InstanceInterference`; plus `UnrecordedContact` ×4 for the crossing pair). Every finding names two different solids by `census_finding_solids`.
+- So **variant (ii)** (exempt cross-solid findings) leaves this door silent. **Variant (i)** would refuse it, but it would also re-raise an overlap a `⊔` already reported, wherever a door finishes a body that carries one, against Ev's PR 7068 rule (report, never refuse).
+
+The flip has to decide what `finish` does with a cross-solid interference that no `⊔` reported. Nothing rides the body but records, so this cannot be a stored flag. The two `…finishes_bare` rows in that file pin today's silence and flip with it. RESTFRONT closed `tier-3-admits-two-solids-of-one-body-whose-material-overlaps` on this evidence. (RESTFRONT orchestrator)
+
+## Within one solid the flip raises nothing (Ev, PR 9621, 2026-12-21)
+
+Within one solid the embedding question is the one search for a meeting
+no tie states, and the census searches only between solids
+(`docs/DESIGN.md` `[topology.tiers]`, `[topology.census]`). So the
+flip's in-solid half is not built through the census: `finish` will refuse
+those meetings by asking the question
+(`work/embedgate/the-at-rest-gate-certifies-embedding.md`), and the
+census's in-solid sweeps go in
+`work/embed/the-census-reads-within-one-solid-the-number-the-question-reads-beside-a-shared-cell.md`.
+Of the variants measured above, (ii) and (ii′) count only in-solid
+findings, so their movers are no longer this row's. What is left here is
+the meeting between two solids, which (ii) exempts.

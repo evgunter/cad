@@ -432,20 +432,21 @@ impl<T: Real> PeriodicNurbs3<T> {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> PeriodicNurbs3<U> {
-        self.walk_by(f)
+        self.walk_by(&geom_core::lift::Stated(f))
     }
 
-    /// The same curve read at another scalar: `f` applied to every
-    /// stored value and to the two openings' (`NurbsCurve3`'s walk,
-    /// which says what `f` must be).
+    /// The same curve read at another scalar by a record walk: every
+    /// stored value through `walk`, and the two openings by theirs
+    /// (`NurbsCurve3`'s walk).
     #[must_use]
-    pub(crate) fn walk_by<U: Real>(&self, f: impl Fn(T) -> U) -> PeriodicNurbs3<U> {
+    pub(crate) fn walk_by<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> PeriodicNurbs3<W::To> {
+        let f = |x| walk.of(x);
         PeriodicNurbs3 {
             knots: self.knots.iter().map(|&k| f(k)).collect(),
-            control: self.control.iter().map(|p| p.map(&f)).collect(),
+            control: self.control.iter().map(|p| p.map(f)).collect(),
             period: f(self.period),
-            base: self.base.walk_by(&f),
-            two_turns: self.two_turns.walk_by(&f),
+            base: self.base.walk_by(walk),
+            two_turns: self.two_turns.walk_by(walk),
             flipped: self.flipped,
         }
     }
