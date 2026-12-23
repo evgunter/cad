@@ -1872,6 +1872,49 @@ mod tests {
         );
     }
 
+    /// **A moving cell is no farther than its nearest member's**: the unit
+    /// square in `z = 0` moving by `±0.1` along each axis at once, read
+    /// from half a unit off each of its sides: a member stands 0.4 away.
+    /// Red where a side is placed at the other end of its bracket.
+    #[test]
+    fn a_moving_cell_is_no_farther_than_its_nearest_member() {
+        let kv = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let corners = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        let still = corners.map(|(x, y)| geom_core::Point3::new(x, y, 0.0));
+        let still = geom::surfaces::NurbsSurface::new(kv(), kv(), still.to_vec(), vec![1.0; 4])
+            .unwrap()
+            .included();
+        let moves = |x: f64| Interval::from_bounds(x - 0.1, x + 0.1);
+        let moving = geom::surfaces::NurbsSurface::new(
+            still.knot_values_u().clone(),
+            still.knot_values_v().clone(),
+            corners
+                .map(|(x, y)| geom_core::Point3::new(moves(x), moves(y), moves(0.0)))
+                .to_vec(),
+            still.weights().to_vec(),
+        )
+        .unwrap();
+        let cells = ChartArmCells::spans(&moving).unwrap();
+        let [cell] = &cells.cells[..] else {
+            panic!("one span, one cell")
+        };
+        for p in [
+            [-0.5, 0.5, 0.0],
+            [1.5, 0.5, 0.0],
+            [0.5, -0.5, 0.0],
+            [0.5, 1.5, 0.0],
+            [0.5, 0.5, -0.5],
+            [0.5, 0.5, 0.5],
+        ] {
+            let [x, y, z] = p;
+            let read = cell_distance(&cells.net, cell, geom_core::Point3::new(x, y, z));
+            assert!(
+                read <= 0.4 + 1e-12,
+                "{p:?}: {read}, where a member stands 0.4 away"
+            );
+        }
+    }
+
     /// **A cell whose partial does not certify counts as touching the
     /// point.** The unit square in `z = 0`, read from `(0.5, 0.5, 10)`:
     /// at `10` with certified partials, and at `0` once `S_u`'s `z`

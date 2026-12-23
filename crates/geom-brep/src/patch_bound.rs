@@ -1312,6 +1312,9 @@ fn on_window<X>(su: Span<'_>, sv: Span<'_>, at: impl Fn(usize, usize) -> X) -> V
 }
 
 #[cfg(test)]
+mod moving_rows;
+
+#[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     use super::*;
