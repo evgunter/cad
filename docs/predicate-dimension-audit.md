@@ -2629,7 +2629,20 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
 
-- **F59** (added by BOXES' axis-key unit) `topo/src/separating.rs`
+- **F59** (added by BOXFINISH's ring reader)
+  `topo/src/pcurves_rings.rs` `reference_point`: the azimuth's lever at
+  each of a ring's sampled points, under `ring_place_arm`, in metres.
+  It ranks the points and picks the one a ring is placed by. What keeps
+  it off the logged doors is that no answer rests on the pick: two loops
+  of a face do not cross, though they may touch, so every point of a ring
+  is placed by the same shift (the module's docs). The pick decides only
+  whether the reading that follows settles, and that reading decides its
+  own arms inside the question `ring_place_side`, whose answer the log
+  holds. Logged, a sample beside a pole whose lever is in band would leave
+  an escalation on a ring that was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
+  `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
+- **F60** (added by BOXES' axis-key unit) `topo/src/separating.rs`
   `face_axes`, under `bool_pair_same_axis`: the sine between two
   candidate axes, levered at the diameter of a ball about the faces they
   were read off (metres: how far reading one for the other moves the gap
@@ -2647,7 +2660,7 @@ Flagged, NOT fixed here (dispositions):
   It is not `k_stats::choose`'s: that door reads a sign, and the levered
   sine less ε is no zero of the symbolic tier, so a leaf over a wide box
   would keep two axes its witness merges. **Carried as
-  `k_stats::check_unlogged(.., "F59")` inside `k_stats::unlogged("F59",
+  `k_stats::check_unlogged(.., "F60")` inside `k_stats::unlogged("F60",
   ..)`**, so an undecided sine reaches no attempt around the merge
   either. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
   move. Rows: `topo` `separating::tests`,

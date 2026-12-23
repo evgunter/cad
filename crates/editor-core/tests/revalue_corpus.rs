@@ -662,7 +662,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     //
     // The nominal's axis-aligned faces are one axis each way and the
     // moved ones, tilted, are kept (`topo`'s `separating::face_axes`,
-    // F59), so the builds read other axes from the first merge that turns
+    // F60), so the builds read other axes from the first merge that turns
     // (PR 10046). The comparison ends there; the parting was
     // `pcurve_cylinder_chart_incident` after 3,032 before the merge was a
     // reading. These numbers were read with the escalation assertion

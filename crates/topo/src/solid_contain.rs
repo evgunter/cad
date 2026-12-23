@@ -236,7 +236,8 @@ use geom_brep::curve_face::line_quadric::{
 use geom_brep::quartic::QuarticRoots;
 use geom_brep::roots::{Found, RootRefusal, Roots, Unsettled};
 
-use crate::pcurves::{PIECE_VISITS, RingUnread, Side};
+use crate::chain_parity::{ChainSideUnread, Side};
+use crate::pcurves::PIECE_VISITS;
 use crate::region::RegionRefusal;
 use crate::ruled_region::{RuledFaceRegion, ruled_face_region};
 use crate::sphere_region::{SphereFaceRegion, sphere_face_region};
@@ -2341,7 +2342,9 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
                         Err(RayFault::InBand(e) | RayFault::Blocked(e) | RayFault::Fatal(e)) => {
                             Err(e)
                         }
-                        Err(RayFault::Graze | RayFault::Unread) => Err(refusal),
+                        Err(RayFault::Graze | RayFault::Unread | RayFault::Unsettled) => {
+                            Err(refusal)
+                        }
                     },
                 );
             }
@@ -2964,6 +2967,9 @@ pub(crate) enum Mark {
     /// A vertex on the ray, a wedge whose edges it passes through, or a
     /// crossing no reading here places.
     Graze,
+    /// A crossing of a carrier whose place against a face of it stopped on
+    /// no margin, which a narrower box may settle ([`RayFault::Unsettled`]).
+    Unplaced,
 }
 
 impl<T: Copy> RayHit<T> {
@@ -3080,7 +3086,7 @@ impl<T: Copy> RayHit<T> {
     /// The fault a sideless hit the count reached reads, `unread` a
     /// corner's, a wedge's or an unordered crossing's
     /// ([`crate::side_reader::MarkKind`]): a
-    /// mark in band of the ray, else a graze.
+    /// mark in band of the ray, else a crossing not placed, else a graze.
     pub(crate) fn unread<E>(
         hits: &[&Self],
         unread: impl FnOnce(crate::side_reader::MarkKind, [FaceKey; 2], Indeterminate) -> E,
@@ -3089,10 +3095,13 @@ impl<T: Copy> RayHit<T> {
             let faces = [h.face, h.other.unwrap_or(h.face)];
             match h.mark {
                 Some(Mark::SetAside(kind, gap)) => Some((kind, faces, gap)),
-                Some(Mark::Graze) | None => None,
+                Some(Mark::Graze | Mark::Unplaced) | None => None,
             }
         }) {
             Some((kind, faces, gap)) => RayFault::InBand(unread(kind, faces, gap)),
+            None if hits.iter().any(|h| matches!(h.mark, Some(Mark::Unplaced))) => {
+                RayFault::Unsettled
+            }
             None => RayFault::Graze,
         }
     }
@@ -3809,6 +3818,58 @@ fn worse<E>(
     }
 }
 
+/// **What the unread faces of one carrier crossing leave of it**, `open`
+/// each face's root and the fault it read, `None` on its boundary: the
+/// mark the crossing takes, a reading that stopped on no margin ahead of a
+/// boundary, or `None` where no face is unread.
+///
+/// # Errors
+///
+/// The worst fault that sets the whole ray aside ([`worse`]), which claims
+/// no more than the unsettled readings beside it do
+/// ([`RayFault::beside_unsettled`]).
+fn unread_crossing<R>(
+    open: Vec<(R, Option<RayFault<PointInSolidError>>)>,
+    face: impl Fn(&R) -> FaceKey,
+) -> Result<Option<(R, Mark)>, RayFault<PointInSolidError>> {
+    let (mut fault, mut unplaced, mut boundary) = (None, None, None);
+    for (r, why) in open {
+        match why {
+            None => boundary = boundary.or(Some((r, Mark::Graze))),
+            Some(RayFault::Unsettled) => unplaced = unplaced.or(Some((r, Mark::Unplaced))),
+            Some(f) => fault = worse(fault, face(&r), f),
+        }
+    }
+    match fault {
+        Some((_, fault)) if unplaced.is_some() => Err(fault.beside_unsettled()),
+        Some((_, fault)) => Err(fault),
+        None => Ok(unplaced.or(boundary)),
+    }
+}
+
+impl RayFault<PointInSolidError> {
+    /// **The fault of a reading that ended on it beside one that did not
+    /// settle**: a sliver no box moves is not the end of the question then,
+    /// since a narrower box may settle the other, so it is terminal no
+    /// more. A refusal whose sliver this cannot say it of keeps no margin.
+    /// A limit stays one
+    /// (`work/boxfinish/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
+    fn beside_unsettled(self) -> Self {
+        use geom_core::k_stats::AttemptEnd;
+        use ray_walk::AttemptRefusal;
+        match self {
+            Self::InBand(PointInSolidError::Escalated { face, mut diag }) => {
+                diag.terminal_sliver = false;
+                Self::InBand(PointInSolidError::Escalated { face, diag })
+            }
+            Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.terminal_sliver) => {
+                Self::Unsettled
+            }
+            fault => fault,
+        }
+    }
+}
+
 /// **A ray against a cone face's carrier**: the line × cone door
 /// ([`line_cone_roots`]) read over `run`, a window of the ray's line's
 /// parameter off which no point of the line is on the face.
@@ -4278,18 +4339,21 @@ fn reaches_root_in_band<T: Decide>(
 /// **Whether spline `face` holds the crossing its chart rectangle `rect`
 /// holds**: the rectangle placed against the face's trim
 /// ([`Trim::place`]), so every point of it, the crossing's chart point
-/// among them, reads alike. `None` where the trim passes within the band
-/// of the rectangle with no decision to name, which reads no side.
+/// among them, reads alike.
 ///
 /// # Errors
 ///
-/// The trim's in-band decision; a face that is not a spline face's.
+/// The trim's in-band decision; [`RayFault::Unsettled`] where it stopped
+/// on none, since no cause of a stop ([`ChainSideStop`](crate::chain_parity::ChainSideStop))
+/// is shown to hold at every member of a box: the trim reaches the
+/// rectangle, or its box does; a work bound; no window; no bracket. A face
+/// that is not a spline face's is a corrupt one.
 fn spline_root_held<T: Decide>(
     face: FaceKey,
     geo: &FaceGeo<T>,
     [u0, u1, v0, v1]: [f64; 4],
     band: Band,
-) -> Result<Option<bool>, RayFault<PointInSolidError>> {
+) -> Result<bool, RayFault<PointInSolidError>> {
     let FaceGeo::Spline { cells, trim, .. } = geo else {
         return Err(RayFault::Fatal(PointInSolidError::CorruptFace { face }));
     };
@@ -4301,10 +4365,10 @@ fn spline_root_held<T: Decide>(
         },
         band,
     ) {
-        Side::In => Ok(Some(true)),
-        Side::Out => Ok(Some(false)),
-        Side::Near(RingUnread::Stopped(_)) => Ok(None),
-        Side::Near(RingUnread::InBand(diag)) => {
+        Side::In => Ok(true),
+        Side::Out => Ok(false),
+        Side::Near(ChainSideUnread::Stopped(_)) => Err(RayFault::Unsettled),
+        Side::Near(ChainSideUnread::InBand(diag)) => {
             Err(RayFault::InBand(PointInSolidError::Escalated {
                 face,
                 diag,
@@ -4322,7 +4386,8 @@ fn spline_root_held<T: Decide>(
 ///
 /// # Errors
 ///
-/// A decision in band, a limit of the region's reader, or a broken face.
+/// A decision in band, a reading that stopped on no margin, a limit of the
+/// region's reader, or a broken face.
 fn root_held<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     geo: &FaceGeo<T>,
@@ -4334,7 +4399,7 @@ fn root_held<T: geom_brep::ScalarLanes>(
         // A spline face's crossing is placed by its rectangle: it is a
         // proposal, with no point at `T`.
         (FaceGeo::Spline { .. }, RootSide::Spline { rect, .. }, None) => {
-            return spline_root_held(face, geo, rect, band);
+            return spline_root_held(face, geo, rect, band).map(Some);
         }
         (FaceGeo::Spline { .. }, ..) | (_, _, None) => return Err(corrupt),
         (_, _, Some((_, p))) => p,
@@ -4678,13 +4743,16 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
     for m in meets.marks {
         offer(m, (m.at, m.at), true)?;
     }
-    // A curved face's crossing at `t`, `outward` its sign there.
+    // A curved face's crossing at `t`, `outward` its sign there, or what
+    // the ray reads nothing at there.
     let mut offer_root =
-        |face: FaceKey, (t, slack): (Value<T>, Value<T>), outward: Sign, edge: bool| {
+        |face: FaceKey, (t, slack): (Value<T>, Value<T>), outward: Sign, mark: Option<Mark>| {
+            let mut hit = RayHit::crossing(face, t, slack, count(outward));
+            hit.mark = mark;
             offer(
-                RayHit::crossing(face, t, slack, count(outward)),
+                hit,
                 (t - slack, t + slack),
-                edge || outward == Sign::Zero,
+                mark.is_some() || outward == Sign::Zero,
             )
         };
     // ---- Each root of a trimmed curved face no edge stands for, tested
@@ -4695,9 +4763,11 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
     // alone: faces of one sense tile their carrier (a seam split), so one
     // holds it; a sheet's two faces, opposite senses over one trim, both
     // hold it and cancel; two of one sense that overlap turn the count by
-    // two, which reads nothing ([`Crossings::first_count_as`]). Where a face
-    // holds it, the others' readings of it, in band, faulted or not,
-    // decide nothing; a fault stands only where no face holds it. ----
+    // two, which reads nothing ([`Crossings::first_count_as`]). So where a
+    // face holds it, an unread face of its sense is passed over, in band,
+    // faulted or not: it cannot hold it too. One of the other sense may,
+    // and would cancel it, so its reading stands, and the crossing with it
+    // is unread. ----
     let mut read = vec![false; roots.len()];
     for k in 0..roots.len() {
         if read[k] {
@@ -4713,7 +4783,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         if claims.iter().any(|(claimed, _)| *claimed == root_key) {
             continue;
         }
-        let (mut held, mut fault, mut boundary) = (Vec::new(), None, None);
+        let (mut held, mut open) = (Vec::new(), Vec::new());
         for &j in &shared {
             let r = roots[j];
             let Some(geo) = geo_of(r.face) else {
@@ -4744,25 +4814,23 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
             match reading {
                 Ok(Some(true)) => held.push((r, geo)),
                 Ok(Some(false)) => {}
-                Ok(None) => boundary = boundary.or(Some(r)),
-                Err(f) => fault = worse(fault, r.face, f),
+                Ok(None) => open.push((r, None)),
+                Err(f) => open.push((r, Some(f))),
             }
         }
-        // A broken face is the query's refusal, whatever another face holds.
-        if let Some((_, f @ RayFault::Fatal(_))) = fault {
-            return Err(f);
-        }
-        let fault = fault.map(|(_, f)| f);
-        match (held.is_empty(), fault, boundary) {
-            (false, ..) => {
-                for (r, geo) in held {
-                    let outward = root_outward(body, r.face, geo, r, ray, band)?;
-                    offer_root(r.face, (r.t, r.slack), outward, false)?;
-                }
+        let sense = |face: FaceKey| body.proven_face(face).sense();
+        open.retain(|(r, why)| {
+            // A broken face is the query's refusal, whatever another holds.
+            matches!(why, Some(RayFault::Fatal(_)))
+                || !held.iter().any(|(h, _)| sense(h.face) == sense(r.face))
+        });
+        if let Some((r, mark)) = unread_crossing(open, |r| r.face)? {
+            offer_root(r.face, (r.t, r.slack), Sign::Zero, Some(mark))?;
+        } else {
+            for (r, geo) in held {
+                let outward = root_outward(body, r.face, geo, r, ray, band)?;
+                offer_root(r.face, (r.t, r.slack), outward, None)?;
             }
-            (true, Some(fault), _) => return Err(fault),
-            (true, None, Some(r)) => offer_root(r.face, (r.t, r.slack), Sign::Zero, true)?,
-            (true, None, None) => {}
         }
     }
     for &(face, ref geo) in geos {
@@ -4902,7 +4970,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                     (near, oriented(Sign::Negative, sense)),
                     (far, oriented(Sign::Positive, sense)),
                 ] {
-                    offer_root(face, (lower(t), Value::<T>::zero()), outward, false)?;
+                    offer_root(face, (lower(t), Value::<T>::zero()), outward, None)?;
                 }
             }
             // The closed torus group: every root of the tube's quartic,
@@ -4943,7 +5011,7 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                         ordinal: 0,
                     };
                     let outward = root_outward(body, face, geo, root, ray, band)?;
-                    offer_root(face, (root.t, root.slack), outward, false)?;
+                    offer_root(face, (root.t, root.slack), outward, None)?;
                 }
             }
         }
@@ -5098,11 +5166,15 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 // reader_door: refusal — the volume's in-band refusal is ranked into the fault returned
                 RayFault::InBand(e) => kept.in_band(e),
                 RayFault::Blocked(e) => kept.blocked(e),
-                RayFault::Graze | RayFault::Unread => {}
+                RayFault::Graze | RayFault::Unread | RayFault::Unsettled => {}
             }
             if let Some(e) = unread.limit() {
                 kept.blocked(e.clone());
             }
+            // A ray that did not settle claims nothing of every member.
+            let open = set_aside
+                .iter()
+                .any(|s| s.why.ending() == geom_core::k_stats::AttemptEnd::Unsettled);
             // A ray set aside at a corner, a wedge or an unordered crossing
             // read in band there: it is this point's evidence, not a pair.
             for s in set_aside {
@@ -5113,13 +5185,19 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                     });
                 }
             }
-            return Err(match kept.ranked() {
+            let fault = match kept.ranked() {
                 geom_core::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
                 geom_core::ladder::Ranked::InBand(e) | geom_core::ladder::Ranked::Unsettled(e) => {
                     // reader_door: refusal — the ranked fault is returned
                     RayFault::InBand(e)
                 }
+                geom_core::ladder::Ranked::Neither if open => RayFault::Unsettled,
                 geom_core::ladder::Ranked::Neither => RayFault::Unread,
+            };
+            return Err(if open {
+                fault.beside_unsettled()
+            } else {
+                fault
             });
         }
     };
@@ -6695,6 +6773,138 @@ mod spline_crossing_rows {
         assert!(
             (t - x).abs() < 1e-6,
             "the crossing is the wall's: {t} against {x}"
+        );
+    }
+
+    /// **A sliver no box moves is terminal no more beside a reading that did
+    /// not settle**, at the two sites that rank one over the other: the
+    /// faces sharing a crossing, and the rays aimed for the side at
+    /// infinity. A narrower box may settle the other reading.
+    #[test]
+    fn a_terminal_sliver_beside_an_unsettled_reading_is_terminal_no_more() {
+        use crate::side_reader::{MarkKind, SetAside, SetAsideWhy};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (zero, escalate) = (band.zero(), band.escalate());
+        // An enclosure wholly in band.
+        let at = geom_core::Interval::from_bounds(
+            0.6 * zero + 0.4 * escalate,
+            0.4 * zero + 0.6 * escalate,
+        );
+        let diag = decide("test_sliver", Margin::of(at), band).unwrap_err();
+        assert!(diag.terminal_sliver, "{diag:?}");
+        let face = FaceKey::default();
+        let terminal = |fault: RayFault<PointInSolidError>| match fault {
+            RayFault::InBand(PointInSolidError::Escalated { diag, .. }) => diag.terminal_sliver,
+            other => panic!("the sliver is kept: {other:?}"),
+        };
+
+        let sliver = || {
+            Some(RayFault::InBand(PointInSolidError::Escalated {
+                face,
+                diag,
+            }))
+        };
+        let kept = |open| unread_crossing(open, |()| face).unwrap_err();
+        assert!(terminal(kept(vec![((), sliver()), ((), None)])));
+        for open in [
+            vec![((), sliver()), ((), Some(RayFault::Unsettled))],
+            vec![((), Some(RayFault::Unsettled)), ((), sliver())],
+        ] {
+            assert!(!terminal(kept(open)));
+        }
+
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let (solid, _) = body.solids().next().unwrap();
+        let sel = SolidFaces::of(&body, solid).unwrap();
+        let aimed = |beside: SetAsideWhy| {
+            let set_aside = [
+                SetAsideWhy::marked(MarkKind::Corner, [face; 2], diag),
+                beside,
+            ]
+            .map(|why| SetAside {
+                aimed: face,
+                aim: None,
+                why,
+            });
+            let read = MissedRead::new();
+            let filled = read.set(Ok(Err(SideUnread::Fallback {
+                volume: PointInSolidError::Escalated { face, diag },
+                aimed: 2,
+                set_aside: set_aside.to_vec(),
+            })));
+            assert!(filled.is_ok());
+            missed_side(&body, &sel, band, tol, &read).unwrap_err()
+        };
+        assert!(terminal(aimed(SetAsideWhy::Graze)));
+        assert!(!terminal(aimed(SetAsideWhy::Unplaced)));
+    }
+
+    /// **A crossing of a carrier two faces share, one of which holds it and
+    /// one of which stops on no margin**: passed over where the two face one
+    /// way, since faces of one sense tile their carrier; unread where they
+    /// face opposite ways, since the other may hold it too and cancel it.
+    /// Alone, a face that stops leaves the ray unsettled, and not read as
+    /// crossing nothing at every member.
+    #[test]
+    fn an_unread_face_is_passed_over_only_beside_one_of_its_own_sense() {
+        use crate::sector_face::tests::{planar_chart, spline_topped_cube};
+        use crate::spline_trim::{Piece, Trim, bezier_cells};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |flip: bool, held: bool| {
+            let chart = planar_chart(vec![0.0, 0.0, 1.0, 1.0], 1, &[0.0, 1.0]);
+            let (mut body, top) = spline_topped_cube(chart.clone(), geom_brep::FaceSense::ALONG);
+            // Another face of the cube, on the top's own surface record.
+            let other = body.faces().map(|(k, _)| k).find(|&k| k != top).unwrap();
+            let surface = body.get_face(top).unwrap().surface;
+            let sense = geom_brep::FaceSense::of_same_sense(!flip);
+            let record = body.faces.get_mut(other).unwrap();
+            (record.surface, record.sense) = (surface, sense);
+            let geo = |visits: usize, sense| {
+                let unit = Rect {
+                    u: (0.0, 1.0),
+                    v: (0.0, 1.0),
+                };
+                let p = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]].map(Piece::vertex);
+                let square = (0..4)
+                    .map(|k| Piece::segment(p[k], p[(k + 1) % 4]))
+                    .collect();
+                FaceGeo::Spline {
+                    surface: Surface::Nurbs(std::sync::Arc::new(chart.clone())),
+                    cells: bezier_cells(&chart).unwrap(),
+                    trim: Trim::from_pieces(square, unit, [0.0; 2], [None, None], visits).unwrap(),
+                    sense,
+                }
+            };
+            // The top holds the crossing; the other's reading runs out of
+            // work before it reads a piece.
+            let mut geos = vec![(other, geo(0, sense))];
+            if held {
+                geos.push((top, geo(PIECE_VISITS, geom_brep::FaceSense::ALONG)));
+            }
+            let q = Point3::new(0.45, 0.4, 0.5);
+            let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+            let ball = selection_ball(&body, &faces, q, band).unwrap();
+            let d = geom::stated_direction(Vec3::new(0.05, 0.03, 1.0).normalize());
+            let crossings =
+                ray_crossings(&body, &geos, (ball, d, 0.0), band, SCHEDULE_ROWS).unwrap();
+            crossings.first_count_as(
+                SCHEDULE_ROWS.order(),
+                band,
+                RayHit::count,
+                |_, _| Ok(()),
+                |hits| RayHit::unread(hits, |_, _, _| ()),
+            )
+        };
+        assert!(matches!(read(false, true), Ok(Some(_))), "one sense");
+        assert!(
+            matches!(read(true, true), Err(RayFault::Unsettled)),
+            "opposite senses"
+        );
+        assert!(
+            matches!(read(false, false), Err(RayFault::Unsettled)),
+            "no face holds it"
         );
     }
 }

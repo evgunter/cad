@@ -68,7 +68,7 @@ every caller, and reads the same set at every scalar over a nominal box.
 Two normals are one direction where the sine between them, levered at
 the diameter of a ball about the faces given, reads Zero: reading one
 for the other moves a gap there by at most ε. The reading is off the log
-(ledger row F59). The key and its function pointer are gone.
+(ledger row F60). The key and its function pointer are gone.
 
 Both leads were dropped. A normal read at the scalar's own point still
 has to be compared, and an enclosure's middle and the `f64` value differ

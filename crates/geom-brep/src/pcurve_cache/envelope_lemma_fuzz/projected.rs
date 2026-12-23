@@ -702,20 +702,20 @@ fn a_spindle_toruss_floor_is_its_inner_sheets_distance() {
 
 /// A spindle torus's incidence lever `(ρ + R)² − r²` goes negative near
 /// its axis, where the bound it divides by would read as no distance at
-/// all: [`Meters::over`] asks its sign's length `ρ + R − r` positive
+/// all: [`Meters::over_at`] asks its sign's length `ρ + R − r` positive
 /// first, as the cone's lever.
 ///
-/// [`Meters::over`]: super::super::projected::Meters::over
+/// [`Meters::over_at`]: super::super::projected::Meters::over_at
 #[test]
 fn a_spindle_toruss_bound_asks_its_lever_positive() {
     use super::super::projected::Meters;
-    let ask = |lever: f64, _| if lever > 0.0 { Ok(lever) } else { Err(lever) };
+    let ask = |lever: f64| if lever > 0.0 { Ok(lever) } else { Err(lever) };
     let spindle = Meters::Torus {
         major: 1.0,
         minor: 2.0,
     };
     assert_eq!(
-        spindle.over(1e-3, (0.5, 0.5), (0.0, 0.0), ask),
+        spindle.over_at(1e-3, 0.5, 0.0, ask),
         Err(-0.5),
         "the lever's length ρ + R − r = −½ at ρ = ½ is refused"
     );
@@ -723,11 +723,29 @@ fn a_spindle_toruss_bound_asks_its_lever_positive() {
         major: 2.0,
         minor: 1.0,
     };
-    let bound = ring.over(1e-3, (0.5, 0.5), (0.0, 0.0), ask);
+    let bound = ring.over_at(1e-3, 0.5, 0.0, ask);
     assert!(
         bound.is_ok_and(|m| m > 0.0),
         "a ring torus's lever is positive and its bound is: {bound:?}"
     );
+}
+
+/// `x`, exactly.
+fn pt(x: f64) -> Interval {
+    Interval::from_bounds(x, x)
+}
+
+/// A spindle's conversion in certification arithmetic.
+fn spindle(major: f64, minor: f64) -> super::super::projected::Meters<Interval> {
+    super::super::projected::Meters::Spindle {
+        major: pt(major),
+        minor: pt(minor),
+    }
+}
+
+/// A lever certified positive.
+fn clear(lever: Interval) -> bool {
+    lever.is_certified() && lever.lo() > 0.0
 }
 
 /// An upper bound on `|f|`, `f = (m² − r²)(M² − r²)`, at a point of a
@@ -778,17 +796,106 @@ fn sheet_distance(major: f64, minor: f64, rho: f64, z: f64) -> f64 {
     }
 }
 
-/// **A spindle sheet's bound is this sheet's distance**: wherever
-/// [`Meters::certified`] reads a box in a sheet's meridian half-plane
-/// (the least of [`Meters::over`], the reading at the box's height and
-/// the apex reading), the distance of every point of the box from THIS
-/// sheet (not the torus's other sheet, and not its circle past the
-/// apexes) is at most the bound. Lemons, apples of every proportion and
-/// the horn (one draw in eight), the box seeded on the
-/// sheet, on the other sheet, at an apex, on the axis or anywhere near,
-/// at scales from `1e-9` to `1e-1`, as a point or a small box; `|f|`'s
-/// sup is read on a grid of the box and doubled, so a miss is the
-/// formula's, not the grid's.
+/// A sheet and a place in its meridian half-plane a box is seeded about.
+struct SheetSeed {
+    major: f64,
+    minor: f64,
+    rho: f64,
+    z: f64,
+    scale: f64,
+}
+
+/// A lemon, an apple of any proportion or the horn (one draw in eight),
+/// seeded on the sheet, on the torus's other sheet, at an apex, on the
+/// axis or anywhere near, at scales from `1e-9` to `1e-1`.
+fn seed_anywhere(s: &mut fuzz::Rng, i: usize) -> SheetSeed {
+    let minor = s.range(0.2, 2.0);
+    let mut u = s.range(-0.98, 0.98);
+    if u.abs() < 0.02 {
+        u = 0.5;
+    }
+    // One draw in eight is the horn.
+    if s.unit() < 0.125 {
+        u = 1.0;
+    }
+    let major = minor * u;
+    let h = (minor * minor - major * major).sqrt();
+    let (rho0, z0) = match i % 5 {
+        0 | 1 => {
+            let vs = (-major / minor).acos();
+            let v = s.range(-vs, vs);
+            (major + minor * v.cos(), minor * v.sin())
+        }
+        2 => {
+            let vs = (major / minor).acos();
+            let v = s.range(-vs, vs);
+            (-major + minor * v.cos(), minor * v.sin())
+        }
+        3 => (0.0, if s.unit() < 0.5 { h } else { -h }),
+        _ => (
+            s.range(0.0, 2.0 * minor),
+            s.range(-2.0 * minor, 2.0 * minor),
+        ),
+    };
+    SheetSeed {
+        major,
+        minor,
+        rho: rho0,
+        z: z0,
+        scale: s.log_uniform(1e-9, 1e-1),
+    }
+}
+
+/// A sheet from a fat lemon or apple to within `1e-9` of the horn, or the
+/// horn itself (one draw in eight), seeded beside an apex: on the sheet,
+/// on the other, or at the apex, at scales from `1e-12` to `1e-3`.
+fn seed_by_an_apex(s: &mut fuzz::Rng, i: usize) -> SheetSeed {
+    let minor = s.range(0.2, 2.0);
+    // One draw in eight is the horn, its apexes one cusp.
+    let (gap, sign) = if s.unit() < 0.125 {
+        (0.0, 1.0)
+    } else {
+        (
+            s.log_uniform(1e-9, 0.9),
+            if s.unit() < 0.5 { -1.0 } else { 1.0 },
+        )
+    };
+    let major = sign * minor * (1.0 - gap);
+    let h = geom::sheet_apex(major, minor).height;
+    let apex = if s.unit() < 0.5 { h } else { -h };
+    let scale = s.log_uniform(1e-12, 1e-3);
+    let up = |v: f64| if apex > 0.0 { v } else { -v };
+    let (rho0, z0) = match i % 3 {
+        0 => {
+            let vs = (-major / minor).acos();
+            let v = up(vs - s.unit() * (scale / minor).min(vs));
+            (major + minor * v.cos(), minor * v.sin())
+        }
+        1 => {
+            let vs = (major / minor).acos();
+            let v = up(vs - s.unit() * (scale / minor).min(vs));
+            (-major + minor * v.cos(), minor * v.sin())
+        }
+        _ => (0.0, apex),
+    };
+    SheetSeed {
+        major,
+        minor,
+        rho: rho0,
+        z: z0,
+        scale,
+    }
+}
+
+/// **A spindle sheet's bound is this sheet's distance**: a sheet's
+/// reading always reads ([`Meters::certified`]: the least of
+/// [`Meters::over`], the reading at the box's height and the apex
+/// reading), and the distance of every point of the box from THIS sheet
+/// (not the torus's other sheet, and not its circle past the apexes) is
+/// at most the bound. Boxes are a point or small, seeded anywhere
+/// ([`seed_anywhere`]) and by an apex ([`seed_by_an_apex`]); `|f|`'s sup
+/// is read on a grid of the box and doubled, so a miss is the formula's,
+/// not the grid's.
 ///
 /// The side check (`|m − r|·|R| ≤ r·ρ`) is what selects the sheet, and
 /// this row is what holds it: without it the lever alone certifies
@@ -804,173 +911,75 @@ fn sheet_distance(major: f64, minor: f64, rho: f64, z: f64) -> f64 {
 /// [`Meters::certified`]: super::super::projected::Meters::certified
 #[test]
 fn a_spindle_bound_is_this_sheets_distance() {
-    use super::super::projected::Meters;
     let mut s = fuzz::start("a_spindle_bound_is_this_sheets_distance");
-    for i in 0..fuzz::scaled(40_000) {
-        let minor = s.range(0.2, 2.0);
-        let mut u = s.range(-0.98, 0.98);
-        if u.abs() < 0.02 {
-            u = 0.5;
-        }
-        // One draw in eight is the horn.
-        if s.unit() < 0.125 {
-            u = 1.0;
-        }
-        let major = minor * u;
-        let h = (minor * minor - major * major).sqrt();
-        let (rho0, z0) = match i % 5 {
-            0 | 1 => {
-                let vs = (-major / minor).acos();
-                let v = s.range(-vs, vs);
-                (major + minor * v.cos(), minor * v.sin())
-            }
-            2 => {
-                let vs = (major / minor).acos();
-                let v = s.range(-vs, vs);
-                (-major + minor * v.cos(), minor * v.sin())
-            }
-            3 => (0.0, if s.unit() < 0.5 { h } else { -h }),
-            _ => (
-                s.range(0.0, 2.0 * minor),
-                s.range(-2.0 * minor, 2.0 * minor),
-            ),
-        };
-        let scale = s.log_uniform(1e-9, 1e-1);
-        let rho_c = (rho0 + scale * s.range(-1.0, 1.0)).max(0.0);
-        let z_c = z0 + scale * s.range(-1.0, 1.0);
-        let point = s.unit() < 0.3;
-        let (dr, dz) = if point {
-            (0.0, 0.0)
-        } else {
-            (scale * s.unit(), scale * s.unit())
-        };
-        let (rho_lo, rho_hi) = ((rho_c - dr).max(0.0), rho_c + dr);
-        let (z_lo, z_hi) = (z_c - dz, z_c + dz);
-        let n = if point { 0 } else { 12 };
-        let (mut f_sup, mut far) = (0.0_f64, 0.0_f64);
-        for a in 0..=n {
-            for b in 0..=n {
-                let at = |k: u32| {
-                    if n == 0 {
-                        0.0
-                    } else {
-                        f64::from(k) / f64::from(n)
-                    }
-                };
-                let rho = rho_lo + (rho_hi - rho_lo) * at(a);
-                let z = z_lo + (z_hi - z_lo) * at(b);
-                f_sup = f_sup.max(sheet_form(major, minor, rho, z));
-                far = far.max(sheet_distance(major, minor, rho, z));
-            }
-        }
-        let f_sup = 2.0 * f_sup + 1e-300;
-        let read = Meters::Spindle { major, minor }.certified(
-            f_sup,
-            (rho_lo, rho_hi),
-            (z_lo, z_hi),
-            |x| x > 0.0,
-        );
-        if let Some(bound) = read {
-            assert!(
-                far <= bound + oracle_slack(bound, rho_hi, z_lo.abs().max(z_hi.abs()), h),
-                "draw {i}: R {major} r {minor}, box ρ [{rho_lo}, {rho_hi}] z [{z_lo}, {z_hi}]: \
-                 a point {far} from the sheet past the bound {bound}; {}",
-                fuzz::replay()
-            );
+    for (draws, seed) in [
+        (
+            40_000,
+            seed_anywhere as fn(&mut fuzz::Rng, usize) -> SheetSeed,
+        ),
+        (60_000, seed_by_an_apex),
+    ] {
+        for i in 0..fuzz::scaled(draws) {
+            let from = seed(&mut s, i);
+            holds_a_sheets_box(&mut s, i, &from);
         }
     }
 }
 
-/// **[`a_spindle_bound_is_this_sheets_distance`] at `Interval`, near the
-/// apexes**, as `spans_of` reads it (each lever certified positive when
-/// its enclosure's lower end is): boxes seeded on this sheet, on the
-/// other, or at an apex, at scales `1e-12` to `1e-3`, on sheets from a
-/// fat lemon or apple to within `1e-9` of the horn, and on the horn
-/// itself (one draw in eight), beside its cusp. The bound's upper
-/// end bounds every sampled point's distance from this sheet.
-#[test]
-fn a_spindle_bound_is_this_sheets_distance_at_interval() {
-    use super::super::projected::Meters;
-    let mut s = fuzz::start("a_spindle_bound_is_this_sheets_distance_at_interval");
-    for i in 0..fuzz::scaled(60_000) {
-        let minor = s.range(0.2, 2.0);
-        // One draw in eight is the horn, its apexes one cusp.
-        let (gap, sign) = if s.unit() < 0.125 {
-            (0.0, 1.0)
+/// One draw of [`a_spindle_bound_is_this_sheets_distance`]: a box about
+/// the seed.
+fn holds_a_sheets_box(s: &mut fuzz::Rng, i: usize, from: &SheetSeed) {
+    let SheetSeed {
+        major,
+        minor,
+        rho,
+        z,
+        scale,
+    } = *from;
+    let h = geom::sheet_apex(major, minor).height;
+    let rho_c = (rho + scale * s.range(-1.0, 1.0)).max(0.0);
+    let z_c = z + scale * s.range(-1.0, 1.0);
+    let point = s.unit() < 0.3;
+    let (dr, dz) = if point {
+        (0.0, 0.0)
+    } else {
+        (scale * s.unit(), scale * s.unit())
+    };
+    let (rho_lo, rho_hi) = ((rho_c - dr).max(0.0), rho_c + dr);
+    let (z_lo, z_hi) = (z_c - dz, z_c + dz);
+    let n = if point { 0 } else { 12 };
+    let at = |k: u32| {
+        if n == 0 {
+            0.0
         } else {
-            (
-                s.log_uniform(1e-9, 0.9),
-                if s.unit() < 0.5 { -1.0 } else { 1.0 },
-            )
-        };
-        let major = sign * minor * (1.0 - gap);
-        let h = geom::sheet_apex(major, minor).height;
-        let apex = if s.unit() < 0.5 { h } else { -h };
-        let scale = s.log_uniform(1e-12, 1e-3);
-        let up = |v: f64| if apex > 0.0 { v } else { -v };
-        let (rho0, z0) = match i % 3 {
-            0 => {
-                let vs = (-major / minor).acos();
-                let v = up(vs - s.unit() * (scale / minor).min(vs));
-                (major + minor * v.cos(), minor * v.sin())
-            }
-            1 => {
-                let vs = (major / minor).acos();
-                let v = up(vs - s.unit() * (scale / minor).min(vs));
-                (-major + minor * v.cos(), minor * v.sin())
-            }
-            _ => (0.0, apex),
-        };
-        let rho_c = (rho0 + scale * s.range(-1.0, 1.0)).max(0.0);
-        let z_c = z0 + scale * s.range(-1.0, 1.0);
-        let point = s.unit() < 0.3;
-        let (dr, dz) = if point {
-            (0.0, 0.0)
-        } else {
-            (scale * s.unit(), scale * s.unit())
-        };
-        let (rho_lo, rho_hi) = ((rho_c - dr).max(0.0), rho_c + dr);
-        let (z_lo, z_hi) = (z_c - dz, z_c + dz);
-        let n = if point { 0 } else { 12 };
-        let (mut f_sup, mut far) = (0.0_f64, 0.0_f64);
-        for a in 0..=n {
-            for b in 0..=n {
-                let at = |k: u32| {
-                    if n == 0 {
-                        0.0
-                    } else {
-                        f64::from(k) / f64::from(n)
-                    }
-                };
-                let rho = rho_lo + (rho_hi - rho_lo) * at(a);
-                let z = z_lo + (z_hi - z_lo) * at(b);
-                f_sup = f_sup.max(sheet_form(major, minor, rho, z));
-                far = far.max(sheet_distance(major, minor, rho, z));
-            }
+            f64::from(k) / f64::from(n)
         }
-        let f_sup = 2.0 * f_sup + 1e-300;
-        let pt = |x: f64| Interval::from_bounds(x, x);
-        let meters = Meters::Spindle {
-            major: pt(major),
-            minor: pt(minor),
-        };
-        let read = meters.certified(pt(f_sup), (pt(rho_lo), pt(rho_hi)), (z_lo, z_hi), |l| {
-            l.is_certified() && l.lo() > 0.0
-        });
-        let Some(bound) = read else {
+    };
+    let (mut f_sup, mut far) = (0.0_f64, 0.0_f64);
+    for a in 0..=n {
+        for b in 0..=n {
+            let rho = rho_lo + (rho_hi - rho_lo) * at(a);
+            let z = z_lo + (z_hi - z_lo) * at(b);
+            f_sup = f_sup.max(sheet_form(major, minor, rho, z));
+            far = far.max(sheet_distance(major, minor, rho, z));
+        }
+    }
+    let f_sup = 2.0 * f_sup + 1e-300;
+    let bound = spindle(major, minor)
+        .certified(pt(f_sup), (pt(rho_lo), pt(rho_hi)), (z_lo, z_hi), clear)
+        .unwrap_or_else(|| {
             panic!(
                 "draw {i}: a sheet's reading always reads; {}",
                 fuzz::replay()
             )
-        };
-        assert!(
-            far <= bound.hi() + oracle_slack(bound.hi(), rho_hi, z_lo.abs().max(z_hi.abs()), h),
-            "draw {i}: R {major} r {minor}, box ρ [{rho_lo}, {rho_hi}] z [{z_lo}, {z_hi}]: \
-             a point {far} from the sheet past {}; {}",
-            bound.hi(),
-            fuzz::replay()
-        );
-    }
+        })
+        .hi();
+    assert!(
+        far <= bound + oracle_slack(bound, rho_hi, z_lo.abs().max(z_hi.abs()), h),
+        "draw {i}: R {major} r {minor}, box ρ [{rho_lo}, {rho_hi}] z [{z_lo}, {z_hi}]: \
+         a point {far} from the sheet past the bound {bound}; {}",
+        fuzz::replay()
+    );
 }
 
 /// **A part beside a horn's cusp is read at its own height**: the horn
@@ -986,7 +995,6 @@ fn a_spindle_bound_is_this_sheets_distance_at_interval() {
 /// [`Meters::certified`]: super::super::projected::Meters::certified
 #[test]
 fn a_part_beside_a_horns_cusp_is_read_at_its_own_height() {
-    use super::super::projected::Meters;
     let (major, minor) = (1.0_f64, 1.0_f64);
     let (rho, z) = ((0.0, 4.4e-16), (7e-11, 9e-11));
     let mut f_sup = 0.0_f64;
@@ -994,20 +1002,13 @@ fn a_part_beside_a_horns_cusp_is_read_at_its_own_height() {
         f_sup = f_sup.max(sheet_form(major, minor, a, b));
     }
     let f_sup = 2.0 * f_sup;
-    let positive = |x: f64, _| if x > 0.0 { Ok(x) } else { Err(()) };
-    let lever = Meters::Spindle { major, minor }.over(f_sup, rho, z, positive);
+    let positive = |x: Interval, _| if clear(x) { Ok(x) } else { Err(()) };
+    let lever = spindle(major, minor).over(pt(f_sup), (pt(rho.0), pt(rho.1)), z, positive);
     assert!(
-        !lever.is_ok_and(|d| d <= 1e-11),
+        !lever.is_ok_and(|d| d.hi() <= 1e-11),
         "the lever's reading is refused or the rounding over z²: {lever:?}"
     );
-    let pt = |x: f64| Interval::from_bounds(x, x);
-    let read = Meters::Spindle {
-        major: pt(major),
-        minor: pt(minor),
-    }
-    .certified(pt(f_sup), (pt(rho.0), pt(rho.1)), z, |l| {
-        l.is_certified() && l.lo() > 0.0
-    });
+    let read = spindle(major, minor).certified(pt(f_sup), (pt(rho.0), pt(rho.1)), z, clear);
     let Some(read) = read else {
         panic!("a part beside the cusp reads")
     };
@@ -1035,21 +1036,22 @@ fn a_part_beside_a_horns_cusp_is_read_at_its_own_height() {
 /// [`Meters::certified`]: super::super::projected::Meters::certified
 #[test]
 fn a_sheets_reading_is_the_least_that_reads() {
-    use super::super::projected::Meters;
     let (major, minor) = (1.0_f64, 1.0_f64);
     let (rho, z) = ((0.04, 0.06), (0.3, 0.3001));
     let mut f_sup = 0.0_f64;
     for (a, b) in [(rho.0, z.0), (rho.0, z.1), (rho.1, z.0), (rho.1, z.1)] {
         f_sup = f_sup.max(sheet_form(major, minor, a, b));
     }
-    let meters = Meters::Spindle { major, minor };
-    let positive = |x: f64, _| if x > 0.0 { Ok(x) } else { Err(()) };
-    let Ok(over) = meters.over(f_sup, rho, z, positive) else {
+    let meters = spindle(major, minor);
+    let (f_sup, rho_ends) = (pt(f_sup), (pt(rho.0), pt(rho.1)));
+    let positive = |x: Interval, _| if clear(x) { Ok(x) } else { Err(()) };
+    let Ok(over) = meters.over(f_sup, rho_ends, z, positive) else {
         panic!("the lever and the side check clear")
     };
-    let Some(read) = meters.certified(f_sup, rho, z, |x| x > 0.0) else {
+    let Some(read) = meters.certified(f_sup, rho_ends, z, clear) else {
         panic!("the part reads")
     };
+    let (over, read) = (over.hi(), read.hi());
     assert!(
         read < 0.015 && read < over,
         "{read} is not the least of {over} and the height's"
@@ -1074,7 +1076,7 @@ fn a_sheets_reading_is_the_least_that_reads() {
 /// [`Meters::over`]: super::super::projected::Meters::over
 #[test]
 fn a_parts_past_a_sheets_apex_is_refused_by_the_side_check() {
-    use super::super::projected::{Lever, Meters};
+    use super::super::projected::Lever;
     let (major, minor, rho, z) = (0.9_f64, 1.0_f64, 0.1_f64, 0.2_f64);
     let lever = (rho + major).powi(2) + z * z - minor * minor;
     assert!(lever > 0.0, "the lever reads {lever}, which certifies");
@@ -1087,9 +1089,12 @@ fn a_parts_past_a_sheets_apex_is_refused_by_the_side_check() {
     );
     assert!(whole * major.abs() > minor * rho, "the side check fails");
     let f = sheet_form(major, minor, rho, z);
-    let positive = |x: f64, which| if x > 0.0 { Ok(x) } else { Err(which) };
-    let got = Meters::Spindle { major, minor }.over(f, (rho, rho), (z, z), positive);
-    assert_eq!(got, Err(Lever::Side), "the side check refuses");
+    let positive = |x: Interval, which| if clear(x) { Ok(x) } else { Err(which) };
+    let got = spindle(major, minor).over(pt(f), (pt(rho), pt(rho)), (z, z), positive);
+    assert!(
+        matches!(got, Err(Lever::Side)),
+        "the side check refuses: {got:?}"
+    );
 }
 
 /// One respect a dominance row moves.
@@ -2028,7 +2033,6 @@ fn each_conversion_reads_its_stated_floors() {
         &cone,
         d,
         b,
-        false,
     )
     .expect("a positive lever");
     let lever = alpha.cos() + 0.5 * alpha.sin();
@@ -2043,7 +2047,6 @@ fn each_conversion_reads_its_stated_floors() {
         &cone,
         d,
         b,
-        false,
     );
     assert!(
         matches!(
@@ -2090,7 +2093,6 @@ fn each_conversion_reads_its_stated_floors() {
             &surf,
             d,
             b,
-            false,
         )
         .unwrap_or_else(|e| panic!("{surf:?}: {e:?}"));
         assert!(close(inc, want), "{surf:?}: {inc:e} against {want:e}");
@@ -2105,7 +2107,6 @@ fn each_conversion_reads_its_stated_floors() {
         &cone,
         d,
         b,
-        false,
     );
     assert!(
         matches!(got, Err(PcurveCertifyError::ImageMismatch { .. })),
@@ -2497,15 +2498,7 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
         .unwrap();
     let edge = (0.0, 0.5);
     let read = |hull: &super::super::projected::ProjectedHull| {
-        super::super::projected::net_incidence(
-            hull,
-            edge,
-            image.chart.locus(),
-            &twin,
-            0.0,
-            b,
-            false,
-        )
+        super::super::projected::net_incidence(hull, edge, image.chart.locus(), &twin, 0.0, b)
     };
     let (clean, _) = read(&hull).expect("the clean hull");
     assert!(clean <= b.zero(), "{clean:e}");
