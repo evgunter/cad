@@ -3513,15 +3513,15 @@ impl eframe::App for ViewerApp {
     /// Between one frame and the next. First the frame is handed what it
     /// does of what has arrived, the keys that press the toolbar's
     /// controls taken out ([`Self::read_keys`]), so that every reader
-    /// after it, egui's own included, sees one frame's input and no more.
+    /// after it, egui's own included, sees one frame's input and no more;
+    /// and the text field with the keyboard is recorded for all of them
+    /// ([`crate::widgets::typing`]).
     /// Then what egui holds that takes an Escape is settled
     /// ([`crate::widgets::escape::between_frames`]), and a held Escape's
     /// repeats go, before the question on screen looks for the Escape that
     /// answers it, and with it each press aimed at what is no longer there
     /// ([`crate::pane::hold::judge`]). Where the pointer rested is noted
-    /// ([`crate::widgets::arrival`]), and over what is left, where the
-    /// keyboard goes on from a field Enter or Escape left
-    /// ([`crate::widgets::tabbing`]).
+    /// ([`crate::widgets::arrival`]).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.read_keys(ctx, raw_input);
         crate::widgets::escape::between_frames(ctx);
@@ -3529,7 +3529,6 @@ impl eframe::App for ViewerApp {
         crate::widgets::escape::drop_repeats(ctx, raw_input);
         self.escape_the_question(ctx, raw_input);
         crate::pane::hold::judge(ctx, raw_input);
-        crate::widgets::tabbing::between_frames(ctx, raw_input);
     }
 
     /// Runs before each [`eframe::App::ui`], and alone while the window is
@@ -30554,7 +30553,12 @@ mod properties_pane_tests {
                 .expect("the tool is open");
             assert!(
                 matches!(tool.held_picks(), crate::combine::Repicking::Frame(None))
-                    && tool.op().is_err(),
+                    && tool
+                        .op(
+                            driven.app.session.committed_doc(),
+                            driven.app.session.evaluation()
+                        )
+                        .is_err(),
                 "nothing is held, so no commit is offered"
             );
         }

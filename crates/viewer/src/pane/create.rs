@@ -3592,7 +3592,7 @@ impl ViewerBehavior<'_> {
         // A set's own controls, the inserting tool's: a blend's
         // `Select all edges`, and `Clear picks`.
         let set = if let Some(edges) = tool.edges() {
-            self.all_edges_row(ui, edges.target().or(tool.opened_on()));
+            self.all_edges_row(ui, edges.target().or(tool.set_on()));
             Some((edges.count(), Picked::Edges))
         } else {
             tool.faces().map(|faces| (faces.count(), Picked::Faces))
@@ -3602,7 +3602,9 @@ impl ViewerBehavior<'_> {
             ToolKind::Repick,
             tool.commit(),
             set,
-            Some(formed(tool.op())),
+            Some(formed(
+                tool.op(self.session.committed_doc(), self.session.evaluation()),
+            )),
         ) {
             self.tools.clear_picks();
         }

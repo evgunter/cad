@@ -1105,8 +1105,12 @@ impl Tools {
             .is_some_and(|on| on.stage == Stage::Waiting)
     }
 
-    /// Whether the open tool holds only what it was opened on.
+    /// Whether the open tool holds only what it was opened on, or, for the
+    /// re-pick tool, what its slot reads, however it came to hold that.
     fn untouched(&self) -> bool {
+        if let Some(tool) = self.repick() {
+            return tool.holds_its_read();
+        }
         self.opened_on
             .as_ref()
             .is_some_and(|on| on.stage != Stage::PickedSince)
@@ -1296,15 +1300,10 @@ impl Tools {
     /// **Open the re-pick tool on `tool`'s slot**, closing whatever was
     /// open: the reads row's `re-pick` button. What it holds as it opens
     /// is what the slot reads ([`RepickTool::reading`]), which nobody
-    /// picked here: closing it loses nothing until something is.
+    /// picked here: closing it loses nothing while it holds that.
     pub fn open_repick(&mut self, tool: RepickTool) {
         self.show();
-        let selection = Selection::Node(tool.node());
         self.put(Some(OpenTool::Repick(tool)), DropWhy::ToolOpened);
-        self.opened_on = Some(OpenedOn {
-            selection,
-            stage: Stage::Alone,
-        });
     }
 
     /// The open re-pick tool, by reference.

@@ -133,7 +133,10 @@ fn a_named_selection_is_held() {
     let tool = RepickTool::aimed(s.committed_doc(), fillet, OperandSlot::Selection, s.tol())
         .expect("aimed")
         .reading(s.committed_doc(), s.evaluation());
-    assert_eq!(tool.op(), Err(viewer::seats::SeatError::AsRead));
+    assert_eq!(
+        tool.op(s.committed_doc(), s.evaluation()),
+        Err(viewer::seats::SeatError::AsRead)
+    );
     assert_eq!(tool.edges().expect("edges").count(), 1);
 }
 
@@ -172,10 +175,11 @@ fn a_unions_edges_and_a_mirrors_body_are_held() {
             .expect("aimed")
             .reading(s.committed_doc(), s.evaluation())
     };
+    let reads = |node, slot| opened(node, slot).reads(s.committed_doc(), s.evaluation());
     let tool = opened(fillet, OperandSlot::Selection);
     assert_eq!(tool.edges().expect("edges").count(), 2);
-    assert!(opened(mirror, OperandSlot::Body).reads().is_some());
-    assert!(opened(mirror, OperandSlot::Plane).reads().is_none());
+    assert!(reads(mirror, OperandSlot::Body).is_some());
+    assert!(reads(mirror, OperandSlot::Plane).is_none());
 }
 
 /// **A circle's several arcs come back as one pick**: a click on one arc

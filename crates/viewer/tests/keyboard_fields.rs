@@ -214,6 +214,80 @@ fn tab_goes_on_from_a_field_escape_left() {
     assert_eq!(walk(&mut d, &[TAB]), onward);
 }
 
+/// A press of `key`, for a frame that is handed more than one thing.
+fn down(key: Key, modifiers: Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+/// The placement editor with its three slides at 4, 8 and 6 mm.
+fn three_slides(label: &str) -> Driver {
+    let mut d = plate(label);
+    click(&mut d, "Add");
+    click(&mut d, "New frame");
+    for value in ["4 mm", "8 mm", "6 mm"] {
+        click(&mut d, "0");
+        type_over(&mut d, value);
+    }
+    d
+}
+
+/// **What is pressed in one slow frame does what it does pressed slowly**:
+/// a walk by Tab or Shift+Tab, an Enter, a value and an Enter write the
+/// field that the walk ended on, and no other; and a value typed ahead of
+/// a Tab lands in the field it was typed in. Red on the value in the field
+/// before, or in none.
+#[test]
+fn a_slow_frame_does_what_its_keys_do_one_by_one() {
+    let text = |words: &str| egui::Event::Text(words.to_owned());
+    let tab = || down(Key::Tab, Modifiers::NONE);
+    let back = || down(Key::Tab, Modifiers::SHIFT);
+    let enter = || down(Key::Enter, Modifiers::NONE);
+    let slides = |events: Vec<egui::Event>| {
+        let mut d = three_slides("keyboard-slow");
+        tab_to(&mut d, "8 mm");
+        d.step(events);
+        d.settle().expect("settles");
+        ["4 mm", "8 mm", "6 mm"].map(|was| d.shows(was))
+    };
+    let seven = || text("7 mm");
+    assert_eq!(
+        slides(vec![tab(), enter(), seven(), enter()]),
+        [true, true, false]
+    );
+    assert_eq!(
+        slides(vec![back(), enter(), seven(), enter()]),
+        [false, true, true]
+    );
+    assert_eq!(slides(vec![enter(), seven(), tab()]), [true, false, true]);
+    assert_eq!(slides(vec![seven(), tab()]), [true, false, true]);
+}
+
+/// **An Escape in the frame after the Enter that opens a field is the
+/// field's**, and a floating window stays. Red on the window closed.
+#[test]
+fn an_escape_right_after_a_field_opens_is_the_fields() {
+    let mut d = plate("keyboard-escape-window");
+    click(&mut d, "Controls");
+    // The toolbar's button, and the window's title.
+    let open = |d: &Driver| {
+        let said = d.screen().iter().filter(|landed| landed.text == "Controls");
+        said.count() == 2
+    };
+    assert!(open(&d), "the premise: {}", d.dump());
+    tab_to(&mut d, "30 mm");
+    d.step(vec![down(Key::Enter, Modifiers::NONE)]);
+    d.step(vec![down(Key::Escape, Modifiers::NONE)]);
+    d.settle().expect("settles");
+    assert_eq!(d.focused(), None, "the field took it");
+    assert!(open(&d), "and the window stays: {}", d.dump());
+}
+
 /// **The size a node is inserted at has the keyboard, however it was
 /// made**: each creation that inserts a size, and the row it is typed
 /// into. Red on `None` for a creation `typed_over` does not name.

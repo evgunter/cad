@@ -1624,7 +1624,7 @@ fn a_live_fillets_edges_re_pick_on_its_input_as_it_stood() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("edges are held");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);

@@ -39,12 +39,16 @@ fn opened_over(opened: &mut Opened, name: &str, doc: &Doc<ProfileProgram>, tol: 
             let tool = tool.reading(doc, session.evaluation());
             let was = (doc.written_operand(var), indices(doc, node, slot));
             let named = format!("{name} {node:?} {}", slot.label());
-            let Some(pick) = tool.reads().cloned() else {
+            let Some(pick) = tool.reads(doc, session.evaluation()) else {
                 opened.empty.push(format!("{named}: {:?}", was.0));
                 continue;
             };
             *opened.held.entry(slot_kind(slot)).or_default() += 1;
-            assert_eq!(tool.op(), Err(SeatError::AsRead), "{named}");
+            assert_eq!(
+                tool.op(doc, session.evaluation()),
+                Err(SeatError::AsRead),
+                "{named}"
+            );
             let outcome = session.perform(SessionOp::Repick { node, slot, pick });
             // The op gates a sweep's path as a body, whatever is picked:
             // `work/ux/a-sweeps-path-cannot-be-re-picked.md`.
@@ -264,6 +268,46 @@ mod driven {
         held(&d, "selection: 12 edges on Extrude 1");
         click(&mut d, "Commit re-pick");
         assert_eq!(d.session().selection(), &fillet, "{}", d.dump());
+    }
+
+    /// **An Undo under the open tool changes what it holds with what the
+    /// slot reads**, and leaves the picks a person has changed. Red on two
+    /// edges held after the Undo; and, for the picks, on `LEFT` lit.
+    #[test]
+    fn an_undo_under_a_re_pick_is_followed_unless_the_picks_were_changed() {
+        const AS_READ: &str = "this is what it reads already: change what is picked";
+        let mut d = plate("re-pick-undo");
+        for at in ["Reshape", "Blend tool…"] {
+            click(&mut d, at);
+        }
+        vclick(&mut d, LEFT);
+        click(&mut d, "Commit blend");
+        let reopen = |d: &mut Driver| {
+            if !d.shows("Re-pick tool…") {
+                click(d, "Reads (Extrude 1)");
+            }
+            click(d, "Re-pick tool…");
+        };
+        reopen(&mut d);
+        vclick(&mut d, NEAR);
+        click(&mut d, "Commit re-pick");
+        reopen(&mut d);
+        assert!(d.shows("selection: 2 edges on Extrude 1"), "{}", d.dump());
+        click(&mut d, "Undo");
+        assert!(d.shows("selection: 1 edge on Extrude 1"), "{}", d.dump());
+        assert!(d.shows(AS_READ), "{}", d.dump());
+        assert!(lit(&mut d, LEFT) && !lit(&mut d, NEAR));
+        click(&mut d, "Redo");
+        assert!(d.shows("selection: 2 edges on Extrude 1"), "{}", d.dump());
+
+        // The person lets the first go: that is theirs, and stays.
+        vclick(&mut d, LEFT);
+        click(&mut d, "Undo");
+        assert!(d.shows("selection: 1 edge on Extrude 1"), "{}", d.dump());
+        assert!(!d.shows(AS_READ), "{}", d.dump());
+        assert!(lit(&mut d, NEAR), "their pick is held");
+        click(&mut d, "Cancel");
+        assert!(d.dump().contains("discarded"), "{}", d.dump());
     }
 
     /// **A shell's open faces are lit as the tool opens on them**, and a

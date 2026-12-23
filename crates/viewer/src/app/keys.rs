@@ -360,6 +360,7 @@ impl ViewerApp {
         }
         // The control's act is still to be done: no frame drew since.
         while pressed.due.is_none()
+            && !typing::still_moving(ctx)
             && let Some(next) = pressed.arrived.pop_front()
         {
             let control = match &next.event {
@@ -373,9 +374,17 @@ impl ViewerApp {
                 _ => None,
             };
             let Some((control, repeats, key)) = control else {
+                if typing::waits(&input.events, &next.event) {
+                    pressed.arrived.push_front(next);
+                    break;
+                }
+                let last = typing::ends_the_frame(&next.event);
                 let notices = &mut self.notices;
                 if pressed.passes(ctx, &next, over, || notices.push(said(CLICK_OUTRUN))) {
                     input.events.push(next.event);
+                }
+                if last {
+                    break;
                 }
                 continue;
             };
