@@ -49,7 +49,9 @@ What the first PR's review left:
 
 - A flat that runs nearly tangent into a wide wall no cut has narrowed
   refused at the join. It refuses at the vertex, as two readings of the
-  wall's arc that disagree (`SectorReading::EdgeEndsAcross`).
+  wall's arc that disagree (`SectorReading::EdgeEndsAcross`),
+  which `an-arc-that-crosses-a-splits-plane-again-under-the-band-has-no-crossing-there`
+  is about.
 - A strip bowing between `ε` and `2.5ε` is no body these doors build: the
   profile and the strip's own first cut refuse in band.
 - An edge marked lying in the plane by a face's claim, one of its ends
