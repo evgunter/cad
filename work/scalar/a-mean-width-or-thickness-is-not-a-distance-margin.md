@@ -285,7 +285,50 @@ the session box (10⁵ m at ε = 1e-12). `chart_region`, the `props` signs,
 **A valid profile now reaches `ring_run_ccw`'s mean width.** The review
 of PR 10043 found that loops 10 to 15ε thin extrude and revolve, and that
 every Boolean on such a body then ends as `SelfCheck::RingWinding`, a
-defect of the kernel. The design on `[ev]` PR 10034 takes that site in
+defect of the kernel. The design on PR 10034 takes that site in
 its second unit. The same review found that a 15ε square, partly
 revolved, refuses with "6 of the 6 rays aimed at its faces read
 nothing".
+
+## The design for the sites that stand (2026-12-23)
+
+Weighed by three designers, who agree. What is Ev's to say is in `docs/DESIGN.md` `[topology.operators]` ("Which way a loop turns"). This section is what follows from it, and what was decided here.
+
+**The reader.** One home, `crates/topo/src/loop_winding.rs`, asks a loop, or a run and the curve that closes it, in this order:
+
+1. **Structure.** Drop each edge that the loop runs both ways, and each that it runs back along one an operation recorded as the same place. If nothing is left the loop encloses nothing, and an order that is still needed is the record's.
+2. **A ray** in the face's surface (or its unrolled chart), aimed at an edge's middle from beyond the loop, each edge in turn, at a shallow angle to its normal as the shell's reader aims (`AIM_INCIDENCE`). A crossing within the band of a vertex counts half for each of its two edges, a ray along an edge reads nothing, and a crossing shallow to the ray spans the whole stretch where its edge is in band of the ray (`Crossings::push_span`). The first nonzero running count is the turn. A ray only *nominates* a pair: the pair's own distance decides whether the two are too close. Where one ray meets such a pair and another reads, the one that reads decides.
+3. **The area's sign**, where no ray reads: its enclosure widened by a bound on what moving every point by less than ε can change (ε times the loop's length to first order, the rest bounded and not dropped: for a loop that does not cross itself, `ε·P + π·ε²` should be a bound, by Sz.-Nagy's inequality for parallel curves, which the builder checks; no factor on ε·P alone is one, as the volume door's builder found for a volume), and then read alone, as the volume door reads a claim (`a-volume-relation-is-held-against-epsilon-as-a-mean-thickness`). A strip reads from a little over 2ε.
+4. Else a refusal that names two edges that such a movement could bring together, and their distance.
+
+**Changed after the designers agreed** (Ev's question on PR 10034, 2026-12-23: why should a strip 5ε wide refuse?). They had step 3 ask that every two edges be definitely apart, which is ten times ε. That number asks whether two edges are one place, and not which way the loop turns: no movement within ε turns a 5ε strip over. **Owed by the builder:** that every loop whose edges are all definitely apart still reads. One designer found a mean width of at least half of Kε on every such polygon, which is well past the 2ε that is needed here. A loop of curved edges that close in like a cusp can have less, and there the ray has to read it at its wide end. Measured on `topo`'s and `profile`'s fast tests at main (2026-12-23, `f64`, 50,815 readings): 143 have a mean width between ε and Kε, 27 different loops, and the area alone reads every one, the narrowest at 1.16 times what it needs (2.75ε, two arcs 17ε around). If one is found that neither reads, "every two edges definitely apart" is proof enough too, and goes back in beside the area.
+
+A tie (`PierceRingRecord::ties`) holds two germs' order at one vertex. It says nothing of where a run goes next, so it never answers for a run that structure has not brought down to the partner germ's own chord.
+
+**The sites.**
+
+| Site | What becomes of it |
+|---|---|
+| ring runs on a plane, `loop_holds_outer`, `merged_outline_ring`, the splitter's `loop_sense` | the reader |
+| `certify_section_area`, `boolean::fate::ring_winding`, `sweep`'s `loop_turn` | copies of the sum: they go, and read the reader |
+| check 6 | the reader. A turn that it cannot read refuses as undecided (Ev, PR 9726); two edges that touch are a touch, which tier 3 hands to the gate. Slabs exactly Kε thick read, so no fixture changes |
+| `chart_island_winding`, `chart_side` | the reader, on the unrolled chart |
+| `chart_region`'s orientation | deleted: the polygon is ordered by the face's sense and the carriers' agreement |
+| `props`' signs | a flux reads no sign, and a hole is compared with its outer loop |
+| `face_extent` | loses its band, and keeps its defect for an enclosure wholly below zero |
+| `chart_region_area` | not a turn. Its own row: a shared area is proved by a stretch inside both faces that is longer than the band |
+
+**The units, in order.**
+
+1. **Structure first, in the ring lane.** A run that folds back is known by its edges, by keys, and not by a zero area or by an error's text. It waits on no answer, and is being built (`scalar/a-run-that-folds-back-is-known-by-its-edges`).
+2. **The reader on a plane**, behind `loop_winding`'s two doors, which ring runs, `loop_holds_outer` and `merged_outline_ring` share.
+3. **The other readers on a plane:** the section's one reading, `fate`, `contact`. The copies of the sum go. Then check 6's refusal.
+4. **Charts:** the cylinder's and the cone's, then the spline face's.
+5. **`chart_region`'s orientation goes.** It leans on check 6 having held the face's sense against its loops, so it follows 3 and 4, once every door of the census is shown to have run tier 3 on that body.
+6. **`props`' signs and `face_extent`**, once the gate asks the embedding question (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), or check 9 reads a contact off a plane. Until then nothing else refuses a sliver there, nor a hole whose band has no width.
+
+**Found on the way, each with a row of its own:**
+
+- `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch`: the reader of a shell's role may owe, inside an operation, the condition that the loop's reader has here;
+- `whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width`: `chart_region_area`;
+- `a-section-strip-thinner-than-epsilon-ends-the-boolean-as-a-defect`.
