@@ -6840,6 +6840,81 @@ mod properties_pane_tests {
             let _ = elbow;
         }
 
+        /// The group at x = 0.3 m, framed, and its member's own placement open.
+        fn member_opened() -> (Driven, RecipeNodeId) {
+            let (doc, _, _, member, _, placed) = grouped(false, 0.3);
+            let mut driven = Driven::with_seams(Vec::new(), |app| {
+                app.session = crate::session::DocSession::inline(doc, pncad::tolerance::witness());
+                app.session.pump();
+            });
+            let pick = piece(&driven, placed, member);
+            driven.select(pick);
+            let framed = driven.app.scene.bounds().expect("the group is drawn");
+            driven.app.camera = crate::camera::Camera::framing(Some(framed), 1.0)
+                .and_then(|camera| camera.fitted(Some(framed), 1.0))
+                .expect("a camera on the group");
+            let painted = driven.quiet();
+            let own = painted
+                .iter()
+                .find(|(run, _)| run.contains("within its group"))
+                .expect("the member's own")
+                .1
+                .center();
+            driven.click_at(own);
+            driven.quiet();
+            (driven, placed)
+        }
+
+        /// Whether the middle of what is drawn is on the screen.
+        fn drawn_in_view(driven: &Driven) -> bool {
+            let b = driven.app.scene.bounds().expect("drawn");
+            let mid = |a: f64, b: f64| (a + b) / 2.0;
+            let centre = pncad::geom_core::Point3::new(
+                mid(b.min_x, b.max_x),
+                mid(b.min_y, b.max_y),
+                mid(b.min_z, b.max_z),
+            );
+            let at = driven.app.camera.project(centre, 1.0).expect("projects");
+            at.is_some_and(|[x, y, _]| x.abs() < 1.0 && y.abs() < 1.0)
+        }
+
+        /// **The camera follows a member back only to where it is drawn**: moved
+        /// into the world by "into:", the road the panel's own words name, it
+        /// breaks its group, whose copy is gone when the tool closes.
+        ///
+        /// *Red at c85ca5563*: the target moves to where the copy was, and the
+        /// viewport is empty.
+        #[test]
+        fn closing_a_member_taken_out_of_its_group_keeps_it_in_view() {
+            let (mut driven, _) = member_opened();
+            driven
+                .app
+                .tools
+                .placement_mut()
+                .expect("open")
+                .set_target(crate::session::PlaceTarget::space(VarId::WORLD));
+            driven.quiet();
+            assert!(drawn_in_view(&driven), "the premise: moved, and in view");
+            driven.app.tools.close();
+            driven.quiet();
+            driven.quiet();
+            assert!(drawn_in_view(&driven), "{:?}", driven.app.camera.target());
+        }
+
+        /// **The same where the group's copy is deleted while its member is
+        /// open**: nothing on the screen moves, and it stays in view.
+        ///
+        /// *Red at c85ca5563*, for the same reason.
+        #[test]
+        fn deleting_the_groups_copy_keeps_its_open_member_in_view() {
+            let (mut driven, placed) = member_opened();
+            assert!(drawn_in_view(&driven), "the premise: opened, and in view");
+            driven.perform(SessionOp::DeleteNode { node: placed });
+            driven.quiet();
+            driven.quiet();
+            assert!(drawn_in_view(&driven), "{:?}", driven.app.camera.target());
+        }
+
         /// **What was clicked stays where it was seen**, the group moved, and
         /// turned as well: opening the member's own placement draws the tube in
         /// the elbow's space, and the middle of it is at the same place on the
