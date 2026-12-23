@@ -25,7 +25,7 @@ The arm therefore returns `Ok(false)` (set the path aside on the window's margin
 ## Closed (2026-12-23): the gate is gone
 
 Branch `inside/ruled-face-spline-bounds`. The gate guarded a reading of
-the window's centre alone. `region::landings` now reads every such
+the window's centre alone. `region::meetings` now reads every such
 window at its middle with a reach that covers it (`window_middle`), so
 the run is no meeting only where every point of it is off the leg or off
 its section. That is sound for an end's run as for any other window, and

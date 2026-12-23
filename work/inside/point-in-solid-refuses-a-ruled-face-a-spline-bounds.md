@@ -88,15 +88,17 @@ Branch `inside/ruled-face-spline-bounds`.
 - **The narrow cone less `K`**
   (`a_rod_crossing_a_cones_side_at_a_tangency`) builds, and that file's
   points inside `K`, which the door refused, all answer.
-- **A crossing read in band is no longer owed where it stands off the
-  leg.** A spline through a cone's apex meets every ruling's plane
+- **A crossing read in band no longer sets aside a path it cannot
+  change.** A spline through a cone's apex meets every ruling's plane
   there, with a reach too wide to say which nappe, and that set aside
-  even a ruling running away from the apex. `OnSurface::meet` now hands
-  the meeting on with what its section reading said (`MeetSide`), and
-  `region::landings` drops it only where it is off the leg for every
-  point within its reach. A window at a spline's end is read over the
-  whole of it the same way. Without this the moved cone's ball through
-  the apex refused `CycleSideUndecided` once the cone read splines.
+  every ruling. `OnSurface::meet` now hands such a meeting on with what
+  its section reading said (`MeetSide`). `region::meetings` drops it
+  where it is off the leg for every point within its reach, and
+  otherwise offers it to the path unread: decided farther than the
+  closest crossing it changes nothing, and anywhere else its fault is
+  the path's. A window read in band is read over all of it the same
+  way. Without this, balls through the moved cone's apex refused
+  `CycleSideUndecided` once the cone read splines.
 - **Klein wall 4** (measured on a local merge with PR 9817, not
   pushed): at ε 1e-6 and 1e-9 it no longer stops at this probe. It
   sorts its pieces and stops later, at `CurvedPairUnsupported` for a

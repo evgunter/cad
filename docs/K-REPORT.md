@@ -3710,7 +3710,7 @@ the old spellings, as the sweeps wrote them.
 
 **Roster change: seventeen names leave, and two join.** The sphere, torus
 and ruled region doors (`topo/src/boolean/{sphere,torus,ruled}_region.rs`)
-read where a leg meets a boundary edge in one place, `region::landings`:
+read where a leg meets a boundary edge in one place, `region::meetings`:
 one curve across the other's plane through the plane door
 (`geom_brep::curve_face::plane_crossing::span_plane_meet`), whose own
 `plane_crossing_*` rows now carry those roots, and the root then on its

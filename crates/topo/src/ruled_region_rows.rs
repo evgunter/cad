@@ -1603,28 +1603,29 @@ fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
     }
 }
 
+/// The parabola over `[0, 1]` in the plane `z = 0.8` that turns back
+/// `5e-9` short of the plane `y = 0`, at `x = 0.6`: a touch in the band's
+/// gap.
+fn touching_parabola(k: u64) -> Edge<f64> {
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let net = [(0.1, 0.25), (0.6, -0.25), (1.1, 0.25)].map(|(x, y)| Point3::new(x, 5e-9 + y, 0.8));
+    let net = geom::NurbsCurve3::new(kv, net.to_vec(), vec![1.0; 3]).unwrap();
+    edge(
+        k,
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (0.0, 1.0),
+        true,
+    )
+}
+
 /// **A touch read in band is no meeting where its window is off the
-/// leg**: a parabola in the plane `z = 0.8` that turns back `5e-9` short
-/// of the ruling's plane, in the band's gap (`MeetFault::Touch`). The
+/// leg** ([`touching_parabola`], `MeetFault::Touch`). The
 /// whole ruling is set aside in band; one that starts past it, or ends a
 /// centimetre short of it, lands nothing. Mutant: a touch's window set
 /// aside wherever it stands.
 #[test]
 fn a_touch_read_in_band_is_none_where_it_stands_off_the_leg() {
-    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    let y = |b: f64| 5e-9 + b;
-    let net = vec![
-        Point3::new(0.1, y(0.25), 0.8),
-        Point3::new(0.6, y(-0.25), 0.8),
-        Point3::new(1.1, y(0.25), 0.8),
-    ];
-    let net = geom::NurbsCurve3::new(kv, net, vec![1.0; 3]).unwrap();
-    let spline = edge(
-        7,
-        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
-        (0.0, 1.0),
-        true,
-    );
+    let spline = touching_parabola(7);
     let region = cylinder(vec![spline.clone()]);
     let lands = |z: f64, end: Option<f64>| {
         let mut leg = region
@@ -1648,6 +1649,59 @@ fn a_touch_read_in_band_is_none_where_it_stands_off_the_leg() {
             matches!(&got, Ok(l) if l.is_empty()),
             "from {z} to {end:?}: {got:?}"
         );
+    }
+}
+
+/// **An unread meeting farther than the closest crossing changes nothing
+/// a path reads**: the shallow spline `3e-7` from the axis at `z = 0.8`,
+/// whose section reads in band, and the parabola's touch there, each with
+/// a rim. A ruling that meets the rim first, a millimetre or more before
+/// it, reads the rim's side; one that meets the spline first is in band
+/// on the spline's own row, the rim beyond it or not; and so is one whose
+/// rim stands within the spline's reach of it. Mutants: an unread meeting
+/// refused before the closest is asked; an unread one dropped.
+#[test]
+fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
+    for (spline, row) in [
+        (
+            straight_spline(7, 0.0, 3e-7, 1e-3),
+            RuledFaceRegion::<f64>::COMPONENT,
+        ),
+        (touching_parabola(7), "spline_composite_past_the_band"),
+    ] {
+        let reads = |rims: &[(f64, bool)], z: f64| {
+            let mut edges = vec![spline.clone()];
+            edges.extend(
+                rims.iter()
+                    .zip(8..)
+                    .map(|(&(z, forward), k)| rim(k, z, 1.0, (2.0, 2.0 + TAU), forward)),
+            );
+            let region = cylinder(edges);
+            let leg = region
+                .ruling(foot(&region, wall(0.0, z)), true, true)
+                .expect("the leg builds");
+            crate::region::read_leg(&region, &leg, b())
+        };
+        let in_band = |got: &Result<bool, crate::region::Fault>| {
+            matches!(
+                got,
+                Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
+                    if d.predicate == Some(row)
+            )
+        };
+        for z in [0.5, 0.799] {
+            let (one, other) = (reads(&[(z, true)], 0.3), reads(&[(z, false)], 0.3));
+            assert!(
+                matches!((&one, &other), (Ok(a), Ok(c)) if a != c),
+                "{row}, the rim at {z}: {one:?}, {other:?}"
+            );
+        }
+        let alone = reads(&[], 0.3);
+        assert!(in_band(&alone), "{row}, alone: {alone:?}");
+        let beyond = reads(&[(1.0, true)], 0.3);
+        assert!(in_band(&beyond), "{row}, the rim beyond: {beyond:?}");
+        let within = reads(&[(0.8, true)], 0.3);
+        assert!(in_band(&within), "{row}, the rim within reach: {within:?}");
     }
 }
 

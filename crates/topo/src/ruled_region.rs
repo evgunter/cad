@@ -25,7 +25,7 @@
 //!    line runs on the other nappe, which a path reaches only through the
 //!    apex, and nothing about a face's side carries across that point.
 //! 2. Every edge meets a leg where it crosses the leg's plane
-//!    ([`region::landings`], through the plane door): a parallel's plane
+//!    ([`region::meetings`], through the plane door): a parallel's plane
 //!    cuts the surface in the parallel alone; a ruling's, through the
 //!    axis, cuts a cylinder in two rulings, the leg's and the opposite
 //!    one, and a cone in two lines through the apex, each a generator on
@@ -341,7 +341,7 @@ type Leg<T> = region::Leg<T, LegShape<T>>;
 /// A line, circle or ellipse is taken as a ruling, a parallel or a plane
 /// section of the surface, and a spline as a curve on it, unchecked; a
 /// spline is crossed with a leg's plane by the curve × face table's ring
-/// composite ([`region::landings`]). The premise is that every edge lies on the face's
+/// composite ([`region::meetings`]). The premise is that every edge lies on the face's
 /// surface, as a line on a cylinder or a cone is then a ruling and a
 /// conic a plane section: tier 3 places each edge on both its faces'
 /// carriers at rest (at a dual, [`crate::OverBase`]'s "A tier-3 premise at a dual"), and on the
