@@ -1074,13 +1074,17 @@ impl Refusal {
     /// **Whether what was refused is the typed text itself**, so that
     /// its field keeps it and says why under it: text that did not parse
     /// ([`Self::parse_error`]), or that reads as another kind of value
-    /// than what a requirement's bound bounds.
+    /// than its slot's.
     pub fn keeps_text(&self) -> bool {
         self.parse_error().is_some()
             || matches!(
                 self,
                 Self::Edit(error)
-                    if matches!(**error, pncad::document::EditError::AssertionDimension { .. })
+                    if matches!(
+                        **error,
+                        pncad::document::EditError::SlotDimensionMismatch { .. }
+                            | pncad::document::EditError::AssertionDimension { .. }
+                    )
             )
     }
 

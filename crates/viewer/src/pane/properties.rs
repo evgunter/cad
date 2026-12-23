@@ -1697,7 +1697,7 @@ impl ViewerBehavior<'_> {
                     &self.drafts.expr_text,
                 ) {
                     Err(refused) => Some(refused_words(&refused, row.dimension)),
-                    Ok(formula) => misbounding_words(row, &formula),
+                    Ok(formula) => wrong_kind_words(row, &formula),
                 }
             })
             .flatten();
@@ -3133,17 +3133,16 @@ pub(crate) fn refused_words(
     format!("{symbol:?} is not a unit: {a} {dimension} {written}. Escape puts back the value held")
 }
 
-/// **What a requirement's bound says under text that reads as another
-/// kind of value** than what it bounds, in the shape [`refused_words`]
-/// says a parse refusal; `None` where the bound takes it, and at any
-/// other slot.
-fn misbounding_words(row: &SlotRow, typed: &pncad::document::Formula) -> Option<String> {
-    let (bounds, found) = (row.dimension, typed.dim());
-    (row.slot == SlotId::Bound && found != bounds && !typed.is_zero()).then(|| {
+/// **What a slot's row says under refused text that reads as another
+/// kind of value** than the slot's, in the shape [`refused_words`] says
+/// a parse refusal; `None` where the slot takes that kind.
+fn wrong_kind_words(row: &SlotRow, typed: &pncad::document::Formula) -> Option<String> {
+    let (wanted, found) = (row.dimension, typed.dim());
+    (found != wanted && !typed.is_zero()).then(|| {
         format!(
-            "that is {} {found}, and this bounds {} {bounds}. Escape puts back the value held",
+            "that is {} {found}, and this is {} {wanted}. Escape puts back the value held",
             found.article(),
-            bounds.article()
+            wanted.article()
         )
     })
 }

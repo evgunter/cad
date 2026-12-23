@@ -2238,7 +2238,7 @@ mod one_reader {
             assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
             let dump = d.dump();
             assert!(dump.contains("10 deg"), "{measure}: {dump}");
-            let why = "that is an angle, and this bounds a length";
+            let why = "that is an angle, and this is a length";
             assert!(said(&dump, why), "{measure}: {dump}");
             d.key(egui::Key::Escape, egui::Modifiers::NONE)
                 .expect("a key");
@@ -2318,6 +2318,41 @@ mod one_reader {
                 assert!(d.find(label, 1).is_err(), "{measure}: {}", d.dump());
             }
             assert!(d.find("low bound", 0).is_err(), "{measure}: {}", d.dump());
+        }
+    }
+
+    /// **Text of the wrong kind stays in its field**, with the reason
+    /// under it, at a plain slot, a clearance's bound and a value's.
+    /// Each field has the keyboard as the press that makes its node lands.
+    ///
+    /// Red where the field goes back to the value held and what was typed
+    /// is gone.
+    #[test]
+    fn a_field_keeps_text_of_the_wrong_kind_and_says_why() {
+        for at in ["Extrude", "clearance", "distance"] {
+            let mut d = if at == "Extrude" {
+                let mut d = plate("one-reader-kind");
+                click(&mut d, "Add");
+                click(&mut d, "New profile");
+                click(&mut d, "Add rectangle loop");
+                // Past the graph's box of that name.
+                press(&mut d, "Extrude", 1);
+                d
+            } else {
+                let (mut d, [left, right]) = two_blocks("one-reader-kind");
+                click(&mut d, "Require");
+                click(&mut d, "Assertion tool…");
+                pick(&mut d, left);
+                pick(&mut d, right);
+                click(&mut d, at);
+                click(&mut d, "Commit assertion");
+                d
+            };
+            enter(&mut d, "10 deg", false);
+            let dump = d.dump();
+            assert!(dump.contains("10 deg"), "{at}: {dump}");
+            let why = "that is an angle, and this is a length";
+            assert!(said(&dump, why), "{at}: {dump}");
         }
     }
 
