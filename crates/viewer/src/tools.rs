@@ -1136,7 +1136,7 @@ impl Tools {
     /// carries the rule); the bare cursor's rule with nothing open.
     pub fn pick_kinds(&self) -> PickKinds {
         match &self.open {
-            Some(OpenTool::Place(tool)) => crate::placement::pick_kinds(tool.active_kind()),
+            Some(OpenTool::Place(tool)) => tool.pick_kinds(),
             Some(OpenTool::Repick(tool)) => tool.pick_kinds(),
             _ => self
                 .open_kind()
@@ -1409,6 +1409,21 @@ impl Tools {
         index: Result<&PickIndex, NotIndexed>,
         ops: &[SessionOp],
     ) -> Vec<ToolNotice> {
+        self.feed_drawn(doc, index, None, ops)
+    }
+
+    /// **[`Tools::feed`] off the picture `landed` draws**, which says what
+    /// a pick that starts a mate row is read as
+    /// ([`PlacementEditor::pick_drawn`]); without it, the picked entity's
+    /// kind alone does.
+    #[must_use = "a declined pick is only reported if its notice is shown"]
+    pub fn feed_drawn(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        index: Result<&PickIndex, NotIndexed>,
+        landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
+        ops: &[SessionOp],
+    ) -> Vec<ToolNotice> {
         let mut notices = Vec::new();
         for op in ops {
             // select-pick: admitted — the tool table's arm, and `Tools::feed` reading picks
@@ -1419,9 +1434,9 @@ impl Tools {
                 None => {}
                 Some(OpenTool::Place(tool)) => {
                     let event = match selection {
-                        Selection::Face(face) => tool.pick(doc, face.clone()),
-                        Selection::Edge(edge) => tool.pick(doc, edge.clone()),
-                        Selection::Vertex(vertex) => tool.pick(doc, vertex.clone()),
+                        Selection::Face(face) => tool.pick_drawn(doc, landed, face.clone()),
+                        Selection::Edge(edge) => tool.pick_drawn(doc, landed, edge.clone()),
+                        Selection::Vertex(vertex) => tool.pick_drawn(doc, landed, vertex.clone()),
                         // A graph pick opens the editor; once it is open,
                         // a datum picked whole is a far side.
                         Selection::Node(node) => tool.pick_node(doc, *node),

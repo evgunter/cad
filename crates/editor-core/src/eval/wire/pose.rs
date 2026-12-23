@@ -791,6 +791,67 @@ pub(crate) fn read_off_cell<T: crate::mate::SolveScalar + geom_brep::ScalarLanes
     })
 }
 
+/// **The pose `kind` the entity `key` of `framed`'s body gives**, in the
+/// body's space: [`read_off_body`]'s answer, a direction being a face's
+/// plane's normal where it has one and otherwise its axis's direction.
+/// `None` where the entity has no such pose: no definition of `kind`
+/// reads an entity of `key`'s kind, or its carrier has none.
+///
+/// # Errors
+///
+/// What the evaluator refuses a definition reading the entity with, for
+/// a pose its carrier has: a read-back fault
+/// ([`PoseReadFault::Readback`]), or a direction the band leaves
+/// undecided.
+pub(crate) fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    framed: &crate::eval::Framed<T>,
+    key: names::EntityKey,
+    kind: VarKind,
+    tol: Tol,
+) -> Result<Option<PoseValue<T>>, NodeErrorKind> {
+    use crate::pose::PoseRole;
+    let through: &[(VarKind, Option<PoseRole>)] = match kind {
+        K::Plane | K::Axis | K::Point => &[(kind, None)],
+        K::Direction => &[
+            (K::Plane, Some(PoseRole::Normal)),
+            (K::Axis, Some(PoseRole::Direction)),
+        ],
+        _ => return Ok(None),
+    };
+    let b = band(tol)?;
+    for &(pose, role) in through {
+        let read = match pose {
+            K::Plane => PoseDef::<(), ()>::Plane { face: () },
+            K::Axis => PoseDef::Axis { of: () },
+            _ => PoseDef::Point { of: () },
+        };
+        let admitted = read
+            .reads()
+            .iter()
+            .all(|(_, _, _, seat)| seat.selection_kind(key.kind()).is_some());
+        if !admitted {
+            continue;
+        }
+        let value = match read_off_body(framed.body(), key, pose, b) {
+            Ok(value) => value,
+            Err(NodeErrorKind::PoseRead {
+                fault:
+                    PoseReadFault::NotPlanar { .. }
+                    | PoseReadFault::NoAxis { .. }
+                    | PoseReadFault::NoCentre { .. },
+                ..
+            }) => continue,
+            Err(refusal) => return Err(refusal),
+        };
+        let frame = framed.frame().clone();
+        return Posed { value, frame }
+            .through(role)
+            .in_its_space(b)
+            .map(Some);
+    }
+    Ok(None)
+}
+
 /// [`read_off`]'s read of the entity `key` of `body`, in the body's
 /// coordinates.
 fn read_off_body<T: crate::mate::SolveScalar>(
