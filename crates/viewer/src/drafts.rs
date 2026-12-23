@@ -3560,7 +3560,7 @@ mod tests {
             refused: Some((PlacementField::Value(coord), "5 deg".to_owned())),
             dragged: Some((
                 PlacementField::Offset(Err(1)),
-                pncad::document::Formula::zero(Dimension::Length),
+                pncad::document::Formula::zero(pncad::document::Dimension::Length),
             )),
         };
         let none = super::PlacementFields::default();

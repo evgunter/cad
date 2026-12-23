@@ -72,7 +72,7 @@ use crate::pickindex::{EdgeNamesRefused, PickIndex, PictureKey};
 use crate::platform;
 use crate::prefs::{self, Prefs, PrefsStore};
 use crate::scene::{self, DisplayTolerance, SceneError, SceneMesh};
-use crate::session::{Backing, DocSession, Refusal, SessionOp, Step};
+use crate::session::{Backing, DocSession, Refusal, Selection, SessionOp, Step};
 use crate::sketch::{self, PreviewError, ProfilePreview};
 use crate::theme::{Polarity, Theme};
 use crate::tools::Tools;
@@ -6685,9 +6685,18 @@ mod properties_pane_tests {
 
             // The rows the plate fixture does not reach, drawn as the editor
             // draws them in the room its value row has.
-            let room = pane.right() - said[0].rows[0].left();
+            let room = pane.width();
             let doc = driven.app.session.committed_doc();
             let reading = Some((doc, driven.app.session.notation()));
+            let theme = driven.app.theme.clone();
+            let reads = crate::pane::create::PlacementReads {
+                placement: placement(),
+                doc,
+                landed: Some(doc),
+                notation: driven.app.session.notation(),
+                theme: &theme,
+            };
+            let mut held = crate::drafts::PlacementFields::default();
             let unmeasured = crate::placement::ValueRow {
                 coord: <Coord<pncad::document::Operand>>::slide(TargetAxis::Y),
                 by: pncad::document::Formula::zero(Dimension::Length),
@@ -6696,20 +6705,17 @@ mod properties_pane_tests {
             let (region, drawn) = crate::pane::headless::drawn_in(room, |ui| {
                 crate::pane::create::placement_value_row(
                     ui,
-                    &mut Vec::new(),
-                    doc,
-                    reading,
+                    &mut held,
+                    reads,
                     &unmeasured,
+                    &mut Vec::new(),
                 );
             });
             let note = crate::pane::headless::find(&drawn, crate::pane::create::NOT_MEASURED);
             for run in &drawn {
                 crate::pane::headless::assert_inside(region, run);
             }
-            crate::pane::headless::assert_under(
-                crate::pane::headless::find(&drawn, &literal),
-                note,
-            );
+            crate::pane::headless::assert_under(&drawn[0], note);
 
             let mut tool = crate::placement::PlacementEditor::edit(doc, placement())
                 .expect("the startup copy is a placement");
@@ -6722,21 +6728,17 @@ mod properties_pane_tests {
             let (region, drawn) = crate::pane::headless::drawn_in(room, |ui| {
                 crate::pane::create::mate_offset_row(
                     ui,
-                    doc,
-                    reading,
-                    placement(),
+                    &mut held,
+                    reads,
                     &tool.rows()[at],
-                    at,
                     &mut Vec::new(),
                 );
             });
             let texts: Vec<&str> = drawn.iter().map(|run| run.text.as_str()).collect();
-            assert!(
-                texts.len() == 3
-                    && texts[0] == "offset ="
-                    && texts[1].starts_with("w / 4")
-                    && texts[2] == "= 0.0175 m",
-                "{window:?}: the offset row reads its formula, then its value: {texts:?}"
+            assert_eq!(
+                texts,
+                ["offset = w / 4 = 0.0175 m"],
+                "{window:?}: the offset row reads its formula, then its value"
             );
             for run in &drawn {
                 crate::pane::headless::assert_inside(region, run);
@@ -11749,7 +11751,7 @@ mod properties_pane_tests {
                 .unwrap_or_else(|| panic!("the slide along x is drawn: {painted:?}"));
             painted[at + 1].1.center()
         };
-        let mut enter = |driven: &mut Driven, text: &str| {
+        let enter = |driven: &mut Driven, text: &str| {
             let at = field(driven);
             driven.click_at(at);
             driven.frame(vec![egui::Event::Text(text.to_owned())]);
