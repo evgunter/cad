@@ -64,7 +64,7 @@ your prompt) says what to build. This file says how.
   meets theirs. A textual conflict with them is routine: merge, resolve,
   carry on.
 - **Verification.** Verify once, locally or on CI, whichever is faster
-  (`docs/prompts/implementer-discipline.md` §2). Five checks outside a
+  (`docs/prompts/implementer-discipline.md` §2). Six checks outside a
   touched crate's fast set have gone red on main after a merge of this
   program, so run each where it applies:
   - a new or moved reading of `Foot::seed`: `geom`'s slow census
@@ -78,6 +78,11 @@ your prompt) says what to build. This file says how.
     `boss_union`, `crossing_slots`, `die_pips`, `plate_param`,
     `kiss_carry`), and the rows that drive a Boolean over a box
     (`a_tilted_cut_is_read_through_the_door_interval`);
+  - a decision that is dropped from the record, moved off it or asked
+    in a search (`k_stats::detached`, `trial`, `read_in_turn`): the rows
+    that compare the symbolic log across two builds, `editor-core`'s slow
+    `revalue` rows (`--ignore-default-filter -E 'test(revalue)'`, about a
+    minute and a half). `detached` does not clear that log, `trial` does;
   - a function, a `decide` name or a file that is renamed, deleted or
     moved: the slow rows that read source text. This takes half a minute
     once built, and matched 23 rows on 2026-12-23. It goes by name, so
