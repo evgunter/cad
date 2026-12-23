@@ -2,11 +2,12 @@
 id: naming-one-unnamed-space-walks-every-other
 kind: issue
 title: Naming one unnamed space names every other, so a still frame of a hundred copies of a part takes a tenth of a second
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [a-frame-of-a-few-hundred-nodes-takes-a-tenth-of-a-second]
+branch: ux/space-names
 ---
 
 Found by the second review of PR 10107, which drove a release build.
