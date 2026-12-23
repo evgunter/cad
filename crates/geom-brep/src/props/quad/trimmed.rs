@@ -402,12 +402,20 @@ impl TrimPiece {
             }
             Some(image)
         };
-        let part = split().ok_or(refuse(
+        let part = split().and_then(|part| {
+            let runs = super::cover::runs(part.knot_values())?;
+            let knots = (runs.into_iter())
+                .flat_map(|(k, m)| core::iter::repeat_n(k, m))
+                .collect();
+            let knots = KnotVector::clamped(knots, self.knots.degree()).ok()?;
+            Some((knots, part))
+        });
+        let (knots, part) = part.ok_or(refuse(
             "a net trim image that does not split at its carrier interval's ends",
         ))?;
         let control: Vec<RPt2> = part.control().iter().map(|p| (p.x, p.y)).collect();
         let weights = vec![1.0; control.len()];
-        Self::new(part.knots_f64_interim().clone(), control, weights)
+        Self::new(knots, control, weights)
     }
 
     /// The image's knot vector.
