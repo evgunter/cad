@@ -2808,4 +2808,45 @@ mod tests {
             "a class read across a normal the reading does not hold: {got:?}"
         );
     }
+
+    /// **A contact left undecided is on the log**, at both scalars:
+    /// two planes square to each other are decided no touch at a reach of
+    /// one, and their crossing is unread where the caller's arm is not
+    /// read, or is in band at an arm of three bands. Either way the
+    /// reader hands back the escalation the log holds. Red (an empty log)
+    /// where an undecided piece records its touches alone.
+    #[test]
+    fn a_contact_left_undecided_is_on_the_log() {
+        fn case<T: Decide + Debug>(arm: Option<f64>) {
+            let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)));
+            let (cell, get) = (core::cell::OnceCell::new(), || arm);
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = contact_over(
+                [
+                    (&plane([0.0; 3], [0.0, 0.0, 1.0]), None),
+                    (&plane([0.0; 3], [1.0, 0.0, 0.0]), None),
+                ],
+                &line([0.0; 3], [0.0, 1.0, 0.0]),
+                (c(-1.0), c(1.0)),
+                ContactArms {
+                    crossing: LazyArm::new(&cell, &get),
+                    touching: crate::ReachBounds::exact(geom_core::test_support::fixture_lever(
+                        T::one(),
+                    )),
+                },
+                band(),
+            )
+            .expect("two planes along a line");
+            let log = bracket.finish();
+            let at = core::any::type_name::<T>();
+            let cause = got.expect_err("no arm decides the crossing");
+            assert_eq!(cause.predicate, Some(CONTACT_CROSSING), "{at}");
+            let logged: Vec<_> = log.escalations.iter().map(|e| e.source).collect();
+            assert_eq!(format!("{logged:?}"), format!("{:?}", [cause]), "{at}");
+        }
+        for arm in [None, Some(3.0 * band().zero())] {
+            case::<f64>(arm);
+            case::<Interval>(arm);
+        }
+    }
 }
