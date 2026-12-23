@@ -1,0 +1,9 @@
+# EMBEDGATE reviewer draws
+
+Protocol a1a39cc344c.
+
+| date | unit | letter | tier | byte | arm |
+|---|---|---|---|---|---|
+| 2026-12-23 | PR 9971 (torus line beside a section row) | M | SINGLE, FULL: one arm added to an existing table, but it certifies pairs that refused, so reading it is not enough | 158 | Opus |
+
+No draw was taken, and no row will be recorded, for units whose reviews were dispatched before this file on the orchestrator's standing Opus instruction from the Fable outage of 2026-12-06: PRs 9876, 9880, 9885, 9894, 9903, 9959 and the branch embedgate/pinned-two-face-pair. That instruction had lapsed; the orchestrator's error.
