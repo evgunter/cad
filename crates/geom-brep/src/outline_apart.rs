@@ -54,12 +54,15 @@
 //! end on it is a touch where it stands between the edge's ends
 //! (`outline_along`).
 //!
-//! **Every pair is read, and one that no reading places leaves the rule
-//! undecided**, whatever the others said. So the answer does not turn on
-//! where a loop starts or which outline is named first, and over a box a
-//! pair that some member crosses is never passed over in silence. One
-//! outcome comes before every pair is read, [`Interiors::Alike`], and it
-//! says so: its caller owes the rest ([`every_pair_placed`]).
+//! **A pair that no reading places leaves the rule undecided**, a crossing
+//! elsewhere notwithstanding, so over a box a pair that some member crosses
+//! is never passed over in silence. Every pair is read, with one exception:
+//! a run walked the same way ends the pass at once, as
+//! [`Interiors::Alike`], since such a pair is as a rule a flush one whose
+//! area its caller certifies cheaply. The pairs after it are unread, and
+//! which those are turns on where the loops start, so beside a pair that no
+//! reading places the outcome may be either. A caller that certifies no area
+//! asks [`every_pair_placed`], and its answer then turns on no start.
 
 use geom_core::k_stats::{decide, detached, splice, splice_superseded};
 use geom_core::{Band, Decide, Indeterminate, Line2, Margin, Point2, Sign};
@@ -80,10 +83,7 @@ pub enum Interiors {
     },
     /// The two interiors meet, every pair and piece read: an edge crosses
     /// another, or a piece's middle is inside.
-    Meet {
-        /// Whether the outlines also meet without crossing.
-        touching: bool,
-    },
+    Meet,
     /// The two walk a run the same way, so the interiors meet beside it. The
     /// pairs after it are not read, and may hold one no reading places
     /// ([`every_pair_placed`]).
@@ -412,7 +412,7 @@ pub fn interiors<T: Decide, E>(
         }
     }
     if crossed {
-        return Ok(Interiors::Meet { touching });
+        return Ok(Interiors::Meet);
     }
     let (mut inside, mut along) = (false, false);
     for (edges, other) in [(&of_a, b), (&of_b, a)] {
@@ -427,7 +427,7 @@ pub fn interiors<T: Decide, E>(
         }
     }
     Ok(if inside {
-        Interiors::Meet { touching }
+        Interiors::Meet
     } else if along {
         Interiors::Unproven
     } else {
@@ -473,12 +473,11 @@ mod tests {
     #[test]
     fn the_rule_reads_each_way_two_outlines_stand() {
         use Interiors::Alike;
-        const MEET: Interiors = Interiors::Meet { touching: false };
-        const MEET_TOUCHING: Interiors = Interiors::Meet { touching: true };
+        const MEET: Interiors = Interiors::Meet;
         const CLEAR: Interiors = Interiors::Disjoint { touching: false };
         const TOUCHING: Interiors = Interiors::Disjoint { touching: true };
         type Outline = &'static [(f64, f64)];
-        let cases: [(&str, Outline, Outline, Interiors); 14] = [
+        let cases: [(&str, Outline, Outline, Interiors); 15] = [
             (
                 "clear of each other",
                 &SQUARE,
@@ -501,6 +500,20 @@ mod tests {
                 "one vertex on an edge",
                 &SQUARE,
                 &[(4.0, 2.0), (6.0, 1.0), (6.0, 3.0)],
+                TOUCHING,
+            ),
+            (
+                "a shared run, pinched against from its own side",
+                &SQUARE,
+                &[
+                    (4.0, 0.0),
+                    (8.0, 0.0),
+                    (8.0, 1.0),
+                    (4.0, 2.0),
+                    (8.0, 3.0),
+                    (8.0, 4.0),
+                    (4.0, 4.0),
+                ],
                 TOUCHING,
             ),
             (
@@ -532,7 +545,7 @@ mod tests {
                 "inside, every vertex on an edge",
                 &SQUARE,
                 &[(2.0, 0.0), (4.0, 2.0), (2.0, 4.0), (0.0, 2.0)],
-                MEET_TOUCHING,
+                MEET,
             ),
             (
                 "crossing",
@@ -550,7 +563,7 @@ mod tests {
                 "a shared run, and a lap past it",
                 &NOTCHED,
                 &[(1.0, 2.0), (3.5, 2.0), (3.5, 5.0), (1.0, 5.0)],
-                MEET_TOUCHING,
+                MEET,
             ),
             (
                 "a notch's floor touched and its wall crossed at a vertex",
@@ -603,9 +616,17 @@ mod tests {
         for said in [read(&beside), read(&crossing)].into_iter().flatten() {
             assert!(said.is_err(), "{said:?}");
         }
-        // The block's floor is in band of the square's, a length away.
-        let far = read(&[(5.0, near), (6.0, near), (6.0, 3.0), (5.0, 3.0)]);
-        assert_eq!(far, [Ok(Interiors::Disjoint { touching: false }); 2]);
+        // In band of the square's floor and a length past it: a floor beyond
+        // its end, and a ceiling, walked the other way, past either end.
+        let far = [
+            [(5.0, near), (6.0, near), (6.0, 3.0), (5.0, 3.0)],
+            [(5.0, -3.0), (6.0, -3.0), (6.0, near), (5.0, near)],
+            [(-2.0, -3.0), (-1.0, -3.0), (-1.0, near), (-2.0, near)],
+        ];
+        for block in far {
+            let clear = Ok(Interiors::Disjoint { touching: false });
+            assert_eq!(read(&block), [clear; 2], "{block:?}");
+        }
     }
 
     /// **A run walked the same way is said before the rest is read, and the
@@ -649,7 +670,7 @@ mod tests {
         assert_eq!(read(&[Ok(Inside), Err(undecided)]), Err(undecided));
         assert_eq!(read(&[Err(undecided), Ok(Inside)]), Err(undecided));
         assert_eq!(read(&[Ok(OnBoundary)]), Ok(Interiors::Unproven));
-        let meet = Ok(Interiors::Meet { touching: false });
+        let meet = Ok(Interiors::Meet);
         assert_eq!(read(&[Ok(OnBoundary), Ok(Inside)]), meet);
         assert_eq!(read(&[]), Ok(Interiors::Disjoint { touching: false }));
     }

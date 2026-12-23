@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-23
 priority: P1
 cost: M
+design: true
 refs: [a-shared-chart-areas-sign-is-undecided-at-a-sixteenth-of-the-tolerance-where-main-certifies]
 ---
 
@@ -32,14 +33,37 @@ it lacks for that:
 - **A chart.** The census reads world points.
 - **Arcs.** Its edges are segments.
 
+**They differ where a pair is undecided, and that decides the fold.** The
+census's two readers climb `Answering::Any`: one meeting answers past a
+probe that no reading decides. The outline rule refuses there. A crossing
+proves a point and not a width, so a needle thinner than the band can cross
+the other face and hide a lap elsewhere
+(`chart_region`'s `lane_rows::a_needle_hides_no_lap_of_some_member`). By that
+argument the final state is the outline rule's for all three. It changes what
+the census answers in the band, so this row is a design question first.
+
 **Decided twice on one pair.** Where the region door proves two faces apart
 and touching it refuses `TouchingBoundary`, whose words say the area is not
 decidable, and `census::same_side_overlap` then decides the same fact by the
-census's own rule. The door's answer is a sign, so handing the proof on
-means answering `ChartOverlap::Empty` for a touch: no area is shared. That
-also turns a declared patch on such a pair from refused as unreadable
-(`tests/m9_c1_rest_face_rung.rs`, `pair_declined`) into a stale record, so
-it is a choice about what a user is told, and is not made here.
+census's own rule.
+
+**Decided 2026-12-23 (BOXFINISH orchestrator): in this unit a proven touch
+answers `ChartOverlap::Empty`.** The interiors are proved disjoint, so "no
+shared area" is true and "not decidable" is not, and "stale" is the right
+word for a patch declared where none can be. It changes what a user is told
+of a declared patch on such a pair (`tests/m9_c1_rest_face_rung.rs`,
+`pair_declined`), so it lands here, where all three readers say the same,
+and not in PR 10004.
+
+**Which reading follows which report** is spelled in
+`chart_region::shared_area` as guards on its later readings. With one rule
+for three callers it wants to be a table: each report, and the readings that
+may follow it.
+
+**Two edges are placed against each other in four places**:
+`outline_apart`'s `place` and `run`, `chart_region::proper_crossings`,
+`validate.rs`'s `segments_meet` and `geom_brep::curve_pair::meet`. The fold
+is where to say which of them is the home for two segments.
 
 **The containment reading sits above the rule that uses it.**
 `chart_region::point_in_polygon` is `topo`'s and the rule is `geom-brep`'s,
