@@ -18,12 +18,17 @@
 use core::f64::consts::PI;
 
 use crate::line_contact_support::{circle, rect, tol};
+use crate::mate2_common::boolean_body;
 
-use geom_core::{Band, Point3};
+use geom_core::{Band, Point2, Point3, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
-use sweep::test_support::{corners, extruded};
-use topo::{Body, Built, Cell, CensusContact, EdgeKey, FaceKey, ValidationError, VertexKey};
+use sweep::Revolution;
+use sweep::test_support::{corners, extruded, prism_on, revolved_about_y, sketch_from_axes};
+use topo::{
+    AtRestBody, Bar, Body, Built, Cell, CensusContact, EdgeKey, FaceKey, NotFinished,
+    ValidationError, VertexKey,
+};
 
 /// `loops` extruded over `z ∈ [z0, z0 + h]`.
 fn over(loops: Vec<ProfileLoop<f64>>, z0: f64, h: f64) -> Body<f64> {
@@ -36,8 +41,8 @@ fn piece(section: ProfileLoop<f64>) -> Body<f64> {
     over(vec![section], 0.2, 0.6)
 }
 
-/// `host` and `piece` grafted, the piece's edge along `z` at `(x, 0)`,
-/// its ends, and the face of the host that holds the line.
+/// `host` and a piece grafted, the piece's edge on the line, its ends,
+/// and the face of the host that holds the line.
 struct Pose {
     body: Body<f64>,
     edge: EdgeKey,
@@ -45,25 +50,32 @@ struct Pose {
     face: FaceKey,
 }
 
+/// `piece`'s edge along `z` at `(x, 0)` in a face of `host`.
 fn posed(host: &Body<f64>, piece: &Body<f64>, x: f64) -> Pose {
+    posed_along(host, piece, [0.2, 0.8].map(|z| Point3::new(x, 0.0, z)))
+}
+
+/// `piece`'s edge between the points `line` in a face of `host`.
+fn posed_along(host: &Body<f64>, piece: &Body<f64>, line: [Point3<f64>; 2]) -> Pose {
     let mut body = host.clone();
     topo::graft_disjoint(&mut body, piece).unwrap();
     let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-    let on = |p: Point3<f64>| (p.x - x).abs() < 1e-6 && p.y.abs() < 1e-6;
+    let on = |a, b| {
+        [a, b]
+            .into_iter()
+            .zip(line)
+            .all(|(v, p)| (at(v) - p).norm() < 1e-6)
+    };
     let pieces: Vec<_> = body
         .edges()
         .filter_map(|(e, _)| Some((e, body.edge_vertices(e)?)))
-        .filter(|&(_, (a, b))| {
-            let (p, q) = (at(a), at(b));
-            on(p) && on(q) && (p.z - q.z).abs() > 0.5 && (p.z - q.z).abs() < 0.7
-        })
+        .filter(|&(_, (a, b))| on(a, b) || on(b, a))
         .collect();
     let [(edge, (a, b))] = pieces[..] else {
         panic!("one edge of the piece on the line: {pieces:?}");
     };
-    // The host is grafted into, so its faces keep their keys: the one the
-    // line runs inside.
-    let mid = Point3::new(x, 0.0, 0.5);
+    // The host is grafted into, so its faces keep their keys.
+    let mid = line[0] + (line[1] - line[0]) * 0.5;
     let faces: Vec<FaceKey> = host
         .faces()
         .map(|(f, _)| f)
@@ -86,6 +98,14 @@ fn posed(host: &Body<f64>, piece: &Body<f64>, x: f64) -> Pose {
 /// What the gate finds of `pose`, handed the line's record and `ends` of
 /// its two end records.
 fn gate(pose: &Pose, ends: usize) -> Vec<ValidationError> {
+    match finished(pose, ends) {
+        Ok(_) => Vec::new(),
+        Err(refused) => refused.as_slice().to_vec(),
+    }
+}
+
+/// [`gate`]'s body, where it finishes.
+fn finished(pose: &Pose, ends: usize) -> Result<AtRestBody<f64>, NotFinished> {
     let line = (Cell::Edge(pose.edge), Cell::Face(pose.face));
     let rests = pose
         .ends
@@ -93,10 +113,7 @@ fn gate(pose: &Pose, ends: usize) -> Vec<ValidationError> {
         .take(ends)
         .map(|&v| (Cell::Vertex(v), Cell::Face(pose.face)));
     let records = topo::test_support::records(&pose.body, core::iter::once(line).chain(rests));
-    match topo::finish(Built::of(pose.body.clone()).recording(records), tol()) {
-        Ok(_) => Vec::new(),
-        Err(refused) => refused.as_slice().to_vec(),
-    }
+    topo::finish(Built::of(pose.body.clone()).recording(records), tol())
 }
 
 /// The unit rod, its seams at `±y`.
@@ -336,4 +353,95 @@ fn a_line_outside_the_face_is_stale() {
         matches!(found[..], [ValidationError::StaleContactDeclaration { .. }]),
         "{found:?}"
     );
+}
+
+/// The frustum about `y` from radius 1 at `y = 0` to `0.5` at `y = 2`,
+/// with a prism of `section` whose edge is its ruling at azimuth 0.7
+/// between `y = 0.5` and `y = 1.5`: the section's `x` runs round the
+/// cone and its `y` into it.
+fn on_a_cone(section: &[(f64, f64)]) -> Pose {
+    let profile = [(0.0, 0.0), (1.0, 0.0), (0.5, 2.0), (0.0, 2.0)];
+    let cone = revolved_about_y(
+        profile.map(|(r, y)| (Point2::new(r, y), 0.0)).to_vec(),
+        Revolution::Full,
+        tol(),
+    );
+    let (sin, cos) = 0.7_f64.sin_cos();
+    let turn = |p: Vec3<f64>| Vec3::new(p.x * cos + p.z * sin, p.y, p.z * cos - p.x * sin);
+    let [top, foot] =
+        [(0.625, 1.5), (0.875, 0.5)].map(|(r, y)| Point3::origin() + turn(Vec3::new(r, y, 0.0)));
+    let inward = turn(Vec3::new(-2.0, -0.5, 0.0)).normalize();
+    let round = turn(Vec3::unit_z());
+    // The sketch's normal, `round × inward`, runs down the ruling.
+    let plane = sketch_from_axes(top, round, inward, tol());
+    let prism = prism_on(plane, corners(section), (top - foot).norm(), tol());
+    posed_along(&cone, &prism, [top, foot])
+}
+
+/// Where neither wall is tangent to the cone each is read by its lean:
+/// clear outside it, overlapping inside it. A wall tangent to it is on a
+/// pair of carriers no lane reads the side of, so the record is held on
+/// its citation and the body stands at tier 3
+/// (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
+#[test]
+fn a_line_along_a_cones_ruling_reads_its_walls_lean() {
+    let bar = |pose: &Pose| finished(pose, 2).map(|body| body.bar());
+    let outside = on_a_cone(&[(0.0, 0.0), (-0.3, -0.3), (0.3, -0.3)]);
+    assert_eq!(bar(&outside).ok(), Some(Bar::Tier3Prime), "outside");
+    let inside = gate(&on_a_cone(&[(0.0, 0.0), (0.2, 0.2), (-0.2, 0.2)]), 2);
+    assert!(
+        matches!(inside[..], [ValidationError::TouchInterference { .. }]),
+        "inside: {inside:?}"
+    );
+    let tangent = on_a_cone(&[(0.0, 0.0), (0.0, -0.3), (0.3, -0.3), (0.3, 0.0)]);
+    assert_eq!(bar(&tangent).ok(), Some(Bar::Tier3), "a tangent wall");
+}
+
+/// **A line record is carried across a cut that divides its face**: a
+/// wedge stands on its edge along the whole face, and a tunnel whose ridge
+/// reaches the face beside it parts the face in two along the ridge. The
+/// wedge's edge is in one of the two, which its record names after.
+///
+/// `stand` and `ridge` are the two tips, each with the outward normal.
+fn a_dividing_cut_carries_the_line(
+    what: &str,
+    host: Body<f64>,
+    [stand, ridge]: [((f64, f64), (f64, f64)); 2],
+) {
+    let at_rest = |body| topo::test_support::finished("an operand", body, tol());
+    // Wedge and tunnel run past the host at both ends. Each is a triangle
+    // with its tip on the face and its base `along` the outward normal.
+    let triangle = |tip: (f64, f64), normal: (f64, f64), along: f64| {
+        let base = |side: f64| {
+            (
+                tip.0 + along * normal.0 - side * normal.1,
+                tip.1 + along * normal.1 + side * normal.0,
+            )
+        };
+        let side = 0.2 * along.signum();
+        let section = [tip, base(-side), base(side)];
+        at_rest(over(vec![bulge_loop(corners(&section))], -0.5, 2.0))
+    };
+    let wedge = triangle(stand.0, stand.1, 0.5);
+    let both = boolean_body(topo::union(&at_rest(host), &wedge, tol()).unwrap());
+    assert_eq!(both.contacts().edge_face().count(), 1, "{what}: standing");
+    let tunnel = triangle(ridge.0, ridge.1, -0.5);
+    let cut = topo::subtract(&both.body, &tunnel, tol())
+        .unwrap_or_else(|e| panic!("{what}: the cut builds: {e:?}"));
+    let cut = boolean_body(cut);
+    assert_eq!(cut.body.solids().count(), 2, "{what}");
+    assert_eq!(cut.contacts().edge_face().count(), 1, "{what}: carried");
+}
+
+#[test]
+fn a_cut_dividing_a_plates_face_carries_the_line() {
+    let up = (0.0, 1.0);
+    a_dividing_cut_carries_the_line("a plate", plate(), [((1.0, 0.0), up), ((-1.0, 0.0), up)]);
+}
+
+#[test]
+fn a_cut_dividing_a_rods_wall_carries_the_line() {
+    let turned = |angle: f64| (angle.cos(), angle.sin());
+    let tips = [0.6, -0.6].map(|angle| (turned(angle), turned(angle)));
+    a_dividing_cut_carries_the_line("a rod", rod(), tips);
 }

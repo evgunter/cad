@@ -781,15 +781,12 @@ fn a_plane_face_holding_the_pierce_over_a_cylinder_builds_in_every_op_and_order(
 /// wall's region reads the ring with the outer loop, so the point is
 /// placed: the plate against the pocketed pair builds, either operand
 /// first, and so does pocketing last, each sound against the closed
-/// forms less the pocket's part of the rod. Each holds one record, the
-/// ruling's top end: the square's corner at `SQ_Z.1` on the rod's wall,
-/// vertex–face, which the pair recorded and the pocketing cut and the
-/// plate's union carry. Red where an op drops it. The square's edge
-/// lying in the wall along the ruling holds no record of its own: the
-/// union that joins the rod and the square records only the ruling's
-/// two ends, and the plate takes the lower one (the ringed wall's row in
-/// `work/heldrecords/`). Tier 3′ on
-/// the held record confirms it where it lies; it searches the body for
+/// forms less the pocket's part of the rod. Each holds two records, which
+/// the pair recorded and the pocketing cut and the plate's union carry:
+/// the square's edge lying in the wall along the ruling, edge–face, and
+/// its top end, the square's corner at `SQ_Z.1` on the wall, vertex–face.
+/// The plate takes the lower end's. Red where an op drops one. Tier 3′ on
+/// the held records confirms each where it lies; it searches the body for
 /// no meeting the records do not state, so it reads no dropped record.
 #[test]
 fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last() {
@@ -832,9 +829,17 @@ fn a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_las
                 && (p.z - SQ_Z.1).abs() < 1e-9
                 && body.face_surface(f).unwrap().kind() == geom::SurfaceKind::Cylinder
         });
+        let line = records.edge_face().any(|(e, f)| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            let on = |v| {
+                let p = topo::readback::vertex_point(body, v).unwrap();
+                (p.x - x).hypot(p.y - y) < 1e-9
+            };
+            on(a) && on(b) && body.face_surface(f).unwrap().kind() == geom::SurfaceKind::Cylinder
+        });
         assert!(
-            records.len() == 1 && top,
-            "{what}: the ruling's top end on the rod's wall, alone: {records:?}"
+            records.len() == 2 && top && line,
+            "{what}: the ruling in the rod's wall and its top end there: {records:?}"
         );
         assert_eq!(
             topo::validate_pseudomanifold(body, records, tol()),

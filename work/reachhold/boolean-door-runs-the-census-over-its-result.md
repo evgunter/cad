@@ -6,7 +6,7 @@ status: parked
 opened: 2026-10-03
 priority: P0
 cost: H
-blocked_on: [census-cross-solid-curved-pairs-undecidable-on-shell-results, a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only, a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair]
+blocked_on: [census-cross-solid-curved-pairs-undecidable-on-shell-results, a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair]
 refs: [3987, 3870]
 ---
 

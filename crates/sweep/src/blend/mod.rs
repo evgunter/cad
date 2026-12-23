@@ -1085,10 +1085,9 @@ pub enum ContactUnbuilt {
     Foot,
     /// Making a support one face again merges it across an edge another
     /// contact's record holds a touch on, and that record cannot be read
-    /// on the merged face (a touch along a line of a cylinder's face by
-    /// another cylinder's edge is not recorded). Where two contacts each
-    /// hold the other's edge (pieces in a row, every seam on a touch),
-    /// each refuses so, and neither builds first.
+    /// on the merged face. Where two contacts each hold the other's edge
+    /// (pieces in a row, every seam on a touch), each refuses so, and
+    /// neither builds first.
     Held,
 }
 

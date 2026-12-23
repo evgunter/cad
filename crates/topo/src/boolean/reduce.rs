@@ -2068,6 +2068,8 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
                                     .map_err(refused)?
                                     .0
                             }
+                            // question-mark: not-a-search — settle_in_face: each piece the
+                            // face holds is recorded, so none waits on another.
                             None => curved_midpoint(y, (lie.x_is.other(), lie.face), mid, band)?,
                         };
                         matches!(at, FaceContainment::In)

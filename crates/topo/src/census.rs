@@ -5005,11 +5005,58 @@ fn sweep_edge_in_curved_face<T: crate::props::AtRestPolicy>(
                     continue;
                 }
             }
-            for span in runs_in_curved_face(body, e, f, Runs::All, band, errors) {
+            for span in runs_past_shared_ends(body, geo, e, f, band, errors) {
                 errors.extend(edge_in_own_face(body, geo, e, f, span, band));
             }
         }
     }
+}
+
+/// **Every run of line edge `e` its own solid's curved face `f` holds
+/// inside** ([`runs_in_curved_face`]): over the whole edge, or, where that
+/// leaves a run unread, over the edge past the vertices it shares with
+/// `f`. Within twice the escalation of a shared vertex, the width a
+/// boundary member meeting the edge there in band is undecided over, a
+/// station cannot be told from the vertex; that stretch is the vertex's
+/// own neighbourhood, and the runs past it are what the edge says of the
+/// face's inside. What neither reads is pushed as the whole edge read it.
+fn runs_past_shared_ends<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    e: &EdgeGeo<T>,
+    f: FaceKey,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Vec<(T, T)> {
+    let read = |span| {
+        let mut unread = Vec::new();
+        let runs = runs_in_curved_face(body, e, f, span, Runs::All, band, &mut unread);
+        if unread.is_empty() {
+            Ok(runs)
+        } else {
+            Err(unread)
+        }
+    };
+    let unread = match read((T::zero(), e.len)) {
+        Ok(runs) => return runs,
+        Err(unread) => unread,
+    };
+    let step = |v: VertexKey| {
+        if geo.vertex_faces.get(&v).is_some_and(|fs| fs.contains(&f)) {
+            band.escalate_width().times(geom_core::lit!(2.0)).at()
+        } else {
+            T::zero()
+        }
+    };
+    let (start, end) = (step(e.v0), e.len - step(e.v1));
+    let left = decide("pm_census_span_gap", Margin::of(end - start), band);
+    if matches!(left, Ok(Sign::Positive))
+        && let Ok(runs) = read((start, end))
+    {
+        return runs;
+    }
+    errors.extend(unread);
+    Vec::new()
 }
 
 /// Which runs of an edge a face must read ([`runs_in_curved_face`]).
@@ -5021,8 +5068,8 @@ enum Runs {
     Any,
 }
 
-/// **The runs of line edge `e` curved face `f` holds inside**, each as
-/// its two ends along `e` from its start. `e` lies on `f`'s carrier, the
+/// **The runs of line edge `e` curved face `f` holds inside** over
+/// `span`, each as its two ends along `e` from its start. `e` lies on `f`'s carrier, the
 /// caller's reading. The edge is cut wherever `f`'s boundary meets it, a
 /// vertex or an edge of it, so no boundary crosses a run and its middle
 /// answers for it: the reading a tangent line's runs through two faces
@@ -5032,6 +5079,7 @@ fn runs_in_curved_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     f: FaceKey,
+    span: (T, T),
     runs: Runs,
     band: Band,
     errors: &mut Vec<ValidationError>,
@@ -5039,7 +5087,7 @@ fn runs_in_curved_face<T: geom_brep::ScalarLanes>(
     match crate::boolean::line_runs_in_face(
         (body, f),
         &e.carrier(),
-        (T::zero(), e.len),
+        span,
         (band, runs == Runs::All),
         reading_unread(
             CensusSubject::Entity(EntityId::Face(f)),
@@ -5324,10 +5372,10 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
         )));
     };
     let lean = sheet.dot(floor);
-    // Unsourced levers: each a run bounded from above by a face's cover.
     let read = |name, arm| {
         decide(
             name,
+            // Unsourced lever: a run bounded from above by a face's cover.
             Margin::levered(lean, geom_core::Lever::unsourced(arm)),
             band,
         )
@@ -13445,7 +13493,7 @@ fn confirm_line_in_curved_face<T: crate::props::AtRestPolicy>(
     errors: &mut Vec<ValidationError>,
 ) -> point::Read {
     let before = errors.len();
-    let runs = runs_in_curved_face(body, e, face, Runs::Any, band, errors);
+    let runs = runs_in_curved_face(body, e, face, (T::zero(), e.len), Runs::Any, band, errors);
     if errors.len() > before {
         return point::Read::Pushed;
     }
