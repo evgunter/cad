@@ -585,8 +585,9 @@ reader.
   (`contact`, `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline
   carrier is a fit, on its faces within its tolerance and not by
   construction, so along one only a crease is read and never a tangency.
-  A sine that is exactly zero is conceded as it stands, wherever each
-  length it is divided by is decided off zero somewhere on the span.
+  A span is read only once the edge is decided to run along it and each
+  spline chart to leave it, past the band; a sine that is exactly zero
+  is then conceded as it stands.
 
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the
