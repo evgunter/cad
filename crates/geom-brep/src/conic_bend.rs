@@ -7,7 +7,7 @@
 //! [`ConicDeparture::of`] reads an edge's departure tangent, extent and
 //! [`ConicBend`] (the carrier's jet where the edge leaves the vertex
 //! and the bounds its curvature keeps along the carrier);
-//! [`ConicBendRead::Side`] turns them into a side of a plane.
+//! [`conic_bend_side`] turns them into a side of a plane.
 
 use crate::enters::{EntersMaterial, ReferenceNormal};
 use geom_core::NonzeroSign;
@@ -28,7 +28,7 @@ geom_core::decisions! {
 }
 
 /// **How a conic edge bends off its departure tangent** at the vertex
-/// it leaves: what [`ConicBendRead::Side`] reads one order down where the
+/// it leaves: what [`conic_bend_side`] reads one order down where the
 /// tangent lies in a plane.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ConicBend<T: Real> {
@@ -57,7 +57,7 @@ pub enum BendBounds<T: Real> {
         arc: T,
         /// The arc length from the vertex over which the carrier rises
         /// at least `2·sin²(least·s/2)/least` off its tangent line at
-        /// `s` ([`ConicBendRead::Side`]).
+        /// `s` ([`conic_bend_side`]).
         lifts_to: T,
     },
     /// A spiric section or a spline: no least curvature is certified (a
@@ -74,7 +74,7 @@ pub struct ConicDeparture<T: Real> {
     /// The departure's unit tangent.
     pub tangent: geom_core::UnitVec3<T>,
     /// The edge's extent from below ([`crate::edge_extent_inf`]): no
-    /// longer than its arc, which [`ConicBendRead::Side`]'s witness needs.
+    /// longer than its arc, which [`conic_bend_side`]'s witness needs.
     pub extent: geom_core::Lever<T>,
     /// How the edge bends off [`Self::tangent`].
     pub bend: ConicBend<T>,

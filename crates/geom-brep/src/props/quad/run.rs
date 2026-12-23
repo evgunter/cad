@@ -275,7 +275,7 @@ pub(in crate::props) fn face_extent<T: Decide>(
     perimeter: f64,
     band: Band,
 ) -> Result<(), PropsError> {
-    let lower = classify_len_as::<T>(
+    let lower = classify_len_as::<_, T>(
         QuadRead::FaceExtent,
         Margin::over_lever(lo_or_refuse(area), perimeter),
         band,

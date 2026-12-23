@@ -160,7 +160,7 @@ fn r1_the_multi_wrap_span_splits_the_two_doors() {
             r,
             Err(PropsError::SpanUncertified {
                 what
-            }) if what == geom_brep::MeridianRead::SpanWinding.key())
+            }) if *what == geom_brep::MeridianRead::SpanWinding.key())
     };
     let shape = require_iso_rectangle(&sphere(), &pair, band());
     let fc = curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, band()).map(|_| ());

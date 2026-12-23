@@ -1380,7 +1380,7 @@ fn wedge_reads_zero_at_the_offer<N: geom_core::decision::Names, T: Decide>(
 /// validator decides.
 ///
 /// `crate::certify` reaches it directly and through
-/// [`WedgeRead::SecondOrder`], the
+/// [`tangent_second_order`], the
 /// smooth-join constructors through [`must_carry_over_edge`], which
 /// composes it, and `topo::boolean::contact_verify` directly. The SSI
 /// point decisions do not read it: their arm is
@@ -1682,7 +1682,7 @@ fn least_station<'r, T: Real>(
     Some(least.map_or((kappa, arm), |(k, least)| (k.min(kappa), least.least(arm))))
 }
 
-/// **The second-order walk** — [`WedgeRead::SecondOrder`]'s reading at
+/// **The second-order walk** — [`tangent_second_order`]'s reading at
 /// each of `stations` (a point on the contact and the tangent there),
 /// in order, where the first station read `Zero`/`Negative` decides. A
 /// station whose bend lands in the band does not stop the walk: the
@@ -1780,7 +1780,7 @@ pub(crate) fn second_order_walk<'f, T: Decide, H: StationHook<T>>(
     }
 }
 
-/// [`WedgeRead::SecondOrder`]'s reading: the verdict, and the two
+/// [`tangent_second_order`]'s reading: the verdict, and the two
 /// quantities it was read from.
 #[derive(Clone, Copy, Debug)]
 pub struct SecondOrder<T: geom_core::Real> {
@@ -1795,7 +1795,7 @@ pub struct SecondOrder<T: geom_core::Real> {
     pub verdict: Result<Decided, Indeterminate>,
 }
 
-/// **The must-carry rule over an EDGE** — [`WedgeRead::SecondOrder`]'s
+/// **The must-carry rule over an EDGE** — [`tangent_second_order`]'s
 /// contract asked of a whole smooth join rather than one point, and
 /// the one place a constructor decides what description such a join
 /// carries.
@@ -1833,7 +1833,7 @@ pub struct SecondOrder<T: geom_core::Real> {
 ///   stations ([`MixedStations`]).
 ///
 /// **Each station is gated first-order before it is metered
-/// second-order.** [`WedgeRead::SecondOrder`]'s transverse direction
+/// second-order.** [`tangent_second_order`]'s transverse direction
 /// `n̂₁ × τ̂` is tangent to both surfaces only where their normals are
 /// parallel, so off a smooth join its reading depends on the argument
 /// order. Each station therefore asks [`classify_dihedral`] first —
@@ -1855,7 +1855,7 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// under. [`MustCarryVerdict::Mixed`] names the two stations that
 /// bracket its unsampled in-band point. The three other verdicts carry
 /// no cause, and a caller that wants the jet re-reads it at the station
-/// it cares about through [`WedgeRead::SecondOrder`].
+/// it cares about through [`tangent_second_order`].
 ///
 /// **The lane gates the DEMAND, and only that.**
 /// [`crate::tangent_certificate_lane`] says whether the jet
@@ -1909,7 +1909,7 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// **The one home of the EDGE-level rule** — gate and verdict policy,
 /// over the stations [`interior_stations`] owns and the walk
 /// [`second_order_walk`] owns — as [`folded_lever_arm`] is of the fold
-/// and [`WedgeRead::SecondOrder`] of the metered margin. A constructor
+/// and [`tangent_second_order`] of the metered margin. A constructor
 /// spelling its own is a second verdict policy, and the in-band case
 /// is where such spellings have disagreed.
 pub fn must_carry_over_edge<T: Decide>(

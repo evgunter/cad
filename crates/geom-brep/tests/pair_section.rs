@@ -1246,7 +1246,7 @@ fn a_tilted_plane_counts_its_loops_on_the_torus() {
             [geom_brep::ZeroVerdict {
                 decision: geom_brep::SectionDecision::Tangency(read),
                 ..
-            }] if read == geom_brep::PlaneTorusRead::NearTube.key()),
+            }] if *read == geom_brep::PlaneTorusRead::NearTube.key()),
         "touching the near tube circle: {:?}",
         section.decided()
     );

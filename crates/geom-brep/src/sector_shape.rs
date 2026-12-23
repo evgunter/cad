@@ -22,7 +22,7 @@
 //! # What each rung decides
 //!
 //! 1. **Is the corner metered at all?** The arm is positive
-//!    ([`SectorRead::Arm`]); an arm whose bounds are not finite numbers is
+//!    ([`sector_arm`]); an arm whose bounds are not finite numbers is
 //!    refused as such, and a non-positive arm is a degenerate corner,
 //!    refused typed.
 //! 2. **Is the corner convex (< 180°)?** `sin θ = (b̂ × â)·n` metered at
@@ -48,7 +48,7 @@
 //! plane at the vertex. At a cone's apex it has none: the interior is
 //! the fan of rulings between the bounds at every width, not the
 //! positive cone of the bounds, so rungs 2 and 3 answer nothing about
-//! it. A reader of such a corner takes [`SectorRead::Arm`] and the
+//! it. A reader of such a corner takes [`sector_arm`] and the
 //! [`CornerArm`] from here and reads the window itself, and takes a
 //! window of no width at [`CornerBounds::SlitTip`] bounds as the whole
 //! turn by [`reads_slit_tip_turn`].
@@ -112,7 +112,7 @@
 //! The three rungs emit `SectorRead::Arm`, `SectorRead::Reflex` and
 //! `SectorRead::Straight`, **one name each, spelled here and nowhere else**:
 //! a reader that wants one of these margins calls [`sector_shape`] (or
-//! [`SectorRead::Arm`]). The names are private to this module, so no other
+//! [`sector_arm`]). The names are private to this module, so no other
 //! file can import one; a crate's own guard row reads its sources for
 //! the quoted form (this crate's is `the_rungs_are_decided_in_one_place`
 //! below). The ruling that pooled the per-reader names into these three,

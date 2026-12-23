@@ -94,7 +94,7 @@ geom_core::decisions! {
 }
 
 /// Which rung of a reading metered over a lever arm escalated: the arm
-/// gate or the reading itself. [`EntersRead::Enters`],
+/// gate or the reading itself. [`enters_material`],
 /// [`enters_material_order2`] and [`crate::classify_dihedral`] each ask
 /// two questions, and a door that wraps their escalation tells them
 /// apart by this rather than by predicate name.
@@ -222,7 +222,7 @@ pub(crate) fn collapsed_arm(
     )
 }
 
-/// The verdict of [`EntersRead::Enters`]: where `dir` goes relative to the
+/// The verdict of [`enters_material`]: where `dir` goes relative to the
 /// face's material.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EntersMaterial {
@@ -300,7 +300,7 @@ impl<T: Real> OutwardNormal<T> {
 ///
 /// INVARIANT: there is no conversion from this type to an
 /// [`OutwardNormal`], and that asymmetry is the point —
-/// [`EntersRead::Enters`]'s face slot stays closed to a vector that was
+/// [`enters_material`]'s face slot stays closed to a vector that was
 /// never given a sense. The widening the other way
 /// ([`ReferenceNormal::of_face_outward`]) is sound and one-way: a
 /// face's outward normal is a valid reference side, with the sense
@@ -373,7 +373,7 @@ pub fn enters_material<T: Decide>(
     enters_material_reported(dir, outward_normal, arm, band).map(|(verdict, _)| verdict)
 }
 
-/// [`EntersRead::Enters`]'s rows at a wedge's reach
+/// [`enters_material`]'s rows at a wedge's reach
 /// ([`crate::decide_at_reach`]): entering, exiting and tangent are three
 /// actions.
 pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<EntersRead, crate::EverySign> = crate::ReachRows {
@@ -382,14 +382,14 @@ pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<EntersRead, crate::EverySign> =
     acts: crate::EverySign,
 };
 
-/// **[`EntersRead::Enters`] levered at a wedge's reach**: the arm gated at
+/// **[`enters_material`] levered at a wedge's reach**: the arm gated at
 /// the bound from below (`geom_brep::EntersRead::EntersArm`, a gate that passes only
 /// a definite sign), and the rise decided through the door, whose
 /// `Tangent` is acted on ([`crate::decide_at_reach`]).
 ///
 /// # Errors
 ///
-/// As [`EntersRead::Enters`], and the door's straddle or missing bound from
+/// As [`enters_material`], and the door's straddle or missing bound from
 /// above.
 pub fn enters_material_at_reach<T: Decide>(
     dir: Vec3<T>,
@@ -413,12 +413,12 @@ pub fn enters_material_at_reach<T: Decide>(
     })
 }
 
-/// [`EntersRead::Enters`], keeping the reporting margin the verdict was
+/// [`enters_material`], keeping the reporting margin the verdict was
 /// decided on: for a `Tangent` a later refusal quotes.
 ///
 /// # Errors
 ///
-/// As [`EntersRead::Enters`].
+/// As [`enters_material`].
 pub fn enters_material_reported<T: Decide>(
     dir: Vec3<T>,
     outward_normal: OutwardNormal<T>,
@@ -442,7 +442,7 @@ pub fn enters_material_reported<T: Decide>(
 ///
 /// # Errors
 ///
-/// As [`EntersRead::Enters`].
+/// As [`enters_material`].
 pub fn departure_side_reported<T: Decide>(
     dir: Vec3<T>,
     reference_normal: ReferenceNormal<T>,
@@ -541,7 +541,7 @@ impl<T: Decide> ParallelNormal<T> {
         self.band
     }
 
-    /// **Which way along the line the material lies**: [`EntersRead::Enters`]
+    /// **Which way along the line the material lies**: [`enters_material`]
     /// of `dir` against the face, read on the same arm and band. A parallel
     /// `dir` is never tangent, so the sign is read through the nonzero gate
     /// and the verdict has no `Tangent`; a margin decided zero is an arm too
@@ -550,7 +550,7 @@ impl<T: Decide> ParallelNormal<T> {
     ///
     /// # Errors
     ///
-    /// As [`EntersRead::Enters`]: [`LeverRung::Arm`], predicate
+    /// As [`enters_material`]: [`LeverRung::Arm`], predicate
     /// `geom_brep::EntersRead::EntersArm`, or [`LeverRung::Reading`], predicate
     /// `geom_brep::EntersRead::Enters`, which also carries the gate's rejection.
     pub fn sense(self) -> Result<(ParallelSense, MarginDiag), LeverEscalation> {
@@ -568,7 +568,7 @@ impl<T: Decide> ParallelNormal<T> {
     }
 }
 
-/// **The F3 sense margin**, the core [`EntersRead::Enters`] and
+/// **The F3 sense margin**, the core [`enters_material`] and
 /// [`ParallelNormal::sense`] share: `dir`'s unit component along the
 /// outward normal, levered at `arm` once the arm is decided positive
 /// (`geom_brep::EntersRead::EntersArm`).
@@ -620,7 +620,7 @@ pub fn rise<T: Real>(dir: Vec3<T>, normal: Vec3<T>, arm: Lever<T>) -> Margin<T> 
 /// the tied sectors (against a plane the partner curvature is zero,
 /// so the difference is the departure's own normal curvature).
 ///
-/// Same side convention as [`EntersRead::Enters`]: curving along `+n̂`
+/// Same side convention as [`enters_material`]: curving along `+n̂`
 /// ⇒ `Exits`, along `−n̂` ⇒ `Enters`, and an exactly-zero
 /// second-order margin stays [`EntersMaterial::Tangent`] — the
 /// caller keeps its typed refusal (never guess); an in-band margin
@@ -811,7 +811,7 @@ pub enum WallBendError {
 /// **`bends_into_material`** — the wall's **material convexity** at `p`:
 /// whether the surface curves off its tangent plane toward the side its
 /// material is on, a second-order fact the first-order
-/// [`EntersRead::Enters`] cannot see (the tangent plane is the same for a
+/// [`enters_material`] cannot see (the tangent plane is the same for a
 /// cylinder and for a round hole of the same radius; only the bend
 /// relative to the material tells them apart).
 ///
