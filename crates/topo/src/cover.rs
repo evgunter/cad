@@ -1214,8 +1214,12 @@ pub(crate) fn section_above<T: geom_brep::ScalarLanes>(
         _ => {
             let at = carrier.mid_point(t0, t1);
             let face = geom_brep::ExtentBall::of_cover_from(Some(cover), at).lever();
-            let edge =
-                edge_cover_over(carrier, (t0, t1), (carrier.eval(t0), carrier.eval(t1))).ok()?;
+            let edge = edge_cover_over(
+                carrier,
+                ParamWindow::new(t0, t1),
+                (carrier.eval(t0), carrier.eval(t1)),
+            )
+            .ok()?;
             face.length()
                 + geom_brep::ExtentBall::of_cover_from(Some(&edge), at)
                     .lever()

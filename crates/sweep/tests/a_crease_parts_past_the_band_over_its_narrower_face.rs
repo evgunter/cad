@@ -5,6 +5,7 @@
 //! The parting is the greatest of `sin θ·s − ½|κ_rel|·s²` over the
 //! narrower face's run `R`: `sin θ·R` where nothing bends, `sin²θ/2|κ_rel|`
 //! where a bend turns the faces back inside it. Each row states its own.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
 use geom::{Curve3, Frame, Radius, Surface};
@@ -23,7 +24,7 @@ fn block(outline: &[(f64, f64)], tol: Tol) -> Body<f64> {
         &mut body,
         outline,
         (0.0, 1.0),
-        |x, y, z| Point3::new(x, y, z),
+        Point3::new,
         topo::test_support::FaceGeometry::Certified,
         tol,
     );
