@@ -43,8 +43,9 @@ use crate::session::{
     PatternRuleSpec, Relation, Repicked, Selection, SessionOp, ToolPlane,
 };
 use crate::vocab::vocabulary;
-use pncad::document::pose::{PoseRole, RoleRead};
-use pncad::document::{SpokenVar, VarId, VarKind};
+use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
+use pncad::document::{SpokenVar, VarDef, VarId, VarKind};
+use pncad::prelude::StableName;
 
 /// **The boolean tool**: one operation choice and the body picks it
 /// takes — any number for union and intersect, the body kept and any
@@ -249,6 +250,16 @@ impl BooleanTool {
         picks_line(self.seated(by))
     }
 
+    /// [`Self::line`] while the next click may still settle which pick is
+    /// which ([`crate::tools::Tools::click_turns`]): what is held, and no
+    /// role.
+    pub fn line_without_roles(&self, by: Speaker<'_>) -> Sentence {
+        let held = self.seated(by).into_iter().filter_map(|(_, held)| held);
+        let mut line = Sentence::from("picked: ");
+        line.append(Sentence::joined(held, " and "));
+        line
+    }
+
     /// The line's items: each pick by its role, an open seat's `None`.
     pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
         let said = |i: usize| {
@@ -264,6 +275,28 @@ impl BooleanTool {
                 .map(|i| (self.pick_called(i), said(i)))
                 .collect(),
         }
+    }
+
+    /// **What a subtraction does with its picks, as a sentence**: the
+    /// line names each body by its role, and a glance at it reads as a
+    /// confirmation, whichever way round the two are. `None` for a member
+    /// list, and until a body is held on each side.
+    pub fn cut_said(&self, by: Speaker<'_>) -> Option<Sentence> {
+        if !matches!(self.held, BooleanPicks::Cut { .. }) {
+            return None;
+        }
+        let mut seated = self.seated(by).into_iter().map(|(_, held)| held);
+        let kept = seated.next()??;
+        let removed: Vec<Sentence> = seated.flatten().collect();
+        if removed.is_empty() {
+            return None;
+        }
+        let mut said = Sentence::from("this cuts ");
+        said.append(Sentence::joined(removed, " and "));
+        said.append(" out of ".into());
+        said.append(kept);
+        said.append(", which stays".into());
+        Some(said)
     }
 
     /// Feed one node pick; `doc` routes it, and does not judge it. A
@@ -668,6 +701,20 @@ impl PlaneSeat {
         }
     }
 
+    /// The plane, unless it is a face that `eval` reads as curved.
+    ///
+    /// # Errors
+    ///
+    /// [`SeatError::CurvedPlane`] for one.
+    fn require_flat(&self, eval: Option<&Evaluation<f64>>) -> Result<(), SeatError> {
+        match (self.face(), eval) {
+            (Some(face), Some(eval)) if !crate::onface::is_flat(face, eval) => {
+                Err(SeatError::CurvedPlane { role: self.role })
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// **The plane's survival step**: a held face re-read against the
     /// landed pair, as the placement editor re-reads its picks, and a held
     /// variable looked up in the landed document; each dropped when it
@@ -782,6 +829,33 @@ impl PlaneSeats {
         self.plane.plane = None;
     }
 
+    /// The held plane's face, where the plane is a face.
+    pub fn face(&self) -> Option<&FaceSelection> {
+        self.plane.face()
+    }
+
+    /// The held body: its node, and the read of it the commit writes.
+    pub fn body(&self) -> Option<(RecipeNodeId, Operand)> {
+        Some((self.seats.held(0)?, self.seats.read(0)?))
+    }
+
+    /// **The plane the commit reads** ([`PlaneSeat::tool_plane`]), `None`
+    /// until one is held.
+    pub fn taken(&self) -> Option<ToolPlane> {
+        self.plane.tool_plane().ok()
+    }
+
+    /// **What a click that picks `selection` would leave held**, by the
+    /// click's own rule ([`Self::feed`]).
+    #[must_use]
+    pub fn clicked(&self, doc: &Doc<ProfileProgram>, selection: &Selection) -> Self {
+        let mut seats = self.clone();
+        // A pick that is declined leaves them as they are, and the click
+        // says so.
+        let _ = seats.feed(doc, selection);
+        seats
+    }
+
     /// The held picks spoken again from `doc` ([`Seats::respeak`]).
     fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         self.seats.respeak(doc);
@@ -880,6 +954,11 @@ impl<E: PlaneEdit> PlaneTool<E> {
         &self.held.seats
     }
 
+    /// **All it holds**: the body seat and the plane beside it.
+    pub fn body_and_plane(&self) -> &PlaneSeats {
+        &self.held
+    }
+
     /// The held body.
     pub fn body(&self) -> Option<RecipeNodeId> {
         self.held.seats.held(0)
@@ -976,6 +1055,18 @@ impl<E: PlaneEdit> PlaneTool<E> {
         let plane = self.held.plane.tool_plane()?;
         Ok(E::op(body, plane))
     }
+
+    /// **The edit as the panel's commit makes it**: [`Self::op`], waiting
+    /// too while the plane is a face that has none.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::op`]'s, and [`SeatError::CurvedPlane`].
+    pub fn offered(&self, eval: Option<&Evaluation<f64>>) -> Result<SessionOp, SeatError> {
+        let op = self.op()?;
+        self.held.plane.require_flat(eval)?;
+        Ok(op)
+    }
 }
 
 /// A typed event of a held plane ([`PlaneSeats`]) the chrome renders:
@@ -1064,7 +1155,7 @@ impl core::fmt::Display for PlaneEvent {
 /// A boolean's members are not its slots: `SetMembers` writes them,
 /// whole. A placement's seats are not either: the placement editor
 /// writes its bundle and target, and a source's body field its source.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RepickTool {
     /// The node whose read is re-picked, as the document last spoke it.
     node: SpokenNode,
@@ -1072,6 +1163,15 @@ pub struct RepickTool {
     slot: pncad::document::OperandSlot,
     /// What is held for it.
     held: Repicking,
+    /// What the slot read when the document was last looked at
+    /// ([`Self::follow`]), in the pick that writes it; `None` where no
+    /// pick does. It tells what is held because the slot reads it from
+    /// what a person picked. What the slot reads NOW is asked of the
+    /// document ([`Self::reads`]).
+    followed: Option<Repicked>,
+    /// The drawn body the slot's entities are on: what `Select all edges`
+    /// is about with none held.
+    set_on: Option<crate::nodes::DrawnBody>,
     /// The session's tolerance, which a pick's dry run of the write
     /// enters the door with ([`Self::feed`]).
     tol: Tol,
@@ -1262,8 +1362,219 @@ impl RepickTool {
             node: doc.spoken(node),
             slot,
             held: Repicking::of(slot)?,
+            followed: None,
+            set_on: None,
             tol,
         })
+    }
+
+    /// **The tool holding what its slot reads now**, as if each part of it
+    /// had been picked: what a click on **Re-pick…** opens ([`Self::aimed`]
+    /// alone draws the button). `eval` is the landed evaluation, which
+    /// says the names a family's member gives its entities.
+    ///
+    /// It holds nothing where no pick writes what the slot reads: a
+    /// selection every member of a family reads, a plane or a frame that
+    /// is a pose moved off a face.
+    pub fn reading(mut self, doc: &Doc<ProfileProgram>, eval: Option<&Evaluation<f64>>) -> Self {
+        let Some(node) = doc.node(self.node.id()) else {
+            return self;
+        };
+        let read = node
+            .operand_rows()
+            .into_iter()
+            .find_map(|(at, var)| (at == self.slot).then_some(var));
+        let Some(var) = read else {
+            return self;
+        };
+        let reader = self.node.id();
+        // The pose the slot reads in place; one read by a name is the
+        // variable it is.
+        let pose = match (doc.written_operand(var), doc.var(var).map(|var| var.def())) {
+            (Operand::Pose(_), Some(VarDef::Pose(def))) => Some(def),
+            _ => None,
+        };
+        // The one face a selection reads.
+        let face = |read: VarId| {
+            let (body, names) = crate::session::read_selection(doc, eval, reader, read)?;
+            let [name] = <[_; 1]>::try_from(names).ok()?;
+            Some(FaceSelection {
+                name,
+                node: body.node(),
+                body: body.body(),
+            })
+        };
+        match &mut self.held {
+            Repicking::Seat(seats) => match node.body_read(self.slot) {
+                Some(read) if read.is_indexed() => {
+                    if let Some(at) = drawn_member(doc, reader, var, &read.at) {
+                        seats.pick_at(doc, at.node(), Some(at.body()));
+                    }
+                }
+                _ => {
+                    if let Some(at) = crate::world::read_body(doc, var) {
+                        seats.pick_at(doc, at.node(), Some(at.body()));
+                    }
+                }
+            },
+            Repicking::Plane(plane) => {
+                let role = match node {
+                    Node::Split { tool, .. } => tool.role,
+                    Node::Mirror { plane, .. } => plane.role,
+                    _ => None,
+                };
+                match pose {
+                    Some(PoseDef::Plane { face: read }) => {
+                        if let Some(face) = face(*read) {
+                            plane.hold_face(doc, face);
+                        }
+                    }
+                    Some(_) => {}
+                    // A frame picked is read through its `xy` alone.
+                    None if matches!(role, None | Some(PoseRole::Xy)) => {
+                        // A variable of no plane's kind holds nothing.
+                        let _declined = plane.pick_defined(doc, var);
+                    }
+                    None => {}
+                }
+            }
+            Repicking::Reference {
+                face: held, body, ..
+            } => {
+                if let Some(face) = face(var) {
+                    *held = Some(HeldPick::new(doc, face));
+                } else if let Some(at) = crate::world::read_body(doc, var) {
+                    body.pick_at(doc, at.node(), Some(at.body()));
+                }
+            }
+            Repicking::Frame(held) => {
+                *held = match pose {
+                    Some(PoseDef::FaceChart { face: read, .. }) => {
+                        face(*read).map(|face| HeldFrame::Face(HeldPick::new(doc, face)))
+                    }
+                    Some(_) => None,
+                    None => match doc.defined_by(var) {
+                        Some((at, _)) if crate::tools::datum_frame(doc, at) == Some(var) => {
+                            Some(HeldFrame::Datum(doc.spoken(at), var))
+                        }
+                        _ => Some(HeldFrame::Defined(doc.spoken_var(var))),
+                    },
+                };
+            }
+            Repicking::Edges(tool) => {
+                if let Some((body, names)) = crate::session::read_selection(doc, eval, reader, var)
+                {
+                    *tool = crate::blend::BlendTool::holding(doc, body, names);
+                    self.set_on = Some(body);
+                }
+            }
+            Repicking::Faces(tool) => {
+                if let Some((body, names)) = crate::session::read_selection(doc, eval, reader, var)
+                {
+                    *tool = crate::shelltool::ShellTool::holding(doc, body, names);
+                    self.set_on = Some(body);
+                }
+            }
+        }
+        self.followed = self.pick().ok();
+        self
+    }
+
+    /// The tool as it would open on its slot now.
+    fn afresh(&self, doc: &Doc<ProfileProgram>, eval: Option<&Evaluation<f64>>) -> Option<Self> {
+        Some(Self::aimed(doc, self.node.id(), self.slot, self.tol)?.reading(doc, eval))
+    }
+
+    /// **What the slot reads in `doc`**, in the pick that writes it;
+    /// `None` where no pick does ([`Self::reading`]).
+    pub fn reads(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        eval: Option<&Evaluation<f64>>,
+    ) -> Option<Repicked> {
+        self.afresh(doc, eval)?.followed
+    }
+
+    /// **Whether what is held is what the slot reads**, as of the last
+    /// [`Self::follow`]: then closing the tool loses nothing.
+    pub(crate) fn holds_its_read(&self) -> bool {
+        match &self.followed {
+            Some(read) => self.pick().is_ok_and(|pick| same_read(&pick, read)),
+            None => Repicking::of(self.slot).as_ref() == Some(&self.held),
+        }
+    }
+
+    /// **Follow the document**, which an Undo may have moved under the
+    /// open tool: one that holds what its slot read holds what it reads
+    /// now, and one that a person has changed keeps their picks.
+    fn follow(&mut self, doc: &Doc<ProfileProgram>, eval: &Evaluation<f64>) {
+        let Some(now) = self.afresh(doc, Some(eval)) else {
+            return;
+        };
+        if now.followed == self.followed {
+            return;
+        }
+        if self.holds_its_read() {
+            *self = now;
+        } else {
+            self.followed = now.followed;
+            self.set_on = now.set_on;
+        }
+    }
+
+    /// The edges held, at a slot that reads a set of them.
+    pub fn edges(&self) -> Option<&crate::blend::BlendTool> {
+        match &self.held {
+            Repicking::Edges(tool) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// [`Self::edges`], for a tool-state operation.
+    pub(crate) fn edges_mut(&mut self) -> Option<&mut crate::blend::BlendTool> {
+        match &mut self.held {
+            Repicking::Edges(tool) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The faces held, at a slot that reads a list of them.
+    pub fn faces(&self) -> Option<&crate::shelltool::ShellTool> {
+        match &self.held {
+            Repicking::Faces(tool) => Some(tool),
+            _ => None,
+        }
+    }
+
+    /// The one face held, at a slot that reads one thing.
+    pub fn face(&self) -> Option<&FaceSelection> {
+        match &self.held {
+            Repicking::Plane(plane) => plane.face(),
+            Repicking::Reference { face, .. } => face.as_ref().map(HeldPick::face),
+            Repicking::Frame(Some(HeldFrame::Face(held))) => Some(held.face()),
+            Repicking::Frame(_)
+            | Repicking::Seat(_)
+            | Repicking::Edges(_)
+            | Repicking::Faces(_) => None,
+        }
+    }
+
+    /// The drawn body the slot's entities are on, whatever is held.
+    pub fn set_on(&self) -> Option<crate::nodes::DrawnBody> {
+        self.set_on
+    }
+
+    /// Drop every pick of a set, answering whether the slot reads one.
+    pub(crate) fn clear(&mut self) -> bool {
+        match &mut self.held {
+            Repicking::Edges(tool) => tool.clear(),
+            Repicking::Faces(tool) => tool.clear(),
+            Repicking::Seat(_)
+            | Repicking::Plane(_)
+            | Repicking::Reference { .. }
+            | Repicking::Frame(_) => return false,
+        }
+        true
     }
 
     /// The node whose read is re-picked.
@@ -1376,7 +1687,7 @@ impl RepickTool {
                 // `xy`, which the door reads as the frame itself
                 // (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
                 // A face's plane is read off the landed evaluation at
-                // the commit (`DocSession::tool_plane`).
+                // the commit (`crate::session::tool_plane`).
                 let held = plane.clone();
                 let event = plane.feed(doc, selection);
                 if *plane != held
@@ -1493,7 +1804,8 @@ impl RepickTool {
     }
 
     /// **The survival step**: the node re-picked gone from `doc`, which
-    /// closes the tool ([`RepickEvent::NodeGone`]); else a held node the
+    /// closes the tool ([`RepickEvent::NodeGone`]); else what the slot
+    /// reads now taken up ([`Self::follow`]), then a held node the
     /// document no longer holds, a held face or edge the landed pair no
     /// longer resolves, each dropped and said, as the inserting tool
     /// drops it.
@@ -1509,6 +1821,10 @@ impl RepickTool {
                 node: self.node.clone(),
                 slot: self.slot,
             }];
+        }
+        // A member's entities are named by a run that answers `doc`.
+        if let Some((_, eval)) = landed {
+            self.follow(doc, eval);
         }
         match &mut self.held {
             Repicking::Seat(seats) => seats
@@ -1652,7 +1968,7 @@ impl RepickTool {
             }),
             Repicking::Edges(tool) => tool.target().map(|target| {
                 pncad::document::sentence!(
-                    format_args!("{} edges on ", tool.count()),
+                    format_args!("{} on ", crate::blend::edges_said(tool.count())),
                     Said(&target, by).sentence()
                 )
             }),
@@ -1670,9 +1986,31 @@ impl RepickTool {
     /// or a split's half unchosen ([`Seats::require_read`]), no plane
     /// ([`SeatError::NoPlane`]), no face ([`SeatError::NoFace`]), no
     /// edge ([`SeatError::NoEdges`]), no shelled body
-    /// ([`SeatError::Empty`]).
-    pub fn op(&self) -> Result<SessionOp, SeatError> {
-        let pick = match &self.held {
+    /// ([`SeatError::Empty`]); [`SeatError::AsRead`] where what is
+    /// held is what the slot reads in `doc` ([`Self::reads`]); and
+    /// [`SeatError::CurvedPlane`] for a plane's face that has none.
+    pub fn op(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        eval: Option<&Evaluation<f64>>,
+    ) -> Result<SessionOp, SeatError> {
+        let pick = self.pick()?;
+        if (self.reads(doc, eval)).is_some_and(|read| same_read(&pick, &read)) {
+            return Err(SeatError::AsRead);
+        }
+        if let Repicking::Plane(plane) = &self.held {
+            plane.require_flat(eval)?;
+        }
+        Ok(SessionOp::Repick {
+            node: self.node.id(),
+            slot: self.slot,
+            pick,
+        })
+    }
+
+    /// What is held, as the slot is written with it ([`Self::op`]).
+    fn pick(&self) -> Result<Repicked, SeatError> {
+        Ok(match &self.held {
             Repicking::Seat(seats) => Repicked::Read(seats.require_body_read(0)?),
             Repicking::Plane(plane) => Repicked::Plane(plane.tool_plane()?),
             Repicking::Reference { role, face, body } => Repicked::Seat(match face {
@@ -1707,13 +2045,42 @@ impl RepickTool {
                     .node(),
                 names: tool.faces(),
             },
-        };
-        Ok(SessionOp::Repick {
-            node: self.node.id(),
-            slot: self.slot,
-            pick,
         })
     }
+}
+
+/// Whether two picks write one read. A set's entities are one set in
+/// whatever order they were clicked.
+fn same_read(one: &Repicked, other: &Repicked) -> bool {
+    let set = |names: &[StableName]| -> std::collections::BTreeSet<StableName> {
+        names.iter().cloned().collect()
+    };
+    match (one, other) {
+        (
+            Repicked::Entities { target, names },
+            Repicked::Entities {
+                target: on,
+                names: others,
+            },
+        ) => target == on && set(names) == set(others),
+        _ => one == other,
+    }
+}
+
+/// The one member of the family `family` that `reader` reads at the
+/// indices `at`, as the body it is drawn as: the family's node, and its
+/// place among the members. `None` where `reader` is itself read once per
+/// member and reads a different one in each.
+pub(crate) fn drawn_member(
+    doc: &Doc<ProfileProgram>,
+    reader: RecipeNodeId,
+    family: VarId,
+    at: &[VarId],
+) -> Option<crate::nodes::DrawnBody> {
+    let (node, _) = doc.defined_by(family)?;
+    let read = crate::world::members_read(doc, reader, node, at)?;
+    let [place] = <[u32; 1]>::try_from(read).ok()?;
+    Some(crate::nodes::DrawnBody::new(node, place))
 }
 
 /// A typed event of the re-pick tool the chrome renders: a pick it
@@ -1953,8 +2320,8 @@ impl AssertionMeasure {
                  for the play in a fit, which reads 2 mm where a 2 mm wall reads -2 mm."
             }
             Self::Distance => {
-                "How far apart two faces are, never negative, whatever is between them: \
-                 for the thickness of a wall or the width of a slot."
+                "How far apart two faces are, or the axes of two round ones, never negative, \
+                 whatever is between them: for the thickness of a wall or the width of a slot."
             }
             Self::Solids => {
                 "How many separate pieces a body is made of: \
@@ -2282,11 +2649,50 @@ impl AssertionTool {
             .collect()
     }
 
+    /// **The two faces the seats hold**, as one pair ([`face_pair`]);
+    /// `None` unless both hold one.
+    pub(crate) fn faces(&self, doc: &Doc<ProfileProgram>) -> Option<FacePair> {
+        let face = |pick: &Option<AssertedPick>| match pick.as_ref()? {
+            AssertedPick::Face(held) => {
+                let face = held.face();
+                let body = crate::nodes::DrawnBody::new(face.node, face.body);
+                Some((FaceOn::Drawn(body), face.name.clone()))
+            }
+            // Off a finding, which reads faces and no pose of one.
+            AssertedPick::Minted(reference) if reference.pose().is_none() => {
+                Some((FaceOn::Read(reference.read()), reference.name()?.clone()))
+            }
+            AssertedPick::Minted(_) | AssertedPick::Body(..) => None,
+        };
+        let [a, b] = &self.picks;
+        face_pair(doc, [face(a)?, face(b)?])
+    }
+
+    /// **Why `measure` is not taken over the seats as picked**, `reads`
+    /// being what the kernel reads over their faces
+    /// ([`crate::session::DocSession::pair_reads`]): a pick of the wrong
+    /// kind ([`Self::unread`]), then a pair the measure refuses, or one
+    /// the picture does not answer for yet. The form greys the choice and
+    /// withholds the commit over the one answer.
+    pub fn unmeasured(&self, measure: AssertionMeasure, reads: &PairReads) -> Option<Unmeasured> {
+        if let Some(kind) = self.unread(measure) {
+            return Some(Unmeasured::Kind(kind));
+        }
+        match (measure, reads) {
+            (AssertionMeasure::Clearance | AssertionMeasure::Solids, _)
+            | (_, PairReads::Unasked) => None,
+            (_, PairReads::Waits(waits)) => Some(Unmeasured::Waits(*waits)),
+            (_, PairReads::Read(read)) => read
+                .refused(measure)
+                .map(|why| Unmeasured::Refused(why.to_owned())),
+        }
+    }
+
     /// **Why the seats as picked cannot be measured by `measure`**, if
     /// they cannot: the first seat it reads that holds a pick of the
     /// wrong kind. An empty seat rules nothing out. The form greys the
-    /// choice over it, and [`Self::op`] refuses the commit over it, so a
-    /// person reads one reason at both.
+    /// choice over it ([`Self::unmeasured`]), and [`Self::op`] refuses the
+    /// commit over it, so a person reads one reason at both.
     pub fn unread(&self, measure: AssertionMeasure) -> Option<SeatError> {
         (0..measure.seats()).find_map(|i| {
             let held = match self.picks[i].as_ref()? {
@@ -2339,6 +2745,201 @@ impl AssertionTool {
                 claim,
             },
         })
+    }
+}
+
+/// **Two faces a measure reads**, each the read that holds its body and
+/// the face's name in that read's table: a member of a family is the
+/// family's read and the family's name for the face ([`face_pair`]).
+pub type FacePair = [(VarId, pncad::prelude::StableName); 2];
+
+/// **What a face is on**, before it is one of a [`FacePair`].
+pub(crate) enum FaceOn {
+    /// A drawn body, as a pick names it: its place among a family's
+    /// members too.
+    Drawn(crate::nodes::DrawnBody),
+    /// The one body a variable holds.
+    Read(VarId),
+}
+
+/// **The pair two faces are**, the one spelling of it: a tool asks of the
+/// faces it holds ([`AssertionTool::faces`]) and a committed measure of
+/// the faces it reads ([`crate::session::read_faces`]), and the same two
+/// faces are the same pair. `None` where a drawn body has no read, and
+/// where the two are in two spaces, which a measure's two references are
+/// not.
+pub(crate) fn face_pair(
+    doc: &Doc<ProfileProgram>,
+    faces: [(FaceOn, pncad::prelude::StableName); 2],
+) -> Option<FacePair> {
+    let [a, b] = faces.map(|(on, name)| {
+        let read = match on {
+            FaceOn::Drawn(body) => doc.read_of_body(body.node(), body.body())?,
+            FaceOn::Read(var) => var,
+        };
+        Some((read, name))
+    });
+    let (a, b) = (a?, b?);
+    (doc.space_of(a.0)? == doc.space_of(b.0)?).then_some([a, b])
+}
+
+/// **What the two measures of a pair of faces read**, asked of the
+/// kernel's own door ([`pncad::select::entity_measure`]): the answer the
+/// measure's node would have, before there is one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PairRead {
+    /// The gap, first face to second.
+    gap: Result<f64, String>,
+    /// The distance.
+    distance: Result<f64, String>,
+    /// Whether the two look away from each other ([`look_away`]).
+    away: bool,
+}
+
+impl PairRead {
+    /// The two measures over `pair`, bodies of one space, as `eval`
+    /// answers them for `doc`; `None` where it does not hold both faces.
+    pub(crate) fn of(
+        doc: &Doc<ProfileProgram>,
+        eval: &Evaluation<f64>,
+        pair: &FacePair,
+        tol: Tol,
+    ) -> Option<Self> {
+        let read = |measure| {
+            let read = pair_measured(eval, measure, [&pair[0], &pair[1]], tol)?;
+            Some(read.map_err(|kind| {
+                let said = pncad::document::Said(&kind, Speaker::of(doc)).sentence();
+                crate::nodes::said_in(doc, &said)
+            }))
+        };
+        Some(Self {
+            gap: read(pncad::document::PairMeasure::Gap)?,
+            distance: read(pncad::document::PairMeasure::Distance)?,
+            away: look_away(eval, pair, tol),
+        })
+    }
+
+    /// The refusal `measure` meets over the pair, if it meets one.
+    fn refused(&self, measure: AssertionMeasure) -> Option<&str> {
+        let read = match measure {
+            AssertionMeasure::Gap => &self.gap,
+            AssertionMeasure::Distance => &self.distance,
+            // Neither is a closed form of two faces.
+            AssertionMeasure::Clearance | AssertionMeasure::Solids => return None,
+        };
+        read.as_ref().err().map(String::as_str)
+    }
+}
+
+/// `measure` over `a` then `b` in `eval`: its number or the refusal its
+/// node would fail with, `None` where a name does not read. No person
+/// meets that `None`: a pick is of a face the landed run drew, and a face
+/// that a later run lost leaves its seat as that run lands
+/// ([`AssertionTool::reconcile_faces`]).
+fn pair_measured(
+    eval: &Evaluation<f64>,
+    measure: pncad::document::PairMeasure,
+    [a, b]: [&(VarId, pncad::prelude::StableName); 2],
+    tol: Tol,
+) -> Option<Result<f64, pncad::document::NodeErrorKind>> {
+    let at = |(read, name)| (pncad::select::At::Read(read), name);
+    pncad::select::entity_measure(eval, measure, [at((a.0, &a.1)), at((b.0, &b.1))], tol).ok()
+}
+
+/// **Whether `pair` is two faces of one body that look away from each
+/// other**, as the two outer sides of a block do, with a distance that is
+/// their gap unsigned. Such a pair reads the same negative gap from
+/// either side, and two that look the same way read it with its sign
+/// turned ([`pncad::document::MeasurePrimitive::Gap`]). Nothing is asked
+/// of what lies between them, material or air.
+///
+/// Two bodies that overlap also read a negative gap, and there the
+/// number is the overlap. Two round faces read the distance between their
+/// axes, which is not how far apart the faces are.
+pub(crate) fn look_away(eval: &Evaluation<f64>, pair: &FacePair, tol: Tol) -> bool {
+    use pncad::document::PairMeasure as P;
+    let [a, b] = pair;
+    let member = |(read, name): &(VarId, pncad::prelude::StableName)| {
+        pncad::select::member_entity(eval, *read, name).map(|(member, _)| member)
+    };
+    if a.0 != b.0 || member(a) != member(b) {
+        return false;
+    }
+    let read = |measure, pair| pair_measured(eval, measure, pair, tol).and_then(Result::ok);
+    let (Some(gap), Some(back), Some(distance)) = (
+        read(P::Gap, [a, b]),
+        read(P::Gap, [b, a]),
+        read(P::Distance, [a, b]),
+    ) else {
+        return false;
+    };
+    gap < -tol.eps() && back < -tol.eps() && (distance + gap).abs() <= tol.eps()
+}
+
+/// **Why a gap over two faces that look away from each other is negative,
+/// and which measure to use instead**: said where the measure is chosen
+/// and where the number is read ([`look_away`]).
+pub const LOOK_AWAY: &str = "This gap is negative because the two faces look away from each other. \
+     A distance says how far apart they are.";
+
+/// **What a pair of faces' measures read, as the picture knows it**
+/// ([`crate::session::DocSession::pair_reads`]).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PairReads {
+    /// Nothing to read, or nothing that answers: fewer than two faces
+    /// held, two in different spaces, which the commit refuses, or a face
+    /// the picture has no value for.
+    Unasked,
+    /// The run landed is of an earlier document, so whether the two can
+    /// be measured is not known yet.
+    Waits(crate::generation::Waits),
+    /// What each measure reads.
+    Read(PairRead),
+}
+
+impl PairReads {
+    /// **What a person choosing `gap` over two faces that look away from
+    /// each other is told** ([`LOOK_AWAY`]); `None` for any other choice
+    /// or pair.
+    pub fn note(&self, measure: AssertionMeasure) -> Option<&'static str> {
+        match self {
+            Self::Read(read) if read.away && measure == AssertionMeasure::Gap => Some(LOOK_AWAY),
+            Self::Read(_) | Self::Waits(_) | Self::Unasked => None,
+        }
+    }
+}
+
+/// **Why a measure is not offered over what the seats hold**
+/// ([`AssertionTool::unmeasured`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unmeasured {
+    /// A seat holds a pick of a kind the measure does not read.
+    Kind(SeatError),
+    /// The measure has no value over the two faces, in the words its node
+    /// would fail with.
+    Refused(String),
+    /// Not known until the run lands: the choice stays open, and the
+    /// commit waits.
+    Waits(crate::generation::Waits),
+}
+
+impl Unmeasured {
+    /// Whether the choice is ruled out, and not only waited for.
+    pub fn rules_out(&self) -> bool {
+        match self {
+            Self::Kind(_) | Self::Refused(_) => true,
+            Self::Waits(_) => false,
+        }
+    }
+}
+
+impl core::fmt::Display for Unmeasured {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Kind(error) => error.fmt(f),
+            Self::Refused(why) => f.write_str(why),
+            Self::Waits(waits) => f.write_str(waits.words()),
+        }
     }
 }
 
@@ -2478,6 +3079,23 @@ vocabulary! {
     /// Both choices with their button labels — the chrome's radio row
     /// and a test that sweeps them.
     pub const ALL;
+}
+
+impl PatternOutputChoice {
+    /// **What the choice makes and what a person would use it for**, in
+    /// one sentence: its hover in the form's row.
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Self::Instances => {
+                "Each copy stays a body of its own, to pick, place or cut with alone: \
+                 for repeated parts, such as bolts."
+            }
+            Self::Fused => {
+                "The copies are joined into one body, whose edges can be rounded where they \
+                 meet: for repeated features of one part, such as ribs or teeth."
+            }
+        }
+    }
 }
 
 /// **The pattern tool**: a body pick, committing one
@@ -3162,6 +3780,20 @@ pub(crate) fn boolean_op_label(op: BooleanOp) -> &'static str {
     }
 }
 
+/// **What one of the kernel's operations does and what a person would
+/// use it for**, in one sentence: its hover in the boolean form's row.
+pub(crate) fn boolean_op_meaning(op: BooleanOp) -> &'static str {
+    match op {
+        BooleanOp::Union => "Joins the bodies into one: for adding material to a part.",
+        BooleanOp::Intersect => {
+            "Keeps only what the bodies share: for trimming one shape to the outline of another."
+        }
+        BooleanOp::Subtract => {
+            "Takes the other bodies out of the first: for a hole, a slot or a pocket."
+        }
+    }
+}
+
 /// **A body a combine reads, as its control names it**: its node, the
 /// member read where the read picks one (`Pattern 1[1]`), and the half
 /// read of a split.
@@ -3454,4 +4086,77 @@ pub fn loft_op(
         then,
         v_degree: Formula::count(1),
     })
+}
+
+#[cfg(test)]
+mod look_away_tests {
+    #![allow(clippy::expect_used)]
+
+    use super::look_away;
+    use crate::test_support::{inserted, inserted_and_evaluated, len_mm, tube_section};
+    use pncad::document::{AuthoredNode, LoopProgram, Node, ProfileProgram};
+    use pncad::prelude::{EntityKind, StableName};
+    use pncad::select::{NamePat, Selector, select};
+
+    /// The pairs of faces of `section` extruded that look away from each
+    /// other, each pair once.
+    fn away(section: AuthoredNode) -> Vec<[StableName; 2]> {
+        let tol = pncad::tolerance::witness();
+        let doc = pncad::document::Doc::empty_derived("away", tol);
+        let (doc, profile) = inserted(&doc, section, tol);
+        let extrude = Node::Extrude {
+            profile: profile.into(),
+            distance: len_mm(0.01),
+        };
+        let (doc, eval, body) = inserted_and_evaluated(&doc, extrude, tol);
+        let read = doc.read_of_body(body, 0).expect("one body");
+        let faces = select(
+            &eval,
+            body,
+            &Selector::of(NamePat::of_kind(EntityKind::Face)),
+        );
+        let mut away = Vec::new();
+        for (i, a) in faces.iter().enumerate() {
+            for b in &faces[i + 1..] {
+                let pair = [(read, a.clone()), (read, b.clone())];
+                if look_away(&eval, &pair, tol) {
+                    away.push([a.clone(), b.clone()]);
+                }
+            }
+        }
+        away
+    }
+
+    /// **Five pairs of a stepped block's faces look away from each other**:
+    /// its two caps, and in each direction of the section the outer face
+    /// and each of the two across from it. The two sides of a step look
+    /// the same way.
+    ///
+    /// Red at 7 where the two sides of a step are taken for such a pair.
+    #[test]
+    fn the_two_sides_of_a_step_do_not_look_away() {
+        let corners = [
+            (0.0, 0.0),
+            (0.02, 0.0),
+            (0.02, 0.005),
+            (0.008, 0.005),
+            (0.008, 0.02),
+            (0.0, 0.02),
+        ];
+        let stepped = Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(corners).expect("finite corners")],
+            ids: Vec::new(),
+            on: None,
+        });
+        let away = away(stepped);
+        assert_eq!(away.len(), 5, "{away:?}");
+    }
+
+    /// **A tube's two round faces are not pointed at a distance**, which
+    /// reads between their axes: only its caps are.
+    #[test]
+    fn two_round_faces_are_not_pointed_at_a_distance() {
+        let away = away(tube_section([0.0, 0.0]));
+        assert_eq!(away.len(), 1, "{away:?}");
+    }
 }

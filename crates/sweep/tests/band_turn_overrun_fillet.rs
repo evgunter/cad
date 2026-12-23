@@ -720,7 +720,7 @@ fn the_overrun_carves_at_the_certified_scalar() {
         let v0 = mass_properties(&ibody, tol(), topo::test_support::pinned_resolution(tol()))
             .expect("props");
         let p = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

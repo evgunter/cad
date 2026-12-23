@@ -4,8 +4,9 @@ kind: issue
 title: At Interval two walls on one row with a weight like 0.37 read as no shared row: the contact reader compares the products p·w, whose rounding has width
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P2
 cost: E
+refs: [10036]
 ---
 
 
@@ -27,5 +28,9 @@ arc side refuses in its build at `Interval` and `Sym<Interval>`, at no width too
 two and three sections. The gap opens once a boxed wall holds a weight that is a point and not 1, as a stated or imported
 rational chart can, or once that row closes.
 
-**What closes it.** Compare the points and the weights, as `loft::one_row` does. PR 10036 replaces both comparisons, and
-closes this if its rule reads no product.
+**Why P2.** No document reaches it (above). One that does is refused loudly: with no row read, check 4 carries a
+crease by the walls' turn bound, or escalates (`wedge_chart_span`, `crates/geom-brep/src/edge_wedge.rs`; read, not run).
+And PR 10036's rule closes it.
+
+**What closes it.** PR 10036 (its unit `a-wall-is-compared-with-its-edge-and-never-with-the-other-walls-copy`) compares each wall with the edge and never with the other wall, so both comparisons of the
+two nets go. Until then: compare the points and the weights, as `loft::one_row` does.
