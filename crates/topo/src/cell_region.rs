@@ -179,7 +179,7 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     {
         return CellRegion::Undecided;
     }
-    witness(body, face, (stored, boundary), (mu, mv), band)
+    witness(body, face, (stored, boundary), ((mu, mv), station), band)
 }
 
 /// **Step 2, the witness**: the station at `(u, v)` of the face's stored
@@ -190,6 +190,7 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// those errors, so where they differ it may still place the station on
 /// the trim (`OnEdge`, `OnVertex`). That answer names no side, so the set
 /// is undecided; so it is where the door does not read the station.
+/// `lifted` is the station of the carrier's lift.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on, the bound carries the
 // body to the point door
@@ -197,15 +198,17 @@ fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     (stored, boundary): (&Surface<T>, &[BoundaryStop]),
-    (u, v): (f64, f64),
+    ((u, v), lifted): ((f64, f64), Point3<Interval>),
     band: Band,
 ) -> CellRegion {
+    let station = stored.eval_at(u, v);
+    let rounded = (station.map(Interval::from_certified) - lifted).norm();
     match place(
         body,
         face,
         stored,
-        stored.eval_at(u, v),
-        (band, placement_band(stored, boundary, band)),
+        station,
+        (band, placement_band(stored, boundary, rounded, band)),
     ) {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
@@ -308,17 +311,23 @@ fn place<T: geom_brep::ScalarLanes>(
 /// band's top, no less than the edge's own distance from the carrier.
 ///
 /// On a spline face the errors are measured ones and can be under the
-/// door's own rounding, so it is placed at `(m, 2m)`, `m` the greatest or,
-/// where that is less, the [`geom_core::tolerance::ADMISSION_FLOOR`]: the
-/// band's headroom then covers a rounding, as a run's own does. A centre
-/// within `2m` of the trim is undecided there, however small the error. So
-/// is every centre where the door settles a chart's closure or a ring's
-/// place at `band` and not at `m`: it reads no trim then.
+/// door's own rounding, so it is placed at `(m, 2m)`, `m` over both. The
+/// rounding of the station is `rounded`, its distance from its own lift,
+/// which grows with how far out the face lies. What the door cuts, the
+/// chart's cells and the trim's pieces, it holds near their own middles,
+/// and is off by less than the [`geom_core::tolerance::ADMISSION_FLOOR`]
+/// (`spline_stops::rows::the_doors_rounding_is_under_its_least_band`). So
+/// `m` is the floor or the greatest error, whichever is more, and
+/// `rounded`. A centre within `2m` of the trim is undecided there, however
+/// small the error. So is every centre where the door settles a chart's
+/// closure or a ring's place at `band` and not at `m`: it reads no trim
+/// then.
 ///
 /// The other carriers are [`placed_at_the_band`].
 fn placement_band<T: geom_core::Real>(
     surface: &Surface<T>,
     boundary: &[BoundaryStop],
+    rounded: Interval,
     band: Band,
 ) -> Band {
     if placed_at_the_band(surface) {
@@ -336,7 +345,11 @@ fn placement_band<T: geom_core::Real>(
     }
     let (zero, top) = match surface.spline_chart() {
         Some(_) => {
-            let m = worst.max(geom_core::tolerance::ADMISSION_FLOOR);
+            let Some((_, rounded)) = geom_core::CertifiedEnclosure::certified_bracket(rounded)
+            else {
+                return band;
+            };
+            let m = worst.max(geom_core::tolerance::ADMISSION_FLOOR) + rounded;
             (m, 2.0 * m)
         }
         None => (worst / 2.0, worst),
@@ -972,7 +985,8 @@ pub(crate) fn near_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     if !boundary_free {
         return CellRegion::Undecided;
     }
-    witness(body, face, (stored, boundary), uv, band)
+    let station = surface.eval_at(uv.0, uv.1);
+    witness(body, face, (stored, boundary), (uv, station), band)
 }
 
 /// **Placement's margin is the trim's certified error** ([`StopError`]),
@@ -1562,7 +1576,12 @@ mod margin_rows {
                 "every {what} stop's error is ε to rounding: {arcs:?} {vertices:?}"
             );
             let surface = body.face(face).unwrap().surface().unwrap().clone();
-            let placed = placement_band(&surface, &lift_boundary(&body, face, band()), band());
+            let placed = placement_band(
+                &surface,
+                &lift_boundary(&body, face, band()),
+                Interval::from_bounds(0.0, 0.0),
+                band(),
+            );
             assert!(
                 (placed.escalate() - eps).abs() < 1e-6 * eps
                     && (placed.zero() - eps / 2.0).abs() < 1e-6 * eps,
@@ -2543,7 +2562,7 @@ mod margin_rows {
         for (what, (body, face)) in caps {
             let surface = body.face(face).unwrap().surface().unwrap().clone();
             let stops = lift_boundary(&body, face, band());
-            let placed = placement_band(&surface, &stops, band());
+            let placed = placement_band(&surface, &stops, Interval::from_bounds(0.0, 0.0), band());
             assert!(
                 (band().zero()..1.01 * band().zero()).contains(&placed.escalate()),
                 "{what}: placed at the trim's error: {placed:?}"
@@ -2553,7 +2572,7 @@ mod margin_rows {
                 sheet: geom::SpindleSheet::fixture(0.4, 1.0, tol()),
             };
             assert_eq!(
-                placement_band(&sheet, &stops, band()),
+                placement_band(&sheet, &stops, Interval::from_bounds(0.0, 0.0), band()),
                 band(),
                 "a sheet on the {what}'s trim"
             );

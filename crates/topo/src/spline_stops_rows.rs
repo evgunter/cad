@@ -273,18 +273,19 @@ fn off(x: f64, of: geom_core::Interval) -> f64 {
     (x - of.lo()).abs().max((of.hi() - x).abs())
 }
 
-/// **The door's own rounding is under the least band a spline face is
-/// placed at** ([`geom_core::tolerance::ADMISSION_FLOOR`]). Each reading
-/// the door takes at `f64` is taken again at `Interval`, on charts that are
-/// hard on it: two hundred rows, the far corner of the session box, a
-/// sliver a hundred thousand times as long as it is wide, and all three.
-/// - the station, a point of the chart;
-/// - its distance from each cell about it, quartered to the finest the
-///   carrier's walk reaches;
+/// **What the spline door cuts is off by less than the least band it is
+/// placed at** ([`geom_core::tolerance::ADMISSION_FLOOR`]). Each reading it
+/// takes at `f64` is taken again at `Interval`, on charts that are hard on
+/// it: two hundred rows, the far corner of the session box, a sliver a
+/// hundred thousand times as long as it is wide, and all three.
+/// - a point's distance from the cell about it, quartered to the finest
+///   the carrier's walk reaches;
 /// - a cubic image's piece about it, halved as deep as the parity reads
 ///   one, in metres by the chart's greatest speed.
 ///
-/// Their sum is what a clearance the door computes may be off by.
+/// The station's own rounding is no part of it: it passes the floor far
+/// out in the box, so it is measured at each reading
+/// (`cell_region::placement_band`).
 #[test]
 fn the_doors_rounding_is_under_its_least_band() {
     use crate::spline_trim::{bezier_cells, bezier_pieces};
@@ -297,7 +298,6 @@ fn the_doors_rounding_is_under_its_least_band() {
         k.extend(vec![1.0; p + 1]);
         KnotVector::clamped(k, p).unwrap()
     };
-    let mut worst = 0.0_f64;
     for (what, rows, at, size) in [
         ("plain", 5, 0.0, [1.0, 1.0]),
         ("two hundred rows", 200, 0.0, [10.0, 1.0]),
@@ -339,12 +339,6 @@ fn the_doors_rounding_is_under_its_least_band() {
         let (cells, exact) = (bezier_cells(&net).unwrap(), bezier_cells(&lifted).unwrap());
         for uv in [(0.0, 0.0), (0.37, 0.61), (0.913, 0.05), (1.0, 1.0)] {
             let q = net.eval(uv.0, uv.1);
-            let s = lifted.point_eval(uv.0, uv.1);
-            let station = [(q.x, s.x), (q.y, s.y), (q.z, s.z)]
-                .map(|(x, of)| off(x, of).powi(2))
-                .iter()
-                .sum::<f64>()
-                .sqrt();
             let holds = |r: crate::spline_trim::Rect| {
                 (r.u.0..=r.u.1).contains(&uv.0) && (r.v.0..=r.v.1).contains(&uv.1)
             };
@@ -380,11 +374,10 @@ fn the_doors_rounding_is_under_its_least_band() {
                 let ((a, b), (c, d)) = (piece.halves(), curve.halves());
                 (piece, curve) = if k % 3 == 0 { (a, c) } else { (b, d) };
             }
-            println!(
-                "{what} {uv:?}: station {station:.1e} carrier {carrier:.1e} trim {trim:.1e} of {floor:.1e}"
+            assert!(
+                carrier + trim < 0.5 * floor,
+                "{what} {uv:?}: a cell {carrier:e}, the trim {trim:e}, of {floor:e}"
             );
-            worst = worst.max(station + carrier + trim);
         }
     }
-    assert!(worst < floor, "{worst:e} of {floor:e}");
 }
