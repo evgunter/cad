@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm]
+blocked_on: [a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description, point-in-solid-refuses-a-ruled-face-a-spline-bounds]
 ---
 
 
@@ -38,8 +38,8 @@ the same change.
 
 | join | pin | stops today at | then, as far as is known |
 |---|---|---|---|
-| **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 3v3 Nurbs }` at ε 1e-6, 1e-9 and 1e-12 (measured 2026-12-22 on main `cef6ddf28e`), `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm`. Its stop before, `CurvedPierceEscalated { operand: B, face: 4v1 Cylinder, edge: 10v1, Crossing(OnEdge) }` (the loop's seam ending exactly on the neck cylinder's edge, read 3.1e-9 in band, `splice/a-loop-seam-meeting-the-neck-cylinder-at-its-edge-reads-in-band`), is taken by PR 8039: the boundary pass carries the end meeting's stretch, and the seam's run along the neck is that end's (C5's stretch rule, PR 7887). Its stop before that, `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 4v1 Nurbs }`, is no longer reached | the NURBS × cone section, `sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm`, as far as is known |
-| **klein wall 4**: bulb ∖ loop, the self-intersection cut | `demos/tour/src/klein.rs` `wall4_pinned` | wall 3's stop, the same refusal and payload as wall 3's union (`wall4_pinned` compares them): `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 3v3 Nurbs }` at ε 1e-6, 1e-9 and 1e-12 (measured 2026-12-22 on main `cef6ddf28e`) | everything wall 3 meets, under ∖ |
+| **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | past the join, describing the result: `EdgeUndescribed { edge: 59v3, Escalated { TransversalityTube, ssi_tube_transversality_straddle } }`, a quarter of the neck's rim whose spline wall is tangent to the neck's cylinder at one end, at ε 1e-6, 1e-9 and 1e-12 (measured 2026-12-22 on `sectarms/nurbs-cone-arm`, PR 9817), `sectarms/a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description`. Its stop before, `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 3v3 Nurbs }`, is taken by that PR's cone partner | not known |
+| **klein wall 4**: bulb ∖ loop, the self-intersection cut | `demos/tour/src/klein.rs` `wall4_pinned` | past the join and the descriptions, sorting the result's pieces: `Pieces(Probe { shell: 5v1, PartialConeFace { face: 22v3 } })` at ε 1e-6 and 1e-9, `inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds`; at 1e-12 it is built and its volume refuses on face 6v3, past the trimmed lane's span limit, `a-trimmed-faces-round-cost-does-not-count-its-images-own-knots` (measured 2026-12-22 on `sectarms/nurbs-cone-arm`, PR 9817). Its stop before was wall 3's cone × spline germ frame | not known |
 
 Not joins, so not on this row: the tour's other walls are other verbs
 (lily 3 and 4, an oblique extrude and a non-uniform scale), meshes
@@ -125,4 +125,4 @@ Teapot wall 2 (the handle's torus ∪ the vessel) builds, validates and meshes a
 
 **2026-12-23, the trim-piece test is retired (PR 9889).** At ε 1e-6, release, on the branch at `e30e37f0219`: teapot walls 3 and 4 build and their probes pass (181 s and 149 s), and lily wall 8 builds, meshes and measures 0.0579238 ± 6.4e-7 m³. Teapot wall 3 also builds at the default ε and at 1e-12. The teapot's rows are therefore deleted, as this page's rule says; `teapot::wall3_probe` and `teapot::wall_probes` hold them. Lily wall 8 still stops at 1e-12 on the trimmed lane's span limit, so its row stays. Two stops are left: the cone partner of the NURBS × implicit arm, and the span limit.
 
-**2026-12-23, lily wall 8 builds at every ε (`sectarms/first-reading-unbudgeted`).** Its last stop, the trimmed lane's span limit at 1e-12, is gone (`sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots`), so its table row and its `walls::CURVED_JOIN_STOPS` entry are deleted. `lily::wall8_measures` holds the union's volume to its mesh's at every ε, and at 1e-6 and 1e-12 to the 1e-9 certificate: it reads 0.0579238 ± 6.4e-7 m³ at 1e-6, ± 1.7e-6 at 1e-9 and ± 1.7e-6 at 1e-12. One stop is left: the cone partner of the NURBS × implicit arm.
+**2026-12-23, lily wall 8 builds at every ε (`sectarms/first-reading-unbudgeted`).** Its last stop, the trimmed lane's span limit at 1e-12, is gone (`sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots`), so its table row and its `walls::CURVED_JOIN_STOPS` entry are deleted. `lily::wall8_measures` holds the union's volume to its mesh's at every ε, and at 1e-6 and 1e-12 to the 1e-9 certificate: it reads 0.0579238 ± 6.4e-7 m³ at 1e-6, ± 1.7e-6 at 1e-9 and at 1e-12.

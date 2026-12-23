@@ -17,7 +17,7 @@ bare `f64` it evaluated to: a requirement written `≥ -1 mm` reads
 "the bound -0.001 is not a distance", and a band written `20 mm … 5 mm`
 reads "the band's lower end 0.02 is above its upper end 0.005" — in
 metres with no unit, beside an equation the viewer spells in the
-reader's notation (`viewer::tree::Cleared::equation`). The number is
+reader's notation (`viewer::nodes::Cleared::equation`). The number is
 the right one; the reader is left to recognise `0.02` as their
 `20 mm`.
 

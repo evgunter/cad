@@ -43,11 +43,11 @@ wrong home for a harness `widgets.rs` would also use.
 ## Evidence: the fixture half of the same class (2026-09-22)
 
 A sibling shape, recorded here rather than as its own row because a
-taker of this one is already in these files. `TreeRow` is hand-rolled
+taker of this one is already in these files. `NodeRow` is hand-rolled
 as a test fixture three times in the crate, each with its own field
 defaults: `pane/features.rs`'s `frame_row` helper, a second inline one
 in the same test module, and — as of `chrome/rowstatus-exhaustive` —
-`tests/tree_badges.rs`'s `row` closure. `grep -rn 'TreeRow {'
+`tests/node_badges.rs`'s `row` closure. `grep -rn 'NodeRow {'
 crates/viewer` re-takes it; the only other hit is `tree::rows`, which
 is the real builder.
 
@@ -61,7 +61,7 @@ rest would have made that a decision at one site.
 **A fourth (2026-09-23, `chrome/placer-link`, PR 3100):**
 `pane/features.rs`'s `placer_refused_row`, a `Failed` mate row with a
 `repair_at`. The same PR added the `repair_at` field, which every one of
-the four fixtures (and `tree_badges.rs`'s `row` closure) had to learn
+the four fixtures (and `node_badges.rs`'s `row` closure) had to learn
 separately, which is the cost this half names, paid once per site.
 
 ## A second READ, and the wrong home showing (2026-09-22)

@@ -398,7 +398,7 @@ impl MassPropsError {
                     E::RowOnPendingFace { .. } => write!(
                         f,
                         "{head}: a chart row on a face that has no surface yet. {}",
-                        crate::pcurves::PLACEHOLDER_RECOURSE
+                        crate::pcurves::PENDING_SURFACE_RECOURSE
                     ),
                 }
             }
@@ -417,7 +417,7 @@ impl MassPropsError {
             Self::PendingFace { face } => write!(
                 f,
                 "face {face} has no surface yet, which a body at rest never carries. {}",
-                crate::pcurves::PLACEHOLDER_RECOURSE
+                crate::pcurves::PENDING_SURFACE_RECOURSE
             ),
             Self::ResolutionFinerThanEps { resolution, eps } => write!(
                 f,
@@ -6862,7 +6862,14 @@ pub(crate) fn image_of_cycle<T: Decide>(
 /// [`image_of_cycle`] with the stored point of every tip the chart image
 /// drops ([`crate::surface_boundary::tips`]), the datum of the face's
 /// side ([`geom_brep::props::boundary_material_sign_holding`]). A reader
-/// of the face's side reads the image with them, never without.
+/// of the face's side reads the image with them, never without. Each
+/// edge after which the image dropped one spur carries the `v` the
+/// face's stored lift reaches at that spur's tip
+/// ([`geom_brep::props::LiftedEnd::tip`]), read off the same detection
+/// ([`crate::surface_boundary::spurs`]). Where the image dropped more
+/// than one tip after an edge, or the lift names none at its one, the
+/// edge carries no lift: the copy of the apex there is unread, and a
+/// reader that needs it refuses.
 ///
 /// # Errors
 ///
@@ -6871,15 +6878,125 @@ pub(crate) fn image_with_tips<T: Decide>(
     body: &Body<T>,
     cycle: &[crate::entity::HalfEdgeKey],
 ) -> Result<(FlatLoop<T>, Vec<Point3<T>>), LoopEdgesError> {
-    let image =
-        crate::surface_boundary::chart_image(body, cycle).ok_or(LoopEdgesError::Corrupt {
-            what: "half-edge mate does not resolve",
-        })?;
+    let unresolved = LoopEdgesError::Corrupt {
+        what: "half-edge mate does not resolve",
+    };
+    let image = crate::surface_boundary::chart_image(body, cycle).ok_or(unresolved.clone())?;
+    let spurs = crate::surface_boundary::spurs(body, cycle).ok_or(unresolved)?;
     let tips = tip_points(body, &image.tips)?;
-    Ok((
-        (run_edges(body, &image.half_edges)?, image.half_edges),
-        tips,
-    ))
+    let exits = lifted_exits(body, cycle)?;
+    let n = cycle.len();
+    let mut at = Vec::with_capacity(image.half_edges.len());
+    for he in &image.half_edges {
+        at.push(
+            cycle
+                .iter()
+                .position(|h| h == he)
+                .ok_or(LoopEdgesError::Corrupt {
+                    what: "a chart image's half-edge is not in its loop's cycle",
+                })?,
+        );
+    }
+    let mut edges = edges_with_exits(body, &image.half_edges, at.iter().map(|&i| exits[i]))?;
+    for (edge, &at) in edges.iter_mut().zip(&at) {
+        if edge.lifted.is_none() {
+            continue;
+        }
+        let mut dropped = (1..n)
+            .map(|k| (at + k) % n)
+            .take_while(|&k| !image.half_edges.contains(&cycle[k]))
+            .filter(|k| spurs.contains(k));
+        let tip = match (dropped.next(), dropped.next()) {
+            (None, _) => Some(None),
+            (Some(k), None) => exits[k].map(Some),
+            (Some(_), Some(_)) => None,
+        };
+        match tip {
+            Some(tip) => {
+                if let Some(lifted) = edge.lifted.as_mut() {
+                    lifted.tip = tip;
+                }
+            }
+            None => edge.lifted = None,
+        }
+    }
+    Ok(((edges, image.half_edges), tips))
+}
+
+/// **Where each of `halves`' images leaves, in its face's stored lift**
+/// ([`crate::pcurves::lifted_images`]): the second chart coordinate `v`
+/// at its traversal end, on a spindle sheet's face, the one kind whose
+/// readers take it ([`geom_brep::props::LiftedEnd`]). `None` on any other
+/// face, and for a half whose loop has no lift to read. `halves` may run
+/// over several loops; each is read in its own loop's lift.
+///
+/// # Errors
+///
+/// [`LoopEdgesError::Corrupt`] where a sheet loop's walk does not close
+/// on the half-edges that claim it: the raw door reads bodies tier 1 has
+/// not vouched for ([`run_edges`]), and the lift's read panics there.
+fn lifted_exits<T: Decide>(
+    body: &Body<T>,
+    halves: &[HalfEdgeKey],
+) -> Result<Vec<Option<T>>, LoopEdgesError> {
+    let on_sheet = |he: HalfEdgeKey| {
+        body.face_of_half_edge(he)
+            .is_some_and(|f| matches!(body.face_surface(f), Ok(Surface::Spindle { .. })))
+    };
+    let mut exits = vec![None; halves.len()];
+    let mut loops: Vec<crate::entity::LoopKey> = Vec::new();
+    for &he in halves {
+        if let Some(h) = body.half_edges.get(he)
+            && on_sheet(he)
+            && !loops.contains(&h.parent_loop)
+        {
+            loops.push(h.parent_loop);
+        }
+    }
+    for r#loop in loops {
+        // The lift walks the loop from its first half-edge, and its
+        // read's one panic left is a walk that does not close
+        // ([`crate::pcurves::Lift::read`]): the loop and its face
+        // resolve, as the half that named it reached its sheet.
+        let closes = body.loops.get(r#loop).is_some_and(|l| match l.boundary {
+            crate::entity::LoopBoundary::Cycle { first } => {
+                body.loop_cycle_of(first, r#loop).is_some()
+            }
+            crate::entity::LoopBoundary::Empty { .. } => true,
+        });
+        if !closes {
+            return Err(LoopEdgesError::Corrupt {
+                what: "a sheet loop's walk does not close on the half-edges that claim it",
+            });
+        }
+        let (at, members): (Vec<usize>, Vec<HalfEdgeKey>) = halves
+            .iter()
+            .enumerate()
+            .filter(|&(_, &he)| body.half_edges.get(he).map(|h| h.parent_loop) == Some(r#loop))
+            .map(|(i, &he)| (i, he))
+            .unzip();
+        for (i, (he, image)) in at.into_iter().zip(
+            members
+                .iter()
+                .zip(crate::pcurves::lifted_images(body, &members)),
+        ) {
+            let (Some(row), Some(image), Some(edge)) = (
+                body.pcurve(*he),
+                image,
+                body.half_edges
+                    .get(*he)
+                    .and_then(|h| body.edges.get(h.edge)),
+            ) else {
+                continue;
+            };
+            let Some(claim) = edge.claim(*he) else {
+                continue;
+            };
+            let (t0, t1) = row.params();
+            exits[i] = Some(image.eval(if claim.plus { t1 } else { t0 }).y);
+        }
+    }
+    Ok(exits)
 }
 
 /// The stored points of the tips of every loop of `face`
@@ -6948,6 +7065,16 @@ pub(crate) fn run_edges<T: Decide>(
     body: &Body<T>,
     cycle: &[crate::entity::HalfEdgeKey],
 ) -> Result<Vec<LoopEdge<T>>, LoopEdgesError> {
+    edges_with_exits(body, cycle, lifted_exits(body, cycle)?)
+}
+
+/// [`run_edges`] with each half-edge's lifted exit read
+/// ([`lifted_exits`]), in `cycle`'s order.
+fn edges_with_exits<T: Decide>(
+    body: &Body<T>,
+    cycle: &[crate::entity::HalfEdgeKey],
+    exits: impl IntoIterator<Item = Option<T>>,
+) -> Result<Vec<LoopEdge<T>>, LoopEdgesError> {
     let corrupt = |what| LoopEdgesError::Corrupt { what };
     let mut tags: Vec<VertexKey> = Vec::new();
     let mut tag_of = |v: VertexKey| -> u32 {
@@ -6959,7 +7086,7 @@ pub(crate) fn run_edges<T: Decide>(
         }
     };
     let mut edges = Vec::with_capacity(cycle.len());
-    for &he_key in cycle {
+    for (&he_key, exit) in cycle.iter().zip(exits) {
         let Some(he) = body.half_edges.get(he_key) else {
             return Err(corrupt("half-edge key does not resolve"));
         };
@@ -6996,6 +7123,7 @@ pub(crate) fn run_edges<T: Decide>(
             start: tag_of(he.start),
             end: tag_of(end),
             vertices: None,
+            lifted: exit.map(|exit| geom_brep::props::LiftedEnd { exit, tip: None }),
         });
     }
     let points = tags
@@ -7289,7 +7417,7 @@ impl fmt::Display for ShellClassifyPayload<'_> {
 /// ends ([`crate::side_reader::side_at_infinity`]): a margin in band is
 /// a reading a narrower box may decide, an enclosure that straddles
 /// zero one that may settle, and every other refusal reads nothing.
-impl crate::side_reader::VolumeRefusal for ShellClassifyError {
+impl crate::ray_walk::AttemptRefusal for ShellClassifyError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         use geom_core::k_stats::AttemptEnd;
         match self {
@@ -7612,8 +7740,8 @@ fn shell_role_reading<T: geom_brep::ScalarLanes>(
     volume: impl FnOnce() -> Result<ShellRole, ShellClassifyError>,
 ) -> Result<ShellRole, ShellClassifyError> {
     use crate::side_reader::{SideUnread, side_at_infinity};
-    use crate::solid_contain::SolidContainment;
     use crate::solid_contain::SolidFaces;
+    use crate::stands::Strict;
     let record = body.get_shell(shell);
     if record
         .and_then(|s| body.get_solid(s.solid))
@@ -7621,13 +7749,10 @@ fn shell_role_reading<T: geom_brep::ScalarLanes>(
     {
         return Ok(ShellRole::Outer);
     }
-    let volume = || match volume()? {
-        ShellRole::Outer => Ok(SolidContainment::Out),
-        ShellRole::Void => Ok(SolidContainment::In),
-    };
+    let volume = || volume().map(Strict::from);
     match side_at_infinity(body, &SolidFaces::of_shell(body, shell), band, volume) {
-        Ok(Ok(SolidContainment::In)) => Ok(ShellRole::Void),
-        Ok(Ok(_)) => Ok(ShellRole::Outer),
+        Ok(Ok(Strict::In)) => Ok(ShellRole::Void),
+        Ok(Ok(Strict::Out)) => Ok(ShellRole::Outer),
         Ok(Err(SideUnread::InBand(pair))) => Err(ShellClassifyError::RayInBand {
             shell,
             pair: Box::new(pair),
