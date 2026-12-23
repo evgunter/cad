@@ -254,6 +254,9 @@ impl<'c, T: Decide> Foot<'c, T> {
                 reach,
             });
         }
+        if gap.is_err() && std::env::var_os("GAP_FOOT").is_some() {
+            eprintln!("GAPFOOT {} {:?}\n{}", std::any::type_name::<T>(), gap, std::backtrace::Backtrace::force_capture());
+        }
         let clear = match self.carrier.clearance(self.q) {
             Some(lower) => decide_reported("curve_carrier_clear", Margin::of(lower), band),
             None => {

@@ -1258,6 +1258,13 @@ impl<T: Real> PlacedReach<T> {
     }
 }
 
+/// PROBE: 0 main, 1 one record, 2 one record and always a gap, 3 one
+/// record and none only where both are one held point.
+fn gap_mode() -> u8 {
+    static M: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("GAP_MODE").ok().map_or(0, |s| s.parse().unwrap_or(0)))
+}
+
 /// Where a side's ray leaves, against the point it is read at.
 #[derive(Clone, Copy, Debug)]
 enum Origin<T: Real> {
@@ -1296,7 +1303,12 @@ impl<T: Real> Origin<T> {
     fn gap_to(self, other: Self) -> Option<T> {
         let read = self.read_at().or(other.read_at())?;
         let (a, b) = (self.ray().unwrap_or(read), other.ray().unwrap_or(read));
-        (!same_point(a, b)).then(|| points_lever_from(a, [b]).length())
+        let one = match gap_mode() {
+            2 => false,
+            3 => same_point(a, b) && same_point(Point3::origin() + (a - a), Point3::origin()),
+            _ => same_point(a, b),
+        };
+        (!one).then(|| points_lever_from(a, [b]).length())
     }
 }
 
@@ -1378,6 +1390,12 @@ impl<T: geom_core::Decide> SideLength<T> {
         x: T,
         band: geom_core::Band,
     ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
+        if std::env::var_os("GAP_TRACE").is_some() && names.0.starts_with("pm_census_overlap") {
+            eprintln!(
+                "GAPTRACE {} {} gap={:?} self={:?} other={:?}",
+                std::any::type_name::<T>(), names.0, self.gap_to(other), self.origin, other.origin
+            );
+        }
         decide_at_lever_off(
             names,
             self.bounds,
@@ -1763,6 +1781,7 @@ fn read_off<T: geom_core::Decide>(
     use geom_core::k_stats::decide_reported;
     match gap {
         None => decide_reported(names.0, m, band),
+        Some(g) if gap_mode() > 0 => geom_core::k_stats::decide_off(names, m.value(), g, band),
         Some(g) => {
             let m = m.value();
             agreed(

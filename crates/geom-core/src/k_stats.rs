@@ -1072,6 +1072,39 @@ fn unlogged_recording<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> 
     (out, scope.finish())
 }
 
+/// PROBE: one reading off its point by up to `gap`, recorded once.
+pub fn decide_off<T: Decide>(
+    (name, straddle_name): (&'static str, &'static str),
+    m: T,
+    gap: T,
+    band: Band,
+) -> Result<Decided, Indeterminate> {
+    let ((lower, upper), _) = unlogged_recording("PROBE", || {
+        (
+            classify(name, Margin::of(m - gap), band),
+            classify(name, Margin::of(m + gap), band),
+        )
+    });
+    let (lower, upper) = match (lower, upper) {
+        (Ok(l), Ok(u)) => (l, u),
+        (Err(e), _) | (_, Err(e)) => return Err(record_escalation(e)),
+    };
+    if lower.sign == upper.sign {
+        record_verdict(Verdict {
+            predicate: name,
+            sign: lower.sign,
+            role: current_role(),
+        });
+        return Ok(if lower.sign == Sign::Zero { upper } else { lower });
+    }
+    let (lo, hi) = if lower.sign < upper.sign {
+        (lower, upper)
+    } else {
+        (upper, lower)
+    };
+    Err(straddle(straddle_name, lo, hi, band))
+}
+
 /// **Runs `work` with its verdicts and marks held off the log, and its
 /// escalations forwarded where its outcome is a refusal** — [`unlogged`]
 /// for a reading whose ROUTE is the scalar's but whose undecided outcome
