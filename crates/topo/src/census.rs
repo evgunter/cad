@@ -12235,6 +12235,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
     let reaches = backstop_reaches(body, geo, band, errors);
     backstop_face_proximity(
         body,
+        geo,
         declared,
         same_side,
         apart,
@@ -12271,6 +12272,55 @@ fn face_points<T: Real>(body: &Body<T>, f: FaceKey) -> Vec<Point3<T>> {
         }
     }
     out
+}
+
+/// **The face pairs an earlier arm decided meet**, both orders: a
+/// finding of `standing` that is a decided touch or pierce
+/// ([`Said::Touch`], [`Said::Pierce`], [`Said::FacePair`]) puts a point of
+/// each closed face its two cells bound within the band's zero of the
+/// other, and so does a confirmed pair ([`Declared::confirmed`]).
+///
+/// No reading shows such a pair apart: every gap [`faces_apart`] reads is
+/// at most the distance between two points of the faces, less a
+/// [`sweep_pad`] for each, which is past the zero. A record is no
+/// decision here: only the pairs its own doors confirmed are read.
+fn decided_meetings<T: Real>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    declared: &Declared,
+    standing: &[ValidationError],
+) -> BTreeSet<(FaceKey, FaceKey)> {
+    let faces = |id: EntityId| -> Vec<FaceKey> {
+        match id {
+            EntityId::Face(f) => vec![f],
+            EntityId::Edge(e) => body.edges.get(e).map_or_else(Vec::new, |e| {
+                [e.he_plus, e.he_minus]
+                    .into_iter()
+                    .filter_map(|he| body.face_of_half_edge(he))
+                    .collect()
+            }),
+            EntityId::Vertex(v) => geo
+                .vertex_faces
+                .get(&v)
+                .map_or_else(Vec::new, |fs| fs.iter().copied().collect()),
+            _ => Vec::new(),
+        }
+    };
+    let mut met = declared.confirmed.clone();
+    for finding in standing {
+        let Named::Two(x, y, Said::Touch(_) | Said::Pierce | Said::FacePair(..)) =
+            Named::of(finding)
+        else {
+            continue;
+        };
+        let (of_x, of_y) = (faces(x), faces(y));
+        for &a in &of_x {
+            for &b in &of_y {
+                met.extend([(a, b), (b, a)]);
+            }
+        }
+    }
+    met
 }
 
 /// A face as arm 1 of [`sweep_cross_solid_backstop`] reads it.
@@ -12401,6 +12451,7 @@ fn backstop_reaches<T: Decide + crate::props::AtRestPolicy + Bounds>(
 #[allow(clippy::too_many_arguments)] // the backstop's signature, less what arm 2 alone reads
 fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
+    geo: &Geo<T>,
     declared: &Declared,
     same_side: &[FoundPair],
     apart: &BTreeSet<(FaceKey, FaceKey)>,
@@ -12417,6 +12468,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
         .iter()
         .flat_map(|p| [(p.a, p.b), (p.b, p.a)])
         .collect();
+    let met = decided_meetings(body, geo, declared, errors);
     // The vf-record deferral for the curved × planar arm (F5): a
     // planar face NAMED by a v-on-f record is the declared interface
     // the confirm pass and the exact sweeps examine (the boss-on-plate
@@ -12535,7 +12587,9 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // pair: the margin is the gap between the sound reaches
                 // along it — a metre coordinate difference (audit row).
                 // The world axes are read first; then the face pair's
-                // own reading ([`faces_apart`]).
+                // own reading ([`faces_apart`]), which a pair decided to
+                // meet is not asked ([`decided_meetings`]): it is
+                // undecided here as the reading would leave it.
                 let world = [
                     (alo.x, ahi.x, blo.x, bhi.x),
                     (alo.y, ahi.y, blo.y, bhi.y),
@@ -12550,7 +12604,8 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                     )
                 });
                 if !world
-                    && !faces_apart((body, a.face), (body, b.face), &[], sweep_pad(band), band)
+                    && (met.contains(&(a.face, b.face))
+                        || !faces_apart((body, a.face), (body, b.face), &[], pad, band))
                 {
                     // The lone loop is the cause only where it is what
                     // keeps each face out of the exact sweeps.
@@ -25949,6 +26004,171 @@ mod interiors_ranking {
             Ok(false),
             "every reading apart certifies apart"
         );
+    }
+}
+
+/// Arm 1's pairs that an earlier arm decided meet
+/// ([`decided_meetings`]): a half-disc post against a unit block.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod decided_meeting_rows {
+    use std::collections::BTreeSet;
+
+    use geom_core::{Band, Tol, k_stats};
+
+    use super::{Declared, Undecided, ValidationError};
+    use crate::{Body, ContactRecords, EntityId, FaceKey};
+
+    /// The unit block with the post's axis corner at `at`, half a unit
+    /// high and 0.3 in radius, on its `+y` side.
+    fn block_and_post(at: (f64, f64, f64)) -> Body<f64> {
+        let tol = Tol::witness();
+        let mut body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let post = crate::tier3_tests::half_disc(0.3, 0.5, at, false, tol);
+        crate::graft_disjoint_all_keyed(&mut body, &post).unwrap();
+        body
+    }
+
+    /// Standing on the top; sunk into it; standing over its edge; and
+    /// against its `+y` side with the tops flush.
+    const POSES: [(&str, (f64, f64, f64)); 4] = [
+        ("standing", (0.5, 0.5, 1.0)),
+        ("sunk", (0.5, 0.5, 0.8)),
+        ("over the edge", (0.9, 0.5, 1.0)),
+        ("beside", (0.5, 1.0, 0.5)),
+    ];
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("a band")
+    }
+
+    fn census(body: &Body<f64>) -> Vec<ValidationError> {
+        super::census_and_certify(
+            body,
+            &ContactRecords::default(),
+            band(),
+            Tol::witness(),
+            None,
+        )
+    }
+
+    /// The pairs of two solids' faces `findings` decide meet.
+    fn met(body: &Body<f64>, findings: &[ValidationError]) -> BTreeSet<(FaceKey, FaceKey)> {
+        let geo = super::snapshot(body);
+        let declared = Declared::index(&geo, &ContactRecords::default());
+        super::decided_meetings(body, &geo, &declared, findings)
+            .into_iter()
+            .filter(|&(a, b)| body.solid_of_face(a) != body.solid_of_face(b))
+            .collect()
+    }
+
+    /// The face pairs arm 1 left undecided for a curve within reach.
+    fn undecided(findings: &[ValidationError]) -> BTreeSet<(FaceKey, FaceKey)> {
+        findings
+            .iter()
+            .filter_map(|e| match e {
+                ValidationError::CensusUndecidable {
+                    a: EntityId::Face(a),
+                    b: EntityId::Face(b),
+                    what,
+                    ..
+                } if *what == Undecided::CurvedWithinReach.what() => Some((*a, *b)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The post's wall and the block's top.
+    fn wall_and_top(body: &Body<f64>) -> (FaceKey, FaceKey) {
+        let wall = body
+            .face_views()
+            .find(|f| matches!(f.surface().unwrap(), geom::Surface::Cylinder { .. }))
+            .expect("the post's wall")
+            .key();
+        let post = body.solid_of_face(wall);
+        let top = body
+            .face_views()
+            .find(|f| {
+                body.solid_of_face(f.key()) != post
+                    && matches!(f.surface().unwrap(), geom::Surface::Plane { frame, .. }
+                        if (frame.axis() - geom_core::Vec3::unit_z()).norm() < 1e-12)
+            })
+            .expect("the block's top")
+            .key();
+        (wall, top)
+    }
+
+    /// **A pair that touches at one cell and overlaps elsewhere keeps
+    /// arm 1's finding**: the sunk post's wall meets the block's top where
+    /// its two straight edges pierce it, and along an arc that no cell
+    /// marks. Red where a decided meeting is taken for an examined pair
+    /// and the pair is dropped.
+    #[test]
+    fn a_pair_that_meets_at_a_cell_and_overlaps_elsewhere_stays_undecided() {
+        let body = block_and_post((0.5, 0.5, 0.8));
+        let (wall, top) = wall_and_top(&body);
+        let findings = census(&body);
+        assert!(met(&body, &findings).contains(&(wall, top)), "{findings:?}");
+        let left = undecided(&findings);
+        assert!(
+            left.contains(&(wall, top)) || left.contains(&(top, wall)),
+            "{findings:?}"
+        );
+    }
+
+    /// **No reading shows a pair apart that an earlier arm decided
+    /// meets**, over every such pair of every pose: the premise on which
+    /// arm 1 does not ask ([`super::decided_meetings`]). Red if a gap
+    /// clears by less than its two pads, or if a pair is said to meet
+    /// that does not.
+    #[test]
+    fn no_reading_parts_a_pair_decided_to_meet() {
+        let pad = crate::boxes::sweep_pad(band());
+        for (pose, at) in POSES {
+            let body = block_and_post(at);
+            let met = met(&body, &census(&body));
+            assert!(!met.is_empty(), "{pose}: the premise");
+            for (a, b) in met {
+                assert!(
+                    !super::faces_apart((&body, a), (&body, b), &[], pad, band()),
+                    "{pose}: {a:?} and {b:?}"
+                );
+            }
+        }
+    }
+
+    /// **Arm 1 asks the gap search only of a pair nothing decided
+    /// meets**: every pair of the standing post in reach of the block
+    /// touches it, so the census reads no gap in depth, though the search
+    /// itself reads one on such a pair. Red where the search is asked
+    /// first.
+    #[test]
+    fn a_pair_decided_to_meet_is_asked_no_gap() {
+        let body = block_and_post((0.5, 0.5, 1.0));
+        let gaps = |work: &dyn Fn()| {
+            let bracket = k_stats::Bracket::open();
+            work();
+            bracket
+                .finish()
+                .verdicts
+                .iter()
+                .filter(|v| v.predicate == super::depth_gap::DEPTH_GAP)
+                .count()
+        };
+        let (wall, top) = wall_and_top(&body);
+        let pad = crate::boxes::sweep_pad(band());
+        let search = gaps(&|| {
+            assert!(!super::faces_apart(
+                (&body, wall),
+                (&body, top),
+                &[],
+                pad,
+                band()
+            ));
+        });
+        assert!(search > 0, "the premise: the search reads a gap in depth");
+        assert_eq!(gaps(&|| drop(census(&body))), 0);
     }
 }
 
