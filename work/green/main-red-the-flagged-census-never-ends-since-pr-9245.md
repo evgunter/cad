@@ -9,6 +9,7 @@ cost: E
 closed: 2026-12-23
 refs: [9245, 9976]
 branch: green/source-scope-use-paths-end
+pr: 10019
 ---
 
 `geom-core`'s
