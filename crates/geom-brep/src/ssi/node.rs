@@ -627,10 +627,10 @@ fn alone_in(jets: &Jets<'_>, phi: &ImplicitForm, node: &NodeEnd, x: UvRect) -> b
             }
             // Entry `(i, j)` carries axis `j`'s chart units to axis `i`'s.
             let c = c * Interval::point(unit[j]) / Interval::point(unit[i]);
-            row = row + Interval::from_bounds(0.0, c.lo().abs().max(c.hi().abs()));
             if !c.is_certified() {
                 return false;
             }
+            row = row + Interval::from_bounds(0.0, c.lo().abs().max(c.hi().abs()));
         }
         row.is_certified() && row.hi() <= NODE_SIDE_TURN
     })

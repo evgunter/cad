@@ -2700,10 +2700,7 @@ fn halved_toward<T: geom_core::CertifiedBounds>(
         let hull = |channel: &[Interval]| -> Option<(f64, f64)> {
             let homogeneous: Vec<Interval> =
                 channel.iter().zip(&weights).map(|(&c, &w)| c * w).collect();
-            let part = dehomogenize(&row(&homogeneous)?, &w)?;
-            part.iter()
-                .all(|c| c.is_certified())
-                .then(|| least_and_greatest(&part))
+            least_and_greatest(&dehomogenize(&row(&homogeneous)?, &w)?)
         };
         Some(SpanHull {
             hull: UvRect {
@@ -2718,13 +2715,17 @@ fn halved_toward<T: geom_core::CertifiedBounds>(
     Some(if end == 0 { [low, high] } else { [high, low] })
 }
 
-/// The least lower bound and the greatest upper one of `parts`.
-fn least_and_greatest(parts: &[Interval]) -> (f64, f64) {
-    parts
-        .iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
-            (lo.min(c.lo()), hi.max(c.hi()))
-        })
+/// The least lower bound and the greatest upper one of `parts`, `None`
+/// where one of them is not certified.
+fn least_and_greatest(parts: &[Interval]) -> Option<(f64, f64)> {
+    let mut ends = (f64::INFINITY, f64::NEG_INFINITY);
+    for c in parts {
+        if !c.is_certified() {
+            return None;
+        }
+        ends = (ends.0.min(c.lo()), ends.1.max(c.hi()));
+    }
+    Some(ends)
 }
 
 /// Whether the box of half-widths `half` about `at` holds `hull`
