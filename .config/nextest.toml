@@ -844,7 +844,7 @@ failure-output = "immediate-final"
 #    2.6 s   editor-core::all a_finding_names_an_edit_it_checked::a_variable_with_a_tolerance_is_not_the_one_to_leave
 #    0.7 s   editor-core::all a_finding_names_an_edit_it_checked::a_mate_says_the_named_values_it_drops
 #    0.4 s   editor-core::all a_finding_names_an_edit_it_checked::a_named_mate_leaves_a_copy_driven_by_name_where_it_stands
-#    DRV s   editor-core::all a_finding_names_an_edit_it_checked::every_edit_a_driven_scene_is_offered_settles_its_finding
+#    16.1 s   editor-core::all a_finding_names_an_edit_it_checked::every_edit_a_driven_scene_is_offered_settles_its_finding
 # The headlines of the corpus's findings, its documents dealt over four
 # tests (this change's container, opt-level 1):
 #   95.7 s   editor-core::all check_headlines_over_the_corpus::every_corpus_findings_headline_fits_part_0

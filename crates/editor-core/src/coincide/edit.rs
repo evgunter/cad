@@ -125,6 +125,9 @@ struct Edited {
 /// that node's rows.
 type At = (usize, usize);
 
+/// The check's nodes, each with its rows.
+type Nodes<'a> = &'a [(RecipeNodeId, &'a [NamedCoincidence])];
+
 /// The edits a gesture records, and the named variables it drops.
 type Gesture = (Vec<DocEdit<crate::ProfileProgram>>, Vec<VarId>);
 
@@ -135,7 +138,7 @@ pub(super) struct Edits<'a> {
     resolver: Option<&'a std::sync::Arc<dyn crate::part::PartResolver>>,
     tol: geom_core::Tol,
     stop: &'a crate::Stop,
-    nodes: &'a [(RecipeNodeId, &'a [NamedCoincidence])],
+    nodes: Nodes<'a>,
     /// Whether the check proved each row.
     proven: &'a [Vec<bool>],
     open: replay::Open<'a>,
@@ -161,10 +164,7 @@ impl<'a> Edits<'a> {
             geom_core::Tol,
             &'a crate::Stop,
         ),
-        (nodes, proven): (
-            &'a [(RecipeNodeId, &'a [NamedCoincidence])],
-            &'a [Vec<bool>],
-        ),
+        (nodes, proven): (Nodes<'a>, &'a [Vec<bool>]),
         open: replay::Open<'a>,
     ) -> Self {
         let mut readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
