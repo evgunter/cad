@@ -75,3 +75,12 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 - **The premise of the unit was wrong, and worth keeping as a lesson**: "the door encloses the expression" is not true of a boxed body whose crossings are found by iteration. Three BOXFINISH rows stay open for it.
 - **PR 9980: one review is in and its findings are held** until the other reports, so that the second is not steered. The PR and this log say nothing of them till then.
 - **The lane's answer on certified leaves, PR 9980**: in the pocket's `[0, 0.2]` one face pair drops, the block's floor against the tool's wall, and the two are 0.22 to 0.35 apart at every member. 290 random planar cuts gave 2,619 certified leaves, 18 across a route change, none across a change of topology. Not covered: curved cuts, more than one parameter.
+
+## 2026-12-23 22:10Z: PR 9980's two reviews adjudicated, fix pass out (READREACH orchestrator)
+
+- **Both APPROVE-WITH-FIXES.** No unsound certificate on a document, and no certified leaf that spans another body (135 leaves over seven documents in one review, 2,619 over random planar cuts by the lane).
+- **Taken, from both:** `same_number` answers yes for two reals over one bracket, so `same_frame` reads two axes that move apart as one sheet. It is to be one question whose yes is sound, by the node at `Sym`, asked through one helper. The `Interval` half stays on its row.
+- **Taken:** contracts that still say a wrapper answers its inner scalar's ends; a document row that an unsound enclosure turns red; the cost with many moving parameters, measured on a real document; the random-cut adversary as a fuzz row; a *Not yet* in E12 for a selection's arm.
+- **Argued down, with a doc fix: the door's ends leave out f64 members at a step.** A member is a real value (E12), and where an argument cancels exactly the door reads the real's side. The lane checks that no reader takes a structural choice from it that builds another body.
+- **Agreed:** `an-invalid-value-the-door-reads-defined-and-straddling-…` closes without Ev. E12 already puts validity through the door.
+- The pocket's door-shut pin reads (18, 31, 15) against (18, 33, 13) with PR 10148 applied, now merged. To be checked on main alone.
