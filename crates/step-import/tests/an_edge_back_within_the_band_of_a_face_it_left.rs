@@ -18,11 +18,11 @@ use crate::hand_written_solid::{Carrier, Curve, Knots, P, Solid, X, Y, Z, at_res
 const RISE: f64 = 0.5;
 
 /// A spline edge from the origin to `x = 4` in the plane `y = 0`, clamped
-/// over `[0, 1]`, its interior knots one value repeated and `x` linear in the
+/// over `[0, 1]`, its interior knots each with its multiplicity and `x` linear in the
 /// parameter: the heights of its control points.
 struct Edge {
     degree: usize,
-    interior: Vec<f64>,
+    interior: Vec<(f64, usize)>,
     heights: Vec<f64>,
 }
 
@@ -31,9 +31,11 @@ impl Edge {
     fn placed(&self, y: f64) -> Vec<P> {
         let (n, up) = (self.degree, RISE * y.abs());
         let mut knots = vec![0.0; n + 1];
-        knots.extend(&self.interior);
+        for &(k, m) in &self.interior {
+            knots.extend(vec![k; m]);
+        }
         knots.extend(vec![1.0; n + 1]);
-        assert_eq!(self.heights.len(), n + 1 + self.interior.len());
+        assert_eq!(self.heights.len(), knots.len() - n - 1);
         #[allow(clippy::cast_precision_loss)]
         let x = |i: usize| 4.0 * knots[i + 1..=i + n].iter().sum::<f64>() / n as f64;
         let heights = self.heights.iter().enumerate();
@@ -46,12 +48,7 @@ impl Edge {
     fn knots(&self) -> Knots {
         Knots {
             degree: self.degree,
-            interior: self
-                .interior
-                .first()
-                .map(|&k| (k, self.interior.len()))
-                .into_iter()
-                .collect(),
+            interior: self.interior.clone(),
         }
     }
     /// The edge as a curve of the body, moved to `y`.
@@ -79,34 +76,43 @@ fn quartic(dip: f64) -> Edge {
     }
 }
 
+/// The C¹ edge that leaves the origin level and bends at each of `bends` in
+/// turn between one of `breaks` and the next, the last at `x = 4`.
+fn bending(breaks: &[f64], bends: &[f64]) -> Edge {
+    assert_eq!(breaks.len(), bends.len());
+    // Each control height is the polar form of the piece its four knots are
+    // on, at those knots, a parabola's two at a time. Three equal knots leave
+    // the edge C¹ at a joint, whose own height is no control's.
+    let mut heights = Vec::new();
+    let (mut from, mut height, mut slope) = (0.0, 0.0, 0.0);
+    for (i, (&to, &bend)) in breaks.iter().zip(bends).enumerate() {
+        let step = to - from;
+        let at = |ends: usize| {
+            // `ends` of the four knots at `to`, the rest at `from`.
+            #[allow(clippy::cast_precision_loss)]
+            let (m, pairs) = (ends as f64, (ends * ends.saturating_sub(1) / 2) as f64);
+            height + slope * step * m / 4.0 + bend * step * step * pairs / 12.0
+        };
+        heights.extend((usize::from(i > 0)..4).map(at));
+        height += slope * step + bend * step * step / 2.0;
+        slope += bend * step;
+        from = to;
+    }
+    heights.push(height);
+    let last = breaks.len() - 1;
+    Edge {
+        degree: 4,
+        interior: breaks[..last].iter().map(|b| (b / 4.0, 3)).collect(),
+        heights,
+    }
+}
+
 /// The parabola through the origin and `(end, at_end)`, with
 /// `(x − end)²/10` added past `x = end`: a hug of the floor `end` long that
 /// bends one way throughout.
 fn hugging(end: f64, at_end: f64) -> Edge {
-    let t = end / 4.0;
-    // Each control height is the parabola's blossom at its four knots.
-    let height = |k: [f64; 4]| {
-        let pairs = |from: f64| {
-            let d = k.map(|x| (x - from).max(0.0));
-            let (sum, squares) = d.iter().fold((0.0, 0.0), |(s, q), x| (s + x, q + x * x));
-            16.0 * (sum * sum - squares) / 12.0
-        };
-        at_end / (end * end) * pairs(0.0) + 0.1 * pairs(t)
-    };
-    Edge {
-        degree: 4,
-        interior: vec![t; 3],
-        heights: vec![
-            0.0,
-            0.0,
-            height([0.0, 0.0, t, t]),
-            height([0.0, t, t, t]),
-            height([t, t, t, 1.0]),
-            height([t, t, 1.0, 1.0]),
-            height([t, 1.0, 1.0, 1.0]),
-            height([1.0; 4]),
-        ],
-    }
+    let bend = 2.0 * at_end / (end * end);
+    bending(&[end, 4.0], &[bend, bend + 0.2])
 }
 
 /// **A slab under a roof whose near edge is the quartic.** The slab's side
@@ -427,4 +433,33 @@ fn an_edge_tied_only_within_the_faces_plane_is_not_certified() {
             "{bands} ε: {errors:?}"
         );
     }
+}
+
+/// **An edge that keeps rising is embedded at any height, and one that goes
+/// level within the band is not**: the horn, tied at the origin at 100 ε a
+/// metre. Its edge rises on, at 0.1 ε a metre, to 0.3 ε over the floor at 3 m,
+/// and lifts; what refuses the body is tier 3′'s reading of the two tied edges
+/// beside their vertex, asked once the embedding question has answered. Or it
+/// bends back at 0.3 ε, runs level to 3 m and lifts, and the question does not
+/// certify it. Red if a height or a length is asked of an edge that rises, or
+/// if the level run is certified.
+#[test]
+fn an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not() {
+    use topo::ValidationError::{EmbeddingUncertified, UnrecordedContact};
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let bend = 100.0 * eps;
+    let rising = bending(&[1e-3, 3.0, 4.0], &[bend, 1e-4 * eps, 0.2]);
+    let errors = at_rest(&horn(&rising), tol);
+    assert!(
+        matches!(errors.as_slice(), [UnrecordedContact { .. }]),
+        "rising: {errors:?}"
+    );
+    let turn = (0.3 * eps / bend).sqrt();
+    let level = bending(&[turn, 2.0 * turn, 3.0, 4.0], &[bend, -bend, 0.0, 0.2]);
+    let errors = at_rest(&horn(&level), tol);
+    assert!(
+        matches!(errors.as_slice(), [EmbeddingUncertified { .. }]),
+        "level: {errors:?}"
+    );
 }
