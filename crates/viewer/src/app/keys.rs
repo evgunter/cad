@@ -369,6 +369,8 @@ impl ViewerApp {
     }
 }
 
+// Panicking is a test's failure mechanism (workspace lint note).
+#[allow(clippy::expect_used)]
 #[cfg(test)]
 mod tests {
     use super::Control;
