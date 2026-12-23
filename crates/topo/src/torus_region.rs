@@ -535,6 +535,11 @@ mod leg_over_edge_rows;
 mod crest_leg_rows;
 
 #[cfg(test)]
+#[allow(warnings, clippy::all)]
+#[path = "leg_crest_review_probe.rs"]
+mod leg_crest_review_probe;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;

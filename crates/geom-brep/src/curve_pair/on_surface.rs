@@ -78,6 +78,26 @@ const SQUARE_ARM: &str = "on_surface_square_arm";
 /// closer leaves a window, never a wrong crossing.
 const NAPPES: geom_core::Lit = geom_core::lit!(8.0);
 
+thread_local! {
+    /// REVIEW PROBE: which mutant of the square surface this thread reads
+    /// (0 the head as it is, 1 main's plane).
+    pub static MUTANT: std::cell::Cell<u32> = std::cell::Cell::new(
+        std::env::var("LEG_MUTANT").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+    );
+    /// REVIEW PROBE: how often each arm was taken: plane, sphere, cone, none.
+    pub static ARMS: std::cell::Cell<[u64; 4]> = const { std::cell::Cell::new([0; 4]) };
+}
+fn mutant() -> u32 {
+    MUTANT.with(std::cell::Cell::get)
+}
+fn arm(i: usize) {
+    ARMS.with(|a| {
+        let mut v = a.get();
+        v[i] += 1;
+        a.set(v);
+    });
+}
+
 /// How far, relative to a radius of at least 1, [`SurfaceCurve::starting_at`]'s
 /// point may lie off its circle in a debug build.
 const ON_CIRCLE: f64 = 1e-6;
@@ -1104,33 +1124,51 @@ impl<T: Decide> SurfaceCurve<T> {
         let (centre, out) = (self.plane.0, circle.radius());
         let sign = |x: T| x.select_le_zero(-T::one(), T::one());
         let (rise, run) = (sin.abs(), cos.abs());
-        let by_equator = matches!(
-            prove(SQUARE_ARM, Margin::sign_of(run - rise)),
-            Ok(Sign::Positive)
-        );
+        let m = mutant();
+        if m == 1 {
+            return Ok((self.plane_surface(), self.section));
+        }
+        let by_equator = match m {
+            10 => (run - rise).value_channel() > 0.0,
+            11 => false,
+            12 => true,
+            13 => matches!(prove(SQUARE_ARM, Margin::sign_of(run * T::from_f64(0.17) - rise)), Ok(Sign::Positive)),
+            14 => matches!(prove(SQUARE_ARM, Margin::sign_of(run - rise * T::from_f64(0.17))), Ok(Sign::Positive)),
+            _ => matches!(prove(SQUARE_ARM, Margin::sign_of(run - rise)), Ok(Sign::Positive)),
+        };
+        if by_equator && m == 3 {
+            return Ok((self.plane_surface(), self.section));
+        }
         // Undecided beside a comparable `|cos v|`, `|sin v|` is far from
         // zero: the sphere holds.
         if !by_equator {
-            let to = out * cos / sin;
-            let radius =
-                geom::Radius::new(out / rise, Band::least()).map_err(|_| MeetRefusal::NoSquare)?;
+            let to = if m == 2 { T::zero() } else { out * cos / sin };
+            let radius = geom::Radius::new(if m == 2 { out } else { out / rise }, Band::least())
+                .map_err(|_| { arm(3); MeetRefusal::NoSquare })?;
+            arm(1);
             let up = chart.height(centre) + to;
-            let (side, length) = (sign(sin), (up.powi(2) + major.powi(2)).sqrt());
+            let (side, length) = (if m == 6 { T::one() } else { sign(sin) }, (up.powi(2) + major.powi(2)).sqrt());
             return Ok((
                 geom::Surface::Sphere {
                     frame: chart.with_origin(centre + chart.axis() * to),
                     radius,
                 },
+                if m == 7 {
+                    self.section
+                } else if m == 15 {
+                    Section::Square { toward: Azimuth::of(side * up / length, -(side * major / length)), nappe: None }
+                } else {
                 Section::Square {
                     toward: Azimuth::of(side * major / length, side * up / length),
                     nappe: None,
-                },
+                }},
             ));
         }
-        let apart = rise * out - band.escalate_width().times(NAPPES).at();
+        let apart = rise * out - band.escalate_width().times(match m { 4 => geom_core::lit!(0.0), 16 => geom_core::lit!(800.0), _ => NAPPES }).at();
         let nappes =
-            prove(SQUARE_ARM, Margin::sign_of(apart)).map_err(|_| MeetRefusal::NoSquare)?;
+            prove(SQUARE_ARM, Margin::sign_of(apart)).map_err(|_| { arm(3); MeetRefusal::NoSquare })?;
         if nappes == Sign::Positive {
+            arm(2);
             let to = out * sin / cos;
             let half_angle =
                 geom::HalfAngle::new((run / rise).atan()).map_err(|_| MeetRefusal::NoSquare)?;
@@ -1141,10 +1179,11 @@ impl<T: Decide> SurfaceCurve<T> {
                 },
                 Section::Square {
                     toward: Azimuth::of(sin, cos),
-                    nappe: Some((chart.height(centre) - to, sign(sin) * sign(cos))),
+                    nappe: Some((chart.height(centre) - to, sign(sin) * sign(cos) * if m == 17 { -T::one() } else { T::one() })),
                 },
             ))
         } else {
+            arm(0);
             Ok((self.plane_surface(), self.section))
         }
     }
@@ -1192,7 +1231,14 @@ impl<T: Decide> SurfaceCurve<T> {
             Section::HalfPlane { toward, opening } => (toward, opening),
             Section::TubeSide { toward } => (toward, None),
             Section::Square { toward, nappe } => {
-                if let Some((apex, opens)) = nappe {
+                let m = mutant();
+                if (m == 8 && nappe.is_some()) || (m == 9 && nappe.is_none()) {
+                    if let Some((apex, opens)) = nappe {
+                        return decide((h - apex) * opens);
+                    }
+                    return Ok(Sign::Positive);
+                }
+                if let Some((apex, opens)) = nappe.filter(|_| m != 5) {
                     let on = decide((h - apex) * opens)?;
                     if on != Sign::Positive {
                         return Ok(on);
