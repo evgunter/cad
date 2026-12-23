@@ -882,7 +882,7 @@ fn a_walls_own_rim_reads_on_within_the_reach_and_refuses_past_it() {
 }
 
 /// **A line near-tangent to a wall, trimmed just short of the touch,
-/// meets it at that end** (`pose`'s `reaches`, `carrier_distance::line_run`):
+/// meets it at that end** (`pose`'s `reaches`, `carrier_distance::ConvexLine`):
 /// a unit wall, a line through `(1, 0, 0)` at a slope of 0.0175 off its
 /// axis (1°), touching the wall there; the span from 2.5 mm before the
 /// touch, where the line stands 0.99 ε off the wall, to 81 mm past it,

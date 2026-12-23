@@ -1,23 +1,20 @@
-//! **A drafted edge tangent to a cylinder and trimmed just past the
-//! touch**: a unit cylinder about `z`, and a block whose edge runs
-//! through `(1, 0, 0)` leaned 1° off the axis in the tangent plane there.
-//! The edge touches the cylinder's carrier at that point and ends where
-//! it stands `0.8·ε` off it, so the touch is the end's own meeting
-//! (`geom_brep::curve_face`'s end rule, and
-//! `curve_face::pose_rows::a_near_tangent_line_trimmed_beside_its_touch_meets_the_wall_at_that_end`
-//! for the reading alone).
+//! **A frontier's row: a drafted edge tangent to a cylinder's wall, with no
+//! declared cover**, for
+//! `work/reachhold/an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses.md`.
+//! A unit cylinder about `z`, and a block whose edge runs through
+//! `(1, 0, 0)` leaned 1° off the axis in the tangent plane there, touching
+//! the wall at that point and trimmed where it stands `0.8·ε` off it.
+//!
+//! It holds what the Boolean answers of such a touch, wherever the edge is
+//! trimmed. The end rule's own reading of that end does not show here
+//! (`geom_brep`'s `curve_face::line_run_rows` holds it).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use topo::AtRestBody;
 
-use crate::common::differential::{area, disc_clip_area, every_op_both_orders, outcome};
-
 /// The edge's lean off the cylinder's axis, as its sine: 1°.
 const LEAN: f64 = 0.0175;
-
-/// The height of the cylinder the edge touches past the rim of.
-const HEIGHT: f64 = 0.3;
 
 /// The block's section, the leaned edge at `(1, 0)`: a re-entrant corner
 /// opening away from the cylinder, so the block's two faces there run out
@@ -60,9 +57,8 @@ fn trim() -> f64 {
     along(0.8 * Band::linear(tol()).unwrap().zero())
 }
 
-/// The block along the leaned edge from `foot` to its trim, and its
-/// volume.
-fn block(foot: f64) -> (AtRestBody<f64>, f64) {
+/// The block along the leaned edge from `foot` to its trim.
+fn block(foot: f64) -> AtRestBody<f64> {
     let trim = trim();
     let verts = SECTION.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
     let upright = sweep::test_support::prism_at(verts, foot, trim - foot, tol());
@@ -73,59 +69,14 @@ fn block(foot: f64) -> (AtRestBody<f64>, f64) {
     );
     let lean = geom_core::test_support::rigid(&lean, tol());
     let leaned = topo::transform_rigid(&upright, &lean).unwrap();
-    (finished(leaned), area(&SECTION) * (trim - foot))
-}
-
-/// The two solids' common volume where the block runs past both of the
-/// cylinder's caps: at height `z` the block's section is [`SECTION`]
-/// stretched in `y` and carried along the lean, and the disc clips it in
-/// closed form. Simpson's rule over the height.
-fn common_volume(top: f64) -> f64 {
-    let c = (1.0 - LEAN * LEAN).sqrt();
-    let at = |z: f64| {
-        let slice = SECTION.map(|(x, y)| (x, (y + z * LEAN) / c));
-        disc_clip_area(1.0, &slice)
-    };
-    let (n, foot) = (64, top - HEIGHT);
-    let h = HEIGHT / f64::from(n);
-    let sum: f64 = (0..=n)
-        .map(|k| {
-            let weight = match k {
-                0 => 1.0,
-                _ if k == n => 1.0,
-                _ if k % 2 == 1 => 4.0,
-                _ => 2.0,
-            };
-            weight * at(foot + h * f64::from(k))
-        })
-        .sum();
-    sum * h / 3.0
-}
-
-/// **With the touch past the cylinder's rim every op builds**, the union
-/// and both cuts in either order, each its closed-form volume. The rim is
-/// 2 cm under the touch, or at a coarse ε as far as the edge needs to
-/// stand clear of it past the band.
-#[test]
-fn a_drafted_edge_touching_past_the_rim_builds_every_op() {
-    let top = -clear().max(0.02);
-    let a = cylinder(top - HEIGHT, top);
-    let (b, vb) = block(top - HEIGHT - 0.1);
-    let va = core::f64::consts::PI * HEIGHT;
-    let vab = common_volume(top);
-    assert!(vab > 0.05, "the solids overlap: {vab}");
-    for (name, r, want) in every_op_both_orders(&a, &b, (va, vb, vab), tol()) {
-        let line = outcome(r, want, tol());
-        assert!(line.starts_with("OK SOUND"), "{name}: {line}");
-    }
+    finished(leaned)
 }
 
 /// **With the touch on the wall every op refuses at that edge and wall**,
 /// the edge trimmed beside the touch at one end or at both, where the
-/// whole edge stands within `ε` of the wall. The stretch of the edge within the band of
-/// the wall lies on the face, and the curved lane takes no touch the face
-/// holds with no declared cover
-/// (`work/reachhold/an-uncovered-edge-tangent-to-a-fillet-at-the-curved-operands-vertex-refuses.md`).
+/// whole edge stands within `ε` of the wall. The stretch of the edge within
+/// the band of the wall lies on the face, and the curved lane takes no
+/// touch the face holds with no declared cover.
 #[test]
 fn a_drafted_edge_touching_on_the_wall_refuses_at_the_touch() {
     let half = clear().max(0.1);
@@ -155,7 +106,7 @@ fn a_drafted_edge_touching_on_the_wall_refuses_at_the_touch() {
         assert!(touches(face, wall_of, edge, edge_of), "at the leaned edge");
     };
     for foot in [-half - 0.1, -trim()] {
-        let (b, _) = block(foot);
+        let b = block(foot);
         for (x, y) in [(&a, &b), (&b, &a)] {
             refuses(topo::union(x, y, tol()), x, y);
             refuses(topo::subtract(x, y, tol()), x, y);

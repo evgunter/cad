@@ -10,9 +10,11 @@
 //! and its second derivative along any unit direction is at most
 //! `1/(ρ − |dist|)`.
 //!
-//! [`run_on`] ([`run_within`]) is the curve × face lane's reading of "a run everywhere
+//! [`run_on`] is the curve × face lane's reading of "a run everywhere
 //! decided on the other object", the premise of the end rule
-//! ([`crate::curve_pair::Span::place_root`]).
+//! ([`crate::curve_pair::Span::place_root`]). A line's run on a surface it
+//! has a convex distance from is read in closed form ([`ConvexLine`]), and
+//! any other on its pieces ([`walk_pieces`]).
 
 use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::k_stats::{self, AttemptEnd, Ended, Unanswered, decide};
@@ -182,17 +184,18 @@ const END_RUN_OFF: &str = "curve_face_end_run_off";
 
 /// The most pieces [`walk_pieces`] reads of a run before it answers with
 /// what it found. No line's run on a plane, a cylinder or a sphere reaches
-/// that walk ([`line_run`]). A conic's or a spline's does, and a line's on
+/// that walk ([`ConvexLine`]). A conic's or a spline's does, and a line's on
 /// a torus or a cone.
 const RUN_BUDGET: usize = 64;
 
 /// The meter a refusal names where a root's place turns on a run read
-/// [`RunReading::Uncertified`] with no diagnosis.
+/// [`RunReading::Uncertified`] with no diagnosis: its budget spent with no
+/// point read in the gap, or a point with no distance. The key names the
+/// first.
 pub(super) const END_RUN_BUDGET: &str = "curve_face_end_run_budget";
 
 /// **Whether every point of `carrier` over `run` is decided on
-/// `surface`**: within the band's zero of it ([`run_within`], by the
-/// surface's [`distance`] and [`reach`]). `false` on a surface with no
+/// `surface`**: within the band's zero of it (by the surface's [`distance`] and [`reach`]). `false` on a surface with no
 /// distance here (a cone, a spline). Both of the run's ends are read, so
 /// `run.root` need not be held on the surface.
 pub fn run_on<T: Decide>(
@@ -201,25 +204,23 @@ pub fn run_on<T: Decide>(
     run: Run<T>,
     band: Band,
 ) -> bool {
-    reading(surface, carrier, run, &[run.end, run.root], band) == RunReading::On
+    reading(surface, carrier, run, Root::Read, band) == RunReading::On
 }
 
-/// **What a run of a carrier reads against a surface** ([`run_reading`]),
-/// as the walk of its pieces found it within [`RUN_BUDGET`] pieces
-/// ([`walk_pieces`]).
+/// **What a run of a carrier reads against a surface** ([`run_reading`]):
+/// on it throughout, a point of it decided off it, or neither.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RunReading {
-    /// Every piece of the run certified within the band's zero of the
+    /// Every point of the run decided within the band's zero of the
     /// surface: the end rule's certificate.
     On,
-    /// A point the walk read decided past the band's zero, either side.
-    /// Also a run with an end in the band's gap that the walk did not
-    /// certify, read as not joined, which decides nothing about the run
-    /// ([`run_within_reading`]).
+    /// A point of the run decided past the band's zero of the surface,
+    /// either side; and a run with an end in the band's gap that was not
+    /// certified between its ends, read as not joined, which decides nothing
+    /// about the run ([`run_within_reading`]).
     Off,
-    /// No point found off, and the run not certified: a point read in the
-    /// band's gap (with its diagnosis), a point with no distance, or the
-    /// budget spent (`None`).
+    /// Neither: no point of the run found off, and the run not certified,
+    /// with the diagnosis [`Between::Undecided`] carries.
     Uncertified(Option<geom_core::Indeterminate>),
     /// The surface has no distance here (a cone, a spline): no run is
     /// read, and an end rule reads its chords alone, as it always has
@@ -231,143 +232,179 @@ pub enum RunReading {
 /// end turns on it, a meeting where the run is on, none where it is
 /// decided off, and a refusal where it is neither.
 ///
-/// `run.root` is held on the surface ([`Run`]), and a line's run on a
-/// plane, a cylinder or a sphere rests on that ([`line_run`]): the root's
-/// own point is not read, so a root enclosed over a long stretch of a line
-/// at a shallow tilt is joined as the exact root is. Any other run reads it.
+/// `run.root` is held on the surface ([`Run`]), and a line's run that
+/// [`ConvexLine`] reads rests on that: the root's own point is not read, so
+/// a root enclosed over a long stretch of a line at a shallow tilt is
+/// joined as the exact root is. Any other run reads it.
 pub fn run_reading<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     run: Run<T>,
     band: Band,
 ) -> RunReading {
-    let ends = [run.end, run.root];
-    let read = if reads_as_a_line(surface, carrier) {
-        &ends[..1]
-    } else {
-        &ends[..]
-    };
-    reading(surface, carrier, run, read, band)
+    reading(surface, carrier, run, Root::Held, band)
 }
 
-/// A run read at `ends` and then between them, by [`line_run`] where that
-/// reads it and by its pieces where not.
+/// Whether a reader holds a run's root on the surface, or reads it.
+#[derive(Clone, Copy, PartialEq)]
+enum Root {
+    Held,
+    Read,
+}
+
+/// A run read at its ends ([`ends_then`]) and then between them
+/// ([`between_ends`]). A root held is not read where [`ConvexLine`] needs
+/// no more than that.
 fn reading<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     run: Run<T>,
-    ends: &[T],
+    root: Root,
     band: Band,
 ) -> RunReading {
-    reach(surface).map_or(RunReading::Unread, |rho| {
-        let dist = |q| distance(surface, q).map(|(dist, _, normal)| (dist, normal));
-        ends_then(
-            dist,
-            carrier,
-            ends,
-            |open| {
-                line_run(surface, carrier, run, open, band)
-                    .unwrap_or_else(|| walk_pieces(dist, rho, carrier, run.ascending(), band))
-            },
-            band,
-        )
-    })
+    let Some(rho) = reach(surface) else {
+        return RunReading::Unread;
+    };
+    let dist = |q| distance(surface, q).map(|(dist, _, normal)| (dist, normal));
+    let line = ConvexLine::of(surface, carrier);
+    let (alone, both) = ([run.end], [run.end, run.root]);
+    let ends = if root == Root::Held && line.is_some() {
+        &alone[..]
+    } else {
+        &both[..]
+    };
+    let inner = |open| between_ends(line, dist, rho, (carrier, run), open, band);
+    ends_then(dist, carrier, ends, inner, band)
 }
 
-/// Whether a run of `carrier` on `surface` is one [`line_run`] reads: a
-/// line's on a plane, a cylinder or a sphere.
-fn reads_as_a_line<T: Real>(surface: &geom::Surface<T>, carrier: &geom::Curve3<T>) -> bool {
-    carrier.as_line().is_some()
-        && matches!(
-            surface,
-            geom::Surface::Plane { .. }
-                | geom::Surface::Cylinder { .. }
-                | geom::Surface::Sphere { .. }
-        )
-}
-
-/// **A line's run between two ends on a plane, a cylinder or a sphere**:
-/// `None` for any other carrier or surface ([`reads_as_a_line`]). No end
-/// is off, and `open` is the reading of one in the band's gap.
-///
-/// The signed distance from each of these surfaces is convex along a
-/// straight line, so over a run it is greatest at an end and least at the
-/// run's point nearest the axis or the centre (`curve_face_end_run_at`; an
-/// end, on a plane). The run is off where that point is, and as its ends
-/// are where that point is on. Two runs that point does not decide:
-///
-/// - a root enclosed about the nearest point reads it in the gap. Where
-///   the whole line's nearest approach is decided to one side of both the
-///   root and the end (`curve_face_end_run_nearest`), the distance is
-///   monotone between them and the run is as its ends are;
-/// - a line not told from parallel to a cylinder's axis has no nearest
-///   point. It is as its ends are where the end's distance and the line's
-///   drift across the axis together stand within the zero
-///   (`curve_face_end_run`), and neither on nor off where they do not.
-fn line_run<T: Decide>(
-    surface: &geom::Surface<T>,
-    carrier: &geom::Curve3<T>,
-    run: Run<T>,
+/// **What lies between a run's ends, neither read off**: a line's in
+/// closed form where it has one ([`ConvexLine::run`]), any other run's by
+/// its pieces ([`walk_pieces`]). `open` is the reading of an end in the
+/// band's gap.
+fn between_ends<T: Decide>(
+    line: Option<ConvexLine<T>>,
+    dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
+    rho: MedialDistance<T>,
+    (carrier, run): (&geom::Curve3<T>, Run<T>),
     open: Option<geom_core::Indeterminate>,
     band: Band,
-) -> Option<Pieces> {
-    use super::line_quadric::{sphere_approach, wall_approach};
-    let line = carrier.as_line()?;
-    let as_the_ends = as_the_ends(open);
-    // `across` the line's rate across the axis, or past the centre.
-    let (approach, across, radius) = match *surface {
-        geom::Surface::Plane { .. } => return Some(as_the_ends),
-        geom::Surface::Cylinder { frame, radius, .. } => {
-            let axis = geom::Line {
-                origin: frame.origin(),
-                dir: frame.axis_unit(),
-            };
-            (
-                wall_approach(line, axis, run.ascending()),
-                line.dir.get().cross(axis.dir.get()).norm(),
-                radius.get(),
-            )
-        }
-        geom::Surface::Sphere { frame, radius, .. } => (
-            sphere_approach(line, frame.origin(), run.ascending()),
-            T::one(),
-            radius.get(),
-        ),
-        _ => return None,
-    };
-    if !approach.free.is_bounded() {
-        let (at, ..) = distance(surface, carrier.eval(run.end))?;
-        let drift = across * (run.end - run.root);
-        return Some(match run_piece(at.abs() + drift.abs(), band) {
-            Ok(Sign::Zero) => as_the_ends,
-            Ok(_) => Pieces::Neither(open),
-            Err(diag) => Pieces::Neither(Some(open.unwrap_or(diag))),
-        });
+) -> Between {
+    match line {
+        Some(line) => line.run(run, open, band),
+        None => walk_pieces(dist, rho, carrier, run.ascending(), band),
     }
-    let diag = match run_point(approach.least - radius, band) {
-        Ok(Sign::Zero) => return Some(as_the_ends),
-        Ok(Sign::Positive | Sign::Negative) => return Some(Pieces::Off),
-        Err(diag) => diag,
-    };
-    let side = |t: T| {
-        decide(
-            "curve_face_end_run_nearest",
-            Margin::of(t - approach.free),
-            band,
-        )
-    };
-    Some(match (side(run.root), side(run.end)) {
-        (Ok(Sign::Positive), Ok(Sign::Positive)) | (Ok(Sign::Negative), Ok(Sign::Negative)) => {
-            as_the_ends
-        }
-        _ => Pieces::Neither(Some(open.unwrap_or(diag))),
-    })
 }
 
-/// A run whose ends say the whole of it: on, or in the gap where `open` is
-/// an end's reading there.
-fn as_the_ends(open: Option<geom_core::Indeterminate>) -> Pieces {
-    open.map_or(Pieces::On, |diag| Pieces::Neither(Some(diag)))
+/// **A line posed against a surface its signed distance from which is
+/// convex along it**: over a run that distance is greatest at an end, and
+/// least at the run's point nearest the axis or the centre.
+/// [`ConvexLine::of`] is the one list of the surfaces.
+#[derive(Clone, Copy)]
+enum ConvexLine<T: Real> {
+    /// Affine off a plane: least at an end too.
+    Plane,
+    Cylinder {
+        line: geom::Line<T>,
+        axis: geom::Line<T>,
+        radius: T,
+    },
+    Sphere {
+        line: geom::Line<T>,
+        center: Point3<T>,
+        radius: T,
+    },
+}
+
+impl<T: Decide> ConvexLine<T> {
+    /// `None` for any other carrier or surface.
+    fn of(surface: &geom::Surface<T>, carrier: &geom::Curve3<T>) -> Option<Self> {
+        let line = carrier.as_line()?;
+        match *surface {
+            geom::Surface::Plane { .. } => Self::on_plane(carrier),
+            geom::Surface::Cylinder { frame, radius, .. } => Some(Self::Cylinder {
+                line,
+                axis: geom::Line {
+                    origin: frame.origin(),
+                    dir: frame.axis_unit(),
+                },
+                radius: radius.get(),
+            }),
+            geom::Surface::Sphere { frame, radius, .. } => Some(Self::Sphere {
+                line,
+                center: frame.origin(),
+                radius: radius.get(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// A line against a plane, whichever it is.
+    fn on_plane(carrier: &geom::Curve3<T>) -> Option<Self> {
+        carrier.as_line().map(|_| Self::Plane)
+    }
+
+    /// **The run between its ends, neither read off**, `open` the reading
+    /// of one in the band's gap. It is off where its nearest point is
+    /// (`curve_face_end_run_at`), and as its ends are where that point is
+    /// on. Two runs that point does not decide:
+    ///
+    /// - a root enclosed about the nearest point reads it in the gap. Where
+    ///   the whole line's nearest approach is decided to one side of both
+    ///   the root and the end (`curve_face_end_run_nearest`), the distance
+    ///   is monotone between them and the run is as its ends are. This is
+    ///   for an enclosure: at `f64` the nearest point is then an end, and
+    ///   no answer for a root on the surface turns on it;
+    /// - a line parallel to a cylinder's axis has no nearest point: its
+    ///   approach is a quotient by its rate across the axis, no finite
+    ///   number where that may be zero. The run is as its ends are where
+    ///   the end's distance and the line's drift across the axis together
+    ///   stand within the zero (`curve_face_end_run`).
+    ///
+    /// No pose is decided before that quotient. Where the rate across the
+    /// axis is only rounding, so is the distance's change over the run, and
+    /// the point the quotient names reads as the ends do.
+    fn run(self, run: Run<T>, open: Option<geom_core::Indeterminate>, band: Band) -> Between {
+        use super::line_quadric::{sphere_approach, wall_approach};
+        // What the run reads where its ends say the whole of it.
+        let as_the_ends = open.map_or(Between::Stays, |diag| Between::Undecided(Some(diag)));
+        let (approach, radius) = match self {
+            Self::Plane => return as_the_ends,
+            Self::Cylinder { line, axis, radius } => {
+                let approach = wall_approach(line, axis, run.ascending());
+                if !approach.free.is_bounded() {
+                    let from = line.origin + line.dir.get() * run.end - axis.origin;
+                    let off = from.cross(axis.dir.get()).norm() - radius;
+                    let across = line.dir.get().cross(axis.dir.get()).norm();
+                    let drift = across * (run.end - run.root);
+                    return match run_piece(off.abs() + drift.abs(), band) {
+                        Ok(Sign::Zero) => as_the_ends,
+                        read => Between::Undecided(open.or(read.err())),
+                    };
+                }
+                (approach, radius)
+            }
+            Self::Sphere {
+                line,
+                center,
+                radius,
+            } => (sphere_approach(line, center, run.ascending()), radius),
+        };
+        let diag = match run_point(approach.least - radius, band) {
+            Ok(Sign::Zero) => return as_the_ends,
+            Ok(Sign::Positive | Sign::Negative) => return Between::Leaves,
+            Err(diag) => diag,
+        };
+        let side = |t: T| {
+            let past = Margin::of(t - approach.free);
+            decide("curve_face_end_run_nearest", past, band)
+        };
+        match (side(run.root), side(run.end)) {
+            (Ok(Sign::Positive), Ok(Sign::Positive)) | (Ok(Sign::Negative), Ok(Sign::Negative)) => {
+                as_the_ends
+            }
+            _ => Between::Undecided(open.or(Some(diag))),
+        }
+    }
 }
 
 /// **The carrier's point at `t` read by its distance from the surface**:
@@ -393,7 +430,7 @@ fn end_at<T: Decide>(dist: T, band: Band) -> RunReading {
 }
 
 /// [`run_on`] the plane through `origin` with unit normal `normal`. A
-/// line's distance from it is affine, so its two ends say the run.
+/// line is read at its two ends ([`ConvexLine`]).
 pub fn run_on_plane<T: Decide>(
     (origin, normal): (Point3<T>, Vec3<T>),
     carrier: &geom::Curve3<T>,
@@ -401,11 +438,10 @@ pub fn run_on_plane<T: Decide>(
     band: Band,
 ) -> bool {
     let dist = |q: Point3<T>| Some(((q - origin).dot(normal), normal));
-    if carrier.as_line().is_some() {
-        let ends = [run.end, run.root];
-        return ends_then(dist, carrier, &ends, as_the_ends, band) == RunReading::On;
-    }
-    run_within(dist, MedialDistance::Unbounded, carrier, run, band)
+    let line = ConvexLine::on_plane(carrier);
+    let rho = MedialDistance::Unbounded;
+    let inner = |open| between_ends(line, dist, rho, (carrier, run), open, band);
+    ends_then(dist, carrier, &[run.end, run.root], inner, band) == RunReading::On
 }
 
 /// A circle's centre, read through its readings: its point at `0`, back
@@ -596,20 +632,8 @@ pub fn run_on_curve<T: Decide>(
 /// **Whether every point of `carrier` over `run` is decided within the
 /// band's zero of a surface**,
 /// `dist` a point's signed distance from it with the unit normal at its
-/// foot and `rho` its reach. The run is bisected. A piece reaches at most
-/// `ℓ` metres along the curve from its middle `m`
-/// ([`geom_core::bisect::reach`] at the carrier's greatest speed over the
-/// run), and every point of it is on the surface where the greater end
-/// of `|dist|`'s range over it ([`piece_range`], its second-order bound
-/// taken where the piece is decided clear of the surface's medial axis,
-/// `curve_face_end_run_off_axis`) decides zero (`curve_face_end_run`).
-///
-/// The speed is [`geom::carrier_speed::speed_between`]'s over the run. On
-/// a rational spline that bound is certified at `Interval`; at `f64` it
-/// is the same expression in round-to-nearest, not a bound at extreme
-/// weights, and the run's certificate is as good as it.
-///
-/// The pieces are read by [`walk_pieces`]. So `true` is a certificate
+/// foot and `rho` its reach, its pieces read by [`walk_pieces`]
+/// ([`run_within_reading`]). So `true` is a certificate
 /// and `false` is not one: a run that is on the surface throughout may
 /// still read `false`, where its greatest distance stands near the band's
 /// zero ([`run_within_reading`] tells the two apart). Its record is
@@ -647,9 +671,9 @@ pub fn run_within<T: Decide>(
 ///   that read it does not certify: what such an end is owed is the open
 ///   half of the issue named at that arm, which this reading leaves open.
 ///
-/// The pieces are read by [`walk_pieces`]: its on is
-/// [`RunReading::On`], its off [`RunReading::Off`], and its neither
-/// [`RunReading::Uncertified`] with the same diagnosis.
+/// The pieces are read by [`walk_pieces`]: its `Stays` is
+/// [`RunReading::On`], its `Leaves` [`RunReading::Off`], and its
+/// `Undecided` [`RunReading::Uncertified`] with the same diagnosis.
 pub fn run_within_reading<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     rho: MedialDistance<T>,
@@ -664,12 +688,13 @@ pub fn run_within_reading<T: Decide>(
 
 /// **A run read at `ends`, then by `pieces` for what lies between them**
 /// ([`run_within_reading`]), handed the reading of an end in the band's
-/// gap where there is one.
+/// gap where there is one. An end the reader holds on the surface is not
+/// among them.
 fn ends_then<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     carrier: &geom::Curve3<T>,
     ends: &[T],
-    pieces: impl FnOnce(Option<geom_core::Indeterminate>) -> Pieces,
+    pieces: impl FnOnce(Option<geom_core::Indeterminate>) -> Between,
     band: Band,
 ) -> RunReading {
     // The run's ends, one question: is either decided off the surface.
@@ -697,9 +722,9 @@ fn ends_then<T: Decide>(
         Err(never) => match never {},
     };
     let walk = || match pieces(gap_end) {
-        Pieces::On => RunReading::On,
-        Pieces::Off => RunReading::Off,
-        Pieces::Neither(diag) => RunReading::Uncertified(diag),
+        Between::Stays => RunReading::On,
+        Between::Leaves => RunReading::Off,
+        Between::Undecided(diag) => RunReading::Uncertified(diag),
     };
     recorded_run(
         || match walk() {
@@ -711,21 +736,7 @@ fn ends_then<T: Decide>(
     )
 }
 
-/// **What the pieces of a run read** ([`walk_pieces`]), as the walk found
-/// them within [`RUN_BUDGET`] pieces.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Pieces {
-    /// Every piece certified within the band's zero.
-    On,
-    /// A point the walk read decided past the band's zero.
-    Off,
-    /// No point found off, and the run not certified: the first gap
-    /// reading on the widest level that has one, or none where a point
-    /// had no distance or the budget was spent before a gap was read.
-    Neither(Option<geom_core::Indeterminate>),
-}
-
-/// **The one walk of a run's pieces** ([`Pieces`]), for the end rule
+/// **The one walk of a run's pieces** ([`Between`]), for the end rule
 /// ([`run_within_reading`]) and for [`between`]: `run` ascending, `dist`
 /// a point's signed distance from the surface with the unit normal at its
 /// foot, `rho` a lower bound on the surface's reach over the run.
@@ -735,27 +746,35 @@ enum Pieces {
 /// reading is alike from either end. A piece reaches at most `ℓ` metres
 /// along the curve from its middle ([`geom_core::bisect::reach`] at the
 /// carrier's greatest speed over the run), and the greater end of its
-/// distance's range ([`piece_range`]) bounds it. Each piece's middle is
-/// read (`curve_face_end_run_at`):
+/// distance's range ([`piece_range`], its second-order bound taken where
+/// the piece is decided clear of the surface's medial axis,
+/// `curve_face_end_run_off_axis`) bounds it. The speed is
+/// [`geom::carrier_speed::speed_between`]'s over the run: on a rational
+/// spline that bound is certified at `Interval`; at `f64` it is the same
+/// expression in round-to-nearest, not a bound at extreme weights, and the
+/// run's certificate is as good as it. Each piece's middle is read
+/// (`curve_face_end_run_at`):
 /// - a middle decided off makes the run off;
 /// - a middle within the zero settles its piece where the bound is within
 ///   the zero (`curve_face_end_run`);
 /// - a middle in the gap settles its piece as in the gap where the bound
 ///   is within the escalation width: no point of it can be decided off;
-/// - a middle with no distance is noted;
+/// - a middle with no distance makes the run undecided, with no
+///   diagnosis: no surface kind has a distance at one point of a run and
+///   none at another, so this is a surface with none;
 /// - any other piece is halved for the next level.
 ///
-/// A run whose pieces all settle, none in the gap, is on. Otherwise it is
-/// neither: with no diagnosis where a middle had no distance; else with
-/// the first gap reading on the widest level that has one, which may
-/// depend on the carrier's direction; else, the budget spent, with none.
+/// A run whose pieces all settle, none in the gap, stays. Otherwise it is
+/// undecided ([`Between::Undecided`]), with the first gap reading on the
+/// widest level that has one, which may depend on the carrier's
+/// direction, or with none.
 fn walk_pieces<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     rho: MedialDistance<T>,
     carrier: &geom::Curve3<T>,
     run: (T, T),
     band: Band,
-) -> Pieces {
+) -> Between {
     let speed = geom::carrier_speed::speed_between(carrier, run.0, run.1).1;
     let bend = geom::carrier_speed::curvature_hi_over(carrier, run);
     // The bound scaled so the band's escalation stands at its zero: a
@@ -764,29 +783,22 @@ fn walk_pieces<T: Decide>(
     let mut budget = Budget::new(RUN_BUDGET);
     let mut level = vec![run];
     let mut widest_gap = None;
-    let mut unread = false;
-    let neither = |gap: Option<_>, unread: bool| Pieces::Neither(gap.filter(|_| !unread));
     loop {
         if level.is_empty() {
-            return match widest_gap {
-                None if !unread => Pieces::On,
-                gap => neither(gap, unread),
-            };
+            return widest_gap.map_or(Between::Stays, |gap| Between::Undecided(Some(gap)));
         }
         if budget.left() < level.len() {
-            return neither(widest_gap, unread);
+            return Between::Undecided(widest_gap);
         }
         let mut next = Vec::with_capacity(2 * level.len());
         let mut level_gap = None;
         let walk = bisect_within(level, &mut budget, |(a, b): (T, T)| {
             let mid = geom::mid_param(a, b);
             let Some((at, normal)) = dist(carrier.eval(mid)) else {
-                unread = true;
-                next.extend([(a, mid), (mid, b)]);
-                return Step::Settled;
+                return Step::Stop(Between::Undecided(None));
             };
             let gap = match run_point(at, band) {
-                Ok(Sign::Positive | Sign::Negative) => return Step::Stop(Pieces::Off),
+                Ok(Sign::Positive | Sign::Negative) => return Step::Stop(Between::Leaves),
                 Err(diag) => Some(diag),
                 Ok(Sign::Zero) => None,
             };
@@ -869,62 +881,70 @@ fn run_point<T: Decide>(dist: T, band: Band) -> Result<Sign, geom_core::Indeterm
 }
 
 /// **Whether a span stays on a surface between two of its points**
-/// ([`between`]).
-#[derive(Clone, Copy, Debug)]
+/// ([`between`]), and what is found between a run's ends
+/// ([`between_ends`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Between {
     /// Every point of the run is decided within the band's zero of the
     /// surface.
     Stays,
     /// A point of the run is decided off the surface.
     Leaves,
-    /// Neither: a point of the run read in the band's gap (with its
-    /// diagnosis) and none found off, or the run not read out within
-    /// [`RUN_BUDGET`] pieces, or a surface with no distance here (a
-    /// spindle's sheet, a spline).
+    /// Neither: no point found off, and the run not certified. With a
+    /// diagnosis, a line's end or nearest point in the gap
+    /// ([`ConvexLine`]), or the first gap reading on the widest level of
+    /// pieces that has one, even where the budget then ran out before the run was read out: so
+    /// a trim refusal on such a run reads as in the band, and over a box
+    /// the gap met may be only an enclosure's width. With none, the
+    /// budget spent with no point read in the gap, or a surface with no
+    /// distance here (a spindle's sheet, a spline).
     Undecided(Option<geom_core::Indeterminate>),
 }
 
 /// **[`Between`] for the run of `carrier` between two parameters**, the
 /// first where the reader holds the carrier on the surface ([`Run`]'s
-/// root). A line's run on a plane, a cylinder or a sphere is read at the
-/// other and between them ([`line_run`]). Any other is read by
-/// the one walk of a run's pieces ([`walk_pieces`]), on a cone with a
-/// reach of its own ([`cone_reach`]): its on is `Stays`, its off
-/// `Leaves`, its neither `Undecided`. So `Stays` is a certificate, and
-/// `Leaves` rests on a point read, never on what a probe steps over. An
-/// end rule's reading ([`run_reading`]) reads the same pieces and adds
-/// the run's ends, and reads a run with an end in the gap as not joined,
-/// which does not say the span left.
+/// root). The run's two ends are read first (`curve_face_end_run_at`), and
+/// an end decided off answers `Leaves`, whichever way the run is given.
+/// Else what lies between them answers ([`between_ends`]), on a cone with
+/// a reach of its own ([`cone_reach`]). So `Stays` is a certificate, and
+/// `Leaves` rests on a point read, never on what a probe steps over. A
+/// line's certificate rests on its root as held: a root in the band's gap,
+/// as one enclosed widely reads, is neither off nor open there.
 ///
-/// The walk's decisions stand on the node; its escalations do so only where
-/// the answer is `Undecided`.
+/// An end rule's reading ([`run_reading`]) is not this one. It reads the
+/// run's ends as one question, which a held root's gap would leave open,
+/// so of a line it reads the end alone; it reads a run with an end in the
+/// gap as not joined, which does not say the span left; and on a cone it
+/// reads no run ([`RunReading::Unread`]).
+///
+/// The reading's decisions stand on the node; its escalations do so only
+/// where the answer is `Undecided`. A piece whose bound did not decide is
+/// halved, and a definite answer rests on the halves. (The end rule keeps
+/// an `On` run's escalations, its own record rule.)
 pub(super) fn between<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
-    run: (T, T),
+    (root, end): (T, T),
     band: Band,
 ) -> Between {
-    let (root, end) = run;
-    let run = super::ascending(run);
-    let Some(rho) = reach(surface).or_else(|| cone_reach(surface, carrier, run, band)) else {
+    let run = Run { root, end };
+    let cone_reach = || cone_reach(surface, carrier, run.ascending(), band);
+    let Some(rho) = reach(surface).or_else(cone_reach) else {
         return Between::Undecided(None);
     };
-    let walked = || walk_pieces(|q| height(surface, q), rho, carrier, run, band);
-    let line = |open| line_run(surface, carrier, Run { root, end }, open, band);
-    let pieces = || {
-        if !reads_as_a_line(surface, carrier) {
-            return walked();
+    let dist = |q| height(surface, q);
+    let walk = || {
+        let read = |t| dist(carrier.eval(t)).map(|(at, _)| run_point(at, band));
+        // Both ends are read, so the record is alike from either end.
+        let ends = [read(root), read(end)];
+        let off = |read: &Option<_>| matches!(read, Some(Ok(Sign::Positive | Sign::Negative)));
+        if ends.iter().any(off) {
+            return Between::Leaves;
         }
-        match end_reading(surface, carrier, end, band) {
-            RunReading::Off => Pieces::Off,
-            RunReading::Uncertified(open) => line(open).unwrap_or_else(walked),
-            RunReading::On | RunReading::Unread => line(None).unwrap_or_else(walked),
-        }
-    };
-    let walk = || match pieces() {
-        Pieces::On => Between::Stays,
-        Pieces::Off => Between::Leaves,
-        Pieces::Neither(diag) => Between::Undecided(diag),
+        let [_, at_end] = ends;
+        let open = at_end.and_then(Result::err);
+        let line = ConvexLine::of(surface, carrier);
+        between_ends(line, dist, rho, (carrier, run), open, band)
     };
     recorded_run(walk, |read| matches!(read, Between::Undecided(_)))
 }

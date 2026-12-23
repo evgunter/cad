@@ -28,3 +28,5 @@ text and are in the slow set, so a PR's gate does not run them.
 **What done is.** `props.rs` reads the surface and the curve through their
 views, or the reader is listed with its reason, and `run_edges` leaves the
 list.
+
+- 2026-12-23 — on main `111c03afe` (PR 9825's head, whose `crates/topo` is main's text exactly), both gates name more than `props.rs`. `the_public_surface_door_is_read_only_outside_the_crate` also names `topo/src/lib.rs` (`:441`, `body.face_surface(face)`, from `2abbdb08f`). `production_reads_an_edges_curve_only_through_the_view` names `topo/src/mirror.rs:164` and `:195` (`place_stated_images`, `.curves.get(` and `.curves[`), `props.rs:6879` (`edges_with_exits`), and `props.rs`'s `run_edges` as listed but reading no curve raw. Seen in topo's slow set, `--partition hash:1/2`, release build. (ONEROUND main-reds)
