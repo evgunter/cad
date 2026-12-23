@@ -78,7 +78,9 @@ nothing: `the-embedding-question-reads-a-body-where-it-should-read-one-face`.
 **The certificate.** No different verdict was found through it: 116 planar
 bodies at `f64` and the default ε, one face's plane moved by up to 0.9ε and
 its edges certified again, every unmoved pair answered alike on both. That
-is evidence, not proof, so the error is compared. **It costs pairs**: over
-554 finishes of `topo`'s suite, 3,194 of 17,450 pairs are carried, against
-3,868 with the residual left out. All of the loss is the residual, mostly on
-fixtures built a fraction of ε off.
+is evidence, not proof, so the error is compared. **It costs few
+pairs**: over the fast sets of `topo` and `sweep` (23,407 solids asked,
+676,936 pairs), 80,300 are carried, against 80,595 with the residual left
+out, 264 of the 295 in `topo`, mostly on fixtures built a fraction of ε off.
+The time of the asks did not move beyond its noise (5,641 s against
+5,687 s).

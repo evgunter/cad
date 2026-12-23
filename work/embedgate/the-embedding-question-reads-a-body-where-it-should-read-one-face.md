@@ -59,8 +59,8 @@ Each serves callers outside the question too.
 ## The pairs the certified error costs
 
 The carry compares an edge's certified error off the face
-(`EdgeCurve::error_off`), and with it 3,194 pairs are carried over 554
-finishes of `topo`'s suite against 3,868 without its residual. A reviewer's
+(`EdgeCurve::error_off`), and its residual costs 295 of the 80,595 pairs
+the fast sets of `topo` and `sweep` would carry without it. A reviewer's
 argument for winning them back: where the carrier, the interval and the
 vertices are equal, the residual of either edge bounds the same geometry off
 the same surface, so an answer decided under one is true under the other.
