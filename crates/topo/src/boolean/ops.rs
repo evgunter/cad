@@ -2857,7 +2857,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         evented,
         |s| path.names(s),
         stop,
-        &crate::separating::OperandAxes::new(boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
     )
 }
 
@@ -7681,7 +7681,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
     let pad = boxes::sweep_pad(band);
-    let axes = crate::separating::OperandAxes::new(boxes::axis_key);
+    let axes = crate::separating::OperandAxes::new();
     let mut section_charts = ChartCache::default();
     let rows = [face_rows(a, band)?, face_rows(b, band)?];
     let mut cut_ins: Vec<SphereCutIn<T>> = Vec::new();
@@ -11816,7 +11816,7 @@ mod tests {
         ] {
             let other = brick::<f64>(x, y, z, tol);
             // Each brick its own cell: the axes are read off this pair.
-            let axes = crate::separating::OperandAxes::new(boxes::axis_key);
+            let axes = crate::separating::OperandAxes::new();
             for (yf, _) in other.faces() {
                 let face_box = boxes::face_box(&other, yf, pad, band);
                 assert!(face_box.overlaps(&ball_box), "{what}: the boxes overlap");

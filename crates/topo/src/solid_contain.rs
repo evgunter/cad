@@ -1316,8 +1316,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
 /// the box rules' one map), read along directions that turn with the
 /// body: each planar face's outward normal, and the axis from the
 /// faces' anchor to the point asked ([`crate::separating`]'s
-/// candidates, each read both ways; this scalar carries no bracket to
-/// merge a normal with its negation by). World axes are not read: a
+/// candidates, each read both ways). World axes are not read: a
 /// turned body's world hull widens with the turn, so a verdict read on
 /// them would be the pose's. The hull is padded by the sweep pad, as
 /// [`crate::separating`] pads each item it reads; a point asked is
@@ -1340,7 +1339,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
     pub(crate) fn of(body: &'b Body<T>, faces: &'b [FaceKey], band: Band) -> Self {
         use crate::separating::{self, Item};
         let items = || faces.iter().map(|&f| Item::Face(f));
-        let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band, None)
+        let fixed = separating::face_axes(faces.iter().map(|&f| (body, f)), band)
             .into_iter()
             .filter_map(|dir| Some((dir, separating::support_along(body, items(), dir, band)?)))
             .collect();

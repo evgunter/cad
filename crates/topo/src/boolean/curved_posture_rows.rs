@@ -473,7 +473,7 @@ fn covered_near_miss(gap: f64) -> (usize, Result<(), BooleanError>) {
         &super::SweepKnobs::default(),
         None,
         &mut deferred,
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         tol,
     );
     if let Err(e) = swept {

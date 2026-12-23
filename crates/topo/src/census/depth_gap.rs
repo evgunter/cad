@@ -401,10 +401,8 @@ pub(super) fn proposed<T: Decide>(
 /// read as a unit direction.
 ///
 /// The same axis proposed twice (a cover's and each coaxial rim's)
-/// proposes two directions that agree only to rounding. They are kept,
-/// as [`crate::separating::face_axes`] keeps every normal at a
-/// scalar with no bracket to key them by: a second reading of a span
-/// that no verdict depends on.
+/// proposes two directions that agree only to rounding. Both are kept:
+/// a second reading of a span that no verdict depends on.
 pub(super) fn toward<T: Decide>(
     ra: &Read<T>,
     rb: &Read<T>,
