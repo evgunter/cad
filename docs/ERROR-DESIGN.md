@@ -222,7 +222,7 @@ asked: is the body's boundary free of self-intersection, and is
 - **`Violated`**: at one parameter point and one pair of points, decided
   at `f64`.
 - **`Refused`**: a sliver or a spent budget. For a clearance the sliver
-  is on the far side of the bound alone (DESIGN `[verdicts.bound]`).
+  is on the violating side alone (DESIGN `[verdicts.bound]`).
 
 Leaves are subdivided in parameters, and inside each the faces are
 subdivided in their own domains, candidate pairs coming from interval

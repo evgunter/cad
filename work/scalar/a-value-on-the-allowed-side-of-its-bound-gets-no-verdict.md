@@ -35,8 +35,8 @@ written once, for a length, a clearance and a volume:
    goes first.
 2. `decide_assertion` reads through it. The tests that count refusals of
    `assert_bound` move down, since a leaf of a drive that refused on the
-   allowed side is certified. No leaf's comparison with the witness moves
-   (ERROR-DESIGN E6 leaves an assertion's answer out).
+   allowed side no longer refuses for it. No leaf's comparison with the
+   witness moves (ERROR-DESIGN E6 leaves an assertion's answer out).
 3. The clearance sweep reads through it. Its question of
    self-intersection does not: Zero and definite answer that one
    differently, so it keeps the whole band.
