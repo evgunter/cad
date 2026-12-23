@@ -518,13 +518,20 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
     /// a tangency the fold could not settle, its pairing or end in band
     /// or mixed between stations, is refused like any other.
     ///
+    /// An intrinsic tangency claims the faces' normals parallel at their
+    /// arm. Where a station's faces part within the band and their normals
+    /// are not read parallel ([`sliver_of`]), no description holds, and the
+    /// walk is refused.
+    ///
     /// # Errors
     ///
-    /// [`WedgeRefusal`] on an in-band or mixed verdict.
+    /// [`WedgeRefusal`] on an in-band or mixed verdict, or a sliver.
     pub fn description(
         &self,
         class: WedgeClass,
         pair: crate::SurfacePair,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
     ) -> Result<crate::MustCarryDescription<T>, WedgeRefusal> {
         use crate::dihedral::Settled;
         let bend = match class {
@@ -538,6 +545,12 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         let settled = bend.map_or(Settled::Corner, |bend| {
             Settled::tangency(bend, self.carrier, self.plus.surface, self.minus.surface)
         });
+        if matches!(settled, Settled::Tangency { demanded: true }) {
+            let stations = read_stations(self, reach, band).map_err(WedgeRefusal::InBand)?;
+            if let Some(sliver) = sliver_of(&stations, reach, band) {
+                return Err(WedgeRefusal::InBand(sliver));
+            }
+        }
         let (t0, t1) = self.span;
         Ok(settled.description(pair, self.carrier.mid_point(t0, t1)))
     }

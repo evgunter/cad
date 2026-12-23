@@ -142,17 +142,30 @@ impl<T: Decide> AcrossBend<T> {
 }
 
 /// The lever the sine is metered over at the run `run`: `R·g(q)`
-/// (module docs).
-fn lever_over<T: Real>(sin: T, bend: T, run: Lever<T>) -> Lever<T> {
-    let q = bend * run.length() / sin;
-    let kept = (T::one() - q.min(T::one()) / T::integer(2)) / q.max(T::one());
-    bent_run_lever(run, kept)
+/// (module docs). Where the sine may be zero, `q = x / sin θ`,
+/// `x = |κ_rel|·R`, is not read, and `g` is
+/// `(sin θ − ½·min(x, sin θ)) / max(x, sin θ)`, the same value with the
+/// sine read twice. `None` where the bend may be nothing there too, and it
+/// is `0/0`; or poison.
+fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
+    let (one, two) = (T::one(), T::integer(2));
+    let turn = bend * run.length();
+    let kept = if sin.structure_positive() {
+        let q = turn / sin;
+        (one - q.min(one) / two) / q.max(one)
+    } else {
+        let most = turn.max(sin);
+        if !most.structure_positive() {
+            return None;
+        }
+        (sin - turn.min(sin) / two) / most
+    };
+    Some(bent_run_lever(run, kept))
 }
 
-/// The parting at `run`, decided. Where the sine and the bend may both be
-/// zero the bend's turning point is `0/0` and `run` meters nothing, though
-/// both are read: no parting is proven there, the least a parting can be,
-/// a Zero. A sine or a run that is not read stays unread.
+/// The parting at `run`, decided, with its lever. Where the sine and the
+/// bend may both be zero none is proven; its lever is the run's where the first order over the run
+/// reads zero too.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the first order where the bend's turning point is 0/0: spliced where it reads zero, superseded where the least parting stands for it"
@@ -164,37 +177,26 @@ fn at_run<T: Decide>(
     band: Band,
 ) -> Result<(Decided, Lever<T>), Indeterminate> {
     let name = DIHEDRAL_WEDGE_ROWS.name;
-    let lever = lever_over(sin, bend, run);
-    let unread = sin.is_poison() || bend.is_poison() || run.length().is_poison();
-    if unread || lever.length().is_bounded() {
-        return Ok((
+    let read = |lever| {
+        Ok((
             decide_reported(name, Margin::levered(sin, lever), band)?,
             lever,
-        ));
+        ))
+    };
+    if let Some(lever) = lever_over(sin, bend, run) {
+        return read(lever);
     }
-    let (first, log) = detached(|| decide_reported(name, Margin::levered(sin, run), band));
-    if matches!(&first, Ok(d) if d.sign == Sign::Zero) {
+    // Unread, not zero: refused as poison.
+    if sin.is_poison() || bend.is_poison() || run.length().is_poison() {
+        return read(bent_run_lever(run, sin * bend));
+    }
+    let (first, log) = detached(|| read(run));
+    if matches!(&first, Ok((d, _)) if d.sign == Sign::Zero) {
         splice(log);
-        return first.map(|decided| (decided, run));
+        return first;
     }
     splice_superseded(log);
-    let none = bent_run_lever(run, T::zero());
-    Ok((
-        decide_reported(name, Margin::of(none.length()), band)?,
-        none,
-    ))
-}
-
-/// The parting's lever over the run `above` from above. Where the sine
-/// and the bend may both be zero it is the first order's, the run, which
-/// the parting is never past.
-fn lever_above<T: Real>(sin: T, bend: AcrossBend<T>, above: Lever<T>) -> Lever<T> {
-    let lever = lever_over(sin, bend.below, above);
-    if lever.length().is_bounded() {
-        lever
-    } else {
-        above
-    }
+    read(bent_run_lever(run, T::zero()))
 }
 
 /// The levers of the parting from below and from above, undecided: what
@@ -208,9 +210,10 @@ pub(crate) fn levers<T: Decide>(
     let run = station
         .and_then(|station| reach.run_at(station))
         .unwrap_or_else(|| reach.run());
+    let above = reach.run_above();
     [
-        lever_over(sin, bend.above, run),
-        lever_above(sin, bend, reach.run_above()),
+        lever_over(sin, bend.above, run).unwrap_or_else(|| bent_run_lever(run, T::zero())),
+        lever_over(sin, bend.below, above).unwrap_or(above),
     ]
 }
 
@@ -255,25 +258,17 @@ pub(crate) fn decide_parting<T: Decide>(
     }
     let name = DIHEDRAL_WEDGE_ROWS.name;
     let above = reach.run_above();
-    let tangency = |lower| Ok((lower, [lever, lever_above(sin, bend, above)]));
+    let bent = lever_over(sin, bend.below, above);
+    let tangency = |lower| Ok((lower, [lever, bent.unwrap_or(above)]));
     // The first order, which the parting is never past.
     let (first, log) = detached(|| decide_reported(name, Margin::levered(sin, above), band));
     if matches!(&first, Ok(d) if d.sign == Sign::Zero) {
         splice(log);
         return tangency(lower);
     }
-    // Where the sine may be zero, where the bend turns the faces back is
-    // not read, and what they part by there is: no parting is past it,
-    // whatever the run. A bend read as nothing from below bounds nothing,
-    // and the first order's reading stands.
-    let turned = sin / (T::integer(2) * bend.below * above.length());
-    let lever = [
-        lever_over(sin, bend.below, above),
-        bent_run_lever(above, turned),
-    ]
-    .into_iter()
-    .find(|lever| lever.length().is_bounded());
-    let second = match lever {
+    // Where the bend from below may be nothing it bounds nothing, and the
+    // first order's reading stands.
+    let second = match bent {
         Some(lever) => {
             splice_superseded(log);
             decide_reported(name, Margin::levered(sin, lever), band)?
@@ -344,7 +339,7 @@ mod rows {
 
     /// `m` at a run and a bend, both exact.
     fn parting(sin: f64, bend: f64, run: f64) -> f64 {
-        sin * lever_over(sin, bend, fixture_lever(run)).length()
+        sin * lever_over(sin, bend, fixture_lever(run)).unwrap().length()
     }
 
     /// The lever's closed form is the greatest of `sin·s − ½·bend·s²`
@@ -491,25 +486,68 @@ mod rows {
         assert!((bend(&small, &cylinder(2.0, -1.0)) - 2.5).abs() < 1e-12);
     }
 
-    /// **Two planes at a zero angle over a box read a tangency**, though
-    /// the bend's turning point is `0/0` there.
+    /// **Two faces at a zero angle over a box read a tangency**: two
+    /// planes, where the bend's turning point is `0/0`, and two that bend
+    /// apart, where dividing by the sine reads nothing.
     #[test]
-    fn two_planes_at_no_angle_over_a_box_are_tangent() {
-        let zero = Interval::from_f64(0.0);
+    fn two_faces_at_no_angle_over_a_box_are_tangent() {
         let sin = Interval::from_bounds(0.0, 1e-16);
-        let read = decide_parting(
-            sin,
-            AcrossBend {
-                below: zero,
-                above: zero,
-            },
-            ReachBounds::exact(fixture_lever(Interval::from_f64(1.0))),
-            None,
-            band(),
-        );
-        assert!(
-            matches!(read, Ok((d, _)) if d.sign == Sign::Zero),
-            "{read:?}"
-        );
+        for (below, above) in [(0.0, 0.0), (0.0, 1e-16), (2.0, 2.1)] {
+            let read = decide_parting(
+                sin,
+                AcrossBend {
+                    below: Interval::from_f64(below),
+                    above: Interval::from_f64(above),
+                },
+                ReachBounds::exact(fixture_lever(Interval::from_f64(1.9))),
+                None,
+                band(),
+            );
+            assert!(
+                matches!(read, Ok((d, _)) if d.sign == Sign::Zero),
+                "bend {below:e} to {above:e}: {read:?}"
+            );
+        }
+    }
+
+    /// **A wall tangent to a floor at `Interval` reads a tangency**, its
+    /// normals parallel to rounding, over a reach read whole or from below
+    /// alone.
+    #[test]
+    fn a_wall_tangent_to_a_floor_over_a_box_is_a_tangency() {
+        let v = |x: f64, y: f64, z: f64| {
+            geom_core::Vec3::new(
+                Interval::from_f64(x),
+                Interval::from_f64(y),
+                Interval::from_f64(z),
+            )
+        };
+        let origin = Point3::origin();
+        let third = Interval::one() / Interval::from_f64(3.0);
+        let floor = Surface::Plane {
+            frame: geom::Frame::new(origin, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+        };
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(
+                origin + v(0.0, 0.0, 1.0) * third,
+                v(0.0, 1.0, 0.0),
+                v(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(third, Tol::witness()),
+        };
+        let line = geom::Curve3::line(origin, geom_core::UnitVec3::exact_y());
+        let one = fixture_lever(Interval::one());
+        for reach in [ReachBounds::exact(one), ReachBounds::below_only(one)] {
+            let read = crate::dihedral::must_carry_over_edge(
+                &floor,
+                &wall,
+                &line,
+                Interval::from_f64(0.0),
+                Interval::one(),
+                reach,
+                band(),
+            );
+            assert_eq!(read, crate::MustCarryVerdict::JetDeterminate);
+        }
     }
 }
