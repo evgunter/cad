@@ -145,6 +145,13 @@ impl<T: SpanLocate> Keyed<T> {
     /// by key, each over its span with which of its ends (the curve's
     /// start, then its end) lies on what they share. An edge with no
     /// geometry is left out: its locus is its vertex, which is shared.
+    ///
+    /// **To ask before this is wired: a tie.** A face's boundary names its
+    /// cells by the class of a tie (`crate::clearance::PointTies`), so an
+    /// end here may be one of several vertices of the body, up to the band
+    /// apart, and an edge here may be a tied one. No reader of the rests
+    /// has asked whether a head may start at such an end, or a rest be
+    /// taken off such an edge.
     #[cfg_attr(
         not(test),
         expect(

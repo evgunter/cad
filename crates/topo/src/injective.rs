@@ -2816,14 +2816,17 @@ impl<'c> CarrierLaps<'c> {
         Self { c, span, closed }
     }
 
-    /// An edge's carrier, closed where its ends are one vertex
-    /// ([`closed`]), and off a conic, which no lap closes, one vertex of the
-    /// body and not two a tie names as one ([`Rim::tied_ends`]); `None` for
-    /// null scaffolding.
+    /// An edge's carrier, closed where its ends are one vertex of the body
+    /// ([`closed`], and not two vertices a tie names as one,
+    /// [`Rim::tied_ends`]); `None` for null scaffolding. A conic whose ends
+    /// are tied is open too: it repeats by a turn, and its span is a turn
+    /// less the tie's gap, or next to nothing, so a run unwrapped through
+    /// its seam by the span's width ([`edge_piece`]) would read it off its
+    /// own parameters.
     fn of_rim(e: &'c Rim) -> Option<Self> {
         let (c, span) = e.arc.as_ref()?;
-        let laps = closed(e) && (is_conic(c) || !e.tied_ends);
-        Some(Self::of(c, (span.0.lo(), span.1.hi()), laps))
+        let one_vertex = closed(e) && !e.tied_ends;
+        Some(Self::of(c, (span.0.lo(), span.1.hi()), one_vertex))
     }
 
     /// Whether it is read by laps: a closed edge whose carrier is no
@@ -3871,14 +3874,15 @@ fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) ->
 /// point the corner was placed from** ([`sign_on`]'s corner at a vertex):
 /// `ψ` at the image of a two-line corner's origin `o`, where `ψ` is a
 /// plane `n·(p − q)` and `o` is the plain projection of the point the
-/// corner is spelled from, `L` (its edge's end `L(t_v)`), into the face's chart ([`Origin::end`]). `None`
+/// corner is spelled from, `L` (an edge's end `L(t_v)`, either edge's, or
+/// the stored vertex), into the face's chart ([`Origin::end`]). `None`
 /// anywhere else, which the round trip reads as before.
 ///
 /// **Why it is the same value.** The chart of a plane face is its frame
 /// `(origin, u, v, n_f)`, orthonormal: [`plane_point`] places `L` at
 /// `o = ((L − origin)·u, (L − origin)·v)` and the chart maps `o` to
 /// `Φ(o) = origin + o_u·u + o_v·v`, so `Φ(o) = L − d·n_f` with
-/// `d = n_f·(L − origin)`, the end's offset from its face's plane. Then
+/// `d = n_f·(L − origin)`, the point's offset from its face's plane. Then
 /// `ψ(Φ(o)) = n·(L − q) − d·(n·n_f)`. That holds for each rigid frame
 /// the enclosure means, the face's true frame among them, and every factor
 /// is read here in interval arithmetic over the same frame and the same
@@ -3933,7 +3937,8 @@ fn plane_corner_value(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side)) -> Opt
     let meets = |a: Interval, b: Interval| a.lo() <= b.hi() && b.lo() <= a.hi();
     assert!(
         meets(placed.x, o[0]) && meets(placed.y, o[1]),
-        "a corner's origin is its edge's end placed in the chart: {placed:?} against {o:?}"
+        "a corner's origin is the point it is spelled from, an edge's end or the stored vertex, \
+         placed in the chart: {placed:?} against {o:?}"
     );
     let nf = frame.axis();
     let d = nf.dot(l - frame.origin());
@@ -11041,6 +11046,7 @@ fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> O
 fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<ChartCurve> {
     let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| c.is_curved())?;
     let row = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band).ok()?;
+    // Closed by its names, a tie's included: `ChartCurve::deck` says why.
     ChartCurve::of(row, (t0.lo(), t1.hi()), closed(rim))
 }
 
@@ -12840,6 +12846,13 @@ impl ChartCurve {
     /// turns, for a wall image, whose lap moves `v` by a turn but which
     /// only [`present_wall`] continues through its join, and for a focal
     /// image, which no reading continues through a join.
+    ///
+    /// **An edge closed by a tie's name alone may ask** ([`Rim::tied_ends`]):
+    /// the name grants no lap. The row's own two ends must stand within
+    /// [`DECK_GAP`] of whole turns here, their displacement is in the shift,
+    /// and a lap only adds points to what a reading holds. A closed form is
+    /// continued only where its span is a whole turn ([`whole_turn`]), whose
+    /// two ends are one point of the carrier.
     fn deck(&self, axis: Axis) -> Option<(i64, Interval)> {
         let whole = |l: Interval| {
             [(0.0, 0_i64), (1.0, 1), (-1.0, -1)]
@@ -76397,6 +76410,54 @@ mod carrier_lap_rows {
             SPAN.0 <= lo && hi <= SPAN.1 && hi - lo > 0.75 * w(),
             "the piece is on the span, end to end: ({lo}, {hi})"
         );
+    }
+
+    /// **An open arc whose ends a tie names as one is read on its span**
+    /// ([`Rim::tied_ends`]). A circle's arc 0.05 rad short of a turn, and a
+    /// box over its two ends: every parameter whose point lies in the box is
+    /// in the hull, a turn on or not. Read cyclically, the pieces past the
+    /// seam are moved by the arc's own width, not a turn, and the hull ends
+    /// 0.05 rad short of the box. Red if a conic with tied ends is read
+    /// through its seam.
+    #[test]
+    fn an_open_arc_with_tied_ends_is_read_on_its_span() {
+        let end = core::f64::consts::TAU - 0.05;
+        let circle = Curve3::circle(
+            Point3::new(at(0.0), at(0.0), at(0.0)),
+            Vec3::new(at(0.0), at(0.0), at(1.0)),
+            geom_core::Size::fixture(at(1.0)),
+            Vec3::new(at(1.0), at(0.0), at(0.0)),
+        );
+        let rim = Rim {
+            arc: Some((circle.clone(), (at(0.0), at(end)))),
+            ends: [key(1); 2],
+            tied_ends: true,
+            ..Rim::bare()
+        };
+        let laps = CarrierLaps::of_rim(&rim).expect("a carrier");
+        // Angles −0.06 to 0.08 of the circle, and no other of the arc's.
+        let (lo_y, hi_y) = (-(0.06_f64.sin()), 0.08_f64.sin());
+        let over = Point3::new(
+            Interval::from_bounds(0.99, 1.01),
+            Interval::from_bounds(lo_y, hi_y),
+            Interval::from_bounds(-0.01, 0.01),
+        );
+        let (lo, hi) = edge_piece(&laps, &[over]).expect("a piece");
+        let mut inside = 0;
+        for i in 0..=2000 {
+            let t = end * f64::from(i) / 2000.0;
+            let p = circle.eval(at(t));
+            if !(over.x.lo() <= p.x.lo() && p.y.lo() >= lo_y && p.y.hi() <= hi_y) {
+                continue;
+            }
+            inside += 1;
+            let held = [t, t + core::f64::consts::TAU];
+            assert!(
+                held.iter().any(|&t| lo <= t && t <= hi),
+                "{t} is in the box and not in ({lo}, {hi})"
+            );
+        }
+        assert!(inside > 20, "the box holds a stretch of the arc: {inside}");
     }
 
     /// **A run across a straight-angle join advances one way**: the

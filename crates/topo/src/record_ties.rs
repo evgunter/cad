@@ -408,9 +408,10 @@ fn a_recorded_edge_tie_is_shared_and_only_there() {
 /// body holds real ties: two pinches tied by record on point keys of their
 /// own, wedge corners resting inside an edge, pyramid apexes resting inside
 /// a face, and two wedges' edges tied end to end. On every face, each end of
-/// each whole rim holds a pin exactly where its vertex is in no tie. Red if
-/// a pin is kept at a class of vertices, or at a vertex tied inside an edge
-/// or a face, which its own faces name as itself.
+/// each whole rim holds a pin exactly where neither its vertex nor its edge
+/// is in a tie. Red if a pin is kept at a class of vertices, at a vertex
+/// tied inside an edge or a face, which its own faces name as itself, or on
+/// a tied edge.
 #[test]
 fn an_end_pin_is_withheld_at_every_tied_vertex_and_nowhere_else() {
     let mut pinched = two_pinches();
@@ -449,6 +450,8 @@ fn an_end_pin_is_withheld_at_every_tied_vertex_and_nowhere_else() {
         tied.extend(ties.on_edges.iter().map(|&(v, _)| v));
         tied.extend(ties.on_faces.iter().map(|&(v, _)| v));
         assert!(!tied.is_empty(), "{what}: the body holds a tie");
+        let lined: std::collections::BTreeSet<crate::EdgeKey> =
+            ties.edges.iter().flatten().map(|&(e, _)| e).collect();
         let (mut withheld, mut kept) = (0, 0);
         for (face, boundary) in crate::clearance::gate_boundaries(&of) {
             for rim in &boundary.edges {
@@ -458,7 +461,10 @@ fn an_end_pin_is_withheld_at_every_tied_vertex_and_nowhere_else() {
                     continue;
                 }
                 let ends = <[_; 2]>::from(crate::query::edge_ends(of.body(), rim.key));
-                let free = ends.map(|v| !tied.contains(&v));
+                // A tied edge's rim is read on its class's carrier: neither
+                // of its pins is kept, whatever its far end is.
+                let whole = !lined.contains(&rim.key);
+                let free = ends.map(|v| whole && !tied.contains(&v));
                 assert_eq!(
                     boundary.pins_held(rim),
                     free,
