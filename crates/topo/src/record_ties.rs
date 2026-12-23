@@ -3782,8 +3782,10 @@ fn a_tangency_undecided_one_way_is_no_parting() {
 ///   outside the wall's tangent plane, over it and under it;
 /// - the tie granted with its parting unread, or with it turned over: not
 ///   `Embedded`. The question holds what it reads to the tie, so a wrong tie
-///   is no certificate. These two are asked within a small budget, which the
-///   tie as read is answered in; at the gate's they walk to its end.
+///   is no certificate. At the gate's budget either is refused today,
+///   `Uncertified` by the `Departure` arm at the touch, and is no false
+///   `Crosses`. Here the two are asked within a small budget, which they run
+///   out of and the tie as read does not.
 #[test]
 fn a_tangent_on_a_drums_rim_is_shared_by_its_parting() {
     use crate::rest_facts::MeetingPart;
@@ -3883,37 +3885,66 @@ fn a_tangent_part_that_goes_into_the_drum_is_not_passed() {
     assert!(!matches!(got, Embedding::Embedded), "{got:?}");
 }
 
-/// **A drum and a wedge that touch at a tangent point finish as one solid.**
-/// The drum, a bar across its top rim, an arm from the bar round to the wedge
-/// ([`tangent_wedge`]), and the wedge, united: the union decides the touch at
-/// `(0, −1, 1)`, inside both edges, and records it, the finish ties it by its
-/// parting, and the question finds the solid embedded beside it.
-#[test]
-fn a_drum_and_a_wedge_tangent_to_its_rim_finish_as_one_solid() {
-    let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
-    let drum = crate::finish(crate::Built::of(drum), tol()).expect("the drum finishes");
+/// The drum, a bar across its top rim, an arm from the bar round to the
+/// wedge ([`tangent_wedge`]), and the wedge, united by `unite` ([`united`] at
+/// that scalar). The union decides the touch at `(0, −1, 1)`, inside both
+/// edges, and records it; the finish ties it by its parting, and the question
+/// finds the one solid embedded beside it.
+fn assert_a_drum_and_a_tangent_wedge_finish<T: geom_core::Decide + crate::AtRestPolicy>(
+    unite: fn(&T::Finished, &T::Finished) -> T::Finished,
+) {
+    let finish =
+        |body: Body<T>| crate::finish(crate::Built::of(body), tol()).expect("an operand finishes");
     let (o, a, b, c) = tangent_wedge();
-    let wedge = crate::test_support_fixtures::mapped_cube::<f64>(
+    let wedge = crate::test_support_fixtures::mapped_cube::<T>(
         move |u, v, w| {
-            let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
+            let k = |i: usize| T::from_f64(o[i] + u * a[i] + v * b[i] + w * c[i]);
             Point3::new(k(0), k(1), k(2))
         },
         tol(),
     );
-    let wedge = crate::finish(crate::Built::of(wedge), tol()).expect("the wedge finishes");
-    let held = all_united(&[
-        drum,
-        block((0.8, 1.5), (-2.0, 0.3), (0.5, 1.2)),
-        block((-0.15, 1.2), (-1.9, -1.3), (0.6, 1.7)),
-        wedge,
-    ]);
-    assert_eq!(held.solids().count(), 1, "one solid");
-    let read = crate::census::self_ties(&held, held.records(), false, band());
-    let (meeting, _) = the_tangency(&read);
-    assert!(
-        read.unread.is_empty() && (meeting.at - Point3::new(0.0, -1.0, 1.0)).norm() < 1e-9,
-        "the touch, tied: {read:?}"
+    let held = [
+        block_at::<T>((0.8, 1.5), (-2.0, 0.3), (0.5, 1.2)),
+        block_at::<T>((-0.15, 1.2), (-1.9, -1.3), (0.6, 1.7)),
+        finish(wedge),
+    ]
+    .iter()
+    .fold(
+        finish(crate::test_support_fixtures::seamless_drum::<T>(
+            1.0,
+            1.0,
+            tol(),
+        )),
+        |body, part| unite(&body, part),
     );
+    let body: &Body<T> = &held;
+    assert_eq!(body.solids().count(), 1, "one solid");
+    let read = crate::census::self_ties(body, crate::FinishedBody::records(&held), false, band());
+    assert!(
+        read.unread.is_empty()
+            && matches!(
+                read.ties.meetings.as_slice(),
+                [crate::rest_facts::MeetingTie {
+                    part: crate::rest_facts::MeetingPart::Tangent(_),
+                    ..
+                }]
+            ),
+        "one tangent touch, tied: {read:?}"
+    );
+}
+
+/// **A drum and a wedge that touch at a tangent point finish as one solid**
+/// ([`assert_a_drum_and_a_tangent_wedge_finish`]).
+#[test]
+fn a_drum_and_a_wedge_tangent_to_its_rim_finish_as_one_solid() {
+    assert_a_drum_and_a_tangent_wedge_finish::<f64>(united);
+}
+
+/// [`a_drum_and_a_wedge_tangent_to_its_rim_finish_as_one_solid`] at
+/// `Interval`.
+#[test]
+fn a_drum_and_a_wedge_tangent_to_its_rim_finish_at_interval() {
+    assert_a_drum_and_a_tangent_wedge_finish::<geom_core::Interval>(united);
 }
 
 /// **A tangent tie moves with its body** ([`crate::Tier3Facts::moved`]): the
