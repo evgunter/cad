@@ -831,3 +831,214 @@ fn the_bend_keeps_a_grazing_lean_in_band() {
     let found = gate(&pose);
     assert_eq!(said(&found), Said::Other, "{found:?}");
 }
+
+// ---------------------------------------------------------------------
+// The fix pass (`5df5fc5517`): the wall's second meeting.
+
+fn bore_ar() -> AtRestBody<f64> {
+    ar(Host::Bore.body())
+}
+
+/// A piece in the unit bore, its edge at `(1, 0)`: one wall to the point
+/// at `angle` round the bore and `reach` of its radius, the other to a
+/// point inside the cavity.
+fn chorded(angle: f64, reach: f64, z0: f64, h: f64) -> Body<f64> {
+    let b = (reach * angle.cos(), reach * angle.sin());
+    let c = (0.5 * (angle + 0.6).cos(), 0.5 * (angle + 0.6).sin());
+    over(vec![bulge_loop(corners(&[(1.0, 0.0), b, c]))], z0, h)
+}
+
+/// What the gate says of `piece` in `host`, its edge at `(1, 0)`.
+fn word(host: &Body<f64>, piece: &Body<f64>) -> String {
+    let Some(pose) = posed(host, piece, 1.0) else {
+        return "no pose".into();
+    };
+    let found = gate(&pose);
+    let s = format!("{:?} {found:?}", said(&found));
+    s[..s.len().min(230)].to_string()
+}
+
+/// A wall ending short of, on and past the bore, in either half of it.
+#[test]
+fn back_v1_a_wall_ending_at_the_bore() {
+    let host = Host::Bore.body();
+    let mut wrong = Vec::new();
+    for angle in [1.0_f64, 2.0, 3.0, 0.02, 0.3] {
+        for gap in [-1e-2, -1e-6, -3e-8, -3e-9, 0.0, 3e-9, 3e-8, 1e-6, 1e-3, 0.1] {
+            let got = word(&host, &chorded(angle, 1.0 + gap, 0.2, 0.6));
+            eprintln!("V1 angle {angle} gap {gap:e}: {got}");
+            if gap <= 0.0 && got.starts_with("Crossing") {
+                wrong.push(format!("angle {angle} gap {gap:e}: {got}"));
+            }
+            if gap >= 1e-6 && got.starts_with("Clear") {
+                wrong.push(format!("MISSED angle {angle} gap {gap:e}: {got}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The bore opened by a keyway where the wall comes back: the cylinder's
+/// face is not there, and the piece stands in the keyway clear.
+#[test]
+fn back_v2_a_keyway_at_the_second_meeting() {
+    let keyway = |z0: f64, h: f64| ar(over(vec![rect(-1.6, -0.5, -0.8, 0.5)], z0, h));
+    let angle = 170.0_f64.to_radians();
+    for (name, key, piece, valid) in [
+        (
+            "keyway all along",
+            keyway(-0.5, 2.0),
+            chorded(angle, 1.2, 0.2, 0.6),
+            true,
+        ),
+        (
+            "window, piece inside it",
+            keyway(0.1, 0.8),
+            chorded(angle, 1.2, 0.2, 0.6),
+            true,
+        ),
+        (
+            "window, piece longer",
+            keyway(0.4, 0.2),
+            chorded(angle, 1.2, 0.2, 0.6),
+            false,
+        ),
+        (
+            "window beside the piece",
+            keyway(0.85, 0.1),
+            chorded(angle, 1.2, 0.2, 0.6),
+            false,
+        ),
+    ] {
+        let Some(host) = report(
+            &format!("V2 {name} host"),
+            topo::subtract(&bore_ar(), &key, tol()),
+        ) else {
+            continue;
+        };
+        let got = word(&host, &piece);
+        eprintln!("V2 {name}: valid {valid}: {got}");
+        assert!(
+            !(valid && got.starts_with("Crossing")),
+            "{name}: a valid body called a crossing: {got}"
+        );
+        assert!(
+            !(!valid && got.starts_with("Clear")),
+            "{name}: missed: {got}"
+        );
+    }
+}
+
+/// Long darts on the bore: every wall into the cavity is back through the
+/// bore within its length, so no wedge on the cavity's side is clear.
+#[test]
+fn back_v3_long_darts_in_the_bore() {
+    let host = Host::Bore.body();
+    let mut wrong = Vec::new();
+    for (n1, t1) in angles() {
+        for (n2, t2) in angles() {
+            let mut w = t2 - t1;
+            if w <= 0.0 {
+                w += 2.0 * PI;
+            }
+            if !(0.08..=3.0).contains(&w) {
+                continue;
+            }
+            let t2 = t1 + w;
+            let (a, b, c) = (u(t1), u(t2), u(t1 + w / 2.0));
+            let section = [
+                (1.0, 0.0),
+                (1.0 + 2.5 * a.0, 2.5 * a.1),
+                (1.0 + 3.0 * c.0, 3.0 * c.1),
+                (1.0 + 2.5 * b.0, 2.5 * b.1),
+            ];
+            let piece = over(vec![bulge_loop(corners(&section))], 0.2, 0.6);
+            let got = word(&host, &piece);
+            if got.starts_with("Clear") {
+                wrong.push(format!("{n1}..{n2}: {got}"));
+            }
+        }
+    }
+    eprintln!("V3 clear: {}", wrong.len());
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A plug in a bore, joined to the block by a bar: the plug's edges lie in
+/// a face of their own solid, and each of its sides ends on that face.
+#[test]
+fn back_v5_a_plug_in_its_own_bore() {
+    let plug = ar(over(vec![rect(-0.6, -0.8, 0.6, 0.8)], 0.2, 0.6));
+    let Some(both) = report("V5 bore∪plug", topo::union(&bore_ar(), &plug, tol())) else {
+        panic!("the plug in the bore builds");
+    };
+    let bar = ar(over(vec![rect(-0.3, 0.5, 0.3, 1.5)], 0.4, 0.2));
+    let one = report("V5 (bore∪plug)∪bar", topo::union(&both, &bar, tol()));
+    let two = report("V5 bar∪(bore∪plug)", topo::union(&bar, &both, tol()));
+    assert!(one.is_some() && two.is_some());
+    // A plug of five sides, no two of its corners mirror images.
+    let five = [0.0_f64, 1.1, 2.3, 3.9, 5.2].map(|a| (a.cos(), a.sin()));
+    let plug = ar(over(vec![bulge_loop(corners(&five))], 0.2, 0.6));
+    let both = report("V5 bore∪five", topo::union(&bore_ar(), &plug, tol()));
+    let other = report("V5 five∪bore", topo::union(&plug, &bore_ar(), tol()));
+    assert!(both.is_some() && other.is_some());
+}
+
+/// What the gate says of `piece` in `host`, its edge at `(x, 0)`.
+fn word_at(host: &Body<f64>, piece: &Body<f64>, x: f64) -> String {
+    let Some(pose) = posed(host, piece, x) else {
+        return "no pose".into();
+    };
+    let found = gate(&pose);
+    let s = format!("{:?} {found:?}", said(&found));
+    s[..s.len().min(200)].to_string()
+}
+
+/// A round wall, bulging either way, from the edge to the bore, short of
+/// it, on it and past it; and the flat wall again at two other scales.
+#[test]
+fn back_v1r_round_walls_and_scales() {
+    use geom_core::Point2;
+    let mut wrong = Vec::new();
+    let mut judge = |what: String, gap: f64, got: String| {
+        eprintln!("V1r {what} gap {gap:e}: {got}");
+        if gap <= 0.0 && got.starts_with("Crossing") {
+            wrong.push(format!("{what} gap {gap:e}: {got}"));
+        }
+        if gap >= 1e-6 && got.starts_with("Clear") {
+            wrong.push(format!("MISSED {what} gap {gap:e}: {got}"));
+        }
+    };
+    let gaps: [f64; 8] = [-1e-2, -1e-6, -3e-8, 0.0, 3e-8, 1e-6, 1e-3, 0.05];
+    for scale in [1.0_f64, 0.01, 100.0] {
+        let s = scale;
+        let host = over(
+            vec![
+                rect(-2.0 * s, -2.0 * s, 2.0 * s, 2.0 * s),
+                circle((0.0, 0.0), s, PI / 2.0),
+            ],
+            0.0,
+            1.0,
+        );
+        for angle in [1.0_f64, 2.0, 3.0] {
+            for bulge in [0.0, 0.2, -0.2] {
+                if s != 1.0 && bulge != 0.0 {
+                    continue;
+                }
+                for gap in gaps {
+                    let reach = s + gap * if gap.abs() >= 1e-2 { s } else { 1.0 };
+                    let b = Point2::new(reach * angle.cos(), reach * angle.sin());
+                    let c =
+                        Point2::new(0.6 * s * (angle + 1.5).cos(), 0.6 * s * (angle + 1.5).sin());
+                    let section = vec![(Point2::new(s, 0.0), bulge), (b, 0.0), (c, 0.0)];
+                    let piece = over(vec![bulge_loop(section)], 0.2, 0.6);
+                    judge(
+                        format!("scale {s} angle {angle} bulge {bulge}"),
+                        gap,
+                        word_at(&host, &piece, s),
+                    );
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
