@@ -22,7 +22,7 @@ is a closed form, so its distance is read directly; a crossing's is the
 farthest of the box its zero is contracted to. Measure first how far the
 ends that marches lay stand from theirs.
 
-## Closed (2026-12-23, PR 10120)
+## Closed (2026-12-23, PR 10242)
 
 An end is at a node where the node stands within ε of it in space, read
 at the farthest of the box the node is held in
