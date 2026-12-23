@@ -73,12 +73,9 @@ fn healthy(session: &DocSession) -> BTreeMap<RecipeNodeId, String> {
 
 fn attempt(session: &mut DocSession, op: SessionOp, log: &mut Vec<String>, what: String) {
     let out = session.perform(op);
-    match out.refusal {
-        None => {
-            session.pump();
-            log.push(what);
-        }
-        Some(_) => {}
+    if out.refusal.is_none() {
+        session.pump();
+        log.push(what);
     }
 }
 
