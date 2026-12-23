@@ -86,10 +86,11 @@ pairs no longer do.
 ## Mended
 
 `part_gap` (`crates/topo/src/clearance.rs`) reads a straight piece as the
-hull of its two ends' enclosures (`Piece::ends`), which holds it, in place of
+hull of its two ends' enclosures (`Stretch::extent`), which holds it, in place of
 its box. Every one of these pairs is `Embedded`, at both scalars and the
 three `ε`, in at most 306 cuts and 33 ms where each took about a second. So
-the test's bracket pins are gone, and it asks for `Embedded`. The bracket was
+the test pins no bracket on them, and asks for `Embedded`; the brackets it still
+pins, of pairs at the band's edge, are held to the distance itself. The bracket was
 the reading's weakness, as the test's own comment said.
 
 It reaches any straight part beside a plane face whose cells the region does
@@ -103,9 +104,15 @@ still refuses.
 read as its box, and the plane part read as nothing, each turn both slab
 rows and the extruded one red.
 
-Two rows of `part_distance` hold the reading itself, at the three ε: a line
+Four rows of `part_distance` hold the reading itself, at the three ε: a line
 alone is read as its ends (an arc and a cornered degree-one spline read as
 their chords are red), and a turned segment 9 and 11 ε from a trim, on both
 sides of the plane and beside two opposite edges, has a gap never past its
 distance and within a hundredth of it (red with the piece read as its box,
-and with the gap read a third too far).
+and with the gap read a third too far);
+a segment at a slant is as near as its nearer end, whichever that is (red with
+either end alone); and an arc's gap is never past its bulge (red with the arc
+read as its chord).
+
+**The longest idle run before a cut that paid**, on these pairs asked alone at
+ε 1e-9: 38 cuts at `f64` and 64 at `Interval`, in readings that clear within 306.

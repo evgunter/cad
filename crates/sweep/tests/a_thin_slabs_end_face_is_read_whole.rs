@@ -84,6 +84,10 @@ const SLABS: [(f64, Height); 5] = [
 /// door's bands in any placement.
 const LEAN: f64 = 0.9;
 
+/// How far a distance between two of a placed slab's faces may lie from the
+/// closed form, in metres: some ulps of a coordinate a hundred units out.
+const ROUNDING: f64 = 1e-13;
+
 /// A slab's placement.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Pose {
@@ -259,14 +263,16 @@ struct Slab {
     caps: [FaceKey; 2],
     /// The long wall at `y = 0`.
     front: FaceKey,
+    /// `h·Kε`: how far the caps stand apart, and the front wall's far edge
+    /// from the top cap.
+    apart: f64,
     /// **The two pairs parted by their slant alone**: a cap and the end
     /// wall whose far edge has its feet outside it. The lean puts them
     /// `0.9ε` out, so the edge stands `√(K² + 0.81)·ε` from the cap, 0.4%
     /// past the band, where its height over the cap's plane is the band to
     /// rounding. The feet are too near the trim to be placed off the cap, so
-    /// the cells part the pair, and only where the edge is read as it runs: a
-    /// turned edge's box is as thick as it is long, and hides the slant until
-    /// it is cut to a few hundredths of the band.
+    /// the cells part the pair, reading the edge as it runs: a turned edge's
+    /// box is as thick as it is long.
     slant: [[FaceKey; 2]; 2],
     links: Links,
 }
@@ -314,6 +320,7 @@ impl Slab {
         Self {
             caps,
             front,
+            apart: slab.1.in_bands() * edge,
             slant,
             links,
         }
@@ -331,7 +338,9 @@ fn names(a: FaceKey, b: FaceKey, pair: [FaceKey; 2]) -> bool {
     [a, b] == pair || [b, a] == pair
 }
 
-/// How the verdict reads, where it is one a whole slab is measured at.
+/// How the verdict reads, where it is one a whole slab is measured at. A
+/// bracket is one where both its ends are the closed-form distance
+/// ([`Slab::apart`]), to [`ROUNDING`]; any other reads as nothing.
 fn reads(slab: &Slab, verdict: &Embedding) -> Option<Reads> {
     let (a, b, how) = match verdict {
         Embedding::Embedded => return Some(Reads::Embedded),
@@ -339,9 +348,26 @@ fn reads(slab: &Slab, verdict: &Embedding) -> Option<Reads> {
             (*a, *b, Reads::Sliver)
         }
         Embedding::Refused(
-            EngineRefusal::BandGap { a, b, near, .. }
-            | EngineRefusal::BracketBudget { a, b, near, .. },
-        ) if near.is_some() => (*a, *b, Reads::BandGap),
+            EngineRefusal::BandGap {
+                a,
+                b,
+                near: Some(_),
+                separation: (low, high),
+                ..
+            }
+            | EngineRefusal::BracketBudget {
+                a,
+                b,
+                near: Some(_),
+                separation: (low, high),
+                ..
+            },
+        ) if [low, high]
+            .iter()
+            .all(|end| (*end - slab.apart).abs() <= ROUNDING) =>
+        {
+            (*a, *b, Reads::BandGap)
+        }
         _ => return None,
     };
     names(a, b, slab.front_and_top()).then_some(how)
@@ -408,16 +434,21 @@ fn hold(got: &[Reading<'_>], row: &Row) {
     }
 }
 
-/// **The slant pairs of each mirrored slab at the band's edge, asked alone,
-/// are embedded** ([`Slab::slant`]): `(width, which pair, its verdict)`. Red
-/// where a straight edge is read as its box: the pair then stalls with its
-/// low end at the edge's height, or spends its cuts.
-fn the_slant_pairs(got: &[(f64, usize, Embedding)]) {
-    assert_eq!(got.len(), 6, "two pairs of each slab at the band's edge");
-    for (width, which, verdict) in got {
+/// **The slant pairs of each slab at the band's edge, moved in a generic
+/// pose ([`Pose::Turned`], [`Pose::Mirrored`]) and asked alone, are
+/// embedded** ([`Slab::slant`]): `(width, pose, which pair, its verdict)`.
+/// Red where a straight edge is read as its box: the pair then stalls with
+/// its low end at the edge's height, or spends its cuts.
+fn the_slant_pairs(got: &[(f64, Pose, usize, Embedding)]) {
+    assert_eq!(
+        got.len(),
+        12,
+        "two pairs of each slab at the band's edge, in two poses"
+    );
+    for (width, pose, which, verdict) in got {
         assert!(
             matches!(verdict, Embedding::Embedded),
-            "slant pair {which} of the slab {width} wide reads {verdict:?}"
+            "slant pair {which} of the slab {width} wide, {pose:?}, reads {verdict:?}"
         );
     }
 }
@@ -441,9 +472,9 @@ macro_rules! every_pose {
                     pose,
                     verdict: asked!(body, body.faces().map(|(key, _)| key)),
                 });
-                if slab.1 == Height::AtTheBand && pose == Pose::Mirrored {
+                if slab.1 == Height::AtTheBand && [Pose::Turned, Pose::Mirrored].contains(&pose) {
                     for (which, pair) in faces.slant.into_iter().enumerate() {
-                        slant.push((slab.0, which, asked!(body, pair)));
+                        slant.push((slab.0, pose, which, asked!(body, pair)));
                     }
                 }
             }

@@ -12,7 +12,7 @@ between two hulls' supports along one direction (`support_gap`), a distance
 from below that needs no premise on either shape:
 - `part_gap` (`crates/topo/src/clearance.rs`), an undecided cell of a plane
   face: the face's part of the cell against the piece's two ends, or its box
-  where it is no line (`Piece::ends` in `clearance/part_distance.rs`). It
+  where it is no line (`Stretch::extent` in `clearance/part_distance.rs`). It
   searches the direction from the normal and the line of centres.
 - `piece_off_cell` (the same file, on `embed/rest-beside-a-spline`, not on
   main yet), a cell of a spline face: the cell's restricted net against the
