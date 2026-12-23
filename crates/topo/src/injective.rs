@@ -35858,16 +35858,41 @@ mod presentation_rows {
         }
     }
 
-    /// **A convex wall in its partner's own plane is not certified**: a
-    /// dovetail on the edge from `(3, −2)` to `(4, −2)` and a square on the
-    /// same edge, in one plane and lying over one another. The dovetail is
-    /// presented, so what refuses the pair is that no separator signs it.
+    /// **A convex wall within the band of its partner's plane is not
+    /// certified**: a dovetail on the edge from `(3, −2)` to `(4, −2)` and
+    /// a square on the same edge, lying over one another, the dovetail
+    /// turned about the edge until its far side stands no way off the
+    /// square's plane, half of ε and three ε, inside the escalation band.
+    /// Stood a hundred bands off, the pair is certified. The dovetail is
+    /// presented each time, so what refuses the pair is that no separator
+    /// signs it.
     /// Red if a side read past its edge's ends, or a face lying in the
     /// separator, is taken as departing it.
     #[test]
-    fn a_convex_wall_in_its_partners_plane_is_not_certified() {
-        let with_facts = |pts: &[(f64, f64)]| {
-            let (plane, mut b) = polygon_face(pts);
+    fn a_convex_wall_in_band_of_its_partners_plane_is_not_certified() {
+        let with_facts = |pts: &[(f64, f64)], rise: f64| {
+            let (_, flat) = polygon_face(pts);
+            let sides: Vec<Seg> = (0..pts.len())
+                .map(|i| {
+                    let j = (i + 1) % pts.len();
+                    let k = |i: usize| u64::try_from(i + 1).expect("a few corners");
+                    (k(i), pts[i], pts[j], [k(i), k(j)])
+                })
+                .collect();
+            // Turned about the line `y = −2`, the chart's own.
+            let up = [0.0, (1.0 - rise * rise).sqrt(), rise];
+            let origin = [0.0, 2.0 * up[1] - 2.0, 2.0 * rise];
+            let (plane, mut b) = faced(origin, [1.0, 0.0, 0.0], up, &sides);
+            b.walk = flat.walk;
+            for (i, &(x, y)) in pts.iter().enumerate() {
+                let k = u64::try_from(i + 1).expect("a few corners");
+                let p = Point3::new(
+                    iv0(x),
+                    iv0(origin[1] + y * up[1]),
+                    iv0(origin[2] + y * rise),
+                );
+                b.vertices.insert(vertex(k), p);
+            }
             b.facts = Some(Facts {
                 edge_runs: BTreeMap::from([(
                     edge(1),
@@ -35877,24 +35902,36 @@ mod presentation_rows {
             });
             (plane, b)
         };
-        let wall = with_facts(&[(3.0, -2.0), (4.0, -2.0), (5.0, -1.0), (2.0, -1.0)]);
-        let square = with_facts(&[(3.0, -2.0), (4.0, -2.0), (4.0, -1.0), (3.0, -1.0)]);
+        let tol = Tol::witness();
+        let square = with_facts(&[(3.0, -2.0), (4.0, -2.0), (4.0, -1.0), (3.0, -1.0)], 0.0);
         let local = holding(&[0, 1, 2, 3], &[1, 2]);
         let cell = ((1.0, 6.0), (-3.0, 0.0));
-        let read = present_near(&wall.0, &wall.1, cell, &local, (&[0], &[]));
-        assert!(matches!(read, Ok(Presentation::Of(_))), "the wall is read");
-        let (x, y) = (
-            cell_keyed(1, &wall, &local, cell.0, cell.1),
-            cell_keyed(2, &square, &local, cell.0, cell.1),
-        );
         let near = Near {
             edges: vec![(0, 0)],
             vertices: vec![vertex(1), vertex(2)],
         };
         let none = FacePoses::default();
-        for (x, y) in [(&x, &y), (&y, &x)] {
-            let got = departure(x, y, &near, band(), true, (&none, &none));
-            assert!(!matches!(got, Outcome::Certified { .. }), "{got:?}");
+        for (rise, clear) in [
+            (0.0, false),
+            (0.5 * tol.eps(), false),
+            (3.0 * tol.eps(), false),
+            (100.0 * tol.k() * tol.eps(), true),
+        ] {
+            let wall = with_facts(&[(3.0, -2.0), (4.0, -2.0), (5.0, -1.0), (2.0, -1.0)], rise);
+            let read = present_near(&wall.0, &wall.1, cell, &local, (&[0], &[]));
+            assert!(
+                matches!(read, Ok(Presentation::Of(_))),
+                "the wall is read, {rise:e} off"
+            );
+            let (x, y) = (
+                cell_keyed(1, &wall, &local, cell.0, cell.1),
+                cell_keyed(2, &square, &local, cell.0, cell.1),
+            );
+            for (x, y) in [(&x, &y), (&y, &x)] {
+                let got = departure(x, y, &near, band(), true, (&none, &none));
+                let certified = matches!(got, Outcome::Certified { .. });
+                assert_eq!(certified, clear, "{rise:e} off: {got:?}");
+            }
         }
     }
 

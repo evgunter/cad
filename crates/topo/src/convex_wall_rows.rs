@@ -36,6 +36,16 @@ const HOOK: Section = &[
     [2.0, -0.5],
     [1.0, 0.0],
 ];
+/// The hook the other way round: it comes up past the edge's other end.
+const HOOK_BACK: Section = &[
+    [0.0, 0.0],
+    [-1.0, -0.5],
+    [-1.0, 2.0],
+    [-2.0, 2.0],
+    [-2.0, -1.0],
+    [1.0, -1.0],
+    [1.0, 0.0],
+];
 
 macro_rules! at_scalar {
     ($module:ident, $scalar:ty) => {
@@ -127,13 +137,15 @@ macro_rules! at_scalar {
             }
 
             /// **A wall that comes back through the top past its shared
-            /// edge's end is never embedded.** Red where a wall is read as its
+            /// edge's end, either end, is never embedded.** Red where a wall is read as its
             /// edge's half-plane with no convexity decided: the part of it
             /// over the edge's line is then left out.
             #[test]
             fn a_wall_that_crosses_the_top_past_its_edges_end_is_not_embedded() {
-                let got = asked(HOOK);
-                assert!(!matches!(got, Embedding::Embedded), "the hook: {got:?}");
+                for (what, section) in [("the hook", HOOK), ("the hook back", HOOK_BACK)] {
+                    let got = asked(section);
+                    assert!(!matches!(got, Embedding::Embedded), "{what}: {got:?}");
+                }
             }
         }
     };
