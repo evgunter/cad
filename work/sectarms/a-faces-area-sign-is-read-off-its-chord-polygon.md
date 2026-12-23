@@ -10,7 +10,7 @@ cost: M
 
 Found by PR 10039's review (2026-12-23) and measured on main at 70822dc92.
 
-`polygon_winding` (`crates/geom-brep/src/props/quad/trimmed.rs:2598`)
+`polygon_winding` (`crates/geom-brep/src/props/quad/trimmed.rs:2560`)
 takes the shoelace sum of the `f64` polygon through a trim loop's chord
 points as the loop's winding, and the area is multiplied by its sign.
 Nothing holds the polygon to the image's own turning. An image that bulges
