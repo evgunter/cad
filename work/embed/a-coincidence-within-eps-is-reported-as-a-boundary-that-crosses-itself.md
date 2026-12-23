@@ -5,7 +5,7 @@ title: A coincidence within ε is reported as a boundary that crosses itself, an
 status: open
 opened: 2026-12-23
 priority: P2
-cost: S
+cost: E
 ---
 
 
