@@ -306,6 +306,31 @@ enum Stands {
     Off,
 }
 
+/// NEVER MERGE. With `ZZ_TRACE` set, the first refused place readings: the
+/// span, the point, and who asked.
+fn zz_trace<T: Decide>(e: &str, span: &Span<'_, T>, q: Point3<T>, near: T) {
+    static LEFT: std::sync::LazyLock<std::sync::atomic::AtomicI64> =
+        std::sync::LazyLock::new(|| {
+            std::sync::atomic::AtomicI64::new(
+                std::env::var("ZZ_TRACE")
+                    .ok()
+                    .and_then(|n| n.parse().ok())
+                    .unwrap_or(0),
+            )
+        });
+    if LEFT.load(std::sync::atomic::Ordering::Relaxed) <= 0
+        || LEFT.fetch_sub(1, std::sync::atomic::Ordering::Relaxed) <= 0
+    {
+        return;
+    }
+    println!(
+        "TRACE {} refused {e}\n  carrier {:?}\n  q {q:?} near {near:?}\n{}",
+        std::any::type_name::<T>(),
+        span.carrier,
+        std::backtrace::Backtrace::force_capture()
+    );
+}
+
 /// A point's place on a span: `Zero` on it, `Positive` off it.
 const SPAN_ON: &str = "curve_pair_span_on";
 /// A foot's place against a span's ends: `Zero` within them, `Positive`
@@ -1703,11 +1728,13 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
-        let Answered { answer, value } = self.asked(
-            SPAN_ON,
-            || self.read_steps(q, near, band),
-            SpanRefusal::refused,
-        )?;
+        let Answered { answer, value } = self
+            .asked(
+                SPAN_ON,
+                || self.read_steps(q, near, band),
+                SpanRefusal::refused,
+            )
+            .inspect_err(|e| zz_trace(&format!("{e:?}"), self, q, near))?;
         Ok(match (answer, value) {
             (Stands::At(which), _) => Reading::End(which),
             (Stands::Off, _) => Reading::Off,
