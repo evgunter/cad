@@ -6869,6 +6869,108 @@ mod tests {
         );
     }
 
+    /// The rungs a chart ladder over `extent` 1 at ε = 1e-9 reads whole,
+    /// each with its layout, and its answer. A rung lays one window as
+    /// wide as itself, whose piece is refused above `upto`; `refuses`
+    /// answers for that window alone.
+    #[allow(clippy::unwrap_used, clippy::type_complexity)]
+    fn chart_ladder_of(
+        upto: f64,
+        refuses: impl Fn(f64) -> bool,
+    ) -> (
+        Vec<(f64, crate::ssi::ChartLayout)>,
+        Result<(super::Rung, f64), crate::ssi::SsiError>,
+    ) {
+        use super::{ChartWindow, Rung, Shortfall, SsiTube, UvRect, chart_ladder};
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let window = |w: f64| ChartWindow {
+            rect: UvRect {
+                u: (0.0, w),
+                v: (0.0, 1.0),
+            },
+            mid: 0.5,
+            ends: (0.0, 1.0),
+            node: false,
+        };
+        let mut read = Vec::new();
+        let got = chart_ladder(
+            (1.0, 1.0),
+            band,
+            |radius, _| Some(vec![window(radius)]),
+            |rect| refuses(rect.u.1),
+            |radius, layout| {
+                read.push((radius, layout));
+                let refused = radius > upto;
+                Ok(Some(Rung {
+                    tube: SsiTube::Spatial {
+                        radius,
+                        narrow: None,
+                        nodes: [None, None],
+                    },
+                    clearance: Some(clear()),
+                    boxes: 1,
+                    one_arc: Some(if refused {
+                        Err(Shortfall::Undecided)
+                    } else {
+                        Ok(())
+                    }),
+                    stop: None,
+                    refused_window: refused.then(|| window(radius)),
+                }))
+            },
+        );
+        (read, got)
+    }
+
+    /// **A rung whose window is refused is passed by, and what is taken
+    /// does not change**: with the window asked alone the ladder reads
+    /// its widest rung and the one it takes; with it never refused alone,
+    /// every rung down to that one, and takes the same. Red against a
+    /// ladder that reads every rung whole, and one that passes by a rung
+    /// it would have taken.
+    #[test]
+    #[allow(clippy::panic)]
+    fn a_ladder_passes_by_a_refused_window() {
+        let (every, plain) = chart_ladder_of(1e-3, |_| false);
+        let (few, got) = chart_ladder_of(1e-3, |w| w > 1e-3);
+        assert!(every.len() > 3, "FIXTURE: {every:?}");
+        assert_eq!(few, [every[0], every[every.len() - 1]]);
+        let radius = |got: Result<(super::Rung, f64), _>| match got.map(|(rung, _)| rung.tube) {
+            Ok(crate::ssi::SsiTube::Spatial { radius, .. }) => radius,
+            other => panic!("the ladder takes a rung: {other:?}"),
+        };
+        assert_eq!(radius(got).to_bits(), radius(plain).to_bits());
+    }
+
+    /// **A ladder with nothing to take reports its narrowest rung**, read
+    /// whole on each layout, though its window was refused alone. Red
+    /// against a refusal that speaks from the widest rung, or from none.
+    #[test]
+    fn a_ladder_of_refused_windows_reads_its_narrowest_rung() {
+        use crate::ssi::{ChartLayout, OneArcRefusal, SsiError};
+        let (every, _) = chart_ladder_of(0.0, |_| false);
+        let (few, got) = chart_ladder_of(0.0, |_| true);
+        let narrowest = every[every.len() - 1].0;
+        assert_eq!(
+            few,
+            [
+                every[0],
+                (narrowest, ChartLayout::Runs),
+                (narrowest, ChartLayout::Spans)
+            ]
+        );
+        assert!(
+            matches!(
+                got,
+                Err(SsiError::TubeNotOneArc {
+                    rungs: 1,
+                    cause: OneArcRefusal::Undecided(_)
+                })
+            ),
+            "{got:?}"
+        );
+    }
+
     /// A clearance well past the band.
     fn clear() -> super::Clearance {
         super::Clearance::Clear(geom_core::Interval::from_bounds(0.5, 0.5))
