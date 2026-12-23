@@ -73,6 +73,28 @@ pub(crate) fn principal_radius<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
     }
 }
 
+/// **A cone's curvature arm along a ruling between two of its points**:
+/// the greater of its parallel radii there, as the arm, and each radius
+/// over it. The greater is taken by value, so a dual reads the end its
+/// value does.
+#[must_use]
+pub(crate) fn ruling_arm<T: Real>(cone: &Surface<T>, ends: [Point3<T>; 2]) -> (Lever<T>, [T; 2]) {
+    let [a, b] = ends.map(|p| principal_radius(cone, p));
+    let far = a.max(b);
+    (Lever::curvature_radius(far), [a / far, b / far])
+}
+
+/// **A cone's curvature arm over a piece of a spline carrier**, from
+/// below and from above, off the squared parallel radius the piece holds
+/// ([`crate::contact::Parallel`]).
+#[must_use]
+pub(crate) fn parallel_arms<T: geom_core::Decide>(
+    radius: &crate::contact::Parallel<T>,
+) -> (Lever<T>, Lever<T>) {
+    let (lo, hi) = radius.bounds();
+    (Lever::curvature_radius(lo), Lever::curvature_radius(hi))
+}
+
 /// **An analytic face's curvature arm bounded over a stretch**, from
 /// below and from above: [`curvature_lever_arm`] at every point of
 /// `carrier` over `span`. A uniform arm where the face's is the same at
@@ -301,13 +323,13 @@ mod tests {
     }
 
     /// The arm over the segment from `a` to `b` within a metre's reach,
-    /// as the certified lane reads it at `T`.
-    fn over<T: geom_core::Certifies + geom_core::CertifiedBounds + geom_core::Decide>(
+    /// as `lane` reads it at `T`.
+    fn over<T: geom_core::Decide>(
+        lane: impl crate::NurbsLaneOf<T>,
         chart: &geom::NurbsSurface<T>,
         a: [f64; 3],
         b: [f64; 3],
     ) -> Option<Lever<T>> {
-        use crate::NurbsLaneOf;
         let whole = Vec3::new(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
         let along = whole.normalize();
         let edge = Curve3::line(
@@ -315,7 +337,7 @@ mod tests {
             geom::stated_direction(along).fixture_at(T::from_f64),
         );
         super::chart_arm_over(
-            crate::NurbsLane::certified().arm_reader(),
+            lane.arm_reader(),
             chart,
             &edge,
             (T::zero(), T::from_f64(whole.norm())),
@@ -333,14 +355,18 @@ mod tests {
     fn a_flat_wall_collapsed_at_the_edge_reads_the_whole_reach() {
         let o = [0.0; 3];
         let flat = wall::<f64>(2, &[o, o, [1.0, 0.0, 0.0], [0.7, 0.9, 0.3]], |x| x);
-        let arm = over(&flat, o, [1.0, 0.0, 0.0]).expect("a flat wall bounds its arm");
+        let arm = over(crate::NurbsLane::certified(), &flat, o, [1.0, 0.0, 0.0])
+            .expect("a flat wall bounds its arm");
         assert_eq!(arm.length(), 1.0, "the reach");
         let bowed = wall::<f64>(
             3,
             &[o, o, o, [1.0, 0.0, 0.0], [1.0, 0.6, 0.4], [0.7, 0.9, 0.0]],
             |x| x,
         );
-        assert!(over(&bowed, o, [1.0, 0.0, 0.0]).is_none(), "a cone's apex");
+        assert!(
+            over(crate::NurbsLane::certified(), &bowed, o, [1.0, 0.0, 0.0]).is_none(),
+            "a cone's apex"
+        );
     }
 
     /// **A wall collapsed at its far side reads an arm along its near
@@ -357,9 +383,14 @@ mod tests {
             &[o, o, o, [4.0, -0.5, 0.0], [4.0, 0.0, 0.5], [4.0, 0.5, 0.0]],
             |x| x,
         );
-        let arm = over(&fan, [4.0, -0.5, 0.0], [4.0, 0.5, 0.0])
-            .expect("the pieces beside the arc bound their bend")
-            .length();
+        let arm = over(
+            crate::NurbsLane::certified(),
+            &fan,
+            [4.0, -0.5, 0.0],
+            [4.0, 0.5, 0.0],
+        )
+        .expect("the pieces beside the arc bound their bend")
+        .length();
         // The arc `(4, s − ½, s(1 − s))` bends at `2` at its crown.
         assert!(arm > 0.01 && arm <= 0.5, "{arm}");
     }
@@ -384,13 +415,15 @@ mod tests {
         for h in [1e-9, 1e-3, 1e-2] {
             let boxes = wall::<Interval>(3, &net, |x| Interval::from_bounds(x - h, x + h));
             let (a, b) = ([-0.005, 0.0, -0.5], [0.005, 0.0, -0.5]);
-            let arm = over(&boxes, a, b)
+            let arm = over(crate::NurbsLane::certified(), &boxes, a, b)
                 .unwrap_or_else(|| panic!("h = {h}: a boxed sheet bounds its arm"))
                 .length()
                 .lo();
             let lowest: Vec<_> = net.iter().map(|&[x, y, z]| [x, y, z - h]).collect();
             let member = wall::<f64>(3, &lowest, |x| x);
-            let own = over(&member, a, b).expect("the member's arm").length();
+            let own = over(crate::NurbsLane::certified(), &member, a, b)
+                .expect("the member's arm")
+                .length();
             assert!(
                 own < 0.5,
                 "h = {h}: the member's arm is its distance: {own}"
@@ -409,10 +442,11 @@ mod tests {
         let o = [0.0; 3];
         let net = [o, o, [1.0, 0.0, 0.0], [0.7, 0.9, 0.3]];
         let point = wall::<Interval>(2, &net, Interval::from_f64);
-        let read = over(&point, o, [1.0, 0.0, 0.0]).expect("points held at Interval");
+        let read = over(crate::NurbsLane::certified(), &point, o, [1.0, 0.0, 0.0])
+            .expect("points held at Interval");
         assert!(read.length().lo() >= 1.0, "the reach: {:?}", read.length());
         let boxed = wall::<Interval>(2, &net, |x| Interval::from_bounds(x - 1e-6, x + 1e-6));
-        assert!(over(&boxed, o, [1.0, 0.0, 0.0]).is_none());
+        assert!(over(crate::NurbsLane::certified(), &boxed, o, [1.0, 0.0, 0.0]).is_none());
     }
 
     /// The chart whose net is a flat 3 × 3 grid of side `0.2` about

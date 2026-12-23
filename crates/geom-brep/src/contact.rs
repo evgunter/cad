@@ -225,10 +225,7 @@ impl<T: Decide> AlongFaces<'_, T> {
     /// bounds one); `None` where a face's is not read.
     fn over(self, p: &Piece<T>) -> Option<Bounds<T>> {
         let (a, b) = (p.param(p.num), p.param(p.num + 1));
-        let held = p.parallels.iter().map(|r| {
-            let (lo, hi) = r.bounds();
-            (Lever::curvature_radius(lo), Lever::curvature_radius(hi))
-        });
+        let held = p.parallels.iter().map(crate::curvature_arm::parallel_arms);
         // A cone along a spline carrier is held by the piece itself.
         let along_spline = matches!(self.carrier, Curve3::Nurbs(_));
         let read = self.over_stretch((a.min(b), a.max(b)), along_spline)?;
@@ -697,7 +694,7 @@ pub(crate) struct Piece<T> {
 /// denominator, both Bernstein forms over the piece, so a piece halved
 /// reads the arm of its own half.
 #[derive(Clone, Debug)]
-struct Parallel<T> {
+pub(crate) struct Parallel<T> {
     num: Bern<T>,
     den: Bern<T>,
 }
@@ -715,7 +712,7 @@ impl<T: Real> Parallel<T> {
     }
 
     /// The radius from below and from above.
-    fn bounds(&self) -> (T, T) {
+    pub(crate) fn bounds(&self) -> (T, T) {
         let ((num_lo, num_hi), (den_lo, den_hi)) = (self.num.hull(), self.den.hull());
         (
             (num_lo.max(T::zero()) / den_hi).sqrt(),
@@ -1984,20 +1981,15 @@ fn gradient_piece<T: Decide>(
 /// **A cone's arm along the line `h`**, a ruling ([`along`]), with the
 /// end of it at the apex, if one is: its parallel radius is affine along
 /// the ruling, zero at the apex, so over the line it is the line between
-/// its values at the two ends. Held over the greater of the two, minted
-/// as D1's own arm there is
-/// ([`crate::curvature_arm::curvature_lever_arm`]).
+/// its values at the two ends. Held over the greater of the two
+/// ([`crate::curvature_arm::ruling_arm`]).
 fn ruling<T: Decide>(cone: &Surface<T>, h: &Homogeneous<T>, apex: Option<End>) -> Ruling<T> {
     let last = h.x[0].0.len() - 1;
-    let radius = |k: usize| {
-        let p = geom_core::Point3::new(h.x[0].0[k], h.x[1].0[k], h.x[2].0[k]);
-        crate::curvature_arm::principal_radius(cone, p)
-    };
-    let (ra, rb) = (radius(0), radius(last));
-    let far = ra.max(rb);
+    let end = |k: usize| geom_core::Point3::new(h.x[0].0[k], h.x[1].0[k], h.x[2].0[k]);
+    let (arm, [a, b]) = crate::curvature_arm::ruling_arm(cone, [end(0), end(last)]);
     Ruling {
-        scale: Bern::line(ra / far, rb / far),
-        arm: Lever::curvature_radius(far),
+        scale: Bern::line(a, b),
+        arm,
         apex,
     }
 }
@@ -2220,10 +2212,20 @@ impl<T: Decide> Forms<T> {
             .iter()
             .map(|n| (top(n) / run).sqrt())
             .fold(run.sqrt(), T::min);
-        matches!(
-            crate::dihedral::decide(CONTACT_ROW_REGULAR, Margin::of(least / w.powi(2)), band),
-            Ok(Sign::Positive)
-        )
+        // Undecided, the zero is not conceded and the reading goes on
+        // without it: the reader door's question, its one attempt.
+        let read =
+            geom_core::k_stats::read_in_turn(CONTACT_ROW_REGULAR, [least / w.powi(2)], |length| {
+                Ok::<_, core::convert::Infallible>(
+                    crate::dihedral::decide_positive(CONTACT_ROW_REGULAR, Margin::of(length), band)
+                        .map(|_| Sign::Positive)
+                        .map_err(|cause| geom_core::k_stats::Ended {
+                            ending: cause.into(),
+                            report: (),
+                        }),
+                )
+            });
+        matches!(read, Ok(Ok(Sign::Positive)))
     }
 }
 
