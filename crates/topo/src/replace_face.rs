@@ -238,7 +238,7 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, SolidKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::geometry::{SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{dangling_link, linked, proven};
-use crate::offset_derive::WallSlot;
+use crate::offset_derive::{SectionMarches, WallSlot};
 use crate::validate::ValidationError;
 
 /// **Why a moved edge's place is not read soundly**
@@ -2028,7 +2028,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 (&charts, &slots),
                 band,
                 tol,
-                (T::section_lane(), walls.as_ref()),
+                (crate::offset_derive::section_marches::<T>(), walls.as_ref()),
             );
             (edge, plan)
         })
@@ -2091,7 +2091,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
                 (charts, &slots),
                 band,
                 tol,
-                (T::section_lane(), walls.as_ref()),
+                (crate::offset_derive::section_marches::<T>(), walls.as_ref()),
             )
             .unwrap_or_else(|e| panic!("{edge:?} plans: {e}"))
         })
@@ -2473,7 +2473,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                 (&charts, &slots),
                 band,
                 tol,
-                (T::section_lane(), walls.as_ref()),
+                (crate::offset_derive::section_marches::<T>(), walls.as_ref()),
             )?);
         }
     }
@@ -2984,8 +2984,8 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     (charts, slots): (&'s [MovedChart<'_, T>], &ChartSlots),
     band: Band,
     tol: Tol,
-    (section_lane, walls): (
-        Option<impl crate::SectionLaneOf<T>>,
+    (marches, walls): (
+        SectionMarches<impl crate::SectionLaneOf<T>, impl geom_brep::SsiLaneOf<T>>,
         Option<&crate::offset_derive::WallCharts<'s>>,
     ),
 ) -> Result<EdgePlan<T>, ReplaceFaceError<T>> {
@@ -3030,7 +3030,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 (a, b),
                 band,
                 tol,
-                (section_lane, (moved_slot(a.old_key), moved_slot(b.old_key))),
+                (marches, (moved_slot(a.old_key), moved_slot(b.old_key))),
             );
         }
         (Some(mover), _) | (None, Some(mover)) => mover,
@@ -3220,7 +3220,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 ),
                 band,
                 (
-                    section_lane,
+                    marches,
                     (moved_slot(old_key), walls.and_then(|w| w.held(other_key))),
                 ),
             );
@@ -3608,8 +3608,8 @@ fn plan_between_moved<'w, 's, T: geom::StoresFoot>(
     (a, b): (&'s MovedChart<'_, T>, &'s MovedChart<'_, T>),
     band: Band,
     tol: Tol,
-    (section_lane, slots): (
-        Option<impl crate::SectionLaneOf<T>>,
+    (marches, slots): (
+        SectionMarches<impl crate::SectionLaneOf<T>, impl geom_brep::SsiLaneOf<T>>,
         (WallSlot<'w, 's>, WallSlot<'w, 's>),
     ),
 ) -> Result<EdgePlan<T>, ReplaceFaceError<T>> {
@@ -3686,7 +3686,7 @@ fn plan_between_moved<'w, 's, T: geom::StoresFoot>(
         (a.old_key, b.old_key, a.new_surface(), b.new_surface()),
         (extent, reach),
         band,
-        (section_lane, slots),
+        (marches, slots),
     )
 }
 
@@ -3811,8 +3811,8 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     ),
     (extent, reach): (geom_core::Lever<T>, geom_brep::ReachBounds<'_, T>),
     band: Band,
-    (section_lane, (new_slot, neighbour_slot)): (
-        Option<impl crate::SectionLaneOf<T>>,
+    (marches, (new_slot, neighbour_slot)): (
+        SectionMarches<impl crate::SectionLaneOf<T>, impl geom_brep::SsiLaneOf<T>>,
         (WallSlot<'w, 's>, WallSlot<'w, 's>),
     ),
 ) -> Result<EdgePlan<T>, ReplaceFaceError<T>> {
@@ -3876,13 +3876,13 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
             Ok(read_over) => read_over,
             Err(cause) => return Err(ReplaceFaceError::MovedEdgeOffRegion { edge, cause }),
         };
+    let unlaned = || ReplaceFaceError::NurbsLaneUnsupported {
+        edge,
+        scalar: T::NAME,
+    };
     let section = crate::offset_derive::section_of(
-        || {
-            section_lane.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
-                edge,
-                scalar: T::NAME,
-            })
-        },
+        || marches.walls.ok_or_else(unlaned),
+        marches.general,
         (new_surface, new_slot),
         (neighbour, neighbour_slot),
         (old, (t0, t1)),
@@ -3893,13 +3893,19 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         band,
         esc,
     )?;
-    let (carrier, iso, refused) = match section {
-        Ok(crate::offset_derive::Sectioned { carrier, iso }) => (carrier, iso, None),
+    let (carrier, iso, over, refused) = match section {
+        Ok(crate::offset_derive::Sectioned { carrier, iso, over }) => (carrier, iso, over, None),
+        // A marched section at a scalar with no march: refused by name.
+        Err(SectionVerdict::Value(crate::offset_derive::ValueAnswer::GeneralRung))
+            if marches.general.is_none() =>
+        {
+            return Err(unlaned());
+        }
         // The moved pair meets in an arc no door certifies: a fact about
         // the pose, not about where the corners land, so no corner solve
         // could name it better.
         Err(verdict @ SectionVerdict::OpenConic { .. }) => return Err(refused(verdict)),
-        Err(verdict) => (old.clone(), None, Some(refused(verdict))),
+        Err(verdict) => (old.clone(), None, None, Some(refused(verdict))),
     };
     // The plane×cone arm serves a line only as the pair through the apex,
     // read over the old edge's span; the new edge's is read once its ends
@@ -3912,16 +3918,18 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         _ => None,
     };
     // A derived section is a new curve running with the old carrier: the
-    // old edge's parameters name nothing on it. A spline spans its own
-    // domain, and a closed form the feet of the old edge's ends, read on
+    // old edge's parameters name nothing on it. A marched component is
+    // read under the old edge's ends, a spline wall's section spans its
+    // own domain, and a closed form the feet of the old edge's ends, read on
     // the new carrier alone: each quarter point's foot is read near the
     // last, a step well short of the half turn `param_near` ties at, so a
     // closed edge keeps its full turn and the old carrier's parameter
     // rate enters nothing. The span is the region a corner's root along
     // it is levered by, until `read_ends` reads the corners.
-    let (t0, t1) = match (&carrier, &refused) {
-        (Curve3::Nurbs(spline), None) => spline.knot_values().domain(),
-        (c, None) => {
+    let (t0, t1) = match (&carrier, over, &refused) {
+        (_, Some(over), _) => over,
+        (Curve3::Nurbs(spline), None, None) => spline.knot_values().domain(),
+        (c, None, None) => {
             let foot = |t, near| {
                 c.param_near(old.eval(t), near).unwrap_or_else(|| {
                     unreachable!("a derived closed form has a closed-form parameter")
@@ -3934,7 +3942,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
                 .fold(s0, |near, at| foot(t0 + at, near));
             (s0, foot(t1, s1))
         }
-        (_, Some(_)) => (t0, t1),
+        (_, None, Some(_)) => (t0, t1),
     };
     let witness = carrier.mid_point(t0, t1);
     // A pair the two surfaces under-determined is re-asked the rule over
@@ -4993,12 +5001,14 @@ fn corner_of_root<T: Decide>(
 ///
 /// A spline or fitted surface is not rooted: the lane roots a plane
 /// along a spline carrier and the closed forms an analytic surface. It
-/// is not skipped either. A candidate lies on the surface it roots and
+/// is not skipped either. The one vertex of a closed section, on no other
+/// edge, is a start and not a corner: it is put at its foot on the moved
+/// section. A candidate lies on the surface it roots and
 /// on both sides of the edge it was rooted along, and every MOVED
 /// surface at the corner must lie under at least one candidate, or the
 /// corner refuses naming it ([`ReplaceFaceError::CornerSection`]).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn solve_corners<T: Decide>(
+fn solve_corners<T: geom::StoresFoot>(
     body: &Body<T>,
     plans: &[EdgePlan<T>],
     boundary: &[EdgeKey],
@@ -5118,6 +5128,22 @@ fn solve_corners<T: Decide>(
             && !transported.is_empty()
         {
             transported.into_iter().map(|p| (p, 0.0)).collect()
+        } else if let [lone] = incident.as_slice()
+            && lone.derived
+            && lone.ends.len() == 2
+            && lone.carrier.period().is_some()
+        {
+            // The vertex of one closed section and of no other edge is a
+            // start and no corner: nothing but the section places it, and
+            // it stays as near where it was as the moved section passes.
+            corners.rooted.extend(group.iter().copied());
+            let (t, _) = crate::offset_derive::passes_nearest(
+                &lone.carrier,
+                lone.span,
+                old_point,
+                band,
+            );
+            vec![(lone.carrier.eval(t), 0.0)]
         } else {
             corners.rooted.extend(group.iter().copied());
             let mut points = Vec::new();
@@ -5155,15 +5181,15 @@ fn solve_corners<T: Decide>(
                             edge,
                             verdict,
                         };
-                        let (t, along) = match &inc.carrier {
-                            Curve3::Nurbs(spline) => {
+                        let (t, along) = match net_about(edge, &inc.carrier, seed)? {
+                            Some(spline) => {
                                 let lane =
                                     section_lane.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
                                         edge,
                                         scalar: T::NAME,
                                     })?;
                                 match corner_of_root(
-                                    lane.root(surface, spline, seed, band),
+                                    lane.root(surface, &spline, seed, band),
                                     (vertex, edge, inc.derived),
                                     d,
                                     band,
@@ -5176,11 +5202,11 @@ fn solve_corners<T: Decide>(
                                     }
                                 }
                             }
-                            carrier => match crate::offset_derive::analytic_root(
+                            None => match crate::offset_derive::analytic_root(
                                 surface,
-                                carrier,
+                                &inc.carrier,
                                 seed,
-                                (carrier, inc.span),
+                                (&inc.carrier, inc.span),
                                 band,
                             )
                             .map_err(esc)?
@@ -5358,7 +5384,9 @@ fn incident_edges<T: Decide>(
                 // section twice can root nearer the end than the corner;
                 // the pairwise check then refuses that root loudly. An
                 // analytic one is sought from the old corner's parameter.
-                (None, Curve3::Nurbs(_)) => ends_at((t0, t1)),
+                // A marched loop's component is read under the old edge's
+                // ends already, and each corner is sought from there.
+                (None, Curve3::Nurbs(_) | Curve3::Periodic(_)) => ends_at((t0, t1)),
                 (None, c) => {
                     let seed = c.param_near(old_point, T::zero()).unwrap_or_else(|| {
                         unreachable!("`param_near` inverts every analytic kind")
@@ -5397,10 +5425,35 @@ fn incident_edges<T: Decide>(
     Ok(out)
 }
 
+/// **The clamped net a corner is sought on from `near`**: a clamped
+/// spline's own, and a loop's over the turn centred on `near`, so no
+/// corner beside it stands across the view's ends. `None` for a closed
+/// form, which has no net.
+fn net_about<T: Decide>(
+    edge: EdgeKey,
+    carrier: &Curve3<T>,
+    near: T,
+) -> Result<Option<Arc<NurbsCurve3<T>>>, ReplaceFaceError<T>> {
+    let over = match carrier {
+        Curve3::Periodic(turn) => {
+            let lo = near - geom_core::period::Period::new(turn.period()).half();
+            (lo, lo + turn.period())
+        }
+        _ => (near, near),
+    };
+    carrier.clamped_net(over).transpose().map_err(|_| {
+        ReplaceFaceError::CarrierLaneUnsupported {
+            edge,
+            what: "its closed spline has no clamped spline over the turn about its corner",
+        }
+    })
+}
+
 /// An edge's parameters, read where its two corners landed. A derived
 /// section (`seeds` `None`) reads a closed form's own inverse — the end
 /// from the start across the old span, so a closed edge keeps its turn
-/// — and a spline's foot from its domain's ends; a transported edge
+/// — and a spline's foot from the ends of the span it was derived over,
+/// a marched loop with one vertex taking its whole turn; a transported edge
 /// reads each end from its own parameter. Each must name its corner
 /// within ε, or the corner and the edge disagree.
 fn read_ends<T: Decide>(
@@ -5427,18 +5480,26 @@ fn read_ends<T: Decide>(
     // How far along another candidate each end's foot admits could lie.
     let mut alongs = (0.0, 0.0);
     let (t0, t1) = match carrier {
-        Curve3::Nurbs(spline) => {
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => {
             let lane = spline_foot.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
                 edge,
                 scalar: T::NAME,
             })?;
-            let (lo, hi) = seeds.unwrap_or_else(|| spline.knot_values().domain());
+            let (lo, hi) = seeds.unwrap_or((plan.spec.param_start, plan.spec.param_end));
             let foot = |p, seed| {
-                carrier_foot(lane.carrier_foot(spline, p, seed, band, run_r), spline)
+                let Some(net) = net_about(edge, carrier, seed)? else {
+                    unreachable!("a spline has a net")
+                };
+                carrier_foot(lane.carrier_foot(&net, p, seed, band, run_r), &net)
                     .map(|found| (found.t, found.along))
                     .map_err(|error| ReplaceFaceError::ReanchorInconclusive { edge, error })
             };
-            let ((t0, r0), (t1, r1)) = (foot(p_start, lo)?, foot(p_end, hi)?);
+            let (t0, r0) = foot(p_start, lo)?;
+            let (t1, r1) = match carrier.period() {
+                // One vertex on a loop: the edge is the whole turn from it.
+                Some(turn) if plan.start == plan.end => (t0 + turn.length(), r0),
+                _ => foot(p_end, hi)?,
+            };
             alongs = (r0, r1);
             (t0, t1)
         }
@@ -5679,7 +5740,13 @@ fn pair_over_its_span<T: Decide>(
 /// `point` — the authoritative sketch datum re-stated, not the carrier
 /// patched around it.
 ///
-/// The result is a whole line from the moved end to the edge's other
+/// A swept point's strut keeps its point, its placement and its vector,
+/// and covers another part of its trajectory: that end of its range moves
+/// by the moved end's travel along the vector. What the end stands off
+/// the strut is not read here; the attach door certifies the record
+/// against the carrier.
+///
+/// A sketch line's result is a whole line from the moved end to the edge's other
 /// end ([`geom_brep::SketchLine::through`]), that other end read one
 /// way on every range: the line's own evaluation at that end of the
 /// edge's range (the stored start verbatim at `0`, the stride's far
@@ -5687,20 +5754,33 @@ fn pair_over_its_span<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`MovedEndRefusal::NotALine`] for anything but a placed line
-/// segment; [`MovedEndRefusal::NoStride`] where the line through the
+/// [`MovedEndRefusal::NotStraight`] for an arc and a point swept by a
+/// rotation; [`MovedEndRefusal::NoStride`] where the line through the
 /// moved end and the other has no stride.
 fn move_mapped_endpoint<T: geom_core::spline::SpanLocate>(
     mapped: geom_brep::MappedCurve<T>,
     point: Point3<T>,
     is_start: bool,
 ) -> Result<geom_brep::MappedCurve<T>, MovedEndRefusal> {
-    let geom_brep::MappedSource::PlacedSegment {
-        segment: segment @ geom_brep::SketchSegment::Line(_),
-        place,
-    } = mapped.source
-    else {
-        return Err(MovedEndRefusal::NotALine);
+    let (segment, place) = match mapped.source {
+        geom_brep::MappedSource::PlacedSegment {
+            segment: segment @ geom_brep::SketchSegment::Line(_),
+            place,
+        } => (segment, place),
+        geom_brep::MappedSource::ExtrudedPoint { vec, .. } => {
+            let end = mapped.eval(if is_start { T::zero() } else { T::one() });
+            let travel = Some((point - end).dot(vec) / vec.norm_squared());
+            let range = if is_start {
+                mapped.range.moved(travel, None)
+            } else {
+                mapped.range.moved(None, travel)
+            };
+            return Ok(geom_brep::MappedCurve { range, ..mapped });
+        }
+        geom_brep::MappedSource::PlacedSegment { .. }
+        | geom_brep::MappedSource::RevolvedPoint { .. } => {
+            return Err(MovedEndRefusal::NotStraight);
+        }
     };
     let q = place.inverse().transform_point(point);
     let moved = geom_core::Point2::new(q.x, q.y);
@@ -5722,8 +5802,9 @@ fn move_mapped_endpoint<T: geom_core::spline::SpanLocate>(
 /// Why [`move_mapped_endpoint`] restates nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MovedEndRefusal {
-    /// The description is no placed sketch line.
-    NotALine,
+    /// The description is no straight one: a sketch arc, or a point
+    /// swept by a rotation.
+    NotStraight,
     /// The line through the moved end and the other has no stride.
     NoStride(geom_brep::ChordRefusal),
 }
@@ -5732,9 +5813,10 @@ impl MovedEndRefusal {
     /// The door's refusal for `edge`.
     fn on<T: Real>(self, edge: EdgeKey) -> ReplaceFaceError<T> {
         match self {
-            Self::NotALine => ReplaceFaceError::CarrierLaneUnsupported {
+            Self::NotStraight => ReplaceFaceError::CarrierLaneUnsupported {
                 edge,
-                what: "it is drawn from a sketch arc or sweep, which the offset cannot redraw",
+                what: "it is drawn from a sketch arc or a revolved point, which the offset \
+                       cannot redraw",
             },
             Self::NoStride(refusal) => ReplaceFaceError::declared_line(refusal, edge),
         }
@@ -6193,6 +6275,14 @@ mod pose_reach_rows {
         (moved, cylinder, old)
     }
 
+    /// No march at all, at `f64`: a closed form's derivation asks none.
+    fn no_marches() -> super::SectionMarches<geom_core::NoLane, geom_core::NoLane> {
+        super::SectionMarches {
+            walls: None,
+            general: None,
+        }
+    }
+
     /// `derive_edge` of the old ruling between `a` and `b`.
     fn derived_ruling(
         a: &Surface<f64>,
@@ -6224,7 +6314,7 @@ mod pose_reach_rows {
             ),
             (extent, geom_brep::ReachBounds::exact(extent)),
             band(),
-            (None::<crate::SectionLane<f64>>, (None, None)),
+            (no_marches(), (None, None)),
         )
     }
 
@@ -6543,7 +6633,7 @@ mod pose_reach_rows {
                 ),
                 (extent, geom_brep::ReachBounds::exact(extent)),
                 band(),
-                (None::<crate::SectionLane<f64>>, (None, None)),
+                (no_marches(), (None, None)),
             )
             .unwrap_or_else(|e| panic!("({label}): the rim derives, got {e:?}"));
             assert!(plan.refused.is_none(), "({label}): {:?}", plan.refused);
@@ -6613,7 +6703,7 @@ mod pose_reach_rows {
                     (key(), key(), &lifted, &cylinder),
                     (extent, geom_brep::ReachBounds::exact(extent)),
                     band(),
-                    (None::<crate::SectionLane<f64>>, (None, None)),
+                    (no_marches(), (None, None)),
                 )
                 .unwrap_or_else(|e| panic!("θ {th} φ {phi}: the rim derives, got {e:?}"));
                 let turn = plan.spec.param_end - plan.spec.param_start;
@@ -7957,10 +8047,33 @@ mod move_mapped_endpoint_rows {
             place: Affine3::identity(),
             vec: Vec3::new(0.0, 0.0, 1.0),
         });
+        for (range, label) in [
+            (strut, "a whole strut"),
+            (strut.restrict(0.25, 0.75), "a part of one"),
+        ] {
+            for (is_start, z) in [(true, -0.5), (true, 0.5), (false, 0.625), (false, 2.0)] {
+                let kept = range.eval(if is_start { 1.0 } else { 0.0 });
+                let to = Point3::new(0.0, 0.0, z);
+                let moved = move_mapped_endpoint(range, to, is_start)
+                    .unwrap_or_else(|e| panic!("{label}: a strut's end moves along it: {e:?}"));
+                let (start, end) = (moved.eval(0.0), moved.eval(1.0));
+                let (at, other) = if is_start { (start, end) } else { (end, start) };
+                assert_eq!((at, other), (to, kept), "{label}: start {is_start} to {z}");
+            }
+        }
+        let latitude = geom_brep::MappedCurve::whole(geom_brep::MappedSource::RevolvedPoint {
+            point: Point2::new(1.0, 0.0),
+            place: Affine3::identity(),
+            axis: geom::Line {
+                origin: Point3::origin(),
+                dir: geom_core::UnitVec3::exact_z(),
+            },
+            angle: 1.0,
+        });
         assert_eq!(
-            move_mapped_endpoint(strut, placed(0.0, 0.0), true).map(|_| ()),
-            Err(MovedEndRefusal::NotALine),
-            "a strut is no sketch line"
+            move_mapped_endpoint(latitude, placed(0.0, 0.0), true).map(|_| ()),
+            Err(MovedEndRefusal::NotStraight),
+            "a revolved point's trajectory is no straight one"
         );
         assert!(matches!(
             MovedEndRefusal::NoStride(geom_brep::ChordRefusal::NotApart)
