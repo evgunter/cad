@@ -42,9 +42,6 @@ pub const TRACE_CROSSING_SENSE: &str = "trace_crossing_sense";
 /// The funnel row a plane's lead is decided on ([`plane_misses`]): how
 /// far it turns off parallel to a plane or a cylinder's axis.
 pub const TRACE_PLANE_LEAD: &str = "trace_plane_lead";
-/// The funnel row a meeting with a cone is placed on a nappe on
-/// ([`face_held`]): its station along the axis from the apex.
-pub const TRACE_CONE_NAPPE: &str = "trace_cone_nappe";
 
 /// Which way a piece passes a face's carrier at a crossing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -296,7 +293,7 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
 
 /// **Whether `point`, a meeting with `surface`, is on the nappe a cone
 /// face holds**: its station along the axis from the apex decided at
-/// [`TRACE_CONE_NAPPE`], positive on [`Nappe::Opening`] and negative on
+/// `trace_cone_nappe`, positive on [`Nappe::Opening`] and negative on
 /// [`Nappe::Mirror`]. Every point of any other carrier, or of a cone
 /// whose face names no nappe, is held.
 ///
@@ -314,7 +311,7 @@ fn on_nappe<T: Decide>(
         return Ok(true);
     };
     let station = (point - frame.origin()).dot(frame.axis());
-    match sign_as(TRACE_CONE_NAPPE, Margin::of(station), band)? {
+    match sign_as("trace_cone_nappe", Margin::of(station), band)? {
         Sign::Zero => Err(TraceFault::Apex),
         Sign::Positive => Ok(nappe == Nappe::Opening),
         Sign::Negative => Ok(nappe == Nappe::Mirror),
