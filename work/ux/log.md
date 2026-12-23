@@ -4448,3 +4448,21 @@ the axes) and `ux/narrow-window` (what a narrow window cuts, a file dropped on
 the window, the unit picker's `mixed`). One full review each, since both are
 judged by what a person sees. Also out, with one full review each:
 `ux/measure-faces` and `ux/frame-cost`.
+
+**17:36Z. The keys, and the subtraction's click** (PR 10087, one full review and
+a narrow second look). Landed on a full local run of the viewer's suite merged
+with main. The reports are `reviews/10087.md` on `ux/briefs`.
+
+- **One queue for everything a person did.** The first version read keys, typing
+  and clicks by three paths, so a slow frame could do them out of order and
+  lose typed text. A second look was worth its cost here, since the queue is
+  what every later reader of input stands on.
+- **A click that waited behind a key is dropped, and said**, where what it was
+  aimed at has changed, and never lands on something else.
+- **Eight of nine mechanisms broken one at a time turned no test red** in the
+  first version. Now each is held by a test, or gone.
+- The second look found four small faults more, each with a test that was red:
+  all fixed (`reviews/10087-second.md`).
+- New rows: `a-save-that-worked-says-nothing`,
+  `what-is-refused-in-a-drag-is-said-until-the-next-move`,
+  `which-keys-were-never-pressed-in-a-real-browser`.
