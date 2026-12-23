@@ -1244,7 +1244,11 @@ impl ViewerBehavior<'_> {
         let op = super::hold::block(ui, "product act", |ui| {
             let out = held.map(|var| crate::group::take_out_label(doc, var));
             let taken = out
-                .is_some_and(|label| ui.add(egui::Button::new(label).wrap()).clicked())
+                .is_some_and(|label| {
+                    crate::widgets::losing(ui, "take out", (node, body), |ui| {
+                        ui.add(egui::Button::new(label).wrap()).clicked()
+                    })
+                })
                 .then_some(SessionOp::TakeFromProduct { node, body });
             let Some(act) = act.filter(|act| {
                 held.is_none() || (act.joins && (act.held.is_none() || unread.is_some()))
@@ -2368,7 +2372,10 @@ pub(crate) fn placement_controls(
     for mate in constraints.iter().filter(|held| held.is_mate) {
         ui.horizontal(|ui| {
             ui.label(&mate.said);
-            if ui.small_button(REMOVE_CONSTRAINT).clicked() {
+            let removes = crate::widgets::losing(ui, "remove mate", mate.mate, |ui| {
+                ui.small_button(REMOVE_CONSTRAINT).clicked()
+            });
+            if removes {
                 clicks.remove = Some(mate.mate);
             }
         });

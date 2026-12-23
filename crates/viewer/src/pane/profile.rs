@@ -618,7 +618,13 @@ pub(crate) fn edit_door_ui(
             if loops > 1 {
                 ui.label(format!("loop {index}"));
             }
-            if ui.button(REMOVE_LOOP).clicked() {
+            // The loop's own, not its place's: the next loop moves up
+            // to the place of the one removed.
+            let own = loop_keys[index].ok_or(index);
+            let removes = crate::widgets::losing(ui, "remove loop", (node, own), |ui| {
+                ui.button(REMOVE_LOOP).clicked()
+            });
+            if removes {
                 removed = Some(index);
             }
         });
@@ -1677,7 +1683,8 @@ pub(crate) fn step_rows_ui(
             if steps.is_empty() {
                 ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
             } else {
-                ui.button("Clear").clicked().then_some(RowEdit::Clear)
+                crate::widgets::losing(ui, "clear", salt, |ui| ui.button("Clear").clicked())
+                    .then_some(RowEdit::Clear)
             }
         })
         .inner;
@@ -2002,10 +2009,11 @@ pub(crate) const DISCARD: &str = "Discard pending changes";
 /// clicked.
 pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
     pending
-        && ui
-            .button(DISCARD)
-            .on_hover_text("drop the pending changes and show it as the document has it")
-            .clicked()
+        && crate::widgets::losing(ui, "discard", (), |ui| {
+            ui.button(DISCARD)
+                .on_hover_text("drop the pending changes and show it as the document has it")
+                .clicked()
+        })
 }
 
 #[cfg(test)]

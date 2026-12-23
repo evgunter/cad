@@ -1922,8 +1922,10 @@ impl ViewerBehavior<'_> {
                 // hold: a row under a resting pointer stays put.
                 let space = crate::spaces::Stands::at(doc, old).name();
                 let struck = super::hold::block(ui, "place strike", |ui| {
-                    ui.button(format!("strike the {reading} that read {space}"))
-                        .clicked()
+                    crate::widgets::losing(ui, "strike", old, |ui| {
+                        ui.button(format!("strike the {reading} that read {space}"))
+                            .clicked()
+                    })
                 });
                 if struck {
                     edited.strike_reading(doc, ev, old);
@@ -2187,9 +2189,10 @@ impl ViewerBehavior<'_> {
                     }
                     return;
                 }
-                removing = ui
-                    .small_button(crate::pane::properties::REMOVE_CONSTRAINT)
-                    .clicked();
+                removing = crate::widgets::losing(ui, "remove row", key, |ui| {
+                    ui.small_button(crate::pane::properties::REMOVE_CONSTRAINT)
+                        .clicked()
+                });
                 if let Some(senses) = crate::placement::senses(row.kind()) {
                     for (label, flip) in senses {
                         if ui.radio(row.flip() == flip, label).clicked() {

@@ -2944,6 +2944,24 @@ pub(crate) fn gated_button(
     }
 }
 
+/// **Draw a control that loses something under an id of its own**:
+/// `what` it is and `of` what, which no other control has. egui gives a
+/// click to an id, and names a control that has none by its place among
+/// its neighbours, so one that took the place of a button pressed a
+/// moment ago would hear a press aimed at that button. A delete, a
+/// removal and a discard never do.
+///
+/// Not for a line that wraps, which it would not wrap with.
+pub(crate) fn losing<R>(
+    ui: &mut egui::Ui,
+    what: &'static str,
+    of: impl std::hash::Hash + core::fmt::Debug,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let id = egui::Id::new(("a control that loses something", what)).with(of);
+    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
+}
+
 /// The delete button: a renderer for [`DocSession::delete_affordance`]
 /// and [`DocSession::delete_refusal`] and nothing else, so the places a
 /// delete is reachable from (a node selection, and a face or edge
@@ -2965,17 +2983,19 @@ pub(crate) fn delete_button(
     let refusal = session
         .delete_refusal(node)
         .map(|refusal| crate::shown(&*refusal));
-    gated_button(
-        ui,
-        egui::Button::new(label),
-        refusal.as_deref(),
-        affordance.hover.as_deref(),
-    )
+    losing(ui, "delete", (node, drawn), |ui| {
+        gated_button(
+            ui,
+            egui::Button::new(label),
+            refusal.as_deref(),
+            affordance.hover.as_deref(),
+        )
+    })
 }
 
 /// **Where a [`delete_button`] is drawn**, which decides whether it
 /// names its node.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum DeleteDrawn {
     /// Under the node's own name and its status: `Delete` and its
     /// cost.
