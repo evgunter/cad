@@ -261,7 +261,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("walk_slot_c", &UNIT_TEST),
     ("walk_slot_d", &UNIT_TEST),
     ("rh_straddle", &UNIT_TEST),
-    ("t", &UNIT_TEST),
 ];
 
 /// The carriers that hand a name to a funnel from somewhere other than
