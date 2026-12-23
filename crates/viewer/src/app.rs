@@ -25892,6 +25892,7 @@ mod properties_pane_tests {
                     let ends: Vec<StableName> = pncad::select::all_faces(eval, node)
                         .into_iter()
                         .filter(|name| {
+                            // standing-read: admitted — a test names the flat faces
                             pncad::select::face_carrier_kind(eval, node, name)
                                 .is_ok_and(|kind| kind == SurfaceKind::Plane)
                         })
