@@ -559,3 +559,96 @@ fn p24_a_slot_narrower_than_a_lines_enclosure_never_embeds() {
         }
     }
 }
+
+/// Probe r24: the rectangle `[r0, r1] × [0, h]` in the profile plane.
+fn p24_rect_loop<T: Scalar>((r0, r1): (f64, f64), h: f64) -> profile::ProfileLoop<T> {
+    profile::test_support::bulge_loop(
+        [(r0, 0.0), (r1, 0.0), (r1, h), (r0, h)]
+            .into_iter()
+            .map(|(x, y)| (Point2::new(x, y).map(T::from_f64), T::zero()))
+            .collect(),
+    )
+}
+
+/// Probe r24, **the step on one cylinder**: `A`, the rectangle
+/// `[1, 2] × [0, 2]` revolved about `y` through `1`, and `B`, the
+/// rectangle `[1, 2] × [0, 1]` revolved through `1` and turned on by
+/// `1`. Their outer walls lie on one cylinder and share the ruling at
+/// angle `1` from `y = 0` to the vertex at `y = 1`; past it `A`'s wall
+/// goes on along the same ruling against `A`'s own end plane.
+fn p24_step_ops<T: Scalar>(turn_b: f64) -> Vec<(&'static str, AtRestBody<T>)> {
+    let a = revolved_by(p24_rect_loop::<T>((1.0, 2.0), 2.0), Revolution::Partial(T::one()));
+    let b0 = revolved_by(p24_rect_loop::<T>((1.0, 2.0), 1.0), Revolution::Partial(T::from_f64(turn_b)));
+    let on = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 1.0);
+    let b = moved(&b0, &on);
+    vec![("A ∪ B", built("A ∪ B", topo::union(&a, &b, tol())))]
+}
+
+/// Probe r24: the step's faces, by kind, and its verdict in every pose.
+#[test]
+fn p24_the_step_on_one_cylinder() {
+    for (op, body) in p24_step_ops::<f64>(1.0) {
+        let b = body.clone().into_body();
+        let faces: Vec<_> = b.faces().map(|(k, _)| format!("{k:?}:{}", match b.face_surface(k) {
+            Ok(geom::Surface::Plane { .. }) => "plane",
+            Ok(geom::Surface::Cylinder { .. }) => "cylinder",
+            _ => "other",
+        })).collect();
+        eprintln!("P24STEP {op} faces: {faces:?}");
+    }
+    embedded_in_every_pose("the step", "f64", p24_step_ops::<f64>(1.0), |_, _| None);
+    embedded_in_every_pose("the step", "Interval", p24_step_ops::<Interval>(1.0), |_, _| None);
+}
+
+/// Probe r24, **the shared circle and the fin**: `A`, the rectangle
+/// `[1, 2] × [0, 2]` with its outer side split at `y = 1`, revolved
+/// about `y` through `1`, so its two outer walls on one cylinder share
+/// the circle `y = 1` up to the vertex at angle `1`; the fin, the thin
+/// rectangle `[1, 2] × [1 − w, 1 + w]` revolved through `1` and turned
+/// on by `1`, leaves that vertex along the circle's continuation.
+fn p24_fin_ops<T: Scalar>(w: f64) -> Vec<(&'static str, AtRestBody<T>)> {
+    let a = revolved_by(
+        profile::test_support::bulge_loop(
+            [(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)]
+                .into_iter()
+                .map(|(x, y)| (Point2::new(x, y).map(T::from_f64), T::zero()))
+                .collect(),
+        ),
+        Revolution::Partial(T::one()),
+    );
+    let fin0 = revolved_by(
+        profile::test_support::bulge_loop(
+            [(1.0, 1.0 - w), (2.0, 1.0 - w), (2.0, 1.0 + w), (1.0, 1.0 + w)]
+                .into_iter()
+                .map(|(x, y)| (Point2::new(x, y).map(T::from_f64), T::zero()))
+                .collect(),
+        ),
+        Revolution::Partial(T::one()),
+    );
+    let on = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 1.0);
+    let fin = moved(&fin0, &on);
+    vec![("A ∪ F", built("A ∪ F", topo::union(&a, &fin, tol())))]
+}
+
+/// Probe r24: the fin body's faces and its verdict in every pose.
+#[test]
+fn p24_the_shared_circle_and_the_fin() {
+    let w: f64 = std::env::var("P24_FIN_W").ok().and_then(|s| s.parse().ok()).unwrap_or(1e-3);
+    for (op, body) in p24_fin_ops::<f64>(w) {
+        let b = body.clone().into_body();
+        let faces: Vec<_> = b
+            .faces()
+            .map(|(k, _)| {
+                let kind = match b.face_surface(k) {
+                    Ok(geom::Surface::Plane { .. }) => "plane",
+                    Ok(geom::Surface::Cylinder { .. }) => "cylinder",
+                    _ => "other",
+                };
+                format!("{k:?}:{kind}")
+            })
+            .collect();
+        eprintln!("P24FIN {op} w={w} faces: {faces:?}");
+    }
+    embedded_in_every_pose("the fin", "f64", p24_fin_ops::<f64>(w), |_, _| None);
+    embedded_in_every_pose("the fin", "Interval", p24_fin_ops::<Interval>(w), |_, _| None);
+}

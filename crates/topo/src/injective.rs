@@ -6750,10 +6750,7 @@ fn present_chart_in<'a>(
         let (hlo, hhi) = side.axis().of((x, y));
         let straddles =
             hlo < line.lo() && line.hi() < hhi && std::env::var_os("P24_MUT_STRADDLE").is_none();
-        let joint = own
-            && !straddles
-            && (std::env::var_os("P24_POSS_JOINT").is_none()
-                || ends.iter().any(|&(rl, cl, ch, rh)| {
+        let in_joint = ends.iter().any(|&(rl, cl, ch, rh)| {
                     if !(cl.is_finite() && ch.is_finite()) {
                         return false;
                     }
@@ -6771,7 +6768,8 @@ fn present_chart_in<'a>(
                             .into_iter()
                             .any(|(a, b)| a < b && a <= span.0 && span.1 <= b)
                     })
-                }));
+                });
+        let joint = own && !straddles && (std::env::var_os("P24_POSS_JOINT").is_none() || in_joint);
         if std::env::var_os("P24_POSSPRINT").is_some() {
             eprintln!(
                 "P24P pend face={:?} edge={:?} side={side:?} span=({}, {}) ends={ends:?} named={joint} wide_only={wide_only} own={own} straddles={straddles}",
@@ -6779,7 +6777,7 @@ fn present_chart_in<'a>(
             );
         }
         if joint {
-            if wide_only {
+            if wide_only || !in_joint {
                 p24::WIDEONLY.with(|w| w.set(true));
             }
             inside = true;
