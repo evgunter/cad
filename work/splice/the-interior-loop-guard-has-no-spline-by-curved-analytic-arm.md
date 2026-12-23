@@ -2,8 +2,9 @@
 id: the-interior-loop-guard-has-no-spline-by-curved-analytic-arm
 kind: issue
 title: The interior-loop guard reads a spline wall against its partner's whole carrier, so a touch past the partner face's edge refuses the pair
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-12-23
 priority: P0
 cost: H
 ---
@@ -77,3 +78,12 @@ whole carriers, that holds at a shared rim the two are tangent along.
 
 Lily's wall 8 (NURBS × torus) was an instance of the missing arm; it
 has not been re-read since the arm landed.
+
+## Closed: the guard asks about the two faces first (PR 10060)
+
+`geom_brep`'s `pair_section::spline_implicit::faces` reads the wall where
+the partner's face can be, before the boundary pass, and clears a pair whose
+surfaces touch only past the face's end. Klein's wall 4 builds at ε 1e-6 and
+1e-9 (`demos/tour`, `klein::wall4_measures`). A loop just off a shared
+tangent rim still refuses. What the reading does not read yet is
+`sectarms/the-two-faces-reading-leaves-some-ends-of-a-face-unread`.

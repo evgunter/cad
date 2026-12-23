@@ -108,16 +108,16 @@
 //!    the partial revolve the open rim's ends meet the cut faces, where
 //!    an open chain's curved link has no built end (`UnsupportedChain`
 //!    on the rim arc, wall 2).
-//! 4. **Neither join can finish** (walls 3, 4). Both get through the
-//!    join, the bulb's cone sectioned by the loop's spline walls. The
-//!    `union` stops describing a quarter of the neck's rim, whose spline
-//!    wall is tangent to the neck's cylinder at one end of it
-//!    (`wall3_pinned`); the `subtract` sorts its pieces and stops at the
-//!    interior-loop guard, which cannot rule out a loop between the
-//!    neck's cylinder and a loop wall tangent to it along the rim, or at
-//!    ε 1e-12 at its volume (`wall4_pinned`). So the bottle cannot be one body, and the
-//!    self-intersection — the neck piercing the bulb, the one place a
-//!    Klein bottle MUST cross itself in 3-space — cannot be trimmed.
+//! 4. **One join cannot finish, and the cut can** (walls 3, 4). Both get
+//!    through the join, the bulb's cone sectioned by the loop's spline
+//!    walls. The `union` stops describing a quarter of the neck's rim,
+//!    whose spline wall is tangent to the neck's cylinder at one end of
+//!    it (`wall3_pinned`), so the bottle cannot be one body. The
+//!    `subtract` trims the self-intersection, the neck piercing the bulb,
+//!    the one place a Klein bottle MUST cross itself in 3-space
+//!    ([`wall4_measures`]); at ε 1e-12 its volume refuses
+//!    (`wall4_pinned`). The scene still draws the two bodies as they are
+//!    authored.
 //! 5. **The loop is ONE swept body** (walls 5 and 8, both retired).
 //!    The sweep carries the annulus, two `circle`s, around the U-turn —
 //!    its stacking statement is the loft's fold over adjacent station
@@ -229,7 +229,7 @@ use pncad::profile::SketchPlane;
 use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{LoftError, Revolution, RevolveAxis, revolve, sweep_body};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, Body, BooleanError, BooleanOp, EdgeKey, PairRefusalSite};
+use pncad::topo::{AtRestBody, Body, BooleanError, EdgeKey};
 
 use crate::booleans::finished;
 use crate::scalar::{Scalar, frame_across};
@@ -628,33 +628,84 @@ pub fn wall3_pinned(e: &BooleanError) -> bool {
         )
 }
 
-/// Wall 4's pinned refusal. At 1e-6 and 1e-9 the difference is joined,
-/// described and sorted, and the interior-loop guard stops on the neck's
-/// cylinder and a spline wall of the loop, which touches that cylinder's
-/// carrier past the rim the neck's face ends at. At 1e-12 it is built, and
-/// its volume stops on a face under a trim image past the trimmed lane's
-/// span limit, once for each of its two solids: the bulb is a thin wall
-/// and the loop a hollow tube, so the cut takes a ring out of the wall and
-/// leaves the disc inside the tube's bore loose. A disc whose role is
-/// unread would stay filed under the bulb's solid, and stop once.
-pub fn wall4_pinned(e: &BooleanError, tol: Tol) -> bool {
-    if tol.eps() <= 1e-12 {
-        let shown = format!("{e:?}");
-        matches!(e, BooleanError::ResultInvalid { .. })
-            && shown.matches("VolumeUncomputable").count() == 2
-            && shown.matches(crate::lily::SPAN_LIMIT).count() == 2
-    } else {
-        matches!(
-            e,
-            BooleanError::CurvedPairUnsupported {
-                op: Some(BooleanOp::Subtract),
-                site: PairRefusalSite::InteriorLoopGuard,
-                kind: SurfaceKind::Cylinder,
-                other_kind: SurfaceKind::Nurbs,
-                ..
-            }
+/// Wall 4's pinned refusal, at ε 1e-12: the difference is built, and its
+/// volume stops on a face under a trim image past the trimmed lane's span
+/// limit, once for each of its two solids ([`wall4_measures`] says which).
+/// A disc whose role is unread would stay filed under the bulb's solid, and
+/// stop once.
+pub fn wall4_pinned(e: &BooleanError) -> bool {
+    let shown = format!("{e:?}");
+    matches!(e, BooleanError::ResultInvalid { .. })
+        && shown.matches("VolumeUncomputable").count() == 2
+        && shown.matches(crate::lily::SPAN_LIMIT).count() == 2
+}
+
+/// What the bulb and the loop share, as certified at ε 1e-9 (centre, pad),
+/// m³: `intersect` of the two, measured once on 2026-12-23.
+const WALL4_SHARED: (f64, f64) = (0.004_039_279_9, 5.9e-8);
+
+/// **Wall 4 where its cut builds**, at ε 1e-6 and 1e-9: the bulb less the
+/// loop is two solids, since the bulb is a thin wall and the loop a hollow
+/// tube, so the cut takes a ring out of the wall and leaves the disc inside
+/// the tube's bore loose. Its volume is read against the bulb's own, less
+/// what the two share ([`WALL4_SHARED`]), and its mesh is closed and wound
+/// and holds the volume at δ.
+///
+/// # Panics
+///
+/// Where the difference refuses, comes back empty or as other than two
+/// solids, does not mesh closed and wound, or misses either volume.
+pub fn wall4_measures(bulb: &AtRestBody<f64>, top: &AtRestBody<f64>, tol: Tol) {
+    const DELTA: f64 = 1e-3;
+    let rederive = format!(
+        "re-derive this probe, its walls::CURVED_JOIN_STOPS entry and {}'s table row with it",
+        crate::walls::UMBRELLA
+    );
+    let cut = pncad::topo::subtract(bulb, top, tol).unwrap_or_else(|e| {
+        panic!(
+            "wall 4 built at ε {:e} when last measured, and refuses again ({e:?}) — {rederive}",
+            tol.eps()
         )
-    }
+    });
+    let cut = &cut.body().expect("the bulb less the loop is a body").body;
+    assert_eq!(
+        cut.solids().count(),
+        2,
+        "wall 4 leaves the bulb and the disc in the tube's bore"
+    );
+    let measured = |what: &str, body: &AtRestBody<f64>| {
+        pncad::topo::mass_properties(body, tol, crate::printed())
+            .unwrap_or_else(|e| panic!("wall 4: {what}'s volume refuses {e:?}"))
+            .enclosure
+    };
+    let (whole, left) = (measured("the bulb", bulb), measured("the cut bulb", cut));
+    let (shared, held) = WALL4_SHARED;
+    assert!(
+        (whole.volume - shared - left.volume).abs() <= whole.volume_pad + held + left.volume_pad,
+        "wall 4: the bulb's {} ± {:.1e} m³ less the shared {shared} ± {held:.1e} misses the cut \
+         bulb's {} ± {:.1e}",
+        whole.volume,
+        whole.volume_pad,
+        left.volume,
+        left.volume_pad
+    );
+    let mesh = pncad::mesh::tessellate(cut, DELTA, tol)
+        .unwrap_or_else(|e| panic!("wall 4: the cut bulb does not mesh at δ {DELTA:e}: {e:?}"));
+    pncad::mesh::validate::check_mesh(&mesh)
+        .unwrap_or_else(|e| panic!("wall 4: the cut bulb's mesh is not closed: {e:?}"));
+    pncad::mesh::validate::check_winding(&mesh).unwrap_or_else(|e| {
+        panic!("wall 4: the cut bulb's mesh has an unresolved triangle: {e:?}")
+    });
+    pncad::mesh::validate::check_volume(&mesh, left.volume, left.surface_area, DELTA)
+        .unwrap_or_else(|e| panic!("wall 4: the cut bulb's volume misses its mesh's: {e:?}"));
+    println!(
+        "   wall 4 RETIRED at ε {:e} — the flare is cut where the neck passes through it: two \
+         solids, volume {:.7} ± {:.1e} m³, their mesh at δ {DELTA:e} {:.7}",
+        tol.eps(),
+        left.volume,
+        left.volume_pad,
+        pncad::mesh::validate::signed_volume(&mesh)
+    );
 }
 
 /// Every edge of `body` whose two faces are a cone and a cylinder
@@ -1113,14 +1164,23 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     // Wall 4: the self-intersection. A Klein bottle immersed in
     // 3-space MUST cross itself once; the honest picture cuts the
     // flare where the neck goes through.
-    crate::walls::join_wall(
-        "bottle",
-        4,
-        "cut the flare where the descending neck passes through it",
-        pncad::topo::subtract(&bulb_body, &top, tol),
-        |e| wall4_pinned(e, tol),
-        "trim the self-intersection instead of letting the walls interpenetrate",
-    );
+    // It is cut at ε 1e-6 and 1e-9, and at 1e-12 refuses at its volume.
+    let wall4 = "cut the flare where the descending neck passes through it";
+    if <S as pncad::geom_core::Real>::NAME == <f64 as pncad::geom_core::Real>::NAME
+        && tol.eps() >= 1e-9
+    {
+        let Bottle { bulb, top, .. } = bottle::<f64>(tol);
+        wall4_measures(&bulb, &top, tol);
+    } else {
+        crate::walls::join_wall(
+            "bottle",
+            4,
+            wall4,
+            pncad::topo::subtract(&bulb_body, &top, tol),
+            wall4_pinned,
+            "trim the self-intersection instead of letting the walls interpenetrate",
+        );
+    }
 
     // Wall 5 — RETIRED. The scene's loop is swept with `circle`
     //      sections, and the tour's gate holds it to tier 3 at each ε
