@@ -25,6 +25,14 @@ fn shallow() -> f64 {
     (2e3 * gap()).sqrt()
 }
 
+/// The tangent of the angle [`Lane::walked_beside`] crosses at.
+const SLANT: f64 = 0.2;
+/// How far along the line that pose's witness stands from the crossing: in
+/// the witness's ring, so the polished pair is not offered beside it.
+fn beside() -> f64 {
+    2.0 * Tol::witness().eps()
+}
+
 type Pair<T> = (Side<T>, Side<T>);
 
 impl<T: geom::StoresFoot> Lane<T> {
@@ -211,6 +219,19 @@ impl<T: geom::StoresFoot> Lane<T> {
             (self.line(o, Self::dir(0.0, 1.0, 0.0)), (-0.5, 0.7)),
         )
     }
+    /// The parabola `y = x² − s²/4`, and the line `y = p` it crosses at the
+    /// sine `s` within rounding, its span's middle [`beside`] the crossing.
+    fn walked_beside(&self) -> Pair<T> {
+        let o = self.at(Self::c(0.0), (self.v)(0.0), Self::c(0.0));
+        let middle = (SLANT / 2.0 + beside() + 1.0) / 2.0;
+        (
+            (
+                self.parabola(Self::c(0.0), Self::c(-SLANT * SLANT / 4.0)),
+                (middle - SLANT / 8.0, middle + SLANT / 8.0),
+            ),
+            (self.line(o, Self::dir(1.0, 0.0, 0.0)), (-0.5, 0.7)),
+        )
+    }
     /// The parabola, sliding, and the vertical line `x = 0.3`.
     fn walked(&self) -> Pair<T> {
         let o = self.at(Self::c(0.3), Self::c(0.0), Self::c(0.0));
@@ -270,6 +291,26 @@ macro_rules! lane {
                 }
                 assert!(same(m.point.x.value, n.point.x) && same(m.point.y.value, n.point.y));
             }
+            // The point moves as the first curve's own point at its parameter.
+            let first = pick(&Lane {
+                v: |x| Dual::variable(<$base as Real>::from_f64(x)),
+            })
+            .0
+            .0;
+            for m in &met.points {
+                let Hit::On { t, .. } = m.on_a else {
+                    panic!("inside both spans: {m:?}")
+                };
+                let on = first.eval(t);
+                for (x, y) in [(m.point.x, on.x), (m.point.y, on.y), (m.point.z, on.z)] {
+                    let slope = |x: Dual<$base>| bracket(x.slot(TangentSlot(0)).unwrap());
+                    let ((a, b), (c, d)) = (slope(x), slope(y));
+                    assert!(
+                        a == c && b == d,
+                        "the point's slope: {a}..{b}, not {c}..{d}"
+                    );
+                }
+            }
             // Read with the operands exchanged, the slopes exchange too.
             let turned = found(|x| Dual::variable(<$base as Real>::from_f64(x)), pick, true);
             let mut out: Vec<Read> = met.points.iter().map(|m| sides(m.on_a, m.on_b)).collect();
@@ -281,11 +322,8 @@ macro_rules! lane {
             out.sort_by(|x, y| x[0].0.total_cmp(&y[0].0));
             back.sort_by(|x, y| x[0].0.total_cmp(&y[0].0));
             for (x, y) in out.iter().flatten().zip(back.iter().flatten()) {
-                let (near, real) = (
-                    (x.1.0 - y.1.0).abs() < 1e-5 * x.1.0.abs().max(1.0),
-                    x.1.0.is_finite(),
-                );
-                assert!(near || !real, "operand order: {out:?} {back:?}");
+                let near = (x.1.0 - y.1.0).abs() < 1e-5 * x.1.0.abs().max(1.0);
+                assert!(near, "real in either order: {out:?} {back:?}");
             }
             out
         }
@@ -384,7 +422,7 @@ fn a_touch_beside_crossings_is_read_apart() {
 /// **A circle that touches the other's plane where it crosses the other**
 /// is a crossing. The pose reads the pair by the steeper of the two
 /// heights, the flat circle's; the other reading, by the height's double
-/// root, is `pose::plane_touch_rows`'. Red where it is read as a contact.
+/// root, is `pose::root_rows`'. Red where it is read as a contact.
 #[test]
 fn a_touch_of_the_plane_is_a_crossing_of_the_curve() {
     slopes(both!(standing), &[[1.0, 1.0]]);
@@ -418,6 +456,30 @@ fn two_lines_crossing() {
 fn a_walked_crossing() {
     slopes(both!(walked_middle), &[[-0.5, 0.0]]);
     slopes(both!(walked), &[[-0.5, -0.6]]);
+}
+
+/// **A witness beside a crossing has the crossing's tangent.** The spline's
+/// middle is within the band of the line and not on it, and is what `meet`
+/// hands out, the root being in its ring. The curves turn between the two,
+/// so the closest pair's equations at the witness give a slope off by
+/// `6·d/s`, `d` the way between them. Red where the walk's witness is
+/// marked as any other root.
+#[test]
+fn a_witness_beside_a_crossing_has_the_crossings_tangent() {
+    let off = 6.0 * beside() / SLANT;
+    for (scalar, met) in both!(walked_beside) {
+        assert_eq!(met.len(), 1, "{scalar}: {met:?}");
+        let [(s, spline), (_, line)] = met[0];
+        let witness = f64::midpoint(SLANT / 2.0 + beside(), 1.0);
+        assert!((s - witness).abs() < beside() / 100.0, "the trap: {s}");
+        for ((lo, hi), want) in [(spline, 0.5 / SLANT), (line, 1.0 / SLANT)] {
+            let slack = want * off / 20.0;
+            assert!(
+                lo - slack <= want && want <= hi + slack && hi - lo < slack,
+                "{scalar}: {lo}..{hi}, not {want}"
+            );
+        }
+    }
 }
 
 /// The first meeting of a pose handed out again as `root` says, and the
@@ -522,8 +584,9 @@ fn an_unread_saddle_has_no_tangent() {
 
 /// **Beside a meeting at the other span's end the parameter is the foot**
 /// of that end, whatever the reading that found the pair: a segment ending
-/// on the unit circle at the angle `0.4 + p`. Red where such a pair is
-/// read as a crossing.
+/// [`gap`] outside the unit circle at the angle `0.4 + p`. Red where such a
+/// pair is read as a crossing, and where the foot's divisor leaves out the
+/// circle's bend, which puts the slope off by the gap.
 #[test]
 fn a_parameter_beside_an_end_is_its_foot() {
     use crate::curve_pair::{Root, SpanEnd};
@@ -535,7 +598,8 @@ fn a_parameter_beside_an_end_is_its_foot() {
             let c = |x: f64| Dual::<$base>::from_f64(x);
             let f = (lane.v)(0.4);
             let rim = lane.circle(c(0.0), c(0.0), c(1.0));
-            let o = lane.at(f.cos(), f.sin(), c(0.0));
+            let out = c(1.0 + gap());
+            let o = lane.at(f.cos() * out, f.sin() * out, c(0.0));
             let rod = lane.line(o, Lane::dir(1.0, 0.0, 0.0));
             let (a, b) = (
                 Span::new(&rim, (c(-1.0), c(1.5))),
@@ -564,8 +628,45 @@ fn a_parameter_beside_an_end_is_its_foot() {
     }
     for (lo, hi) in [at!(f64), at!(Interval)] {
         assert!(
-            (lo - 1.0).abs() < 1e-6 && (hi - 1.0).abs() < 1e-6,
+            (lo - 1.0).abs() < gap() / 10.0 && (hi - 1.0).abs() < gap() / 10.0,
             "{lo}..{hi}"
         );
     }
+}
+
+/// **An unread box that may be a touch has no tangent**: the pose of
+/// [`Lane::apart`] over a box of places whose sine straddles the turn the
+/// circle can make, its divisor held positive by the gap. A crossing's
+/// tangent is real over the box, which is the trap. Red where a box that
+/// cannot tell is read as a crossing.
+#[test]
+fn an_unread_box_that_may_be_a_touch_has_no_tangent() {
+    use crate::curve_pair::Root;
+    let lane = Lane {
+        v: |x| Dual::<Interval>::variable(Interval::from_f64(x)),
+    };
+    let over = |(lo, hi): (f64, f64)| (Real::from_f64(lo), Real::from_f64(hi));
+    let (a, b) = lane.apart();
+    let (a, b) = (Span::new(&a.0, over(a.1)), Span::new(&b.0, over(b.1)));
+    let band = Band::linear(Tol::witness()).unwrap();
+    let m = meet(&a, &b, band).unwrap().points[0];
+    let Hit::On { margin, .. } = m.on_a else {
+        panic!("inside the circle's span")
+    };
+    // The turn is twice the escalation, the circle's radius being one.
+    let e = band.escalate();
+    let place = |lo: f64, hi: f64| Hit::On {
+        t: Dual::<Interval>::constant(Interval::from_bounds(lo, hi)),
+        margin,
+    };
+    let top = core::f64::consts::FRAC_PI_2;
+    let at = (m.point, place(top + e, top + 3.0 * e), place(-3.0 * e, -e));
+    let real = [Root::Crossing, Root::Unread].map(|root| {
+        let Hit::On { t, .. } = super::meeting((&a, &b), root, at, band).on_a else {
+            panic!("the side stands")
+        };
+        let slope = t.slot(TangentSlot(0)).unwrap().structure_bracket();
+        slope.is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite())
+    });
+    assert_eq!(real, [true, false]);
 }

@@ -1189,7 +1189,7 @@ fn walked<T: geom::StoresFoot>(
         let (ta, tb) = if first { (own, feet) } else { (feet, own) };
         found.offer(
             (a, b),
-            (q, super::Root::Unread),
+            (q, super::Root::Beside),
             || read_both((a, &ta), (b, &tb), q, band),
             band,
         );
@@ -1464,6 +1464,55 @@ mod tests {
             reach.is_finite(),
             "the one-sided window bounds its reach: {reach:e}"
         );
+    }
+
+    /// **A stop decides its polished pair no angle**: the lowest point of
+    /// `y = x²` against a line half the band's zero under it, read through
+    /// the stop's own composition ([`read_polished`]), is one meeting whose
+    /// tangent is not real. Red where the pair is marked a crossing: the gap
+    /// holds a crossing's divisor positive, and the slope is then a number.
+    #[test]
+    fn a_stops_pair_at_no_angle_has_no_tangent() {
+        use crate::curve_pair::{Found, Hit};
+        use geom_core::{Dual, Real, TangentSlot};
+        let c = |x: f64| Dual::<f64>::from_f64(x);
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let knots = geom_core::spline::Knots::from(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        )
+        .fixture_at(c);
+        let points = [(-1.0, 1.0), (0.0, -1.0), (1.0, 1.0)]
+            .map(|(x, y)| Point3::new(c(x), c(y), c(0.0)))
+            .to_vec();
+        let bow = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots, points, vec![c(1.0); 3]).unwrap(),
+        ));
+        let under = Curve3::Line(geom::Line {
+            origin: Point3::new(Dual::variable(0.0), c(-5e-10), c(0.0)),
+            dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+        });
+        let (a, b) = (
+            Span::new(&bow, (c(0.0), c(1.0))),
+            Span::new(&under, (c(-1.0), c(1.0))),
+        );
+        let (ra, rb) = (Read::of(&a), Read::of(&b));
+        let mut found = Found::default();
+        read_polished(
+            &mut found,
+            (&ra, Piece::whole(a.params())),
+            (&rb, Piece::whole(b.params())),
+            (c(0.5), c(0.0)),
+            band,
+        );
+        let [m] = found.points.as_slice() else {
+            panic!("one meeting: {:?}", found.points)
+        };
+        for hit in [m.on_a, m.on_b] {
+            let Hit::On { t, .. } = hit else {
+                panic!("inside both spans: {m:?}")
+            };
+            assert!(!t.slot(TangentSlot(0)).unwrap().is_finite(), "{t:?}");
+        }
     }
 
     /// **A mid-span parameter whose point is an end's is snapped by

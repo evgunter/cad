@@ -832,6 +832,12 @@ pub enum Root<T: geom_core::Real> {
     Contact(Vec3<T>),
     /// The reading that found it decided no angle between the curves.
     Unread,
+    /// The walk's witness of a meeting, a point of one span with its foot on
+    /// the other: within the band of a root and not at it, at an angle no
+    /// reading decided. It is handed out where the root lies in its ring;
+    /// further off, the root is a second meeting of one stretch, which
+    /// escalates.
+    Beside,
 }
 
 /// **What a polished pair states of its window** (module docs, "The
@@ -3441,8 +3447,9 @@ mod level_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
-mod plane_touch_rows {
-    use super::{Curve3, Over, Pose, Root, Span, conic_of, transverse};
+mod root_rows {
+    use super::super::Arm;
+    use super::{Candidate, Curve3, Known, Over, Pose, Root, Span, closed, conic_of, transverse};
     use geom_core::{Band, Point3, Size, Tol, Vec3};
 
     /// **A double root of a height over the other's plane is offered as a
@@ -3471,5 +3478,106 @@ mod plane_touch_rows {
         };
         assert!(c.ta.abs() < 1e-7 && c.tb.abs() < 1e-7, "{c:?}");
         assert!(matches!(c.root, Root::Crossing), "{c:?}");
+    }
+
+    /// The roots `closed` offers for the line through `at` along `along`,
+    /// `half` either way, and a conic about the origin in `z = 0`, its
+    /// half-axis along `x` first and its span `middle ± 1.5`, `found` the
+    /// conic's angles known.
+    fn offered(
+        (at, along, half): (Point3<f64>, Vec3<f64>, f64),
+        ((a, b), middle): ((f64, f64), f64),
+        found: &[f64],
+        band: Band,
+    ) -> Pose<f64> {
+        let (x, up) = (Vec3::unit_x(), Vec3::unit_z());
+        let frame = geom::Frame::new(Point3::origin(), up, x);
+        let conic = Curve3::Ellipse(geom::Ellipse::new(
+            frame,
+            Size::fixture(a),
+            Size::fixture(b),
+        ));
+        let line = Curve3::Line(geom::Line {
+            origin: at,
+            dir: geom_core::UnitVec3::squared(along),
+        });
+        let (l, k) = (
+            Span::new(&line, (-half, half)),
+            Span::new(&conic, (middle - 1.5, middle + 1.5)),
+        );
+        let known = found.iter().map(|&tb| Candidate {
+            point: conic.eval(tb),
+            ta: (conic.eval(tb) - at).dot(along),
+            tb,
+            bound: None,
+            root: Root::Own,
+        });
+        closed(
+            Arm::LineConic,
+            &l,
+            &k,
+            &Known::of(known.collect(), false),
+            band,
+        )
+        .unwrap()
+    }
+
+    /// **A root is a crossing only where a reading put the curves at an
+    /// angle there** ([`Root::Unread`]). Both roots of a chord are read
+    /// either side of the residual's zero. With one end's meeting known the
+    /// other root is its reflection, read against nothing; where the
+    /// reflection is within the band of the known one on the conic's other
+    /// branch, both roots are read, against nothing too. A touch parted
+    /// about its two roots by a slant
+    /// (`meet_rows::a_touch_parted_about_its_roots_meets_at_both`, where
+    /// `meet` hands both out) decided them no angle either. Red where any
+    /// of the three is offered as a crossing.
+    #[test]
+    fn a_root_no_reading_decided_at_an_angle_says_so() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let tight = Band::new(1e-9, 1.05e-9).unwrap();
+        let (x, y) = (Vec3::unit_x(), Vec3::unit_y());
+        let (half, pi) = (core::f64::consts::FRAC_PI_2, core::f64::consts::PI);
+        let chord = (Point3::new(0.0, 0.5, 0.0), x, 2.0);
+        let unit = ((1.0, 1.0), half);
+        // The thin ellipse's branches `4·10⁻⁹` m apart at the line.
+        let (thin, turn) = (((1e-4, 1e-6), 0.0), 2e-3_f64);
+        let across = (Point3::new(1e-4 * turn.cos(), 0.0, 0.0), y, 1e-5);
+        let (r, off) = (1e-3, 0.9e-9);
+        let slanted = (Point3::new(0.0, r - off, off), x, 2.0 * r);
+        for (what, pose, roots, unread) in [
+            ("a chord", offered(chord, unit, &[], band), 2, false),
+            (
+                "a reflection",
+                offered(chord, unit, &[5.0 * pi / 6.0], band),
+                1,
+                true,
+            ),
+            (
+                "the other branch",
+                offered(across, thin, &[turn], band),
+                2,
+                true,
+            ),
+            (
+                "a parted touch",
+                offered(slanted, ((r, r), half), &[], tight),
+                2,
+                true,
+            ),
+        ] {
+            let Pose::Generic(offered) = pose else {
+                panic!("{what}: {pose:?}")
+            };
+            assert_eq!(offered.len(), roots, "{what}: {offered:?}");
+            for c in &offered {
+                let as_read = match c.root {
+                    Root::Unread => unread,
+                    Root::Crossing => !unread,
+                    _ => false,
+                };
+                assert!(as_read, "{what}: {c:?}");
+            }
+        }
     }
 }

@@ -283,7 +283,12 @@ pub(super) fn held_on<T: geom_core::Real>(
 /// `y`'s boundary at `at`**: with the tangent of the equation it solves
 /// ([`stored_beside`]). A meeting the pre-pass places on a vertex solves
 /// that vertex's, and any other the equation of the member it was found
-/// on, `met`.
+/// on, `met`. A place the boundary pass met has its tangent already
+/// (`geom_brep::curve_pair::Meeting`); this is for one a search ended at.
+///
+/// At a touch the door refuses at a dual. No crossing on a trim brings it
+/// one: the member lies in the face's surface, so a curve along the member
+/// is along the surface, and that crossing's own door has refused it.
 ///
 /// # Errors
 ///

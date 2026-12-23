@@ -127,7 +127,10 @@ pub fn method(a: CurveKind, b: CurveKind) -> Method {
 /// carry the model's**, read from the equations the meeting solves and not
 /// from how it was found. At a touch it is the tangent with the touch held,
 /// and where the equations have none it is not real; nothing refuses for it
-/// (`tangent`'s module docs).
+/// (`tangent`'s module docs). An end met names no parameter: where one end
+/// meets the other's the point is that end's, and moves with it. A witness
+/// of a shared run solves nothing, and its place moves as the spans' ends it
+/// was taken between do.
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: geom_core::Real> {
     /// The point.

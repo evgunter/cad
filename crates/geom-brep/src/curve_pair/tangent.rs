@@ -1,59 +1,49 @@
 //! **The tangent a meeting is handed out with** ([`Meeting`]).
 //!
-//! A meeting's parameters are found by a closed form, a subdivision or a
-//! search, and on the way a tangent can be lost: a polish re-enters its
-//! iterate as a point (`super::polish`), a subdivision's root is a
-//! constant, and so is the place a walk offers. So no tangent is taken
-//! from the way the parameters were found. It is read here, for every
-//! meeting, from the equations the meeting solves, at its own parameters
-//! held fixed ([`geom::StoresFoot::carried`]). No value moves, and a scalar
-//! with no tangent reads nothing here.
+//! On the way to a meeting a tangent can be lost: a polish re-enters its
+//! iterate as a point (`super::polish`), and a subdivision's root and a
+//! walk's witness are constants. So it is read here, from the equations the
+//! meeting solves, at parameters held fixed ([`geom::StoresFoot::carried`]).
+//! No value moves, and a scalar with no tangent reads nothing.
 //!
 //! **Which equations** is the candidate's [`Root`], said by the reading that
 //! found it. With `w` the vector from the first curve's point to the
 //! second's, `a′` and `b′` the curves' derivatives:
 //!
 //! - **A crossing** solves the closest pair's: `w` square to `a′` and to
-//!   `b′`. One Newton step from the pair is the implicit derivative. Its
-//!   divisor is `|a′ × b′|²` with the terms in `w·a″` and `w·b″`, which a
-//!   polish's Gauss–Newton step leaves out: a pair the band reads as
-//!   meeting can stand apart by the band's zero, and without them the
-//!   tangent is off by the gap times the curvature over the squared sine.
-//!   What holds it off zero is proved for a polished pair by its move
-//!   (`curve_pair_pose_move`: the squared sine past twice the curvatures
-//!   times the gap and the escalation), and in a plane is the residual that
-//!   changes sign through the root, the curves bending square to any gap.
-//! - **A contact** of two curves in the plane of normal `n` solves
-//!   `a′·w = 0` and `n·(a′ × b′) = 0`: the two points level
-//!   along the common tangent, and the two tangents parallel. A crossing's
-//!   equations are singular there. These divide by the curves' relative
-//!   curvature, and what decides that is not zero is what decided one
-//!   double root rather than a run of them: two circles' centres apart
-//!   (`curve_pair_pose_centres`, the relative curvature being the centres'
-//!   distance over the two radii's product), a conic's swing beside a line
-//!   (`curve_pair_pose_swing`), and in the subdivision the touch's own
-//!   second derivative, held off zero over its piece
-//!   (`curve_pair_coplanar_sub_convex`).
+//!   `b′`. Its divisor is `|a′ × b′|²` with the terms in `w·a″` and `w·b″`,
+//!   since the pair may stand apart by the band's zero. By arc length it is
+//!   the squared sine `s²` less, at most, `K·g` and a square of that, `K`
+//!   the curvatures' sum and `g` the gap. A polished pair's basin
+//!   (`curve_pair_pose_basin`, `s > 2K·span`) holds that positive: its span
+//!   is twice the way to the band's escalation `e` off the other's plane at
+//!   least, so past `2e/s`, and `s² > 4K·e`. In a plane it is the
+//!   residual that changes sign through the root, the curves bending square
+//!   to any gap.
+//! - **A contact** in the plane of normal `n` solves `a′·w = 0` and
+//!   `n·(a′ × b′) = 0`: the points level along the common tangent, and the
+//!   tangents parallel. The divisor is the curves' relative curvature, held
+//!   off zero by what decided one double root and not a run of them: two
+//!   circles' centres apart (`curve_pair_pose_centres`), a conic's swing
+//!   beside a line (`curve_pair_pose_swing`), a subdivided touch's own
+//!   second derivative (`curve_pair_coplanar_sub_convex`).
 //! - **A meeting at the other span's end** solves the foot's: `w` square to
 //!   the one tangent.
-//! - **A pair that no reading decided at an angle** ([`Root::Unread`]: every
-//!   candidate of the walk, a closed form's root found by reflecting a
-//!   known one, and the two roots about a slanted touch) is read as a
+//! - **A pair that no reading decided at an angle** ([`Root::Unread`]) is a
 //!   crossing where the sine there is past the turn the curves can make
-//!   within the band (`walk::angle_past_turning`) and the crossing's
-//!   divisor is positive, as it is at a least distance, and has no tangent
-//!   where either is not. Over an enclosure that cannot tell, it is the crossing's,
-//!   whose divisor holds zero wherever the sine may be zero, and the
-//!   tangent is then the whole line.
+//!   within the band (`walk::angle_past_turning`) and the crossing's divisor
+//!   is positive, as at a least distance. Where either is not, or an
+//!   enclosure straddles it, the tangent is not real.
+//! - **A walk's witness** ([`Root::Beside`]) is within the band of a
+//!   crossing and not at it, off the crossing's slope by the turn between
+//!   the two over the sine. It is read as an unread pair, the crossing at
+//!   the root the witness polishes to.
 //!
 //! **A touch's tangent is the one with the touch held.** Whether it lasts
 //! as the inputs move is not asked: a derivative is of the body the build
 //! gated, at fixed topology (ERROR-DESIGN E4), and where that holds is a
-//! certificate's to say. The line `y = 1 + p` against the unit circle has
-//! its contact, the place where the two are level and parallel, at `x = 0`
-//! on both sides of `p = 0`, so both tangents there are zero. A crossing is
-//! read the same way: two lines that meet at this pose alone have their
-//! closest pair's.
+//! certificate's to say. A crossing is read the same way: two lines that
+//! meet at this pose alone have their closest pair's.
 //!
 //! **Where there is no tangent, one that is not real is handed on, and
 //! nothing refuses** (E9; DUAL-DESIGN DL6, its last line): a derivative
@@ -71,6 +61,18 @@ pub(super) fn meeting<T: geom::StoresFoot>(
     (point, on_a, on_b): (Point3<T>, Hit<T>, Hit<T>),
     band: Band,
 ) -> Meeting<T> {
+    let inside = |[s, t]: [T; 2], [margin_a, margin_b]: [geom_core::MarginDiag; 2]| {
+        (
+            Hit::On {
+                t: s,
+                margin: margin_a,
+            },
+            Hit::On {
+                t,
+                margin: margin_b,
+            },
+        )
+    };
     let (on_a, on_b) = match (root, on_a, on_b) {
         (Root::Own, ..) | (_, Hit::End(_), Hit::End(_)) => {
             return Meeting { point, on_a, on_b };
@@ -83,32 +85,21 @@ pub(super) fn meeting<T: geom::StoresFoot>(
             let t = beside_a_point(b, t, a.carrier().eval(a.at(Hit::End(end))));
             (on_a, Hit::On { t, margin })
         }
-        (
-            _,
-            Hit::On {
-                t: s,
-                margin: margin_a,
-            },
-            Hit::On { t, margin },
-        ) => {
-            let [s, t] = T::carried([s, t], |[s, t]| match root {
-                Root::Contact(n) => contact(a, b, (s, t), n),
-                Root::Unread => {
-                    let past = super::walk::angle_past_turning(a, b, (s, t), band);
-                    let none = geom_core::poison();
-                    let (step, det) = crossing(a, b, (s, t));
-                    let apart = past.min(det);
-                    step.map(|x| apart.select_le_zero(none, x))
-                }
-                Root::Own | Root::Crossing => crossing(a, b, (s, t)).0,
-            });
-            (
-                Hit::On {
-                    t: s,
-                    margin: margin_a,
-                },
-                Hit::On { t, margin },
-            )
+        (Root::Contact(n), Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
+            let step = |[s, t]: [T; 2]| contact(a, b, (s, t), n);
+            inside(T::carried([s, t], step), [margin, m])
+        }
+        (Root::Crossing, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
+            let step = |[s, t]: [T; 2]| crossing(a, b, (s, t)).0;
+            inside(T::carried([s, t], step), [margin, m])
+        }
+        (Root::Unread, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
+            let step = |[s, t]: [T; 2]| at_an_angle((a, b), (s, t), (s, t), band);
+            inside(T::carried([s, t], step), [margin, m])
+        }
+        (Root::Beside, Hit::On { t: s, margin }, Hit::On { t, margin: m }) => {
+            let step = |[s, t]: [T; 2]| at_an_angle((a, b), (s, t), polished(a, b, (s, t)), band);
+            inside(T::carried([s, t], step), [margin, m])
         }
     };
     // The point is the first curve's there, so it moves as that does.
@@ -123,11 +114,15 @@ pub(super) fn meeting<T: geom::StoresFoot>(
     }
 }
 
-/// `t` with the tangent of the span's foot of `q`.
+/// `t` with the tangent of the span's foot of `q`. The divisor is the
+/// squared speed less the gap's part along the curve's bend, positive where
+/// the curve's radius there is past the gap; a curve that small beside its
+/// own centre has no foot to follow, and its tangent is not real.
 fn beside_a_point<T: geom::StoresFoot>(span: &Span<'_, T>, t: T, q: Point3<T>) -> T {
     let [t] = T::carried([t], |[t]| {
         let (p, d) = span.carrier().ders1(t);
-        [(q - p).dot(d) / d.dot(d)]
+        let w = q - p;
+        [w.dot(d) / (d.dot(d) - w.dot(span.carrier().deriv2(t)))]
     });
     t
 }
@@ -145,6 +140,31 @@ fn crossing<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, (s, t): (T, T)) -> ([T;
         (w.cross(da).dot(n) + w.dot(db) * bend_a) / det,
     ];
     (step, det / (aa * bb))
+}
+
+/// The crossing's step at the pair `at`, not real where the pair `held`,
+/// which no reading decided at an angle, may stand at none (module docs).
+fn at_an_angle<T: geom::StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    held: (T, T),
+    at: (T, T),
+    band: Band,
+) -> [T; 2] {
+    let angle = super::walk::angle_past_turning(a, b, held, band);
+    let apart = angle.min(crossing(a, b, held).1);
+    T::carried([at.0, at.1], |[s, t]| crossing(a, b, (s, t)).0)
+        .map(|x| apart.select_le_zero(geom_core::poison(), x))
+}
+
+/// The root the walk's witness `(s, t)` stands beside.
+fn polished<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, from: (T, T)) -> (T, T) {
+    super::polish::pair_held(
+        |s| a.carrier().ders1(s),
+        |t| b.carrier().ders1(t),
+        from,
+        |_| true,
+        (None, None),
+    )
 }
 
 /// The Newton step of the contact's two equations from `(s, t)`, in the
@@ -166,3 +186,7 @@ fn contact<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, (s, t): (T, T), n: Vec3<
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod truth_rows;
