@@ -541,6 +541,7 @@ fn zz_shallow() {
     for case in std::env::var("ZZ_SHALLOW").unwrap().split(';') {
         let v: Vec<f64> = case.split(',').map(|x| x.parse().unwrap()).collect();
         one(0, &format!("shallow {case}"), &shallow_cut(v[0], v[1], v[2]));
+        why(&shallow_cut(v[0], v[1], v[2]));
     }
 }
 
@@ -589,5 +590,32 @@ fn zz_leaned() {
     for case in std::env::var("ZZ_SHALLOW").unwrap().split(';') {
         let v: Vec<f64> = case.split(',').map(|x| x.parse().unwrap()).collect();
         one(0, &format!("leaned {case}"), &leaned_wall(v[0], v[1]));
+        why(&leaned_wall(v[0], v[1]));
     }
+}
+
+/// What the whole box leaves undecided, node by node.
+fn why(doc: &ProfileDoc) {
+    let tol = Tol::witness();
+    let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
+    let opts = EvalOptions {
+        param_box: Some(Arc::new(ParamBox::of(&analyzed))),
+        ..EvalOptions::default()
+    };
+    geom_core::sym::with_session_rules(DriveConfig::default().symbolic.budget(), SymRules::shipped(), || {
+        let ev: Evaluation<SI> = evaluate(doc, None, &CancelToken::new(), &opts, tol);
+        for id in doc.ids() {
+            if let Some(v) = ev.value(id) {
+                let n = v.escalations.iter().count();
+                if n > 0 {
+                    let mut by = BTreeMap::new();
+                    for e in v.escalations.iter() { *by.entry(format!("{:?}", e.predicate())).or_insert(0) += 1; }
+                    println!("   WHY {id:?} undecided {by:?}");
+                }
+            }
+            if let Some(e) = ev.node_error(id) {
+                println!("   WHY {id:?} error {}", format!("{:?}", e.kind).chars().take(420).collect::<String>());
+            }
+        }
+    });
 }

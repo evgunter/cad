@@ -8562,6 +8562,44 @@ mod tests {
         }
     }
 
+    #[test]
+    fn zz_box_sines() {
+        use geom_core::sym::{ParamSymbol, with_session};
+        use geom_core::{Interval, Sym, SymBudget};
+        let sines = [0.9, 0.25, 0.2, 0.05, 1e-2, 1e-3, 1e-6];
+        for turn in [false, true] {
+            for sine in sines {
+                for len in [1e-3, 1.0, 10.0] {
+                    for h in [1e-4, 1e-6] {
+                        if h >= sine * 0.5 { continue; }
+                        let budget = SymBudget { max_terms: 4096, max_degree: 64 };
+                        let (out, _) = with_session(budget, || {
+                            type S = Sym<Interval>;
+                            let c = |x: f64| S::from_f64(x);
+                            let u = S::param_over(ParamSymbol::new(0xb0), Interval::from_bounds(-h, h), -h, h);
+                            // The wall leans `t` along the floor and stands at `s` to it.
+                            let (t, s) = if turn { (u, c(sine)) } else { (c(0.1 * sine), c(sine) + u) };
+                            let n = Vec3::new(t, s, (c(1.0) - s * s).sqrt());
+                            let floor = plane_at(Point3::origin(), Vec3::unit_z());
+                            let n = n.normalize();
+                            let wall = Surface::Plane { frame: geom::Frame::new(Point3::origin(), n, n.orthonormal_basis().0) };
+                            let at = |x: f64| Point3::new(c(x), S::zero() - t * c(x) / s, S::zero());
+                            let ends = (at(2.0), at(2.0 + len));
+                            let w = |v: Vec3<S>| [v.x, v.y, v.z].into_iter().map(|c| c.told_reading().ends().map_or(f64::NAN, |(l, h)| h - l)).fold(0.0_f64, f64::max);
+                            let r = planes_segment([&floor, &wall], ends, band());
+                            let ch = w(geom::Line::chord(ends.0, ends.1).0.dir.get());
+                            match r {
+                                Err(d) => format!("undecided {:?} chord {ch:.1e}", d.predicate.unwrap()),
+                                Ok(sp) => format!("took {:.1e} chord {ch:.1e}", w(sp.unwrap().carrier.as_line().unwrap().dir.get())),
+                            }
+                        });
+                        println!("BOX {} sine {sine:e} len {len:e} h {h:e}: {out}", if turn { "turning" } else { "opening" });
+                    }
+                }
+            }
+        }
+    }
+
     fn plane_at<T: Real>(origin: Point3<T>, n: Vec3<T>) -> Surface<T> {
         Surface::Plane {
             frame: geom::Frame::new(origin, n, Vec3::unit_x()),
