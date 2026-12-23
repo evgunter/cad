@@ -53,6 +53,11 @@ an operation), 8 certificates each. "9707 in" is main with PR 9707 merged.
 | the whole operation before (10⁹) | 78.10 | 36.80 | 58.02 | 27.42 |
 | after | 70.98 | 30.47 | 53.58 | 23.50 |
 
+Nothing takes these counts again. The rows that count restrictions
+(`a_part_is_restricted_once_for_all_that_reads_it`,
+`the_swept_box_is_every_parts_hull_from_a_few_of_them`) guard the
+mechanism, and not the two fifths.
+
 The operation gains more than the certificate because limb 2 reads its
 nets through the same `spans_of`: 34 calls, 7 089 → 2 763 on ball ∪ rod.
 
@@ -60,8 +65,8 @@ What was dear was cutting the net, not reading it. Every span of these
 chords reads in one part, and that part was restricted three times: for
 the by-turn schedule, for the composite (its four channels one at a time,
 each forming the same ratios), and for the floors. It is restricted once
-now (`HomogeneousSpans`), the ratios are formed once for the channels
-(`Span::restrict_windows`), and a span no cut falls in keeps its
+now (`ComposedCurve`), the ratios are formed once for the channels
+(`LevelRatios`), and a span no cut falls in keeps its
 composite when others are cut. The swept box of check 2 read every piece
 in sixteen parts (1 157) and reads in parts only the pieces whose own box
 reaches past the hull (97).

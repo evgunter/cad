@@ -59,7 +59,8 @@ threads (computes / distinct curves):
 | `accel_spans`, `f64` | 1 / 1 | 1 / 1 | 0 | 0 |
 
 Clones of a `NurbsCurve3` or `NurbsCurve2` share one cell for each memo
-(`Arc<OnceLock<_>>`; `memo::session_memo` unchanged). On main's own ball ∪
+(`Arc<Memo<_>>`, six cells in one allocation; `memo::session_memo`
+unchanged). On main's own ball ∪
 rod, without PR 9707, that takes `speed_pieces_by_span` at `f64` from 431
 calls to 417, 1.06 × 10⁹ of 78 × 10⁹ main-thread instructions; with it,
 45 to 41, 0.33 × 10⁹. Ball ∖ stub gains nothing.

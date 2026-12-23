@@ -23,5 +23,5 @@ lane measured hold no such surface or loop.
 
 What closing it takes: count the repeats on an operation with a spline
 wall or a periodic carrier first. If they repeat, the same change as the
-curve's (`Arc<OnceLock<_>>`, `memo::session_memo` unchanged) and the same
-row.
+curve's (its cells in one shared `Memo`, `memo::session_memo` unchanged)
+and the same row.

@@ -63,32 +63,43 @@ fn wave(s: f64) -> f64 {
     (2.0 * TAU * s + 0.4).sin()
 }
 
-/// A net round the cylinder through azimuth `turns(s)`, its height
-/// [`wave`]'s.
-fn round(turns: impl Fn(f64) -> f64) -> Curve3<f64> {
+/// A net round the cylinder through azimuth `turns(s)` at height
+/// `height(s)`.
+fn round(turns: impl Fn(f64) -> f64, height: impl Fn(f64) -> f64) -> Curve3<f64> {
     net(|s| {
         let a = TAU * turns(s);
-        Point3::new(a.cos(), a.sin(), 0.3 * wave(s))
+        Point3::new(a.cos(), a.sin(), height(s))
     })
 }
 
-/// A net that sweeps `turns`, half of it out one way and half the other,
-/// and ends where it began.
-fn out_and_back(turns: f64) -> Curve3<f64> {
-    round(|s| 0.5 * turns * (TAU * s).sin())
+/// The torus's point at azimuth `a` and tube angle `b`.
+fn on_torus(a: f64, b: f64) -> Point3<f64> {
+    let rho = 2.0 + 0.5 * b.cos();
+    Point3::new(rho * a.cos(), rho * a.sin(), 0.5 * b.sin())
+}
+
+/// An angle, in turns, that sweeps `turns`, half of it out one way and half
+/// the other, and ends where it began.
+fn out_and_back(turns: f64) -> impl Fn(f64) -> f64 {
+    move |s| 0.5 * turns * (TAU * s).sin()
 }
 
 /// Per chart, nets on it with their second channel a [`wave`].
 fn cases() -> Vec<(&'static str, Surface<f64>, Curve3<f64>)> {
-    let ring = net(|s| {
-        let (a, b) = (0.8 * TAU * s, 0.9 * wave(s));
-        let rho = 2.0 + 0.5 * b.cos();
-        Point3::new(rho * a.cos(), rho * a.sin(), 0.5 * b.sin())
-    });
+    let low = |s| 0.3 * wave(s);
+    let ring = net(|s| on_torus(0.8 * TAU * s, 0.9 * wave(s)));
     vec![
-        ("cylinder", cylinder(), round(|s| 0.8 * s)),
-        ("cylinder, past a turn", cylinder(), round(|s| 1.75 * s)),
-        ("cylinder, out and back", cylinder(), out_and_back(1.3)),
+        ("cylinder", cylinder(), round(|s| 0.8 * s, low)),
+        (
+            "cylinder, past a turn",
+            cylinder(),
+            round(|s| 1.75 * s, low),
+        ),
+        (
+            "cylinder, out and back",
+            cylinder(),
+            round(out_and_back(1.3), low),
+        ),
         ("torus", torus(), ring),
     ]
 }
@@ -202,30 +213,57 @@ fn the_swept_box_is_every_parts_hull_from_a_few_of_them() {
 }
 
 /// **A net that goes out past a turn and comes back is refused as past a
-/// turn**, by check 2 itself, though its ends are at one azimuth; the same
-/// net short of a turn is not. Red under a box that reads the azimuth off
-/// the end pieces, which certifies the first.
+/// turn**, by check 2 itself, though its ends are at one angle: round a
+/// cylinder and round a torus's tube, at `f64` and at `Interval`. The same
+/// nets short of a turn are not. The other channel climbs, so that its
+/// extremes ask for no piece between the ends. Red under a box that reads
+/// the angle off the end pieces, which certifies the first.
 #[test]
-fn a_net_out_past_a_turn_and_back_exceeds_the_azimuth_period() {
-    fn exceeds<T: Decide>(at: fn(f64) -> T, turns: f64) -> bool {
-        let c = out_and_back(turns).fixture_at(geom_core::lift::Stated(at));
-        let s = cylinder().fixture_at(geom_core::lift::Stated(&at));
+fn a_net_out_past_a_turn_and_back_exceeds_the_period() {
+    fn refusal<T: Decide>(
+        at: fn(f64) -> T,
+        carrier: &Curve3<f64>,
+        surface: &Surface<f64>,
+    ) -> Option<PcurveCertifyError> {
+        let c = carrier.fixture_at(geom_core::lift::Stated(at));
+        let s = surface.fixture_at(geom_core::lift::Stated(&at));
         let image = project(&c, None, &s, band()).expect("the net projects");
         let image = Pcurve::Projected(Box::new(image));
         let lane = None::<geom_core::NoLane>;
-        let checked = run_projected_checks(&image, at(0.0), at(1.0), &c, &s, band(), lane);
-        matches!(checked, Err(PcurveCertifyError::AzimuthPeriodExceeded))
+        run_projected_checks(&image, at(0.0), at(1.0), &c, &s, band(), lane).err()
     }
-    assert!(exceeds::<f64>(|x| x, 1.3), "1.3 turns at f64");
-    assert!(
-        exceeds::<Interval>(Interval::from_f64, 1.3),
-        "1.3 turns at Interval"
-    );
-    assert!(!exceeds::<f64>(|x| x, 0.9), "0.9 turns at f64");
-    assert!(
-        !exceeds::<Interval>(Interval::from_f64, 0.9),
-        "0.9 turns at Interval"
-    );
+    let azimuth = |turns: f64| round(out_and_back(turns), |s| 4.0 * s);
+    let tube = |turns: f64| {
+        let angle = out_and_back(turns);
+        net(move |s| on_torus(s, TAU * angle(s)))
+    };
+    for turns in [1.3, 0.9] {
+        let past = turns > 1.0;
+        let (c, t) = (azimuth(turns), tube(turns));
+        for (scalar, on_cylinder, on_tube) in [
+            (
+                "f64",
+                refusal::<f64>(|x| x, &c, &cylinder()),
+                refusal::<f64>(|x| x, &t, &torus()),
+            ),
+            (
+                "Interval",
+                refusal::<Interval>(Interval::from_f64, &c, &cylinder()),
+                refusal::<Interval>(Interval::from_f64, &t, &torus()),
+            ),
+        ] {
+            assert_eq!(
+                matches!(on_cylinder, Some(PcurveCertifyError::AzimuthPeriodExceeded)),
+                past,
+                "{turns} turns of azimuth at {scalar}: {on_cylinder:?}"
+            );
+            assert_eq!(
+                matches!(on_tube, Some(PcurveCertifyError::TubePeriodExceeded)),
+                past,
+                "{turns} turns of the tube at {scalar}: {on_tube:?}"
+            );
+        }
+    }
 }
 
 /// **A width or a refusal hides no piece from the box**, at `Interval`, on
@@ -256,7 +294,7 @@ fn no_width_or_refusal_hides_a_piece_from_the_swept_box() {
         ("a refused end", vec![(0..=0, refused)]),
         ("a refused middle", vec![(mid..=mid, refused)]),
     ];
-    let carrier = out_and_back(1.3).fixture_at(geom_core::lift::Stated(point));
+    let carrier = round(out_and_back(1.3), |_| 0.0).fixture_at(geom_core::lift::Stated(point));
     let surface = cylinder().fixture_at(geom_core::lift::Stated(&point));
     let mut image = project(&carrier, None, &surface, band()).expect("the net projects");
     let FramedCarrier::Net(net) = image.carrier.clone() else {
