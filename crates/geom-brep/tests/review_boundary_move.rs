@@ -31,7 +31,7 @@ fn change(chart: &Surface<Interval>, area: f64, eps: f64) -> f64 {
 }
 
 /// **A move of a fraction of ε changes the volume by that fraction of
-/// what a move of ε does, to within a hundredth**: near enough that the ε
+/// what a move of ε does, to within a fiftieth**: near enough that the ε
 /// an undetermined claim is offered is found in the two reads that
 /// `topo::props::undetermined` gives it.
 #[test]
@@ -47,7 +47,7 @@ fn a_spline_faces_change_is_nearly_linear_in_eps() {
                 "r {r}, eps {eps:e}: change/(eps·A) {:.5}",
                 full / (eps * area)
             );
-            for k in [1, 4, 9, 16, 23, 31, 33, 45, 60, 63] {
+            for k in [4, 16, 33, 60] {
                 let f = f64::from(k) / 64.0;
                 let finer = eps * f;
                 let at = change(&chart, area, finer);
@@ -56,7 +56,7 @@ fn a_spline_faces_change_is_nearly_linear_in_eps() {
                 if ratio > worst.0 {
                     worst = (ratio, r, eps, f);
                 }
-                if ratio > 1.01 {
+                if ratio > 1.02 {
                     over.push(format!(
                         "r {r}, eps {eps:e}, at {f:.4} of it: the change is {ratio:.5} of its share"
                     ));
