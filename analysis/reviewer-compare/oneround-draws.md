@@ -8,7 +8,7 @@ Protocol `a1a39cc344`. Even is Opus, odd is Fable. Each unit's letter and tier w
 | 2026-12-23 00:54Z | the spline tube check | 9842 | M, single, FULL | 77 | Fable |
 | 2026-12-23 05:41Z | the dual's role | 9907 | M, single, FULL | 128 | Opus |
 | 2026-12-23 09:49Z | the gathered tie (LEVER's) | 10017 | M, single, FULL | 94 | Opus |
-| 2026-12-23 20:29Z | the near-tangent line | none yet | M, single, FULL | 37 | Fable |
+| 2026-12-23 20:29Z | the near-tangent line | 10260 | M, single, FULL | 37 | Fable |
 
 Finishing as drawn before this protocol, no row: PRs 9767, 9607, 9599, 9580, 9031.
 
@@ -31,3 +31,4 @@ Finishing as drawn before this protocol, no row: PRs 9767, 9607, 9599, 9580, 903
 - PR 9825: delta read 2 reported 2026-12-23T19:24:32Z: APPROVE-WITH-FIXES, 0 MAJOR, 3 MINOR, 5 NOTE, 5 style, `da0c7a9929`; executed (1.8M runs, 776 rows). Adjudication (unblinded): TAKEN m1 m2 m3 n4 s1 s2 (conditional) s3 s4 s5; filed n1+n3, n5; no change n2.
 - The near-tangent line: letter and tier logged 2026-12-23T19:30Z (`work/oneround/log.md`). Implementer `session_01EdpJs4rQs38RtdfaieDGSP`, created 19:30:11Z, code reported 20:28:29Z; frozen head `1541ba5339`, base `44f3cb90ad`; reviewed on the branch, before a PR exists (it is stacked on PR 9825).
 - The near-tangent line: reported 2026-12-23T21:35:38Z (dispatched 20:30:26Z; 1 h 5 min), `05d5d5b094`; served version Fable 5.2 (`last_served_model` claude-fable-5-2, read 21:37Z; it reads as one model throughout). APPROVE-WITH-FIXES, 0 MAJOR, 5 MINOR (all DEMONSTRATED), 4 NOTE, 14 style; rubric 4/3/3; silent deviations 3 (readings that move to a refusal or `Inside`; refusal variants that move; `between` no longer certifying its first parameter). Executed: 120,000 f64 runs in exact arithmetic, 60,000 boxes, 131 body pairs on head and base, 11 mutants (6 survive, 1 a dead arm). Adjudication (unblinded): TAKEN MINOR 1 (as rows, evidence and body text; the rule is ratified), 2 (body), 3, 4, 5; NOTE 3 (to file); style 1, 2, 3 (one change), 4, 5, 6, 7, 9, 12; no change NOTE 1, 2 (one doc line), 4, style 8, 10, 11, 13, 14 (optional). Tokens: not yet in the session's record.
+- The near-tangent line is PR 10260 (opened 2026-12-23T23:29Z). Reviewer's tokens, its one turn: input 135, output 97,642 (47,244 thinking), cache write 268,621, cache read 16,450,180; 3,847 s. Implementer: session total at 21:34:06Z input 11,340, output 190,471, cache write 704,273, cache read 24,181,838; the fix pass's turn (to 22:23:27Z) 4,582 / 45,931 / 140,334 / 7,864,258.
