@@ -1323,9 +1323,10 @@ impl ChartMargin {
 /// their rounding width. That slope's width follows each surface's own
 /// curvature over the window, where the slope itself follows the two
 /// surfaces' relative curvature, so against a curved partner a slope that
-/// holds zero is met with the slope read about the window's middle through `φ`'s Hessian
-/// ([`ChartPhi::met_along`]). That reading's boxes are the world's, so a
-/// rigid map can move its width, and the meet keeps the narrower.
+/// holds zero is met with the slope read about the window's middle
+/// through `φ`'s Hessian ([`ChartPhi::met_along`]). That reading's boxes
+/// are the world's, so a rigid map can move its width, and the meet keeps
+/// the narrower.
 ///
 /// The enclosure is divided by the denominator's whole enclosure, its
 /// certified lower bound to its upper one, so each end of the quotient
