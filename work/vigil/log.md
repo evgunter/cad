@@ -1,0 +1,47 @@
+# VIGIL: the log
+
+## 2026-12-22: VIGIL opens
+
+Opened at Ev's request (in chat, 2026-12-22: "split off any open work in
+CIW you haven't started yet and that wouldn't conflict with what you're
+doing into a new program"). 120 of CIW's 163 live rows moved from
+`work/ciw/` by `git mv`, ids and bodies unchanged. CIW keeps the census
+redesign, and every row on what it is rewriting: the count tables and
+their gates, the recourse rosters and `test_utils::source`, the bracket
+bounds, and the Boolean's error type. CIW's closed rows stay with it.
+
+Path citations of the moved rows in `work/` were updated. Five code and
+configuration files still cite a moved row under `work/ciw/`, in comments
+only, and were left so that this change runs no slow tests: they are listed on
+`tracker-paths-in-crate-doc-comments-rot-on-a-program-re-cut`. Older logs
+and `docs/doc-ledger/` keep the paths they were written with.
+
+## 2026-12-23: a daily orchestrator takes the track
+
+At Ev's request (in chat, 2026-12-23) one session holds VIGIL from today and
+returns to it daily, so `status` stays `active` between sittings. CIW is
+picked up the same way only once its own orchestrator has finished, it reads
+`ready`, and a P0 or P1 has been added.
+
+**What is in flight and not this session's.** The P0's probe half is PR 9834
+(PERF's daily speed job, branch `ciw/probe-slots`): it stays theirs to land.
+GREEN and PERF each run a daily job too, so test-speed work here is checked
+against both logs and `analysis/speed/daily` first.
+
+**Dispatched.**
+- `closure-runs-hold-a-third-of-the-runners-while-the-gates-queue` (P0, filed
+  here), branch `vigil/closure-slots`. At 02:04Z, 39 jobs were running: 13
+  probes, 12 `closure` and 11 `CI`, with 128 `CI` jobs queued. Letter **S**.
+  Tier **single review, FULL**: a wrong concurrency key cancels other
+  programs' runs.
+- `a-census-ratchet-on-a-main-merge-reds-every-count-main-raised` (P1), branch
+  `vigil/ratchet-carried`. Letter **M**. Tier **single review, FULL**: it
+  changes what a gate accepts.
+- `the-nightlys-1e-12-legs-lose-their-runner-mid-suite` (P1), branch
+  `vigil/nightly-1e-12`. Letter **M**. Tier **single review, FULL**: a cap set
+  wrong kills tests the leg used to finish.
+
+**Banded** (the three rows that had no band): the tour walk a kernel diff
+skips, P4 E (the walk is about 22 minutes, so the answer is to say plainly
+that the nightly holds it); the README basename match, P4 E; no corpus
+document holds a datum, P3 M (a node kind no corpus row reads).
