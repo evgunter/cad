@@ -2086,13 +2086,13 @@ pub(crate) mod tests {
         face: FaceKey,
         major: f64,
         minor: f64,
-    ) -> Option<TorusWindowPair<f64>> {
+    ) -> Option<(geom::cover::ParamWindow<f64>, geom::cover::ParamWindow<f64>)> {
         periodic_chart_window(
             &face_window_steps(body, face),
             ChartChannels::ring(major, minor),
             band_allowance(),
         )
-        .and_then(ChartWindow::both)
+        .and_then(|w| w.u.zip(w.v))
     }
 
     /// The allowance the face cover's torus arm hands the window at
@@ -2134,7 +2134,7 @@ pub(crate) mod tests {
         let steps = face_window_steps(&body, face);
         let ring = ChartChannels::ring(major, minor);
         let (hu, hv) = periodic_chart_window(&steps, ring, RowAllowance::none())
-            .and_then(ChartWindow::both)
+            .and_then(|w| w.u.zip(w.v))
             .expect("the wall's hull");
         let (u, v) = read_window(&body, face, major, minor).expect("the wall windows");
         let (su, sv) = (PI * eps / (major - minor), PI * eps / minor);

@@ -565,16 +565,15 @@ fn a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars() {
 }
 
 /// The face of [`cap_at`]'s sphere above its rim, or with its sense
-/// turned the one below it, over which `held` says whether the unit
-/// sphere's points lie: every one of a spread of them lies in the face's
-/// cover, by its distance and along its support, and the cover's range
-/// along the chart's axis is the face's own latitudes where the face
-/// holds one pole.
+/// turned the one below it: every one of a spread of its points lies in
+/// the face's cover, by its distance and along its support, and the
+/// cover's range along the chart's axis is the face's own latitudes where
+/// the rim is a parallel, and stops short of the pole a face holding only
+/// the other leaves out where it is not.
 fn cap_cover_holds<T>(what: &str, (z, tilt, below): (f64, f64, bool))
 where
     T: geom_core::Decide + geom_brep::ScalarLanes + topo::AtRestPolicy,
 {
-    use geom_core::Real;
     let axis = Vec3::new(tilt.sin(), 0.0, tilt.cos());
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(
@@ -653,8 +652,19 @@ where
     let (below, above) = cover.range_along(axis.map(T::from_f64));
     let slack = 1e-12 + 8.0 * Tol::witness().eps();
     let (below, above) = (ends(below).0, ends(above).1);
+    // A rim that is no parallel of the chart has a projected image, whose
+    // box encloses its latitudes and is not their hull: its end stands
+    // short of the pole the face leaves out.
+    let reach = |end: f64, pole: f64| {
+        if tilt == 0.0 || (end - pole).abs() == 0.0 {
+            slack
+        } else {
+            0.9 * (end - pole).abs()
+        }
+    };
     assert!(
-        (lo - slack..=lo + 1e-12).contains(&below) && (hi - 1e-12..=hi + slack).contains(&above),
+        (lo - reach(lo, -1.0)..=lo + 1e-12).contains(&below)
+            && (hi - 1e-12..=hi + reach(hi, 1.0)).contains(&above),
         "{what}: the cover spans [{below}, {above}] along the chart's axis, the face [{lo}, {hi}]"
     );
 }

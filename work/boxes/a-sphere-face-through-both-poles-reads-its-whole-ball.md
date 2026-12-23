@@ -42,3 +42,22 @@ The overshoot is up to the ball's diameter.
 **Why P2.** The session box (PR 7225) refuses a valid body that main admits, wherever such a face's whole ball reaches past the box. That needs a face whose ball stands within its own diameter of a box face. Every ball cut by a box near the wall is such a face.
 
 Re-banded P2 → P1 on 2026-12-05 by Ev in chat ("feel free to reband those to P1 or P0"), on the OFFER designers' finding that this face kind accounts for 15 of the 85 refusals of inside bodies in PR 7225's sample. It is the source fix for the limit refusal Ev flagged on PR 7225. P1 rather than P0: the refusal occurs only near the 1 km wall, so it is not a normal verb on normal geometry.
+
+## Since `boxes/one-chart-window` (2026-12-23)
+
+The cover reads the one chart window, so neither the encoded side nor the
+class of rims and meridians is asked for any more.
+
+- **Fixed: the pole-to-pole wedge** reads its azimuth sector, and any
+  ringed face its outer loop's window.
+- **Fixed in part: a rim tilted to the poles.** Where the rim is seamless
+  the face reads the latitudes its projected image's chart box encloses.
+  That box is conservative (a rim at height −0.6 tilted 0.3 rad ends the
+  zone at −0.936 where the face ends at −0.810).
+- **Still the whole ball: a ball a boolean cuts across its seam.** Its
+  loop runs the seam's strut and a tilted arc, so it closes in the chart,
+  and its signed area needs a projected image's area enclosed
+  (`cover::signed_area` reads straight and harmonic images). Both cut
+  rows of `session_box_reach` still refuse as the limit.
+- **Still the whole carrier: a face with no stored rows**,
+  `a-face-with-no-stored-rows-reads-its-carriers-whole-cover`.

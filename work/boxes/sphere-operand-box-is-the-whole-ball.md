@@ -2,12 +2,13 @@
 id: sphere-operand-box-is-the-whole-ball
 kind: issue
 title: A sphere face's operand box is the whole ball - the same per-kind box class the cone, cylinder and torus arms have left
-status: open
+status: closed
 opened: 2026-09-06
 refs: [1907]
 priority: P1
 cost: H
 parent: sphere-and-spindle-faces-read-the-one-chart-window
+closed: 2026-12-23
 ---
 
 
@@ -90,3 +91,21 @@ census backstop reads, the pole-side cut (the former census-only
 `held_reach_in`). What still stands is this row's three shapes: a reflex
 loop, a rim `1e-4` off a pole, and a strut stopping short of its pole
 keep the ball.
+
+## Closed (`boxes/one-chart-window`, 2026-12-23)
+
+A sphere face's cover reads the one chart window
+(`cover::bounded_chart_window`) off its stored rows, so no class of
+outline is asked for. Of the three shapes that kept the ball:
+
+- **A reflex loop** reads the rectangle its images span
+  (`a_sphere_or_spindle_cover_holds_its_face`, "a dome less a sector").
+- **A rim near a pole** reads its zone at any distance: near a pole the
+  azimuth is read on a floor radius, with the pole's cap hulled in, and
+  the latitude needs no lever there.
+- **A strut stopping short of its pole** reads its zone too, off its rows
+  (`boxes`' strut-cap rows).
+
+What still reads the ball is on
+`a-sphere-face-through-both-poles-reads-its-whole-ball` and
+`a-face-with-no-stored-rows-reads-its-carriers-whole-cover`.

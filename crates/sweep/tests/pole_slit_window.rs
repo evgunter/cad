@@ -43,7 +43,7 @@ use sweep::test_support::{RevolvedBody, finished, keyed};
 use topo::construction::Construct;
 use topo::{
     Body, BooleanError, BooleanOp, BooleanResult, SolidContainment, SweepStrategy, ValidationError,
-    face_azimuth_window_traces, point_in_solid, validate, validate_closed,
+    point_in_solid, validate, validate_closed,
 };
 
 fn f<T: Real>(x: f64) -> T {
@@ -155,18 +155,18 @@ fn a_slit_dome_answers_containment_at_interval() {
     verdicts::<Interval>("Interval");
 }
 
-/// The slit face's azimuth window walk: the one sphere face the slit
-/// leaves.
-fn window<T: geom_brep::ScalarLanes>(
-    slit: &Body<T>,
-) -> Result<Option<(T, T)>, topo::ChartWindowError> {
-    let band = Band::linear(Tol::witness()).expect("the witness band");
+/// The slit face's azimuth window: the first-channel hull of its outer
+/// loop's lift, on the one sphere face the slit leaves.
+fn window<T: Decide>(slit: &Body<T>) -> (T, T) {
     let mut spheres = slit
         .faces()
         .filter(|(fk, _)| matches!(slit.face_surface(*fk), Ok(geom::Surface::Sphere { .. })));
-    let (face, _) = spheres.next().expect("the slit sphere face");
+    let (_, face) = spheres.next().expect("the slit sphere face");
     assert!(spheres.next().is_none(), "one sphere face after the kill");
-    face_azimuth_window_traces(slit, face, band)
+    slit.loop_lift(face.outer)
+        .expect("the slit face's loop stores its rows")
+        .azimuth_window()
+        .expect("every image has a closed-form box")
 }
 
 #[test]
@@ -179,12 +179,8 @@ fn the_interval_walk_encloses_the_f64_window_on_every_slit() {
         "one slit per kill in each lane"
     );
     for (i, (r, c)) in replay.iter().zip(&certified).enumerate() {
-        let (r_lo, r_hi) = window(r)
-            .expect("the f64 walk")
-            .expect("the slit face's loop is a cycle");
-        let (c_lo, c_hi) = window(c)
-            .unwrap_or_else(|e| panic!("slit {i}: the interval walk: {e:?}"))
-            .expect("the slit face's loop is a cycle");
+        let (r_lo, r_hi) = window(r);
+        let (c_lo, c_hi) = window(c);
         for (end, want, got) in [("lo", r_lo, c_lo), ("hi", r_hi, c_hi)] {
             assert!(
                 got.lo() <= want && want <= got.hi() && got.hi() - got.lo() < 1e-9,
@@ -233,9 +229,7 @@ fn strutted<T: Decide + topo::AtRestPolicy + Bounds>(slit: &Body<T>) -> Body<T> 
 fn one_turn<T: Decide + topo::AtRestPolicy + Bounds>(lane: &str) {
     for (i, slit) in slits::<T>().iter().enumerate() {
         for (what, body) in [("bare", slit.clone()), ("strutted", strutted(slit))] {
-            let (lo, hi) = window(&body)
-                .unwrap_or_else(|e| panic!("[{lane}] slit {i} ({what}): {e:?}"))
-                .expect("the slit face's loop is a cycle");
+            let (lo, hi) = window(&body);
             let width = hi - lo;
             let tau = core::f64::consts::TAU;
             assert!(
