@@ -348,26 +348,31 @@ fn a_shallow_tangent_end_is_cut_past_its_box() {
 }
 
 /// **An angle the kernel cannot bound is not the faces' fault**: a wall
-/// crossing at 11° all along the rim, the pair turned 0.7 rad, refuses at
-/// 1e-6 beside the sphere and the cone on the tube's bound, the enclosure
-/// there being loose, and the refusal of an edge the kernel built ends in
-/// the kernel's limit. Under a finer band, whose tubes are narrower, the
-/// same walls certify.
+/// crossing at 0.23° all along the rim, a fiftieth of [`LEAN`]'s slope,
+/// refuses at 1e-6 beside the sphere and the cone on the tube's bound, the
+/// enclosure there being loose, and the refusal of an edge the kernel built
+/// ends in the kernel's limit. Under a finer band, whose tubes are
+/// narrower, the same walls certify. Turning the pair changes neither
+/// answer, and a wall crossing at 11° certifies turned or not.
 #[test]
 fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
     let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
-    let by = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
+    let turn = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
     for rim in rims() {
         if !matches!(rim.what, "the sphere" | "the cone") {
             continue;
         }
-        let got = read(&rim, [LEAN; 3], &by);
-        if band().zero() < 1e-7 {
-            assert!(got.is_ok(), "{}: {got:?}", rim.what);
-            continue;
+        for by in [RigidMotion::identity(), turn] {
+            let steep = read(&rim, [LEAN; 3], &by);
+            assert!(steep.is_ok(), "{} at 11°: {steep:?}", rim.what);
+            let got = read(&rim, [0.02 * LEAN; 3], &by);
+            if band().zero() < 1e-7 {
+                assert!(got.is_ok(), "{}: {got:?}", rim.what);
+                continue;
+            }
+            assert!(straddles(&got), "{}: {got:?}", rim.what);
+            let ending = got.unwrap_err().built_ending(false);
+            assert_eq!(ending, geom_core::KERNEL_LIMIT_RECOURSE, "{}", rim.what);
         }
-        assert!(straddles(&got), "{}: {got:?}", rim.what);
-        let ending = got.unwrap_err().built_ending(false);
-        assert_eq!(ending, geom_core::KERNEL_LIMIT_RECOURSE, "{}", rim.what);
     }
 }

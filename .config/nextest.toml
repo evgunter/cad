@@ -33,8 +33,8 @@ failure-output = "immediate-final"
 # node a millimetre from the wall's side, carried to at two sizes and refused
 # at three:
 #    1.6 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_is_carried_to_and_certified_at_rest
-#    3.6 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_is_carried_to
-#    5.7 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost
+#    4.3 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_is_carried_to
+#    5.9 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost
 #    0.5 s  geom-brep ssi::enclose::tests::a_rigidly_mapped_pair_reads_a_curved_partner_as_seated
 #    0.520 s  geom-brep ssi::enclose::tests::the_readings_about_a_windows_middle_hold_every_point (hosted runner, alone, as the next seven)
 #    0.596 s  geom-brep pair_section::spline_implicit::side_rows::a_side_or_corner_approach_within_the_band_escalates
@@ -2301,7 +2301,7 @@ failure-output = "immediate-final"
 #   12 s  geom-brep pair_section::spline_implicit::rim_rows::a_rim_tangent_to_its_wall_between_its_ends_refuses
 #  5.4 s  geom-brep pair_section::spline_implicit::rim_rows::a_second_tangency_in_the_nodes_box_refuses
 # 0.27 s  geom-brep pair_section::spline_implicit::rim_rows::a_shallow_tangent_end_is_cut_past_its_box
-# 0.59 s  geom-brep pair_section::spline_implicit::rim_rows::a_turned_walls_loose_bound_ends_in_the_kernels_limit
+#  2.9 s  geom-brep pair_section::spline_implicit::rim_rows::a_turned_walls_loose_bound_ends_in_the_kernels_limit
 #  2.2 s  geom-brep ssi::node::side_rows::a_trace_refuses_a_node_past_where_the_wall_speeds_up
 #  2.7 s  geom-brep ssi::node::side_rows::a_trace_reads_no_node_farther_past_the_side_than_eps
 # 0.36 s  geom-brep ssi::node::side_rows::an_edge_at_rest_reads_no_node_off_a_second_arc_beside_its_end
