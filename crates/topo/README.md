@@ -699,7 +699,8 @@ still do:
   `Sym` over it): the rest is not asked there
   (`work/embed/the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier.md`).
   *Not yet*: the question is handed no records, so an edge that is all head
-  refuses whatever the census reads.
+  refuses whatever the census reads
+  (`work/embed/an-edge-lying-along-a-face-it-meets-refuses-though-the-census-reads-it-in-the-face.md`).
 - **Neither face is wholly within the band of the other.** One point
   clear of it shows that.
 
