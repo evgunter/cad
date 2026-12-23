@@ -14,3 +14,5 @@ Round 1: each is shown the other's round 0 and round1-correction.md (the stateme
 Round 1, A: withdraws the sign on the head (it brings back a reading PR 9619 rejected) and moves to B on the text, two clarifying sentences; holds against B's quotient (it would certify a roof that bulges back within the band in mid-face, which no distance asks). The level run is not certified and should refuse at once naming the missing reading.
 Round 1, B (the two crossed): withdraws the quotient; holds against A's sign on the head (it would refuse the slotted pyramid's coplanar edges, valid and in the tree, which leave the face sideways). The certificate stays as PR 9909 has it, and the level run refuses as undecided. One clarifying sentence, none strictly needed.
 Agreed after round 1: no length limit, no new check, the certificate unchanged, a level run refused as a reading the question lacks, PR 9753's claim to be corrected.
+A confirmed the final text (one optional wording point, taken). PR 9952 opened.
+Tokens in total (harness): A 148,585; B 220,287.
