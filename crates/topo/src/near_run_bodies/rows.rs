@@ -408,6 +408,109 @@ fn the_pair_answers(what: &str, build: &dyn Fn(f64) -> Built, meant: InBand) {
     );
 }
 
+/// **The short corner**: `F` is `z = 0` over `[−1, 1] × [−1, 0]` less the
+/// strip `x > 0`, `y > −d`, so its corner `V` at the origin has an edge `d`
+/// long, `V`–`W`, and past it `F` runs on across `x > 0`. `G` is the
+/// triangle `V`, `Q2`, `Q1`, which shares `V` with `F` and no edge: `S`
+/// stands between them on `V`–`W`. Where `crossing`, `G` is `20·d` across
+/// and leaves `V` into the strip, over the short edge's end, and crosses `F`
+/// from `√2·d` to `5.3·d` out and nowhere else; otherwise it is a metre
+/// across, leaves on the strip's far side and meets `F` at `V` alone.
+fn the_short_corner(d: f64, crossing: bool, pose: Pose) -> Built {
+    let (q1, q2) = if crossing {
+        let at = |p: P| p.map(|x| 20.0 * d * x);
+        (at([-0.5, 0.0, -0.75]), at([0.875, -0.375, 0.75]))
+    } else {
+        ([-1.0, 0.5, -0.75], [0.875, 0.375, 0.75])
+    };
+    polyhedron(
+        &[
+            ("V", [0.0, 0.0, 0.0]),
+            ("W", [0.0, -d, 0.0]),
+            ("X", [1.0, -d, 0.0]),
+            ("C1", [1.0, -1.0, 0.0]),
+            ("C2", [-1.0, -1.0, 0.0]),
+            ("E", [-1.0, 0.0, 0.0]),
+            ("Q1", q1),
+            ("Q2", q2),
+            ("N", [0.625, 0.75, -1.375]),
+        ],
+        SHORT_CORNER_FACES,
+        pose,
+    )
+}
+
+const SHORT_CORNER_FACES: &Faces = &[
+    ("F", &["V", "E", "C2", "C1", "X", "W"]),
+    ("S", &["V", "W", "Q2"]),
+    ("G", &["V", "Q2", "Q1"]),
+    ("B", &["V", "Q1", "E"]),
+    ("T", &["W", "X", "Q2"]),
+    ("n1", &["X", "C1", "N"]),
+    ("n1b", &["Q2", "X", "N"]),
+    ("n2", &["C1", "C2", "N"]),
+    ("n3", &["C2", "E", "N"]),
+    ("n4", &["E", "Q1", "N"]),
+    ("n5", &["Q1", "Q2", "N"]),
+];
+
+/// The poses [`the_short_corner`] is built in: every one of [`poses`] at
+/// `f64`, down to an ε of `1e-9`. A face beside the short edge is a sliver,
+/// whose Newell plane does not close within the band at `Interval`, nor at a
+/// finer ε ([`plane_refusal`]).
+fn short_corner_poses() -> Vec<Pose> {
+    if SCALAR == "f64" && tol().eps() >= 1e-9 {
+        poses()
+    } else {
+        Vec::new()
+    }
+}
+
+/// **A corner whose edge is a few hundred ε long is certified, on faces a
+/// metre across**: `F` against `G` of [`the_short_corner`] at `d = 300ε`,
+/// either first, `Embedded` in every pose. A cell parts the two at `V` once
+/// it holds the corner and not the short edge's end; the depth floor, a
+/// share of the face, stops well above that. Red where the walk does not
+/// split past the floor (`FINE_SPLITS`).
+#[test]
+fn a_corner_with_a_short_edge_is_read_past_the_depth_floor() {
+    let d = 300.0 * tol().eps();
+    for pose in short_corner_poses() {
+        let built = the_short_corner(d, false, pose);
+        for faces in [["F", "G"], ["G", "F"]] {
+            let (pair, _) = read_pair(pose.name, &built, faces);
+            assert!(
+                matches!(pair, Embedding::Embedded),
+                "{}, {faces:?}: {pair:?}",
+                pose.name
+            );
+        }
+    }
+}
+
+/// **A face crossing another just past a corner's short edge is never
+/// certified**, however short the edge: [`the_short_corner`] crossing, its
+/// edge from 17ε, just over what a cell is split to past the depth floor
+/// (`FINE_CELL`), to 300ε. The crossing is about four times the edge long,
+/// shorter than a cell of `F` at the depth floor. Red where a cell that
+/// holds the corner answers for the crossing past it.
+#[test]
+fn a_crossing_just_past_a_corners_short_edge_is_never_certified() {
+    for pose in short_corner_poses() {
+        for d in [17.0, 40.0, 300.0] {
+            let built = the_short_corner(d * tol().eps(), true, pose);
+            for faces in [["F", "G"], ["G", "F"]] {
+                let (pair, _) = read_pair(pose.name, &built, faces);
+                assert!(
+                    !matches!(pair, Embedding::Embedded),
+                    "{}, {d}ε, {faces:?}: {pair:?}",
+                    pose.name
+                );
+            }
+        }
+    }
+}
+
 /// **A face in the band beside a shared edge beyond its first end is
 /// never certified by the pair that holds the edge**, on the L, the
 /// notch and the taper, in every pose of [`POSES`]; each control holds. Red where the run is the face's far

@@ -788,7 +788,19 @@ const FINE_CELL: f64 = 16.0;
 
 /// **How many splits past the depth floor one injectivity question
 /// takes**: a cap on how fine it reads, beside its pair budget
-/// ([`Budgets::max_cell_pairs`]). @WHY@
+/// ([`Budgets::max_cell_pairs`]).
+///
+/// 2,048 is three and a half times the most a certificate was measured to
+/// need, 586: a plate's reflex corner beside a short edge, at
+/// `ε = 1e-12`. The others needed 2 to 533. That was over every finished
+/// body `topo`'s and `sweep`'s fast sets and `topo`'s slow set ask about
+/// that stopped at the floor, at ε of `1e-6`, `1e-9` and `1e-12`; none that
+/// was still refused after 586 was certified with no cap at all, short of
+/// the pair budget.
+///
+/// They are taken past the shipped floor alone
+/// ([`DEFAULT_MAX_CELL_DEPTH`]): a caller that dials another is answered at
+/// the one it dials.
 ///
 /// A question that runs out refuses as it does at the floor itself: the
 /// first pair at the floor, by the same name ([`Bound::keep_below`]).
@@ -796,7 +808,7 @@ const FINE_CELL: f64 = 16.0;
 /// may certify with its faces in one order and refuse in the other; it is
 /// a refusal either way and never a certificate that a finer reading would
 /// take back.
-const FINE_SPLITS: usize = 4096;
+const FINE_SPLITS: usize = 2048;
 
 /// **How deep a touching pair whose faces' outward normals read opposed
 /// splits before it refuses**, naming the second-order arm: a pair with
@@ -2373,7 +2385,10 @@ impl DischargeWidths {
 pub struct Budgets {
     /// The depth floor, per cell ([`DEFAULT_MAX_CELL_DEPTH`]): a cell at
     /// `2^-max_cell_depth` of its window's area (`at_floor`) is not
-    /// split. `0` refuses every split, so a pair is decided at its root
+    /// split, except that the injectivity question at the shipped depth
+    /// may cut a cell still wide in ε on past it, a counted number of
+    /// times ([`FINE_CELL`], [`FINE_SPLITS`]). `0` refuses every split, so
+    /// a pair is decided at its root
     /// or refused; `d` lets each cell of a pair be halved `d` times, so a
     /// chain of midpoint splits from a root is at most `2d` long (a cell
     /// paired with itself halves its one cell, so its splits count
@@ -4306,7 +4321,8 @@ where
     }
 
     fn fine(&self) -> Fine {
-        if self.injective {
+        // A caller that dials a floor of its own is answered at it.
+        if self.injective && self.sweep.budgets.max_cell_depth == DEFAULT_MAX_CELL_DEPTH {
             Fine {
                 left: FINE_SPLITS,
                 wider_than: FINE_CELL * self.sweep.band.zero(),
@@ -12125,9 +12141,9 @@ mod refines_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod trv_rows {
     use super::{
-        Bracket, Budgets, Cell, CellPair, CellReceipt, MinSeparationRefusal, Question, RegionMemo,
-        Side, Task, Walk, Which, Window, lifted_ends, min_separation, poisoned, root_separations,
-        window_of, within_turn,
+        Bracket, Budgets, Cell, CellPair, CellReceipt, Fine, MinSeparationRefusal, Question,
+        RegionMemo, Side, Task, Walk, Which, Window, lifted_ends, min_separation, poisoned,
+        root_separations, window_of, within_turn,
     };
     use crate::test_support_fixtures::trv;
     use crate::{Body, FaceKey};
@@ -14102,9 +14118,9 @@ mod bracket_rows {
 
     use super::{
         AtRefusal, Bound, Budgets, Candidate, Cell, CellPair, CellReceipt, ClearanceBound,
-        DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, Hull,
-        Least, LocalMemo, Open, Question, RegionMemo, Shared, Side, Sweep, Task, Walk, Which,
-        Window, WindowFaces, Windows, least_distance, lower_end, separation, split,
+        DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, Fine,
+        Floor, Hull, Least, LocalMemo, Open, Question, RegionMemo, Shared, Side, Sweep, Task, Walk,
+        Which, Window, WindowFaces, Windows, least_distance, lower_end, separation, split,
         support_separation, window_of,
     };
     use crate::test_support_fixtures::{CylFrame, cone_cap, cyl_wall_sheet, prism_z};
@@ -14525,8 +14541,9 @@ mod first_finding_rows {
 
     use super::{
         AtRefusal, Bound, BoundVerdict, Bucket, Budgets, Candidate, Cell, CellPair, CellReceipt,
-        ClearanceBound, DischargeWidths, EngineRefusal, LocalMemo, Offer, Open, Question, Reading,
-        Readings, RegionMemo, Shared, Side, Sweep, Task, Walk, Which, WindowFaces, Windows,
+        ClearanceBound, DischargeWidths, EngineRefusal, Fine, LocalMemo, Offer, Open, Question,
+        Reading, Readings, RegionMemo, Shared, Side, Sweep, Task, Walk, Which, WindowFaces,
+        Windows,
     };
     use crate::Body;
     use geom::Surface;
@@ -16123,7 +16140,9 @@ mod floor_rows {
     use geom_core::{Band, Tol};
 
     use super::{
-        Budgets, Cell, ClearanceBound, Rect, Side, Sweep, Uncut, Which, at_floor, cut, share,
+        Budgets, Cell, CellBudget, CellPair, CellReceipt, ClearanceBound, Fine, Floor, Open, Rect,
+        Side, Sweep, Taken, Task, Uncut, Walk, Which, at_floor, cell_box, cut, diameter, share,
+        split,
     };
     use crate::injective::Axis;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
@@ -16226,6 +16245,102 @@ mod floor_rows {
         let cell: Rect = ((0.0, 0.5), (0.0, 1.0));
         assert_eq!(cut(cell, root, Axis::U, 0.75, 1), Err(Uncut::Floor));
         assert_eq!(cut(cell, root, Axis::U, 0.75, 2), Err(Uncut::Grid));
+    }
+
+    /// **A question's splits past the floor are counted, and run out as the
+    /// floor**: a pair of whole cells with the floor at their windows, and
+    /// two splits past it. Two are taken, each said to be past the floor,
+    /// and the third refuses as the depth floor does; so does the first
+    /// where the cells are no wider than what may be cut on. Red where a
+    /// split past the floor is not counted, or a refusal there names
+    /// another bound.
+    #[test]
+    fn the_splits_past_the_floor_run_out_as_the_floor() {
+        let mut body = crate::Body::<f64>::new();
+        let mut wall = |r| {
+            cyl_wall_sheet(
+                &mut body,
+                CylFrame::canonical(r),
+                (0.2, 1.4),
+                (0.0, 1.0),
+                Tol::witness(),
+            )
+        };
+        let faces = vec![wall(1.0), wall(1.1)];
+        let side = Side { body: &body, faces };
+        let windows = side.windows(Which::First).expect("each wall has a window");
+        let [x, y] = windows.of.as_slice() else {
+            panic!("two walls")
+        };
+        let pair = CellPair {
+            a: Cell::of(x),
+            b: Cell::of(y),
+            depth: 0,
+            fresh: false,
+        };
+        let task = Task {
+            k: 0,
+            i: 0,
+            j: 1,
+            pair,
+            open: Open {
+                below: true,
+                above: false,
+            },
+        };
+        let taken = |wider_than: f64| {
+            let mut walk = Walk {
+                budgets: Budgets {
+                    max_cell_depth: 0,
+                    max_cell_pairs: 1 << 16,
+                },
+                receipt: CellReceipt::default(),
+                left: 0,
+                next: Vec::new(),
+                fine: Fine {
+                    left: 2,
+                    wider_than,
+                },
+            };
+            [(); 3].map(|()| walk.split(task, |f| split(pair, x, y, f).map(|(p, q)| [p, q])))
+        };
+        let floor = Err(CellBudget::Depth { max_cell_depth: 0 });
+        assert_eq!(taken(0.1), [Ok(Taken::Past), Ok(Taken::Past), floor]);
+        assert_eq!(taken(10.0), [floor; 3]);
+    }
+
+    /// **A sliver is as wide as it is long**: a cell a few ulps across and a
+    /// metre along is cut on past the floor, and one a few ulps both ways is
+    /// not. Red where the width past the floor is read off the narrow side.
+    #[test]
+    fn a_sliver_past_the_floor_is_read_by_its_length() {
+        let mut body = crate::Body::<f64>::new();
+        let wall = cyl_wall_sheet(
+            &mut body,
+            CylFrame::canonical(1.0),
+            (0.2, 1.4),
+            (0.0, 1.0),
+            Tol::witness(),
+        );
+        let side = Side {
+            body: &body,
+            faces: vec![wall],
+        };
+        let windows = side.windows(Which::First).expect("the wall has a window");
+        let x = &windows.of[0];
+        let past = Floor {
+            depth: 40,
+            wider_than: Some(1e-8),
+        };
+        let thin = (0.7, 0.7 + 4.0 * f64::EPSILON);
+        let sliver = Cell::on(x, thin, (0.0, 1.0));
+        assert_eq!(
+            past.of(&sliver),
+            u32::MAX,
+            "{}",
+            diameter(&cell_box(&sliver.enc))
+        );
+        assert_eq!(past.of(&Cell::on(x, thin, (0.5, 0.5 + 1e-9))), 40);
     }
 
     /// The halvings a cell's area share stands for, to the nearest.
@@ -16580,8 +16695,8 @@ mod pole_part_rows {
         use std::collections::BTreeMap;
 
         use super::{
-            AtRefusal, Bound, Candidate, CellReceipt, ClearanceBound, DischargeWidths, Question,
-            RegionMemo, Shared, Sweep, Walk, WindowFaces,
+            AtRefusal, Bound, Candidate, CellReceipt, ClearanceBound, DischargeWidths, Fine,
+            Question, RegionMemo, Shared, Sweep, Walk, WindowFaces,
         };
         let (x, y) = (&w.of[i], &w.of[j]);
         let sweep = Sweep {
@@ -18083,8 +18198,8 @@ pub(crate) mod vertex_alone_rows {
     fn a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier() {
         use super::{
             AtRefusal, Bound, Candidate, Cell, CellPair, CellReceipt, ClearanceBound,
-            DischargeWidths, LocalMemo, Open, Question as _, RegionMemo, Shared, Side, Sweep, Task,
-            Walk, Which, WindowFaces,
+            DischargeWidths, Fine, LocalMemo, Open, Question as _, RegionMemo, Shared, Side, Sweep,
+            Task, Walk, Which, WindowFaces,
         };
         use geom::Surface;
         use geom_core::{Bounds as _, Interval, Real as _};
