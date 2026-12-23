@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 82;
+const OP_COUNT: usize = 83;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -306,6 +306,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::AddBoolean {
             spec: BooleanSpec::Union(vec![node.into(), node.into()]),
+            relates: Vec::new(),
         },
         SessionOp::AddSplit {
             target: node.into(),
@@ -651,7 +652,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetBundle { .. } => (35, false),
         // An insert and a bundle written: a document edit, fenced with
         // every other one.
-        SessionOp::PlaceAndSetBundle { .. } => (81, false),
+        SessionOp::PlaceAndSetBundle { .. } => (82, false),
         // An insert door, fenced with every other one.
         SessionOp::AddMirror { .. } => (55, false),
         // An insert door, fenced with every other one.

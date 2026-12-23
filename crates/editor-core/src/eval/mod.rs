@@ -2449,7 +2449,13 @@ pub enum NodeErrorKind {
     /// compatibility door): section shapes that do not correspond,
     /// open/closed mixing, degenerate sections, an unusable v-degree,
     /// a path whose frame does not exist.
-    Skin(SkinError),
+    Skin {
+        /// The construction's own refusal.
+        error: Box<SkinError>,
+        /// The profiles the loft reads, in section order: what a refusal
+        /// that sets two sections against each other names them by.
+        sections: Vec<RecipeNodeId>,
+    },
     /// The loft BODY assembly refused (M6-3): every door named on
     /// [`sweep::LoftError`] — geometry, section-profile validation,
     /// Euler assembly, pcurve mint, stacking orientation.
@@ -3250,7 +3256,14 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::Motion(e) => write!(f, "the placement's motion refused: {e}"),
-            Self::Skin(e) => write!(f, "the skin construction refused: {e}"),
+            // Two sections set against each other are named as their
+            // author knows them, by their profiles.
+            Self::Skin { error, sections } => match &**error {
+                SkinError::SectionShapeMismatch { section, mismatch } => {
+                    mismatch.write_naming(*section, f, |f, at| f.node(by.node(sections[at])))
+                }
+                error => write!(f, "the skin construction refused: {error}"),
+            },
             Self::Loft(e) => write!(
                 f,
                 "the loft assembly refused: {}",
@@ -4477,15 +4490,17 @@ impl ComputingTwist {
     /// # Errors
     ///
     /// An axis no unit direction decides (refused as the map not being
-    /// rigid, `computing_twist_axis_unit`), or a part that is not finite.
+    /// rigid, scaling its axis), or a part that is not finite.
     pub(crate) fn at<T: Decide>(
         &self,
         tol: Tol,
     ) -> Result<geom_core::RigidMotion<T>, geom_core::RigidMotionError> {
         let number = geom_core::test_support::fixture::<T>;
         let lift = |v: [f64; 3]| geom_core::Vec3::new(number(v[0]), number(v[1]), number(v[2]));
+        // An axis no unit direction decides would scale the motion's
+        // axis: the first column's rigidity margin is the one it fails.
         let not_unit = geom_core::RigidMotionError::NotRigid {
-            check: "computing_twist_axis_unit",
+            check: geom_core::RigidCheck::Col0Unit,
         };
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
         let axis = geom_core::UnitVec3::new(lift(self.axis), "computing twist axis", band)

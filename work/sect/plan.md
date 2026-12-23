@@ -160,11 +160,11 @@ lists them. What their plans said still holds:
 
 ## Review posture
 
-Per unit, at dispatch, by the review tiers of
-`memories/orchestration-model.md` and `docs/DUAL-REVIEW-PROTOCOL.md`; the
-log names each tier and its reason. A lane measures its row's repro on
-current main before it builds. A slow-set row on ground a PR edits is run
-locally by its lane, since the per-PR gate does not run it.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A lane
+measures its row's repro on current main before it builds. A slow-set
+row on ground a PR edits is run locally by its lane, since the per-PR
+gate does not run it.
 
 ## Exit
 

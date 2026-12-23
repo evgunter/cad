@@ -2943,25 +2943,22 @@ two members, and two seats become a member list of what they hold.
 **Each operand is the body read the pick reached**, a
 `BodyRead<Formula>`: a body; a split's half by its port, a graph pick
 of the split waiting for its half; or one member of a family by its
-indices (`pattern[1]`). A graph pick of a family names the node, and
-reads the family whole at every seat. A click on one drawn member reads
-the family whole at a union's member and a subtract's tool, the seats
-that take a family as every member (`[repetition]`), so a click on one
-pin of a row cuts the row, never one hole of it silently. At an
-intersect's member and at a one-body seat the click reads the member
-clicked: a row intersected whole is empty wherever its members stand
-apart. Either read holds until the panel's member row chooses one
-member, or, where the seat takes every member, every member again. A
-change of operation decides a click again for its new seat and keeps
-the row's choice. The seat decides all of this in one place
+indices (`pattern[1]`). **A pick says which body, and never what the
+operation will do with it.** So a pick of a family reads it the same
+way at every seat that takes a family as every member (`[repetition]`:
+a union's member, an intersect's member, a subtract's tool), whether it
+is picked in the graph or by a click on one drawn member: it reads the
+family whole, until the panel's member row chooses one member, or every
+member again. At a one-body seat a click reads the member clicked, and
+a graph pick of a family there (a subtract's kept body) offers "each
+member", which writes a binder the graph shows. A row of separate pins
+intersected whole is empty: the operation's own box says so, and its
+status says why (`tree::EmptyWhy`). The seat decides all of this in one place
 (`seats::Members::picked`, which a pick and a re-seat both ask). A
-combine homes on its first operand's space (`session::in_one_space`):
-a family whole in another space is moved only by its pattern, so the
-combine is refused `SpaceMismatch` at the edit door, while a lone body
-in another space is placed into the first's. A graph pick of a family at a one-body seat
-(a subtract's kept body) offers "each member", which writes a binder
-the graph shows. A member read keeps its output, so a pick of a drawn
-half reads one half of one member. A family
+combine reads its operands in one space; how one that stands in another
+gets there is the Place paragraph's. A member
+read keeps its output, so a pick of a drawn half reads one half of one
+member. A family
 something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
 read does to a copy of its family is a takeover not yet ruled. Every other
@@ -3654,10 +3651,28 @@ family it is the pattern's editor, where its spacing and step are its
 values; on a split picked whole it asks for the half. A profile, and
 anything else that is no body, opens nothing, said
 (`PlacementEvent::NotPlaceable`). Place refuses a copy (`Refusal::PlaceOnACopy`): a copy is
-edited by its own placement. A combine places an operand that is
-no copy into the first operand's space; it changes no existing
-placement's target, and refuses a copy in another space, naming that
-copy's into row. Nothing a place gesture writes reads the copy's geometry.
+edited by its own placement. **A relation between two spaces is written
+only by a press whose control names it**: a tool writes no placement,
+and changes no placement's target, that its control does not say (Ev,
+PRs 6269 and 6600). A combine whose operands stand in two spaces says so
+once both are picked, and its commit names what it will write as well as
+the boolean. Today's means: the operands are brought into the first
+operand's space, and where that would leave something owed into the
+space of the first of the others, in pick order, that lands. An operand
+that nothing places is placed there by the identity bundle ("Place
+Extrude 2 into the space of Extrude 1 and subtract"), and a copy or a
+family is moved there, its values kept ("Move Pattern 1 into the space
+of Extrude 1 and subtract"); either is one press and one undo step, and
+nothing drawn shifts. The commit is offered only where it lands with
+nothing left owed: no constraint of the moved placement and no other
+reader reads the space it leaves, the product included, and what is
+placed stands where it is drawn. Where no operand's space will do, the
+panel says what is in the way in the first's, by name, and opens the
+placement's editor on its into row; the Boolean tool comes back with its
+picks when that editor closes (`Tools::edit_in_the_way`), another
+placement's opened from it included; where another tool or another
+document opens instead, the status line says the picks went. Nothing a place gesture writes
+reads the copy's geometry.
 
 **A delete splices by continuation** (DM6,
 `crates/editor-core/REFERENCES.md`; `editor_core::continuation::splice`). The

@@ -23,12 +23,14 @@ use crate::parts::{PartChooser, PartEntry, Unpickable, UnreadFile};
 use crate::placement::{MATE_KINDS, PlacementEditor, SeatHolds, SeatSaid};
 use crate::props::{Notation, WorkingNotation as _};
 use crate::seats::{EdgeRole, NONE_PICKED, Seat, Seats, open_pick, seat_line};
-use crate::session::{Creation, NodeKindWanted, PlaceTarget, Selection, SessionOp, admits};
+use crate::session::{
+    CombineOffer, Creation, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp, admits,
+};
 use crate::theme::Theme;
 use crate::tools::{FormKind, ToolKind, ToolNotice};
 use crate::tree;
 use crate::tree::DrawnBody;
-use crate::widgets::{CANCEL, commit_row, count_field, door};
+use crate::widgets::{CANCEL, count_field, door};
 
 /// **The smallest instance index the part form offers.**
 ///
@@ -1202,6 +1204,11 @@ const DEFAULT_TUBE_WALL: f64 = 0.001;
 /// tube's own `x`.
 const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
 
+/// The hover of the way from a combine to the placement in its way: the
+/// editor stands in the boolean tool's place, and gives it back.
+const EDITING_KEEPS_THE_PICKS: &str =
+    "opens the placement editor; the boolean tool comes back with its picks when it closes";
+
 /// What the Place tool's Close says on its hover while it holds changes
 /// closing loses ([`PlacementEditor::closing_loses`]).
 const CLOSING_LOSES: &str =
@@ -1418,18 +1425,24 @@ fn formed<'a>(op: Result<SessionOp, impl Into<CommitFault>>) -> Result<ClickWork
 /// plain view under the row, drawn as the form asking
 /// ([`Tone::Advisory`]), so a reader with no hover is told too.
 /// `between` is drawn between the commit and Cancel, and is handed the
-/// withheld reason. The one place a creation tool's gate is read.
+/// withheld reason. With no `fault` to ask of there is no commit, and
+/// its room is kept. The one place a creation tool's gate is read.
 fn withheld_commit_row(
     ui: &mut egui::Ui,
     theme: &Theme,
     commit: impl Into<egui::WidgetText>,
-    fault: Option<&CommitFault>,
+    fault: Option<Option<&CommitFault>>,
     between: impl FnOnce(&mut egui::Ui, Option<&str>),
 ) -> crate::widgets::Closing {
     let withheld = fault
+        .flatten()
         .filter(|fault| fault.withholds())
         .map(ToString::to_string);
-    let closing = commit_row(ui, commit, withheld.as_deref(), |ui| {
+    let commit = match fault {
+        Some(_) => crate::widgets::Commit::Drawn(commit.into(), withheld.as_deref()),
+        None => crate::widgets::Commit::Room(commit.into()),
+    };
+    let closing = crate::widgets::commit_row_as(ui, commit, |ui| {
         between(ui, withheld.as_deref());
     });
     // Under the row it is about, arriving and leaving as the picks do:
@@ -3215,11 +3228,95 @@ impl ViewerBehavior<'_> {
             return;
         };
         let held = Some((tool.picks().len(), Picked::Bodies));
-        if self.tool_commit_row(ui, ToolKind::Boolean, held, formed(tool.op()))
-            && let Some(open) = self.tools.boolean_mut()
-        {
+        // The commit names every placement it writes, and is there only
+        // where it lands (`crates/viewer/README.md`, *Place*).
+        let clear = match tool.spec().map(|spec| self.session.combine_offer(&spec)) {
+            Err(seat) => self.tool_commit_row(ui, ToolKind::Boolean, held, Err(seat.into())),
+            Ok(CombineOffer { commit, spaces, op }) => {
+                let commit = commit.unwrap_or_else(|| ToolKind::Boolean.commit());
+                let (work, refusal) = match op {
+                    Ok(op) => (Some(formed(Ok::<_, CommitFault>(op))), None),
+                    Err(refusal) => (None, Some(refusal)),
+                };
+                let clear = self.tool_commit_row_as(ui, ToolKind::Boolean, commit, held, work);
+                self.combine_spaces(ui, spaces, refusal.is_none());
+                if let Some(refusal) = refusal {
+                    self.combine_in_the_way(ui, &refusal);
+                }
+                clear
+            }
+        };
+        if clear && let Some(open) = self.tools.boolean_mut() {
             open.clear();
         }
+    }
+
+    /// **That a combine's operands are in several spaces**, and what its
+    /// commit does about it where it has one: it relates them as they
+    /// are drawn, so nothing drawn shifts.
+    fn combine_spaces(&mut self, ui: &mut egui::Ui, spaces: Option<Sentence>, lands: bool) {
+        let doc = self.session.committed_doc();
+        let followed = super::hold::block(ui, "combine spaces", |ui| {
+            let mut said = spaces?;
+            if lands {
+                said.append("; this relates them as they are drawn now".into());
+            }
+            crate::widgets::sentence(ui, &said, doc, Some((&self.theme, Tone::Advisory)))
+        });
+        self.ops.extend(followed.map(SessionOp::Follow));
+    }
+
+    /// **What is in the way of a combine with no commit**: the press
+    /// would leave something owed. Said under the closing row, its nodes
+    /// linked, with the ways on the refusal offers.
+    fn combine_in_the_way(&mut self, ui: &mut egui::Ui, refusal: &Refusal) {
+        let doc = self.session.committed_doc();
+        let followed = super::hold::block(ui, "combine in the way", |ui| {
+            let said = refusal.said(Speaker::of(doc), None);
+            crate::widgets::sentence(ui, &said, doc, Some((&self.theme, Tone::Advisory)))
+        });
+        if let Some(followed) = followed {
+            self.ops.push(SessionOp::Follow(followed));
+        }
+        let offers = crate::recourse::offers(crate::recourse::Failure::Refused(refusal));
+        // The editor stands in this tool's place, by a lead or by the held
+        // target: one button for both, saying the tool comes back.
+        let (edits, drawn): (Vec<_>, Vec<_>) = offers.drawn.into_iter().partition(|offer| {
+            matches!(
+                offer,
+                crate::recourse::Offer::Lead(crate::recourse::Lead::EditPlacement { .. })
+            )
+        });
+        let (taken, edit) = super::hold::block(ui, "combine ways on", |ui| {
+            let taken = crate::widgets::offer_controls(ui, &drawn, &self.theme);
+            let edit = (!edits.is_empty() || !offers.heard.is_empty())
+                && ui
+                    .button(crate::recourse::EDIT_THE_PLACEMENT)
+                    .on_hover_text(EDITING_KEEPS_THE_PICKS)
+                    .clicked();
+            (taken, edit)
+        });
+        let lead = match taken {
+            Some(crate::widgets::Taken::Op(op)) => {
+                self.offered.push(op);
+                None
+            }
+            Some(crate::widgets::Taken::Lead(lead)) => Some(lead),
+            None => edits
+                .into_iter()
+                .filter(|_| edit)
+                .find_map(|offer| match offer {
+                    crate::recourse::Offer::Lead(lead) => Some(lead),
+                    _ => None,
+                }),
+        };
+        let heard = offers.heard.into_iter().find(|_| edit && lead.is_none());
+        let drafts = &mut *self.drafts;
+        let news = self.tools.edit_in_the_way(|tools| {
+            lead.and_then(|lead| drafts.take_lead(lead, tools, doc))
+                .or_else(|| heard.and_then(|heard| drafts.take_heard(heard, tools, doc)))
+        });
+        self.notices.extend(news);
     }
 
     /// **The loft tool's panel**: the sections held in skin order
@@ -3370,7 +3467,13 @@ impl ViewerBehavior<'_> {
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
         }
-        self.tool_commit_row_as(ui, ToolKind::Repick, tool.commit(), None, formed(tool.op()));
+        self.tool_commit_row_as(
+            ui,
+            ToolKind::Repick,
+            tool.commit(),
+            None,
+            Some(formed(tool.op())),
+        );
     }
 
     /// The mirror tool's panel: the body and the plane it is reflected
@@ -3739,17 +3842,18 @@ impl ViewerBehavior<'_> {
         held: Option<(usize, Picked)>,
         work: Result<ClickWork<'_>, CommitFault>,
     ) -> bool {
-        self.tool_commit_row_as(ui, kind, kind.commit(), held, work)
+        self.tool_commit_row_as(ui, kind, kind.commit(), held, Some(work))
     }
 
-    /// [`Self::tool_commit_row`], its commit button reading `commit`.
+    /// [`Self::tool_commit_row`], its commit button reading `commit`; with
+    /// no `work` there is no commit, and its room is kept.
     pub(crate) fn tool_commit_row_as(
         &mut self,
         ui: &mut egui::Ui,
         kind: ToolKind,
         commit: String,
         held: Option<(usize, Picked)>,
-        work: Result<ClickWork<'_>, CommitFault>,
+        work: Option<Result<ClickWork<'_>, CommitFault>>,
     ) -> bool {
         let noun = self.tool_noun(kind);
         if let Some(noun) = noun.filter(|_| kind.offers_label()) {
@@ -3760,14 +3864,16 @@ impl ViewerBehavior<'_> {
             ui,
             &self.theme,
             commit,
-            work.as_ref().err(),
+            work.as_ref().map(|work| work.as_ref().err()),
             |ui, withheld| {
                 if let Some((count, picked)) = held {
                     clear = clear_picks_button(ui, count, picked, withheld);
                 }
             },
         );
-        if closing.commit {
+        if closing.commit
+            && let Some(work) = work
+        {
             match work.and_then(|work| work(self.drafts, *self.notation)) {
                 Ok(op) => self.push_tool_op(noun, op),
                 Err(error) => {

@@ -194,13 +194,12 @@ approach works. Awkward control flow, an invariant held by convention where a
 type would do, a data structure that makes the natural query hard, a knob that
 is never varied, an abstraction with one implementor — all count.
 
-### Q8. Have you looked at the whole file?
+### Q8. Do you have the context?
 
-Nothing in this project's process ever reads a whole file, namespace, or
-crate — specs, diffs, reviews and log rows are all per-unit. Accumulation is
-therefore invisible by construction: a 449-line header grew one titled section
-per unit, and no single diff was unreasonable. Once per review, open the
-largest file you touched and read it end to end.
+Take the time to ensure you have the context: read as much of the surrounding
+file as it takes to judge the change, and look for build-up that no single diff
+shows. Specs, diffs and log rows are all per-unit, so a header that grew one
+reasonable section per unit is visible only to a reader who looks past the diff.
 
 ---
 
@@ -212,7 +211,8 @@ confidence (`sure` / `likely` / `unsure`). No proposed fixes.
 
 **A long tail is the expected output, not a failure of selectivity.** The
 coordinator rolls related findings into classes; do not pre-trim toward a
-small number of well-defended ones. A finding suppressed because it felt minor
+small number of well-defended ones. **Do mark the few that matter most**, so
+the fix pass knows where to start. A finding suppressed because it felt minor
 beside the others is the same miss as one suppressed because you could not
 prove it.
 
