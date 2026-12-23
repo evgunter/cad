@@ -23,9 +23,10 @@
 //! - the slab across the cell in its own plane: the one whose normal is
 //!   square to that cross product and to the longer diagonal. Where the
 //!   chart's two parameter directions run nearly parallel (near a fold) a
-//!   cell is a needle, and only this slab is as thin as the needle is: the
-//!   box and the first slab hold a sample that many cells of a level lie
-//!   beside.
+//!   cell is a needle, and only this slab is as thin as the needle is:
+//!   by the box and the first slab alone, many cells that lie beside the
+//!   sample keep a zero floor. (Square to the shorter diagonal the slab
+//!   bounds the cell as well; the longer costs fewer visits.)
 //!
 //! A cell whose floor is decided past the band holds no point near the
 //! sample. Any other cell is halved by de Casteljau across its longer way
@@ -72,7 +73,8 @@
 //! conditioned, and at `f64` computed as if exact. At an enclosure scalar
 //! ([`geom_core::Witness::Exact`]) the move and the cut are in the
 //! enclosure's own arithmetic, so each control point's box holds the
-//! exact one. A cell's floor is its box or slab gap at every scalar.
+//! exact one. A cell's floor is the largest of its box and slab gaps at
+//! every scalar.
 //!
 //! The upper bound is the chart's own evaluation at `f64`, so its
 //! rounding errs either way. Toward on, it can read a sample on the
@@ -1086,6 +1088,10 @@ fn slab_normals<T: SpanLocate>(points: &[Point3<T>], pu: usize, pv: usize) -> [V
     let corner = |a: usize, b: usize| points[a * (pv + 1) + b];
     let (d, e) = (corner(pu, pv) - corner(0, 0), corner(0, pv) - corner(pu, 0));
     let n = d.cross(e);
+    #[cfg(test)]
+    if super::mutants::spline_one_slab() {
+        return [n, n];
+    }
     let longer = if middle(d.norm()) >= middle(e.norm()) {
         d
     } else {
@@ -1094,16 +1100,36 @@ fn slab_normals<T: SpanLocate>(points: &[Point3<T>], pu: usize, pv: usize) -> [V
     [n, n.cross(longer)]
 }
 
+/// The least length of a slab's normal that is read: below it the squared
+/// length is subnormal at `f64`, and dividing by a root rounded that
+/// coarsely can put a gap past the distance it bounds.
+const NORMAL_FLOOR: f64 = 1.5e-154;
+
 /// The distance from `q` to the slab of `points` normal to `n`, which
-/// holds their hull for any direction; `None` where `n` has no length (a
-/// cell whose diagonals are parallel or a point). Heights are taken from
+/// holds their hull for any direction of a length past [`NORMAL_FLOOR`].
+/// `None` where `n` is shorter (a cell whose diagonals are parallel or a
+/// point) or its length's enclosure reaches zero. Heights are taken from
 /// `q`, so an enclosure of `n` widens them by the cell's distance from the
 /// sample, not by its place on the patch.
-fn slab_gap<T: Real>(points: &[Point3<T>], n: Vec3<T>, q: Point3<T>) -> Option<T> {
-    let mut heights = points.iter().map(|&p| (p - q).dot(n));
+fn slab_gap<T: SpanLocate>(points: &[Point3<T>], n: Vec3<T>, q: Point3<T>) -> Option<T> {
+    let length = n.norm();
+    if middle(length) < NORMAL_FLOOR {
+        return None;
+    }
+    #[cfg(test)]
+    let from = |p: Point3<T>| {
+        if super::mutants::spline_heights_from_origin() {
+            (p - Point3::origin()).dot(n) - (q - Point3::origin()).dot(n)
+        } else {
+            (p - q).dot(n)
+        }
+    };
+    #[cfg(not(test))]
+    let from = |p: Point3<T>| (p - q).dot(n);
+    let mut heights = points.iter().map(|&p| from(p));
     let first = heights.next()?;
     let (lo, hi) = heights.fold((first, first), |(lo, hi), h| (lo.min(h), hi.max(h)));
-    let gap = lo.max(-hi).max(T::zero()) / n.norm();
+    let gap = lo.max(-hi).max(T::zero()) / length;
     gap.is_bounded().then_some(gap)
 }
 

@@ -63,7 +63,8 @@ sine of 2.5e-3 at the sample, so its cells are needles there, and neither set
 the floor read (an axis-aligned box, the slab about the cell's own plane) is
 as thin as a needle. Cells 1e-6 away in parameter keep a floor in band or at zero, and
 the 4096 visits go to them while the sample's cell waits at depth 36. A
-tilted parallelogram sheared to a sine of 1e-2 misses the same way.
+tilted parallelogram sheared to a sine of 1e-2 misses in the walk too, though
+the door reads it on by its foot.
 
 The floor now reads a second slab, across the cell in its own plane, normal
 to its longer diagonal. The case reads on in 157 visits. Over 2000 seeds of
