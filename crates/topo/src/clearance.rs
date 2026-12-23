@@ -7303,7 +7303,8 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             (periodic, meet)
         });
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
-        // A puncture, a span and a slit are read on a plane alone; a cut,
+        // A span and a slit are read on a plane alone; a puncture, on a
+        // plane or a cylinder (`census::puncturable`, tier 3′'s own); a cut,
         // on a plane or on a cylinder where the cut rim is one of its
         // coordinate lines (`census::cut_on_its_face`, tier 3′'s own).
         let plane = crate::census::planar(body, face);
@@ -7368,7 +7369,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
         let mut start = pieced.clone();
         start.extend(slits.iter().map(|s| s.edge));
         let pieces = Pieces::of(ties, &start, line_of)?;
-        if ties.punctures.contains_key(&face) && !plane {
+        if ties.punctures.contains_key(&face) && !crate::census::puncturable(body, face) {
             return None;
         }
         for (lk, members, role) in f.boundary_by_loop() {

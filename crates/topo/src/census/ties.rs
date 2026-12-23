@@ -65,12 +65,15 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   with the vertex's cone, for one material, as at two tied vertices.
 ///   An edge it cannot cut refuses ([`UnreadTie::VertexEdgeOffPlanes`]), and so does one tied end to end
 ///   to another ([`UnreadTie::VertexTiedEdge`]).
-/// - **A vertex** a record ties to a point inside a planar face is one
-///   shared vertex with that point: the question reads the face punctured
-///   there (`clearance::PointTies::punctures`), and the census reads the
-///   solid's whole link at the point, the face's disc with the vertex's
-///   cone, for one material. A curved face refuses
-///   ([`UnreadTie::VertexCurvedFace`]).
+/// - **A vertex** a record ties to a point inside a plane or a cylinder
+///   face is one shared vertex with that point: the question reads the
+///   face punctured there (`clearance::PointTies::punctures`), and the
+///   census reads the solid's whole link at the point, the face's disc (a
+///   cylinder's tangent plane) with the vertex's cone, for one material.
+///   Any other face refuses ([`UnreadTie::VertexCurvedFace`]). The
+///   question reads where the two boundaries meet and not which side
+///   either is on, so a cone inside the face's own material is the
+///   census's alone to refuse.
 /// - **Two line edges** a record ties at one point inside both are one
 ///   shared vertex there, though no vertex is. The record names the
 ///   point, backed as D1 backs every record (a decision of its own
@@ -217,7 +220,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 }
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::VertexFace(v, f) => {
-                    if planar(body, f) {
+                    if puncturable(body, f) {
                         out.ties.on_faces.push((v, f));
                         pointwise.push(row.clone());
                         None
@@ -577,8 +580,31 @@ pub(crate) fn bounds_face<T: geom_core::Real>(
     })
 }
 
-/// **Whether `f` lies on a plane**: the face the question punctures at a
-/// vertex resting inside it, and each face of an edge it cuts. The one
+/// **Whether the question reads `f` punctured at a vertex resting inside
+/// it**: a plane, or a cylinder. The one spelling tier 3′ and the question
+/// (`clearance::boundary_of`) read.
+///
+/// The puncture is a vertex of the face's lifted boundary on no rim, and
+/// names nothing else of its chart. What parts the face from another at it
+/// is the face's own carrier (`injective::departure`'s first separator):
+/// the punctured face lies on it whole, whatever its curvature, and the
+/// other leaves it at first order from the vertex. The run it is read at
+/// is a chord to the farthest station of the face's rim, on a cylinder as
+/// at any fan's vertex (`Tier3Facts::keep_record_ties`).
+///
+/// A sphere, a cone and a torus have carriers of the same use, but a pole
+/// or an apex inside them, or no row here: none is read.
+pub(crate) fn puncturable<T: geom_core::Real>(body: &Body<T>, f: crate::FaceKey) -> bool {
+    body.face(f).is_some_and(|f| {
+        matches!(
+            f.surface(),
+            Ok(geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. })
+        )
+    })
+}
+
+/// **Whether `f` lies on a plane**: each face of a span or a slit, and
+/// each face of an edge the question cuts off its carrier alone. The one
 /// spelling tier 3′ and the question (`clearance::boundary_of`) read; the
 /// census's own `planar_face` reads its snapshot's plane, built per run.
 pub(crate) fn planar<T: geom_core::Real>(body: &Body<T>, f: crate::FaceKey) -> bool {

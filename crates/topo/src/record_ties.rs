@@ -3322,6 +3322,13 @@ fn a_decided_crossings_sides_are_both_wedges_and_a_tied_edge_is_not_cut() {
 /// rim circle, whose one vertex is at `(1, 0, 1)`. Asked of the question
 /// directly, never finished.
 fn drum_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey) {
+    drum_and_shells(parts, false)
+}
+
+/// [`drum_and_parts`], each part's shell inside out where `cavities`: a
+/// cavity of the drum's solid, which holds one outer shell then, and can be
+/// finished.
+fn drum_and_shells(parts: &[Part], cavities: bool) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey) {
     let mut body = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
     let point = |body: &Body<f64>, v: VertexKey| {
         body.vertex_points()
@@ -3348,6 +3355,11 @@ fn drum_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey)
             },
             tol(),
         );
+        let part = if cavities {
+            part.revert().expect("the part turns inside out")
+        } else {
+            part
+        };
         let before: Vec<VertexKey> = body.vertices.keys().collect();
         let gone = crate::instance::graft_disjoint(&mut body, &part).expect("the part grafts");
         for sh in body.solids.remove(gone).expect("the part's solid").shells {
@@ -3365,6 +3377,179 @@ fn drum_and_parts(parts: &[Part]) -> (Body<f64>, Vec<VertexKey>, crate::EdgeKey)
         );
     }
     (body, corners, top)
+}
+
+/// The drum's wall, of a body [`drum_and_shells`] built.
+fn drum_wall(body: &Body<f64>) -> crate::FaceKey {
+    body.faces()
+        .map(|(f, _)| f)
+        .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+        .expect("the drum's wall")
+}
+
+/// **A part cornered on the drum's wall** at height `1/2`, at the angle
+/// `0.7`, `off` outward of it, its three edges each `(out, around, up)`: out
+/// along the wall's normal there, around it and up its ruling.
+fn on_the_wall(off: f64, edges: [[f64; 3]; 3]) -> Part {
+    let (s, c) = 0.7_f64.sin_cos();
+    let turned = |[out, around, up]: [f64; 3]| [out * c - around * s, out * s + around * c, up];
+    let [x, y, _] = turned([1.0 + off, 0.0, 0.0]);
+    let [a, b, d] = edges.map(turned);
+    ([x, y, 0.5], a, b, d)
+}
+
+/// The three edges of a corner standing off the wall it rests on.
+const OFF_THE_WALL: [[f64; 3]; 3] = [[0.3, 0.2, 0.0], [0.3, -0.1, 0.2], [0.3, -0.1, -0.2]];
+/// [`OFF_THE_WALL`]'s corner turned in, reaching into the drum from the
+/// wall it rests on.
+const INTO_THE_DRUM: [[f64; 3]; 3] = [[-0.3, 0.2, 0.0], [-0.3, -0.1, -0.2], [-0.3, -0.1, 0.2]];
+
+/// The drum and `parts`, asked with the first part's corner tied inside
+/// the wall, and with no tie.
+fn on_the_wall_tied_and_not(parts: &[Part]) -> [Embedding; 2] {
+    let (body, corners, _) = drum_and_parts(parts);
+    let on_faces = vec![(corners[0], drum_wall(&body))];
+    let tied = RecordTies {
+        on_faces,
+        ..RecordTies::default()
+    };
+    [tied, RecordTies::default()].map(|ties| verdict_tied(&body, ties))
+}
+
+/// **A vertex a record ties inside a cylinder face is one shared vertex
+/// with the point it rests on, and only there.** The drum and a part
+/// cornered on its wall, standing off it: tied, embedded, the corner on
+/// the wall or half of ε to either side of it, which the confirm reads on
+/// the wall; untied, a meeting no tie states. With one of the corner's
+/// edges leaving into the drum the part goes through the wall beside the
+/// tie, and crosses.
+#[test]
+fn a_vertex_resting_on_a_drums_wall_is_shared_and_only_there() {
+    let half = 0.5 * tol().eps();
+    for off in [0.0, half, -half] {
+        let [tied, untied] = on_the_wall_tied_and_not(&[on_the_wall(off, OFF_THE_WALL)]);
+        assert!(
+            matches!(tied, Embedding::Embedded),
+            "{off} off the wall, tied: {tied:?}"
+        );
+        assert!(
+            matches!(untied, Embedding::Crosses(_)),
+            "{off} off the wall, untied: {untied:?}"
+        );
+    }
+    let mut one_in = OFF_THE_WALL;
+    one_in[0] = [-0.1, 0.2, 0.0];
+    let [tied, _] = on_the_wall_tied_and_not(&[on_the_wall(0.0, one_in)]);
+    assert!(
+        matches!(tied, Embedding::Crosses(_)),
+        "one edge into the drum, tied: {tied:?}"
+    );
+}
+
+/// **A corner tied to a drum's wall is shared only there**: a block
+/// through the wall away from it ([`THROUGH_WALL`]) is found where it goes
+/// through.
+#[test]
+fn a_block_through_a_drums_wall_crosses_there_beside_a_corner_tied_to_it() {
+    let parts = [on_the_wall(0.0, OFF_THE_WALL), THROUGH_WALL];
+    let [tied, _] = on_the_wall_tied_and_not(&parts);
+    assert_crosses_the_wall_at_the_block(&tied);
+}
+
+/// **A corner on a wall from inside its material is refused by the sides,
+/// which the finish reads before it asks the question.** A cavity of the
+/// drum's solid whose corner rests on the wall, with a vertex–face record:
+///
+/// - inside the drum, the material between them pinched to nothing at the
+///   corner: finished, and with the record dropped, refused where the two
+///   meet;
+/// - outside it, so that the drum's material and the material about the
+///   cavity overlap at the corner: refused `BoundaryCrossesItself`. The two
+///   surfaces meet at the corner alone, so the question handed the tie reads
+///   it embedded: nothing but the sides stands between that body and a
+///   finish. Handed tier 3's facts alone, as the shell's cavity gate hands
+///   them, it reads the meeting no tie states.
+#[test]
+fn a_corner_on_a_wall_from_inside_its_material_is_refused_by_its_sides() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Face, Vertex};
+    let cavity = |edges| {
+        let (body, corners, _) = drum_and_shells(&[on_the_wall(0.0, edges)], true);
+        let tie = (corners[0], drum_wall(&body));
+        (body, tie)
+    };
+    let (body, (v, wall)) = cavity(INTO_THE_DRUM);
+    let record = || decided(&[(Vertex(v), Face(wall))]);
+    let finished = refinished(&body, record());
+    assert!(finished.is_ok(), "a cavity inside, tied: {finished:?}");
+    let untied = refinished(&body, decided(&[]));
+    assert!(
+        untied.as_ref().err().is_some_and(|e| e
+            .as_slice()
+            .iter()
+            .all(|f| matches!(f, crate::ValidationError::BoundaryMeetsItself { .. }))),
+        "a cavity inside, untied: {untied:?}"
+    );
+    let (body, (v, wall)) = cavity(OFF_THE_WALL);
+    let refused = refinished(&body, decided(&[(Vertex(v), Face(wall))]));
+    assert!(
+        refused.as_ref().err().is_some_and(|e| matches!(
+            e.as_slice(),
+            [crate::ValidationError::BoundaryCrossesItself { .. }]
+        )),
+        "a cavity outside, tied: {refused:?}"
+    );
+    let tied = RecordTies {
+        on_faces: vec![(v, wall)],
+        ..RecordTies::default()
+    };
+    let got = verdict_tied(&body, tied);
+    assert!(
+        matches!(got, Embedding::Embedded),
+        "the question alone passes it: {got:?}"
+    );
+    let got = verdict_tied(&body, RecordTies::default());
+    assert!(
+        matches!(got, Embedding::Crosses(_)),
+        "with tier 3's facts alone it does not: {got:?}"
+    );
+}
+
+/// **An edge along the wall's ruling is refused at its corner's tie**: a
+/// part standing off the wall with an edge on the ruling through its
+/// corner, tied there and nowhere else along it. The sides at the corner do
+/// not read, two sheets of the part's wedge and the wall's sharing a ray.
+///
+/// **On any other surface a vertex refuses `VertexCurvedFace`**, a sphere
+/// here.
+#[test]
+fn a_vertex_on_a_wall_refuses_beside_its_ruling_and_on_a_sphere() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Face, Vertex};
+    let ruling = [[0.0, 0.0, 0.3], [0.3, -0.1, 0.0], [0.3, 0.1, 0.0]];
+    let (body, corners, _) = drum_and_parts(&[on_the_wall(0.0, ruling)]);
+    let record = decided(&[(Vertex(corners[0]), Face(drum_wall(&body)))]);
+    let read = crate::census::self_ties(&body, &record, false, band());
+    assert!(
+        read.unread.is_empty() && !read.sides.is_empty(),
+        "an edge on the ruling: {read:?}"
+    );
+    let (cap, _) = crate::test_support_fixtures::sphere_cap(0.5, tol());
+    let round = cap
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| matches!(cap.face_surface(f), Ok(geom::Surface::Sphere { .. })))
+        .expect("the cap's sphere");
+    let v = cap.vertices().map(|(v, _)| v).next().expect("a vertex");
+    let read = crate::census::self_ties(&cap, &decided(&[(Vertex(v), Face(round))]), false, band());
+    assert!(
+        read.ties.on_faces.is_empty()
+            && read
+                .unread
+                .iter()
+                .any(|u| u.2 == crate::UnreadTie::VertexCurvedFace),
+        "a vertex on a sphere: {read:?}"
+    );
 }
 
 /// The edge between `a` and `b`.
