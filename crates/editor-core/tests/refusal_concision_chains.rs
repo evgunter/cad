@@ -157,14 +157,12 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "AssertionDimension",
     "DegenerateDirection",
     "EmptyOperand",
-    "MeasureNotParallel",
     "MeasureRefUnreadable/Readback",
     // `NodeStanding`'s failed and poisoned repairs, which a mate
     // cluster's refusal makes false:
     // work/doctail/kernel-standing-names-a-cluster-refused-node-as-its-own-failure.md
     "MeasureRefUnreadable/NodeFailed",
     "MeasureRefUnreadable/NodePoisoned",
-    "MeasureUnsupported",
     "MissingInput",
     "ParamBox/AxisUnbound/Unrepresentable",
     "ParamBox/UnknownParam",

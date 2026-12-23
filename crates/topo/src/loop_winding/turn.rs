@@ -66,7 +66,7 @@ pub const LOOP_TURN: &str = "loop_turn";
 
 /// The ledger row of the reader's choices, on which no answer rests
 /// (`docs/predicate-dimension-audit.md`).
-const CHOICES: &str = "F60";
+const CHOICES: &str = "F61";
 
 /// How far, in shares of ε, the pieces of a curved edge are cut before
 /// a point beside it is given up: a piece this short that does not stand
@@ -765,14 +765,14 @@ fn moved_area<S: Real>(length: S, dropped: usize, band: Band) -> S {
     (length * eps + S::pi() * eps.powi(2) * cycles) * S::from_f64(2.0)
 }
 
+/// A side as its area is summed: its start, its end and its curved term
+/// (its bulge and length), `None` for a chord.
+type Summand<S> = (Point3<S>, Point3<S>, Option<SegmentTerm<S>>);
+
 /// **Twice the signed area of the region `sides` bounds about `normal`,
-/// and its length**: each side's start, end and curved term (its bulge
-/// and length, `None` for a chord). The area is the chords' Newell sum
+/// and its length**. The area is the chords' Newell sum
 /// and the bulges', taken along the normal.
-pub(crate) fn area_and_length<S: Real>(
-    sides: &[(Point3<S>, Point3<S>, Option<SegmentTerm<S>>)],
-    normal: Vec3<S>,
-) -> (S, S) {
+pub(crate) fn area_and_length<S: Real>(sides: &[Summand<S>], normal: Vec3<S>) -> (S, S) {
     let Some(&(p0, _, _)) = sides.first() else {
         unreachable!("a region has a side")
     };

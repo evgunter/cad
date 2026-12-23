@@ -340,13 +340,13 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
         use geom::CarrierRead as C;
         return match read {
-            C::Gap | C::Clear | C::Straddle | C::PieceClear | C::Piece => {
+            C::On | C::OnRestarted | C::Gap | C::Clear | C::Straddle | C::PieceClear | C::Piece => {
                 Some("whether a point lies on an edge's carrier")
             }
             // The same walk with a radius, read by the pose alone: whether
             // the window about a crossing misses an edge's span.
             C::PieceClearBy => Some("how two edges' carriers meet"),
-            C::Unadmitted | C::Speed => None,
+            C::Unadmitted | C::Speed | C::Unwalked | C::OneWay => None,
         };
     }
     Some(match predicate {
@@ -632,6 +632,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "curve_pair_span_end_chord"
         | "curve_pair_span_end_side"
         | "curve_pair_span_end_straddle"
+        | "curve_pair_span_on"
+        | "curve_pair_span_at"
+        | "curve_pair_span_within"
         // A searched crossing's chord to its edge's end, read for every
         // candidate within its reach (`geom_brep::curve_face::Along`).
         | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
@@ -646,12 +649,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "curve_face_end_run_plane" => {
             CrossingDecision::OnEdge.subject()
         }
-        // How far along its edge a crossing is asked against the face's
-        // boundary (`geom_brep::curve_face::Stored::near`).
-        "curve_face_near_surface" => {
-            "whether an edge has left the face's carrier beside a crossing"
-        }
-        // The order of that reading's probes along the edge
+        // The order of a stretch's probes along the edge
         // (`geom_brep::curve_face::stretch`).
         "curve_face_stretch_order" => "the order of two places along an edge beside a crossing",
         // Every row of `geom_brep::curve_pair::pose`, by its prefix.
