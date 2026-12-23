@@ -3021,9 +3021,9 @@ fn edge_turn<T: Decide>(
 /// not.
 ///
 /// **The turn is the sum of what each edge turns** ([`edge_turn`]).
-/// Consecutive edges meet at a point off the
-/// axis, where their branches differ by whole periods, so round a closed
-/// cycle the turns alone add up to a whole number of periods.
+/// Consecutive edges meet at a point off the axis, where their branches
+/// differ by whole periods, so round a closed cycle the turns alone add
+/// up to a whole number of periods.
 ///
 /// # Errors
 ///
@@ -3035,8 +3035,9 @@ fn winds_once<T: Decide>(
     cycle: &[HeKey],
     band: Band,
 ) -> Result<bool, TurnUnread> {
+    // Every vertex's lever first: an edge ending on the axis may have no
+    // image, and the cycle does not wind whatever it turns.
     let mut least: Option<T> = None;
-    let mut turn = T::zero();
     for &he in cycle {
         let half = proven(&body.half_edges, he, EntityId::HalfEdge);
         let start = body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start");
@@ -3047,6 +3048,13 @@ fn winds_once<T: Decide>(
             return Ok(false);
         }
         least = Some(least.map_or(lever, |l| l.min(lever)));
+    }
+    let Some(lever) = least else {
+        return Ok(false);
+    };
+    let mut turn = T::zero();
+    for &he in cycle {
+        let half = proven(&body.half_edges, he, EntityId::HalfEdge);
         let edge = body.linked_edge(half.edge, EntityId::HalfEdge(he), "edge");
         // A null edge has no carrier, and turns nothing.
         let Some(geom) = edge.certified() else {
@@ -3064,9 +3072,6 @@ fn winds_once<T: Decide>(
             turn - along
         };
     }
-    let Some(lever) = least else {
-        return Ok(false);
-    };
     // Once round is `±τ` and a cycle that comes back is `0`: the
     // margin is the distance from half a turn, in metres.
     let past_half = (turn.abs() - T::pi()) * lever;
@@ -3077,10 +3082,10 @@ fn winds_once<T: Decide>(
 
 /// Whether the chart `faces` wear WRAPS its period: some cycle of their
 /// common boundary — their loops' half-edges along edges not interior to
-/// them, chained end to start — winds the chart's `u` once, read edge
-/// by edge ([`winds_once`]). A pole cap's rim winds; a window, however wide, comes back to
-/// where it started. A plane has no period, and a spline chart no
-/// closed-form read, so neither wraps here.
+/// them, chained end to start — winds the chart's `u` once, read edge by
+/// edge ([`winds_once`]). A pole cap's rim winds; a window, however wide,
+/// comes back to where it started. A plane has no period, and a spline
+/// chart no closed-form read, so neither wraps here.
 fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
