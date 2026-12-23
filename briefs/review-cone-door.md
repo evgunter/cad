@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/cone-door-two-rulings`, at the frozen head `@@HEAD@@`. Read `git diff origin/main...@@HEAD@@`. The kernel change is `stands_beside` and `one_side_along` in `crates/topo/src/region.rs`, asked first by `landings`.
+**PR 10050**, `embed/cone-door-two-rulings`, at the frozen head `b602e7f00bb6b4baeafebebb723c872e650ab658`. Read `git diff origin/main...b602e7f00bb6b4baeafebebb723c872e650ab658`. The kernel change is `stands_beside` and `one_side_along` in `crates/topo/src/region.rs`, asked first by `landings`.
 
 Read the PR body; every tracker row it carries; `region.rs` whole: how a path's legs are chosen, `landings`, `offer`, `off_leg`, `Leg::place`, how crossings are counted, the nearest taken and a side named from it; the ruled region's legs (`crates/topo/src/ruled_region.rs`), its apex and its open ends; every other surface whose region offers a leg that is a line; `on_surface.rs`'s direction table (`crates/geom-brep/src/curve_pair/`); `placement_band` in `crates/topo/src/cell_region.rs`, for the bands the door is handed; `k_stats::detached` and `splice`; and `[topology.tiers]` in `docs/DESIGN.md`.
 
@@ -34,7 +34,7 @@ The dispatcher's statement of what the unit asserts: hypotheses about the tree, 
 8. **Which paths name the side on the witness**, `4v3` and `6v3` against `6v5` of the two tipped cones: is it right by the geometry there, read independently of the door?
 9. **Who else reads it.** `landings` serves every carrier. Which other pairs of a line leg and a line edge reach it now, and is the claim true there?
 10. **The log.** An undecided pair leaves nothing, and an answered one leaves two margins. Is what is dropped a decision anything downstream relied on, and does the predicate's row still say what is measured?
-11. **The rows can go red.** Re-run the author's mutants by their definitions. Your own: one end of the stretch alone; the band before the start left out; the offsets' signs compared without the band; the leg's end taken as its start; the stretch read of the far half of the edge.
+11. **The pinned count that moves**, 33 to 44 in `a_cones_circle_legs_read_no_chart_frame_at_the_escalation`: read what that row was made to hold, and say whether more frames now disagree about a station than did. **The rows can go red.** Re-run the author's mutants by their definitions. Your own: one end of the stretch alone; the band before the start left out; the offsets' signs compared without the band; the leg's end taken as its start; the stretch read of the far half of the edge.
 12. **The docs, the closed row and the PR body** say what is true on this head: that the apex is not decided, what the cylinder gains, and that the body of the two tipped cones is still refused for another cause.
 
 ## Runs
