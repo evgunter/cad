@@ -879,6 +879,39 @@ pub(crate) const REST_JOIN_LEVER: &str = geom_core::move_lever!(
     "so the faces meet clearly smoothly or clearly at a corner along the edge"
 );
 
+/// Which edge [`Body::certify_edge_spec`] certifies a spec for, as the
+/// body stands before the door.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum SpecEdge {
+    /// One the door mints.
+    Minted,
+    /// A stored one: a re-description, or the parent of a split's child.
+    Stored(EdgeKey),
+    /// A stored one that a kill leaves standing where `gone` bounded its
+    /// faces too.
+    Merged {
+        /// The edge that stays.
+        edge: EdgeKey,
+        /// The edge that dies.
+        gone: EdgeKey,
+    },
+}
+
+impl SpecEdge {
+    /// The stored `edge`, standing where `gone` dies, if one does.
+    pub(crate) fn over(edge: EdgeKey, gone: Option<EdgeKey>) -> Self {
+        gone.map_or(Self::Stored(edge), |gone| Self::Merged { edge, gone })
+    }
+
+    /// The stored edge, where there is one.
+    fn edge(self) -> Option<EdgeKey> {
+        match self {
+            Self::Minted => None,
+            Self::Stored(edge) | Self::Merged { edge, .. } => Some(edge),
+        }
+    }
+}
+
 /// The edge a description refusal is about
 /// ([`EulerOpError::DescriptionUncertified`],
 /// [`EulerOpError::DescriptionNotAdjacent`]).
@@ -2771,7 +2804,7 @@ impl<T: Decide> Body<T> {
         let certified = self.certify_edge_spec(
             Origin::Callers,
             EdgeSubject::Minted,
-            None,
+            SpecEdge::Minted,
             curve.kept().as_ref(),
             curve.two_vertex_spec(p_old, point),
             p_old,
@@ -3053,7 +3086,7 @@ impl<T: Decide> Body<T> {
         let certified = self.certify_edge_spec(
             Origin::Callers,
             EdgeSubject::Minted,
-            None,
+            SpecEdge::Minted,
             curve.kept().as_ref(),
             curve.two_vertex_spec(p_old, point),
             p_old,
@@ -4053,7 +4086,7 @@ impl<T: Decide> Body<T> {
                 self.certify_edge_spec(
                     Origin::Callers,
                     EdgeSubject::Minted,
-                    None,
+                    SpecEdge::Minted,
                     kept.as_ref(),
                     spec,
                     p_u,
@@ -4105,11 +4138,10 @@ impl<T: Decide> Body<T> {
     /// resolved from this body's arena, through the scalar's edge door
     /// ([`geom_brep::EdgeCurve::attach`]), as `origin`'s data
     /// ([`Origin`]).
-    /// `edge` is the existing edge whose stored image and certificate
-    /// the spec is read against (a re-description, a split child, a
-    /// merged member), `None` where the door mints a new edge; `subject`
+    /// `written` is the edge the door writes ([`SpecEdge`]), whose stored
+    /// image and certificate the spec is read against; `subject`
     /// is the edge a refusal names, which for a split's second child is
-    /// the minted one though `edge` is its parent; `faces` are the two faces the edge bounds as this door
+    /// the minted one though `written` is its parent; `faces` are the two faces the edge bounds as this door
     /// leaves them, read as the body stands before it (the face a minted
     /// strut or chord lies in, twice), which lever its wedge
     /// ([`fn@crate::wedge_reach`]). Those are not always the faces of the
@@ -4118,7 +4150,7 @@ impl<T: Decide> Body<T> {
     /// face a chord divides. What guarantees the result is the at-rest
     /// gate, which re-reads every edge at the faces it bounds there
     /// (tier 3's re-certification and check 4). The locus certificate
-    /// of `edge`'s own curve, and `kept` (one a door holds for an edge it
+    /// of `written`'s own curve, and `kept` (one a door holds for an edge it
     /// copies), are read where their support is the spec's, and derived
     /// again where it is not ([`geom_brep::EdgeCurve::attach`]).
     /// Pure (no mutation) — ops call it inside their precondition phase.
@@ -4131,7 +4163,7 @@ impl<T: Decide> Body<T> {
         &self,
         origin: Origin,
         subject: EdgeSubject,
-        edge: Option<EdgeKey>,
+        written: SpecEdge,
         kept: Option<&T::Carries<geom_brep::Certificate<T>>>,
         spec: EdgeCurveSpec<T>,
         p_start: Point3<T>,
@@ -4146,18 +4178,10 @@ impl<T: Decide> Body<T> {
         // The spec moves into certification; the reach reads its own
         // copy of the carrier for its bound from above.
         let carrier = spec.carrier.clone();
-        let reach_read = crate::wedge_reach(
-            self,
-            faces,
-            &carrier,
-            (spec.param_start, spec.param_end),
-            band,
-        );
-        let reach_read = match edge {
-            Some(edge) => reach_read.across(edge),
-            None => reach_read,
-        };
+        let interval = (spec.param_start, spec.param_end);
+        let reach_read = crate::wedge_reach(self, faces, &carrier, interval, band).written(written);
         let reach = reach_read.bounds();
+        let edge = written.edge();
         let stated = spec
             .description
             .resting_pair()

@@ -1240,7 +1240,10 @@ impl<T: Decide> Body<T> {
             let curve = self.certify_edge_spec(
                 crate::policy_lane::Origin::Callers,
                 EdgeSubject::Keyed(edge),
-                Some(edge),
+                crate::euler::SpecEdge::Merged {
+                    edge,
+                    gone: plan.edge,
+                },
                 None,
                 spec.clone(),
                 p_start,

@@ -233,7 +233,7 @@ impl<T: Decide> Body<T> {
                 let description = self
                     .reask_on(
                         pair,
-                        edge,
+                        (edge, None),
                         &spec.carrier,
                         (spec.param_start, spec.param_end),
                         declared,
@@ -252,7 +252,7 @@ impl<T: Decide> Body<T> {
                 return Ok(
                     match self
                         .reask_chart_on(
-                            edge,
+                            (edge, None),
                             &spec.carrier,
                             (spec.param_start, spec.param_end),
                             band,
@@ -377,7 +377,7 @@ impl<T: Decide> Body<T> {
             self.certify_edge_spec(
                 origin,
                 subject,
-                Some(edge),
+                crate::euler::SpecEdge::Stored(edge),
                 None,
                 spec,
                 start,

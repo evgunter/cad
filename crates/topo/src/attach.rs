@@ -72,7 +72,7 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, HalfEdgeKey, LoopKey, VertexKey};
-use crate::euler::{EdgeSubject, EulerOpError, FaceSurface, ParentSide, RechartDoor};
+use crate::euler::{EdgeSubject, EulerOpError, FaceSurface, ParentSide, RechartDoor, SpecEdge};
 use crate::geometry::{CurveKey, SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{Arg, linked, lookup, proven, require_key};
 use crate::pcurves::{SiteCarriers, SiteHalf, SiteRows};
@@ -1388,7 +1388,7 @@ impl<T: Decide> Body<T> {
         let certified = self.certify_edge_spec(
             origin,
             EdgeSubject::Keyed(edge),
-            Some(edge),
+            SpecEdge::Stored(edge),
             None,
             curve,
             p_start,
@@ -1430,7 +1430,7 @@ impl<T: Decide> Body<T> {
                 let description = self
                     .reask_on(
                         pair,
-                        edge,
+                        (edge, None),
                         &restated.carrier,
                         (restated.param_start, restated.param_end),
                         Some(mc),
@@ -1465,9 +1465,9 @@ impl<T: Decide> Body<T> {
 
     /// **The must-carry rule asked again over a pair of this body's
     /// surfaces** ([`geom_brep::reask_pair`]), over `carrier` on
-    /// `interval` between the two faces of `edge`, which lever its wedge
-    /// ([`crate::edge_wedge_reach_over`]), `declared` riding an under-determined
-    /// answer: the one
+    /// `interval` between the two faces of `edge`, which lever its wedge,
+    /// `gone` the edge a join kills beside it ([`SpecEdge`]), `declared`
+    /// riding an under-determined answer: the one
     /// call shape every door that re-asks a pair on a body goes through
     /// (the offset doors, whose moved surfaces are not yet the body's,
     /// call [`geom_brep::reask_pair`] itself, the same shape).
@@ -1481,7 +1481,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn reask_on(
         &self,
         pair: geom_brep::SurfacePair,
-        edge: EdgeKey,
+        (edge, gone): (EdgeKey, Option<EdgeKey>),
         carrier: &geom::Curve3<T>,
         interval: (T, T),
         declared: Option<geom_brep::MappedCurve<T>>,
@@ -1499,11 +1499,14 @@ impl<T: Decide> Body<T> {
             (k, s)
         };
         let [ka, kb] = pair.keys();
+        let faces = crate::edge_faces(self, edge);
         geom_brep::reask_pair(
             [surface(ka), surface(kb)],
             carrier,
             interval,
-            crate::edge_wedge_reach_over(self, edge, carrier, interval, band).bounds(),
+            crate::wedge_reach(self, faces, carrier, interval, band)
+                .written(SpecEdge::over(edge, gone))
+                .bounds(),
             declared,
             band,
         )
@@ -1511,8 +1514,8 @@ impl<T: Decide> Body<T> {
 
     /// **A chart image `edge` keeps, re-asked the must-carry rule** over
     /// `carrier` on `interval`, between the surfaces of the edge's two
-    /// faces, levered at their reach ([`crate::edge_wedge_reach_over`],
-    /// [`geom_brep::reask_chart`]): `Some` is the intrinsic
+    /// faces, levered at their reach as [`Body::reask_on`]'s
+    /// ([`geom_brep::reask_chart`]): `Some` is the intrinsic
     /// description the rule now demands, `None` keeps the image. The
     /// call every door that keeps a chart image over a changed extent
     /// makes, beside [`Body::reask_on`] for a pair.
@@ -1522,7 +1525,7 @@ impl<T: Decide> Body<T> {
     /// [`geom_brep::PairRefusal`] on an in-band or mixed verdict.
     pub(crate) fn reask_chart_on(
         &self,
-        edge: EdgeKey,
+        (edge, gone): (EdgeKey, Option<EdgeKey>),
         carrier: &geom::Curve3<T>,
         interval: (T, T),
         band: Band,
@@ -1545,7 +1548,9 @@ impl<T: Decide> Body<T> {
         let (Some(a), Some(b)) = (surface(ka), surface(kb)) else {
             return Ok(None);
         };
-        let reach_read = crate::edge_wedge_reach_over(self, edge, carrier, interval, band);
+        let faces = crate::edge_faces(self, edge);
+        let reach_read = crate::wedge_reach(self, faces, carrier, interval, band)
+            .written(SpecEdge::over(edge, gone));
         let reach = reach_read.bounds();
         geom_brep::reask_chart([a, b], carrier, interval, reach, band)
     }

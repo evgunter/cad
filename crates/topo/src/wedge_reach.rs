@@ -59,6 +59,7 @@ use slotmap::SecondaryMap;
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey};
+use crate::euler::SpecEdge;
 use crate::live::BoundaryMember;
 use crate::validate::decide;
 
@@ -110,7 +111,8 @@ pub fn edge_wedge_reach_over<'a, 'c, T: Decide>(
     interval: (T, T),
     band: Band,
 ) -> EdgeReach<'a, 'a, 'c, T> {
-    wedge_reach(body, edge_faces(body, edge), carrier, interval, band).across(edge)
+    wedge_reach(body, edge_faces(body, edge), carrier, interval, band)
+        .written(SpecEdge::Stored(edge))
 }
 
 /// [`wedge_reach`] at a door whose faces are not yet on their own
@@ -419,21 +421,20 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
         stations
     }
 
-    /// **How far `face` runs straight across its own edge `edge`** at a
-    /// station of it ([`crate::section_run::Rim::run_across`]), from
-    /// below; zero where that is not read.
+    /// **How far `face` runs straight across an edge of its own**, as
+    /// `run` reads it off the face's boundary ([`crate::section_run::Rim`]),
+    /// from below; zero where that is not read.
     fn run_across(
         &self,
         face: FaceKey,
-        edge: EdgeKey,
-        station: &geom_brep::Station<T>,
+        run: impl FnOnce(&crate::section_run::Rim<T>) -> Option<Lever<T>>,
     ) -> Lever<T> {
         let stations = self.face_stations(face);
         let rim = stations
             .rim
             .get_or_init(|| crate::section_run::Rim::of(self.body, face));
         rim.as_ref()
-            .and_then(|rim| rim.run_across(edge, station))
+            .and_then(run)
             .unwrap_or_else(|| Lever::of_consumed_extent(T::zero()))
     }
 
@@ -601,6 +602,9 @@ enum Across {
     Beside,
     /// A stored edge, read at its own stations.
     Edge(EdgeKey),
+    /// The edge about to be stored on the reach's carrier and interval in
+    /// place of these two, which its faces' boundaries still hold.
+    Joined([EdgeKey; 2]),
     /// A stored edge, read at one of its ends: the run is the one at its
     /// middle. The faces' other edges meet the plane across the edge at
     /// the end itself, so no run across it is read there.
@@ -645,6 +649,19 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
             across: Across::Edge(edge),
             ..self
         }
+    }
+
+    /// The reach of the edge a door is about to write.
+    pub(crate) fn written(self, written: SpecEdge) -> Self {
+        let across = match written {
+            SpecEdge::Minted => Across::Unread,
+            // One face on both sides, which both the edge's halves bound:
+            // the edge ends that face nowhere, so there is no run from it.
+            _ if self.faces[0] == self.faces[1] => Across::Unread,
+            SpecEdge::Stored(edge) => Across::Edge(edge),
+            SpecEdge::Merged { edge, gone } => Across::Joined([edge, gone]),
+        };
+        Self { across, ..self }
     }
 
     /// The reach of an edge on no boundary of its faces, which are
@@ -786,17 +803,23 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
     /// Each face's run from below at `station`, the faces in the reach's
     /// order.
     fn runs_at(&self, station: &geom_brep::Station<T>) -> [Lever<T>; 2] {
-        let at = match self.across {
-            Across::Unread | Across::Beside => return self.runs(),
-            Across::Edge(edge) => (edge, *station),
+        let read = |rim: &crate::section_run::Rim<T>| match self.across {
+            Across::Unread | Across::Beside => None,
+            Across::Edge(edge) => rim.run_across(edge, station),
+            Across::Joined(edges) => {
+                rim.run_across_joined(&edges, (self.carrier, self.interval), station)
+            }
             Across::EndOf(edge) => {
                 let (t0, t1) = self.interval;
                 let middle = geom_brep::Station::on(self.carrier, geom::mid_param(t0, t1));
-                (edge, middle)
+                rim.run_across(edge, &middle)
             }
         };
         let runs = self.runs();
-        [0, 1].map(|k| runs[k].max(self.reader.run_across(self.faces[k], at.0, &at.1)))
+        if matches!(self.across, Across::Unread | Across::Beside) {
+            return runs;
+        }
+        [0, 1].map(|k| runs[k].max(self.reader.run_across(self.faces[k], read)))
     }
 
     /// `face`'s run from above, at every station ([`section_above`]).
