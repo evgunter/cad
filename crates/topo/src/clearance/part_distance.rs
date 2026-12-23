@@ -1107,7 +1107,8 @@ fn bend(samples: &[Point3<f64>]) -> f64 {
 /// the three; `None` where the wider is cut instead ([`cut_of`]).
 fn bend_in_the_way(pair: &Pair, w: &FaceRead<'_>, band: Band) -> Option<Option<usize>> {
     let (_, along) = &**pair.piece.hull.as_ref()?;
-    let gap = off_cell(w.surface, &pair.piece, pair.cell)?;
+    // Two that meet, with no direction between them, lack all of the band.
+    let gap = off_cell(w.surface, &pair.piece, pair.cell).unwrap_or(0.0);
     let (u, v) = (pair.cell.u, pair.cell.v);
     let step = |(lo, hi): (f64, f64), k: usize| {
         [

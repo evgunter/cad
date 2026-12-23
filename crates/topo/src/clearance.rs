@@ -7881,34 +7881,23 @@ impl Hull {
 /// asks nothing of the carrier's shape: a second sheet in the cell is in
 /// its net, and so are both sides of a crease.
 ///
-/// The directions read are the cell's normal at its middle and the one
-/// between the nearest points of the net and of `along`, points of the
-/// piece ([`nearest_apart`]); the greater gap is answered. Which direction
-/// is read decides only how near the gap comes to the distance. Below zero
-/// it is how far the two overlap along the better, which bounds no distance
-/// and tells one cut from another. `None` where neither reads one.
+/// The direction is the one between the nearest points of the net and of
+/// `along`, points of the piece ([`nearest_apart`]). Which is read decides
+/// only how near the gap comes to the distance. Below zero it is how far
+/// the two overlap along it, which bounds no distance. `None` where none is
+/// found, or the gap does not certify.
 fn piece_off_cell(
     surface: &Surface<Interval>,
     cell: Cell,
     (piece, along): (&Hull, &[Point3<f64>]),
 ) -> Option<f64> {
     let hull = Hull::of(surface, cell);
-    let (u, v) = centre(cell.u, cell.v);
-    let normal = surface.point_normal(u, v).map(mid_of);
-    let nearest = match hull {
-        Hull::Net(ref net) => {
-            let net: Vec<_> = net.iter().map(|p| p.map(mid_of)).collect();
-            nearest_apart(along, &net)
-        }
-        _ => None,
+    let Hull::Net(ref net) = hull else {
+        return None;
     };
-    nearest
-        .into_iter()
-        .chain([normal])
-        .filter_map(|n| support_gap(piece, &hull, n))
-        .filter(|gap| gap.is_certified())
-        .map(|gap| gap.lo())
-        .reduce(f64::max)
+    let net: Vec<_> = net.iter().map(|p| p.map(mid_of)).collect();
+    let gap = support_gap(piece, &hull, nearest_apart(along, &net)?)?;
+    gap.is_certified().then(|| gap.lo())
 }
 
 /// The most steps [`nearest_apart`] takes: each adds one point to a

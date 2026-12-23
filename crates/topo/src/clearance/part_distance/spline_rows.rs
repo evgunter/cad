@@ -44,23 +44,32 @@ fn between(rows: [Vec<Point3<f64>>; 2], weights: &[f64]) -> NurbsSurface<f64> {
     NurbsSurface::new(knots(n - 1), knots(1), control, weights).unwrap()
 }
 
-/// The whole of `chart`, one [`between`] made: a face bounded by the two
-/// rows and the two rulings at their ends, each edge the chart's own curve.
-fn whole(chart: &NurbsSurface<f64>) -> (Body<f64>, FaceKey) {
+/// The face of `chart`, one [`between`] made, inside `poly`, a polygon of
+/// the chart whose sides run along its axes: each edge the chart's own
+/// curve.
+fn inside(chart: &NurbsSurface<f64>, poly: &[(f64, f64)]) -> (Body<f64>, FaceKey) {
     let n = chart.control().len() / 2;
-    let corner = |i: usize, k: usize| chart.control()[2 * i + k];
+    let at = |(u, v): (f64, f64)| chart.eval(u, v);
     let curve = |points: Vec<Point3<f64>>, weights: Vec<f64>| {
         let knots = knots(points.len() - 1);
         Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, points, weights).unwrap()))
     };
-    let row = |k: usize| {
-        let of = |i: usize| (corner(i, k), chart.weights()[2 * i + k]);
-        let (points, weights) = (0..n).map(of).unzip();
+    // The row at `v`, run back where `back`.
+    let row = |v: f64, back: bool| {
+        let (mut points, mut weights): (Vec<_>, Vec<_>) = (0..n)
+            .map(|i| {
+                let [a, b] = [0, 1].map(|k| chart.control()[2 * i + k]);
+                (a + (b - a) * v, chart.weights()[2 * i])
+            })
+            .unzip();
+        if back {
+            points.reverse();
+            weights.reverse();
+        }
         curve(points, weights)
     };
-    let ruling = |i: usize| curve(vec![corner(i, 0), corner(i, 1)], vec![1.0; 2]);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(corner(0, 0), FaceSense::ALONG).unwrap();
+    let seed = body.mvfs(at(poly[0]), FaceSense::ALONG).unwrap();
     let surface = body
         .set_face_surface(
             seed.face,
@@ -70,64 +79,78 @@ fn whole(chart: &NurbsSurface<f64>) -> (Body<f64>, FaceKey) {
             },
         )
         .unwrap();
-    let edge = |carrier, at: [f64; 2], along: [f64; 2]| EdgeCurveSpec {
-        description: EdgeDescriptionSpec::chart_image(
-            surface,
-            Pcurve::iso_line_for_tests(at, along).unwrap(),
-        ),
-        carrier,
-        param_start: 0.0,
-        param_end: 1.0,
+    #[allow(clippy::float_cmp)]
+    let side = |a: (f64, f64), b: (f64, f64)| {
+        let along_u = a.1 == b.1;
+        let (from, to) = if along_u { (a.0, b.0) } else { (a.1, b.1) };
+        let back = to < from;
+        // The side's curve runs over the whole of its axis, from its far
+        // end where the side runs back.
+        let (start, rate) = if back { (1.0, -1.0) } else { (0.0, 1.0) };
+        let (carrier, image) = if along_u {
+            (row(a.1, back), ([start, a.1], [rate, 0.0]))
+        } else {
+            let ends = [start, 1.0 - start].map(|v| at((a.0, v)));
+            (
+                curve(ends.to_vec(), vec![1.0; 2]),
+                ([a.0, start], [0.0, rate]),
+            )
+        };
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::chart_image(
+                surface,
+                Pcurve::iso_line_for_tests(image.0, image.1).unwrap(),
+            ),
+            carrier,
+            param_start: (from - start).abs(),
+            param_end: (to - start).abs(),
+        }
     };
-    // From the corner (0, 0): along the first row, and up the first
-    // ruling; then the second row, and the last ruling closes it.
     let first = body
         .mev(
             MevSite::Lone {
                 r#loop: seed.r#loop,
             },
-            corner(n - 1, 0),
-            edge(row(0), [0.0, 0.0], [1.0, 0.0]),
+            at(poly[1]),
+            side(poly[0], poly[1]),
             tol(),
         )
         .unwrap();
-    let up = body
-        .mev(
-            MevSite::Fan {
-                he1: first.he_plus,
+    let mut last = first;
+    for to in poly.windows(2).skip(1) {
+        last = body
+            .mev(
+                MevSite::Fan {
+                    he1: last.he_minus,
+                    he2: last.he_minus,
+                },
+                at(to[1]),
+                side(to[0], to[1]),
+                tol(),
+            )
+            .unwrap();
+    }
+    let closed = body
+        .mef(
+            MefSite::Chords {
+                he1: last.he_minus,
                 he2: first.he_plus,
             },
-            corner(0, 1),
-            edge(ruling(0), [0.0, 0.0], [0.0, 1.0]),
-            tol(),
-        )
-        .unwrap();
-    let top = body
-        .mev(
-            MevSite::Fan {
-                he1: up.he_minus,
-                he2: up.he_minus,
+            side(poly[poly.len() - 1], poly[0]),
+            FaceSurface::Shared {
+                key: surface,
+                sense: FaceSense::ALONG,
             },
-            corner(n - 1, 1),
-            edge(row(1), [0.0, 1.0], [1.0, 0.0]),
             tol(),
         )
         .unwrap();
-    body.mef(
-        MefSite::Chords {
-            he1: first.he_minus,
-            he2: top.he_minus,
-        },
-        edge(ruling(n - 1), [1.0, 0.0], [0.0, 1.0]),
-        FaceSurface::Shared {
-            key: surface,
-            sense: FaceSense::ALONG,
-        },
-        tol(),
-    )
-    .unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
-    (body, seed.face)
+    (body, closed.face)
+}
+
+/// The whole of a chart [`between`] made.
+fn whole(chart: &NurbsSurface<f64>) -> (Body<f64>, FaceKey) {
+    inside(chart, &rect((0.0, 1.0), (0.0, 1.0)))
 }
 
 /// The unit square of `z = 0` on a cubic net that runs unevenly along `x`.
@@ -333,6 +356,52 @@ fn a_part_beside_a_cylinder_spline_is_read_to_its_distance() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// **On the carrier, and off the face by its trim alone**: the quarter
+/// cylinder less its upper corner past half its turn, and an arc of the
+/// cylinder itself in the part cut away, a tenth from either side of the
+/// cut.
+///
+/// Red where the cells there are cut by how they bend, which parts nothing
+/// that lies on the carrier.
+#[test]
+fn a_part_on_the_carrier_past_an_inner_trim_clears() {
+    let cut = |c: &NurbsSurface<f64>| {
+        let round = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 0.5),
+            (0.5, 0.5),
+            (0.5, 1.0),
+            (0.0, 1.0),
+        ];
+        inside(c, &round)
+    };
+    // The chart's middle is an eighth of a turn round.
+    let from = core::f64::consts::FRAC_PI_4 + 0.1;
+    let arc = |r: f64| {
+        Part::Arc(
+            p(0.0, 0.0, 0.6),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+            r,
+            (from, 1.5),
+        )
+    };
+    let bands = 2.0 * 0.05_f64.sin() / band().escalate();
+    let wrong = every_row(
+        (&quarter(), &cut),
+        &[
+            ("on the carrier", arc(1.0), bands),
+            (
+                "half a band over it",
+                arc(1.0 + 0.5 * band().escalate()),
+                bands,
+            ),
+        ],
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// **Beside a crease, a trim that parts, and a second sheet.** The chart
 /// folded at its middle: two unit runs of `y`, the second `1/2` over the
 /// first at its end, and the face on the first or on both.
@@ -463,7 +532,6 @@ fn a_part_across_a_closed_splines_seam_is_read_on_both_its_sides() {
 fn the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance() {
     let mut rng = test_utils::fuzz::start("the_gap_of_a_piece_and_a_cell");
     let replay = test_utils::fuzz::replay();
-    let mut positive = 0;
     for _ in 0..test_utils::fuzz::scaled(400) {
         let mut side = |r: f64| rng.range(-r, r);
         let net = (0..9)
@@ -528,10 +596,10 @@ fn the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance() {
             enc: lifted.point_eval(us, vs),
             capped: false,
         };
+        // Two that meet may have no direction between them.
         let Some(gap) = super::off_cell(&lifted, &piece, cell) else {
-            panic!("a net and a cover read a gap: {replay}");
+            continue;
         };
-        positive += usize::from(gap > 0.0);
         let mut least = apart.norm();
         let at = |(lo, hi): (f64, f64), k: u32| lo + (hi - lo) * f64::from(k) / 8.0;
         for i in 0..=8 {
@@ -548,5 +616,4 @@ fn the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance() {
              of {curve:?}; {replay}"
         );
     }
-    println!("{positive} of the gaps are positive");
 }
