@@ -153,12 +153,12 @@ thing it is about.
 - **ε is a pointwise length.** `[intrinsic.epsilon]` "Correct to within
   ε" means every point lies within distance ε of where it should; a
   margin is a distance at which that does or does not hold
-  ([tolerance.margins]). A quantity that is not such a distance decides
-  nothing against ε: a shape's own average (a mean width 2A/P, a mean
-  thickness V/A) is the distance of no point. ε reaches a derived
-  quantity through the points alone: the model fixes one only as finely
-  as moving every point by at most ε leaves it, so what is held against
-  ε is the distance that some point has to move to change the answer.
+  ([tolerance.margins]). A quantity that is not such a distance (a mean
+  width 2A/P, a mean thickness V/A) decides nothing against ε. ε reaches
+  a derived quantity through the points alone: the model fixes a volume
+  only as finely as moving every point by less than ε leaves it, and
+  whether that is fine enough is for whoever asks to say
+  ([tolerance.measure]).
 - **Determinism and equivariance** `[intrinsic.invariance]` are
   `[intrinsic.contingent]` applied to the run and to space: the same
   inputs give the same bits ([determinism]); a designed rule commutes
@@ -474,16 +474,15 @@ decided wherever it holds.
   arise: a ray within the band of an edge meets the edge, half a
   crossing for each face the edge bounds, and within the band of a
   vertex it reads nothing.
-- **A claim that an author states on a measured value (`≤`, `≥`, `=`) is
-  in doubt only where the band could change its answer.**
-  `[verdicts.bound]` `≤` holds where the value is no more than ε past
-  its bound, fails where it is more than K·ε past, and is indeterminate
-  between. How far past is the distance that [tolerance.margins] gives
-  it: for a length the difference itself, for a volume
-  [tolerance.measure]'s. Short of the bound it holds, however near,
-  since Zero and definite both say so there. `≥` is the mirror, and `=`
-  is both at once. A question that Zero and definite answer differently,
-  as whether there is a gap at all, keeps the whole band. *Not yet:* a
+- **A claim that an author states on a length (`≤`, `≥`, `=`) is in
+  doubt only where the band could change its answer.** `[verdicts.bound]`
+  `≤` holds where the length is no more than ε past its bound, fails
+  where it is more than K·ε past, and is indeterminate between. Short of
+  the bound it holds, however near, since Zero and definite both say so
+  there. `≥` is the mirror, and `=` is both at once. A question that Zero
+  and definite answer differently, as whether there is a gap at all,
+  keeps the whole band. A claim on a volume states a tolerance of its
+  own, and [tolerance.measure] says how it is read. *Not yet:* a
   length or a clearance in the sliver band short of its bound gets no
   verdict
   (`work/scalar/a-value-on-the-allowed-side-of-its-bound-gets-no-verdict.md`).
@@ -682,14 +681,25 @@ call; there is no default.
 - **A consumer that decides something passes its predicate**: a sign, a
   relation against a bound, or a containment. It is a named predicate
   ([verdicts]), and closed data at the public doors. A sign is read off
-  the enclosure alone. A volume is held against a bound
-  ([verdicts.bound]) by the least distance that some point of the
-  boundary has to move for the volume to reach it: *today's means*, right
-  to first order, is the difference over the boundary's area. The door
-  refines where the enclosure is widest until the predicate is decided,
-  no narrower enclosure could decide it, refinement stops paying, or the
-  budget is spent, and records the decision at every round it asks. *Not
-  yet:* a volume at its bound gets no answer
+  the enclosure alone. The door refines where the enclosure is widest
+  until the predicate is decided, no narrower enclosure could decide it,
+  refinement stops paying, or the budget is spent, and records the
+  decision at every round it asks.
+- **A claim on a volume states its own tolerance**, a volume, beside its
+  bound. ε says how far a point may be out, and how much volume matters
+  is for the claim's author to say, claim by claim. So this tolerance is
+  part of what is asked, as the bound is, and no part of what "correct"
+  means: nothing else reads it, and the kernel has no default for it (an
+  interface may offer one that its user sets). The claim holds where no
+  move of the boundary's points by less than ε takes the volume past its
+  bound by more than the tolerance, and fails where every such move
+  leaves it past by more. Between the two the model does not determine
+  the answer, and the kernel says so, with the least tolerance that the
+  claim would hold at. *Today's means:* a bound on what such a move
+  changes, which is ε times the boundary's area to first order, widens
+  the enclosure, and the widened enclosure is read alone, as a sign's is.
+  *Not yet:* the door holds the difference over the area against the
+  band, and takes no tolerance
   (`work/scalar/a-volume-relation-is-held-against-epsilon-as-a-mean-thickness.md`).
 - **A consumer that wants the number and nothing else passes a
   resolution**: the boundary displacement that the enclosure's width may

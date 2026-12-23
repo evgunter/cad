@@ -27,17 +27,33 @@ held against ε:
   clause says that "the model defines its measures only to ε of boundary
   displacement".
 
-**The question**: what does a volume within ε of boundary displacement
-of the user's bound answer? The candidates seen so far:
+## Done when
 
-- Keep the length for a relation against a bound, and say in
-  `[intrinsic.epsilon]` why this one is allowed.
-- Decide on the enclosure alone: definite once it excludes the bound,
-  and otherwise refused as a quadrature limit. A volume that equals the
-  bound exactly is then never decided at `Interval`, and at `f64` it is
-  decided by its last bits.
+`docs/DESIGN.md` `[tolerance.measure]` is true of the volume door:
 
-Until it is answered, both sites and both clauses stay as they are.
+1. `Settle::AtMost` and `Settle::AtLeast` take a tolerance beside their
+   bound, required, zero allowed and a negative one refused. `Contains`
+   already states its room as its two ends. The Python door takes it too.
+2. `settle::relation_step` and `contains_step` widen the enclosure by a
+   bound on what a move of less than ε can change, and read the widened
+   enclosure as a sign is read: with no band, no `Margin::over_lever` and
+   no division by the area. What `ε·A` leaves out is bounded and not
+   dropped: on a wire of radius 10ε it is 5% of `ε·A`, and on a ball of
+   that radius 10%. The area's upper end is the one that is read.
+3. An undecided claim says which it is: the model does not fix the volume
+   finely enough, with the least tolerance that it would hold at (and the
+   ε that would do instead), or the refinement stopped first, as today.
+4. The empty body is answered (its area is zero, and today's quotient is
+   poisoned), and a containment whose ends are reversed is refused by
+   comparing the two numbers, with no area in it.
+5. `volume_holds` and the other tests that widen a claim by `2·K·ε·A` by
+   hand state the tolerance instead.
+
+The document has no volume yet
+(`a-mass-property-cannot-be-measured-in-a-document`, ATREST). When it has
+one, its assertion carries the tolerance as a third variable
+(`docs/ERROR-DESIGN.md` E10) and the GUI offers a default that its user
+sets.
 
 Found by the census on
 `a-mean-width-or-thickness-is-not-a-distance-margin` (2026-12-23), which

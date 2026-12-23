@@ -27,12 +27,11 @@ or definitely positive. Either way the claim holds.
 ## Done when
 
 `docs/DESIGN.md` `[verdicts.bound]` is true of both, and the reading is
-written once, for a length, a clearance and a volume:
+written once, for a length and a clearance (a volume's is
+`a-volume-relation-is-held-against-epsilon-as-a-mean-thickness`):
 
 1. The reading: a bounding claim's answer from a margin's two ends, one
-   sided for `≤` and `≥`. The volume door's half of it is
-   `a-volume-relation-is-held-against-epsilon-as-a-mean-thickness`, which
-   goes first.
+   sided for `≤` and `≥`.
 2. `decide_assertion` reads through it. The tests that count refusals of
    `assert_bound` move down, since a leaf of a drive that refused on the
    allowed side no longer refuses for it. No leaf's comparison with the

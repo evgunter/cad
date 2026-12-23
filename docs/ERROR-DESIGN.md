@@ -304,9 +304,11 @@ loses exactly its uses. It prunes nothing, and its advisory entries say
 
 An assertion is a requirement recorded in the document, versioned with
 it, as a test suite is. A value and its bound are scalar variables of
-one dimension. How a value is held against its bound is DESIGN
-`[verdicts.bound]`. **It checks and never places**, so a failing one is
-a report and stops no build.
+one dimension. How a length is held against its bound is DESIGN
+`[verdicts.bound]`. A claim on a volume also states its tolerance, a
+third variable of that dimension (DESIGN `[tolerance.measure]`). **It
+checks and never places**, so a failing one is a report and stops no
+build.
 
 What is derived is cached under the content it was read from: the
 recipe, the box, ε and K.
