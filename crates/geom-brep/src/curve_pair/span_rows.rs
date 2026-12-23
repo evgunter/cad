@@ -98,13 +98,7 @@ fn a_point_reads_on_at_an_end_or_none() {
         for (label, along, off, want, placed) in [
             ("inside, on the carrier", -0.3, 0.0, "on", "inside"),
             ("inside, half a zero off", -0.3, 0.5 * ZERO, "on", "inside"),
-            (
-                "inside, off the carrier",
-                -0.3,
-                30.0 * ZERO,
-                "none",
-                "inside",
-            ),
+            ("inside, off the carrier", -0.3, 30.0 * ZERO, "none", "past"),
             (
                 "inside, in the gap off it",
                 -0.3,
@@ -175,15 +169,6 @@ fn a_point_reads_on_at_an_end_or_none() {
         ] {
             let (q, t) = at(along, off);
             assert_eq!(name(span.contact(q, t, b)), want, "{kind}, {label}");
-            // Beside the span and clear of it, a line's and a circle's
-            // nearest point is inside, and a searched kind's span is not
-            // near the point (module docs, "A side needs a nearest foot").
-            let searched = span.foot(q, t, b).nearest().is_none();
-            let placed = if searched && label == "inside, off the carrier" {
-                "past"
-            } else {
-                placed
-            };
             assert_eq!(place(span.place(q, t, b)), placed, "{kind}, {label}: place");
         }
     }
@@ -525,7 +510,10 @@ fn an_undecided_place_beside_an_off_carrier_is_off() {
     let speed = geom::carrier_speed::speed_at(&c, 1.4).unwrap();
     let t = 1.4 - 3.0 * ZERO / speed;
     let q = c.eval(t) + Vec3::unit_z() * (30.0 * ZERO);
-    assert_eq!(place(span.place(q, t, band())), "escalated");
+    assert!(
+        span.place_nearest(q, band()).is_err(),
+        "the side is in band"
+    );
     assert_eq!(read(&span, q, t), "none");
 }
 
@@ -989,8 +977,7 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
         Interval::from_bounds(2.0 * lo.sin(), 2.0 * hi.sin()),
         iv(0.0),
     );
-    let mid = geom::mid_param(iv(0.0), iv(TAU - 1e-3));
-    let got = span.place(q, mid, band());
+    let got = span.place_nearest(q, band());
     assert!(
         !matches!(got, Ok(Place::Past)),
         "a box with feet inside the span reads past it: {got:?}"
@@ -1002,7 +989,7 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
         Interval::from_bounds(2.0 * lo.sin(), 2.0 * hi.sin()),
         iv(0.0),
     );
-    let got = span.place(q, mid, band());
+    let got = span.place_nearest(q, band());
     assert!(matches!(got, Ok(Place::Past)), "a box in the gap: {got:?}");
 }
 
@@ -1942,6 +1929,8 @@ fn a_box_read_as_its_witness_holds_no_member_placed_otherwise() {
         ("short arc", ellipse(3.0, 1.0), (0.5, 2.6)),
         ("long arc", ellipse(3.0, 1.0), (0.5, 5.0)),
         ("spiric", spiric(), (0.4, 3.0)),
+        ("circle", circle(), (0.0, 1.0)),
+        ("line", line(), (0.0, 1.0)),
     ] {
         let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
         let of = |x: f64| Interval::from_bounds(x, x);
@@ -2002,6 +1991,25 @@ fn a_box_read_as_its_witness_holds_no_member_placed_otherwise() {
             }
         }
     }
+    // A circle's axis: the box has no angle, its members have, one of them
+    // the arc's own.
+    let c = circle();
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let of = |x: f64| Interval::from_bounds(x, x);
+    let (q, w) = (Point3::new(-5.0 * ZERO, 3.0 * ZERO, 1.0), 20.0 * ZERO);
+    let about = |x: f64| Interval::from_bounds(x - w, x + w);
+    let over = Point3::new(about(q.x), about(q.y), of(1.0));
+    let boxed = Span::new(&ci, (of(0.0), of(1.0)));
+    assert_eq!(boxed.place(over, of(0.5), band()), Ok(Place::Past));
+    for (x, y) in [(0.0, 0.0), (1.0, 1.0), (-1.0, 1.0), (1.0, -1.0)] {
+        let member = Point3::new(q.x + x * w, q.y + y * w, 1.0);
+        let got = Span::new(&c, (0.0, 1.0)).place(member, 0.5, band());
+        assert_eq!(got, Ok(Place::Past), "about the axis, {x} {y}");
+    }
+    assert!(
+        boxed.place_nearest(over, band()).is_err(),
+        "a box with no angle has no nearest point"
+    );
     assert!(
         inside > 10 && past > 10,
         "boxes read as their witness: {inside} inside, {past} past"
@@ -2145,4 +2153,54 @@ fn a_span_no_walk_can_read_says_so_on_the_record() {
     let (got, log) = lane_log(|| span.read(Point3::new(2.0, 0.0, 0.0), 0.5, band()));
     assert!(got.is_err(), "{got:?}");
     assert_eq!(log, ["curve_pair_span_unwalked:Zero"]);
+}
+
+/// **A piece the walk only keeps puts no point inside** ([`Span::place`]):
+/// points between ten and eleven zeros beside the middle of a span, just
+/// past the band's escalation. The walk stops at a piece whose distance
+/// less its reach is in the gap, and no foot is proved near: undecided, or
+/// past where every piece clears. Red where a kept piece in the band's
+/// gap reads inside.
+#[test]
+fn a_point_just_past_the_band_beside_a_span_is_not_inside() {
+    let mut undecided = 0;
+    // Each off its carrier's plane, so the distance is the offset.
+    for (c, (t0, t1), up) in [
+        (ellipse(), (0.0, 1.0), Vec3::unit_z()),
+        (steep_ellipse(), (1.0, 2.2), Vec3::unit_z()),
+        (spiric(), (0.4, 3.0), Vec3::unit_x()),
+    ] {
+        let span = Span::new(&c, (t0, t1));
+        for i in 1..20 {
+            let t = t0 + (t1 - t0) * f64::from(i) / 20.0;
+            for tenth in 1..10 {
+                let off = (10.0 + 0.1 * f64::from(tenth)) * ZERO;
+                let q = c.eval(t) + up * off;
+                match span.place(q, t, band()) {
+                    Ok(Place::Past) => {}
+                    Err(_) => undecided += 1,
+                    got => panic!("{off:e} beside {t}: {got:?}"),
+                }
+            }
+        }
+    }
+    assert!(
+        undecided > 10,
+        "the walk keeps a piece in the gap: {undecided}"
+    );
+}
+
+/// **A point undecided against an end refuses on both readings**
+/// ([`Span::read`]): three zeros past an ellipse's span along it and
+/// three off it, its chord to the end and its carrier are both in the
+/// band's gap. A reader sorts the two refusals apart, a graze at the end
+/// from one of the carrier. Red where the chords are not read once the
+/// carrier is undecided.
+#[test]
+fn a_point_undecided_at_an_end_and_off_the_carrier_refuses_on_both() {
+    let c = ellipse();
+    let span = Span::new(&c, (0.0, 1.0));
+    let q = c.eval(1.0 + 3.0 * ZERO / c.deriv(1.0).norm()) + Vec3::unit_z() * (3.0 * ZERO);
+    let got = span.read(q, 0.5, band());
+    assert!(matches!(got, Err(super::SpanRefusal::Both(_))), "{got:?}");
 }

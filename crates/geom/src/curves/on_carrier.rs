@@ -896,17 +896,30 @@ impl<T: Decide> Curve3<T> {
     /// its two ends are one point up to rounding, and the distance falls
     /// into the interval from one of them alone
     /// (`rows::a_foot_over_a_whole_turn_is_found_from_either_end`).
+    ///
+    /// The record holds the admission of the foot that is kept and of no
+    /// other: which ends were searched from is the scalar's route.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F32): the searches from an interval's ends that lose to the foot kept, whose own admission is spliced"
+    )]
     fn held<'c>(&'c self, q: Point3<T>, seed: T, (lo, hi): (T, T), band: Band) -> Foot<'c, T>
     where
         T: StoresFoot,
     {
-        let mut best = self.settle(q, self.foot_at(q, seed), Some((lo, hi)), band);
+        use geom_core::k_stats::{detached, splice};
+        let settled = |from| detached(|| self.settle(q, from, Some((lo, hi)), band));
+        let (mut best, mut record) = settled(self.foot_at(q, seed));
         for end in [lo, hi] {
             let at = self.foot_at(q, end);
             if !farther(at.gap, best.gap, band) {
-                best = best.least(self.settle(q, at, Some((lo, hi)), band));
+                let (next, admitted) = settled(at);
+                if smaller(next.gap, best.gap) {
+                    (best, record) = (next, admitted);
+                }
             }
         }
+        splice(record);
         best
     }
 
