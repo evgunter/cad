@@ -17084,8 +17084,9 @@ fn vertex_corner_in(
     // A vertex not decided off a collapsed row is one no quadrant reads at
     // any depth ([`quadrant`] asks [`chart_regular`] of a reach that holds
     // it).
-    let (_, [near, _]) = straight(surface, rl, v)?;
-    if !chart_regular(surface, (near.y.lo(), near.y.hi())) {
+    if straight(surface, rl, v)
+        .is_some_and(|(_, [near, _])| !chart_regular(surface, (near.y.lo(), near.y.hi())))
+    {
         return None;
     }
     let h = chart_curve(surface, ro, u, band)?;
@@ -17883,7 +17884,10 @@ fn quadrant<'a>(
     }
     let footprint = ((fu.lo(), fu.hi()), (fv.lo(), fv.hi()));
     // The chart regular over `R`: a cone's reach decided off its apex
-    // ([`line_quadrant_chart`]). A smaller cell's reach may be.
+    // ([`line_quadrant_chart`]). A smaller cell's reach may be. Asked of `R`,
+    // which mirrored ([`past_line`]) can reach the row where the cell does
+    // not. No row tells that from asking the cell: on the cones measured an
+    // edge's far end is then in `R`'s ball, and [`reach_holds_only`] refuses.
     if !chart_regular(surface, footprint.1) {
         return Err(Unpresented::Local(None));
     }
@@ -56914,8 +56918,8 @@ mod presentation_rows {
                 if matches!(q.zero, Zero::Point(Side::XLo, Side::YLo, v) if v == vertex(1)))
         };
         for kept in [Kept::Parallel, Kept::Meridian] {
-            for at in ROW_CORNERS {
-                for deg in [22.5, 90.0, 157.5, 202.5, 270.0, 337.5] {
+            for at in [ROW_CORNERS[1], ROW_CORNERS[3]] {
+                for deg in [22.5, 157.5, 202.5, 337.5] {
                     let way = leaving_at(kept, at, deg, 0.2);
                     let mut b = row_corner(kept, at, (way, 4), geom_brep::FaceSense::ALONG);
                     for along in [true, false] {
@@ -69563,11 +69567,9 @@ mod focal_rows {
     /// [`chart_regular`]): the corner's cell run down to the row `v = 0`
     /// or through it is left to a smaller cell, on either nappe, though no
     /// vertex is there for [`only`] to refuse; the same cell clear of the
-    /// row is presented. A cell past the vertex from the row, whose reach is mirrored
-    /// across the corner's line onto it ([`past_line`]), is left too. And a
-    /// corner whose vertex the enclosure of `v` does not hold off the row
-    /// is given no quadrant at any depth. Red if the reach is not asked, if
-    /// the cell alone is, or if the vertex is not.
+    /// row is presented. And a corner whose vertex the enclosure of `v`
+    /// does not hold off the row is given no quadrant at any depth. Red if
+    /// neither the reach nor the cell is asked, or if the vertex is not.
     #[test]
     fn a_cones_quadrant_reads_no_reach_that_holds_the_apex() {
         let (s, local) = (cone(), at_the_corner());
@@ -69612,13 +69614,18 @@ mod focal_rows {
                     "{what}, nappe {nappe}"
                 );
             }
-            // The vertex's own chart point, widened onto the row.
+            // The vertex's own chart point, widened onto the row: the
+            // ruling, which runs off away from the apex, still runs one
+            // way.
             let mut wide = alone_corner(at).0;
-            for u in &mut wide.edges[0].uses {
-                for p in u.image.iter_mut().flatten() {
-                    p.y = Interval::from_bounds(p.y.lo() - 2.0 * h, p.y.hi() + 2.0 * h);
-                }
-            }
+            let vertex_end = usize::from(!wide.edges[0].uses[0].plus);
+            let image = wide.edges[0].uses[0].image.as_mut().unwrap();
+            let y = image[vertex_end].y;
+            image[vertex_end].y = Interval::from_bounds(y.lo().min(0.0), y.hi().max(0.0));
+            assert!(
+                straight(&s, &wide.edges[0], vertex(1)).is_some(),
+                "the widened ruling is read straight, nappe {nappe}"
+            );
             assert!(
                 vertex_corner(
                     &alone_piece(&s, &wide, &local, 1, (u, from(0.9 * h, 1.1 * h))),

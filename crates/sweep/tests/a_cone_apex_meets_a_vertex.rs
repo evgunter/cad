@@ -707,14 +707,10 @@ fn a_foot_beside_a_rulings_end_is_placed_on_its_own_side_of_a_cones_face() {
     }
 }
 
-/// **The body two tipped cones through one apex share is embedded.**
-/// Apertures 20 and 50, the second turned about `z` by half their sum,
-/// both tipped: their intersection's two cone faces meet at vertices they
-/// share alone, where a section arc meets a ruling or a rim. Each face's
-/// corner there is read as its quadrant on the cone's chart
-/// (`topo::injective`'s `present_vertex_corner`), and the two are parted
-/// by a plane through the vertex. In four poses. Red, refused `Departure` within a few
-/// splits, if a cone's corner at a vertex shared alone is read by nothing.
+/// **The body two tipped cones through one apex share is embedded**, in
+/// four poses. Apertures 20 and 50, the second turned about `z` by half
+/// their sum, both tipped: their intersection's two cone faces share the
+/// apex, two rulings, and vertices alone where a section arc ends.
 #[test]
 fn the_body_two_tipped_cones_share_is_embedded() {
     use topo::FinishedBody;
