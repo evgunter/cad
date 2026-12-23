@@ -66,3 +66,23 @@ only where the foot misses; not re-measured on the sheet itself. The second
 bullet (a definite miss on a high-degree, wide-weight patch walking to the
 visit cap at `f64`) is untouched: the foot reads only an upper bound. Open
 for it.
+
+## A needle's slab is lost to its normal's enclosure at `Interval`
+
+From `pcert/folded-chart-incidence`, which gave the floor a second slab,
+across a cell's longer diagonal, so a cell of a sheared chart (a needle) is
+floored as thin as it is. At `f64` the walk reads a sample on a tilted
+parallelogram on at every shear tried, down to a sine of 1e-5 between its
+sides. At `Interval`, ε 1e-12, it does down to 3e-3; at 1e-3 one sample of
+three stops at the visit cap, unsettled, and at 1e-4 all three do. (Before
+the slab, both scalars stopped there at 1e-2 already.) The normal is a cross
+product of the cell's diagonals, and for a small sheared cell its enclosure
+is wider than the needle, so the slab's floor reaches zero.
+
+Any direction gives a slab that holds the cell, so the normal can be thin:
+taken on its brackets' middles, the folded case of the pinned row costs 157
+visits at `Interval` rather than 800, what it costs at `f64`. That is a
+computed `f64` entering the scalar, which DL5.2 (`crates/geom-core/README.md`)
+does not yet allow without a marker owed to a row, so it was not taken. Never
+a false `Off`; on the fuzz row's charts, 200 seeds at `Interval` read on with
+at most 1295 visits. The door's foot was not measured on these sheets.
