@@ -78,9 +78,9 @@ brackets did. Joining coplanar faces' records leaves a box's opposite
 caps two axes, which are one direction on two planes.
 
 `axis_projection` reads 326 `bool_pair_gap` at both lanes (326 and 485
-before). Its next difference is a curve-pair walk's, and the parity
+before). Its next difference is a crossing's stretch, and the parity
 test's pin moved to
-`work/cpair/a-curve-pair-meetings-route-decisions-differ-between-f64-and-an-enclosure-scalar.md`.
+`work/splice/a-stretchs-halving-stops-on-a-tie-its-own-steps-build-so-the-lanes-halve-differently.md`.
 
 What it does not do: a leaf over a wide box keeps two axes that its
 witness merges where the two normals turn with the driven variable and

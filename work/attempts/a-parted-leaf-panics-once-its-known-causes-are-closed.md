@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-f64-cavity-gate-refuses-thirty-two-valid-shells, a-curve-pair-meetings-route-decisions-differ-between-f64-and-an-enclosure-scalar]
+blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-f64-cavity-gate-refuses-thirty-two-valid-shells, a-stretchs-halving-stops-on-a-tie-its-own-steps-build-so-the-lanes-halve-differently]
 ---
 
 
@@ -92,7 +92,7 @@ pose's clear screen behind it (`axis_projection`).
   pinned by `found_meeting_rows::both_runs_leave_one_record_beside_the_crossings_threshold`.
 
 **The axis-key row closed (BOXES, 2026-12-23).** `axis_projection` parts
-next in a curve pair's walk, so that row takes its place among the
+next in a crossing's stretch, so that row takes its place among the
 blockers. One class is left that no row here drives: two faces whose
 normals truly differ by less than ε and turn with the driven variable are
 one axis at the witness, and a leaf over a wide box may keep both
