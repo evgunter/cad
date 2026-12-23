@@ -957,7 +957,8 @@ operation is part of the tool, since it decides what a pick does, and
 changing it seats the same picks again in order.
 
 With one body held whose profile was drawn on a face, the tool offers the
-body that face is on, by name, as the other pick. It is seated first, so
+body that face is on, by name, as the other pick, where the picture draws
+that body or what one feature made of it. It is seated first, so
 that a subtraction keeps it. It is offered and never taken unasked: two
 bodies are what the person made.
 
