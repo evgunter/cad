@@ -200,8 +200,7 @@ impl Ends {
             return Err(FacesDeclined::Unread);
         }
         let zero = Vec3::new(0.0, 0.0, 0.0);
-        // Whether `m` metres are past the band: an end `m` short of a pole, a
-        // crown or an apex is at an edge.
+        // Whether `m` metres are past the band.
         let positive = |m: f64| {
             decide(PAST_AN_END, Margin::of(m), band)
                 .map(|sign| sign == Sign::Positive)
@@ -274,16 +273,16 @@ impl Ends {
                 // pass the images by no more than the band reaches, on the
                 // least circle each turns a point along. An angle held a
                 // whole turn ends nowhere.
-                let beside = |(edge, held): ((f64, f64), (f64, f64)), r: f64| {
+                let close = |(edge, held): ((f64, f64), (f64, f64)), r: f64| {
                     let room = [edge.0 - held.0, held.1 - edge.1];
-                    let most = Margin::of(r * room[0].max(room[1]));
-                    held.1 - held.0 >= whole
-                        || room.iter().all(|&x| x >= 0.0)
-                            && !matches!(decide(PAST_AN_END, most, band), Ok(Sign::Positive))
+                    if held.1 - held.0 >= whole {
+                        return Ok(true);
+                    }
+                    let most = r * room[0].max(room[1]);
+                    Ok(room.iter().all(|&x| x >= 0.0) && positive(2.0 * band.escalate() - most)?)
                 };
-                let nearest = ring.major_radius() - minor;
-                if !(beside((edges.turn, holds.turn), nearest)
-                    && beside((edges.tube, holds.tube), minor))
+                if !close((edges.turn, holds.turn), ring.major_radius() - minor)?
+                    || !close((edges.tube, holds.tube), minor)?
                 {
                     return Err(FacesDeclined::Unread);
                 }
