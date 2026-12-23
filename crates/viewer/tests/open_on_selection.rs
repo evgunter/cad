@@ -627,7 +627,9 @@ mod driven {
         // click takes away.
         assert!(d.shows("picked: Extrude 2"), "{}", d.dump());
         assert!(d.dump().contains("pick the other body"), "{}", d.dump());
+        assert!(d.shows("no other body picked yet"), "{}", d.dump());
         assert!(!d.dump().contains("body kept"), "{}", d.dump());
+        assert!(!d.dump().contains("body removed"), "{}", d.dump());
         assert!(!d.dump().contains("the body to keep"), "{}", d.dump());
         let turned = "picking Extrude 1 keeps Extrude 1 and removes Extrude 2";
         assert!(d.dump().contains(turned), "{}", d.dump());
