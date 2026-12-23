@@ -25,6 +25,10 @@ probe = ["mesh/probe"]
 mesh = { path = "../mesh" }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+bvh = { path = "../bvh", features = ["test-support"] }
+dev-externals = { path = "../dev-externals" }
 # Distinct solid and face keys for a hand-built mesh of several solids
 # (`tests/a_mesh_that_bounds_no_region_is_not_written.rs`).
 slotmap = { workspace = true }
@@ -36,7 +40,7 @@ test-utils = { path = "../test-utils" }
 # Building acceptance bodies end-to-end for the export tests and the
 # CI-facing acceptance-export example (examples compile against
 # dev-dependencies).
-geom-core = { path = "../geom-core" }
+geom-core = { path = "../geom-core", features = ["identity-pass-testing", "sym-profile-testing", "sym-revalue-testing"] }
 # `test-support` ON for the `profile::RawLoop` fixture door (that
 # trait's docs carry the argument); dev-only, so no shipped build of
 # this crate reaches it.
@@ -48,7 +52,7 @@ profile = { path = "../profile", features = ["test-support"] }
 sweep = { path = "../sweep", features = ["test-support"] }
 # `test-support` ON: the REST-union suites build their operands from
 # `topo::test_support`'s brick fixtures.
-topo = { path = "../topo", features = ["test-support"] }
+topo = { path = "../topo", features = ["test-support", "sweep-testing"] }
 # The glued REST unions' acceptance rows pin STEP export beside STL.
 step-export = { path = "../step-export" }
 # The acceptance-export example states the resolution it reads the exact
