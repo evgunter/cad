@@ -2453,14 +2453,12 @@ failure-output = "immediate-final"
 # hosted run, scaled; not measured on main):
 #   0.609 s  sweep::all split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole
 #   0.604 s  sweep::all split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from
-#   0.452 s  sweep::all fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides
 #   0.436 s  sweep::all m5_pr5_tilted_cut::even_crossing_belly_cut_at_interval
 #   0.361 s  sweep::all tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean
 #   0.341 s  sweep::all split_tangent_edge_curved::a_concave_graze_of_a_revolved_hole_refuses
 #   0.331 s  sweep::all near_circular_sections::a_near_square_split_of_a_rod_validates_its_halves
 #   0.327 s  sweep::all m5_s12_curved_ops_interval::certified::interval_sphere_subtract_decides_definitely_after_the_recut
 #   0.316 s  sweep::all m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form
-#   0.296 s  sweep::all split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half
 #   0.282 s  sweep::all a_closed_conic_in_the_partners_face::a_plug_in_an_annulus_bore
 #   0.282 s  sweep::all band_ruled_cap_ring::a_bore_on_the_arc_just_past_a_foot_carves_at_the_closed_form
 #   0.278 s  sweep::all split_tangent_edge_curved::a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step
@@ -2663,14 +2661,12 @@ not (
   (binary_id(sweep::all) & test(=band_ruled_cap_ring::a_bore_on_the_arc_just_past_a_foot_carves_at_the_closed_form)) |
   (binary_id(sweep::all) & test(=band_ruled_cap_ring::a_one_edge_bore_inside_the_sliver_goes_with_it_at_any_seam_azimuth)) |
   (binary_id(sweep::all) & test(=fillet_h4_concave_rim_interval::the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill)) |
-  (binary_id(sweep::all) & test(=fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides)) |
   (binary_id(sweep::all) & test(=m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form)) |
   (binary_id(sweep::all) & test(=m5_pr5_tilted_cut::even_crossing_belly_cut_at_interval)) |
   (binary_id(sweep::all) & test(=m5_s12_curved_ops_interval::certified::interval_sphere_subtract_decides_definitely_after_the_recut)) |
   (binary_id(sweep::all) & test(=near_circular_sections::a_near_square_split_of_a_rod_validates_its_halves)) |
   (binary_id(geom-brep) & test(=pair_section::ruling::tests::the_coverage_reads_a_cones_rulings)) |
   (binary_id(sweep::all) & test(=split_section_rings::a_plane_through_a_seam_corner_is_one_section_face_per_half)) |
-  (binary_id(sweep::all) & test(=split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half)) |
   (binary_id(sweep::all) & test(=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole)) |
   (binary_id(sweep::all) & test(=split_tangent_edge_curved::a_concave_graze_of_a_revolved_hole_refuses)) |
   (binary_id(sweep::all) & test(=split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from)) |
@@ -2747,7 +2743,6 @@ not (
   (binary_id(topo) & test(=injective::presentation_rows::a_presented_end_holds_the_faces_part_at_random)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_node_of_one_shared_arc_is_parted_by_its_pencil)) |
   (binary_id(topo) & (test(=injective::presentation_rows::no_corner_bent_across_the_second_ellipse_in_its_cell_is_certified) | test(=injective::presentation_rows::a_corner_close_to_the_second_ellipse_is_parted_once_its_quadrant_is_signed) | test(=injective::presentation_rows::walls_off_one_pencil_by_a_few_bands_are_never_parted) | test(=injective::presentation_rows::a_second_ellipse_on_an_edge_or_inside_a_corner_refuses_at_once) | test(=injective::presentation_rows::corner_on_its_edge_rows::a_slot_whose_floor_moves_is_embedded_in_pose_0) | test(=injective::presentation_rows::corner_on_its_edge_rows::a_slot_whose_floor_moves_is_embedded_in_pose_1) | test(=injective::crossing_search_rows::a_search_out_of_readings_holds_every_parameter_it_has_not_decided))) |
-  (binary_id(topo) & test(=spline_region::rows::a_spline_faces_stations_read_on_its_own_chart)) |
   (binary_id(topo) & (test(=injective::presentation_rows::a_cell_across_the_line_from_an_obtuse_corner_is_parted) | test(=injective::presentation_rows::an_obtuse_corner_on_a_parallel_is_parted_from_a_partner_running_straight_on) | test(=injective::presentation_rows::a_second_reading_never_certifies_a_partner_crossing_just_past_the_vertex))) |
   (binary_id(topo) & (test(=injective::presentation_rows::a_toruss_line_beside_a_sections_row_is_read_where_convex_and_never_where_reflex) | test(=injective::presentation_rows::a_toruss_thin_tip_parts_from_a_partner_what_two_lines_do) | test(=injective::presentation_rows::two_torus_faces_crossing_beside_the_shared_line_are_never_certified) | test(=injective::presentation_rows::a_toruss_row_winding_back_into_the_corners_cell_is_not_read) | test(=injective::presentation_rows::a_toruss_row_tangent_to_the_line_or_back_across_it_is_not_read) | test(=injective::presentation_rows::a_toruss_line_whose_far_end_is_a_turn_back_in_the_cell_is_not_read))) |
   (binary_id(sweep::all) & (test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_hold_whole))) |
