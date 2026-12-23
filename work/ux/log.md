@@ -4268,3 +4268,45 @@ same finding met twice, and are one row each.
 - **Decided for `a-broken-requirement-is-seen-only-on-its-own-row`**: it is
   counted in the `checks:` badge, first and by name, and not in a badge of its
   own. The row has the reason.
+
+**12:29Z. The assembly drive is in, and the unfinished outline is with Ev.**
+
+- **All three closing drives have reported.** The assembly drive made its four
+  parts and filed nine rows. Two are P1: a new mate opens in the sense that
+  contradicts the mate before it (`ux/mate-sense`, with the placement
+  editor's small ends), and an assembly opened after its part changed says
+  nothing (`ux/part-version`, with how a face of an added part is said). It
+  added evidence to rows of `msolve`, `atrest`, `chrome` and `doors`, and
+  changed no band there.
+- **The outline**: `[ev]` PR 10075 asks whether the document should hold an
+  outline that is not finished yet. Two designers came to the same answer and
+  the same runner-up on their own, so no round was run. The row is parked on
+  the PR.
+- **A gap in the drives**: the first-parts drive did not try a hole through
+  the rounded plate with its boss joined on, because the background check
+  takes 14 to 15 s after each edit there. That is
+  `work/coincide/the-wasm-viewer-runs-the-door-inside-the-landing-pump`,
+  which now has the measurement.
+
+**12:33Z. The recipe graph opens at a size that can be read** (PR 10059, my own
+work and my own read: a layout constant and a camera fit, with the pictures
+looked at). The strip has a steady 0.28 of the side panel, and never zooms out
+by itself past the size at which a name reads; **Fit** shows all of it. Two
+notes for whoever moves it again:
+
+- 0.35 pushed a twelve-row outline's verdict off a 1280×800 window. Six tests
+  had measured the old strip's height or a box's place in it, and now look the
+  box up by its label (`box_in_strip`, `crates/viewer/tests/common/mod.rs`).
+- What the pane fits by itself has to be one kind of fit. For a while the
+  "Around the selection" toggle fitted the whole graph and the next selection
+  fitted readably, and boxes moved under a resting pointer.
+
+**12:34Z. A zero is a number to the profile editor** (PR 10058; my own read of the
+diff, since each change is one predicate asked where a hand-written one stood).
+A constant `0` that a document held was taken for an expression, so a dragged
+zero snapped back unsaid, and a side with one could not be re-aimed.
+`Formula::literal_or_zero` is the one question now, for four callers.
+
+`a-verb-picked-on-a-new-path-row-may-not-take` was the script's doing: it
+clicked an entry that was greyed out. A person sees that it is greyed. The
+driver says so once `ux/keyboard-menu` lands.

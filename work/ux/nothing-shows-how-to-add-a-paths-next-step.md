@@ -2,16 +2,17 @@
 id: nothing-shows-how-to-add-a-paths-next-step
 kind: issue
 title: a path with a start point shows no way to add its next step, which is inside the menu of the row's ☰
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: E
+branch: ux/path-steps
 ---
 
 
 ## Finding
 
-Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time.
+Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time, and replayed with the same result on `4e28e7d0e`.
 
 ```text
 window 1280 800

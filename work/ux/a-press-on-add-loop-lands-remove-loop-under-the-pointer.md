@@ -2,16 +2,17 @@
 id: a-press-on-add-loop-lands-remove-loop-under-the-pointer
 kind: issue
 title: pressing Add circle loop puts the new loop's Remove loop under the pointer, so a second press takes the loop off again
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/path-steps
 ---
 
 
 ## Finding
 
-Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time.
+Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time, and replayed with the same result on `4e28e7d0e`.
 
 ```text
 window 1280 800
