@@ -21943,10 +21943,20 @@ fn first_order(
         (None, Some(b)) if unpresented(&py) => (against(x, &px, &ex, &b, y), Some(b)),
         pair => pair,
     };
+    // A node of one shared arc: the pencil with its second plane read off
+    // the carriers, a carrier arm, under separator 1's own guard.
+    let one_arc = || {
+        (two && creased)
+            .then(|| arc_pencil(x, y, near, band, &classes, extent, (&sx, &sy)))
+            .flatten()
+    };
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
         let Some(v) = lens(x, y, near, band) else {
+            if let Some(read) = one_arc() {
+                return read;
+            }
             return Outcome::Refuse(EngineRefusal::Uncertified {
                 a: x.face,
                 b: y.face,
@@ -21991,6 +22001,9 @@ fn first_order(
         }
         if let Some(corner) = seamed() {
             return Outcome::Certified { corner };
+        }
+        if let Some(read) = one_arc() {
+            return read;
         }
         return Outcome::Split {
             arm: CertificateArm::Departure,
@@ -22117,6 +22130,9 @@ fn first_order(
     }
     if let Some(corner) = seamed() {
         return Outcome::Certified { corner };
+    }
+    if let Some(read) = one_arc() {
+        return read;
     }
     Outcome::Split {
         arm: CertificateArm::Departure,
@@ -23230,6 +23246,274 @@ fn pencil<'p>(
         };
     }
     if narrower { Pencil::Smaller } else { unread }
+}
+
+/// **The node of one shared arc the pair holds**, if any ([`arc_pencil`]):
+/// a vertex `v` of the shared cell at which each face's loop has two
+/// edges, one of them shared, a conic crease (tier 3's class along it),
+/// the other the face's own. `v`, the shared arc's index on each face, and
+/// each face's own edge there. Two shared arcs are a [`lens`]. This reads
+/// keys and kinds alone and decides nothing.
+fn one_arc_node(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<OneArcNode> {
+    near.vertices.iter().copied().find_map(|v| {
+        let at_v = |p: &Piece<'_>, q: &Piece<'_>| -> Option<[usize; 2]> {
+            let edges = &p.boundary.edges;
+            let at: Vec<usize> = (0..edges.len())
+                .filter(|&i| edges[i].ends.contains(&v))
+                .collect();
+            let shared = |i: usize| q.boundary.edges.iter().any(|o| o.key == edges[i].key);
+            match *at.as_slice() {
+                [i, j] if closed(&edges[i]) || closed(&edges[j]) => None,
+                [i, j] if shared(i) && !shared(j) => Some([i, j]),
+                [i, j] if shared(j) && !shared(i) => Some([j, i]),
+                _ => None,
+            }
+        };
+        let (ex, ey) = (at_v(x, y)?, at_v(y, x)?);
+        let arc = &x.boundary.edges[ex[0]];
+        (arc.key == y.boundary.edges[ey[0]].key
+            && matches!(class_of(x, arc.key), Some(crate::EdgeClass::Crease(_))))
+        .then_some(OneArcNode {
+            v,
+            edges: [ex, ey],
+        })
+    })
+}
+
+/// A node of one shared arc ([`one_arc_node`]).
+#[derive(Clone, Copy, Debug)]
+struct OneArcNode {
+    v: VertexKey,
+    /// On each face, the shared arc's index and its own edge's.
+    edges: [[usize; 2]; 2],
+}
+
+/// **The other plane of two quadrics' pencil through a conic they share**:
+/// `λ` and the normal `m` with `s − λ·o = (n·w)(m·w)` in second part, for
+/// `n` the shared conic's unit plane normal. `λ` is where the two second
+/// parts agree over the plane `n` is square to (least squares), and `m` is
+/// the quotient of what is left: a symmetric `M = (n·mᵀ + m·nᵀ)/2` has
+/// `m = 2Mn − (n·Mn)n`. Read off the middles: a choice, and no claim, as
+/// [`pencil_weights`]'s are. `None` where `o`'s second part vanishes over
+/// the plane at `f64`.
+fn quotient_plane(s: &Quadratic, o: &Quadratic, n: Vec3<f64>) -> Option<(f64, Vec3<f64>)> {
+    let (s, o) = (s.second(), o.second());
+    let along = |m: &[f64; 9], w: Vec3<f64>| {
+        Vec3::new(
+            m[0] * w.x + m[1] * w.y + m[2] * w.z,
+            m[3] * w.x + m[4] * w.y + m[5] * w.z,
+            m[6] * w.x + m[7] * w.y + m[8] * w.z,
+        )
+    };
+    let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
+    let least = axes
+        .into_iter()
+        .min_by(|a, b| a.dot(n).abs().total_cmp(&b.dot(n).abs()))?;
+    let t1 = unit(perp(least, n))?;
+    let t2 = n.cross(t1);
+    let over = |m: &[f64; 9]| {
+        let (a, b) = (along(m, t1), along(m, t2));
+        [a.dot(t1), a.dot(t2) * core::f64::consts::SQRT_2, b.dot(t2)]
+    };
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (sp, op) = (over(&s), over(&o));
+    let lambda = dot(sp, op) / dot(op, op);
+    let left: [f64; 9] = core::array::from_fn(|k| s[k] - lambda * o[k]);
+    let mn = along(&left, n);
+    let m = mn * 2.0 - n * n.dot(mn);
+    (lambda.is_finite() && m.dot(m).is_finite()).then_some((lambda, m))
+}
+
+/// **The direction an edge leaves `v` along**, a unit vector enclosed
+/// over its parameter at `v`: [`leaving_dir`]'s, as a claim.
+fn leaving_unit(r: &Rim, v: VertexKey) -> Option<Vec3<Interval>> {
+    let end = End::of(r, v)?;
+    let (carrier, span) = r.arc.as_ref()?;
+    unit_iv(carrier.deriv(end.pick(*span)) * at(end.away()))
+}
+
+/// **The pencil at a node of one shared arc** ([`one_arc_node`]): two
+/// cylinders tangent at `v` and sharing one conic arc `e` there, each
+/// face's other edge at `v` its own. The walls meet in a second conic
+/// through `v`, no edge of either face, so its plane is no edge's:
+/// [`pencil`]'s reading `Q_sep = λ·Q_other + P_e·P₂ + R`, with `P₂` the
+/// plane through `v` that is the quotient of `Q_sep − λ·Q_other` by `P_e`
+/// ([`quotient_plane`]). `λ` and `P₂` are choices: `R` is enclosed for
+/// whatever they are, and is decided within the band over the cell's
+/// image as [`pencil`] decides it, so a `P₂` that is not the pencil's
+/// second plane refuses. `R` holds `P₂` through `v` too: walls that do not
+/// touch there, or cross there, leave a residual.
+///
+/// - **`P₂` clears the corner.** Along each of the four directions the two
+///   faces' edges leave `v` in, the shared arc's and each face's own, its
+///   sine is decided past the band at the pair's extent, of one sign. The
+///   second conic leaves `v` in none of them and between no two of them. A
+///   quotient that is `P_e` again, the walls touching all along `e`, reads
+///   zero along the shared arc.
+/// - **`P₂`'s sign over the cell** is read over `other` presented against
+///   `v` alone, as separator 4 presents it ([`first_order`]): the corner's
+///   quadrant ([`present_quadrant`]) holds the whole of the face's part of
+///   the cell, its own edge as it bends in the chart, or the cell is not
+///   read. `P₂` holds `v`, and [`sign_on`] signs it on the quadrant off
+///   `v` by its rates across both sides over the whole rectangle. The sign
+///   is the four directions'.
+/// - **`P_e`'s sign over the cell** is [`plane_side`]'s, over `other`
+///   presented against `e` alone, as [`pencil`]'s two are.
+/// - **The parting.** `κ(t) = 2(n_e·t)(m·t)/(ρ + r)` along a unit `t` of
+///   the tangent plane, `ρ + r ≤ 3r` as in [`pencil`]. On a corner's arc of
+///   directions from `e`'s to its own edge's, both factors of one sign, it
+///   is `(cos β − cos(2φ − α))/2` times a constant in `t`'s angle `φ`: over
+///   any arc under a half turn on which it is positive it rises and then
+///   falls, so over the half of the corner away from `e` it is least at
+///   the bisector or at the own edge. The least of the two over both faces
+///   is what is levered ([`curves_off`]). At `e` itself it is zero: there
+///   the faces part at first order as they leave `v`.
+/// - **The turn** along `e` is tier 3's ([`held_to_turns`]).
+///
+/// So `other`'s part is strictly on one side of `sep`'s carrier wherever
+/// `|P_e·P₂| > |R|`. `P_e·P₂` vanishes on it on `e` alone, and the rest is
+/// [`pencil`]'s concession.
+///
+/// `None` parts nothing, and the pair is left to the walk. It is asked
+/// before a pair splits as well as of a pair stuck together: a face whose
+/// own edge is a clip of its chart is presented there and is not stuck.
+fn arc_pencil<'p>(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    classes: &[(EdgeKey, Option<crate::EdgeClass>)],
+    extent: Option<Lever<Interval>>,
+    poses: (&Poses<'p>, &Poses<'p>),
+) -> Option<Outcome> {
+    let OneArcNode { v, edges } = one_arc_node(x, y, near)?;
+    let extent = extent?;
+    let arc = &x.boundary.edges[edges[0][0]];
+    let plane_e = arc_plane(arc)?;
+    let n = unit(vmid(plane_e.1))?;
+    let node = *x.boundary.vertices.get(&v)?;
+    let c = pmid(node);
+    let along_e = leaving_unit(arc, v)?;
+    let own = [
+        leaving_unit(&x.boundary.edges[edges[0][1]], v)?,
+        leaving_unit(&y.boundary.edges[edges[1][1]], v)?,
+    ];
+    for (sep, other, [e, _], poses) in [(y, x, edges[0], poses.0), (x, y, edges[1], poses.1)] {
+        let (
+            Some(Implicit::Cylinder { o, axis, r }),
+            Some(Implicit::Cylinder {
+                o: oo,
+                axis: oa,
+                r: or,
+            }),
+        ) = (implicit_of(sep, band), implicit_of(other, band))
+        else {
+            return None;
+        };
+        let qs = Quadratic::cylinder(c, o, axis.get(), r);
+        let qo = Quadratic::cylinder(c, oo, oa.get(), or);
+        let Some((lambda, m)) = quotient_plane(&qs, &qo, n) else {
+            continue;
+        };
+        let plane_2 = (c.map(at), lift(m));
+        let Some(unit_m) = unit(m).map(lift) else {
+            continue;
+        };
+        // `P₂` along the four directions, one sign.
+        let signs = [along_e, own[0], own[1]].map(|t| {
+            definite_as(
+                SELF_INTERSECTION_DEPARTURE,
+                Margin::levered(unit_m.dot(t), extent),
+                band,
+            )
+        });
+        let Some(side_2) = signs[0].filter(|s| signs.iter().all(|t| *t == Some(*s))) else {
+            continue;
+        };
+        // The relative curvature from below, over the half of each corner
+        // away from the shared arc.
+        let kappa_along = |t: Vec3<Interval>| {
+            at(2.0) * plane_e.1.dot(t).abs() * plane_2.1.dot(t).abs() / (r * at(3.0))
+        };
+        let Some(bisectors) = own
+            .map(|h| unit_iv(along_e + h))
+            .into_iter()
+            .collect::<Option<Vec<_>>>()
+        else {
+            continue;
+        };
+        let kappa = bisectors
+            .into_iter()
+            .chain(own)
+            .map(kappa_along)
+            .reduce(Interval::min)?;
+        if !curves_off(kappa, Some(extent), band) {
+            continue;
+        }
+        let rim = &other.boundary.edges[e];
+        let ends: Vec<VertexKey> = rim
+            .ends
+            .into_iter()
+            .filter(|w| near.vertices.contains(w))
+            .collect();
+        let Ok(Presentation::Of(qe)) = present(other, &[e], &ends, band, poses) else {
+            continue;
+        };
+        let Ok(side_e) = plane_side(&qe, rim, plane_e) else {
+            continue;
+        };
+        let unposed = FacePoses::default();
+        let unposed = Poses::none(&unposed);
+        let Ok(corner) = present(other, &[], &[v], band, &unposed) else {
+            continue;
+        };
+        let psi = Psi::Linear {
+            n: plane_2.1,
+            q: plane_2.0,
+        };
+        let on = On {
+            vertices: vec![v],
+            ..On::default()
+        };
+        if !every_piece(&corner.pieces(), |q| {
+            sign_on(&psi, Some(&on), q, None, band).is_some_and(|d| d.side() == side_2)
+        }) {
+            continue;
+        }
+        // `Q_other` vanishes on `other`, so the residual need be read over
+        // its part alone, which both rectangles hold.
+        let residual = qs
+            .less(lambda, &qo)
+            .less(1.0, &Quadratic::product(c, [plane_e, plane_2]));
+        if !matches!(
+            decide(
+                SELF_INTERSECTION_PENCIL,
+                Margin::of(residual.over(qe.whole()) / r),
+                band
+            ),
+            Ok(Sign::Zero)
+        ) {
+            continue;
+        }
+        let side = if side_e == side_2 {
+            Sign::Positive
+        } else {
+            Sign::Negative
+        };
+        let psi = Psi::Carrier(Implicit::Cylinder { o, axis, r });
+        return match held_to_turns(classes, |edge| edge == rim.key, &psi, sep, side) {
+            Ok(()) => Some(Outcome::Certified { corner: true }),
+            Err(Held::Contradicted(edge)) => {
+                Some(Outcome::Refuse(EngineRefusal::TurnContradicted {
+                    a: x.face,
+                    b: y.face,
+                    edge,
+                }))
+            }
+            Err(Held::Unread) => None,
+        };
+    }
+    None
 }
 
 /// **The pencil asked of a cell pair, for its rows**: the side it decided
