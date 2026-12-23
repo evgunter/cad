@@ -3624,6 +3624,15 @@ pub enum EditError {
         /// The document the supplied evaluation is of.
         found: crate::ident::DocumentId,
     },
+    /// A count of a body the checks offered, a new assertion
+    /// ([`crate::Quieting::record`]) or a new number in one
+    /// ([`crate::Recount::edit`]), after an assertion that counts the body
+    /// was written or changed: one body has one count, and what was
+    /// written since is not the offer's to write over or beside.
+    CountOutdated {
+        /// The assertion written or changed since.
+        assertion: SpokenNode,
+    },
     /// A `Rebind` whose appearance-key rewrite would land two
     /// attributes of the same kind on the target name (`from`'s
     /// attribute set collides with one already attached to `to`).
@@ -4380,6 +4389,7 @@ impl EditError {
             | Self::Dimension(_)
             | Self::RebindKindMismatch { from: _, to: _ }
             | Self::EmptyWitnessBulk
+            | Self::CountOutdated { assertion: _ }
             | Self::EvaluationOfAnotherDocument {
                 expected: _,
                 found: _,
@@ -5624,6 +5634,14 @@ impl EditError {
                     f,
                     format_args!("evaluate this document and supply that evaluation"),
                 )
+            }
+            Self::CountOutdated { assertion } => {
+                say!(
+                    f,
+                    by.mention(assertion),
+                    " counts this body, and was written or changed since the checks ran"
+                )?;
+                tail.recourse(f, format_args!("run the checks again"))
             }
             Self::RebindAppearanceCollision { name, kind } => {
                 say!(
@@ -7246,7 +7264,8 @@ impl<'a, P: Clone + crate::program::ProfilePayload> Recording<'a, P> {
         self.refused.clone().map_or(Ok(()), Err)
     }
 
-    fn end(&mut self, refusal: EditError) -> EditError {
+    /// `refusal`, which ends the action.
+    pub(crate) fn end(&mut self, refusal: EditError) -> EditError {
         self.refused = Some(refusal.clone());
         refusal
     }

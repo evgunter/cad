@@ -110,11 +110,11 @@ pub use checks::at_rest::{
     CarriedFindings, CarriedInterference, CopyRef, FaceSite, InterferenceFinding, Overlap,
     PinnedDoc, Route, RouteHop, Unlocalized,
 };
-pub use checks::quieting::{OpposedPair, Quieting, QuietingRef};
+pub use checks::quieting::{OpposedPair, Quieting, QuietingRef, Recount};
 pub use checks::{
     Advisory, CheckEvidence, CheckFinding, CheckId, CheckKind, CheckRefusal, ChecksConfig,
-    ChecksError, ChecksReport, DoorFindings, DoorJob, FindingSubject, Severity, Subject,
-    enforce_checks, run_checks, run_checks_at_rest_on, run_checks_on, subject_body,
+    ChecksError, ChecksReport, DoorFindings, DoorJob, FindingSubject, PiecesAnswer, Severity,
+    Subject, enforce_checks, run_checks, run_checks_at_rest_on, run_checks_on, subject_body,
 };
 pub use coincide::{
     CitedInput, NamedCell, NamedCoincidence, Proof, Residual, RowOrigin, Rung, Unreplayed,

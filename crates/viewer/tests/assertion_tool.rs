@@ -244,8 +244,15 @@ fn minted(session: &DocSession) -> [pncad::document::QuietingRef; 2] {
     else {
         panic!("the walls' contact carries the assertion that quiets it")
     };
-    assert_eq!(quieting.measure(), PairMeasure::Gap, "a rest is a Gap");
-    quieting.references().clone()
+    assert_eq!(
+        quieting.measure(),
+        pncad::document::MeasureVerb::Gap,
+        "a rest is a Gap"
+    );
+    let [outer, inner] = quieting.references()[..] else {
+        panic!("a Gap is between two references")
+    };
+    [outer.clone(), inner.clone()]
 }
 
 /// **A value claim is the kernel's measure and assertion pair**, bit

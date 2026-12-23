@@ -508,16 +508,18 @@ fn an_empty_member_contributes_nothing_and_each_member_keeps_its_carry() {
 
 /// **A family's bodies keep their places and their carries where a
 /// middle member is empty**: read by place, as the checks and the pick
-/// read a placement's bodies (`subject_body`, `product::node_sources`),
+/// read a placement's bodies (`subject_body`),
 /// member 0 and member 2 are each at their own index with their own
 /// recorded touch, and the empty member 1 holds nothing at its place.
 /// Red if a body past the empty member slides onto its place, or reads
 /// the carry of a place other than its own.
 #[test]
 fn an_empty_middle_member_shifts_no_place_and_no_carry_in_a_placements_bodies() {
-    let (_, ev, placed) = pairs_with_an_empty_member(1);
-    let touches =
-        |i: u32| editor_core::subject_body(&ev, placed, i).map(|(_, records)| records.rows().len());
+    let (doc, ev, placed) = pairs_with_an_empty_member(1);
+    let read = doc.output(placed, 0).expect("the placement's bodies");
+    let touches = |i: u32| {
+        editor_core::subject_body(&doc, &ev, read, &[i]).map(|(_, records)| records.rows().len())
+    };
     assert_eq!(
         touches(0),
         Some(1),

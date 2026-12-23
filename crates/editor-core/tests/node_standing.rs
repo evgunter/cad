@@ -206,7 +206,7 @@ fn every_standing_renders_one_way_through_every_door() {
         assert_eq!(checks, ChecksError::Placement(standing));
         speaks(
             "the checks registry",
-            "checks: placement ",
+            "checks: a counted body: ",
             &checks,
             standing,
         );
@@ -351,7 +351,7 @@ fn the_checks_placement_refusal_names_the_node_the_repair_is_at() {
     assert_eq!(refusal, ChecksError::Placement(standing));
     speaks(
         "the checks registry",
-        "checks: placement ",
+        "checks: a counted body: ",
         &refusal,
         standing,
     );
