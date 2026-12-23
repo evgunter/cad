@@ -175,69 +175,23 @@ below the floor directly through `Band::new`, past the doors. They are
 rows, not runs, so they are filed rather than moved here:
 `work/oneround/rows-construct-bands-below-the-admission-floor-directly.md`.
 
-(b) **Carriers past the reach**, on the suites, batteries and demos,
-base against head. Main has no reach refusal, so every hit is new. The
-classes, each with its smallest body:
+(b) **Carriers past the scaled box**, against main, which has no such
+door: `analysis/oneround/admission-floor/COUNT.md` has every body, with
+its size and shape. In short:
 
-- **N1, a cone apex past the reach.** A revolve wall nearly parallel to
-  its axis stores an apex far away. Smallest body: the
-  `revolve_axis_gaps` kink row at the default ε (apex about 4e6 m, reach
-  2.53e6 m). At the least ε, the seamless frustum rows join it.
-- **N2, a plane origin anchored far.** The tier3 slab rows anchor the
-  plane at 5 km; at the least ε the reach is 3.47 km.
-- **N3, an arc or circle centre past the reach.** The far-arc join row,
-  where the centre stands kilometres from the box's centre.
-
-At the default ε only N1's kink row is refused, and the row is pinned to
-that refusal (green). At the least ε, 47 door hits fall in these three
-classes. The least-ε rows that hit N1–N3 assert the typed refusal and
-stand down.
-
-## What newly refuses
-
-The reach refusal lands for every class (the orchestrator's ruling,
-cut A, after two designers). The reach is about `ε · 2.53e15` m at K =
-10. Each class begins where a stored length passes it. The refusal
-names the ε that would admit the carrier ("admitted from eps = …"), as
-a tolerance below the floor names ε_min.
-
-- **N1, a cone's apex.** A wall leaning `s·ε` off parallel stores an
-  apex about `0.6/(s·ε)` m out.
-  - Rows, pinned to the refusal: `revolve_axis_gaps::a_kink_in_a_pocket_has_the_outer_loops_reading`
-    (the 150ε kink at the default ε, none at 1e-6) and
-    `session_box::tests::a_seamless_frustum_band_does_not_hold_its_apex`
-    (the slender wall at the least ε). At the least ε both kinks' apexes
-    are past the reach, but both stop first at the filed attachment
-    defect (`work/lathe/a-near-collinear-kink-on-a-full-revolve-refuses-as-a-kernel-defect.md`)
-    inside the revolve, before the finished-body gate: there the row
-    says nothing about the door.
-  - At the default ε it begins for a wall half a metre off its axis
-    leaning under about 2e-7 rad (0.2 µm over a metre).
-  - Naturalness: precision alone tilts no wall; only a profile
-    transformed in float32, or at 6–8 digits, lands 10–200 nm off.
-  - The cone unit (STEP's form, apex derived) turns these rows back.
-- **N2, a plane's origin.** A plane's stored origin past the reach.
-  - Rows, pinned: the three tier-3 slab rows anchored at 5 km, at the
-    least ε, where the reach is 3.47 km (`tier3_tests`'
-    `far_anchor_past_reach`).
-  - An origin inside the box never refuses at an admitted ε: the reach
-    at the least ε is the diagonal. One outside refuses where it passes
-    the reach: 5 km out, below ε ≈ 2e-12.
-  - Naturalness: a representation, not geometry; double-precision CAD
-    data does not place origins that far.
-  - The anchor unit (origin held at the carrier's point nearest the
-    box's centre) turns them back.
-- **N3, a radius or centre.** A circle, sphere, cylinder or torus whose
-  radius (or centre) passes the reach.
-  - No live row refuses; the far-arc join row was re-posed inside the
-    reach.
-  - It begins at R past 3.47 km at the least ε, past 2,530 km at the
-    default, past 2.5e6 km at 1e-6.
-  - Naturalness: the arcs are past 2,530 km radius at the default ε;
-    optics-scale radii (5 km mirrors) refuse only at tolerances below
-    about 2e-12.
-  - The arc unit (a circle held as a conic) is Ev's scope call when it
-    is proposed.
+- **At the default ε**, the suites, the tour and the wild corpus lose
+  only arcs of radius 1,000 km and lines anchored 1,000 km out, in rows
+  written for that. By probe the door newly refuses arcs of radius
+  366 km to about 1,000 km; past that main refuses too.
+- **At the least ε**, the tour and the wild corpus lose nothing. The
+  suites and probes lose arcs of radius over about 500 m, slabs whose
+  planes are anchored 5 km out, and round bodies inside the box whose
+  place along an axis and radius sum past 1 km.
+- **Slender cones from STEP files** were refused at both, through the
+  seam line the importer anchored at the apex. The importer now holds
+  that line at its foot by the seam where the door would not admit the
+  apex (`step-import`'s `generators_through`), and every seamed frustum
+  of the sweep that main imports imports.
 
 ## 5. The least ε in CI
 
