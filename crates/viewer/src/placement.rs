@@ -2000,7 +2000,7 @@ pub struct MateRow {
     struck: bool,
     loaded: Option<LoadedMate>,
     /// Which of the editor's new rows it is ([`PlaceDraft::add`]); zero
-    /// for a loaded one but one the editor landed, which keeps its own.
+    /// for a loaded one.
     made: usize,
     /// Whether the row is a datum's: its `on` is the datum's own frame.
     datum: bool,
@@ -2241,13 +2241,6 @@ impl MateRow {
     /// constraint it was loaded from, or, for a new one, which it is.
     pub fn key(&self) -> RowKey {
         self.loaded().ok_or(self.made)
-    }
-
-    /// **The key the row had while it was new** ([`Self::key`]), for one
-    /// the open editor made and landed.
-    #[must_use]
-    pub(crate) fn landed_from(&self) -> Option<RowKey> {
-        (self.loaded.is_some() && self.made != 0).then_some(Err(self.made))
     }
 
     /// The constraint the row was loaded from, if it was.
@@ -2592,9 +2585,9 @@ impl Change {
 /// **What a landing did to one row** ([`PlacementEditor::landed`]).
 enum Landed {
     /// The bundle wrote it: it is the next loaded mate, given the sense
-    /// and the offset the row was ([`MateRow::given_beside`]), and which
-    /// new row it was.
-    Written(Option<bool>, Option<Formula>, usize),
+    /// and the offset the row was ([`MateRow::given_beside`]), and its key
+    /// before.
+    Written(Option<bool>, Option<Formula>, RowKey),
     /// Incomplete, left out of the bundle: kept as it stood.
     Kept(Box<MateRow>),
     /// Struck: the bundle dropped it.
@@ -2629,6 +2622,9 @@ pub struct PlacementEditor {
     /// ([`MateRow::key`]), so none it ever held share a number, whatever
     /// draft each was on.
     made: usize,
+    /// Each row the last landing wrote: its key before, and after
+    /// ([`Self::landed_as`]).
+    landed_as: Vec<(RowKey, RowKey)>,
 }
 
 impl Default for PlacementEditor {
@@ -3875,6 +3871,7 @@ impl PlacementEditor {
             picking_target: false,
             awaiting_half: None,
             made: 0,
+            landed_as: Vec::new(),
         }
     }
 
@@ -5087,6 +5084,13 @@ impl PlacementEditor {
         Ok(self)
     }
 
+    /// **What the last landing renamed**: a new row takes its
+    /// constraint's key ([`MateRow::key`]) as it lands, so what is held
+    /// by the old one follows.
+    pub(crate) fn landed_as(&self) -> &[(RowKey, RowKey)] {
+        &self.landed_as
+    }
+
     /// **The placement edited**: its door, and the placement as it was
     /// last spoken.
     #[must_use]
@@ -5315,7 +5319,7 @@ impl PlacementEditor {
                 } else if row.incomplete() {
                     Landed::Kept(Box::new(row.clone()))
                 } else {
-                    Landed::Written(row.flip, row.offset.clone(), row.made)
+                    Landed::Written(row.flip, row.offset.clone(), row.key())
                 }
             })
             .collect();
@@ -5335,12 +5339,13 @@ impl PlacementEditor {
         let mut loaded = core::mem::take(&mut draft.rows).into_iter();
         let mut as_loaded = draft.loaded_rows.iter_mut();
         let mut moved = Vec::with_capacity(slots.len());
+        let mut landed_as = Vec::new();
         for slot in slots {
             let row = match slot {
-                Landed::Written(flip, offset, made) => loaded.next().map(|mut row| {
+                Landed::Written(flip, offset, new) => loaded.next().map(|mut row| {
+                    landed_as.push((new, row.key()));
                     for row in [Some(&mut row), as_loaded.next()].into_iter().flatten() {
                         row.given_beside(flip, offset.as_ref());
-                        row.made = made;
                     }
                     row
                 }),
@@ -5352,6 +5357,7 @@ impl PlacementEditor {
                 draft.rows.len() - 1
             }));
         }
+        self.landed_as = landed_as;
         // A bundle that holds more mates than the draft wrote (it moved
         // under the landing) keeps them after.
         draft.rows.extend(loaded);
