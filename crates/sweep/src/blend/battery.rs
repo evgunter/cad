@@ -711,9 +711,9 @@ pub fn radius_headroom<T: Decide + Bounds>(
 ///
 /// `cross_chain` says whether the two setbacks belong to two DIFFERENT
 /// requested chains — the caller knows, this screen does not — and
-/// rides into the refusal, whose recourse then names the SPLIT that
-/// re-meters each chain against the face the previous carve actually
-/// left (#935's boundary).
+/// rides into the refusal, where the blend door then tries the SPLIT
+/// that re-meters each chain against the face the previous carve
+/// actually left (#935's boundary).
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
 // through classify; a bracket read only to report a refusal or to pick
 pub fn face_clearance<T: Decide + Bounds>(
@@ -754,7 +754,7 @@ pub(crate) fn scaling_size<T: Real>(arm: BlendArm, record: &ArmRecord<T>) -> Opt
 /// strip its band replaces (`reach::screened`). `gap` is the
 /// measurement the refusal reports beside it, and `claim` what the pair
 /// says in the blend's own terms where the caller can state it: the
-/// refusal's size, setback and room, and the pair's size bound, which
+/// refusal's size, setback and room, and the pair's share of the size, which
 /// the screen it is metered through ([`ClearanceScreen`]) states.
 ///
 /// # Errors
@@ -808,49 +808,51 @@ pub(crate) struct ClearanceClaim {
 }
 
 impl ClearanceClaim {
-    /// **The size under which this pair clears `band`**: the size scaled
-    /// by the room the margin may take over the setback, where the
-    /// setback scales with the size. A margin decides positive only from
-    /// the band's escalation threshold up, so the room it may take is the
-    /// room less that threshold: a size just under the bound leaves the
-    /// margin past it, not inside the band. `None` where the setback does
-    /// not scale or no room is left.
-    pub(crate) fn bound(self, band: Band) -> Option<f64> {
-        let size = self.size?;
+    /// **The share of the request's size under which this pair clears
+    /// `band`**, were its setback to scale with the size: the room the
+    /// margin may take over the setback. A margin decides positive only
+    /// from the band's escalation threshold up, so the room it may take
+    /// is the room less that threshold: a size just under the share
+    /// leaves the margin past it, not inside the band. On a pair whose
+    /// setback does not scale ([`scaling_size`]) it is an estimate, which
+    /// is all the door needs of a place to start. `None` where no room is
+    /// left.
+    pub(crate) fn share(self, band: Band) -> Option<f64> {
         let room = self.room - band.escalate();
-        (room > 0.0 && self.setback > 0.0).then(|| size * room / self.setback)
+        (room > 0.0 && self.setback > 0.0).then(|| room / self.setback)
     }
 
     /// The refusal's fit, its numbers at four significant figures: the
-    /// whole screen's candidate bound is set when the screen ends
+    /// whole screen's share is set when the screen ends
     /// ([`ClearanceScreen::finish`]).
     fn fit(self) -> super::ClearanceFit {
         let about = |x: f64| geom_core::Told::about(&x, geom_core::Dimension::Length, 4);
         super::ClearanceFit {
             size: self.size.map(about),
-            setback_beside_room: about(self.setback).beside(&about(self.room)),
-            room: self.room_kind,
-            candidate: None,
+            measured: Some((
+                about(self.setback).beside(&about(self.room)),
+                self.room_kind,
+            )),
+            share: None,
             search: None,
         }
     }
 }
 
 /// **A clearance screen run whole**: every pair is metered, and the
-/// refusal it ends with is the binding pair's, the one whose size bound
-/// is least, with that bound on it as the candidate the blend door
-/// starts from. The screen promises nothing of it: what a refusal states
-/// of the sizes that pass is the door's, which keeps a number only
-/// where a size it built shows it (`build::bound_that_holds`). Where a
-/// failing pair states no bound, or a refusal of another kind stops the
-/// screen before its end, the first failure is returned with no bound.
+/// refusal it ends with is the binding pair's, the one whose share of
+/// the size is least ([`ClearanceClaim::share`]), with that share on it
+/// as the place the blend door starts from. The screen promises nothing
+/// of it: what a refusal states of the sizes that pass is the door's,
+/// which keeps a number only where a size it built shows it
+/// (`build::bound_that_holds`).
 #[derive(Default)]
 pub(crate) struct ClearanceScreen {
     failed: Vec<(BlendError, Option<f64>)>,
 }
 
 impl ClearanceScreen {
-    /// Meters one pair's `result`, whose own bound is `bound`: a
+    /// Meters one pair's `result`, whose own share is `share`: a
     /// clearance failure is kept and the screen goes on; another
     /// refusal ends it.
     ///
@@ -860,55 +862,47 @@ impl ClearanceScreen {
     pub(crate) fn meter(
         &mut self,
         result: Result<(), BlendError>,
-        bound: Option<f64>,
+        share: Option<f64>,
     ) -> Result<(), BlendError> {
         match result {
             Ok(()) => Ok(()),
             Err(failure @ BlendError::FaceClearanceUncertified { .. }) => {
-                self.failed.push((failure, bound));
+                self.failed.push((failure, share));
                 Ok(())
             }
             Err(other) => Err(self.stopped(other)),
         }
     }
 
-    /// The refusal a screen stopped on: its first kept failure, unbounded,
+    /// The refusal a screen stopped on: its binding failure so far,
     /// where it kept one, else `other`.
     pub(crate) fn stopped(&mut self, other: BlendError) -> BlendError {
-        if self.failed.is_empty() {
-            other
-        } else {
-            self.failed.swap_remove(0).0
-        }
+        self.binding().unwrap_or(other)
     }
 
-    /// **The screen's answer**: the binding failure, with the least
-    /// bound where every failure states one, as the door's candidate.
+    /// **The screen's answer**: the binding failure.
     ///
     /// # Errors
     ///
     /// The binding failure.
     pub(crate) fn finish(mut self) -> Result<(), BlendError> {
-        if self.failed.is_empty() {
-            return Ok(());
+        self.binding().map_or(Ok(()), Err)
+    }
+
+    /// The failure kept whose share is least, the first where several
+    /// tie, carrying that share. A pair with no room at all states none
+    /// and binds before any that does.
+    fn binding(&mut self) -> Option<BlendError> {
+        let (mut failure, share) = core::mem::take(&mut self.failed)
+            .into_iter()
+            .reduce(|held, next| {
+                // `None` sorts below every share.
+                if next.1 < held.1 { next } else { held }
+            })?;
+        if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = &mut failure {
+            fit.share = share;
         }
-        let bounds: Option<Vec<f64>> = self.failed.iter().map(|(_, bound)| *bound).collect();
-        let Some(bounds) = bounds else {
-            return Err(self.failed.swap_remove(0).0);
-        };
-        let (at, least) =
-            bounds
-                .iter()
-                .copied()
-                .enumerate()
-                .fold((0, f64::INFINITY), |(at, least), (i, b)| {
-                    if b < least { (i, b) } else { (at, least) }
-                });
-        let mut binding = self.failed.swap_remove(at).0;
-        if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = &mut binding {
-            fit.candidate = Some(least);
-        }
-        Err(binding)
+        Some(failure)
     }
 }
 
@@ -3888,7 +3882,7 @@ fn consumption_sweep<T: Decide + Bounds>(
                         cross_chain,
                         band,
                     ),
-                    claim.bound(band),
+                    claim.share(band),
                 )?;
             }
         }

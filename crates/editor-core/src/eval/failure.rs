@@ -268,7 +268,7 @@ fn blend_lever(
     verb: sweep::blend::BlendKind,
     lever: sweep::blend::BlendLever,
 ) -> FailureLever {
-    use sweep::blend::{BlendKind, BlendLever};
+    use sweep::blend::{BlendKind, BlendLever, UnbuiltEnd};
     match lever {
         BlendLever::Size { builds } => FailureLever::Slot {
             node,
@@ -287,6 +287,12 @@ fn blend_lever(
         BlendLever::Split => {
             FailureLever::Words("split the request into blends made one after another")
         }
+        // The kernel's own recourse for a seam names the query that lists
+        // the rim's arcs; a person picks them.
+        BlendLever::End(UnbuiltEnd::Seam { .. }) => FailureLever::Words(
+            "pick every edge of this rim, so that the blend goes all the way round it",
+        ),
+        BlendLever::End(end) => FailureLever::Words(end.recourse()),
     }
 }
 
