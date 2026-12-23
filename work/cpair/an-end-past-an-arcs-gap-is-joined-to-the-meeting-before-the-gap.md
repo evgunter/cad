@@ -47,8 +47,9 @@ It is the one place where the review found a box and its member to disagree.
 
 ## Closed
 
-`joined_to_ends` asks it where the two meetings sit at the other span's two
-different ends, the one place where a run on the carrier can cross a gap. Along
+`joined_to_ends` asks it of each step of a run, from one meeting to the next,
+where the two sit at the other span's two different ends: the one place where a
+run on the carrier can cross a gap. Along
 the span, the span's own middle is nearer the run's middle than the span's ends
 are to each other; over a gap it is across the circle.
 
