@@ -14,6 +14,7 @@ use geom_core::{Band, Interval, Point3, Size, Tol, Vec3};
 
 use crate::cell::Cell;
 use crate::euler::{MefSite, MevSite};
+use crate::props::AtRestPolicy;
 use crate::rest_facts::{Coincidences, SelfTouch};
 use crate::test_support_fixtures::{plane_every_face, prism};
 use crate::{Body, Built, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey};
@@ -21,11 +22,6 @@ use crate::{Body, Built, CensusContact, EdgeKey, SelfMeetingUnread, ValidationEr
 fn tol() -> Tol {
     Tol::witness()
 }
-
-/// The scalars a row builds its sheet at.
-trait Scalar: geom::StoresFoot + geom_core::Bounds + crate::props::AtRestPolicy {}
-impl Scalar for f64 {}
-impl Scalar for Interval {}
 
 /// A conic of the `z = 0` plane: its centre, its semi-axes along `x` and
 /// `y`, whether it runs counter-clockwise seen from `+z`, and which way
@@ -40,7 +36,7 @@ struct Conic {
 }
 
 impl Conic {
-    fn carrier<T: Scalar>(self) -> Curve3<T> {
+    fn carrier<T: AtRestPolicy>(self) -> Curve3<T> {
         let f = T::from_f64;
         let center = Point3::new(f(self.center.0), f(self.center.1), f(0.0));
         let axis = Vec3::new(f(0.0), f(0.0), f(if self.ccw { 1.0 } else { -1.0 }));
@@ -90,7 +86,7 @@ fn sheet(outline: &[(f64, f64)], arcs: &[Arc]) -> (Body<f64>, Vec<VertexKey>, Ve
 }
 
 /// [`sheet`] at a scalar.
-fn sheet_at<T: Scalar>(
+fn sheet_at<T: AtRestPolicy>(
     outline: &[(f64, f64)],
     arcs: &[Arc],
 ) -> (Body<T>, Vec<VertexKey>, Vec<EdgeKey>) {
@@ -143,7 +139,11 @@ fn sheet_at<T: Scalar>(
 
 /// The self-meeting arm's words on `body`, and the touches tier 3 hands
 /// on, once each.
-fn arm<T: Scalar>(body: &Body<T>) -> (Vec<ValidationError>, Vec<CensusContact>) {
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+fn arm<T: geom_core::Bounds + AtRestPolicy>(
+    body: &Body<T>,
+) -> (Vec<ValidationError>, Vec<CensusContact>) {
     let mut handed = Coincidences::default();
     let (errors, _) = crate::validate::tier3_local_checks_marked(
         body,
@@ -179,8 +179,10 @@ fn arm<T: Scalar>(body: &Body<T>) -> (Vec<ValidationError>, Vec<CensusContact>) 
 /// Each of `body`'s two faces refuses once, and one of them names two
 /// parts of `among` (each names the first crossing its own walk meets, and
 /// the two walk the boundary opposite ways).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
 #[track_caller]
-fn crosses<T: Scalar>(label: &str, body: &Body<T>, among: &[Cell]) {
+fn crosses<T: geom_core::Bounds + AtRestPolicy>(label: &str, body: &Body<T>, among: &[Cell]) {
     let (words, _) = arm(body);
     assert_eq!(words.len(), 2, "{label}: one refusal per face: {words:?}");
     let mut named = false;
@@ -200,8 +202,14 @@ fn crosses<T: Scalar>(label: &str, body: &Body<T>, among: &[Cell]) {
 }
 
 /// Tier 3 passes both faces and hands on exactly `expected`.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
 #[track_caller]
-fn touches<T: Scalar>(label: &str, body: &Body<T>, expected: &[CensusContact]) {
+fn touches<T: geom_core::Bounds + AtRestPolicy>(
+    label: &str,
+    body: &Body<T>,
+    expected: &[CensusContact],
+) {
     let (words, mut found) = arm(body);
     assert_eq!(words, vec![], "{label}: a touch is no refusal");
     let mut expected = expected.to_vec();
@@ -603,8 +611,10 @@ fn one_key(body: &mut Body<f64>, [keep, gone]: [VertexKey; 2]) {
 
 /// Both faces refuse once, each undecided on two of `among`, for a reason
 /// `why` holds.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
 #[track_caller]
-fn undecided<T: Scalar>(
+fn undecided<T: geom_core::Bounds + AtRestPolicy>(
     label: &str,
     body: &Body<T>,
     among: &[Cell],
@@ -629,7 +639,9 @@ fn undecided<T: Scalar>(
 /// is undecided and refuses; touching they touch, and past the band they
 /// cross or stand apart. The corner itself is no such place: an arc
 /// beside its own neighbour stands within the band of it.
-fn a_corners_two_arcs_meeting_again<T: Scalar>(scalar: &str) {
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+// at f64 and Interval, calling the arm at its own bound
+fn a_corners_two_arcs_meeting_again<T: geom_core::Bounds + AtRestPolicy>(scalar: &str) {
     let eps = tol().eps();
     // A circle, and an ellipse no circle: the two arms that read a pair of
     // coplanar conics.

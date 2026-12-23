@@ -34,6 +34,12 @@ topo = { path = "../topo" }
 geom-brep = { path = "../geom-brep" }
 
 [dev-dependencies]
+# The rest of the one feature set every test build resolves this crate's
+# graph with (crates/dev-externals/Cargo.toml says why).
+bvh = { path = "../bvh", features = ["test-support"] }
+geom-core = { path = "../geom-core", features = ["identity-pass-testing", "sym-profile-testing", "sym-revalue-testing"] }
+topo = { path = "../topo", features = ["sweep-testing"] }
+dev-externals = { path = "../dev-externals" }
 # The agreement pin of a certificate read by its support (geom-brep's
 # `read-pins-testing`), on in this crate's tests only.
 geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }

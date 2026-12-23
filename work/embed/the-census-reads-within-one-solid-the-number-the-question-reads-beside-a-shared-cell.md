@@ -113,3 +113,16 @@ same fact has two readings and two refusal kinds. `[topology.tiers]`
 gives the question that fact ("A part off what they share"). It does not
 say what remains of the census's vertex-on-face and edge-on-face passes
 within one solid, or which refusal the finish reports.
+
+## 2026-12-23: a fixture the in-solid search refuses over a box (BOXFINISH)
+
+`crates/sweep/tests/a_boxed_fillets_joints_are_read_by_the_census.rs`: a
+filleted L extruded at `Sym<Interval>`, its fillet's radius or a leg's
+direction boxed at `1e-4`. The extrude's finish certifies it, and the
+census's in-solid edge pairs then read `curve_pair_pose_level_arc` and
+`curve_pair_pose_basin` undecided at the fillet arc's own joints, 8 to 16
+findings on a valid solid.
+`a-fillets-tangent-joint-is-solved-again-over-a-box-after-the-census-found-it`
+makes the pair reading answer there; the search is still this row's to
+remove, and the fixture is one it costs for nothing (11 s of census at a
+boxed direction before that fix, 0.13 s after, a dev build).
