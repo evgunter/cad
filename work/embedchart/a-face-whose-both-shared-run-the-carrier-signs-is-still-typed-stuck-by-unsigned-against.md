@@ -3,6 +3,7 @@ id: a-face-whose-both-shared-run-the-carrier-signs-is-still-typed-stuck-by-unsig
 kind: issue
 title: A face whose both-shared run the partner's carrier signs is still typed stuck at that corner by unsigned_against, which can refuse at once a pair a smaller cell would part
 status: review
+pr: 10174
 branch: embedgate/shared-run-not-stuck
 opened: 2026-12-16
 priority: P1
