@@ -44,7 +44,7 @@ use crate::body::Body;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::entity::{FaceKey, VertexKey};
 use crate::sector_shape::SlitTips;
-use crate::splitting::{EntryFault, PlaneSide, SectorReading, SplitReduceError, bound_side};
+use crate::splitting::{EntryFault, PlaneSide, SplitReduceError, bound_side};
 use crate::star::{Bound, Corner, Datum, Orbit, Star, StarFault};
 use crate::validate::decide_reported;
 
@@ -140,9 +140,17 @@ pub(crate) enum VertexRefusal {
         why: crate::cover::FaceUncovered,
     },
     /// The split's record held no side for a far vertex the reading
-    /// asked about, or holds it off the plane on an edge of a face proved
-    /// in it.
+    /// asked about.
     Walk(SplitReduceError),
+    /// An edge in the corner of `face` lies in the plane by the claim of a
+    /// face beside it, and the split's record holds its far vertex off the
+    /// plane.
+    EndsOff {
+        /// The face whose corner the edge bounds.
+        face: FaceKey,
+        /// The far vertex.
+        far: VertexKey,
+    },
     /// The star could not read a corner the reading asked about: its
     /// face's resolution, its shape, or its refinement against the
     /// plane. Each verb maps it as its own walk's fault.
@@ -463,11 +471,7 @@ fn entered_faces<T: Decide>(
         {
             EntryFault::Far(e) => e,
             EntryFault::Undecided(diag) => VertexRefusal::Side { face, diag },
-            EntryFault::EndsOff(far) => VertexRefusal::Walk(SplitReduceError::SliverSector {
-                vertex,
-                face,
-                reading: SectorReading::InPlaneFaceEndsOffIt { far },
-            }),
+            EntryFault::EndsOff(far) => VertexRefusal::EndsOff { face, far },
         })
     };
     let edges = (0..n)

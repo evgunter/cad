@@ -828,6 +828,10 @@ fn vertex_refusal(
             what: "the vertex section asked the split's record for a far vertex's side, which \
                    the Boolean's reading does not keep",
         },
+        VertexRefusal::EndsOff { .. } => BooleanError::ClassificationInvariant {
+            what: "the vertex section read an edge in the plane by a face's claim, which the \
+                   Boolean's reading does not make",
+        },
         VertexRefusal::Plane(what) => BooleanError::ClassificationInvariant { what },
         VertexRefusal::Reach { .. } => BooleanError::ClassificationInvariant {
             what: "a face of a finished operand has no cover to read its reach off",
