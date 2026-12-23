@@ -163,8 +163,11 @@ impl std::fmt::Display for Stayed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{} made; the changes pending in the {} stay open on {}",
-            self.made, self.editor, self.said
+            "{} made; the {} in the {} stay open on {}",
+            self.made,
+            self.editor.holds(),
+            self.editor,
+            self.said
         )
     }
 }
@@ -177,6 +180,19 @@ pub enum Editor {
     Profile,
     /// The placement editor (`crate::placement::PlacementEditor`).
     Placement,
+    /// The boolean tool (`crate::combine::BooleanTool`), waiting behind
+    /// the placement editor.
+    Boolean,
+}
+
+impl Editor {
+    /// What it holds that nothing was made of yet.
+    fn holds(self) -> &'static str {
+        match self {
+            Self::Profile | Self::Placement => "changes pending",
+            Self::Boolean => "picks held",
+        }
+    }
 }
 
 impl std::fmt::Display for Editor {
@@ -184,6 +200,7 @@ impl std::fmt::Display for Editor {
         f.write_str(match self {
             Self::Profile => "profile editor",
             Self::Placement => "placement editor",
+            Self::Boolean => "boolean tool",
         })
     }
 }
@@ -242,8 +259,10 @@ impl std::fmt::Display for Dropped {
         };
         write!(
             f,
-            "{}: the changes pending in the {} were discarded — {why}",
-            self.said, self.editor
+            "{}: the {} in the {} were discarded — {why}",
+            self.said,
+            self.editor.holds(),
+            self.editor
         )
     }
 }
