@@ -529,22 +529,23 @@ impl FindingSubject {
     }
 }
 
-/// A copy as a finding says it ([`crate::spoken::Speaker::copy`]), and its member
-/// where the placement defines several.
+/// A copy as a finding's whole says it ([`crate::spoken::Speaker::read`]),
+/// and its member where the placement defines several.
 fn copy_said(
     copy: crate::checks::at_rest::CopyRef,
     by: crate::spoken::Speaker<'_>,
 ) -> crate::Sentence {
     match copy.member {
-        0 => by.copy(copy.var),
-        member => sentence!(by.copy(copy.var), format_args!(" member {member}")),
+        0 => by.read(copy.var),
+        member => sentence!(by.read(copy.var), format_args!(" member {member}")),
     }
 }
 
 /// **Two copies as a headline says them, told apart as they are shown**
-/// ([`crate::names::beside`]): by their names where those differ, as two
-/// pieces of the instance they entered through, as two members of one
-/// family, and else as two copies of the one body, or one body and
+/// ([`crate::names::beside`]): by their names, a placement with neither a
+/// name nor a label as a copy of its body; as two pieces of the instance
+/// they entered through, as two members of one family, and, where they
+/// would read alike, as two copies of the one body, or one body and
 /// another.
 fn copies_apart(
     a: at_rest::CopyRef,
@@ -557,10 +558,17 @@ fn copies_apart(
     if a.var == b.var && a.member != b.member {
         return sentence!(
             format_args!("members {} and {} of ", a.member, b.member),
-            by.copy(a.var)
+            copy_apart(a.var, "", by)
         );
     }
-    let (one, other) = (copy_said(a, by), copy_said(b, by));
+    let said = |copy: at_rest::CopyRef, which: &'static str| match copy.member {
+        0 => copy_apart(copy.var, which, by),
+        member => sentence!(
+            format_args!("member {member} of "),
+            copy_apart(copy.var, which, by)
+        ),
+    };
+    let (one, other) = (said(a, ""), said(b, ""));
     if one.shown() != other.shown() {
         return sentence!(one, " and ", other);
     }
@@ -569,7 +577,22 @@ fn copies_apart(
             let of = by.read(if by.tells(a.var) { a.var } else { body });
             sentence!("two copies of ", of)
         }
-        _ => sentence!("one ", one, " and another ", other),
+        _ => sentence!(said(a, "one "), " and ", said(b, "another ")),
+    }
+}
+
+/// The body `read` holds, as a headline says it: a placement with neither
+/// a name nor a label as a copy of the body it copies, any other as
+/// [`crate::spoken::Speaker::read`] says it, `which` before the body's
+/// name.
+fn copy_apart(
+    read: crate::var::VarId,
+    which: &'static str,
+    by: crate::spoken::Speaker<'_>,
+) -> crate::Sentence {
+    match by.copied(read).filter(|_| !by.tells(read)) {
+        Some(body) => sentence!("a copy of ", which, by.read(body)),
+        None => sentence!(which, by.read(read)),
     }
 }
 
@@ -729,7 +752,7 @@ impl<'a> SaidFinding<'a> {
                 say!(f, by.read(read))
             }
             FindingSubject::Copies { a, b } => {
-                say!(f, "copies ", copy_said(a, by), " and ", copy_said(b, by))
+                say!(f, copy_said(a, by), " and ", copy_said(b, by))
             }
         }
     }

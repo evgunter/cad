@@ -432,7 +432,10 @@ fn cursor_notice(news: &impl Say, landed: (&Doc<ProfileProgram>, &Evaluation<f64
     let (doc, evaluation) = landed;
     Message::new(
         Subject::Cursor,
-        crate::tree::said(&Said(news, Speaker::of(doc).within(evaluation)).sentence()),
+        crate::tree::said_in(
+            doc,
+            &Said(news, Speaker::of(doc).within(evaluation)).sentence(),
+        ),
         Retold::Again,
     )
 }

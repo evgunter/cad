@@ -1357,27 +1357,6 @@ impl<'a> Speaker<'a> {
         })
     }
 
-    /// **The copy the variable `read` holds, said** as [`Self::read`] says
-    /// it, with the body it is a copy of where its placement has neither
-    /// a name nor a label to tell it by: `Place of Extrude 1`.
-    pub(crate) fn copy(self, read: crate::var::VarId) -> Sentence {
-        let said = self.read(read);
-        let of = self.doc.and_then(|doc| {
-            if doc.speak_var(read).is_some() {
-                return None;
-            }
-            let node = doc.output_of(read)?.node;
-            match doc.speak(node).label() {
-                Some(_) => None,
-                None => doc.placed_body(node),
-            }
-        });
-        match of {
-            Some(of) => crate::sentence!(said, " of ", self.read(of)),
-            None => said,
-        }
-    }
-
     /// Whether a reader can tell the body the variable `read` holds by how
     /// [`Self::read`] says it: by its name, its operation's label, or which
     /// of one operation's outputs it is.

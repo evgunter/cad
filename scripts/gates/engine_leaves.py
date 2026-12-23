@@ -12,7 +12,7 @@ qualifiers declared inside an engine, and the constructs it refuses.
 
 Prints `COUNT kind n path` per kind and file (path repo-relative), and
 `COUNT ambiguous 1 NAME` per ambiguous name; `census_ratchet.py` holds
-each to the merge base's, the same counter run on the base's tree
+each to the base's, the same counter run on the base's tree
 (`--counts-only` prints the COUNT lines alone). It also prints the rises
 a cited `work/` row admits (`ALLOW`, from the markers below), `LINES
 kind file: L…` for `--lines FILE`, then `TOTAL n`; `REFUSED …` on stderr
