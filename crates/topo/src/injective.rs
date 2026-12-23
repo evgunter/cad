@@ -14408,7 +14408,22 @@ impl ChartCurve {
     /// The chart point at `t`, or the image over the parameters `t`,
     /// enclosed, `[u, v]`.
     pub(crate) fn at(&self, t: Interval) -> [Interval; 2] {
-        self.point_over(self.reduced(t))
+        let w = |x: Interval| x.hi() - x.lo();
+        let got = self.point_over(self.reduced(t));
+        if std::env::var_os("PRINT_PINS").is_some()
+            && w(t) < 1e-15
+            && got.iter().any(|&g| w(g) > 1e-10 && w(g) < 1e-6)
+            && let Some(h) = self.harmonic()
+        {
+            let r = self.reduced(t);
+            eprintln!(
+                "TERMS frame={} t={:?} got={got:?} coefs={:?} tw={:e} r={:?}",
+                self.frame.is_some(), (t.lo(), t.hi()),
+                [h.p0, h.pa, h.pb, h.pl].map(|c| c.map(|x| (x.lo(), w(x)))),
+                w(t), r
+            );
+        }
+        got
     }
 
     /// Its derivative on `axis` over `t`, enclosed: the row's signed rate
