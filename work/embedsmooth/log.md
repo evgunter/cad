@@ -581,3 +581,7 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Next:** the build, on the same row, once PR 9707's rework is in, since both rewrite `contact.rs`.
   - **Filed:** `a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease` (P3).
 - 2026-12-23 — (GREEN, lane B, PR 9919) Filed `a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677` (P2, M): since PR 9677, editor-core's `m10_4` drive over a loft section's width refuses its one leaf with a `pcurve_iso_boundary` flip; the row is pinned red on it. Re-blessed `m10_2`'s cusp loft document twin at PR 9514's reader.
+- 2026-12-23: merged PR 9884 (a crease's sign is a claim about distance) as bc89d34da1.
+  - **Reworded after Ev's yes:** main rewrote the geom-brep README, so C7's edit was restated in the new form. The rule did not change, and the PR says so.
+  - **CI:** the first head was green. The merged head's run was still queued; it is text only.
+  - **Next:** the build row is parked on PR 9707, which rewrites the same reader.
