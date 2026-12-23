@@ -2,8 +2,9 @@
 id: node-standing-census-goes-red-on-main-between-nightlies
 kind: issue
 title: node_standing's census is a slow-set row, so main breaks it between nightlies
-status: open
+status: closed
 opened: 2026-11-02
+closed: 2026-12-17
 ---
 
 
@@ -33,3 +34,12 @@ Nightly 42965378060 (main `b2916558d9`) is red on `every_node_result_reader_goes
 ## 2026-11-14: greened again (GREEN, `green/censuses`)
 
 Red at nightly 43371638371 with the same two files plus `viewer/src/session.rs` (pinned 3, found 0: PR 6431's merge `3819ae968d` removed `frame_off`, the reader). All three re-blessed in `READERS` on that branch. The structural ask here, running the census on the PR that moves a read, is unchanged.
+
+## 2026-12-17: closed by deletion (CIW, branch `ciw/node-standing-is-a-type`)
+
+The census is gone, not moved: `NodeResult` is visible inside
+`editor_core::eval` alone, `Evaluation::nodes` and `Evaluation::result`
+are private to it, and a reader outside reads `Evaluation::usable`,
+`Evaluation::stand` (a value or a family, `Stand`), `Evaluation::stands`
+or `Evaluation::node_error`. The compiler now refuses the read the
+census counted, on the PR that writes it (PR 9505's item 1, Ev approved).
