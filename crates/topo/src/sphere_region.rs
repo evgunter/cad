@@ -215,8 +215,8 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// nothing and is left out ([`region::boundary`]). A spline is read on
 /// its certified carrier (a periodic cubic's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
-/// edge of the face, and crossed by the curve × face
-/// table's ring composite at the region's scalar ([`region::meetings`]).
+/// edge of the face, and crossed by the curve × face table's ring
+/// composite at the region's scalar ([`region::meetings`]).
 ///
 /// # Errors
 ///

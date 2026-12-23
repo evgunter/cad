@@ -219,9 +219,8 @@ type Leg<T> = region::Leg<T, Round<T>>;
 /// a curve on it, unchecked: every such edge of a torus face is one at
 /// rest (tier 3 places each edge on both its faces' carriers (at a dual,
 /// [`crate::OverBase`]'s "A tier-3 premise at a dual")). A spline is read on
-/// its certified carrier, and crossed by the curve ×
-/// face table's ring composite at the region's scalar
-/// ([`region::meetings`]).
+/// its certified carrier, and crossed by the curve × face table's ring
+/// composite at the region's scalar ([`region::meetings`]).
 ///
 /// Null scaffolding, a zero-length copy of a vertex (its two ends on one
 /// point), bounds nothing and is left out; an uncertified edge between

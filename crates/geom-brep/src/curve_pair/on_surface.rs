@@ -83,18 +83,18 @@ const SQUARE_ARM: &str = "on_surface_square_arm";
 /// within the band of every edge whose foot meets the parallel, and the
 /// crossing reading passes over no such edge as clear. The caller holds
 /// that, and nothing here can ask it: how far a spline, or any edge of a
-/// cone or a sphere, stands off its face is not read here. A body at rest holds it with room:
-/// tier 3 keeps an edge within `ε` of its faces, and the point doors read
-/// at a band whose top is `10 ε`, or the trim's own certified error where
-/// every edge carries one under that.
+/// cone or a sphere, stands off its face is not read here. A body at rest
+/// holds it with room: tier 3 keeps an edge within `ε` of its faces, and
+/// the point doors read at a band whose top is `10 ε`, or the trim's own
+/// certified error where every edge carries one under that.
 ///
 /// The sphere the plane gives way to is up to this many of the parallel's
 /// radii large, and its radius is a length the crossing reading rounds at,
 /// and a lever that a spline's crossing refuses past the session box: at 64
 /// a sphere of 200 m loses paths beside a spline (`topo`'s
-/// `on_a_wide_sphere_every_path_reads_its_side`). A smaller one leaves the plane where
-/// it holds the normals worse, so the reach grows with it, and a leg gives
-/// no reading of a station nearer an edge's foot than that.
+/// `on_a_wide_sphere_every_path_reads_its_side`). A smaller one leaves the
+/// plane where it holds the normals worse, so the reach grows with it, and
+/// a leg gives no reading of a station nearer an edge's foot than that.
 const LEVEL: geom_core::Lit = geom_core::lit!(8.0);
 
 /// How far, relative to a radius of at least 1, [`SurfaceCurve::starting_at`]'s
