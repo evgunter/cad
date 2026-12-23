@@ -2593,6 +2593,26 @@ Flagged, NOT fixed here (dispositions):
   - Logged, a wide stretch's in-band reading would leave an escalation
     where its halves were each decided past the band.
 
+- **F59** (added by BOXES' axis-key unit) `topo/src/separating.rs`
+  `face_axes`, under `bool_pair_same_axis`: the sine between two
+  candidate axes' directions, levered at the diameter of a ball holding
+  every face they were read off (metres: how far reading one for the
+  other moves the gap of two points there). A length, so
+  `Margin::levered` fits it dimensionally. What keeps it off the logged
+  doors is WHAT it decides: which directions are read.
+  - Zero, the later axis is dropped. Otherwise both are kept.
+  - No answer rests on it. A pair is apart only on a gap decided on the
+    log along an axis read (`bool_pair_gap`), and any axis is sound to
+    read. A dropped axis moves a gap by at most the band's zero width,
+    so it can leave unparted only a pair whose gap clears the band by no
+    more than that.
+  - Logged, an undecided pair of directions over a wide box would hand
+    the driver a cue, where both axes are read and the gaps decide.
+
+  **Carried as `k_stats::unlogged("F59", ..)`** around the merge. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
+  `topo` `separating::tests::the_axes_of_a_turned_pair_are_the_same_at_every_scalar`.
+
   **Carried as `k_stats::check_unlogged(.., "F58")`**, read at `f64`'s
   certification arithmetic. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`

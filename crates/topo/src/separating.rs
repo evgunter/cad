@@ -12,7 +12,7 @@
 //! - the axis between the two items' anchors (the mean of each item's
 //!   boundary vertices, which move with its body);
 //! - every planar face's outward normal on either operand
-//!   ([`operand_axes`]) — a planar partner's normal, and the turned
+//!   ([`OperandAxes`]) — a planar partner's normal, and the turned
 //!   operand's own axes.
 //!
 //! and reads both items' supports either way along each, off their
@@ -103,52 +103,79 @@ impl<T: Real> Circle<T> {
     }
 }
 
-/// The outward normal of every planar face of `a` and of `b`
-/// ([`planar_axis`]): the candidate axes that turn with the operands.
-/// One the band cannot read, or a face with no certified boundary edge, is left out,
-/// which only drops a candidate. So is one whose `key` is a kept axis's, or its
-/// negation's: a gap along `−n` is the gap along `n` (a box's six faces
-/// give three axes). That merge is exact-identity de-duplication of one
-/// computed value, with no tolerance, and never a predicate: it drops
-/// only an axis whose gaps were already read, so no verdict depends on
-/// it, though which axes are read does (two normals a hair apart are
-/// two axes).
-fn operand_axes<T: Decide>(
-    a: &Body<T>,
-    b: &Body<T>,
-    band: Band,
-    key: AxisKey<T>,
-) -> Vec<UnitVec3<T>> {
-    let faces = a.faces().map(|(f, _)| (a, f));
-    face_axes(faces.chain(b.faces().map(|(f, _)| (b, f))), band, Some(key))
-}
+/// K name: how far two candidate axes part two points of the faces they
+/// were read off (metres): the sine between them at those faces' reach.
+const PAIR_SAME_AXIS: &str = "bool_pair_same_axis";
 
-/// [`operand_axes`] over any faces: each planar face's outward normal
-/// ([`planar_axis`]), one axis per `key` up to sign. With no `key` (a
-/// scalar that carries no bracket) every normal is kept, so a direction
-/// and its negation may both be read: a second read of one span, which
-/// no verdict depends on.
+/// **The candidate axes `faces` give**: each planar face's outward
+/// normal ([`planar_axis`]), one axis per direction. One the band cannot
+/// read, or a face with no certified boundary edge, is left out, which
+/// only drops a candidate.
+///
+/// **Two normals are one direction where telling them apart moves no
+/// point by more than ε**: the sine between them, levered at the
+/// diameter of a ball holding every face given ([`reach`]), reads Zero.
+/// The sine is blind to sign, and so is a gap: along `−n` it is the gap
+/// along `n`. The earlier normal is kept, and each later one is read
+/// against the kept ones alone, so no chain of near pairs merges two
+/// axes that are not themselves near.
+///
+/// **What a merge can lose.** The gap of two items along a unit axis is
+/// a difference of two of their points along it, so for two items in
+/// the ball it moves by at most ε between the axis dropped and the one
+/// kept (to second order in the angle). A pair the dropped axis parts by
+/// more than ε past the band is parted by the kept one.
+///
+/// The merge is a choice of what to read, taken off the log (ledger row
+/// F59): a gap decided along any axis is the certificate. One the band
+/// does not decide, as over a wide box, keeps both axes.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the merge chooses which sound directions are read, and no verdict rests on it (ledger row F59)"
+)]
 pub(crate) fn face_axes<'b, T: Decide + 'b>(
     faces: impl IntoIterator<Item = (&'b Body<T>, FaceKey)>,
     band: Band,
-    key: Option<AxisKey<T>>,
 ) -> Vec<UnitVec3<T>> {
-    let mut axes: Vec<UnitVec3<T>> = Vec::new();
-    let mut kept: Vec<[(f64, f64); 3]> = Vec::new();
-    for (body, face) in faces {
-        let Some(unit) = planar_axis(body, face, band) else {
-            continue;
-        };
-        if let Some(key) = key {
-            let (plus, minus) = (key(unit.get()), key(-unit.get()));
-            if kept.iter().any(|k| *k == plus || *k == minus) {
-                continue;
-            }
-            kept.push(plus);
-        }
-        axes.push(unit);
+    let (planar, faces): (Vec<_>, Vec<_>) = faces
+        .into_iter()
+        .map(|(body, face)| (planar_axis(body, face, band), (body, face)))
+        .unzip();
+    let normals: Vec<UnitVec3<T>> = planar.into_iter().flatten().collect();
+    if normals.len() < 2 {
+        return normals;
     }
-    axes
+    let Some(reach) = reach(&faces) else {
+        return normals;
+    };
+    let one_direction = |n: UnitVec3<T>, k: UnitVec3<T>| {
+        let parted = Margin::levered(n.get().cross(k.get()).norm(), reach);
+        matches!(decide(PAIR_SAME_AXIS, parted, band), Ok(Sign::Zero))
+    };
+    geom_core::k_stats::unlogged("F59", || {
+        let mut kept: Vec<UnitVec3<T>> = Vec::new();
+        for n in normals {
+            if !kept.iter().any(|&k| one_direction(n, k)) {
+                kept.push(n);
+            }
+        }
+        kept
+    })
+}
+
+/// The diameter of a ball holding every one of `faces` that has a
+/// region, whatever part of its carrier the face keeps: a sphere's face
+/// is held with its whole ball, so an [`Item::Circle`] or
+/// [`Item::Ball`] read off it is too. A face with no region has no
+/// cover, and no axis parts it from anything. `None` where no face has
+/// one.
+fn reach<T: Decide>(faces: &[(&Body<T>, FaceKey)]) -> Option<geom_core::Lever<T>> {
+    let balls: Vec<_> = faces
+        .iter()
+        // cover-reader: refuses — the lever two candidate axes are read as one direction at: a looser cover levers the sine longer and merges fewer axes, so more are read
+        .filter_map(|&(body, face)| crate::cover::face_ball_unproven(body, face))
+        .collect();
+    Some(geom_brep::ExtentBall::enclosing(&balls)?.diameter())
 }
 
 /// The world's axes, the directions a world box reads.
@@ -178,44 +205,37 @@ pub(crate) fn planar_axis<T: Decide>(
     UnitVec3::levered(n.vec(), PAIR_NORMAL, band, arm).ok()
 }
 
-/// What [`operand_axes`] compares two axes by: two equal keys are one
-/// axis. The bracket lane's (`boxes::axis_key`), handed in by a caller
-/// that reads brackets, so this module decides and does not bracket.
-pub(crate) type AxisKey<T> = fn(Vec3<T>) -> [(f64, f64); 3];
-
-/// **One operand pair's candidate axes** ([`operand_axes`]), read on
-/// first use and then shared by every item pair the caller asks about,
-/// so a stage that reads many pairs walks the operands' faces once. An
-/// all-planar operation whose world boxes never overlap reads none.
+/// **One operand pair's candidate axes** ([`face_axes`] over every face
+/// of both), read on first use and then shared by every item pair the
+/// caller asks about, so a stage that reads many pairs walks the
+/// operands' faces once. An all-planar operation whose world boxes never
+/// overlap reads none.
 ///
 /// Every candidate direction is sound to read (the certificate is the
 /// gap along it), so a stage whose bodies are split between two reads
 /// keeps the first read's axes: the split faces lie on the carriers
 /// that gave them.
-pub(crate) struct OperandAxes<T: Real> {
-    axes: std::cell::OnceCell<Vec<UnitVec3<T>>>,
-    key: AxisKey<T>,
-}
+pub(crate) struct OperandAxes<T: Real>(std::cell::OnceCell<Vec<UnitVec3<T>>>);
 
 impl<T: Decide> OperandAxes<T> {
-    /// Not yet read; `key` compares two axes.
-    pub(crate) fn new(key: AxisKey<T>) -> Self {
-        Self {
-            axes: std::cell::OnceCell::new(),
-            key,
-        }
+    /// Not yet read.
+    pub(crate) fn new() -> Self {
+        Self(std::cell::OnceCell::new())
     }
 
     /// The axes of the pair `a`, `b`: read now on the first call, and
     /// the first call's thereafter.
     pub(crate) fn of(&self, a: &Body<T>, b: &Body<T>, band: Band) -> &[UnitVec3<T>] {
-        self.axes.get_or_init(|| operand_axes(a, b, band, self.key))
+        self.0.get_or_init(|| {
+            let faces = a.faces().map(|(f, _)| (a, f));
+            face_axes(faces.chain(b.faces().map(|(f, _)| (b, f))), band)
+        })
     }
 }
 
 /// Whether `x`'s item and `y`'s item are certainly apart: their reaches,
 /// each widened by `pad`, separate along the axis between their anchors
-/// or along one of `axes` ([`operand_axes`]).
+/// or along one of `axes` ([`face_axes`]).
 ///
 /// # Panics
 ///
@@ -397,38 +417,109 @@ pub(crate) fn mean<T: Real>(points: impl IntoIterator<Item = Point3<T>>) -> Opti
 #[allow(clippy::unwrap_used)]
 mod tests {
     use geom::Surface;
-    use geom_core::{RigidMotion, Tol};
+    use geom_core::{Interval, RigidMotion, Tol};
 
     use super::*;
-    use crate::test_support_fixtures::geometric_cube;
+    use crate::test_support_fixtures::{brick, geometric_cube};
 
-    /// **The axis merge is exact identity, not a tolerance.** Two copies
-    /// of a cube read three axes, each face's normal merged with its
-    /// copy's and its opposite's; turned by one ulp of a radian, the
-    /// copy's normals are other values and are kept, six in all. Red
-    /// where axes are merged within a tolerance, which would make the
-    /// merge a decision taken outside the funnel.
-    #[test]
-    fn the_axis_merge_keeps_two_normals_one_ulp_apart() {
+    /// The axes read off every face of `a` and of `b`.
+    fn axes_of<T: geom_brep::ScalarLanes>(a: &Body<T>, b: &Body<T>, band: Band) -> usize {
+        OperandAxes::new().of(a, b, band).len()
+    }
+
+    /// A turn by `angle` about `axis`.
+    fn turn<T: Decide>(axis: (f64, f64, f64), angle: f64, band: Band) -> RigidMotion<T> {
+        let axis = Vec3::new(axis.0, axis.1, axis.2).map(T::from_f64);
+        let axis = UnitVec3::new(axis, PAIR_AXIS, band).unwrap();
+        RigidMotion::rotation(axis, T::from_f64(angle)).unwrap()
+    }
+
+    /// The axes of a unit cube and its copy turned by `apart`, both then
+    /// turned by a general angle, so each face's normal is rounded in its
+    /// own way.
+    fn two_turned_cubes<T: crate::props::AtRestPolicy>(apart: f64) -> usize {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let cube = geometric_cube::<f64>(tol).body;
-        let axis = UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), PAIR_AXIS, band).unwrap();
-        let turned = crate::transform::transform_rigid(
-            &cube,
-            &RigidMotion::rotation(axis, f64::EPSILON).unwrap(),
-        )
-        .unwrap();
-        let key = crate::boxes::axis_key;
-        assert_eq!(
-            operand_axes(&cube, &cube, band, key).len(),
-            3,
-            "one value, merged"
+        let cube = geometric_cube::<T>(tol).body;
+        let moved = |body: &Body<T>, by: &RigidMotion<T>| {
+            crate::transform::transform_rigid(body, by).unwrap()
+        };
+        let pose = turn((1.0, 2.0, 3.0), 0.7, band);
+        let copy = moved(&cube, &turn((3.0, -1.0, 2.0), apart, band));
+        axes_of(&moved(&cube, &pose), &moved(&copy, &pose), band)
+    }
+
+    /// **The axis set is the same at every scalar over a nominal box**:
+    /// two cubes turned alike read three directions, and six where one is
+    /// turned further by far more than the band, at `f64` and at a
+    /// zero-width enclosure. Red where two normals are compared by what
+    /// the scalar's rounding made of them.
+    #[test]
+    fn the_axes_of_a_turned_pair_are_the_same_at_every_scalar() {
+        let eps = Band::linear(Tol::witness()).unwrap().zero();
+        for (apart, axes) in [(0.0, 3), (eps * 1e-2, 3), (eps * 1e3, 6)] {
+            assert_eq!(two_turned_cubes::<f64>(apart), axes, "f64, {apart:e} apart");
+            assert_eq!(
+                two_turned_cubes::<Interval>(apart),
+                axes,
+                "a zero-width enclosure, {apart:e} apart"
+            );
+        }
+    }
+
+    /// **Two nearly parallel axes are both read where only one of them
+    /// parts a pair.** A small brick stands over the low side of a wide
+    /// plate tilted by a hundred escalation widths a metre, clear of its
+    /// top by ten. Along the brick's own normal the plate's high side
+    /// reaches past the brick; along the plate's normal the pair is
+    /// parted. Red where the merge reads a coarser tilt than ε over the
+    /// pair's reach as one direction.
+    #[test]
+    fn a_pair_only_one_of_two_nearly_parallel_axes_parts_is_parted() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (step, pad) = (band.escalate(), crate::boxes::sweep_pad(band));
+        let plate = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (-0.1, 0.0), tol);
+        let small = brick::<f64>(
+            (-0.51, -0.49),
+            (-0.1, 0.1),
+            (10.0 * step + 2.0 * pad, 0.1),
+            tol,
         );
-        assert_eq!(
-            operand_axes(&cube, &turned, band, key).len(),
-            6,
-            "one ulp apart, kept"
+        let tilt = turn((0.0, 1.0, 0.0), -100.0 * step, band);
+        // At the brick, half way down the low side, the top falls by fifty
+        // escalation widths, and the level brick is lowered with it.
+        let plate = crate::transform::transform_rigid(&plate, &tilt).unwrap();
+        let lift = RigidMotion::translation(Vec3::new(0.0, 0.0, -50.0 * step)).unwrap();
+        let small = crate::transform::transform_rigid(&small, &lift).unwrap();
+        let face = |body: &Body<f64>, up: f64| {
+            body.faces()
+                .map(|(k, _)| k)
+                .find(|&k| planar_axis(body, k, band).unwrap().get().z * up > 0.5)
+                .unwrap()
+        };
+        let (top, foot) = (face(&plate, 1.0), face(&small, -1.0));
+        let parted_by = |axes: &[UnitVec3<f64>]| {
+            apart(
+                (&small, Item::Face(foot)),
+                (&plate, Item::Face(top)),
+                axes,
+                pad,
+                band,
+            )
+        };
+        let only = |body, f| [planar_axis(body, f, band).unwrap()];
+        assert!(
+            !parted_by(&only(&small, foot)),
+            "the brick's own normal does not part the pair"
+        );
+        assert!(
+            parted_by(&only(&plate, top)),
+            "the plate's normal parts the pair"
+        );
+        assert!(
+            parted_by(OperandAxes::new().of(&small, &plate, band)),
+            "the pair's axes hold the one that parts it, read after its near twin"
         );
     }
 

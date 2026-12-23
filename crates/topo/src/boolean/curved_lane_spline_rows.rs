@@ -503,7 +503,7 @@ pub(super) fn sweep_declared(
         &super::SweepKnobs::default(),
         None,
         &mut Vec::new(),
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )
     .map(|_| ())
@@ -561,7 +561,7 @@ fn a_covered_spline_touch_lands_in_the_deferred_list() {
         &super::SweepKnobs::default(),
         None,
         &mut deferred,
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )
     .unwrap();
@@ -815,7 +815,7 @@ fn dual_on_face(
         &super::SweepKnobs::default(),
         None,
         &mut Vec::new(),
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )?;
     let contacts = acc.finish().0;
