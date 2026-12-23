@@ -144,6 +144,8 @@ mod input_mapping;
 mod instance_authoring;
 #[path = "keyboard_fields.rs"]
 mod keyboard_fields;
+#[path = "keyboard_menu.rs"]
+mod keyboard_menu;
 #[path = "landing_gathers.rs"]
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]
