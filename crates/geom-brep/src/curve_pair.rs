@@ -444,8 +444,35 @@ fn closed<T: geom::StoresFoot>(
     })?;
     match pose {
         Pose::Coincident { sense, witnesses } => {
+            if std::env::var("BF_CO").is_ok() {
+                let ea: Vec<_> = a.ends().collect();
+                let eb: Vec<_> = b.ends().collect();
+                let mut ch = Vec::new();
+                for (i, (_, p)) in ea.iter().enumerate() {
+                    for (j, (_, q)) in eb.iter().enumerate() {
+                        ch.push((i, j, geom_core::k_stats::decide("zz_chord", geom_core::Margin::norm3(*p - *q), band).map_err(|e| e.margin)));
+                    }
+                }
+                println!("CO found {} held {:?} hits {:?}\nCO a {:?} {:?}\nCO b {:?} {:?}\nCO chords {ch:?}\nCO wit {:?}", found.points.len(), found.held.iter().map(|h| format!("{:?}", h.1).chars().take(160).collect::<String>()).collect::<Vec<_>>(), found.points.iter().map(|m| format!("{:?}/{:?}", m.on_a, m.on_b).chars().take(200).collect::<String>()).collect::<Vec<_>>(), a.carrier(), a.params(), b.carrier(), b.params(), witnesses.iter().map(|c| c.point).collect::<Vec<_>>());
+            }
+            if std::env::var("BF_F3").is_ok()
+                && matches!((a.carrier(), b.carrier()), (geom::Curve3::Line(_), geom::Curve3::Line(_)))
+                && found.held.is_empty()
+            {
+                if let [m, n] = &found.points[..] {
+                    let (m, n) = (candidate(a, b, m), candidate(a, b, n));
+                    let ta = geom::mid_param(m.ta, n.ta);
+                    found.read(a, b, Candidate { point: a.carrier().eval(ta), ta, tb: geom::mid_param(m.tb, n.tb), bound: None }, band);
+                }
+                return found.finish(a, b, Some(sense), band);
+            }
             let mut run = Found::default();
             for c in witnesses {
+                if std::env::var("BF_F2").is_ok()
+                    && found.points.iter().any(|m| matches!((m.on_a, m.on_b), (Hit::End(_), Hit::End(_))) && ringed(core::slice::from_ref(m), c.point, band))
+                {
+                    continue;
+                }
                 run.read(a, b, c, band);
             }
             run.finish(a, b, Some(sense), band)

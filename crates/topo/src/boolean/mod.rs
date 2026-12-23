@@ -13732,3 +13732,7 @@ mod result_refused_rows {
         );
     }
 }
+
+pub(crate) fn boundary_edges_bf<T: Real>(body: &Body<T>, faces: impl IntoIterator<Item = FaceKey>) -> Vec<(FaceKey, crate::entity::EdgeKey)> {
+    ops::boundary_edges(body, faces)
+}

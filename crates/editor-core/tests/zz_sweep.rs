@@ -650,3 +650,55 @@ fn one(i: usize, name: &str, doc: &ProfileDoc) {
         }
     }
 }
+/// The case's own build at `f64` at the box's low end, middle and high end:
+/// each node's verdicts, and where the ends part from the middle.
+#[test]
+fn zz_ends() {
+    let tol = Tol::witness();
+    let (_, name, doc) = case();
+    let run = |t: f64| {
+        let mut d = doc.clone();
+        let vs: Vec<(VarId, f64)> = doc
+            .free_vars()
+            .filter_map(|(id, p)| match p {
+                FreeVar::Continuous { value, distribution: Some(Distribution::Uniform { lo, hi }), .. } => {
+                    Some((id, *value + if t < 0.0 { -t * *lo } else { t * *hi }))
+                }
+                _ => None,
+            })
+            .collect();
+        for (id, v) in vs {
+            println!("  at {t}: {:?} = {v}", doc.var_name(id));
+            d = d
+                .apply(&DocEdit::SetVarValue { var: editor_core::VarRef::Id(id), value: editor_core::FreeValue::Continuous(v) }, tol)
+                .expect("value")
+                .doc;
+        }
+        evaluate::<f64>(&d, None, &CancelToken::new(), &EvalOptions::default(), tol)
+    };
+    let mid = run(0.0);
+    for (id, _) in doc.free_vars().filter(|(_, p)| matches!(p, FreeVar::Continuous { distribution: Some(Distribution::Uniform { .. }), .. })) {
+        println!("  at VAR {}", editor_core::test_support::var_text(&doc.spoken_var(id)));
+        for n in &mid.order {
+            let d = doc.node(*n).map(|n| format!("{n:?}")).unwrap_or_default();
+            if d.contains(&format!("{id:?}")) { println!("  at IN {n:?} {}", d.chars().take(1500).collect::<String>()); }
+        }
+    }
+    for t in [-1.0, -0.5, 0.5, 1.0] {
+        let ev = run(t);
+        for id in &mid.order {
+            let v = |e: &Evaluation<f64>| e.result(*id).and_then(|r| r.verdicts()).map(|v| v.iter().map(|x| (x.predicate, x.sign)).collect::<Vec<_>>());
+            let (a, b) = (v(&mid), v(&ev));
+            let esc = ev.result(*id).and_then(|r| r.escalations()).map_or(0, |e| e.len());
+            let err = ev.node_error(*id).map(|e| format!("{:?}", e.kind).chars().take(200).collect::<String>());
+            let at = a.as_ref().zip(b.as_ref()).and_then(|(a, b)| {
+                let c = a.iter().zip(b).take_while(|(p, q)| p == q).count();
+                (c < a.len().max(b.len())).then(|| format!("{c}: {:?} | {:?} len {} {}", a.get(c), b.get(c), a.len(), b.len()))
+            });
+            if at.is_some() || err.is_some() || esc > 0 {
+                println!("ENDS {name} t={t} {:?} part {at:?} esc {esc} err {err:?}", doc.node(*id).map(|n| format!("{n:?}").chars().take(16).collect::<String>()));
+            }
+        }
+        println!("ENDS {name} t={t} done");
+    }
+}

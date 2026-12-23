@@ -724,6 +724,26 @@ impl<T: Real> Vec3<T> {
     /// length `0`; an infinite component yields the length `∞`; poison
     /// propagates into both.
     pub fn direction_and_length(self) -> (Self, T) {
+        if std::env::var("BF_MINT").is_ok() {
+            let w = |x: T| x.told_reading().ends().is_some_and(|(l, h)| h - l > 1e-6);
+            let (d, _) = direction_and_length(self);
+            if w(d.x) || w(d.y) || w(d.z) {
+                let bt = std::backtrace::Backtrace::force_capture().to_string();
+                let f: Vec<&str> = bt.lines().map(str::trim).filter(|l| l.starts_with("at ") && l.contains("crates/") || l.starts_with("at src") || l.starts_with("at ../")).take(14).collect();
+                println!("MINT {self:?} -> {d:?} @@ {}", f.join(" "));
+            }
+        }
+        if std::env::var("BF_G").is_ok() {
+            let z = [self.x, self.y, self.z].map(crate::real::is_exact_zero);
+            let way = |x: T| x.select_le_zero(-T::one(), T::one());
+            let o = T::zero();
+            match z {
+                [false, true, true] if !self.x.told_reading().ends().is_none() => return (Self::new(way(self.x), o, o), self.x.abs()),
+                [true, false, true] if !self.y.told_reading().ends().is_none() => return (Self::new(o, way(self.y), o), self.y.abs()),
+                [true, true, false] if !self.z.told_reading().ends().is_none() => return (Self::new(o, o, way(self.z)), self.z.abs()),
+                _ => {}
+            }
+        }
         direction_and_length(self)
     }
 

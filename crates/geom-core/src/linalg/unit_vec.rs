@@ -465,7 +465,11 @@ impl<T: Real> UnitVec3<T> {
     /// through until its construction mints it ([`UnitVec3::new`]); a
     /// construction that can decide its direction decides it.
     #[must_use]
+    #[track_caller]
     pub fn squared(v: Vec3<T>) -> Self {
+        if std::env::var("BF_SQ").is_ok() {
+            println!("SQ {} {:?} -> {:?}", std::panic::Location::caller(), v, v.normalize());
+        }
         Self(v.normalize())
     }
 

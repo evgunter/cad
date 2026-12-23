@@ -513,6 +513,11 @@ fn classify<T: Decide, A: MarginTerms>(
     classify_quoting(name, margin, band, |source| source)
 }
 
+fn bf_trace() -> Option<&'static str> {
+    static W: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    W.get_or_init(|| std::env::var("BF_TRACE").ok()).as_deref()
+}
+
 /// The one classification body. [`classify`] is this with the
 /// escalation left as classified; a row whose refusal quotes another
 /// reading of the same decision ([`decide_across`]'s far row, which
@@ -534,6 +539,20 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     // until this was scoped (`assert_bound` read 9 decisions for 1).
     let prev = CURRENT.with(|c| c.replace(name));
     let outcome = margin.sign_within(band).map_err(|e| e.with_predicate(name));
+    if let (Some(want), Err(e)) = (bf_trace(), &outcome)
+        && want.split(',').any(|w| w == name)
+    {
+        println!("BFT {name} {:?} band {:?}", e.margin, band);
+        let bt = std::backtrace::Backtrace::force_capture().to_string();
+        let ls: Vec<&str> = bt.lines().collect();
+        for w in ls.windows(2) {
+            if w[1].contains("crates/") {
+                let f = w[0].trim_start().split_once(": ").map_or(w[0], |x| x.1);
+                println!("    {} @ {}", f.chars().take(90).collect::<String>(), w[1].rsplit("crates/").next().unwrap_or(""));
+            }
+        }
+        println!("BFT-END");
+    }
     CURRENT.with(|c| c.set(prev));
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
