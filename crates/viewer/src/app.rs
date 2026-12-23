@@ -11833,6 +11833,123 @@ mod properties_pane_tests {
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
+    /// **Every failure is said once**: in a callout, or by name in the
+    /// overflow line, whose count is of the ones it names.
+    #[test]
+    fn every_failure_is_in_a_callout_or_in_the_line() {
+        let mut faults = Vec::new();
+        let mut lines = 0;
+        let mut driven = failing(WINDOW, 4, 5);
+        let names: Vec<String> = (0..9).map(|i| format!("part{i}")).collect();
+        label_failures(&mut driven, &names);
+        for (w, h) in [(1280, 700), (900, 500), (460, 700), (700, 420), (300, 300)] {
+            driven.window = egui::vec2(w as f32, h as f32);
+            let drawn = shot(&mut driven, 1.0, 1.0);
+            let rows = driven.app.session.failed_rows();
+            let callouts = driven.ctx.memory(|memory| {
+                rows.iter()
+                    .map(|(node, _)| crate::pane::viewport::callout_area(*node))
+                    .filter(|id| {
+                        let layer = egui::LayerId::new(egui::Order::Foreground, *id);
+                        memory.areas().is_visible(&layer)
+                    })
+                    .count()
+            });
+            let said = drawn.line.as_ref().map_or(0, |line| {
+                let count = line.trim_start_matches("and ").split(' ').next();
+                count.and_then(|n| n.parse().ok()).expect("a count")
+            });
+            lines += usize::from(said > 0);
+            if callouts + said != rows.len() {
+                faults.push(format!(
+                    "{w}x{h}: {callouts} callouts and {:?}, of {}",
+                    drawn.line,
+                    rows.len()
+                ));
+            }
+        }
+        assert!(lines > 0, "the premise: an overflow line");
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// The overflow line's top right corner, where the line is drawn.
+    fn line_corner(driven: &mut Driven) -> Option<egui::Pos2> {
+        let drawn = shot(driven, 1.0, 1.0);
+        drawn.line.as_ref()?;
+        drawn.areas.last().map(egui::Rect::right_top)
+    }
+
+    /// **The overflow line stays where it is as the view moves**: it
+    /// comes and goes, but a pan of a few points carries it nowhere.
+    #[test]
+    fn the_overflow_line_does_not_jump_as_the_view_moves() {
+        use crate::camera::{CameraOp, apply};
+        let mut faults = Vec::new();
+        let mut lines = 0;
+        for up in [-0.030, -0.035, -0.040] {
+            let mut driven = failing(egui::vec2(900.0, 500.0), 2, 5);
+            let home = driven.app.camera;
+            driven.app.camera = apply(&home, &CameraOp::Pan { right: 0.02, up }).expect("a pan");
+            let mut was = line_corner(&mut driven);
+            for step in 0..140 {
+                let pan = CameraOp::Pan {
+                    right: -0.0008,
+                    up: 0.0,
+                };
+                driven.app.camera = apply(&driven.app.camera, &pan).expect("a pan");
+                let now = line_corner(&mut driven);
+                lines += usize::from(now.is_some());
+                if let (Some(was), Some(now)) = (was, now)
+                    && was.distance(now) > 20.0
+                {
+                    faults.push(format!("up {up}, step {step}: {was:?} to {now:?}"));
+                }
+                was = now;
+            }
+        }
+        assert!(lines > 0, "the premise: an overflow line");
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// **A failure that arrives moves no callout from under a resting
+    /// pointer**, where the overflow line comes with it.
+    #[test]
+    fn a_failure_arriving_moves_no_callout_under_the_pointer() {
+        let mut faults = Vec::new();
+        for (fillets, docked) in [(0, 3), (2, 2), (3, 4)] {
+            let mut driven = failing(WINDOW, fillets, docked);
+            driven.window = egui::vec2(460.0, 700.0);
+            let ids: Vec<egui::Id> = driven
+                .app
+                .session
+                .failed_rows()
+                .iter()
+                .map(|(node, _)| crate::pane::viewport::callout_area(*node))
+                .collect();
+            shot(&mut driven, 1.0, 1.0);
+            let stands = |driven: &Driven, id| {
+                let layer = egui::LayerId::new(egui::Order::Foreground, id);
+                driven.ctx.memory(|memory| {
+                    let shown = memory.areas().is_visible(&layer);
+                    shown.then(|| memory.area_rect(id)).flatten()
+                })
+            };
+            let was: Vec<_> = ids.iter().map(|id| stands(&driven, *id)).collect();
+            let under = was.iter().position(Option::is_some).expect("a callout");
+            driven.app.perform_batch(vec![SessionOp::AddExtrude {
+                profile: startup_node(0),
+                distance: crate::test_support::len(0.0),
+            }]);
+            driven.settle();
+            shot(&mut driven, 1.0, 1.0);
+            let now = stands(&driven, ids[under]);
+            if now != was[under] {
+                faults.push(format!("{fillets}+{docked}: {:?} to {now:?}", was[under]));
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
     /// A failure's site is drawn under the marks
     /// of a pick, so a picked site edge reads as picked.
     #[test]
