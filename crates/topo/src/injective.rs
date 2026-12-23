@@ -714,7 +714,9 @@ impl Rim {
         &mut self,
         change: impl FnOnce(&mut Curve3<Interval>, &mut (Interval, Interval)),
     ) {
-        let (mut carrier, mut span) = self.curve_and_span().expect("a rim with an edge");
+        let Some((mut carrier, mut span)) = self.curve_and_span() else {
+            unreachable!("a row recuts a rim with an edge")
+        };
         change(&mut carrier, &mut span);
         self.arc = Some(RunEdge::new(carrier, span));
     }
