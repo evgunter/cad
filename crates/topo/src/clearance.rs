@@ -3100,6 +3100,41 @@ impl Sweep {
                 })
                 .collect();
 
+            if injective && crate::walk_trace::on() {
+                let kind = |w: &Window<'_, T>| match &w.surface {
+                    Surface::Plane { .. } => "plane",
+                    Surface::Cylinder { .. } => "cyl",
+                    Surface::Cone { .. } => "cone",
+                    Surface::Sphere { .. } => "sphere",
+                    Surface::Torus { .. } => "torus",
+                    _ => "free",
+                };
+                crate::walk_trace::pairs(
+                    candidates
+                        .iter()
+                        .zip(&shared)
+                        .map(|(&(i, j), sh)| match (wa.get(i), wb.get(j)) {
+                            (Some(x), Some(y)) => format!(
+                                "{}#{i}x{}#{j}[{}] {}.{}",
+                                kind(x),
+                                kind(y),
+                                if x.face == y.face {
+                                    "self"
+                                } else if sh.shares_edge() {
+                                    "edge"
+                                } else if sh.is_empty() {
+                                    "none"
+                                } else {
+                                    "vertex"
+                                },
+                                crate::walk_trace::face_print(x.body, x.face, &x.surface),
+                                crate::walk_trace::face_print(y.body, y.face, &y.surface),
+                            ),
+                            _ => String::new(),
+                        })
+                        .collect(),
+                );
+            }
             let mut receipt = CellReceipt {
                 candidates: candidates.len(),
                 ..CellReceipt::default()
@@ -3223,12 +3258,14 @@ impl Sweep {
                         let (w, index) = if of.side_b { (y, j) } else { (x, i) };
                         answer((&mut *memo, &mut *locals), (of.side_b, index), w, ask)
                     };
+                    let probe_at = (std::time::Instant::now(), crate::walk_trace::cuts());
                     let asked = part_distance::ask(
                         (&x.face_read(false), &y.face_read(true)),
                         sh,
                         &mut Regions { read: &mut read },
                         self.band,
                     );
+                    crate::walk_trace::before(k, probe_at.0, probe_at.1);
                     #[cfg(test)]
                     let asked = ask_stand_in::read(asked, x.face, y.face);
                     // **A proved crossing outranks what an ask refuses**: a
@@ -3359,6 +3396,11 @@ trait Question<T: Real> {
     fn level(&mut self, next: &[Task]) -> ControlFlow<()> {
         let _ = next;
         ControlFlow::Continue(())
+    }
+
+    /// Probe: whether the walk is the embedding question's.
+    fn traced(&self) -> bool {
+        false
     }
 }
 
@@ -3503,7 +3545,43 @@ fn walk<T: Real, Q: Question<T>>(
                 continue;
             };
             deepest = deepest.max(task.pair.depth);
-            if q.pair(&mut w, task, x, y).is_break() {
+            let probe = (q.traced() && crate::walk_trace::on()).then(|| {
+                let r = &w.receipt;
+                (
+                    std::time::Instant::now(),
+                    scope::decisions(),
+                    (r.outside, r.certified, r.discharged, r.splits, r.refused),
+                    task.k,
+                    task.pair.depth,
+                    crate::walk_trace::cuts(),
+                )
+            });
+            let went = q.pair(&mut w, task, x, y);
+            if let Some((at, dec, was, k, depth, cuts)) = probe {
+                let r = &w.receipt;
+                let end = if r.outside > was.0 {
+                    "outside"
+                } else if r.certified > was.1 {
+                    "certified"
+                } else if r.discharged > was.2 {
+                    "distance"
+                } else if r.splits > was.3 {
+                    "split"
+                } else if r.refused > was.4 {
+                    "refused"
+                } else {
+                    "other"
+                };
+                crate::walk_trace::task(
+                    k,
+                    depth,
+                    at,
+                    scope::decisions().saturating_sub(dec),
+                    cuts,
+                    end,
+                );
+            }
+            if went.is_break() {
                 w.receipt.abandoned += w.left + w.next.len();
                 return (w.receipt, deepest);
             }
@@ -3836,6 +3914,10 @@ where
     T: geom_brep::ScalarLanes + CertifiedBounds,
     F: FnMut(Candidate<'_, '_, T>) -> Result<W, String>,
 {
+    fn traced(&self) -> bool {
+        self.injective
+    }
+
     fn pair(
         &mut self,
         walk: &mut Walk,
@@ -3941,15 +4023,17 @@ where
                 } else if !same
                     && !{
                         let mut door = Candidate::station_door(&mut self.region, &task, (x, y));
-                        distance_clears(
-                            &mut self.locals,
-                            &task,
-                            (x, y),
-                            (c, band),
-                            floor,
-                            Interval::from_certified,
-                            &mut door,
-                        )
+                        crate::walk_trace::phase("distance_clears", || {
+                            distance_clears(
+                                &mut self.locals,
+                                &task,
+                                (x, y),
+                                (c, band),
+                                floor,
+                                Interval::from_certified,
+                                &mut door,
+                            )
+                        })
                     }
                 {
                     Some((sh.as_near(), la, lb, true, !sh.shares_edge()))
@@ -3989,15 +4073,22 @@ where
                         // not certify, on its own cells. Its `near` is the
                         // faces' shared edges, or where they share none
                         // their shared vertices, which no strip is grown to.
-                        injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
-                            injective::certify_cells(&px, &py, near, band, faces, kept)
+                        crate::walk_trace::phase("strip", || {
+                            injective::strip(&px, &py, sh, band, faces)
+                        })
+                        .unwrap_or_else(|| {
+                            crate::walk_trace::phase("routed", || {
+                                injective::certify_cells(&px, &py, near, band, faces, kept)
+                            })
                         })
                     } else {
                         // Two faces on one sphere record the departure does
                         // not part may still be read as one chart: where they
                         // meet only on what they share ([`one_sphere`]),
                         // the pair is certified. A refusal stands.
-                        match injective::certify_cells(&px, &py, near, band, faces, kept) {
+                        match crate::walk_trace::phase("near", || {
+                            injective::certify_cells(&px, &py, near, band, faces, kept)
+                        }) {
                             Outcome::Split { .. }
                                 if one_sphere(
                                     &mut self.locals,
@@ -4020,8 +4111,10 @@ where
                             let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
                             region.ask(side_b, index, w, Cell::on(w, u, v)) == CellRegion::Inside
                         };
-                        injective::shown_to_cross(&px, &py, band, &mut inside)
-                            .map_or(read, Outcome::Crosses)
+                        crate::walk_trace::phase("shown_to_cross", || {
+                            injective::shown_to_cross(&px, &py, band, &mut inside)
+                        })
+                        .map_or(read, Outcome::Crosses)
                     } else {
                         read
                     }
@@ -10436,7 +10529,14 @@ fn asked_at_stall<
         body: of.body(),
         faces,
     };
-    let windows = match scope::unlogged("F41", || lane.windows_tied(&side, of)) {
+    crate::walk_trace::begin(format!(
+        "{} faces {} {at_stall:?}",
+        core::any::type_name::<T>(),
+        side.faces.len()
+    ));
+    let windows = match crate::walk_trace::phase("windows", || {
+        scope::unlogged("F41", || lane.windows_tied(&side, of))
+    }) {
         Ok(windows) => {
             let windows = match only {
                 Some(pairs) => windows.asking(pairs),
@@ -10447,6 +10547,7 @@ fn asked_at_stall<
             lane.reading(windows, of)
         }
         Err(refusal) => {
+            crate::walk_trace::end(&format!("windows refused {refusal:?}"));
             return EmbeddingReport {
                 verdict: Embedding::Refused(refusal),
                 receipt: CellReceipt::default(),
@@ -10472,7 +10573,10 @@ fn swept_at_stall<
     let sweep = Sweep {
         bound: ClearanceBound::StrictlyPositive,
         band,
-        budgets,
+        budgets: Budgets {
+            max_cell_pairs: crate::walk_trace::pairs_budget(budgets.max_cell_pairs),
+            ..budgets
+        },
     };
     let report = lane.sweep_at(&sweep, at_stall, asked, asked, true, |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
@@ -10504,6 +10608,11 @@ fn swept_at_stall<
             "every pair of stations whose separation answers, the face joins within the band"
                 .into(),
         )
+    });
+    crate::walk_trace::end(&match &report.verdict {
+        BoundVerdict::Holds => "holds".to_owned(),
+        BoundVerdict::Refused(r) => format!("REFUSED {r:?}"),
+        _ => "CROSSES".to_owned(),
     });
     let verdict = match report.verdict {
         BoundVerdict::Holds => Embedding::Embedded,

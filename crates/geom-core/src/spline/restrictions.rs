@@ -22,6 +22,11 @@ pub(super) fn one() {
     TAKEN.with(|n| n.set(n.get() + 1));
 }
 
+/// Probe: this thread's count so far.
+pub fn total() -> u64 {
+    TAKEN.with(Cell::get)
+}
+
 /// The entries `f` makes on this thread, and its answer.
 pub fn taken_by<R>(f: impl FnOnce() -> R) -> (u64, R) {
     let before = TAKEN.with(Cell::get);
