@@ -143,6 +143,7 @@ use crate::ray_walk::{self, ParityRows, RayFault};
 use crate::spiric_arc::SpiricArc;
 use crate::spiric_oval::SpiricOval;
 use crate::spline_arc::SplineArc;
+use crate::stands::Strict;
 use crate::validate::decide;
 
 /// This consumer's K rows for the shared walk, and the greppable
@@ -367,7 +368,7 @@ pub enum PointInLoopError {
     OffPlane(OffPlane),
 }
 
-impl ray_walk::RayRefusal for PointInLoopError {
+impl ray_walk::AttemptRefusal for PointInLoopError {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         ray_walk::ending_of(self.refusal())
     }
@@ -757,7 +758,7 @@ fn polygon_walk<T: Decide>(
         .fold(ExtentBall::point(q).lever(), |extent, &p| {
             extent.max(ExtentBall::point(p).lever_from(q))
         });
-    let inside = walk_schedule(
+    let side = walk_schedule(
         r#loop,
         normal,
         extent,
@@ -770,10 +771,9 @@ fn polygon_walk<T: Decide>(
             )
         },
     )?;
-    Ok(if inside {
-        LoopContainment::In
-    } else {
-        LoopContainment::Out
+    Ok(match side {
+        Strict::In => LoopContainment::In,
+        Strict::Out => LoopContainment::Out,
     })
 }
 
@@ -791,7 +791,7 @@ fn walk_schedule<T: Decide>(
     (question, arm_row): (&'static str, &'static str),
     band: Band,
     mut ray: impl FnMut(Vec3<T>, Vec3<T>) -> Result<bool, RayFault<PointInLoopError>>,
-) -> Result<bool, PointInLoopError> {
+) -> Result<Strict, PointInLoopError> {
     ray_walk::walk(
         question,
         &SCHEDULE,
@@ -817,7 +817,7 @@ fn walk_schedule<T: Decide>(
                 }
             }
             let d = d_raw.normalize();
-            ray(d, normal.cross(d))
+            ray(d, normal.cross(d)).map(Strict::of_inside)
         },
         || PointInLoopError::RayExhausted { r#loop },
     )
@@ -1933,7 +1933,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
     // The boundary pass (this walk's own, or its caller's) has decided
     // `q` off every edge and arc by more than the band, so each reading
     // below is about one ray ([`ray_walk`]).
-    let inside = walk_schedule(
+    let side = walk_schedule(
         r#loop,
         normal,
         extent,
@@ -1975,7 +1975,10 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
             Ok(!crossings.is_multiple_of(2))
         },
     )?;
-    Ok(if inside { WalkSide::In } else { WalkSide::Out })
+    Ok(match side {
+        Strict::In => WalkSide::In,
+        Strict::Out => WalkSide::Out,
+    })
 }
 
 /// **A ball holding the whole loop**, `(center, radius)`: the loop's

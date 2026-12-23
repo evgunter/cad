@@ -127,6 +127,7 @@ use crate::region::{
     circle_edge_hit, in_band, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
+use crate::stands::Strict;
 use crate::validate::decide;
 
 /// A conic edge's boundary reading's rows (module docs).
@@ -462,10 +463,13 @@ impl<T: Decide> RuledFaceRegion<T> {
             return ray_walk::walk(
                 <Self as region::Legs<T>>::READ,
                 targets(&self.edges),
-                |target| region::read_leg(self, &self.apex_generator(target, band)?, band),
+                |target| {
+                    region::read_leg(self, &self.apex_generator(target, band)?, band)
+                        .map(Strict::of_inside)
+                },
                 exhausted,
             )
-            .map(Some);
+            .map(|side| Some(side == Strict::In));
         }
         if let Ruled::Cone { .. } = self.surface
             && !self.reaches_nappe(foot.at(), band)?

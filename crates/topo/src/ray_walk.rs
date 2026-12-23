@@ -79,6 +79,7 @@ use geom_core::{
     Band, Decide, Indeterminate, MOVE_RECOURSE, Margin, Point2, Point3, Sign, Vec2, Vec3,
 };
 
+use crate::stands::Strict;
 use crate::validate::decide;
 
 /// **Why one ray of a walk gave no verdict.** A ray's reading is
@@ -162,11 +163,18 @@ impl<E> RayFault<E> {
     }
 }
 
-/// **What a reader's refusal is to the walk's reader door**: the reading
-/// one ray of it ended on ([`geom_core::k_stats::AttemptEnd`]), read off
-/// the refusal's own standing ([`ending_of`]).
-pub(crate) trait RayRefusal {
-    /// The reading the refusal ended on.
+/// **What a refusal is to the reader door it ends an attempt of**
+/// ([`geom_core::k_stats::read_in_turn`]): the reading the attempt ended
+/// on, read off the refusal's own standing ([`ending_of`]) where it has
+/// one. It is a margin a narrower box may decide
+/// ([`AttemptEnd::Undecided`], whose margin may become the question's
+/// escalation's), an enclosure that did not settle on no margin
+/// ([`AttemptEnd::Unsettled`]), or a claim that the attempt read nothing
+/// at every member ([`AttemptEnd::Unread`]). The refusals of a ray of
+/// [`walk`] and of the side reader's volume state it, each beside its
+/// type.
+pub(crate) trait AttemptRefusal {
+    /// The reading the attempt ended on.
     fn ending(&self) -> AttemptEnd;
 }
 
@@ -188,51 +196,42 @@ enum Kept<E> {
     Blocked(E),
 }
 
-/// **The walk**: `read` each ray of `rays` in order until one decides
-/// whether the point is inside (`true`) or outside.
+/// **The walk**: `read` each ray of `rays` in order until one reads the
+/// point's side.
 ///
-/// **What is recorded** (ERROR-DESIGN E6). The rays are the attempts of
-/// one question, `question`, read through the reader door
-/// ([`read_in_turn`]): the answer is recorded once under that name,
-/// inside `Negative` and outside `Positive`, in the caller's role, and no
-/// decision of any ray reaches the open frame. Two runs whose rays end
-/// differently (a wall tilting across a ray's band over a box) hold one
-/// record where their answers agree, and part at the question where they
-/// do not. That rests on two things. A ray answers by itself: its
-/// decisions are definite, and with the caller's boundary pre-pass, which
-/// is decided on the caller's own frame before any ray, they prove the
-/// side whatever the rays ahead of it read. And the side is all the
-/// caller gets: `read` keeps nothing outside what it returns. Each ray
-/// runs in a check scope, as the side reader's do
-/// ([`crate::side_reader::SIDE`]): every ray that decides reads the same
-/// side, so another sign among them is no choice of the caller's. An
-/// escalation the answering ray's own reading caught and answered past
-/// stands beside the answer, as the door keeps it.
+/// The rays are the attempts of one question, `question`, read through
+/// the reader door ([`read_in_turn`]), so the record holds the side once
+/// under that name ([`Strict::sign`]), in the caller's role, and no step
+/// of a ray (ERROR-DESIGN E6). The caller owes the door's two conditions:
 ///
-/// A [`RayFault::Fatal`] ends the walk with its error at once: it is a
-/// refusal of the question, not a reading of it, so it rests on its own
-/// ray's readings and no ray set aside ahead of it is recorded. Where no
-/// ray decides, the refusal is
-/// [`Evidence`](geom_core::ladder::Evidence)'s ranking of what the rays
-/// kept, and `exhausted()` where they kept nothing: every ray grazed or
-/// gave nothing to read ([`NoRaySettled`]). The record then holds one
-/// escalation under `question` where some ray ended on an undecided
-/// reading, and nothing otherwise.
+/// - **a ray that answers proves the side**, with what the caller's
+///   boundary pre-pass decided on its own frame before the walk;
+/// - **`read` hands out nothing but what it returns.**
+///
+/// Each ray runs in a check scope, as the side reader's do
+/// ([`crate::side_reader::SIDE`] says why). An undecided reading the
+/// answering ray itself read past stands on the record beside the
+/// answer, as the door keeps it.
 ///
 /// # Errors
 ///
-/// As above.
-pub(crate) fn walk<R, E: RayRefusal>(
+/// A [`RayFault::Fatal`]'s error at once: a refusal of the question, over
+/// its own ray's readings alone. Where no ray answers,
+/// [`Evidence`](geom_core::ladder::Evidence)'s ranking of what the rays
+/// kept, or `exhausted()` where they kept nothing ([`NoRaySettled`]); the
+/// record then holds one escalation under `question` where some ray ended
+/// undecided. **A refusal answers nothing**: a caller that goes on from
+/// one as from a side takes an answer the record does not hold.
+pub(crate) fn walk<R, E: AttemptRefusal>(
     question: &'static str,
     rays: impl IntoIterator<Item = R>,
-    mut read: impl FnMut(R) -> Result<bool, RayFault<E>>,
+    mut read: impl FnMut(R) -> Result<Strict, RayFault<E>>,
     exhausted: impl FnOnce() -> E,
-) -> Result<bool, E> {
+) -> Result<Strict, E> {
     let read = read_in_turn(question, rays, |ray| {
         let ended = |ending, report| Ok(Err(Ended { ending, report }));
         match checking(|| read(ray)) {
-            Ok(true) => Ok(Ok(Sign::Negative)),
-            Ok(false) => Ok(Ok(Sign::Positive)),
+            Ok(side) => Ok(Ok(side.sign())),
             Err(RayFault::Graze | RayFault::Unread) => ended(AttemptEnd::Unread, Kept::Nothing),
             // reader_door: door — a ray in band ends its attempt on that reading
             Err(RayFault::InBand(e)) => ended(e.ending(), Kept::InBand(e)),
@@ -241,7 +240,7 @@ pub(crate) fn walk<R, E: RayRefusal>(
         }
     })?;
     let attempts = match read {
-        Ok(side) => return Ok(side == Sign::Negative),
+        Ok(side) => return Ok(Strict::of_sign(side)),
         // reader_door: door — the walk's refusal, ranked from the rays' reports where none answered
         Err(unanswered) => unanswered.into_attempts(),
     };
@@ -802,17 +801,17 @@ mod tests {
 
     /// The rows' scripted refusals: none carries a margin, so a ray ends
     /// undecided on what its own frame caught.
-    impl RayRefusal for () {
+    impl AttemptRefusal for () {
         fn ending(&self) -> AttemptEnd {
             AttemptEnd::Unread
         }
     }
-    impl RayRefusal for u8 {
+    impl AttemptRefusal for u8 {
         fn ending(&self) -> AttemptEnd {
             AttemptEnd::Unread
         }
     }
-    impl RayRefusal for &str {
+    impl AttemptRefusal for &str {
         fn ending(&self) -> AttemptEnd {
             AttemptEnd::Unread
         }
@@ -828,11 +827,11 @@ mod tests {
 
     /// One ray of the record's rows: a decided vertex side, as a ray logs
     /// before it ends, then its advance.
-    fn scripted(margin: f64) -> Result<bool, RayFault<&'static str>> {
+    fn scripted(margin: f64) -> Result<Strict, RayFault<&'static str>> {
         decide("test_ray_walk_side", Margin::of(1.0), band())
             .map_err(|_| RayFault::Fatal("a clear margin decides"))?;
         crossing_side(decide("test_ray_walk_advance", Margin::of(margin), band()))
-            .map(|side| side == Sign::Positive)
+            .map(|side| Strict::of_inside(side == Sign::Positive))
             .map_err(|fault| fault.map(|_| "in band"))
     }
 
@@ -842,7 +841,7 @@ mod tests {
     fn recorded(
         rays: &[f64],
     ) -> (
-        Result<bool, &'static str>,
+        Result<Strict, &'static str>,
         Vec<(&'static str, Sign)>,
         Vec<&'static str>,
     ) {
@@ -872,24 +871,80 @@ mod tests {
     #[test]
     fn the_record_holds_the_side_and_nothing_of_a_ray() {
         let in_band = 5e-9;
-        for (rays, inside) in [
-            (&[1.0][..], true),
-            (&[in_band, 1.0], true),
-            (&[0.0, in_band, 1.0], true),
-            (&[-1.0], false),
-            (&[in_band, -1.0], false),
+        for (rays, side) in [
+            (&[1.0][..], Strict::In),
+            (&[in_band, 1.0], Strict::In),
+            (&[0.0, in_band, 1.0], Strict::In),
+            (&[-1.0], Strict::Out),
+            (&[in_band, -1.0], Strict::Out),
         ] {
-            let side = if inside {
-                Sign::Negative
-            } else {
-                Sign::Positive
-            };
             assert_eq!(
                 recorded(rays),
-                (Ok(inside), vec![(READ, side)], vec![]),
+                (Ok(side), vec![(READ, side.sign())], vec![]),
                 "{rays:?}"
             );
         }
+    }
+
+    /// **A ray's decisions are checks and the walk's answer is the
+    /// caller's choice**: a decision inside a ray reads the check role
+    /// though the walk runs where choices are made. Red with the rays
+    /// outside a check scope.
+    #[test]
+    fn a_rays_decisions_are_checks_and_its_answer_a_choice() {
+        use geom_core::k_stats::{Bracket, Role};
+        let mut inner = Vec::new();
+        let outer = Bracket::open();
+        let got: Result<Strict, ()> = walk(
+            READ,
+            [()],
+            |()| {
+                let ray = Bracket::open();
+                let side = scripted(1.0).map_err(|fault| fault.map(|_| ()));
+                inner.extend(ray.finish().verdicts.iter().map(|v| v.role));
+                side
+            },
+            || (),
+        );
+        assert_eq!(got, Ok(Strict::In));
+        assert_eq!(inner, [Role::Check, Role::Check], "the ray's own");
+        let roles: Vec<_> = outer.finish().verdicts.iter().map(|v| v.role).collect();
+        assert_eq!(roles, [Role::Choice], "the answer");
+    }
+
+    /// **A ray that did not settle keeps the question's escalation from
+    /// being terminal**: beside a ray in the sliver band, which no
+    /// narrower box decides, a ray whose own walk no ray settled
+    /// ([`PointInSolidError::RayExhausted`], unsettled on no margin) is
+    /// one a narrower box may. Red with every ending
+    /// [`AttemptEnd::Unread`].
+    ///
+    /// [`PointInSolidError::RayExhausted`]: crate::PointInSolidError::RayExhausted
+    #[test]
+    fn an_unsettled_ray_leaves_the_escalation_refinable() {
+        use crate::PointInSolidError;
+        let terminal = |rays: &[Option<f64>]| {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = walk(
+                READ,
+                rays.iter().copied(),
+                |ray| match ray {
+                    Some(m) => scripted(m)
+                        .map_err(|fault| fault.map(|_| PointInSolidError::VolumeUncertified)),
+                    None => Err(RayFault::InBand(PointInSolidError::RayExhausted)),
+                },
+                || PointInSolidError::RayExhausted,
+            );
+            assert!(got.is_err(), "no ray answers: {got:?}");
+            let log = bracket.finish();
+            let [only] = &log.escalations[..] else {
+                panic!("one escalation, the question's: {log:?}");
+            };
+            only.source.terminal_sliver
+        };
+        assert!(terminal(&[Some(5e-9)]), "a sliver alone is terminal");
+        assert!(!terminal(&[Some(5e-9), None]), "an unsettled ray beside it");
+        assert!(!terminal(&[None, Some(5e-9)]), "in either order");
     }
 
     /// **Where no ray decides the record holds one escalation, the
@@ -1071,7 +1126,7 @@ mod tests {
     /// One ray's scripted outcome, for the driver rows.
     #[derive(Clone, Copy)]
     enum Says {
-        Verdict(bool),
+        Verdict(Strict),
         Graze,
         Unread,
         InBand(u8),
@@ -1079,7 +1134,7 @@ mod tests {
         Fatal(u8),
     }
 
-    fn run(rays: &[Says]) -> Result<bool, u8> {
+    fn run(rays: &[Says]) -> Result<Strict, u8> {
         walk(
             READ,
             rays.iter().copied(),
@@ -1117,11 +1172,11 @@ mod tests {
     fn a_verdict_or_a_fatal_refusal_ends_the_walk() {
         use Says::*;
         assert_eq!(
-            run(&[Blocked(2), InBand(1), Graze, Verdict(true)]),
-            Ok(true)
+            run(&[Blocked(2), InBand(1), Graze, Verdict(Strict::In)]),
+            Ok(Strict::In)
         );
-        assert_eq!(run(&[InBand(1), Fatal(9), Verdict(true)]), Err(9));
-        assert_eq!(run(&[Verdict(true), Fatal(9)]), Ok(true));
+        assert_eq!(run(&[InBand(1), Fatal(9), Verdict(Strict::In)]), Err(9));
+        assert_eq!(run(&[Verdict(Strict::In), Fatal(9)]), Ok(Strict::In));
     }
 
     // ---- The fold ----
@@ -1347,7 +1402,7 @@ mod tests {
                 READ,
                 rays.iter().copied(),
                 |(name, kind)| match kind {
-                    'v' => Ok(true),
+                    'v' => Ok(Strict::In),
                     'i' => Err(RayFault::InBand(name)),
                     'b' => Err(RayFault::Blocked(name)),
                     'f' => Err(RayFault::Fatal(name)),
@@ -1356,7 +1411,7 @@ mod tests {
                 || "exhausted",
             )
         };
-        assert_eq!(run(&[("in band", 'i'), ("decides", 'v')]), Ok(true));
+        assert_eq!(run(&[("in band", 'i'), ("decides", 'v')]), Ok(Strict::In));
         assert_eq!(
             run(&[("in band", 'i'), ("limit", 'b'), ("graze", 'g')]),
             Err("limit")
