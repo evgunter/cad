@@ -4469,9 +4469,11 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
                 DEFECT.into(),
                 source.refusal(),
             ),
-            // Raised on an extent decided zero at the band and on a
-            // quadrature area whose enclosure reaches zero: a face too
-            // thin to certify, not a contradiction in the body.
+            // Raised on an extent decided zero at the band (a quadrature
+            // area whose upper bound is in the band; one that straddles it
+            // escalates instead) and by the convergence meter's guard on
+            // an area enclosure reaching zero: a face too thin to
+            // certify, not a contradiction in the body.
             P::DegenerateFace => {
                 let end = geom_brep::recourse::End::Sized(
                     geom_brep::props::FACE_EXTENT,
@@ -10924,7 +10926,7 @@ const PINCH_CORNER: WedgeNames = crate::rows::PINCH_CORNER;
 /// ([`crate::star::corner::corner_holds`]), which levers a pair at the
 /// lesser of its reaches and reads a side along a bound one order down:
 /// which of the two answers a corner's question is open
-/// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+/// (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
 ///
 /// # Errors
 ///
@@ -20857,7 +20859,7 @@ mod tests {
     /// **A horn at an arc past a half turn reads a reflex corner, a row
     /// at today's outcome, which is false** (the review's probe of the
     /// departure unit; carried by
-    /// `work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+    /// `work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
     /// A square lamina less a circular segment: the segment's arc, radius 1
     /// and 270° of sweep, arrives at `P` on the square's bottom side tangent
     /// to it but for a turn `θ = −5.5ε`, dipping across the side's line.
@@ -21196,7 +21198,7 @@ mod tests {
         /// merge base and here alike, the first-order tilt between the two
         /// tangents levered at the side's reach definite, though the arcs
         /// part the other way past `4θ`
-        /// (`work/oneround/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
+        /// (`work/lever/a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray.md`).
         #[test]
         fn a_tilt_between_two_curved_sides_reads_crossed() {
             let tol = Tol::witness();
