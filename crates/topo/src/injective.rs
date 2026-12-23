@@ -21381,8 +21381,7 @@ fn about_cylinder(
         origin: o,
         dir: axis,
     }
-    .offset(p.image(x, y))
-    .norm();
+    .distance(p.image(x, y));
     let (ae, ae1, a2) = (a.dot(e), a.dot(e1), a.norm_squared());
     let (fx, fy) = (frame.u_ref(), frame.v_ref());
     let (d, m) = (fy.norm_squared() - fx.norm_squared(), fx.dot(fy));
