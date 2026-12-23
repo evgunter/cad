@@ -65,6 +65,7 @@ mod classify;
 pub(crate) mod finish;
 mod insert;
 pub(crate) mod join;
+mod knife_edge;
 #[cfg(test)]
 mod lens_rest_rows;
 #[cfg(any(test, feature = "test-support"))]
@@ -820,6 +821,11 @@ pub enum SectorReading {
         /// The edge's far vertex.
         far: VertexKey,
     },
+    /// Whether the cut leaves a knife edge at the vertex is not read: no
+    /// point is known on the face to read its run at, on the side where
+    /// the wedge would be, or on the ruling the cut would leave as an
+    /// edge.
+    KnifeEdgeUnread,
 }
 
 /// The two decided readings a [`SectorReading::SmoothEdgeDisagrees`]
@@ -856,9 +862,9 @@ impl SectorReading {
             Self::SmoothEdgeDisagrees(TangencyReadings { clear, .. }) => {
                 RefusedArm::SignCertain(*clear)
             }
-            Self::ClearOnItsNeighboursSide | Self::InPlaneFaceEndsOffIt { .. } => {
-                RefusedArm::SignCertain(None)
-            }
+            Self::ClearOnItsNeighboursSide
+            | Self::InPlaneFaceEndsOffIt { .. }
+            | Self::KnifeEdgeUnread => RefusedArm::SignCertain(None),
         }
     }
 
@@ -909,6 +915,11 @@ impl core::fmt::Display for SectorReading {
                 f,
                 "a face at the vertex lies in the plane, and an edge of it ends at a vertex read \
                  off the plane"
+            ),
+            Self::KnifeEdgeUnread => write!(
+                f,
+                "whether the cut would leave a knife edge along a curved face was not read, for \
+                 want of a point known on the face there"
             ),
         }
     }

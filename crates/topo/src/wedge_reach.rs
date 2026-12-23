@@ -152,6 +152,41 @@ pub(crate) fn reach_from_vertex<T: geom_core::Real>(
     geom_brep::points_lever_from(vertex, faces)
 }
 
+/// **How far a face runs to one side of a line through a point `at` of
+/// it**, from below: the farthest from that line of the points `known` on
+/// the face that stand on `side` of it. The run
+/// [`WedgeReach::run_from_edge`] reads, for an edge that is not there
+/// yet: a cut's, across a vertex.
+///
+/// A point level with the line counts for both sides. On a wall that
+/// closes round, such a point is the one across from the line, and the
+/// wall reaches it either way; so a rounding does not decide which side it
+/// is on. `None` where no point off the line is known on that side: the
+/// run is then not read, and zero would be a reading.
+pub(crate) fn run_on_side<T: Decide>(
+    known: impl IntoIterator<Item = Point3<T>>,
+    at: Point3<T>,
+    along: geom_core::UnitVec3<T>,
+    side: geom_core::UnitVec3<T>,
+) -> Option<Lever<T>> {
+    let across = known.into_iter().filter_map(|p| {
+        let off = p - at;
+        let past = off.dot(side.get()) + off.norm() * T::from_f64(LEVEL);
+        let level = past.structure_bracket().is_none_or(|(_, hi)| hi >= 0.0);
+        level.then(|| at + (off - along.get() * off.dot(along.get())))
+    });
+    let run = geom_brep::points_lever_from(at, across);
+    run.length()
+        .structure_bracket()
+        .is_some_and(|(lo, _)| lo > 0.0)
+        .then_some(run)
+}
+
+/// How far short of level with a line a point still counts as level,
+/// relative to its distance ([`run_on_side`]): well over the rounding of
+/// the reading at `f64`.
+const LEVEL: f64 = 1.0 / (1_u64 << 40) as f64;
+
 /// [`wedge_reach`] of a live `edge`, over its two faces and its stored
 /// carrier; `None` where the edge carries no certified curve (null
 /// scaffolding, mid-op).

@@ -216,6 +216,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
         .zip(&star.bounds)
         .map(|(&c, b)| c == PlaneSide::On && b.real())
         .collect();
+    let read = classes.to_vec();
     for k in 0..n {
         let face = star.sectors[k].face;
         let refuse = |reading| SplitReduceError::SliverSector {
@@ -254,6 +255,15 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                 .find(|&e| straight(body, e))
                 .map_or(KnifeEdgeSite::Vertex(vertex), KnifeEdgeSite::Edge)
         };
+        if reach.in_plane().is_none()
+            && super::knife_edge::knife_edge(body, plane, (star, k), &reach, &read, band)
+                .map_err(refuse)?
+        {
+            return Err(SplitReduceError::KnifeEdge(KnifeEdge {
+                wall: face,
+                at: knife_at(),
+            }));
+        }
         let reach = match reach {
             SectorReach::Tangent(reach) => reach,
             SectorReach::Apex {

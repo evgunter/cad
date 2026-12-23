@@ -266,6 +266,23 @@ impl<T: Real> SectorReach<T> {
             Self::Apex { above, .. } => *above,
         }
     }
+
+    /// The face's region with its claim against the plane.
+    fn claimed(&self) -> &FaceClaim<T> {
+        match self {
+            Self::Tangent(FaceReach { claimed, .. }) | Self::Apex { claimed, .. } => claimed,
+        }
+    }
+
+    /// The face's region.
+    pub(super) fn region(&self) -> &Reach<T> {
+        self.claimed().region()
+    }
+
+    /// The claim that the face lies in the plane, where it was proved.
+    pub(super) fn in_plane(&self) -> Option<&AllZero<T>> {
+        self.claimed().in_plane()
+    }
 }
 
 impl<T: Real> FaceReach<T> {
