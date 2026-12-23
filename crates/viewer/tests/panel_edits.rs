@@ -737,6 +737,7 @@ test_utils::f6_variants! {
         NotOffered,
         OfferIsNamed,
         ConstantRefused,
+        EntryReadsNoVariable,
         EmptyName,
         NotAFileName,
         WrongNodeKind,

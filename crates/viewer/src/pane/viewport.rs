@@ -1746,10 +1746,12 @@ mod composed {
             };
         };
         // One tool is open at a time, so the mirror's or the split's
-        // plane and the assertion tool's face seats share these two
-        // slots.
+        // plane, the re-pick tool's one face and the assertion tool's
+        // face seats share these two slots.
         let cutting = tools.plane_seats();
-        let plane = cutting.and_then(crate::combine::PlaneSeats::face);
+        let plane = cutting
+            .and_then(crate::combine::PlaneSeats::face)
+            .or_else(|| tools.repick().and_then(crate::combine::RepickTool::face));
         let [a, b] = match (plane, tools.assertion()) {
             (Some(plane), _) => [Some(plane), None],
             (None, Some(tool)) => [tool.face(0), tool.face(1)],
@@ -1759,17 +1761,25 @@ mod composed {
         let pairs = editor
             .and_then(|editor| Some(editor.pairs(editor.lit_row()?)))
             .unwrap_or_default();
+        let mut faces = [
+            tools
+                .on_face()
+                .filter(|_| create_drawn)
+                .and_then(crate::onface::OnFaceTool::face)
+                .map(crate::nodes::HeldPick::face),
+            a,
+            b,
+        ];
+        // A tool that holds a list of faces holds nothing else: its first
+        // take every slot, and the scene's focus lights the whole list.
+        if let Some(list) = tools.faces() {
+            for (slot, face) in faces.iter_mut().zip(list.picks()) {
+                *slot = Some(face);
+            }
+        }
         let held = marks::Held {
-            faces: [
-                tools
-                    .on_face()
-                    .filter(|_| create_drawn)
-                    .and_then(crate::onface::OnFaceTool::face)
-                    .map(crate::nodes::HeldPick::face),
-                a,
-                b,
-            ],
-            edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
+            faces,
+            edges: tools.edges().and_then(crate::blend::BlendTool::held_edges),
             pairs: &pairs,
             candidates,
         };
@@ -2024,6 +2034,25 @@ fn cursor_news(
 /// Direction the light travels, world space; a unit vector over the
 /// viewer's left shoulder.
 const LIGHT_DIRECTION: [f32; 3] = [0.408_248_3, 0.408_248_3, -0.816_496_6];
+
+/// Where the id of the picture's own widget is kept.
+fn picture() -> egui::Id {
+    egui::Id::new("viewer::pane::viewport::picture")
+}
+
+/// **Whether a press of `button` on the widget `on` can only move the
+/// camera** by `map`: it is on the picture, with a button whose click
+/// selects nothing.
+pub(crate) fn only_moves_the_camera(
+    ctx: &egui::Context,
+    map: &input::InputMap,
+    on: egui::Id,
+    button: egui::PointerButton,
+) -> bool {
+    ctx.data(|data| data.get_temp::<egui::Id>(picture())) == Some(on)
+        && viewer_button(button)
+            .is_none_or(|button| !map.bindings.contains(&input::Binding::Click { button }))
+}
 
 /// Which button of the viewer's vocabulary an `egui` button denotes,
 /// or `None` for one the viewer binds nothing to.
@@ -2302,6 +2331,8 @@ impl ViewerBehavior<'_> {
     pub(crate) fn viewport_ui(&mut self, ui: &mut egui::Ui) {
         let (rect, response) =
             ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(picture(), response.id));
         let pixels_per_point = f64::from(ui.ctx().pixels_per_point());
         let viewport = ViewportSize {
             width_px: f64::from(rect.width()) * pixels_per_point,

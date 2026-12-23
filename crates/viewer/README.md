@@ -25,7 +25,8 @@ both are in [`GUI-DESIGN.md`](GUI-DESIGN.md).
 | Left click | select what is under the pointer |
 | Hover | highlight what is under the pointer |
 
-The toolbar's **Controls** button shows the same table. It is
+The toolbar's **Controls** button shows the same table, with the keys
+under it. It is
 `InputMap::DEFAULT.bindings` (`src/input.rs`), which the viewer itself
 reads, and a test holds this copy to it.
 
@@ -40,6 +41,50 @@ reads, and a test holds this copy to it.
   Properties pane, under *Display*, move the space that the selected
   body is in, with everything in it. That changes only how it is drawn.
   A body in the world cannot be moved.
+
+## Keys
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+N | start a new document |
+| Ctrl+O | open a document |
+| Ctrl+S | save the document |
+| Ctrl+Shift+S | save the document to another file |
+| Ctrl+Z | undo the last change |
+| Ctrl+Shift+Z or Ctrl+Y | redo the change last undone |
+
+On a Mac it is ⌘ in place of Ctrl. Each button's hover says its keys,
+and the **Controls** window lists them. The table is `Control::keyed`
+(`src/app/keys.rs`), which the hovers, the window and the reader of the
+keys all read, and a test holds this copy to it.
+
+- **A key does what its button does.** Where the button is greyed, the
+  status line says why, in the words of the button's hover.
+- **In a text field, Undo and Redo are the field's first.** Once what
+  was typed there since it took the keyboard is taken back, the next
+  Undo is the document's, as a click on the button would be. Moving the
+  caret does not count as something to take back. While the field holds
+  text that is not entered, a Redo with nothing to put back leaves both
+  alone, and says so. Keys that are held down and began in the field stay
+  the field's: the document is reached by a new press.
+- **Any of these keys but a field's own Undo or Redo leaves the field**,
+  as a click on the button does. So what is typed is entered before the
+  save, and text that is refused stays, with its reason.
+- **What a person did is done in the order they did it**, even when one
+  slow frame brings all of it: a key is done, and the window drawn with
+  it done, before what comes after it is read. So a click that comes with
+  a key waits for it. If the thing under the pointer is another one by
+  then, the click is dropped, and the status line says so. A press on the
+  picture that can only move the camera is not dropped for a changed
+  document. The repeats of held keys that piled up in a slow frame are
+  one, also where the mouse moved among them.
+- **Text typed in a field and not in the document goes with what the
+  field was of**, and the status line says so: by an Undo or a Redo, by
+  the button or by the key, by a Delete, and, in the profile editor, by
+  selecting something else.
+- **A page has only the keys that a browser gives it.** Ctrl+N is the
+  browser's, and on a Mac so is ⌘Y, so a page neither says nor reads
+  them.
 
 ## Working in it
 
@@ -95,8 +140,11 @@ its state on the row (`= t`, `5..20 mm`).
   number by a share of one. A count moves by one in ten points at the
   least. Shift is ten times finer. Dragged back to where it began, it is
   the number it was, to the last digit.
-- **Text that is refused stays in the field**, with the reason under it,
+- **Text that is refused stays in the field**, a variable's row and the
+  placement editor's fields included, with the reason under it,
   until something else lands or Escape puts back the document's value.
+  If the document comes to accept it, the line under the field says that
+  it is not entered yet, and Enter enters it.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -114,9 +162,22 @@ it comes to, `[ w = 2 * t = 40 mm ]`.
   under a field that reads `t`, goes to its row and leaves the selection
   alone.
 - **New variable…** asks for a name and a dimension, and **Create
-  variable** then makes it at zero and puts the cursor in its value. A
-  formula that names an undeclared variable is refused, and offers to
-  declare it.
+  variable**, or Enter, then makes it at zero and puts the cursor in its
+  value.
+- **A formula that names an undeclared variable is refused, and offers to
+  make it.** Taking the offer makes the variable and enters the formula,
+  as one undo step. A variable of the field's own dimension starts at
+  the number the field has, so typing a name alone changes nothing that
+  is built. A factor or a count starts at one, and anything else at
+  zero. The form asks for the dimension only where more than one would
+  fit the formula. Where the field has no one number (a value for each
+  copy, or none that evaluates), the form says what the variable starts
+  at, and why. Where the formula names a second unknown variable, that
+  one is offered next.
+- **The offer is for the text that asked, while it stands in its field.**
+  Once it is typed over, put back or gone with what the field was of, the
+  form closes with it. A form in which the person typed another name is
+  their own: it stays, and enters nothing.
 
 **A profile is a list of steps**: `☰ 1  line to  [10 mm] [0 mm]`. The
 handle drags a step, or opens a menu to insert, remove or move one. The
@@ -417,6 +478,7 @@ changes the rule above.
 | `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
+| `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
 | `app::page` | the file controls of a build that runs in a page |
 | `pane` | the pane bodies' parent |
@@ -432,6 +494,8 @@ changes the rule above.
 | `widgets` | the helpers over `egui::Ui` that the panes share |
 | `widgets::arrival` | whether a button came to stand under a resting pointer |
 | `widgets::escape` | every read of the Escape key |
+| `widgets::tabbing` | where the keyboard goes on from a field that Enter or Escape left |
+| `widgets::typing` | the one record of the text field with the keyboard: whether it was typed in, how far its own undo reaches, leaving it |
 | `gpu` | the wgpu viewport renderer |
 
 `session` is a driver and also the parent of the vocabularies below, so
@@ -819,6 +883,20 @@ entries only, and picking one closes it. *Not yet* in a menu inside a
 menu, whose own background is a stop
 (`work/ux/a-menu-in-a-menu-has-an-empty-tab-stop.md`).
 
+**A field is another case: the keyboard goes on from it.** Enter on a
+value field that Tab has just reached opens it, its text selected, and
+the Enter that lands a value leaves the keyboard on nothing, where the
+window's own keys are heard. Tab then goes on from that field, and
+Shift+Tab back from it, until the pointer is pressed. `widgets::tabbing`
+is the one place, for every text field in the window. **Which text field
+has the keyboard, and whether a person has typed in it, is one record**
+(`widgets::typing`), and each rule about a field between frames reads
+it. Text, a paste, a cut, a deletion and an input method's commit are
+typing. A Tab or an Enter is the last thing that its frame is handed, so
+what was pressed after it goes where the keyboard then is, however slow
+the frame. The size that a node is inserted at has the keyboard at once,
+whether or not the node built (`Drafts::creation_landed`).
+
 **Where a MESSAGE wraps** is a question about its region. So one home
 answers it, `widgets::message` with `widgets::message_link` and
 `widgets::message_toned`: at the region's width, down to a floor that
@@ -1011,6 +1089,22 @@ a placement has its own editor. At a profile it is called **Draw on**.
 It holds its pick as the tool that made the node did, and commits one
 edit.
 
+**It opens on what the slot reads now**, held as if each part had been
+picked there, so a person changes the picks and does not make them all
+again. The picture lights what is held, as the inserting tool does. In a
+set, a second click on an entity lets it go, and the set has the
+inserting tool's own controls, a blend's `Select all edges` among them
+(`Tools::edges`); where the slot reads one thing, another pick takes its
+place. While what is held is what the slot reads there is nothing to
+commit, and closing loses nothing. What the slot reads is asked of the
+document each time: an Undo that changes it under the open tool changes
+what is held too, unless the person has changed the picks, which then
+stay. It opens with nothing held where no pick writes
+what is read: a selection of every member of a family, or a pose that
+was moved off its face. **After the commit the changed node is
+selected**, since that is what the person is at, and not the last thing
+picked for it.
+
 **While it is open, the picture stands before its node.** A fillet takes
 over the body that it reads. So at the document's end every face that
 can be clicked is the node's own result, and picking one would make a
@@ -1032,6 +1126,16 @@ body that face is on, by name, as the other pick, where the picture draws
 that body or what one feature made of it. It is seated first, so
 that a subtraction keeps it. It is offered and never taken unasked: two
 bodies are what the person made.
+
+**A click on that body is the offer taken**, while the one pick held is
+what the tool opened on: it is seated first under every operation, so
+that a change of operation does not turn a cut round. While a
+subtraction waits for that click, the line under the offer says who will
+be kept. Once a person has picked, their order is what they said, and
+every pick goes after the ones before it. The order decides more than a
+subtraction: a union or an intersection stands in its first member's
+space, where that one can hold it, and a merged face keeps the first
+member's frame.
 
 A seat that takes one body, handed a family, refuses. Where that would
 land, it offers **each member**, which writes the operation inside the

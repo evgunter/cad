@@ -1238,21 +1238,21 @@ fn along_circles(centre: Point3<f64>, side: [Point3<f64>; 2]) -> Option<[f64; 2]
         low.abs().min(high.abs())
     };
     let most = low.abs().max(high.abs());
-    let out = |along: f64| Real::sqrt(near * near + along * along);
+    let out = |along: f64| Vec3::new(near, along, 0.0).norm();
     Some([out(least), out(most)])
 }
 
-/// Whether the loop `sides`, square to `normal`, goes round `centre`.
+/// Whether the loop `sides`, square to `normal`, goes round `centre`: a
+/// line out of it crosses an odd number of them.
 fn goes_round(centre: Point3<f64>, normal: Vec3<f64>, sides: &[[Point3<f64>; 2]]) -> bool {
-    let up = normal.direction_and_length().0;
-    let turned: f64 = sides
-        .iter()
-        .map(|&[from, to]| {
-            let (from, to) = (from - centre, to - centre);
-            Real::atan2(from.cross(to).dot(up), from.dot(to))
-        })
-        .sum();
-    turned.abs() > core::f64::consts::PI
+    let [u, v] = across(normal.direction_and_length().0);
+    let crossed = sides.iter().filter(|&&[from, to]| {
+        let (from, to) = (from - centre, to - centre);
+        let (low, high) = (from.dot(v), to.dot(v));
+        let at = || from.dot(u) + (to - from).dot(u) * low / (low - high);
+        (low > 0.0) != (high > 0.0) && at() > 0.0
+    });
+    crossed.count() % 2 == 1
 }
 
 /// `normal` standing off `centre`, and where `round` a circle of that
