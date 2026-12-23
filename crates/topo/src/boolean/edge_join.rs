@@ -1696,25 +1696,7 @@ fn join_one<T: Decide + crate::props::AtRestPolicy>(
         members
             .iter()
             .find(|m| m.edge == join.kept)
-            .map(|m| {
-                let mut spec = crate::EdgeCurveSpec::line_between(m.start, m.end);
-                let own = |k: EdgeKey| match body.get_edge(k).and_then(|e| body.get_curve_geom(e.curve)).and_then(|c| c.certified()).map(|c| c.carrier().clone()) {
-                    Some(geom::Curve3::Line(l)) => Some(l.dir),
-                    _ => None,
-                };
-                if std::env::var("BF_LC").is_ok() {
-                    println!("JOIN kept {:?} gone {:?} chord {:?}", own(join.kept).map(|d| d.get()), own(join.gone).map(|d| d.get()), spec.carrier);
-                }
-                if std::env::var("BF_H").is_ok() {
-                    if let Some(d) = own(join.kept) {
-                        let v = m.end - m.start;
-                        let d = d.turned_toward(v);
-                        spec.carrier = geom::Curve3::Line(geom::Line { origin: m.start, dir: d });
-                        spec.param_end = v.dot(d.get());
-                    }
-                }
-                spec
-            })
+            .map(|m| crate::EdgeCurveSpec::line_between(m.start, m.end))
             .ok_or(BooleanError::JoinDesync {
                 what: "a joined edge is not the kill's merged member",
             })?

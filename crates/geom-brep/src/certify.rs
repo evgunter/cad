@@ -4852,7 +4852,7 @@ impl<T: SpanLocate> IntersectionDraft<T> {
     /// Reads the edge from its certified curve, if it has one, and the
     /// points of `start(he_plus)` and `end(he_plus)`.
     pub fn of(existing: Option<&EdgeCurve<T>>, p0: Point3<T>, p1: Point3<T>) -> Self {
-        match existing.filter(|c| c.carrier().is_curved() || std::env::var("BF_K").is_ok()) {
+        match existing.filter(|c| c.carrier().is_curved()) {
             Some(c) => {
                 let (t0, t1) = c.params();
                 Self {
@@ -4878,18 +4878,6 @@ impl<T: SpanLocate> IntersectionDraft<T> {
 }
 
 impl<T: Real> IntersectionDraft<T> {
-    pub fn bf_planes(&mut self, a: &geom::Surface<T>, b: &geom::Surface<T>, p0: Point3<T>, p1: Point3<T>) {
-        if std::env::var("BF_L").is_err() { return; }
-        if let (geom::Surface::Plane { frame: x }, geom::Surface::Plane { frame: y }) = (a, b) {
-            let v = p1 - p0;
-            let d = geom_core::UnitVec3::squared(geom_core::Vec3::from(x.axis()).cross(geom_core::Vec3::from(y.axis()))).turned_toward(v);
-            self.carrier = Curve3::Line(geom::Line { origin: p0, dir: d });
-            self.param_start = T::zero();
-            self.param_end = v.dot(d.get());
-            self.kept = false;
-            self.witness = p0.mid(p1);
-        }
-    }
     /// The carrier the description would be certified against, and its
     /// interval: the edge whose faces' extent levers the dihedral.
     pub fn span(&self) -> (&Curve3<T>, (T, T)) {
