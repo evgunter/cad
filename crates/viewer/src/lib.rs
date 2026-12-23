@@ -107,6 +107,8 @@ pub mod props;
 pub mod readout;
 pub mod recourse;
 pub mod relations;
+#[cfg(test)]
+mod review_unclosed_chain;
 pub mod scene;
 pub mod screen;
 pub mod seatclass;

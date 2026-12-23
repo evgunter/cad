@@ -30,3 +30,13 @@ successors on the viewer authoring files. Id and body unchanged.
 Cut from DOORS into HELD (DOORS over budget at 52 of 30 once D′3's triggers fired; `work/doors/log.md`, 2026-11-01). Id and body unchanged. (DOORS orchestrator)
 
 Moved from HELD to DOORS on 2026-11-20, by `git mv`, when HELD merged into DOORS: HELD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one DOORS carries.
+
+## Note from UX (2026-12-22, `ux/unclosed-chain`)
+
+All three cases now draw their last leg. An unfinished chain is drawn as
+the open path its steps write (`profile::path::prefix::drawable_prefix`),
+and no close is asked of it at all, so no leg depends on a close being
+able to follow it. The row to re-pin is re-pinned, as
+`sketch::tests::a_last_leg_no_close_can_follow_is_drawn`. In the band
+case nothing straight-on is shown, because no close is drawn at all.
+Whether that finishes this row is DOORS's call.

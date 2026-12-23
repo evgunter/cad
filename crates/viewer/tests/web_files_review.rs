@@ -571,6 +571,41 @@ mod driven {
         assert!(!page.asks_before_leaving(), "{}", driver.dump());
     }
 
+    /// **What a value field holds is what it holds now**: a text no value
+    /// took is something to lose until it reads as a number the view
+    /// takes, and it is not the next field's.
+    #[test]
+    fn a_text_a_value_field_no_longer_holds_is_nothing_to_lose() {
+        for (then, asks) in [(Some("3"), false), (None, true)] {
+            let (mut driver, page) = opened("web-review-text-gone");
+            let field = probe_box(&mut driver);
+            driver
+                .click_at(
+                    field,
+                    egui::PointerButton::Primary,
+                    egui::Modifiers::NONE,
+                    1,
+                )
+                .expect("clicked");
+            driver
+                .key(egui::Key::A, egui::Modifiers::COMMAND)
+                .expect("select all");
+            driver.type_text("1e").expect("typed");
+            driver.settle().expect("settles");
+            assert!(page.asks_before_leaving(), "the premise\n{}", driver.dump());
+            if let Some(then) = then {
+                driver.type_text(then).expect("typed");
+                driver.settle().expect("settles");
+            }
+            assert_eq!(page.asks_before_leaving(), asks, "{}", driver.dump());
+            // New…'s field takes the keyboard, and holds nothing yet.
+            click(&mut driver, "New…");
+            driver.settle().expect("settles");
+            assert!(driver.shows("Create document"), "the premise");
+            assert!(!page.asks_before_leaving(), "{}", driver.dump());
+        }
+    }
+
     /// **Keeping the document says nothing of the download**: whatever
     /// the question named, a Cancel leaves the download the only copy, so
     /// the tab still asks and the View pane still names it.

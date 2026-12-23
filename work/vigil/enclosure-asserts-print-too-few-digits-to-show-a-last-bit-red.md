@@ -41,13 +41,13 @@ so a second crate wanting it is the argument for a home in
 `crates/test-utils` beside `tightness::Sup` (whose `Display` is already
 lossless and labelled, but is single-component and must reach `within`).
 That home is asked for in
-`work/ciw/two-domination-helpers-with-opposite-operand-orders.md`.
+`work/vigil/two-domination-helpers-with-opposite-operand-orders.md`.
 
 ## The rest of the sweep is its own row
 
 These are the hits of the one class that was READ outside `crates/mesh`.
 The unread remainder, and what the extraction cannot see at all, is
-`work/ciw/ordering-asserts-outside-mesh-unswept-for-illegible-domination-messages.md`
+`work/vigil/ordering-asserts-outside-mesh-unswept-for-illegible-domination-messages.md`
 — closing this row does not discharge it.
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
