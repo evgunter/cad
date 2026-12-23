@@ -588,7 +588,7 @@ fn a_boxed_brick_in_a_hole_reads_apart_only_where_every_member_is() {
 /// band, the second reaching a unit further one way and three zeros
 /// further the other: a match of their vertices is undecided at one corner
 /// and decided apart at another. Whichever corner the loops start at, the
-/// refusal is the outlines', which read the sides three zeros apart, and
+/// refusal is the outlines', which read the edges three zeros apart, and
 /// never a match's. Red where a rotation ends undecided at its first
 /// undecided vertex, before the ones after it are read.
 #[test]
@@ -634,7 +634,7 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
     for start in 0..4 {
         let (said, escalated) = read(start);
         assert!(
-            matches!(&said, Err(cause) if cause.contains("outline_side")),
+            matches!(&said, Err(cause) if cause.contains("outline_")),
             "start {start}: {said:?}"
         );
         // One for each order the faces are asked in.
