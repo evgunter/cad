@@ -3340,6 +3340,7 @@ impl eframe::App for ViewerApp {
     /// Escape that answers the question on screen.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::widgets::escape::between_frames(ctx);
+        crate::widgets::escape::drop_repeats(ctx, raw_input);
         self.escape_the_question(ctx, raw_input);
     }
 
@@ -21361,6 +21362,17 @@ mod properties_pane_tests {
             );
         }
 
+        /// The key let go of, without which the next press is a repeat.
+        fn escape_released() -> egui::Event {
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: false,
+                repeat: false,
+                modifiers: egui::Modifiers::default(),
+            }
+        }
+
         /// A claimed Escape is claimed for its
         /// own frame only — the next Escape, with nothing left to take
         /// it, closes the windows. Guards `Claim::pass`.
@@ -21370,6 +21382,7 @@ mod properties_pane_tests {
             driven.app.checks_shown = true;
             driven.quiet();
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            driven.frame(vec![escape_released()]);
             driven.quiet();
             assert_eq!(driven.app.drafts.expr_target, None, "the premise: reverted");
             assert!(
@@ -21486,6 +21499,7 @@ mod properties_pane_tests {
             ));
             driven.quiet();
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            driven.frame(vec![escape_released()]);
             driven.quiet();
             assert_eq!(driven.app.drafts.expr_target, None, "the text was put back");
             assert!(driven.app.part_chooser.is_some(), "and Add part stays open");

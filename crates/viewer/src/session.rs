@@ -60,9 +60,8 @@ use pncad::document::{
     CheckId, ChecksConfig, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc,
     DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue,
     FreeVar, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
-    PartResolver, ProductError, ProfileDoc, ProfileProgram, RecipeNodeId, Recorded, Recording,
-    SlotId, StepId, Subject, VarId, VarName, apply, parse_formula, product_recorded,
-    run_checks_at_rest_on,
+    PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
+    Subject, VarId, VarName, apply, parse_formula, product_recorded, run_checks_at_rest_on,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -74,7 +73,7 @@ use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 use crate::blend::BlendKindChoice;
 use crate::combine::{self, PatternOutputChoice, StepClearFault};
 use crate::display::{DisplayFault, DisplayState, DisplayView};
-use crate::docio::{self, DirResolver, NoFile, ReadDocument, ReadFrom};
+use crate::docio::{self, DirResolver, HandedDocument, NoFile};
 use crate::evalseam::{
     CertifyDone, CertifyRequest, CertifyService, DoorDone, DoorRequest, DoorService, EvalRequest,
     EvalService, InlineCertifier, InlineEvaluator, InlineProver, InlineRanger, RangeReport,
@@ -2990,7 +2989,7 @@ impl DocSession {
             SessionOp::RemoveConstraint { mate } => self.remove_constraint(mate),
             SessionOp::IntoOwnSpace { placement } => self.own_space(placement),
             SessionOp::NewDocument { name } => self.new_document(&name),
-            SessionOp::OpenRead(file) => self.open_read(file),
+            SessionOp::OpenHanded(file) => self.open_handed(file),
             SessionOp::EditProfile {
                 node,
                 base,
@@ -4033,36 +4032,7 @@ impl DocSession {
     /// a gesture silently dissolved under the pointer is the kind of
     /// half-acted state that refusal exists to prevent.
     fn open(&mut self, path: &Path) -> OpOutcome {
-        match self.read_file(path) {
-            Ok(read) => self.open_read(read),
-            Err(refusal) => OpOutcome::refused(refusal),
-        }
-    }
-
-    /// **The document in the file at `path`** ([`docio::read_file`]),
-    /// for [`SessionOp::OpenRead`].
-    ///
-    /// # Errors
-    ///
-    /// As [`docio::read_file`], as the refusal **Open…** answers with.
-    pub fn read_file(&self, path: &Path) -> Result<ReadDocument, Refusal> {
-        docio::read_file(path, self.tol).map_err(|error| Refusal::Io(Box::new(error)))
-    }
-
-    /// [`Self::open`] for a document read already
-    /// ([`SessionOp::OpenRead`]).
-    fn open_read(&mut self, file: ReadDocument) -> OpOutcome {
-        let doc = Arc::unwrap_or_clone(file.doc);
-        match file.from {
-            ReadFrom::Path(path) => self.open_file(&path, doc),
-            ReadFrom::Handed(name) => self.open_handed(name, doc),
-        }
-    }
-
-    /// The document `doc`, read from the file at `path`, opened as that
-    /// file's.
-    fn open_file(&mut self, path: &Path, doc: ProfileDoc) -> OpOutcome {
-        match docio::open_read(path, doc, self.tol) {
+        match docio::open(path, self.tol) {
             Ok((history, notice)) => {
                 // The directory rule: the resolver is the opened
                 // file's own directory, consulted lazily at each
@@ -4086,21 +4056,31 @@ impl DocSession {
         }
     }
 
+    /// **Whether the file at `path` would open** ([`docio::reads`]).
+    ///
+    /// # Errors
+    ///
+    /// The refusal **Open…** answers with.
+    pub fn reads(&self, path: &Path) -> Result<(), Refusal> {
+        docio::reads(path, self.tol).map_err(|error| Refusal::Io(Box::new(error)))
+    }
+
     /// **The document in a file a browser handed over**
-    /// ([`docio::read_handed`]), for [`SessionOp::OpenRead`].
+    /// ([`docio::read_handed`]), for [`SessionOp::OpenHanded`].
     ///
     /// # Errors
     ///
     /// As [`docio::read_handed`], as the refusal **Open…** answers with.
-    pub fn read_handed(&self, file: &HandedFile) -> Result<ReadDocument, Refusal> {
+    pub fn read_handed(&self, file: &HandedFile) -> Result<HandedDocument, Refusal> {
         docio::read_handed(file, self.tol).map_err(|error| Refusal::Io(Box::new(error)))
     }
 
-    /// The document `doc`, read from a file a browser handed over: no
-    /// path, so no resolver, no store and no layout, as
-    /// [`Self::new_document`] leaves them.
-    fn open_handed(&mut self, name: String, doc: ProfileDoc) -> OpOutcome {
-        let history = match History::new(doc, self.tol) {
+    /// [`Self::open`] for a document read from a file a browser handed
+    /// over ([`SessionOp::OpenHanded`]): no path, so no resolver, no store
+    /// and no layout, as [`Self::new_document`] leaves them.
+    fn open_handed(&mut self, file: HandedDocument) -> OpOutcome {
+        let HandedDocument { name, doc } = file;
+        let history = match History::new(Arc::unwrap_or_clone(doc), self.tol) {
             Ok(history) => history,
             Err(error) => {
                 return OpOutcome::refused(Refusal::Io(Box::new(docio::DocIoError::History(
@@ -4158,7 +4138,7 @@ impl DocSession {
     pub fn look_at_the_file(&mut self) {
         if let Backing::File(path) = &self.backing {
             self.file_head = docio::version_at(path, self.history.id(), self.tol);
-            self.history.look();
+            self.history.look(self.file_head);
         }
     }
 

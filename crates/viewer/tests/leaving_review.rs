@@ -58,14 +58,23 @@ fn comes_back(session: &DocSession, path: &Path) -> bool {
 }
 
 /// **Another writer's save is asked about before a save of one's own
-/// finds it**: the person edits, never presses Save, and leaves.
+/// finds it**: the person edits, never presses Save, and leaves. The
+/// file came from another folder, so this one's history shows no sign of
+/// it, and only the file's version tells.
 #[test]
 fn a_file_another_writer_saved_keeps_nothing_before_a_save_finds_out() {
     let dir = common::tempdir("leaving-review-unfound");
-    let (mut mine, mut theirs, path) = two(&dir);
+    let path = dir.join("plate.pncad");
+    let mut mine = session();
+    run(&mut mine, SessionOp::Save(path.clone()));
+    let away = common::tempdir("leaving-review-unfound-away").join("plate.pncad");
+    std::fs::copy(&path, &away).expect("copies");
+    let mut theirs = session();
+    run(&mut theirs, SessionOp::Open(away.clone()));
     let op = edit(&theirs, 0.05);
     run(&mut theirs, op);
-    run(&mut theirs, SessionOp::Save(path.clone()));
+    run(&mut theirs, SessionOp::Save(away.clone()));
+    std::fs::copy(&away, &path).expect("copies");
     let op = edit(&mine, 0.02);
     run(&mut mine, op);
     assert!(!comes_back(&mine, &path), "the premise");

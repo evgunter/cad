@@ -35,7 +35,7 @@
 
 use eframe::egui;
 
-/// Where this module keeps its two records, one per type.
+/// Where this module keeps its three records, one per type.
 fn home() -> egui::Id {
     egui::Id::new("viewer::widgets::escape")
 }
@@ -72,6 +72,10 @@ impl Before {
 struct Claim {
     pass: u64,
 }
+
+/// The Escape key is down.
+#[derive(Clone, Copy, Debug)]
+struct Held;
 
 fn pressed(ctx: &egui::Context) -> bool {
     ctx.input(|input| input.key_pressed(egui::Key::Escape))
@@ -133,6 +137,37 @@ pub(crate) fn take_for_the_question(ctx: &egui::Context, input: &mut egui::RawIn
         _ => true,
     });
     pressed
+}
+
+/// **Drop the repeats of a held Escape** from the frame `input` begins,
+/// for every reader: egui counts each as a press, and one press does one
+/// thing. Whether the key is down is recorded here, since a press the
+/// question takes never reaches egui's own record.
+pub(crate) fn drop_repeats(ctx: &egui::Context, input: &mut egui::RawInput) {
+    let mut held = ctx.data(|data| data.get_temp::<Held>(home()));
+    input.events.retain(|event| match event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            pressed,
+            ..
+        } => {
+            let repeat = *pressed && held.is_some();
+            held = pressed.then_some(Held);
+            !repeat
+        }
+        // Its release goes elsewhere.
+        egui::Event::WindowFocused(false) => {
+            held = None;
+            true
+        }
+        _ => true,
+    });
+    ctx.data_mut(|data| match held {
+        Some(held) => {
+            data.insert_temp(home(), held);
+        }
+        None => data.remove::<Held>(home()),
+    });
 }
 
 /// **Whether Escape ended a drag this frame**: the one reader that acts

@@ -10,24 +10,50 @@
 //! Module kind: **driver** — part of the app driver: it reads and
 //! moves the [`ViewerApp`]'s state and draws its question.
 
+use std::path::PathBuf;
+
 use eframe::egui;
 
 use super::{Floating, ViewerApp, document_name};
-use crate::docio::{ReadDocument, ReadFrom};
+use crate::docio::HandedDocument;
 use crate::loss::{Goes, Loss};
 use crate::session::{FileStands, SessionOp};
 
 /// **What takes the open document away.**
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Leave {
-    /// Another document, read from its file already, so that what opens
-    /// is what was asked about.
-    Open(ReadDocument),
+    /// Another document.
+    Open(Chosen),
     /// A new document of this name.
     New(String),
     /// The window, closed. A browser's tab asks in the browser's own
     /// words (`PageFiles::ask_before_leaving`).
     Close,
+}
+
+/// **The file chosen to open**, which has been read once by now: a file
+/// that does not open asks nothing.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Chosen {
+    /// The file at a path, read again when it opens: what opens is what
+    /// it holds then.
+    Path(PathBuf),
+    /// A file a browser handed over, held as it was read: there is
+    /// nothing to read again.
+    Handed(HandedDocument),
+}
+
+impl Chosen {
+    /// The file's name.
+    fn name(&self) -> String {
+        match self {
+            Self::Path(path) => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                name.to_string_lossy().into_owned()
+            }
+            Self::Handed(file) => file.name.clone(),
+        }
+    }
 }
 
 /// **How far a leaving has come**: one at a time, the last one asked
@@ -61,7 +87,7 @@ impl Leave {
     /// What it does to the document called `here`.
     fn said(&self, here: &str) -> String {
         match self {
-            Self::Open(file) => format!("Opening {} closes {here}.", file.from.name()),
+            Self::Open(file) => format!("Opening {} closes {here}.", file.name()),
             Self::New(name) => format!("Creating {name} closes {here}."),
             Self::Close => format!("Closing the window closes {here}."),
         }
@@ -133,14 +159,15 @@ impl ViewerApp {
         let mut stay = Vec::with_capacity(ops.len());
         for op in ops {
             let leave = match op {
-                SessionOp::Open(path) => match self.session.read_file(&path) {
-                    Ok(read) => Leave::Open(read),
-                    Err(refusal) => {
-                        self.file_refused(&ReadFrom::Path(path).name(), &refusal);
+                SessionOp::Open(path) => {
+                    if let Err(refusal) = self.session.reads(&path) {
+                        let said = self.refused(&refusal);
+                        self.notices.push(said);
                         continue;
                     }
-                },
-                SessionOp::OpenRead(read) => Leave::Open(read),
+                    Leave::Open(Chosen::Path(path))
+                }
+                SessionOp::OpenHanded(file) => Leave::Open(Chosen::Handed(file)),
                 SessionOp::NewDocument { name } => Leave::New(name),
                 op => {
                     debug_assert!(!op.replaces_the_document(), "asked about: {op:?}");
@@ -155,12 +182,23 @@ impl ViewerApp {
 
     /// **Leave the document, or ask first**: after this frame's ops have
     /// landed, so that a change the same click committed is counted. What
-    /// the person agreed to goes ahead; what was asked for this frame
+    /// the person agreed to goes ahead, unless something would now be
+    /// lost that the question did not name, since another writer can have
+    /// saved while it stood; then it is asked again. What was asked for this frame
     /// goes ahead where nothing would be lost, and is asked about
     /// ([`Floating::Leave`]) where something would.
     pub(super) fn settle_leaving(&mut self, ctx: &egui::Context) {
         match core::mem::take(&mut self.leaving) {
-            Leaving::Agreed(leave) => self.go(ctx, leave),
+            Leaving::Agreed(leave) => {
+                let named = self.losses(ctx, leave.goes());
+                self.session.look_at_the_file();
+                let lost = self.losses(ctx, leave.goes());
+                if lost.iter().all(|loss| named.contains(loss)) {
+                    self.go(ctx, leave);
+                } else {
+                    self.leaving = Leaving::Asked(leave);
+                }
+            }
             Leaving::Pressed(leave) if self.loses_nothing(ctx, leave.goes()) => {
                 self.go(ctx, leave);
             }
@@ -241,7 +279,8 @@ impl ViewerApp {
     /// `leave`, done.
     fn go(&mut self, ctx: &egui::Context, leave: Leave) {
         let op = match leave {
-            Leave::Open(file) => SessionOp::OpenRead(file),
+            Leave::Open(Chosen::Path(path)) => SessionOp::Open(path),
+            Leave::Open(Chosen::Handed(file)) => SessionOp::OpenHanded(file),
             Leave::New(name) => SessionOp::NewDocument { name },
             Leave::Close => {
                 self.leaving = Leaving::Closing;

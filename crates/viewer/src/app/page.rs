@@ -157,7 +157,7 @@ impl ViewerApp {
     }
 
     /// A refusal outside any operation, by the committed document.
-    fn refused(&self, refusal: &Refusal) -> frame::Message {
+    pub(super) fn refused(&self, refusal: &Refusal) -> frame::Message {
         let by = pncad::document::Speaker::of(self.session.committed_doc());
         frame::refusal_message(refusal, by)
     }
@@ -177,22 +177,17 @@ impl ViewerApp {
 
     /// **A chosen file**: read once, then opened
     /// ([`ViewerApp::settle_leaving`]). One that does not read as a
-    /// document is refused.
+    /// document is refused and replaces nothing, a question about an
+    /// earlier one included.
     fn file_chosen(&mut self, file: &HandedFile, ops: &mut Vec<SessionOp>) {
         match self.session.read_handed(file) {
-            Err(refusal) => self.file_refused(&file.name, &refusal),
-            Ok(read) => ops.push(SessionOp::OpenRead(read)),
+            Err(refusal) => {
+                let by = pncad::document::Speaker::of(self.session.committed_doc());
+                let said = frame::chosen_file_refused(&file.name, &refusal, by);
+                self.notices.push(said);
+            }
+            Ok(read) => ops.push(SessionOp::OpenHanded(read)),
         }
-    }
-}
-
-impl ViewerApp {
-    /// **The chosen file `name` did not read as a document**: said, and
-    /// nothing is replaced, a question about an earlier file included.
-    pub(super) fn file_refused(&mut self, name: &str, refusal: &Refusal) {
-        let by = pncad::document::Speaker::of(self.session.committed_doc());
-        self.notices
-            .push(frame::chosen_file_refused(name, refusal, by));
     }
 }
 

@@ -477,8 +477,10 @@ chooser's button that opens a listed document, **Reopen <file>** after a
 refused save), and closing the window, goes through one state
 (`app::leave::Leaving`), which goes ahead where nothing would be lost
 and asks in a window that names each loss where something would. A file
-is read before anything is asked, on both builds: one that does not open
-is refused with no question, and what opens after yes is what was read.
+is read before anything is asked, on both builds, and one that does not
+open is refused with no question. What opens is what the file holds when
+it opens, so a file at a path is read again then; one a browser handed
+over is held as it was read.
 Cancel, Escape and the window's × leave everything as it was: the form
 or the chooser that asked closes when the new document arrives, and the
 question takes the Escape before the frame, so that nothing else closes
@@ -489,7 +491,8 @@ input is taken: in `eframe::App::logic`, which is all eframe runs while
 the window is minimized or covered, and again after the frame's
 operations, where it does nothing for a close already asked about or
 agreed to. Where something would be lost the close is taken back, and a
-window that is away is brought up to ask.
+window that is away is brought up to ask. Quit from macOS's menu is
+believed not to ask.
 
 Closing or reloading a browser's tab asks through `beforeunload` while
 there is anything to lose. The browser words that question itself, and
@@ -506,11 +509,13 @@ On the desktop a committed change counts as kept only if opening the file
 now would bring it back, by Undo or Redo alone. That is asked of the
 disk, since another writer or another window can have changed it: where
 something is about to take the document away, the session looks at the
-version the file holds and at the nodes of its folder's history
+version the file holds and at its folder's history, the nodes and the
+states a reopen would step through
 (`DocSession::look_at_the_file`), and `DocSession::kept` answers from
 what it found, for the question and the View pane alike. Nothing is read
 while a pane draws. A file or a folder that cannot be read keeps nothing.
-A write that lands between the question and its answer is not looked for.
+Yes looks again, and where something has come to be lost that the
+question did not name, it is asked again.
 
 The question says how to keep the changes only by a control that works
 as things stand (`ViewerApp::keeping`): after another writer's save, by

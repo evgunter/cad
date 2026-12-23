@@ -47,7 +47,7 @@ fn open(session: &mut DocSession, name: &str, bytes: &[u8]) -> Result<OpOutcome,
     let read = session
         .read_handed(&handed(name, bytes))
         .map_err(Box::new)?;
-    Ok(session.perform(SessionOp::OpenRead(read)))
+    Ok(session.perform(SessionOp::OpenHanded(read)))
 }
 
 /// Every document the repo keeps as a file goes through Open… and a

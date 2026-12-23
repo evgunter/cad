@@ -355,7 +355,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::Reevaluate
         | SessionOp::ReadFolder
         | SessionOp::Open(_)
-        | SessionOp::OpenRead(_)
+        | SessionOp::OpenHanded(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)

@@ -222,21 +222,22 @@ impl core::error::Error for DocIoError {}
 /// for a file the document layer refuses, [`DocIoError::History`] for
 /// a head the shared validator refuses.
 pub fn open(path: &Path, tol: Tol) -> Result<(History, Option<HistoryNotice>), DocIoError> {
-    open_read(path, document_at(path, tol)?, tol)
+    History::open(
+        HistoryArea::open(file_dir(path)),
+        document_at(path, tol)?,
+        tol,
+    )
+    .map_err(|e| DocIoError::History(Box::new(e)))
 }
 
-/// [`open`] for `doc`, read already from the file at `path`.
+/// **Whether the file at `path` reads as a document**, with nothing
+/// opened.
 ///
 /// # Errors
 ///
-/// [`DocIoError::History`], as [`open`].
-pub fn open_read(
-    path: &Path,
-    doc: ProfileDoc,
-    tol: Tol,
-) -> Result<(History, Option<HistoryNotice>), DocIoError> {
-    History::open(HistoryArea::open(file_dir(path)), doc, tol)
-        .map_err(|e| DocIoError::History(Box::new(e)))
+/// As [`open`], the history aside.
+pub fn reads(path: &Path, tol: Tol) -> Result<(), DocIoError> {
+    document_at(path, tol).map(|_| ())
 }
 
 /// The document the file at `path` holds.
@@ -264,49 +265,15 @@ fn loaded(text: &str, tol: Tol) -> Result<ProfileDoc, DocIoError> {
     })
 }
 
-/// **A document read from a file, not opened yet**: read once, and
-/// held while a question about it stands.
+/// **A document read from a file a browser handed over**
+/// ([`read_handed`]): read once, and held while a question about it
+/// stands.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ReadDocument {
-    /// The file.
-    pub from: ReadFrom,
+pub struct HandedDocument {
+    /// The file's name.
+    pub name: String,
     /// What it holds.
     pub doc: Arc<ProfileDoc>,
-}
-
-/// The file a [`ReadDocument`] was read from.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ReadFrom {
-    /// A file at a path ([`read_file`]).
-    Path(PathBuf),
-    /// A file of this name a browser handed over ([`read_handed`]).
-    Handed(String),
-}
-
-impl ReadFrom {
-    /// The file's name.
-    #[must_use]
-    pub fn name(&self) -> String {
-        match self {
-            Self::Path(path) => {
-                let name = path.file_name().unwrap_or(path.as_os_str());
-                name.to_string_lossy().into_owned()
-            }
-            Self::Handed(name) => name.clone(),
-        }
-    }
-}
-
-/// The document in the file at `path`.
-///
-/// # Errors
-///
-/// As [`open`], the history aside.
-pub fn read_file(path: &Path, tol: Tol) -> Result<ReadDocument, DocIoError> {
-    Ok(ReadDocument {
-        doc: Arc::new(document_at(path, tol)?),
-        from: ReadFrom::Path(path.to_path_buf()),
-    })
 }
 
 /// The document in a file a browser handed over.
@@ -316,14 +283,14 @@ pub fn read_file(path: &Path, tol: Tol) -> Result<ReadDocument, DocIoError> {
 /// As [`open`], in its words: [`DocIoError::Read`] for bytes the
 /// browser could not read or that are not text, [`DocIoError::Persist`]
 /// for text the document layer refuses.
-pub fn read_handed(file: &HandedFile, tol: Tol) -> Result<ReadDocument, DocIoError> {
+pub fn read_handed(file: &HandedFile, tol: Tol) -> Result<HandedDocument, DocIoError> {
     let read = |message| DocIoError::Read { message };
     let bytes = file.bytes.as_ref().map_err(|said| read(said.clone()))?;
     // The reader `open` reads a file through, so bytes that are not
     // text are refused in one sentence.
     let text = std::io::read_to_string(&**bytes).map_err(|e| read(e.to_string()))?;
-    Ok(ReadDocument {
-        from: ReadFrom::Handed(file.name.clone()),
+    Ok(HandedDocument {
+        name: file.name.clone(),
         doc: Arc::new(loaded(&text, tol)?),
     })
 }

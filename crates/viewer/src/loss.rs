@@ -114,11 +114,10 @@ impl Loss {
         match self {
             Self::Changes => {
                 let lost = format!("{here} has changes that no file holds, and they are lost.");
-                [Some(lost.as_str()), keeping]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>()
-                    .join(" ")
+                match keeping {
+                    Some(keeping) => format!("{lost} {keeping}"),
+                    None => lost,
+                }
             }
             Self::Download => {
                 format!("{file} was handed to the browser. Check that it is in your downloads.")

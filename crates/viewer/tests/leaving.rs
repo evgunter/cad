@@ -438,20 +438,60 @@ mod driven {
         assert!(driver.closed(), "{}", driver.dump());
     }
 
-    /// **What opens is what was read when it was asked about**, though
-    /// the file is another by then.
+    /// **What opens is what the file holds when it opens**, and a file
+    /// that no longer reads by then is refused, the document standing.
     #[test]
-    fn yes_opens_the_file_as_it_was_read() {
-        let dir = common::tempdir("leaving-read-once");
-        let (session, path, _) = saved(&dir);
+    fn yes_reads_the_file_again() {
+        let dir = common::tempdir("leaving-read-again");
+        let (_, path, _) = saved(&dir);
+        let read = std::fs::read(&path).expect("reads");
         let mut driver = start(&dir);
         draw(&mut driver);
-        driver.choose_to_open(path.clone()).expect("settles");
-        shown(&driver, "Opening plate.pncad closes untitled.");
-        std::fs::write(&path, b"no").expect("writes");
-        click(&mut driver, "Open it");
-        assert_eq!(driver.session().committed_doc(), session.committed_doc());
+        let work = driver.session().committed_doc().clone();
+        for gone in [true, false] {
+            driver.choose_to_open(path.clone()).expect("settles");
+            shown(&driver, "Opening plate.pncad closes untitled.");
+            if gone {
+                std::fs::write(&path, b"no").expect("writes");
+            }
+            click(&mut driver, "Open it");
+            quiet(&driver);
+            assert_eq!(driver.session().committed_doc() == &work, gone);
+            std::fs::write(&path, &read).expect("writes");
+        }
         assert_eq!(driver.session().path(), Some(path.as_path()));
+    }
+
+    /// **An Escape held down at the question answers it alone**: its
+    /// repeats close nothing behind it, and the next press does.
+    #[test]
+    fn a_held_escape_answers_the_question_alone() {
+        let mut driver = start(&common::tempdir("leaving-held-escape"));
+        draw(&mut driver);
+        click(&mut driver, "Controls");
+        let guide = |driver: &Driver| driver.dump().matches("Controls").count();
+        let open = guide(&driver);
+        driver.close_window().expect("settles");
+        shown(&driver, LOST);
+        let press = || egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for _ in 0..3 {
+            driver.step(vec![press()]);
+        }
+        driver.step(vec![press(), press()]);
+        quiet(&driver);
+        assert_eq!(guide(&driver), open, "{}", driver.dump());
+        // Released where the window did not hear it.
+        driver.step(vec![egui::Event::WindowFocused(false)]);
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("pressed");
+        assert_eq!(guide(&driver), open - 1, "{}", driver.dump());
     }
 
     /// **Where Save As… can put up no dialog, the question names no way
