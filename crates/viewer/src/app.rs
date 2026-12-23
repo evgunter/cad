@@ -10579,6 +10579,38 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A repaired body's "Add to the product" is live once the repair is
+    /// evaluated**, with no other edit: an extrude at distance 0 is
+    /// greyed, and given a length it is added by one click.
+    ///
+    /// Red if the answer asked in the frame before the repair landed is
+    /// the one kept.
+    #[test]
+    fn a_repaired_bodys_product_door_goes_live_with_no_other_edit() {
+        use crate::recourse::ADD_TO_THE_PRODUCT;
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+        driven.quiet();
+        driven.click(crate::pane::properties::TAKE_OUT_OF_THE_PRODUCT);
+        driven.quiet();
+        let body = extrude();
+        for distance in [0.0, 0.004] {
+            driven.app.perform_batch(vec![SessionOp::SetSlot {
+                node: body,
+                slot: pncad::document::SlotId::Distance,
+                value: crate::props::SlotValue::of(pncad::document::Dimension::Length, distance)
+                    .expect("finite"),
+            }]);
+            // The pane asks between the edit and the run's landing.
+            driven.app.session.product_act(placement(), None);
+            driven.quiet();
+        }
+        driven.click(ADD_TO_THE_PRODUCT);
+        driven.quiet();
+        assert_eq!(product_of(&driven).len(), 1, "one click adds it");
+    }
+
     /// **The product's sentence arriving above its button moves no
     /// button under the pointer**: the cap's copy taken out of the
     /// product, the pointer resting on **Add to the product**, and the
@@ -21796,6 +21828,7 @@ mod properties_pane_tests {
                     .app
                     .session
                     .product_act(elbow, None)
+                    .answer
                     .expect("the door")
                     .label
             };

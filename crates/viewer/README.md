@@ -1762,8 +1762,8 @@ So the modules are a chain, each naming only what is below it:
 
     generation  ←  pickindex  ←  evalseam  ←  pickcache
 
-- `generation` is `Generation` and nothing else, depending on
-  nothing. It is a request counter, not part of either seam's
+- `generation` is `Generation` and the memos keyed by it, depending on
+  nothing. A `Generation` is a request counter, not part of either seam's
   machinery, and six modules compare one;
 - `pickindex` is the index and every query over it — the structure a
   build produces;
@@ -3391,7 +3391,10 @@ piece of a placed `⊔` reaches that member's own placement, and a member
 is taken out on the `⊔`'s list.
 
 A member is the drawn body it has become: a fillet of the elbow, a
-pattern's whole family, and not the elbow. Taking out the last member
+pattern's whole family, and not the elbow. A group holds each body once,
+so a listed body that has since become another is the same member: the
+press re-points its entry in place, and the control says which body
+replaces which. Taking out the last member
 but one leaves a `⊔` of that one behind the same placement, so nothing
 that names the group's copy moves and adding the body back is the same
 press again; taking out the last takes the group's copy out of the
@@ -3406,7 +3409,10 @@ does, there is no button, and the fault says the steps in words.
 
 Today's means: the act is run on a scratch copy of the document, that is
 evaluated, and the faults of the two are compared, once per landed
-document (`DocSession::clears`). The faults compared are a node's own
+document (`DocSession::clears`). An answer read off a run is kept
+under that run as well as under the document it was asked of
+(`generation::RunMemo`), and until the run of an edit lands its control
+is drawn greyed with the last answer. The faults compared are a node's own
 failure, the product's, and a body nothing uses; an at-rest finding
 between bodies the product did not hold before is not among them. Two
 acts are asked only whether they land (`DocSession::lands`), since their

@@ -80,7 +80,7 @@ use crate::evalseam::{
     RangeRequest, RangeRun, RangeService, RangeState,
 };
 use crate::g1;
-use crate::generation::Generation;
+use crate::generation::{Generation, Moment, RunMemo, Settled};
 use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
@@ -577,15 +577,12 @@ pub struct DocSession {
     /// read such values. Per person and never in
     /// the document, so no `Open` or new document resets it.
     notation: Notation,
-    /// **The placement offers last read, with the generation and node they
-    /// were read for** ([`DocSession::placement_offers`]): the properties
-    /// pane asks every frame, and the offer's rows each ask the
-    /// re-point's own checks (a definition door run with the load's whole
-    /// check behind it), so they are read once per document change and
-    /// selected node, not once per frame. Keyed by
-    /// [`DocSession::generation`], which every route that changes the
-    /// shown document moves ([`DocSession::request_eval`]).
-    offers: crate::generation::GenerationMemo<RecipeNodeId, PlacementOffers>,
+    /// **The placement offers last read**
+    /// ([`DocSession::placement_offers`]), per moment and node: the
+    /// properties pane asks every frame, and the offer's rows each ask
+    /// the re-point's own checks (a definition door run with the load's
+    /// whole check behind it).
+    offers: crate::generation::RunMemo<RecipeNodeId, PlacementOffers>,
     /// **What moves with the profile last asked of, with the generation
     /// and profile it was read for** ([`DocSession::moved_with`]): the
     /// Draw on panel asks every frame and the Draw free hover on every
@@ -626,14 +623,17 @@ pub struct DocSession {
         crate::placement::Proposed,
     >,
     /// **The product door's control last read**
-    /// ([`DocSession::product_act`]), per generation and body: the
+    /// ([`DocSession::product_act`]), per moment and body: the
     /// properties pane asks every frame, and its answer stages the act.
     product_acts:
-        crate::generation::GenerationMemo<(RecipeNodeId, Option<u32>), Option<product::ProductAct>>,
+        crate::generation::RunMemo<(RecipeNodeId, Option<u32>), Option<product::ProductAct>>,
+    /// **Why each copy last asked of has no space of its own to go to**
+    /// ([`DocSession::own_space_held`]), per moment and placement.
+    own_spaces: crate::generation::RunMemo<RecipeNodeId, Option<&'static str>>,
     /// **What each offered act was found to do** ([`DocSession::lands`],
-    /// [`DocSession::clears`]), per generation: every frame's offers ask,
+    /// [`DocSession::clears`]), per moment: every frame's offers ask,
     /// and an answer is a scratch evaluation.
-    asked: crate::generation::GenerationList<(SessionOp, Option<crate::recourse::Answers>), bool>,
+    asked: crate::generation::RunMemo<(SessionOp, Option<crate::recourse::Answers>), bool>,
     /// **The last `SetBundle` committed**, with where the door's scratch
     /// solve of it stands each copy ([`DocSession::bundle_landing`]).
     landing: Option<BundleLanding>,
@@ -1325,14 +1325,15 @@ impl DocSession {
             store: Arc::new(parts::StoreRead::unbacked()),
             read_head: None,
             notation: Notation::DEFAULT,
-            offers: crate::generation::GenerationMemo::default(),
+            offers: crate::generation::RunMemo::default(),
             moved: crate::generation::GenerationMemo::default(),
             priced: std::sync::Mutex::new(None),
             repoints: crate::generation::GenerationMap::default(),
             bundles: crate::generation::GenerationMemo::default(),
             proposals: crate::generation::GenerationMemo::default(),
-            product_acts: crate::generation::GenerationMemo::default(),
-            asked: crate::generation::GenerationList::default(),
+            product_acts: crate::generation::RunMemo::default(),
+            own_spaces: crate::generation::RunMemo::default(),
+            asked: crate::generation::RunMemo::default(),
             landing: None,
         };
         session.request_eval();
@@ -1992,10 +1993,10 @@ impl DocSession {
     }
 
     /// **The placement offers for `node`** ([`crate::frame::placement_offers`])
-    /// of the committed document, read once per generation and node and
+    /// of the committed document, read once per moment and node and
     /// kept (`DocSession::offers`).
-    pub fn placement_offers(&self, node: RecipeNodeId) -> PlacementOffers {
-        self.offers.get_or(self.generation, &node, || {
+    pub fn placement_offers(&self, node: RecipeNodeId) -> Settled<PlacementOffers> {
+        self.off_the_run(&self.offers, &node, || {
             crate::frame::placement_offers(
                 self.committed_doc(),
                 &self.run_standing(),
@@ -2003,6 +2004,32 @@ impl DocSession {
                 self.tol,
             )
         })
+    }
+
+    /// The document shown and the run landed, now.
+    fn moment(&self) -> Moment {
+        Moment {
+            document: self.generation,
+            run: self.landed_generation(),
+        }
+    }
+
+    /// **An answer that reads the landed run**, kept in `memo`: asked
+    /// anew once the run is the committed document's
+    /// ([`Self::current`]), and until then the last one there was, or
+    /// `ask`'s of the run at hand, unsettled.
+    fn off_the_run<K: PartialEq + Clone, V: Clone>(
+        &self,
+        memo: &RunMemo<K, V>,
+        key: &K,
+        ask: impl FnOnce() -> V,
+    ) -> Settled<V> {
+        let settled = self.current().is_some();
+        let last = if settled { None } else { memo.last(key) };
+        Settled {
+            answer: last.unwrap_or_else(|| memo.get_or(self.moment(), key, ask)),
+            settled,
+        }
     }
 
     /// **What moves with `profile` put on another frame or taken off
@@ -7738,6 +7765,7 @@ impl core::fmt::Debug for DocSession {
             bundles: _,
             proposals: _,
             product_acts: _,
+            own_spaces: _,
             asked: _,
             landing: _,
         } = self;

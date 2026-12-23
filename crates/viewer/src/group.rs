@@ -11,6 +11,11 @@
 //! `⊔` in the space that lists one of them is the group's own, and what
 //! it lists is in the group whatever the mates say.
 //!
+//! **A group holds each body once, as the latest body it has become**:
+//! an entry of the `⊔`, or of a `⊔` it lists, whose body a feature has
+//! taken since is the same member, read as that feature's result
+//! ([`Group::replaced`]).
+//!
 //! What writes a group is the product's door
 //! ([`crate::session::SessionOp::AddToProduct`]); this module writes
 //! nothing.
@@ -21,9 +26,11 @@
 use std::collections::BTreeSet;
 
 use pncad::document::{
-    BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Speaker, Spell, VarDef,
-    VarId, VarKind,
+    Bodies, BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Speaker, Spell,
+    VarDef, VarId, VarKind,
 };
+
+use pncad::prelude::{RoleSeg, StableName};
 
 use crate::world::{Covers, RunStanding};
 
@@ -79,15 +86,39 @@ pub enum InWorld {
     },
 }
 
-/// **A group**, as the document holds it now.
+/// **A member the `⊔` lists as a body it no longer is.**
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Replaced {
+    /// The body its entry reads.
+    pub was: VarId,
+    /// What that body has become, in place of the entry: itself among
+    /// them where a feature took only members of it.
+    pub now: Vec<VarId>,
+}
+
+/// **A `⊔` whose list is to be written**, and the list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rewrite {
+    /// The `⊔`: the group's, or one it lists.
+    pub list: RecipeNodeId,
+    /// Its entries, each body once and as it is now.
+    pub entries: Vec<Spell<BodyRead<Formula>>>,
+}
+
+/// **A group**, as the document holds it now.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Group {
     /// The space the bodies stand in.
     pub space: VarId,
     /// The `⊔` that lists the group, where one does.
     pub list: Option<RecipeNodeId>,
-    /// What it lists, in its order.
+    /// The bodies it lists, those of a `⊔` it lists among them, in its
+    /// order, each as the body it has become.
     pub listed: Vec<VarId>,
+    /// Its entries that read a body another has replaced.
+    pub replaced: Vec<Replaced>,
+    /// The lists that hold them, as they are to be written.
+    pub rewrites: Vec<Rewrite>,
     /// The bodies it does not list yet, in document order.
     pub joining: Vec<Member>,
     /// Where the world holds it.
@@ -108,44 +139,53 @@ impl Group {
         let body = drawn_as(doc, read)?;
         let space = doc.space_of(body).filter(|&space| space != VarId::WORLD)?;
         let mated = mated_with(doc, standing, space, body);
-        let lists: Vec<(RecipeNodeId, Vec<VarId>)> = lists_in(doc, space)
+        let lists: Vec<RecipeNodeId> = lists_in(doc, space)
             .into_iter()
-            .filter(|(_, listed)| {
-                listed
-                    .iter()
-                    .any(|&var| drawn_as(doc, var).is_some_and(|var| mated.contains(&var)))
+            .map(|(list, _)| list)
+            .filter(|&list| {
+                bodies_listed(doc, list)
+                    .into_iter()
+                    .any(|var| !become_of(doc, standing, var).is_disjoint(&mated))
             })
             .collect();
-        let placed: Vec<(usize, Vec<VarId>)> = lists
-            .iter()
-            .enumerate()
-            .map(|(at, &(list, _))| (at, copies_in_world(doc, list)))
-            .filter(|(_, copies)| !copies.is_empty())
-            .collect();
+        let placed: Vec<(RecipeNodeId, Vec<VarId>)> = outermost(
+            doc,
+            lists
+                .iter()
+                .copied()
+                .filter(|&list| !copies_in_world(doc, list).is_empty())
+                .collect(),
+        )
+        .into_iter()
+        .map(|list| (list, copies_in_world(doc, list)))
+        .collect();
         if mated.len() < 2 && placed.is_empty() {
             return None;
         }
-        let chosen = placed.first().map_or(0, |&(at, _)| at);
-        let (list, listed) = lists
-            .get(chosen)
-            .map_or((None, Vec::new()), |(list, listed)| {
-                (Some(*list), listed.clone())
-            });
-        let held: BTreeSet<VarId> = listed
-            .iter()
-            .filter_map(|&var| drawn_as(doc, var))
-            .collect();
+        let list = placed
+            .first()
+            .map(|&(list, _)| list)
+            .or_else(|| outermost(doc, lists).first().copied());
+        let mut now = AsNow::default();
+        if let Some(list) = list {
+            now.read(doc, standing, list);
+        }
         let joining: Vec<Member> = mated
             .iter()
-            .filter(|var| !held.contains(var))
+            .filter(|&&var| !now.holds(var))
             .flat_map(|&var| members_of(doc, standing, var, product))
             .collect();
         let in_world = match &placed[..] {
             [] => {
-                let of_each: Vec<Vec<RecipeNodeId>> = held
+                let bodies: BTreeSet<VarId> = now
+                    .listed
                     .iter()
-                    .chain(mated.iter().filter(|var| !held.contains(var)))
-                    .map(|&var| {
+                    .filter_map(|&var| drawn_as(doc, var))
+                    .chain(mated.iter().copied())
+                    .collect();
+                let of_each: Vec<Vec<RecipeNodeId>> = bodies
+                    .into_iter()
+                    .map(|var| {
                         doc.placements_of_var(var)
                             .into_iter()
                             .filter(|&copy| doc.node_space(copy) == Some(VarId::WORLD))
@@ -172,7 +212,9 @@ impl Group {
         Some(Self {
             space,
             list,
-            listed,
+            listed: now.listed,
+            replaced: now.replaced,
+            rewrites: now.rewrites,
             joining,
             in_world,
         })
@@ -186,10 +228,43 @@ impl Group {
             .chain(self.joining.iter().map(|member| member.read))
     }
 
-    /// Whether the read `var` is one of its bodies.
+    /// Whether the read `var` is one of its bodies, or one an entry of it
+    /// reads and another has replaced.
     pub fn holds(&self, doc: &Doc<ProfileProgram>, var: VarId) -> bool {
         let body = drawn_as(doc, var);
-        body.is_some() && self.members().any(|member| drawn_as(doc, member) == body)
+        let was = self.replaced.iter().map(|replaced| replaced.was);
+        body.is_some()
+            && self
+                .members()
+                .chain(was)
+                .any(|member| drawn_as(doc, member) == body)
+    }
+
+    /// Whether its `⊔` holds every body of it, as it is now.
+    pub fn is_written(&self) -> bool {
+        self.list.is_some() && self.joining.is_empty() && self.rewrites.is_empty()
+    }
+
+    /// The bodies a press lists that nothing listed: those joining, and
+    /// those a feature made of members of one that stays.
+    pub fn arriving(&self) -> Vec<VarId> {
+        let made = self
+            .replaced
+            .iter()
+            .filter(|replaced| replaced.now.contains(&replaced.was))
+            .flat_map(|replaced| {
+                let was = replaced.was;
+                replaced.now.iter().copied().filter(move |&now| now != was)
+            });
+        made.chain(self.joining.iter().map(|member| member.read))
+            .collect()
+    }
+
+    /// The members a press replaces whole, each with what replaces it.
+    pub fn swapped(&self) -> impl Iterator<Item = &Replaced> {
+        self.replaced
+            .iter()
+            .filter(|replaced| !replaced.now.contains(&replaced.was))
     }
 
     /// Its bodies by name.
@@ -248,6 +323,246 @@ pub fn drawn_as(doc: &Doc<ProfileProgram>, var: VarId) -> Option<VarId> {
         };
     }
     None
+}
+
+/// **The body a pick on `node` names**, by the node and the output body
+/// that draw it: for a piece of a copy of a `⊔`, the member the piece is,
+/// through any `⊔` listed by that one; else `node`'s own.
+pub fn body_picked(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    body: Option<u32>,
+    name: Option<&StableName>,
+) -> (RecipeNodeId, Option<u32>) {
+    let member = name.and_then(|name| {
+        let mut at = list_copied(doc, node)?;
+        let mut name = name;
+        loop {
+            let (read, of) = name.path.iter().find_map(|seg| match seg {
+                RoleSeg::From { read, of } if name.node == at => Some((*read, of)),
+                _ => None,
+            })?;
+            let (node, port) = doc.defined_by(drawn_as(doc, read)?)?;
+            if !matches!(doc.node(node), Some(Node::Assemble { .. })) {
+                return Some((node, Some(u32::from(port))));
+            }
+            (at, name) = (node, of);
+        }
+    });
+    member.unwrap_or((node, body))
+}
+
+/// The `⊔` whose copy `placement` is, where it places one.
+fn list_copied(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+    doc.operation_of(doc.through_sources(doc.copied_read(placement)?).read)
+        .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })))
+}
+
+/// **Every body the read `var` puts in the product**: those a `⊔` lists
+/// for a copy of one, else `var` itself.
+pub fn bodies_of(doc: &Doc<ProfileProgram>, var: VarId) -> Vec<VarId> {
+    drawn_as(doc, var)
+        .and_then(|body| list_copied(doc, doc.operation_of(body)?))
+        .map_or_else(|| vec![var], |list| bodies_listed(doc, list))
+}
+
+/// The bodies the `⊔` `list` lists, those of each `⊔` it lists in that
+/// one's place.
+fn bodies_listed(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<VarId> {
+    let mut bodies = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut next = vec![(list, None)];
+    while let Some((at, read)) = next.pop() {
+        match doc.node(at) {
+            Some(Node::Assemble { members }) if seen.insert(at) => {
+                let rows = members.rows().into_iter().rev();
+                next.extend(rows.filter_map(|(_, r)| Some((source(doc, r.read)?, Some(r.read)))));
+            }
+            _ => bodies.extend(read.filter(|read| !bodies.contains(read))),
+        }
+    }
+    bodies
+}
+
+/// The node that draws the read `var`.
+fn source(doc: &Doc<ProfileProgram>, var: VarId) -> Option<RecipeNodeId> {
+    doc.operation_of(drawn_as(doc, var)?)
+}
+
+/// Those of `lists` no other of them lists, at any depth.
+fn outermost(doc: &Doc<ProfileProgram>, lists: Vec<RecipeNodeId>) -> Vec<RecipeNodeId> {
+    let within = |list: RecipeNodeId| {
+        let mut nested = BTreeSet::new();
+        let mut next = vec![list];
+        while let Some(at) = next.pop() {
+            if let Some(Node::Assemble { members }) = doc.node(at) {
+                for id in members.reads().filter_map(|read| source(doc, read.read)) {
+                    if nested.insert(id) {
+                        next.push(id);
+                    }
+                }
+            }
+        }
+        nested
+    };
+    let nested: BTreeSet<RecipeNodeId> = lists.iter().flat_map(|&list| within(list)).collect();
+    lists
+        .into_iter()
+        .filter(|list| !nested.contains(list))
+        .collect()
+}
+
+/// **What a `⊔` lists, each body once and as the latest body it has
+/// become**, read down the `⊔`s it lists.
+#[derive(Default)]
+struct AsNow {
+    /// The bodies met.
+    held: BTreeSet<VarId>,
+    /// The members read by their index alone, met.
+    indexed: BTreeSet<(VarId, u32)>,
+    /// The picked pieces met, each with the body it is a piece of.
+    pieces: BTreeSet<(VarId, VarId)>,
+    /// The `⊔`s met.
+    lists: BTreeSet<RecipeNodeId>,
+    listed: Vec<VarId>,
+    replaced: Vec<Replaced>,
+    rewrites: Vec<Rewrite>,
+}
+
+impl AsNow {
+    /// Reads `list`, whose entries follow what is read already; whether
+    /// any of it is new.
+    fn read(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        list: RecipeNodeId,
+    ) -> bool {
+        if !self.lists.insert(list) {
+            return false;
+        }
+        let mut entries = Vec::new();
+        let mut changed = false;
+        for (read, authored) in entries_of(doc, list) {
+            let Some(body) = drawn_as(doc, read.read) else {
+                entries.push(authored);
+                continue;
+            };
+            let takers = takers(doc, standing, body);
+            // The one member of a family an indexed entry reads.
+            let one = doc
+                .operation_of(body)
+                .filter(|_| read.is_indexed())
+                .and_then(|family| crate::world::members_read(doc, list, family, &read.at))
+                .and_then(|members| members.first().copied());
+            let piece =
+                Some(doc.through_sources(read.read).read).filter(|&read| doc.pick(read).is_some());
+            let taken = takers.iter().any(|(_, only)| match (only, one) {
+                (Some(only), Some(one)) => only.contains(&one),
+                (None, _) | (Some(_), None) => true,
+            });
+            if !taken {
+                let new = match (doc.operation_of(body), one) {
+                    _ if piece.is_some() => {
+                        let new = piece.is_some_and(|piece| {
+                            !self.held.contains(&body) && self.pieces.insert((body, piece))
+                        });
+                        if new {
+                            self.listed.push(read.read);
+                        }
+                        new
+                    }
+                    (Some(at), _) if matches!(doc.node(at), Some(Node::Assemble { .. })) => {
+                        self.read(doc, standing, at)
+                    }
+                    (_, Some(one)) => {
+                        let new = !self.held.contains(&body) && self.indexed.insert((body, one));
+                        if new && !self.listed.contains(&read.read) {
+                            self.listed.push(read.read);
+                        }
+                        new
+                    }
+                    (_, None) => {
+                        let new = self.held.insert(body);
+                        if new {
+                            self.listed.push(read.read);
+                        }
+                        new
+                    }
+                };
+                if new {
+                    entries.push(authored);
+                }
+                changed |= !new;
+                continue;
+            }
+            changed = true;
+            let now: BTreeSet<VarId> = match one {
+                None => become_of(doc, standing, body),
+                Some(one) => takers
+                    .iter()
+                    .filter(|(_, only)| only.as_ref().is_none_or(|only| only.contains(&one)))
+                    .flat_map(|&(taker, _)| doc.outputs(taker))
+                    .filter(|&out| is_a_body(doc, out))
+                    .flat_map(|out| become_of(doc, standing, out))
+                    .collect(),
+            };
+            for &var in &now {
+                if self.held.insert(var) {
+                    for member in members_of(doc, standing, var, &[]) {
+                        entries.extend(member.entries(doc));
+                        self.listed.push(member.read);
+                    }
+                }
+            }
+            self.replaced.push(Replaced {
+                was: body,
+                now: now.into_iter().collect(),
+            });
+        }
+        let holds = !entries.is_empty();
+        // A list with nothing left is dropped by the one that lists it.
+        if changed && holds {
+            self.rewrites.push(Rewrite { list, entries });
+        }
+        holds
+    }
+
+    /// Whether any of `body` is met: itself, a member or a piece of it.
+    fn holds(&self, body: VarId) -> bool {
+        self.held.contains(&body)
+            || self.indexed.iter().any(|&(of, _)| of == body)
+            || self.pieces.iter().any(|&(of, _)| of == body)
+    }
+}
+
+/// **Whether the `⊔` `list` lists each body once, as the latest body it
+/// has become**, in the lists it lists too.
+pub fn lists_each_body_once(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    list: RecipeNodeId,
+) -> bool {
+    let mut now = AsNow::default();
+    now.read(doc, standing, list) && now.rewrites.is_empty() && now.replaced.is_empty()
+}
+
+/// The entries of the `⊔` `list`, each as it reads and as authored.
+fn entries_of(
+    doc: &Doc<ProfileProgram>,
+    list: RecipeNodeId,
+) -> Vec<(BodyRead<VarId>, Spell<BodyRead<Formula>>)> {
+    let Some(node @ Node::Assemble { members }) = doc.node(list) else {
+        return Vec::new();
+    };
+    let Node::Assemble { members: written } = node.authored(doc) else {
+        unreachable!("a `⊔` is authored as one")
+    };
+    let written = match written {
+        Bodies::Spelled(entries) => entries,
+        Bodies::Family(read) => vec![Spell::All(read)],
+    };
+    members.reads().cloned().zip(written).collect()
 }
 
 /// Every `⊔` in `space` but the product's own, and what it lists.

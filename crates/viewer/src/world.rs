@@ -157,7 +157,7 @@ fn taken_by(
 /// family's own ([`Doc::member_envs`], the evaluator's enumeration).
 /// `None` where a count, an index or a member does not evaluate: that
 /// read refuses at evaluation, and is taken to read the family whole.
-fn members_read(
+pub(crate) fn members_read(
     doc: &Doc<ProfileProgram>,
     reader: RecipeNodeId,
     family: RecipeNodeId,

@@ -394,7 +394,7 @@ fn a_mated_pair_is_added_as_one_body_by_one_press_on_either() {
     rest_on(&mut session, bolt, c2, c1);
     let before = session.committed_doc().clone();
     for pressed in [c1, c2] {
-        let act = session.product_act(pressed, None).expect("a body");
+        let act = session.product_act(pressed, None).answer.expect("a body");
         assert_eq!(act.held, None);
         for member in [c1, c2] {
             assert!(act.label.contains(&said(&session, member)), "{}", act.label);
@@ -458,7 +458,7 @@ fn a_body_mated_on_later_joins_the_same_group() {
     rest_on(&mut session, bolt, c3, c2);
     assert_eq!(group_of(&session).2, [c1, c2], "mating alone adds nothing");
     let before = session.committed_doc().clone();
-    let act = session.product_act(c1, None).expect("a body");
+    let act = session.product_act(c1, None).answer.expect("a body");
     assert_eq!(
         act.label,
         format!("Add {} to the product", said(&session, c3))
@@ -596,6 +596,7 @@ fn members_the_world_holds_apart_are_not_added_together() {
     session.pump();
     let held = session
         .product_act(copy, None)
+        .answer
         .and_then(|act| act.held)
         .expect("held");
     for placement in [place, other] {
@@ -669,7 +670,7 @@ fn a_world_copy_of_the_member_before_its_fillet_is_repointed_first() {
         "{:?}",
         out.refusal
     );
-    let offers = session.placement_offers(fillet);
+    let offers = session.placement_offers(fillet).answer;
     let [repoint] = &offers[..] else {
         panic!("the fillet's own offer: {offers:?}")
     };
@@ -762,6 +763,18 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
     let mut want = vec![plate, family, family, split, split];
     want.sort();
     assert_eq!(listed, want);
+    let again = session.perform(SessionOp::AddToProduct {
+        node: plate,
+        body: None,
+    });
+    assert!(
+        matches!(
+            again.refusal,
+            Some(viewer::session::Refusal::InTheProduct { .. })
+        ),
+        "every member is listed: {:?}",
+        again.refusal
+    );
     assert!(
         session.product_fault().is_none(),
         "{:?}",
@@ -898,6 +911,225 @@ fn part_instances_mated_together_join_as_one_body() {
     assert!(session.product_fault().is_none());
 }
 
+fn distance(session: &mut DocSession, node: RecipeNodeId, value: f64) {
+    let out = session.perform(SessionOp::SetSlot {
+        node,
+        slot: pncad::document::SlotId::Distance,
+        value: viewer::props::SlotValue::of(pncad::document::Dimension::Length, value)
+            .expect("finite"),
+    });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+}
+
+/// **An answer read off a run is asked again when the next one lands**:
+/// a body that fails and is repaired is addable, and its world copy free
+/// to leave, as soon as the repair is evaluated, though both were asked
+/// in the frame between. In that frame each draws its last answer, which
+/// no press acts on.
+///
+/// Red if an answer is kept under the document alone.
+#[test]
+fn a_repaired_bodys_doors_open_when_the_repair_lands() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-repaired");
+    let copy = placed(&mut session, bolt);
+    for body in [plate, bolt] {
+        distance(&mut session, body, 0.0);
+        session.pump();
+    }
+    let failed = session.product_act(plate, None);
+    let why = failed.answer.clone().and_then(|act| act.held);
+    assert!(failed.settled && why.is_some(), "premise: {failed:?}");
+    for body in [plate, bolt] {
+        distance(&mut session, body, 0.004);
+        let between = session.product_act(plate, None);
+        assert!(!between.settled);
+        assert_eq!(between.answer, failed.answer, "nothing jumps");
+    }
+    // First asked before the landing: there is no last answer to draw.
+    assert!(!session.own_space_held(copy).settled);
+    session.pump();
+    let act = session.product_act(plate, None);
+    assert!(act.settled);
+    assert_eq!(act.answer.expect("a body").held, None);
+    let leave = session.own_space_held(copy);
+    assert!(leave.settled);
+    assert_eq!(leave.answer, None);
+}
+
+/// The product's door pressed on `node`, and undone: its label before the
+/// press, and what the group's one list held after it.
+fn pressed_again(session: &mut DocSession, node: RecipeNodeId) -> (String, Vec<RecipeNodeId>) {
+    let act = session.product_act(node, None).answer.expect("a body");
+    assert_eq!(act.held, None);
+    let before = session.committed_doc().clone();
+    let (place, list, _) = group_of(session);
+    add(session, node);
+    let (still, same, listed) = group_of(session);
+    assert_eq!((still, same), (place, list), "the group is the one it was");
+    untouched(&before, session.committed_doc(), &[list]);
+    assert!(session.product_fault().is_none());
+    one_undo(session, &before);
+    did(session, SessionOp::Undo);
+    (act.label, listed)
+}
+
+/// **A member split after the press is its two halves**, in the `⊔` the
+/// split wrote for them: every body is in the product already, so the
+/// door has nothing to bring and says so.
+///
+/// Red if the door reads the halves as bodies the group does not hold.
+#[test]
+fn a_member_split_after_the_press_is_in_the_product_already() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-split-after");
+    let copy = rested(&mut session, plate, bolt);
+    add(&mut session, copy);
+    let (place, list, _) = group_of(&session);
+    let plane = common::cut_across(&session, plate, 0.01);
+    let split = common::session_insert(
+        &mut session,
+        SessionOp::AddSplit {
+            target: plate.into(),
+            plane,
+        },
+    );
+    session.pump();
+    assert!(session.product_fault().is_none());
+    for (node, body) in [(copy, None), (split, Some(0)), (split, Some(1))] {
+        let out = session.perform(SessionOp::AddToProduct { node, body });
+        assert!(
+            matches!(
+                out.refusal,
+                Some(viewer::session::Refusal::InTheProduct { .. })
+            ),
+            "{:?}",
+            out.refusal
+        );
+    }
+    let half = |body| SessionOp::TakeFromProduct {
+        node: split,
+        body: Some(body),
+    };
+    did(&mut session, half(0));
+    did(&mut session, half(1));
+    assert_eq!(group_of(&session), (place, list, vec![copy]));
+    assert!(session.product_fault().is_none());
+}
+
+/// **A member that a feature has taken since the press is the same
+/// member**: repaired, the feature's result takes its entry in place,
+/// and the control says which replaces which. For a fillet, a chamfer, a
+/// boolean and a pattern.
+///
+/// Red if the `⊔` lists the plate beside what was made from it.
+#[test]
+fn a_member_that_became_another_is_replaced_in_place() {
+    use pncad::document::{BodyRead, Dimension, SlotId, TargetAxis};
+    use viewer::session::{BooleanSpec, PatternDirection, PatternRuleSpec};
+    for made in ["fillet", "chamfer", "boolean", "pattern"] {
+        let (mut session, plate, bolt) = plate_and_bolt(&format!("group-became-{made}"));
+        let copy = rested(&mut session, plate, bolt);
+        let edge = pncad::select::all_edges(session.evaluation().expect("landed"), plate)
+            .into_iter()
+            .next()
+            .expect("an edge");
+        // The feature, and the value that repairs it where it is made
+        // failing.
+        let (op, repaired) = match made {
+            "fillet" => (
+                SessionOp::AddFillet {
+                    target: plate,
+                    radius: common::len(1.0),
+                    selection: vec![edge],
+                },
+                Some((None, SlotId::Radius, 0.001)),
+            ),
+            "chamfer" => (
+                SessionOp::AddChamfer {
+                    target: plate,
+                    distance: common::len(1.0),
+                    selection: vec![edge],
+                },
+                Some((None, SlotId::ChamferDistance, 0.001)),
+            ),
+            "boolean" => {
+                let tool = common::xy_box_in(&mut session, [0.01, 0.01, 0.003]);
+                distance(&mut session, tool, 0.0);
+                session.pump();
+                (
+                    SessionOp::AddBoolean {
+                        spec: BooleanSpec::Subtract {
+                            from: BodyRead::plain(Operand::Node(plate)),
+                            tool: vec![BodyRead::plain(Operand::Node(tool))],
+                        },
+                    },
+                    Some((Some(tool), SlotId::Distance, 0.003)),
+                )
+            }
+            _ => (
+                SessionOp::AddPattern {
+                    input: plate.into(),
+                    count: 2,
+                    rule: PatternRuleSpec::Linear {
+                        direction: PatternDirection::Axis(TargetAxis::X),
+                        spacing: common::len(0.06),
+                    },
+                },
+                None,
+            ),
+        };
+        let result = did(&mut session, op).expect("made");
+        session.pump();
+        assert_eq!(
+            session.run_standing().lacks(result),
+            repaired.is_some(),
+            "premise: {made}"
+        );
+        add(&mut session, copy);
+        if let Some((at, slot, value)) = repaired {
+            assert_eq!(group_of(&session).2, [plate, copy], "{made}");
+            let out = session.perform(SessionOp::SetSlot {
+                node: at.unwrap_or(result),
+                slot,
+                value: viewer::props::SlotValue::of(Dimension::Length, value).expect("finite"),
+            });
+            assert!(out.refusal.is_none(), "{made}: {:?}", out.refusal);
+        } else {
+            // A pattern has a value wherever its body does, so the list
+            // that reads the body beside it is written by hand.
+            let list = group_of(&session).1;
+            let (doc, _) = common::edited(
+                session.committed_doc(),
+                pncad::document::DocEdit::SetMembers {
+                    node: list,
+                    members: pncad::document::Bodies::spelled(vec![
+                        BodyRead::plain(Operand::Node(plate)),
+                        BodyRead::plain(Operand::Node(copy)),
+                    ]),
+                },
+                Tol::witness(),
+            );
+            session = common::inline_without_door(doc, Tol::witness());
+        }
+        session.pump();
+        assert!(
+            !session.run_standing().lacks(result),
+            "premise: {made} is repaired"
+        );
+        for pressed in [plate, copy, result] {
+            let (label, listed) = pressed_again(&mut session, pressed);
+            assert_eq!(listed, [result, copy], "{made}, in place");
+            assert_eq!(
+                label,
+                format!(
+                    "Replace {} with {} in the product",
+                    said(&session, plate),
+                    said(&session, result)
+                )
+            );
+        }
+    }
+}
+
 /// **"Into a space of its own" is offered only where one press gives the
 /// copy one and breaks nothing**; where it does not, the steps are said.
 ///
@@ -910,20 +1142,27 @@ fn a_space_of_its_own_is_offered_only_where_it_lands() {
         common::into_space(&mut session, copy, VarId::WORLD);
         session.pump();
     }
-    assert_eq!(session.own_space_held(c1), None);
-    assert_eq!(session.own_space_held(c2), None);
+    assert_eq!(session.own_space_held(c1).answer, None);
+    assert_eq!(session.own_space_held(c2).answer, None);
     rest_on(&mut session, bolt, c2, c1);
     let mated = session
         .own_space_held(c2)
+        .answer
         .expect("its mate reads the world");
     assert!(mated.contains("strike"), "{mated}");
-    let rested_on = session.own_space_held(c1).expect("copy 2 rests on it");
+    let rested_on = session
+        .own_space_held(c1)
+        .answer
+        .expect("copy 2 rests on it");
     assert_ne!(mated, rested_on);
     did(&mut session, SessionOp::Undo);
     did(&mut session, SessionOp::Undo);
     let (mut session, _, c1, _, _) = bolts("own-space-product");
     add(&mut session, c1);
-    let read = session.own_space_held(c1).expect("the product reads it");
+    let read = session
+        .own_space_held(c1)
+        .answer
+        .expect("the product reads it");
     assert!(read.contains("out of the product"), "{read}");
 }
 

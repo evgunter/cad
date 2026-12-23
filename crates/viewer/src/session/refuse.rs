@@ -770,9 +770,9 @@ pub enum Refusal {
         /// The body's node.
         node: SpokenNode,
     },
-    /// **Take out of the product** was asked of a member of a group while
-    /// a pick names a piece of the group's copy that is it: the pick
-    /// would name a piece the copy no longer holds.
+    /// A member of a group was to be taken out of it, or replaced by what
+    /// it has become, while a pick names a piece of the group's copy that
+    /// is it: the pick would name a piece the copy no longer holds.
     PieceRead {
         /// The member.
         node: SpokenNode,
@@ -1682,9 +1682,7 @@ impl Refusal {
                 " picks ",
                 node(held),
                 " in the product's copy of it: re-pick or delete what reads that first, then \
-                 take ",
-                node(held),
-                " out"
+                 try again"
             ),
             Self::GroupApart { copies } => {
                 let each = Sentence::joined(

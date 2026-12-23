@@ -1,7 +1,7 @@
 //! A request's identity across the three seams, a monotone counter, and
 //! the memos the session keys by it: [`GenerationMemo`], one slot, and
-//! [`GenerationMap`] and [`GenerationList`], every key asked this
-//! generation.
+//! [`GenerationMap`], every key asked this generation, and [`RunMemo`],
+//! every key asked of one document and one run.
 //!
 //! **This module depends on nothing** — not the kernel, not another
 //! module of this crate — and that is the whole reason it is a module
@@ -51,7 +51,8 @@ impl Generation {
 /// **A value derived once per generation and key, and kept**: one slot,
 /// answered while both still match and derived again otherwise — what
 /// the session keeps for a question the panes ask every frame of the
-/// committed document. Behind a mutex because the panes ask through a
+/// committed document alone (one that reads the landed run too is a
+/// [`RunMemo`]'s). Behind a mutex because the panes ask through a
 /// shared borrow.
 pub struct GenerationMemo<K, V>(std::sync::Mutex<Option<(Generation, K, V)>>);
 
@@ -116,35 +117,89 @@ impl<K: Ord + Clone, V: Clone> GenerationMap<K, V> {
     }
 }
 
-/// What one generation holds, each value beside its key.
-type Kept<K, V> = (Generation, Vec<(K, V)>);
+/// **When a question was asked**: the document it was asked of, and the
+/// run that had landed. A run lands generations after the document that
+/// asked for it, so an answer read off both is told by both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Moment {
+    /// The shown document's generation.
+    pub document: Generation,
+    /// The landed run's, where one has landed.
+    pub run: Option<Generation>,
+}
 
-/// **[`GenerationMap`] for a key with no order**: a few keys a
-/// generation, found by equality.
-pub struct GenerationList<K, V>(std::sync::Mutex<Option<Kept<K, V>>>);
+/// What one moment answered, each value beside its key.
+type Answers<K, V> = Vec<(K, V)>;
 
-impl<K, V> Default for GenerationList<K, V> {
+/// **Answers read off a run as well as a document**, every key asked at
+/// one [`Moment`] kept: a run landing asks each again. What the moment
+/// before answered is kept beside them, for a control to go on drawing
+/// while its question has no answer yet ([`Self::last`]).
+///
+/// Keys are found by equality, and one moment holds them all: a key that
+/// is a draft moving each frame belongs in a [`GenerationMemo`].
+pub struct RunMemo<K, V>(std::sync::Mutex<Kept<K, V>>);
+
+struct Kept<K, V> {
+    now: Option<(Moment, Answers<K, V>)>,
+    before: Answers<K, V>,
+}
+
+impl<K, V> Default for RunMemo<K, V> {
     fn default() -> Self {
-        Self(std::sync::Mutex::new(None))
+        Self(std::sync::Mutex::new(Kept {
+            now: None,
+            before: Vec::new(),
+        }))
     }
 }
 
-impl<K: PartialEq + Clone, V: Clone> GenerationList<K, V> {
-    /// The value kept for `generation` and `key`, or `derive`'s, kept.
-    pub fn get_or(&self, generation: Generation, key: &K, derive: impl FnOnce() -> V) -> V {
-        let mut memo = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let kept = match memo.as_mut() {
-            Some((at, kept)) if *at == generation => kept,
-            _ => &mut memo.insert((generation, Vec::new())).1,
-        };
-        if let Some((_, value)) = kept.iter().find(|(held, _)| held == key) {
-            return value.clone();
+impl<K: PartialEq + Clone, V: Clone> RunMemo<K, V> {
+    /// The value kept for `moment` and `key`, or `derive`'s, kept.
+    pub fn get_or(&self, moment: Moment, key: &K, derive: impl FnOnce() -> V) -> V {
+        let mut kept = self.kept();
+        match kept.now.as_ref() {
+            Some((at, answers)) if *at == moment => {
+                if let Some((_, value)) = answers.iter().find(|(held, _)| held == key) {
+                    return value.clone();
+                }
+            }
+            _ => {
+                let gone = kept.now.replace((moment, Vec::new()));
+                kept.before = gone.map(|(_, answers)| answers).unwrap_or_default();
+            }
         }
         let value = derive();
-        kept.push((key.clone(), value.clone()));
+        if let Some((_, answers)) = kept.now.as_mut() {
+            answers.push((key.clone(), value.clone()));
+        }
         value
     }
+
+    /// The last value kept for `key`, at the last moment asked or the one
+    /// before it.
+    pub fn last(&self, key: &K) -> Option<V> {
+        let kept = self.kept();
+        let now = kept.now.iter().flat_map(|(_, answers)| answers);
+        now.chain(&kept.before)
+            .find(|(held, _)| held == key)
+            .map(|(_, value)| value.clone())
+    }
+
+    fn kept(&self) -> std::sync::MutexGuard<'_, Kept<K, V>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// **An answer, and whether it is the shown document's**: a control draws
+/// it either way, live only where it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settled<V> {
+    /// The answer.
+    pub answer: V,
+    /// `false` while the run it reads is of an earlier document, and
+    /// `answer` is the last one there was.
+    pub settled: bool,
 }

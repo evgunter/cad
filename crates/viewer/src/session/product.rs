@@ -21,7 +21,8 @@ use pncad::prelude::{RoleSeg, StableName};
 use super::{
     Current, DocSession, OpOutcome, PlaceTarget, Refusal, SessionOp, Takeover, retarget, select,
 };
-use crate::group::{self, Group, InWorld};
+use crate::generation::Settled;
+use crate::group::{self, Group, InWorld, Replaced, Rewrite};
 use crate::recourse::Answers;
 use crate::world::{self, RunStanding};
 
@@ -128,7 +129,7 @@ impl Door {
                     now: doc.spoken(*now),
                 }),
                 InWorld::Copies(copies)
-                    if group.joining.is_empty()
+                    if group.is_written()
                         && !product.iter().any(|&held| group.holds(doc, held)) =>
                 {
                     match copies.iter().find(|&&copy| in_product(copy)) {
@@ -162,23 +163,37 @@ impl Door {
         Ok(Self::Place(body))
     }
 
-    /// The bodies the act brings that the product does not hold, by
-    /// name; `read` is the one it was asked of.
-    fn names(&self, doc: &Doc<ProfileProgram>, read: VarId) -> String {
-        match self {
-            Self::Group(group) => {
-                let product = world::product_reads(doc);
-                let held = matches!(&group.in_world, InWorld::Copies(copies)
-                    if copies.iter().any(|copy| product.contains(copy)));
-                if held && !group.joining.is_empty() {
-                    let joining: Vec<VarId> =
-                        group.joining.iter().map(|member| member.read).collect();
-                    group::named(doc, &joining)
-                } else {
-                    group.said(doc)
-                }
-            }
-            Self::Add(_) | Self::IntoWorld { .. } | Self::Place(_) => group::named(doc, &[read]),
+    /// What the act does, by name: the bodies it brings that the product
+    /// does not hold, and each member it replaces with what that has
+    /// become; `read` is the body it was asked of.
+    fn says(&self, doc: &Doc<ProfileProgram>, read: VarId) -> String {
+        let Self::Group(group) = self else {
+            return format!("Add {} to the product", group::named(doc, &[read]));
+        };
+        let product = world::product_reads(doc);
+        let held = matches!(&group.in_world, InWorld::Copies(copies)
+            if copies.iter().any(|copy| product.contains(copy)));
+        let added = if held {
+            group::named(doc, &group.arriving())
+        } else {
+            group.said(doc)
+        };
+        let swapped: Vec<String> = group
+            .swapped()
+            .map(|Replaced { was, now }| {
+                format!(
+                    "{} with {}",
+                    group::named(doc, &[*was]),
+                    group::named(doc, now)
+                )
+            })
+            .collect();
+        let swapped = swapped.join(" and ");
+        match (added.is_empty(), swapped.is_empty()) {
+            (true, false) => format!("Replace {swapped} in the product"),
+            (false, false) => format!("Add {added} to the product, replacing {swapped}"),
+            (true, true) => format!("Add {} to the product", group.said(doc)),
+            (false, true) => format!("Add {added} to the product"),
         }
     }
 }
@@ -443,17 +458,42 @@ impl DocSession {
         held: &dyn Fn(RecipeNodeId) -> bool,
         (moved, seed): (&mut Moved, &mut Option<crate::evalseam::Seed>),
     ) -> Result<VarId, Refusal> {
-        let joining = group
-            .joining
-            .iter()
-            .flat_map(|member| member.entries(run.doc()));
+        let doc = run.doc();
+        for replaced in &group.replaced {
+            let is_it = |read: VarId| group::drawn_as(doc, read) == Some(replaced.was);
+            if let Some(pick) = piece_picked(doc, &is_it)
+                && let Some(node) = doc.operation_of(replaced.was)
+            {
+                return Err(Refusal::PieceRead {
+                    node: doc.spoken(node),
+                    pick: doc.spoken_var(pick),
+                });
+            }
+        }
+        let joining = group.joining.iter().flat_map(|member| member.entries(doc));
+        let mut rewrites = group.rewrites.clone();
         let list = match group.list {
-            Some(node) if group.joining.is_empty() => node,
             Some(node) => {
-                let mut members = listed(run.doc(), node);
-                members.extend(joining);
-                let members = Bodies::Spelled(members);
-                apply(run, DocEdit::SetMembers { node, members })?;
+                let mut joining = joining.peekable();
+                if joining.peek().is_some() {
+                    match rewrites.iter_mut().find(|rewrite| rewrite.list == node) {
+                        Some(rewrite) => rewrite.entries.extend(joining),
+                        None => rewrites.push(Rewrite {
+                            list: node,
+                            entries: listed(doc, node).into_iter().chain(joining).collect(),
+                        }),
+                    }
+                }
+                for Rewrite { list, entries } in rewrites {
+                    let members = Bodies::Spelled(entries);
+                    apply(
+                        run,
+                        DocEdit::SetMembers {
+                            node: list,
+                            members,
+                        },
+                    )?;
+                }
                 node
             }
             None => {
@@ -461,6 +501,10 @@ impl DocSession {
                 run.insert(Node::Assemble { members }).map_err(refused)?
             }
         };
+        assert!(
+            group::lists_each_body_once(run.doc(), &self.run_standing(), list),
+            "a group's `⊔` lists each body once, as the latest body it has become"
+        );
         let place = match &group.in_world {
             InWorld::Copies(copies) => {
                 let copy = copies
@@ -512,27 +556,28 @@ impl DocSession {
     /// **The product door on the body `node` draws**, as its control
     /// says it: the label naming every body one press brings, and the
     /// act's own refusal where it does not land. `None` for a node with
-    /// no body. Read once per generation and body.
-    pub fn product_act(&self, node: RecipeNodeId, body: Option<u32>) -> Option<ProductAct> {
-        self.product_acts
-            .get_or(self.generation, &(node, body), || {
-                let doc = self.committed_doc();
-                let read = read_of(doc, node, body).ok()?;
-                let door = Door::of(doc, &self.run_standing(), &world::product_reads(doc), read);
-                let label = match &door {
-                    Ok(door @ Door::Group(_)) => {
-                        format!("Add {} to the product", door.names(doc, read))
-                    }
-                    _ => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
-                };
-                let joins = matches!(&door, Ok(Door::Group(group))
-                    if group.list.is_some() && !group.joining.is_empty());
-                let held = door
-                    .and_then(|_| self.recordable(&SessionOp::AddToProduct { node, body }))
-                    .err()
-                    .map(|refusal| self.words(&refusal));
-                Some(ProductAct { label, joins, held })
-            })
+    /// no body. Read once per moment and body.
+    pub fn product_act(
+        &self,
+        node: RecipeNodeId,
+        body: Option<u32>,
+    ) -> Settled<Option<ProductAct>> {
+        self.off_the_run(&self.product_acts, &(node, body), || {
+            let doc = self.committed_doc();
+            let read = read_of(doc, node, body).ok()?;
+            let door = Door::of(doc, &self.run_standing(), &world::product_reads(doc), read);
+            let label = match &door {
+                Ok(door @ Door::Group(_)) => door.says(doc, read),
+                _ => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
+            };
+            let joins = matches!(&door, Ok(Door::Group(group))
+                    if group.list.is_some() && !group.is_written());
+            let held = door
+                .and_then(|_| self.recordable(&SessionOp::AddToProduct { node, body }))
+                .err()
+                .map(|refusal| self.words(&refusal));
+            Some(ProductAct { label, joins, held })
+        })
     }
 
     /// `refusal`, in the committed document's words.
@@ -562,13 +607,13 @@ impl DocSession {
     /// scratch document: `op` staged on the committed one, that
     /// evaluated from the landed run, and the failures of the two
     /// compared: each node's own, the product's, and the bodies nothing
-    /// uses. Asked once per landed document.
+    /// uses. Asked once per landed document, and `false` while the run
+    /// is not the committed document's.
     pub fn clears(&self, answers: Answers, op: &SessionOp) -> bool {
-        self.asked(op, Some(answers), || {
-            self.derived
-                .landed
-                .as_ref()
-                .is_some_and(|run| self.leaves_clear(run, answers, op))
+        self.current().is_some_and(|current| {
+            self.asked(op, Some(answers), || {
+                self.leaves_clear(current.run, answers, op)
+            })
         })
     }
 
@@ -579,7 +624,7 @@ impl DocSession {
         derive: impl FnOnce() -> bool,
     ) -> bool {
         self.asked
-            .get_or(self.generation, &(op.clone(), answers), derive)
+            .get_or(self.moment(), &(op.clone(), answers), derive)
     }
 
     /// `op` staged, where the history would record it: every check the
@@ -659,8 +704,14 @@ impl DocSession {
 
     /// **Why a copy in the world has no "Into a space of its own"**, and
     /// the steps to it: `None` where one press gives it one and raises no
-    /// failure.
-    pub fn own_space_held(&self, placement: RecipeNodeId) -> Option<&'static str> {
+    /// failure. Read once per moment and placement.
+    pub fn own_space_held(&self, placement: RecipeNodeId) -> Settled<Option<&'static str>> {
+        self.off_the_run(&self.own_spaces, &placement, || {
+            self.own_space_asked(placement)
+        })
+    }
+
+    fn own_space_asked(&self, placement: RecipeNodeId) -> Option<&'static str> {
         let op = SessionOp::IntoOwnSpace { placement };
         if self.clears(Answers::Probe, &op) {
             return None;
@@ -697,7 +748,10 @@ impl Current<'_> {
     /// [`DocSession::product_act`]'s label for the body `node` draws, on
     /// the row that names it.
     pub(crate) fn unused_label(self, node: RecipeNodeId) -> Option<String> {
-        self.session.product_act(node, None).map(|act| act.label)
+        self.session
+            .product_act(node, None)
+            .answer
+            .map(|act| act.label)
     }
 
     /// The label of the product door on the body `node` draws, every
@@ -706,7 +760,7 @@ impl Current<'_> {
         let doc = self.doc();
         let read = read_of(doc, node, None).ok()?;
         let door = Door::of(doc, self.run_standing(), &world::product_reads(doc), read).ok()?;
-        Some(format!("Add {} to the product", door.names(doc, read)))
+        Some(door.says(doc, read))
     }
 
     /// **What one press brings into the world for a product reading
@@ -781,28 +835,30 @@ fn taken_out(
     if let Some(read) = world::product_read_of(doc, var) {
         return super::write_product(run, &without(read)).map_err(refused);
     }
-    let Some((list, copy)) = group::listed_in_product(doc, var) else {
-        return Err(Refusal::NotInTheProduct {
-            node: doc.spoken(node),
+    // A `⊔` left with nothing goes out of the one that lists it.
+    let mut out = var;
+    let (list, left) = loop {
+        let Some((list, copy)) = group::listed_in_product(doc, out) else {
+            return Err(Refusal::NotInTheProduct {
+                node: doc.spoken(node),
+            });
+        };
+        let body = group::drawn_as(doc, out);
+        let mut left = listed(doc, list);
+        left.retain(|entry| {
+            !world::read_var(doc, &entry.read().read)
+                .is_some_and(|read| group::drawn_as(doc, read) == body)
         });
+        if !left.is_empty() {
+            break (list, left);
+        }
+        match doc.output(list, 0) {
+            Some(whole) if group::listed_in_product(doc, whole).is_some() => out = whole,
+            _ => return super::write_product(run, &without(copy)).map_err(refused),
+        }
     };
     let body = group::drawn_as(doc, var);
-    let is_it = |read: VarId| group::drawn_as(doc, read) == body;
-    let mut left = listed(doc, list);
-    left.retain(|entry| !world::read_var(doc, &entry.read().read).is_some_and(is_it));
-    if left.is_empty() {
-        return super::write_product(run, &without(copy)).map_err(refused);
-    }
-    let picked = doc.vars().iter().find_map(|(&var, held)| match held.def() {
-        VarDef::Pick(pick) => pick.of.iter().copied().any(is_it).then_some(var),
-        VarDef::Select(select) => select
-            .names
-            .iter()
-            .any(|name| of_a_piece(name, list, &is_it))
-            .then_some(var),
-        _ => None,
-    });
-    if let Some(pick) = picked {
+    if let Some(pick) = piece_picked(doc, &|read| group::drawn_as(doc, read) == body) {
         return Err(Refusal::PieceRead {
             node: doc.spoken(node),
             pick: doc.spoken_var(pick),
@@ -817,13 +873,26 @@ fn taken_out(
     )
 }
 
-/// Whether `name` is an entity of a piece the `⊔` `list` holds by a read
-/// `is_it` answers to, under whatever `⊔` lists that one.
-fn of_a_piece(name: &StableName, list: RecipeNodeId, is_it: &dyn Fn(VarId) -> bool) -> bool {
+/// The pick or selection that names a piece some `⊔` holds by a read
+/// `is_it` answers to.
+fn piece_picked(doc: &Doc<ProfileProgram>, is_it: &dyn Fn(VarId) -> bool) -> Option<VarId> {
+    doc.vars().iter().find_map(|(&var, held)| match held.def() {
+        VarDef::Pick(pick) => pick.of.iter().any(|&read| is_it(read)).then_some(var),
+        VarDef::Select(select) => select
+            .names
+            .iter()
+            .any(|name| of_a_piece(doc, name, is_it))
+            .then_some(var),
+        _ => None,
+    })
+}
+
+/// Whether `name` is an entity of a piece a `⊔` holds by a read `is_it`
+/// answers to, under whatever `⊔` lists that one.
+fn of_a_piece(doc: &Doc<ProfileProgram>, name: &StableName, is_it: &dyn Fn(VarId) -> bool) -> bool {
+    let list = matches!(doc.node(name.node), Some(Node::Assemble { .. }));
     name.path.iter().any(|seg| match seg {
-        RoleSeg::From { read, of } => {
-            (name.node == list && is_it(*read)) || of_a_piece(of, list, is_it)
-        }
+        RoleSeg::From { read, of } => (list && is_it(*read)) || of_a_piece(doc, of, is_it),
         _ => false,
     })
 }
