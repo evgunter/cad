@@ -459,11 +459,11 @@ pub(crate) fn in_band(diag: &geom_core::Indeterminate) -> bool {
 /// whose margin is kept (a contact's, recorded as a coincidence) goes
 /// to the same funnel's `decide_reported` or `decide_magnitude_reported`,
 /// which classify and record exactly as this does.
-pub(crate) fn decide<T: Decide, A: geom_core::MarginTerms>(
-    name: &'static str,
+pub(crate) fn decide<T: Decide, A: geom_core::MarginTerms, N: geom_core::decision::Names>(
+    name: N,
     margin: Margin<T, A>,
     band: Band,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, N::Escalation> {
     geom_core::k_stats::decide(name, margin, band)
 }
 
@@ -9774,9 +9774,11 @@ pub(crate) fn tier3_local_checks_marked<
                     // distance, so it carries the boundary's ending; any
                     // other reading in band is the side's.
                     Err(diag) => {
-                        let reading = if diag.predicate.is_some_and(|p| {
-                            p.starts_with("curve_carrier_") || p.starts_with("curve_pair_span_")
-                        }) {
+                        let reading = if diag.decided::<geom::CarrierRead>().is_some()
+                            || diag
+                                .predicate
+                                .is_some_and(|p| p.starts_with("curve_pair_span_"))
+                        {
                             Undecided::Boundary(diag)
                         } else {
                             Undecided::Side(SideUnread::Banded(diag))
@@ -18970,7 +18972,7 @@ mod tests {
                 _ => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
-                        if d.predicate == Some("curve_carrier_gap")
+                        if d.predicate == Some(geom::CarrierRead::Gap.key())
                 ),
             };
             assert!(ok, "{name}: wrong verdict");

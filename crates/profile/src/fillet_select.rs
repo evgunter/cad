@@ -114,7 +114,7 @@ use geom_core::{Bounds, Ends};
 /// the corner on both carriers at once: by symmetric distances along
 /// the line, and angularly about each arc center. The corner strictly
 /// off L and distinct candidates are guaranteed by the
-/// `fillet_corner_turn` and offset-clearance gates, so the dominance is
+/// `Gate::FilletCornerTurn` and offset-clearance gates, so the dominance is
 /// strict and rungs 2–3 are unreachable through this constructor in
 /// exact arithmetic — they exist as the total, documented fallback for
 /// computed-value collisions on the diagnostic channel. Enclosing
@@ -299,8 +299,9 @@ mod tests {
     /// enumerated first).
     #[test]
     fn an_undecided_candidate_answers_only_where_it_ranks_first() {
-        use crate::gate::{Gate, decide};
+        use crate::gate::Gate;
         use crate::sugar::{ArcFilletCandidate, UndecidedCandidate};
+        use geom_core::k_stats::decide;
         use geom_core::{Point2, Sign};
         let mk = |sb: [f64; 2]| ArcFilletCandidate {
             t1: Point2::new(0.0, 0.0),
