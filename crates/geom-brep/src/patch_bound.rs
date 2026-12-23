@@ -1053,11 +1053,15 @@ fn rational_cells(
 /// # Errors
 ///
 /// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeAboveCeiling`].
-fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Cow<'_, [f64]>, PatchBoundError> {
+fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundError> {
     // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
-    let weights = n.weights_f64_interim();
+    // A weight that is no point reads NaN, which the regime refuses.
+    let point = |w: &Interval| {
+        if w.lo() == w.hi() { w.lo() } else { f64::NAN }
+    };
+    let weights: Vec<f64> = n.weights().iter().map(point).collect();
     if !weights
         .iter()
         .all(|w| geom_core::spline::weight_in_regime(*w))
@@ -1069,7 +1073,7 @@ fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Cow<'_, [f64]>, PatchB
     if 3 * degree > QUOTIENT_MAX_DEGREE {
         return Err(PatchBoundError::DegreeAboveCeiling);
     }
-    Ok(unit_scale_exact(weights).map_or(Cow::Borrowed(weights), |(_, scaled)| Cow::Owned(scaled)))
+    Ok(unit_scale_exact(&weights).map_or(weights, |(_, scaled)| scaled))
 }
 
 /// A span cell of a chart: its knot spans' indices, and its `u` and `v`
