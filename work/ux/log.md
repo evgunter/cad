@@ -3536,3 +3536,18 @@ selected, the greyed re-point button names no target and says on hover to
 select the body it should copy; it had read "Re-point the copy of X onto the
 copy of X". 9818 or 9783, whichever lands second, changes the four offers in
 `recourse.rs` to the new words.
+
+**01:39Z. 9792 merges (mate rows).** Clicking anywhere in a mate's row focuses
+it, a mate is removed by a button and can be put back, and a kind change keeps
+what the row was given and says what the new kind can't read. Three P1 rows
+close. On the tree that lands: format, clippy with all features, the browser
+build's clippy, the gate scripts, the slow-list names, and 279 of 279 tests
+where the change meets main. Its lane ran the viewer's 2,156 fast tests and
+553 around mates on the head before. Left out, as known: the label test that
+takes about 17 minutes until 9836. Filed: the row says what to pick twice, in
+different words (P2, easy).
+
+**9819: one MAJOR on its delta, with its lane.** The camera follows a member
+back to a copy that is no longer there and leaves the viewport empty. Ruled:
+the target moves by where the member is drawn in the new picture less where
+it was drawn in the old, and by nothing where the new one doesn't draw it.
