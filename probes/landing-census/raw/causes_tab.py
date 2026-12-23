@@ -60,7 +60,8 @@ def st(row):
         r=subprocess.run(['git','-C','/home/user/cad','show',f'{ref}:work/{row}.md'],capture_output=True,text=True)
         if r.returncode==0:
             g=lambda k:(re.search(rf'^{k}: *(.*)$',r.stdout,re.M) or [0,'-'])[1]
-            return f'{row} ({g("priority")}, {g("status")}, on {{"origin/main":"main","HEAD":"the gate or this branch"}.get(ref,"the gate")})'
+            where={'origin/main':'main','HEAD':'this branch'}.get(ref,'the gate')
+            return f'{row} ({g("priority")}, {g("status")}, on {where})'
     return row+' (not found)'
 S={}
 for f in ('sm.jsonl','su.jsonl'):
