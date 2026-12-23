@@ -61,3 +61,12 @@ swept in, whose unit relation needs no such product
 (`work/lathe/an-extrudes-cap-carrier-is-minted-by-newell-not-by-its-frame.md`);
 or a wider ring, which is known to cost time and to lose other discharges
 (`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`).
+
+## 2026-12-23: a line along two such normals' cross freezes too
+
+Measured from PR 10183. A line through a face's edge along `n₁ × n₂` over
+its length has `n₁·d = 0` exactly, and on full-mantissa boxes the certificate
+cannot show it together with the start's height: one identity of both parts
+freezes at 256 bits, where each part is decided alone. The cost of a wider
+ring on four documents, and what it decides, are on
+`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`.

@@ -4,7 +4,7 @@ kind: issue
 title: On a face micrometres wide the planes' line of a section edge is worse than its chord, and a split that chords certify refuses at a box of no width
 status: open
 opened: 2026-12-23
-priority: P3
+priority: P2
 cost: M
 design: true
 refs: [a-section-edge-takes-the-line-its-planes-determine]
