@@ -5,6 +5,7 @@ title: A cylinder node where the two walls share only one ellipse was asked of n
 status: open
 opened: 2026-12-23
 priority: P1
+pr: 9903
 cost: M
 branch: embedgate/cylinder-node
 ---

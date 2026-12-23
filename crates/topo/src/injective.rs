@@ -22851,6 +22851,24 @@ fn pencil_weights(s: &Quadratic, o: &Quadratic, p: &Quadratic) -> Option<(f64, f
     (lambda.is_finite() && mu.is_finite() && mu != 0.0).then_some((lambda, mu))
 }
 
+/// **Whether two carriers are one pencil to within the band**: what one's
+/// quadric leaves over the other's and the product of two planes, over that
+/// carrier's radius `r`, decided within the band over the image of every
+/// one of `parts`. The one decision [`pencil`] and [`arc_pencil`] make of a
+/// residual.
+fn one_pencil(residual: &Quadratic, r: Interval, parts: &[&Presented<'_>], band: Band) -> bool {
+    parts.iter().all(|q| {
+        matches!(
+            decide(
+                SELF_INTERSECTION_PENCIL,
+                Margin::of(residual.over(q.whole()) / r),
+                band
+            ),
+            Ok(Sign::Zero)
+        )
+    })
+}
+
 /// What the pencil read of a lens cell ([`pencil`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pencil {
@@ -23209,17 +23227,7 @@ fn pencil<'p>(
             continue;
         }
         let residual = qs.less(lambda, &qo).less(mu, &qp);
-        let within = [qe, qf].iter().all(|q| {
-            matches!(
-                decide(
-                    SELF_INTERSECTION_PENCIL,
-                    Margin::of(residual.over(q.whole()) / r),
-                    band
-                ),
-                Ok(Sign::Zero)
-            )
-        });
-        if !within {
+        if !one_pencil(&residual, r, &[qe, qf], band) {
             continue;
         }
         let side = match (mu > 0.0, side_e == side_f) {
@@ -23253,11 +23261,11 @@ fn one_arc_node(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<OneArcNode>
             let at: Vec<usize> = (0..edges.len())
                 .filter(|&i| edges[i].ends.contains(&v))
                 .collect();
-            let shared = |i: usize| q.boundary.edges.iter().any(|o| o.key == edges[i].key);
+            let on_both = |i: usize| q.boundary.edges.iter().any(|o| o.key == edges[i].key);
             match *at.as_slice() {
                 [i, j] if closed(&edges[i]) || closed(&edges[j]) => None,
-                [i, j] if shared(i) && !shared(j) => Some([i, j]),
-                [i, j] if shared(j) && !shared(i) => Some([j, i]),
+                [i, j] if on_both(i) && !on_both(j) => Some([i, j]),
+                [i, j] if on_both(j) && !on_both(i) => Some([j, i]),
                 _ => None,
             }
         };
@@ -23426,14 +23434,14 @@ fn arc_pencil<'p>(
         let kappa_along = |t: Vec3<Interval>| {
             at(2.0) * plane_e.1.dot(t).abs() * plane_2.1.dot(t).abs() / (r * at(3.0))
         };
-        let Some(bisectors) = own
+        let Some(halfway) = own
             .map(|h| unit_iv(along_e + h))
             .into_iter()
             .collect::<Option<Vec<_>>>()
         else {
             continue;
         };
-        let kappa = bisectors
+        let kappa = halfway
             .into_iter()
             .chain(own)
             .map(kappa_along)
@@ -23476,14 +23484,7 @@ fn arc_pencil<'p>(
         let residual = qs
             .less(lambda, &qo)
             .less(1.0, &Quadratic::product(c, [plane_e, plane_2]));
-        if !matches!(
-            decide(
-                SELF_INTERSECTION_PENCIL,
-                Margin::of(residual.over(qe.whole()) / r),
-                band
-            ),
-            Ok(Sign::Zero)
-        ) {
+        if !one_pencil(&residual, r, &[&qe], band) {
             continue;
         }
         let side = if side_e == side_2 {
@@ -48538,11 +48539,11 @@ mod presentation_rows {
             let x = quadrant_piece(&sa, &ba, &local, 1, cell);
             let y = quadrant_piece(&sb, &bb, &local, 2, cell);
             let got = certify_pair(&x, &y, &near, band());
-            let swapped = certify_pair(&y, &x, &near, band());
+            let other_way = certify_pair(&y, &x, &near, band());
             assert_eq!(
                 matches!(got, Outcome::Certified { .. }),
-                matches!(swapped, Outcome::Certified { .. }),
-                "{self:?}: either way round: {got:?}, {swapped:?}"
+                matches!(other_way, Outcome::Certified { .. }),
+                "{self:?}: either way round: {got:?}, {other_way:?}"
             );
             got
         }
@@ -48677,17 +48678,17 @@ mod presentation_rows {
             .ask()
         };
         let (within, past) = (band().zero() / 4.0, 3.0 * band().escalate());
-        for sign in [1.0, -1.0] {
+        for way in [1.0, -1.0] {
             for by_radius in [true, false] {
                 let moved = |d: f64, h: f64| {
-                    let d = sign * d;
+                    let d = way * d;
                     if by_radius {
                         ask(1.0 + d, [0.0; 3], h)
                     } else {
                         ask(1.0, [d, 0.0, 0.0], h)
                     }
                 };
-                let what = format!("by radius {by_radius}, {sign}");
+                let what = format!("by radius {by_radius}, {way}");
                 let got = moved(within, 0.02);
                 assert!(certifies(&got), "{what}, within the band: {got:?}");
                 for h in [0.02, 2e-3, 2e-4, 2e-5] {
@@ -48698,10 +48699,10 @@ mod presentation_rows {
             // `2δh` is three escalations at a reach of 0.02, and a quarter
             // of the band's zero where it is read within.
             let h = 0.02;
-            let got = ask(1.0, [0.0, 0.0, sign * past / (2.0 * h)], h);
-            assert!(!certifies(&got), "along z {sign}, past it: {got:?}");
-            let got = ask(1.0, [0.0, 0.0, sign * within / (2.0 * h)], h);
-            assert!(certifies(&got), "along z {sign}, within it: {got:?}");
+            let got = ask(1.0, [0.0, 0.0, way * past / (2.0 * h)], h);
+            assert!(!certifies(&got), "along z {way}, past it: {got:?}");
+            let got = ask(1.0, [0.0, 0.0, way * within / (2.0 * h)], h);
+            assert!(certifies(&got), "along z {way}, within it: {got:?}");
         }
     }
 
