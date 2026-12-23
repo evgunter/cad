@@ -140,6 +140,7 @@ use test_utils::source;
 // walk by `the_suite_is_gated_to_every_crate_it_walks`.
 test_utils::gated_to![
     "crates/bvh/src/",
+    "crates/dev-externals/src/",
     "crates/editor-core/src/",
     "crates/gate-features/src/",
     "crates/gate-features-app/src/",

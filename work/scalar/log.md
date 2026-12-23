@@ -1921,3 +1921,5 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Least evidence:** the slow `spline_section_trims` rows, which mesh fitted boundaries at spline sections, had not finished in the lane. They are running here on the merged code.
 - **Open after it:** `a-joint-gap-at-a-fit-is-padded-as-if-the-chart-were-isometric` and `every-smooth-seam-at-a-fit-refuses`.
 - **9771:** `76957575642` changes `outward`: it proves the computed side before it forms a continuation, which is the first half of what `past` asks, and halves 20 times where it halved 64, so a reach errs long. No answer moves by the first and no arc falls short by the second; accepted on my read.
+
+- 2026-12-23 — (SECT orchestrator) **PR 9957 is one of the two fixes that take an everyday boolean back**: ball ∪ rod costs about 21 s on main and about 6 s with PRs 9957 and 9707 (counts and times on `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled`).

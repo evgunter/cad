@@ -2,10 +2,11 @@
 id: a-press-that-lands-a-typed-number-misses-the-button-under-it
 kind: issue
 title: A press that lands a typed number misses the button it was made on, which moves down as the field lets go
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/number-fields
 ---
 
 ## Finding
