@@ -1390,17 +1390,57 @@ fn a_lune_the_bends_do_not_decide_is_not_read_interval() {
 /// floor at the rim. Each sliver is a lune whose `B` sheet runs on past
 /// the rim (a mouth).
 fn crescent<T: Decide>(p: Point3<T>, ra: f64, k: [EdgeKey; 4]) -> Vec<TangentPiece<T>> {
-    let (y, z) = (v::<T>(0.0, 2.0, 0.0), v::<T>(0.0, 0.0, 2.0));
+    crescent_cut(
+        p,
+        ra,
+        k,
+        Rim {
+            tilt: 0.0,
+            held: false,
+            out: false,
+        },
+    )
+}
+
+/// How a [`crescent_cut`]'s rim meets `B`'s wall.
+#[derive(Clone, Copy, Debug)]
+struct Rim {
+    /// The floor turned by this about `x`, its rim along
+    /// `±(0, cos, −sin)`.
+    tilt: f64,
+    /// `B`'s wall held inside its one line edge along `±z`, the point no
+    /// vertex of it: two half planes whose fans are drawn off the edge.
+    /// Otherwise a corner on each side.
+    held: bool,
+    /// The floor leaving the rim through `B`'s wall, not into its
+    /// material.
+    out: bool,
+}
+
+/// [`crescent`] with its rim as `cut` says.
+fn crescent_cut<T: Decide>(
+    p: Point3<T>,
+    ra: f64,
+    k: [EdgeKey; 4],
+    cut: Rim,
+) -> Vec<TangentPiece<T>> {
+    let (s, c) = cut.tilt.sin_cos();
+    let (y, z) = (v::<T>(0.0, 2.0 * c, -2.0 * s), v::<T>(0.0, 0.0, 2.0));
     let [up, down, seam, rim] = k;
-    let rim = curve(rim, v::<T>(-1.0 / ra, 0.0, 0.0));
-    let outer = |d0, d1, ends: [EdgeKey; 2]| {
-        corner_along(
-            p,
-            (upright(p, 2.0, 1.0), true),
-            v(1.0, 0.0, 0.0),
-            (d0, d1),
-            ends.map(line),
-        )
+    let rim = curve(rim, v::<T>(-c * c / ra, 0.0, 0.0));
+    let outer = |d0: Vec3<T>, d1, ends: [EdgeKey; 2]| {
+        let (wall, m) = (upright(p, 2.0, 1.0), v(1.0, 0.0, 0.0));
+        if cut.held {
+            let fan = TangentFan::Edge {
+                along: geom_core::UnitVec3::squared(d0),
+                reach: ex(2.0),
+                edge: line(up),
+            };
+            let sense = geom_brep::FaceSense::of_same_sense(true);
+            FaceSector::tangent(wall, sense, m, p, fan, band()).expect("a half plane")
+        } else {
+            corner_along(p, (wall, true), m, (d0, d1), ends.map(line))
+        }
     };
     let inner = |d0, d1, ends| {
         corner_along(
@@ -1411,18 +1451,13 @@ fn crescent<T: Decide>(p: Point3<T>, ra: f64, k: [EdgeKey; 4]) -> Vec<TangentPie
             ends,
         )
     };
+    let n = v::<T>(0.0, s, c) * T::from_f64(if cut.out { -1.0 } else { 1.0 });
     vec![
         outer(-z, z, [down, up]),
         outer(z, -z, [up, down]),
         inner(z, y, [line(seam), rim]),
         inner(-y, z, [rim, line(seam)]),
-        corner_along(
-            p,
-            (plane(p, v(0.0, 0.0, 1.0)), true),
-            v(0.0, 0.0, 1.0),
-            (y, -y),
-            [rim, rim],
-        ),
+        corner_along(p, (plane(p, n), true), n, (y, -y), [rim, rim]),
     ]
 }
 
@@ -1475,6 +1510,92 @@ fn a_crescents_slivers_open_into_the_material_at_its_rim_f64() {
 #[test]
 fn a_crescents_slivers_open_into_the_material_at_its_rim_interval() {
     a_crescents_slivers_open_into_the_material_at_its_rim::<Interval>();
+}
+
+/// **A running sheet is cut where its partner ends, whichever rays its
+/// fan was drawn with** ([`crescent_cut`]): `B`'s wall a corner on each
+/// side of its edge or held inside it, the rim square to the walls'
+/// ruling or leaning either way, the crescent rests. It does not where the
+/// sheets cross: a plane through a sliver's middle, or through `B`'s wall
+/// past the rim, is a crossing; and `A` standing outside `B`, the floor
+/// leaving the rim through `B`'s wall, or radii in band of each other
+/// refuse. Red where a mouth is found only on a ray of the running
+/// sheet's own fan, or a cut sheet is read without its partner's bend.
+fn a_running_sheet_is_cut_where_its_partner_ends<T: Decide>() {
+    let zero = band().zero();
+    let p = apexes::<T>()[0];
+    let k = edges(4);
+    let k = [k[0], k[1], k[2], k[3]];
+    for held in [false, true] {
+        for tilt in [0.0, 0.3, -0.7, 1.1] {
+            let cut = Rim {
+                tilt,
+                held,
+                out: false,
+            };
+            let of = |ra| crescent_cut::<T>(p, ra, k, cut);
+            let got = read(p, of(1.0));
+            assert!(matches!(got, TouchVerdict::Rest(_)), "{cut:?}: {got:?}");
+            // The plane holding `x` and the ray at `at` from `+y` toward `+z`.
+            let through = |at: f64| {
+                let mut link = of(1.0);
+                link.push(whole(p, v::<T>(0.0, -at.sin(), at.cos())));
+                read(p, link)
+            };
+            // Halfway from the rim up to the ruling; and just past the rim.
+            for at in [0.5 * (core::f64::consts::FRAC_PI_2 - tilt), -tilt - 0.2] {
+                assert_eq!(
+                    through(at),
+                    TouchVerdict::Crossing,
+                    "{cut:?}, a plane at {at}"
+                );
+            }
+            let near = 1.0 / (0.5 + 0.05 * zero);
+            let mut refused = vec![("outside", of(3.0)), ("in band", of(near))];
+            refused.push((
+                "a floor out",
+                crescent_cut(p, 1.0, k, Rim { out: true, ..cut }),
+            ));
+            for (what, link) in refused {
+                let got = read(p, link);
+                assert!(
+                    matches!(got, TouchVerdict::Unread(_)),
+                    "{cut:?}, {what}: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **Two parts of one wall are no pair**: a cylinder's wall cut into a
+/// quarter and the other three, facing one way, the ends of each on the
+/// other's. It is one sheet, and rests. Red where a wedge is taken as held
+/// without its being held the other way round.
+#[test]
+fn a_wall_and_the_rest_of_it_are_no_pair() {
+    let k = edges(2);
+    let (y, z) = (v::<f64>(0.0, 2.0, 0.0), v::<f64>(0.0, 0.0, 2.0));
+    let rim = curve(k[0], v(-1.0, 0.0, 0.0));
+    let part = |dirs, ends| {
+        let wall = (upright(Point3::origin(), 1.0, 1.0), true);
+        corner_along(Point3::origin(), wall, v(1.0, 0.0, 0.0), dirs, ends)
+    };
+    let link = vec![
+        part((y, z), [rim, line(k[1])]),
+        part((z, y), [line(k[1]), rim]),
+    ];
+    let got = read(Point3::origin(), link);
+    assert!(matches!(got, TouchVerdict::Rest(_)), "{got:?}");
+}
+
+#[test]
+fn a_running_sheet_is_cut_where_its_partner_ends_f64() {
+    a_running_sheet_is_cut_where_its_partner_ends::<f64>();
+}
+
+#[test]
+fn a_running_sheet_is_cut_where_its_partner_ends_interval() {
+    a_running_sheet_is_cut_where_its_partner_ends::<Interval>();
 }
 
 /// How [`ridge_end`] departs from the ridge that rests.

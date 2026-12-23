@@ -596,7 +596,7 @@ pub(super) enum Lens {
 
 /// **The link's lenses and lunes, one order down**: pairs of sectors on
 /// one wedge `W`, `W` the whole of one of them, `j`, and the first or
-/// last wedge of the other, `i`, taken the other way round (or anywhere
+/// last part of the other, `i`, taken the other way round (or anywhere
 /// on `i` where it is a planar face's whole plane, [`along_a_line`]),
 /// each end of `W` closing ([`Close`]), and not both planes (two planes
 /// on each other are a slit, [`super::rest::one_material`]'s to refuse).
@@ -659,7 +659,7 @@ enum Close {
     /// Both bounded there by the two edges of the horn with this index,
     /// which spans the gap between the sheets.
     Cap(usize),
-    /// `i` runs on past the end, which is a ray of its fan.
+    /// `i` runs on past the end, a direction inside its fan ([`held`]).
     Mouth,
     /// `j` is bounded there by a line edge lying in the planar face `i`'s
     /// plane, `i` running on past it ([`along_a_line`]): both faces hold
@@ -669,8 +669,8 @@ enum Close {
 
 /// **The pair `(i, j)` on one wedge** ([`lenses`]): `None` where it is no
 /// candidate — `j` not one wedge, `W`, `i` not holding `W` on its plane
-/// the other way round as its first or last wedge, both planes, or an
-/// end that does not close ([`Close`]); `Some(Err)` where it is one and
+/// the other way round from one of its bounds ([`held`]), both planes, or
+/// an end that does not close ([`Close`]); `Some(Err)` where it is one and
 /// does not read ([`kind`]).
 fn pair<T: Decide>(
     link: &TangentLink<T>,
@@ -691,20 +691,13 @@ fn pair<T: Decide>(
     let Some([i0, i1]) = ti.bounds else {
         return along_a_line(link, [i, j], ti, (c, d), [j0, j1], rd);
     };
-    // `j`'s two rays on two of `i`'s, on `i`'s plane, the other way round:
-    // the two sectors lie on one plane, turned over, so their outward
-    // normals are opposed.
-    let along = |(a, b): (Dir<T>, Dir<T>)| {
-        super::on_ray(p, s.outward, a, d, rd.into()) && super::on_ray(p, s.outward, b, c, rd.into())
-    };
-    let (&first, &last) = (s.wedges.first()?, s.wedges.last()?);
-    let at_first = along(first);
-    if !at_first && !along(last) {
-        return None;
-    }
-    // `W` as `i` holds it, from its ray at `d` to its ray at `c`.
-    let (x, y) = if at_first { first } else { last };
-    let only = s.wedges.len() == 1;
+    // `W` on `i`'s plane the other way round, one end of it on `i`'s bound
+    // and the other on its bound or inside its fan.
+    let Held {
+        rays: [x, y],
+        bound: [at_first, at_last],
+        rest,
+    } = held(link, i, (c, d), rd)?;
     // A horn's two edges leave its vertex along one ray (`corner_fan`'s
     // cusp), so its edge out is read on the ray and stands for both.
     let close = |ei: Option<Bound<T>>, ej: Bound<T>, ray: Dir<T>| match ei {
@@ -724,21 +717,94 @@ fn pair<T: Decide>(
             .map(Close::Cap),
     };
     let at_d = close(at_first.then_some(i0), j1, x)?;
-    let at_y = close((!at_first || only).then_some(i1), j0, y)?;
+    let at_y = close(at_last.then_some(i1), j0, y)?;
     let ends = [(y, at_y), (x, at_d)];
-    let rest = ends
-        .iter()
-        .any(|(_, e)| matches!(e, Close::Mouth))
-        .then(|| {
-            let n = s.wedges.len();
-            let (wedges, bounds) = if at_first {
-                (s.wedges[1..].to_vec(), [j0, i1])
-            } else {
-                (s.wedges[..n - 1].to_vec(), [i0, j1])
-            };
-            less_wedge(link, i, ti, wedges, bounds)
-        });
+    let rest = rest.map(|wedges| {
+        let bounds = if at_first { [j0, i1] } else { [i0, j1] };
+        less_wedge(link, i, ti, wedges, bounds)
+    });
     Some(one_wedge(link, [i, j], (c, d), ends, rest, rd))
+}
+
+/// **Where sector `i`'s fan holds a pair's wedge `W`** ([`held`]).
+struct Held<T: Decide> {
+    /// `i`'s rays at `W`'s two ends, `W` running counterclockwise about
+    /// `i`'s normal from the first to the second.
+    rays: [Dir<T>; 2],
+    /// Whether each is `i`'s own bound: its first ray, its last.
+    bound: [bool; 2],
+    /// `i`'s fan past `W`, where it runs on.
+    rest: Option<Vec<(Dir<T>, Dir<T>)>>,
+}
+
+/// **The wedge `W` from `c` to `d` of another sector, held by sector
+/// `i`'s fan the other way round** ([`pair`]): from `d` to `c` about `i`'s
+/// normal, so the two normals are opposed, with one end on `i`'s bound on
+/// its side and the other on its other bound or inside the fan. A ray
+/// inside the fan is a direction of `i`'s plane like any other: `i` is cut
+/// there ([`Picture::cut`]) whichever rays its fan was drawn with. `None`
+/// where `i` holds no such wedge, or a reading of it is in band.
+fn held<T: Decide>(
+    link: &TangentLink<T>,
+    i: usize,
+    (c, d): (Dir<T>, Dir<T>),
+    rd: Reading<T>,
+) -> Option<Held<T>> {
+    let p = link.cone.p;
+    let s = &link.cone.sectors[i];
+    let m = s.outward;
+    let (&(first, _), &(_, last)) = (s.wedges.first()?, s.wedges.last()?);
+    let on = |q: Dir<T>, x: Dir<T>| super::on_ray(p, m, q, x, rd.into());
+    let turn = |q: Dir<T>, x: Dir<T>| Picture::turn(q, p, m, x, rd.into()).ok();
+    if turn(d, c) != Some(Sign::Positive) {
+        return None;
+    }
+    let (at_first, at_last) = (on(first, d), on(last, c));
+    let n = s.wedges.len();
+    if at_first && at_last {
+        return Some(Held {
+            rays: [first, last],
+            bound: [true, true],
+            rest: None,
+        });
+    }
+    if !(at_first || at_last) {
+        return None;
+    }
+    // The fan's two parts at `q`, a ray inside it, with `i`'s ray there.
+    let parted = |q: Dir<T>| {
+        if link.cone.side(s, q, rd.into()) != Some(Sign::Zero) {
+            return None;
+        }
+        for (k, &(a, b)) in s.wedges.iter().enumerate() {
+            if k + 1 < n && on(b, q) {
+                return Some((b, s.wedges[..=k].to_vec(), s.wedges[k + 1..].to_vec()));
+            }
+            if turn(a, q) == Some(Sign::Positive) && turn(b, q) == Some(Sign::Negative) {
+                let r = Picture::cut(q, p, m, (a, b))?;
+                let (mut before, mut after) = (s.wedges[..k].to_vec(), vec![(r, b)]);
+                before.push((a, r));
+                after.extend_from_slice(&s.wedges[k + 1..]);
+                return Some((r, before, after));
+            }
+        }
+        None
+    };
+    if at_first {
+        let (y, _, rest) = parted(c)?;
+        Some(Held {
+            rays: [first, y],
+            bound: [true, false],
+            rest: Some(rest),
+        })
+    } else {
+        let (x, rest, _) = parted(d)?;
+        Some(Held {
+            rays: [x, last],
+            bound: [false, true],
+            rest: Some(rest),
+        })
+    }
 }
 
 /// **Sector `i` less a pair's wedge**, as the remainder holds it

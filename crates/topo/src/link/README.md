@@ -110,7 +110,9 @@ with `b₀ = q(u₀)`, `b₂ = q(u₁)` and `b₁` the polar value. Each end of
 - a **cap**: they are bounded by the two edges of one horn. Its normal
   has to face into `W` for a void, and out of it for a sliver of
   material;
-- a **mouth**: one sector runs on past the end.
+- a **mouth**: one sector runs on past the end. It is cut there along
+  the other's edge, whichever rays its fan was drawn with, since a
+  sector's plane is one sheet through every direction inside it.
 
 A pair pinched at both ends is a **lens**, and any other is a **lune**.
 A cap's or a mouth's `b` has to be decided, all with one sign `σ`. `b₁`
@@ -154,9 +156,7 @@ If it leaves through the plane, the lune's kind refuses it.
 
 *Not read*, and refused: a cap whose ray another sheet reaches; a sheet
 on a *curved* face's whole tangent plane; and a sheet of which neither
-end, or both, is a line. In one pose a lune is not found, and the touch
-refuses undecided: where the running sector has no ray of its fan at the
-mouth, because the edge is turned a quarter from the other's.
+end, or both, is a line.
 
 ## A cone's apex (`rest::at_apex`)
 
