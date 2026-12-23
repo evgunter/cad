@@ -7,6 +7,7 @@ priority: P1
 opened: 2026-11-30
 cost: H
 branch: sectarms/image-crosses-the-seam
+pr: 10162
 ---
 
 
