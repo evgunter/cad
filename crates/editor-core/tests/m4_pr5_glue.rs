@@ -415,8 +415,8 @@ fn crossing_slots_swapped_order_names_the_floor_corner_for_both_edges() {
     let corner = crate::fixture::table(&ev, s2)
         .iter()
         .filter_map(|(n, e)| match (n.kind, e) {
-            (EntityKind::Vertex, editor_core::Entry::Unique(r)) => match r.key {
-                editor_core::EntityKey::Vertex(v) => {
+            (EntityKind::Vertex, editor_core::names::Entry::Unique(r)) => match r.key {
+                editor_core::names::EntityKey::Vertex(v) => {
                     let p = body
                         .body()
                         .get_point(body.body().get_vertex(v).unwrap().point)

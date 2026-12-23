@@ -4092,3 +4092,24 @@ only fuzz-stream labels, which are not K names).
 No committed CSV holds either spelling (`docs/k-report-data/*.csv.gz`,
 none of the twenty-six old or new). The addenda above keep the old
 spellings (`bool_conic_quadric_sub_clear` in the lily walls table).
+
+## LEVER addendum (2026-12-22): a gathered cone's readings charge the pair, not the cone
+
+**Roster: no name joins or leaves.** Every decision of a gathered cone
+(`link_plane`, `link_wedge`, `link_ahead`, `link_arc`, `link_arc_reach`,
+and their straddles) charges the distance between the two points it
+compares (`link::metric::ConeReading::ByApexes`), where it charged twice
+the cone's tie. Its first sample is as it was, but at two extents, each
+read at one point and used at another: a parity arc's reference or far
+end, at the probe's extent, and an edge-edge site's common line where it
+is the other solid's edge. Such an extent is known within the distance
+between the two points either way, so an exact one, sampled once, is
+sampled at both ends of that range, the common line's also where the two
+points read alike (`EdgeReach::placed_at` samples so too: whether an
+extent is placed is structure, and logs alike at every scalar). Its
+second sample, of the margin moved by the slack, is moved by less. Where
+the two leave one point the slack is zero, and the second sample repeats
+the first. The same holds of the sides given to the cone and to `partner_side`
+(`bool_chord_side`, `enters_material`, `tangent_sector_order2`,
+`bool_pierce_sector_side_curved`), read on `Reading::apart`; an edge-edge
+site's held face stands at the cone's point, so its slack is zero.
