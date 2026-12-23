@@ -69,6 +69,7 @@ b	BALL-WALL	slow set	sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tu
 b	BALL-WALL	slow set	sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds	default	51164647401	Departure at Edge		
 b	BAND-CUT	slow set	sweep::all band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval	default	local	Departure	Plane Cylinder Circle	passes on the merged gate 85793e605a
 b	BAND-CUT	slow set	sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval	default	local	Departure	Plane Cylinder Circle	passes on the merged gate 85793e605a
+b	BOX-DOC	slow set	editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume	default	census shards, merged gate eb80d42a811, 2026-12-23	Budget/Pairs		never reached by the tip probes. A plain box with its four upright edges filleted, over its parameter box: valid. The test expects the volume to refuse later
 b	BOX-DOC	slow set	editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named	default	p_f2	text only		
 b	COLLAPSED	other job	mesh trimmed::collapsed_rows::a_collapsed_side_walls_samples_stay_under_their_certificates	default (budget feature)	mesh budget meter, PR 9757 job 157665448311 and PR 9790 job 158131709802	Budget/Pairs		
 b	COLLAPSED	slow set	mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal	default	51164656613	Budget/Pairs	Nurbs Nurbs	
@@ -195,6 +196,7 @@ b	SINGLE	kernel job	sweep::all an_arc_tangent_at_a_boolean_vertex::a_round_tilte
 b	SINGLE	kernel job	sweep::all bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window	default/1e-12	PR 9757 kernel job	Budget/Pairs		with the gate logged and passed, the test passes, so the refused lune is one it accepts
 b	SINGLE	kernel job	sweep::all reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers	1e-12	PR 9757 kernel job	Departure at Edge	Cone Plane Ellipse; Plane Cone Ellipse	
 b	SINGLE	kernel job	sweep::all reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt	1e-12	PR 9757 kernel job	Departure at Edge		
+b	SINGLE	slow set	editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume	default	p_ed	Budget/Pairs		
 b	SINGLE	slow set	editor-core::all intent_e_operation_frame_of_reads::every_corpus_document_reads_alike_in_a_second_computing_frame	default	p_f2	Departure at Edge		
 b	SINGLE	slow set	sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling	default	local	EmbeddingUncertified	Cylinder Plane	
 b	SINGLE	slow set	sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair	default	edge-in-a-corner lane, gate plus its branch with the new reading off	Uncertified		never reached by the tip probes; reported by that lane 2026-12-23; causes.tsv has its traced cause where the census logged one
@@ -304,6 +306,7 @@ b	UNRECORDED	slow set	topo::all a_vertex_read_again_classes_every_edge::every_ed
 b	UNRECORDED	slow set	topo::all a_vertex_read_by_two_sector_passes::a_touching_vertex_paired_on_the_face_builds_sound_in_every_op	default	51164661009	BoundaryMeetsItself	Plane Plane	
 b	UNRECORDED	slow set	topo::all a_vertex_read_by_two_sector_passes::a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once	default	51164661009	BoundaryMeetsItself	Plane Plane	
 b	UNRECORDED	slow set	topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	default	51164661009	BoundaryMeetsItself	Plane Plane	
+b	UNTRACED	slow set	mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes	default	census shards, merged gate eb80d42a811, 2026-12-23	BandGap		never reached by the tip probes. A lofted blade 2 wide and 0.01 thick
 b	UNTRACED	slow set	mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh	default	local, merged gate 85793e605a	Departure at Edge		never reached by the tip probes; green on main nightly 3cee88e99a
 b	UNTRACED	slow set	mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes	default	local, merged gate 85793e605a	Departure at Vertex		never reached by the tip probes; green on main nightly 3cee88e99a
 b	UNTRACED	slow set	mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes	default	local, merged gate 85793e605a	Departure at Edge		never reached by the tip probes; green on main nightly 3cee88e99a
@@ -396,7 +399,6 @@ c		slow set	topo live::tests::the_public_surface_door_is_read_only_outside_the_c
 c		slow set	topo revolved_notch_bodies::at_f64::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold	default	51164661009	BoundaryMeetsItself		the 0.03-band notch, which main's own ask proves crossing, is finished by the fixture
 c		slow set	topo revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold	default	51164661009	BoundaryMeetsItself		the 0.03-band notch, which main's own ask proves crossing, is finished by the fixture
 c		slow set	topo::all recourse_roster::every_decided_name_has_its_door_and_every_site_is_read	default	51164661009	text only		a roster line owed for a const; no body
-d		slow set	editor-core::all a_cut_through_a_conventional_vertex_reads_its_edge::a_cut_through_the_circles_vertex_names_as_one_a_hair_beside_it	default	51186290472, 51201667754	runner lost at about 630 s		killed with three others when the runner died; settled by running it alone
 d		slow set	editor-core::all a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair	default	51186290472, 51201667754	runner lost at about 630 s		killed with three others when the runner died; settled by running it alone
 d		slow set	editor-core::all a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal	default	51186290472, 51201667754	runner lost at about 630 s		killed with three others when the runner died; settled by running it alone
 d		slow set	editor-core::all e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers	default	51186290472, 51201667754	runner lost at about 630 s		killed with three others when the runner died; settled by running it alone
@@ -418,10 +420,13 @@ t	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_
 t	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall	default	51164641930	runaway: still running at 9660 s		passes on main in 94 s
 t	BALL-WALL	slow set	sweep::all germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs	default	51164647401	runaway: still running at 7500 s		passes on main in 32 s
 t	BALL-WALL	slow set	sweep::all germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body	default	51164647401	runaway: still running at 5880 s		passes on main in 495 s
+t	GRAZE-CYL	slow set	editor-core::all a_cut_through_a_conventional_vertex_reads_its_edge::a_cut_through_the_circles_vertex_names_as_one_a_hair_beside_it	default	p_ed	no verdict in 900 s		refusal not reached; green on main
 t	LUNE-ELLIPSE	slow set	sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it	default	local	no verdict in 600 s		refusal not reached; green on main
 t	NODE	slow set	sweep::all bisector_nodes::a_seam_near_a_node_answers_alike_in_either_operand_order	default	local	no verdict in 600 s	Cylinder Cylinder Ellipse	refusal not reached; green on main
+t	SINGLE	slow set	editor-core names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense	default	p_ed	no verdict in 900 s		refusal not reached; green on main
 t	SINGLE	slow set	mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause	default	local	no verdict in 600 s		refusal not reached; green on main
 t	SPLINE-CUSP	slow set	sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_per_segment	default	local	no verdict in 600 s		refusal not reached; green on main
+t	UNTRACED	slow set	editor-core names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense	default	census shards, merged gate eb80d42a811, 2026-12-23	no verdict in 900 s		not among the failures of main nightly 50980679397; no main time read
 t	UNTRACED	slow set	mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 41 s
 t	UNTRACED	slow set	mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 26 s, 206ab869 43 s
 t	UNTRACED	slow set	mesh::all reach_probes::crossing_rods_mesh_manifold	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 61 s, 206ab869 152 s

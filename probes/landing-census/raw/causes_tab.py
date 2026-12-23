@@ -118,6 +118,8 @@ SAY.update({'UNTRACED':'not known yet: found on the merged gate, not traced','CL
 'JUNCTION-FREED':'nothing: passes with PR 9827','CAP-CORNER':'a plane cap\'s corner between two ellipse arcs that leave a vertex in one direction, at a vertex two caps share alone',
 'JUNCTION':'the same root refusal, corner not logged'})
 LANE.update({'STALL':'accepted into the merge as red; the RUNCUTS prototype may fix it','CAP-CORNER':'arc-return lane, after RUNCUTS','JUNCTION-A':'embedgate/one-shared-run','JUNCTION-B':'embedgate/torus-line-beside-a-row','JUNCTION-C':'carry lane, to compare','JUNCTION':'none','JUNCTION-FREED':'PR 9827, on main','LUNE-ELLIPSE':'merge lane'})
+LANE.update({c:'embedgate/plane-vertex-many-edges, diagnosis first' for c in ('SLIT-END','FLUSH','REFLEX-THREE','V-CORNER3','V-CORNER4')})
+LANE['BALL-WALL']='waits for PR 9880'
 C=collections.defaultdict(list)
 for r in R:
     if r[0] not in 'bt': continue

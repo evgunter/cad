@@ -84,6 +84,12 @@ for t,rf in [('mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh
     rows.append(['b','UNTRACED','slow set',t,'default',N2,rf,'','never reached by the tip probes; green on main nightly 3cee88e99a'])
 for t in ('loft_junctions::tests::the_coils_junctions_are_shared_rows_of_their_class','projectbox::tests::the_coils_volume_gap_converges_at_least_at_second_order','projectbox::tests::the_round_coils_own_quadrature_is_the_pinned_oracle'):
     rows.append(['b','STALL','other job','demo-tour::all '+t,'default (merged gate)','PR 9894 demos job 158300828346','BandGap','',"main's stall stop (PR 9669): the orchestrator confirmed two of the three coils by switching it off; the third is placed by its refusal only"])
+SH='census shards, merged gate eb80d42a811, 2026-12-23'
+for k,t,c,rf,why in [
+('b','editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume','BOX-DOC','Budget/Pairs','never reached by the tip probes. A plain box with its four upright edges filleted, over its parameter box: valid. The test expects the volume to refuse later'),
+('b','mesh::all lift_probes::every_loop_of_a_door_built_curved_face_has_a_lift_that_closes','UNTRACED','BandGap','never reached by the tip probes. A lofted blade 2 wide and 0.01 thick'),
+('b','editor-core names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense','UNTRACED','no verdict in 900 s','not among the failures of main nightly 50980679397; no main time read')]:
+    rows.append([k,c,'slow set',t,'default',SH,rf,'',why])
 for t,c,src,rf,why in EXTRA: rows.append(['b',c,'slow set',t,'default',src,rf,'',why])
 for r in rows:
     if r[0]=='b' and r[1]=='': r[1]='SINGLE'
@@ -93,7 +99,7 @@ for r in rows:
         r[1]='STALL'; r[3]='mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles'; r[4]='1e-6; default too on the merged gate'; r[5]+='; PR 9894 app job 158300828476'; r[8]="at the default eps, main's stall stop (PR 9669), placed by its refusal only"
     if 'a_thin_lemons_lune_and_half' in r[3]:
         r[1]='STALL'; r[8]='on the merged gate red at the default eps too, Budget/WitnessCells(4096), from PR 9669: embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1), accepted into the merge as red'
-for l in ('a_cut_through_a_conventional_vertex_reads_its_edge::a_cut_through_the_circles_vertex_names_as_one_a_hair_beside_it','a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair','a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal','e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers'):
+for l in ('a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair','a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal','e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers'):
     rows.append(['d','','slow set','editor-core::all '+l,'default','51186290472, 51201667754','runner lost at about 630 s','','killed with three others when the runner died; settled by running it alone'])
 ML='merge lane, 85793e605a, reported 2026-12-23'
 for t,k,rf in [('r_0_1_across_the_rim','b','Departure'),('r_0_2_across_the_rim','b','Departure'),('centre_inside','t','no verdict in 1200 s'),('centre_on_the_wall','t','no verdict in 1200 s'),('centre_outside','t','no verdict in 1200 s')]:
