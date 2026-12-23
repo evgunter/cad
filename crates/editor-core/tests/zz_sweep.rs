@@ -404,7 +404,7 @@ fn wide() -> Cases {
             move || crate::read_door_cost_interval::three_parameter_plate(h),
         );
     }
-    for h in [1.0e-3, 2.5e-2, 5.0e-2, 0.1, 0.2, 0.4] {
+    for h in [1.0e-4, 1.0e-3, 2.5e-2, 5.0e-2, 0.1, 0.2, 0.4] {
         put(&mut out, format!("row:tilted_cut {h:e}"), move || {
             crate::a_tilted_cut_is_read_through_the_door_interval::tilted_cut(0.5, h)
         });

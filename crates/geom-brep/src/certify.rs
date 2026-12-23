@@ -4875,19 +4875,128 @@ pub fn line_holds<T: Decide>(
     surfaces: [&Surface<T>; 2],
     band: Band,
 ) -> bool {
+    let off = |at| {
+        surfaces.map(|surface| {
+            crate::curve_face::carrier_distance::distance(surface, at).map(|(off, _, _)| off)
+        })
+    };
+    holds_between(line, ends, off, band)
+}
+
+/// [`line_holds`], each surface read by its signed distance from a point,
+/// `None` where it has none in closed form.
+fn holds_between<T: Decide>(
+    line: &geom::Line<T>,
+    ends: (Point3<T>, Point3<T>),
+    off: impl Fn(Point3<T>) -> [Option<T>; 2],
+    band: Band,
+) -> bool {
     let mut miss = T::zero();
     for end in [ends.0, ends.1] {
         miss = miss.max(line.distance(end));
-        let at = line.at(line.param(end));
-        for surface in surfaces {
-            if let Some((off, _)) = crate::curve_face::carrier_distance::distance(surface, at).map(|(d, _, n)| (d, n)) {
-                miss = miss.max(off.abs());
-            }
+        for off in off(line.at(line.param(end))).into_iter().flatten() {
+            miss = miss.max(off.abs());
         }
     }
     let spare = band.zero_width().at::<T>() * T::from_f64(0.5) - miss;
     let pick = geom_core::k_stats::choose("edge_line_holds", Margin::of(spare), "F59");
     pick == geom_core::k_stats::Pick::Positive
+}
+
+/// **The least sine between two planes' normals at which their line is
+/// taken from them** ([`planes_segment`]). The line's direction carries the
+/// normals' own error over that sine, so at most four times it.
+const PLANES_LINE_SINE: f64 = 0.25;
+
+/// **The scaffold of a straight edge between `ends` along the line two
+/// planes hold**, or `None` where the chord between the ends is the better
+/// line.
+///
+/// The planes determine the direction, `n₁ × n₂`, whatever the edge's
+/// length. The chord's is worth the ends' error over the length, and over a
+/// parameter box the ends' width over it. So an edge that two planes cut
+/// takes its line from them: along `n₁ × n₂`, turned toward the chord,
+/// through the start vertex, which brings in no error that the vertex does
+/// not have.
+///
+/// Two readings pass it over. The sine between the normals conditions the
+/// direction as the length conditions the chord's, so below
+/// [`PLANES_LINE_SINE`] the chord is drawn (`planes_line_sine`, metred by
+/// the chord's length: a choice, ledger row F60). And the line has to hold
+/// the edge ([`line_holds`]): where a vertex stands off the planes by more
+/// than the slack, the chord reaches both and the line does not.
+pub fn planes_segment<T: Decide>(
+    planes: [crate::PlaneSite<T>; 2],
+    ends: (Point3<T>, Point3<T>),
+    band: Band,
+) -> Option<EdgeCurveSpec<T>> {
+    use geom_core::k_stats::{Pick, choose};
+    let across = planes[0].normal().cross(planes[1].normal());
+    let chord = ends.1 - ends.0;
+    let conditioned = (across.norm() - T::from_f64(PLANES_LINE_SINE)) * chord.norm();
+    let pick = choose("planes_line_sine", Margin::of(conditioned), "F60");
+    if std::env::var("ZZ_COUNT").is_ok() { println!("ZZSEC sine {:?} {}", pick, std::any::type_name::<T>()); }
+    if pick != Pick::Positive {
+        return None;
+    }
+    segment_along(
+        geom_core::UnitVec3::squared(across),
+        ends,
+        |at| planes.map(|p| Some(p.offset(at))),
+        band,
+    )
+}
+
+/// **The scaffold of a straight edge between `ends` along the ruling a
+/// plane cuts a cylinder in**, or `None` where that line does not hold the
+/// edge ([`line_holds`]) or `wall` is no cylinder. Its direction is the
+/// axis, which the cylinder holds: the pose is conditioned however near to
+/// tangent the plane stands, and only the ruling's place is not, which the
+/// start vertex gives. As [`planes_segment`]'s otherwise.
+pub fn ruling_segment<T: Decide>(
+    plane: crate::PlaneSite<T>,
+    wall: &Surface<T>,
+    ends: (Point3<T>, Point3<T>),
+    band: Band,
+) -> Option<EdgeCurveSpec<T>> {
+    let Surface::Cylinder { frame, .. } = wall else {
+        return None;
+    };
+    let wall_off = |at| crate::curve_face::carrier_distance::distance(wall, at).map(|(off, _, _)| off);
+    segment_along(
+        frame.axis_unit(),
+        ends,
+        |at| [Some(plane.offset(at)), wall_off(at)],
+        band,
+    )
+}
+
+/// The scaffold between `ends` on the line through the first along `dir`,
+/// turned toward the second, where that line holds the edge.
+fn segment_along<T: Decide>(
+    dir: geom_core::UnitVec3<T>,
+    ends: (Point3<T>, Point3<T>),
+    off: impl Fn(Point3<T>) -> [Option<T>; 2],
+    band: Band,
+) -> Option<EdgeCurveSpec<T>> {
+    let line = geom::Line {
+        origin: ends.0,
+        dir: dir.turned_toward(ends.1 - ends.0),
+    };
+    let mode = std::env::var("ZZ_SEC").unwrap_or_default();
+    if mode == "chord" { return None; }
+    let holds = holds_between(&line, ends, off, band);
+    if std::env::var("ZZ_COUNT").is_ok() { 
+        let w = |v: geom_core::Vec3<T>| [v.x, v.y, v.z].into_iter().map(|c| c.told_reading().ends().map_or(f64::NAN, |(l, h)| h - l)).fold(0.0_f64, |a, b| if b.is_nan() || b > a { b } else { a });
+        let (ch, len) = geom::Line::chord(ends.0, ends.1);
+        let l = len.told_reading().ends().unwrap_or((f64::NAN, f64::NAN));
+        println!("ZZSEC holds {holds} planes {:.2e} chord {:.2e} len {:.2e} {}", w(line.dir.get()), w(ch.dir.get()), l.1, std::any::type_name::<T>());
+ }
+    if !holds {
+        return None;
+    }
+    let length = line.param(ends.1);
+    EdgeCurveSpec::segment_of_line(Curve3::Line(line), T::zero(), length)
 }
 
 impl<T: Decide> IntersectionDraft<T> {
@@ -8120,6 +8229,59 @@ mod tests {
         assert!(
             !kept(0.4 * eps, &floor),
             "a line past the zero of the plane"
+        );
+    }
+
+    /// **An edge two planes cut takes their line where the planes condition
+    /// it and it holds the edge, and is otherwise left to the chord.** A
+    /// millimetre edge along x 500 m out, on the floor and a wall through
+    /// it leaned by `sine`. Across a square wall and one leaned by 0.3 the
+    /// line runs along x to rounding, either way round, where the chord of
+    /// ends a rounding off is turned. At a sine of 0.2 it is passed over
+    /// though it holds the edge, and with a vertex `0.6ε` off the floor
+    /// though the planes are square. Red with either reading left out.
+    #[test]
+    fn a_line_is_taken_from_two_planes_where_they_condition_it() {
+        let eps = band().zero();
+        let start = Point3::new(500.0, 300.0, 200.0);
+        let line = |sine: f64, lift: f64, wall_first: bool| {
+            let floor = crate::PlaneSite::new(start, geom_core::UnitVec3::exact_z());
+            let lean = Vec3::new(0.0, sine, (1.0 - sine * sine).sqrt());
+            let wall = crate::PlaneSite::new(start, geom_core::UnitVec3::squared(lean));
+            let planes = if wall_first {
+                [wall, floor]
+            } else {
+                [floor, wall]
+            };
+            // The far vertex a few roundings off the line.
+            let end = Point3::new(500.001, 300.0 + 2e-13, 200.0 + lift);
+            let spec = planes_segment(planes, (start, end), band())?;
+            let line = spec.carrier.as_line().unwrap();
+            assert!((line.at(spec.param_end) - end).norm() <= 0.5 * eps);
+            Some(line.dir.get())
+        };
+        for sine in [1.0, 0.3] {
+            let (one, other) = (
+                line(sine, 0.0, false).unwrap(),
+                line(sine, 0.0, true).unwrap(),
+            );
+            assert!((one - Vec3::unit_x()).norm() < 1e-15, "{sine}: {one:?}");
+            assert!(
+                (one - other).norm() == 0.0,
+                "{sine}: one direction, whichever plane is first"
+            );
+        }
+        assert!(
+            line(0.2, 0.0, false).is_none(),
+            "planes too nearly parallel"
+        );
+        assert!(
+            line(1.0, 0.6 * eps, false).is_none(),
+            "a vertex off the line"
+        );
+        assert!(
+            line(1.0, 0.4 * eps, false).is_some(),
+            "a vertex within the slack"
         );
     }
 
