@@ -26,7 +26,7 @@ site, and then the pin.
 
 **Re-read 2026-12-23 on main `1e3dde8e24` (GREEN orchestrator):** the pin is now (469, 193), and the census reads (478, 199) in `injective.rs`. Two more files have moved with it: `geom-brep/src/offset_meters.rs` reads (25, 16) against its pin of (22, 14), and `geom-brep/src/patch_bound.rs` reads (16, 6) against (8, 6). Local run: `cargo test -p geom-core --test all -- --include-ignored certified_endpoint_census::every_production_endpoint_read_is_counted_and_dispositioned`.
 
-**Interim pin, 2026-12-23 (GREEN, lane A, PR NNNN).** Counted with
+**Interim pin, 2026-12-23 (GREEN, lane A, PR 10164).** Counted with
 today's census over each first-parent merge since it was last green
 (PR 9786, `01403ffc30`):
 
