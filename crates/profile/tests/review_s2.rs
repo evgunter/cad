@@ -747,7 +747,8 @@ fn check_at_both_scalars(
     lane: IntervalLane,
     what: &str,
 ) -> bool {
-    use geom_core::{Bounds, ErrorTextReading, Interval};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{ErrorTextReading, Interval};
     let w = tol();
     let at_f64 = build_corner_at::<f64>(corner, leg_in, leg_out, r, w);
     let at_interval = build_corner_at::<Interval>(corner, leg_in, leg_out, r, w);
