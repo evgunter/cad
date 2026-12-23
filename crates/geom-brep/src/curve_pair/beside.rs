@@ -117,14 +117,15 @@ impl<T: geom::StoresFoot> Piece<T> {
     /// Whether no point of `self` is within the band of one of `other`:
     /// the balls about their middles are clear, or the two lie on either
     /// side of a slab. The slab's normal is the way between the middles
-    /// square to `self`'s chord, and any normal is sound: along it the two
-    /// are at least as far apart as their nearest ends, less what each
-    /// falls toward the other from its chord ([`Bend::fall`]).
+    /// square to the one's chord or to the other's, and any normal is
+    /// sound: along it the two are at least as far apart as their nearest
+    /// ends, less what each falls toward the other from its chord
+    /// ([`Bend::fall`]).
     fn clear_of(&self, other: &Self, band: Band) -> bool {
         let way = self.middle - other.middle;
         let balls = || way.norm() - self.reach - other.reach;
-        let slab = || {
-            let chord = self.ends[1] - self.ends[0];
+        let slab = |square_to: &Self| {
+            let chord = square_to.ends[1] - square_to.ends[0];
             let across = way - chord * (way.dot(chord) / chord.norm_squared());
             let normal = across.normalize();
             let [p, q] = self.ends.map(|x| {
@@ -133,9 +134,10 @@ impl<T: geom::StoresFoot> Piece<T> {
             });
             p.min(q) - self.bend.fall(normal) - other.bend.fall(-normal)
         };
-        let gaps: [(_, &dyn Fn() -> T); 2] = [
+        let gaps: [(_, &dyn Fn() -> T); 3] = [
             ("curve_pair_beside_balls", &balls),
-            ("curve_pair_beside_slab", &slab),
+            ("curve_pair_beside_slab", &|| slab(self)),
+            ("curve_pair_beside_slab", &|| slab(other)),
         ];
         let read = read_in_turn("curve_pair_beside_clear", gaps, |(name, gap)| {
             let read = decide_positive(name, Margin::of(gap()), band);
