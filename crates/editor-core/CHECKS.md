@@ -63,7 +63,10 @@ connectedness count does (DS6).
 The I1 lane's members (moldability/draft — DRAFT-DESIGN DR6's checker
 twin; the sliver lint; the connectedness lint) enter the same
 registry as **checks**: a pure analysis over an evaluation producing
-findings with margins, rendered through one sink. They graduate
+findings with margins, rendered through one sink. One writer says a
+finding at two lengths: its headline (`CheckFinding::headline`: what was
+found, of what, and what to do) and the whole, which `Display` prints
+and which adds what the headline stands on. They graduate
 by the LONGTERM-IDEAS process note (milestone plan + sign-off), not
 by this doc; what this doc fixes is the shape they graduate *into*.
 
