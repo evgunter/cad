@@ -2,11 +2,13 @@
 id: a-datums-landed-mate-reads-as-unpicked
 kind: issue
 title: a datum's first mate, once it lands, reads 'to: none picked' and 'no mate 1 to picked yet' though the bundle holds it
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P2
 cost: C
 branch: ux/said-at-the-button
+closed: 2026-12-23
+pr: 9989
 ---
 
 
@@ -36,3 +38,9 @@ Properties' `edit placement` (`placement_editing_ui`,
 `crates/viewer/src/pane/properties.rs`) still opens the editor into a
 folded section, where nothing on screen says it opened and nothing it
 holds is offered.
+
+## Closed (2026-12-23)
+
+PR 9989. The first half was gone from main by then, for every flat and round
+face tried, and is pinned. The second was a tool opening behind the View tab:
+whatever a person asks for now comes to the front.

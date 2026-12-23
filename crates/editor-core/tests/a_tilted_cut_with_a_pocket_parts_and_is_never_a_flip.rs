@@ -9,14 +9,14 @@
 //!
 //! What parts, read at the parted steps: at both subtracts, the
 //! Boolean's face-pair query for glue (`bool_glue_pairs`) hands on other
-//! candidates over a leaf's box than at the witness's point; at the
-//! first, the point-in-solid ray decides an extra advance
-//! (`bool_point_in_solid_advance`) where the witness's ray decides an
-//! edge. Both are readers that try readings in turn outside the reader
-//! door (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
+//! candidates over a leaf's box than at the witness's point. It is a
+//! reader that tries readings in turn outside the reader door
+//! (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
 //! a known cause on `a-parted-leaf-panics-once-its-known-causes-are-closed`).
-//! When they record their answers alone these leaves should certify, and
-//! this row goes red: the lane that lands that re-cuts it to say so.
+//! When it records its answer alone these leaves should certify, and
+//! this row goes red: the lane that lands that re-cuts it to say so. The
+//! two leaves that parted on a point-in-solid ray's steps certify, a
+//! point's rays leaving its side alone (`topo::ray_walk::walk`).
 //!
 //! On the merge base the same 32 leaves were `flip_crossing unnamed`,
 //! with the same receipt, and the verdict said `containment true`.
@@ -124,10 +124,10 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
 }
 
 /// The drive's leaves, by what they are called. With the read door
-/// shut, 16 leaves certify, 35 part and 13 are refused for the budget,
+/// shut, 18 leaves certify, 33 part and 13 are refused for the budget,
 /// at every ε row: since check 7 decides a subtract's volume over a box,
 /// 3 leaves the budget took read on into the glue query and part there
-/// (32 and 16 before; they go back when
+/// (they go back when
 /// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`
 /// closes). With it open (the shipped drive) the door decides margins
 /// the interval reading left undecided and the glue query's boxes stand
@@ -188,7 +188,9 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
                     let at = lo + f * (hi - lo);
                     let member = pruning_doc(-0.1 + at, 0.2, Some(0.2));
                     assert_eq!(
-                        certifying_vector(&member, &crate::blocks::run(&member)).key(),
+                        certifying_vector(&member, &crate::blocks::run(&member))
+                            .expect("the evaluation is of the document")
+                            .key(),
                         witness,
                         "the member at offset {at} of the certified leaf [{lo}, {hi}]"
                     );
@@ -197,7 +199,7 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
         } else {
             assert_eq!(
                 (receipt.certified, receipt.refused, receipt.splits),
-                (16, 48, 63),
+                (18, 46, 63),
                 "door shut: the leaves and their splits"
             );
             assert_eq!(
@@ -206,7 +208,7 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
                     parted,
                     count(|r| matches!(r, RefusalReason::Budget { .. })),
                 ),
-                (16, 35, 13),
+                (18, 33, 13),
                 "door shut: certified, parted and budget leaves: {}",
                 verdict.serialize()
             );

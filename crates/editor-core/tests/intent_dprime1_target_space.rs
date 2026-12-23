@@ -14,8 +14,8 @@
 use crate::fixture;
 use editor_core::{
     Bodies, CapEnd, Coord, DocEdit, DocumentId, EditError, EvalOptions, Maintenance, MateFault,
-    Node, NodeErrorKind, NodeResult, Operand, OperandSlot, PersistError, ProfileDoc, RecipeNodeId,
-    RoleSeg, SlotId, SlotValue, TargetAxis, VarId, VarKind, apply, load, save,
+    Node, NodeErrorKind, Operand, OperandSlot, PersistError, ProfileDoc, RecipeNodeId, RoleSeg,
+    SlotId, SlotValue, TargetAxis, VarId, VarKind, apply, load, save,
 };
 use editor_core::{Dimension, Formula};
 use fixture::{insert, len, on_frame, run, square, step};
@@ -96,10 +96,7 @@ fn a_re_target_strands_the_union_and_re_targeting_back_resolves_it() {
     let (doc, joined) = insert(doc, union(a, copy));
     assert_eq!(doc.node_space(joined), Some(space_a));
     let o = EvalOptions::default();
-    assert!(matches!(
-        run(&doc, &o).result(joined),
-        Some(NodeResult::Ok(_))
-    ));
+    assert!(run(&doc, &o).usable(joined).is_ok());
 
     let retarget = |doc: &ProfileDoc, space: VarId| {
         apply(
@@ -139,10 +136,7 @@ fn a_re_target_strands_the_union_and_re_targeting_back_resolves_it() {
 
     let back = retarget(&loaded, space_a).doc;
     assert_eq!(back.space_fault(joined), None);
-    assert!(matches!(
-        run(&back, &o).result(joined),
-        Some(NodeResult::Ok(_))
-    ));
+    assert!(run(&back, &o).usable(joined).is_ok());
 }
 
 /// **Test 18: every freedom is written.** An empty bundle, and a plane
@@ -440,7 +434,10 @@ fn deleting_a_space_strands_the_placements_into_it() {
     );
     let ev = run(&applied.doc, &EvalOptions::default());
     assert!(
-        matches!(ev.result(inner), Some(NodeResult::Failed(_))),
+        matches!(
+            ev.usable(inner),
+            Err(editor_core::NodeStanding::Failed { .. })
+        ),
         "the placement refuses at evaluation"
     );
 }

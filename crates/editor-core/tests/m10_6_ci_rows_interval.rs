@@ -57,8 +57,8 @@ use editor_core::drive::{DriveConfig, VerdictVector, certifying_vector, drive};
 use editor_core::report::{MassBasis, MassBudget};
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, ClearanceBounds, Dimension, Distribution,
-    DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeResult,
-    ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName, evaluate,
+    DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc,
+    ProfileProgram, RecipeNodeId, SitedRef, UnitSym, ValuePayload, VarName, evaluate,
 };
 use geom_core::Tol;
 
@@ -496,7 +496,7 @@ fn every_registered_assertion_holds_over_the_certified_leaves_within_budget() {
                     Tol::witness(),
                 );
                 for node in assertions_of(&entry.doc) {
-                    let Some(NodeResult::Ok(v)) = ev.result(node) else {
+                    let Ok(v) = ev.usable(node) else {
                         panic!("{}: assertion node {} did not evaluate", entry.name, node.0);
                     };
                     let ValuePayload::Assertion(verdict) = &v.payload else {
@@ -904,7 +904,7 @@ fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
             Tol::witness(),
         );
         let full = VerdictVector::of(&ev);
-        let certifying = certifying_vector(d, &ev);
+        let certifying = certifying_vector(d, &ev).expect("the evaluation is of the document");
         assert_ne!(
             full.key().0,
             certifying.key().0,

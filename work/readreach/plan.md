@@ -11,7 +11,7 @@ Every read ERROR-DESIGN E12 names (a margin's sign, a value's validity, a select
 ## In flight (2026-12-23)
 
 1. **Plain spellings** (`readreach/plain-spellings`): `sites-re-spelled-…`, against the door as main has it. A later, tighter read moves none of its removals.
-2. **Early forms** (`readreach/early-forms`): `the-early-forms-…`.
+2. **Early forms**: landed (PR 9976).
 
 Then a selection's arm (`a-values-validity-and-a-selections-arm-are-not-read-through-the-door`, which carries what an open selector still costs a read: the door's walk already reads only the arm the decision takes), and the two lane rows, open since the ends of a moving value are the door's.
 

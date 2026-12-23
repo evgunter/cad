@@ -233,7 +233,7 @@ fn each_door_reads_the_records_of_what_it_gathers() {
 /// family's reads one member's registrations, short of the family's.
 #[test]
 fn a_family_read_whole_reads_every_members_registrations() {
-    use editor_core::{Formula, LoopProgram, Node, NodeResult, ProfileProgram};
+    use editor_core::{Formula, LoopProgram, Node, ProfileProgram, Stand};
     let tol = Tol::witness();
     let doc = empty("gather-records-family-read", tol);
     let (doc, k) = fixture::index(doc, "k", 2);
@@ -275,10 +275,10 @@ fn a_family_read_whole_reads_every_members_registrations() {
         || {
             let ev: Evaluation<Sym<Interval>> =
                 evaluate(&doc, None, &CancelToken::new(), &opts, tol);
-            let Some(NodeResult::Members(family)) = ev.result(placed) else {
+            let Ok(Stand::Family(family)) = ev.stand(placed) else {
                 panic!(
                     "the copies are a family: {:?}",
-                    ev.result(placed).map(|r| r.value().is_some())
+                    ev.stand(placed).map(|r| r.value().is_some())
                 )
             };
             let members: Vec<usize> = family
@@ -362,9 +362,9 @@ fn each_member_of_a_family_of_doors_reads_its_own_record() {
             let ev: Evaluation<Sym<Interval>> =
                 evaluate(&doc, None, &CancelToken::new(), &opts, tol);
             assert!(
-                matches!(ev.result(cut), Some(editor_core::NodeResult::Members(_))),
+                matches!(ev.stand(cut), Ok(editor_core::Stand::Family(_))),
                 "the cut is a family: {:?}",
-                ev.result(cut).map(|r| r.value().is_some())
+                ev.stand(cut).map(|r| r.value().is_some())
             );
             editor_core::product::assemble_gathers(&doc, &ev, tol, None)
                 .iter()

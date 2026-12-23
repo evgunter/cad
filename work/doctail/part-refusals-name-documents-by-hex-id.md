@@ -42,7 +42,7 @@ arena key does. On EDIT's ground:
 - A part file a store wrote through `Workspace::create`
   (`crates/pncad/src/workspace.rs`) is named `{id}.pncad`, so the
   feature tree, which names a part by its file
-  (`crates/viewer/src/tree.rs`, `part_file` and `carried_lines`), draws
+  (`crates/viewer/src/nodes.rs`, `part_file` and `carried_lines`), draws
   `<32 hex>.pncad` as the instance row's part and as a carried level's
   label, and `arena_key` flags it there. It is the file's true name;
   the viewer's own saves and `save_at` use the name a person gave, so
@@ -64,7 +64,7 @@ when its row is fixed.
 
 The document named in words a reader has: the typed value keeps the
 id, and the drawn line names the file, as the feature tree does for a
-part root's failure (`crates/viewer/src/tree.rs`, `carried_lines`).
+part root's failure (`crates/viewer/src/nodes.rs`, `carried_lines`).
 Either the sentence stops naming the document and the surface adds
 the file name, or the kernel sentence takes a namer. A version has no
 file name; "the version this reference already pins" is the sentence.

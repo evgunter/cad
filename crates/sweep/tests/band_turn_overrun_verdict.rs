@@ -15,9 +15,9 @@
 
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Bounds, Interval, Point2, Point3, Vec3};
-use sweep::blend::TurnRunOut;
-use sweep::blend::battery::{BlendRequest, run_battery_for};
-use sweep::blend::{BlendDecision, BlendError, BlendKind};
+use sweep::blend::{
+    BlendDecision, BlendError, BlendKind, BlendRequest, TurnRunOut, run_battery_for,
+};
 use sweep::test_support::{
     prism_on, realized, sketch_from_axes, turn_readings, turn_readings_interval,
 };

@@ -189,7 +189,7 @@ fn fold_replace_face_error<T: Real>(
         R::SharedSurfaceKey { face, other } => R::SharedSurfaceKey { face, other },
         R::EmptyGroup => R::EmptyGroup,
         R::GroupChartsDiffer { face, other } => R::GroupChartsDiffer { face, other },
-        R::PlaceholderSurface { face } => R::PlaceholderSurface { face },
+        R::PendingSurface { face } => R::PendingSurface { face },
         // The window as wide as the bracket admits, and the shift as far
         // as it admits: the reading under which the window reaches the
         // apex.

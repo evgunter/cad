@@ -2,8 +2,11 @@
 id: a-typed-zero-reads-as-computed-in-the-profile-editor
 kind: issue
 title: a profile argument typed as 0 is the canonical zero, which the profile editor's literal checks read as computed
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-23
+pr: 10058
+branch: ux/typed-zero
 priority: P3
 cost: C
 ---
@@ -39,3 +42,24 @@ re-measure in `Recording` (`was.is_zero()` then `literal_value()`,
 (`written.is_zero() || written.literal_value().is_some()`,
 `crates/editor-core/src/mate/seat.rs`), and `props::slot_literal`
 (`crates/viewer/src/props.rs`, from PR 9164).
+
+## Closed (2026-12-23)
+
+`Formula::literal_or_zero`, beside `literal_value`, answers the number
+of a lone literal with the zero included, and every place that asks
+"a number or an expression" asks it. Driven on a triangle whose zeros
+are the constant (a `0` typed in the editor's own field is `0 m`, a
+literal, which is `a-template-zero-is-written-as-a-typed-literal`):
+
+- `HeldStep::written`: a real defect. A zero dragged in its field
+  snapped back when let go, without a word.
+- `ProfileEdit::dropped_drivers`: a real defect. A corner re-aimed at
+  the start was refused with "target y is driven by an expression".
+- `ProfileEdit::authored_unit`: a real defect. In a profile in `mm` the
+  zeros counted as metres, so a new circle's numbers came out in metres.
+- `HeldStep::step`, `ProfileEdit::unread_drivers` and the words of a
+  step shown as written: no harm seen, since each had a reading to fall
+  back on.
+
+`(0)` typed in a field was refused as "a count expression"; the draft
+now holds it as the zero that the slot will hold.

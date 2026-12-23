@@ -77,7 +77,7 @@ use std::time::Instant;
 use pncad::analysis::{
     AnalysisPolicy, DriveConfig, ParamBox, SymbolicDials, analyzed_box, assertion_at, drive,
 };
-use pncad::document::{CancelToken, EvalOptions, Evaluation, NodeResult, ProfileDoc, evaluate};
+use pncad::document::{CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc, evaluate};
 use pncad::geom_core::interval::{certified_hi, certified_lo, max_bound};
 use pncad::geom_core::{Interval, Sym, SymCounts, Tol};
 
@@ -101,11 +101,14 @@ fn whole_box(doc: &ProfileDoc) -> EvalOptions {
 fn failures(ev: &Evaluation<Sym<Interval>>) -> Vec<String> {
     ev.order
         .iter()
-        .filter_map(|id| match ev.result(*id) {
+        .filter_map(|id| match ev.usable(*id) {
             // The payload's `Debug` carries the predicate key; the
             // user-facing sentence no longer names it.
-            Some(NodeResult::Failed(e)) => Some(format!("node {} — {} [{:?}]", id, e.kind, e.kind)),
-            Some(NodeResult::Poisoned { through }) => {
+            Err(NodeStanding::Failed { .. }) => {
+                let e = ev.node_error(*id)?;
+                Some(format!("node {} — {} [{:?}]", id, e.kind, e.kind))
+            }
+            Err(NodeStanding::Poisoned { through, .. }) => {
                 Some(format!("node {} poisoned through node {}", id, through))
             }
             _ => None,

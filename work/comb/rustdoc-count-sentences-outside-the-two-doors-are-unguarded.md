@@ -185,8 +185,8 @@ closing section); the rest are unread.
   crates/viewer/src/session/op.rs:983: three spellings
   crates/viewer/src/session/op.rs:1089: three places
   crates/viewer/src/session/refuse.rs:162: eleven reading sites
-  crates/viewer/src/tree.rs:751: seven suites
-  crates/viewer/src/tree.rs:764: five places
+  crates/viewer/src/nodes.rs:751: seven suites
+  crates/viewer/src/nodes.rs:764: five places
   crates/viewer/src/widgets.rs:372: twelfth site
   crates/viewer/src/widgets.rs:446: twelfth site
   crates/viewer/src/widgets.rs:2897: twelfth site
