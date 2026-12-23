@@ -193,8 +193,9 @@ fn every_tool_opens_on_the_selection_as_a_click_on_it_would_be_held() {
         (ToolKind::Boolean, 5),
         (ToolKind::Pattern, 5),
         (ToolKind::Assertion, 5),
-        // Those, and the datum, which has a placement of its own.
-        (ToolKind::Place, 6),
+        // The pattern and the datum, which have a placement to edit; a
+        // body is offered, and not held.
+        (ToolKind::Place, 2),
         // A datum and its frame are planes too.
         (ToolKind::Split, 7),
         (ToolKind::Mirror, 7),
@@ -496,6 +497,29 @@ mod driven {
         assert_eq!(selected(&d), "Union 1");
         assert!(in_the_strip(&d, "Union 1"), "{}", d.dump());
         assert_eq!(d.focused(), None, "nobody reached for a button");
+    }
+
+    /// **The Place tool offers the body it opens on, and places it on the
+    /// press**, one step that undo takes back. Red where opening places
+    /// it, and where the offer is not made or stays once taken.
+    #[test]
+    fn the_place_tool_offers_the_body_it_opens_on() {
+        let mut d = boss_on_a_plate("open-on-place");
+        let steps = d.session().history().len();
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        assert_eq!(d.session().history().len(), steps, "opening writes nothing");
+        assert_eq!(selected(&d), "Extrude 2");
+        click(&mut d, "Place Extrude 2 into the space of Extrude 1");
+        assert_eq!(d.session().history().len(), steps + 1, "{}", d.dump());
+        assert!(
+            d.dump().contains("editing the copy of Extrude 2"),
+            "{}",
+            d.dump()
+        );
+        assert!(!d.dump().contains("Place Extrude 2 into"), "{}", d.dump());
+        click(&mut d, "Undo");
+        assert!(!d.dump().contains("editing the copy"), "{}", d.dump());
     }
 
     /// **A box scrolled up under the strip's header takes no click of the

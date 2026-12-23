@@ -981,6 +981,9 @@ struct OpenedOn {
 enum Stage {
     /// Not fed yet: [`Tools::feed_drawn`] feeds it first.
     Waiting,
+    /// Offered rather than fed, since the pick would write to the
+    /// document ([`Tools::place_offered`]): the tool holds nothing.
+    Offered,
     /// Fed, and nothing picked since: what the tool holds is the
     /// selection, which stays, so no work of the person's goes with it.
     Alone,
@@ -1063,6 +1066,10 @@ impl Tools {
     /// waiting comes back as it was, and [`Self::open_repick`],
     /// [`Self::open_placement`] and [`Self::open_assertion`] hand over
     /// what they hold.
+    ///
+    /// **Opening a tool writes nothing to the document.** The Place tool's
+    /// first pick of a body is its commit as well, so a body it is opened
+    /// on is offered on a press instead ([`Self::place_offered`]).
     ///
     /// **What it was opened on is not a pick the person made**: closing
     /// the tool with that alone held loses nothing (`Self::lost`), and a
@@ -1822,11 +1829,15 @@ impl Tools {
                 .as_ref()
                 .is_some_and(|tool| tool.takes(doc, &selection))
         {
-            notices.extend(self.feed_pick(doc, index, landed, &selection));
-            self.opened_on = Some(OpenedOn {
-                selection,
-                stage: Stage::Alone,
-            });
+            let stage = if self.placement().is_some()
+                && PlacementEditor::places(doc, &selection).is_some()
+            {
+                Stage::Offered
+            } else {
+                notices.extend(self.feed_pick(doc, index, landed, &selection));
+                Stage::Alone
+            };
+            self.opened_on = Some(OpenedOn { selection, stage });
         }
         for op in ops {
             // select-pick: admitted — the tool table's arm, and `Tools::feed` reading picks
@@ -2000,6 +2011,31 @@ impl Tools {
             // Its one seat.
             Some(OpenTool::Repick(tool)) => tool.choose_half(half),
         }
+    }
+
+    /// **The Place of the body the Place tool was opened on**, offered as
+    /// a press until something is picked: the body, and the space it goes
+    /// into.
+    pub fn place_offered(
+        &self,
+        doc: &Doc<ProfileProgram>,
+    ) -> Option<(pncad::document::Operand, pncad::document::VarId)> {
+        let on = self.opened_on.as_ref()?;
+        (on.stage == Stage::Offered && self.placement().is_some())
+            .then(|| PlacementEditor::places(doc, &on.selection))
+            .flatten()
+    }
+
+    /// The offer of [`Self::place_offered`] taken, as a pick of the body:
+    /// [`Self::take_place`] answers its op.
+    pub fn take_place_offered(&mut self, doc: &Doc<ProfileProgram>) {
+        if self.place_offered(doc).is_none() {
+            return;
+        }
+        if let (Some(on), Some(OpenTool::Place(tool))) = (&self.opened_on, &mut self.open) {
+            tool.place_picked(doc, &on.selection);
+        }
+        self.picked();
     }
 
     /// **What the open boolean tool's one pick stands on**, offered as the

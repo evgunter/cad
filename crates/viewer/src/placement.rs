@@ -3926,14 +3926,47 @@ impl PlacementEditor {
         doc: &Doc<ProfileProgram>,
         selection: &crate::session::Selection,
     ) -> bool {
+        Self::opening_of(doc, selection).is_some()
+    }
+
+    /// What a pick of `selection` opens with nothing open, if anything.
+    fn opening_of(
+        doc: &Doc<ProfileProgram>,
+        selection: &crate::session::Selection,
+    ) -> Option<Opening> {
         use crate::session::Selection;
         let picked = |pick: MatePick| door_picked(doc, &pick, Purpose::Opening);
         match selection {
-            Selection::Face(face) => picked(face.clone().into()).is_ok(),
-            Selection::Edge(edge) => picked(edge.clone().into()).is_ok(),
-            Selection::Vertex(vertex) => picked(vertex.clone().into()).is_ok(),
-            Selection::Node(node) => door_on(doc, *node, None, None, Purpose::Opening).is_ok(),
-            Selection::None | Selection::Variable(_) => false,
+            Selection::Face(face) => picked(face.clone().into()).ok(),
+            Selection::Edge(edge) => picked(edge.clone().into()).ok(),
+            Selection::Vertex(vertex) => picked(vertex.clone().into()).ok(),
+            Selection::Node(node) => door_on(doc, *node, None, None, Purpose::Opening).ok(),
+            Selection::None | Selection::Variable(_) => None,
+        }
+    }
+
+    /// **The Place a pick of `selection` asks for**: the body and the
+    /// space it goes into, where the pick places one rather than opening
+    /// an editor or a question.
+    pub(crate) fn places(
+        doc: &Doc<ProfileProgram>,
+        selection: &crate::session::Selection,
+    ) -> Option<(Operand, VarId)> {
+        match Self::opening_of(doc, selection)? {
+            Opening::Place(body, space) => Some((body, space)),
+            Opening::Edit(_) | Opening::Half(_) | Opening::Which(_) => None,
+        }
+    }
+
+    /// **The Place of [`Self::places`], asked for**, as the pick asks for
+    /// it: [`Self::take_place`] answers it.
+    pub(crate) fn place_picked(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        selection: &crate::session::Selection,
+    ) {
+        if let Some((body, space)) = Self::places(doc, selection) {
+            self.open(doc, Opening::Place(body, space));
         }
     }
 

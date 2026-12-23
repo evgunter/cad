@@ -1762,6 +1762,22 @@ impl ViewerBehavior<'_> {
                 ToolKind::Place.says(&tool.prompt(self.session.committed_doc())),
             )
         });
+        let taken = super::hold::block(ui, "place offered", |ui| {
+            let doc = self.session.committed_doc();
+            let (body, space) = self.tools.place_offered(doc)?;
+            let body = pncad::document::BodyRead::plain(body);
+            ui.button(format!(
+                "Place {} into {}",
+                crate::tree::said_in(doc, &crate::combine::operand_said(doc, &body)),
+                crate::spaces::Stands::at(doc, space).name()
+            ))
+            .clicked()
+            .then_some(())
+        });
+        if taken.is_some() {
+            self.tools.take_place_offered(self.session.committed_doc());
+            return;
+        }
         let waiting = tool
             .awaiting_half()
             .map(|split| (0, crate::tree::called(self.session.committed_doc(), split)));

@@ -3053,7 +3053,10 @@ pub(crate) fn boolean_op_label(op: BooleanOp) -> &'static str {
 /// **A body a combine reads, as its control names it**: its node, the
 /// member read where the read picks one (`Pattern 1[1]`), and the half
 /// read of a split.
-fn operand_said(doc: &Doc<ProfileProgram>, read: &pncad::document::BodyRead<Formula>) -> Sentence {
+pub(crate) fn operand_said(
+    doc: &Doc<ProfileProgram>,
+    read: &pncad::document::BodyRead<Formula>,
+) -> Sentence {
     let Some((node, port)) = crate::world::read_output(doc, &read.read) else {
         return Sentence::from("a body");
     };

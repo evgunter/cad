@@ -57,6 +57,9 @@ it does not move when the selection changes.
   it is the first pick, as a click on it would be. A tool opened for
   something (a finding's button, a slot's re-pick) keeps that instead.
   What a tool only opened on is not work, so closing it loses nothing.
+  Opening a tool writes nothing to the document: where the first pick is
+  the commit too, as for a body in the Place tool, the selection is
+  offered on a press.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made, and brings it into view in the graph once the pointer is off
   it. An editor that is left while it holds an unfinished draft

@@ -647,10 +647,16 @@ mod inspector_surfaces {
         d.click("Assemble", 0).expect("the Assemble menu");
         d.click("Place…", 0).expect("the Place tool");
         d.settle().expect("settles");
+        let offer = (d.screen().iter())
+            .map(|landed| landed.text.clone())
+            .find(|text| text.starts_with("Place Revolve 1 into"))
+            .expect("the tool opened on the revolve offers it");
+        assert!(!offer.contains(&tag), "tag {tag} in {offer}");
+        d.click(&offer, 0).expect("the offer");
+        d.settle().expect("settles");
         assert!(
             matches!(d.session().selection(), Selection::Node(n) if *n != revolve),
-            "the premise: the tool opened on the revolve and placed it, and the \
-             placement is selected"
+            "the premise: the press placed it, and the placement is selected"
         );
         let dump = d.dump();
         assert!(dump.contains("editing the copy of Revolve 1."), "{dump}");
