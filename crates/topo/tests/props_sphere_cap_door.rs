@@ -563,3 +563,123 @@ fn a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars() {
         }
     }
 }
+
+/// The face of [`cap_at`]'s sphere above its rim, or with its sense
+/// turned the one below it, over which `held` says whether the unit
+/// sphere's points lie: every one of a spread of them lies in the face's
+/// cover, by its distance and along its support, and the cover's range
+/// along the chart's axis is the face's own latitudes where the face
+/// holds one pole.
+fn cap_cover_holds<T>(what: &str, (z, tilt, below): (f64, f64, bool))
+where
+    T: geom_core::Decide + geom_brep::ScalarLanes + topo::AtRestPolicy,
+{
+    use geom_core::Real;
+    let axis = Vec3::new(tilt.sin(), 0.0, tilt.cos());
+    let sphere = Surface::Sphere {
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            axis,
+            Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
+        ),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
+    };
+    let mut body = cap_at::<T>(z, &sphere);
+    let face = body.faces().next().unwrap().0;
+    if below {
+        body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+            .unwrap();
+        topo::mint_pcurves(&mut body, Tol::witness()).unwrap();
+    }
+    let cover = topo::face_cover(
+        &body,
+        face,
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+    )
+    .unwrap();
+    let lift = |p: Point3<f64>| p.map(T::from_f64);
+    let ends = |x: T| x.structure_bracket().unwrap();
+    let golden = core::f64::consts::PI * (3.0 - 5f64.sqrt());
+    let on = |h: f64, u: f64| {
+        let rho = (1.0 - h * h).sqrt();
+        Point3::new(rho * u.cos(), rho * u.sin(), h)
+    };
+    let spread = (0..300).map(|i| {
+        on(
+            1.0 - 2.0 * (f64::from(i) + 0.5) / 300.0,
+            golden * f64::from(i),
+        )
+    });
+    let rim = (0..32).map(|i| on(z, core::f64::consts::TAU * f64::from(i) / 32.0));
+    let pole = Point3::origin() + axis;
+    let poles = [pole, Point3::origin() - axis];
+    let held = |p: &Point3<f64>| if below { p.z <= z } else { p.z >= z };
+    let points: Vec<_> = spread.chain(poles).filter(held).chain(rim).collect();
+    let directions = [
+        axis,
+        -axis,
+        Vec3::unit_x(),
+        -Vec3::unit_x(),
+        Vec3::unit_y(),
+        Vec3::unit_z(),
+    ];
+    for &p in &points {
+        let near = ends(cover.distance_range(&geom::cover::Site::Point(lift(p))).0).0;
+        assert!(near <= 1e-13, "{what}: {p:?} stands {near:e} off the cover");
+        for d in directions {
+            let (reach, support) = (
+                (p - Point3::origin()).dot(d),
+                ends(cover.support(d.map(T::from_f64))).1,
+            );
+            assert!(
+                reach <= support + 1e-13,
+                "{what}: {p:?} reaches {reach} along {d:?}, the cover {support}"
+            );
+        }
+    }
+    // The rim runs over latitudes `π/2 − (tilt ± α)` about the pole it
+    // winds, `α` its angular radius.
+    let [north, south] = [held(&poles[0]), held(&poles[1])];
+    let alpha = z.acos();
+    let far = (tilt + alpha)
+        .min(core::f64::consts::TAU - tilt - alpha)
+        .cos();
+    let near = (tilt - alpha).cos();
+    let (lo, hi) = match (south, north) {
+        (false, true) => (far.min(near), 1.0),
+        (true, false) => (-1.0, far.max(near)),
+        _ => (-1.0, 1.0),
+    };
+    let (below, above) = cover.range_along(axis.map(T::from_f64));
+    let slack = 1e-12 + 8.0 * Tol::witness().eps();
+    let (below, above) = (ends(below).0, ends(above).1);
+    assert!(
+        (lo - slack..=lo + 1e-12).contains(&below) && (hi - 1e-12..=hi + slack).contains(&above),
+        "{what}: the cover spans [{below}, {above}] along the chart's axis, the face [{lo}, {hi}]"
+    );
+}
+
+/// **A cap on one seamless rim lies in its cover, which is its latitudes'
+/// zone where it holds one pole of its chart**: caps above and below the
+/// rim, short of a hemisphere, past it and nearly the whole sphere, on
+/// charts whose axis the rim is a parallel of and is not, at `f64` and
+/// at the certified scalar.
+///
+/// *Breaks if* the pole a winding rim holds is read as the other, a
+/// tilted rim's latitudes are read off its arcs' ends, or the zone stops
+/// at the rim.
+#[test]
+fn a_seamless_cap_lies_in_the_zone_its_cover_reads() {
+    for z in [-0.6_f64, 0.0, 0.5, 0.9995] {
+        for tilt in [0.0_f64, 0.3, 1.2, 2.8] {
+            for below in [false, true] {
+                let what = format!("cap z {z}, tilt {tilt}, below {below}");
+                cap_cover_holds::<f64>(&format!("{what}, f64"), (z, tilt, below));
+                cap_cover_holds::<geom_core::Interval>(
+                    &format!("{what}, Interval"),
+                    (z, tilt, below),
+                );
+            }
+        }
+    }
+}

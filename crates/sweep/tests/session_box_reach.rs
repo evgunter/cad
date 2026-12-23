@@ -507,19 +507,20 @@ fn an_arc_whose_middle_alone_is_past_the_box_refuses_past_it() {
     assert!(at(895.0).is_ok(), "inside the box");
 }
 
-/// **A sphere face through both poles reads its whole ball, so a wedge in
-/// the box whose ball pokes out of it refuses as a limit, never as past
-/// it** (reviewer r2). A ball of radius 30 revolved 1.1 rad, turned a
-/// half turn about `y` to face `−x`, its axis at `x = 990`: every point of
-/// it is within 990 m, and its sphere's ball reaches 1020 m. The face
-/// runs pole to pole and reads no window, so its cover is the ball; the
-/// ball's `+x` pole, at 1020 m, is a candidate the face does not hold.
-/// Refused as the limit 20 m past, at the gate and at the placing door.
+/// **A sphere face through both poles reads its azimuths, so a wedge in
+/// the box whose ball pokes out of it is admitted, and refused by its own
+/// reach**. A ball of radius 30 revolved 1.1 rad, turned a half turn about
+/// `y` to face `−x`: its `+x` extreme is its axis, and its ball reaches
+/// 30 m past that. The face runs pole to pole; its cover ends at its
+/// meridians, but for a cap about each pole no wider than
+/// `√(π·30·ε) + 2ε` (`topo::cover`'s `ChartWindow`). With its axis at
+/// `x = 990` it is admitted, at the gate and at the placing door; at
+/// `x = 1005` it is past by its axis's 5 m.
 /// (The radius is 30 so the wedge certifies at every ε the suite runs.)
-/// *Breaks if* the inside read keeps a candidate the face does not hold
-/// (then the wedge, which is in the box, refuses as past it by 20 m).
+/// *Breaks if* a face through both poles reads its whole turn (then the
+/// first refuses as the limit 20 m past).
 #[test]
-fn a_ball_wedge_in_the_box_whose_ball_pokes_out_refuses_as_a_limit() {
+fn a_ball_wedge_in_the_box_whose_ball_pokes_out_is_admitted() {
     let tol = Tol::witness();
     let wedge = sweep::test_support::try_revolved_about_y_at::<f64>(
         vec![
@@ -535,20 +536,9 @@ fn a_ball_wedge_in_the_box_whose_ball_pokes_out_refuses_as_a_limit() {
         core::f64::consts::PI,
     )
     .unwrap();
-    let at = geom_core::RigidMotion::translation(Vec3::new(990.0, 0.0, 0.0))
-        .unwrap()
-        .compose(turn)
-        .unwrap();
-    let image = topo::transform_rigid(&wedge, &at).unwrap();
-    for (door, (class, margin)) in [
-        ("gate", gate_class(&image, tol)),
-        ("placing door", door_class(&wedge, &at, tol)),
-    ] {
-        assert!(
-            class == "Unshown" && (margin - 20.0).abs() < 1e-6,
-            "{door}: the wedge's ball reaches 20 m past, read {class} {margin}"
-        );
-    }
+    let turned = topo::transform_rigid(&wedge, &turn).unwrap();
+    verdicts_at(&turned, Vec3::new(990.0, 0.0, 0.0), ("Ok", 0.0), tol);
+    verdicts_at(&turned, Vec3::new(1005.0, 0.0, 0.0), ("Outside", 5.0), tol);
 }
 
 /// **A body that reaches the box's edge exactly is in it**: the box
@@ -630,17 +620,17 @@ fn a_ring_torus_face_a_cut_leaves_reads_its_whole_tube() {
     }
 }
 
-/// **A spindle face reads its whole tube, so a lemon in the box refuses
-/// as a limit by it.** A lemon revolved from the arc through `(0, ±30)`
-/// of bulge 0.5 (radius 37.5, its centre 22.5 m behind the axis, so the
-/// sheet's `R = −22.5`) reaches 15 m off its axis; its tube reaches
-/// `|R| + r = 60` m. Moved 980 m along `x` the lemon reaches 995 m and
-/// the tube 1040 m: refused as the limit 40 m past, at the gate and at
-/// the placing door, as it is admitted at the origin. *Breaks if* a
-/// spindle face comes to read less than its tube (then the row is the
-/// measure of it), or the limit is refused as past.
+/// **A spindle face reads its sheet, so a lemon in the box is admitted,
+/// and refused by its own reach.** A lemon revolved from the arc through
+/// `(0, ±30)` of bulge 0.5 (radius 37.5, its centre 22.5 m behind the
+/// axis, so the sheet's `R = −22.5`) reaches 15 m off its axis; its tube
+/// reaches `|R| + r = 60` m. Moved 980 m along `x` the lemon reaches
+/// 995 m and is admitted, as it is at the origin, at the gate and at the
+/// placing door; moved 990 m it is past by its own 5 m. *Breaks if* a
+/// spindle face reads its tube (then the 980 m case refuses as the limit
+/// 40 m past).
 #[test]
-fn a_lemon_in_the_box_reads_its_whole_tube() {
+fn a_lemon_in_the_box_reads_its_own_sheet() {
     let tol = Tol::witness();
     let lemon = sweep::test_support::try_revolved_about_y_at::<f64>(
         vec![
@@ -651,7 +641,11 @@ fn a_lemon_in_the_box_reads_its_whole_tube() {
         tol,
     )
     .expect("the lemon revolves");
-    for (dx, want) in [(0.0, ("Ok", 0.0)), (980.0, ("Unshown", 40.0))] {
+    for (dx, want) in [
+        (0.0, ("Ok", 0.0)),
+        (980.0, ("Ok", 0.0)),
+        (990.0, ("Outside", 5.0)),
+    ] {
         let at = geom_core::RigidMotion::translation(Vec3::new(dx, 0.0, 0.0)).unwrap();
         let image = topo::transform_rigid(&lemon, &at).unwrap();
         for (door, (class, margin)) in [
@@ -824,9 +818,9 @@ fn box_cut_ball(tol: Tol) -> topo::Body<f64> {
 /// A ball of radius 1.5 poled on `z`, intersected with the brick
 /// `[−1, 1]² × [0, 3]`: its sphere faces are bounded partly by the
 /// walls' sections, small circles that are neither latitude rims (circles
-/// about the polar axis) nor meridian great circles, so the sphere trim's
-/// class (`solid_contain::sphere_chart_trim`) holds no such face,
-/// `topo::cover`'s sphere arm reads no window, and they cover the ball. Moved 998.7 m along `x`, the
+/// about the polar axis) nor meridian great circles, so their chart
+/// images are not harmonic, no loop of them winds the pole, `topo::cover`
+/// reads no window, and they cover the ball. Moved 998.7 m along `x`, the
 /// piece reaches 999.7 m and the ball 1000.2 m: refused as the limit
 /// 0.2 m past, at the gate and at the placing door; moved 998 m, admitted.
 /// *Breaks if* a sphere face a box cuts comes to read a window (then the
@@ -845,8 +839,10 @@ fn a_ball_a_box_cuts_reads_its_whole_ball() {
 /// delta). A ball of radius 50 poled on `y`, intersected with the half
 /// space below a plane 10 m above its centre, turned 0.4 rad about `x`:
 /// the rim is a circle tilted to the polar axis, neither a latitude rim
-/// nor a meridian great circle, so the sphere trim's class holds no such
-/// face and it covers the ball. The kept part's top stands
+/// nor a meridian great circle, so its chart image is not harmonic. The
+/// ball's seam stays in the face, a strut from that rim to its pole, so
+/// its loop winds nothing, its chart area is not enclosed, and it covers
+/// the ball. The kept part's top stands
 /// 28.29 m above the centre. Lifted 960 m it reaches 988.3 m and the ball
 /// 1010 m: refused as the limit 10 m past, at the gate and at the placing
 /// door; lifted 940 m, admitted; lifted 985 m, past by its true 13.29 m.
@@ -895,12 +891,12 @@ fn a_ball_cut_by_a_plane_tilted_to_its_poles_reads_its_whole_ball() {
 /// asks [`topo::session_box_at`] of each body it would draw). Each body
 /// lies inside the box: the ball a brick cuts moved 998.7 m along `x`
 /// (the piece reaches 999.7 m, its ball 1000.2 m) refuses as the limit
-/// 0.2 m past and moves at 998 m; the lemon moved 980 m (it reaches
-/// 995 m, its tube 1040 m) refuses 40 m past; the torus a bar cuts moved
+/// 0.2 m past and moves at 998 m; the torus a bar cuts moved
 /// 300 m (the piece reaches 743.3 m, the tube 1050 m) refuses 50 m past
-/// and moves at 200 m. *Breaks if* any of these faces comes to read a
-/// window (then its free move admits, and the row is the measure of
-/// it), or the limit is refused as past.
+/// and moves at 200 m. The lemon, whose face reads its sheet, moves at
+/// 980 m, where it reaches 995 m. *Breaks if* either cut face comes to
+/// read a window (then its free move admits, and the row is the measure
+/// of it), the lemon's stops reading one, or the limit is refused as past.
 #[test]
 fn a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region() {
     let tol = Tol::witness();
@@ -916,7 +912,7 @@ fn a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region() {
     let mut cases = vec![
         ("the cut ball", box_cut_ball(tol), 998.7, ("Unshown", 0.2)),
         ("the cut ball", box_cut_ball(tol), 998.0, ("Ok", 0.0)),
-        ("the lemon", lemon, 980.0, ("Unshown", 40.0)),
+        ("the lemon", lemon, 980.0, ("Ok", 0.0)),
     ];
     if let Some(torus) = bar_cut_torus(tol) {
         cases.push(("the cut torus", torus.clone(), 300.0, ("Unshown", 50.0)));

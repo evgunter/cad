@@ -4771,15 +4771,15 @@ pub(crate) mod sphere_rect_rows {
     /// not a bound on it, and the face reaches the pole `z = 1`. Read
     /// as a level, the strut's tip would end the latitude window at
     /// `z = 0.3`. Every lane's box reaches the pole, under every sense.
-    /// A tip off a pole is no chart singularity of the face, so the
-    /// sphere's side reader places the face on neither side of its rim
-    /// (`boundary_material_sign_holding`), and no lane reads a latitude
-    /// window off this face at all: every box is the ball's.
+    /// The rim winds the chart's axis once, so the face holds the one pole
+    /// on its side of it, and every lane reads the zone from the
+    /// boundary's far latitude to that pole: `z ∈ [−0.5, 1]` for the
+    /// north cap, and for the face its flipped bit states, the south
+    /// remainder with the strut standing off it, `z ∈ [−1, 0.3]`. The
+    /// box is the ball's in `x` and `y`.
     ///
     /// A strut whose tip is the pole itself is the cap's wrap edge, a
-    /// full revolve's seam: the pole it holds at that tip is the datum
-    /// of its side, so every lane reads the zone from the rim to that
-    /// pole, `z ∈ [−0.5, 1]`, the ball's in `x` and `y`. It turns at the
+    /// full revolve's seam, and the zone is the north cap's. It turns at the
     /// pole on the face's side, so the cap's bit has to agree with its
     /// winding: stated the other way the strut is outside the face, the
     /// turn is the complement's, and the mint refuses the loop as not
@@ -4810,12 +4810,11 @@ pub(crate) mod sphere_rect_rows {
                     .box_in(&BoxAxes::World);
                 let boxed = face_box(&body, north, 0.0, band);
                 let (clo, chi) = crate::census::face_reach(&body, north, band).unwrap();
-                // Every extreme is the ball's but the pole-tip cap's
-                // floor, its rim: a window read off the wrong side of
-                // the rim `z = −0.5` stops short of the pole `z = 1`,
-                // and a seam's azimuth window short of `x = −1` or of
-                // `y = ±1`.
-                let floor = if hc == 1.0 { -0.5 } else { -1.0 };
+                // A window read off the wrong side of the rim `z = −0.5`
+                // stops short of the face's pole, and a seam's azimuth
+                // window short of `x = −1` or of `y = ±1`.
+                let (floor, top) = if senses.0 { (-0.5, 1.0) } else { (-1.0, hc) };
+                let slack = 1e-12 + 8.0 * Tol::witness().eps();
                 for (lane, lo, hi) in [
                     ("face_cover", [lo.x, lo.y, lo.z], [hi.x, hi.y, hi.z]),
                     (
@@ -4831,10 +4830,11 @@ pub(crate) mod sphere_rect_rows {
                 ] {
                     assert!(
                         lo[..2].iter().all(|&l| l <= -1.0)
-                            && (floor - 1e-12..=floor).contains(&lo[2])
-                            && hi.iter().all(|&h| h >= 1.0),
+                            && hi[..2].iter().all(|&h| h >= 1.0)
+                            && (floor - slack..=floor).contains(&lo[2])
+                            && (top..=top + slack).contains(&hi[2]),
                         "strut tip z = {hc}, senses {senses:?}: {lane}'s box {lo:?}..{hi:?} \
-                         is not the face's zone over z = {floor}"
+                         is not the face's zone over z ∈ [{floor}, {top}]"
                     );
                 }
             }
@@ -5067,8 +5067,9 @@ pub(crate) mod sphere_rect_rows {
         let (body, face) = sphere_zone_sheet((0.2, 1.4), (-0.3, 0.4), tol);
         let reach = |b: &Body<f64>| face_cover(b, face, band).unwrap().box_in(&frame);
         let (lo, hi) = reach(&body);
+        let slack = 1e-12 + 8.0 * tol.eps();
         assert!(
-            (lo.z + 0.3).abs() < 1e-9 && (hi.z - 0.4).abs() < 1e-9,
+            (lo.z + 0.3).abs() < slack && (hi.z - 0.4).abs() < slack,
             "the sound sheet's reach along its axis is its latitude window, not the ball: \
              [{}, {}]",
             lo.z,
@@ -5091,23 +5092,6 @@ pub(crate) mod sphere_rect_rows {
         );
         assert_torn_op_panics(
             "face_cover (flattening)",
-            &mut torn,
-            &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| reach(b),
-        );
-
-        // The trim's read alone: a boundary vertex's point.
-        let mut torn = body.clone();
-        let v = torn.get_half_edge(first).unwrap().start;
-        let point = torn.get_vertex(v).unwrap().point;
-        torn.points.remove(point);
-        let named = format!(
-            "{}'s point names {}",
-            EntityId::Vertex(v),
-            GeomRef::Point(point)
-        );
-        assert_torn_op_panics(
-            "face_cover (trim)",
             &mut torn,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| reach(b),

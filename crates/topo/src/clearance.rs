@@ -5943,7 +5943,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 if u.1 - u.0 >= injective::TURN {
                     return (full_turn(), v);
                 }
-                match w.outset.map(|o| o.certified_bracket().map(|(_, hi)| hi)) {
+                match w.outset().map(|o| o.certified_bracket().map(|(_, hi)| hi)) {
                     None => (u, v),
                     Some(Some(outset)) if south != north => {
                         cap = Some(Cap { north, outset });
