@@ -13,12 +13,13 @@ Found by the trim-side unit (PR 9799), putting the example of PR 8145
 through the public Boolean.
 
 **What is wrong.** `reduce::spline_verdict`
-(`crates/topo/src/boolean/reduce.rs`) maps a `MeetFault::Unsupported` pose to
-`BooleanError::InvalidInput`, naming the face's operand. One such pose is
-`face_reading::RUN_PAST_THE_BOUNDARY`: an end's meeting by a run that the
-face's boundary cuts, a reading the kernel does not have yet. The operand is
-sound, and the caller is told to mend it. The plane and curved lanes refuse
-the same reading as their own typed frontiers.
+(`crates/topo/src/boolean/reduce.rs`) maps every
+`MeetFault::Unsupported` pose to `BooleanError::InvalidInput`, naming the
+face's operand. One such pose is `face_reading::RUN_ACROSS_THE_TRIM`: a span
+end's meeting by a run that the face may hold past the end's stretch, whose
+side of the trim is not read. The operand is sound, and the caller is told to
+mend it. The plane and curved lanes refuse the same reading as their own
+typed frontiers.
 
 **Measured** at ε 1e-9 through `topo::union`, `subtract` and `intersect`: a
 triangular prism whose two long edges, straight cubics, cross a brick's face
@@ -34,10 +35,12 @@ Twelve cases for each entry (two slopes, two sides, three operations).
 | 1e-4 | −0.5, 0.1, 0.5, 0.9 | `Escalated` | **`InvalidInput`** |
 
 So 60 cases main refuses with the margin it read now refuse with a wrong
-cause. The edge is split at the trim, and a fragment that starts there is
-joined to its root by a run the trim edge cuts (`face_reading::walk_joined`).
+cause, all in `RUN_ACROSS_THE_TRIM`'s words. The edge is split at the trim,
+and a fragment that starts there is joined to its root by a run
+`face_reading::walk_joined` does not read. That refusal has two sources: a run
+the walk holds (`RunOutcome::Held`), and a root the stretch reading does not
+prove on a side (`Toward::Unproved`). Which one the 60 take is not traced.
 
-**What would close it.** The words: map the pose to the spline lane's own
-refusal, as an unread crossing. Building the bodies is another matter, and is
-`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`'s
-open question.
+**What would close it.** The words: tell the poses that reach that arm apart
+by type, and say of each whether the operand's own datum does not read, the
+kernel has no reading, or a reading did not settle. Trace the source first.
