@@ -360,7 +360,10 @@ fn draw_badge(
 
 /// The faces and cells a finding names, each a button that selects it:
 /// the act of the one clicked.
-fn named_buttons(ui: &mut egui::Ui, named: Vec<(String, Selection)>) -> Option<SessionOp> {
+fn named_buttons(
+    ui: &mut egui::Ui,
+    named: Vec<(String, crate::session::Selection)>,
+) -> Option<SessionOp> {
     let mut clicked = None;
     for (label, select) in named {
         if ui
