@@ -141,6 +141,8 @@ struct Join<T> {
     kept: EdgeKey,
     far: VertexKey,
     closed: bool,
+    /// Whether both faces are planes and both edges lines on their one
+    /// intersection, whose joined line [`planar_spec`] picks.
     planar: bool,
     /// Where the two edges are one on an iso family their carriers were
     /// read on, the worst Zero either reading's class gates decided
@@ -1680,10 +1682,52 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
     })
 }
 
+/// **The joined line of two planes, where it is neither piece's**: the
+/// chord between the joined edge's two ends; `None` where the kept piece's
+/// own line reaches `gone`'s far end, and the edge keeps it.
+///
+/// An edge's line is held once. The two pieces of a split hold one line,
+/// and the joined edge is on it. Redrawn between its ends, its direction
+/// would be worth their rounding over its length, and over a parameter box
+/// the box's width over it. Two pieces drawn apart hold two lines, each
+/// within the band of the vertices they share: a short one's, run on along
+/// a long one, leaves the far vertex by the ratio of their lengths, and
+/// neither is the joined edge's.
+///
+/// The line reaches where the far end's distance from it is under half the
+/// band's zero (`edge_join_line_reaches`, a choice, row F59): the joined
+/// edge's certificate reads that distance against the whole zero, and
+/// certifies either candidate.
+fn planar_spec<T: Decide + crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    join: &Join<T>,
+    band: Band,
+) -> Result<Option<geom_brep::EdgeCurveSpec<T>>, BooleanError> {
+    let members = body.kev_merged_members(join.he)?;
+    let member = members
+        .iter()
+        .find(|m| m.edge == join.kept)
+        .ok_or(BooleanError::JoinDesync {
+            what: "a joined edge is not the kill's merged member",
+        })?;
+    let held = body
+        .proven_edge(join.kept)
+        .certified()
+        .and_then(|c| c.carrier().as_line());
+    let reaches = held.is_some_and(|line| {
+        let miss = line.distance(member.start).max(line.distance(member.end));
+        let spare = band.zero_width().at::<T>() * T::from_f64(0.5) - miss;
+        geom_core::k_stats::choose("edge_join_line_reaches", Margin::of(spare), "F59")
+            == geom_core::k_stats::Pick::Positive
+    });
+    Ok((!reaches).then(|| crate::EdgeCurveSpec::line_between(member.start, member.end)))
+}
+
 /// Joins at `w` (module docs): `gone` dies with `w` through `kev`, and
 /// `kept`, re-based onto `gone`'s far end, is restated over both edges'
-/// span: a planar join as the chord its faces then describe, a curved
-/// one on its own carrier ([`joined_spec`]).
+/// span on its own carrier ([`joined_spec`]), a line's as a curve's; two
+/// planes' line that does not reach `gone`'s far end is redrawn
+/// ([`planar_spec`]).
 fn join_one<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     w: VertexKey,
@@ -1691,30 +1735,26 @@ fn join_one<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(), BooleanError> {
-    let spec = if join.planar {
-        let members = body.kev_merged_members(join.he)?;
-        members
-            .iter()
-            .find(|m| m.edge == join.kept)
-            .map(|m| crate::EdgeCurveSpec::line_between(m.start, m.end))
-            .ok_or(BooleanError::JoinDesync {
-                what: "a joined edge is not the kill's merged member",
-            })?
+    let redrawn = if join.planar {
+        planar_spec(body, join, band)?
     } else {
-        joined_spec(body, w, join, band)?
+        None
     };
+    if let Some(spec) = redrawn {
+        let killed = body.kev_describing(join.he, &[(join.kept, spec)], tol)?;
+        debug_assert_eq!(killed.killed_vertex, w, "the kill takes the joined vertex");
+        return describe_minted_edges(
+            body,
+            &[join.kept],
+            &crate::merge_faces::MergeCoplanarOutcome::default(),
+            band,
+            tol,
+        );
+    }
+    let spec = joined_spec(body, w, join, band)?;
     let killed = body.kev_describing(join.he, &[(join.kept, spec)], tol)?;
     debug_assert_eq!(killed.killed_vertex, w, "the kill takes the joined vertex");
-    if !join.planar {
-        return Ok(());
-    }
-    describe_minted_edges(
-        body,
-        &[join.kept],
-        &crate::merge_faces::MergeCoplanarOutcome::default(),
-        band,
-        tol,
-    )
+    Ok(())
 }
 
 /// **An undecided crease is the join's undecided reading**
@@ -2240,6 +2280,138 @@ mod join_door {
         assert!(joinable_vertices(&body, band).unwrap().is_empty());
         crate::validate_geometric(&body, tol).unwrap();
         assert!(body.join_edges(band, tol).unwrap().is_empty(), "idempotent");
+    }
+
+    /// **A long edge joined to a short piece ends at its vertices.** A
+    /// brick's edge, ten metres long, split a millimetre from either end,
+    /// the split vertex half the band's zero off the edge's line. The
+    /// short piece's direction is worth `5e-7` rad, which over ten metres
+    /// is thousands of bands, so the joined edge cannot run on along it.
+    /// Red with the kept piece's line run on whether or not it reaches.
+    #[test]
+    fn a_long_edge_joins_a_short_piece_and_ends_at_its_vertices() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        for from_start in [true, false] {
+            let mut body = brick::<f64>((0.0, 10.0), (0.0, 1.0), (0.0, 1.0), tol);
+            let line = |c: &geom_brep::EdgeCurve<f64>| {
+                let (t0, t1) = c.params();
+                (c.carrier().eval(t0), c.carrier().eval(t1))
+            };
+            let on_axis = |p: geom_core::Point3<f64>| p.y.abs() < 1e-6 && p.z.abs() < 1e-6;
+            let (e, (t0, t1)) = body
+                .edges()
+                .find_map(|(e, d)| {
+                    let c = body.get_curve_geom(d.curve)?.certified()?;
+                    let (p, q) = line(c);
+                    (on_axis(p) && on_axis(q)).then(|| (e, c.params()))
+                })
+                .unwrap();
+            let t = if from_start { t0 + 1e-3 } else { t1 - 1e-3 };
+            let made = body.split_edge(e, t, tol).unwrap();
+            let key = body.get_vertex(made.vertex).unwrap().point;
+            body.points[key].y += 0.5 * band.zero();
+            let pieces: Vec<_> = body.edges_of_vertex(made.vertex).unwrap();
+            assert_eq!(pieces.len(), 2);
+            for piece in pieces {
+                let d = body.get_edge(piece).unwrap().clone();
+                let sides = crate::readback::edge_sides_of(&body, piece, &d);
+                let (sf, sg) = sides.surfaces();
+                let (v0, v1) = crate::query::edge_ends(&body, piece);
+                let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                let drafted = geom_brep::IntersectionDraft::of(None, at(v0), at(v1))
+                    .into_intersection(geom_brep::SurfacePair::new(sf, sg));
+                let geom_brep::DraftedIntersection::Chord(spec) = drafted else {
+                    panic!("no carrier to keep")
+                };
+                body.set_edge_curve(piece, spec, tol).unwrap();
+            }
+            let joins = body
+                .join_edges(band, tol)
+                .unwrap_or_else(|e| panic!("from_start {from_start}: {e:?}"));
+            assert_eq!(joins.len(), 1, "from_start {from_start}");
+            crate::validate_geometric(&body, tol).unwrap();
+        }
+    }
+
+    /// A brick a millimetre along x, turned a third of a radian about z and
+    /// carried 500 m out, and each edge's stored direction by its key.
+    fn sliver_far_out() -> (Body<f64>, Vec<(crate::EdgeKey, geom_core::Vec3<f64>)>) {
+        use geom_core::{RigidMotion, UnitVec3, Vec3};
+        let body = brick::<f64>((0.0, 1e-3), (0.0, 1.0), (0.0, 1.0), Tol::witness());
+        let turned = crate::transform_rigid(
+            &body,
+            &RigidMotion::rotation(UnitVec3::exact_z(), 0.3).unwrap(),
+        )
+        .unwrap();
+        let out = crate::transform_rigid(
+            &turned,
+            &RigidMotion::translation(Vec3::new(500.1, 300.7, 200.3)).unwrap(),
+        )
+        .unwrap();
+        let held = out.edges().map(|(e, _)| (e, direction(&out, e))).collect();
+        (out, held)
+    }
+
+    fn direction(body: &Body<f64>, e: crate::EdgeKey) -> geom_core::Vec3<f64> {
+        let d = body.get_edge(e).unwrap();
+        let c = body.get_curve_geom(d.curve).unwrap().certified().unwrap();
+        c.carrier().as_line().unwrap().dir.get()
+    }
+
+    /// The most any edge's direction has turned from the one it held.
+    fn turned(body: &Body<f64>, held: &[(crate::EdgeKey, geom_core::Vec3<f64>)]) -> f64 {
+        held.iter()
+            .filter(|(e, _)| body.get_edge(*e).is_some())
+            .map(|&(e, d)| d.cross(direction(body, e)).norm())
+            .fold(0.0, f64::max)
+    }
+
+    /// **An edge split and joined back holds the line it held**: every edge
+    /// of a millimetre brick 500 m out. Its ends are worth about `1e-13` m
+    /// there, so a line redrawn between them turns by about `1e-10`. Red
+    /// with the joined edge drawn as the chord of its ends.
+    #[test]
+    fn an_edge_split_and_joined_back_holds_its_line() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (whole, held) = sliver_far_out();
+        for &(e, d) in &held {
+            let mut body = whole.clone();
+            let curve = body.get_edge(e).unwrap().curve;
+            let (t0, t1) = body
+                .get_curve_geom(curve)
+                .and_then(crate::CurveGeom::certified)
+                .unwrap()
+                .params();
+            body.split_edge(e, geom::mid_param(t0, t1), tol).unwrap();
+            let joins = body.join_edges(band, tol).unwrap();
+            assert_eq!(joins.len(), 1);
+            let now = direction(&body, joins[0].kept);
+            assert!(
+                d.cross(now).norm() < 1e-14,
+                "{e:?}: turned by {:e}",
+                d.cross(now).norm()
+            );
+        }
+    }
+
+    /// **An edge described again holds the line it held**
+    /// ([`super::super::ops::describe_edges`], which every boolean, merge
+    /// and split runs over its edges): the millimetre brick 500 m out, all
+    /// its edges described again. Red with a line redrawn between its ends.
+    #[test]
+    fn an_edge_described_again_holds_its_line() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (mut body, held) = sliver_far_out();
+        let all: Vec<_> = held.iter().map(|&(e, _)| e).collect();
+        assert!(
+            super::super::ops::describe_edges(&mut body, all, &[], band, tol).is_ok(),
+            "described again"
+        );
+        let turn = turned(&body, &held);
+        assert!(turn < 1e-14, "an edge turned by {turn:e}");
     }
 
     #[test]

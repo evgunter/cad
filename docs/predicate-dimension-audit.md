@@ -2622,6 +2622,21 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
 
+- **F59** (added by BOXFINISH's held-line unit) `edge_join_line_reaches`
+  — `topo/src/boolean/edge_join.rs` `planar_spec`: half the band's zero
+  less the greater distance of the joined edge's two ends from the kept
+  piece's line, metres. Positive keeps that line; otherwise the joined
+  edge is the chord between its ends. What keeps it off the logged doors
+  is that either candidate is sound and no answer rests on the pick: the
+  edge's certificate reads both ends' residuals, on the log, on whichever
+  line is stored. Logged, a box that straddles it would leave an
+  escalation where the chord is certified.
+
+  **Carried as `k_stats::choose(.., "F59")`**, its tie taking the chord.
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `boolean::edge_join::join_door::an_edge_split_and_joined_back_holds_its_line`,
+  `a_long_edge_joins_a_short_piece_and_ends_at_its_vertices`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
