@@ -347,10 +347,10 @@ mod tests {
             (
                 [
                     sess.forms.len(),
-                    sess.forms_early.len(),
-                    sess.node.forms_door.len(),
+                    sess.boxed.forms_early.len(),
+                    sess.node.boxed.forms_door.len(),
                     sess.atoms.len(),
-                    sess.node.retries.len(),
+                    sess.node.boxed.retries.len(),
                     sess.nodes.len(),
                 ],
                 sess.deferred.as_ref().map(std::collections::HashMap::len),
