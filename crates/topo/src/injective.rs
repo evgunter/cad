@@ -23130,6 +23130,31 @@ fn departure(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     let got = first_order(x, y, near, band, two, faces);
+    if let Some(path) = std::env::var_os("BTRACE").filter(|_| !near.edges.is_empty() && !matches!(got, Outcome::Certified { .. })) {
+        use std::io::Write;
+        let own = |second: bool| near.edges.iter().map(|&(i, j)| if second { j } else { i }).collect::<Vec<usize>>();
+        let (sx, sy) = (Poses::none(faces.0), Poses::none(faces.1));
+        let show = |p: &Presented<'_>| {
+            let z = match &p.zero { Zero::None => "none".into(), Zero::Side(s, a) => format!("side {s:?} {:?}", a.edges), Zero::Past(s, a) => format!("past {s:?} {:?}", a.edges), Zero::Corner(a, b) => format!("corner {:?}{:?} {:?}{:?}", a.0, a.1.edges, b.0, b.1.edges), Zero::Point(a, b, v) => format!("point {a:?} {b:?} {v:?}"), Zero::Through(s, a, v) => format!("through {s:?} {:?} {v:?}", a.edges), Zero::Curve(s, c) => format!("curve {s:?} {:?} past {:?} run {}", c.along.edges, c.past, c.run.is_some()) };
+            format!("{z} corner {} x {:?} y {:?}", p.corner, p.x, p.y)
+        };
+        let px = present(x, &own(false), &near.vertices, band, &sx).map_err(|e| format!("{e:?}"));
+        let py = present(y, &own(true), &near.vertices, band, &sy).map_err(|e| format!("{e:?}"));
+        let why = match &got { Outcome::Split { arm, shared, .. } => format!("split {arm:?} {shared:?}"), Outcome::Refuse(e) => format!("refuse {e:?}"), _ => "other".into() };
+        let edges: Vec<_> = near.edges.iter().map(|&(i, j)| (x.boundary.edges[i].key, y.boundary.edges[j].key, class_of(x, y, x.boundary.edges[i].key).map(|c| match c { crate::EdgeClass::Crease(_) => "crease".to_string(), crate::EdgeClass::End(_) => "end".to_string(), _ => "other class".to_string() }))).collect();
+        let mut line = format!("{:?} {:?} / {:?} {:?}\tedges {edges:?} vertices {:?}\tu {:?} v {:?} | u {:?} v {:?}\t{why}", x.face, x.surface.kind(), y.face, y.surface.kind(), near.vertices, x.u, x.v, y.u, y.v);
+        match (&px, &py) {
+            (Ok(px), Ok(py)) => for (i, qx) in px.pieces().iter().enumerate() { for (j, qy) in py.pieces().iter().enumerate() {
+                let read: Vec<_> = planes_through(x, y, near, qx, qy).into_iter().map(|(psi, on)| { let k = match &psi { Psi::Linear { .. } => "plane", Psi::Anchored(_) => "anchored plane", _ => "other" }; format!("{k} {:?}/{:?}", sign_on(&psi, Some(&on), qx, Some(qy), band).map(|d| d.side()), sign_on(&psi, Some(&on), qy, Some(qx), band).map(|d| d.side())) }).collect();
+                line += &format!("\n    piece {i}x{j}: [{}] | [{}] {read:?}", show(qx), show(qy));
+            } },
+            _ => line += &format!("\n    unpresented: {:?} | {:?}", px.as_ref().err(), py.as_ref().err()),
+        }
+        for (sep, p, name) in [(x, &py, "x's carrier"), (y, &px, "y's carrier")] {
+            if let (Some(imp), Ok(p)) = (implicit_of(sep, band), p) { let psi = Psi::Carrier(imp); for q in p.pieces() { line += &format!("\n    {name}: {:?}", sign_on(&psi, None, q, None, band).map(|d| d.side())); } }
+        }
+        std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log").write_all((line + "\n").as_bytes()).expect("log");
+    }
     // A pair stuck together at a vertex refuses at the departure's site,
     // which names no more than a split would.
     let unparted = matches!(
