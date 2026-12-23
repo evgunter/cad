@@ -92,3 +92,14 @@ reads. A cell at `V7` holds no shared cell.
   EMBEDWALK's in-band class (the referring row's `## Traced
   (2026-12-10)`). A body whose notch's end has no grazing neighbour is
   still owed for a measurement of what this reading buys.
+
+## The groove's end wall is read (2026-12-23, `embedgate/convex-wall-half-plane`)
+
+On a trial merge of the gate the witness's refusal had moved to the notched
+face against the groove's end wall (`9v1` and `15v1` across `24v1`). That
+wall is convex and shares one edge, so it is now read as its edge's
+half-plane, and the notched face's own plane signs it. The witness passes
+there at every pose, and is refused without that reading.
+
+The notched face itself is still presented in no cell that holds both
+corners of the notch's end. No body is known to need it.

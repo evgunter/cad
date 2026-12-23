@@ -374,6 +374,8 @@ fn a_sector_parallel_at_a_short_arm_is_coplanar_only_if_its_bounds_read_on() {
 /// 10 m long and at most 500ε tall that no presentation read. That row
 /// presents the wall's end, so the walk now finishes, and its pair
 /// counts are pinned: they are the same at 1e-9, 1e-6 and 1e-12.
+/// No pair splits: each convex face is read off the one edge it shares
+/// with its partner in the first cell, which holds the whole of it.
 #[test]
 fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_read() {
     let tol = Tol::witness();
@@ -413,7 +415,7 @@ fn the_sector_slivers_meet_is_certified_by_the_reach_lever_once_its_faces_are_re
             r.splits,
             r.certified
         ),
-        (15, 24, 0, 0, 0, 9, 13),
+        (15, 15, 0, 0, 0, 0, 9),
         "the sector's sliver's receipt: {report:?}"
     );
 }

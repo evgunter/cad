@@ -117,3 +117,16 @@ nothing wrongly; it reads more faces whole in early cells, which is
 what moved the two pinned refusals. A derived bound would read the far
 side as `Local::of` does in the cells actually walked: the cell's reach
 plus rounding.
+
+## Read on one shared edge at any width (2026-12-23, `embedgate/convex-wall-half-plane`)
+
+A convex face of one loop of line edges, sharing one edge with its partner
+in the cell, is read as the half-plane of that edge's line, at any width
+(`injective.rs`, `present_plane`'s `on_one_edge`). No other edge has to be in
+the cell. This row's witness and its twin
+`a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex` pass with it on a trial
+merge of the gate, and are refused there without it.
+
+**What stays open here:** a face that shares two edges, a vertex alone or
+nothing is still read whole only under twice the band, so the factor's
+question stands for those.

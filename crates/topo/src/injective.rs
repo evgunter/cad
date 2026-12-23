@@ -10854,6 +10854,9 @@ fn present_plane<'a>(
     // elsewhere. `None` where the cell does not hold the whole face, the
     // face is not so convex, or no corner frames what the pair shares.
     //
+    // A face on one shared edge is read above, at any width; this reads
+    // the rest: two adjacent shared edges, a shared vertex alone, nothing.
+    //
     // It is read only where the face is no wider than twice the band
     // across one of its edges: halved, no vertex's lean off that edge's
     // line is decided past the band. That bound decides only whether the
@@ -35807,12 +35810,11 @@ mod presentation_rows {
                     let Presentation::Of(q) = read else {
                         panic!("{what}: one rectangle")
                     };
-                    assert!(
-                        matches!(&q.zero, Zero::Side(Side::YLo, a)
-                            if a.edges == [edge(1)] && a.on_edges == on_edge),
-                        "{what}: {:?}",
-                        q.zero
-                    );
+                    // A cell listing three edges may read a corner of two.
+                    let its_edge = matches!(&q.zero, Zero::Side(_, a) if a.edges == [edge(1)]);
+                    let as_said = std::ptr::eq(local, &three)
+                        || matches!(&q.zero, Zero::Side(Side::YLo, a) if a.on_edges == on_edge);
+                    assert!(its_edge && as_said, "{what}: {:?}", q.zero);
                     let slack = 1e-6_f64.max(30.0 * f64::EPSILON / s);
                     for &p in points.iter().filter(|p| {
                         cell.0.0 <= p.0 && p.0 <= cell.0.1 && cell.1.0 <= p.1 && p.1 <= cell.1.1

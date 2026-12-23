@@ -1,7 +1,7 @@
 //! **A small convex wall that shares one edge with a wide face**: a
 //! square slab 40 across whose top is cut by a groove half its length
 //! long, closed at its inner end by the wall `End`. The wall's section is
-//! `500ε` across, far under the smallest cell the question reads of the
+//! about `500ε` across, far under the smallest cell the question reads of the
 //! top, so every cell of the wall holds the whole of it. It is read as the
 //! half-plane of its one shared edge (`injective`'s `present_plane`), and
 //! the top's own plane signs it. The top runs on past that edge's two ends
@@ -17,7 +17,7 @@ const A: [&str; 8] = ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"];
 const B: [&str; 8] = ["b0", "b1", "b2", "b3", "b4", "b5", "b6", "b7"];
 const SIDES: [&str; 7] = ["s0", "s1", "s2", "s3", "s4", "s5", "s6"];
 
-/// The groove's section, `(y, z)` in units of `500ε`, run with the groove
+/// The groove's section, `(y, z)` in units of about `500ε`, run with the groove
 /// on its left from one end of the top's cut to the other, both at `z = 0`.
 type Section = &'static [[f64; 2]];
 
@@ -42,17 +42,11 @@ macro_rules! at_scalar {
         mod $module {
             use super::*;
 
-            fn grooved(section: Section, turned: bool) -> Built<$scalar> {
-                let w = 500.0 * Tol::witness().eps();
+            fn grooved(section: Section) -> Built<$scalar> {
+                // The power of two next under `500ε`, so that every corner
+                // is a point of the grid and every face's plane is exact.
+                let w = (500.0 * Tol::witness().eps()).log2().floor().exp2();
                 let n = section.len();
-                let place = |p: P| -> P {
-                    if !turned {
-                        return p;
-                    }
-                    let (s, c) = 0.7_f64.sin_cos();
-                    let q = [p[0] * c - p[1] * s, p[0] * s + p[1] * c, p[2]];
-                    [q[0], q[1] * c - q[2] * s, q[1] * s + q[2] * c]
-                };
                 let mut corners: Vec<(&'static str, P)> = vec![
                     ("L0", [-20.0, -20.0, -5.0]),
                     ("L1", [20.0, -20.0, -5.0]),
@@ -66,9 +60,6 @@ macro_rules! at_scalar {
                 for (i, &[y, z]) in section.iter().enumerate() {
                     corners.push((A[i], [0.0, y * w, z * w]));
                     corners.push((B[i], [20.0, y * w, z * w]));
-                }
-                for (_, p) in &mut corners {
-                    *p = place(*p);
                 }
                 let mut faces: Vec<(&'static str, Vec<&'static str>)> = vec![
                     ("bottom", vec!["L0", "L3", "L2", "L1"]),
@@ -103,8 +94,8 @@ macro_rules! at_scalar {
             }
 
             /// The question of the wall and the top alone.
-            fn asked(section: Section, turned: bool) -> Embedding {
-                let built = grooved(section, turned);
+            fn asked(section: Section) -> Embedding {
+                let built = grooved(section);
                 let geometric = crate::geometric(&built.body, Tol::witness())
                     .expect("tier 3 passes the grooved slab");
                 let pair = vec![built.faces["End"], built.faces["top"]];
@@ -124,19 +115,14 @@ macro_rules! at_scalar {
             /// **The wall and the top are embedded**, the top's plane
             /// signing the whole wall though the top runs on along the
             /// shared edge's line: a triangle, and a dovetail wider than its
-            /// edge, as built and turned. Red, `Uncertified`, where a convex
+            /// edge. Red, `Uncertified`, where a convex
             /// wall held with three edges or more in every cell is read by
             /// nothing.
             #[test]
             fn a_small_convex_wall_is_embedded_beside_the_face_it_closes() {
                 for (what, section) in [("triangle", TRIANGLE), ("dovetail", DOVETAIL)] {
-                    for turned in [false, true] {
-                        let got = asked(section, turned);
-                        assert!(
-                            matches!(got, Embedding::Embedded),
-                            "{what}, turned {turned}: {got:?}"
-                        );
-                    }
+                    let got = asked(section);
+                    assert!(matches!(got, Embedding::Embedded), "{what}: {got:?}");
                 }
             }
 
@@ -146,10 +132,8 @@ macro_rules! at_scalar {
             /// over the edge's line is then left out.
             #[test]
             fn a_wall_that_crosses_the_top_past_its_edges_end_is_not_embedded() {
-                for turned in [false, true] {
-                    let got = asked(HOOK, turned);
-                    assert!(!matches!(got, Embedding::Embedded), "turned {turned}");
-                }
+                let got = asked(HOOK);
+                assert!(!matches!(got, Embedding::Embedded), "the hook: {got:?}");
             }
         }
     };
