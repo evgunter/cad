@@ -90,7 +90,7 @@
 //!   faces that share a rim they are tangent along decline here.
 //! - **The rectangle's sides are the reading's to judge**
 //!   ([`Patch::bounds`]): one bounds the face unless the face is held a whole
-//!   turn there, or runs to a pole or an apex.
+//!   turn there, to within the band, or runs to a pole or an apex.
 //!
 //! # The budget
 //!
@@ -184,6 +184,11 @@ const PAST_AN_END_BY: &str = "spline_sweep_past_an_end_by";
 /// The decision that an implicit wall's patch stands on its surface to
 /// within the band ([`Patch::off`]).
 const PATCH_OFF: &str = "spline_sweep_patch_off";
+
+/// The decision that an angle an implicit wall's patch is held to leaves a
+/// gap of its turn, so that the patch's sides there bound the face
+/// ([`Patch::bounds`]).
+const PATCH_GAP: &str = "spline_sweep_patch_gap";
 
 /// **A half-space a face lies out of**, as a reading of one coordinate.
 #[derive(Clone, Copy, Debug)]
@@ -495,7 +500,7 @@ fn patched(
     (partner, ends): (&Surface<f64>, &FaceEnds<f64>),
     band: Band,
 ) -> Result<FacesRead, FacesDeclined> {
-    let patch = Patch::of(wall, chart, band.zero_width().get()).ok_or(FacesDeclined::Unread)?;
+    let patch = Patch::of(wall, chart, band).ok_or(FacesDeclined::Unread)?;
     if !matches!(
         decide(PATCH_OFF, Margin::of(patch.off), band),
         Ok(Sign::Zero)

@@ -250,8 +250,8 @@ fn a_touch_within_the_band_of_an_end_declines() {
 
 /// **A loop that crosses a side of the rectangle inside the face does not
 /// clear**: round a post through a ball, across both faces' seams; round a
-/// ball's pole and across it; through a cone's apex; and round a ring's
-/// tube and about its axis. The two faces hold every one of them.
+/// ball's pole, across it and through it; round a cone's apex and through
+/// it; and round a ring's tube and about its axis. The two faces hold every one of them.
 #[test]
 fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
     let whole = (0.0, TAU);
@@ -307,6 +307,17 @@ fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
             cone((0.0, 2.0)),
             ball(frame([0.0, 0.0, 0.5], x, y), 0.5),
         ),
+        // Through the collapsed side and back, and no seam crossed.
+        (
+            "a rod's loop through a ball's pole",
+            post(frame([-0.1, 0.0, 1.0 + 0.08_f64.sqrt()], y, z), 0.3, 0.6),
+            ball(upright(), 1.0),
+        ),
+        (
+            "a ball's loop through a cone's apex",
+            cone((0.0, 2.0)),
+            ball(frame([-0.5, 0.0, 0.1], y, x), 0.26_f64.sqrt()),
+        ),
         (
             "a ball on a ring's core",
             ring.clone(),
@@ -320,6 +331,17 @@ fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
     ] {
         assert!(!cleared(&a, &b), "{what}");
         assert!(!cleared(&b, &a), "{what}, swapped");
+        // A whole turn can round to less than one.
+        let short = |f: &Face| {
+            let less = |(lo, hi): (f64, f64)| (lo, if hi == TAU { hi.next_down() } else { hi });
+            Face {
+                turn: less(f.turn),
+                along: less(f.along),
+                ..f.clone()
+            }
+        };
+        assert!(!cleared(&short(&a), &short(&b)), "{what}, a rounding short");
+        assert!(!cleared(&short(&b), &short(&a)), "{what}, short, swapped");
     }
 }
 
@@ -368,7 +390,7 @@ fn a_patch_holds_its_face_and_stands_on_the_surface() {
             (at, n, x),
             (tilted.origin(), tilted.axis(), tilted.u_ref()),
         );
-        let patch = Patch::of(&f.surface, &f.read().chart, eps).expect("it reads");
+        let patch = Patch::of(&f.surface, &f.read().chart, band()).expect("it reads");
         assert!(patch.off < 1e-13, "{name}: {}", patch.off);
         for i in 0..=40 {
             for j in 0..=40 {

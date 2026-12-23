@@ -18,7 +18,9 @@ use geom_core::{Point3, Vec3};
 use test_utils::fuzz;
 
 use super::implicit_rows::band;
-use super::{FaceChart, FaceEnds, FacesRead, ImplicitFace, RingAngles, read_implicit};
+use super::{
+    FaceChart, FaceEnds, FacesDeclined, FacesRead, ImplicitFace, RingAngles, read_implicit,
+};
 
 type P = Point3<f64>;
 type V = Vec3<f64>;
@@ -72,11 +74,15 @@ impl Face {
         }
     }
 
-    /// `p`'s distance off the axis, its angle about it and its height.
+    /// `p`'s distance off the axis, its chart's angle about it and its
+    /// height. A cone's chart runs through the apex, so on the nappe below
+    /// it the angle is the far side's.
     fn about(&self, p: P) -> (f64, f64, f64) {
         let f = self.frame();
         let q = p - f.origin();
         let (x, y, z) = (q.dot(f.u_ref()), q.dot(f.v_ref()), q.dot(f.axis()));
+        let below = matches!(self.surface, Surface::Cone { .. }) && z < 0.0;
+        let (x, y) = if below { (-x, -y) } else { (x, y) };
         (x.hypot(y), y.atan2(x), z)
     }
 
@@ -116,6 +122,16 @@ impl Face {
         Vec3::new(d(Vec3::unit_x()), d(Vec3::unit_y()), d(Vec3::unit_z())).normalize()
     }
 
+    /// Whether the height `end` is the surface's own end and no edge of the
+    /// face: a sphere's pole or a cone's apex.
+    fn closes(&self, end: f64) -> bool {
+        match self.surface {
+            Surface::Sphere { radius, .. } => end.abs() >= radius.get(),
+            Surface::Cone { .. } => end == 0.0,
+            _ => false,
+        }
+    }
+
     /// How far inside the face `p`, a point of its surface, stands off the
     /// nearest edge, in metres; negative past one.
     pub(super) fn inside(&self, p: P) -> f64 {
@@ -147,7 +163,15 @@ impl Face {
                 );
             }
         } else {
-            room = room.min(z - self.along.0).min(self.along.1 - z);
+            for (end, past) in [
+                (self.along.0, z - self.along.0),
+                (self.along.1, self.along.1 - z),
+            ] {
+                // Past an apex is the other nappe, off the face.
+                if past < 0.0 || !self.closes(end) {
+                    room = room.min(past);
+                }
+            }
         }
         room
     }
@@ -254,14 +278,33 @@ fn face(rng: &mut fuzz::Rng, frame: Frame<f64>) -> Face {
     }
 }
 
-/// A point inside the face, `near` a corner's edges on some draws.
+/// A point inside the face: along each direction anywhere, or within `near`
+/// metres of an end, an edge, a seam, a pole or an apex.
 fn point(rng: &mut fuzz::Rng, f: &Face, near: f64) -> P {
-    let mut pick = |(lo, hi): (f64, f64)| match rng.below(3) {
-        0 => rng.range(lo, lo + near * (hi - lo)),
-        1 => rng.range(hi - near * (hi - lo), hi),
-        _ => rng.range(lo, hi),
+    // `per` metres to a unit of the coordinate.
+    let mut pick = |(lo, hi): (f64, f64), per: [f64; 2]| {
+        let within = |per: f64| (near / per).min(hi - lo);
+        match rng.below(4) {
+            0 => rng.range(lo, lo + within(per[0])),
+            1 => rng.range(hi - within(per[1]), hi),
+            _ => rng.range(lo, hi),
+        }
     };
-    let (a, s) = (pick(f.turn), pick(f.along));
+    let along = match f.surface {
+        Surface::Torus { ring, .. } => [ring.minor_radius(); 2],
+        // The pole stands `near²/2r` above the circle `near` metres off it.
+        Surface::Sphere { radius, .. } => [f.along.0, f.along.1].map(|end| {
+            if f.closes(end) {
+                2.0 * radius.get() / near
+            } else {
+                1.0
+            }
+        }),
+        _ => [1.0; 2],
+    };
+    let s = pick(f.along, along);
+    let rho = f.about(f.at(0.0, s)).0.max(1e-9);
+    let a = pick(f.turn, [rho; 2]);
     f.at(a, s)
 }
 
@@ -294,8 +337,9 @@ pub(super) fn moved(f: &Face, (at, n, x): (P, V, V), (p, m, u): (P, V, V)) -> Fa
 
 /// **The least room a loop about `p` has inside both faces**, `p` a point
 /// of `a` that `b` stands off by a depth of the sign of `off(p)`: the loop
-/// traced on `a` at 96 directions about `p`, each its first point on `b`
-/// within `reach`. `None` where a direction meets none.
+/// traced on `a` at 96 directions about `p` or more, each its first point on
+/// `b` within `reach`. `None` where a direction meets none, and where the
+/// loop cannot be followed past an axis.
 pub(super) fn traced(a: &Face, b: &Face, p: P, reach: f64) -> Option<f64> {
     let n = a.normal(p);
     let x = if n.x.abs() < 0.7 {
@@ -314,32 +358,51 @@ pub(super) fn traced(a: &Face, b: &Face, p: P, reach: f64) -> Option<f64> {
         q
     };
     let depth = b.off(p);
-    let mut room = f64::INFINITY;
-    for k in 0..96 {
-        let (s, c) = (TAU * f64::from(k) / 96.0).sin_cos();
+    let out = |angle: f64| {
+        let (s, c) = angle.sin_cos();
         let d = x * c + y * s;
-        let (mut lo, mut hi) = (0.0, 0.0);
-        for step in 1..=64 {
-            let t = reach * f64::from(step) / 64.0;
-            if b.off(on(d, t)) * depth <= 0.0 {
-                hi = t;
-                break;
-            }
-            lo = t;
-        }
-        if hi == 0.0 {
-            return None;
-        }
+        let past = |t: f64| b.off(on(d, t)) * depth <= 0.0;
+        let step = |k: u32| reach * f64::from(k) / 64.0;
+        let k = (1..=64).find(|&k| past(step(k)))?;
+        let (mut lo, mut hi) = (step(k - 1), step(k));
         for _ in 0..50 {
             let m = 0.5 * (lo + hi);
-            if b.off(on(d, m)) * depth <= 0.0 {
+            if past(m) {
                 hi = m;
             } else {
                 lo = m;
             }
         }
-        let q = on(d, hi);
+        Some(on(d, hi))
+    };
+    // Beside a pole or an apex a loop turns about the axis in a stretch no
+    // longer than its distance off it, so the steps are halved until each is
+    // short of that.
+    let short = |p: P, q: P| {
+        let rho = |f: &Face| f.about(p).0.min(f.about(q).0);
+        (q - p).norm() <= 0.25 * rho(a).min(rho(b))
+    };
+    let mut room = f64::INFINITY;
+    let mut from = (0.0, out(0.0)?);
+    let mut to: Vec<_> = (1..=96)
+        .rev()
+        .map(|k| {
+            let angle = TAU * f64::from(k) / 96.0;
+            Some((angle, out(angle)?))
+        })
+        .collect::<Option<_>>()?;
+    while let Some(&(angle, q)) = to.last() {
+        if !short(from.1, q) {
+            let m = 0.5 * (from.0 + angle);
+            if angle - from.0 < 1e-12 {
+                return None;
+            }
+            to.push((m, out(m)?));
+            continue;
+        }
         room = room.min(a.inside(q)).min(b.inside(q));
+        from = (angle, q);
+        to.pop();
     }
     Some(room)
 }
@@ -347,12 +410,12 @@ pub(super) fn traced(a: &Face, b: &Face, p: P, reach: f64) -> Option<f64> {
 /// How many steps [`walked`] takes along each chart direction.
 const STEPS: usize = 96;
 
-/// **Whether the two faces share a loop wide enough for a grid to walk**:
+/// **How many loops the two faces share that a grid can walk**:
 /// a grid on `a`'s chart, closed up round a whole turn, whose cells the
 /// section crosses are walked one to the next; a walk that comes back to its
 /// start, each crossing inside `b`'s face by a cell's width, is a loop
 /// inside both. One it cannot follow (a cell crossed twice) is none.
-pub(super) fn walked(a: &Face, b: &Face) -> bool {
+pub(super) fn walked(a: &Face, b: &Face) -> usize {
     let n = STEPS;
     let torus = matches!(a.surface, Surface::Torus { .. });
     let wraps = [
@@ -411,6 +474,7 @@ pub(super) fn walked(a: &Face, b: &Face) -> bool {
             .collect::<Vec<_>>()
     };
     let mut seen = vec![false; n * n];
+    let mut loops = 0;
     for start in (0..n * n).map(|k| [k / n, k % n]) {
         let mut cell = start;
         let mut came: Option<(usize, bool)> = None;
@@ -439,11 +503,12 @@ pub(super) fn walked(a: &Face, b: &Face) -> bool {
             };
             came = Some((along, !forward));
             if cell == start {
-                return true;
+                loops += 1;
+                break;
             }
         }
     }
-    false
+    loops
 }
 
 /// The world's frame at the origin.
@@ -451,64 +516,87 @@ pub(super) fn upright() -> Frame<f64> {
     Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x())
 }
 
-pub(super) fn cleared(a: &Face, b: &Face) -> bool {
+pub(super) fn answer(a: &Face, b: &Face) -> FacesRead {
     let pair = [(&a.surface, &a.read()), (&b.surface, &b.read())];
-    matches!(read_implicit(pair, band()), FacesRead::Clear(_))
+    read_implicit(pair, band())
 }
 
-/// **No loop that the two faces share is cleared.** A face of each of two
-/// random kinds, the second set against a random point of the first at a
-/// random point of its own, their normals along one line, and pressed past
-/// it by a depth from a few ε to a tenth of a metre. Where the loop the two
-/// cut about the point lies inside both faces by the band, the pair must
-/// not clear.
+pub(super) fn cleared(a: &Face, b: &Face) -> bool {
+    matches!(answer(a, b), FacesRead::Clear(_))
+}
+
+/// `loops` pairs of faces that share a loop, each from `draw`, read in turn:
+/// none may clear.
+fn none_clears(
+    rng: &mut fuzz::Rng,
+    loops: usize,
+    draw: &dyn Fn(&mut fuzz::Rng, usize) -> Option<(Face, Face, String)>,
+) {
+    let mut declined = Vec::<(FacesDeclined, u32)>::new();
+    for k in 0..loops {
+        let (a, b, what) = (0..10_000)
+            .find_map(|_| draw(rng, k))
+            .expect("a pair that shares a loop");
+        match answer(&a, &b) {
+            FacesRead::Declined(why) => match declined.iter_mut().find(|(w, _)| *w == why) {
+                Some((_, n)) => *n += 1,
+                None => declined.push((why, 1)),
+            },
+            FacesRead::Clear(_) => {
+                panic!("{what} is cleared: {a:?} against {b:?}: {}", fuzz::replay())
+            }
+        }
+    }
+    println!("{loops} loops, declined {declined:?}");
+}
+
+/// **No small loop that the two faces share is cleared.** A face of each of
+/// two random kinds, the second set against a point of the first at a point
+/// of its own, their normals along one line, and pressed past it by a depth
+/// from a few ε to a fiftieth of a metre: a loop from a few cells across
+/// down to the least that ε admits. The points stand anywhere in the faces,
+/// or within a few of the loop's widths of an edge, a corner, a seam, a pole
+/// or an apex.
 #[test]
 fn no_loop_inside_two_implicit_faces_is_cleared() {
     let mut rng = fuzz::start("faces::implicit");
     let eps = band().zero_width().get();
-    for _ in 0..fuzz::scaled(100) {
-        let a = face(&mut rng, upright());
-        let b = face(&mut rng, upright());
-        let near = rng.log_uniform(1e-4, 1.0);
-        let (p, q) = (point(&mut rng, &a, near), point(&mut rng, &b, near));
+    none_clears(&mut rng, fuzz::scaled(60), &|rng, _| {
+        let a = face(rng, upright());
+        let b = face(rng, upright());
+        let depth = rng.log_uniform(3.0 * eps, 0.02);
+        let near = depth.sqrt() * rng.log_uniform(0.3, 5.0);
+        let (p, q) = (point(rng, &a, near), point(rng, &b, near));
         let (n, m) = (a.normal(p), b.normal(q));
         let m = if rng.below(2) == 0 { m } else { -m };
-        let depth = rng.log_uniform(3.0 * eps, 0.1) * if rng.below(2) == 0 { 1.0 } else { -1.0 };
-        let (x, u) = (square(&mut rng, m), square(&mut rng, n));
-        let b = moved(&b, (q, m, x), (p + n * depth, n, u));
-        let Some(room) = traced(&a, &b, p, 40.0 * depth.abs().sqrt()) else {
-            continue;
-        };
-        if room <= eps {
-            continue;
-        }
-        assert!(
-            !cleared(&a, &b),
-            "a loop {depth:e} deep and {room:e} inside both faces is cleared: {a:?} against \
-             {b:?}: {}",
-            fuzz::replay()
-        );
-    }
+        let (x, u) = (square(rng, m), square(rng, n));
+        [depth, -depth].into_iter().find_map(|depth| {
+            let b = moved(&b, (q, m, x), (p + n * depth, n, u));
+            let room = traced(&a, &b, p, 40.0 * depth.abs().sqrt())?;
+            (room > eps).then(|| {
+                let what = format!("a loop {depth:e} deep and {room:e} inside both faces");
+                (a.clone(), b, what)
+            })
+        })
+    });
 }
 
 /// **No wide loop is cleared either, wherever it winds**: a face of each of
 /// two random kinds through one point at a random slant, where a loop may go
-/// round a cylinder, a tube or a pole, across a whole turn's seam. Where a
-/// grid walks one inside both faces, the pair must not clear.
+/// round a cylinder, a tube or a pole, across a whole turn's seam. Every
+/// third pair shares two loops or more.
 #[test]
 fn no_wide_loop_inside_two_implicit_faces_is_cleared() {
     let mut rng = fuzz::start("faces::implicit_wide");
-    for _ in 0..fuzz::scaled(200) {
-        let a = face(&mut rng, upright());
-        let b = face(&mut rng, upright());
-        let (p, q) = (point(&mut rng, &a, 1.0), point(&mut rng, &b, 1.0));
-        let (n, m) = (b.normal(q), unit(&mut rng));
-        let (x, u) = (square(&mut rng, n), square(&mut rng, m));
+    none_clears(&mut rng, fuzz::scaled(30), &|rng, k| {
+        let a = face(rng, upright());
+        let b = face(rng, upright());
+        let (p, q) = (point(rng, &a, 1.0), point(rng, &b, 1.0));
+        let (n, m) = (b.normal(q), unit(rng));
+        let (x, u) = (square(rng, n), square(rng, m));
         let b = moved(&b, (q, n, x), (p, m, u));
-        assert!(
-            !((walked(&a, &b) || walked(&b, &a)) && cleared(&a, &b)),
-            "a loop inside both faces is cleared: {a:?} against {b:?}: {}",
-            fuzz::replay()
-        );
-    }
+        let loops = walked(&a, &b).max(walked(&b, &a));
+        let least = if k % 3 == 0 { 2 } else { 1 };
+        (loops >= least).then(|| (a, b, format!("one of {loops} loops inside both faces")))
+    });
 }

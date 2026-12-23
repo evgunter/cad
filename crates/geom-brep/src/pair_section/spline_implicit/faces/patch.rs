@@ -23,9 +23,11 @@
 use core::f64::consts::{FRAC_PI_2, TAU};
 
 use geom::{Frame, NurbsSurface, Surface};
+use geom_core::k_stats::decide;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real};
+use geom_core::{Band, Bounds, Interval, Margin, Point3, Real, Sign};
 
+use super::PATCH_GAP;
 use super::ends::FaceChart;
 use crate::ssi::boundary::ChartEnd;
 use crate::ssi::{ChartAxis, ChartSide};
@@ -97,17 +99,22 @@ fn segment(a: [Interval; 2], b: [Interval; 2]) -> Option<Net<2>> {
 }
 
 impl Patch {
-    /// The patch of `surface` over `chart`, `slack` metres longer along the
+    /// The patch of `surface` over `chart`, the band's zero longer along the
     /// meridian at each end the surface goes on past. `None` for a plane, a
     /// spindle and a spline, for a cone's face on both its nappes, and for a
     /// rectangle that is not finite.
-    pub(super) fn of(surface: &Surface<f64>, chart: &FaceChart<f64>, slack: f64) -> Option<Self> {
+    pub(super) fn of(surface: &Surface<f64>, chart: &FaceChart<f64>, band: Band) -> Option<Self> {
+        let slack = band.zero_width().get();
         let finite = |(a, b): (f64, f64)| a.is_finite() && b.is_finite() && a < b;
         if !finite(chart.turn) || !finite(chart.along) {
             return None;
         }
-        // Less than a whole turn.
-        let part = |(a, b): (f64, f64)| b - a < TAU;
+        // Less than a whole turn, by a gap past the band on the circle of
+        // radius `r`: a whole turn from `a` can round to less than one.
+        let part = |(a, b): (f64, f64), r: f64| {
+            let gap = Margin::of((TAU - (b - a)) * r);
+            matches!(decide(PATCH_GAP, gap, band), Ok(Sign::Positive))
+        };
         let (lo, hi) = (chart.along.0 - slack, chart.along.1 + slack);
         let p = Interval::from_f64;
         // The meridian as `(distance off the axis, height)`.
@@ -160,11 +167,17 @@ impl Patch {
                     *out = major + *out * minor;
                     *up = *up * minor;
                 }
-                (frame, arc, [part(chart.along); 2])
+                (frame, arc, [part(chart.along, ring.minor_radius()); 2])
             }
             _ => return None,
         };
         let turn = arcs(chart.turn)?;
+        // The meridian's hull is no nearer the axis than the patch reaches.
+        let widest = meridian
+            .points
+            .iter()
+            .map(|([out, _], _)| out.hi().max(-out.lo()));
+        let turns = part(chart.turn, widest.fold(0.0, f64::max));
         let (o, x, y, z) = (
             frame.origin().map(p),
             frame.u_ref().map(p),
@@ -202,7 +215,7 @@ impl Patch {
         Some(Self {
             wall,
             off,
-            bounds: [[part(chart.turn); 2], along],
+            bounds: [[turns; 2], along],
         })
     }
 
