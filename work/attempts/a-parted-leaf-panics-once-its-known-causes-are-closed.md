@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-f64-cavity-gate-refuses-thirty-two-valid-shells, the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets]
+blocked_on: [the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-f64-cavity-gate-refuses-thirty-two-valid-shells, the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets, a-leaf-that-decides-everything-is-refused-parted-on-a-candidate-list-its-halves-agree-on]
 ---
 
 
