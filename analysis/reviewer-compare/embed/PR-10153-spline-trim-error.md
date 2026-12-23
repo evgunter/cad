@@ -10,3 +10,18 @@
 - Implementer, its last run in: 2026-12-23T19:03:23Z, tokens 6,568 / 156,120 / 640,190 / 64,759,985.
 - Fix pass reported 2026-12-23T21:36:57Z at `32ed663aaa5249bd0ad44a80d528cba1a3bfce21`; tokens then 5,141 / 116,203 / 409,293 / 49,264,336. Taken: the MAJOR, the four MINORs, and ten of twelve style findings; two (one error type with two meanings; one sequence of checks for the certificate and its error) not taken, with reasons, which the second reviewer is asked to judge.
 - Second reviewer: session_018u3gVKJDnoEr4dxPTkLUM4 (Opus), dispatched 2026-12-23T21:37:57Z on that head. Brief `briefs/review-spline-trim-error-second.md` @ 5515e9e1e50.
+- Second review: Opus 5.6 (served `claude-opus-5-6`), 2026-12-23T21:37:57Z to 2026-12-23T22:09:29Z (32 min), tokens 55 / 57,450 / 274,308 / 7,143,021. **NOT-MERGEABLE-AS-IS, 2 MAJOR / 5 MINOR / 0 NOTE**, nine style items, rubric 3/4/3. Report: `PR-10153-R2.md`; it corrected two counts after (1,446 readings and not 1,326; 24 mutants and not 23 against the `geom-brep` rows).
+
+| finding of the second review | adjudication (orchestrator, UNBLINDED) |
+|---|---|
+| M1 across a crease a cell between the two images of an edge used twice reads `Outside` (DEMONSTRATED, planted rows) | TAKEN: such a face goes back to the whole band; what main itself reads wrong at 2 degrees is filed |
+| M2 past the band the door's zero rises, and a foot on another sheet reads `Inside` (DEMONSTRATED, a body not valid at rest) | TAKEN: the door takes two bands |
+| m1 the chart's closure is decided at the narrowed band (DEMONSTRATED) | TAKEN, by the same |
+| m2 half the span is no equivalent mutant (DEMONSTRATED) | TAKEN |
+| m3 the factor 2 is held by no row (DEMONSTRATED) | TAKEN |
+| m4 the fit's allowance rests on a premise that no longer holds (BY-INSPECTION) | TAKEN |
+| m5 no gate on the head: it conflicts with main | TAKEN: merged with the PR under it before landing |
+| style, nine items | TAKEN but two: `StopError`'s two meanings and the two dispatches, which it agrees to leave |
+
+- Raised by the second and not by the first: all of the above. M1 is the first review's MAJOR in a class that the fix did not cover, and both MAJORs are in code of the fix pass.
+- The mend goes to the fix pass's session, dispatched 2026-12-23T22:13Z.
