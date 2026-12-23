@@ -2,10 +2,12 @@
 id: a-foot-on-a-spline-at-a-dual-bounds-the-carriers-speed-afresh
 kind: issue
 title: A foot on a spline at a dual projects the carrier and bounds its speed afresh every time, hundreds of times the foot's cost at f64
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: E
+closed: 2026-12-23
+pr: 10020
 ---
 
 Found on 2026-12-23 by the lane that stopped a foot from covering its carrier (`every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled`): the same defect on the one route that lane left.
@@ -68,3 +70,9 @@ A dual's foot now costs what an `f64` foot does, and 4 to 6 µs. It is still far
 - **Each later foot** takes PR 9203's search and bracket, 46 to 66 readings of a clamped carrier at 1.3 µs each, where the whole foot took 3 to 4 µs. This does not grow with the net.
 
 About half of each is computed and dropped, at every scalar: `a-spline-foot-computes-a-speed-floor-and-second-derivatives-that-it-drops`.
+
+## Closed by PR 10020 (2026-12-23)
+
+`NurbsCurve3` and `PeriodicNurbs3` hold their projection, filled on first read, and `Curve3::value_view` hands it out at a dual. So a foot at a dual reads the memos that the last one filled, and costs what it does at `f64` plus 4 to 6 µs. `SplineArc` in `crates/topo/src/ring_path.rs` had copied its net for each wall path, at every scalar, and takes its carrier's view now. No answer moved.
+
+What is left of a foot's cost is the same at every scalar: `a-spline-foot-computes-a-speed-floor-and-second-derivatives-that-it-drops` (P3).
