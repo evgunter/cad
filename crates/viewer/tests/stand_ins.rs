@@ -247,7 +247,7 @@ fn a_failed_unions_operands_are_drawn_as_stand_ins() {
             viewer::marks::stand_in_said(&index, doc, Some(&hover_on(&index, operand))),
             Some(format!(
                 "standing in for {}, which has no value",
-                viewer::tree::spelled(&doc.spoken(union))
+                viewer::nodes::spelled(&doc.spoken(union))
             )),
             "a hover on a stand-in names the union"
         );
@@ -732,7 +732,7 @@ fn a_body_two_failed_readers_read_names_the_first() {
         viewer::marks::stand_in_said(&index, doc, Some(&hover_on(&index, e))),
         Some(format!(
             "standing in for {}, which has no value",
-            viewer::tree::spelled(&doc.spoken(first))
+            viewer::nodes::spelled(&doc.spoken(first))
         ))
     );
 }
@@ -755,6 +755,7 @@ fn a_reader_added_since_the_run_takes_over_what_it_reads() {
             BodyRead::plain(Operand::from(a)),
             BodyRead::plain(Operand::from(b)),
         ]),
+        relates: Vec::new(),
     });
     assert!(added.refusal.is_none(), "{:?}", added.refusal);
     let union = *added.minted.first().expect("the union is minted");

@@ -1,12 +1,20 @@
 # READREACH: the plan
 
-No orchestrator holds the track. Live state is the tail of `work/readreach/log.md` and the item files beside this plan.
+An orchestrator holds the track. Live state is the tail of `work/readreach/log.md` and the item files beside this plan.
 
 The branch prefix is **`readreach/`**. The away-channel tag is `(READREACH orchestrator)`.
 
 ## Charter
 
 Every read ERROR-DESIGN E12 names (a margin's sign, a value's validity, a selection's arm, a measure's range, any bracket) encloses the expression over a box at the read door, and what was built because a value read wide is re-judged once it does.
+
+## In flight (2026-12-23)
+
+1. **One view of a moving value's ends** (`readreach/one-view-of-ends`, on top of PR 9946). At `Sym`, a value that moves has its ends, its certified bracket, its validity and the lanes' bracket read all answered by the read door, computed once per node per leaf. It carries `bracket-reads-…`, `door-bracket-and-bracket-read-…`, and the validity and off-log halves of `a-validity-check-…` and `a-values-validity-…`; the P2 rows on a reported range and on chart windows are re-read when it lands.
+2. **Plain spellings** (`readreach/plain-spellings`): `sites-re-spelled-…`, against the door as main has it. A later, tighter read moves none of its removals.
+3. **Early forms**: landed (PR 9976).
+
+Then a selection's arm, the halves of the two validity rows that are left, once unit 1 shows what the arm still costs: the door's walk already reads only the arm the decision takes. Unit 1's landing also un-parks the two lane rows.
 
 ## Slate (2026-12-20)
 

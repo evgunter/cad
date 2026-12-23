@@ -29,7 +29,9 @@ fresh sweep against the committed baselines, which is not what it does.
 `C15` is dischargeable now that the canal is the first sized scene
 carrying names, and its three rows go together.
 
-The tessellation-budget instrument went to BUDGET at the cut. INSTR
-keeps its band 3300-3399.
+The tessellation-budget instrument went to BUDGET at the cut and came
+back on 2026-12-23 (`docs/doc-ledger/budget-merges-into-instr.md`): what
+`tess-lint` reads, what it compares, and what its figures are worth.
+INSTR keeps its band 3300-3399.
 
 Charter and order: `work/instr/plan.md`; narrative in `work/instr/log.md`.

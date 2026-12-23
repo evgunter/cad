@@ -82,12 +82,8 @@ fn boss_on(session: &mut DocSession, face: FaceSelection) -> (RecipeNodeId, Reci
 
 /// `body` and `boss` combined: the union.
 fn combined(session: &mut DocSession, body: Operand, boss: RecipeNodeId) -> RecipeNodeId {
-    common::session_insert(
-        session,
-        SessionOp::AddBoolean {
-            spec: BooleanSpec::Union(vec![body.into(), boss.into()]),
-        },
-    )
+    let combine = common::named(session, BooleanSpec::Union(vec![body.into(), boss.into()]));
+    common::session_insert(session, combine)
 }
 
 /// **Drawing on a face, extruding and combining writes no placement**

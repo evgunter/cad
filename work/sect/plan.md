@@ -52,19 +52,18 @@ latency row two levers: closed forms in `section_bounds` (PR 7173) and a
 certificate read by its support, with its decisions replayed (Ev's ruling
 PR 7182, built in PR 7193).
 
-**Left at P1: the ball × cylinder latency** (release ball ∪ rod ≈2.0 s,
-target ~0.5 s). `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`
-is parked on the four rows its 2026-11-21 profile maps the time to, all
-P1 as its blockers:
-- `a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span`
-  (design: weigh it first; ≈29 %);
-- `a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean`
-  (≈23 %, measure first);
-- `check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean`
-  (≈10 %);
-- QUAD's `a-ball-and-cylinder-results-volume-is-a-fifth-of-the-boolean` (≈22 %).
-The profile says no subset of owned rows reaches the target alone; the
-first two together come closest.
+**Left at P1.** Two threads, independent of each other:
+- **the ball × cylinder latency** (target ~0.5 s per operation).
+  `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`
+  is parked on every stage over a tenth of the operation that has a row,
+  and was measured again on 2026-12-23: about eight times slower than on
+  11-21, most of it two regressions that SCALAR and EMBEDSMOOTH fix. Here:
+  the chord's locus certificate (`[ev]` PR 10000) and the projected
+  certificate (building). Elsewhere: LATHE's side reading and SSIARITH's
+  one-arc walk and narrow rung;
+- **`apex-reaches-read-a-lever-as-a-window-along-the-axis`**: a lever's
+  length read as a window along an axis, where the consumed region's own
+  window is the honest reading.
 
 ## The slate
 
@@ -160,11 +159,11 @@ lists them. What their plans said still holds:
 
 ## Review posture
 
-Per unit, at dispatch, by the review tiers of
-`memories/orchestration-model.md` and `docs/DUAL-REVIEW-PROTOCOL.md`; the
-log names each tier and its reason. A lane measures its row's repro on
-current main before it builds. A slow-set row on ground a PR edits is run
-locally by its lane, since the per-PR gate does not run it.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A lane
+measures its row's repro on current main before it builds. A slow-set
+row on ground a PR edits is run locally by its lane, since the per-PR
+gate does not run it.
 
 ## Exit
 

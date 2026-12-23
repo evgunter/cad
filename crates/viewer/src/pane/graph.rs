@@ -30,10 +30,10 @@ use crate::frame::Tone;
 use crate::graph::{Around, ArrowClass, Cone, GraphBox, LayoutInput, RecipeGraph, UNUSED_OPACITY};
 use crate::graph_layout::{Layout, Point, Rect};
 use crate::narrowing::Narrow;
+use crate::nodes::{self, NodeRow, RowStatus};
 use crate::props::Notation;
 use crate::session::{DocSession, Selection, SessionOp};
 use crate::theme::Theme;
-use crate::tree::{self, RowStatus, TreeRow};
 
 /// What the button that frames the whole graph says.
 pub(crate) const FIT: &str = "Fit";
@@ -83,6 +83,9 @@ pub(crate) struct GraphView {
     /// for that frame, so the next frame tells a selection made
     /// elsewhere from its own.
     saw: Option<(Selection, Option<Selection>)>,
+    /// A selection made outside the pane whose box is not brought into
+    /// view yet ([`draw_graph`]).
+    owed: Option<RecipeNodeId>,
     /// Whether the pane draws only around the selection ([`AROUND`]).
     around: bool,
     /// What the find field holds.
@@ -264,8 +267,8 @@ fn cone_colour(cone: Cone, theme: &Theme) -> egui::Color32 {
 
 /// **What a box says it is**: its name, as it is drawn and as the find
 /// field matches it.
-fn label(row: &TreeRow) -> String {
-    let tree::Headline { lead, muted } = tree::headline(&row.spoken, row.which.as_deref());
+fn label(row: &NodeRow) -> String {
+    let nodes::Headline { lead, muted } = nodes::headline(row.name.clone(), row.which.as_deref());
     match muted {
         Some(muted) => format!("{lead} {muted}"),
         None => lead,
@@ -317,7 +320,7 @@ pub(crate) fn graph_around(session: &DocSession) -> (RecipeGraph, Around) {
 /// already built ([`DocSession::recipe_graph_sharing`]).
 pub(crate) fn graph_around_sharing(
     session: &DocSession,
-    built: &[(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
+    built: &[(pncad::document::RecipeNodeId, crate::nodes::NodeRow)],
 ) -> (RecipeGraph, Around) {
     let graph = session.recipe_graph_sharing(built);
     let around = around(&graph, session.selection(), |var| {
@@ -411,13 +414,16 @@ pub(crate) const BEHIND_GLYPH: &str = "↻";
 
 /// **What a box's second line says of its value**: a measure's value,
 /// an assertion's or a clearance's verdict in its tone, or which part
-/// of the value is empty. `None` on a node whose status says why it
+/// of the value is empty, whose why is the status line's. `None` on a node whose status says why it
 /// has no value, which the indicator shows.
-fn readout(row: &TreeRow, theme: &Theme, notation: Notation) -> Option<egui::RichText> {
+fn readout(row: &NodeRow, theme: &Theme, notation: Notation) -> Option<egui::RichText> {
     if !matches!(row.status, RowStatus::Ok) {
         return None;
     }
     let readout = row.readout.as_ref()?;
+    if let crate::nodes::Readout::Empty(emptiness) = readout {
+        return Some(egui::RichText::new(emptiness.short()));
+    }
     Some(crate::pane::status::readout_said(
         readout,
         row.tone(),
@@ -451,9 +457,13 @@ pub(crate) struct GraphClicks {
 /// The first frame fits the whole graph, as [`FIT`] does; after that a
 /// drag pans and the wheel zooms about the pointer, at the viewport's
 /// rate per notch (`zoom_rate_per_notch`, [`crate::input::InputMap`]). A selection made
-/// outside the pane — a viewport pick, a link — brings its node's box
-/// into view by the least pan ([`Camera::brought_into_view`]), and not
-/// at all when it is already wholly on the canvas; one made by a click
+/// outside the pane — a viewport pick, a link, what a commit made —
+/// brings its node's box into view by the least pan
+/// ([`Camera::brought_into_view`]), and not
+/// at all when it is already wholly on the canvas. It does so once the
+/// box is there, which for a node just made is when the run holding it
+/// lands, and once the pointer is off the canvas, so no box moves out
+/// from under a pointer resting on it. One made by a click
 /// in the pane leaves the box under the pointer, and one made by the
 /// find field centres its box at once. Keyboard focus landing on a box
 /// brings it into view the same way, a frame later.
@@ -474,6 +484,7 @@ pub(crate) fn draw_graph(
         camera,
         laid,
         saw,
+        owed,
         around: only_around,
         find,
         missed,
@@ -516,8 +527,18 @@ pub(crate) fn draw_graph(
     let shown = Shown::of(graph, input, around, *only_around);
     // Drawn around the selection, a new selection is a new
     // neighbourhood: the pane fits it rather than centring one box.
-    let refit =
-        refit || (*only_around && saw.as_ref().is_some_and(|(drawn, _)| drawn != selection));
+    let changed = saw.as_ref().is_some_and(|(drawn, _)| drawn != selection);
+    if changed {
+        let inside = saw
+            .as_ref()
+            .is_some_and(|(_, asked)| asked.as_ref() == Some(selection));
+        *owed = selection.node().filter(|_| !inside);
+    }
+    let boxed = |id: RecipeNodeId| graph.boxes().iter().any(|held| held.id() == id);
+    // So no box moves from under the pointer.
+    let pointed = ui.rect_contains_pointer(ui.available_rect_before_wrap());
+    let arrived = !pointed && owed.is_some_and(boxed);
+    let refit = refit || (*only_around && (changed || arrived));
     let (canvas, response) =
         ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
     let resized = fitted_for.is_some_and(|size| size != canvas.size());
@@ -534,11 +555,11 @@ pub(crate) fn draw_graph(
     let laid_at = |id: RecipeNodeId| position(id).and_then(|at| layout.boxes.get(at)).copied();
     let centre_of =
         |id: RecipeNodeId| laid_at(id).map(|rect| (vec(rect.min) + vec(rect.max)) / 2.0);
-    let outside = saw
-        .as_ref()
-        .is_some_and(|(drawn, asked)| drawn != selection && asked.as_ref() != Some(selection));
-    if let Some(rect) = selected.filter(|_| outside && !refit).and_then(laid_at) {
+    if refit {
+        owed.take_if(|id| boxed(*id));
+    } else if let Some(rect) = owed.filter(|_| !pointed).and_then(laid_at) {
         cam = cam.brought_into_view(rect, canvas.size());
+        *owed = None;
     }
     let focused = graph.boxes().iter().map(GraphBox::id).find(|&id| {
         let widget = box_id(ui, id);
@@ -559,6 +580,8 @@ pub(crate) fn draw_graph(
     }
     if response.dragged() {
         cam.pan += response.drag_delta();
+        // Where the person puts the strip is the last word.
+        *owed = None;
     }
     // Layer-aware: a window or popup over the pane takes its own wheel.
     if let Some(pointer) = ui
@@ -577,6 +600,7 @@ pub(crate) fn draw_graph(
                 .unwrap_or(1.0);
         if factor != 1.0 {
             cam = cam.zoomed(factor, pointer - canvas.min);
+            *owed = None;
         }
     }
     if cam != fitted {
@@ -612,6 +636,10 @@ pub(crate) fn draw_graph(
         wanted: canvas.min.y - top + drawing.y + fit_margins().y,
         ..GraphClicks::default()
     };
+    // A box partly on the canvas takes clicks only there, and never those
+    // of the header or of the pane under it.
+    let clip = ui.clip_rect();
+    ui.set_clip_rect(clip.intersect(canvas));
     for (at, (held, laid_at)) in graph.boxes().iter().zip(&layout.boxes).enumerate() {
         let rect = cam.rect(canvas.min, *laid_at);
         if !shown.boxes[at] {
@@ -639,6 +667,7 @@ pub(crate) fn draw_graph(
             .followed
             .or(drawn.followed.then_some(followed_to(held)));
     }
+    ui.set_clip_rect(clip);
     clicks.select = found.or(clicks.select);
     let asked = clicks.select.or(clicks.followed).map(Selection::Node);
     *saw = Some((selection.clone(), asked));
@@ -865,13 +894,13 @@ mod tests {
         arrow_shapes, cone_colour, draw_graph, label, status_glyph,
     };
     use crate::graph::{ArrowClass, Cone, KIND_GLYPHS, RecipeGraph};
+    use crate::nodes::{self, RowStatus};
     use crate::pane::headless::{Landed, landed_after, ops_after_clicking_at};
     use crate::parts::PartFiles;
     use crate::props::Notation;
     use crate::seatclass::SeatClass;
     use crate::session::{DocSession, Selection, SessionOp};
     use crate::theme::Theme;
-    use crate::tree::{self, RowStatus};
 
     /// The viewport's wheel rate, which the graph zooms at.
     const RATE: f64 = crate::input::InputMap::DEFAULT.zoom_rate_per_notch;
@@ -1026,10 +1055,7 @@ mod tests {
         let poisoned = rows.next().expect("the extrude");
         poisoned.status = RowStatus::Poisoned {
             through,
-            message: Some(tree::downstream_wording(&crate::test_support::spoken(
-                through,
-                Some("Profile"),
-            ))),
+            message: Some(nodes::downstream_wording("Profile")),
         };
         drop(rows);
         let drawn = painted(&graph, 2, &Selection::None);
@@ -1064,7 +1090,7 @@ mod tests {
     /// kind, the placed badge with no count for one placement and with
     /// the count for two, and nothing for none.
     ///
-    /// Red if the box drops `TreeRow::which` (two instances of two parts
+    /// Red if the box drops `NodeRow::which` (two instances of two parts
     /// would read alike) or the badge stops counting its placements.
     #[test]
     fn a_box_says_which_part_it_is_and_counts_its_placements() {
@@ -1074,6 +1100,7 @@ mod tests {
         profile.placements = Vec::new();
         let instance = rows.next().expect("the extrude");
         instance.spoken = crate::test_support::spoken(instance.id, Some("Instance"));
+        instance.name = crate::nodes::spelled(&instance.spoken);
         instance.which = Some("bracket.pncad".to_owned());
         drop(rows);
         let copies = |n: u64| -> Vec<RecipeNodeId> {
@@ -1185,7 +1212,7 @@ mod tests {
         let rows = doc
             .ids()
             .into_iter()
-            .filter(|&id| doc.node(id).is_some_and(tree::has_row))
+            .filter(|&id| doc.node(id).is_some_and(nodes::has_row))
             .count();
         at(&drawn, &format!("{rows} nodes"));
         let name = label(&held.row);

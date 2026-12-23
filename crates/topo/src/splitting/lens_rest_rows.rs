@@ -102,7 +102,7 @@ fn sides<T: AtRestPolicy + geom_core::CertifiedBounds>(
     body.faces()
         .map(|(f, _)| f)
         .map(|f| {
-            let side = match body.face_surface(f).unwrap() {
+            let side = match body.proven_face(f).surface().unwrap() {
                 geom::Surface::Plane { frame } => {
                     let n = p
                         .back
@@ -235,6 +235,7 @@ fn a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave() {
         found.expect("the section").0
     };
     let level = crate::clearance::head_level(band());
+    let least = crate::clearance::head_least(band()) / level;
     let (sin, cos) = LEAN.sin_cos();
     let (out, up) = (Vec3::new(cos, 0.0, sin), Vec3::new(-sin, 0.0, cos));
     for (what, body) in [("ellipse", body.clone()), ("spline", on_a_spline(&body))] {
@@ -247,7 +248,8 @@ fn a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave() {
                 let (line, _) =
                     crate::test_support_fixtures::exact_segment(xyz(at(0.0)), xyz(at(0.1)));
                 let head =
-                    crate::clearance::head_of(&body, section(&body), &line, (0.0, 0.1), band());
+                    crate::clearance::head_on(&body, section(&body), &line, (0.0, 0.1), band())
+                        .unwrap();
                 let (mut lo, mut hi) = (0.0, 0.1);
                 for _ in 0..80 {
                     let mid = 0.5 * (lo + hi);
@@ -258,7 +260,7 @@ fn a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave() {
                     }
                 }
                 assert!(
-                    (0.99 * lo..=lo + 10.0 * ROUNDING).contains(&head.reached),
+                    (0.999 * least * lo..=lo + 10.0 * ROUNDING).contains(&head.reached),
                     "{what}, sine {q}, lifted {lift}: the head reached {:e} of a leave at {lo:e}: \
                      {head:?}",
                     head.reached

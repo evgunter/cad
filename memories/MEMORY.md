@@ -14,8 +14,7 @@ not what it says.
 - [Ev profile](ev-profile.md) — differential-geometry fluent; define
   CAD jargon, don't simplify the math; probes fudged invariants
 - [Git workflow](git-workflow.md) — the hazards CLAUDE.md's merge-only
-  rules leave out: stacked branches, unprotected main, identifiers
-  that stay off GitHub
+  rules leave out: stacked branches, unprotected main
 - [Demo purpose](demo-purpose.md) — demos demonstrate REAL usage;
   awkwardness is a library finding, never hidden (cited by name from
   source comments across the tree)
@@ -60,6 +59,3 @@ not what it says.
 - [K telemetry state](../docs/K-REPORT.md) — not a memory: K = 10 is the
   permanent ratified default, #89 CLOSED; check a landing's margin
   DIMENSION before reading it as K evidence
-- [A refusal's text is not evidence of its cause](refusal-text-is-not-cause.md)
-  — measure-first is a mandatory checkpoint; the payload and the raising
-  site are the instrument
