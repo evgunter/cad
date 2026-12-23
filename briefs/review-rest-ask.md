@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/rest-ask-wired`, at the frozen head `@@HEAD@@`. @@DIFF@@
+**PR @@PR@@**, `embed/rest-ask-wired`, at the frozen head `@@HEAD@@`. It is stacked on PR 10124 at `43eceb981b`, which has its own review. Its own commits are `git log -p --first-parent --no-merges f75e50ab01..ea09d8b2a5`; read the two merges of PR 10124's branch too, for how `short_head` meets its `HeadStop`.
 
 The change wires an ask that was built and never made: in `part_distance::ask` (`crates/topo/src/clearance/part_distance.rs`), beside the parts of two faces that share something, each unshared edge that meets what they share is now read past where it leaves the other face. It also takes a guard out of `cell_region::cuts_in_one_piece`. The readings under the ask were reviewed in PRs 9718, 9999, 10051, 10102, 10105, 10124 and 10176; read them where a claim needs it, and do not review them again.
 
@@ -19,7 +19,7 @@ Read the PR body; every tracker row it carries; `part_distance.rs`' module doc, 
 
 ## What is at stake
 
-This is the certificate that tier 3 gives every body built. **A valid body of ordinary size that main accepts and this refuses** breaks a normal operation: a MAJOR; demonstrate it with main's own verdict beside it, since what main refuses or gives no answer on counts for nothing here. **An edge that comes back into the band and is still accepted**, on a pair that is asked, is a MAJOR too.
+This question is to be the certificate that the gate at rest gives every body built. Today it is asked at `f64` by tests and the tour alone (check that), so judge a refusal as if the gate asked it. **A valid body of ordinary size that main accepts and this refuses** breaks a normal operation: a MAJOR; demonstrate it with main's own verdict beside it, since what main refuses or gives no answer on counts for nothing here. **An edge that comes back into the band and is still accepted**, on a pair that is asked, is a MAJOR too.
 
 ## Claims to falsify
 
@@ -33,7 +33,7 @@ The dispatcher's statement of what the unit asserts: hypotheses about the tree, 
 6. **At the box scalars nothing is asked**, and the page says so beside the rule. Does any caller read `f64`'s verdict as a box's?
 7. **A ball of any radius about a point cuts a plane, a cylinder, a sphere or a ring torus in one piece.** Check the proof, the torus above all: a point on its axis, one at the tube's centre, a ball round the whole tube. Then each reader of `cuts_in_one_piece`: is "a set clear of the trim lies on one side of it" still what it needs, where the set may now go round the carrier?
 8. **The new refusals say what is true**, in every caller that prints or maps them, with lengths in metres and the predicate named.
-9. **The cost**: the tour is within twice today's, and no rest costs over a second where it is more than ten bands clear. Find the dearest ordinary body. @@COST@@
+9. **The cost**: the tour is within twice today's, and no rest costs over a second where it is more than ten bands clear. Find the dearest ordinary body. The author's figures on this head: 297.2 s against 230.6 for all 84 bodies, and 80.7 against 30.0 without the three dearest; PRs 10102, 10105 and 10176 land before this one and should close most of that. So the claim is of the sum alone: say which readings make a typical body dear, and whether those three PRs reach them.
 10. **The tracker**: each *Not yet* in the README has its row and its reason, and each row that this closes is done.
 11. **The rows can go red.** Re-run the author's mutants by their definitions. Your own: the ask not made; made from one end only; `NoRest` taken as clear; the short head's test at the level in place of the band's top; the stand-down at every scalar; the reach's guard on a spindle dropped.
 12. **The docs and the PR body** say what is true on this head.
