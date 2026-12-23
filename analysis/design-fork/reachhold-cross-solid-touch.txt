@@ -7,3 +7,8 @@ reachhold-cross-solid-touch/{a,b}-first.md; the brief both had is brief.md.
 Versions as the harness's transcripts name them: A Fable 5.2 (claude-fable-5-2),
 B Opus 5.6 (claude-opus-5-6). Tokens, first report: A 211461, B 366956.
 Difference of method: B built and probed on origin/embedgate/gate, A read only.
+
+Round 1 (each shown the other's first report), {a,b}-round1.md: both now on
+every cross-solid pair going to the question; on overlap the two crossed over
+(A took B's point per piece, B took A's sides at every tie, strengthened).
+A 234515 tokens as the harness reported at the end of the round.
