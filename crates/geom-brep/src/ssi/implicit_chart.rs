@@ -1,7 +1,7 @@
 //! **A residual side × NURBS: one complete section, read at a seed or
 //! whole**, on the 1×2 trace (C3).
 //!
-//! The section of a plane, cylinder, sphere or ring torus and a NURBS wall is
+//! The section of a plane, cylinder, cone, sphere or ring torus and a NURBS wall is
 //! the zero set of `φ = f∘S` over the wall's knot rectangle, `f` the
 //! partner's implicit residual in metres and `S` the wall's chart,
 //! traced on the wall's `(u, v)` alone ([`ImplicitChartR2`]): the point
@@ -172,7 +172,7 @@ impl Lane<'_> {
 const FORM_REFUSED: &str = "the partner's form over a cell of the NURBS wall does not \
      certify — the wall's enclosure refused there";
 
-/// **The section of a plane, cylinder, sphere or ring torus and a NURBS wall**
+/// **The section of a plane, cylinder, cone, sphere or ring torus and a NURBS wall**
 /// (module docs): the operands checked, the boundary pass run once, and
 /// every branch certified so far.
 pub struct ImplicitSection<'a> {
@@ -205,7 +205,7 @@ impl<'a> ImplicitSection<'a> {
     /// # Errors
     ///
     /// [`SsiError::WrongLane`] for a partner that is not a plane, a
-    /// cylinder, a sphere or a ring torus, [`SsiError::OperandNotFinite`]
+    /// cylinder, a cone, a sphere or a ring torus, [`SsiError::OperandNotFinite`]
     /// for an operand that is not finite, and [`ImplicitWall::of`]'s and
     /// the seeding floor's refusals.
     pub fn of(
@@ -262,7 +262,7 @@ impl<'a> ImplicitSection<'a> {
         // A partner that is not finite is refused by its kind's name
         // before its form is read, whose frame would refuse it as no
         // partner at all.
-        if let Some(kind) = ImplicitForm::kind(partner) {
+        if let Some(kind) = ImplicitForm::kind(partner.kind()) {
             finite_operand(kind, partner)?;
         }
         let form = ImplicitForm::of(partner).map_err(|_| SsiError::WrongLane {

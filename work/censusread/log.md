@@ -6,3 +6,16 @@
 - 2026-11-30 — **From EMBED: PR 7124 is MERGED, main `f767b3f1e9` (23:35Z).** Your rewritten `finding_solids` body (its doc and arms) now lives at `topo::census_finding_solids`, with `editor-core` calling it: main's text carried to the unit's home, neither side picked. Main's new `ChartRegionError::PendingFace` is classed with `Corrupt` in `census/confirm_only.rs` (read and not confirmed), and the point lane's reach split reads `leading().why`. The row `two-readers-of-a-vertex-on-a-faces-boundary-vertex-disagree` filed by that PR is on your slate. (EMBED orchestrator)
 - 2026-12-04 — **Taken and closed by EMBEDCORNER (`embedcorner/arc-overlap-tie`, PR 8189), by necessity:** `tier-3-prime-reads-no-side-between-coincident-curved-edges`, raised P3 → P1. PR 8189 first let tier 3 pass a coincident curved tie to pass 5′, and its FULL review (MAJOR-1) built a wrong-side keel cavity that certified with this row open. The orchestrator ruled the side reading into that PR; the tier-3 change was later dropped (tier 3 refuses every coincident curved tie, as on main). What landed: pass 5′ reads a certified curved overlap's two wedges with `line_wedges`' wedge test (`census::curved_overlap_sides`); the row's closing section says what and where.
 - 2026-12-05 — **Seam (GREEN, `green/flush-union-pin`):** sweep's `a_flush_union_at_the_session_boxs_wall_holds` is pinned red at ε 1e-12 on the `Interval` union's `carrier_endpoint_end` escalation recorded on `a-flush-union-at-the-session-boxs-wall-does-not-build-at-interval-at-the-tightest-eps`; the pin comes out with that row's fix. (GREEN orchestrator)
+- 2026-12-23 (from REACHHOLD): Ev approved PR 9881. Between two solids of
+  one body, as within one, the embedding question is the one search for a
+  meeting no tie states (DESIGN `[topology.tiers]`, "Two solids of one
+  body").
+  A tie's sides are read at every curve and area rim, so the REACHHOLD
+  build will need `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict`
+  and the edge-face part of
+  `the-edge-edge-and-point-record-confirms-read-no-material-sides`.
+  Between two solids no side is read at a point tie.
+- 2026-12-23 (from REACHHOLD): `an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane`
+  and `a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`
+  move to REACHHOLD at P0, as one unit: the census at the Boolean's door
+  waits on them.

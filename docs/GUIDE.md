@@ -1,42 +1,31 @@
 # The pncad guide
 
 `pncad` is a B-rep CAD kernel: you author exact solids, ask them
-questions, and export them. It is a library first — everything below
-runs headless, from Rust or from Python, with no GUI in the loop.
+questions, and export them. It is a library first, and everything below
+runs headless, from Rust or from Python.
 
-What makes this kernel different from a modelling toolkit you may
-have used before is that **it refuses**. When two faces coincide and
-you have not said they coincide, when a fillet has no corner to sit
-in, when a profile crosses itself — the kernel does not guess, repair,
-or quietly produce something plausible. It returns a typed error
-naming what it would have had to assume. That behaviour is the
-product, not a rough edge; the fail-loud tour documents it as such.
+**It refuses rather than guesses.** When a fillet has no corner to sit
+in, when a profile crosses itself, or when two faces are too far apart
+to call one plane and too close to call two, it returns a typed error
+that says what it would have had to assume. That is the product working,
+and `docs/guide/fail-loud.md` shows how to read one.
 
-Everything in this guide is executed. Rust blocks are doctests
-(`cargo test --doc -p pncad`), Python blocks are run by
-`crates/pncad-py/tests/test_guide.py`, which reads this very file.
+Every example here is run by the tests, the Rust ones as doctests and
+the Python ones by `crates/pncad-py/tests/test_guide.py`.
 
 ## 1. Quickstart
 
 ### 1.1 What you are installing
 
-One Rust crate, `pncad`, is the whole authoring surface: it
-re-exports every kernel crate as a module and offers a curated
-`prelude`. You never need a second dependency, including for the
-payload types inside error enums.
+In Rust it is one crate, `pncad`. It re-exports every kernel crate as a
+module and offers a `prelude`, so you need no second dependency. In
+Python it is the same kernel, spoken to through its *document* layer
+(§2.8).
 
-The Python package is the same kernel behind PyO3 bindings. It speaks
-the *document* layer — nodes, edits, evaluation — rather than
-wrapping the Rust authoring calls one for one. Section 2.8 shows why
-that is a deliberate design choice and not a shortfall.
+Nothing is published yet, because the project has no name to publish
+under. `pncad` is a placeholder. Build from source.
 
-Nothing is published to crates.io or PyPI yet, because the project
-has no name to publish under: **`pncad` is a placeholder** (design
-question Q9). The crate, the Python module and the prose all say
-`pncad` today and will be renamed together when the real name is
-chosen; the placeholder is deliberately greppable. Build from source.
-
-### 1.2 Rust: build, and a first model in a dozen lines
+### 1.2 Rust: build, and a first model
 
 ```console
 $ git clone <this repo> && cd cad
@@ -44,15 +33,14 @@ $ cargo build
 $ cargo test --doc -p pncad      # runs every Rust block in this guide
 ```
 
-To depend on it from your own crate, point at the façade and nothing
-else:
+To depend on it from your own crate:
 
 ```toml
 [dependencies]
 pncad = { path = "…/crates/pncad" }
 ```
 
-A first solid — an 80 × 40 × 8 mm plate, validated, measured:
+A first solid, an 80 × 40 × 8 mm plate, validated and measured:
 
 ```
 use pncad::prelude::*;
@@ -75,34 +63,23 @@ assert!((props.volume - 2.56e-5).abs() < 1e-18);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Lengths are plain `f64` in **canonical metres** at the kernel seam.
-The `quantity` layer (`MM`, `CM`, `M`, `IN`, `DEG`, `RAD`) is there
-when you want the units visible, as above; `25.0 * MM` builds a
-`Length` and `.meters()` unwraps it. The kernel never sees a unit —
-it sees metres.
+**Lengths at the kernel are plain `f64`, in metres.** The unit constants
+(`MM`, `CM`, `M`, `IN`, `DEG`, `RAD`) are there to keep your own units
+visible: `25.0 * MM` builds a `Length`, and `.meters()` unwraps it.
 
-The first line is the one that needs explaining. `Tol::witness()`
-commits this process's tolerance ε — one value per run, never changed
-after, the thing that decides what "coincident" means — and hands back
-a witness that it is committed. Every call that *decides* something
-takes it, which is why it appears so often below.
+**`Tol::witness()` commits the run's tolerance ε**, the distance within
+which two things are one. There is one ε per run, and it never changes
+after. The witness `tol` holds no value and costs nothing. A function
+takes it when its answer depends on ε, so one that does not, like
+`validate_closed`, is telling you that its answer is exact.
 
-`Tol` is zero-sized and has exactly one inhabitant, so passing it
-costs nothing at runtime and cannot introduce a second ε: it carries
-the right to read the run's tolerance, never a copy of the value. Read
-it as punctuation rather than an argument — its job is to make a
-signature say whether the answer depends on ε. The operations that
-*don't* take one, like `validate_closed` above, are telling you
-something: they are exact, and no tolerance can change their answer.
+Set ε with `CAD_TOLERANCE_EPS`, or with `Tolerance::init` before the
+first witness. `pncad::tolerance` reports what a run committed to, and
+where that came from.
 
-Configure ε per run with `CAD_TOLERANCE_EPS`, or state it in code
-with `Tolerance::init` before the first witness. `pncad::tolerance`
-reports what a run committed to and where the value came from.
+### 1.3 Python: build, and a first model
 
-### 1.3 Python: build (maturin), and a first model in ten lines
-
-The bindings are a PyO3 extension module. With `maturin` available in
-a virtualenv:
+With `maturin` in a virtualenv:
 
 ```console
 $ python3 -m venv .venv && . .venv/bin/activate
@@ -110,16 +87,14 @@ $ pip install maturin
 $ maturin develop -m crates/pncad-py/Cargo.toml --features extension-module
 ```
 
-If the box has no `pip`, build the cdylib and stage it by hand. The
-repo's own runner does exactly this, and it is also the quickest way
-to run the Python suites:
+Without `pip`, build and stage it as this repo's own runner does:
 
 ```console
 $ ./crates/pncad-py/run-python-tests.sh          # builds, stages, runs the tests
 $ PYTHONPATH=target/python-stage python3 crates/pncad-py/examples/bracket.py
 ```
 
-The same plate, in Python:
+The same plate:
 
 ```python
 from pncad import Doc, Formula, Node, evaluate, mm, Settle, m
@@ -139,62 +114,44 @@ body.validate()
 assert abs(body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - 2.56e-5) < 1e-18
 ```
 
-Here `25 * mm` builds a typed `Length`. Dimensions are checked: `25 *
-mm + 90 * deg` is a `QuantityOpMismatch`, not a number.
+**Quantities carry their dimension.** `25 * mm` is a `Length`, and `25 *
+mm + 90 * deg` raises `QuantityOpMismatch`.
 
-A dimensioned slot takes a `Formula`, and `Formula.length_in(8, mm)` is how
-an authored number reaches one: the value and the unit it was written
-in, so the recipe reads back `8 mm` rather than the canonical
-`0.008 m`. It is exactly
-`Formula.length_in(8, mm)` — the two doors
-underneath, which are what you reach for when the `WrittenLength` is
-already in hand. `Formula.angle_in(90, deg)` is the angle mirror, and
-`Formula.literal(width / 2)` is the door for a value you COMPUTED, which
-stores the canonical row because there is no notation to keep.
+**A dimensioned argument of a node takes a quantity or a `Formula`.**
+`Formula.length_in(8, mm)` and `Formula.angle_in(90, deg)` keep the unit
+you wrote, so the recipe reads back `8 mm`. A value you computed goes in
+as it is, `width / 2`, or as `Formula.literal(width / 2)`, and is stored
+in metres or radians.
 
 ### 1.4 Where to go next
 
-- Section 2 is the canonical journey, end to end, in both languages.
-- Section 3 is parametric modelling — the document layer proper.
-- Section 4 indexes the companion pages — the worked-example corpus,
-  the refusal vocabulary, selecting entities, meshing, assemblies —
-  and is the only list of them, so that it cannot drift from a second
-  copy up here.
+- Section 2 is the whole journey, in both languages.
+- Section 3 is parametric modelling.
+- Section 4 lists the companion pages.
 
-If you are here because something already refused and you want to read
-the error rather than the journey, skip to `docs/guide/fail-loud.md`.
+If something has refused and you want to read the error, go to
+`docs/guide/fail-loud.md`.
 
 ## 2. The canonical journey
 
-Every demo in `demos/tour` runs the same ladder, and it is the ladder
-this section teaches — it is the shape of *using* this kernel:
-
 > **author → validate → measure → tessellate → cross-check → export**
 
-The tour's `run_body` (`demos/tour/src/lib.rs`) is that ladder
-written once and applied to every scene. Nothing about it is
-demo-specific; your own program should look like it.
+Every demo in `demos/tour` runs this ladder (`run_body`, in
+`demos/tour/src/lib.rs`), and your own program should look like it.
 
-Two properties of the ladder are worth naming before we walk it.
-First, **the validation tiers are the journey, not a debug mode** —
-you run them, in order, on the way to your answer. Second, **the
-cross-check is not optional decoration**: the exact B-rep measure and
-the tessellated mesh are computed by independent code paths, and
-comparing them is how you find out that one of them is wrong.
+- **Validation is part of the journey**, not a debugging mode.
+- **The cross-check earns its place.** The exact measure and the mesh
+  are computed by independent code, and comparing them is how you find
+  that one is wrong.
 
-An **assembly** runs this same ladder — on its *product*, the body
-its product slot reads (`Doc.set_product`) — with two rungs of its own
-in front:
-solving the mates for where each instance sits, and the at-rest gate
-that certifies the parts really meet as the mates declare.
-`docs/guide/assembly.md` is those two rungs, and the workspace store
-the parts come from.
+An assembly runs the same ladder on its product, after solving its
+mates. A check then reports where the parts overlap
+(`docs/guide/assembly.md`).
 
 ### 2.1 The worked example
 
-The bracket: a base plate, an upright web standing on it, and a
-lightening pocket entering from below and stopping inside the
-material. Three boxes, a union and a subtract.
+A bracket: a base plate, a web standing on it, and a pocket cut into it
+from below.
 
 | part | x (mm) | y (mm) | z (mm) |
 |---|---|---|---|
@@ -202,34 +159,22 @@ material. Three boxes, a union and a subtract.
 | upright web | 36 … 44 | 5 … 35 | 8 … 34 |
 | pocket (subtracted) | 8 … 28 | 10 … 30 | 0 … 5 |
 
-The web stands flush on the plate's top, and the pocket's floor is
-flush with the plate's bottom. Where two faces meet on one plane the
-kernel decides it from their margins — "these two planes are one
-plane" within the tolerance — and glues them; it
-records each such decision so the document can say which ones its
-construction proves (the `unproven-coincidence` lint). Two faces whose
-planes lie apart inside the tolerance's ambiguity band — too far to
-call one plane, too near to call two — are a sliver, and refuse: the
-fail-loud tour returns to this.
+The web stands flush on the plate, and the pocket opens flush with its
+bottom. **Where two faces lie on one plane within the tolerance, the
+kernel glues them**, and records that it did. The `unproven-coincidence`
+lint then says which of those your construction does not prove. Two
+faces whose planes are neither close enough to be one nor far enough
+apart to be two refuse.
 
-`crates/pncad-py/examples/bracket.py` builds this model with one
-addition the table cannot hold: since the PATHS lattice crossed to
-Python, its base plate carries a 6 mm round at each of its four
-corners, authored as fillets rather than as a rounded outline. The
-extents, the web and the pocket are these ones, so the two languages
-below are building one solid, and the plate's own closed form is the
-only number that differs.
+`crates/pncad-py/examples/bracket.py` is this model with its base
+plate's four corners rounded.
 
 ### 2.2 Author
 
-Profiles are closed loops on a sketch plane, and there is one way to
-say one: the PATHS algebra, where you walk the outline and the type
-system tracks what the tip has bound. (Raw `ProfileLoop` vertex tables
-are kernel vocabulary and not part of this surface — Ev's ruling on
-#413. The lattice is not merely the nicer spelling; it is the one that
-classifies each junction as you author it, so a corner that is
-accidentally tangent or reversed refuses here rather than at
-`validate`.)
+**A profile is a set of closed loops, and a loop is written by walking
+its outline.** The type of each step knows what the walk has fixed so
+far, so a step that makes no sense there does not compile. The whole
+algebra is `docs/PATHS-DESIGN.md`.
 
 ```
 use pncad::prelude::*;
@@ -248,14 +193,10 @@ assert_eq!(outline.vertices().len(), 4);
 # Ok::<(), pncad::profile::PathError<f64>>(())
 ```
 
-`line_to(Start)` closes the loop, and closing is where both of the
-seam's junction checks run with the incoming and outgoing directions
-finally known. The payoff is that a corner which is accidentally
-tangent — the classic silent-bad-geometry case — refuses *at
-authoring time*, before validation ever sees the profile.
+`line_to(Start)` closes the loop. A corner that is tangent by accident,
+the classic silent mistake, refuses here, as you write it.
 
-The algebra also builds what a polygon cannot. An intended round is
-constructive, never a flag you set:
+A round is constructed, and never a flag:
 
 ```
 use pncad::prelude::*;
@@ -277,28 +218,17 @@ assert_eq!(rounded.vertices().len(), 5);
 # Ok::<(), pncad::profile::PathError<f64>>(())
 ```
 
-That block repays a careful read, because it encodes the algebra's
-central idea. **The rounded corner is never authored.** You give the
-two rays that would have met there — the departure ray before the
-fillet, the arrival ray after it — and the arc is fitted to their
-*virtual* intersection, trimming both. There is no moment at which
-the sharp point (40, 30) exists and is then removed, so "author a
-corner, then fillet it away" is not a thing you can say. Two parallel
-rays have no corner to round, and that refuses as
-`NoCornerForFillet { reason: TurnWithinTolerance { .. } }`, carrying
-the turn's sine and the length it was levered by.
+**The rounded corner is never written.** You give the ray that leaves
+for it and the ray that arrives from it, and the arc is fitted where
+they would have met, trimming both. Two parallel rays have no corner,
+and refuse `NoCornerForFillet`.
 
-Nowhere in this repo does a demo hand-write a tangency flag. Tangency
-arrives by construction, and the kernel *verifies* every declaration
-rather than trusting it — a contradicted one is
-`TangencyContradicted`, not a warning.
+Because the arc is constructed, the kernel knows that it is tangent. It
+still verifies that, and refuses `TangencyContradicted` if it is not so.
 
-**The same two loops, in Python.** One semantics, two host languages:
-the lattice binds state for state, so the chain reads verb for verb,
-and the states are distinct classes exposing only their legal
-continuations — a double director or a leading `.fillet` is an
-`AttributeError`, and under `ty` a static error, because the method
-is not there to call.
+**The same two loops in Python.** Each state is a class with only its
+legal continuations as methods. So a step that makes no sense is an
+`AttributeError`, and a static error under `ty`.
 
 ```python
 from pncad import Open, Start, mm
@@ -340,10 +270,8 @@ else:
 assert not hasattr(Open.at((0 * mm, 0 * mm)), "tangent")
 ```
 
-A closed loop becomes a document node with `Node.profile`, which is
-built from the loop's RECORDED program — the same verbs, the same
-authored numbers — so what Python wrote and what the document replays
-are one program:
+`Node.profile` makes a document node from a closed loop. It keeps the
+steps as you wrote them, with the numbers you wrote:
 
 ```python
 import math
@@ -371,17 +299,13 @@ area = 0.040 * 0.030 - (0.006**2 - math.pi * 0.006**2 / 4)
 assert abs(ev.value(plate).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - area * 0.008) < 1e-15
 ```
 
-**Corners between a line and a CIRCLE.** A fillet's two sides do not
-have to be straight, and a side that rides a carrier is authored in
-the SAME act as the fillet: `arc_fillet(spec, r)` gives the corner an
-arc INCOMING side, `fillet_arc(r, spec)` gives it an arc ARRIVAL, and
-`arc_fillet_arc(spec, r, spec2)` does both. The spec is the binding
-mode: `Center { c, winding, p }` names the centre, the travel sense
-and the anchor, so the tangent there is derived rather than authored.
-A straight side stays straight, bound by the ordinary `.at(p)` and
-`.toward(dx, dy)`. Either way the corner is never written down; it is
-the ray-meets-circle intersection, and the gates discard the root the
-author's two anchors do not bracket.
+**Corners between a line and a circle.** A side of a fillet may be an
+arc, written in the same step as the fillet: `arc_fillet(spec, r)` for
+the incoming side, `fillet_arc(r, spec)` for the arriving one, and
+`arc_fillet_arc(spec, r, spec2)` for both. `Center { c, winding, p }`
+gives the circle's centre, the way round, and the point `p` where the
+walk joins the circle, or on an arriving side the point it runs to. The
+tangent follows from those.
 
 ```
 use pncad::prelude::*;
@@ -407,11 +331,9 @@ assert_eq!(blended.vertices().len(), 4);
 # Ok::<(), pncad::profile::PathError<f64>>(())
 ```
 
-The circle meets `y = 3` at `(±4, 3)`, and only one of those is the
-corner the author meant: the arrival is anchored at `(0, 3)` heading
-west, so it came from `(4, 3)` and never from `(−4, 3)`. That is a
-gate, not a nearest-point guess — and the same chain says the same
-thing in Python:
+The circle meets `y = 3` at `(±4, 3)`. The arrival passes `(0, 3)`
+heading west, so it came from `(4, 3)`. The corner is chosen by the
+points and directions you wrote, and not by which is nearest. In Python:
 
 ```python
 from pncad import ArcSweep, Center, Open, Start, m
@@ -426,23 +348,19 @@ blended = (
 assert blended.vertex_count == 4
 ```
 
-**A profile is 2-D, and a body has no location.** A profile is drawn
-on its own xy plane and an extrude runs up its own +z, so a
-construction lies in its own coordinates and reads no frame. Where it
-stands is a placement's: `doc.place(body, doc.world, bundle)` stands it in
-the world by its bundle — `Placed.unmated(values)`, a chain of spins
-about the world's axes and the slides along them, each a `MateValue`
-written as its author means it (a quarter turn is
-`Formula.turn_over(4)`) — and `doc.place(body, doc.space(target),
-bundle)` stands it in `target`'s space — which is how a body joins a
-boolean with another construction.
+**A profile is 2-D, and a body has no location.** A profile is drawn on
+its own xy plane, and an extrude runs up its own +z. *Where* it stands
+is a placement: `doc.place(body, doc.world, bundle)` stands it in the
+world, and `doc.place(body, doc.space(target), bundle)` stands it in
+another body's space, which is how it joins a boolean with that body.
+The bundle `Placed.unmated(values)` is a chain of spins about the
+space's axes and slides along them, in order.
 
-Rigidity is **the door's, not yours**, in Python exactly as in Rust.
-`Frame.point_at(eye, target, roll)` aims the frame's +z from `eye` at
-`target` and keeps only the part of `roll` perpendicular to that aim
-as its +y, so a reference leaning 45 degrees into the aim comes back
-perpendicular. An aim of zero length, or a reference parallel to it,
-raises `FrameError` rather than building a degenerate frame.
+`Frame.point_at(eye, target, roll)` aims a frame's +z from `eye` at
+`target`, and takes its +y from the part of `roll` that is square to the
+aim. An aim of no length, or a `roll` along it, raises `FrameError`. A
+`Frame` is for comparing with a pose you read back, and `doc.place` does
+not take one.
 
 ```python
 from pncad import Coord, Doc, Formula, Frame, FrameError, MateValue, Node, Placed, evaluate, m, Settle
@@ -490,18 +408,13 @@ else:
 ```
 
 **Stacked sections make a loft.** `Node.loft(first, then, v_degree)`
-skins a solid through two or more section profiles in skin order:
-`first`, then each later profile with its STATION — a chain of
-`StationMove.slide(axis, by)` and `StationMove.spin(axis, by)` in the
-first section's own axes, applied in order, which says where that
-section stands relative to the first. The three sections below are the
-corpus's `loft_prism`: squares at z = 0 and z = 2 with a trapezoid
-between them, whose non-parallel pair means the middle section is
-*not* an affine image of the ends, so the four walls are genuinely
-curved rather than ruled. The degree is a STRUCTURAL slot, and
-`DocEdit.bind_v_degree_param(node, name)` makes it a named number
-that one `set_var_value` moves — at degree 1 the same three sections
-enclose 8.75 m³ rather than 9.
+skins a solid through two or more profiles. Each later one comes with
+its station, a chain of `StationMove.slide(axis, by)` and
+`StationMove.spin(axis, by)` that says where it stands relative to the
+first. Here a trapezoid stands between two squares, so the walls are
+curved. The degree can be a named number
+(`DocEdit.bind_v_degree_param`). At degree 1 these sections enclose 8.75
+m³ and not 9.
 
 ```python
 from pncad import Doc, EvaluationError, Formula, Node, StationMove, evaluate, m, Settle
@@ -545,18 +458,17 @@ else:
     raise AssertionError("degree 3 through three sections evaluated")
 ```
 
-**A profile carried along a path is a sweep.** A path is a PATHS
-chain that ends OPEN: `.end()` on a leg end gives the chain, and
-`Node.path` makes it a node, drawn on its own xy and read only against
-itself. `Node.sweep(profile, path, heading)` carries the profile along
-it rigidly. The path's start stands on the profile: its start at the
-profile's origin, its start tangent along the profile's +z, and its
-left — the side a counterclockwise turn bends toward — along
-`heading`, an angle in the profile's plane from its x axis. Each line
-leg extrudes the section, each arc revolves it, and a corner turns it
-about the corner. The S below is the tour's `s_duct`: a square through
-two opposed quarter arcs, whose centroid rides the path, so its volume
-is the section's area times the path's length.
+**A profile carried along a path is a sweep.** A path is a chain that
+ends open: `.end()` gives the chain, and `Node.path` makes it a node.
+`Node.sweep(profile, path, heading)` carries the profile along it
+rigidly. The path starts at the profile's origin, along the profile's
++z. `heading` is an angle in the profile's plane, from its x axis. It
+says which way the path's left points, the side that a counterclockwise
+turn bends toward. A line extrudes the section, an arc revolves it, and
+a corner turns it about the corner.
+
+The section's centre rides this path, so the volume is its area times
+the path's length:
 
 ```python
 import math
@@ -591,13 +503,8 @@ else:
     raise AssertionError("a section across a corner swept")
 ```
 
-A profile becomes usable by turning it into a body. `validated` is
-the one two-call wrapper the façade adds (`ConstructedProfile::new`
-then its `validate`, over the loops the algebra constructed); `extrude`
-takes it from there. A loop can also be read as a bare table
-(`ProfileLoop`, through `Profile::new`), which gives up what its verbs
-made: the directions they drew each segment along are decided again
-from its points, and its constructed joints are decided from values.
+**In Rust**, `validated` makes loops into a profile and `extrude` makes
+a profile into a body:
 
 ```
 use pncad::prelude::*;
@@ -632,24 +539,21 @@ assert_eq!(lightened.kind, BooleanResultKind::Seamed);
 # Ok::<(), E>(())
 ```
 
-`union` and `subtract` take finished bodies (`AtRestBody`): every door
-finishes its own result once (the at-rest gate, tier 3), so a sweep's
-body and a boolean's result go straight into the next operation. (At
-the box scalars, `Interval` and `Sym`, a sweep's result is tier 2 alone,
-`AtRestPolicy::leaf`, and `topo::take` finishes it for the next
-operation.) They return a `BooleanResult`, which is `Empty` or
-a `BooleanBody`. That is the first fail-loud habit to build: an empty
-result is a *value*, not an error and not a crash, and you say what
-you expect. The `kind` field records how the result came to be —
-`Seamed` here, meaning the boundaries genuinely intersected and the
-seam was joined and zipped.
+`union` and `subtract` take finished bodies (`AtRestBody`). Every
+operation finishes its own result, checking its geometry once, so one's
+result goes straight into the next. (That is at `f64`. At `Interval` and
+`Sym`, the scalars of a certified analysis, an extrude or a revolve is
+checked only through tier 2, and `topo::take` finishes it.)
 
-### 2.3 Validate — the tier ladder IS the journey
+They return a `BooleanResult`, either `Empty` or a body. **An empty
+result is a value and not an error**, so say which you expect. `kind`
+records how it came about: `Seamed` means that the boundaries crossed
+and were joined along the seam.
 
-Three gates, each strictly stronger than the last, each returning
-`Result<(), Vec<ValidationError>>` — a *vector*, because a broken
-body usually has more than one thing wrong with it and reporting the
-first one wastes your time.
+### 2.3 Validate
+
+Four gates, each stronger than the last. Each returns every failure it
+finds, not only the first.
 
 ```
 use pncad::prelude::*;
@@ -681,31 +585,21 @@ validate_pseudomanifold(body, result.contacts(), tol)
 # Ok::<(), E>(())
 ```
 
-- **Tier 1, `validate`** — structural. Every half-edge has its mate,
-  every loop closes, the arena is internally consistent.
-- **Tier 2, `validate_closed`** — a closed solid: no empty loops, no
-  valence-1 struts, shells connected. It runs tier 1 first.
-- **Tier 3, `validate_geometric`** — geometry: faces don't
-  self-intersect, orientation agrees with the computed volume, and so
-  on. It runs tier 2 first.
-- **Tier 3′, `validate_pseudomanifold(body, contacts)`** — tier 3 for
-  a body that legitimately touches itself, checked against the
-  contact records the boolean pipeline carried into the result.
+| Tier | Function | What it checks |
+|---|---|---|
+| 1 | `validate` | structure: every half-edge has its mate, every loop closes |
+| 2 | `validate_closed` | tier 1, and a closed solid: no empty loops, no dangling edges, shells connected |
+| 3 | `validate_geometric` | tier 2, and geometry: no face's boundary crosses itself, and the orientation agrees with the volume. It does not look for separate faces that touch or cross |
+| 3′ | `validate_pseudomanifold` | tier 3, and a search for places where the body touches or crosses itself. Each has to be a contact that the boolean recorded |
 
-The 3-versus-3′ choice is mechanical, and the tour makes it the same
-way you should: **if the value came from a boolean, gate it at 3′
-with that operation's own `contacts`; otherwise gate it at 3.** A
-body from `split` carries no contacts, so it takes plain tier 3.
+**A body from a boolean takes 3′, with that operation's `contacts`.
+Anything else takes 3**, the sides of a split included.
 
-All four rungs are bound in Python as methods on `Body`, and the
-fourth takes **no** contacts argument there: a Python `Body` carries
-the contact records its own producer minted for it, so
-`body.validate_pseudomanifold()` certifies against those and the
-choice above is already made. An `assemble`d at-rest body arrives
-with its mates' records and the records its gather made of every
-other touch between copies, and passes over its seats; `product`,
-which gathers the same solids and carries no records, reports every
-seat as an unrecorded contact.
+In Python they are methods of `Body`. It carries its own contact
+records, so `body.validate_pseudomanifold()` takes no argument. An
+assembled body arrives with its mates' records and passes. `product`
+gathers the same solids without those records, so validating its body at
+3′ reports each place where two parts touch as an unrecorded contact.
 
 ```
 use pncad::prelude::*;
@@ -731,13 +625,10 @@ validate_pseudomanifold(&base, &ContactRecords::default(), tol)
 # Ok::<(), E>(())
 ```
 
-### 2.4 Measure — mass properties and their pads
+### 2.4 Measure
 
-`mass_properties` integrates over the exact B-rep — the divergence
-theorem on the real surfaces, not on a mesh. It reads a finished body
-(`&AtRestBody`): every door's result is one already — a Boolean's
-(`BooleanBody::body`), a split's sides, and a sweep's body, as `slab`
-returns it:
+`mass_properties` integrates over the exact surfaces, not over a mesh.
+It reads a finished body, which is what every operation returns:
 
 ```
 use pncad::prelude::*;
@@ -772,84 +663,49 @@ assert_eq!(props.area_pad, 0.0);
 # Ok::<(), E>(())
 ```
 
-The **pads** are the part people miss. Where a face needs a
-quadrature, `volume` and `surface_area` are the midpoints of
-*certified enclosures*, and `volume_pad`/`area_pad` are their
-half-widths: a curved *cut* face contributes a certified quadrature
-bracket and widens the pad. Planar and other closed-form faces
-contribute their closed form, evaluated in floating point, and no pad.
-So a pad of `0.0` means every face had a closed form, not that the
-value is exact, and the true value lies within `volume ± volume_pad`
-up to the floating-point rounding of the closed forms and their sum,
-which the pad does not state. That rounding is a few ulps for a body
-whose surfaces are stated about the body. It is more for a face whose
-surface is stated through a point far from it, a plane through a
-point kilometres away for instance. A nonzero pad is the kernel
-telling you how much its quadrature does not know, and a program that
-cares about a tolerance should read it rather than assume it.
+**The pad is what the quadrature does not know.** A curved cut needs a
+numerical integral. There `volume` is the middle of a certified
+enclosure, and `volume_pad` its half-width. Planes and other closed
+forms add no pad. So a pad of 0 means that every face had a closed form,
+and the true value is within `volume ± volume_pad` up to floating-point
+rounding. That rounding is a few ulps, and more for a face whose surface
+is stated through a point far away.
 
-**A measurement states what it asks, and what it may spend.** There is
-no default: every call passes a question, a `Settle` and the `Budget` it
-may spend answering it (`settle.within(Budget::readings(k))`; in Python,
-`settle.within(k)`). The budget is `k` times the work of reading the
-measured surface once, the reading included, so `k` is at least one; the
-measurement refines where its enclosure is widest until the question
-resolves, refinement stops paying, or the budget runs out. A program
-that wants the number passes a resolution, `Settle::Resolution(len)`,
-the mean boundary displacement the enclosure may span over the measured
-surface as a whole — never finer than ε, which is the most the model
-defines a measure to. A program that decides something passes the
-question itself: `Settle::Sign`, `Settle::AtMost` or `Settle::AtLeast`
-against a bound, or `Settle::Contains`. The answer is a
-`MassMeasurement`: the enclosure, and why it stopped (`Stop::Met` where
-the surface met the resolution, `Stop::Settled(verdict)` where a
-question decided, `Stop::Wall` where the budget ran out, and
-`Stop::Floor` or `Stop::Band` where it stopped short otherwise). A
-resolution the quadrature cannot reach is not a refusal: the enclosure
-is the bracket it reached, and the stop says so. So a program that reads
-the volume as a number reads it through `met()`, which answers the
-enclosure where the resolution was met and a typed `Unmet` (in Python,
-`ValidationError` with `measure_refusal == "unmet"`) where it was not; a
-program that wants the bracket reads `enclosure` and its `stop`. A
-question still undecided where it can refine no further is the refusal:
-`Undecided`, carrying the bracket it reached (in Python,
-`measure_refusal == "undecided"` with `volume` and `stop`).
+**Every measurement says what it asks and what it may spend**:
+`settle.within(budget)`. There is no default.
 
-**Choosing `k`.** Each step of the walk refines the units whose next
-round buys the most width for its work, about doubling what the
-question has spent, and it takes all the units of one yield or none of
-them. A surface whose cells are alike (a cylinder's, a regular patch's)
-has one yield across all of them, so its next round costs a whole
-round of the surface at once, several readings' worth: at `k` around 4
-such a surface refines nothing past its reading, and a budget refines
-it in whole rounds or not at all. The examples here pass `4096`, which
-reaches a micrometre on the parts they build; a resolution or a
-decision the budget cannot reach answers `Stop::Wall` with the bracket
-it reached, so a program that sees one can raise `k` and ask again. A
-continuation (`AtRestBody::measure`, `SignCertificate::measure`, every
-Python door) is a new question on a surface the gate already read: its
-budget is spent past the rounds already run, so there `k = 1` already
-buys a reading's worth of refinement.
+| You want | Pass | Read |
+|---|---|---|
+| a number | `Settle::Resolution(len)`, how far the boundary may be displaced on average. One finer than ε refuses | `met()`, the enclosure, or a typed `Unmet` |
+| whatever can be had | the same | `enclosure`, and `stop`, which says why it stopped |
+| a decision | `Settle::Sign`, `AtMost`, `AtLeast` or `Contains` | the verdict. One that cannot be decided refuses `Undecided`, with the bracket it reached |
 
-**Gating and then measuring pays for one quadrature, not two — if you
-ask for it that way.** `mass_properties` reads a finished body, and
-tier 3's orientation check *is* a certified quadrature over the same
-body at the same band, so finishing a body and then calling
-`mass_properties` runs the expensive part twice.
-`validate_geometric_certificate` hands back the certificate the gate
-decided on, and `SignCertificate::measure` continues that same
-quadrature under your predicate, reusing every round already paid for.
-Python's `body.mass_properties(question)` is that one call (so is
-`body.validate_geometric_measured(question)`): a body tier 3 refuses
-raises the gate's `ValidationError` there instead of being measured.
+In Python, `Unmet` and `Undecided` are `ValidationError`s whose
+`measure_refusal` is `"unmet"` or `"undecided"`.
+
+**The budget is in readings**: `Budget::readings(k)` spends `k` times
+the work of reading the surface once, that reading included. The
+measurement refines where its enclosure is widest, until the question is
+settled, the budget is spent (`Stop::Wall`), or refining no longer helps
+(`Stop::Floor`, `Stop::Band`). After `Wall`, raise `k` and ask again.
+After `Floor`, ask for a coarser resolution. A surface whose cells are
+all alike is refined in whole rounds, so a small `k`, around 4, may
+refine nothing. The examples pass 4096, which reaches a micrometre on
+these parts.
+
+**Gate and measure in one go, and pay for one integral.** Tier 3 already
+integrates the volume, to check orientation.
+`validate_geometric_certificate` hands that work back, and
+`SignCertificate::measure` continues it. The rounds already run are not
+charged again, so even `k = 1` buys refinement there. Python's
+`body.mass_properties(…)` always does this, and raises the gate's
+`ValidationError` for a body that fails it.
 
 ### 2.5 Tessellate
 
-Tessellation is a separate, explicit step with its own budget. The
-chordal parameter is a **distance in metres** — the maximum the mesh
-may deviate from the true surface — and it is deliberately *not* the
-kernel's ε. Meshing precision is a display decision; ε is a modelling
-decision.
+The chordal budget is a distance in metres, the furthest that the mesh
+may stray from the surface. It is not ε: how finely to draw is a choice
+of display, and ε is part of the model.
 
 ```
 use pncad::prelude::*;
@@ -880,15 +736,13 @@ assert!(!mesh.patches.is_empty());   // one patch per face, addressable
 # Ok::<(), E>(())
 ```
 
-The mesh keeps a patch per face and a polyline per edge, and adjacent
-faces share position indices along their common boundary — so the
-triangle set of a closed body is watertight by construction, not by
-a repair pass.
+The mesh has a patch for each face and a polyline for each edge.
+Neighbouring faces share the positions along their boundary, so the mesh
+of a closed body is watertight by construction.
 
 ### 2.6 Cross-check
 
-Two independent computations of the same quantity, compared. This is
-the step that earns trust in both of them:
+Two independent computations of one quantity, compared:
 
 ```
 use pncad::prelude::*;
@@ -940,7 +794,7 @@ assert!(triangle_count(&mesh) > 0);
 
 ### 2.7 Export
 
-STEP (AP214) for exchange, STL for the mesh:
+STEP (AP214) for exchange, and STL for the mesh:
 
 ```
 use pncad::prelude::*;
@@ -1008,32 +862,20 @@ assert!((back.volume - props.volume).abs() < 1e-15);
 # Ok::<(), E>(())
 ```
 
-That round-trip is the habit to copy. An export that writes bytes
-proves nothing; an export that re-imports to the same volume proves
-the geometry survived.
+**Re-import what you export.** That the bytes were written proves
+nothing. That they read back to the same volume does.
 
-`step_string` takes a finished body (`AtRestBody`), so a body the
-at-rest gate refuses never reaches the writer. Past the gate, STEP
-export is one of the few places the kernel refuses for a reason you
-should *expect* rather than fix: `UnsupportedSurface` and
-`UnsupportedCurve` mean the AP214 writer has no representation for a
-surface or a curve the modeller can build. A solid with cavities is
-not one of them: it leaves as one `BREP_WITH_VOIDS` and re-imports as
-one solid with the same cavities.
-The tour's bodies reach neither refusal, and it panics on any refusal
-at all.
+`step_string` takes a finished body. It can still refuse
+`UnsupportedSurface` or `UnsupportedCurve`, where the file format has no
+way to say what was modelled. A solid with cavities is written and read
+back as one solid.
 
 ### 2.8 The same journey in Python
 
-Python does not mirror the Rust calls above. It speaks the **document
-layer**: you insert nodes describing what to build, evaluate the
-document, and read typed values out. This is deliberate (LIBRARY-DESIGN
-§L3) — the document layer is the single API surface shared by the
-GUI, macro recording, and the bindings, so a Python script is a
-recipe that persists, replays, and undoes, rather than a pile of
-opaque kernel calls.
-
-The same bracket, the same numbers:
+**Python speaks the document layer.** You insert nodes that say what to
+build, evaluate the document, and read values out. The GUI uses the same
+layer, so a script is a recipe that can be saved, replayed and undone
+(`docs/LIBRARY-DESIGN.md` §L3). The same bracket:
 
 ```python
 from pncad import Coord, Doc, Formula, MateValue, Node, Placed, evaluate, import_step, mm, Settle, m
@@ -1087,30 +929,15 @@ assert abs(again.volume - props.volume) < 1e-15
 assert report.instances[0].index == 0  # one assembly row per solid
 ```
 
-Two differences from the Rust walk are real and worth stating plainly
-rather than hiding:
+Two things differ from the Rust walk:
 
-- **`evaluate` is total.** It never raises. Every node either has a
-  value or has failed, and you ask with `succeeded(node)`. Reading
-  the value of a failed node is what raises — an `EvaluationError`
-  carrying `reason`, `node`, and, for a node poisoned by an upstream
-  failure, the `through` node that actually broke. Failure does not
-  propagate as an exception up your call stack; it sits in the result
-  DAG where you can inspect all of it at once.
-- **Tessellation is a `Body` method.** The free `tessellate` above is
-  `body.tessellate(chordal)` here, beside `mass_properties` and the
-  validators, and δ crosses as a `Length` because it is a distance.
-  The mesh cross-check that follows is not a second reading of the
-  kernel: `mesh::validate`'s helpers are not bound, so the Python
-  ladder's step 5 is a sum the CALLER writes over the mesh's own
-  triangles — which is what makes agreeing with the exact measure
-  evidence rather than a tautology. `docs/guide/meshing.md` is the
-  page for it.
-
-Steps 2.5 and 2.6 finish the same way. The mesh crosses with its
-shared position buffer and its per-face patches intact, so both of
-the ladder's claims are checkable from Python — closure on INDICES,
-volume on the triangles:
+- **`evaluate` never raises.** Each node has a value or has failed, and
+  `succeeded(node)` says which. Reading a failed node raises
+  `EvaluationError`. Its `through` names the node that really broke, if
+  that was one upstream.
+- **You write the mesh cross-check yourself**, over the mesh's own
+  triangles. The kernel's helpers are not bound, and a sum of your own
+  is the better evidence.
 
 ```python
 from pncad import Doc, Formula, Node, evaluate, m, mm, Settle
@@ -1183,12 +1010,11 @@ data = mesh.to_stl_binary(header="pncad")
 assert int.from_bytes(data[80:84], "little") == mesh.triangle_count
 ```
 
-This body is all planar, so its triangulation is exact and the two
-measures agree at rounding level. On a curved body they differ by the
-budget, and the difference shrinks with it — `docs/guide/meshing.md`
-runs that convergence.
+This body is planar, so the two agree to rounding. On a curved one they
+differ by an amount that shrinks with the budget
+(`docs/guide/meshing.md`).
 
-Python's document also saves and loads bit-identically:
+A document saves and loads bit for bit:
 
 ```python
 from pncad import Doc, Formula, Node, evaluate, load, mm
@@ -1206,21 +1032,14 @@ loaded = load(text)
 assert doc.bit_eq(loaded), "the load is bit-identical, not merely close"
 ```
 
-Bit-identity is a real guarantee, not a hope: the kernel uses pure
-libm and a fixed evaluation order (design decision D9), so the same
-document replays to the same bits.
+The same document always evaluates to the same bits (DESIGN
+`[determinism]`).
 
 ### A profile with holes
 
-A profile is a list of loops: the outer boundary first, then the
-holes. This is the same `ProfileProgram.loops` the Rust side fills,
-so the two languages say one thing — Rust hands `validated` a
-`Vec<ConstructedLoop>`, Python hands `Node.profile` a list.
-
-Nothing about the loop SET is checked at the boundary. Which loop is
-outer, whether the holes nest, whether two loops cross — that is
-validation's work, and it reaches Python as a typed refusal
-at `insert`, not as a guess.
+A profile is a list of loops, the outer boundary first and then the
+holes. Whether the holes lie inside and no two loops cross is checked
+when the profile is evaluated.
 
 ```python
 import math
@@ -1264,26 +1083,15 @@ except EvaluationError as refusal:
 
 ### Filleting edges you name
 
-A fillet blends a SELECTION of a body's edges, and the selection is
-stable names — not indices, not "all of them". There is no
-every-edge spelling on purpose: a selection is a COMMITMENT, and a
-live "all" would silently grow the day an upstream edit adds an edge.
+**A fillet takes the names of the edges to round.** There is no way to
+say "all of them", because such a selection would silently grow when an
+edit upstream adds an edge. Read the names you want off an evaluation,
+with `all_edges(node)` (or `all_faces`, `all_vertices`, `all_bodies`),
+and store them.
 
-So you materialize the names you want off an evaluation, and store
-what you got. `Evaluation.all_edges(node)` is the whole-body
-materializer (with `all_faces`, `all_vertices` and `all_bodies`
-beside it), and the strings it answers with are carried to
-`Node.fillet` unread. Rust says the same thing with
-`editor_core::all_edges` and `Node::fillet`.
-
-**A name is an opaque identifier.** It is the name's own serde
-encoding — the same value a saved document carries, modulo the
-whitespace `save` pretty-prints with — but its internal structure is
-NOT API: it may change without notice, so the supported operations
-are equality, ordering, storage, and handing it back. Narrowing a
-materialized set is a SELECTOR's job: `Evaluation.select` and
-`Evaluation.select_where`, the same doors Rust narrows with — the
-next section runs them.
+**A name is an opaque text.** You may compare names, sort them, store
+them and hand them back. What is inside may change without notice, so
+narrow a set with a selector (the next section), and never by parsing.
 
 ```python
 import math
@@ -1334,26 +1142,19 @@ except EditError as refusal:
 
 ### Narrowing a selection: select, then fillet
 
-`all_edges` answers a whole kind, and on a boolean output that is
-more than one blend wants. The narrowing language is the same one
-Rust's selector section speaks, crossed verb for verb:
-`Evaluation.select` materializes by role-path SHAPE (`Selector`, a
-union of `NamePat`s — which op minted the entity, which role, which
-side), and `Evaluation.select_where` filters the survivors by
-GEOMETRY (`GeomPred` atoms: carrier kind, adjacent-surface kinds,
-plane-relative distance, in conjunction). Both answer in the same
-opaque alphabet the materializers speak, ready for `Node.fillet`
-unread — narrowing happens through the doors, never by parsing a
-name.
+- **`Evaluation.select`** picks by role: which operation made the
+  entity, as what, and on which side (`Selector`, a union of
+  `NamePat`s).
+- **`Evaluation.select_where`** then filters by geometry (`GeomPred`):
+  the kind of curve, the kinds of the surfaces beside it, its distance
+  from a plane. Several predicates must all hold.
 
-The scene below is the composed die's shape in miniature: a cube
-with one spherical pip cut into its top face, then ONE fillet whose
-selection is said twice geometrically — the box edges by carrier
-kind, the pip rim by the plane/sphere pair across it. What is NOT
-selected is the point: the cavity's meridian seam is sphere on BOTH
-sides (no dihedral wedge — a fillet would leave it as it is), and it
-matches neither filter, so the exclusion falls out of
-the geometry.
+Both answer names, ready for `Node.fillet`.
+
+Here a cube has a spherical dimple in its top. One fillet takes the
+box's edges, by their curve, and the dimple's rim, by the plane and the
+sphere that meet there. The dimple's own seam has a sphere on both
+sides, so neither filter picks it.
 
 ```python
 import math
@@ -1453,22 +1254,16 @@ body = evaluate(doc).value(blended).body()
 body.validate()
 ```
 
-### Chamfering the same edges: fillet's twin
+### Chamfering
 
-A chamfer takes the selection a fillet takes — edge names as opaque
-text, materialized off an evaluation and FROZEN into the recipe — so
-everything the fillet step said about naming holds here word for word.
-`Node.chamfer(target, distance, selection)` is the door, and Rust
-spells it `Node::chamfer`.
+`Node.chamfer(target, distance, selection)` takes a selection as a
+fillet does. **`distance` is a setback**, measured along each face from
+the edge. So at the same number a chamfer removes more than a fillet.
 
-Two things differ, and they are the whole difference. **`distance` is
-a SETBACK, not a radius**: it is measured along each support away from
-the edge, so a chamfer of the same number as a fillet cuts the corner
-the rolling ball would ride around and takes more material.  And **both
-supports must be planes** — an edge between curved faces refuses typed
-at `evaluate` rather than being blended some other way, in the
-chamfer's own word (`chamfer`), not the fillet's: one ladder, but the
-tag says which verb asked.
+It takes an edge between two planes, a full circle where a cylinder
+meets a plane square to its axis, or a rounded outline of lines and arcs
+chamfered together. Any other edge of a curved face refuses at
+`evaluate`.
 
 ```python
 from pncad import Doc, Formula, Node, evaluate, m, Settle
@@ -1513,25 +1308,18 @@ assert below.verdict is True
 assert len(ev.all_faces(flat)) == 26
 ```
 
-### Tubes: a ring from its intent, and the same ring with a wall
+### Tubes
 
-A tube is authored from what you MEAN by it, not from a section
-profile you sweep yourself. `Node.tube(major_radius, window,
-minor_radius)` takes three things, in the ring's own coordinates — its
-centre the origin, its section turning about its own z, the window's
-angles measured from its own +x (a placement stands it elsewhere):
-`major_radius` is the centre-line radius, `minor_radius` the section's;
-and `window` is `TubeWindow.full()` for the whole ring or
-`TubeWindow.arc(t0, t1)` for an elbow of it. Every number is STORED
-rather than reconstructed, so what you wrote is what comes back out.
+`Node.tube(major_radius, window, minor_radius)` is a ring about its own
+z. `major_radius` runs from the axis to the centre of the tube, and
+`minor_radius` is the tube's own radius. `window` is
+`TubeWindow.full()`, or `TubeWindow.arc(t0, t1)` for an elbow, with
+angles measured from its +x.
 
-There is no wall argument. **A tube with a wall is `Node.hollow_tube`,
-a different node kind**, and its `wall` is REQUIRED — not an optional
-argument on one door, because a solid ring and a pipe are different
-artifacts and a caller should have to say which one they mean. There
-`minor_radius` is the OUTER radius and the bore is
-`minor_radius - wall`; a full window closes that bore into a CAVITY,
-an arc leaves an open elbow of annular section.
+`Node.hollow_tube` also takes the wall. `minor_radius` is then the outer
+radius. A full ring's bore is a cavity, and an elbow's is open at its
+ends. It is a node of its own because a ring and a pipe are different
+parts, and you should have to say which you mean.
 
 ```python
 import math
@@ -1595,28 +1383,18 @@ assert (
 )
 ```
 
-### Hollowing a body: shell, with the faces you open named
+### Hollowing a body: shell
 
-A shell offsets every face of a body inward by a wall thickness and
-inserts the offset boundary as a cavity; the faces you name in `open`
-are re-authored as annular RIMS instead, so a box opened at its top
-is a cup. `Node.shell(target, thickness, open)` is the door, and
-`open` is face names as text exactly as `Node.fillet` takes edge
-names — carried, never read, frozen at authoring time.
+`Node.shell(target, thickness, open)` moves every face inward by the
+wall thickness and makes the space inside a cavity. Each face named in
+`open` becomes a rim instead, so a box opened at its top is a cup. With
+none named, the hollow is sealed.
 
-One thing the blend selection does not have: **`open` is ordered.** A
-chart's rim is its FIRST designated face (a plane chart's other faces
-merge onto it and the rim's name is that face's), so name first the
-face you want to carry the rim's identity. A curved face opens too: a
-dome's cap, which wraps round its axis, keeps both of the faces a full
-revolve wears it on as the branches of one band, each named for its
-own designation. An empty list is the
-SEALED hollow — a closed thin solid with a cavity and no rim — which
-is legal and not a refusal. And a face is designated together with
-every face on its chart: where two faces share one surface, naming one
-of them refuses (`shell`, the kernel's partial-chart gate) rather than
-silently opening both. (A full revolve's planar cap is ONE face — it
-sweeps a planar wall whole.)
+- **`open` is in order.** Where several named faces lie on one plane,
+  they become one rim, named for the first. On a curved surface that
+  wraps round its axis, each keeps a rim of its own name.
+- **Name every face of a surface or none.** Naming one of two faces that
+  share a surface refuses, rather than opening both.
 
 ```python
 from pncad import (
@@ -1683,39 +1461,30 @@ except EvaluationError as refusal:
 
 ### Naming a role before the body exists
 
-Both doors above took names an evaluation had already answered. That
-is the ordinary case, and it has a hole: the first time you author a
-recipe there is nothing to select against, and a name you cannot name
-is a name you would have to hand-write — the serialized form, field by
-field, with no compiler and no door checking any of it.
+The selections above were read off an evaluation. The first time you
+write a recipe there is nothing to evaluate yet, so the roles of a
+revolve can be named directly:
 
-So a revolve's roles have MINTING doors, the same four `pncad::select`
-gives Rust: `band(node, piece)` is the face swept from a meridian
-piece (on a full revolve, the whole turn's one face), `band_rim(node, piece)`
-is the latitude rim standing at the vertex the piece starts at (on a
-full revolve, the whole circle),
-`meridian_vertex(end, node, piece)` is that vertex itself, and
-`carried(node, read, inner)` is the name a survivor of `node` wears
-one op later, carried in through the read `read`. Each answers the
-SAME opaque text a materializer answers for that entity, so a
-selection authored this way and one selected off an evaluation are the
-same bytes.
+| Function | Names |
+|---|---|
+| `band(node, piece)` | the face that a piece of the profile sweeps |
+| `band_rim(node, piece)` | the circle, or arc on a part revolve, swept by the vertex that the piece starts at |
+| `meridian_vertex(end, node, piece)` | that vertex itself |
+| `carried(node, read, inner)` | what an entity is called after it survives one more operation |
 
-A piece is the part of the profile one authored step drew: the step,
-by the id the document minted for it when the profile was inserted, and
-its role in that step. Every authoring call hands back its step's
-handle as `.step`, and `doc.piece(profile, loop, h.leg)` spells the
-piece that step drew in the loop you state — 0 the outer one, then the
-holes in the order the profile describes them — so a hole's band is
-spelled exactly like the outer one. A handle's role accessors are its
-verb's roles: `.leg` on a leg, `.run_in` and `.arc` on a fillet (and
-`.run_out`, the authored arrival arc, on `fillet_arc` and
-`arc_fillet_arc`), `.piece(k)` on a `circle`, `circle_split` or
-`rectangle`. The straight segment after a fillet is the `.leg` of the
-step that draws it. A
-piece stays the name of what its step draws whatever later moves the
-segment, which is why the doors take it rather than a position. And the text is still
-never read or assembled — you name a ROLE, and the door does the rest.
+Each gives the same text that a selection off an evaluation would. `end`
+is `MeridianEnd.Seam` on a full revolve, and `Start` or `End` on a
+partial one. In `carried`, `node` is the later operation, `read` is the
+body it took (`doc.output(ring, 0)`), and `inner` is the name that the
+entity had there.
+
+A *piece* is what one step of the profile drew. Every authoring call
+hands back its step as `.step`. With `h = call.step`,
+`doc.piece(profile, loop, h.leg)` names the piece. Loop 0 is the outer
+one, and the holes follow in order. A leg has `.leg`. A fillet has
+`.run_in` and `.arc`, and `.run_out` where its arrival is an arc. A
+`circle`, `circle_split` or `rectangle` has `.piece(k)`. The straight
+run after a fillet is the `.leg` of the step that draws it.
 
 ```python
 import math
@@ -1780,26 +1549,17 @@ assert sorted(survivors) == sorted(carried(cup, doc.output(ring, 0), band(ring, 
 
 ## 3. Parametric models
 
-Section 2's Rust walk built a solid by calling operations. That is a
-fine way to get one solid, but the value is gone the moment the
-function returns: nothing recorded what you did, so nothing can
-re-do it with a different number.
+The Rust walk of section 2 built one solid, and kept no record of how.
+**A document keeps the recipe**: a graph of nodes, which `evaluate`
+turns into values. Edits are data (`DocEdit`), so a history can be read,
+saved, undone and replayed. Evaluation reuses all that an edit did not
+touch.
 
-The **document layer** records it. A document is a DAG of nodes — a
-recipe — and `evaluate` turns the recipe into values. Edits are data
-(`DocEdit`), so the history is inspectable, persistable, undoable, and
-replayable, and evaluation reuses everything an edit did not touch.
-This is the same surface the Python bindings and the GUI speak;
-there is deliberately only one.
-
-Since the profiles-as-programs switch, **a profile's geometry is a
-program too**: the loops are `LoopProgram` values whose coordinates
-are `Formula`s, not baked floats. That is what makes a sketch
-parametric rather than opaque.
+A profile's geometry is part of the recipe: its coordinates are
+`Formula`s, not numbers.
 
 ```
 use pncad::prelude::*;
-use pncad::document::NodeResult;
 
 let tol = Tol::witness();
 // Author a plate with a round hole. Both the outline and the hole
@@ -1838,9 +1598,7 @@ assert_eq!(ev.recomputed, 2); // the profile, the plate
 assert_eq!(ev.reused, 0);
 
 // Reach the body the same way the export door does.
-let NodeResult::Ok(value) = ev.result(plate).expect("the node is live") else {
-    panic!("the plate evaluated");
-};
+let value = ev.usable(plate).expect("the plate evaluated");
 let ValuePayload::Body(body) = &value.payload else {
     panic!("an extrude yields a body");
 };
@@ -1854,10 +1612,8 @@ assert!((props.volume - expected).abs() < 1e-9);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Now the parametric part: change one number and rebuild, reusing
-everything the change did not reach. `SetParam` replaces the
-expression in a named **slot** — never an index, so an edit cannot
-silently target the wrong argument when the node changes:
+Now change one number. `SetParam` names the **slot** it changes, never
+an index:
 
 ```
 use pncad::prelude::*;
@@ -1891,63 +1647,38 @@ assert_eq!(ev2.reused, 1);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-`recomputed` and `reused` are not statistics for a progress bar —
-they are the acceptance counters for incremental recompute, and the
-corpus asserts on them. If an edit recomputes more than its
-downstream cone, that is a bug with a number attached.
+`recomputed` and `reused` say how much of the recipe ran again. It
+should be what lies downstream of the edit and no more.
 
 ### 3.1 The parametric flagship: `plate_param`
 
-The example above drives geometry by *editing a slot*. The stronger
-form is a **named document parameter** that several places reference,
-so one edit moves all of them coherently. That is
-`crates/editor-core/tests/corpus/plate_param.rs`, and it is the
-corpus document to read after this guide: a plate with **two** holes
-whose radii are both `Formula::named("hole_r")` — one parameter, two
-loops, one edit.
+**A named parameter lets one edit move several places at once.** The
+example is a plate with two holes whose radii are both
+`Formula::named("hole_r")`
+(`crates/editor-core/tests/corpus/plate_param.rs`). Its tests
+(`crates/editor-core/tests/switch_plate_param.rs`) state what you want
+of such a model:
 
-Its acceptance rows (`crates/editor-core/tests/switch_plate_param.rs`)
-are worth knowing because they are the four things you want to be
-true of a parametric system, stated as tests:
+1. The volume moves by exactly `2·π·(r₁² − r₀²)·d`.
+2. That is twice what one hole would give, so both followed.
+3. `hole_r = 0` refuses `NonpositiveCircleRadius` when the profile is
+   replayed, naming the loop and the step.
+4. `hole_r = 0.8`, at which the holes overlap, refuses at validation.
+   The two failures stay distinct.
 
-1. Editing `hole_r` produces genuinely new geometry, and the volume
-   moves by exactly `2·π·(r₁²−r₀²)·d` — the *derivative* is the claim,
-   not merely "the number changed".
-2. One parameter drives both holes: the delta is twice a single
-   hole's.
-3. `hole_r = 0` refuses at replay with `NonpositiveCircleRadius`, and
-   the typed error names the loop and the step that failed.
-4. `hole_r = 0.8` (holes overlapping each other) refuses at
-   *validate* — a different door from the replay one, which is the
-   point: two distinct failure modes stay distinguishable.
+With `hole_r = 0` the edit itself still applies. **A document may hold a
+value that its geometry refuses**, and the refusal comes when it is
+evaluated.
 
-Note the deliberate asymmetry in row 3: the `DefineVar` edit itself
-still applies cleanly. A program that refuses under the current
-binding is legal *at rest*; the refusal belongs to replay, not to the
-edit.
+### 3.2 The flagship, written out
 
-### 3.2 The flagship, façade-only
-
-Named document parameters were LIB-U10's headline finding: the façade
-did not re-export `VarName` or `FreeVar`, so declaring a variable
-and `Formula::named` were doors a `pncad`-only consumer could see and not
-open, and a `compile_fail` doctest sat here pinning the hole.
-R1-PARAMS cured it — both names are curated through `pncad::document`
-(and the prelude), so what follows is `plate_param` itself, authored
-through the façade alone and executed as this page's doctest. This is
-the standing goal's register at work: the gap was named in the
-north-star audit rather than worked around, and closing it flips this
-section from a pin to a demonstration.
-
-One parameter, referenced by two loops, moved by one edit.
-`VarName::from_static` takes a name written in source; a name that
-arrives as text at runtime goes through `VarName::new`, which
-refuses one an expression could not read back (blank, padded, not
-one identifier) with a `VarNameFault`:
+`VarName::from_static` takes a name written in source. One that arrives
+as text goes through `VarName::new`, which refuses what is not one
+identifier.
 
 ```
 use pncad::prelude::*;
-use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, NodeResult, Operand, Placed, TargetAxis};
+use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, Operand, Placed, TargetAxis};
 
 let tol = Tol::witness();
 let lit = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
@@ -2013,9 +1744,7 @@ let (next, solid) = insert(&doc, Node::Union {
 doc = next;
 
 let volume = |ev: &Evaluation<f64>, node: RecipeNodeId| {
-    let NodeResult::Ok(value) = ev.result(node).expect("the node is live") else {
-        panic!("the solid evaluated");
-    };
+    let value = ev.usable(node).expect("the solid evaluated");
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("a union yields a body");
     };
@@ -2062,57 +1791,36 @@ assert_eq!(ev3.recomputed, 0);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-A slot reads a variable by its minted id, never by its name; the name
-lives beside the variable and is resolved only where text is read
-(`parse_formula`, an expression authored with `Formula::named`) or written
-(`Doc::unparse`). `DocEdit::DeleteVar` removes a named variable and
-leaves its readers in place, unresolved: evaluation refuses at each
-one, typed, and the id is never minted again.
+**A slot holds the variable's id, not its name.** The name is looked up
+only where text is read or written. `DocEdit::DeleteVar` leaves the
+variable's readers unresolved, and evaluation refuses at each. The id is
+never used again.
 
-Note what row 3 of §3.1 already told you: `DefineVar` applies
-cleanly even for a value the geometry will refuse — a program that
-refuses under the current binding is legal *at rest*, and the refusal
-belongs to replay.
+In Python the edit is `DocEdit.define_var(VarName(…),
+FreeVar.length(…))`. *Not yet:* `pncad.circle(centre, radius)` takes a
+`Length` and no formula, so a profile whose radius follows a parameter
+cannot be written from Python
+(`work/pydoor/python-writes-no-formula-into-a-circle-or-a-path-step.md`).
 
-From Python the same edit is `DocEdit.define_var(VarName(…),
-FreeVar.length(…))`, demonstrated against this exact document in
-`crates/pncad-py/tests/test_north_star.py`. Authoring the *profile*
-above from Python now awaits exactly ONE door. Circles came with the
-audit's G1 and the three-loop profile with G9; what is left is a
-profile step whose argument is an EXPRESSION rather than a literal —
-the holes above are `LoopProgram::Circle { radius: Formula::named(…) }`,
-and `pncad.circle(centre, radius)` takes a `Length`, so the radius
-crosses as a number and the parameter link is lost.
+### 3.3 Distributions: how much a parameter varies
 
-### 3.3 Distributions: saying how much a parameter varies
-
-A parameter's value is one number. What a real part has is a number
-*and* a spread, and `FreeVar::Continuous` carries an optional
-`Distribution` to say so — offsets from the parameter's own nominal, in
-the parameter's own dimension. Four forms, and the differences between
-them are claims, not conveniences:
+A real dimension is a number and a spread. `FreeVar::Continuous` may
+carry a `Distribution`, as offsets from the parameter's own value:
 
 | form | what it claims |
 | --- | --- |
-| `Band { lo, hi }` | limits, and **no shape** — "I know the extremes, not the distribution" |
-| `Uniform { lo, hi }` | limits, and every value between them equally likely |
-| `Normal { sigma }` | zero-mean normal, unbounded support |
-| `TruncatedNormal { sigma, lo, hi }` | that normal, restricted to `[lo, hi]` and renormalized |
+| `Band { lo, hi }` | limits, and **no shape** |
+| `Uniform { lo, hi }` | limits, with every value between them equally likely |
+| `Normal { sigma }` | a normal about the value, without limits |
+| `TruncatedNormal { sigma, lo, hi }` | that normal, cut to `[lo, hi]` and rescaled |
 
-Annotating is opt-in and it means something: a continuous parameter
-with **no** distribution is FIXED — a constant of every analysis lane,
-read at its nominal, and no axis of the box — so the analysis varies
-exactly what you declared variable, and never guesses a spread you did
-not state.
-`Count` parameters cannot be annotated at all; there is no spelling for
-it, because a structural count is fixed under any error analysis.
+**A parameter without one is held fixed** in the analyzed box and in
+`monte_carlo`, so no spread is ever guessed. A count cannot have one.
 
-Reading an annotation is `pncad::analysis`'s job and nobody else's: the
-kernel and the geometry lanes never see a probability. Three
-consumables come out of it — the **analyzed box** (the offset interval
-the analysis varies each parameter over), the **tail mass** (what the
-box left out), and the **leaf mass** (what the distribution puts inside
-any sub-interval).
+`pncad::analysis` reads three things from them: the **analyzed box**,
+the range each parameter is varied over; the **tail mass**, the
+probability left outside it; and the **leaf mass**, the probability
+inside any part of it.
 
 ```
 use pncad::prelude::*;
@@ -2176,32 +1884,19 @@ assert!(doc.free(bore_r).expect("declared").distribution().is_some());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Three things in that listing are the whole design, and each is a
-decision you can rely on:
+- **The box is the analysis's choice.** A normal has no limits, and
+  `quantile_mass` says how much of it to look at. The rest is reported
+  as tail, and never dropped.
+- **A band gives no probability that depends on its shape.** It answers
+  1 for a range that covers it and 0 for one that misses it, and refuses
+  anything between. Treating it as uniform would claim more than you
+  said.
+- **To change a value, use `SetVarValue`**, which keeps the
+  distribution. `DefineVar` replaces the whole definition, distribution
+  included.
 
-- **The box is the analysis's knob, not the distribution's property.**
-  A normal has unbounded support; `quantile_mass` decides how much of
-  it to analyze. Moving the knob moves mass between the analyzed and
-  the tail columns — it never moves truth, and the tail is *reported*,
-  never dropped.
-- **A band prices nothing whose answer depends on its shape.** It will
-  answer the two set-theoretic cases (an interval covering its whole
-  support holds mass 1; a disjoint one holds 0), because every measure
-  consistent with the band agrees on those. Anything finer refuses,
-  typed, naming the parameter. Promoting a band to a uniform would be a
-  strictly stronger claim than the author made.
-- **Value edits carry the annotation.** `DefineVar` replaces the
-  whole definition: handing it a `FreeVar` you rebuilt from a
-  dimension and a number replaces the definition and silently deletes
-  the distribution. `SetVarValue` writes the number and carries
-  the definition forward, which is why the panel, the drag gesture and
-  the Python binding (`DocEdit.set_var_value`) all speak it.
-
-The same three consumables are the Python surface, with one difference
-that is a decision rather than a translation: the offsets are TYPED
-quantities in the parameter's own dimension, and the mass columns hang
-off the box rather than being free functions, so the name, the
-distribution and the interval always come from one axis.
+In Python the offsets are typed quantities, and the masses are methods
+of the box:
 
 ```python
 from pncad import (AnalysisPolicy, DEFAULT_QUANTILE_MASS, Distribution, Doc,
@@ -2239,67 +1934,41 @@ doc.apply(DocEdit.set_var_value(VarName("bore_r"), FreeValue.length(4.5 * mm)))
 assert doc.params.get(VarName("bore_r")).distribution == Distribution.normal(0.001 * mm)
 ```
 
-`Distribution`'s constructors run the same `check` the edit and load
-doors run, so a broken invariant refuses where it is written, as
-`DistributionFault`.
+A distribution that makes no sense raises `DistributionFault` where it
+is written.
 
-The fourth door is the **advisory** one, and it is here because the
-certified half is not: `monte_carlo(doc, boxed, McConfig(samples=…,
-seed=…))` replays the document at `f64` over draws from its own
-distributions and answers an `McReport` — a `McMeasure` row per
-measure node, a `McAssertion` row per assertion with its empirical
-`violation_fraction`, and the fraction of draws that fell outside the
-box, which is the empirical twin of the tail column above. Every
-number in it is an estimate and none of it gates; the sample count and
-the seed ride on the report and on every line `McReport.render`
-writes, so a number copied out of one carries its label. `McConfig`'s
-`parallel` switch is there to be checked rather than tuned — the two
-schedules produce bit-identical reports. A band refuses the whole run
-(`McRefusal`, `variant == "band_has_no_measure"`), and
-`sample_offset(name, distribution, u)` is the single draw underneath,
-answering an offset in the distribution's own dimension.
+**Two analyses are bound in Python:**
 
-What does NOT cross is the certified half — the E6 driver, the E4/E5
-stackup, the E10 reports — which answers at the certified scalar, and
-the binding evaluates at `f64`. The advisory lane is pure `f64` replay,
-so a caller with no certified scalar still gets the labeled estimate.
+- **`monte_carlo(doc, boxed, McConfig(samples=…, seed=…))`** evaluates
+  the document at random draws. Its `McReport` gives a row for each
+  measurement, the fraction of draws that violated each assertion, and
+  the fraction that fell outside the box. These are estimates and gate
+  nothing, and each line it renders carries the sample count and the
+  seed. A band refuses the run (`McRefusal`, `"band_has_no_measure"`),
+  since it has nothing to draw from. `sample_offset(name, distribution,
+  u)` is one draw.
+- **`certified_range(doc, field, max_replays=…)`** proves over what
+  range of one field, as `RangeField.param(VarName("depth"))`, the
+  document stays the same build. `RangeSearch` runs it one step at a
+  time, and `admit_range` says whether it can be asked. Each side of the
+  answer says how far the proof reaches (`proven_to`), how the side
+  ends, and what was `not_decided`, which is no bound. `pinned` names
+  the parameters held fixed.
 
-One certified door does cross, because its answer is plain numbers:
-`RangeSearch(doc, RangeField.param(VarName("depth")))` proves over
-which interval around a field's current value the document is the same
-build, one replay per `step()`, with `answer()` readable after any of
-them; `certified_range(doc, field, max_replays=…)` runs it to a budget
-and `admit_range` says, with no geometry run, whether it can be asked.
-Each side of the answer keeps three things apart — how far the proof
-reaches (`proven_to`), how the side ends (`reached_seed_end`, or the
-point proven `different`), and ground the search did not decide
-(`not_decided`), which is not a bound. `CertifiedRange.pinned` names
-the parameters held at their nominals, the condition the answer holds
-under; a request that cannot be searched is a `RangeRefusal`.
+*Not yet in Python:* the certified stackup (`docs/ERROR-DESIGN.md`, E4
+to E6 and E10;
+`work/bind/certified-analysis-half-compiles-into-the-wheel-unbound.md`).
 
 ## 4. The rest of the documentation
 
-- **`docs/guide/examples.md`** — the corpus as the example set: every
-  tour scene and every corpus document, mapped to what it
-  demonstrates and which pitfall it pins. Browse this to find the
-  worked example nearest your problem.
-- **`docs/guide/fail-loud.md`** — the refusal vocabulary, layer by
-  layer, with executed examples of reading each one. If you are new
-  here and something refused, start there.
-- **`docs/guide/selecting.md`** — naming and selecting entities: the
-  materializers, the structural pattern language, the geometric
-  filters, the doors from a name back to geometry, and the
-  detect/declare protocol for flush contact.
-- **`docs/guide/meshing.md`** — the tessellate and cross-check rungs
-  from the bindings' side: what a mesh carries across the boundary,
-  how a caller re-derives closure and volume from it, and STL.
-- **`docs/guide/assembly.md`** — assemblies: the workspace store and
-  the identity/pin/reference split, instances and mates, `evaluate`'s
-  resolver and its memo, the solve and the at-rest gate, split/inline
-  and the pin-update door.
-- **`docs/guide/north-star-audit.md`** — which demos are authorable
-  through the Python bindings today, and the named gap for each that
-  is not.
-- **`docs/LIBRARY-DESIGN.md`** — why the library is shaped this way.
-- **`docs/PATHS-DESIGN.md`** — the authoring algebra in full.
-- **`docs/DESIGN.md`** — the kernel's ratified design contract.
+| Page | What it is for |
+|---|---|
+| `docs/guide/examples.md` | every demo, by what it shows. Find the one nearest your problem |
+| `docs/guide/fail-loud.md` | the refusals, and how to read one |
+| `docs/guide/selecting.md` | naming and selecting faces and edges |
+| `docs/guide/meshing.md` | meshes, the cross-check in Python, and STL |
+| `docs/guide/assembly.md` | parts, instances, mates, and the check for overlaps |
+| `docs/guide/north-star-audit.md` | what cannot be written from Python yet |
+| `docs/LIBRARY-DESIGN.md` | why the library has this shape |
+| `docs/PATHS-DESIGN.md` | the whole of the path algebra |
+| `docs/DESIGN.md` | the kernel's design contract |

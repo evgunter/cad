@@ -63,7 +63,7 @@ bucket that was **already mis-labelling the decided-zero case** — the
 docstring lists "a degenerate direction" explicitly. Nothing about this
 is new with that unit; it is one more instance of a standing decision.
 
-This is `memories/refusal-text-is-not-cause.md` at the reporting layer:
+This is a false cause at the reporting layer:
 the right outcome (a refusal) reached through a predicate about
 something else (a dangling head), with the payload and the raising site
 disagreeing about what happened.

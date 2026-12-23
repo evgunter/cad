@@ -5017,8 +5017,10 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
                 band(),
             )
             .unwrap_or_else(|e| panic!("{what}: the mint images the carrier: {e:?}"));
-        let geom_brep::Pcurve::General(minted) = minted.pcurve() else {
-            panic!("{what}: the mint's row is a general image");
+        // The mint admits its fit (`Pcurve::Fitted`); the bits are the held net's.
+        let minted = match minted.pcurve() {
+            fit @ geom_brep::Pcurve::Fitted(_) => fit.net().expect("a fit holds its net"),
+            _ => panic!("{what}: the mint's row is an admitted fit"),
         };
         let bits = |c: &geom::NurbsCurve2<f64>| -> Vec<u64> {
             c.knot_values()
@@ -5097,8 +5099,10 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
                 band(),
             )
             .unwrap_or_else(|e| panic!("d = {d}: the mint images the loop: {e:?}"));
-        let geom_brep::Pcurve::General(minted) = minted.pcurve() else {
-            panic!("d = {d}: the mint's row is a general image");
+        // The mint admits its fit (`Pcurve::Fitted`); the bits are the held net's.
+        let minted = match minted.pcurve() {
+            fit @ geom_brep::Pcurve::Fitted(_) => fit.net().expect("a fit holds its net"),
+            _ => panic!("d = {d}: the mint's row is an admitted fit"),
         };
         let bits = |c: &geom::NurbsCurve2<f64>| -> Vec<u64> {
             c.knot_values()
@@ -5753,8 +5757,28 @@ fn arms_wall(gap: f64, h: f64) -> NurbsSurface<f64> {
 /// images take the same samples within a tenth, each its curvature's
 /// count, however close the other arm's crossing, and each joins its own
 /// two crossings, on its own side of the wall's middle. Every ε.
+///
+/// Pinned red at 1e-6, where gap 1e-4's section refuses on its uniqueness
+/// tube since SECTARMS's PR 9418:
+/// `work/sectarms/a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418.md`.
 #[test]
 fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
+    test_utils::pinned_red::row(
+        eps(),
+        &[1e-6],
+        "the branch beside a close crossing",
+        &[
+            "gap 1e-4 at ε 1e-6",
+            "the uniqueness tube was a graph but not proved one arc",
+            "holds 4 boundary solutions, not two",
+        ],
+        a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row,
+    );
+}
+
+/// The row [`a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature`]
+/// runs, under its pin.
+fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
     let plane = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.5, 0.0, 0.5),

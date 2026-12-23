@@ -4,17 +4,32 @@ kind: issue
 title: Eight Boolean and split sites hold a point on a carrier it was only read near, so the held check panics where the re-read lands past the band's zero
 status: open
 opened: 2026-12-21
-priority: P2
+priority: P1
 cost: E
-refs: [9742, the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier]
+refs: [9742, 9982, the-census-panics-where-a-confirmed-pairs-touch-reads-in-band-of-its-own-carrier]
 ---
 
 Found by the sweep of `boxfinish/census-held-panic`, which cured the
-census's instance (`census::in_overlap_closure`). Eight sites, read from the code; no
-case that panics is known. Measured at ε = 1e-9: 600 unions of a posed rod
-or box with a brick whose floor stands within 1.7e-16 of `ε` from its cap,
-either side, none panicked. Most refused at a coincidence, so the held
-sites past that refusal were asked less often than 600 times.
+census's instance (`census::in_overlap_closure`). Eight sites, read from the
+code.
+
+**The first of them panics on main** (`ab88b5d90f`, measured by PR 9982's
+review). `topo::union` of a cylinder cut obliquely (radius 1, the cut turned
+0.02 about `x`) with a block turned as the cut is, its lower face 1e-9 over
+the cut's, at ε = 1e-9: `vertex_on_face` (`boolean/reduce.rs`) reads the held
+point 1.0000002e-9 off its face's plane, in the band, and panics. Seven of
+the review's 2,880 such unions panic, over an ellipse's edge, with margins
+from 1.0000000000072e-9 to 1.0000006564e-9. The rows are
+`crates/sweep/tests/review_9982_union_held_panic.rs` at
+`39a9db0c9f3a3e19989660e0b2e224db6d7644c2` (branch
+`review/whole-conic-cover-1`), which apply to main as they stand:
+`RUST_MIN_STACK=8388608 cargo test -p sweep --test all review_9982 -- --ignored`.
+The panics hang on last bits, so keep the fixture's spellings.
+
+An earlier search met none: 600 unions of a posed rod or box with a brick
+whose floor stands within 1.7e-16 of `ε` from its cap, either side. Most
+refused at a coincidence, so the held sites past that refusal were asked less
+often than 600 times.
 
 `Held::constructed` says the point's offset from the carrier is its
 construction's rounding, and `Held::check` panics where an `f64` offset

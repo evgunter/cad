@@ -59,3 +59,16 @@ Reproduce:
     cargo nextest run -p step-import -E 'test(r1_dm1_probe)'
 
 - 2026-11-20 — **Note (EXCH, whole-patch promotion):** the l-bracket's two walls are exact rational cylinders, which import now promotes whole, so the C⁰-knot split no longer mints vertices along their rims. The unrecorded contacts the aggregate gate reads are now `VertexOnEdge` (a bolt's or nut's vertex on a bracket rim edge), where they were `VertexVertex` against split vertices; `r1_dm1_probe::dm1_no_longer_refuses_at_the_instancing_gate` pins the new kind. The l-bracket alone imports with the file's census, `(1, 1, 5, 6, 4)`. (EXCH lane A)
+
+## Third-party files (2026-12-23)
+
+Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused. Six refuse at the assembled body's at-rest gate
+over contacts. Five are assemblies like dm1; NIST's `batman.step` is one
+solid with 24 undecided contacts, so it may be a different matter.
+
+- `isl-org/OpenBot` @ `75e7f8323c3b`, `body/mtv/cad/MotorAssembly/Motor_Bracket.step` (SIEMENS PLM Software NX 9.0; MIT; sha256 `0db02e864f48`)
+- `isl-org/OpenBot` @ `75e7f8323c3b`, `body/mtv/cad/Joints/100deg_Joint.step` (SIEMENS PLM Software NX 9.0; MIT; sha256 `78b5bbbf96c7`)
+- `Formlabs/foxtrot` @ `69fb37688892`, `examples/abstract_pca.step` (Open CASCADE 6.8; MIT OR Apache-2.0; sha256 `ce657edd78ef`)
+- `FreeCAD/FreeCAD-library` @ `abe9eaf52431`, `Generic objects/pushpins/drawing-pin-with-cover.stp` (FreeCAD; CC-BY-3.0; sha256 `f184facf63a9`)
+- `adafruit/Adafruit_CAD_Parts` @ `0be074c1c485`, `4056 USBC-to-microB-cable/4056-USB-C-to-micro-B.step` (Autodesk Translation Framework v11.7.0.108; MIT; sha256 `c6892fba3d39`)
+- `usnistgov/engineering-design-models` @ `dc4ed1c352bf`, `models/Parasolid/NIST/Tom_Kramer/batman/batman.step` (EDS - UNIGRAPHICS 10.5; US-Gov PD as asserted by NIST; sha256 `b5e580057b05`)

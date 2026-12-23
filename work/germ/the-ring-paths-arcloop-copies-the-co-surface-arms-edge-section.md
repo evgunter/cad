@@ -11,9 +11,11 @@ Filed by GERM's `germ/co-surface-table` lane (PR 7431).
 ## Finding
 
 The co-surface arm now holds an edge's own section of its plane
-(`geom_brep::curve_pair::on_surface::Section::{Circle, Oval}`, read by
-`OnSurface::meet`): which of a torus circle's plane curves, and which
-oval of a spiric's plane, a meeting lies on. The ring path keeps its own
+(`geom_brep::curve_pair::on_surface::Section::{Circle, AxisSide}`, read
+by `OnSurface::meet`): which of a torus circle's plane curves, and which
+oval of a spiric's plane, a meeting lies on. `AxisSide` is a spiric's
+oval and, since PR 9953, a ring torus's meridian edge, each by its side of
+the axis's projection. The ring path keeps its own
 copy of that reading: `ArcLoop` and `LoopSplit` in
 `crates/topo/src/ring_path.rs` decide, on
 `split_ring_path_torus_loop`, which loop of a torus loop arc's plane
@@ -63,3 +65,39 @@ naming `ring_path.rs`. Re-run 2026-11-23 on worktrees:
 - **Not a main red today, so no P0 row.** Main was red from `3547fe5764`
   until `9eb483e0c7`. PR 7431 picks the narrowing up when it next merges
   main. Its merge ref already carries it.
+
+## Also: both homes pick a ring's meridian by its side of the axis, and class it two ways (2026-12-23)
+
+From PR 9953's review. `Quadric::torus_circle_arc`
+(`crates/topo/src/ring_path.rs`) already picks a meridian by its side of
+the axis (`LoopSplit::Side`), the reading `OnSurface::section_on` takes
+since PR 9953. The two class the circle differently. `torus_circle_arc`
+asks `n̂·â`, at the circle's radius, to be decided zero
+(`split_ring_torus_meridian`); `section_on` asks `|n̂·â|·R` against half a
+Villarceau circle's, where the classes stand apart. Over a box a zero is
+the reading that can come out undecided, so the move should keep
+`section_on`'s.
+
+**Whether that zero escalates over a box**: not found to, on the edges a
+tube has. Measured in a scratch row on the edges of boxed tubes
+(`tube_along_arc` about major radius 2, tube radius 0.5, over one radian,
+and one hollow), at `Sym<Interval>`:
+
+- a tube about the world's axes, its tube radius, major radius, wall or
+  angle over `± 6e-11` to `± 1e-5`: every cap circle's `n̂·â·r` is
+  exactly zero;
+- a tube turned about x, its end angle or the turn itself over `± 1e-6`:
+  the value is up to `± 1.7e-6` wide, and the reading is still decided
+  zero, by the symbolic tier (inferred: the enclosure alone does not
+  decide it). At plain `Interval`, not run, such a width would escalate
+  (inferred).
+
+**`torus_circle_arc` itself was not reached over a box.** `topo::split`
+refuses every cut through a torus wall by kind. Four box-shaped tools
+were subtracted from each tube: one cut completed (a peg through the
+wall, the end angle over `± 1e-6`) and does not ask it; three peg cuts
+did not finish in the run's 200 s; the others refused earlier, most on a
+section with no lane at the symbolic scalar (`GermSectionUnbuilt`) or on
+`curve_carrier_gap`. So no certificate is known
+to rest on this zero today, and none could be lost to it until
+those cuts build.

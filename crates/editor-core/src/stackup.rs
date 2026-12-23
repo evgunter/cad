@@ -4,7 +4,7 @@
 //! Two doors, both analysis-lane services on the one evaluation
 //! service (no parallel path):
 //!
-//! - [`sensitivities`] — the n-pass forward driver: one `Dual64`
+//! - [`crate::stackup::sensitivities`] — the n-pass forward driver: one `Dual64`
 //!   evaluation per continuous document parameter with that parameter
 //!   seeded ([`crate::eval::EvalOptions::seeding`]), ∂m/∂pᵢ read off the
 //!   measure payload's PUBLIC tangent field — never off `Bounds` (E9).
@@ -22,7 +22,7 @@
 //!
 //! 1. **The build identity.** The report takes the `f64` evaluation and
 //!    the seeded `Dual64` passes and refuses typed
-//!    ([`BindingViolation`]) unless every pass, and the unseeded dual
+//!    ([`crate::stackup::BindingViolation`]) unless every pass, and the unseeded dual
 //!    run the passes reuse, read exactly the inputs the `f64`
 //!    evaluation read: the same document
 //!    ([`crate::DocumentId`]) at the same revision
@@ -126,7 +126,7 @@ use crate::analysis::{AnalyzedBox, MeasureUnavailable, ParamBox};
 use crate::doc::Doc;
 use crate::drive::{CertifiedLeaf, MeasureAccounting, ParamBoxVerdict, Receipt};
 use crate::eval::{
-    ContentKey, EvalOptions, EvalOutcome, Evaluation, NodeErrorKind, NodeResult, evaluate,
+    ContentKey, EvalOptions, EvalOutcome, Evaluation, NodeErrorKind, NodeStanding, evaluate,
 };
 use crate::node::RecipeNodeId;
 use crate::program::ProfileProgram;
@@ -1084,7 +1084,8 @@ fn unread_measure(
     record: RecordReading,
 ) -> SensitivityOutcome {
     if let Some(id) = node
-        && let Some(NodeResult::Failed(e)) = pass.result(id)
+        && let Err(NodeStanding::Failed { .. }) = pass.usable(id)
+        && let Some(e) = pass.node_error(id)
         && let NodeErrorKind::ProfileLaneReplay { loop_, step, .. } = &e.kind
     {
         return SensitivityOutcome::Unliftable {
@@ -1572,7 +1573,7 @@ impl Stackup {
     /// # Panics
     ///
     /// When `doc` is not the document the stackup was taken of.
-    pub fn render<P: crate::ProfilePayload>(
+    pub fn render<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         analyzed: &crate::analysis::AnalyzedBox,
@@ -1638,7 +1639,7 @@ impl Stackup {
 /// (`a_refused_rss_splits_back_into_its_blockers`). The parameter name
 /// a blocker frames is the document's, not the arm's; what a name may
 /// contain is the declaration door's to decide.
-fn render_rss<P: crate::ProfilePayload>(s: &mut crate::Sentence, rss: &Rss, doc: &Doc<P>) {
+fn render_rss<P: crate::program::ProfilePayload>(s: &mut crate::Sentence, rss: &Rss, doc: &Doc<P>) {
     let by = crate::Speaker::of(doc);
     match rss {
         Rss::Advisory { sigma } => {
@@ -1688,7 +1689,7 @@ const RSS_BLOCKER_LEAD: &str = "      - ";
 /// # Panics
 ///
 /// When `doc` is not the document the entry was taken of.
-pub fn render_sensitivity<P: crate::ProfilePayload>(
+pub fn render_sensitivity<P: crate::program::ProfilePayload>(
     entry: &Sensitivity,
     doc: &Doc<P>,
 ) -> crate::Sentence {
@@ -2154,7 +2155,7 @@ mod tests {
         BindingViolation, BuildIdentity, Chamber, Drift, RSS_BLOCKER_LEAD, Record, RecordReading,
         Rss, SensitivityOutcome, Unavailable, Unread, pass_opts, render_rss, stamped,
     };
-    use crate::eval::{CancelToken, Evaluation, NodeResult, evaluate};
+    use crate::eval::{CancelToken, Evaluation, evaluate};
     use crate::program::ProfileDoc;
     use crate::{VarId, VarName};
     use geom_core::{Dual64, Tol};
@@ -2217,7 +2218,7 @@ mod tests {
     }
 
     /// The rss row's text, as the human form writes it.
-    fn rss_text<P: crate::ProfilePayload>(rss: &Rss, doc: &crate::Doc<P>) -> String {
+    fn rss_text<P: crate::program::ProfilePayload>(rss: &Rss, doc: &crate::Doc<P>) -> String {
         let mut s = crate::Sentence::new();
         render_rss(&mut s, rss, doc);
         s.to_string()
@@ -2328,18 +2329,15 @@ mod tests {
             crate::test_support::measured_slab("stackup-cause-mentions", 1.0, Tol::witness());
         let mut built = record_run(&slab.doc);
         let (measure, _) = built.read_port(slab.thickness).expect("a measure's output");
-        built.nodes.insert(
-            measure,
-            NodeResult::Failed(crate::eval::NodeError {
-                node: measure,
-                kind: crate::eval::NodeErrorKind::EmptyOperand { input: slab.block },
-                escalations: std::sync::Arc::new(Vec::new()),
-                verdicts: std::sync::Arc::default(),
-                marks: std::sync::Arc::default(),
-                sym: std::sync::Arc::default(),
-                keys: None,
-            }),
-        );
+        built.plant_failure(crate::eval::NodeError {
+            node: measure,
+            kind: crate::eval::NodeErrorKind::EmptyOperand { input: slab.block },
+            escalations: std::sync::Arc::new(Vec::new()),
+            verdicts: std::sync::Arc::default(),
+            marks: std::sync::Arc::default(),
+            sym: std::sync::Arc::default(),
+            keys: None,
+        });
         let mentions = |said: &crate::Sentence| {
             said.mentions().any(|m| {
                 m.node().map(crate::SpokenNode::id) == Some(slab.block)
@@ -2381,7 +2379,7 @@ mod tests {
             other => panic!("the unperturbed pass reads its derivative: {other:?}"),
         }
         let (node, _) = pass.read_port(thickness).expect("a measure's output");
-        let Some(NodeResult::Ok(v)) = pass.nodes.get_mut(&node) else {
+        let Some(v) = pass.value_mut(node) else {
             panic!("the measure built");
         };
         let crate::eval::ValuePayload::Measure { value, .. } = &mut v.payload else {
@@ -2420,21 +2418,18 @@ mod tests {
         };
         let mut pass = pass_run(&doc, depth);
         let (node, _) = pass.read_port(thickness).expect("a measure's output");
-        pass.nodes.insert(
+        pass.plant_failure(crate::eval::NodeError {
             node,
-            NodeResult::Failed(crate::eval::NodeError {
-                node,
-                kind: crate::eval::NodeErrorKind::ToleranceConflict {
-                    document_eps: 1.0,
-                    process_eps: 2.0,
-                },
-                escalations: std::sync::Arc::new(Vec::new()),
-                verdicts: std::sync::Arc::default(),
-                marks: std::sync::Arc::default(),
-                sym: std::sync::Arc::default(),
-                keys: None,
-            }),
-        );
+            kind: crate::eval::NodeErrorKind::ToleranceConflict {
+                document_eps: 1.0,
+                process_eps: 2.0,
+            },
+            escalations: std::sync::Arc::new(Vec::new()),
+            verdicts: std::sync::Arc::default(),
+            marks: std::sync::Arc::default(),
+            sym: std::sync::Arc::default(),
+            keys: None,
+        });
         let outcome = record
             .read(&doc, &pass, thickness, depth, &Chamber::LocalOnly)
             .expect("a refused measure is an entry, not a refusal");

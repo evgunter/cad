@@ -21,6 +21,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::revolve_common::{axis_y, validated};
+use geom::SurfaceKind;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::finished;
@@ -340,4 +341,85 @@ fn the_rings_solid_is_embedded_through_its_sections_join() {
             "the ring's solid {solid:?}: {verdict:?}"
         );
     }
+}
+
+/// The last pair of the ball's and `kind`'s faces of `a ∪ b` that share
+/// two edges, a section loop cut in two, asked by themselves as the
+/// at-rest gate asks a solid (depth 40, 65,536 pairs), is embedded.
+fn a_loop_cut_in_two_is_embedded(a: &AtRestBody<f64>, b: &AtRestBody<f64>, kind: SurfaceKind) {
+    let tol = Tol::witness();
+    let built = topo::union(a, b, tol).expect("the union builds");
+    let at = &built.body().expect("a body").body;
+    let g = at.geometric();
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+    };
+    let faces: Vec<_> = at.faces().map(|(f, _)| f).collect();
+    let of = |f, kind| topo::query::face_surface_kind(at, f) == Some(kind);
+    let (ball_face, other_face) = faces
+        .iter()
+        .flat_map(|&a| faces.iter().map(move |&b| (a, b)))
+        .filter(|&(a, b)| of(a, SurfaceKind::Sphere) && of(b, kind))
+        .rfind(|&(a, b)| topo::query::edges_between(at, a, b).is_some_and(|e| e.len() == 2))
+        .expect("a section loop cut in two");
+    let verdict = topo::clearance::embedded(&g, vec![ball_face, other_face], band, budgets).verdict;
+    assert!(
+        matches!(verdict, topo::clearance::Embedding::Embedded),
+        "{ball_face:?}, {other_face:?}: {verdict:?}"
+    );
+}
+
+/// **A sphere and a torus that share their section's two halves are
+/// embedded**: of [`a_ball_against_a_donut_carries_onto_the_torus_and_builds`]'s
+/// ball ∪ donut about `(1, 1, 0)`, the sphere face and the torus face either
+/// side of one section loop. The loop is cut at two vertices, where it
+/// crosses the sphere's seam and the torus's. At each the two halves, both
+/// shared, meet at a straight angle, which each chart reads as one run
+/// through the vertex. The two faces are pieces of a ball's and a donut's
+/// surfaces, which meet nowhere but on their section, and each lies wholly
+/// on its own side of it. Red, `Uncertified` at the section edge before any
+/// split, where either chart reads no such run.
+#[test]
+fn a_sphere_and_a_torus_sharing_two_halves_of_their_section_are_embedded() {
+    let about = placed(
+        &donut(),
+        Vec3::new(1.0, 1.0, 0.0),
+        0.9,
+        Vec3::new(0.05, 0.1, 0.02),
+    );
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    // Either section loop's pair would do: the last is the cheaper.
+    a_loop_cut_in_two_is_embedded(&ball0, &about, SurfaceKind::Torus);
+}
+
+/// **A sphere and a cylinder that share their section's two halves are
+/// embedded**: the ball and a rod of radius 0.2 revolved about `y`, turned
+/// 0.7 about `z` and moved 0.1 in `x`. The rod's wall is one face with one
+/// seam, so a section loop is cut where it crosses that seam and the
+/// sphere's, and the pair shares two spline halves; an extruded rod's wall
+/// is two faces, each sharing one. The cylinder reads the two as one run
+/// though neither is a conic. Red, `Uncertified` at the section edge before
+/// any split, where either chart reads no such run.
+#[test]
+fn a_sphere_and_a_revolved_rod_sharing_two_halves_of_their_section_are_embedded() {
+    let outline = bulge_loop(
+        [(0.0, -1.0), (0.2, -1.0), (0.2, 1.0), (0.0, 1.0)]
+            .map(|(x, y)| (Point2::new(x, y), 0.0))
+            .to_vec(),
+    );
+    let rod = revolve(
+        &validated(vec![outline]),
+        axis_y(),
+        Revolution::Full,
+        Tol::witness(),
+    )
+    .unwrap()
+    .body
+    .into_body();
+    let rod = placed(&rod, Vec3::unit_z(), 0.7, Vec3::new(0.1, 0.0, 0.0));
+    let ball0 = placed(&ball(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
+    a_loop_cut_in_two_is_embedded(&ball0, &rod, SurfaceKind::Cylinder);
 }

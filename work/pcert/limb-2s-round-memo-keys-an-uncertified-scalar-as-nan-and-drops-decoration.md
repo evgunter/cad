@@ -44,3 +44,26 @@ Key limb 2's rounds by what the round reads: cross the carrier's
 scalars, or key the decoration and the value channel, and then one
 keying rule for every `crate::memo` user, with the witness kind where
 the memoized body computes in the scalar.
+
+## 2026-12-23: the ends are keyed, the decoration is not
+
+The sections above describe a key that is gone: there is no `String`
+render and no `map_scalar`. `limb2_memo`, `limb2_quick` and `span_memo`
+now write one spelling, `crate::memo::Words`, and a carrier or a surface
+is keyed by every number its own walk visits
+(`geom_core::scalar_map::numbers`), a frame's stored third axis among
+them (`limb2_memo::operands`).
+
+- **Closed: an uncertified scalar's value.** `Words::scalars` writes one
+  as a NaN and then its raw ends. The gap was wider than the knots and
+  weights above: a window's end reached it too, so a window ending at an
+  uncertified `2.9` was served the rounds of one ending at an uncertified
+  `0.5`. Row:
+  `limb2_memo_rows::two_uncertified_scalars_share_no_round`, a window and
+  a weight.
+- **Open: a certified scalar's decoration.** `Com`, `Dac` and `Def` still
+  key alike in limb 2's two memos (`span_memo` crosses its net first, as
+  above). `Words::scalars`' docs say so and point here.
+- **Open: one keying rule for every `crate::memo` user.** The three memos
+  above share `Words`; `offset_meters::chart_key` and
+  `carrier_net::basis_key` keep spellings of their own.

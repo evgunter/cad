@@ -8,8 +8,8 @@
 use crate::fixture::{self, len};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
-    CapEnd, DocEdit, DrawnOn, EditError, LoopProgram, Mate, MateSense, Node, NodeResult, Operand,
-    Orientation, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sensed, SignedAxis, VarId,
+    CapEnd, DocEdit, DrawnOn, EditError, LoopProgram, Mate, MateSense, Node, Operand, Orientation,
+    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, Sensed, SignedAxis, VarId,
 };
 use geom_core::Tol;
 
@@ -125,9 +125,9 @@ fn a_free_profile_is_put_on_a_datum_and_taken_off_again() {
     let ev = fixture::run(&drawn, &editor_core::EvalOptions::default());
     for (what, node) in [("profile", profile), ("extrude", boss)] {
         assert!(
-            matches!(ev.nodes.get(&node), Some(NodeResult::Ok(_))),
+            ev.usable(node).is_ok(),
             "the {what} builds on the datum: {:?}",
-            ev.nodes.get(&node)
+            ev.stand(node)
         );
     }
     let freed = apply(

@@ -218,6 +218,37 @@ pub(crate) fn door_side<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Whether `face` holds its spindle sheet's apex `apex`**, a point off
+/// its boundary: the walk of each of its surface cycles' chart images
+/// through the sheet's chart ([`geom_brep::chart_singularity::holds`]).
+/// The one reading of an apex's side, which the face's door leaves unread
+/// ([`crate::torus_region`]). `None` where the cycles do not walk or their
+/// images do not flatten.
+pub(crate) fn sheet_apex_side<T: geom_core::Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    apex: geom_brep::chart_singularity::Singularity,
+    band: Band,
+) -> Option<Result<bool, geom_brep::chart_singularity::Unread<T>>> {
+    let view = body.face(face)?;
+    let images = crate::surface_boundary::surface_cycles(body, face)
+        .ok()?
+        .iter()
+        .map(|cycle| {
+            let image = crate::surface_boundary::chart_image(body, cycle)?;
+            crate::props::run_edges(body, &image.half_edges).ok()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let loops: Vec<&[_]> = images.iter().map(Vec::as_slice).collect();
+    Some(geom_brep::chart_singularity::holds(
+        view.surface().ok()?,
+        &loops,
+        view.sense(),
+        apex,
+        band,
+    ))
+}
+
 /// `cycle` read against the cycles `cut` at every one of its vertices
 /// ([`crate::loop_side::inside_at_every_vertex`]): on the face's side
 /// where every vertex placed reads it, off it at a vertex placed off,

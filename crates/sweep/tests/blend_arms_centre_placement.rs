@@ -217,7 +217,7 @@ fn ball<T: geom_core::Decide>(verts: [[f64; 3]; 3], n: [[f64; 3]; 3], r: f64) ->
         Ok(ball) => Some(ball.center),
         Err(e) => {
             assert!(
-                sweep::blend::battery::corner_independence(
+                sweep::blend::corner_independence(
                     topo::VertexKey::default(),
                     normals,
                     T::from_f64(r),

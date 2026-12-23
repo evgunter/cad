@@ -53,7 +53,7 @@ use editor_core::mc::{McConfig, monte_carlo};
 use editor_core::report::{Dials, report_key};
 use editor_core::{
     AssertionRelation, AssertionVerdict, Dimension, Distribution, DocEdit, EntityKind, EvalOptions,
-    Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeResult, ProfileDoc, ProfileProgram,
+    Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
     RecipeNodeId, RoleSeg, SitedRef, StableName, UnitSym, ValuePayload, VarName,
 };
 use geom_core::Tol;
@@ -218,7 +218,7 @@ fn the_certifying_filter_changes_a_pre_m10_6_documents_drive() {
         Tol::witness(),
     );
     let full = VerdictVector::of(&witness);
-    let certifying = certifying_vector(&doc, &witness);
+    let certifying = certifying_vector(&doc, &witness).expect("the evaluation is of the document");
     assert_ne!(
         full.key(),
         certifying.key(),
@@ -321,7 +321,7 @@ fn min_separation_brackets_a_curved_pair_at_every_budget() {
     let (doc, a, b) = pins(d, r);
     let ev: editor_core::Evaluation<geom_core::Interval> = eval_over(&doc, None);
     let side = |node: RecipeNodeId| -> Side<'_, geom_core::Interval> {
-        let Some(NodeResult::Ok(value)) = ev.result(node) else {
+        let Ok(value) = ev.usable(node) else {
             panic!("the pin evaluated");
         };
         let ValuePayload::Body(body) = &value.payload else {
@@ -451,7 +451,7 @@ fn a_clearance_between_two_separated_bodies_reads_their_gap() {
     let report = |bounds| {
         let (doc, assertion) = notched_pair(bounds);
         let ev: editor_core::Evaluation<geom_core::Interval> = eval_over(&doc, None);
-        let Some(NodeResult::Ok(a)) = ev.result(assertion) else {
+        let Ok(a) = ev.usable(assertion) else {
             panic!("the assertion evaluated");
         };
         let ValuePayload::Assertion(AssertionVerdict::Clearance(report)) = &a.payload else {

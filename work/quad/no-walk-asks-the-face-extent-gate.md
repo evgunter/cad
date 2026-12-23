@@ -55,3 +55,33 @@ extent where it stops (at its kept round, through the lane), or whether
 tier 3 owns the question and the gate should leave the measurement path.
 
 Signed: (QUAD lane, `quad/widest-first`)
+
+**2026-12-23, the trimmed lane's area is refined for the meter alone
+(`sectarms/trim-piece-degree-pad`).** That lane now holds a face's area
+across reads and refines it only against the decision it serves
+(`props::quad::trimmed` `climb_area`), which is the meter's lever,
+`hi ≤ 3·lo`, since no production read accepts a round and so none
+reaches the gate. A production question that asks the extent gate of a
+trimmed face needs a climb of its own for it: the held area can miss the
+gate where a finer polygon would pass it, and `AreaRounds::Held` answers
+that straddle with `Escalated { check: Extent }` as it stands. Such a
+climb is bounded by what a level can take off the low end: the whole
+width it removes, not half of it.
+
+
+A face for that climb's row, from the review of PR 9889, in
+`props::quad::trimmed`'s test helpers, read with a caller that accepts:
+
+- chart `curved_rational((2, 2), (&[], &[0.4]), &|i, _| [1.0, 1e-2, 1.0][i])`;
+- chords `general(&[(0.0, 0.70), (0.5, 0.74), (1.0, 0.70)], 0.0)`,
+  `iso((1.0, 0.70), (1.0, 0.8))`, `iso((1.0, 0.8), (0.0, 0.8))`,
+  `iso((0.0, 0.8), (0.0, 0.70))`;
+- one round at a time, over `KERNEL_QUESTION_WORK`.
+
+Main at `f710af819`, ε 1e-9 and 1e-12: round 0 refuses `Escalated`
+(`props_quad_face_extent`); round 1 accepts with area
+`[2.4371e-3, 1.4417e-1]`, and round 2 with `[3.4230e-3, 1.4312e-1]`. At
+ε 1e-6 it refuses at all three rounds. PR 9889 refuses at all three
+rounds at every ε: its level 0 reads `[-1.739e-3, 1.4856e-1]`, meets no
+lever, and stops where the next level, `[2.076e-3, 1.4451e-1]`, would
+pass the gate and still miss the lever.

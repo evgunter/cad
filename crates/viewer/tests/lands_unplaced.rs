@@ -166,8 +166,8 @@ fn member(doc: &Doc<ProfileProgram>, assemble: RecipeNodeId, k: usize) -> VarId 
 /// **A takeover re-points a `⊔` operand and the product slot**
 /// (`a-takeover-re-points-along-the-seen-path-and-a-creation-joins-the-product`,
 /// half (a)): a fused pattern of a body the product's `⊔` reads takes
-/// that operand, an instances pattern takes it through a `⊔` over its
-/// family (an operand reads one body), and a body the product slot reads
+/// that operand, an instances pattern's family is spliced into the list
+/// in its place, and a body the product slot reads
 /// itself is re-pointed in the slot — each in the gesture's one action,
 /// so one undo puts the reader back.
 ///
@@ -199,20 +199,18 @@ fn a_takeover_re_points_a_union_operand_and_the_product_slot() {
         "one undo takes the pattern and the re-point together"
     );
 
-    // An instances pattern: the operand reads a `⊔` over the family.
+    // An instances pattern: the list splices the family in, and no `⊔`
+    // is written under it.
     let row = common::session_insert(&mut session, pattern_op(union, false));
     let doc = session.committed_doc();
-    let whole = doc
-        .operation_of(member(doc, assemble, 0))
-        .expect("the operand reads a node");
     assert!(
         matches!(
-            doc.node(whole),
-            Some(Node::Assemble { members: Bodies::Family(family) })
-                if Some(family.read) == doc.output(row, 0)
+            doc.node(assemble),
+            Some(Node::Assemble { members: Bodies::Spelled(entries) })
+                if entries[0].is_splice() && Some(entries[0].read().read) == doc.output(row, 0)
         ),
-        "the operand reads a `⊔` over the family: {:?}",
-        doc.node(whole)
+        "the list splices the family in: {:?}",
+        doc.node(assemble)
     );
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
 
@@ -478,6 +476,10 @@ fn a_takeover_through_a_union_operand_refuses_to_strand_a_pick() {
             "a combine",
             SessionOp::AddBoolean {
                 spec: viewer::session::BooleanSpec::Union(vec![union.into(), b.into()]),
+                relates: vec![viewer::session::Relation::Place {
+                    body: b.into(),
+                    into: with_b.node_space(union).expect("u stands in a space"),
+                }],
             },
         ),
     ] {

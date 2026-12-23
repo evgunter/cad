@@ -1,0 +1,1376 @@
+//! **The product's door**: how a body comes into what the document
+//! makes, how it is taken out, and whether an act that answers a
+//! failure clears it.
+//!
+//! Every act here is staged on a scratch copy of the committed document
+//! before it is recorded ([`Bench::staged`]), so the control that
+//! offers one asks the act itself whether it lands
+//! ([`DocSession::lands`]) and what it leaves ([`DocSession::clears`]).
+//!
+//! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
+
+use std::collections::{BTreeSet, VecDeque};
+use std::sync::Arc;
+
+use pncad::document::{
+    Bodies, BodyRead, CancelToken, Doc, DocEdit, EditError, EvalOptions, Evaluation, Moved, Node,
+    Operand, OperandSlot, ProductErrorKind, ProfileProgram, RecipeNodeId, Recorded, Recording,
+    SlotId, SlotValue, Speaker, VarDef, VarId, product_recorded,
+};
+use pncad::geom_core::Tol;
+use pncad::prelude::{RoleSeg, StableName};
+
+use super::{
+    Current, DocSession, OpOutcome, PlaceTarget, Refusal, Relation, SessionOp, Takeover, retarget,
+    select,
+};
+use crate::evalseam::{Trial, TrialRequest, TrialService};
+use crate::generation::{Moment, RunMemo, Settled, Waits};
+use crate::group::{self, Group, InWorld, NoOnePress, Replaced, Rewrite};
+use crate::recourse::{Answered, Answers, BodyAsked, Found, ProductAct, Question};
+use crate::world::{self, RunStanding};
+
+/// **An act staged on a scratch document**, not yet recorded.
+pub(super) struct Staged {
+    pub(super) recorded: Recorded<ProfileProgram>,
+    moved: Moved,
+    seed: Option<crate::evalseam::Seed>,
+}
+
+/// **The failures a person sees in a document and its run**: each node's
+/// own, the product's, and the bodies nothing uses. Every act tried before
+/// it is offered is judged by this one list ([`Bench::leaves_clear`],
+/// [`DocSession::raised`]).
+pub(super) struct Faults {
+    nodes: BTreeSet<RecipeNodeId>,
+    product: Option<ProductErrorKind>,
+    unused: BTreeSet<RecipeNodeId>,
+}
+
+impl Faults {
+    /// Those of a scratch document `ev` answers, its product gathered to
+    /// ask.
+    pub(super) fn of(doc: &Doc<ProfileProgram>, ev: &Evaluation<f64>, tol: Tol) -> Self {
+        // standing-read: admitted — a scratch run's product, asked for its kind of refusal
+        // alone and drawn nowhere.
+        let product = product_recorded(doc, ev, tol).err().map(|e| e.kind());
+        Self::landed(doc, ev, product)
+    }
+
+    /// Those of a landed document, `product` being how its gather failed.
+    pub(super) fn landed(
+        doc: &Doc<ProfileProgram>,
+        ev: &Evaluation<f64>,
+        product: Option<ProductErrorKind>,
+    ) -> Self {
+        Self {
+            nodes: doc
+                .ids()
+                .into_iter()
+                // failure-read: admitted — asks only which nodes of a run fail of themselves,
+                // and says none of their failures.
+                .filter(|&id| crate::nodes::own_error(id, ev).is_some())
+                .collect(),
+            product,
+            unused: doc
+                .unused()
+                .operations
+                .into_iter()
+                // An emptied space a person made draws nothing.
+                .filter(|&id| world::body_read(doc, id, Some(0)).is_some())
+                .collect(),
+        }
+    }
+
+    /// Whether the product fails on a node it reads.
+    fn product_reads_a_failure(&self) -> bool {
+        matches!(
+            self.product,
+            Some(ProductErrorKind::ReadFailed | ProductErrorKind::ReadPoisoned)
+        )
+    }
+
+    /// The failures here that `was` does not have. A product that failed
+    /// before and now reads a node that fails raises none: that node's
+    /// failure is the one.
+    pub(super) fn raised_since(&self, was: &Self) -> crate::placement::Raised {
+        let explained = was.product.is_some() && self.product_reads_a_failure();
+        crate::placement::Raised {
+            nodes: self.nodes.difference(&was.nodes).copied().collect(),
+            product: self.product.is_some() && self.product != was.product && !explained,
+            unused: self.unused.difference(&was.unused).copied().collect(),
+        }
+    }
+}
+
+/// **Which branch of the product door a body takes**
+/// (`crates/viewer/README.md`, *A body reaches the product through one
+/// door*).
+#[derive(Debug)]
+enum Door {
+    /// A body in the world, or the copy of it standing there already:
+    /// added to the slot as it is.
+    Add(VarId),
+    /// A placement's copy in another space that nothing there reads
+    /// ([`world::movable_into_world`]): its placement re-targeted into
+    /// the world.
+    IntoWorld {
+        /// The placement.
+        placement: RecipeNodeId,
+        /// Its copy.
+        copy: VarId,
+    },
+    /// A body mated to others: the group as one body, placed once.
+    Group(Box<Group>),
+    /// Any other body: placed into the world by the identity bundle.
+    Place(VarId),
+}
+
+impl Door {
+    /// The branch the body `read` names takes in `doc`, `product` what
+    /// the product reads.
+    ///
+    /// **A body joins the product once.** Where the product reads it in
+    /// the world, or a world copy of it, the door refuses
+    /// [`Refusal::InTheProduct`] naming that copy. A read of it from
+    /// outside the world is what the branch replaces. Where the world
+    /// holds a copy of it the product does not read, that copy is added
+    /// rather than another stacked on it.
+    fn of(
+        doc: &Doc<ProfileProgram>,
+        standing: &RunStanding,
+        product: &[VarId],
+        read: VarId,
+    ) -> Result<Self, Refusal> {
+        let not_a_body = || Refusal::NotABodyRead {
+            read: Box::new(Operand::Var(read)),
+        };
+        let through = doc.through_sources(read);
+        let body = if through.is_member() {
+            read
+        } else {
+            through.read
+        };
+        let node = doc.operation_of(body).ok_or_else(not_a_body)?;
+        let in_product = |copy: VarId| {
+            product
+                .iter()
+                .any(|&held| world::same_body(doc, held, copy))
+        };
+        let already = |node| {
+            Err(Refusal::InTheProduct {
+                copy: doc.spoken(node),
+            })
+        };
+        if doc.space_of(body) == Some(VarId::WORLD) {
+            if !in_product(body) {
+                return Ok(Self::Add(body));
+            }
+            // A copy of a body others are mated to since: they join it.
+            let placement = group::drawn_as(doc, body).and_then(|drawn| doc.operation_of(drawn));
+            let source = placement
+                .and_then(|placement| doc.copied_read(placement))
+                .map(|read| doc.through_sources(read).read);
+            if let Some(source) = source
+                && let Some(placement) = placement
+            {
+                match Group::of(doc, standing, source, product, Some(placement)) {
+                    Ok(Some(group)) if group.in_world == InWorld::OfOneMember(placement) => {
+                        has_values(doc, standing, &group)?;
+                        return Ok(Self::Group(Box::new(group)));
+                    }
+                    Err(several @ NoOnePress::Several(_)) => return Err(no_press(doc, several)),
+                    // In the product already, as it stands.
+                    Ok(_)
+                    | Err(
+                        NoOnePress::Apart(_)
+                        | NoOnePress::OfOneMemberTwice(_)
+                        | NoOnePress::OfAnEarlierBody { .. },
+                    ) => {}
+                }
+            }
+            return already(node);
+        }
+        let group =
+            Group::of(doc, standing, read, product, None).map_err(|held| no_press(doc, held))?;
+        if let Some(group) = group {
+            has_values(doc, standing, &group)?;
+            return match &group.in_world {
+                InWorld::Copies { one, .. }
+                    if group.is_written()
+                        && !product.iter().any(|&held| group.holds(doc, held)) =>
+                {
+                    if in_product(*one) {
+                        already(doc.operation_of(*one).unwrap_or(node))
+                    } else {
+                        Ok(Self::Group(Box::new(group)))
+                    }
+                }
+                InWorld::Nowhere | InWorld::Copies { .. } | InWorld::OfOneMember(_) => {
+                    Ok(Self::Group(Box::new(group)))
+                }
+            };
+        }
+        let world_copies = world::world_copies_of_read(doc, &Operand::Var(body));
+        if let Some(&copy) = world_copies.iter().find(|&&copy| in_product(copy)) {
+            return if in_product(read) {
+                Ok(Self::Add(copy))
+            } else {
+                already(doc.operation_of(copy).unwrap_or(node))
+            };
+        }
+        if let Some(&copy) = world_copies.first() {
+            return Ok(Self::Add(copy));
+        }
+        let placement = group::drawn_as(doc, body).and_then(|drawn| doc.operation_of(drawn));
+        if let Some(placement) = placement
+            && let Some(copy) = world::movable_into_world(doc, placement)
+        {
+            return Ok(Self::IntoWorld { placement, copy });
+        }
+        super::placeable(doc, &Operand::Var(body))?;
+        Ok(Self::Place(body))
+    }
+
+    /// **What the act writes into the world**: the copy it moves there, or
+    /// each body it places there. None for a body that stands there.
+    fn relations(&self, doc: &Doc<ProfileProgram>) -> Vec<Relation> {
+        let placed = match self {
+            Self::Add(_) => Vec::new(),
+            Self::IntoWorld { placement, .. } => {
+                return vec![Relation::Move {
+                    placement: *placement,
+                    into: VarId::WORLD,
+                }];
+            }
+            Self::Place(body) => vec![*body],
+            Self::Group(group) => group.entering(doc),
+        };
+        placed
+            .into_iter()
+            .map(|body| Relation::Place {
+                body: BodyRead::plain(Operand::Var(body)),
+                into: VarId::WORLD,
+            })
+            .collect()
+    }
+
+    /// What the act does, by name: what it writes into the world
+    /// ([`Self::relations`]), in the words a combine's commit has for that
+    /// ([`crate::combine::into_words`]), the bodies it brings that the
+    /// product does not hold, and each member it replaces with what that
+    /// has become; `read` is the body it was asked of.
+    fn says(&self, doc: &Doc<ProfileProgram>, read: VarId) -> String {
+        let then = match self {
+            Self::Add(_) => format!("add {} to the product", group::named(doc, &[read])),
+            Self::IntoWorld { .. } | Self::Place(_) => "add to the product".to_owned(),
+            Self::Group(group) => added_as_one(doc, group),
+        };
+        crate::combine::into_words(doc, &self.relations(doc), &then)
+    }
+}
+
+/// What a press on `group` does to the product, once its bodies are in the
+/// world.
+fn added_as_one(doc: &Doc<ProfileProgram>, group: &Group) -> String {
+    let product = world::product_reads(doc);
+    let held = matches!(&group.in_world, InWorld::Copies { one, .. }
+        if product.contains(one));
+    let added = if held {
+        group.arriving()
+    } else {
+        group.every()
+    };
+    let swapped: Vec<String> = group
+        .swapped()
+        .map(|Replaced { was, now }| {
+            format!(
+                "{} with {}",
+                group::named(doc, &[*was]),
+                group::named(doc, now)
+            )
+        })
+        .collect();
+    let swapped = swapped.join(" and ");
+    let changed = group.placements_changed(doc);
+    if added.is_empty() && !swapped.is_empty() {
+        return format!("replace {swapped} in the product{changed}");
+    }
+    let mut words = if added == group.entering(doc) {
+        format!("add to the product{changed}")
+    } else {
+        let added = group::named(doc, &added);
+        format!("add {added} to the product{changed}")
+    };
+    if !swapped.is_empty() {
+        words += &format!(", replacing {swapped}");
+    }
+    words
+}
+
+/// **What an act is tried on**: the committed document and the run it is
+/// read off, held apart from the session so that a worker can try one
+/// ([`crate::evalseam::TrialService`]). Every act is staged here, for a
+/// trial and for the press alike.
+#[derive(Debug)]
+pub(super) struct Bench {
+    doc: Arc<Doc<ProfileProgram>>,
+    standing: RunStanding,
+    evaluation: Option<Arc<Evaluation<f64>>>,
+    /// The kind of the run's gather refusal, where it refused.
+    gather: Option<ProductErrorKind>,
+    options: EvalOptions,
+    tol: Tol,
+    /// The copies whose space was minted for them
+    /// ([`DocSession::minted_for`]).
+    minted: BTreeSet<RecipeNodeId>,
+}
+
+/// **Who stages an act**: `held` says which drawn copies a pick outside
+/// the document holds a name on, and `cancel` stops the runs the staging
+/// takes.
+#[derive(Clone, Copy)]
+pub(super) struct Press<'a> {
+    held: &'a dyn Fn(RecipeNodeId) -> bool,
+    cancel: &'a CancelToken,
+}
+
+impl Bench {
+    /// **An act a failure offers, staged** on a scratch copy of the
+    /// committed document and recorded nowhere: `None` where it writes
+    /// nothing.
+    ///
+    /// # Errors
+    ///
+    /// The act's own refusal.
+    pub(super) fn staged(
+        &self,
+        op: &SessionOp,
+        press: Press<'_>,
+    ) -> Result<Option<Staged>, Refusal> {
+        let doc = &*self.doc;
+        match op {
+            SessionOp::AddToProduct { node, body } => {
+                if self.standing.lacks(*node) {
+                    return Err(Refusal::NoValue {
+                        node: doc.spoken(*node),
+                    });
+                }
+                let mut read = Some(read_of(doc, *node, *body)?);
+                self.staged_doors(press, |_, _| read.take())
+            }
+            SessionOp::ProductIntoWorld => self.staged_doors(press, |doc, product| {
+                world::strays_of(doc, product).first().copied()
+            }),
+            SessionOp::TakeFromProduct { node, body } => {
+                let var = read_of(doc, *node, *body)?;
+                self.staged_edits(|run| taken_out(run, *node, var))
+            }
+            SessionOp::IntoOwnSpace { placement } => {
+                super::target_change_held(doc, *placement, PlaceTarget::NewSpace)?;
+                self.staged_edits(|run| {
+                    retarget(run, *placement, &PlaceTarget::NewSpace).map_err(refused)
+                })
+            }
+            SessionOp::EditProfile {
+                node,
+                base,
+                loops,
+                ids,
+            } => match super::set_program_of(doc, *node, base, loops.clone(), ids.clone())? {
+                Some(edit) => self.staged_edits(|run| apply(run, edit)),
+                None => Ok(None),
+            },
+            SessionOp::AssertQuieting { quieting } => {
+                let creating = super::assert_quieting(doc, quieting.clone())?;
+                self.staged_edits(|run| creating(run, &|_| false).map(drop).map_err(refused))
+            }
+            SessionOp::Recount { recount } => {
+                let edit = super::recounted(doc, recount)?;
+                self.staged_edits(|run| apply(run, edit))
+            }
+            _ => unreachable!("no failure offers this act: {op:?}"),
+        }
+    }
+
+    /// The product door on each body `next` names, given the document and
+    /// what the product reads as each act leaves them, one action. The
+    /// slot is written once, after the last: a `⊔` over bodies in two
+    /// spaces is never written on the way.
+    fn staged_doors(
+        &self,
+        press: Press<'_>,
+        mut next: impl FnMut(&Doc<ProfileProgram>, &[VarId]) -> Option<VarId>,
+    ) -> Result<Option<Staged>, Refusal> {
+        let mut moved = Moved::default();
+        let mut seed = None;
+        let staged = self.staged_edits(|run| {
+            let was = world::product_reads(run.doc());
+            let mut product = was.clone();
+            while let Some(read) = next(run.doc(), &product) {
+                let door = Door::of(run.doc(), &self.standing, &product, read)?;
+                product =
+                    self.write_door(run, door, read, product, press, (&mut moved, &mut seed))?;
+                if world::strays_of(run.doc(), &product).contains(&read) {
+                    return Err(Refusal::NotBroughtIn { body: read });
+                }
+            }
+            if product == was {
+                return Ok(());
+            }
+            let bodies: Vec<Operand> = product.into_iter().map(Operand::Var).collect();
+            super::write_product(run, &bodies).map_err(refused)
+        })?;
+        Ok(staged.map(|staged| Staged {
+            moved,
+            seed,
+            ..staged
+        }))
+    }
+
+    /// `action`'s edits on the committed document, recorded nowhere.
+    fn staged_edits(
+        &self,
+        action: impl FnOnce(&mut Recording<'_, ProfileProgram>) -> Result<(), Refusal>,
+    ) -> Result<Option<Staged>, Refusal> {
+        let mut run = Recording::start(&self.doc, self.tol);
+        action(&mut run)?;
+        let recorded = run.finish().map_err(refused)?;
+        Ok((!recorded.edits.is_empty()).then_some(Staged {
+            recorded,
+            moved: Moved::default(),
+            seed: None,
+        }))
+    }
+
+    /// `door` written on `run`: what the product `was` reads after it,
+    /// what the door brings where it read the body `read` names, or after
+    /// the rest.
+    fn write_door(
+        &self,
+        run: &mut Recording<'_, ProfileProgram>,
+        door: Door,
+        read: VarId,
+        was: Vec<VarId>,
+        press: Press<'_>,
+        (moved, seed): (&mut Moved, &mut Option<crate::evalseam::Seed>),
+    ) -> Result<Vec<VarId>, Refusal> {
+        let doc = run.doc();
+        let replaced: Vec<VarId> = was
+            .iter()
+            .copied()
+            .filter(|&at| match &door {
+                Door::Group(group) => group.holds(doc, at),
+                Door::Add(_) | Door::IntoWorld { .. } | Door::Place(_) => {
+                    world::same_body(doc, at, read)
+                }
+            })
+            .collect();
+        let copy = match door {
+            Door::Add(copy) => copy,
+            Door::IntoWorld { placement, copy } => {
+                self.write_into_world(run, placement)?;
+                // The product goes on reading the copy, or the piece of
+                // it, where it stands now.
+                if !replaced.is_empty() {
+                    return Ok(was);
+                }
+                copy
+            }
+            Door::Place(body) => {
+                super::placed_in_world(run, Operand::Var(body)).map_err(refused)?
+            }
+            Door::Group(group) => self.write_group(run, (&group, read), press, (moved, seed))?,
+        };
+        let mut product: Vec<VarId> = Vec::new();
+        for at in was {
+            let now = if replaced.contains(&at) { copy } else { at };
+            if !product.contains(&now) {
+                product.push(now);
+            }
+        }
+        if !product.contains(&copy) {
+            product.push(copy);
+        }
+        Ok(product)
+    }
+
+    /// `placement` re-targeted into the world, and the space it leaves
+    /// deleted where a gesture minted it for this copy and nothing else
+    /// is in it.
+    fn write_into_world(
+        &self,
+        run: &mut Recording<'_, ProfileProgram>,
+        placement: RecipeNodeId,
+    ) -> Result<(), Refusal> {
+        let doc = run.doc();
+        let minted = doc
+            .node_space(placement)
+            .and_then(|space| doc.operation_of(space))
+            .filter(|&space| doc.node(space).is_some_and(crate::graph::is_new_space))
+            .filter(|_| self.minted.contains(&placement));
+        retarget(run, placement, &PlaceTarget::space(VarId::WORLD)).map_err(refused)?;
+        let emptied = minted.filter(|&id| {
+            run.doc()
+                .output(id, 0)
+                .is_some_and(|space| !run.doc().reader_counts().contains_key(&space))
+        });
+        match emptied {
+            Some(id) => apply(run, DocEdit::DeleteNode { id }),
+            None => Ok(()),
+        }
+    }
+
+    /// **`group` as one body in the world**: its `⊔`, written or added
+    /// to, and the world's copy of that, placed by the identity bundle
+    /// or, where one member has a copy there, that copy re-pointed onto
+    /// the `⊔`. No member is touched.
+    fn write_group(
+        &self,
+        run: &mut Recording<'_, ProfileProgram>,
+        (group, read): (&Group, VarId),
+        press: Press<'_>,
+        (moved, seed): (&mut Moved, &mut Option<crate::evalseam::Seed>),
+    ) -> Result<VarId, Refusal> {
+        let doc = run.doc();
+        for replaced in &group.replaced {
+            let is_it = |read: VarId| group::drawn_as(doc, read) == Some(replaced.was);
+            let lists: Vec<RecipeNodeId> =
+                group.rewrites.iter().map(|rewrite| rewrite.list).collect();
+            if let Some(pick) = piece_picked(doc, &lists, &is_it)
+                && let Some(node) = doc.operation_of(replaced.was)
+            {
+                return Err(Refusal::PieceRead {
+                    node: doc.spoken(node),
+                    pick: doc.spoken_var(pick),
+                });
+            }
+        }
+        let joining = group.joining.iter().flat_map(|member| member.entries(doc));
+        let mut rewrites = group.rewrites.clone();
+        let list = match group.list {
+            Some(node) => {
+                let mut joining = joining.peekable();
+                if joining.peek().is_some() {
+                    match rewrites.iter_mut().find(|rewrite| rewrite.list == node) {
+                        Some(rewrite) => rewrite.entries.extend(joining),
+                        None => rewrites.push(Rewrite {
+                            list: node,
+                            entries: listed(doc, node).into_iter().chain(joining).collect(),
+                        }),
+                    }
+                }
+                for Rewrite { list, entries } in rewrites {
+                    let members = Bodies::Spelled(entries);
+                    apply(
+                        run,
+                        DocEdit::SetMembers {
+                            node: list,
+                            members,
+                        },
+                    )?;
+                }
+                node
+            }
+            None => {
+                let members = Bodies::Spelled(joining.collect());
+                run.insert(Node::Assemble { members }).map_err(refused)?
+            }
+        };
+        // The list as written holds each body once, as the latest it has
+        // become, or the press is none.
+        if !group::lists_each_body_once(run.doc(), &self.standing, list) {
+            return Err(Refusal::NotBroughtIn { body: read });
+        }
+        let place = match &group.in_world {
+            InWorld::Copies { one, .. } => return Ok(*one),
+            InWorld::Nowhere => {
+                return super::placed_in_world(run, Operand::Node(list)).map_err(refused);
+            }
+            InWorld::OfOneMember(place) => *place,
+        };
+        let source = own_source(run, place)?;
+        let Some(copy) = run.doc().output(place, 0) else {
+            unreachable!("a placement defines its copy")
+        };
+        Takeover::source(run.doc(), source).stranded_pick(run.doc())?;
+        let mut taken = run
+            .take_over(
+                &[source],
+                &Operand::Node(list),
+                &[],
+                (&self.options, press.cancel),
+                self.evaluation.as_deref(),
+                press.held,
+            )
+            .map_err(refused)?;
+        moved.0.append(&mut taken.moved.0);
+        *seed = taken.evaluation.take().map(crate::evalseam::Seed::of);
+        Ok(copy)
+    }
+
+    /// **`question`, answered** by trying what it asks of.
+    fn answered(&self, question: Question, cancel: &CancelToken) -> Answered {
+        let press = Press {
+            held: &|_| false,
+            cancel,
+        };
+        match question {
+            Question::Door(asked) => Answered::Door(asked, self.door(asked, press)),
+            Question::OwnSpace(placement) => {
+                Answered::OwnSpace(placement, self.own_space(placement, press))
+            }
+            Question::IntoWorld => Answered::IntoWorld(self.world_label()),
+            Question::Act(asked) => {
+                let does = self.does(&asked.0, asked.1, press);
+                Answered::Act(asked, does)
+            }
+        }
+    }
+
+    /// **The product door on the body `node` draws**, as its controls
+    /// say it, and the act's own refusal where it does not land. `None`
+    /// for a node with no body.
+    fn door(&self, (node, body): BodyAsked, press: Press<'_>) -> Option<ProductAct> {
+        let doc = &*self.doc;
+        let read = read_of(doc, node, body).ok()?;
+        let door = Door::of(doc, &self.standing, &world::product_reads(doc), read);
+        let named = match &door {
+            Ok(door) => door.says(doc, read),
+            Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
+        };
+        let label = match &door {
+            Ok(Door::Group(_) | Door::IntoWorld { .. } | Door::Place(_)) => named.clone(),
+            Ok(Door::Add(_)) | Err(_) => crate::recourse::ADD_TO_THE_PRODUCT.to_owned(),
+        };
+        let joins = matches!(&door, Ok(Door::Group(group))
+            if (group.list.is_some() && !group.is_written())
+                || doc.space_of(read) == Some(VarId::WORLD));
+        let held = door
+            .and_then(|_| self.recordable(&SessionOp::AddToProduct { node, body }, press))
+            .err()
+            .map(|refusal| self.words(&refusal));
+        Some(ProductAct {
+            label,
+            named,
+            joins,
+            held,
+        })
+    }
+
+    /// `refusal`, in the document's words.
+    fn words(&self, refusal: &Refusal) -> String {
+        crate::nodes::said_in(&self.doc, &refusal.said(Speaker::of(&self.doc), None))
+    }
+
+    /// Whether `op` lands on the document, and answers `answers`.
+    fn does(&self, op: &SessionOp, answers: Option<Answers>, press: Press<'_>) -> bool {
+        match answers {
+            Some(answers) => self.leaves_clear(answers, op, press),
+            None => self
+                .recordable(op, press)
+                .is_ok_and(|staged| staged.is_some()),
+        }
+    }
+
+    /// `op` staged, where the history would record it: every check the
+    /// commit makes passes, the shared validator's included.
+    fn recordable(&self, op: &SessionOp, press: Press<'_>) -> Result<Option<Staged>, Refusal> {
+        let staged = self.staged(op, press)?;
+        if let Some(staged) = &staged {
+            pncad::workspace::Version::of(&staged.recorded.doc, self.tol)?;
+        }
+        Ok(staged)
+    }
+
+    /// `op` staged, evaluated from the landed run, and the failures of
+    /// the two compared: each node's own, the product's, and the bodies
+    /// nothing uses.
+    fn leaves_clear(&self, answers: Answers, op: &SessionOp, press: Press<'_>) -> bool {
+        let (Some(ran), Ok(Some(staged))) = (&self.evaluation, self.staged(op, press)) else {
+            return false;
+        };
+        let doc = &staged.recorded.doc;
+        let judged = (&self.options, press.cancel);
+        let Ok(after) = super::run_as_committed(doc, Some(ran), judged, self.tol) else {
+            return false;
+        };
+        let was = Faults::landed(&self.doc, ran, self.gather);
+        let now = Faults::of(doc, &after, self.tol);
+        let raised = now.raised_since(&was);
+        match answers {
+            Answers::Node(node) => raised.is_empty() && !now.nodes.contains(&node),
+            Answers::Unused(node) => raised.is_empty() && !now.unused.contains(&node),
+            Answers::Probe => raised.is_empty(),
+            // The product makes a body, or fails on a node that had
+            // failed: that node's own failure is what is left to answer.
+            Answers::Product => {
+                let own =
+                    world::products_own_list(doc).is_some_and(|list| now.nodes.contains(&list));
+                raised.nodes.is_empty()
+                    && raised.unused.is_empty()
+                    && (now.product.is_none()
+                        || (now.product_reads_a_failure() && world::strays(doc).is_empty() && !own))
+            }
+        }
+    }
+
+    /// Why `placement`'s copy has no space of its own to go to, and the
+    /// steps to one.
+    fn own_space(&self, placement: RecipeNodeId, press: Press<'_>) -> Option<&'static str> {
+        let op = SessionOp::IntoOwnSpace { placement };
+        if self.leaves_clear(Answers::Probe, &op, press) {
+            return None;
+        }
+        let doc = &*self.doc;
+        Some(
+            if super::target_change_held(doc, placement, PlaceTarget::NewSpace).is_err() {
+                "Its own mates or values read the world, so it cannot leave alone: edit the placement \
+                 and strike or re-pick them first"
+            } else if doc
+                .output(placement, 0)
+                .is_some_and(|copy| world::product_read_of(doc, copy).is_some())
+            {
+                "The product reads it, so take it out of the product first, then give it a space \
+                 of its own"
+            } else {
+                "Another body reads it where it stands: strike or re-pick what reads it first"
+            },
+        )
+    }
+
+    /// **What one press brings into the world for a product reading
+    /// bodies outside it**, as its control names it, or the refusal in
+    /// words where a body has no way there.
+    fn world_label(&self) -> Result<String, String> {
+        let doc = &*self.doc;
+        let strays = world::strays(doc);
+        let mut brought: Vec<VarId> = Vec::new();
+        let mut places = String::new();
+        let mut moves = true;
+        for &stray in &strays {
+            let door = Door::of(doc, &self.standing, &world::product_reads(doc), stray)
+                .map_err(|refusal| self.words(&refusal))?;
+            moves &= matches!(door, Door::IntoWorld { .. });
+            let bodies: Vec<VarId> = match &door {
+                Door::Group(group) => group.members().collect(),
+                Door::Add(_) | Door::IntoWorld { .. } | Door::Place(_) => vec![stray],
+            };
+            if let Door::Group(group) = &door {
+                places += &group.placements_changed(doc);
+            }
+            for body in bodies {
+                if !brought.contains(&body) {
+                    brought.push(body);
+                }
+            }
+        }
+        let verb = if moves { "Move" } else { "Bring" };
+        Ok(format!(
+            "{verb} {} into the world{places}",
+            group::named(doc, &brought)
+        ))
+    }
+}
+
+impl Trial for Bench {
+    fn answer(&self, question: Question, cancel: &CancelToken) -> Answered {
+        self.answered(question, cancel)
+    }
+}
+
+/// The most questions about findings one job takes: few, so that a body
+/// selected meanwhile is answered next.
+const FINDINGS_AT_ONCE: usize = 4;
+
+/// **The questions the panes have asked and no trial has answered**: what
+/// the selected body's controls ask, the newest first, before what every
+/// finding's offers ask.
+#[derive(Debug, Default)]
+pub(super) struct Unanswered {
+    /// When they were asked: a later moment asks its own.
+    at: Option<Moment>,
+    selected: VecDeque<Question>,
+    findings: VecDeque<Question>,
+    /// The ones the worker holds.
+    out: Vec<Question>,
+}
+
+impl Unanswered {
+    fn since(&mut self, moment: Moment) -> &mut Self {
+        if self.at != Some(moment) {
+            *self = Self {
+                at: Some(moment),
+                ..Self::default()
+            };
+        }
+        self
+    }
+
+    fn ask(&mut self, moment: Moment, question: Question, selected: bool) {
+        let held = self.since(moment);
+        if held.out.contains(&question) || held.selected.contains(&question) {
+            return;
+        }
+        let waiting = held.findings.iter().position(|asked| *asked == question);
+        match (selected, waiting) {
+            (true, at) => {
+                if let Some(at) = at {
+                    held.findings.remove(at);
+                }
+                held.selected.push_front(question);
+            }
+            (false, Some(_)) => {}
+            (false, None) => held.findings.push_back(question),
+        }
+    }
+
+    /// The next job's questions, taken.
+    fn next(&mut self, moment: Moment) -> Vec<Question> {
+        let held = self.since(moment);
+        held.out = if held.selected.is_empty() {
+            let few = held.findings.len().min(FINDINGS_AT_ONCE);
+            held.findings.drain(..few).collect()
+        } else {
+            held.selected.drain(..).collect()
+        };
+        held.out.clone()
+    }
+}
+
+impl DocSession {
+    /// This session with its acts tried through `trials`, in place of the
+    /// inline seam [`DocSession::new`] gives it, which tries them inside
+    /// [`DocSession::pump`]. Taken before the first pump: a job the
+    /// replaced seam holds is dropped with it.
+    #[must_use]
+    pub fn with_trials(mut self, trials: Box<dyn TrialService>) -> Self {
+        self.trials = trials;
+        self
+    }
+
+    /// The committed document, and what the landed run says of it, for an
+    /// act to be tried on.
+    fn bench(&self, doc: Arc<Doc<ProfileProgram>>) -> Bench {
+        let minted = doc
+            .placements()
+            .into_iter()
+            .filter(|&placement| world::movable_into_world(&doc, placement).is_some())
+            .filter(|&placement| {
+                doc.node_space(placement)
+                    .and_then(|space| doc.operation_of(space))
+                    .is_some_and(|space| self.minted_for(space, placement))
+            })
+            .collect();
+        let run = self.derived.landed.as_ref();
+        Bench {
+            standing: self.run_standing(),
+            evaluation: self.memo(),
+            gather: run.and_then(|run| run.gather.as_ref().err().map(|e| e.kind())),
+            options: self.eval_options(),
+            tol: self.tol,
+            minted,
+            doc,
+        }
+    }
+
+    /// **Whether one history step on the path to the cursor, between
+    /// states this session holds, inserted the space `space` and stood
+    /// `placement` in it** — a gesture's own provenance, so the product
+    /// door deletes only a space made for the copy it moves, never one a
+    /// person or a script made. The walk stops at the first state the
+    /// session has not loaded, so it reads nothing from the store: the
+    /// path past the state a reopen attached at is read only once undo
+    /// has reached it, and a document opened with both already in it
+    /// shows no such step until then.
+    fn minted_for(&self, space: RecipeNodeId, placement: RecipeNodeId) -> bool {
+        let path = self.history.path();
+        path.windows(2)
+            .rev()
+            .map_while(|step| {
+                Some((
+                    self.history.entry(step[0]).doc()?,
+                    self.history.entry(step[1]).doc()?,
+                ))
+            })
+            .any(|(before, after)| {
+                before.node(space).is_none()
+                    && after.output(space, 0).is_some()
+                    && after.node_space(placement) == after.output(space, 0)
+            })
+    }
+
+    /// **An act of the product's door, performed**: staged, recorded as
+    /// one undo, and every pick held outside the document followed where
+    /// it moved a name.
+    pub(super) fn product_act_done(
+        &mut self,
+        op: &SessionOp,
+        outside: &mut dyn select::Holds,
+    ) -> OpOutcome {
+        let mut held = BTreeSet::new();
+        select::held_on(&mut self.derived.selection, &mut held);
+        select::held_on(outside, &mut held);
+        let bench = self.bench(Arc::new(self.committed_doc().clone()));
+        let press = Press {
+            held: &|node| held.contains(&node),
+            cancel: &CancelToken::new(),
+        };
+        match bench.staged(op, press) {
+            Ok(Some(Staged {
+                recorded,
+                moved,
+                seed,
+            })) => {
+                let outcome = self.record_run(recorded, seed);
+                if outcome.refusal.is_none() {
+                    self.follow(&moved, outside);
+                }
+                outcome
+            }
+            Ok(None) => OpOutcome::default(),
+            Err(refusal) => OpOutcome::refused(refusal),
+        }
+    }
+
+    /// **Hands the worker what the panes have asked, and keeps what it
+    /// has answered** of the document and run at hand.
+    pub(super) fn try_acts(&mut self) {
+        self.keep_answers();
+        if self.trials.busy() || self.current().is_none() {
+            return;
+        }
+        let moment = self.moment();
+        let questions = self
+            .unanswered
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .next(moment);
+        if questions.is_empty() {
+            return;
+        }
+        let bench = match &self.trial_bench {
+            Some((at, bench)) if *at == moment => Arc::clone(bench),
+            _ => {
+                let Some(run) = &self.derived.landed else {
+                    return;
+                };
+                let bench: Arc<dyn Trial> = Arc::new(self.bench(Arc::clone(&run.doc)));
+                self.trial_bench = Some((moment, Arc::clone(&bench)));
+                bench
+            }
+        };
+        self.trials.submit(TrialRequest {
+            moment,
+            on: bench,
+            questions,
+        });
+        self.keep_answers();
+    }
+
+    /// **What `ask` reads once every act it asks after has been tried**:
+    /// asked and pumped until nothing is left to try, as a pane asks each
+    /// frame.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn tried_out<T>(&mut self, ask: impl Fn(&Self) -> T) -> T {
+        loop {
+            let read = ask(self);
+            if !self.trying() {
+                return read;
+            }
+            self.pump();
+            std::thread::yield_now();
+        }
+    }
+
+    fn keep_answers(&mut self) {
+        while let Some(done) = self.trials.poll() {
+            let moment = done.moment;
+            if moment != self.moment() {
+                continue;
+            }
+            for answered in done.answers {
+                match answered {
+                    Answered::Door(asked, act) => self.product_acts.keep(moment, asked, act),
+                    Answered::OwnSpace(copy, held) => self.own_spaces.keep(moment, copy, held),
+                    Answered::IntoWorld(said) => self.into_world.keep(moment, (), said),
+                    Answered::Act(asked, does) => self.asked.keep(moment, asked, does),
+                }
+            }
+            self.unanswered().since(moment).out.clear();
+        }
+    }
+
+    fn unanswered(&self) -> std::sync::MutexGuard<'_, Unanswered> {
+        self.unanswered
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// **Whether an act is being tried**, or waits to be: its controls
+    /// are greyed until [`DocSession::pump`] takes the answer.
+    pub fn trying(&self) -> bool {
+        self.current().is_some() && {
+            let moment = self.moment();
+            let mut unanswered = self.unanswered();
+            let held = unanswered.since(moment);
+            !(held.selected.is_empty() && held.findings.is_empty() && held.out.is_empty())
+        }
+    }
+
+    /// **The answer kept in `memo` for `key`**, and the last there was
+    /// while this moment's is not in: nothing is asked while the run is
+    /// not the committed document's, a gesture's preview included, and
+    /// else `question` is, `selected` where the pane's subject asks.
+    fn trial_of<K: PartialEq + Clone, V: Clone>(
+        &self,
+        memo: &RunMemo<K, V>,
+        key: &K,
+        question: impl FnOnce() -> Question,
+        selected: bool,
+    ) -> Settled<Option<V>> {
+        let waits = if self.current().is_none() {
+            Waits::Run
+        } else if let Some(answer) = memo.at(self.moment(), key) {
+            return Settled {
+                answer: Some(answer),
+                waits: None,
+            };
+        } else {
+            self.unanswered().ask(self.moment(), question(), selected);
+            Waits::Trial
+        };
+        Settled {
+            answer: memo.last(key),
+            waits: Some(waits),
+        }
+    }
+
+    /// **The product door on the body `node` draws**, as its control says
+    /// it: `None` for a node with no body, and the plain label, greyed,
+    /// until its first trial answers.
+    pub fn product_act(
+        &self,
+        node: RecipeNodeId,
+        body: Option<u32>,
+    ) -> Settled<Option<ProductAct>> {
+        self.door_said((node, body), true)
+    }
+
+    /// [`DocSession::product_act`], `selected` where the pane's subject
+    /// asks.
+    fn door_said(&self, asked: BodyAsked, selected: bool) -> Settled<Option<ProductAct>> {
+        if read_of(self.committed_doc(), asked.0, asked.1).is_err() {
+            return Settled {
+                answer: None,
+                waits: None,
+            };
+        }
+        let Settled { answer, waits } = self.trial_of(
+            &self.product_acts,
+            &asked,
+            || Question::Door(asked),
+            selected,
+        );
+        Settled {
+            answer: answer.unwrap_or_else(|| {
+                let label = crate::recourse::ADD_TO_THE_PRODUCT.to_owned();
+                Some(ProductAct {
+                    named: label.clone(),
+                    label,
+                    joins: false,
+                    held: None,
+                })
+            }),
+            waits,
+        }
+    }
+
+    /// Whether `op`, an act a failure offers, lands on the committed
+    /// document: tried once per moment. A part's new version is asked of
+    /// its plan alone, its edits not applied.
+    pub fn lands(&self, op: &SessionOp) -> Found {
+        // Asked each time, of the plan alone. The press reads the folder
+        // again, so what the last read refuses (a part with no product)
+        // is the press's to say; what the document refuses of the head
+        // that read holds is not offered.
+        if let SessionOp::AcceptPartVersion { id } = op {
+            let behind = self.store.pin_of(*id).map_or(true, |head| {
+                self.moved_onto(*id, head)
+                    .is_ok_and(|edits| !edits.is_empty())
+            });
+            return if behind { Found::Does } else { Found::DoesNot };
+        }
+        self.found(op, None)
+    }
+
+    /// **Whether one press of `op` answers the failure `answers`**: it
+    /// lands, that failure is gone, and it raises no other. Judged on a
+    /// scratch document: `op` staged on the committed one, that
+    /// evaluated from the landed run, and the failures of the two
+    /// compared: each node's own, the product's, and the bodies nothing
+    /// uses. Tried once per moment, and it does not while the run is not
+    /// the committed document's.
+    pub fn clears(&self, answers: Answers, op: &SessionOp) -> Found {
+        if self.current().is_none() {
+            return Found::DoesNot;
+        }
+        self.found(op, Some(answers))
+    }
+
+    /// What the trial of `op` found. One the last run's trial found not
+    /// to do it stays undrawn until this one's says otherwise.
+    fn found(&self, op: &SessionOp, answers: Option<Answers>) -> Found {
+        let asked = (Box::new(op.clone()), answers);
+        let question = || Question::Act(asked.clone());
+        match self.trial_of(&self.asked, &asked, question, false) {
+            Settled {
+                answer: Some(false),
+                waits,
+            } => waits.map_or(Found::DoesNot, |_| Found::DidNot),
+            Settled { waits: Some(_), .. } => Found::Checking,
+            Settled { waits: None, .. } => Found::Does,
+        }
+    }
+
+    /// **Why a copy in the world has no "Into a space of its own"**, and
+    /// the steps to it: `None` where one press gives it one and raises no
+    /// failure.
+    pub fn own_space_held(&self, placement: RecipeNodeId) -> Settled<Option<&'static str>> {
+        let question = || Question::OwnSpace(placement);
+        let Settled { answer, waits } = self.trial_of(&self.own_spaces, &placement, question, true);
+        Settled {
+            answer: answer.flatten(),
+            waits,
+        }
+    }
+}
+
+impl Current<'_> {
+    /// [`DocSession::clears`] on this run's document.
+    pub(crate) fn clears(self, answers: Answers, op: &SessionOp) -> Found {
+        self.session.clears(answers, op)
+    }
+
+    /// [`DocSession::lands`] on this run's document.
+    pub(crate) fn lands(self, op: &SessionOp) -> Found {
+        self.session.lands(op)
+    }
+
+    /// [`DocSession::product_act`] on this run's document, as a finding's
+    /// offer asks it.
+    pub(crate) fn product_act(self, node: RecipeNodeId) -> Settled<Option<ProductAct>> {
+        self.session.door_said((node, None), false)
+    }
+
+    /// The control that brings the product into the world, or the steps in
+    /// words where a body has no way there; no answer until its trial has
+    /// given one.
+    pub(crate) fn into_world_label(self) -> Settled<Option<Result<String, String>>> {
+        let memo = &self.session.into_world;
+        self.session
+            .trial_of(memo, &(), || Question::IntoWorld, false)
+    }
+}
+
+/// The refusal that says why no one press brings a group together, and so
+/// what to click or change.
+fn no_press(doc: &Doc<ProfileProgram>, held: NoOnePress) -> Refusal {
+    let spoken =
+        |copies: Vec<RecipeNodeId>| copies.into_iter().map(|copy| doc.spoken(copy)).collect();
+    match held {
+        NoOnePress::Several(several) => Refusal::WhichBody {
+            was: several.was,
+            now: several.now,
+        },
+        NoOnePress::Apart(copies) => Refusal::GroupApart {
+            copies: spoken(copies),
+        },
+        NoOnePress::OfOneMemberTwice(copies) => Refusal::WhichCopy {
+            copies: spoken(copies),
+        },
+        NoOnePress::OfAnEarlierBody { copy, now } => Refusal::CopiesAnEarlierBody {
+            copy: doc.spoken(copy),
+            now: doc.spoken(now),
+        },
+    }
+}
+
+/// Every body of `group` has a value, or the first that has none refuses.
+fn has_values(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    group: &Group,
+) -> Result<(), Refusal> {
+    let failed = group
+        .members()
+        .filter_map(|member| doc.operation_of(member))
+        .find(|&member| standing.lacks(member));
+    match failed {
+        Some(failed) => Err(Refusal::NoValue {
+            node: doc.spoken(failed),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// **The source `placement` alone reads**: the one it has, or, where
+/// another placement reads that too, one of its own of the same body, so
+/// that re-pointing it moves nothing else.
+fn own_source(
+    run: &mut Recording<'_, ProfileProgram>,
+    placement: RecipeNodeId,
+) -> Result<VarId, Refusal> {
+    let source = |doc: &Doc<ProfileProgram>| {
+        doc.copied_read(placement)
+            .and_then(|read| Some(doc.source_steps(read).last()?.0))
+            .unwrap_or_else(|| unreachable!("a placement copies its body through a source"))
+    };
+    let doc = run.doc();
+    let shared = source(doc);
+    if doc.plain_copies_of(shared) == [placement] {
+        return Ok(shared);
+    }
+    let body = BodyRead::plain(Operand::Var(doc.through_sources(shared).read));
+    apply(
+        run,
+        DocEdit::SetParam {
+            node: placement,
+            slot: SlotId::Operand(OperandSlot::Source),
+            value: SlotValue::Read(Operand::Source(Box::new(body))),
+            fresh: Vec::new(),
+        },
+    )?;
+    Ok(source(run.doc()))
+}
+
+/// The body `node` draws, `body` naming which of several.
+fn read_of(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    body: Option<u32>,
+) -> Result<VarId, Refusal> {
+    world::body_read(doc, node, body)
+        .and_then(|read| world::read_var(doc, &read))
+        .ok_or_else(|| Refusal::NotABodyRead {
+            read: Box::new(Operand::Node(node)),
+        })
+}
+
+/// What the `⊔` `list` lists, as authored.
+fn listed(
+    doc: &Doc<ProfileProgram>,
+    list: RecipeNodeId,
+) -> Vec<pncad::document::Spell<pncad::document::BodyRead<pncad::document::Formula>>> {
+    match doc.node(list).map(|node| node.authored(doc)) {
+        Some(Node::Assemble { members }) => match members {
+            Bodies::Spelled(members) => members,
+            Bodies::Family(read) => vec![pncad::document::Spell::All(read)],
+        },
+        _ => unreachable!("a group's list is a `⊔`"),
+    }
+}
+
+/// **The body `var` taken out of the product**: its read dropped from
+/// the slot, or, for a member of a group the product holds, its entry
+/// from the `⊔`'s list. The group's copy and its placement stay for the
+/// members left, a last one included; the last taken out takes the copy
+/// out of the slot.
+fn taken_out(
+    run: &mut Recording<'_, ProfileProgram>,
+    node: RecipeNodeId,
+    var: VarId,
+) -> Result<(), Refusal> {
+    let doc = run.doc();
+    let without = |read: VarId| world::product_without(doc, read);
+    if let Some(read) = world::product_read_of(doc, var) {
+        return super::write_product(run, &without(read)).map_err(refused);
+    }
+    // A `⊔` left with nothing goes out of the one that lists it.
+    let mut out = var;
+    let (list, left) = loop {
+        let Some((list, copy)) = group::listed_in_product(doc, out) else {
+            return Err(Refusal::NotInTheProduct {
+                node: doc.spoken(node),
+            });
+        };
+        let body = group::drawn_as(doc, out);
+        let mut left = listed(doc, list);
+        left.retain(|entry| {
+            !world::read_var(doc, &entry.read().read)
+                .is_some_and(|read| group::drawn_as(doc, read) == body)
+        });
+        if !left.is_empty() {
+            break (list, left);
+        }
+        match doc.output(list, 0) {
+            Some(whole) if group::listed_in_product(doc, whole).is_some() => out = whole,
+            _ => return super::write_product(run, &without(copy)).map_err(refused),
+        }
+    };
+    let body = group::drawn_as(doc, var);
+    if let Some(pick) = piece_picked(doc, &[list], &|read| group::drawn_as(doc, read) == body) {
+        return Err(Refusal::PieceRead {
+            node: doc.spoken(node),
+            pick: doc.spoken_var(pick),
+        });
+    }
+    apply(
+        run,
+        DocEdit::SetMembers {
+            node: list,
+            members: Bodies::Spelled(left),
+        },
+    )
+}
+
+/// The pick or selection that names a piece one of the `⊔`s `lists` holds
+/// by a read `is_it` answers to, whatever `⊔` lists that one.
+fn piece_picked(
+    doc: &Doc<ProfileProgram>,
+    lists: &[RecipeNodeId],
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Option<VarId> {
+    doc.vars().iter().find_map(|(&var, held)| match held.def() {
+        VarDef::Pick(pick) => {
+            let mut at = doc
+                .operation_of(pick.placement)
+                .and_then(|copy| group::list_copied(doc, copy));
+            pick.of
+                .iter()
+                .any(|&read| {
+                    let held = at.is_some_and(|list| lists.contains(&list)) && is_it(read);
+                    at = group::drawn_as(doc, read).and_then(|body| doc.operation_of(body));
+                    held
+                })
+                .then_some(var)
+        }
+        VarDef::Select(select) => select
+            .names
+            .iter()
+            .any(|name| of_a_piece(name, lists, is_it))
+            .then_some(var),
+        _ => None,
+    })
+}
+
+/// Whether `name` is an entity of a piece one of the `⊔`s `lists` holds by
+/// a read `is_it` answers to, under whatever `⊔` lists that one.
+fn of_a_piece(name: &StableName, lists: &[RecipeNodeId], is_it: &dyn Fn(VarId) -> bool) -> bool {
+    let list = lists.contains(&name.node);
+    name.path.iter().any(|seg| match seg {
+        RoleSeg::From { read, of } => (list && is_it(*read)) || of_a_piece(of, lists, is_it),
+        _ => false,
+    })
+}
+
+fn apply(
+    run: &mut Recording<'_, ProfileProgram>,
+    edit: DocEdit<ProfileProgram>,
+) -> Result<(), Refusal> {
+    run.apply(edit).map(drop).map_err(refused)
+}
+
+fn refused(error: EditError) -> Refusal {
+    Refusal::Edit(Box::new(error))
+}

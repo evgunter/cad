@@ -2,11 +2,11 @@
 id: a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps
 kind: issue
 title: A closing crease's end read concedes an in-band stretch longer than ε to the crease
-status: open
+status: parked
 opened: 2026-12-20
 priority: P1
 cost: M
-design: true
+blocked_on: [9707]
 ---
 
 
@@ -35,3 +35,28 @@ The other accepts it as the cost of reading an end one order down. The
 end rule is Ev's answer to 9374 Q4, so a change to what it decides goes
 to Ev. Weigh this after the cone-arm row lands: its per-piece margin is
 the quantity this rule would bound.
+
+**Decided (Ev, PR 9884, 2026-12-23: "yes this sounds good!").** A
+crease's sign is a claim about distance. What is left is to build it,
+after PR 9707, which rewrites the same reader:
+- **Every end is read alike.** Only the lean against the crease's sign
+  is conceded, up to ε. The first order not zero there decides. The
+  apex special case (`Closes`, the end reading's use of `Ruling::apex`,
+  `edge_touching`) goes.
+- **A station in an end's approach refutes nothing**, unless it is
+  decided against the crease. Check 4's fold and must-carry refuse
+  before they ask the reader, so the fold must learn which ends closed.
+  Neither designer prototyped this.
+- **The lever of the lean** is today's arm until RESTFRONT's
+  `check4-meter` lands; then sin θ·min(R, 1/|κ_rel|), as PR 9727
+  question 2 reads parallelism.
+- **Audit the readers of the crease's sign**; the designers read the
+  main ones and ran none.
+- **Rows:** two unit cylinders 1e-6 rad apart, from 0.9 mm before, at,
+  and 0.9 mm after their tangent point (all creases), and from past
+  1 mm before (not a crease); 1e-3 rad on a cone over (1e-6, 1). The
+  θ = 3.3e-7 row over (1e-3, 1) becomes a crease on today's meter and a
+  tangency on 9727's.
+
+Reports: `analysis/end-concession/` on the branch
+`embedsmooth/end-concession-analysis`.

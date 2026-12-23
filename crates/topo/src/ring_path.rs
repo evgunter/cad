@@ -830,9 +830,7 @@ impl<T: geom_brep::ScalarLanes> CarrierPath<T> {
                 let splines: Option<Vec<_>> = arcs
                     .iter()
                     .map(|arc| match arc {
-                        LoopArc::Spline(arc) => {
-                            Some(geom_core::scalar_map::MapScalar::projected(arc))
-                        }
+                        LoopArc::Spline(arc) => Some(arc.values()),
                         _ => None,
                     })
                     .collect();
@@ -1061,13 +1059,23 @@ pub(crate) enum LoopArc<T: Real> {
 /// the band of the path's start, which the curve-pair table reads at the
 /// lead's span end, and there the path says nothing ([`spline_crossings`])
 /// and the caller asks another.
-#[derive(Clone, geom_core::MapScalar)]
+#[derive(Clone)]
 pub(crate) struct SplineArc<T: Real> {
     carrier: geom::Curve3<T>,
     span: (T, T),
 }
 
 impl<T: Decide> SplineArc<T> {
+    /// The arc on the value channel, on its carrier's own value view
+    /// ([`geom::Curve3::value_view`]): what the carrier remembers of its
+    /// rates serves every path the arc is read against.
+    fn values(&self) -> SplineArc<T::Value> {
+        SplineArc {
+            carrier: geom::Curve3::clone(&self.carrier.value_view()),
+            span: (self.span.0.without_tangent(), self.span.1.without_tangent()),
+        }
+    }
+
     /// The arc's two ends, the stored points a reading against it is
     /// charged the [`resolution`] of ([`path_resolution`],
     /// [`WallPath::parity`]).

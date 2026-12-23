@@ -17,7 +17,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use crate::band_closed_mixed_chain_shapes::{assert_touch_escalation, tightest_interval};
+use crate::band_closed_mixed_chain_shapes::{Tightest, built_or_pinned, tightest_interval};
 use crate::common::interval::iv;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::{SketchPlane, test_support::bulge_loop};
@@ -185,33 +185,21 @@ pub(crate) fn assert_chamfer_unbuilt_at_the_tightest(what: &str, e: &BlendError)
 
 /// Fillet `edges` of `body` at `r` and check the carve: tier 3, naming
 /// total, one band face per link and one section per junction, and the
-/// volume moved (`sign` −1 removed, +1 added) at `truth`. At `Interval`
-/// at ε = 1e-12 the row refuses as `tightest` says instead
-/// ([`tightest_interval`]).
+/// volume moved (`sign` −1 removed, +1 added) at `truth`, or at
+/// `Interval` at ε = 1e-12 the refusal `tightest` pins.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     what: &str,
     body: &Body<T>,
     edges: &[EdgeKey],
-    r: f64,
     size: T,
     (links, junctions): (usize, usize),
     (sign, truth): (f64, f64),
-    tightest: fn(&str, &BlendError),
+    tightest: Tightest,
 ) {
-    let out = match fillet_edges(&at_rest(body, tol()), edges, size, tol()) {
-        Ok(out) => {
-            assert!(
-                !tightest_interval::<T>(),
-                "{what}: built where its touch escalates"
-            );
-            out
-        }
-        Err(e) if tightest_interval::<T>() => {
-            tightest(what, &e.error);
-            return;
-        }
-        Err(e) => panic!("{what}: the open mixed chain fillets whole at r = {r}, got {e:?}"),
+    let out = fillet_edges(&at_rest(body, tol()), edges, size, tol());
+    let Some(out) = built_or_pinned(what, out, tightest) else {
+        return;
     };
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     assert_naming_totality(body, &out, edges, what);
@@ -254,8 +242,8 @@ fn l_plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     assert_eq!(run.len(), 3, "{what}: the line, the arc and the line");
     let (a, d) = section(r);
     let truth = a * ((2.0 - R) + (1.0 - R) + FRAC_PI_2 * (R - d));
-    let tightest = assert_touch_escalation;
-    run_row(what, &body, &run, r, size, (3, 2), (-1.0, truth), tightest);
+    let tightest = Tightest::Builds;
+    run_row(what, &body, &run, size, (3, 2), (-1.0, truth), tightest);
 }
 
 /// **The L-plate's rounded outer corner run, cut off square at both
@@ -289,8 +277,8 @@ fn teardrop_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
     let (a, d) = section(r);
     let s3 = 3f64.sqrt();
     let truth = a * (1.0 - d) * (2.0 * s3 + 4.0 * PI / 3.0);
-    let tightest = assert_shared_row_unadmitted;
-    run_row(what, &body, &rim, r, size, (3, 2), (-1.0, truth), tightest);
+    let tightest = Tightest::Refuses(assert_shared_row_unadmitted);
+    run_row(what, &body, &rim, size, (3, 2), (-1.0, truth), tightest);
 }
 
 /// **The teardrop's rim, which turns once, breaks at its turn into one
@@ -363,10 +351,9 @@ fn a_notchs_rounded_floor_run_fillets_whole_adding_pappuss_volume() {
             &body,
             &floor,
             r,
-            r,
             (3, 2),
             (1.0, truth),
-            assert_touch_escalation,
+            Tightest::Builds,
         );
     }
 }

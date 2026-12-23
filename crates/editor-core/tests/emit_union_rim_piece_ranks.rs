@@ -28,7 +28,9 @@ use crate::emit_shared_rim_several::{
 };
 use crate::fixture::{face_vertices, len, point_modulo_position, table};
 
-use editor_core::{CapEnd, EntityKey, EntityKind, Entry, Node, RecipeNodeId, RoleSeg, StableName};
+use editor_core::{
+    CapEnd, EntityKind, Node, RecipeNodeId, RoleSeg, StableName, names::EntityKey, names::Entry,
+};
 
 /// A rounded point, comparable across two evaluations.
 type P = (i64, i64, i64);
@@ -864,7 +866,7 @@ fn fam010_names_a_rim_the_same_way_in_both_orders() {
         assert!(
             matches!(
                 piece.path[1..],
-                [RoleSeg::Fragment(editor_core::Qualifier::Ends(_))]
+                [RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))]
             ),
             "{piece:?}"
         );

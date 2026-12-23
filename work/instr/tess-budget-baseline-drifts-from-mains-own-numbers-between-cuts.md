@@ -86,7 +86,7 @@ it is.
 
 ## Closed (2026-10-26, tracker sweep)
 
-**Superseded by `work/budget/tess-lint-re-cut-folds-uncompared-columns`.**
+**Superseded by `work/instr/tess-lint-re-cut-folds-uncompared-columns`.**
 Both rows are about the same defect: the carried columns (the certified
 block and `realized_aspect`) are compared by nothing, so they drift
 between cuts and a re-cut folds the drift in with no diff. That row

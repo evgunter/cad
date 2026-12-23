@@ -267,6 +267,32 @@ fn a_span_through_a_cones_apex_is_through() {
     }
 }
 
+/// **How near the apex a root can lie is held apart from where the apex
+/// is**: a circle through a cone's apex, read a thousand turns on, where
+/// one place of the parameter is wider than the spread. Read back out of
+/// the two parameters `at ± spread`, the spread there is zero.
+#[test]
+fn a_circles_spread_at_a_cones_apex_keeps_its_size_far_along_its_turns() {
+    let tilted = Curve3::circle(
+        Point3::new(0.5, 0.0, 0.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        geom_core::Size::fixture(0.5),
+        Vec3::new(-1.0, 0.0, 0.0),
+    );
+    let turn = core::f64::consts::TAU;
+    let on = 1000.0 * turn;
+    let span = Span::new(&tilted, (on - turn / 2.0, on + turn / 2.0));
+    let found = cross(&span, &cone(), band()).unwrap_or_else(|r| panic!("{r:?}"));
+    let Pose::Through(apex) = found.pose else {
+        panic!("{:?}", found.pose);
+    };
+    assert!(apex.spread > 0.0, "{apex:?}");
+    assert!(
+        (apex.at + apex.spread) - apex.at < apex.spread,
+        "the scene is past where the ends hold the spread: {apex:?}"
+    );
+}
+
 /// **A higher-order contact escalates on `Kappa`, whatever the span**:
 /// `κ` is levered by the carrier's own scale at the touch, never the
 /// span's length. A line tangent to a unit wall at a slope `s` off its

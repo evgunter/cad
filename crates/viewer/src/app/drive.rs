@@ -256,8 +256,20 @@ pub async fn picture_device() -> Result<(wgpu::Device, wgpu::Queue), DriveError>
         .map_err(|error| DriveError::Picture(format!("the adapter yields no device: {error}")))
 }
 
+/// **The close button of a window on screen**, as eframe's own loop
+/// runs it: a frame is told that the window is asked to close, and the
+/// window closes after it unless that frame took the close back. A
+/// hidden window's is [`Driver::close_minimized`].
+#[derive(Clone, Copy, Debug, Default)]
+struct WindowClose {
+    /// Whether the next frame is told.
+    asked: bool,
+    /// Whether the window has closed.
+    closed: bool,
+}
+
 /// One frame of the real app, in a `window`-sized window, with `time`
-/// and `events` as its input.
+/// and `events` as its input, and `close` asked of the window.
 fn painted(
     ctx: &egui::Context,
     app: &mut ViewerApp,
@@ -265,6 +277,7 @@ fn painted(
     window: egui::Vec2,
     time: Option<f64>,
     events: Vec<egui::Event>,
+    close: &mut WindowClose,
 ) -> Painted {
     let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window)),
@@ -272,13 +285,24 @@ fn painted(
         events,
         ..Default::default()
     };
+    if close.asked {
+        let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        root.events.push(egui::ViewportEvent::Close);
+    }
     // What eframe's own loop does before each pass.
     eframe::App::raw_input_hook(app, ctx, &mut input);
     let mut plain = PlainView::default();
     let output = ctx.run_ui(input, |ui| {
+        eframe::App::logic(app, ui.ctx(), frame);
         eframe::App::ui(app, ui, frame);
         plain = PlainView::of(ui.ctx());
     });
+    let told = |command: &egui::ViewportCommand| {
+        let root = output.viewport_output.get(&egui::ViewportId::ROOT);
+        root.is_some_and(|root| root.commands.contains(command))
+    };
+    close.closed |= close.asked && !told(&egui::ViewportCommand::CancelClose);
+    close.asked = told(&egui::ViewportCommand::Close);
     let viewport = output
         .shapes
         .iter()
@@ -494,7 +518,15 @@ pub(crate) fn app_frame(
     time: Option<f64>,
     events: Vec<egui::Event>,
 ) -> Vec<Landed> {
-    let mut painted = painted(ctx, app, frame, window, time, events);
+    let mut painted = painted(
+        ctx,
+        app,
+        frame,
+        window,
+        time,
+        events,
+        &mut WindowClose::default(),
+    );
     // Nothing here paints, so the frame's texture delta is dropped
     // rather than uploaded; `TexturesDelta` asserts on drop until it
     // is emptied.
@@ -511,9 +543,10 @@ pub(crate) fn index_answered(app: &ViewerApp) -> bool {
 
 /// **Nothing the toolbar's progress read names can change before the
 /// next op**: no wait is outstanding (so the document landed and its
-/// evaluation is current), and the index attempt is answered.
+/// evaluation is current), the index attempt is answered, and every act
+/// a control offers has been tried.
 pub(crate) fn quiescent(app: &ViewerApp) -> bool {
-    app.progress().is_none() && index_answered(app)
+    app.progress().is_none() && index_answered(app) && !app.session.trying()
 }
 
 /// **[`quiescent`], and no check is still running at rest** — the
@@ -605,6 +638,13 @@ pub enum DriveError {
         /// caller most likely meant.
         near: Vec<String>,
     },
+    /// The label asked for is on a control that cannot be pressed.
+    Disabled {
+        /// The label.
+        text: String,
+        /// What its hover says of why, empty where it says nothing.
+        why: String,
+    },
     /// The viewport pane was not drawn in the last frame.
     NoViewport,
     /// The app did not settle.
@@ -637,6 +677,13 @@ impl DriveError {
                 }
                 Ok(())
             }
+            Self::Disabled { text, why } => {
+                write!(f, "`{text}` is disabled")?;
+                if !why.is_empty() {
+                    write!(f, ": {why}")?;
+                }
+                Ok(())
+            }
             Self::NoViewport => write!(f, "the viewport was not drawn in the last frame"),
             Self::Unsettled(why) | Self::Picture(why) => f.write_str(why),
         }
@@ -658,6 +705,7 @@ pub struct Driver {
     pointer: egui::Pos2,
     last: Painted,
     textures: Textures,
+    close: WindowClose,
 }
 
 impl Driver {
@@ -690,7 +738,8 @@ impl Driver {
         let ctx = egui::Context::default();
         let mut app = ViewerApp::assemble_with(&ctx, tol, FileStore::at(prefs), document)
             .map_err(|error| DriveError::Startup(Box::new(error)))?;
-        app.chooser = ChooserBackend::Absent;
+        app.chooser = ChooserBackend::ZenityPresent;
+        app.dialog_answers = Some(std::collections::VecDeque::new());
         let mut driver = Self {
             ctx,
             app,
@@ -700,9 +749,90 @@ impl Driver {
             pointer: egui::Pos2::ZERO,
             last: Painted::nothing(),
             textures: Textures::default(),
+            close: WindowClose::default(),
         };
         driver.settle()?;
         Ok(driver)
+    }
+
+    /// **The app as a browser build runs it, from the next frame on**:
+    /// its files go through the page answered here
+    /// ([`crate::page::RecordedPage`]) rather than through a dialog.
+    pub fn in_page(&mut self) -> crate::page::RecordedPage {
+        let page = crate::page::RecordedPage::default();
+        self.app.go_through(Some(Box::new(page.clone())));
+        page
+    }
+
+    /// **The app on a machine that can show no file dialog, from the
+    /// next frame on.**
+    pub fn without_dialogs(&mut self) {
+        self.app.chooser = ChooserBackend::Absent;
+    }
+
+    /// **The window closed from outside while it is minimized**, as a
+    /// taskbar's Close does: eframe runs [`eframe::App::logic`] and draws
+    /// nothing, and the window closes unless that took the close back.
+    /// Answers whether the app asked for the window up again, whose
+    /// frames then follow; settled where it did.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn close_minimized(&mut self) -> Result<bool, DriveError> {
+        let mut input = egui::RawInput::default();
+        let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        root.minimized = Some(true);
+        root.events.push(egui::ViewportEvent::Close);
+        eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut input);
+        let output = self.ctx.run_logic(&input, |ctx| {
+            eframe::App::logic(&mut self.app, ctx, &mut self.frame);
+        });
+        let told = |command: &egui::ViewportCommand| {
+            let root = output.viewport_commands.get(&egui::ViewportId::ROOT);
+            root.is_some_and(|commands| commands.contains(command))
+        };
+        self.close.closed |= !told(&egui::ViewportCommand::CancelClose);
+        let up = told(&egui::ViewportCommand::Minimized(false));
+        if up {
+            self.settle()?;
+        }
+        Ok(up)
+    }
+
+    /// **Press the window's close button**, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn close_window(&mut self) -> Result<(), DriveError> {
+        self.close.asked = true;
+        self.settle()
+    }
+
+    /// **The window's close button pressed in the next frame driven**,
+    /// with whatever input that frame takes: a long frame gathers a
+    /// click and the close after it into one.
+    pub fn close_with_the_next_frame(&mut self) {
+        self.close.asked = true;
+    }
+
+    /// Whether the window has closed.
+    #[must_use]
+    pub fn closed(&self) -> bool {
+        self.close.closed
+    }
+
+    /// **Press Open… and choose `path` in its dialog**, which is the
+    /// system's and not on this screen, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::NotOnScreen`], [`DriveError::Unsettled`].
+    pub fn choose_to_open(&mut self, path: PathBuf) -> Result<(), DriveError> {
+        self.app.dialog_answers = Some([path].into());
+        self.click(super::Control::Open.label(), 0)?;
+        self.settle()
     }
 
     /// The session the app holds, to read state the screen does not
@@ -768,6 +898,7 @@ impl Driver {
             self.window,
             Some(self.time),
             events,
+            &mut self.close,
         );
         self.textures.fold(std::mem::take(&mut last.textures));
         self.last = last;
@@ -965,11 +1096,12 @@ impl Driver {
             window,
             time,
             textures,
+            close,
             ..
         } = self;
         let last = settled(app, at_rest, |app| {
             *time += FRAME_SECONDS;
-            let mut painted = painted(ctx, app, frame, *window, Some(*time), Vec::new());
+            let mut painted = painted(ctx, app, frame, *window, Some(*time), Vec::new(), close);
             textures.fold(std::mem::take(&mut painted.textures));
             painted
         })
@@ -1014,6 +1146,21 @@ impl Driver {
                 near,
             }
         })
+    }
+
+    /// **What the keyboard is on**: the text painted in the focused
+    /// widget, empty for one that paints none, or `None` with nothing
+    /// focused.
+    #[must_use]
+    pub fn focused(&self) -> Option<String> {
+        let id = self.ctx.memory(egui::Memory::focused)?;
+        let held = self.ctx.read_response(id).map(|widget| widget.rect);
+        let painted = held.and_then(|rect| {
+            (self.last.landed.iter())
+                .find(|landed| rect.contains(landed.allocated.center()))
+                .map(|landed| landed.text.clone())
+        });
+        Some(painted.unwrap_or_default())
     }
 
     /// Whether `text` is painted visibly at all in the last frame.
@@ -1069,14 +1216,74 @@ impl Driver {
         self.settle()
     }
 
+    /// **Whether what is under `at` is disabled**, as egui answers it: the
+    /// smallest widget there, in the layer a press there reaches.
+    #[must_use]
+    pub fn disabled_at(&self, at: egui::Pos2) -> bool {
+        let Some(layer) = self.ctx.layer_id_at(at) else {
+            return false;
+        };
+        self.ctx.viewport(|viewport| {
+            // The pass that painted the last frame: egui swaps the two as
+            // one ends, so `this_pass` holds the one before it.
+            let widgets = &viewport.prev_pass.widgets;
+            let mut smallest: Option<&egui::WidgetRect> = None;
+            for widget in widgets.get_layer(layer) {
+                if widget.interact_rect.contains(at)
+                    && smallest.is_none_or(|held| widget.rect.area() <= held.rect.area())
+                {
+                    smallest = Some(widget);
+                }
+            }
+            smallest.is_some_and(|widget| !widget.enabled)
+        })
+    }
+
+    /// **`text`, painted at `at`, can be pressed**.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Disabled`] where it cannot, with what the pointer
+    /// rested on it is told.
+    pub fn pressable(&mut self, text: &str, at: egui::Pos2) -> Result<(), DriveError> {
+        if !self.disabled_at(at) {
+            return Ok(());
+        }
+        // What the hover covers is painted under it still, as it was.
+        let under: Vec<(String, egui::Rect)> = (self.last.landed.iter())
+            .map(|landed| (landed.text.clone(), landed.allocated))
+            .collect();
+        self.rest_at(at);
+        let tips: Vec<egui::Rect> = self.ctx.memory(|memory| {
+            (memory.areas().visible_layer_ids().into_iter())
+                .filter(|layer| layer.order == egui::Order::Tooltip)
+                .filter_map(|layer| memory.area_rect(layer.id))
+                .collect()
+        });
+        let why: Vec<&str> = (self.last.landed.iter())
+            .filter(|landed| {
+                (landed.visible())
+                    .is_some_and(|seen| tips.iter().any(|tip| tip.contains(seen.center())))
+                    && !(under.iter())
+                        .any(|(text, rect)| *text == landed.text && *rect == landed.allocated)
+            })
+            .map(|landed| landed.text.as_str())
+            .collect();
+        Err(DriveError::Disabled {
+            text: text.to_owned(),
+            why: why.join(" "),
+        })
+    }
+
     /// **Click the `nth` visible painting of `text`** with the primary
     /// button, then settle.
     ///
     /// # Errors
     ///
-    /// [`Self::find`]'s, and [`Self::click_at`]'s.
+    /// [`Self::find`]'s, [`Self::pressable`]'s, and [`Self::click_at`]'s.
     pub fn click(&mut self, text: &str, nth: usize) -> Result<(), DriveError> {
         let at = self.find(text, nth)?;
+        self.pressable(text, at)?;
         self.click_at(
             at,
             egui::PointerButton::Primary,
@@ -1219,7 +1426,9 @@ impl Driver {
 
     /// **The last frame as text**, one visible painting per line in
     /// reading order — top to bottom, then left to right — each as
-    /// `x,y wxh text`, with a galley's newlines shown as `⏎`.
+    /// `x,y wxh text`, with a galley's newlines shown as `⏎` and
+    /// ` [disabled]` after what is on a control that cannot be pressed
+    /// ([`Self::disabled_at`]).
     #[must_use]
     pub fn dump(&self) -> String {
         let mut shown: Vec<(egui::Rect, &str)> = self
@@ -1246,12 +1455,13 @@ impl Driver {
         }
         for (rect, text) in shown {
             out.push_str(&format!(
-                "{:.0},{:.0} {:.0}x{:.0} {}\n",
+                "{:.0},{:.0} {:.0}x{:.0} {}{}\n",
                 rect.min.x,
                 rect.min.y,
                 rect.width(),
                 rect.height(),
-                text.replace('\n', "⏎")
+                text.replace('\n', "⏎"),
+                self.disabled_mark(rect)
             ));
         }
         out
@@ -1260,7 +1470,7 @@ impl Driver {
     /// **Every painting of the last frame**, clipped or not, in paint
     /// order, each as `x,y wxh [clip x,y wxh] text` with `hidden` on
     /// one whose part on screen is empty — for a control that was laid
-    /// out where no one can see it.
+    /// out where no one can see it — and [`Self::dump`]'s ` [disabled]`.
     #[must_use]
     pub fn dump_all(&self) -> String {
         let rect_of = |rect: egui::Rect| {
@@ -1278,7 +1488,7 @@ impl Driver {
                 continue;
             }
             out.push_str(&format!(
-                "{} [clip {}]{} {}\n",
+                "{} [clip {}]{} {}{}\n",
                 rect_of(landed.allocated),
                 rect_of(landed.clip),
                 if landed.visible().is_some() {
@@ -1286,15 +1496,382 @@ impl Driver {
                 } else {
                     " hidden"
                 },
-                landed.text.replace('\n', "⏎")
+                landed.text.replace('\n', "⏎"),
+                landed.visible().map_or("", |seen| self.disabled_mark(seen))
             ));
         }
         out
+    }
+
+    /// What a dump says after a text painted at `rect`.
+    fn disabled_mark(&self, rect: egui::Rect) -> &'static str {
+        if self.disabled_at(rect.center()) {
+            " [disabled]"
+        } else {
+            ""
+        }
     }
 
     /// The pointer's last position.
     #[must_use]
     pub fn pointer(&self) -> egui::Pos2 {
         self.pointer
+    }
+}
+
+#[cfg(test)]
+mod drive_review_unclosed {
+    //! **Reviewer's rows, in the running app**: outlines grown a row at a
+    //! time, every leg drawn clicked, and what a dead end and a failed
+    //! profile show.
+    #![allow(
+        clippy::expect_used,
+        clippy::panic,
+        clippy::print_stderr,
+        clippy::unwrap_used
+    )]
+
+    use core::f64::consts::{FRAC_PI_2, PI};
+
+    use eframe::egui;
+    use pncad::geom_core::{ArcSweep, Notation, Point2, Tol};
+    use pncad::profile::{ArcData, ArcSide, SketchPlane, Step, Target};
+
+    use super::Driver;
+    use crate::drafts::RowEdit;
+    use crate::session::SessionOp;
+
+    fn at(x: f64, y: f64) -> Step<f64> {
+        Step::At(Point2::new(x, y))
+    }
+    fn to(x: f64, y: f64) -> Step<f64> {
+        Step::LineTo(Target::Point(Point2::new(x, y)))
+    }
+    fn fillet(radius: f64) -> Step<f64> {
+        Step::Fillet { radius }
+    }
+
+    /// The app on a document holding one profile of `steps`, selected.
+    fn started(steps: &[Step<f64>]) -> Driver {
+        static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let prefs = std::env::temp_dir().join(format!(
+            "review-9791-{}-{}",
+            std::process::id(),
+            RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let mut driver = Driver::start(prefs, Tol::witness()).expect("starts");
+        let program =
+            crate::sketch::path_program(steps, Notation::CANONICAL, &|_, _| None).expect("lowers");
+        driver.app.perform_batch(vec![SessionOp::AddProfile {
+            loops: vec![program],
+        }]);
+        driver.settle().expect("settles");
+        driver
+    }
+
+    fn edit(driver: &mut Driver, row: RowEdit) {
+        driver
+            .app
+            .drafts
+            .profile_edit
+            .as_mut()
+            .expect("editing")
+            .edit_row(0, row, Notation::CANONICAL)
+            .expect("written");
+        driver.move_to(egui::pos2(1590.0, 990.0));
+        driver.settle().expect("settles");
+    }
+
+    fn window_pos(driver: &Driver, [x, y]: [f64; 2]) -> egui::Pos2 {
+        let rect = driver.viewport().expect("a viewport");
+        let viewport = crate::input::ViewportSize {
+            width_px: f64::from(rect.width()),
+            height_px: f64::from(rect.height()),
+        };
+        let ndc = driver
+            .app
+            .camera
+            .project(
+                pncad::geom_core::Point3::new(x, y, 0.0),
+                viewport.aspect().unwrap(),
+            )
+            .unwrap()
+            .expect("in view");
+        let pixel = viewport.cursor_of([ndc[0], ndc[1]]).expect("in view");
+        egui::pos2(rect.min.x + pixel[0] as f32, rect.min.y + pixel[1] as f32)
+    }
+
+    /// The profile editor's sentences on screen.
+    fn said(driver: &Driver) -> Vec<String> {
+        driver
+            .screen()
+            .iter()
+            .filter(|l| l.visible().is_some())
+            .map(|l| l.text.clone())
+            .filter(|t| {
+                [
+                    "not closed",
+                    "drawn",
+                    "refuse",
+                    "cusp",
+                    "fillet,",
+                    "fit",
+                    "corner",
+                    "step ",
+                ]
+                .iter()
+                .any(|w| t.contains(w))
+            })
+            .collect()
+    }
+
+    /// The point halfway along a polyline by length.
+    fn middle(points: &[[f64; 2]]) -> [f64; 2] {
+        let len = |w: &[[f64; 2]]| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+        let half = points.windows(2).map(len).sum::<f64>() / 2.0;
+        let mut run = 0.0;
+        for w in points.windows(2) {
+            let l = len(w);
+            if run + l >= half && l > 0.0 {
+                let t = (half - run) / l;
+                return [
+                    w[0][0] + t * (w[1][0] - w[0][0]),
+                    w[0][1] + t * (w[1][1] - w[0][1]),
+                ];
+            }
+            run += l;
+        }
+        points[0]
+    }
+
+    fn outlines() -> Vec<(&'static str, Vec<Step<f64>>)> {
+        vec![
+            (
+                "fused",
+                vec![
+                    Step::ArcFillet {
+                        spec: ArcData::Center {
+                            c: Point2::new(0.0, 0.02),
+                            winding: ArcSweep::Ccw,
+                            target: Target::Point(Point2::new(0.0, 0.0)),
+                        },
+                        radius: 0.004,
+                    },
+                    at(0.0, 0.03),
+                    Step::Angle(PI),
+                    fillet(0.004),
+                    at(-0.03, 0.02),
+                    Step::Angle(-FRAC_PI_2),
+                    fillet(0.004),
+                    at(-0.02, -0.01),
+                    Step::Angle(0.0),
+                    Step::Line(0.01),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "arc_between",
+                vec![
+                    at(0.0, 0.0),
+                    Step::Angle(0.0),
+                    Step::FilletArc {
+                        radius: 0.002,
+                        spec: ArcData::Center {
+                            c: Point2::new(0.02, 0.01),
+                            winding: ArcSweep::Ccw,
+                            target: Target::Point(Point2::new(0.04, 0.01)),
+                        },
+                    },
+                    Step::ArcFillet {
+                        spec: ArcData::Radius {
+                            r: 0.02,
+                            side: ArcSide::Left,
+                        },
+                        radius: 0.002,
+                    },
+                    at(0.01, 0.02),
+                    Step::Angle(PI),
+                    fillet(0.002),
+                    at(-0.01, 0.01),
+                    Step::Angle(-FRAC_PI_2),
+                    fillet(0.002),
+                    Step::CloseTo,
+                ],
+            ),
+            (
+                "mid_fused",
+                vec![
+                    at(0.0, 0.0),
+                    to(0.04, 0.0),
+                    Step::Tangent,
+                    Step::ArcFillet {
+                        spec: ArcData::Sweep {
+                            r: 0.015,
+                            side: ArcSide::Left,
+                            angle: FRAC_PI_2,
+                        },
+                        radius: 0.004,
+                    },
+                    at(0.03, 0.025),
+                    Step::Angle(PI),
+                    fillet(0.004),
+                    at(-0.005, 0.012),
+                    Step::Angle(-FRAC_PI_2),
+                    Step::Line(0.004),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+        ]
+    }
+
+    /// **Every leg drawn while an outline grows opens the row that wrote
+    /// it**: the middle of each leg is clicked after each row is added.
+    #[test]
+    fn review_every_leg_of_a_growing_outline_opens_its_row() {
+        let tol = Tol::witness();
+        let (mut bad, mut clicked) = (Vec::new(), 0);
+        for (name, steps) in outlines() {
+            let mut driver = started(&steps);
+            edit(&mut driver, RowEdit::Clear);
+            for (row, &step) in steps.iter().enumerate() {
+                edit(&mut driver, RowEdit::Insert { at: row, step });
+                let written = vec![steps[..=row].to_vec()];
+                let preview = crate::sketch::preview(SketchPlane::xy(), &written, tol, 1.0e-6);
+                eprintln!(
+                    "{name} row {row} {:?}: {:?} | {:?}",
+                    step.verb(),
+                    crate::sketch::leg_steps(&written, tol)[0],
+                    said(&driver)
+                );
+                if row + 1 == steps.len() {
+                    assert!(
+                        preview.as_ref().is_ok_and(|p| p.hold().is_none()),
+                        "{name} finishes: {preview:?}"
+                    );
+                }
+                let Ok(preview) = preview else { continue };
+                let owners = crate::sketch::leg_steps(&written, tol)[0]
+                    .clone()
+                    .expect("mapped");
+                for (leg, &owner) in owners.iter().enumerate() {
+                    let mid = middle(&crate::sketch::leg_points(&preview.loops[0], leg));
+                    driver.app.drafts.step_lit = None;
+                    driver
+                        .click_at(
+                            window_pos(&driver, mid),
+                            egui::PointerButton::Primary,
+                            egui::Modifiers::default(),
+                            1,
+                        )
+                        .expect("settles");
+                    clicked += 1;
+                    let lit = driver.app.drafts.step_lit;
+                    if lit != Some((0, owner)) {
+                        bad.push(format!(
+                            "{name} row {row}: leg {leg} at {mid:?} is step {owner}'s, held {lit:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        eprintln!("{clicked} legs clicked");
+        assert!(clicked > 60, "{clicked} legs clicked");
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// **The first minute of an outline**: from a profile with no rows, a
+    /// straight, an arc and a rounded outline are written a row at a time in
+    /// the app, and the editor's verdict is read after each. Until the row
+    /// that closes it, the one verdict is that the loop is not closed, with
+    /// a way to close it that the next row offers (after a fillet, closing
+    /// with it), and that nothing is drawn while no side has both its ends
+    /// written.
+    ///
+    /// Red if the pane says anything of a step nobody has written, or says
+    /// a refusal of an outline that goes on to close.
+    #[test]
+    fn review_the_first_minute_of_an_outline_says_only_what_is_missing() {
+        let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\" (\"Add step\", under its rows, writes the next one)";
+        let filleted = "loop 0 is not closed: its last row can be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
+        let no_rows = "loop 0 is not closed: it has no rows yet, and its last row has to end at \"Start (close)\" or be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
+        let nothing_yet = crate::pane::profile::NOTHING_DRAWN_YET;
+        let side = |x: f64, y: f64, th: f64| [at(x, y), Step::Angle(th), fillet(0.006)];
+        let mut rounded = [
+            side(0.03, 0.0, 0.0),
+            side(0.06, 0.02, FRAC_PI_2),
+            side(0.03, 0.04, PI),
+            side(0.0, 0.02, -FRAC_PI_2),
+        ]
+        .concat();
+        rounded.push(Step::CloseTo);
+        // Each outline, and how many rows it takes until a side is drawn.
+        let starts = [
+            (
+                "straight",
+                vec![
+                    at(0.0, 0.0),
+                    to(0.04, 0.0),
+                    to(0.04, 0.03),
+                    to(0.0, 0.03),
+                    Step::LineTo(Target::Start),
+                ],
+                2,
+            ),
+            (
+                "arc",
+                vec![
+                    at(0.0, 0.0),
+                    Step::ArcTo(ArcData::Via {
+                        q: Point2::new(0.02, -0.01),
+                        target: Target::Point(Point2::new(0.04, 0.0)),
+                    }),
+                    to(0.04, 0.03),
+                    to(0.0, 0.03),
+                    Step::LineTo(Target::Start),
+                ],
+                2,
+            ),
+            ("rounded", rounded, 5),
+        ];
+        for (name, steps, draws_at) in starts {
+            let mut driver = started(&steps);
+            // Tall enough for thirteen rows and the verdict under them.
+            driver.resize(egui::vec2(1400.0, 1400.0));
+            edit(&mut driver, RowEdit::Clear);
+            let empty = said(&driver);
+            eprintln!("{name}, no rows: {empty:?}");
+            assert!(
+                empty.contains(&format!("{no_rows}; {nothing_yet}")),
+                "{name}: {empty:?}"
+            );
+            for (row, &step) in steps.iter().enumerate() {
+                edit(&mut driver, RowEdit::Insert { at: row, step });
+                let read = said(&driver);
+                let rows = row + 1;
+                eprintln!("{name}, row {rows} {:?}: {read:?}", step.verb());
+                // The camera's button, a row's own verb and the placement's
+                // line are no verdict on the outline.
+                let others = [
+                    "Zoom to fit",
+                    "fillet corner",
+                    "drawn free, in its own coordinates",
+                ];
+                let verdicts: Vec<&str> = (read.iter().map(String::as_str))
+                    .filter(|t| !others.contains(t))
+                    .collect();
+                let open = match step {
+                    Step::Fillet { .. } => filleted,
+                    _ => not_closed,
+                };
+                let want = if rows == steps.len() {
+                    "1 loop(s), drawn in the viewport".to_owned()
+                } else if rows < draws_at {
+                    format!("{open}; {nothing_yet}")
+                } else {
+                    open.to_owned()
+                };
+                assert_eq!(verdicts, [want], "{name}, after {rows} rows");
+            }
+        }
     }
 }

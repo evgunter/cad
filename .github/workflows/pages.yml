@@ -80,6 +80,15 @@ jobs:
           cp crates/viewer/web/index.html "$out/index.html"
           ls -la "$out"
           echo "built from \`${GITHUB_SHA}\`: $(du -sh "$out" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+      - name: open a document in the page and save it back
+        # The browser's own half of the file controls, which no test in
+        # the crate reaches. The runner's Chrome, so none is downloaded.
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --silent --no-save --no-audit --no-fund playwright-core@1.56.1
+          node "$GITHUB_WORKSPACE/crates/viewer/web/round-trip.mjs" "$RUNNER_TEMP/site" \
+            "$GITHUB_WORKSPACE/crates/viewer/tests/gallery_ring.pncad"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/site

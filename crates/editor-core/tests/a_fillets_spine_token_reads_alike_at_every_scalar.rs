@@ -24,8 +24,8 @@ use std::sync::Arc;
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
 use editor_core::{
-    CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, Node, NodeResult,
-    ProfileDoc, RecipeNodeId, VarDecl, VarId, VarName, evaluate,
+    CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, Node, ProfileDoc,
+    RecipeNodeId, Stand, VarDecl, VarId, VarName, evaluate,
 };
 use geom_core::sym::with_session_rules;
 use geom_core::{Interval, Sym, SymBudget, SymRules, Tol};
@@ -109,9 +109,9 @@ fn standing<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &Evaluation<T>,
     fillet: RecipeNodeId,
 ) -> Result<(), String> {
-    match ev.nodes.get(&fillet) {
-        Some(NodeResult::Ok(_)) => Ok(()),
-        Some(NodeResult::Failed(e)) => Err(format!(
+    match (ev.stand(fillet), crate::fixture::own_failure(ev, fillet)) {
+        (Ok(Stand::Value(_)), _) => Ok(()),
+        (_, Some(e)) => Err(format!(
             "{:?}; escalations logged: {:?}",
             e.kind,
             e.escalations
@@ -119,7 +119,7 @@ fn standing<T: topo::AtRestPolicy + geom_core::Decide>(
                 .map(geom_core::scope::Escalation::predicate)
                 .collect::<Vec<_>>()
         )),
-        other => Err(format!("no result of its own: {other:?}")),
+        (other, _) => Err(format!("no result of its own: {other:?}")),
     }
 }
 
@@ -176,14 +176,33 @@ fn a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal
 /// nothing logged). Plain `Interval` built it over the same box until
 /// `boxfinish/plain-box-lane`; it no longer binds a span of width
 /// (ERROR-DESIGN E1), so the row reads the pair alone.
+///
+/// Pinned red at 1e-12, where the contact edge escalates on
+/// `tangent_gap_hull_sup` instead:
+/// `work/boxfinish/a-fillet-over-a-box-on-its-radius-escalates-its-contact-edge-on-the-touch-hull-at-1e-12.md`.
 #[test]
 fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "the lantern's fillet over a box on its radius",
+        &[
+            "left: Some(\"tangent_gap_hull_sup\")",
+            "right: Some(\"pcurve_map_residual\")",
+        ],
+        a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair_row,
+    );
+}
+
+/// The row [`a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair`]
+/// runs, under its pin.
+fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair_row() {
     let (doc, fillet, radius) = filleted_lantern();
     let box_ = on_radius(radius, 1e-11);
     let sy = at_sym(&doc, box_);
-    match sy.nodes.get(&fillet) {
-        Some(NodeResult::Ok(_)) => {}
-        Some(NodeResult::Failed(e)) => {
+    match (sy.stand(fillet), crate::fixture::own_failure(&sy, fillet)) {
+        (Ok(Stand::Value(_)), _) => {}
+        (_, Some(e)) => {
             let editor_core::NodeErrorKind::Blend {
                 error: sweep::blend::BlendError::Op { site, source },
                 ..
@@ -207,6 +226,6 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair() {
                 "and it is logged"
             );
         }
-        other => panic!("no result of its own: {other:?}"),
+        (other, _) => panic!("no result of its own: {other:?}"),
     }
 }

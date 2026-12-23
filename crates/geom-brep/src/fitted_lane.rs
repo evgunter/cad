@@ -68,9 +68,8 @@
 //! derivation, which refuses before any check runs; the mint leaves
 //! such a face rowless at a scalar with no door, since that scalar is
 //! owed no fitted rows (`topo::pcurves`' `mint_faces`).
-//! [`crate::PcurveCache::certify_fitted`] and
-//! [`crate::PcurveCache::certify_general`], the door a fitted general
-//! image enters `T` by, take the door itself.
+//! [`crate::PcurveCache::admit_fit`], the door a fit enters `T` by
+//! ([`crate::Pcurve::Fitted`]), takes the door itself.
 //!
 //! The shape is [`crate::OffsetFitLane`]'s, and the absence is a
 //! different fact from that one's: the offset fit's `None` is a
@@ -197,7 +196,7 @@ impl<T: geom_core::Certifies> FittedLane<T> {
     /// interpolated on the carrier's own knots, which the trace's
     /// certificate and the edge certificate at rest read too. The fit is
     /// a proposal, `f64` by type, and goes straight to its door,
-    /// [`crate::PcurveCache::certify_general`], which enters it at `T` and
+    /// [`crate::PcurveCache::admit_fit`], which enters it at `T` and
     /// bounds `sup_t |S(P(t)) − C(t)|` over `params` against the chart: no
     /// reader sees the image before its certificate. A refusal of the
     /// image the lane fitted is the lane's gap ([`crate::minted_refusal`]),
@@ -240,7 +239,7 @@ impl<T: geom_core::Certifies> FittedLane<T> {
             });
         };
         let image = (self.general_image_lane)(carrier, params, wall, band)?;
-        crate::PcurveCache::certify_general(image, params.0, params.1, carrier, surface, band, self)
+        crate::PcurveCache::admit_fit(image, params.0, params.1, carrier, surface, band, self)
             .map_err(|refused| {
                 crate::pcurve_cache::minted_general_refusal(refused, carrier, surface)
             })
@@ -296,32 +295,19 @@ impl<T: geom_core::Certifies> FittedLane<T> {
 /// [`geom_core::Certifies`]: the pass asks whether it holds a lane, and
 /// what runs with the lane in hand is not a function at a dual.
 pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
-    /// The fitted lane's four checks of `image` over `[t0, t1]`
-    /// (`pcurve_cache`'s `run_fitted_checks`).
+    /// The fitted lane's four checks of `image`, a fitted or a general
+    /// row, over `[t0, t1]` (`pcurve_cache`'s `run_fitted_checks`).
     ///
     /// # Errors
     /// The checks' own.
     fn fitted_checks(
         self,
-        image: &std::sync::Arc<NurbsCurve2<T>>,
+        image: &crate::Pcurve<T>,
         span: (T, T),
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
     ) -> Result<crate::PcurveCertificate<T>, PcurveCertifyError>;
-
-    /// [`crate::PcurveCache::certify_fitted`].
-    ///
-    /// # Errors
-    /// The door's own.
-    fn certify_fitted(
-        self,
-        image: std::sync::Arc<NurbsCurve2<T>>,
-        span: (T, T),
-        carrier: &Curve3<T>,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Result<crate::PcurveCache<T>, PcurveCertifyError>;
 
     /// [`FittedLane::general_image`].
     ///
@@ -362,24 +348,13 @@ pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
 impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
     fn fitted_checks(
         self,
-        image: &std::sync::Arc<NurbsCurve2<T>>,
+        image: &crate::Pcurve<T>,
         span: (T, T),
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
     ) -> Result<crate::PcurveCertificate<T>, PcurveCertifyError> {
         crate::pcurve_cache::run_fitted_checks(image, span, carrier, surface, band, self)
-    }
-
-    fn certify_fitted(
-        self,
-        image: std::sync::Arc<NurbsCurve2<T>>,
-        (t0, t1): (T, T),
-        carrier: &Curve3<T>,
-        surface: &Surface<T>,
-        band: Band,
-    ) -> Result<crate::PcurveCache<T>, PcurveCertifyError> {
-        crate::PcurveCache::certify_fitted(image, t0, t1, carrier, surface, band, self)
     }
 
     fn general_image(
@@ -417,23 +392,12 @@ impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
 impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
     fn fitted_checks(
         self,
-        _image: &std::sync::Arc<NurbsCurve2<T>>,
+        _image: &crate::Pcurve<T>,
         _span: (T, T),
         _carrier: &Curve3<T>,
         _surface: &Surface<T>,
         _band: Band,
     ) -> Result<crate::PcurveCertificate<T>, PcurveCertifyError> {
-        match self {}
-    }
-
-    fn certify_fitted(
-        self,
-        _image: std::sync::Arc<NurbsCurve2<T>>,
-        _span: (T, T),
-        _carrier: &Curve3<T>,
-        _surface: &Surface<T>,
-        _band: Band,
-    ) -> Result<crate::PcurveCache<T>, PcurveCertifyError> {
         match self {}
     }
 

@@ -234,7 +234,9 @@ struct Uniforms {
     /// **Each edge lane's style**, indexed by the lane's code
     /// ([`lane_code`]): half the line's width in physical pixels in
     /// `x`, its opacity in `y`, how it is cut in `z`
-    /// ([`Cut::lane`]); `w` is padding.
+    /// ([`Cut::lane`]), and in `w` half its dot's side
+    /// where it shows through the solid, else zero
+    /// ([`LaneStyle::through`]).
     ///
     /// Per lane because the lanes are not equally loud on purpose
     /// ([`lane_style`]), and in physical pixels because the width is
@@ -388,6 +390,9 @@ const EDGE_LANE_MASK: u32 = (EdgeLane::DRAW_ORDER.len() as u32).next_power_of_tw
 /// The first bit above [`EDGE_LANE_MASK`], because it says something
 /// orthogonal to which lane the vertex is in.
 const EDGE_FLAG_PROBE: u32 = EDGE_LANE_MASK + 1;
+/// Set by `vs_edge` on a segment drawn as a dot, for `fs_edge`: no
+/// uploaded vertex carries it.
+const EDGE_FLAG_DOT: u32 = EDGE_FLAG_PROBE << 1;
 
 /// **The WGSL expression one lane's colour is**, over `base` — the body
 /// colour, probe-tinted where the instance is free-moved.
@@ -400,9 +405,14 @@ fn lane_colour_wgsl(lane: EdgeLane) -> &'static str {
         EdgeLane::Selected => "tint(base, uniforms.selected)",
         EdgeLane::Hovered => "tint(base, uniforms.hovered)",
         EdgeLane::Held => "tint(base, uniforms.held)",
-        EdgeLane::PairFirst => "tint(base, uniforms.pair[0])",
+        EdgeLane::PairFirst | EdgeLane::GivenFirst | EdgeLane::OfferedFirst => {
+            "tint(base, uniforms.pair[0])"
+        }
         // A candidate is what the point seat may take, in its mark.
-        EdgeLane::PairSecond | EdgeLane::Candidate => "tint(base, uniforms.pair[1])",
+        EdgeLane::PairSecond
+        | EdgeLane::GivenSecond
+        | EdgeLane::OfferedSecond
+        | EdgeLane::Candidate => "tint(base, uniforms.pair[1])",
         EdgeLane::Site => "tint(base, uniforms.site)",
         // A failed profile's loops stand in for what it did not make,
         // in the mark a stand-in body wears, over the same base.
@@ -461,6 +471,16 @@ struct LaneStyle {
     opacity: f32,
     /// Which of the line is left undrawn.
     cut: Cut,
+    /// For a lane that shows through the solid, as an axis inside its
+    /// part must, half the side of the dot a segment of no length is, in
+    /// POINTS: such a lane's line is too thin for a dot of its own width
+    /// to be seen. `None` for a lane the solid hides.
+    ///
+    /// Such a lane is edged on both sides in the body's own colour,
+    /// [`GIVEN_CASING_POINTS`] wide, outside the widths stated here: it
+    /// crosses faces marked in its own colour, and the edging is what it
+    /// is seen against there.
+    through: Option<f32>,
 }
 
 /// **Which of a line is left undrawn**, its shape's half of telling one
@@ -542,6 +562,27 @@ const PAIR_EDGE_HALF_WIDTH_POINTS: f32 = 2.5;
 /// enough that the corners of a small part stay apart.
 const CANDIDATE_HALF_WIDTH_POINTS: f32 = 3.0;
 
+/// **Half the width of what a seat takes of an entity, in points**
+/// ([`crate::marks::given`]): thinner than any mark, since it is no part
+/// of the body.
+const GIVEN_HALF_WIDTH_POINTS: f32 = 0.75;
+
+/// How wide the edging either side of what a seat takes is, in points
+/// ([`LaneStyle::through`]).
+const GIVEN_CASING_POINTS: f32 = 1.0;
+
+/// **A dash and gap of what a click would give, in points**, where what a
+/// seat holds is solid ([`crate::marks::EdgeOverlay::offered`]).
+const OFFERED_DASH_POINTS: f32 = 9.0;
+
+/// How much of the side of a dashed lane's dot is left open: a ring,
+/// where a solid lane's dot is filled.
+const DOT_HOLLOW: f32 = 0.5;
+
+/// **Half the side of the dot a given point is, in points**, and of the
+/// ones at a given axis's ends ([`LaneStyle::through`]).
+const GIVEN_POINT_HALF_WIDTH_POINTS: f32 = 3.0;
+
 /// **A dash of a pair's first role and the gap after it, in points**:
 /// long enough that a dash reads as one beside a line five points wide,
 /// and short enough that an edge of a small part shows two.
@@ -586,33 +627,52 @@ const _: () = assert!(
 /// failure's site is wider still, a solid band the picks are drawn
 /// inside ([`SITE_EDGE_HALF_WIDTH_POINTS`]). A pair's first role is
 /// dashed and its second solid, so the two are told apart without their
-/// colours (`crate::marks::PairRole`).
+/// colours (`crate::marks::PairRole`). What a seat takes of an entity is
+/// a thin line shown through the solid ([`GIVEN_HALF_WIDTH_POINTS`]),
+/// solid once a seat holds it and dashed while a click would give it.
 fn lane_style(lane: EdgeLane) -> LaneStyle {
     match lane {
         EdgeLane::Held => LaneStyle {
             half_width_points: HELD_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             cut: Cut::Hollow(HELD_EDGE_HOLLOW),
+            through: None,
         },
         EdgeLane::PairFirst => LaneStyle {
             half_width_points: PAIR_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             cut: Cut::Dashed(PAIR_DASH_POINTS),
+            through: None,
         },
         EdgeLane::PairSecond => LaneStyle {
             half_width_points: PAIR_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             cut: Cut::Solid,
+            through: None,
         },
         EdgeLane::Candidate => LaneStyle {
             half_width_points: CANDIDATE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             cut: Cut::Solid,
+            through: None,
+        },
+        EdgeLane::GivenFirst | EdgeLane::GivenSecond => LaneStyle {
+            half_width_points: GIVEN_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            cut: Cut::Solid,
+            through: Some(GIVEN_POINT_HALF_WIDTH_POINTS),
+        },
+        EdgeLane::OfferedFirst | EdgeLane::OfferedSecond => LaneStyle {
+            half_width_points: GIVEN_HALF_WIDTH_POINTS,
+            opacity: 1.0,
+            cut: Cut::Dashed(OFFERED_DASH_POINTS),
+            through: Some(GIVEN_POINT_HALF_WIDTH_POINTS),
         },
         EdgeLane::Site => LaneStyle {
             half_width_points: SITE_EDGE_HALF_WIDTH_POINTS,
             opacity: 1.0,
             cut: Cut::Solid,
+            through: None,
         },
         EdgeLane::Profile
         | EdgeLane::StandIn
@@ -623,6 +683,7 @@ fn lane_style(lane: EdgeLane) -> LaneStyle {
             half_width_points: EDGE_MARK_HALF_WIDTH_POINTS,
             opacity: 1.0,
             cut: Cut::Solid,
+            through: None,
         },
     }
 }
@@ -1664,7 +1725,7 @@ impl ViewportCallback {
                     style.half_width_points * self.pixels_per_point,
                     style.opacity,
                     style.cut.lane(self.pixels_per_point),
-                    0.0,
+                    style.through.unwrap_or(0.0) * self.pixels_per_point,
                 ]
             }),
         }
@@ -1803,6 +1864,12 @@ fn shader_source(target_format: wgpu::TextureFormat) -> String {
         )
         .replace("{{EDGE_LANE_MASK}}", &EDGE_LANE_MASK.to_string())
         .replace("{{EDGE_FLAG_PROBE}}", &EDGE_FLAG_PROBE.to_string())
+        .replace("{{EDGE_FLAG_DOT}}", &EDGE_FLAG_DOT.to_string())
+        .replace("{{DOT_HOLLOW}}", &format!("{DOT_HOLLOW}"))
+        .replace(
+            "{{GIVEN_CASING_POINTS}}",
+            &format!("{GIVEN_CASING_POINTS:?}"),
+        )
         .replace("{{EDGE_LANES}}", &EdgeLane::DRAW_ORDER.len().to_string())
         .replace("{{EDGE_LANE_COLOURS}}", &lane_colour_switch())
         .replace("{{EDGE_CLIP_Z_LIFT}}", &format!("{EDGE_CLIP_Z_LIFT:e}"))
@@ -1839,7 +1906,8 @@ struct Uniforms {
     // Rust `Uniforms`.
     screen: vec4<f32>,
     // Per edge lane, by lane code: half width in physical pixels (x),
-    // opacity (y) and cut (z, `Cut::lane`).
+    // opacity (y), cut (z, `Cut::lane`) and, for a lane shown through the
+    // solid, half its dot's side in physical pixels (w; else 0).
     edge_lanes: array<vec4<f32>, {{EDGE_LANES}}>,
 };
 
@@ -2002,7 +2070,8 @@ struct EdgeOut {
     @location(1) across: vec2<f32>,
     // How many dashes along its line a fragment is, on a dashed lane:
     // linear in the world, so the perspective-correct interpolation is
-    // the right one as it stands.
+    // the right one as it stands. Of a dot, which has no length to dash,
+    // how far a fragment is from its middle the way `across` is not.
     @location(2) dashes: f32,
 };
 
@@ -2010,6 +2079,22 @@ struct EdgeOut {
 // on every vertex, and `corner` says which one this vertex sits at
 // and which side of the segment it is offset to. See `SegmentVertex`
 // for the bit layout and `EdgePass` for why a mark is a quad.
+//
+// `room` is how far a clip-space point is inside one of the five bounds a
+// segment is cut to, twice the pane's four sides and the near plane: less
+// than zero outside, and linear along a segment.
+fn room(at: vec4<f32>, bound: i32) -> f32 {
+    let wide = 2.0 * at.w;
+    switch bound {
+        case 0: { return wide - at.x; }
+        case 1: { return wide + at.x; }
+        case 2: { return wide - at.y; }
+        case 3: { return wide + at.y; }
+        // Reversed depth: the near plane is z = w.
+        default: { return at.w - at.z; }
+    }
+}
+
 @vertex
 fn vs_edge(
     @location(0) a: vec3<f32>,
@@ -2020,23 +2105,43 @@ fn vs_edge(
 ) -> EdgeOut {
     var clip_a = uniforms.view_projection * vec4<f32>(a, 1.0);
     var clip_b = uniforms.view_projection * vec4<f32>(b, 1.0);
+    let half_viewport = max(uniforms.screen.xy, vec2<f32>(1.0, 1.0)) * 0.5;
+    // The part of the segment in front of the near plane and within twice
+    // the pane: the direction and the length on screen are read off its
+    // two ends, and an end behind the eye projects to nowhere on the
+    // line. Twice the pane, so that what is cut is out of sight with its
+    // width.
+    var start = 0.0;
+    var stop = 1.0;
+    for (var i = 0; i < 5; i++) {
+        let near = room(clip_a, i);
+        let far = room(clip_b, i);
+        if (near < 0.0 && far < 0.0) {
+            stop = -1.0;
+        } else if (near < 0.0) {
+            start = max(start, near / (near - far));
+        } else if (far < 0.0) {
+            stop = min(stop, near / (near - far));
+        }
+    }
+    if (start > stop) {
+        // None of it: a corner past the far side of the pane, clipped.
+        var none: EdgeOut;
+        none.clip_position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+        return none;
+    }
+    let whole = clip_b - clip_a;
+    clip_b = clip_a + whole * stop;
+    clip_a = clip_a + whole * start;
+    let shown = run.x + (run.y - run.x) * vec2<f32>(start, stop);
     // The mark pass's depth nudge, in the shader rather than as a
     // pipeline bias: a relative lift of clip z (toward the eye, depth
     // being reversed), worth a few float-depth quanta at any depth;
     // see EDGE_CLIP_Z_LIFT.
     clip_a.z *= 1.0 + {{EDGE_CLIP_Z_LIFT}};
     clip_b.z *= 1.0 + {{EDGE_CLIP_Z_LIFT}};
-
-    let half_viewport = max(uniforms.screen.xy, vec2<f32>(1.0, 1.0)) * 0.5;
-    // abs(w), not w: an endpoint behind the eye has a negative w, and
-    // the projected point is then mirrored through the origin. The
-    // magnitude keeps the two endpoints on the same side of that
-    // mirror, so the DIRECTION between them — all this is for — stays
-    // the segment's own. Such a segment is clipped by the rasterizer
-    // in any case; what this avoids is a quad twisted into a bow tie
-    // before the clip gets to it.
-    let screen_a = clip_a.xy / max(abs(clip_a.w), 1.0e-6) * half_viewport;
-    let screen_b = clip_b.xy / max(abs(clip_b.w), 1.0e-6) * half_viewport;
+    let screen_a = clip_a.xy / clip_a.w * half_viewport;
+    let screen_b = clip_b.xy / clip_b.w * half_viewport;
     let along = screen_b - screen_a;
     let span = length(along);
     // A segment with no screen extent (seen exactly end-on, or a
@@ -2060,22 +2165,34 @@ fn vs_edge(
     // divide the rasterizer is about to apply — which is what makes
     // the width constant on screen rather than in world units.
     let lane = mark & {{EDGE_LANE_MASK}}u;
-    let offset = (normal * side + direction * outward) * uniforms.edge_lanes[lane].x / half_viewport;
+    let through = uniforms.edge_lanes[lane].w;
+    let casing = select(0.0, {{GIVEN_CASING_POINTS}} * uniforms.screen.w, through > 0.0);
+    let half_width = casing
+        + select(uniforms.edge_lanes[lane].x, through, outward != 0.0 && through > 0.0);
+    let offset = (normal * side + direction * outward) * half_width / half_viewport;
     var out: EdgeOut;
-    out.clip_position = vec4<f32>(clip.xy + offset * clip.w, clip.z, clip.w);
-    out.mark = mark;
+    // A lane shown through the solid lies on the near plane, which in
+    // reversed depth is z = w.
+    let depth = select(clip.z, clip.w, through > 0.0);
+    out.clip_position = vec4<f32>(clip.xy + offset * clip.w, depth, clip.w);
+    out.mark = mark | select(0u, {{EDGE_FLAG_DOT}}u, outward != 0.0);
     out.across = vec2<f32>(side * clip.w, clip.w);
     // A dash's length in the world is the power of two nearest the one
     // that draws it at its length in points here: one length over a
     // stretch of a line, so neighbouring segments agree where a dash
     // starts. A segment with no extent is all dash.
     let dash = -uniforms.edge_lanes[lane].z;
-    let reach = run.y - run.x;
-    out.dashes = 0.0;
+    let reach = shown.y - shown.x;
+    out.dashes = outward;
     if (dash > 0.0 && span > 1.0e-6 && reach > 0.0) {
-        out.dashes = select(run.x, run.y, end) * exp2(-round(log2(dash * reach / span)));
+        out.dashes = select(shown.x, shown.y, end) * exp2(-round(log2(dash * reach / span)));
     }
     return out;
+}
+
+// Half the side of the dot of a lane shown through the solid, else 0.
+fn dot_half(lane: u32) -> f32 {
+    return uniforms.edge_lanes[lane].w;
 }
 
 @fragment
@@ -2095,16 +2212,27 @@ fn fs_edge(in: EdgeOut) -> @location(0) vec4<f32> {
     // A hollow lane leaves its middle undrawn, a dashed one the gap
     // after each dash.
     let cut = uniforms.edge_lanes[lane].z;
-    if (abs(in.across.x / in.across.y) < cut) {
+    let dot = (in.mark & {{EDGE_FLAG_DOT}}u) != 0u;
+    // How far from the middle, as a share of the half width.
+    let off = max(abs(in.across.x / in.across.y), select(0.0, abs(in.dashes), dot));
+    if (off < cut || (dot && cut < 0.0 && dot_half(lane) > 0.0 && off < {{DOT_HOLLOW}})) {
         discard;
     }
-    if (cut < 0.0 && fract(in.dashes) > {{DASH_DRAWN}}) {
+    if (cut < 0.0 && !dot && fract(in.dashes) > {{DASH_DRAWN}}) {
         discard;
     }
     // One arm per lane, generated from `EdgeLane` (the Rust
     // `lane_colour_switch`).
     var color: vec3<f32>;
     {{EDGE_LANE_COLOURS}}
+    // The edging of a lane shown through the solid, in the body's colour.
+    if (dot_half(lane) > 0.0) {
+        let core = select(uniforms.edge_lanes[lane].x, dot_half(lane), dot);
+        let casing = {{GIVEN_CASING_POINTS}} * uniforms.screen.w;
+        if (off * (core + casing) > core) {
+            color = uniforms.base_color.xyz;
+        }
+    }
     return vec4<f32>(to_display(color), uniforms.edge_lanes[lane].y);
 }
 
@@ -2247,6 +2375,9 @@ mod tests {
             "{{FLAG_SITE}}",
             "{{EDGE_LANE_MASK}}",
             "{{EDGE_FLAG_PROBE}}",
+            "{{EDGE_FLAG_DOT}}",
+            "{{DOT_HOLLOW}}",
+            "{{GIVEN_CASING_POINTS}}",
             "{{EDGE_LANES}}",
             "{{EDGE_LANE_COLOURS}}",
             "{{EDGE_CLIP_Z_LIFT}}",
@@ -2311,6 +2442,26 @@ mod tests {
         );
     }
 
+    /// **What a seat takes of an entity shows through the solid, and
+    /// nothing else does**: an axis stands inside the part it is the axis
+    /// of.
+    ///
+    /// *Red if* a given lane is hidden by its own body, or a mark on a
+    /// body is drawn through it.
+    #[test]
+    fn what_a_seat_takes_alone_shows_through_the_solid() {
+        for lane in EdgeLane::DRAW_ORDER {
+            let given = matches!(
+                lane,
+                EdgeLane::GivenFirst
+                    | EdgeLane::GivenSecond
+                    | EdgeLane::OfferedFirst
+                    | EdgeLane::OfferedSecond
+            );
+            assert_eq!(lane_style(lane).through.is_some(), given, "{lane:?}");
+        }
+    }
+
     /// **A failure's site is a band a pick shows inside**: wider than
     /// the hovered and selected marks drawn over it, so a picked site
     /// edge reads as picked down its middle and the site shows either
@@ -2373,6 +2524,8 @@ mod tests {
             hovered_probed: false,
             held: segment(3.0),
             candidates: segment(3.25),
+            given: [segment(3.1), segment(3.2)],
+            offered: [segment(3.21), segment(3.22)],
             pairs: [segment(3.5), segment(3.75)],
             held_refused: None,
             held_probed: false,
@@ -2658,7 +2811,7 @@ mod tests {
             assert_eq!(
                 draw_range(len),
                 Some(u32::try_from(len).expect("the case fits by construction")),
-                "a table of {len} vertices is a draw range and `draw_range`                  did not answer it"
+                "a table of {len} vertices is a draw range and `draw_range` did not answer it"
             );
         }
         let Ok(too_many) = usize::try_from(u64::from(u32::MAX) + 1) else {
@@ -3233,6 +3386,116 @@ mod tests {
             "the premise: the body hides part of a line five pixels wide on one of the edges, \
              not {narrowest}"
         );
+    }
+
+    /// **What a seat takes is drawn as the line it is**, on the pixels, on a
+    /// cube filling most of a pane 256 px square: through the solid, edged in
+    /// the body's colour, and no wider where the line runs on behind the eye,
+    /// as the axis of a bore looked down does. A mark on the body in the same
+    /// place is hidden by it.
+    ///
+    /// *Red if* the lane is hidden with the rest, or the line's direction on
+    /// screen is read off an end behind the eye.
+    #[test]
+    fn what_a_seat_takes_is_a_line_through_the_solid_and_past_the_eye() {
+        use pncad::geom_core::Point3;
+
+        const SIDE_PX: u32 = 256;
+        const SIDE: f64 = 0.04;
+        let (device, queue) = app_device();
+        let index = cube(SIDE);
+        let scene = Arc::new(index.scene().expect("the cube draws"));
+        let camera = crate::camera::Camera::framing(scene.bounds(), 1.0).expect("the cube frames");
+        let mut resources = egui_wgpu::CallbackResources::default();
+        resources.insert(ViewportRenderer::new(
+            &device,
+            wgpu::TextureFormat::Bgra8Unorm,
+        ));
+        let mut frame = |edges: EdgeOverlay| {
+            let callback = ViewportCallback {
+                scene: Arc::clone(&scene),
+                revision: 1,
+                view_projection: camera
+                    .view_projection_f32(1.0)
+                    .expect("the camera projects"),
+                light_direction: [0.0, 0.0, -1.0],
+                theme: Theme::DEFAULT,
+                viewport_px: [SIDE_PX as f32; 2],
+                pixels_per_point: 1.0,
+                marks: Composed::of_edges(edges),
+                id_query: None,
+            };
+            painted(&device, &queue, &mut resources, &callback, SIDE_PX).colour
+        };
+        let bare = frame(EdgeOverlay::default());
+        let given = |line: [Point3<f64>; 2]| EdgeOverlay {
+            given: [
+                line.map(|p| p.to_array().map(|x| x as f32)).to_vec(),
+                Vec::new(),
+            ],
+            ..EdgeOverlay::default()
+        };
+        let middle = Point3::new(SIDE / 2.0, SIDE / 2.0, SIDE / 2.0);
+        // Wholly inside the cube.
+        let inside = [
+            Point3::new(SIDE / 2.0, SIDE / 2.0, SIDE * 0.2),
+            Point3::new(SIDE / 2.0, SIDE / 2.0, SIDE * 0.8),
+        ];
+        let hidden = frame(EdgeOverlay {
+            selected: given(inside).given[0].clone(),
+            ..EdgeOverlay::default()
+        });
+        assert!(hidden == bare, "a mark on the body is hidden by it");
+        // Runs from inside the cube to behind the eye, off to its side.
+        let eye = camera.eye();
+        let past = [
+            middle,
+            eye + (eye - middle) * 0.5 + pncad::geom_core::Vec3::new(0.0, 0.0, SIDE),
+        ];
+        let half = GIVEN_HALF_WIDTH_POINTS + GIVEN_CASING_POINTS;
+        let widest = 2.0 * f64::from(half) + 1.0;
+        for (said, line) in [("inside", inside), ("past the eye", past)] {
+            let drawn = frame(given(line));
+            let changed: Vec<usize> = (0..bare.len())
+                .filter(|&at| drawn[at] != bare[at])
+                .collect();
+            assert!(changed.len() > 40, "{said}: {} px drawn", changed.len());
+            // The line's two ends on screen, off two points in front.
+            let on_screen = |share: f64| {
+                let [x, y, _] = camera
+                    .project(line[0] + (line[1] - line[0]) * share, 1.0)
+                    .expect("the camera projects")
+                    .expect("in front of the eye");
+                let side = f64::from(SIDE_PX);
+                [(x + 1.0) * 0.5 * side, (1.0 - y) * 0.5 * side]
+            };
+            let [from, to] = [on_screen(0.0), on_screen(0.3)];
+            let [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+            let span = libm::hypot(dx, dy);
+            let off = |at: usize| {
+                let x = (at % SIDE_PX as usize) as f64 + 0.5 - from[0];
+                let y = (at / SIDE_PX as usize) as f64 + 0.5 - from[1];
+                ((x * dy - y * dx) / span).abs()
+            };
+            let worst = changed.iter().map(|&at| off(at)).fold(0.0, f64::max);
+            assert!(worst <= widest / 2.0, "{said}: {worst} px off its line");
+            // The line down the middle in one colour, its edging in another.
+            let colours = |within: core::ops::Range<f64>| {
+                let mut of: Vec<[u8; 4]> = changed
+                    .iter()
+                    .filter(|&&at| within.contains(&off(at)))
+                    .map(|&at| drawn[at])
+                    .collect();
+                of.sort_unstable();
+                of.dedup();
+                of
+            };
+            let core = f64::from(GIVEN_HALF_WIDTH_POINTS);
+            let line = colours(0.0..core - 0.05);
+            let edging = colours(core + 0.05..widest);
+            assert_eq!((line.len(), edging.len()), (1, 1), "{said}");
+            assert_ne!(line, edging, "{said}: edged in the body's colour");
+        }
     }
 
     /// **Which faces of a solid the culled passes draw, read off a

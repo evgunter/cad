@@ -15,7 +15,7 @@ disclosed carve-out.
 PR 1769 sends the eye to the offending mate for every `MateFault` arm
 that names one. `MateFault::Band` names none
 (`crates/editor-core/src/mate.rs:414-418`), so `blamed_mates` returns
-empty for it (`crates/viewer/src/tree.rs:294`) and every row it reached
+empty for it (`crates/viewer/src/nodes.rs:294`) and every row it reached
 keeps its own `Failed`.
 
 The PR defends that in three sentences: no band, no decisions, no mate
@@ -69,7 +69,7 @@ the pathological one. The badging complaint sits on that path and
 nothing else.
 
 **Covered now, for the first time.**
-`crates/viewer/tests/tree_badges.rs` gains
+`crates/viewer/tests/node_badges.rs` gains
 `a_band_refusal_reaches_the_whole_document_and_blames_no_row` (with its
 re-exec'd child `child_band_refusal_rows` — `Tolerance` commits once
 per process and `tests/all.rs` is one binary, so the pathological
@@ -95,7 +95,7 @@ is a hard error, and
 `grep -rn 'Failed { message }' crates/viewer/ | grep -v src/tree.rs`
 is **19 sites in 9 files** on this tree — eight test suites plus
 `examples/r1_e2e.rs`. (An earlier draft of this paragraph said 17 in 8.
-That is the count with `tests/tree_badges.rs`'s own two excluded —
+That is the count with `tests/node_badges.rs`'s own two excluded —
 i.e. the file the lane was editing — beside a file count that included
 it. A measurement in prose with nothing re-taking it: the command above
 is written out so the next reader re-takes it rather than trusting the
@@ -105,7 +105,7 @@ decision to decline rather than weakening it. So this wants a VIEW
 handoff or a unit whose fence spans `pane/` — not a bigger effort, a
 wider one.
 
-`crates/viewer/src/tree.rs`'s module header and `blamed_mates` now say
+`crates/viewer/src/nodes.rs`'s module header and `blamed_mates` now say
 all of the above at the code: the header's claim that *"every
 `MateFault` arm but `Band` names its subject"* was false —
 `PosesOfAnotherDocument` names none either — and the two shared one
@@ -134,7 +134,7 @@ trusted from its prose. Re-take it at dispatch.
 
 The new status this row's closing shape proposes is the event
 `has-faults-cannot-red-on-a-new-rowstatus` is about.
-`crates/viewer/src/tree.rs`'s `has_faults` asks
+`crates/viewer/src/nodes.rs`'s `has_faults` asks
 `matches!(row.status, RowStatus::Failed { .. } | RowStatus::Poisoned
 { .. })`, so **a `RowStatus` variant added for a refused cluster is
 silently not a fault**: every row carrying it answers `false` to
@@ -162,7 +162,7 @@ FIELD on `Failed` still costs more than a VARIANT.
 `RowStatus` was added to `tree.rs` and the crate's tests built with
 nothing else patched. Every site that reds, and only these:
 
-- `crates/viewer/src/tree.rs` — `RowStatus::badge`, `tone`, `message`,
+- `crates/viewer/src/nodes.rs` — `RowStatus::badge`, `tone`, `message`,
   `has_faults`. The lane's own ground.
 - `crates/viewer/src/pane/features.rs` — the pane's deliberately
   exhaustive *does this row draw a badge* match, under its *"Exhaustive
@@ -173,8 +173,8 @@ nothing else patched. Every site that reds, and only these:
 - *(Since PR 3090)* `crates/viewer/src/pane/features.rs` — the link
   decision described next is exhaustive too, so it reds as well: four
   places, the count `tree::has_faults`'s doc carried until PR 3100.
-- *(Since PR 3100)* `crates/viewer/src/tree.rs` — `rows`' decision of
-  which rows carry a `TreeRow::repair_at` is exhaustive over
+- *(Since PR 3100)* `crates/viewer/src/nodes.rs` — `rows`' decision of
+  which rows carry a `NodeRow::repair_at` is exhaustive over
   `RowStatus`, so it reds as well: five places, the count
   `tree::has_faults`'s doc now carries.
 

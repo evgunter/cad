@@ -1,19 +1,16 @@
 //! **A pieced locus reads each station as its pieces' covers do**:
-//! over random carriers (ellipses held at their centre and on their arc,
-//! spiric ovals near and at the tube's self-touch, rational splines,
-//! periodic loops as built and run back), each read whole whatever the
-//! edge's span, so a span drawn on it (a whole turn, past it, across
-//! zero, a point, reversed) only places two of the stations, the run
+//! over random carriers (spiric ovals near and at the tube's self-touch,
+//! rational splines, periodic loops as built and run back), each read
+//! whole whatever the edge's span, so a span drawn on it (a whole turn,
+//! past it, across zero, a point, reversed) only places two of the
+//! stations, the run
 //! [`BoundaryStations::run_from_edge`] reads from one station is
 //! the one [`BoundaryStations::run_from_edge_by_covers`] reads against
 //! each piece's whole cover, bit for bit at `f64` and end for end, with
 //! the certification flag, at `Interval` from a point and from a box.
 //!
-//! Both read an ellipse's gauge inside its pieces' covers
-//! (`geom::cover::EllipseGauge`), so this compares the pieces against
-//! the covers and not the gauge: the rows that read the gauge are
-//! `geom::cover`'s `gauge_rows` and
-//! `extent::tests::the_joined_reading_keeps_the_pieces_where_they_read_more`.
+//! An ellipse is no pieced locus: its distance from below is held by
+//! `geom`'s `conic::distance_rows`.
 
 test_utils::gated_to![
     "crates/geom/src/cover.rs",
@@ -37,8 +34,9 @@ fn band() -> geom_core::Band {
 
 /// A carrier of `kind` (an ellipse held at its centre, one held on its
 /// arc, a spiric oval, a rational spline, a periodic loop) and a span
-/// on it, or `None` where the draw builds no carrier.
-fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
+/// on it, or `None` where the draw builds no carrier. The last three are
+/// the pieced kinds.
+pub(super) fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
     let p = |r: &mut Rng, s: f64| Point3::new(r.range(-s, s), r.range(-s, s), r.range(-s, s));
     let v = |r: &mut Rng| Vec3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
     let scale = [1e-3, 1.0, 50.0][r.below(3)];
@@ -149,18 +147,18 @@ fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
 #[test]
 fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
     let mut r = fuzz::start("extent_pieced_locus");
-    let trials = fuzz::scaled(15);
+    let trials = fuzz::scaled(18);
     // An enclosure's two ends, each `f64`'s bits, and whether it
     // certifies.
     let ends = |x: Interval| (x.lo().to_bits(), x.hi().to_bits(), x.is_certified());
-    let (mut built, mut compared, mut boxed) = ([0usize; 5], 0usize, 0usize);
+    let (mut built, mut compared, mut boxed) = ([0usize; 3], 0usize, 0usize);
     for trial in 0..trials {
-        let kind = trial % 5;
-        let Some((c, span)) = carrier(&mut r, kind) else {
+        let kind = trial % 3;
+        let Some((c, span)) = carrier(&mut r, 2 + kind) else {
             continue;
         };
         built[kind] += 1;
-        let far = [1e-6, 1.0, 100.0][trial / 5 % 3];
+        let far = [1e-6, 1.0, 100.0][trial / 3 % 3];
         let stations: Vec<Point3<f64>> = (0..6)
             .map(|_| Point3::new(r.range(-far, far), r.range(-far, far), r.range(-far, far)))
             .chain([c.eval(span.0), c.mid_point(span.0, span.1)])
@@ -180,9 +178,9 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
             );
             compared += 1;
         }
-        // At `Interval`, one station as a point and as two boxes, on a
-        // third of the trials.
-        if trial % 3 == 0 {
+        // At `Interval`, one station as a point and as two boxes, on
+        // every other round of the kinds at the scales.
+        if trial / 9 % 2 == 0 {
             let lifted = c.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let ispan = (Interval::from_f64(span.0), Interval::from_f64(span.1));
             let at = stations[trial % stations.len()];

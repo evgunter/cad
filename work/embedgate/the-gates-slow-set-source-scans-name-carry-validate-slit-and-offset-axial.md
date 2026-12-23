@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-15
 priority: P2
 cost: E
-refs: [main-red-the-edge-curve-view-census-finds-census-and-tied-vertex-reading-the-arena-raw, main-red-the-fan-mev-plane-x-nurbs-row-misses-a-tied-vertex-finding-at-the-default-eps, main-red-two-topo-source-gates-name-files-again-after-their-rows-closed]
+refs: [main-red-the-fan-mev-plane-x-nurbs-row-misses-a-tied-vertex-finding-at-the-default-eps]
 ---
 
 
@@ -40,8 +40,9 @@ run never reads them.
      curve through the edge's view, and the row no longer names `carry.rs`.
    - `crates/topo/src/census.rs:6841` (`curved_edge_at`). This one is
      on main too, at `:6854`, and
-     `work/green/main-red-the-edge-curve-view-census-finds-census-and-tied-vertex-reading-the-arena-raw.md`
-     (open) holds it.
+     `main-red-the-edge-curve-view-census-finds-census-and-tied-vertex-reading-the-arena-raw`
+     held it, closed on main since (its row went with its program). Not
+     run again after main came in.
 3. `face_normal::tests::no_source_file_folds_the_bit_by_hand`
    (`crates/topo/src/face_normal.rs:1513`) names
    `crates/topo/src/offset_axial.rs` (`T::one()`, 1), the fold at

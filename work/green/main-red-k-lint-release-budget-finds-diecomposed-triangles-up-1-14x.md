@@ -16,3 +16,9 @@ a finding other than the pinned ones:   FINDING diecomposed/diecomposed: triangl
 ```
 
 The 12-17 nightly's same job was red too; whether on this finding has not been read. Next: bisect the triangle count's move (tess-lint on diecomposed), then re-bless with the reason (pin the finding beside the teapot's) or file the fix row on the program whose merge moved it.
+
+## Traced (2026-12-23)
+
+**This is PR 9335's merge** (`3bb4a9d8f`, the one division of the turn). `die_composed_tour`, the corpus's copy of this body, meshes at δ 5e-3 to 3,650 triangles at that merge's first parent and to 4,154 at the merge. All of it is on the pips' ball faces, which now take their fillets' column count (`a-ball-beside-its-fillet-takes-the-fillets-count-on-every-column`). Ev approved the rule on PR 9335, so the baseline is what is out of date. It is not re-blessed yet.
+
+The same job also prints findings on `lily_lantern` (1.42x), three `snowman` bodies and `teapotlid`. They were not traced.

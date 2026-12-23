@@ -7,7 +7,7 @@ opened: 2026-12-09
 priority: P2
 cost: M
 design: true
-refs: [d2-addendum-has-no-row-for-an-admitted-input-answered-wrongly, 2741]
+refs: [8808, 2741]
 ---
 
 Raised by the designers weighing VERDICT's

@@ -31,9 +31,8 @@ held:
 
 ## Review posture
 
-The repo-wide tiers in `memories/orchestration-model.md` apply, and the
-model draws follow `docs/MODEL-COMPARE-PROTOCOL.md`. The tier for each
-unit is named in the log at dispatch.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## Exit shape
 
@@ -65,7 +64,8 @@ Opened 2026-10-28 by splitting WIREREST and WIRETAIL. On 2026-11-02, PRs 6291, 6
 
 ### Review posture
 
-Inherits WIRE's (WIRE's plan, recoverable by `docs/doc-ledger/wire-leaves-the-tracker.md`): protocol v7, single reviews.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## From WIRECOST (merged 2026-11-20)
 
@@ -108,4 +108,5 @@ Opened 2026-10-17 by WIRE's priority-seam cut as a parked track. Re-read on 2026
 
 ### Review posture
 
-Inherits WIRE's (WIRE's plan, recoverable by `docs/doc-ledger/wire-leaves-the-tracker.md`): protocol v7, single reviews.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.

@@ -25,7 +25,7 @@
     reason = "the interval scalar pads `libm`'s own trig: this module is that home (clippy.toml, the system libm)"
 )]
 
-use crate::consts::{frac_pi_2, grid_possibly_hits, neg_frac_pi_2, pi, tau, zero};
+use crate::consts::{Grid, grid_possibly_hits};
 use crate::interval::{DInterval, Decoration};
 use crate::round::{step_down, step_up};
 
@@ -56,8 +56,7 @@ impl DInterval {
     /// are total, continuous and bounded, so the decoration is
     /// [`Decoration::continuous_on`] and nothing here can poison.
     ///
-    /// `max_at`/`min_at` are the phase offsets of the maxima and minima;
-    /// the period is `2π` for both. `grid_possibly_hits` is
+    /// `max_at`/`min_at` are the grids of the maxima and minima. `grid_possibly_hits` is
     /// conservative in the safe direction: a `false` is a PROOF that no
     /// extremum lies in the box (so the padded endpoint values bound the
     /// monotone pieces), and a `true` pins the bound at the exact
@@ -67,7 +66,7 @@ impl DInterval {
     ///
     /// True image ⊆ [-1, 1], so clipping the pads to it is sound and is
     /// what makes the captured extremum bounds exact.
-    fn sinusoid(self, f: fn(f64) -> f64, max_at: Self, min_at: Self) -> Self {
+    fn sinusoid(self, f: fn(f64) -> f64, max_at: Grid, min_at: Grid) -> Self {
         if let Some(p) = Self::propagate1(&self) {
             return p;
         }
@@ -76,8 +75,8 @@ impl DInterval {
         if !bounded {
             return Self::make(-1.0, 1.0, dec);
         }
-        let max_possible = grid_possibly_hits(&self, max_at, tau());
-        let min_possible = grid_possibly_hits(&self, min_at, tau());
+        let max_possible = grid_possibly_hits(&self, max_at);
+        let min_possible = grid_possibly_hits(&self, min_at);
         let (va, vb) = (f(self.lo), f(self.hi));
         let mut lo = f64::min(step_down(va, PAD_ULPS), step_down(vb, PAD_ULPS));
         let mut hi = f64::max(step_up(va, PAD_ULPS), step_up(vb, PAD_ULPS));
@@ -93,12 +92,12 @@ impl DInterval {
     /// Enclosure of `sin` over the interval: maxima on the grid
     /// `π/2 + 2πk`, minima on `−π/2 + 2πk`.
     pub fn sin(self) -> Self {
-        self.sinusoid(libm::sin, frac_pi_2(), neg_frac_pi_2())
+        self.sinusoid(libm::sin, Grid::SinMax, Grid::SinMin)
     }
 
     /// Enclosure of `cos`: maxima on the grid `2πk`, minima on `π + 2πk`.
     pub fn cos(self) -> Self {
-        self.sinusoid(libm::cos, zero(), pi())
+        self.sinusoid(libm::cos, Grid::CosMax, Grid::CosMin)
     }
 
     /// `(sin, cos)` pair — literally the two component calls, mirroring
@@ -118,7 +117,7 @@ impl DInterval {
         if let Some(p) = Self::propagate1(&self) {
             return p;
         }
-        if !self.is_bounded() || grid_possibly_hits(&self, frac_pi_2(), pi()) {
+        if !self.is_bounded() || grid_possibly_hits(&self, Grid::TanPole) {
             let mut r = Self::entire();
             r.dec = self.dec.min(Decoration::Trv);
             return r;

@@ -292,7 +292,7 @@ pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
 /// - a meeting held at an end ([`crate::curve_face::OnSpan::End`],
 ///   [`crate::curve_face::OnSpan::Joined`]) states the end and its run,
 ///   not a point of the arc: the end stands within `eps`, and the carrier
-///   from its parameter through the end to the true root it stands for is
+///   from its parameter through the end to a true root of the turn is
 ///   within `eps`, wherever the parameter lies; it accounts for every true
 ///   root on the arc its run reaches so;
 /// - every true root on the arc is accounted for;
@@ -306,23 +306,51 @@ pub fn on_arc((t0, t1): (f64, f64), t: f64) -> bool {
 pub fn settled_meetings(
     meetings: &[crate::curve_face::cross::Meeting<f64>],
     truth: &exact::Truth,
+    arc: (f64, f64),
+    eps: f64,
+) -> Result<(), String> {
+    settled_outside(
+        meetings,
+        &[],
+        (&truth.roots, |t| truth.distance_at(t)),
+        arc,
+        eps,
+    )
+}
+
+/// **[`settled_meetings`] for an answer that may have refused**:
+/// `meetings` what it found, `windows` the stretches of the arc it says
+/// nothing inside, the truth stated as the true `roots` and the carrier's
+/// true `distance` from the surface at a parameter. A true root inside a
+/// window owes no meeting, and neither does an end inside one; every
+/// meeting found is held to the whole standard.
+pub fn settled_outside(
+    meetings: &[crate::curve_face::cross::Meeting<f64>],
+    windows: &[(f64, f64)],
+    (roots, distance): (&[f64], impl Fn(f64) -> f64),
     (t0, t1): (f64, f64),
     eps: f64,
 ) -> Result<(), String> {
     use crate::curve_face::cross::Place;
     use crate::curve_pair::SpanEnd;
     let mid = geom::mid_param(t0, t1);
-    let near = |t: f64| geom_core::period::Period::angle().near(t, mid);
-    let within = |a: f64, b: f64| {
-        (0..=16).all(|k| truth.distance_at(a + (b - a) * f64::from(k) / 16.0).abs() <= eps)
-    };
-    let on: Vec<f64> = truth
-        .roots
+    let by_angle = |t: f64, about: f64| geom_core::period::Period::angle().near(t, about);
+    let near = |t: f64| by_angle(t, mid);
+    let within =
+        |a: f64, b: f64| (0..=16).all(|k| distance(a + (b - a) * f64::from(k) / 16.0).abs() <= eps);
+    let on: Vec<f64> = roots
         .iter()
         .copied()
         .filter(|&r| on_arc((t0, t1), r))
         .map(near)
         .collect();
+    // The copy nearest a window's middle is in it where any copy is.
+    let unread = |t: f64| {
+        windows.iter().any(|&(lo, hi)| {
+            let t = by_angle(t, geom::mid_param(lo, hi));
+            lo <= t && t <= hi
+        })
+    };
     let mut met = vec![false; on.len()];
     for m in meetings {
         let at = near(match m.place {
@@ -334,7 +362,7 @@ pub fn settled_meetings(
                 if !on_arc((t0, t1), at) {
                     return Err(format!("an inside meeting at {at} stands off the arc"));
                 }
-                let off = truth.distance_at(at).abs();
+                let off = distance(at).abs();
                 if off > eps {
                     return Err(format!("an inside meeting at {at} stands {off:e} m off"));
                 }
@@ -347,7 +375,7 @@ pub fn settled_meetings(
             }
             Some(end) => {
                 let e = if end == SpanEnd::Start { t0 } else { t1 };
-                let off = truth.distance_at(e).abs();
+                let off = distance(e).abs();
                 if off > eps {
                     return Err(format!(
                         "a meeting at the {end:?} {off:e} m off the surface"
@@ -358,6 +386,11 @@ pub fn settled_meetings(
                         "a meeting at the {end:?} whose root {at} is not joined to it within eps"
                     ));
                 }
+                if !roots.iter().any(|&r| within(e, by_angle(r, e))) {
+                    return Err(format!(
+                        "a meeting at the {end:?} joined to no true root within eps"
+                    ));
+                }
                 for (k, &r) in on.iter().enumerate() {
                     if within(e, r) {
                         met[k] = true;
@@ -366,17 +399,16 @@ pub fn settled_meetings(
             }
         }
     }
-    if let Some(k) = met.iter().position(|m| !m) {
+    if let Some(k) = (0..on.len()).find(|&k| !met[k] && !unread(on[k])) {
         return Err(format!("the true root {} on the arc is not met", on[k]));
     }
     for (end, e) in [(SpanEnd::Start, t0), (SpanEnd::Stop, t1)] {
-        if truth.distance_at(e).abs() > eps {
+        if distance(e).abs() > eps || unread(e) {
             continue;
         }
-        let nearest = truth
-            .roots
+        let nearest = roots
             .iter()
-            .map(|&r| geom_core::period::Period::angle().near(r, e))
+            .map(|&r| by_angle(r, e))
             .min_by(|a, b| (a - e).abs().total_cmp(&(b - e).abs()));
         let owed = nearest.is_some_and(|r| within(e, r));
         if owed && !meetings.iter().any(|m| m.on_span.end() == Some(end)) {

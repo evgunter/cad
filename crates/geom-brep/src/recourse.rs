@@ -1166,11 +1166,11 @@ pub const PAST_REACH_RECOURSE: &str = geom_core::kernel_limit_recourse!();
 /// The recourse for a fitted-grade image handed to the closed-form door
 /// ([`crate::PcurveCertifyError::FittedGradeAtClosedFormDoor`]).
 pub const FITTED_GRADE_DOOR_RECOURSE: &str =
-    "Recourse: hand a Fitted or General image to certify_fitted or certify_stated_image";
+    "Recourse: hand a Fitted or General image to certify_stated_image";
 
 /// The recourse for a face whose surface is still pending
 /// ([`crate::SurfaceMiss::Pending`]).
-pub const PLACEHOLDER_RECOURSE: &str = "Recourse: describe the surface first, then ask again";
+pub const PENDING_SURFACE_RECOURSE: &str = "Recourse: describe the surface first, then ask again";
 
 /// The one recourse for a carrier whose parameter domain its chart
 /// image cannot be expressed on ([`crate::CarrierDomainRefusal`]), read by the
