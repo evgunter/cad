@@ -34,7 +34,8 @@ certified ends that may be wider than a point:
   takes an image's radius for its chart's.
 
 **At `Sym` the first four are closed**: `Sym::same_number` answers by the
-expression, so two parameters over one bracket are two values.
+expression, one node or a difference the structural question proves zero,
+so two parameters over one bracket are two values.
 
 **Established**: the wrong "yes" states a false bound at the comparator.
 Two vertical axes that move apart over `±0.05` share one bracket; read as

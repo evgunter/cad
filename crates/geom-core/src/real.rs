@@ -637,10 +637,11 @@ pub trait Real:
     /// value for the other on a yes.
     ///
     /// - **At a point scalar**: the same number. `−0` and `0` are one.
-    /// - **At [`crate::Sym`]**: one expression (one node), or two numbers
-    ///   that are the same point. Two moving values that merely share
-    ///   their brackets, or their ends, are two: `s` and `t` over one
-    ///   range, `x` and `(x + x) − x`.
+    /// - **At [`crate::Sym`]**: as its lane at a point. Over a box, one
+    ///   expression; two numbers that are the same point; or two with one
+    ///   bracket that the structural question proves one real (ERROR-DESIGN
+    ///   E12). Two moving values that merely share their brackets, or their
+    ///   ends, are two: `s` and `t` over one range, `x` and `(x + x) − x`.
     /// - **At a dual**: its value part's answer. The derivative takes no
     ///   part, so a dual reads the structure its base does (DUAL-DESIGN
     ///   DL3); a yes there is no claim that the two move alike.

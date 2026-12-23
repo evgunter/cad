@@ -5738,17 +5738,29 @@ impl<T: Real> Real for Sym<T> {
         self.read_as(|e| e.told_reading(), |x| x.told_reading())
     }
 
-    /// One node, which is one expression and so one real at every member.
-    /// Else: two numbers that are one
-    /// point, that value at every member, or two refusals. Two brackets
-    /// that agree say nothing.
+    /// At a lane that speaks for no box, the lane's answer. Over a box:
+    /// one node, which is one expression and so one real at every member;
+    /// two numbers that are one point, that value at every member; or two
+    /// brackets with the same ends whose difference is proven zero by the
+    /// structural question ([`crate::Expression::proves_zero`]: a stored
+    /// vertex and the end its carrier evaluates). Brackets that agree say
+    /// nothing alone; they only spare the question where they do not.
     fn same_number(self, other: Self) -> bool {
         let (a, b) = (self.own_number(), other.own_number());
-        let one_point = || match read::LaneBox::over_a_box(a).zip(read::LaneBox::over_a_box(b)) {
-            Some((a, b)) => a.same_structure(b),
-            None => a.same_number(b),
+        let Some((x, y)) = read::LaneBox::over_a_box(a).zip(read::LaneBox::over_a_box(b)) else {
+            return a.same_number(b);
         };
-        self.node() == other.node() || one_point() || (self.is_poison() && other.is_poison())
+        if self.node() == other.node() || x.same_structure(y) {
+            return true;
+        }
+        if x.is_poison() || y.is_poison() {
+            return self.is_poison() && other.is_poison();
+        }
+        x.same_number(y)
+            && (self - other)
+                .expression()
+                .and_then(crate::Expression::proves_zero)
+                .is_some()
     }
 
     fn zero() -> Self {

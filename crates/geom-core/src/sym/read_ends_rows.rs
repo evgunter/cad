@@ -176,6 +176,8 @@ fn one_value_is_one_expression_or_one_point() {
         both(x, again, false, "one pair of ends");
         both(x, other, false, "one bracket");
         both(x + lit(3.0), x + lit(3.0), true, "one expression");
+        both(x + lit(3.0), lit(3.0) + x, true, "one real, proven");
+        both(x + lit(3.0), other + lit(3.0), false, "one bracket, moved");
         both(lit(0.5) + lit(0.5), lit(1.0), true, "one point");
         both(lit(1.0), lit(2.0), false, "two points");
         both(lit(0.0), lit(-0.0), true, "zero");
