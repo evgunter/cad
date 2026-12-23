@@ -362,7 +362,7 @@ fn winds_as_the_oracle(
     );
     // A plane crossing records its pose's and its placement's verdicts,
     // a root read about a harmonic's centre the cut side of its crest's
-    // angle (`conic_harmonic_crest`), a root read beside a span's end
+    // angle (`geom::ConicRead::HarmonicCrest`), a root read beside a span's end
     // whether an end of the run joining it to the end is off the surface
     // (`curve_face_end_run_off`, one per end-side read: the end rule),
     // and a path's parallel and crest meet the direction they are placed
