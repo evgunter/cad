@@ -97,7 +97,7 @@ impl ViewerBehavior<'_> {
             Edited::Selection(selection) => self.selection_ui(ui, selection),
         }
         self.add_part_ui(ui);
-        super::hold::settle(ui, &edited);
+        super::hold::settle(ui, &edited, self.tools.edited_node());
     }
 
     /// **The selected node's failure under an open tool**: its name and
@@ -752,7 +752,7 @@ impl ViewerBehavior<'_> {
             gate.as_ref().err().map(|(words, _)| words.as_str()),
             |_| {},
         );
-        if closing.cancel {
+        if closing.cancel.clicked() {
             self.drafts.close_new_variable();
         }
         // The form closes when the document accepts the declaration

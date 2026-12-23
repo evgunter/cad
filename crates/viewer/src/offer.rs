@@ -125,23 +125,77 @@ impl<P, C, W> Offer<P, C, W> {
 /// records it (`Drafts::let_go`, [`crate::tools::Tools`]'s own).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dropped {
-    /// The node the draft edited, as the document the draft was made
-    /// over spoke it.
-    pub said: String,
+    /// What it held.
+    pub lost: Lost,
     /// Why it went.
     pub why: DropWhy,
-    /// Which editor held it.
-    pub editor: Editor,
 }
 
-/// **What opening a tool will let go of, before it is opened**: the
-/// changes pending in the profile editor on the profile `said`, in the
-/// words [`Dropped`] then says they went in.
-pub(crate) fn opening_loses(said: &str) -> String {
-    format!(
-        "{said}: the changes pending in the {} are discarded when it opens",
-        Editor::Profile
-    )
+/// **What leaving an editor loses**, whichever editor and whichever way
+/// it is left: said before, on the hover of each control that leaves it
+/// ([`Lost::goes`]), and after, on the line ([`Dropped`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lost {
+    /// Changes the document does not hold, pending in a live editor.
+    Changes {
+        /// The node they are of, as the document the draft was made over
+        /// spoke it.
+        said: String,
+        /// Which editor holds them.
+        editor: Editor,
+    },
+    /// Picks a tool holds that nothing was made of.
+    Picks {
+        /// The tool, by its name.
+        tool: String,
+        /// Each pick, or each set picked on one body.
+        picks: Vec<LostPick>,
+    },
+}
+
+/// One pick a tool lets go of, or one set of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LostPick {
+    /// How many were picked.
+    pub count: usize,
+    /// Its role and what it is, or how many on what.
+    pub said: String,
+}
+
+/// How many picks the words name; more are counted.
+const PICKS_NAMED: usize = 2;
+
+impl Lost {
+    /// **Before it goes**: the hover of a control that leaves the editor.
+    pub fn goes(&self) -> String {
+        format!("{self} will be discarded")
+    }
+
+    /// Whether it is one thing, for the verb.
+    fn is_one(&self) -> bool {
+        match self {
+            Self::Changes { .. } => false,
+            Self::Picks { picks, .. } => picks.iter().map(|pick| pick.count).sum::<usize>() == 1,
+        }
+    }
+}
+
+impl std::fmt::Display for Lost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Changes { said, editor } => {
+                write!(f, "{said}: the changes pending in the {editor}")
+            }
+            Self::Picks { tool, picks } if picks.len() > PICKS_NAMED => {
+                let count: usize = picks.iter().map(|pick| pick.count).sum();
+                write!(f, "{tool}: {count} picks")
+            }
+            Self::Picks { tool, picks } => {
+                let said: Vec<&str> = picks.iter().map(|pick| pick.said.as_str()).collect();
+                write!(f, "{tool}: {}", said.join(" and "))
+            }
+        }
+    }
 }
 
 /// **Why a door that acts on the profile `said` itself waits** while its
@@ -248,7 +302,12 @@ impl Dropped {
 
 impl std::fmt::Display for Dropped {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let picks = matches!(self.lost, Lost::Picks { .. });
         let why = match self.why {
+            DropWhy::Closed if picks => "the tool was closed",
+            DropWhy::ToolOpened if picks => "another was opened",
+            DropWhy::DocumentMoved if picks => "another document took this one's place",
+            DropWhy::NodeGone if picks => "the node it was opened on is no longer in the document",
             DropWhy::Undo => "undo took them back first; undo again to step the history",
             DropWhy::Closed => "the editor was closed",
             DropWhy::ToolOpened => "a tool was opened",
@@ -259,10 +318,7 @@ impl std::fmt::Display for Dropped {
             DropWhy::NodeGone => "it is no longer in the document",
             DropWhy::NotLanded => "the change they were made over did not land",
         };
-        write!(
-            f,
-            "{}: the changes pending in the {} were discarded — {why}",
-            self.said, self.editor
-        )
+        let were = if self.lost.is_one() { "was" } else { "were" };
+        write!(f, "{} {were} discarded — {why}", self.lost)
     }
 }

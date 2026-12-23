@@ -26,7 +26,7 @@ use pncad::quantity::UnitDef;
 use crate::blend::BlendKindChoice;
 use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
-use crate::offer::{DropWhy, Dropped, Editor};
+use crate::offer::{DropWhy, Dropped, Editor, Lost};
 use crate::onface::OnFaceTool;
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
@@ -1706,9 +1706,11 @@ impl Drafts {
     /// record of a drop, read by [`Self::take_dropped`].
     fn say_dropped(&mut self, said: String, why: DropWhy) {
         self.dropped.push(Dropped {
-            said,
+            lost: Lost::Changes {
+                said,
+                editor: Editor::Profile,
+            },
             why,
-            editor: Editor::Profile,
         });
     }
 
@@ -2495,9 +2497,11 @@ mod tests {
             ..sketch::TraceGesture::default()
         };
         let notice = super::Dropped {
-            said: "Profile".to_owned(),
+            lost: super::Lost::Changes {
+                said: "Profile".to_owned(),
+                editor: super::Editor::Profile,
+            },
             why: super::DropWhy::Undo,
-            editor: super::Editor::Profile,
         };
         let mut drafts = Drafts {
             // Chrome.

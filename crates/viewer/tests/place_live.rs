@@ -15,7 +15,7 @@
 use crate::common;
 
 use pncad::document::{
-    Constraint, Coord, Doc, Formula, Node, ProfileProgram, RecipeNodeId, TargetAxis,
+    Constraint, Coord, Doc, Formula, Node, ProfileProgram, RecipeNodeId, Speaker, TargetAxis,
 };
 use pncad::geom_core::Tol;
 use viewer::placement::PlacementEditor;
@@ -562,7 +562,7 @@ fn every_way_out_of_a_held_draft_says_it() {
         assert!(!tools.has_dropped(), "{door}: nothing let go of yet");
         leave(&mut tools);
         let said: Vec<String> = tools
-            .take_dropped()
+            .take_dropped(Speaker::TAG)
             .iter()
             .map(ToString::to_string)
             .collect();
@@ -576,9 +576,12 @@ fn every_way_out_of_a_held_draft_says_it() {
 
         // The same door over an editor that holds nothing says nothing.
         tools.open_placement(edit(copy).expect("a placement"));
-        let _ = tools.take_dropped();
+        let _ = tools.take_dropped(Speaker::TAG);
         leave(&mut tools);
-        assert!(tools.take_dropped().is_empty(), "{door}: nothing was held");
+        assert!(
+            tools.take_dropped(Speaker::TAG).is_empty(),
+            "{door}: nothing was held"
+        );
     }
 }
 
@@ -663,7 +666,7 @@ fn a_bundle_changed_under_a_held_mate_says_it_went() {
         let events = holding.reconcile(doc, session.landed_pair());
         assert!(!events.iter().any(left), "{what}: said once: {events:?}");
         let said: Vec<String> = holding
-            .take_dropped()
+            .take_dropped(Speaker::TAG)
             .iter()
             .map(ToString::to_string)
             .collect();
@@ -676,7 +679,10 @@ fn a_bundle_changed_under_a_held_mate_says_it_went() {
         );
         let events = quiet.reconcile(doc, session.landed_pair());
         assert!(events.iter().any(left), "{what}: its own news: {events:?}");
-        assert!(quiet.take_dropped().is_empty(), "{what}: nothing was held");
+        assert!(
+            quiet.take_dropped(Speaker::TAG).is_empty(),
+            "{what}: nothing was held"
+        );
     }
 }
 

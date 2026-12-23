@@ -49,7 +49,7 @@ use crate::combine::{
     AssertionEvent, AssertionTool, BooleanTool, LoftTool, MirrorTool, PartTool, PatternTool,
     PlaneEvent, RepickEvent, RepickTool, SplitTool,
 };
-use crate::offer::{DropWhy, Dropped, Editor};
+use crate::offer::{DropWhy, Dropped, Editor, Lost, LostPick};
 use crate::onface::{OnFaceEvent, OnFaceTool};
 use crate::pickcache::NotIndexed;
 use crate::pickindex::{PickIndex, PickKinds};
@@ -636,7 +636,133 @@ pub enum OpenTool {
     ProfileOnFace(OnFaceTool),
 }
 
+/// **What was let go of and is not yet said.**
+#[derive(Debug)]
+enum Left {
+    /// A tool left holding picks, said by the document on screen as they
+    /// are said ([`Tools::take_dropped`]).
+    Picks(Box<OpenTool>),
+    /// Changes, as their editor said them.
+    Changes(Lost),
+}
+
+/// The changes the placement editor holds on `said`.
+fn placement_changes(said: &pncad::document::SpokenNode) -> Lost {
+    Lost::Changes {
+        said: crate::tree::spelled(said),
+        editor: Editor::Placement,
+    }
+}
+
+/// The speaker for picks said as their tool kept them.
+fn unread() -> Speaker<'static> {
+    // docless-speaker: admitted — a tool's picks, said by the label it kept of each: over a
+    // document replaced, whose ids the one on screen may hold for other nodes, and to ask only
+    // whether there are any
+    Speaker::TAG
+}
+
 impl OpenTool {
+    /// **What leaving this tool for `why` lets go of**, said by `by`:
+    /// the one answer, read by each way out before and after. The
+    /// placement editor's is a change the document does not hold
+    /// ([`PlacementEditor::closing_loses`]); every other tool's is its
+    /// picks, nothing having been made of them. `None` where it holds
+    /// nothing, or keeps it: the profile-on-a-face tool keeps what it was
+    /// drawn on for its next opening ([`OnFaceTool::at_rest`]), but over
+    /// another document.
+    fn leaving_loses(&self, why: DropWhy, by: Speaker<'_>) -> Option<Lost> {
+        use crate::tree::said;
+        let each = |seated: Vec<crate::seats::Seated>| {
+            seated
+                .into_iter()
+                .filter_map(|(role, held)| {
+                    Some(LostPick {
+                        count: 1,
+                        said: format!("{role} ({})", said(&held?)),
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        let counted = |count: usize, noun: &str| {
+            let s = if count == 1 { "" } else { "s" };
+            format!("{count} {noun}{s}")
+        };
+        let body = |node| {
+            said(&crate::seats::pick_said(
+                by,
+                node,
+                &crate::seats::Port::ALONE,
+                crate::seats::Seat::ShelledBody,
+            ))
+        };
+        let mut name = self.kind().name();
+        let picks = match self {
+            Self::Place(tool) => {
+                return tool.closing_loses().map(placement_changes);
+            }
+            Self::Boolean(tool) => each(tool.seated(by)),
+            Self::Split(tool) => each(tool.seated(by)),
+            Self::Mirror(tool) => each(tool.seated(by)),
+            Self::Pattern(tool) => each(crate::seats::seated(tool.seats(), by)),
+            Self::Part(tool) => each(crate::seats::seated(tool.seats(), by)),
+            Self::Assertion(tool) => each(tool.seated(by)),
+            Self::Loft(tool) => each(tool.seated(by)),
+            Self::Blend(tool) => tool
+                .spoken_target()
+                .map(|target| LostPick {
+                    count: tool.count(),
+                    said: format!("{} on {}", counted(tool.count(), "edge"), body(target)),
+                })
+                .into_iter()
+                .collect(),
+            Self::Shell(tool) => tool
+                .spoken_target()
+                .map(|target| {
+                    let body = body(target);
+                    let faces = tool.faces().len();
+                    LostPick {
+                        count: tool.count(),
+                        said: match faces {
+                            0 => format!("{} ({body})", crate::seats::Seat::ShelledBody.name()),
+                            _ => format!("{} on {body}", counted(faces, "face")),
+                        },
+                    }
+                })
+                .into_iter()
+                .collect(),
+            Self::Repick(tool) => {
+                name = tool.name();
+                let mut picks = each(vec![tool.seated(by)]);
+                for pick in &mut picks {
+                    pick.count = tool.count();
+                }
+                picks
+            }
+            Self::ProfileOnFace(tool) => {
+                let held = |role: &str, said: String| LostPick {
+                    count: 1,
+                    said: format!("{role} ({said})"),
+                };
+                let on = (why == DropWhy::DocumentMoved)
+                    .then(|| {
+                        let on = match (tool.face(), tool.datum()) {
+                            (Some(face), _) => Said(face, by).sentence(),
+                            (None, Some(datum)) => pncad::document::sentence!(by.mention(datum)),
+                            (None, None) => return None,
+                        };
+                        Some(held(crate::seats::FaceRole::DrawnOn.name(), said(&on)))
+                    })
+                    .flatten();
+                let trace = tool
+                    .trace()
+                    .map(|face| held("face to trace", said(&Said(face, by).sentence())));
+                on.into_iter().chain(trace).collect()
+            }
+        };
+        (!picks.is_empty()).then_some(Lost::Picks { tool: name, picks })
+    }
+
     /// The tool of `kind`, holding nothing; `None` for the re-pick tool,
     /// which is opened on a slot ([`Tools::open_repick`]) and has no
     /// state of its own without one.
@@ -716,28 +842,20 @@ fn on_body_pick(selection: &Selection, pick: impl FnOnce(RecipeNodeId, Option<u3
 /// an editor held as it closed is said whichever way it was closed.
 #[derive(Debug, Default)]
 pub struct Tools {
-    /// The open tool; written by `Self::put` alone.
+    /// The open tool; written by `Self::swap` alone.
     open: Option<OpenTool>,
     /// What the profile-on-a-face tool holds while it is closed
     /// ([`OnFaceTool::at_rest`]): empty while it is open.
     on_face_rest: OnFaceTool,
-    /// The drafts let go of and not yet said ([`Self::take_dropped`]).
-    dropped: Vec<Dropped>,
+    /// The tools left holding what goes with them, and why, not yet said
+    /// ([`Self::take_dropped`]).
+    left: Vec<(Left, DropWhy)>,
     /// The kind of the mate row a datum being made opens its editor with
     /// ([`Self::awaiting_datum`]).
     datum_kind: Option<pncad::document::VarKind>,
     /// The face selected when it was asked for, which that row reads on
     /// its far side ([`Self::awaiting_datum`]).
     datum_face: Option<crate::session::FaceSelection>,
-}
-
-/// The placement editor's draft on `said`, let go of for `why`.
-fn placement_dropped(said: &pncad::document::SpokenNode, why: DropWhy) -> Dropped {
-    Dropped {
-        said: crate::tree::spelled(said),
-        why,
-        editor: Editor::Placement,
-    }
 }
 
 /// **What the Properties pane edits**: one thing, so a click has one
@@ -793,48 +911,69 @@ impl Tools {
     }
 
     /// **`next` open in place of what was: the one leaving rule.** Every
-    /// way a tool closes goes through here, so the placement editor's
-    /// draft is let go of, for `why`, in one place, and recorded where
-    /// closing loses something ([`PlacementEditor::closing_loses`]). The other tools hold picks
-    /// that nothing was made of yet, and those go with the panel that
-    /// showed them.
+    /// way a tool closes with its work undone goes through here, so what
+    /// it holds is let go of, for `why`, in one place, and kept to be
+    /// said ([`OpenTool::leaving_loses`]).
     fn put(&mut self, next: Option<OpenTool>, why: DropWhy) {
-        match core::mem::replace(&mut self.open, next) {
-            Some(OpenTool::Place(tool)) => {
-                if let Some(said) = tool.closing_loses() {
-                    self.dropped.push(placement_dropped(said, why));
-                }
-            }
-            Some(OpenTool::ProfileOnFace(tool)) => self.on_face_rest = tool.at_rest(),
-            None
-            | Some(
-                OpenTool::Boolean(_)
-                | OpenTool::Split(_)
-                | OpenTool::Pattern(_)
-                | OpenTool::Blend(_)
-                | OpenTool::Part(_)
-                | OpenTool::Mirror(_)
-                | OpenTool::Assertion(_)
-                | OpenTool::Loft(_)
-                | OpenTool::Shell(_)
-                | OpenTool::Repick(_),
-            ) => {}
+        let Some(tool) = self.swap(next) else {
+            return;
+        };
+        match tool.leaving_loses(why, unread()) {
+            Some(Lost::Picks { .. }) => self.left.push((Left::Picks(Box::new(tool)), why)),
+            Some(changes @ Lost::Changes { .. }) => self.left.push((Left::Changes(changes), why)),
+            None => {}
+        }
+    }
+
+    /// `next` open in place of what was, which is handed back.
+    fn swap(&mut self, next: Option<OpenTool>) -> Option<OpenTool> {
+        let was = core::mem::replace(&mut self.open, next);
+        if let Some(OpenTool::ProfileOnFace(tool)) = &was {
+            self.on_face_rest = tool.clone().at_rest();
         }
         if let Some(OpenTool::ProfileOnFace(tool)) = &mut self.open {
             *tool = core::mem::take(&mut self.on_face_rest);
         }
+        was
     }
 
-    /// Whether a draft let go of is waiting to be said.
+    /// **The open tool's edit committed**: it closes, and what it held is
+    /// in the document, so nothing is let go of.
+    pub fn committed(&mut self) {
+        self.swap(None);
+    }
+
+    /// **What leaving the open tool now would let go of**, said by `by`:
+    /// what the hover of every control that leaves it says beforehand.
+    pub fn leaving_loses(&self, by: Speaker<'_>) -> Option<Lost> {
+        self.open.as_ref()?.leaving_loses(DropWhy::Closed, by)
+    }
+
+    /// Whether something let go of is waiting to be said.
     pub fn has_dropped(&self) -> bool {
-        !self.dropped.is_empty()
+        !self.left.is_empty()
     }
 
-    /// **The placement drafts let go of since last asked**, for the
-    /// status line.
-    #[must_use = "a draft let go of is only reported if it is said"]
-    pub fn take_dropped(&mut self) -> Vec<Dropped> {
-        core::mem::take(&mut self.dropped)
+    /// **What the tools left let go of since last asked**, for the status
+    /// line, said by `by`; or as the tool kept it where the document it
+    /// was picked in is no longer the one `by` speaks for.
+    #[must_use = "what was let go of is only reported if it is said"]
+    pub fn take_dropped(&mut self, by: Speaker<'_>) -> Vec<Dropped> {
+        core::mem::take(&mut self.left)
+            .into_iter()
+            .filter_map(|(left, why)| {
+                let by = if why == DropWhy::DocumentMoved {
+                    unread()
+                } else {
+                    by
+                };
+                let lost = match left {
+                    Left::Picks(tool) => tool.leaving_loses(why, by)?,
+                    Left::Changes(lost) => lost,
+                };
+                Some(Dropped { lost, why })
+            })
+            .collect()
     }
 
     /// The open profile-on-a-face tool, by reference (the read-door
@@ -898,6 +1037,16 @@ impl Tools {
         match self.open_kind() {
             Some(kind) => Edited::Tool(kind),
             None => Edited::Selection(selection.clone()),
+        }
+    }
+
+    /// **The node the open tool edits**, where it edits one: a placement,
+    /// or the node whose read is re-picked. Every other tool makes one.
+    pub fn edited_node(&self) -> Option<RecipeNodeId> {
+        match self.open.as_ref()? {
+            OpenTool::Place(tool) => tool.door().map(|door| door.placement),
+            OpenTool::Repick(tool) => Some(tool.node()),
+            _ => None,
         }
     }
 
@@ -1154,8 +1303,10 @@ impl Tools {
             return false;
         };
         tool.discard(doc);
-        self.dropped
-            .push(placement_dropped(&doc.spoken(placement), DropWhy::Undo));
+        self.left.push((
+            Left::Changes(placement_changes(&doc.spoken(placement))),
+            DropWhy::Undo,
+        ));
         true
     }
 
@@ -1294,13 +1445,13 @@ impl Tools {
         let Self {
             open: _,
             on_face_rest: _,
-            dropped,
+            left,
             datum_kind: _,
             datum_face: _,
         } = core::mem::take(self);
         *self = Self {
             // A drop is said over the document that follows it.
-            dropped,
+            left,
             // A datum awaited was to be made in the document replaced.
             ..Self::default()
         };
@@ -1593,7 +1744,8 @@ impl Tools {
                             PlacementEvent::PlacementGone { .. } => DropWhy::NodeGone,
                             _ => return true,
                         };
-                        self.dropped.push(placement_dropped(&said, why));
+                        self.left
+                            .push((Left::Changes(placement_changes(&said)), why));
                         false
                     });
                 }

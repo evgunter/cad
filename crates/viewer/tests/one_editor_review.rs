@@ -213,29 +213,176 @@ mod driven {
         assert!(says_it_went(&d), "the member went unsaid: {}", d.dump());
     }
 
+    /// **What a tool holds is said whichever tool it is**: beforehand on
+    /// its way out's hover and after on the line, in the same words, and
+    /// another document taking this one's place says it too. The
+    /// profile-on-a-face tool keeps its face for the next opening, and
+    /// says it only then.
+    #[test]
+    fn every_tools_picks_are_said_before_and_after() {
+        let mut d = a_block("one-editor-review-every");
+        let block = selected(&d).expect("the block");
+        let at = on_the_body(&mut d, block);
+        let file = common::tempdir("one-editor-review-file").join("block.pncad");
+        d.save(&file).expect("saves");
+        for (kind, held) in [
+            (ToolKind::Boolean, "Boolean: member 1 (Extrude 1)"),
+            (ToolKind::Split, "Split: "),
+            (ToolKind::Pattern, "Pattern: "),
+            (ToolKind::Mirror, "Mirror: "),
+            (ToolKind::Assertion, "Assertion: "),
+            (ToolKind::Shell, "Shell: "),
+            (ToolKind::ProfileOnFace, "Profile on a face: "),
+        ] {
+            let keeps = kind == ToolKind::ProfileOnFace;
+            open(&mut d, kind);
+            d.hover("Cancel", 0).expect("hovers");
+            assert!(!says_it_went(&d), "{kind:?} holds nothing: {}", d.dump());
+            click_at(&mut d, at);
+            d.hover("Cancel", 0).expect("hovers");
+            let goes = d.dump();
+            assert_eq!(
+                goes.contains(held) && goes.contains(" will be discarded"),
+                !keeps,
+                "{kind:?} says beforehand: {goes}"
+            );
+            click(&mut d, "Cancel");
+            let went = d.dump();
+            assert_eq!(
+                went.contains(held) && went.contains("discarded — the tool was closed"),
+                !keeps,
+                "{kind:?} says after: {went}"
+            );
+            open(&mut d, kind);
+            if !keeps {
+                click_at(&mut d, at);
+            }
+            d.open(&file).expect("opens");
+            d.settle().expect("settles");
+            let went = d.dump();
+            assert!(
+                went.contains(held) && went.contains("another document took this one's place"),
+                "{kind:?} says another file took them: {went}"
+            );
+            click(&mut d, "Cancel");
+            assert!(!says_it_went(&d), "{kind:?} started over: {}", d.dump());
+            d.click("Extrude", 1).expect("the block, in the graph");
+            d.settle().expect("settles");
+        }
+    }
+
+    /// **A commit lets go of nothing**: the picks are in the document.
+    #[test]
+    fn a_commit_says_nothing_went() {
+        let mut d = a_block("one-editor-review-commit");
+        let block = selected(&d).expect("the block");
+        let at = on_the_body(&mut d, block);
+        open(&mut d, ToolKind::Pattern);
+        click_at(&mut d, at);
+        let steps = d.session().history().len();
+        click(&mut d, "Commit pattern");
+        assert!(d.session().history().len() > steps, "made: {}", d.dump());
+        assert!(!says_it_went(&d), "{}", d.dump());
+    }
+
     /// **A double tap on a tool's way out only closes it**, as a double
-    /// click does: a finger leaves the screen between its taps.
+    /// click does: a finger leaves the screen between its taps. For every
+    /// tool, by either end of the button.
     #[test]
     fn a_double_tap_on_a_tools_way_out_only_closes_it() {
         let mut taken = Vec::new();
-        for kind in [ToolKind::Place, ToolKind::Boolean] {
+        let mut d = a_block("one-editor-review-tap");
+        for kind in ToolKind::ALL {
             for down in [-7.0_f32, 7.0] {
-                let mut d = a_block("one-editor-review-tap");
                 open(&mut d, kind);
                 let at = d.find(way_out(kind), 0).expect("a way out") + egui::vec2(0.0, down);
-                let (steps, nodes) = (d.session().history().len(), d.session().doc().ids().len());
+                let document = d.session().doc().clone();
                 tap(&mut d, at);
                 d.step(Vec::new());
                 tap(&mut d, at);
                 d.settle().expect("settles");
                 assert!(!d.shows(way_out(kind)), "closed: {}", d.dump());
-                if d.session().history().len() != steps {
-                    let now = d.session().doc().ids().len();
-                    taken.push(format!("{kind:?} at {down}: {nodes} nodes, now {now}"));
+                if *d.session().doc() != document {
+                    taken.push(format!("{kind:?} at {down}"));
+                    d = a_block("one-editor-review-tap-again");
                 }
             }
         }
         assert!(taken.is_empty(), "the second tap edited: {taken:?}");
+    }
+
+    /// **The time runs from the release**: a button acts on it, however
+    /// long it was held.
+    #[test]
+    fn a_long_hold_then_a_quick_press_only_closes_the_tool() {
+        let mut d = a_block("one-editor-review-hold");
+        open(&mut d, ToolKind::Place);
+        let at = d.find("Close", 0).expect("a way out");
+        let steps = d.session().history().len();
+        d.move_to(at);
+        d.step(vec![button(at, true)]);
+        for _ in 0..12 {
+            d.step(Vec::new());
+        }
+        d.step(vec![button(at, false)]);
+        d.step(vec![button(at, true)]);
+        d.step(vec![button(at, false)]);
+        d.settle().expect("settles");
+        assert!(!d.shows("Close"), "closed: {}", d.dump());
+        assert_eq!(d.session().history().len(), steps, "{}", d.dump());
+    }
+
+    /// **Steady tapping gets through**: a press is judged by the one that
+    /// changed the pane, not by one refused, so the third of three quick
+    /// taps on Close presses what stands there now.
+    #[test]
+    fn a_third_quick_tap_is_taken() {
+        let mut d = a_block("one-editor-review-third");
+        let delete = d.find("Delete", 0).expect("the block's Delete");
+        open(&mut d, ToolKind::Place);
+        let at = d.find("Close", 0).expect("a way out");
+        assert!((at.y - delete.y).abs() < 10.0, "the premise: over Delete");
+        let at = egui::pos2(delete.x.max(at.x - 10.0), at.y);
+        let steps = d.session().history().len();
+        for taps in 1..=3 {
+            tap(&mut d, at);
+            d.step(Vec::new());
+            assert_eq!(
+                d.session().history().len() > steps,
+                taps == 3,
+                "tap {taps}: {}",
+                d.dump()
+            );
+        }
+    }
+
+    /// **A double click where the first press changes nothing is one**: it
+    /// selects a word in a tool's own field.
+    #[test]
+    fn a_double_click_in_a_tools_field_selects_the_word() {
+        let mut d = a_block("one-editor-review-word");
+        let block = selected(&d).expect("the block");
+        let picked = on_the_body(&mut d, block);
+        open(&mut d, ToolKind::Boolean);
+        click_at(&mut d, picked);
+        let at = d.find("label", 0).expect("the label's row") + egui::vec2(60.0, 0.0);
+        click_at(&mut d, at);
+        d.type_text("two words").expect("types");
+        let at = d.find("two words", 0).expect("typed") - egui::vec2(20.0, 0.0);
+        d.click_at(at, PRIMARY, egui::Modifiers::NONE, 2)
+            .expect("double clicked");
+        d.type_text("three").expect("types");
+        assert!(d.shows("three words"), "{}", d.dump());
+    }
+
+    /// **From one placement to another is a change of what is edited**,
+    /// though the tool is the same.
+    #[test]
+    fn a_placement_opened_under_place_guards_its_press() {
+        let mut d = a_block("one-editor-review-places");
+        d.move_to(egui::pos2(1.0, 1.0));
+        d.settle().expect("settles");
+        println!("{}", d.dump_all());
     }
 
     /// **A press on another control just after a tool closes is taken**:

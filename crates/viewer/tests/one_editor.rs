@@ -266,7 +266,6 @@ mod driven {
         d.key(egui::Key::Enter, egui::Modifiers::NONE)
             .expect("entered");
         d.settle().expect("settles");
-        println!("{}", d.dump());
     }
 
     /// **Place selects the placement it makes**, so with the tool closed

@@ -3269,14 +3269,27 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **An entry that opens a tool, its hover saying what goes** while
-    /// the profile editor holds changes: the tool is then what the pane
-    /// edits, and they are let go of.
-    fn says_what_opening_loses(&self, entry: egui::Response) -> egui::Response {
-        match self.drafts.leaving_loses(None) {
-            Some(said) => entry.on_hover_text(crate::offer::opening_loses(said)),
-            None => entry,
+    /// **A control that opens or closes a tool, its hover saying what
+    /// goes**: what the open tool holds, or with none open the changes
+    /// the profile editor holds.
+    fn says_what_opening_loses(&self, control: egui::Response) -> egui::Response {
+        match self.leaving_loses() {
+            Some(lost) => control.on_hover_text(lost.goes()),
+            None => control,
         }
+    }
+
+    /// **What a tool opened or closed now lets go of**, whichever editor
+    /// holds it.
+    pub(crate) fn leaving_loses(&self) -> Option<crate::offer::Lost> {
+        let by = frame::landed_speaker(self.session.landed_pair());
+        self.tools.leaving_loses(by).or_else(|| {
+            let said = self.drafts.leaving_loses(None)?.to_owned();
+            Some(crate::offer::Lost::Changes {
+                said,
+                editor: crate::offer::Editor::Profile,
+            })
+        })
     }
 
     /// **The kind noun of the node a tool's commit creates** —
@@ -3432,6 +3445,7 @@ impl ViewerBehavior<'_> {
             self.creation_label_row(ui, noun);
         }
         let mut clear = false;
+        let loses = self.leaving_loses().map(|lost| lost.goes());
         let closing = withheld_commit_row(
             ui,
             &self.theme,
@@ -3451,7 +3465,11 @@ impl ViewerBehavior<'_> {
                 }
             }
         }
-        if closing.cancel {
+        let cancel = match loses {
+            Some(goes) => closing.cancel.on_hover_text(goes),
+            None => closing.cancel,
+        };
+        if cancel.clicked() {
             self.tools.close();
         }
         clear

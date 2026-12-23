@@ -2056,7 +2056,7 @@ impl ViewerApp {
                 // what lets this close "the" tool without asking which
                 // op came from which panel.
                 None if tool_edit => {
-                    self.tools.close();
+                    self.tools.committed();
                     self.drafts.accepted(&accepted_op);
                     self.drafts
                         .creation_landed(self.session.committed_doc(), made);
@@ -2102,11 +2102,14 @@ impl ViewerApp {
             // dropped before anything is spoken from it.
             self.respeak_held();
         }
-        // Every pending draft let go of — before the batch (the
+        // Everything pending let go of — before the batch (the
         // selection left it, the document moved under it, its editor
         // closed) or in it (an undo, a replaced document) — is said, here
         // and only here.
-        for dropped in [self.drafts.take_dropped(), self.tools.take_dropped()] {
+        let left = self
+            .tools
+            .take_dropped(frame::landed_speaker(self.session.landed_pair()));
+        for dropped in [self.drafts.take_dropped(), left] {
             notices.extend(dropped.iter().map(crate::offer::Dropped::notice));
         }
         let refusal = frame::batch_refusal(refusal, &performed, self.session.committed_doc());
@@ -2739,7 +2742,7 @@ impl ViewerApp {
         {
             ops.push(SessionOp::NewDocument { name });
         }
-        if closing.commit || closing.cancel {
+        if closing.commit || closing.cancel.clicked() {
             self.drafts.new_doc_name = None;
         }
     }
@@ -3117,8 +3120,10 @@ impl ViewerApp {
 impl eframe::App for ViewerApp {
     /// Between one frame and the next: what egui holds that takes an
     /// Escape ([`crate::widgets::escape::between_frames`]).
-    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
+    /// And the presses the pane does not take ([`crate::pane::hold::judge`]).
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::widgets::escape::between_frames(ctx);
+        crate::pane::hold::judge(ctx, raw_input);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

@@ -25,12 +25,12 @@
 //! is drawn again, so the frame the pointer leaves on shows the rows
 //! where a pointer arriving from it finds them.
 //!
-//! **A press that changed what the pane edits reaches nothing drawn in
-//! its place** ([`settle`]): the pane is then another set of rows, so a
-//! double click on a tool's Close would put its second press on whatever
-//! came to stand there, a Delete included, and one on a button that
-//! opens a tool would put it on the tool's Close. Until the pointer moves off
-//! the press or a double click's time has run, the pane takes no press.
+//! **A press that changed what the pane edits is not pressed twice**
+//! ([`judge`]): the pane is then another set of rows, so a double click
+//! on a tool's Close would put its second press on whatever came to
+//! stand there, a Delete included, and one on a button that opens a tool
+//! would put it on the tool's Close. That second press never reaches
+//! the pane; a press on any other place, or at any later time, does.
 //!
 //! **The pane's rows** are what the pane draws, within the pane (not
 //! the room past their end, nor beside their widest row), and each
@@ -142,10 +142,9 @@ struct Hold {
     reserved: f32,
     /// How far this hold has scrolled the pane and not given back.
     scrolled: f32,
-    /// Where the pointer was, and when, as what the pane edits changed
-    /// under it: the second press of a double click there is not for the
-    /// rows that came.
-    struck: Option<(egui::Pos2, f64)>,
+    /// The node the open tool edits, where it edits one: another is
+    /// another thing edited, under one tool.
+    on: Option<pncad::document::RecipeNodeId>,
 }
 
 fn id() -> egui::Id {
@@ -269,8 +268,13 @@ pub(crate) fn outstanding(ctx: &egui::Context) -> (f32, f32) {
 }
 
 /// **Take up what the blocks did this pass**, at the pane's foot, under
-/// `edited`. Pads the foot while a held scroll is outstanding.
-pub(crate) fn settle(ui: &mut egui::Ui, edited: &Edited) {
+/// `edited`, and `on` the node the open tool edits. Pads the foot while
+/// a held scroll is outstanding.
+pub(crate) fn settle(
+    ui: &mut egui::Ui,
+    edited: &Edited,
+    on: Option<pncad::document::RecipeNodeId>,
+) {
     let mut hold = load(ui.ctx());
     let now = core::mem::take(&mut hold.now);
     // A frame's first pass starts from where the last frame ended; a
@@ -312,21 +316,9 @@ pub(crate) fn settle(ui: &mut egui::Ui, edited: &Edited) {
     let (reserved, scrolled) = (hold.reserved, hold.scrolled);
     let was = hold.base.clone();
     let pointer = hold.pointer;
-    if hold.edited != *edited {
-        // Anywhere in the pane: the rows that came may reach past the
-        // ones the pointer was judged against.
-        hold.struck = ui
-            .input(|input| input.pointer.latest_pos().map(|at| (at, input.time)))
-            .filter(|(at, _)| ui.clip_rect().contains(*at));
-    }
-    hold.struck = hold.struck.filter(|&struck| still_struck(ui.ctx(), struck));
-    if hold.struck.is_some() {
-        // Drawn over the rows, and so in front of each of them.
-        ui.interact(
-            ui.clip_rect(),
-            id().with(STRUCK),
-            egui::Sense::click_and_drag(),
-        );
+    if hold.edited != *edited || hold.on != on {
+        hold.on = on;
+        changed_the_pane(ui);
     }
     if hold.edited != *edited || pointer.is_none() {
         // Given back: nothing the person points at is held. The pass is
@@ -394,22 +386,85 @@ pub(crate) fn settle(ui: &mut egui::Ui, edited: &Edited) {
     }
 }
 
-/// What senses a press the pane does not take ([`Hold::struck`]).
-const STRUCK: &str = "struck";
+/// Where the presses are kept between frames.
+const PRESSED: &str = "pressed";
 
-/// Whether a press now is still the last one's double click: made where
-/// it was, and in its time, both as egui judges them. Asks for the frame
-/// its time runs out on.
-fn still_struck(ctx: &egui::Context, (at, when): (egui::Pos2, f64)) -> bool {
-    let options = ctx.options(|options| options.input_options.clone());
-    let (now, pointer) = ctx.input(|input| (input.time, input.pointer.latest_pos()));
-    let left = when + options.max_double_click_delay - now;
-    let still =
-        left > 0.0 && pointer.is_some_and(|pointer| pointer.distance(at) <= options.max_click_dist);
-    if still {
-        ctx.request_repaint_after(core::time::Duration::from_secs_f64(left));
-    }
-    still
+/// **The last press taken**, as [`judge`] reads the next against it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Pressed {
+    /// Where it landed.
+    at: egui::Pos2,
+    /// When it was released, `None` while it is down or before any.
+    released: Option<f64>,
+    /// The pane as it was drawn once what it edits had changed after the
+    /// press, `None` where the press changed nothing.
+    changed: Option<egui::Rect>,
+    /// Whether a press refused is down: its release is refused with it.
+    refusing: bool,
+}
+
+/// What the pane edits changed: by the last press, where there is one
+/// ([`judge`] asks how long ago).
+fn changed_the_pane(ui: &egui::Ui) {
+    let pane = ui.clip_rect();
+    ui.ctx().data_mut(|data| {
+        let last: &mut Pressed = data.get_temp_mut_or_default(id().with(PRESSED));
+        last.changed = Some(pane);
+    });
+}
+
+/// **Refuse the second press of a double click whose first changed what
+/// the pane edits**, before anything reads it: out of the frame's raw
+/// input, so it acts on nothing drawn in the first one's place, and with
+/// its release, whichever frame that comes in. All three hold of it:
+///
+/// - an earlier press changed what the pane edits, and this one is on the
+///   pane;
+/// - it lands within egui's click distance of where that press landed;
+/// - it starts within egui's double-click time of that press's release.
+///
+/// It is compared with the press that changed the pane, never with one
+/// refused, so steady tapping gets through. A finger's two taps can land
+/// further apart than that distance, and the second is then taken.
+pub(crate) fn judge(ctx: &egui::Context, input: &mut egui::RawInput) {
+    let options = ctx.options(|options| options.input_options);
+    let now = input
+        .time
+        .unwrap_or_else(|| ctx.input(|last| last.time) + f64::from(input.predicted_dt));
+    let mut last = ctx
+        .data(|data| data.get_temp::<Pressed>(id().with(PRESSED)))
+        .unwrap_or_default();
+    input.events.retain(|event| {
+        let egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            ..
+        } = event
+        else {
+            return true;
+        };
+        if !pressed {
+            let refused = core::mem::take(&mut last.refusing);
+            if !refused {
+                last.released = Some(now);
+            }
+            return !refused;
+        }
+        last.refusing = last.changed.is_some_and(|pane| pane.contains(*pos))
+            && last.at.distance(*pos) <= options.max_click_dist
+            && last
+                .released
+                .is_some_and(|then| now - then < options.max_double_click_delay);
+        if !last.refusing {
+            last = Pressed {
+                at: *pos,
+                ..Pressed::default()
+            };
+        }
+        !last.refusing
+    });
+    ctx.data_mut(|data| data.insert_temp(id().with(PRESSED), last));
 }
 
 /// `layout` with every block moved down by `by`.
@@ -602,7 +657,7 @@ mod tests {
                         let said = ui.label("ROW ROW ROW ROW");
                         row.set(said.rect.top());
                         ui.add_space(600.0);
-                        settle(ui, &Edited::default());
+                        settle(ui, &Edited::default(), None);
                     });
             });
             frame.set(frame.get() + 1);
@@ -671,7 +726,7 @@ mod tests {
                         let said = ui.label("ROW ROW ROW ROW");
                         row.set(said.rect.top());
                         ui.add_space(600.0);
-                        settle(ui, &Edited::default());
+                        settle(ui, &Edited::default(), None);
                     });
             });
             frame.set(frame.get() + 1);
@@ -839,7 +894,7 @@ mod tests {
                         let said = ui.label("ROW ROW ROW ROW");
                         row.set(said.rect.top());
                         ui.add_space(if tall { 600.0 } else { 20.0 });
-                        settle(ui, &Edited::default());
+                        settle(ui, &Edited::default(), None);
                     });
             });
             output.textures_delta.clear();
@@ -925,7 +980,7 @@ mod tests {
                                 .order(egui::Order::Foreground)
                                 .fixed_pos(row.rect.left_bottom() + egui::vec2(0.0, 60.0))
                                 .show(ui.ctx(), |ui| item.set(ui.label("ITEM").rect));
-                            settle(ui, &Edited::default());
+                            settle(ui, &Edited::default(), None);
                         });
                 });
                 output.textures_delta.clear();
@@ -982,7 +1037,7 @@ mod tests {
                         let said = ui.label("ROW ROW ROW ROW");
                         row.set(said.rect.top());
                         ui.add_space(600.0);
-                        settle(ui, &Edited::default());
+                        settle(ui, &Edited::default(), None);
                     });
             });
             output.textures_delta.clear();
@@ -1217,7 +1272,7 @@ mod reviewer_tests {
                             }
                             ui.add_space(scene.tail);
                             foot.set(ui.min_rect().bottom());
-                            settle(ui, &Edited::default());
+                            settle(ui, &Edited::default(), None);
                         });
                 });
                 if let Some((order, rect)) = scene.foreign {

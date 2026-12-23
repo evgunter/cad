@@ -1111,7 +1111,18 @@ pub(crate) fn respeak_each(held: &mut [Option<SpokenNode>], doc: &Doc<ProfilePro
 /// label the seat kept — the label the drop notice says — so the panel
 /// and the notice about the same pick call it one thing.
 pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> pncad::document::Sentence {
-    picks_line((0..seats.arity()).map(|i| (seats.roles[i].name(), seats.said(by, i))))
+    picks_line(seated(seats, by))
+}
+
+/// **One item of a held-picks line**: the seat's role, and the pick it
+/// holds, `None` while it is open.
+pub(crate) type Seated = (String, Option<pncad::document::Sentence>);
+
+/// [`seat_line`]'s items.
+pub(crate) fn seated(seats: &Seats, by: Speaker<'_>) -> Vec<Seated> {
+    (0..seats.arity())
+        .map(|i| (seats.roles[i].name().to_owned(), seats.said(by, i)))
+        .collect()
 }
 
 /// **The composition of the seated tools' held-picks line**: [`NONE_PICKED`] while nothing is held, else one
