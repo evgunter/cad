@@ -2,11 +2,13 @@
 id: a-stretchs-halving-stops-on-a-tie-its-own-steps-build-so-the-lanes-halve-differently
 kind: issue
 title: main red: a stretch's halving stops on a tie its own steps build, so f64 and the box lane halve differently and twelve corpus witnesses part at the nominal
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
 branch: scalar/a-stretchs-halving-asks-nothing-of-a-tie
+closed: 2026-12-23
+pr: 10097
 ---
 
 
@@ -75,3 +77,11 @@ repair the lanes hold the stretch's two predicates in equal counts, and the
 (`pcurve_chart_cut_side` 367:371 to `pcurve_envelope` 168:170 over the whole
 document's definite verdicts), beside `bool_pair_gap` 326:485, the axis key's. Whether the `pcurve_*`
 ones follow from the axis key was not traced.
+
+## Closed by PR 10097 (2026-12-23)
+
+`reach_toward` counts its halvings by the doublings that made the run,
+steps by `29/128` of the escalation so that no probe of a square span
+stands on a threshold, and divides by a run's length only once a probe is
+proved short of its end. `a_run_asks_alike_at_f64_and_at_a_point_interval`
+holds all three in the fast set.
