@@ -4097,9 +4097,9 @@ between the two points either way, so an exact one, sampled once, is
 sampled at both ends of that range, the common line's also where the two
 points read alike (`EdgeReach::placed_at` samples so too: whether an
 extent is placed is structure, and logs alike at every scalar). Its
-second sample, of the margin moved by the slack, is moved by less. Where the two leave one point the slack is zero, and the
-second sample repeats the first.
-The same holds of the sides given to the cone and to `partner_side`
+second sample, of the margin moved by the slack, is moved by less. Where
+the two leave one point the slack is zero, and the second sample repeats
+the first. The same holds of the sides given to the cone and to `partner_side`
 (`bool_chord_side`, `enters_material`, `tangent_sector_order2`,
 `bool_pierce_sector_side_curved`), read on `Reading::apart`; an edge-edge
 site's held face stands at the cone's point, so its slack is zero.

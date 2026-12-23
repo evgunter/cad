@@ -296,9 +296,11 @@ impl<T: geom_core::Real> Pictured<T> for Dir<T> {
 /// the farther of its arc's two ends.
 ///
 /// A plane side is read at the direction's own extent, however short the
-/// sector's rays are. The charge makes its sign the true one at that
-/// extent; at the end of a shorter partner's face, where both still run,
-/// it can be off by up to the one offset between the two points.
+/// sector's rays are. The charge makes its sign the ray's true one at that
+/// extent, against the sector's plane; at the end of a shorter partner's
+/// face, where both still run, it can be off by up to the one offset
+/// between the two points, and a curved edge or face stands off its ray or
+/// plane by what no charge here holds.
 impl<T: Decide> Picture<T> for Dir<T> {
     type On = ConeReading<T>;
 

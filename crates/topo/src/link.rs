@@ -2375,7 +2375,8 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// material** ([`Cone::gathered`]): [`Cone::reads_given`], every
     /// reading taken over the distance between the points it compares
     /// ([`metric::ConeReading::ByApexes`]): a corner on another key of the
-    /// point stands up to the tie off `p`. [`Unread`] where a reading the answer needs is in band.
+    /// point stands up to the tie off `p`. [`Unread`] where a reading the
+    /// answer needs is in band.
     ///
     /// The cone is not held to close ([`Cone::held_closed`]): its
     /// corners are whole orbits of vertices, each edge the bound of the
@@ -7117,9 +7118,9 @@ mod tests {
     /// `1.6·zero` under the same plane through the point, past the
     /// escalation threshold: read about the point alone it decides
     /// `Out`, a reading a band-sized move flips. Over the corner's own
-    /// distance ([`ConeReading::ByApexes`]) it reads nothing; `2.6·zero` under the
-    /// point it decides `Out`, where over twice the distance it would
-    /// not.
+    /// distance ([`ConeReading::ByApexes`]) it reads nothing; `2.6·zero`
+    /// under the point it decides `Out`, where over twice the distance it
+    /// would not.
     #[test]
     fn a_corner_off_the_point_by_its_tie_reads_nothing_in_band() {
         let zero = 1e-9;
