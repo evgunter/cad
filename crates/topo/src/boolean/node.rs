@@ -18,8 +18,8 @@
 //! (C5, `geom_brep::pair_section::ConeStance::Sheets`) is read the same
 //! way where it lies inside a face of each operand: the pair's value
 //! lists it with its four rays and which surface lies on its normal's
-//! side in each sector, decided (`ruling_crossing_turn`,
-//! `ruling_crossing_side`), and each face takes a ring vertex there. No
+//! side in each sector, decided (`geom_brep::RulingRead::CrossingTurn`,
+//! `geom_brep::RulingRead::CrossingSide`), and each face takes a ring vertex there. No
 //! vertex the sweep records is tagged at such a node, so one on an edge
 //! or a vertex of either face refuses ([`super::NodeWhy::UntaggedBoundary`]).
 //! No pose measured reaches that refusal: a crossing on a rim of either
@@ -1288,7 +1288,7 @@ mod crossing_rows {
     }
 
     /// **A crossing's runs are B's sectors inside A's material, in their
-    /// turn** (C5, `ruling_crossing_turn`, `ruling_crossing_side`): every
+    /// turn** (C5, `geom_brep::RulingRead::CrossingTurn`, `geom_brep::RulingRead::CrossingSide`): every
     /// crossing pose above, in both orders, read on the value (the narrow
     /// cone at ε 1e-9 and 1e-12 only). For each
     /// pair of face senses the two runs `vtxfac::node_runs` reads off the

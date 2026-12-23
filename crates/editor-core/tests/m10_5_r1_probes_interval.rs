@@ -176,7 +176,7 @@ fn query(bound: ClearanceBound, config: ClearanceConfig) -> ClearanceQuery<'stat
 /// `c` by more than the funnel's own escalate threshold, so the ε/2 pair
 /// survives, reaches the funnel, and is reported as the violation the
 /// funnel's own doc calls it. The second arm is the same shape under
-/// `CLEARANCE_MARGIN`: a gap of `c + 5ε` is a margin wholly inside
+/// `ClearanceRead::Margin`: a gap of `c + 5ε` is a margin wholly inside
 /// `(ε, Kε)`, which is no longer pruned away.
 #[test]
 fn the_bvh_prune_decides_inside_the_band_where_the_funnel_would_not() {

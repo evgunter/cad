@@ -425,8 +425,8 @@ pub(super) fn stored_reach<T: geom_brep::ScalarLanes>(
 /// half-period mark there is a Zero, which stands only where the bound
 /// from above reads it on the mark too. Read on a branch there, the mark
 /// straddles the band between the bounds, and it is refused under
-/// `"pcurve_singular_turn_straddle"`; with nothing bounding the reach
-/// from above, the Zero is refused under `"pcurve_singular_turn"`. The
+/// `PcurveJointRead::SingularTurnStraddle`; with nothing bounding the reach
+/// from above, the Zero is refused under `PcurveJointRead::SingularTurn`. The
 /// walk's own Zero at the bound from below is the one read further
 /// ([`geom_brep::decide_past_a_zero`]): the mark is decided there once.
 fn turn_at_reach<T: Decide>(

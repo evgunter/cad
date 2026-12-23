@@ -945,14 +945,8 @@ impl IdentityLadder {
 /// decided apart says the same "not one") whose answer is a datum decided
 /// apart.
 ///
-/// **A datum's name is spelled once.** `test_utils::source::predicate_census`
-/// cannot follow the data to their names, so it reports every call of
-/// this function as an indirect site; the crate whose roster runs it
-/// (topo's `recourse_roster`) lists each call and spells each datum's
-/// name in a `const` the roster declares (`NameCarrier::Const`:
-/// `BOOL_WRAP_RIM`), under its door's prefix. A datum named by a
-/// [`Decision`](crate::decision::Decision) is one variant, and needs no
-/// such row.
+/// **A datum's name is a decision**: one variant of the family its door
+/// declares.
 pub fn read_identity<T: Decide, N: Names>(
     data: impl IntoIterator<Item = (N, Margin<T>)>,
     band: Band,

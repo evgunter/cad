@@ -300,7 +300,12 @@ fn wide_walls_tilted_in_the_band_read_crossing_over_a_region_on_the_wall() {
             band(),
         );
         let empty = matches!(&s, Section::Components { parts, .. } if parts.is_empty());
-        let escalated = matches!(&s, Section::Tangent(name) if name.starts_with(geom_brep::RulingRead::Cut.key()));
+        let escalated = matches!(&s, Section::Tangent(name) if [
+            geom_brep::RulingRead::Cut,
+            geom_brep::RulingRead::CutStraddle,
+            geom_brep::RulingRead::Monotone,
+            geom_brep::RulingRead::MonotoneStraddle,
+        ].iter().any(|read| *name == read.key()));
         let pinned = match measured(r) {
             Some(true) => empty,
             Some(false) => escalated,

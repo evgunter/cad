@@ -38,8 +38,8 @@ geom_core::decisions! {
         /// The distance from a curved edge's carrier end to one of
         /// the edge's stored vertices — a question about the body,
         /// apart from `q`'s own distance to that end
-        /// (`bool_contact_arc_end`, `bool_contact_spiric_end`,
-        /// `bool_contact_spline_end`).
+        /// (`ContainRead::ArcEndVertex`, `ContainRead::SpiricEnd`,
+        /// `ContainRead::SplineEnd`).
         ArcEndVertex,
         /// The point is on the face's carrier.
         CurvedCarrier,
@@ -831,10 +831,9 @@ pub(crate) fn placed_within_reach<V, E>(
 /// boundary reading the carrier walk runs too, so a point this pass
 /// places off an edge is off it for the walk. This is [`contfp`]'s ONE
 /// boundary pass: the walk after it trusts it and runs none of its own.
-/// Rows, one home: `ContainRead::Vertex`, `bool_contact_edge{,_length}`,
-/// — for the conic disposition — `bool_contact_arc_{span,straddle,end_vertex}`,
-/// for the spiric `bool_contact_spiric{,_end,_clear,_leaf}`, and for the
-/// spline `bool_contact_spline{,_end,_clear,_leaf}`.
+/// Rows, one home: `ContainRead::Vertex`, `ContainRead::Edge`, `ContainRead::EdgeLength`,
+/// — for the conic disposition — [`ContainRead`]'s `Arc*` variants, for
+/// the spiric its `Spiric*` ones, and for the spline its `Spline*` ones.
 ///
 /// Which cell holds `q` is the answer (`OnVertex(v)`, `OnEdge(e)`: its
 /// consumers read the key), so a cell read in band may be the true

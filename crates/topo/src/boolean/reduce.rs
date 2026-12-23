@@ -2689,7 +2689,7 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
 /// `NEAR_PIECE·σ`, by its carrier's top speed and bend, the side margin
 /// read with its departure toward the target (`ReduceRead::JunctionSide`, under
 /// its premises); past that, its carrier's distance floor clearing `σ`
-/// (`junction_end_boundary_clear`).
+/// (`ReduceRead::JunctionBoundaryClear`).
 fn leaves_on_its_side<T: Decide>(
     q: &JunctionEnd<'_, T>,
     conormal: Vec3<T>,
@@ -2745,7 +2745,7 @@ const NEAR_PIECE: f64 = 1.25;
 
 /// **Whether `face` is bounded within `spread` of the end by the rim
 /// alone, or by edges leaving the end on its own side**
-/// (`junction_end_boundary_clear`), asked of every window: the side
+/// (`ReduceRead::JunctionBoundaryClear`), asked of every window: the side
 /// reading places the roots of the edge on `face`'s carrier inside the
 /// spread off `face` only where nothing but the rim bounds `face` on the
 /// edge's side within the spread.

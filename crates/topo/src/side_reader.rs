@@ -58,7 +58,7 @@ geom_core::decisions! {
         /// one ray reads and another reads differently is a
         /// tie-break the band forbids the instrument to represent
         /// (`[verdicts]`). One verdict is no tie-break:
-        /// `side_at_infinity_order` is a pair's gap, geometry, and
+        /// `SideAtInfinityRead::Order` is a pair's gap, geometry, and
         /// its other sign moves a ray between reading and refusing
         /// on that pair. Either way another sign among the rays
         /// changes whether the side is read, never which side, and

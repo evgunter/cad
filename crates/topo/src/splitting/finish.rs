@@ -1391,7 +1391,7 @@ pub enum SplitFinishError {
     WholeBodySideEscalated {
         /// The curved edge whose reading the refusal rests on.
         edge: EdgeKey,
-        /// Its diagnostic (`"split_edge_side"`).
+        /// Its diagnostic (`SplitFinishRead::EdgeSide`).
         diag: geom_core::Indeterminate,
     },
     /// A section-boundary edge's line chord, between vertices the split

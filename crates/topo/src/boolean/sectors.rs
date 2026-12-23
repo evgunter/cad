@@ -1019,7 +1019,7 @@ impl<T: Decide> PierceLever<T> {
 /// departure in band reads no side, so the escalation carries the
 /// departure's own margin, through the arm gate's funnel, and the
 /// tolerance it offers decides both, logged under its own name
-/// (`"enters_material_rise"`). An exactly zero departure (a bound in the
+/// (`SectorPairRead::EntersRise`). An exactly zero departure (a bound in the
 /// face's plane) reads `On` at every tolerance that decides the arm, so
 /// there the arm binds and keeps its own margin, the edge's length, as an
 /// arm with no tolerance to offer does (poisoned, or no smaller tolerance
@@ -1360,7 +1360,8 @@ pub(super) fn junction_bound_side<T: Decide>(
 /// toward `n̂_ref` ([`geom_brep::implicit_graph_acceleration`]; a graph
 /// there by the declared tangency's first-order tie), differenced
 /// across the two carriers and classified through the existing second-order
-/// trilean (rows `tangent_sector_order2{,_arm}`). `On` is the honest
+/// trilean (`geom_brep::EntersRead::SectorOrder2`,
+/// `geom_brep::EntersRead::SectorOrder2Arm`). `On` is the honest
 /// exact-zero: the direction rides the tangency locus (a curve on
 /// either carrier along it separates at no order this kernel
 /// measures) — the ON-direction machinery downstream adjudicates it,
