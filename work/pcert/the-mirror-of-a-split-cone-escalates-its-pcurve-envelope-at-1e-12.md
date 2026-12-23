@@ -2,8 +2,9 @@
 id: the-mirror-of-a-split-cone-escalates-its-pcurve-envelope-at-1e-12
 kind: issue
 title: The mirror of a split cone escalates its pcurve envelope at ε = 1e-12 at Interval: an enclosure of 1.08e-12 against a band of 1e-12, on a cone cut through its wall alone
-status: review
+status: closed
 opened: 2026-11-23
+closed: 2026-12-23
 priority: P1
 cost: M
 branch: pcert/mirrored-images

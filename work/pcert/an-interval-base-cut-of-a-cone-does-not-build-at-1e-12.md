@@ -95,11 +95,12 @@ their pins, and stay red on `pcert/mirrored-images`:
 
 - `a_cone_cut_out_through_its_base_holds_in_every_placement`: the
   mirror of the through-base cut on the grid refuses its rows'
-  `Envelope` at `11v5`, hi 1.367e-12 on main and 1.114e-12 on that
+  `Envelope` at `11v5`, hi 1.367e-12 on main and 1.178e-12 on that
   branch. What is left of it is the width of the section's azimuth
-  `u0` and of the major direction's radial length; reading that length
-  a second way (`√(1 − (e_u·axis)²)`, the two met) gives 1.078e-12,
-  which is still over the band.
+  `u0` and of the major direction's radial length. Reading that length
+  a second way (`√(1 − (e_u·axis)²)`, the two met) was tried under an
+  earlier weight, where it took 1.114e-12 to 1.078e-12: still over the
+  band.
 - `a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim`:
   the near-flat, off-grid and wrapped cuts are unbuilt in the legs as
   built and far out, pinned `Embedded` or `Departure`. Their `split`
