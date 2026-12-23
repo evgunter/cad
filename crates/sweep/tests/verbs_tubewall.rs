@@ -177,11 +177,11 @@ fn hollow_torus_carries_its_cavity() {
     assert_eq!(t.body.solids().count(), 1);
     assert_eq!(t.body.shells().count(), 2, "outer boundary + the cavity");
     assert_eq!(t.cavities.len(), 1);
-    assert_ne!(t.cavities[0].shell, t.shell);
+    assert_ne!(t.cavities[0].shell, t.regions[0].shell);
     let cavity = t.body.get_shell(t.cavities[0].shell).unwrap();
-    let outer = t.body.get_shell(t.shell).unwrap();
-    assert_eq!(cavity.solid, t.solid);
-    assert_eq!(outer.solid, t.solid);
+    let outer = t.body.get_shell(t.regions[0].shell).unwrap();
+    assert_eq!(cavity.solid, t.regions[0].solid);
+    assert_eq!(outer.solid, t.regions[0].solid);
     assert_eq!(cavity.faces.len(), 2, "the cavity is a two-wall torus");
     assert_eq!(outer.faces.len(), 2);
 

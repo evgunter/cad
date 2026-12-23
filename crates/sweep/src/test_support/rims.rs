@@ -216,8 +216,8 @@ impl<T: Decide + topo::AtRestPolicy> ExtrudedBody<T> {
     #[must_use]
     pub fn new(made: crate::Extruded<T>, structure: CanonicalStructure) -> Self {
         Self {
-            top: made.top,
-            bottom: made.bottom,
+            top: made.regions[0].top,
+            bottom: made.regions[0].bottom,
             walls: made.walls,
             body: made.body.into_body(),
             structure,

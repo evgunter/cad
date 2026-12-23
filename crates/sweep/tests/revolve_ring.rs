@@ -61,11 +61,11 @@ fn one_call_hollow_ring() {
         sweep::CavityOrigin::Hole { loop_index: 1 },
         "the cavity is keyed by the hole loop it revolves"
     );
-    assert_ne!(t.cavities[0].shell, t.shell);
+    assert_ne!(t.cavities[0].shell, t.regions[0].shell);
     let cavity = t.body.get_shell(t.cavities[0].shell).unwrap();
-    let outer = t.body.get_shell(t.shell).unwrap();
-    assert_eq!(cavity.solid, t.solid);
-    assert_eq!(outer.solid, t.solid);
+    let outer = t.body.get_shell(t.regions[0].shell).unwrap();
+    assert_eq!(cavity.solid, t.regions[0].solid);
+    assert_eq!(outer.solid, t.regions[0].solid);
     assert_eq!(cavity.faces.len(), 4);
     assert_eq!(outer.faces.len(), 4);
 
@@ -260,7 +260,7 @@ fn wire_outer_with_hole_cavity() {
     // The outer is the wire case (its cylinder's one meridian, none on
     // its plane discs); the hole is lamina (a meridian per curved wall,
     // none on its plane annuli).
-    assert!(*wire);
+    assert_eq!(wire[..], [true]);
     assert_eq!(meridians[0].iter().filter(|m| m.is_some()).count(), 1);
     assert_eq!(meridians[1].iter().filter(|m| m.is_some()).count(), 2);
 

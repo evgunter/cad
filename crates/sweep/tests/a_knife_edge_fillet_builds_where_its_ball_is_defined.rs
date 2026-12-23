@@ -578,7 +578,7 @@ fn the_valley_between_two_touching_tubes_fills() {
         .validate(tol())
         .expect("the valley validates");
     assert_eq!(
-        profile.loops()[0].cusp_joints(),
+        profile.regions()[0].outer().cusp_joints(),
         &[3],
         "the kiss is a cusp joint"
     );

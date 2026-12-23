@@ -199,20 +199,28 @@ fn the_c_profile_revolves_to_a_column_with_a_cavity() {
 
     assert_eq!(t.body.shells().count(), 2, "outer and one cavity");
     assert_eq!(t.cavities.len(), 1);
-    let cavity = t.cavity(CavityOrigin::Pocket { gap: 0 }).unwrap();
-    assert_ne!(cavity, t.shell);
-    assert_eq!(t.body.get_shell(cavity).unwrap().solid, t.solid);
+    let cavity = t
+        .cavity(CavityOrigin::Pocket {
+            loop_index: 0,
+            gap: 0,
+        })
+        .unwrap();
+    assert_ne!(cavity, t.regions[0].shell);
+    assert_eq!(t.body.get_shell(cavity).unwrap().solid, t.regions[0].solid);
     // Canonical segments: 0..=2 the outer stretch, 3 the upper run,
     // 4..=6 the notch, 7 the lower run.
     assert_eq!(shell_faces(&t, cavity), walls_of(&t, &[4, 5, 6]));
-    assert_eq!(shell_faces(&t, t.shell), walls_of(&t, &[0, 1, 2]));
+    assert_eq!(
+        shell_faces(&t, t.regions[0].shell),
+        walls_of(&t, &[0, 1, 2])
+    );
     let walls = t.walls();
     assert!(
         walls[0][3].is_none() && walls[0][7].is_none(),
         "runs sweep nothing"
     );
     assert_eq!(cylinder_radii(&t, cavity), vec![0.5]);
-    assert_eq!(cylinder_radii(&t, t.shell), vec![1.0]);
+    assert_eq!(cylinder_radii(&t, t.regions[0].shell), vec![1.0]);
 
     // V = π·1²·3 − π·0.5²·1; A = (2π·1·3 + 2π·1²) + (2π·0.5·1 + 2π·0.5²).
     let (v, a) = props(&t);
@@ -232,8 +240,18 @@ fn three_runs_close_two_cavities_in_axial_order() {
     assert_all_tiers(&t.body);
     assert_eq!(t.body.shells().count(), 3);
     assert_eq!(t.cavities.len(), 2);
-    let low = t.cavity(CavityOrigin::Pocket { gap: 0 }).unwrap();
-    let high = t.cavity(CavityOrigin::Pocket { gap: 1 }).unwrap();
+    let low = t
+        .cavity(CavityOrigin::Pocket {
+            loop_index: 0,
+            gap: 0,
+        })
+        .unwrap();
+    let high = t
+        .cavity(CavityOrigin::Pocket {
+            loop_index: 0,
+            gap: 1,
+        })
+        .unwrap();
     assert_ne!(low, high);
     assert_eq!(
         cylinder_radii(&t, low),
@@ -263,7 +281,12 @@ fn a_half_annulus_revolves_to_a_hollow_ball() {
     let t = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap();
     assert_all_tiers(&t.body);
     assert_eq!(t.body.shells().count(), 2);
-    let cavity = t.cavity(CavityOrigin::Pocket { gap: 0 }).unwrap();
+    let cavity = t
+        .cavity(CavityOrigin::Pocket {
+            loop_index: 0,
+            gap: 0,
+        })
+        .unwrap();
     // Two sphere shells: two poles, one meridian, one face each.
     assert_eq!(counts(&t.body), (4, 2, 2, 0));
     assert_eq!(
@@ -271,7 +294,7 @@ fn a_half_annulus_revolves_to_a_hollow_ball() {
         4,
         "every run end a pole"
     );
-    for (shell, radius) in [(t.shell, 2.0), (cavity, 1.0)] {
+    for (shell, radius) in [(t.regions[0].shell, 2.0), (cavity, 1.0)] {
         for f in shell_faces(&t, shell) {
             let Surface::Sphere { radius: r, .. } = *t.body.face_surface(f).unwrap() else {
                 panic!("a ball's wall is a sphere")
@@ -310,7 +333,12 @@ fn a_hole_and_an_axis_gap_compose() {
     assert_all_tiers(&t.body);
     assert_eq!(t.body.shells().count(), 3);
     let ring = t.cavity(CavityOrigin::Hole { loop_index: 1 }).unwrap();
-    let pocket = t.cavity(CavityOrigin::Pocket { gap: 0 }).unwrap();
+    let pocket = t
+        .cavity(CavityOrigin::Pocket {
+            loop_index: 0,
+            gap: 0,
+        })
+        .unwrap();
     assert_ne!(ring, pocket);
     assert_eq!(cylinder_radii(&t, ring), vec![1.0, 1.5]);
     assert_eq!(cylinder_radii(&t, pocket), vec![0.5]);
@@ -337,7 +365,12 @@ fn a_pocket_ends_in_a_disc_and_an_apex() {
     let vp = validated(vec![lp]);
     let t = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap();
     assert_all_tiers(&t.body);
-    let cavity = t.cavity(CavityOrigin::Pocket { gap: 0 }).unwrap();
+    let cavity = t
+        .cavity(CavityOrigin::Pocket {
+            loop_index: 0,
+            gap: 0,
+        })
+        .unwrap();
     // Canonical vertex 6 is (0, 1), the apex; vertex 4, (0, 2), is the
     // disc's centre, and the plane disc takes it.
     let apex = t.poles[0][6].expect("the cone's apex is a pole");
@@ -367,7 +400,12 @@ fn a_round_notch_revolves_to_a_ball_cavity() {
     let vp = validated(vec![lp]);
     let t = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap();
     assert_all_tiers(&t.body);
-    let cavity = t.cavity(CavityOrigin::Pocket { gap: 0 }).unwrap();
+    let cavity = t
+        .cavity(CavityOrigin::Pocket {
+            loop_index: 0,
+            gap: 0,
+        })
+        .unwrap();
     assert_eq!(shell_faces(&t, cavity), walls_of(&t, &[4]));
     assert!(t.poles[0][4].is_some() && t.poles[0][5].is_some());
     let (v, a) = props(&t);
@@ -413,7 +451,9 @@ fn up_to_five_runs_build_a_cavity_per_gap() {
         assert_all_tiers(&t.body);
         assert_eq!(t.body.shells().count(), notches.len() + 1, "{what}");
         for (gap, &(d, ..)) in notches.iter().enumerate() {
-            let shell = t.cavity(CavityOrigin::Pocket { gap }).unwrap();
+            let shell = t
+                .cavity(CavityOrigin::Pocket { loop_index: 0, gap })
+                .unwrap();
             assert_eq!(cylinder_radii(&t, shell), vec![d], "{what}: gap {gap}");
         }
         assert_swept_order(&what, &t, n);
@@ -450,8 +490,18 @@ fn the_start_vertex_and_the_authored_winding_change_nothing() {
                 )
             });
             assert_all_tiers(&t.body);
-            let low = t.cavity(CavityOrigin::Pocket { gap: 0 }).unwrap();
-            let high = t.cavity(CavityOrigin::Pocket { gap: 1 }).unwrap();
+            let low = t
+                .cavity(CavityOrigin::Pocket {
+                    loop_index: 0,
+                    gap: 0,
+                })
+                .unwrap();
+            let high = t
+                .cavity(CavityOrigin::Pocket {
+                    loop_index: 0,
+                    gap: 1,
+                })
+                .unwrap();
             assert_eq!(cylinder_radii(&t, low), vec![0.5], "{what}");
             assert_eq!(cylinder_radii(&t, high), vec![0.25], "{what}");
             assert_swept_order(&what, &t, base.len());
@@ -509,7 +559,12 @@ fn reflected_and_moved_frames_build_the_same_body() {
         });
         assert_all_tiers(&t.body);
         assert_eq!(t.cavities.len(), 2, "{what}");
-        let g0 = t.cavity(CavityOrigin::Pocket { gap: 0 }).unwrap();
+        let g0 = t
+            .cavity(CavityOrigin::Pocket {
+                loop_index: 0,
+                gap: 0,
+            })
+            .unwrap();
         assert_eq!(cylinder_radii(&t, g0), vec![gap0], "{what}: gap 0");
         assert_near(what, props(&t).0, want);
     }
@@ -610,7 +665,8 @@ fn cone_tips_and_arc_pockets_beside_a_hole() {
     assert!(t.cavity(CavityOrigin::Hole { loop_index: 1 }).is_some());
     for gap in 0..3 {
         assert!(
-            t.cavity(CavityOrigin::Pocket { gap }).is_some(),
+            t.cavity(CavityOrigin::Pocket { loop_index: 0, gap })
+                .is_some(),
             "gap {gap}"
         );
     }
@@ -699,7 +755,12 @@ fn a_kink_in_a_pocket_has_the_outer_loops_reading() {
         };
         built += 1;
         assert_all_tiers(&t.body);
-        let cavity = t.cavity(CavityOrigin::Pocket { gap: 0 }).unwrap();
+        let cavity = t
+            .cavity(CavityOrigin::Pocket {
+                loop_index: 0,
+                gap: 0,
+            })
+            .unwrap();
         assert_eq!(
             shell_faces(&t, cavity),
             walls_of(&t, &[4, 5, 6, 7]),

@@ -155,20 +155,23 @@ pub(crate) const EMPTY_PROFILE: &str =
     "the profile has no loops — nothing to sweep. Recourse: add a loop to the profile";
 
 pub use extrude::{
-    ExtrudeError, ExtrudeSide, Extruded, Extrusion, ExtrusionRead, SideWall, extrude,
+    ExtrudeError, ExtrudeSide, Extruded, ExtrudedRegion, Extrusion, ExtrusionRead, SideWall,
+    extrude,
 };
 pub use loft::{
     LoftError, LoftRead, Lofted, LoopSegment, OneWall, PinnedSite, loft_body, loft_profiles,
     sweep_body,
 };
-pub use path_sweep::{PathLeg, PathSlab, PathSweepError, PathSwept, PathWall, path_sweep};
+pub use path_sweep::{
+    PathLeg, PathSlab, PathSweepError, PathSwept, PathSweptRegion, PathWall, path_sweep,
+};
 pub use revolve::tube::{
     TubeDecision, TubeError, TubeWindow, tube_along_arc, tube_along_arc_hollow,
 };
 pub use revolve::{
     BandWall, Cavity, CavityOrigin, ClearanceDecision, ClosingMerge, PathTurnRead, Revolution,
-    RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, WedgeCapsError, WedgeFrames,
-    revolve, revolved_caps,
+    RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, RevolvedRegion, WedgeCaps,
+    WedgeCapsError, WedgeFrames, revolve, revolved_caps,
 };
 // `SketchSegment` is re-exported for `segment_curve`, the retained
 // 2-D-segment → 3-D-curve door (step-export builds exact arc path

@@ -1655,13 +1655,22 @@ pub(crate) fn build_chain<T: Decide + topo::AtRestPolicy, S: SweptChord<T>>(
     })
 }
 
-/// What a start lamina left ([`lay_lamina`]).
-pub(crate) struct Lamina<R> {
-    /// The `mvfs` seed. Its face holds every loop's ring and is the face
-    /// the sweep carries: it survives as the end cap.
+/// One region's part of a start lamina ([`lay_lamina`]): the solid the
+/// sweep of that region grows from.
+pub(crate) struct Sheet {
+    /// The `mvfs` seed. Its face holds the ring of each of the region's
+    /// loops and is the face the sweep carries: it survives as the
+    /// region's end cap.
     pub(crate) seed: topo::construction::MvfsCreated,
-    /// The start cap.
+    /// The region's start cap.
     pub(crate) start_face: FaceKey,
+}
+
+/// What a start lamina left ([`lay_lamina`]). Loops are the profile's
+/// canonical ones.
+pub(crate) struct Lamina<R> {
+    /// Per region, its sheet.
+    pub(crate) sheets: Vec<Sheet>,
     /// Per loop, its chain's half-edges in the seed face (`hes[j]` runs
     /// swept position `j` → `j + 1`), or a one-segment loop's near rim's
     /// plus half, in its wall.
@@ -1674,18 +1683,20 @@ pub(crate) struct Lamina<R> {
 }
 
 /// **The start lamina every profile sweep lays** (`extrude`'s module
-/// docs, steps 1, 2 and 7): the outer loop's chain on an `mvfs` seed,
-/// closed by an `mef` whose new face is the start cap on `start_cap`;
-/// then each hole planted as a ring in the seed face
+/// docs, steps 1, 2 and 7), region by region, each a solid of its own:
+/// the outer loop's chain on an `mvfs` seed, closed by an `mef` whose
+/// new face is the region's start cap on a fresh `start_cap()`; then
+/// each of its holes planted as a ring in the seed face
 /// ([`plant_hole_ring`]), grown as a chain whose closing face is a
 /// [`transient_disc`] the same-shell `kfmrh` demotes into the start cap.
-/// Genus rises by one per hole. `place` places the chains and `points`
-/// are their swept positions placed.
+/// Genus rises by one per hole. `regions` says which of `loops` bound
+/// each region and between them name every one; `place` places the
+/// chains and `points` are their swept positions placed.
 ///
 /// A one-segment loop (D1's full turn) has no chain: it is swept whole
 /// where its chain would be laid, far rim first, by `full_turn(body,
 /// loop_index, ring, near_cap)`, from a lone vertex at `far(loop_index)`
-/// — the seed for the outer loop, a ring planted there for a hole
+/// — the seed for an outer loop, a ring planted there for a hole
 /// ([`full_turn_hole`]) — its near face the start cap, or a disc
 /// demoted into it.
 ///
@@ -1696,10 +1707,11 @@ pub(crate) struct Lamina<R> {
 pub(crate) fn lay_lamina<T, S, R, E>(
     body: &mut Body<T>,
     place: RigidMotion<T>,
+    regions: &[profile::RegionLoops],
     loops: &[&[S]],
     points: &[Vec<Point3<T>>],
     far: impl Fn(usize) -> Point3<T>,
-    start_cap: FaceSurface<T>,
+    start_cap: impl Fn() -> FaceSurface<T>,
     mut full_turn: impl FnMut(
         &mut Body<T>,
         usize,
@@ -1718,67 +1730,73 @@ where
             .unwrap_or_else(|| unreachable!("half-edge {he:?} was minted just now"))
             .start
     };
-    let mut hes = Vec::with_capacity(loops.len());
-    let mut verts = Vec::with_capacity(loops.len());
+    let mut sheets = Vec::with_capacity(regions.len());
+    let mut hes: Vec<Vec<HalfEdgeKey>> = vec![Vec::new(); loops.len()];
+    let mut verts: Vec<Vec<topo::VertexKey>> = vec![Vec::new(); loops.len()];
     let mut early: Vec<Option<R>> = (0..loops.len()).map(|_| None).collect();
-    let outer = loops[0];
-    let (seed, start_face, anchor) = if profile::validate::is_full_turn(outer) {
-        let seed = body.mvfs(far(0), geom_brep::FaceSense::ALONG)?;
-        let (turn, swept) = full_turn(body, 0, seed.r#loop, start_cap)?;
-        hes.push(vec![turn.near_in_wall]);
-        verts.push(vec![start_of(body, turn.near_in_wall)]);
-        early[0] = Some(swept);
-        (seed, turn.near_face, turn.far_kept)
-    } else {
-        let seed = body.mvfs(points[0][0], geom_brep::FaceSense::ALONG)?;
-        let chain = build_chain(
-            body,
-            place,
-            seed.r#loop,
-            seed.vertex,
-            outer,
-            &points[0],
-            start_cap,
-            tol,
-        )?;
-        let anchor = chain.hes[0];
-        hes.push(chain.hes);
-        verts.push(chain.verts);
-        (seed, chain.face, anchor)
-    };
-    let start_surface = face_surface_key(body, start_face);
-    for (li, segs) in loops.iter().enumerate().skip(1) {
-        if profile::validate::is_full_turn(segs) {
-            let (turn, swept) =
-                full_turn_hole(body, anchor, far(li), start_face, tol, |b, ring, disc| {
-                    full_turn(b, li, ring, disc)
-                })?;
-            hes.push(vec![turn.near_in_wall]);
-            verts.push(vec![start_of(body, turn.near_in_wall)]);
+    for region in regions {
+        let li = region.outer;
+        let segs = loops[li];
+        let (seed, start_face, anchor) = if profile::validate::is_full_turn(segs) {
+            let seed = body.mvfs(far(li), geom_brep::FaceSense::ALONG)?;
+            let (turn, swept) = full_turn(body, li, seed.r#loop, start_cap())?;
+            hes[li] = vec![turn.near_in_wall];
+            verts[li] = vec![start_of(body, turn.near_in_wall)];
             early[li] = Some(swept);
-            continue;
+            (seed, turn.near_face, turn.far_kept)
+        } else {
+            let seed = body.mvfs(points[li][0], geom_brep::FaceSense::ALONG)?;
+            let chain = build_chain(
+                body,
+                place,
+                seed.r#loop,
+                seed.vertex,
+                segs,
+                &points[li],
+                start_cap(),
+                tol,
+            )?;
+            let anchor = chain.hes[0];
+            hes[li] = chain.hes;
+            verts[li] = chain.verts;
+            (seed, chain.face, anchor)
+        };
+        let start_surface = face_surface_key(body, start_face);
+        for &li in &region.holes {
+            let segs = loops[li];
+            if profile::validate::is_full_turn(segs) {
+                let (turn, swept) =
+                    full_turn_hole(body, anchor, far(li), start_face, tol, |b, ring, disc| {
+                        full_turn(b, li, ring, disc)
+                    })?;
+                hes[li] = vec![turn.near_in_wall];
+                verts[li] = vec![start_of(body, turn.near_in_wall)];
+                early[li] = Some(swept);
+                continue;
+            }
+            // The ring keeps the forward chain, and the face the chain
+            // closes is the transient disc, consumed into the start cap:
+            // its loop becomes the cap's ring, the same-shell genus
+            // supplier.
+            let (ring, ring_vertex) = plant_hole_ring(body, anchor, points[li][0], tol)?;
+            let chain = build_chain(
+                body,
+                place,
+                ring,
+                ring_vertex,
+                segs,
+                &points[li],
+                transient_disc(start_surface),
+                tol,
+            )?;
+            body.kfmrh(start_face, chain.face)?;
+            hes[li] = chain.hes;
+            verts[li] = chain.verts;
         }
-        // The ring keeps the forward chain, and the face the chain
-        // closes is the transient disc, consumed into the start cap:
-        // its loop becomes the cap's ring, the same-shell genus supplier.
-        let (ring, ring_vertex) = plant_hole_ring(body, anchor, points[li][0], tol)?;
-        let chain = build_chain(
-            body,
-            place,
-            ring,
-            ring_vertex,
-            segs,
-            &points[li],
-            transient_disc(start_surface),
-            tol,
-        )?;
-        body.kfmrh(start_face, chain.face)?;
-        hes.push(chain.hes);
-        verts.push(chain.verts);
+        sheets.push(Sheet { seed, start_face });
     }
     Ok(Lamina {
-        seed,
-        start_face,
+        sheets,
         hes,
         verts,
         early,
@@ -2519,7 +2537,7 @@ mod tests {
         let vp = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
             .validate(Tol::witness())
             .expect("the table validates");
-        swept_segments(&vp.loops()[0], false)
+        swept_segments(vp.regions()[0].outer(), false)
     }
 
     /// **A placed line's carrier ends at its placed far vertex, read from
@@ -2665,7 +2683,7 @@ mod tests {
                 let before = session_counts().expect("a session").numeric;
                 let signs = [false, true]
                     .into_iter()
-                    .flat_map(|reverse| swept_segments(&vp.loops()[0], reverse))
+                    .flat_map(|reverse| swept_segments(vp.regions()[0].outer(), reverse))
                     .map(|seg| {
                         let a = seg.a;
                         let q_from = place.transform_point(Point3::new(a.x, a.y, z));
@@ -2725,7 +2743,7 @@ mod tests {
                 .expect("the pentagon validates");
             [false, true]
                 .into_iter()
-                .flat_map(|reverse| swept_segments(&vp.loops()[0], reverse))
+                .flat_map(|reverse| swept_segments(vp.regions()[0].outer(), reverse))
                 .collect()
         }
         let stations = [0.0, 0.1, 1.0 / 3.0, 0.5, 0.7, 0.9, 1.0];
@@ -3266,7 +3284,8 @@ mod carried_directions {
         )
         .validate(Tol::witness())
         .expect("the D validates")
-        .loops()[0]
+        .regions()[0]
+            .outer()
             .clone()
     }
 
@@ -3323,7 +3342,8 @@ mod carried_directions {
         )
         .validate(Tol::witness())
         .expect("the bent rectangle validates")
-        .loops()[0]
+        .regions()[0]
+            .outer()
             .clone();
         let segs = swept_segments(&lp, false);
         let director = |s: &SweptSeg<f64>| match s.kind.get() {

@@ -167,7 +167,7 @@ use geom_core::period::{Exact, Extent, Period, TurnRows};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, InfSpeed, Point2, Point3, Real, Sign, Tol, Vec2,
 };
-use profile::ValidatedProfile;
+use profile::{RegionLoops, ValidatedProfile};
 use topo::readback::{Pose, ReadbackError, face_pose};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey, VertexKey};
 
@@ -208,8 +208,8 @@ pub enum Revolution<T: Real> {
 /// Everything [`revolve`] built, keyed (the `Extruded` key-bundle
 /// shape): the body plus the handles downstream passes address it by.
 ///
-/// Indexing convention: outer Vecs are per **canonical** loop (loop 0
-/// the outer, then holes); inner Vecs are per wall run (`bands`),
+/// Indexing convention: outer Vecs are per **canonical** loop
+/// ([`ValidatedProfile::loops`]); inner Vecs are per wall run (`bands`),
 /// canonical segment ([`Revolved::walls`]) or canonical vertex
 /// (`rims`). `None` marks the axis-contact special classes: an on-axis
 /// segment has no wall (partial: the edge is shared by the wedge caps;
@@ -227,19 +227,18 @@ pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> 
     /// because its tangency is jet-determinate, read off the body: the
     /// revolve reads no record of it.
     pub body: B,
-    /// The solid.
-    pub solid: SolidKey,
-    /// The primary (outer-boundary) shell.
-    pub shell: ShellKey,
+    /// Per region of the profile ([`ValidatedProfile::regions`]), the
+    /// solid it swept.
+    pub regions: Vec<RevolvedRegion>,
     /// A full revolve only: the cavity shells, each keyed by the pocket
-    /// it is the revolved boundary of ([`CavityOrigin`]) — hole loops
-    /// in canonical order, then the gaps between the outer loop's axis
-    /// runs in ascending axial order. Empty for partial revolves (holes
-    /// there are extrude-shaped tunnels in the one shell) and for a
-    /// profile with no hole and at most one axis run. A gap's cavity
-    /// walls, rims, meridians and poles are the outer loop's own
-    /// entries in the per-loop maps below: they are swept by the outer
-    /// loop's segments.
+    /// it is the revolved boundary of ([`CavityOrigin`]) — region by
+    /// region, its hole loops in canonical order, then the gaps between
+    /// its outer loop's axis runs in ascending axial order. Empty for partial revolves (holes
+    /// there are extrude-shaped tunnels in the region's one shell) and
+    /// for a profile with no hole and at most one axis run per region. A
+    /// gap's cavity walls, rims, meridians and poles are its outer
+    /// loop's own entries in the per-loop maps below: they are swept by
+    /// that loop's segments.
     pub cavities: Vec<Cavity>,
     /// Wall faces, per loop, one per run of segments on one carrier
     /// (crate README, "Walls: one per run"), in swept order of their
@@ -273,14 +272,24 @@ pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> 
     pub(crate) scalar: core::marker::PhantomData<fn() -> T>,
 }
 
+/// The solid one region of the profile revolved to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RevolvedRegion {
+    /// The canonical loops that bound the region.
+    pub loops: RegionLoops,
+    /// The solid.
+    pub solid: SolidKey,
+    /// Its primary (outer-boundary) shell.
+    pub shell: ShellKey,
+}
+
 impl<T: topo::AtRestPolicy> Revolved<T, Body<T>> {
     /// The built body as its scalar's leaf ([`topo::AtRestPolicy::leaf`]),
     /// every key kept.
     pub(crate) fn leaf(self, tol: Tol) -> Result<Revolved<T>, topo::NotFinished> {
         let Self {
             body,
-            solid,
-            shell,
+            regions,
             cavities,
             bands,
             rims,
@@ -290,8 +299,7 @@ impl<T: topo::AtRestPolicy> Revolved<T, Body<T>> {
         } = self;
         Ok(Revolved {
             body: T::leaf(topo::Built::of(body), tol)?,
-            solid,
-            shell,
+            regions,
             cavities,
             bands,
             rims,
@@ -315,16 +323,18 @@ pub struct Cavity {
 /// of (module docs: `revolve(filled) − Σ revolve(pocket)`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum CavityOrigin {
-    /// A hole loop, by canonical loop index (1 onwards).
+    /// A hole loop, by canonical loop index.
     Hole {
         /// Canonical index of the hole loop.
         loop_index: usize,
     },
-    /// The region a gap between two consecutive axis runs of the outer
-    /// loop closes: gap 0 lies between the two runs lowest along the
+    /// The area a gap between two consecutive axis runs of a region's
+    /// outer loop closes: gap 0 lies between the two runs lowest along the
     /// authored axis direction, gap 1 above it, and so on, whichever
     /// side of the axis the profile lies on.
     Pocket {
+        /// Canonical index of the outer loop.
+        loop_index: usize,
         /// The gap's rank along the authored axis direction.
         gap: usize,
     },
@@ -334,7 +344,9 @@ impl fmt::Display for CavityOrigin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Hole { loop_index } => write!(f, "hole loop {loop_index}"),
-            Self::Pocket { gap } => write!(f, "the pocket of axis gap {gap}"),
+            Self::Pocket { loop_index, gap } => {
+                write!(f, "the pocket of loop {loop_index}'s axis gap {gap}")
+            }
         }
     }
 }
@@ -403,15 +415,8 @@ pub(super) fn bands_of(walls: &[Option<FaceKey>], runs: &[Vec<usize>]) -> Vec<Ba
 pub enum RevolvedKind<T: Real> {
     /// θ < 2π: wedge caps plus both meridian chains.
     Partial {
-        /// The start cap — on the sketch plane; carries the profile's
-        /// canonical winding where the turn carries the profile toward
-        /// the plane's `−n` side: θ > 0 for a profile right of the
-        /// authored axis, θ < 0 for one to its left (module docs).
-        start_cap: FaceKey,
-        /// The end cap — on the sketch plane rotated by θ. The start
-        /// cap's own key where a half turn merged the two
-        /// (`closing_merge`).
-        end_cap: FaceKey,
+        /// Per region, its wedge caps.
+        caps: Vec<WedgeCaps<T>>,
         /// Start-chain meridian edges, per loop, per canonical segment:
         /// a run's segments read its one meridian. For an on-axis
         /// segment this is the shared axis edge of its run (the same
@@ -426,15 +431,11 @@ pub enum RevolvedKind<T: Real> {
         /// an edge ([`ClosingMerge`]), every key of this bundle read
         /// through it; `None` where the turn left nothing to merge.
         closing_merge: Option<ClosingMerge>,
-        /// The joint centres, start then end: the outer section's centre
-        /// ([`partial::section_centre`]) carried to each station, which
-        /// [`revolved_caps`] reports as each cap's frame origin.
-        joints: [Point3<T>; 2],
     },
     /// θ = 2π: no caps. Every case sweeps one full-period band:
     /// `walls`/`rims` carry the complete revolution patches and
     /// full-period rim self-loops, `meridians` the seam chain. In the
-    /// **wire** case (on-axis runs, omitted — the OUTER loop only; holes
+    /// **wire** case (on-axis runs, omitted — an OUTER loop only; holes
     /// are strictly off-axis by validated containment) a curved wall
     /// that reaches the axis ends its meridian there, at a pole or apex
     /// that is the wrap edge's tip. A PLANE wall is one face with no
@@ -443,36 +444,53 @@ pub enum RevolvedKind<T: Real> {
     /// is `None`. Hole loops are always lamina-shaped: their `meridians`
     /// entries are their cavity seam chains.
     Full {
-        /// The outer loop touches the axis (in one run or more): the
-        /// wire case.
-        wire: bool,
+        /// Per region, whether its outer loop touches the axis (in one
+        /// run or more): the wire case.
+        wire: Vec<bool>,
         /// Meridian edges (the `u = 0` seam chain, each its wall's wrap
         /// edge), per canonical loop, per canonical segment (`None`:
-        /// omitted on-axis segment of the outer loop, or a plane wall;
+        /// omitted on-axis segment of an outer loop, or a plane wall;
         /// a run's segments read its one meridian).
         meridians: Vec<Vec<Option<EdgeKey>>>,
     },
+}
+
+/// The wedge caps of one region of a partial revolve.
+#[derive(Clone, Copy, Debug)]
+pub struct WedgeCaps<T: Real> {
+    /// The start cap — on the sketch plane; carries the profile's
+    /// canonical winding where the turn carries the profile toward the
+    /// plane's `−n` side: θ > 0 for a profile right of the authored
+    /// axis, θ < 0 for one to its left (module docs).
+    pub start: FaceKey,
+    /// The end cap — on the sketch plane rotated by θ. The start cap's
+    /// own key where a half turn merged the two ([`ClosingMerge`]).
+    pub end: FaceKey,
+    /// The joint centres, start then end: the region's outer section's
+    /// centre ([`partial::section_centre`]) carried to each station,
+    /// which [`revolved_caps`] reports as each cap's frame origin.
+    pub joints: [Point3<T>; 2],
 }
 
 /// **The merge a partial turn ends with** (`docs/DESIGN.md`, maximal
 /// faces; Ev's PR 7891 ruling): every partial turn ends with
 /// `topo::Body::merge_coplanar_faces`, and where it acted the bundle
 /// reports it here ([`RevolvedKind::Partial`]'s `closing_merge`). A half
-/// turn's two caps are one plane facing one way on one record, and the
-/// merge makes them one cap; walls the turn builds on one record from
+/// turn's two caps, where an axis edge joins them, are one plane facing
+/// one way on one record, and the merge makes them one cap; walls the turn builds on one record from
 /// arcs of one circle are glued as the merge glues any run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClosingMerge {
-    /// The caps' coincidence row where an axis edge joined them smoothly
-    /// (a half turn), both cells naming the one cap; `None` where the
-    /// caps stay two.
-    pub caps: Option<topo::OwnRow>,
+    /// Per region whose caps an axis edge joined smoothly (a half turn),
+    /// their coincidence row, both cells naming the one cap. A region
+    /// whose caps stay two has none.
+    pub caps: Vec<topo::OwnRow>,
     /// The merge's report.
     pub merge: Box<topo::MergeCoplanarOutcome>,
 }
 
-/// The two wedge-cap frames of a PARTIAL revolve, in the operation's
-/// own vocabulary.
+/// The two wedge-cap frames of one region of a PARTIAL revolve, in the
+/// operation's own vocabulary.
 #[derive(Clone, Copy, Debug)]
 pub struct WedgeFrames<T: Real> {
     /// The start joint: the section's centre on the sketch plane, the
@@ -501,7 +519,7 @@ impl From<ReadbackError> for WedgeCapsError {
 }
 
 /// **Where did the partial revolve's wedge caps land?** — the joint
-/// frames of a tube: at each end, the outer section's centre carried
+/// frames of a tube, per region: at each end, the outer section's centre carried
 /// to that station (a circle's centre; else the mean of its vertices
 /// and arc apexes), stated from the construction, with the cap's normal,
 /// which is exactly the tube's end tangent there when the profile is a
@@ -545,21 +563,15 @@ impl From<ReadbackError> for WedgeCapsError {
 /// let caps = revolved_caps(&quarter).expect("a partial revolve has caps");
 /// // The start cap IS the sketch plane, so its normal is the sketch
 /// // normal (+z) — and that is the tube's end tangent there.
-/// assert!(caps.start.axis.z.abs() > 0.99);
+/// assert!(caps[0].start.axis.z.abs() > 0.99);
 /// // A quarter turn about +y later, the end cap's normal has turned
 /// // with it, onto x.
-/// assert!(caps.end.axis.x.abs() > 0.99);
+/// assert!(caps[0].end.axis.x.abs() > 0.99);
 /// ```
 pub fn revolved_caps<T: topo::AtRestPolicy, B: core::ops::Deref<Target = Body<T>>>(
     r: &Revolved<T, B>,
-) -> Result<WedgeFrames<T>, WedgeCapsError> {
-    let RevolvedKind::Partial {
-        start_cap,
-        end_cap,
-        joints: [start, end],
-        ..
-    } = r.kind
-    else {
+) -> Result<Vec<WedgeFrames<T>>, WedgeCapsError> {
+    let RevolvedKind::Partial { caps, .. } = &r.kind else {
         return Err(WedgeCapsError::NoCaps);
     };
     let at = |face, origin| -> Result<Pose<T>, WedgeCapsError> {
@@ -568,15 +580,20 @@ pub fn revolved_caps<T: topo::AtRestPolicy, B: core::ops::Deref<Target = Body<T>
             ..face_pose(&r.body, face)?
         })
     };
-    Ok(WedgeFrames {
-        start: at(start_cap, start)?,
-        end: at(end_cap, end)?,
-    })
+    caps.iter()
+        .map(|cap| {
+            let [start, end] = cap.joints;
+            Ok(WedgeFrames {
+                start: at(cap.start, start)?,
+                end: at(cap.end, end)?,
+            })
+        })
+        .collect()
 }
 
 /// Typed failure of [`revolve`] (closed enum, D4 ¶3). Loop indices
-/// reference the **canonical** (validated) profile — loop 0 the outer,
-/// then holes; vertex/segment indices reference the canonical chain.
+/// reference the **canonical** (validated) profile
+/// ([`ValidatedProfile::loops`]); vertex/segment indices reference the canonical chain.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RevolveError {
     /// The run's tolerance could not form a classification band.
@@ -1027,8 +1044,8 @@ impl RevolveError {
             } => write!(
                 f,
                 "profile loop {loop_index} vertex {vertex_index} lies definitely on the other \
-                 side of the revolve axis from the profile's widest reach, so the profile \
-                 crosses the axis, and a revolve never carries material through its axis. \
+                 side of the revolve axis from the profile's widest reach, and a revolve \
+                 takes a profile that stands on one side of its axis. \
                  Recourse: move the profile to one side of the axis; if the vertex should \
                  sit exactly on the axis, {}",
                 geom_core::COINCIDENCE_RECOURSE
@@ -1242,8 +1259,8 @@ fn partial_angle_reverses<T: Decide>(t: T, r_max: T, band: Band) -> Result<bool,
     }
 }
 
-/// Revolves a validated profile about an in-sketch-plane axis into a
-/// closed solid.
+/// Revolves a validated profile about an in-sketch-plane axis into one
+/// body, a closed solid per region.
 ///
 /// The sketch placement is the profile's own; the axis and angle
 /// classify per the module docs' conventions (named trilean predicates
@@ -1287,7 +1304,7 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
     let band = Band::linear(tol).map_err(RevolveError::Band)?;
-    if profile.loops().is_empty() {
+    if profile.regions().is_empty() {
         return Err(RevolveError::EmptyProfile);
     }
     let authored = axis::AxisFrame::build(*profile.plane(), &axis, band)?;
@@ -1323,20 +1340,22 @@ pub(crate) fn revolve_construction<T: Decide + topo::AtRestPolicy>(
     // material-left side is the hole's interior — the cavity solid's
     // own material, which is what each hole builds as before the door
     // reverses it.
-    let loops: Vec<Vec<SweptSeg<T>>> = profile
-        .loops()
-        .iter()
-        .enumerate()
-        .map(|(li, lp)| swept_segments(lp, if full && li > 0 { false } else { reverse }))
-        .collect();
+    let mut loops: Vec<Vec<SweptSeg<T>>> = Vec::with_capacity(profile.loops().count());
+    for region in profile.regions() {
+        loops.push(swept_segments(region.outer(), reverse));
+        for hole in region.holes() {
+            loops.push(swept_segments(hole, reverse && !full));
+        }
+    }
     let mut classes = Vec::with_capacity(loops.len());
     for (li, segs) in loops.iter().enumerate() {
         classes.push(axis::classify_loop(segs, &frame, li, reverse, band)?);
     }
+    let regions = profile.region_loops();
     if full {
-        full::build_full(&frame, &loops, &classes, theta, band, tol)
+        full::build_full(&frame, regions, &loops, &classes, theta, band, tol)
     } else {
-        partial::build_partial(&frame, &loops, &classes, theta, reverse, band, tol)
+        partial::build_partial(&frame, regions, &loops, &classes, theta, reverse, band, tol)
     }
 }
 

@@ -163,7 +163,10 @@ where
 {
     let built = slab(SketchPlane::xy(), quad(T::one(), T::zero()), depth);
     let body: &Body<T> = &built.body;
-    for (name, face) in [("top", built.top), ("bottom", built.bottom)] {
+    for (name, face) in [
+        ("top", built.regions[0].top),
+        ("bottom", built.regions[0].bottom),
+    ] {
         let (origin, normal, u_ref) = plane(body, face);
         assert_exact_unit(&format!("{lane} {name} cap normal"), normal);
         assert_exact_unit(&format!("{lane} {name} cap u_ref"), u_ref);
@@ -282,13 +285,10 @@ fn a_partial_revolves_caps_and_latitudes_over_a_width_box_are_exact() {
             tol(),
         )
         .expect("the boxed band revolves a quarter turn");
-        let RevolvedKind::Partial {
-            start_cap, end_cap, ..
-        } = revolved.kind
-        else {
+        let RevolvedKind::Partial { caps, .. } = &revolved.kind else {
             panic!("a partial revolve has caps")
         };
-        for (name, face) in [("start", start_cap), ("end", end_cap)] {
+        for (name, face) in [("start", caps[0].start), ("end", caps[0].end)] {
             let (_, normal, u_ref) = plane(&revolved.body, face);
             assert_exact_unit(&format!("revolve {name} cap normal"), normal);
             assert_exact_unit(&format!("revolve {name} cap u_ref"), u_ref);
@@ -381,7 +381,7 @@ fn datum<T: Real>(body: &Body<T>, face: FaceKey) -> [Vec3<T>; 2] {
 
 /// The faces of an extrusion: top, bottom, then the walls in order.
 fn faces<T: topo::AtRestPolicy>(e: &Extruded<T>) -> Vec<FaceKey> {
-    [e.top, e.bottom]
+    [e.regions[0].top, e.regions[0].bottom]
         .into_iter()
         .chain(e.walls[0].iter().map(|w| w.face))
         .collect()
@@ -539,7 +539,10 @@ fn a_slab_over_a_width_box_stores_its_fixed_faces_exact_and_holds_the_moving_wal
     in_session(|| {
         let boxed_slab = slab(SketchPlane::xy(), rect(boxed(0x3a1, lo, hi)), lit(1.0));
         let body: &Body<S> = &boxed_slab.body;
-        for (name, face) in [("top", boxed_slab.top), ("bottom", boxed_slab.bottom)] {
+        for (name, face) in [
+            ("top", boxed_slab.regions[0].top),
+            ("bottom", boxed_slab.regions[0].bottom),
+        ] {
             let (_, normal, u_ref) = plane(body, face);
             assert_exact_unit(&format!("width box {name} cap normal"), normal);
             assert_exact_unit(&format!("width box {name} cap u_ref"), u_ref);
@@ -660,11 +663,11 @@ fn far_station<T: Real + topo::AtRestPolicy>(r: &sweep::Revolved<T>) -> Vec<Vec3
 where
     T::Leaf: Deref<Target = Body<T>>,
 {
-    let RevolvedKind::Partial { end_cap, .. } = r.kind else {
+    let RevolvedKind::Partial { caps, .. } = &r.kind else {
         panic!("a partial revolve has caps")
     };
     let body: &Body<T> = &r.body;
-    let (_, normal, u_ref) = plane(body, end_cap);
+    let (_, normal, u_ref) = plane(body, caps[0].end);
     let mut out = vec![normal, u_ref];
     for rim in r.rims.iter().flatten().flatten() {
         let carrier = body
@@ -813,9 +816,9 @@ fn a_slab_over_a_two_parameter_box_holds_every_member() {
                 );
             }
         }
-        let (origin, _, _) = plane(&b.body, b.top);
+        let (origin, _, _) = plane(&b.body, b.regions[0].top);
         for m in &members {
-            let (o, _, _) = plane(&m.body, m.top);
+            let (o, _, _) = plane(&m.body, m.regions[0].top);
             assert_holds(
                 "two-parameter top origin",
                 origin - Point3::origin(),
@@ -848,7 +851,7 @@ fn a_slab_along_a_boxed_vector_stores_exact_caps_and_walls() {
         .collect();
     in_session(|| {
         let b = along_vector(Vec3::new(lit(0.0), lit(0.0), boxed(0x9d1, lo, hi)));
-        for (name, face) in [("top", b.top), ("bottom", b.bottom)] {
+        for (name, face) in [("top", b.regions[0].top), ("bottom", b.regions[0].bottom)] {
             let (_, n, u) = plane(&b.body, face);
             assert_exact_unit(&format!("vector {name} cap normal"), n);
             assert_exact_unit(&format!("vector {name} cap u_ref"), u);
@@ -885,7 +888,7 @@ fn a_slab_along_a_boxed_leaning_vector_stores_its_tilt_and_no_more() {
         .collect();
     in_session(|| {
         let b = along_vector(Vec3::new(lit(lean), lit(0.0), boxed(0x9d2, lo, hi)));
-        for (name, face) in [("top", b.top), ("bottom", b.bottom)] {
+        for (name, face) in [("top", b.regions[0].top), ("bottom", b.regions[0].bottom)] {
             let (_, n, u) = plane(&b.body, face);
             assert_exact_unit(&format!("leaning {name} cap normal"), n);
             assert_exact_unit(&format!("leaning {name} cap u_ref"), u);
@@ -1435,10 +1438,10 @@ fn a_partial_revolve_on_a_tilted_plane_stores_its_frames_exactly() {
             assert_exact(&format!("tilted far station datum {i}"), *h);
             assert_holds(&format!("tilted far station datum {i}"), *h, *m);
         }
-        let RevolvedKind::Partial { start_cap, .. } = r.kind else {
+        let RevolvedKind::Partial { caps, .. } = &r.kind else {
             panic!("a partial revolve has caps")
         };
-        let (_, n, u) = plane(&r.body, start_cap);
+        let (_, n, u) = plane(&r.body, caps[0].start);
         assert_exact_unit("tilted start cap normal", n);
         assert_exact_unit("tilted start cap u_ref", u);
     });

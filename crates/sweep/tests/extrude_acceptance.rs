@@ -212,8 +212,8 @@ fn extruded_l_profile_passes_all_tiers() {
         .count();
     assert_eq!(intersections, 18);
     // Orientation: top cap outward along +z, bottom along −z.
-    assert!(outward_normal(&t.body, t.top).z > 0.99);
-    assert!(outward_normal(&t.body, t.bottom).z < -0.99);
+    assert!(outward_normal(&t.body, t.regions[0].top).z > 0.99);
+    assert!(outward_normal(&t.body, t.regions[0].bottom).z < -0.99);
 }
 
 #[test]
@@ -243,8 +243,8 @@ fn extruded_profile_with_hole_builds_the_ring_path() {
     assert_eq!((v, e, f, r), (12, 18, 8, 2));
     assert_eq!(v - e + f - r, 0); // g = 1
     // Both caps carry exactly one ring.
-    assert_eq!(t.body.get_face(t.top).unwrap().rings.len(), 1);
-    assert_eq!(t.body.get_face(t.bottom).unwrap().rings.len(), 1);
+    assert_eq!(t.body.get_face(t.regions[0].top).unwrap().rings.len(), 1);
+    assert_eq!(t.body.get_face(t.regions[0].bottom).unwrap().rings.len(), 1);
     // The hole wall is TWO faces (the carrier is split at the profile's
     // seam vertices) on ONE shared cylinder surface.
     assert_eq!(t.side_faces()[1].len(), 2);
@@ -278,7 +278,7 @@ fn extruded_profile_with_hole_builds_the_ring_path() {
     // Ring orientation: rings run clockwise viewed from outside, so
     // their next-order Newell normal points INTO the solid — opposite
     // the cap's outward normal.
-    for cap in [t.top, t.bottom] {
+    for cap in [t.regions[0].top, t.regions[0].bottom] {
         let outward = outward_normal(&t.body, cap);
         let ring = t.body.get_face(cap).unwrap().rings[0];
         let pts = loop_probe_points(&t.body, ring);
@@ -496,8 +496,8 @@ fn both_extrusion_directions_build_outward_solids() {
     )
     .unwrap();
     assert_all_tiers(&up.body);
-    assert!(outward_normal(&up.body, up.top).z > 0.99);
-    assert!(outward_normal(&up.body, up.bottom).z < -0.99);
+    assert!(outward_normal(&up.body, up.regions[0].top).z > 0.99);
+    assert!(outward_normal(&up.body, up.regions[0].bottom).z < -0.99);
 
     let down = extrude(
         &vp,
@@ -511,9 +511,12 @@ fn both_extrusion_directions_build_outward_solids() {
     assert_all_tiers(&down.body);
     // Downward: the swept (top) cap sits at z = −1, outward −z; the
     // bottom cap keeps the sketch plane, outward +z.
-    assert!(outward_normal(&down.body, down.top).z < -0.99);
-    assert!(outward_normal(&down.body, down.bottom).z > 0.99);
-    let top_pts = loop_points(&down.body, down.body.get_face(down.top).unwrap().outer);
+    assert!(outward_normal(&down.body, down.regions[0].top).z < -0.99);
+    assert!(outward_normal(&down.body, down.regions[0].bottom).z > 0.99);
+    let top_pts = loop_points(
+        &down.body,
+        down.body.get_face(down.regions[0].top).unwrap().outer,
+    );
     assert!(top_pts.iter().all(|p| (p.z + 1.0).abs() < 1e-12));
 
     // The vector form agrees with the distance form structurally.
@@ -525,7 +528,7 @@ fn both_extrusion_directions_build_outward_solids() {
     .unwrap();
     assert_all_tiers(&vec_down.body);
     assert_eq!(counts(&vec_down.body), counts(&down.body));
-    assert!(outward_normal(&vec_down.body, vec_down.top).z < -0.99);
+    assert!(outward_normal(&vec_down.body, vec_down.regions[0].top).z < -0.99);
 
     // A holed profile extruded downward keeps its ring/genus structure.
     let outer = ProfileLoop::polygon([
@@ -546,7 +549,7 @@ fn both_extrusion_directions_build_outward_solids() {
     assert_all_tiers(&holed.body);
     let (v, e, f, r) = counts(&holed.body);
     assert_eq!(v - e + f - r, 0); // g = 1
-    assert!(outward_normal(&holed.body, holed.top).z < -0.99);
+    assert!(outward_normal(&holed.body, holed.regions[0].top).z < -0.99);
 }
 
 #[test]
@@ -567,8 +570,8 @@ fn placed_profile_extrudes_along_its_own_normal() {
     )
     .unwrap();
     assert_all_tiers(&t.body);
-    assert!(outward_normal(&t.body, t.top).y > 0.99);
-    assert!(outward_normal(&t.body, t.bottom).y < -0.99);
+    assert!(outward_normal(&t.body, t.regions[0].top).y > 0.99);
+    assert!(outward_normal(&t.body, t.regions[0].bottom).y < -0.99);
 }
 
 /// **A depth is a size.** A definitely negative one refuses

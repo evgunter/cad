@@ -25,8 +25,9 @@
 //!    two walls of consecutive slabs lie on one cylinder, cone, sphere or
 //!    torus. Every authored leg is classified on its own first, so a
 //!    refusal names the leg that causes it.
-//! 3. **One lamina** at the start station (`swept::lay_lamina`): the
-//!    start cap and the seed face, which holds every loop's ring.
+//! 3. **One lamina** at the start station (`swept::lay_lamina`): per
+//!    region, a start cap and a seed face, which holds every ring of the
+//!    region's loops.
 //! 4. **One sweep per slab**, from the ring the previous slab left:
 //!    struts and walls as extrude or the partial revolve mints them
 //!    (`extrude::LineLeg`, `revolve::leg::TurnLeg`). The seed face is
@@ -41,7 +42,7 @@
 //!    closed by the next slab's wall, so the joint between them is never
 //!    minted. A plane wall runs on for as long as each slab's wall of
 //!    the segment is a plane.
-//! 6. **The end cap** is the seed face, on the last station's frame.
+//! 6. **The end caps** are the seed faces, on the last station's frame.
 //! 7. **Descriptions**, once every wall exists: each strut rests where
 //!    its walls' wedge says (`swept::rest_join`), as its verb's struts
 //!    do; each joint ring edge between two slabs is a row of both its
@@ -86,7 +87,7 @@
 
 use geom_brep::WedgeRefusal;
 use geom_core::{Band, BandError, Decide, Indeterminate, Point3, Real, RigidMotion, Tol};
-use profile::{SegmentKind, ValidatedProfile};
+use profile::{RegionLoops, SegmentKind, ValidatedProfile};
 use topo::construction::{Construct, FaceSurface, MevCreated};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, ShellKey, SolidKey};
 
@@ -118,14 +119,28 @@ pub enum PathLeg<T: Real> {
     },
 }
 
-/// Everything [`path_sweep`] built, keyed. Loops are indexed
-/// canonically (the outer, then the holes), and runs per loop in swept
+/// Everything [`path_sweep`] built, keyed. Loops are the profile's
+/// canonical ones ([`ValidatedProfile::loops`]), and runs per loop in swept
 /// order of their first segment, as [`crate::Extruded::walls`] are.
 #[derive(Debug)]
 pub struct PathSwept<T: topo::AtRestPolicy> {
     /// The built body, the door's leaf ([`topo::AtRestPolicy::leaf`]):
     /// finished at `f64` and `Probe`, tier 2 alone at the box scalars.
     pub body: T::Leaf,
+    /// Per region of the profile ([`ValidatedProfile::regions`]), the
+    /// solid it swept.
+    pub regions: Vec<PathSweptRegion>,
+    /// The start caps' rims, per loop, per run.
+    pub start_rims: Vec<Vec<EdgeKey>>,
+    /// The slabs, in path order.
+    pub slabs: Vec<PathSlab>,
+}
+
+/// The solid one region of the profile swept along the path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PathSweptRegion {
+    /// The canonical loops that bound the region.
+    pub loops: RegionLoops,
     /// The solid.
     pub solid: SolidKey,
     /// Its single shell.
@@ -136,10 +151,6 @@ pub struct PathSwept<T: topo::AtRestPolicy> {
     /// The cap at the path's end, its outward normal along the end
     /// tangent.
     pub end_cap: FaceKey,
-    /// The start cap's rims, per loop, per run.
-    pub start_rims: Vec<Vec<EdgeKey>>,
-    /// The slabs, in path order.
-    pub slabs: Vec<PathSlab>,
 }
 
 impl<T: topo::AtRestPolicy> PathSwept<T> {
@@ -620,7 +631,7 @@ struct LoopSlab {
 }
 
 /// Sweeps a validated profile along a planar chain of legs into one
-/// closed solid ([module docs](self)).
+/// body, a closed solid per region ([module docs](self)).
 ///
 /// The section starts on the profile's own plane, and every leg is read
 /// in its coordinates. The door runs its operators under one surgery
@@ -644,7 +655,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<PathSwept<T>, PathSweepError> {
     let band = Band::linear(tol).map_err(PathSweepError::Band)?;
-    if profile.loops().is_empty() {
+    if profile.regions().is_empty() {
         return Err(PathSweepError::EmptyProfile);
     }
     if legs.is_empty() {
@@ -682,6 +693,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
     let loops: Vec<&[WallSeg<T>]> = runs.iter().map(|r| &r.segs[..]).collect();
+    let regions = profile.region_loops();
     let mut points: Vec<Vec<Point3<T>>> = runs
         .iter()
         .map(|r| {
@@ -694,10 +706,11 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     let lamina = swept::lay_lamina(
         &mut body,
         start,
+        &regions,
         &loops,
         &points,
         |li| unreachable!("loop {li} is no one-segment loop: those refused above"),
-        FaceSurface::New {
+        || FaceSurface::New {
             surface: cap_plane(start, false, CapEnd::Start),
             sense: geom_brep::FaceSense::ALONG,
         },
@@ -771,15 +784,17 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
         swept_slabs.push(loops);
     }
 
-    // ---- The end cap (module docs, step 6). ----
+    // ---- The end caps (module docs, step 6). ----
     let end = slabs[last].far();
-    body.set_face_surface(
-        lamina.seed.face,
-        FaceSurface::New {
-            surface: cap_plane(end, false, CapEnd::End),
-            sense: geom_brep::FaceSense::ALONG,
-        },
-    )?;
+    for sheet in &lamina.sheets {
+        body.set_face_surface(
+            sheet.seed.face,
+            FaceSurface::New {
+                surface: cap_plane(end, false, CapEnd::End),
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )?;
+    }
 
     // Each slab's wall of each run: the face its sweep split off, or the
     // one a later slab closed where it ran on.
@@ -863,8 +878,6 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     )?;
 
     body.close_already_checked();
-    let start_cap = lamina.start_face;
-    let end_cap = lamina.seed.face;
     let slabs = slabs
         .iter()
         .enumerate()
@@ -889,10 +902,17 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
     Ok(PathSwept {
         body: T::leaf(topo::Built::of(built), tol)
             .map_err(|findings| PathSweepError::NotFinished { findings })?,
-        solid: lamina.seed.solid,
-        shell: lamina.seed.shell,
-        start_cap,
-        end_cap,
+        regions: regions
+            .into_iter()
+            .zip(&lamina.sheets)
+            .map(|(loops, sheet)| PathSweptRegion {
+                loops,
+                solid: sheet.seed.solid,
+                shell: sheet.seed.shell,
+                start_cap: sheet.start_face,
+                end_cap: sheet.seed.face,
+            })
+            .collect(),
         start_rims,
         slabs,
     })

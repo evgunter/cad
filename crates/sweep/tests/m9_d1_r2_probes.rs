@@ -21,7 +21,7 @@ use sweep::{Revolution, Revolved, revolve};
 
 /// The canonical vertex index whose authored sketch point is `p`.
 fn canon_index(vp: &ValidatedProfile<f64>, li: usize, p: Point2<f64>) -> usize {
-    let segs = vp.loops()[li].segments();
+    let segs = vp.loops().nth(li).expect("a canonical loop").segments();
     segs.iter()
         .position(|s| s.start.distance(p) < 1e-12)
         .expect("authored point is a canonical vertex")

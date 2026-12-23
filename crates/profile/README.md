@@ -88,11 +88,26 @@ them bit-exact.
 
 **The canonical form keeps what the author wrote wherever validity
 allows.** Validation orients each loop (outer counterclockwise, holes
-clockwise) and keeps its start vertex and the order of the holes. So
+clockwise) and keeps its start vertex and the order the loops are
+written in: regions by their outer loops, and each region's holes. So
 canonical segment `k` is the author's `k`, or `n − 1 − k` for a loop
 authored the other way. That is a position, which every verb iterates,
 and not a name. A name is a step's minted id and a role
 (`crates/editor-core/src/names/README.md`, "N1, the profile pieces").
+
+**A profile's loops bound regions, by the even-odd rule.** A loop that
+an even number of the others contain is a region's outer boundary, and
+one that an odd number contain is a hole in the region just outside it.
+So a word is one profile of several regions, and an island standing in a
+hole is a region of its own. A validated profile holds its regions
+(`ValidatedProfile::regions`), each one outer loop and its holes, so no
+reader takes a loop's part from its position.
+
+- Containment is decided for each pair of loops, by a point of one
+  against the other at a margin, after every pair is decided apart. Loops
+  that cross or touch refuse, whichever regions they would bound.
+- A sweep builds a solid per region, in one body. A loft and a skin take
+  one region per section (`crates/sweep/README.md`).
 
 **V4 — A stored loop is a chain, or one complete form** (`Circle`,
 `CircleSplit`, `Rectangle`). No table of vertices exists at rest, since

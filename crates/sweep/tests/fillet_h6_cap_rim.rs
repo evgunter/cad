@@ -118,7 +118,7 @@ fn rule_verdict(body: &Body<f64>, cap: FaceKey, edge: EdgeKey) -> MustCarryVerdi
 fn assert_every_cap_rim_transverse(name: &str, built: &Extruded<f64>) {
     let body = &built.body;
     let mut rims = 0usize;
-    for cap in [built.bottom, built.top] {
+    for cap in [built.regions[0].bottom, built.regions[0].top] {
         for edge in face_edges(body, cap) {
             rims += 1;
             let desc = description(body, edge);
@@ -525,7 +525,7 @@ fn print_the_arm_at_a_small_k() {
             // the premise the smooth arm's comment states. This pins
             // the rule's answer on them, not that the arm asks it.
             let mut under_determined = 0usize;
-            for cap in [built.bottom, built.top] {
+            for cap in [built.regions[0].bottom, built.regions[0].top] {
                 for edge in face_edges(&built.body, cap) {
                     if matches!(
                         description(&built.body, edge),

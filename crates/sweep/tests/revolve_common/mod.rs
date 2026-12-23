@@ -498,13 +498,22 @@ pub fn probe_offset() -> f64 {
 /// merge the half turn ends with absorbed one cap into the other.
 pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surface<f64>) {
     let sweep::RevolvedKind::Partial {
-        start_cap,
-        end_cap,
+        caps,
         closing_merge,
         ..
     } = &t.kind
     else {
         panic!("a partial revolve");
+    };
+    let [
+        sweep::WedgeCaps {
+            start: start_cap,
+            end: end_cap,
+            ..
+        },
+    ] = &caps[..]
+    else {
+        panic!("one region, so one pair of caps: {caps:?}");
     };
     assert_eq!(start_cap, end_cap, "the caps are one face");
     let cap = t.body.get_face(*start_cap).expect("the one cap is live");
@@ -516,10 +525,9 @@ pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surf
     let closing = closing_merge
         .as_ref()
         .expect("the half turn reports its closing merge");
-    let row = closing
-        .caps
-        .as_ref()
-        .expect("the caps' coincidence is recorded");
+    let [row] = &closing.caps[..] else {
+        panic!("the caps' coincidence is recorded once: {:?}", closing.caps);
+    };
     let cells = row.cells.map(|c| match c {
         topo::Cell::Face(f) => Some(f),
         _ => None,
@@ -541,9 +549,9 @@ pub fn assert_half_turn_caps(t: &sweep::Revolved<f64>, start_record: &geom::Surf
 
 /// The start cap's record of a partial revolve, as a surface value.
 pub fn start_cap_record(t: &sweep::Revolved<f64>) -> geom::Surface<f64> {
-    let sweep::RevolvedKind::Partial { start_cap, .. } = &t.kind else {
+    let sweep::RevolvedKind::Partial { caps, .. } = &t.kind else {
         panic!("a partial revolve");
     };
-    let key = t.body.get_face(*start_cap).unwrap().surface;
+    let key = t.body.get_face(caps[0].start).unwrap().surface;
     t.body.get_surface(key).unwrap().clone()
 }

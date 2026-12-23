@@ -98,8 +98,8 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
         let r_max = reach.extent();
         let axial = axial_reach(profile, &frame);
         let reverse = partial_angle_reverses(theta, r_max, band)?;
-        let mut cols = Vec::with_capacity(profile.loops().len());
-        for (li, lp) in profile.loops().iter().enumerate() {
+        let mut cols = Vec::with_capacity(profile.loops().count());
+        for (li, lp) in profile.loops().enumerate() {
             let segs = swept_segments(lp, false);
             let cls = classify_loop(&segs, &frame, li, false, band)?;
             cols.push(collapse_runs(&segs, &cls, li, band)?);

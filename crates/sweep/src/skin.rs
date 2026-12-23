@@ -260,6 +260,13 @@ pub enum ProfileRefusal {
     Invalid(ProfileError),
     /// A profile with no loops: the empty region, which sweeps nothing.
     Empty,
+    /// A profile of several regions, or an island in a hole. A skin
+    /// pairs its sections' loops by index, and nothing the sections say
+    /// tells which region of one goes with which of the next.
+    SeveralRegions {
+        /// How many regions the profile holds.
+        regions: usize,
+    },
     /// One of the profile's segments does not convert to a curve.
     Segment(SegmentError),
 }
@@ -269,6 +276,12 @@ impl core::fmt::Display for ProfileRefusal {
         match self {
             Self::Invalid(e) => write!(f, "{e}"),
             Self::Empty => f.write_str(crate::EMPTY_PROFILE),
+            Self::SeveralRegions { regions } => write!(
+                f,
+                "the profile bounds {regions} separate regions, and a skinned body pairs its \
+                 sections loop by loop, with nothing to say which region of one goes with which \
+                 of the next. Recourse: skin each region from a profile of its own"
+            ),
             Self::Segment(e) => write!(f, "{e}"),
         }
     }
@@ -1965,37 +1978,64 @@ pub(crate) const fn check_degree(v_degree: usize, k: usize) -> Result<(), SkinEr
     Ok(())
 }
 
-/// Every canonical section has a loop, section 0's loop count and then,
-/// loop by loop, its vertex count: the shape a by-index pairing needs.
+/// **The one region a skin takes of a profile**: what [`check_shapes`]
+/// asks of each loft section and the station sweep of its one profile.
 ///
 /// # Errors
 ///
-/// [`SkinError::Section`] naming the first section with no loops, then
+/// [`ProfileRefusal::Empty`] for a profile of no regions,
+/// [`ProfileRefusal::SeveralRegions`] for one of more than one.
+pub(crate) fn sole_region<T: Real>(
+    profile: &ValidatedProfile<T>,
+) -> Result<&profile::ValidatedRegion<T>, ProfileRefusal> {
+    match profile.regions() {
+        [] => Err(ProfileRefusal::Empty),
+        [region] => Ok(region),
+        several => Err(ProfileRefusal::SeveralRegions {
+            regions: several.len(),
+        }),
+    }
+}
+
+/// Every canonical section is one region, of section 0's loop count and
+/// then, loop by loop, its vertex count: the shape a by-index pairing
+/// needs. Loops pair outer to outer and holes in written order.
+///
+/// # Errors
+///
+/// [`SkinError::Section`] naming the first section that is no one region
+/// ([`sole_region`]), then
 /// [`SkinError::SectionShapeMismatch`] naming the disagreeing section
 /// and what differs.
 pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result<(), SkinError> {
-    if let Some(section) = validated.iter().position(|s| s.loops().is_empty()) {
-        return Err(section_refusal(section, ProfileRefusal::Empty));
-    }
-    let loops = validated[0].loops().len();
-    for (i, s) in validated.iter().enumerate().skip(1) {
-        if s.loops().len() != loops {
+    let sections: Vec<Vec<&profile::ValidatedLoop<T>>> = validated
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            sole_region(s)
+                .map(|region| region.loops().collect())
+                .map_err(|refusal| section_refusal(i, refusal))
+        })
+        .collect::<Result<_, _>>()?;
+    let loops = sections[0].len();
+    for (i, s) in sections.iter().enumerate().skip(1) {
+        if s.len() != loops {
             return Err(SkinError::SectionShapeMismatch {
                 section: i,
                 mismatch: SectionMismatch::Loops {
                     first: loops,
-                    this: s.loops().len(),
+                    this: s.len(),
                 },
             });
         }
     }
     for l in 0..loops {
-        let outlines: Vec<LoopOutline> = validated
+        let outlines: Vec<LoopOutline> = sections
             .iter()
             .enumerate()
             .map(|(section, s)| LoopOutline {
                 section,
-                vertices: s.loops()[l].vertices().len(),
+                vertices: s[l].vertices().len(),
                 form: LoopForm::Unsaid,
                 number: (loops > 1).then_some(l),
             })
@@ -2067,7 +2107,6 @@ fn sketch_curves<T: SpanLocate>(
 ) -> Result<Vec<Vec<NurbsCurve3<T>>>, SegmentError> {
     profile
         .loops()
-        .iter()
         .map(|lp| {
             (0..lp.vertices().len())
                 .map(|j| side_curve(lp, j))
@@ -2116,10 +2155,16 @@ pub(crate) fn loft_curves<T: SpanLocate>(
 
 /// A path sweep's section curves: the one profile converted once in its
 /// sketch coordinates and placed on every station's plane.
+///
+/// # Errors
+///
+/// [`SkinError::Profile`]: [`sole_region`]'s, or a segment that does not
+/// convert.
 pub(crate) fn swept_curves<T: SpanLocate>(
     profile: &ValidatedProfile<T>,
     places: &[SketchPlane<T>],
 ) -> Result<CurveGrid<T>, SkinError> {
+    sole_region(profile).map_err(SkinError::Profile)?;
     let sketch =
         sketch_curves(profile).map_err(|e| SkinError::Profile(ProfileRefusal::Segment(e)))?;
     Ok(places.iter().map(|p| placed_curves(&sketch, p)).collect())

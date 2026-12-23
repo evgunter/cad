@@ -16,7 +16,7 @@
 
 use geom_brep::WedgeRefusal;
 use geom_core::{ArcSweep, Band, Decide, Point2, Point3, Real};
-use profile::SegmentKind;
+use profile::{RegionLoops, SegmentKind};
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MevSite};
 use topo::{Body, EdgeKey, FaceKey};
@@ -26,16 +26,17 @@ use super::runs::{Collapsed, collapse_runs};
 use super::surfaces::{revolved_strut_spec, wall_surface};
 use super::turn::{TurnEnds, sweep_turn};
 use super::upgrade::upgrade_intersection;
-use super::{RevolveError, Revolved, RevolvedKind, SweptSeg};
-use crate::swept::{CapEnd, Placing, cap_plane, face_surface_key, placed_segment_spec};
+use super::{RevolveError, Revolved, RevolvedKind, RevolvedRegion, SweptSeg, WedgeCaps};
+use crate::swept::{CapEnd, Placing, Sheet, cap_plane, face_surface_key, placed_segment_spec};
 use geom_core::Tol;
 
-/// Builds the wedge solid (file docs). `reverse` is the already-decided
+/// Builds the wedge solids, one per region (file docs). `reverse` is the already-decided
 /// sign class of θ (`true` ⇔ θ definitely positive — module docs'
 /// winding convention); it selects the θ-signed rim-carrier axis
 /// structurally (no re-inspection of θ).
 pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
     frame: &AxisFrame<T>,
+    regions: Vec<RegionLoops>,
     loops: &[Vec<SweptSeg<T>>],
     classes: &[LoopClasses<T>],
     theta: T,
@@ -82,9 +83,9 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
         })
         .collect();
 
-    // ---- Phases 1–2: the start lamina (`swept::lay_lamina`): the outer
-    // chain on the sketch placement, then each hole as a ring in the
-    // seed face (hole vertices are never on-axis for a validated
+    // ---- Phases 1–2: the start lamina (`swept::lay_lamina`), region by
+    // region: the outer chain on the sketch placement, then each hole as
+    // a ring in the seed face (hole vertices are never on-axis for a validated
     // profile, so the generic sweep handles them). A one-segment loop
     // (D1's full turn) is swept whole there, far end first
     // (`turn::sweep_turn`). ----
@@ -100,23 +101,20 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
         place_far: far,
         copy: crate::swept::Far::Placed,
     };
-    // The joint centre `revolved_caps` reports: the outer section's
-    // centre, in the sketch.
-    let joint = section_centre(loops[0]);
-    // Start cap plane: derived from the sketch data alone — it reads no
-    // entity and mints none — so the closing surface can be in hand
-    // before the chain that will carry it.
-    let start_cap = FaceSurface::New {
-        surface: cap_plane(frame.motion, reverse, CapEnd::Start),
-        sense: geom_brep::FaceSense::ALONG,
-    };
     let lamina = crate::swept::lay_lamina(
         &mut body,
         frame.motion,
+        &regions,
         &loops,
         &points,
         |li| rpoints[li][0],
-        start_cap,
+        // A start cap plane is derived from the sketch data alone — it
+        // reads no entity and mints none — so the closing surface can be
+        // in hand before the chain that will carry it.
+        || FaceSurface::New {
+            surface: cap_plane(frame.motion, reverse, CapEnd::Start),
+            sense: geom_brep::FaceSense::ALONG,
+        },
         |b, li, ring, near_cap| {
             sweep_turn(
                 b,
@@ -134,14 +132,11 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
         tol,
     )?;
     let crate::swept::Lamina {
-        seed,
-        start_face,
+        sheets,
         hes: bases,
         verts,
         early: mut swept_early,
     } = lamina;
-    let end_face = seed.face;
-    let start_surface = face_surface_key(&body, start_face);
 
     // ---- Phase 3: sweep each loop (struts, walls, latitude joins).
     // ----
@@ -170,29 +165,24 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
         tops_all.push(swept.tops);
     }
 
-    // ---- Phase 4: the swept face survives as the end cap. ----
-    let end_surface = body.set_face_surface(
-        end_face,
-        FaceSurface::New {
-            surface: cap_plane(far.frame(), reverse, CapEnd::End),
-            sense: geom_brep::FaceSense::ALONG,
-        },
-    )?;
+    // ---- Phase 4: each region's swept face survives as its end cap.
+    // ----
+    for sheet in &sheets {
+        body.set_face_surface(
+            sheet.seed.face,
+            FaceSurface::New {
+                surface: cap_plane(far.frame(), reverse, CapEnd::End),
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )?;
+    }
 
     // ---- Phase 5: rim upgrades (both cap planes exist): loops in
     // canonical order, segments in swept order; per walled segment the
     // start rim then the end rim; on-axis segments classify the two
     // caps against each other (module docs). ----
     let coplanar_caps = finish_partial(
-        &mut body,
-        &cols,
-        &bases,
-        &walls_all,
-        &tops_all,
-        start_surface,
-        end_surface,
-        band,
-        tol,
+        &mut body, &regions, &sheets, &cols, &bases, &walls_all, &tops_all, band, tol,
     )?;
 
     body.close_already_checked();
@@ -238,21 +228,40 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
         end_mer.push(em);
     }
 
+    // The joint centre `revolved_caps` reports: the outer section's
+    // centre, in the sketch.
+    let caps = regions
+        .iter()
+        .zip(&sheets)
+        .map(|(region, sheet)| {
+            let joint = section_centre(loops[region.outer]);
+            WedgeCaps {
+                start: sheet.start_face,
+                end: sheet.seed.face,
+                joints: [frame.world(joint), far.point(joint)],
+            }
+        })
+        .collect();
     let revolved = Revolved {
         body,
-        solid: seed.solid,
-        shell: seed.shell,
+        regions: regions
+            .into_iter()
+            .zip(&sheets)
+            .map(|(loops, sheet)| RevolvedRegion {
+                loops,
+                solid: sheet.seed.solid,
+                shell: sheet.seed.shell,
+            })
+            .collect(),
         cavities: Vec::new(),
         bands: walls_c,
         rims: rims_c,
         poles: poles_c,
         kind: RevolvedKind::Partial {
-            start_cap: start_face,
-            end_cap: end_face,
+            caps,
             start_meridians: start_mer,
             end_meridians: end_mer,
             closing_merge: None,
-            joints: [frame.world(joint), far.point(joint)],
         },
         scalar: core::marker::PhantomData,
     };
@@ -262,13 +271,13 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 /// **A partial turn ends with the merge** (`docs/DESIGN.md`, maximal
 /// faces; Ev's PR 7891 ruling: every door that can leave a pair the
 /// merge would glue ends with it, reported). Where an axis edge joins
-/// the caps smoothly (`caps`, a half turn) they are one plane facing one
+/// a region's caps smoothly (`coplanar`, a half turn) they are one plane facing one
 /// way on one record, and the merge makes them one cap; walls the turn
 /// built on one record from arcs of one circle are glued too. Where the
 /// merge acted it is reported as [`RevolvedKind::Partial`]'s
 /// `closing_merge` ([`super::ClosingMerge`]), and every key the revolve names
 /// is read through the merge's lineage onto the cell that holds it now:
-/// both caps name the one cap, walls glued into one name it alike, a
+/// both caps of such a region name the one cap, walls glued into one name it alike, a
 /// rim the merge killed between them is no rim, an axis edge the merge
 /// killed is no meridian, a meridian the join made one with its twin across a pole
 /// names the joined edge, and a pole the join took is no pole.
@@ -290,14 +299,13 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 /// axis edges, which the merge's planar inventory takes.
 fn closing_merge<T: Decide + topo::AtRestPolicy>(
     revolved: Revolved<T, Body<T>>,
-    caps: Option<topo::OwnRow>,
+    coplanar: Vec<topo::OwnRow>,
     tol: Tol,
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
     use topo::Cell;
     let Revolved {
         mut body,
-        solid,
-        shell,
+        regions,
         cavities,
         bands,
         rims,
@@ -306,12 +314,10 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
         scalar,
     } = revolved;
     let RevolvedKind::Partial {
-        start_cap,
-        end_cap,
+        caps,
         start_meridians,
         end_meridians,
         closing_merge: None,
-        joints,
     } = kind
     else {
         unreachable!("the partial build reports a partial revolve, its caps not yet merged")
@@ -329,23 +335,20 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
                      simple regions of one record each: {refusal:?}"
             ),
         })?;
-    if caps.is_none() && outcome.groups.is_empty() && outcome.joins.is_empty() {
+    if coplanar.is_empty() && outcome.groups.is_empty() && outcome.joins.is_empty() {
         // Nothing merged and nothing joined: every key stands.
         return Ok(Revolved {
             body,
-            solid,
-            shell,
+            regions,
             cavities,
             bands,
             rims,
             poles,
             kind: RevolvedKind::Partial {
-                start_cap,
-                end_cap,
+                caps,
                 start_meridians,
                 end_meridians,
                 closing_merge: None,
-                joints,
             },
             scalar,
         });
@@ -371,12 +374,23 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
             .map(|chain| chain.into_iter().map(|m| m.and_then(edge)).collect())
             .collect()
     };
-    let caps = caps.map(|mut coincidence| {
-        for cell in &mut coincidence.cells {
-            *cell = one(*cell);
-        }
-        coincidence
-    });
+    let coplanar = coplanar
+        .into_iter()
+        .map(|mut coincidence| {
+            for cell in &mut coincidence.cells {
+                *cell = one(*cell);
+            }
+            coincidence
+        })
+        .collect();
+    let caps = caps
+        .into_iter()
+        .map(|cap| WedgeCaps {
+            start: face(cap.start),
+            end: face(cap.end),
+            ..cap
+        })
+        .collect();
     let bands = bands
         .into_iter()
         .map(|walls| {
@@ -408,22 +422,19 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
         .collect();
     Ok(Revolved {
         body,
-        solid,
-        shell,
+        regions,
         cavities,
         bands,
         rims,
         poles,
         kind: RevolvedKind::Partial {
-            start_cap: face(start_cap),
-            end_cap: face(end_cap),
+            caps,
             start_meridians: meridians(start_meridians),
             end_meridians: meridians(end_meridians),
             closing_merge: Some(super::ClosingMerge {
-                caps,
+                caps: coplanar,
                 merge: Box::new(outcome),
             }),
-            joints,
         },
         scalar,
     })
@@ -454,29 +465,42 @@ pub(super) fn he_edge<T: Decide>(body: &Body<T>, he: topo::HalfEdgeKey) -> EdgeK
 /// where the caps are one carrier. Every edge is read on the records the
 /// build wrote; only then do the smooth verdicts leave the caps on one
 /// record ([`topo::Body::one_record_across`]), so no reading names a
-/// record an earlier act retired. Every smooth axis edge joins the same
-/// start cap to the same end cap (checked per verdict), so the first act
-/// moves the end cap onto the start cap's record and records the row,
-/// and the rest find them on one record already.
+/// record an earlier act retired. Every smooth axis edge of a region
+/// joins that region's start cap to its end cap (checked per verdict), so
+/// the region's first act moves the end cap onto the start cap's record
+/// and records the row, and its rest find them on one record already.
+/// Answers those rows, in region order.
 ///
 /// # Panics
 ///
-/// Where two smooth axis edges join different cap pairs, or a later act
-/// moves a record after the first: a partial revolve has one start cap
-/// and one end cap, so either is a kernel defect.
+/// Where a smooth axis edge joins other faces than its region's caps, or
+/// a region's later act moves a record after its first: a region has one
+/// start cap and one end cap, so either is a kernel defect.
 #[allow(clippy::too_many_arguments)] // one internal call site.
 fn finish_partial<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
+    regions: &[RegionLoops],
+    sheets: &[Sheet],
     cols: &[Collapsed<T>],
     bases: &[Vec<topo::HalfEdgeKey>],
     walls_all: &[Vec<Option<FaceKey>>],
     tops_all: &[Vec<Option<EdgeKey>>],
-    start_surface: topo::SurfaceKey,
-    end_surface: topo::SurfaceKey,
     band: Band,
     tol: Tol,
-) -> Result<Option<topo::OwnRow>, RevolveError> {
-    let mut smooth_joins = Vec::new();
+) -> Result<Vec<topo::OwnRow>, RevolveError> {
+    // Per region, its smooth verdicts; per loop, its region.
+    let mut smooth_joins: Vec<Vec<_>> = sheets.iter().map(|_| Vec::new()).collect();
+    let mut region_of = vec![0; cols.len()];
+    for (r, region) in regions.iter().enumerate() {
+        for li in region.loops() {
+            region_of[li] = r;
+        }
+    }
+    // The records the caps stand on until the acts below.
+    let cap_surfaces: Vec<[topo::SurfaceKey; 2]> = sheets
+        .iter()
+        .map(|s| [s.start_face, s.seed.face].map(|f| face_surface_key(body, f)))
+        .collect();
     let rims: Vec<Vec<Option<crate::swept::CapRims>>> = cols
         .iter()
         .enumerate()
@@ -507,6 +531,8 @@ fn finish_partial<T: Decide + topo::AtRestPolicy>(
         |body, li, j| {
             debug_assert!(matches!(cols[li].cls.walls[j], WallClass::OnAxis));
             let bottom = he_edge(body, bases[li][j]);
+            let r = region_of[li];
+            let [start_surface, end_surface] = cap_surfaces[r];
             let smooth = upgrade_intersection(
                 body,
                 bottom,
@@ -525,29 +551,28 @@ fn finish_partial<T: Decide + topo::AtRestPolicy>(
                     face_wearing(body, bottom, start_surface),
                     face_wearing(body, bottom, end_surface),
                 ];
-                if let Some(&(_, first)) = smooth_joins.first() {
-                    assert_eq!(
-                        caps, first,
-                        "axis edge {bottom:?} joins caps {caps:?}, but an earlier axis \
-                         edge joined {first:?}: a partial revolve has one start cap \
-                         and one end cap"
-                    );
-                }
-                smooth_joins.push((verdict, caps));
+                let own = [sheets[r].start_face, sheets[r].seed.face];
+                assert_eq!(
+                    caps, own,
+                    "axis edge {bottom:?} joins {caps:?}, and not its region's two caps"
+                );
+                smooth_joins[r].push(verdict);
             }
             Ok(())
         },
     )?;
-    let mut coplanar = None;
-    for (k, (verdict, [start_cap, _])) in smooth_joins.into_iter().enumerate() {
-        let row = body.one_record_across(verdict, start_cap, tol)?;
-        match (k, row) {
-            (0, row) => coplanar = row,
-            (_, None) => {}
-            (_, Some(row)) => unreachable!(
-                "smooth axis verdict {k} moved a record after the first had left the caps \
-                 on one: {row:?}"
-            ),
+    let mut coplanar = Vec::new();
+    for (sheet, verdicts) in sheets.iter().zip(smooth_joins) {
+        for (k, verdict) in verdicts.into_iter().enumerate() {
+            let row = body.one_record_across(verdict, sheet.start_face, tol)?;
+            match (k, row) {
+                (0, row) => coplanar.extend(row),
+                (_, None) => {}
+                (_, Some(row)) => unreachable!(
+                    "smooth axis verdict {k} moved a record after the first had left the \
+                     region's caps on one: {row:?}"
+                ),
+            }
         }
     }
     Ok(coplanar)

@@ -175,7 +175,7 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
 ) -> Result<Pinned, LoftError> {
     let k = places.len();
     let shaped = canonical.len() == k
-        && strips.len() == canonical[0].loops().len()
+        && strips.len() == canonical[0].loops().count()
         && strips
             .iter()
             .flatten()

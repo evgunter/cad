@@ -268,9 +268,10 @@ fn raw_lune() -> ProfileLoop<f64> {
 #[test]
 fn a_raw_authored_cusp_is_legal_like_the_door() {
     let profile = validated(vec![raw_lune()]);
-    assert_eq!(profile.loops()[0].tangent_joints(), &[2]);
-    assert_eq!(profile.loops()[0].cusp_joints(), &[2]);
-    let decided: Vec<usize> = profile.loops()[0]
+    assert_eq!(profile.regions()[0].outer().tangent_joints(), &[2]);
+    assert_eq!(profile.regions()[0].outer().cusp_joints(), &[2]);
+    let decided: Vec<usize> = profile.regions()[0]
+        .outer()
         .decided_joints()
         .iter()
         .map(|d| d.joint)
@@ -335,11 +336,11 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
     let va = validated(vec![a.clone()]);
     let vb = validated(vec![b.clone()]);
     assert_eq!(
-        vb.loops()[0].tangent_joints(),
+        vb.regions()[0].outer().tangent_joints(),
         &[] as &[usize],
         "B's joint is a corner"
     );
-    let j = va.loops()[0].tangent_joints()[0];
+    let j = va.regions()[0].outer().tangent_joints()[0];
     let places: Vec<SketchPlane<f64>> = [0.0, 1.0]
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))

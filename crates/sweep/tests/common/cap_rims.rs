@@ -70,7 +70,7 @@ pub struct CapRim {
 /// Every cap rim of `built`, both caps, outer loop and rings.
 pub fn cap_rims(built: &Extruded<f64>) -> Vec<CapRim> {
     let body = &built.body;
-    [built.bottom, built.top]
+    [built.regions[0].bottom, built.regions[0].top]
         .into_iter()
         .flat_map(|cap| {
             face_edges(body, cap).into_iter().map(move |edge| {

@@ -41,9 +41,10 @@
 
 use super::RevolveRead;
 use geom_core::{ArcSweep, Band, Decide, Margin, Point2, Point3, Real, Sign};
+use profile::RegionLoops;
 use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
-use topo::{Body, EdgeKey, FaceKey, VertexKey};
+use topo::{Body, EdgeKey, FaceKey, ShellKey, SolidKey, VertexKey};
 
 use super::axis::{AxisFrame, AxisRun, LoopClasses, VertexClass, WallClass, WallKind};
 use super::partial::{he_edge, sweep_loop};
@@ -51,17 +52,19 @@ use super::runs::{Collapsed, collapse_runs};
 use super::surfaces::{revolved_strut_spec, wall_surface};
 use super::turn::{TurnEnds, sweep_turn};
 use super::upgrade::{upgrade_intersection, upgrade_meridian_wrap};
-use super::{BandWall, Cavity, CavityOrigin, RevolveError, Revolved, RevolvedKind, SweptSeg};
+use super::{
+    BandWall, Cavity, CavityOrigin, RevolveError, Revolved, RevolvedKind, RevolvedRegion, SweptSeg,
+};
 use crate::swept::{decide, face_surface_key, placed_segment_spec};
 use geom_core::Tol;
 
-/// Builds the full solid of revolution (file docs). `theta` is +2π
+/// Builds the full solids of revolution, one per region (file docs). `theta` is +2π
 /// (the module-doc convention; the sweep traverses reversed chains —
 /// a hole loop's stored clockwise chain traversed FORWARD, see
 /// `revolve`).
 ///
-/// **Pockets** (crate topo's README, structural conventions): the
-/// result is DEFINED as `revolve(filled) − Σ revolve(pocket)` and
+/// **Pockets** (crate topo's README, structural conventions): a
+/// region's solid is DEFINED as `revolve(filled) − Σ revolve(pocket)` and
 /// executed as the degenerate no-crossing arm. `filled` builds as a
 /// lamina (no axis contact) or as the wire of the stretch joining the
 /// axially extreme run ends. Each pocket then builds as its own closed
@@ -73,8 +76,8 @@ use geom_core::Tol;
 /// profile's own validation, and revolution about the shared axis
 /// cannot bring two points closer than their meridian distance, so
 /// strict 2-D separation is strict 3-D containment verbatim:
-/// - loops 1.. are canonical hole loops, each decided strictly inside
-///   the outer loop (the containment forest's parity decision plus the
+/// - a region's holes are each decided strictly inside its outer loop
+///   (the containment forest's parity decision plus the
 ///   simplicity pass's definite clearance margins);
 /// - a gap's stretch and the outer stretch are non-adjacent segments of
 ///   one loop (an axis run separates them on each side), which the
@@ -101,86 +104,111 @@ use geom_core::Tol;
 /// minted. Any caller of this path owes an equivalent: a decided
 /// strict-containment fact about the SKETCH loops, not about the
 /// numbers a caller wrote.
+///
+/// **Regions**: each region builds so, as a solid of its own, and joins
+/// the body beside the others. Regions lie in one half-plane and are
+/// decided apart there, so the solids they revolve to are apart, by the
+/// distance argument above; an island in a hole, or a region standing in
+/// another's axis gap, is a solid inside that solid's cavity.
+#[allow(clippy::too_many_arguments)] // the profile's loops, their regions and classes, and the fixed context
 pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
     frame: &AxisFrame<T>,
+    regions: Vec<RegionLoops>,
     loops: &[Vec<SweptSeg<T>>],
     classes: &[LoopClasses<T>],
     theta: T,
     band: Band,
     tol: Tol,
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
-    let outer = collapse_runs(&loops[0], &classes[0], 0, band)?;
-    let runs = super::axis::analyze_contact(&outer.segs, &outer.cls, 0)?;
-    let (mut out, pockets) = match runs[..] {
-        [] if profile::validate::is_full_turn(&outer.segs) => {
-            (build_turn_lamina(frame, &outer, theta, tol)?, Vec::new())
+    let mut body: Option<Body<T>> = None;
+    let mut handles: Vec<Option<Handles>> = loops.iter().map(|_| None).collect();
+    let mut cavities = Vec::new();
+    let mut solids = Vec::with_capacity(regions.len());
+    for region in &regions {
+        let li = region.outer;
+        let outer = collapse_runs(&loops[li], &classes[li], li, band)?;
+        let runs = super::axis::analyze_contact(&outer.segs, &outer.cls, li)?;
+        let (filled, pockets) = match runs[..] {
+            [] => (
+                build_closed(frame, li, &outer, theta, band, tol)?,
+                Vec::new(),
+            ),
+            [run] => (
+                build_wire(frame, &Wire::off_run(&outer, li, run), theta, band, tol)?,
+                Vec::new(),
+            ),
+            _ => {
+                let (filled, pockets) = gap_stretches(frame, &outer, li, &runs, band)?;
+                let wire = Wire::of(&outer, li, filled.start, filled.len);
+                (build_wire(frame, &wire, theta, band, tol)?, pockets)
+            }
+        };
+        let (solid, shell, mut own) = match &mut body {
+            None => {
+                body = Some(filled.body);
+                (filled.solid, filled.shell, filled.handles)
+            }
+            Some(body) => graft_region(body, &filled)?,
+        };
+        let Some(body) = &mut body else {
+            unreachable!("the first region's solid is the body the rest join")
+        };
+
+        for &hole_index in &region.holes {
+            let (segs, cls) = (&loops[hole_index], &classes[hole_index]);
+            // A hole touching the axis contradicts its validated strict
+            // containment (interior points of an `r ≥ 0` region are
+            // strictly off-axis) — reachable only through a tolerance
+            // disagreement between validation and this run; refused typed.
+            if cls.verts.iter().any(|v| v.pinned) {
+                return Err(RevolveError::HoleTouchesAxis {
+                    loop_index: hole_index,
+                });
+            }
+            let col = collapse_runs(segs, cls, hole_index, band)?;
+            let hole = build_closed(frame, hole_index, &col, theta, band, tol)?;
+            let origin = CavityOrigin::Hole {
+                loop_index: hole_index,
+            };
+            let (cavity, grafted) = insert_pocket(body, solid, hole, origin)?;
+            cavities.push(cavity);
+            handles[hole_index] = Some(grafted);
         }
-        [] => (
-            build_lamina(frame, 0, &outer, theta, band, tol)?,
-            Vec::new(),
-        ),
-        [run] => (
-            build_wire(frame, &Wire::off_run(&outer, run), theta, band, tol)?,
-            Vec::new(),
-        ),
-        _ => {
-            let (filled, pockets) = gap_stretches(frame, &outer, &runs, band)?;
-            let wire = Wire::of(&outer, filled.start, filled.len);
-            (build_wire(frame, &wire, theta, band, tol)?, pockets)
+
+        for (gap, stretch) in pockets.into_iter().enumerate() {
+            let wire = pocket_wire(frame, &outer, li, stretch, band)?;
+            let pocket = build_wire(frame, &wire, theta, band, tol)?;
+            let origin = CavityOrigin::Pocket {
+                loop_index: li,
+                gap,
+            };
+            let (cavity, grafted) = insert_pocket(body, solid, pocket, origin)?;
+            cavities.push(cavity);
+            // The pocket's walls are swept by the outer loop's own
+            // segments, so its handles land in that loop's maps, where
+            // the filled shell left those segments' entries `None`.
+            own.bands.extend(grafted.bands);
+            fill(&mut own.rims, &grafted.rims);
+            fill(&mut own.poles, &grafted.poles);
+            fill(&mut own.meridians, &grafted.meridians);
         }
+        // The outer loop's walls in swept order of their first segment:
+        // a wire starts at the end of an axis run, and the filled
+        // shell's and the pockets' walls interleave as the loop holds
+        // them.
+        let mut position = vec![0; outer.n_canon];
+        for (j, run) in outer.members.iter().enumerate() {
+            for &m in run {
+                position[m] = j;
+            }
+        }
+        own.bands.sort_by_key(|band| position[band.segments[0]]);
+        handles[li] = Some(own);
+        solids.push((solid, shell, !runs.is_empty()));
+    }
+    let Some(body) = body else {
+        unreachable!("`revolve` refuses a profile of no regions, and a tube has one")
     };
-
-    for (li, (segs, cls)) in loops.iter().zip(classes).enumerate().skip(1) {
-        // A hole touching the axis contradicts its validated strict
-        // containment (interior points of an `r ≥ 0` region are
-        // strictly off-axis) — reachable only through a tolerance
-        // disagreement between validation and this run; refused typed.
-        if cls.verts.iter().any(|v| v.pinned) {
-            return Err(RevolveError::HoleTouchesAxis { loop_index: li });
-        }
-        let col = collapse_runs(segs, cls, li, band)?;
-        let hole = if profile::validate::is_full_turn(&col.segs) {
-            build_turn_lamina(frame, &col, theta, tol)
-        } else {
-            build_lamina(frame, li, &col, theta, band, tol)
-        }?;
-        let n = segs.len();
-        let origin = CavityOrigin::Hole { loop_index: li };
-        let grafted = insert_pocket(&mut out, hole, origin)?;
-        out.bands.push(grafted.bands);
-        out.rims.push(grafted.rims);
-        out.poles.push(vec![None; n]);
-        let RevolvedKind::Full { meridians, .. } = &mut out.kind else {
-            unreachable!("build_full's outer arm answers with RevolvedKind::Full")
-        };
-        meridians.push(grafted.meridians);
-    }
-
-    for (gap, stretch) in pockets.into_iter().enumerate() {
-        let wire = pocket_wire(frame, &outer, stretch, band)?;
-        let pocket = build_wire(frame, &wire, theta, band, tol)?;
-        let grafted = insert_pocket(&mut out, pocket, CavityOrigin::Pocket { gap })?;
-        // The pocket's walls are swept by the outer loop's own segments,
-        // so its handles land in loop 0's maps, where the filled shell
-        // left those segments' entries `None`.
-        out.bands[0].extend(grafted.bands);
-        fill(&mut out.rims[0], &grafted.rims);
-        fill(&mut out.poles[0], &grafted.poles);
-        let RevolvedKind::Full { meridians, .. } = &mut out.kind else {
-            unreachable!("build_full's outer arm answers with RevolvedKind::Full")
-        };
-        fill(&mut meridians[0], &grafted.meridians);
-    }
-    // Loop 0's walls in swept order of their first segment: a wire
-    // starts at the end of an axis run, and the filled shell's and the
-    // pockets' walls interleave as the loop holds them.
-    let mut position = vec![0; outer.n_canon];
-    for (j, run) in outer.members.iter().enumerate() {
-        for &m in run {
-            position[m] = j;
-        }
-    }
-    out.bands[0].sort_by_key(|band| position[band.segments[0]]);
 
     // **Unconditional, and it is the door's whole postcondition.** The
     // phase builders above run under a surgery scope, so tier 1 is not
@@ -188,11 +216,135 @@ pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
     // checked, and at tier 2, which subsumes it.
     #[cfg(debug_assertions)]
     debug_assert_eq!(
-        topo::validate_closed(&out.body),
+        topo::validate_closed(&body),
         Ok(()),
         "revolve (full) postcondition: result is not tier-2 valid (kernel bug)",
     );
-    Ok(out)
+    let (mut bands, mut rims, mut poles, mut meridians) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (li, own) in handles.into_iter().enumerate() {
+        let own = own.unwrap_or_else(|| unreachable!("loop {li} bounds one of the regions"));
+        bands.push(own.bands);
+        rims.push(own.rims);
+        poles.push(own.poles);
+        meridians.push(own.meridians);
+    }
+    let wire = solids.iter().map(|&(_, _, wire)| wire).collect();
+    Ok(Revolved {
+        body,
+        regions: regions
+            .into_iter()
+            .zip(solids)
+            .map(|(loops, (solid, shell, _))| RevolvedRegion {
+                loops,
+                solid,
+                shell,
+            })
+            .collect(),
+        cavities,
+        bands,
+        rims,
+        poles,
+        kind: RevolvedKind::Full { wire, meridians },
+        scalar: core::marker::PhantomData,
+    })
+}
+
+/// One loop's solid of revolution, in a body of its own, with its
+/// handles over the loop's canonical segments and vertices.
+struct Piece<T: Real> {
+    body: Body<T>,
+    solid: SolidKey,
+    shell: ShellKey,
+    handles: Handles,
+}
+
+/// One canonical loop's entries of a full revolve's maps
+/// ([`Revolved::bands`], [`Revolved::rims`], [`Revolved::poles`] and
+/// [`RevolvedKind::Full`]'s meridians).
+struct Handles {
+    bands: Vec<BandWall>,
+    rims: Vec<Option<EdgeKey>>,
+    poles: Vec<Option<VertexKey>>,
+    meridians: Vec<Option<EdgeKey>>,
+}
+
+impl Handles {
+    /// These handles in another body, by the bridge a graft gave.
+    ///
+    /// # Panics
+    ///
+    /// Where the bridge lacks one: it is total over the source's live
+    /// entities, and the handles are ones the piece's build minted.
+    fn carried(
+        &self,
+        face: impl Fn(FaceKey) -> Option<FaceKey>,
+        edge: impl Fn(EdgeKey) -> Option<EdgeKey>,
+        vertex: impl Fn(VertexKey) -> Option<VertexKey>,
+    ) -> Self {
+        fn over<K: Copy + core::fmt::Debug>(
+            keys: &[Option<K>],
+            to: impl Fn(K) -> Option<K>,
+        ) -> Vec<Option<K>> {
+            keys.iter()
+                .map(|k| k.map(|k| to(k).unwrap_or_else(|| missing(&k))))
+                .collect()
+        }
+        fn missing(k: &dyn core::fmt::Debug) -> ! {
+            unreachable!("the graft bridge is total over the live source, and lacks {k:?}")
+        }
+        Self {
+            bands: self
+                .bands
+                .iter()
+                .map(|band| BandWall {
+                    face: face(band.face).unwrap_or_else(|| missing(&band.face)),
+                    segments: band.segments.clone(),
+                })
+                .collect(),
+            rims: over(&self.rims, &edge),
+            poles: over(&self.poles, &vertex),
+            meridians: over(&self.meridians, &edge),
+        }
+    }
+}
+
+/// Puts a region's filled solid into `body` beside the solids there,
+/// and re-keys what it named.
+fn graft_region<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    filled: &Piece<T>,
+) -> Result<(SolidKey, ShellKey, Handles), RevolveError> {
+    let keys = topo::graft_disjoint_all_keyed(body, &filled.body)
+        .unwrap_or_else(|refusal| unreachable!("a built piece holds one solid: {refusal}"));
+    let &[solid] = keys.solids() else {
+        unreachable!("a built piece holds one solid, so its graft mints one")
+    };
+    let shell = match body.get_solid(solid).map(|s| &s.shells[..]) {
+        Some(&[shell]) => shell,
+        shells => unreachable!("a filled region is one shell, not {shells:?}"),
+    };
+    let handles = filled
+        .handles
+        .carried(|f| keys.face(f), |e| keys.edge(e), |v| keys.vertex(v));
+    Ok((solid, shell, handles))
+}
+
+/// A closed loop's solid of revolution, off the axis: the lamina case,
+/// or a one-segment loop's.
+fn build_closed<T: Decide + topo::AtRestPolicy>(
+    frame: &AxisFrame<T>,
+    loop_index: usize,
+    col: &Collapsed<T>,
+    theta: T,
+    band: Band,
+    tol: Tol,
+) -> Result<Piece<T>, RevolveError> {
+    if profile::validate::is_full_turn(&col.segs) {
+        build_turn_lamina(frame, col, theta, tol)
+    } else {
+        build_lamina(frame, loop_index, col, theta, band, tol)
+    }
 }
 
 /// Writes `from`'s entries over `into`'s where `from` holds one.
@@ -227,6 +379,7 @@ struct Stretch {
 fn gap_stretches<T: Decide>(
     frame: &AxisFrame<T>,
     col: &Collapsed<T>,
+    loop_index: usize,
     runs: &[AxisRun],
     band: Band,
 ) -> Result<(Stretch, Vec<Stretch>), RevolveError> {
@@ -245,7 +398,7 @@ fn gap_stretches<T: Decide>(
         let jump = frame.axial(col.segs[next].a) - frame.axial(col.segs[start].a);
         match decide(RevolveRead::AxisGap, Margin::of(jump), band).map_err(|e| {
             RevolveError::AxisGapEscalated {
-                loop_index: 0,
+                loop_index,
                 vertex_index,
                 source: e.erased(),
             }
@@ -264,7 +417,7 @@ fn gap_stretches<T: Decide>(
             // point the loop meets twice: a pinch.
             Sign::Zero => {
                 return Err(RevolveError::NonManifoldAxisContact {
-                    loop_index: 0,
+                    loop_index,
                     vertex_index,
                 });
             }
@@ -293,6 +446,7 @@ fn gap_stretches<T: Decide>(
 fn pocket_wire<T: Decide>(
     frame: &AxisFrame<T>,
     outer: &Collapsed<T>,
+    loop_index: usize,
     stretch: Stretch,
     band: Band,
 ) -> Result<Wire<T>, RevolveError> {
@@ -310,10 +464,19 @@ fn pocket_wire<T: Decide>(
         .collect();
     let walls = (0..m)
         .map(|i| {
-            super::axis::classify_segment(&segs[i], &verts[i], &verts[i + 1], frame, 0, true, band)
+            super::axis::classify_segment(
+                &segs[i],
+                &verts[i],
+                &verts[i + 1],
+                frame,
+                loop_index,
+                true,
+                band,
+            )
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Wire {
+        loop_index,
         points: (0..=m).map(|i| outer.segs[at(m - i)].a).collect(),
         members: (0..m)
             .map(|i| outer.members[at(m - 1 - i)].clone())
@@ -326,25 +489,16 @@ fn pocket_wire<T: Decide>(
     })
 }
 
-/// A pocket's handles re-keyed into the result body, over its canonical
-/// loop.
-struct Grafted {
-    bands: Vec<BandWall>,
-    rims: Vec<Option<EdgeKey>>,
-    poles: Vec<Option<VertexKey>>,
-    meridians: Vec<Option<EdgeKey>>,
-}
-
 /// Inserts a pocket's solid of revolution (built in hole-as-outer
-/// orientation) into `out` as a cavity through the void door, with the
-/// profile's carried containment (`build_full`'s docs), records the
-/// cavity under `origin`, and re-keys the pocket's handles into the
-/// result body.
+/// orientation) into `solid` of `body` as a cavity through the void
+/// door, with the profile's carried containment (`build_full`'s docs),
+/// and re-keys the pocket's handles into `body`.
 fn insert_pocket<T: Decide + topo::AtRestPolicy>(
-    out: &mut Revolved<T, Body<T>>,
-    pocket: Revolved<T, Body<T>>,
+    body: &mut Body<T>,
+    solid: SolidKey,
+    pocket: Piece<T>,
     origin: CavityOrigin,
-) -> Result<Grafted, RevolveError> {
+) -> Result<(Cavity, Handles), RevolveError> {
     let evidence = topo::VoidEvidence {
         shells: vec![(
             pocket.shell,
@@ -355,55 +509,27 @@ fn insert_pocket<T: Decide + topo::AtRestPolicy>(
             },
         )],
     };
-    let inserted =
-        topo::insert_void(&mut out.body, out.solid, pocket.body, &evidence).map_err(|source| {
-            RevolveError::VoidInsertion {
-                cavity: origin,
-                source,
-            }
-        })?;
-    // The graft's bridge is the ONLY bridge, total over the cavity's
-    // live entities, and these handles are the pocket body's own.
-    let bridged = |what: &str| -> ! {
-        unreachable!(
-            "the pocket's {what} handle is missing from the void graft bridge: the bridge is \
-             total over the cavity's live entities, and the handle is one the pocket build \
-             minted"
-        )
-    };
-    let face = |f: FaceKey| inserted.face(f).unwrap_or_else(|| bridged("face"));
-    let edge = |e: EdgeKey| inserted.edge(e).unwrap_or_else(|| bridged("edge"));
-    let edges = |es: &[Option<EdgeKey>]| es.iter().map(|e| e.map(edge)).collect::<Vec<_>>();
-    let RevolvedKind::Full { meridians, .. } = &pocket.kind else {
-        unreachable!("a full revolve's pocket answers with RevolvedKind::Full")
-    };
-    out.cavities.push(Cavity {
-        origin,
-        shell: inserted
-            .shell(pocket.shell)
-            .unwrap_or_else(|| bridged("shell")),
+    let inserted = topo::insert_void(body, solid, pocket.body, &evidence).map_err(|source| {
+        RevolveError::VoidInsertion {
+            cavity: origin,
+            source,
+        }
+    })?;
+    let shell = inserted.shell(pocket.shell).unwrap_or_else(|| {
+        unreachable!("the void graft's bridge is total over the pocket, and lacks its one shell")
     });
-    Ok(Grafted {
-        bands: pocket.bands[0]
-            .iter()
-            .map(|band| BandWall {
-                face: face(band.face),
-                segments: band.segments.clone(),
-            })
-            .collect(),
-        rims: edges(&pocket.rims[0]),
-        poles: pocket.poles[0]
-            .iter()
-            .map(|v| v.map(|v| inserted.vertex(v).unwrap_or_else(|| bridged("pole"))))
-            .collect(),
-        meridians: edges(&meridians[0]),
-    })
+    let handles = pocket.handles.carried(
+        |f| inserted.face(f),
+        |e| inserted.edge(e),
+        |v| inserted.vertex(v),
+    );
+    Ok((Cavity { origin, shell }, handles))
 }
 
 /// The lamina case (file docs): closed loop, no axis contact — the
-/// outer loop of an off-axis profile, or (with `loop_index > 0`, for
-/// error attribution) one hole loop building as its own
-/// hole-as-outer solid of revolution before the door reverses it.
+/// outer loop of an off-axis region, or one hole loop building as its
+/// own hole-as-outer solid of revolution before the door reverses it.
+/// `loop_index` is the loop's, for error attribution.
 fn build_lamina<T: Decide + topo::AtRestPolicy>(
     frame: &AxisFrame<T>,
     loop_index: usize,
@@ -411,7 +537,7 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     theta: T,
     band: Band,
     tol: Tol,
-) -> Result<Revolved<T, Body<T>>, RevolveError> {
+) -> Result<Piece<T>, RevolveError> {
     let (segs, cls) = (&col.segs[..], &col.cls);
     let place = frame.motion;
     let n = segs.len();
@@ -528,21 +654,18 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
             mer_c[m] = meridians[j];
         }
     }
-    Ok(Revolved {
+    Ok(Piece {
         body: built,
         solid: seed.solid,
         shell: seed.shell,
-        cavities: Vec::new(),
-        bands: vec![super::bands_of(&walls_c, &col.members)],
-        rims: vec![rims_c],
-        // The lamina case is the no-axis-contact case: no profile
-        // vertex is on-axis, so there are no poles.
-        poles: vec![vec![None; nc]],
-        kind: RevolvedKind::Full {
-            wire: false,
-            meridians: vec![mer_c],
+        handles: Handles {
+            bands: super::bands_of(&walls_c, &col.members),
+            rims: rims_c,
+            // The lamina case is the no-axis-contact case: no profile
+            // vertex is on-axis, so there are no poles.
+            poles: vec![None; nc],
+            meridians: mer_c,
         },
-        scalar: core::marker::PhantomData,
     })
 }
 
@@ -615,7 +738,7 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
     col: &Collapsed<T>,
     theta: T,
     tol: Tol,
-) -> Result<Revolved<T, Body<T>>, RevolveError> {
+) -> Result<Piece<T>, RevolveError> {
     let seg = &col.segs[0];
     let q = frame.world(seg.a);
     let mut built = Body::<T>::new();
@@ -677,19 +800,16 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
         walls_c[m] = Some(turn.wall);
         mer_c[m] = Some(near);
     }
-    Ok(Revolved {
+    Ok(Piece {
         body: built,
         solid: seed.solid,
         shell: seed.shell,
-        cavities: Vec::new(),
-        bands: vec![super::bands_of(&walls_c, &col.members)],
-        rims: vec![rims_c],
-        poles: vec![vec![None; nc]],
-        kind: RevolvedKind::Full {
-            wire: false,
-            meridians: vec![mer_c],
+        handles: Handles {
+            bands: super::bands_of(&walls_c, &col.members),
+            rims: rims_c,
+            poles: vec![None; nc],
+            meridians: mer_c,
         },
-        scalar: core::marker::PhantomData,
     })
 }
 
@@ -698,6 +818,8 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
 /// between two axis-run ends. Wire segment `i` runs from wire vertex
 /// `i` to `i + 1`; vertices `0` and `k` are the pinned tips.
 struct Wire<T: Real> {
+    /// The canonical loop it is a stretch of.
+    loop_index: usize,
     /// The `k` segments, in swept order.
     segs: Vec<SweptSeg<T>>,
     /// Their wall classes.
@@ -716,10 +838,11 @@ struct Wire<T: Real> {
 
 impl<T: Real> Wire<T> {
     /// The stretch of `col` from vertex `start` along `len` segments.
-    fn of(col: &Collapsed<T>, start: usize, len: usize) -> Self {
+    fn of(col: &Collapsed<T>, loop_index: usize, start: usize, len: usize) -> Self {
         let n = col.segs.len();
         let at = |i: usize| (start + i) % n;
         Self {
+            loop_index,
             segs: (0..len).map(|i| col.segs[at(i)]).collect(),
             walls: (0..len).map(|i| col.cls.walls[at(i)]).collect(),
             verts: (0..=len).map(|i| col.cls.verts[at(i)]).collect(),
@@ -734,8 +857,13 @@ impl<T: Real> Wire<T> {
 
     /// The stretch of `col` that remains once its one axis run is
     /// omitted.
-    fn off_run(col: &Collapsed<T>, run: AxisRun) -> Self {
-        Self::of(col, run.start + run.len, col.segs.len() - run.len)
+    fn off_run(col: &Collapsed<T>, loop_index: usize, run: AxisRun) -> Self {
+        Self::of(
+            col,
+            loop_index,
+            run.start + run.len,
+            col.segs.len() - run.len,
+        )
     }
 }
 
@@ -754,7 +882,7 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
     theta: T,
     band: Band,
     tol: Tol,
-) -> Result<Revolved<T, Body<T>>, RevolveError> {
+) -> Result<Piece<T>, RevolveError> {
     let (segs, walls, verts) = (&wire.segs[..], &wire.walls[..], &wire.verts[..]);
     let place = frame.motion;
     let k = segs.len();
@@ -808,7 +936,7 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
         // A wire's interior vertex lies off the axis: only its tips are
         // pinned.
         let radius = verts[i].latitude().ok_or(RevolveError::WallInvariant {
-            loop_index: 0,
+            loop_index: wire.loop_index,
             segment_index: i,
             detail: super::axis::LATITUDE_OFF_THE_AXIS,
         })?;
@@ -885,7 +1013,7 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
             k_next,
             band,
             |escalation| RevolveError::SliverJoin {
-                loop_index: 0,
+                loop_index: wire.loop_index,
                 vertex_index,
                 escalation,
             },
@@ -975,19 +1103,16 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
         poles_c[wire.canon_verts[k]] = Some(pole_far);
     }
     body.close_already_checked();
-    Ok(Revolved {
+    Ok(Piece {
         body: built,
         solid: seed.solid,
         shell: seed.shell,
-        cavities: Vec::new(),
-        bands: vec![super::bands_of(&walls_c, &wire.members)],
-        rims: vec![rims_c],
-        poles: vec![poles_c],
-        kind: RevolvedKind::Full {
-            wire: true,
-            meridians: vec![mer_c],
+        handles: Handles {
+            bands: super::bands_of(&walls_c, &wire.members),
+            rims: rims_c,
+            poles: poles_c,
+            meridians: mer_c,
         },
-        scalar: core::marker::PhantomData,
     })
 }
 

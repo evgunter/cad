@@ -53,7 +53,8 @@ fn canonical_world_points(section: &Section, place: &SketchPlane<f64>) -> Vec<Po
     let validated = Profile::new(*place, section.clone())
         .validate(Tol::witness())
         .expect("the section validates at f64");
-    validated.loops()[0]
+    validated.regions()[0]
+        .outer()
         .vertices()
         .iter()
         .map(|v| place.to_world(*v))

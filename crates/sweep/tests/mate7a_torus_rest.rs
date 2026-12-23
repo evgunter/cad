@@ -526,10 +526,10 @@ fn the_chain_fixture_is_g1_with_one_shared_rim() {
         sweep::revolved_caps(&tb).expect("a windowed tube has caps"),
     );
     assert!(
-        (ca.end.origin - cb.start.origin).norm() < 1e-12,
+        (ca[0].end.origin - cb[0].start.origin).norm() < 1e-12,
         "the shared cap is centred at one point: A ends at {:?}, B starts at {:?}",
-        ca.end.origin,
-        cb.start.origin
+        ca[0].end.origin,
+        cb[0].start.origin
     );
 }
 

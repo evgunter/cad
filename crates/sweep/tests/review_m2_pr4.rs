@@ -21,9 +21,7 @@ use geom::Surface;
 use geom_brep::{EdgeDescription, newell_plane};
 use geom_core::Tol;
 use geom_core::{Band, Point2, Point3, Real, RigidMotion, Vec3};
-use profile::{
-    LoopRole, Profile, ProfileLoop, SketchPlane, ValidatedProfile, test_support::bulge_loop,
-};
+use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile, test_support::bulge_loop};
 use sweep::{ExtrudeError, Extruded, Extrusion, extrude};
 use topo::readback::{EulerCounts, euler_counts};
 use topo::{
@@ -248,7 +246,7 @@ fn survives_digon_outer_both_directions() {
         assert_all_tiers(&t.body);
         assert_eq!(counts(&t.body), (4, 6, 4, 0));
         // Both caps are digon cycles (2 half-edges each).
-        for cap in [t.top, t.bottom] {
+        for cap in [t.regions[0].top, t.regions[0].bottom] {
             assert_eq!(
                 loop_points(&t.body, t.body.get_face(cap).unwrap().outer).len(),
                 2
@@ -259,8 +257,8 @@ fn survives_digon_outer_both_directions() {
         assert!(signed_volume(&t.body) > 0.0, "d = {d}");
         // Caps outward along ±z.
         let (top_z, bot_z) = (
-            outward_normal(&t.body, t.top).z,
-            outward_normal(&t.body, t.bottom).z,
+            outward_normal(&t.body, t.regions[0].top).z,
+            outward_normal(&t.body, t.regions[0].bottom).z,
         );
         if d > 0.0 {
             assert!(top_z > 0.99 && bot_z < -0.99);
@@ -283,9 +281,8 @@ fn survives_two_arc_hole_hand_traced_cycles() {
         Point2::new(0.0, 1.0),
     ]);
     let vp = validated(vec![outer, circle_loop(0.5, 0.5, 0.1)]);
-    let outer_canon: Vec<Point2<f64>> = vp.loops()[0].vertices().to_vec();
-    let hole_canon: Vec<Point2<f64>> = vp.loops()[1].vertices().to_vec();
-    assert_eq!(vp.loops()[1].role(), LoopRole::Hole);
+    let outer_canon: Vec<Point2<f64>> = vp.regions()[0].outer().vertices().to_vec();
+    let hole_canon: Vec<Point2<f64>> = vp.regions()[0].holes()[0].vertices().to_vec();
 
     for d in [1.0f64, -0.5] {
         let t = extrude(&vp, crate::common::to_offset(d), Tol::witness()).unwrap();
@@ -309,9 +306,9 @@ fn survives_two_arc_hole_hand_traced_cycles() {
                 .collect()
         };
         // Top cap (swept face): raised swept chains, outer and ring.
-        let top_outer = loop_points(&t.body, t.body.get_face(t.top).unwrap().outer);
+        let top_outer = loop_points(&t.body, t.body.get_face(t.regions[0].top).unwrap().outer);
         assert!(cyclic_eq(&top_outer, &swept(&outer_canon, d)));
-        let top_ring = loop_points(&t.body, t.body.get_face(t.top).unwrap().rings[0]);
+        let top_ring = loop_points(&t.body, t.body.get_face(t.regions[0].top).unwrap().rings[0]);
         assert!(cyclic_eq(&top_ring, &swept(&hole_canon, d)));
         // Bottom cap: the mef-minted reversed chains on the sketch
         // plane. Reversed-of-swept = [v0, v_{n-1}, …, v1] of the swept
@@ -320,12 +317,16 @@ fn survives_two_arc_hole_hand_traced_cycles() {
             let n = chain.len();
             (0..n).map(|j| chain[(n - j) % n]).collect()
         };
-        let bottom_outer = loop_points(&t.body, t.body.get_face(t.bottom).unwrap().outer);
+        let bottom_outer =
+            loop_points(&t.body, t.body.get_face(t.regions[0].bottom).unwrap().outer);
         assert!(cyclic_eq(
             &bottom_outer,
             &reversed(&swept(&outer_canon, 0.0))
         ));
-        let bottom_ring = loop_points(&t.body, t.body.get_face(t.bottom).unwrap().rings[0]);
+        let bottom_ring = loop_points(
+            &t.body,
+            t.body.get_face(t.regions[0].bottom).unwrap().rings[0],
+        );
         assert!(cyclic_eq(&bottom_ring, &reversed(&swept(&hole_canon, 0.0))));
 
         // Volume oracle: positive, ≈ (1 − π·0.01)·|d| within the
@@ -471,14 +472,14 @@ fn survives_reversal_maps_and_orientation() {
         (Point2::new(0.0, 1.0), 0.0),
     ]);
     let vp = validated(vec![lp]);
-    let canon: Vec<Point2<f64>> = vp.loops()[0].vertices().to_vec();
+    let canon: Vec<Point2<f64>> = vp.regions()[0].outer().vertices().to_vec();
     let n = canon.len();
     assert_eq!(n, 5);
     assert_eq!(canon[0].x, 0.0);
     assert_eq!(canon[0].y, 0.0);
     // The arc is canonical segment 1 ((2,0) → (2.5,0.5)).
     assert!(matches!(
-        vp.loops()[0].segments()[1].kind,
+        vp.regions()[0].outer().segments()[1].kind,
         profile::SegmentKind::Arc { .. }
     ));
 
@@ -487,8 +488,8 @@ fn survives_reversal_maps_and_orientation() {
         assert_all_tiers(&t.body);
         assert!(signed_volume(&t.body) > 0.0, "d = {d}");
         let (top_z, bot_z) = (
-            outward_normal(&t.body, t.top).z,
-            outward_normal(&t.body, t.bottom).z,
+            outward_normal(&t.body, t.regions[0].top).z,
+            outward_normal(&t.body, t.regions[0].bottom).z,
         );
         if d > 0.0 {
             assert!(top_z > 0.99 && bot_z < -0.99);
@@ -558,7 +559,7 @@ fn survives_shallow_corner_strut_keeps_its_canonical_index_both_directions() {
     let vp = validated(vec![lp]);
     // Canonical start is (0,0) (the authored one), CCW as written: the shallow
     // corner is canonical vertex 1.
-    assert_eq!(vp.loops()[0].vertices()[1].x, 1.0);
+    assert_eq!(vp.regions()[0].outer().vertices()[1].x, 1.0);
     for d in [1.0e-3, -1.0e-3] {
         let t = extrude(&vp, crate::common::to_offset(d), Tol::witness()).unwrap();
         assert_all_tiers(&t.body);
@@ -692,7 +693,7 @@ fn survives_notched_circle_wrap_join_builds_one_wall() {
         (Point2::new(0.0, 1.0), q),
     ]);
     let vp = validated(vec![lp]);
-    assert_eq!(vp.loops()[0].vertices()[0].x, -1.0);
+    assert_eq!(vp.regions()[0].outer().vertices()[0].x, -1.0);
     let t = extrude(
         &vp,
         Extrusion::Distance {
@@ -750,7 +751,7 @@ fn wrap_crossing_arc_run_builds_one_wall() {
         (Point2::new(-c60, s60), sixth),
     ]);
     let vp = validated(vec![lp]);
-    assert_eq!(vp.loops()[0].vertices()[0].x, -1.0);
+    assert_eq!(vp.regions()[0].outer().vertices()[0].x, -1.0);
     let t = extrude(
         &vp,
         Extrusion::Distance {
@@ -961,8 +962,8 @@ fn survives_mixed_turn_arcs_cap_certifies() {
     )
     .unwrap();
     assert_all_tiers(&t.body);
-    assert!(outward_normal(&t.body, t.top).z > 0.99);
-    assert!(outward_normal(&t.body, t.bottom).z < -0.99);
+    assert!(outward_normal(&t.body, t.regions[0].top).z > 0.99);
+    assert!(outward_normal(&t.body, t.regions[0].bottom).z < -0.99);
     assert!(signed_volume(&t.body) > 0.0);
     // Turn-signed cylinder axes: find the two cylinders and check the
     // axis sign against the canonical segment turns.
@@ -971,7 +972,8 @@ fn survives_mixed_turn_arcs_cap_certifies() {
         let sk = t.body.get_face(fk).unwrap().surface;
         if let Surface::Cylinder { frame, .. } = *t.body.get_surface(sk).unwrap() {
             let axis = frame.axis();
-            let profile::SegmentKind::Arc { turn, .. } = vp.loops()[0].segments()[j].kind else {
+            let profile::SegmentKind::Arc { turn, .. } = vp.regions()[0].outer().segments()[j].kind
+            else {
                 panic!("wall {j} is a cylinder but segment {j} is a line");
             };
             axes.push((turn, axis.z));
@@ -1011,15 +1013,15 @@ fn survives_digon_caps_apex_determined() {
         let (origin, normal) = (frame.origin(), frame.axis());
         (origin, normal)
     };
-    let (bo, bn) = cap_plane(t.bottom);
-    let (to, tn) = cap_plane(t.top);
+    let (bo, bn) = cap_plane(t.regions[0].bottom);
+    let (to, tn) = cap_plane(t.regions[0].top);
     assert!(bn.z < -0.99 && bo.z.abs() < 1e-15);
     assert!(tn.z > 0.99 && (to.z - h).abs() < 1e-15);
     // Apex sanity: the sagitta apexes of the two semicircles are (0,∓r)
     // — on the carrier and exactly in the cap planes (z exact by
     // construction). Verified through the Newell result being exact
     // above; here pin the closed form itself via the rim midpoint.
-    let outer = t.body.get_face(t.bottom).unwrap().outer;
+    let outer = t.body.get_face(t.regions[0].bottom).unwrap().outer;
     for p in loop_probe_points(&t.body, outer) {
         assert_eq!(p.z, 0.0, "bottom-cap probe points lie exactly on z = 0");
         assert!((p.x.hypot(p.y) - r).abs() < 1e-12, "on the carrier");
@@ -1114,7 +1116,7 @@ fn survives_sub_eps_oblique_vector_used_as_given() {
     assert_eq!(vec.z.to_bits(), v.z.to_bits());
     // The raised canonical start vertex (0,−1) lands at (dx, −1, 1)
     // exactly: the shear is measurable in the built body, not snapped.
-    let top_outer = loop_points(&t.body, t.body.get_face(t.top).unwrap().outer);
+    let top_outer = loop_points(&t.body, t.body.get_face(t.regions[0].top).unwrap().outer);
     assert!(
         top_outer
             .iter()

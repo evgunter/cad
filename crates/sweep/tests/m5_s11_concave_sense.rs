@@ -177,7 +177,7 @@ fn notched_body_validates_meters_and_carries_one_reversed_wall() {
         "exactly the concave wall is reversed"
     );
     // Caps stay true.
-    assert!(sense_of(&t.body, t.top) && sense_of(&t.body, t.bottom));
+    assert!(sense_of(&t.body, t.regions[0].top) && sense_of(&t.body, t.regions[0].bottom));
 }
 
 /// Extruding the SAME profile along `−n` (the reversed traversal)

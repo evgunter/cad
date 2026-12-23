@@ -47,7 +47,7 @@ fn face_pose_reads_an_extruded_cap_plane() {
     // The top cap sits on the sketch plane translated by the
     // extrusion — z = 1, normal along +z. No literal was transcribed
     // to learn that.
-    let top = face_pose(&block.body, block.top).expect("a planar cap");
+    let top = face_pose(&block.body, block.regions[0].top).expect("a planar cap");
     assert_eq!(top.origin.z, 1.0);
     assert_eq!(top.axis.z, 1.0);
     // A plane fixes its in-plane reference direction; the triad is
@@ -119,8 +119,8 @@ fn both_extrusion_caps_read_off_the_result_s_own_handles() {
     )
     .expect("it extrudes");
 
-    let bottom = face_pose(&block.body, block.bottom).expect("a planar cap");
-    let top = face_pose(&block.body, block.top).expect("a planar cap");
+    let bottom = face_pose(&block.body, block.regions[0].bottom).expect("a planar cap");
+    let top = face_pose(&block.body, block.regions[0].top).expect("a planar cap");
     assert_eq!(bottom.origin.z, 0.0);
     assert_eq!(top.origin.z, 2.0);
     // Each cap's chart normal points out of its own end: the door

@@ -140,14 +140,14 @@ fn assert_caps(
     quarter: impl FnOnce() -> Revolved<f64>,
 ) {
     let RevolvedKind::Partial {
-        start_cap,
-        end_cap,
+        caps,
         closing_merge,
         ..
     } = &t.kind
     else {
         panic!("{label}: a partial revolve");
     };
+    let (start_cap, end_cap) = (&caps[0].start, &caps[0].end);
     let key = |f: &topo::FaceKey| t.body.get_face(*f).unwrap().surface;
     let edges = axis_edges(label, t);
     if theta.abs() == PI {

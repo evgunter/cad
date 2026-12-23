@@ -38,8 +38,7 @@ fn check_wedge(theta: f64) {
     // v − e + f − r = 2 ⇒ genus 0.
     assert_eq!(counts(&t.body), (6, 9, 5, 0));
     let RevolvedKind::Partial {
-        start_cap,
-        end_cap,
+        caps,
         start_meridians,
         end_meridians,
         closing_merge,
@@ -48,6 +47,7 @@ fn check_wedge(theta: f64) {
     else {
         panic!("partial revolve");
     };
+    let (start_cap, end_cap) = (&caps[0].start, &caps[0].end);
     assert_ne!(start_cap, end_cap);
     // A quarter turn's caps are two carriers: two records, no row.
     let key = |f: &topo::FaceKey| t.body.get_face(*f).unwrap().surface;

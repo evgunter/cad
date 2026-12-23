@@ -107,8 +107,8 @@ fn interval_axis_aligned_bridge_ring_path_genus_one() {
     assert_eq!((counts.v, counts.e, counts.f, counts.r), (20, 30, 12, 2));
     assert_eq!(counts.h(), Ok(1));
     // Both caps carry the ring.
-    assert_eq!(t.body.get_face(t.top).unwrap().rings.len(), 1);
-    assert_eq!(t.body.get_face(t.bottom).unwrap().rings.len(), 1);
+    assert_eq!(t.body.get_face(t.regions[0].top).unwrap().rings.len(), 1);
+    assert_eq!(t.body.get_face(t.regions[0].bottom).unwrap().rings.len(), 1);
 }
 
 /// FIXED (was `finding_interval_diagonal_bridge_hits_b1_pre_fix`): a
