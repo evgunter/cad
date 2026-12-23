@@ -2350,6 +2350,13 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
     }
 }
 
+/// Review probe: `edge`'s curve overwritten, nothing checked.
+#[cfg(feature = "test-support")]
+pub fn plant_curve<T: Real>(body: &mut Body<T>, edge: crate::EdgeKey, curve: geom_brep::EdgeCurve<T>) {
+    let key = body.edges[edge].curve;
+    body.curves[key] = crate::CurveGeom::Certified(curve);
+}
+
 /// The first half-edge of `lk`'s cycle; `None` for a lone vertex.
 fn cycle_first<T: Real>(body: &Body<T>, lk: crate::LoopKey) -> Option<crate::HalfEdgeKey> {
     match body.get_loop(lk).expect("the loop").boundary {
