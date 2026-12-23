@@ -4832,10 +4832,12 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
 /// classifies at, and the carrier and interval the description is
 /// certified against if the class is transverse.
 ///
-/// A curved certified carrier ([`Curve3::is_curved`]) is kept with its
-/// interval — only the description changes — and is read at its
-/// [`EdgeCurve::mid_point`]. Anything else (a line, or no certified
-/// carrier yet) becomes the chord `p0 → p1`
+/// A certified carrier is kept with its interval, a line's as a curve's:
+/// only the description changes, and the draft is read at its
+/// [`EdgeCurve::mid_point`]. An edge's line is held once. Redrawn between
+/// the two ends, its direction would be worth the ends' rounding over
+/// the edge's length, and over a parameter box the box's width over it.
+/// An edge with no certified carrier yet becomes the chord `p0 → p1`
 /// ([`EdgeCurveSpec::line_between`]), whose midpoint is on it.
 #[derive(Clone, Debug)]
 pub struct IntersectionDraft<T: Real> {
@@ -4851,7 +4853,7 @@ impl<T: SpanLocate> IntersectionDraft<T> {
     /// Reads the edge from its certified curve, if it has one, and the
     /// points of `start(he_plus)` and `end(he_plus)`.
     pub fn of(existing: Option<&EdgeCurve<T>>, p0: Point3<T>, p1: Point3<T>) -> Self {
-        match existing.filter(|c| c.carrier().is_curved()) {
+        match existing {
             Some(c) => {
                 let (t0, t1) = c.params();
                 Self {
