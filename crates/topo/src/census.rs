@@ -26030,6 +26030,9 @@ mod decided_meeting_rows {
         body
     }
 
+    /// A face's reach box, as arm 1 holds it.
+    type Boxed = Option<(geom_core::Point3<f64>, geom_core::Point3<f64>)>;
+
     /// Standing on the top; sunk into it; standing over its edge; and
     /// against its `+y` side with the tops flush.
     const POSES: [(&str, (f64, f64, f64)); 4] = [
@@ -26138,6 +26141,20 @@ mod decided_meeting_rows {
         }
     }
 
+    /// How many gaps in depth `work` decides or leaves in band.
+    fn gaps_read(work: impl FnOnce()) -> usize {
+        let bracket = k_stats::Bracket::open();
+        work();
+        let read = bracket.finish();
+        let gap = super::depth_gap::DEPTH_GAP;
+        read.verdicts.iter().filter(|v| v.predicate == gap).count()
+            + read
+                .escalations
+                .iter()
+                .filter(|e| e.predicate() == Some(gap))
+                .count()
+    }
+
     /// **Arm 1 asks the gap search only of a pair nothing decided
     /// meets**: every pair of the standing post in reach of the block
     /// touches it, so the census reads no gap in depth, though the search
@@ -26146,19 +26163,9 @@ mod decided_meeting_rows {
     #[test]
     fn a_pair_decided_to_meet_is_asked_no_gap() {
         let body = block_and_post((0.5, 0.5, 1.0));
-        let gaps = |work: &dyn Fn()| {
-            let bracket = k_stats::Bracket::open();
-            work();
-            bracket
-                .finish()
-                .verdicts
-                .iter()
-                .filter(|v| v.predicate == super::depth_gap::DEPTH_GAP)
-                .count()
-        };
         let (wall, top) = wall_and_top(&body);
         let pad = crate::boxes::sweep_pad(band());
-        let search = gaps(&|| {
+        let search = gaps_read(|| {
             assert!(!super::faces_apart(
                 (&body, wall),
                 (&body, top),
@@ -26168,7 +26175,68 @@ mod decided_meeting_rows {
             ));
         });
         assert!(search > 0, "the premise: the search reads a gap in depth");
-        assert_eq!(gaps(&|| drop(census(&body))), 0);
+        assert_eq!(gaps_read(|| drop(census(&body))), 0);
+    }
+
+    /// **A touch in band is no meeting decided**: the post stands off the
+    /// block by a gap inside the band, so no arm decides that its wall
+    /// and the block's top meet, the search is asked, and the pair stays
+    /// undecided. Red where an undecided touch excuses the search.
+    #[test]
+    fn a_pair_whose_touch_is_in_band_is_still_asked() {
+        let mid = 0.5 * (band().zero() + band().escalate());
+        let body = block_and_post((0.5, 0.5, 1.0 + mid));
+        let (wall, top) = wall_and_top(&body);
+        let mut findings = Vec::new();
+        assert!(gaps_read(|| findings = census(&body)) > 0);
+        assert!(
+            !met(&body, &findings).contains(&(wall, top)),
+            "{findings:?}"
+        );
+        let left = undecided(&findings);
+        assert!(
+            left.contains(&(wall, top)) || left.contains(&(top, wall)),
+            "{findings:?}"
+        );
+    }
+
+    /// **No refusal is lost**: the pairs arm 1 leaves undecided at each
+    /// pose are the pairs whose boxes meet and which the search does not
+    /// part, whether or not an earlier arm decided that they meet. Red
+    /// where a decided meeting drops its pair, or where the pairs arm 1
+    /// examines move.
+    #[test]
+    fn every_pair_the_search_would_leave_is_refused() {
+        let pad = crate::boxes::sweep_pad(band());
+        for (pose, at) in POSES {
+            let body = block_and_post(at);
+            let reaches =
+                super::backstop_reaches(&body, &super::snapshot(&body), band(), &mut Vec::new());
+            let boxes_meet = |a: Boxed, b: Boxed| {
+                let ((al, ah), (bl, bh)) = (a.expect("a box"), b.expect("a box"));
+                [
+                    (al.x, ah.x, bl.x, bh.x),
+                    (al.y, ah.y, bl.y, bh.y),
+                    (al.z, ah.z, bl.z, bh.z),
+                ]
+                .into_iter()
+                .all(|(al, ah, bl, bh)| (bl - ah).max(al - bh) <= band().zero())
+            };
+            let mut want = BTreeSet::new();
+            for (i, a) in reaches.iter().enumerate() {
+                for b in &reaches[i + 1..] {
+                    if a.solid != b.solid
+                        && !(a.line_bounded && b.line_bounded)
+                        && boxes_meet(a.boxed, b.boxed)
+                        && !super::faces_apart((&body, a.face), (&body, b.face), &[], pad, band())
+                    {
+                        want.insert((a.face, b.face));
+                    }
+                }
+            }
+            assert!(!want.is_empty(), "{pose}: the premise");
+            assert_eq!(undecided(&census(&body)), want, "{pose}");
+        }
     }
 }
 
