@@ -3014,7 +3014,7 @@ impl ViewerApp {
             self.control_ui(ui, ops, control);
         }
         if !folded.is_empty() {
-            ui.menu_button(MORE_CONTROLS, |ui| {
+            crate::widgets::menu(ui, MORE_CONTROLS, |ui| {
                 for control in folded {
                     self.control_ui(ui, ops, control);
                 }
@@ -3397,7 +3397,7 @@ impl ViewerApp {
         // button, which takes the width of its label alone; the label
         // says what it chooses, since a bare palette name among the
         // badges reads as one more of them.
-        ui.menu_button(theme_label(chosen), |ui| {
+        crate::widgets::menu(ui, theme_label(chosen), |ui| {
             for theme in Theme::ALL {
                 ui.selectable_value(&mut *chosen, *theme, theme.name);
             }
