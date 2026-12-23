@@ -897,6 +897,11 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         self.value.told_reading()
     }
 
+    /// The value channel's.
+    fn same_number(self, other: Self) -> bool {
+        self.value.same_number(other.value)
+    }
+
     /// `(0, 0)`.
     fn zero() -> Self {
         Self::still(T::zero())

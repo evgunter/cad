@@ -631,6 +631,19 @@ pub trait Real:
     /// a person reads of it.
     fn told_reading(&self) -> crate::told::Reading;
 
+    /// **Whether the two hold one computed number**: the number, or the
+    /// enclosure, the build carries reads the same at both. This is
+    /// structure (one point carried to two places), never a claim that
+    /// two reals are equal: two unknowns over one bracket hold one
+    /// enclosure. It is [`Real::told_reading`]'s comparison at a scalar
+    /// whose reading is its own number; [`crate::Sym`] reads its own
+    /// number here and not its ends, since two values computed two ways
+    /// can have one pair of ends. [`Real::same_value`] asks more: the
+    /// same bits, or the same decoration, for a certificate to be read.
+    fn same_number(self, other: Self) -> bool {
+        self.told_reading() == other.told_reading()
+    }
+
     /// The additive identity.
     fn zero() -> Self;
 

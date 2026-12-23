@@ -5695,6 +5695,11 @@ impl<T: Real> Real for Sym<T> {
             .map_or_else(|| self.own_number().told_reading(), |e| e.told_reading())
     }
 
+    /// The lane scalar's, off the number the build computed with.
+    fn same_number(self, other: Self) -> bool {
+        self.own_number().same_number(other.own_number())
+    }
+
     fn zero() -> Self {
         // The same node a `from_f64(0.0)` mints, so the two spellings
         // of the additive identity share one id.

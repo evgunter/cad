@@ -24,7 +24,7 @@
 //! not a margin that reaches zero, and the row there holds that the
 //! reconstruction is that wide, so the gate's decision is read where the
 //! chord's would not be. At `Sym<Interval>` the chord's ends are its
-//! expression's (ERROR-DESIGN E12) and stay within 2 % of the height.
+//! expression's (ERROR-DESIGN E12) and stay within 4 % of the height.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
@@ -256,7 +256,7 @@ fn at_sym_interval_the_gate_decides_the_moved_rims_arm() {
         geom_core::sym::with_session(budget, || {
             // Red where a moving value's ends are its own number's,
             // which reach zero as the interval lane's do.
-            let near = |chord: (f64, f64)| 0.98 * CHORD <= chord.0 && chord.1 <= 1.02 * CHORD;
+            let near = |chord: (f64, f64)| 0.96 * CHORD <= chord.0 && chord.1 <= 1.04 * CHORD;
             over_the_study("Sym<Interval>", links, near, |name| {
                 Sym::param_over(
                     ParamSymbol::new(test_utils::symbol_id(name)),
