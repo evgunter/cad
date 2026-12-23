@@ -169,6 +169,15 @@ fn holds_at<T: Decide>(at: fn(f64) -> T, slack: f64) {
         for ends in [(0.0, 1.0), (0.137, 0.91), (0.31, 0.33)] {
             let what = format!("{name} on {ends:?}");
             let (swept, (taken, all_taken)) = is_every_parts_hull(&image, at, ends, &what);
+            let boxed = image.chart_box(at(ends.0), at(ends.1));
+            for side in Side::ALL {
+                let read = |w| side.reach(w).expect("a number").1;
+                let (swept, boxed) = (read(&swept), read(&boxed));
+                assert!(
+                    swept <= boxed + 1e-12,
+                    "{what}: {side:?} sweeps {swept}, past the pieces' box at {boxed}"
+                );
+            }
             for i in 0..=400 {
                 let t = ends.0 + (ends.1 - ends.0) * f64::from(i) / 400.0;
                 let uv = image.eval(at(t));
@@ -204,8 +213,9 @@ fn band() -> Band {
 /// **The swept box is every part's hull, from fewer than half of the
 /// parts**, at `f64` and at `Interval`: no side past the hull of all of
 /// them, none short of it past rounding, every point of the image inside.
+/// The pieces' own box ([`ProjectedImage::chart_box`]) holds it.
 /// Red under a box that reads every piece in parts (the count), and under
-/// one that passes over the pieces between the ends on any side.
+/// either box passing over the pieces between the ends on any side.
 #[test]
 fn the_swept_box_is_every_parts_hull_from_a_few_of_them() {
     holds_at::<f64>(|x| x, 1e-12);
