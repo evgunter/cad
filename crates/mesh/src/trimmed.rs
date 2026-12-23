@@ -890,7 +890,7 @@ pub(crate) fn tessellate_trimmed(
             cap_bands: stats.cap_bands,
             // No band is projected; the column stays for the CSV's shape
             // until the budget lane's re-cut drops it
-            // (`work/budget/snap-bands-column-reads-zero-since-the-snap-retired`).
+            // (`work/instr/snap-bands-column-reads-zero-since-the-snap-retired`).
             snap_bands: 0,
             realized_aspect: stats.realized_aspect,
             muu: patch.muu,

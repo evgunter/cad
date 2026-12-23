@@ -524,7 +524,7 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
     body: &Body<T>,
     faces: &CornerFaces,
     links: &CornerLinks<'_, T>,
-    convexity: super::battery::Convexity,
+    convexity: geom_brep::Convexity,
     (center, radius, band): (Point3<T>, T, Band),
 ) -> Result<geom::Frame<T>, BlendError> {
     // The two tokens describe ONE corner. This is the total check:
@@ -538,7 +538,7 @@ pub(super) fn octant_chart<T: Decide + Bounds>(
             "a corner's chart was offered the face orbit of a different vertex",
         ));
     }
-    let convex = matches!(convexity, super::battery::Convexity::Convex);
+    let convex = matches!(convexity, geom_brep::Convexity::Convex);
     // `(score, u_ref, axis)` for one candidate edge: the chart aimed
     // along it, scored by how nearly the third support's normal is
     // parallel to its axis. The score is side-blind (`|n_c × axis|`
@@ -729,9 +729,9 @@ mod tests {
 
     use super::super::BlendError;
     use super::super::admit::{AdmittedOpen, CornerFaces, CornerLinks, OpenBand};
-    use super::super::battery::Convexity;
     use super::super::chain::{Chain, ChainClosure, Link};
     use crate::test_support::{L, all_links, cube};
+    use geom_brep::Convexity;
 
     /// An empty fan is the corruption refusal; a stale key's `None`
     /// stays one; a live fan passes through untouched.

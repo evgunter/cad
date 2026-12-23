@@ -314,7 +314,7 @@ impl SceneError {
                 write!(
                     f,
                     "{}",
-                    crate::tree::said(&Said(error.as_ref(), Speaker::held(held)).sentence())
+                    crate::nodes::said(&Said(error.as_ref(), Speaker::held(held)).sentence())
                 )
             }
             Self::NotTessellated(error) => {
@@ -922,7 +922,7 @@ impl core::fmt::Display for SceneDocError {
             Self::Dimension(error) => write!(f, "{error}"),
             // The edit's sentence as the viewer writes it, said by the
             // document it was refused against: no id (G4).
-            Self::Edit { error, doc } => f.write_str(&crate::tree::said_in(
+            Self::Edit { error, doc } => f.write_str(&crate::nodes::said_in(
                 doc,
                 &pncad::document::Said(&**error, pncad::document::Speaker::of(doc)).sentence(),
             )),

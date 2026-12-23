@@ -196,7 +196,7 @@ pub enum PcurveMintError {
     /// surface yet, so a row on it has no chart to be derived or carried
     /// on. Never produced at rest: the minting pass and the validator
     /// skip a pending face.
-    PlaceholderChart {
+    PendingChart {
         /// The face whose boundary was asked for.
         face: FaceKey,
     },
@@ -225,7 +225,7 @@ impl PcurveMintError {
             Self::FitGap { .. } => Some(geom_core::NOT_YET_ENDING.to_owned()),
             Self::SingularTurn { .. } => Some(SINGULAR_TURN_RECOURSE.to_owned()),
             Self::Band(_) => Some(crate::validate::TOLERANCE.to_owned()),
-            Self::PlaceholderChart { .. } => Some(PLACEHOLDER_RECOURSE.to_owned()),
+            Self::PendingChart { .. } => Some(PENDING_SURFACE_RECOURSE.to_owned()),
             Self::Stale { .. }
             | Self::NoCarrier { .. }
             | Self::LoopDiscontinuity { .. }
@@ -326,9 +326,9 @@ impl PcurveMintError {
                  {miss}, so the face's side of the point is not decided. {SINGULAR_TURN_RECOURSE}"
             ),
             Self::Band(e) => write!(f, "{e}"),
-            Self::PlaceholderChart { face } => write!(
+            Self::PendingChart { face } => write!(
                 f,
-                "face {face}: {}, so nothing on it can be metred. {PLACEHOLDER_RECOURSE}",
+                "face {face}: {}, so nothing on it can be metred. {PENDING_SURFACE_RECOURSE}",
                 geom_brep::PENDING_SURFACE
             ),
         }
@@ -351,7 +351,7 @@ pub(crate) const SINGULAR_TURN_RECOURSE: &str = "Recourse: open the face's corne
 
 /// The recourse for a face with no surface yet, whichever enum refuses
 /// it.
-pub(crate) const PLACEHOLDER_RECOURSE: &str = geom_brep::pcurve_cache::PLACEHOLDER_RECOURSE;
+pub(crate) const PENDING_SURFACE_RECOURSE: &str = geom_brep::pcurve_cache::PENDING_SURFACE_RECOURSE;
 
 /// A described chart the loop walk and its meters ([`chart_u_arm`],
 /// [`v_meter`]) read: the slot's surface once a door has refused a
@@ -867,7 +867,7 @@ pub(crate) fn half_edge_carrier<T: Decide>(
 }
 
 /// The surface of the face `half_edge` bounds, or
-/// [`PcurveMintError::PlaceholderChart`] where that face is pending.
+/// [`PcurveMintError::PendingChart`] where that face is pending.
 #[track_caller]
 pub(super) fn half_edge_surface<T: Decide>(
     body: &Body<T>,
@@ -876,7 +876,7 @@ pub(super) fn half_edge_surface<T: Decide>(
     let face = half_edge_face(body, half_edge);
     face.surface()
         .cloned()
-        .map_err(|_| PcurveMintError::PlaceholderChart { face: face.key() })
+        .map_err(|_| PcurveMintError::PendingChart { face: face.key() })
 }
 
 /// The surface KEY of the face `half_edge` bounds (the key twin of
@@ -2107,7 +2107,7 @@ fn carry_rows<T: AtRestPolicy>(
         // A producer that moved the edge's interval under the row
         // refuses here, not later at tier 3.
         row_interval(body, he, row, &carrier, band)?;
-        let surface = surface.map_err(|_| PcurveMintError::PlaceholderChart { face })?;
+        let surface = surface.map_err(|_| PcurveMintError::PendingChart { face })?;
         let restated = row
             .restated(&carrier, surface, band, T::fitted_lane())
             .map_err(|error| PcurveMintError::Certify {
