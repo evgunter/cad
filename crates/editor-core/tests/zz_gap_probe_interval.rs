@@ -27,7 +27,7 @@ fn zz_gap_probe() {
             doc = apply(&doc, &DocEdit::SetVarDistribution { var: VarRef::Id(*v), distribution: dist }, tol).unwrap().doc;
         }
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let config = DriveConfig { max_leaves: 1, ..DriveConfig::default() };
+        let config = DriveConfig { max_leaves: std::env::var("GAP_LEAVES").ok().map_or(1, |s| s.parse().unwrap()), ..DriveConfig::default() };
         let t = std::time::Instant::now();
         match drive(&doc, &analyzed, &config, &editor_core::Stop::default(), tol) {
             Ok(v) => eprintln!("GAPVAR {i} {var:?} certified {} refused {:?} {:?}", v.certified().len(), v.refused().iter().map(|r| format!("{:?}", r.reason).chars().take(600).collect::<String>()).collect::<Vec<_>>(), t.elapsed()),
@@ -48,7 +48,7 @@ fn zz_gap_part() {
     let vars: Vec<_> = d.doc.free_vars().filter_map(|(id, f)| matches!(f, FreeVar::Continuous { .. }).then_some(id)).collect();
     let mut doc = d.doc.clone();
     for (i, v) in vars.iter().enumerate() {
-        let half = tol.eps() / 16.0;
+        let half = tol.eps() / std::env::var("GAP_DIV").ok().map_or(16.0, |s| s.parse::<f64>().unwrap());
         let dist = (i == only).then_some(Distribution::Band { lo: -half, hi: half });
         doc = apply(&doc, &DocEdit::SetVarDistribution { var: VarRef::Id(*v), distribution: dist }, tol).unwrap().doc;
     }
@@ -58,6 +58,11 @@ fn zz_gap_part() {
     geom_core::sym::with_session_rules(DriveConfig::default().symbolic.budget(), SymRules::shipped(), || {
         let ev: Evaluation<Sym<Interval>> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);
         for id in &ev.order {
+            if let Some(e) = ev.result(*id).and_then(|r| r.escalations()) {
+                let mut m = std::collections::BTreeMap::new();
+                for x in e.iter() { m.entry(x.predicate()).or_insert_with(Vec::new).push(format!("{:?}", x.source.margin)); }
+                for (k, v) in m { eprintln!("GAPESC {only} {id:?} {k} x{} first {}", v.len(), v[0]); }
+            }
             let (Some(x), Some(y)) = (w.result(*id).and_then(|r| r.verdicts()), ev.result(*id).and_then(|r| r.verdicts())) else { continue };
             let c = x.iter().zip(y.iter()).take_while(|(p, q)| p == q).count();
             let n = x.len().max(y.len());
@@ -78,4 +83,40 @@ fn zz_gap_part() {
             }
         }
     });
+}
+
+/// Wide boxes: GAP_DOC a corpus document or `study:<name>`, GAP_H the
+/// half-width in the variable's own unit, GAP_VAR an index or `dist` (every
+/// variable that already carries a distribution).
+#[test]
+fn zz_gap_wide() {
+    let want = std::env::var("GAP_DOC").unwrap();
+    let h: f64 = std::env::var("GAP_H").unwrap().parse().unwrap();
+    let pick = std::env::var("GAP_VAR").unwrap();
+    let leaves: usize = std::env::var("GAP_LEAVES").unwrap().parse().unwrap();
+    let tol = Tol::witness();
+    let base = match want.strip_prefix("study:") {
+        Some(name) => {
+            let study = crate::m10_9_pins_interval::measured_studies(tol).into_iter().find(|s| s.name == name).unwrap();
+            (study.at)(study.certifies_at * tol.eps())
+        }
+        None => crate::corpus::documents().into_iter().find(|d| d.name == want).unwrap().doc,
+    };
+    let vars: Vec<_> = base.free_vars().filter_map(|(id, f)| match f { FreeVar::Continuous { distribution, .. } => Some((id, distribution.is_some())), _ => None }).collect();
+    let mut doc = base.clone();
+    for (i, (v, has)) in vars.iter().enumerate() {
+        let on = if pick == "dist" { *has } else { pick.parse::<usize>().unwrap() == i };
+        doc = apply(&doc, &DocEdit::SetVarDistribution { var: VarRef::Id(*v), distribution: on.then_some(Distribution::Band { lo: -h, hi: h }) }, tol).unwrap().doc;
+    }
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let config = DriveConfig { max_leaves: leaves, parallel: false, ..DriveConfig::default() };
+    let t = std::time::Instant::now();
+    match drive(&doc, &analyzed, &config, &editor_core::Stop::default(), tol) {
+        Ok(v) => {
+            let mut why = std::collections::BTreeMap::new();
+            for r in v.refused() { *why.entry(format!("{:?}", r.reason).chars().take(150).collect::<String>()).or_insert(0) += 1; }
+            eprintln!("GAPWIDE {want} h {h:e} var {pick} mode {} | certified {} refused {} | {:?} | {why:?} | {:.1}s", std::env::var("GAP_MODE").unwrap_or_default(), v.certified().len(), v.refused().len(), v.accounting(), t.elapsed().as_secs_f64());
+        }
+        Err(e) => eprintln!("GAPWIDE {want} h {h:e} var {pick} refusal {:.200}", format!("{e:?}")),
+    }
 }
