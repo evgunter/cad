@@ -282,7 +282,9 @@ fn facts_of<'a, T: Real>(s: &Side<'a, T>) -> FaceFacts<'a, T> {
 /// (`work/embedgate/the-embedding-question-reads-a-body-where-it-should-read-one-face.md`).
 fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     let same = T::same_value;
-    let (Ok(sx), Ok(sy)) = (x.body.face_surface(x.face), y.body.face_surface(y.face)) else {
+    // Each side's face is one its body listed and [`boundary_of`] resolved.
+    let surface = |s: &Side<'_, T>| s.body.proven_face(s.face).surface().ok();
+    let (Some(sx), Some(sy)) = (surface(x), surface(y)) else {
         return false;
     };
     let point = |b: &Body<T>, k: PointKey| b.get_point(k).copied();
@@ -344,8 +346,10 @@ fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>)
 /// share it.
 type Bucket = (bool, geom::SurfaceKind);
 
+/// `face`'s bucket, `b` its boundary as [`boundary_of`] resolved it, so the
+/// face is live.
 fn bucket<T: Real>(body: &Body<T>, face: FaceKey, b: &Boundary) -> Option<Bucket> {
-    Some((b.sense, body.face_surface(face).ok()?.kind()))
+    Some((b.sense, body.proven_face(face).surface().ok()?.kind()))
 }
 
 /// One operand read once for a finish: the boundaries of its faces that
@@ -568,7 +572,7 @@ mod tests {
         let by = geom_core::Vec3::new(0.0, 0.0, 1e-3);
 
         let (face, record) = plain.faces().next().expect("a face");
-        let Ok(&geom::Surface::Plane { frame }) = plain.face_surface(face) else {
+        let Ok(&geom::Surface::Plane { frame }) = plain.proven_face(face).surface() else {
             panic!("a plane");
         };
         let mut body = plain.clone();
@@ -707,7 +711,7 @@ mod tests {
             let key = body.vertices[v].point;
             body.points[key] = body.points[key] + by;
         }
-        let Ok(&geom::Surface::Plane { frame }) = body.face_surface(tip) else {
+        let Ok(&geom::Surface::Plane { frame }) = body.proven_face(tip).surface() else {
             panic!("the tip is a plane");
         };
         let surface = body.faces[tip].surface;
@@ -807,7 +811,7 @@ mod tests {
     /// The one plane face of `body` across `axis` at `at` on it.
     fn plane_at(body: &Body<f64>, axis: geom_core::Vec3<f64>, at: f64) -> FaceKey {
         let mut found = (body.faces()).map(|(f, _)| f).filter(|&f| {
-            matches!(body.face_surface(f), Ok(geom::Surface::Plane { frame })
+            matches!(body.proven_face(f).surface(), Ok(geom::Surface::Plane { frame })
                 if frame.axis().dot(axis).abs() > 0.5
                     && (frame.origin() - geom_core::Point3::origin()).dot(axis) == at)
         });
@@ -842,7 +846,12 @@ mod tests {
     fn curved_face(body: &Body<f64>) -> FaceKey {
         (body.faces())
             .map(|(f, _)| f)
-            .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+            .find(|&f| {
+                matches!(
+                    body.proven_face(f).surface(),
+                    Ok(geom::Surface::Cylinder { .. })
+                )
+            })
             .expect("a cylinder face")
     }
 
