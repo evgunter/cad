@@ -4,6 +4,8 @@ kind: issue
 title: ImplicitSection read whole certifies a far pair's tube in world coordinates, and refuses it at the least eps
 status: open
 opened: 2026-12-23
+priority: P3
+cost: M
 ---
 
 
@@ -26,11 +28,16 @@ admission floor (`oneround/march-state-floor`, the floor at
 cause: Undecided(..), predicate "ssi_tube_one_arc", margin Invalid }`
 at ε 1.4e-12 and at `EPS_MIN` (1.367e-12), after 170 to 180 s.
 `plane_nurbs_ssi`, `pair_section` and `read_about` on each line
-certify the same pair. Before the floor's one-arc walk
-(`oneround/march-state` at `34dbfce627`) the same read whole certified
-at 1.4e-12 and 2e-12 in under 7 s: the walk's side and end readings
+certify the same pair. The one-arc walk is main's (`ssi/one_arc.rs`,
+SECTARMS, 2026-12-22 and 23); the floor's branch brought it in with
+main at `157b0ba029`, and a bisect puts the refusal at that merge.
+Before it (`oneround/march-state` at `34dbfce627`) the same read whole
+certified at 1.4e-12 and 2e-12 in under 7 s: the walk's side and end readings
 (`one_arc.rs`, `Shortfall::Undecided`) now ask the world wall's
 enclosures for more than they hold 900 m out.
+
+**Reach**: a public door only. Every kernel caller re-poses the pair
+before it reads it, so no build reaches this.
 
 **What would close it**: `all()` reads the pair about its anchor and
 writes the outcome back (`ssi::pose::Anchor::outcome_written_back`,

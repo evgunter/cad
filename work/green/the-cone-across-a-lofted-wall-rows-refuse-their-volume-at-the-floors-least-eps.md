@@ -4,6 +4,8 @@ kind: issue
 title: Three cone-across-a-lofted-wall rows refuse their volume at the floor's least eps, 1.37e-12
 status: open
 opened: 2026-12-23
+priority: P3
+cost: M
 ---
 
 
