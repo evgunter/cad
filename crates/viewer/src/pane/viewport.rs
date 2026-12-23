@@ -1279,11 +1279,15 @@ mod composed {
     }
 }
 
-/// **The corners the focused mate's empty point seats ask for**
-/// ([`PlacementEditor::point_candidates`]), gathered once a frame: the
-/// pick reaches further for them, and the marks draw them.
+/// **The vertices the focused mate's empty point seats ask for**, gathered
+/// once a frame: the pick reaches further for them, and the marks draw
+/// them. Each corner on a side with such a seat
+/// ([`PlacementEditor::point_candidates`]), and, where the side has its
+/// rim and no corner is on that, the rim's joints
+/// ([`PlacementEditor::rims_without_a_point`], [`PickIndex::rim_joints`]).
 ///
 /// [`PlacementEditor::point_candidates`]: crate::placement::PlacementEditor::point_candidates
+/// [`PlacementEditor::rims_without_a_point`]: crate::placement::PlacementEditor::rims_without_a_point
 pub(crate) fn asked_corners(
     on_screen: Option<&PickIndex>,
     display: &DisplayView,
@@ -1292,7 +1296,13 @@ pub(crate) fn asked_corners(
 ) -> Vec<crate::session::VertexSelection> {
     match (on_screen, tools.placement()) {
         (Some(index), Some(editor)) => {
-            editor.point_candidates(session.doc(), index.drawn_corners(display))
+            let mut asked = editor.point_candidates(session.doc(), index.drawn_corners(display));
+            if let Some(eval) = session.evaluation() {
+                for rim in editor.rims_without_a_point() {
+                    asked.extend(index.rim_joints(eval, &rim));
+                }
+            }
+            asked
         }
         _ => Vec::new(),
     }
@@ -1953,7 +1963,7 @@ impl ViewerBehavior<'_> {
         {
             let site =
                 landed.and_then(|doc| marks::site_said(self.site, doc, self.session.hover()));
-            response.clone().on_hover_text(match site {
+            response.clone().on_hover_text_at_pointer(match site {
                 Some(site) => format!("{said}; {site}"),
                 None => said,
             });
@@ -1966,7 +1976,7 @@ impl ViewerBehavior<'_> {
             .zip(self.session.hover())
             .and_then(|(editor, over)| editor.offered(self.session.landed_pair(), over))
         {
-            response.clone().on_hover_text(said);
+            response.clone().on_hover_text_at_pointer(said);
         }
         // Held names are mapped onto the drawn picture; while they are
         // judged by a newer run (`DocSession::name_run`), one that

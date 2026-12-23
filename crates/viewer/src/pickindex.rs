@@ -1601,6 +1601,43 @@ impl PickIndex {
             })
     }
 
+    /// **The joints of the rim `edge` is an arc of**, where no corner is
+    /// on it: the vertices that only divide it into its arcs. None of an
+    /// edge on no closed rim, or of a rim with a corner, whose corners
+    /// [`Self::drawn_corners`] has.
+    pub fn rim_joints(&self, eval: &Evaluation<f64>, edge: &EdgeSelection) -> Vec<VertexSelection> {
+        let (node, body) = (edge.node, edge.body);
+        let (Some(part), Some(Ok(arcs))) = (self.part_of(node, body), self.rims.rim_holding(edge))
+        else {
+            return Vec::new();
+        };
+        let mut joints: Vec<VertexSelection> = Vec::new();
+        for &id in self.edges_in(node, body) {
+            if !self.edge_name_of(id).is_ok_and(|name| arcs.contains(name)) {
+                continue;
+            }
+            let Ok(Some(ends)) = part.boundary_end_names(eval, id.boundary) else {
+                return Vec::new();
+            };
+            for name in ends.into_iter().flatten() {
+                let joint = VertexSelection { name, node, body };
+                let key = (node, body, joint.name.clone());
+                if !self
+                    .vertices
+                    .marks
+                    .get(&key)
+                    .is_some_and(|drawn| drawn.divides)
+                {
+                    return Vec::new();
+                }
+                if !joints.contains(&joint) {
+                    joints.push(joint);
+                }
+            }
+        }
+        joints
+    }
+
     /// **Where the picture draws a vertex**, carried through the
     /// display's probe frame; `None` where the part is hidden or draws no
     /// vertex of that name.
@@ -1931,25 +1968,64 @@ impl PickIndex {
     /// its part is drawn with ([`Self::scene_marked`]). Empty for an id no
     /// drawn part carries.
     pub fn patch_corners(&self, id: u32, display: &DisplayView) -> Vec<Point3<f64>> {
-        let found = self.parts.iter().find_map(|part| {
+        let Some((part, triangles)) = self.drawn_triangles(id, display) else {
+            return Vec::new();
+        };
+        let drawn = placement(display, part);
+        triangles
+            .iter()
+            .flatten()
+            .filter_map(|&i| part.mesh().positions.get(i as usize).copied())
+            .map(drawn)
+            .collect()
+    }
+
+    /// **The loops that bound the patch `id`, where they are drawn**, each
+    /// as its points in no order: its outline, and one for each hole in it.
+    /// Two that share a point are one.
+    pub fn patch_loops(&self, id: u32, display: &DisplayView) -> Vec<Vec<Point3<f64>>> {
+        let Some((part, triangles)) = self.drawn_triangles(id, display) else {
+            return Vec::new();
+        };
+        // A side one triangle alone has is on the patch's boundary.
+        let mut sides: BTreeMap<[u32; 2], usize> = BTreeMap::new();
+        for &[a, b, c] in triangles {
+            for [p, q] in [[a, b], [b, c], [c, a]] {
+                *sides.entry([p.min(q), p.max(q)]).or_default() += 1;
+            }
+        }
+        let mut loops: Vec<BTreeSet<u32>> = Vec::new();
+        for (side, _) in sides.into_iter().filter(|&(_, on)| on == 1) {
+            let (met, apart): (Vec<_>, Vec<_>) = loops
+                .into_iter()
+                .partition(|points| side.iter().any(|at| points.contains(at)));
+            loops = apart;
+            loops.push(met.into_iter().flatten().chain(side).collect());
+        }
+        let drawn = placement(display, part);
+        loops
+            .into_iter()
+            .map(|points| {
+                points
+                    .into_iter()
+                    .filter_map(|i| part.mesh().positions.get(i as usize).copied())
+                    .map(&drawn)
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// The triangles of the patch `id`, and the part drawing it, which
+    /// their indices are into.
+    fn drawn_triangles(&self, id: u32, display: &DisplayView) -> Option<(&NodePick, &[[u32; 3]])> {
+        self.parts.iter().find_map(|part| {
             if display.hides(part.node(), part.body()) {
                 return None;
             }
             let ids = self.patches.in_target(part.node(), part.body());
-            Some((part, ids.iter().position(|&at| at == id)?))
-        });
-        let Some((part, at)) = found else {
-            return Vec::new();
-        };
-        let mesh = part.mesh();
-        let drawn = placement(display, part);
-        mesh.patches
-            .get(at)
-            .into_iter()
-            .flat_map(|patch| patch.triangles.iter().flatten())
-            .filter_map(|&i| mesh.positions.get(i as usize).copied())
-            .map(drawn)
-            .collect()
+            let at = ids.iter().position(|&at| at == id)?;
+            Some((part, part.mesh().patches.get(at)?.triangles.as_slice()))
+        })
     }
 
     /// **Every point of the drawn body `(node, body)`'s mesh, where it is

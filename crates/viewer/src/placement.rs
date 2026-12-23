@@ -926,6 +926,9 @@ fn seat_asks(kind: VarKind, seat: MateSeat) -> String {
             .collect();
         match (entity, poses.as_slice()) {
             (_, []) | (EntityKind::Body, _) => None,
+            (EntityKind::Vertex, _) if seat == MateSeat::Point => {
+                Some("a corner, or the joint on a round rim")
+            }
             (EntityKind::Vertex, _) => Some("a corner"),
             (EntityKind::Edge, [ReadPose::Point]) => Some("a round edge"),
             (EntityKind::Edge, _) => Some("an edge"),
@@ -964,7 +967,7 @@ pub fn kind_does(kind: VarKind) -> Option<&'static str> {
         }
         VarKind::Frame => {
             "same axis, and a point off it, as two tubes butted end to end: pick each end's rim, then a \
-             corner of it. Nothing is left to move; where the two face the same way, turn it over"
+             corner of it, or the joint on a round one. Nothing is left to move; where the two face the same way, turn it over"
         }
         _ => return None,
     })
@@ -2406,20 +2409,22 @@ impl PlaceDraft {
     }
 
     /// **Row `at` struck out, or put back**: a new one struck leaves, and
-    /// the rows after it move up one. No row is focused where the focused
-    /// one is struck.
+    /// the rows after it move up one. No row is focused, or lit as the one
+    /// that landed, where that one is struck.
     fn strike(&mut self, at: usize, struck: bool) {
         if self.leaves_when_struck(at) && struck {
             self.rows.remove(at);
-            self.active = self.active.and_then(|active| after_leaving(at, active));
+            for lit in [&mut self.active, &mut self.just_landed] {
+                *lit = lit.and_then(|row| after_leaving(at, row));
+            }
             return;
         }
         if let Some(row) = self.rows.get_mut(at) {
             row.struck = struck;
         }
-        self.active = self
-            .active
-            .filter(|&at| self.rows.get(at).is_some_and(|row| !row.struck));
+        for lit in [&mut self.active, &mut self.just_landed] {
+            *lit = lit.filter(|&at| self.rows.get(at).is_some_and(|row| !row.struck));
+        }
     }
 
     /// Whether row `at` is new, so the document holds nothing of it.
@@ -4110,6 +4115,38 @@ impl PlacementEditor {
                 .filter(|vertex| self.is_on_copy(doc, &MatePick::from(vertex.clone())) == on)
                 .collect(),
         }
+    }
+
+    /// **The edges the focused row's sides have for an axis while their
+    /// point seat is empty**: a rim with no corner on it has only its
+    /// joints to fill that ([`crate::pickindex::PickIndex::rim_joints`]).
+    /// None while no row is focused, or while a pick chooses the target.
+    #[must_use]
+    pub fn rims_without_a_point(&self) -> Vec<EdgeSelection> {
+        let Some(at) = self.active().filter(|_| !self.picking_target) else {
+            return Vec::new();
+        };
+        let reads = self.seat_reads(at);
+        let waits = |side| {
+            reads.iter().any(|(of, seat, read)| {
+                (*of, *seat) == (side, Some(MateSeat::Point)) && matches!(read, SeatRead::Nothing)
+            })
+        };
+        reads
+            .iter()
+            .filter(|(side, seat, _)| *seat == Some(MateSeat::Axis) && waits(*side))
+            .flat_map(|(_, seat, read)| self.lights(at, *seat, read))
+            .filter_map(|pair| match pair.what {
+                Referent::Entity(name, on) if name.kind == EntityKind::Edge => {
+                    Some(EdgeSelection {
+                        name,
+                        node: on.node(),
+                        body: on.body(),
+                    })
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     /// The numbers the person typed.
@@ -5876,6 +5913,24 @@ mod side_tests {
             node: RecipeNodeId::WORLD,
             port: 0,
         }
+    }
+
+    /// **The lines a landed row leaves stay on that row**: with a new row
+    /// before it removed they move up with it, and with it removed they go.
+    ///
+    /// *Red if* the row that landed is kept by its place alone.
+    #[test]
+    fn the_landed_rows_lines_follow_it_when_a_row_before_it_leaves() {
+        let (doc, _, copies) = crate::test_support::two_blocks_apart(pncad::tolerance::witness());
+        let mut tool = PlacementEditor::edit(&doc, copies[1]).expect("a placement");
+        tool.add_mate(VarKind::Axis);
+        tool.add_mate(VarKind::Plane);
+        let draft = tool.draft.as_mut().expect("open");
+        (draft.active, draft.just_landed) = (None, Some(1));
+        tool.strike(0, true);
+        assert_eq!((tool.rows().len(), tool.lit_row()), (1, Some(0)));
+        tool.strike(0, true);
+        assert_eq!(tool.lit_row(), None);
     }
 
     /// A direction picked on a face is the face's plane read through its

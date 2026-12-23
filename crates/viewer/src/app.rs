@@ -22657,7 +22657,7 @@ mod properties_pane_tests {
                     .max_by(|a, b| a.top().total_cmp(&b.top()))
                     .unwrap_or_else(|| panic!("the row says {text:?}"))
             };
-            at("point: pick a corner");
+            at("point: pick a corner, or the joint on a round rim");
             // The kind's own button reads `axis` as well, above the row.
             let seat = at("axis");
             let hovered = driven.hovered(seat.center());
@@ -23055,17 +23055,25 @@ mod properties_pane_tests {
             // The first two frames find what is hovered; its hover text is laid
             // out in the next and painted in the last.
             driven.hovered(at);
-            let said = driven.hovered(at);
+            let painted = driven.hovered(at);
             assert!(
                 matches!(driven.app.session.hover(), Some(Hovered::Face(_))),
                 "the premise: the ring is hovered"
             );
             assert_eq!(offers(&driven), 0);
-            let said: Vec<&str> = said.iter().map(|(run, _)| run.as_str()).collect();
+            let said: Vec<&str> = painted.iter().map(|(run, _)| run.as_str()).collect();
             let said = said.join(" ").replace('\n', " ");
             assert!(
                 said.contains("mate 1, plane, reads nothing here: pick a"),
                 "the hover says what the row asks for: {said}"
+            );
+            let (_, rect) = painted
+                .iter()
+                .find(|(run, _)| run.contains("reads nothing here"))
+                .expect("said");
+            assert!(
+                rect.distance_to_pos(at) < 60.0,
+                "at the pointer: {rect:?}, {at:?}"
             );
         }
 
@@ -24124,11 +24132,10 @@ mod properties_pane_tests {
                 }
             }
 
-            /// **Two landed sides are drawn as one**: with the elbow's rim and a
-            /// straight tube's rim seated in one axis mate, the two axes drawn
-            /// are one line, and it is the line the kernel binds for each side.
-            #[test]
-            fn a_landed_axis_mate_draws_the_line_it_binds() {
+            /// A hollow elbow and a straight tube beside it, the sizes of the
+            /// ones a coaxial mate was asked for on, the tube open under a new
+            /// row of `kind`: an end rim of the tube, and one of the elbow.
+            fn two_tubes(kind: VarKind) -> (Driven, [EdgeSelection; 2]) {
                 let doc = Doc::empty_derived("elbow-and-tube", witness());
                 let (doc, elbow) = tube(&doc, Some(0.002));
                 let (doc, a) = placed(&doc, elbow, witness());
@@ -24158,7 +24165,7 @@ mod properties_pane_tests {
                 let mut driven = shown(doc);
                 driven.app.tools.open(crate::tools::ToolKind::Place);
                 driven.select(Selection::Node(b));
-                editor(&mut driven).add_mate(VarKind::Axis);
+                editor(&mut driven).add_mate(kind);
                 let circles = |driven: &Driven, node: RecipeNodeId| -> Vec<EdgeSelection> {
                     let index = driven.on_screen();
                     let eval = driven.app.session.evaluation().expect("landed");
@@ -24188,6 +24195,61 @@ mod properties_pane_tests {
                     })
                     .expect("an end rim");
                 let on = circles(&driven, b)[0].clone();
+                (driven, [on, rim])
+            }
+
+            /// **A frame mate lands on two round ends by clicks**: with a side's
+            /// rim seated its joints are drawn as dots and each is taken where
+            /// the pointer is well off it, and with both sides' picked the tube
+            /// stands on the elbow's end.
+            ///
+            /// *Red if* the joints are asked for before the rim is seated, or are
+            /// not once it is, or reach no further than the rim's own ends.
+            #[test]
+            fn a_frame_mate_lands_on_two_round_ends_by_their_joints() {
+                let (mut driven, rims) = two_tubes(VarKind::Frame);
+                let dots = |driven: &Driven| in_lane(driven, EdgeLane::Candidate);
+                assert_eq!(dots(&driven).len(), 0, "a tube has no corner");
+                for rim in rims {
+                    driven.click_through(vec![Selection::Edge(rim.clone()), Selection::None]);
+                    driven.quiet();
+                    let ends = dots(&driven);
+                    assert!(ends.len() >= 4, "two joints or more, a leg each: {ends:?}");
+                    // Further off than an edge's own ends are picked from.
+                    let off = [egui::vec2(0.0, 12.0), egui::vec2(0.0, -12.0)];
+                    let near: Vec<egui::Pos2> = ends
+                        .chunks(2)
+                        .map(|leg| window_pos_of(&driven, leg[0]))
+                        .flat_map(|at| off.map(|off| at + off))
+                        .collect();
+                    let taken = near.into_iter().any(|at| {
+                        driven.hovered(at);
+                        let Some(Hovered::Vertex(vertex)) = driven.app.session.hover().cloned()
+                        else {
+                            return false;
+                        };
+                        assert_eq!(vertex.node, rim.node, "a joint of the seated rim");
+                        driven.click_at(at);
+                        true
+                    });
+                    assert!(taken, "a joint in sight is taken");
+                    driven.quiet();
+                }
+                let rows = editor(&mut driven).rows();
+                assert!(
+                    rows[0].loaded().is_some(),
+                    "landed: {:?}",
+                    editor(&mut driven).pending()
+                );
+            }
+
+            /// **Two landed sides are drawn as one**: with the elbow's rim and a
+            /// straight tube's rim seated in one axis mate, the two axes drawn
+            /// are one line, and it is the line the kernel binds for each side.
+            #[test]
+            fn a_landed_axis_mate_draws_the_line_it_binds() {
+                let (mut driven, [on, rim]) = two_tubes(VarKind::Axis);
+                let b = on.node;
                 driven.click_through(vec![Selection::Edge(on)]);
                 driven.click_through(vec![Selection::Edge(rim)]);
                 driven.select(Selection::None);

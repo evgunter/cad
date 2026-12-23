@@ -2956,7 +2956,8 @@ knows nothing of mates.
 (`marks::given`): a mate equates a plane, an axis, a point or a
 direction, which no part of the body is, so lighting a tube's wall does
 not say which axis it reads. A plane is a circle on its face, inside its
-corners, with the normal standing off it; an axis a line past both ends
+corners and on no edge of a hole in it (`marks::clear_radius`), with the
+normal standing off it; an axis a line past both ends
 of the body, an arrowhead at the end it points to and a dot at each, so
 one seen end-on is still a mark; a point a dot. The pose drawn is the
 evaluator's own read of the entity (`pncad::select::entity_pose`), so
@@ -3191,7 +3192,10 @@ are drawn as dots (`PlacementEditor::point_candidates`) and picked from
 `SEAT_VERTEX_PICK_RADIUS_PX`. A vertex that only divides one curve, as
 the joints of a rim's arcs do, is no corner: it is drawn as no dot and
 picked from no further off than under any other row
-(`NodePick::boundary_ends_dividing`). **Each change is offered live**: a pick seated, a kind or
+(`NodePick::boundary_ends_dividing`), except where a frame's side has its
+rim, its point seat is empty and that rim has no corner. Its joints are
+then all of it that seat can take, so they are asked for as corners are
+(`PlacementEditor::rims_without_a_point`, `PickIndex::rim_joints`). **Each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or removed, a value field committed, each
 offered to the document's door as it is made (`PlacementEditor::offer`) once
 the picture answers the committed document and, taken, written as one

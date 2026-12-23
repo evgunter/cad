@@ -738,9 +738,10 @@ pub fn compose(
 /// How many sides the circle of a plane is drawn with.
 const CIRCLE_SIDES: usize = 64;
 
-/// The circle a plane is drawn as, as a share of how far the face reaches
-/// from its middle: inside the reach, so that the circle of a round face
-/// is not its rim, nor the circle of a square one through its corners.
+/// The circle a plane is drawn as where its face has no hole, as a share
+/// of how far the face reaches from its middle: inside the reach, so that
+/// the circle of a round face is not its rim, nor the circle of a square
+/// one through its corners.
 const PLANE_INSET: f64 = 0.8;
 
 /// How far past the body an axis is drawn at each end, as a share of the
@@ -805,14 +806,15 @@ pub fn given(
             .ok()?
             .ok()?
     };
-    let plane = |rim| match pose(VarKind::Plane)? {
+    let plane = |rim: bool| match pose(VarKind::Plane)? {
         PoseValue::Plane { normal, .. } => {
             let (name, node, body) = (name.clone(), node, body);
             let id = drawn_patch(index, display, &FaceSelection { name, node, body })?;
             let corners = index.patch_corners(id, display);
             let normal = turn(normal.get());
             let (centre, reach) = middle(&corners, normal)?;
-            Some(plane_legs(centre, normal * reach, rim))
+            let round = rim.then(|| clear_radius(centre, reach, &index.patch_loops(id, display)));
+            Some(plane_legs(centre, normal * reach, round))
         }
         _ => None,
     };
@@ -869,9 +871,9 @@ fn datum_given(drawing: &[Vec<Point3<f64>>], role: PoseRole) -> Vec<[f32; 3]> {
         PoseRole::X => axis(x),
         PoseRole::Y => axis(y),
         PoseRole::Z => axis(z),
-        PoseRole::Xy => plane_legs(origin, unit(z), true),
-        PoseRole::Yz => plane_legs(origin, unit(x), true),
-        PoseRole::Zx => plane_legs(origin, unit(y), true),
+        PoseRole::Xy => plane_legs(origin, unit(z), Some(half * PLANE_INSET)),
+        PoseRole::Yz => plane_legs(origin, unit(x), Some(half * PLANE_INSET)),
+        PoseRole::Zx => plane_legs(origin, unit(y), Some(half * PLANE_INSET)),
         PoseRole::Origin => dot(origin),
         PoseRole::Normal | PoseRole::Direction => Vec::new(),
     }
@@ -916,12 +918,31 @@ fn across(along: Vec3<f64>) -> [Vec3<f64>; 2] {
     [u, dir.cross(u)]
 }
 
-/// `normal` standing off `centre`, and with `rim` a circle square to it
-/// about `centre`, [`PLANE_INSET`] of its length in radius.
-fn plane_legs(centre: Point3<f64>, normal: Vec3<f64>, rim: bool) -> Vec<[f32; 3]> {
+/// **The radius of a face's circle about its middle, so that it lies on no
+/// edge of a hole**: midway between the outline, `reach` out, and the hole
+/// that comes nearest it, or [`PLANE_INSET`] of the reach where the face
+/// has none. `loops` are the face's outline and its holes.
+fn clear_radius(centre: Point3<f64>, reach: f64, loops: &[Vec<Point3<f64>>]) -> f64 {
+    let mut out: Vec<f64> = loops
+        .iter()
+        .map(|points| {
+            let far = points.iter().map(|&at| (at - centre).norm());
+            far.fold(0.0, f64::max)
+        })
+        .collect();
+    out.sort_by(f64::total_cmp);
+    match out.as_slice() {
+        [.., hole, _] => 0.5 * (reach + hole),
+        _ => PLANE_INSET * reach,
+    }
+}
+
+/// `normal` standing off `centre`, and where `round` a circle of that
+/// radius square to it about `centre`.
+fn plane_legs(centre: Point3<f64>, normal: Vec3<f64>, round: Option<f64>) -> Vec<[f32; 3]> {
     let mut lane = LegLane::default();
-    if rim {
-        let [u, v] = across(normal * PLANE_INSET);
+    if let Some(radius) = round {
+        let [u, v] = across(normal.direction_and_length().0 * radius);
         let round: Vec<Point3<f64>> = (0..=CIRCLE_SIDES)
             .map(|i| {
                 // period: angle — an angle by construction at f64, where Period::angle() would
