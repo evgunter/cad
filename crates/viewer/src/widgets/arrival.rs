@@ -1,5 +1,5 @@
-//! **A button that loses something, come to stand under a resting
-//! pointer, waits for the pointer to leave it.**
+//! **A button that loses something, come to stand under a pointer
+//! that was there already, waits for the pointer to leave it.**
 //!
 //! A press is aimed at what the person sees under the pointer as they
 //! decide to make it. A button that arrived there since — the pane drew
@@ -10,10 +10,10 @@
 //! [`losing`](super::losing).
 //!
 //! A pointer that comes to the button aims at it, so one that arrives in
-//! the frame the button does is not made to wait. One that was on it all
-//! along, over the menu that covered it, does not, however it moved. A finger leaves the
-//! screen between two taps, and the keyboard's press goes to what has the
-//! focus: neither waits.
+//! the frame the button does is not made to wait. One that was over the
+//! button all along, on the menu that covered it, does not aim at it,
+//! however it moved. A finger leaves the screen between two taps, and the
+//! keyboard's press goes to what has the focus: neither waits.
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
