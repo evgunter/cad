@@ -615,3 +615,16 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Filed:** the certificate and check 4 read one junction over different lengths (P1). The loft row is parked on it, on the end rule's build and on the unread-edge row.
   - **Order:** the length row goes with or after the end rule's build, since both change the lever, and both wait for PR 9707.
   - **Passed to EMBEDGATE:** a loft that finishes valid though its walls cross.
+
+## 2026-12-23 — PR 10178 reviewed twice: fix first
+
+Both reviewers found the mechanism sound and no verdict moved. What goes
+back to the lane: past about ε of parameter width the touch still asks the
+symbolic tier (about 4 s and 650 MB an edge, out of memory at ±1e-4), so
+the P1 cost is removed only at narrow boxes, and the rest needs a fix or
+its own P1 row; `contact_row_regular` is not a one-sided bound; the raw
+sign gate does not see `bound_within`; one refusal's words became untrue
+of an identity; and four of the moved decisions have no test that goes
+red. The first row stays open until `lanes` is green and its peak is
+measured. Neither reviewer saw a question for Ev, and I agree: E12 already
+says that the tier is asked only where the interval does not decide.
