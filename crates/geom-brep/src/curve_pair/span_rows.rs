@@ -2280,8 +2280,16 @@ fn probe_meet_near() {
         (s >> 11) as f64 / (1u64 << 53) as f64
     };
     let part: usize = std::env::var("PART").map_or(0, |s| s.parse().unwrap());
+    // `PAST=1`: the near point lies past an end of `b`'s span, by `gap`
+    // radians of its parameter, the carriers touching or close there.
+    let past_end = std::env::var("PAST").is_ok();
+    let clears: &[f64] = if past_end {
+        &[0.0, 0.5, 5.0, 12.0, 30.0, 100.0, 1e4]
+    } else {
+        &[5.0, 12.0, 30.0, 100.0, 1e3, 1e4, 1e5, 1e6]
+    };
     let mut n = 0;
-    for clear in [5.0, 12.0, 30.0, 100.0, 1e3, 1e4, 1e5, 1e6] {
+    for &clear in clears {
         for i in 0..90 {
             let (bx, by) = [(3.0, 0.5), (3.0, 1.0), (1.0, 0.8), (2.0, 2.0)][i % 4];
             let t = rnd() * TAU;
@@ -2292,6 +2300,13 @@ fn probe_meet_near() {
             let half = [0.3, 1.0, 2.5][(rnd() * 3.0) as usize];
             let shift = (rnd() - 0.5) * 2.2;
             let b_half = [0.2, 0.8, 2.0][(rnd() * 3.0) as usize];
+
+            let gap = [1e-6, 1e-4, 1e-2, 0.3][(i / 4) % 4];
+            let shift = if past_end {
+                shift.signum() * (b_half + gap)
+            } else {
+                shift
+            };
             n += 1;
             if n % 4 != part {
                 continue;
@@ -2354,7 +2369,7 @@ fn probe_meet_near() {
                     ),
                 };
                 println!(
-                    "MEET {n} {way} clear {clear} tilt {tilt} inner {inner} bhalf {b_half} shift {shift:.2}: {says} | {took:.4}"
+                    "MEET {n} {way} clear {clear} tilt {tilt} inner {inner} bhalf {b_half} gap {gap:e} shift {shift:.2}: {says} | {took:.4}"
                 );
             }
         }
