@@ -2016,6 +2016,12 @@ failure-output = "immediate-final"
 #    0.52 s  topo::all a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6
 # The keel of its own slit beside a confirmed pinch, three poses:
 #    0.274 s topo::all a_doubled_line_does_not_revert::a_wrong_side_pair_beside_a_confirmed_record_refuses_unrecorded_at_the_gate (PR 9830's gate, run 51241539000, fastest alone 0.299 s at 1.090x)
+# The self-meeting arm's own rows, and rows its arm pushed over the bar
+# (PR 9830's gate at 7a54583d3e2, alone):
+#    0.469 s topo loop_crossing_rows::a_corners_two_arcs_meeting_again_at_interval
+#    0.911 s topo share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair
+#    0.264 s sweep::all face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes
+#    0.256 s sweep::all face_face_touch::the_void_and_material_pinches_read_alike_at_every_pose
 # The aligned face-pair arm's unread readings over a box, at the symbolic
 # scalar (review of PR 9693; local, opt 1, alone, the faster of two):
 #    0.445 s topo census::same_side_undecided::an_aligned_pair_whose_strip_is_a_box_of_both_signs_is_named_at_sym (PR 9693's hosted slow set, run 50691030086)
