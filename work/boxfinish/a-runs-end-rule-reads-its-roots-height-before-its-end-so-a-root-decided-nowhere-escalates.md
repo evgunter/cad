@@ -2,12 +2,13 @@
 id: a-runs-end-rule-reads-its-roots-height-before-its-end-so-a-root-decided-nowhere-escalates
 kind: unit
 title: The end rule reads a root's own height, zero by construction, before the end that decides the run, so over a box a tube's finish escalates on a reading its answer never uses
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/a-tubes-end-run-over-a-box
 refs: [delete-the-box-scalar-sweep-leaf-switch, an-indeterminate-torus-margin-builds-forms-of-a-thousand-terms-and-proves-nothing]
+closed: 2026-12-23
 ---
 
 
@@ -63,20 +64,45 @@ that width never reaches a finish. It is
 `a-torus-reader-takes-the-distance-from-the-axis-less-the-major-radius-inside-its-root`'s
 ground, and not this row's.
 
-## Prototype (measured, not landed)
+## The same cause on a pin
 
-The run's end read before its root, so that an end decided off answers
-and the root is never asked:
+A pin of radius `0.5 ± 1e-4` and height 2, turned an eighth of a turn
+about x beside a unit cube whose edge crosses it (found and first traced
+by `boxfinish/a-turned-pins-census-over-a-real-box`): main certifies its
+drive in one leaf, and with the deletion the leaf refuses on 80 of these
+readings. There too every run has its end decided off, and the escalating
+reading is the root's.
 
-- the tube door's finish logs no escalation at `Sym<Interval>`: the tube's
-  radius at ± ε/16, ± 1e-6 and ± 1e-5, the major radius and the window's
-  end at ± 1e-6, all four at ± ε/16, and the hollow tube's wall at ± ε/16;
-- on the deletion, `tube_arc` (`#v3`, `#all4`) and `hollow_tube_elbow`
-  (`#all5`, `#v0`) certify in one leaf at ± ε/16;
-- a pin of radius 0.5 ± 1e-4 turned an eighth of a turn about x beside a
-  cube (`boxfinish/a-turned-pins-census-over-a-real-box` found it) goes
-  from 80 of these escalations to none: each of its runs too has its end
-  decided off, 0.29 m from the plane.
+## Why nothing escalated at ± 1e-5
 
-No run measured here has its end on the plane, where the root's own
-height would still be read.
+At ± 1e-6 the aimed ray's walk sets some of its paths aside and answers on
+another. At ± 3e-6 and ± 1e-5 every path is set aside, on
+`bool_torus_region_component`
+(`a-torus-meridian-edges-own-circle-is-read-as-a-distance-that-is-zero-so-a-tubes-finish-spends-fifteen-seconds-on-it`),
+so the ray reads nothing, every ray after it likewise, and the side reader
+takes its last attempt, the body's volume (measured with
+`k_stats::door_watch`: the side is answered by attempt 0 at ± 1e-6 and by
+attempt 4, past the body's four faces, at ± 1e-5). An abandoned attempt leaves
+nothing on the record (`geom_core::k_stats::read_in_turn`), its undecided
+readings included, and the answer does not rest on them. Nothing passed in
+silence. With the crossing's side read off the axis the ray answers at
+every width the door builds.
+
+## Closed (2026-12-23)
+
+`carrier_distance::run_within_reading` asks whether an end of the run is
+decided off the surface as one question (`curve_face_end_run_off`,
+through the reader door), the end before the root, and the caller says
+which is which (`carrier_distance::Run`). Where one end answers, nothing
+the other read is on the record; where neither does, the question
+escalates once. No answer changes: a run was off where either end was
+decided off, and is.
+
+On a merge with the deletion, `tube_arc` (`#v3`, `#all4`) and
+`hollow_tube_elbow` (`#all5`, `#v0`, `#v3`, `#v4`) certify in one leaf at
+± ε/16. The pin above reads none of these undecided; its leaf still
+refuses, on `curve_pair_pose_one_curve`, which is that lane's.
+
+What is left: a run whose end lies on the surface still reads its root's
+height
+(`a-conics-root-is-read-back-against-its-plane-where-the-runs-end-lies-on-it`).

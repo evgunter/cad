@@ -33,3 +33,8 @@ is one harmonic, so the height at `θ` less the root's factors as
 end's own height and the run's length, with the root's height never
 formed, as `line_run_from_a_root` does for a line. It holds for a root
 solved in closed form; a searched root's enclosure is still owed.
+
+**No document found that needs it.** An upright pin of radius
+`0.5 ± 1e-4` whose seam lies in a cube's face plane at every member was
+driven on a merge with the leaf switch's deletion: its leaf refuses on
+`curve_carrier_gap` and `curve_pair_pose_one_curve`, and logs no run.

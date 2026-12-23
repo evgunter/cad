@@ -64,13 +64,16 @@ fn in_session(work: impl FnOnce()) {
 
 /// A bend of major radius 2 and tube radius 0.5, each parameter through
 /// `of` by its name; hollow, a wall of 0.125 over 1.5 radians, solid over
-/// one. Built, finished, and nothing left undecided.
+/// one. Built, finished, and nothing left undecided. Answers which attempt
+/// of the side reader's (each face's aimed ray in turn, then the volume)
+/// read the body's side.
 fn a_bend_decides<T: Decide + topo::AtRestPolicy>(
     what: &str,
     hollow: bool,
     of: &dyn Fn(&str, f64) -> T,
-) {
+) -> Vec<usize> {
     let tol = Tol::witness();
+    let watch = k_stats::door_watch::watch();
     let ((), left) = undecided(|| {
         let frame = RigidMotion::identity();
         let window = TubeWindow::Arc {
@@ -87,7 +90,13 @@ fn a_bend_decides<T: Decide + topo::AtRestPolicy>(
         topo::take::<T>(&Arc::new(leaf.body), tol)
             .unwrap_or_else(|e| panic!("{what}: the finish refuses {e:?}"));
     });
+    let answered = watch.finish();
     assert!(left.is_empty(), "{what}: {left:?}");
+    answered
+        .iter()
+        .filter(|a| a.name == "side_read")
+        .map(|a| a.at)
+        .collect()
 }
 
 /// A sixteenth of `ε`, at which main's drives certify these bodies.
@@ -119,7 +128,7 @@ fn a_bend_decides_at_interval() {
 
 fn a_bend_decides_at_sym(which: &str, h: f64, hollow: bool) {
     in_session(|| {
-        a_bend_decides(
+        let side = a_bend_decides(
             &format!("Sym<Interval>, {which} ± {h:e}"),
             hollow,
             &|name, c| {
@@ -129,6 +138,11 @@ fn a_bend_decides_at_sym(which: &str, h: f64, hollow: bool) {
                     Boxed::from_f64(c)
                 }
             },
+        );
+        assert_eq!(
+            side,
+            [0],
+            "{which} ± {h:e}: the first aimed ray reads the side"
         );
     });
 }
@@ -146,7 +160,12 @@ fn a_bend_decides_at_sym_at_a_micron() {
     a_bend_decides_at_sym("major", 1e-6, false);
 }
 
-/// **At `± 1e-5` on the tube's radius**, near the widest the door builds.
+/// **At `± 1e-5` on the tube's radius**, near the widest the door builds,
+/// where the walk's first ray must still answer. Red with a crossing's
+/// circle read by its distance from the circle: that zero is wide enough
+/// here to set every path of every ray aside, and the side is the
+/// volume's (attempt 4, after the bend's four faces), with nothing on the
+/// record to say so.
 #[test]
 fn a_bend_decides_at_sym_at_ten_microns() {
     a_bend_decides_at_sym("minor", 1e-5, false);
