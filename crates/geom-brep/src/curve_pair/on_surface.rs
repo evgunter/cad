@@ -2591,3 +2591,7 @@ mod tests {
         assert!(moved > 0, "no stored axis moves when squared again");
     }
 }
+
+#[cfg(test)]
+#[path = "on_surface_side_review_rows.rs"]
+mod side_review_rows;
