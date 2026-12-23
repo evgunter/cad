@@ -9121,6 +9121,31 @@ fn end_pins<T: geom_core::Real>(
     Ok(pins)
 }
 
+/// **That a certificate was made**, held as the body's scalar holds one: of
+/// an `Intersection`, whose limbs 1 and 2 then put its carrier within ε of
+/// both surfaces over the whole span ([`crate::Tier3Facts::on_surface`]).
+/// Nothing at a dual, which holds no certificate.
+fn whole_span<T: geom_core::Real>(
+    certificate: &T::Carries<geom_brep::Certificate<T>>,
+) -> Result<T::Carries<()>, core::convert::Infallible> {
+    struct Made<'a, T: geom_core::Real>(&'a T::Carries<geom_brep::Certificate<T>>);
+    impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Made<'_, T> {
+        type Record = ();
+        type Finding = core::convert::Infallible;
+        // bounds: certify-half — 2026-12-23, the certify half (geom-core README DL5.3): the clause on
+        // CertifyHalf::run, which makes a half no function at a dual; reads no bracket
+        fn run(self) -> Result<Self::Record, Self::Finding>
+        where
+            T: geom_core::Certifies + geom_core::CertifiedBounds,
+        {
+            let _: &geom_brep::Certificate<T> = <T as geom_core::CertifiedEnclosure>::held(self.0);
+            Ok(())
+        }
+    }
+    let made = T::certified(Made(certificate))?;
+    Ok(made)
+}
+
 /// **Tier 3's check 3 on one face**: the vertex's point read on the face's
 /// plane by the mint's own incidence decider
 /// ([`geom_brep::read_point_incidence_held`]), a finding where it is not
@@ -9389,6 +9414,18 @@ pub(crate) fn tier3_local_checks_marked<
             Ok(certificate) => {
                 let Ok(pins) = end_pins::<T>(&certificate);
                 facts.keep_end_pins(edge_key, pins);
+                if let geom_brep::EdgeDescription::Intersection { .. } = curve.description() {
+                    let Ok(held) = whole_span::<T>(&certificate);
+                    // A spline wall is metered against its chart, an
+                    // approximated one's against its fit.
+                    let analytic = |&f: &FaceKey| {
+                        let surface = body.face(f).and_then(|f| f.surface().ok());
+                        surface.is_some_and(|s| s.spline_chart().is_none())
+                    };
+                    for face in faces.into_iter().filter(analytic) {
+                        facts.keep_on_surface(face, edge_key, held.clone());
+                    }
+                }
             }
             Err(error) => errors.push(ValidationError::EdgeCertification {
                 edge: edge_key,

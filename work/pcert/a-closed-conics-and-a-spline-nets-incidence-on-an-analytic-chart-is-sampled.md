@@ -1,14 +1,15 @@
 ---
 id: a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled
 kind: issue
-title: A closed conic's and a spline net's incidence on an analytic chart, and every carrier's on a spline chart, is sampled, so an excursion narrower than the samples' spacing reads on
+title: A closed conic's and a spline net's incidence on an analytic chart, and every carrier's on a spline chart, is sampled, so a wrong edge is certified: a line 7,000 ε off a cone, beside its apex
 status: open
 opened: 2026-11-04
 priority: P2
 cost: M
 ---
 
-
+**It can certify a wrong edge on a cone**: at ε 1e-9 a line that passes 7e-6 m
+off the cone level with its apex certifies as an `OnPair` ("Witness", below).
 
 Filed by the PR that closed
 `a-line-passing-a-cones-apex-off-the-cone-reads-on-to-the-sampled-incidence`.
@@ -114,3 +115,26 @@ certificate, on all five charts and the spindle. It does not touch:
 - the mint's and the lane choices' net read (`net_sampled_incidence`),
   a lower bound, whose images the pcurve doors bound;
 - the `OnPair` arm, which refuses a spline carrier.
+
+## Witness: a line on two analytic surfaces' `OnPair` misses the cone at its apex (2026-12-23)
+
+From `embedgate/edge-on-its-surfaces`, run at `f64`, ε 1e-9, on main
+`96df2b587a`. The `OnPair` arm's nine samples are not a bound for a `Line`
+either, where a surface of the pair is a cone. The pair is the 45° cone about
+`z` and its tangent plane along the ruling through `(1, 0, 1)`; the line is that
+ruling moved `δ` along `y`, in the plane, from `1` below the apex to `1.13`
+above it along the ruling.
+
+| `δ` | `EdgeCurve::certify` | the line's distance from the cone level with the apex |
+|---|---|---|
+| 1e-6 | certified, worst residual 7.7e-12 | 7e-7 |
+| 1e-5 | certified, worst residual 7.7e-10 | 7e-6, seven thousand ε |
+| 2e-5 | escalates at sample 4 | |
+
+Away from the apex the distance falls as `δ²/(2ρ)`, so no sample sees it.
+The `Chart` arm reads a line at its critical points and does not have this.
+No body is known to hold such an edge: it runs past the apex on both nappes.
+So C2's "limbs 1 and 2 are owed by every carrier" (`crates/geom-brep/README.md`)
+does not hold on this arm, and tier 3 keeps an edge as on both its faces'
+surfaces only where it is described as an `Intersection`
+(`Tier3Facts::on_surface`).
