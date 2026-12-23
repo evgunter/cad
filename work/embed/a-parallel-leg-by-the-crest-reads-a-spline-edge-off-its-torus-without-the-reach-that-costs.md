@@ -2,10 +2,12 @@
 id: a-parallel-leg-by-the-crest-reads-a-spline-edge-off-its-torus-without-the-reach-that-costs
 kind: issue
 title: A torus's parallel leg near the crest reads a spline edge across its own nearly tangent plane, with no reach for how far the edge stands off the torus
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: M
+closed: 2026-12-23
+pr: 10152
 branch: embed/leg-by-the-crest
 ---
 
