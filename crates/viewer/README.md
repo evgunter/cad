@@ -1181,7 +1181,9 @@ of Extrude 1", "copy 2 of Extrude 1", "the pattern of Extrude 1".
 **A space with neither name nor label is said by what stands in it**: a
 construction's by its construction ("the space of Extrude 1"), and one
 that an added part was given by the first body placed into it ("the
-space of pin 1"). So the spaces of two parts never read alike.
+space of pin 1"). One that nothing is left in is "Space". Two that would
+read alike are numbered in the document's order, as copies are: "space 2
+of pin", "Space 2" (`spaces::name_of`).
 
 ### The placement editor commits a placement's whole bundle
 
@@ -1209,21 +1211,26 @@ decisions are:
 - **A new row with an empty seat is not part of the placement yet**, and
   stops nothing. A row that was loaded and lost its pick holds the
   draft, because leaving it out would delete the mate.
-- **A new row opens in the sense that the mates before it turn the copy
-  to**, whatever their kinds and whichever side was picked first, and in
-  its kind's own sense where nothing before it turns the copy. A sense
-  that a person chose is never changed.
+- **A new row opens in the sense that agrees with a mate before it**,
+  whatever their kinds and whichever side was picked first. The mates
+  that stay are asked in turn, then the landed ones being removed, and
+  the first that fixes the row's direction answers; where none does, the
+  row opens in its kind's own sense. A sense that a person chose is never
+  changed.
 - **A mate that repeats an equation is refused where it is written**,
   whether it agrees or not. Two that ask the copy to face opposite ways
-  are said to, with the sense that would agree. Where one mate says what
+  are said to, with the sense that would agree where one would. Where one mate says what
   two refused ones do, a button offers it, but only where one press lands
   and the copy keeps its turn (`src/one_mate.rs`).
 - **A change that lands selects the placement**, as any commit selects
-  what it wrote. While the copy edited is what is selected, a pick
-  answers a row and leaves the selection on the copy.
+  what it wrote. A pick that a row takes answers the row and leaves the
+  selection as it is; one that no row takes selects. Where nothing is
+  selected when the editor closes, its copy is.
 - **Its slides, spins and offsets are the field that every value has**: a
   click selects the text, a bare number is read in the unit shown, and
-  text that is refused stays with the reason under it. A drag is taken
+  text that is refused stays in its field with the reason under it,
+  whatever the other fields take, until the field takes a value, Escape,
+  or its row goes. Closing the editor over it says so. A drag is taken
   when it is let go. An offset of `0` is no offset.
 - **A copy that would not stand is not written.** The draft is held,
   says why, and is not drawn. One that the door would take, and that

@@ -98,7 +98,7 @@ impl ViewerBehavior<'_> {
         super::hold::reserved(ui);
         let edited = self.tools.edited(self.session.selection());
         if edited != Edited::Tool(ToolKind::Place) {
-            self.drafts.sync_placement_edits(None, &[]);
+            self.drafts.sync_placement_door(None);
         }
         match &edited {
             Edited::Tool(tool) => {

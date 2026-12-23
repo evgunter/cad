@@ -2000,7 +2000,7 @@ pub struct MateRow {
     struck: bool,
     loaded: Option<LoadedMate>,
     /// Which of the editor's new rows it is ([`PlaceDraft::add`]); zero
-    /// for a loaded one.
+    /// for a loaded one but one the editor landed, which keeps its own.
     made: usize,
     /// Whether the row is a datum's: its `on` is the datum's own frame.
     datum: bool,
@@ -2241,6 +2241,13 @@ impl MateRow {
     /// constraint it was loaded from, or, for a new one, which it is.
     pub fn key(&self) -> RowKey {
         self.loaded().ok_or(self.made)
+    }
+
+    /// **The key the row had while it was new** ([`Self::key`]), for one
+    /// the open editor made and landed.
+    #[must_use]
+    pub(crate) fn landed_from(&self) -> Option<RowKey> {
+        (self.loaded.is_some() && self.made != 0).then_some(Err(self.made))
     }
 
     /// The constraint the row was loaded from, if it was.
@@ -2585,8 +2592,9 @@ impl Change {
 /// **What a landing did to one row** ([`PlacementEditor::landed`]).
 enum Landed {
     /// The bundle wrote it: it is the next loaded mate, given the sense
-    /// and the offset the row was ([`MateRow::given_beside`]).
-    Written(Option<bool>, Option<Formula>),
+    /// and the offset the row was ([`MateRow::given_beside`]), and which
+    /// new row it was.
+    Written(Option<bool>, Option<Formula>, usize),
     /// Incomplete, left out of the bundle: kept as it stood.
     Kept(Box<MateRow>),
     /// Struck: the bundle dropped it.
@@ -5087,6 +5095,14 @@ impl PlacementEditor {
         Ok(self)
     }
 
+    /// **The placement edited**: its door, and the placement as it was
+    /// last spoken.
+    #[must_use]
+    pub(crate) fn editing(&self) -> Option<(&PlaceDoor, &Named)> {
+        let draft = self.draft.as_ref()?;
+        Some((&draft.door, &draft.said))
+    }
+
     /// **The placement whose changes closing the editor loses**, as it
     /// was last spoken; `None` where closing loses nothing. The one
     /// answer to whether the draft holds anything: what **Discard**
@@ -5318,7 +5334,7 @@ impl PlacementEditor {
                 } else if row.incomplete() {
                     Landed::Kept(Box::new(row.clone()))
                 } else {
-                    Landed::Written(row.flip, row.offset.clone())
+                    Landed::Written(row.flip, row.offset.clone(), row.made)
                 }
             })
             .collect();
@@ -5340,9 +5356,10 @@ impl PlacementEditor {
         let mut moved = Vec::with_capacity(slots.len());
         for slot in slots {
             let row = match slot {
-                Landed::Written(flip, offset) => loaded.next().map(|mut row| {
+                Landed::Written(flip, offset, made) => loaded.next().map(|mut row| {
                     for row in [Some(&mut row), as_loaded.next()].into_iter().flatten() {
                         row.given_beside(flip, offset.as_ref());
+                        row.made = made;
                     }
                     row
                 }),
@@ -6283,7 +6300,10 @@ impl PlacementEditor {
 
 /// **The sense each row of `draft` given none opens in**, written into
 /// it and answered by the row's place: where a live mate before the row
-/// fixes the row's direction, the sense that agrees. What a mate fixes
+/// fixes the row's direction, the sense that agrees; each is asked in
+/// turn, and the first that fixes it answers. A landed mate struck out
+/// is asked after them: it is what stands the copy as it is, and the row
+/// that replaces it turns no copy over. What a mate fixes
 /// is the solve's to say ([`crate::one_mate::Asked::agreeing`]), whatever
 /// the kinds of the two. A row no mate before it says anything of keeps
 /// the sense it has.
@@ -6314,8 +6334,13 @@ fn opening_senses(
         let Some(asked) = read(at, &plain) else {
             continue;
         };
-        let agreeing = (0..at)
-            .filter(|&before| live(&draft.rows[before]))
+        let standing = (0..at).filter(|&before| live(&draft.rows[before]));
+        let leaving = (0..at).filter(|&before| {
+            let row = &draft.rows[before];
+            row.struck && !row.unread && !row.incomplete()
+        });
+        let agreeing = standing
+            .chain(leaving)
             .find_map(|before| read(before, &draft.rows[before])?.agreeing(&asked, tol));
         if let Some(turned) = agreeing {
             draft.rows[at].opens = Some(turned);

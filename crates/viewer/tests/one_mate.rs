@@ -1786,12 +1786,11 @@ impl Scene {
 ///
 /// *Red if* a new row takes its kind's own sense whatever stands before
 /// it: half the rows then open `flip` the wrong way round.
-#[test]
-fn a_new_mate_opens_the_way_round_the_first_stands_the_copy() {
+fn opens_the_way_round_it_stands_the_copy(first: VarKind) {
     use VarKind::{Axis, Direction, Plane};
     let mut wrong = Vec::new();
     let mut turned = [0, 0];
-    for first in [Axis, Plane, Direction] {
+    {
         for first_flip in [false, true] {
             let mut scene = Scene::blocks(EVEN);
             let mut landed = scene.editor();
@@ -1834,14 +1833,28 @@ fn a_new_mate_opens_the_way_round_the_first_stands_the_copy() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
     assert!(
-        turned.iter().all(|&n| n >= 12),
+        turned.iter().all(|&n| n >= 4),
         "both ways round: {turned:?}"
     );
 }
 
+#[test]
+fn a_new_mate_opens_the_way_round_an_axis_mate_stands_the_copy() {
+    opens_the_way_round_it_stands_the_copy(VarKind::Axis);
+}
+
+#[test]
+fn a_new_mate_opens_the_way_round_a_plane_mate_stands_the_copy() {
+    opens_the_way_round_it_stands_the_copy(VarKind::Plane);
+}
+
+#[test]
+fn a_new_mate_opens_the_way_round_a_direction_mate_stands_the_copy() {
+    opens_the_way_round_it_stands_the_copy(VarKind::Direction);
+}
+
 /// **Where nothing fixes the way the copy faces, a mate opens in its
-/// kind's own sense**: the first of all, one beside a point, and one
-/// whose faces the first mate says nothing of.
+/// kind's own sense**: the first of all, and one beside a point.
 ///
 /// *Red if* a plane opens `flush` beside any mate, or a point is read as
 /// fixing a direction.
@@ -1860,14 +1873,14 @@ fn a_mate_nothing_before_it_turns_opens_as_its_kind_does() {
     scene.mated(&mut tool, VarKind::Point, false, point);
     assert!(scene.offered(&mut tool));
     assert!(scene.opened(&mut tool, VarKind::Plane, ends), "opposed");
-    let scene = Scene::blocks(EVEN);
-    let axes = scene.axes(EVEN).to_vec();
-    let mut tool = scene.editor();
-    assert!(
-        !scene.opened(&mut tool, VarKind::Axis, axes.clone()),
-        "same"
-    );
+}
 
+/// **A mate the first says nothing of opens in its kind's own sense**:
+/// faces along the axis the first mates.
+///
+/// *Red if* a plane opens `flush` beside any axis mate.
+#[test]
+fn a_mate_across_the_first_opens_as_its_kind_does() {
     let mut scene = Scene::blocks(EVEN);
     let mut tool = scene.editor();
     scene.mated(&mut tool, VarKind::Axis, true, scene.axes(EVEN));
@@ -2036,4 +2049,109 @@ fn a_contradiction_with_no_button_says_what_to_remove() {
         "mates 1 and 2 ask the copy to face opposite ways, so nowhere it stands holds both. \
          Remove one of them. As flush, mate 2 asks it to face the way mate 1 does"
     );
+}
+
+// ---- Reviewer rows (10093) ------------------------------------------
+
+/// **The sense a contradiction names is one that agrees**: with the row
+/// it names read as it says, the two no longer ask opposite ways. Swept
+/// over a direction mate along each axis of a frame mate, either first.
+#[test]
+fn rv_the_sense_named_is_one_that_agrees() {
+    let mut wrong = Vec::new();
+    let mut told = 0;
+    for frame_first in [false, true] {
+        for along in ["the frame's x", "the frame's z"] {
+            for flip in [false, true] {
+                let mut scene = Scene::blocks(EVEN);
+                let [on, to] = scene.axes(EVEN);
+                let top = MATING_HEIGHT[LEFT];
+                let frame = vec![
+                    on,
+                    scene.vertex(RIGHT, [0.02, -0.02, 0.0]),
+                    to,
+                    scene.vertex(LEFT, [0.02, -0.02, top]),
+                ];
+                let direction = if along == "the frame's z" {
+                    scene.ends().to_vec()
+                } else {
+                    vec![
+                        rv_wall_along_x(&scene, RIGHT),
+                        rv_wall_along_x(&scene, LEFT),
+                    ]
+                };
+                let mut tool = scene.editor();
+                let mates = [(VarKind::Frame, frame), (VarKind::Direction, direction)];
+                let order = if frame_first { [0, 1] } else { [1, 0] };
+                for (nth, at) in order.into_iter().enumerate() {
+                    let (kind, picks) = mates[at].clone();
+                    mated_by(&scene, &mut tool, kind, picks);
+                    let sense = kind == VarKind::Direction && flip;
+                    tool.set_sense(nth, sense);
+                    assert_eq!(scene.offered(&mut tool), nth == 0, "{:?}", tool.pending());
+                }
+                let Some(opposite) = scene.session.way_out(&tool).opposite else {
+                    continue;
+                };
+                told += 1;
+                let mut turned = tool.clone();
+                let Some(named) = opposite.turned else {
+                    continue;
+                };
+                turned.set_sense(named.row, named.flip);
+                assert!(!scene.offered(&mut turned));
+                if let Some(still) = scene.session.way_out(&turned).opposite {
+                    wrong.push(format!(
+                        "{along}, frame first {frame_first}: said {:?}; so turned: {:?}",
+                        opposite.to_string(),
+                        still.to_string()
+                    ));
+                }
+            }
+        }
+    }
+    assert!(told > 0, "some pair contradicts");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The wall of `body` facing its own `+x`.
+fn rv_wall_along_x(scene: &Scene, body: usize) -> MatePick {
+    let (_, ev) = scene.session.landed_pair().expect("landed");
+    let node = scene.bodies[body];
+    let name = pncad::select::all_faces(ev, node)
+        .into_iter()
+        .find(|name| pncad::select::face_frame(ev, node, name).is_ok_and(|pose| pose.axis.x > 0.5))
+        .expect("a wall facing +x");
+    scene.face(body, name)
+}
+
+/// **A mate that replaces a landed one leaves the copy the way round it
+/// stands**, and a row given another kind opens as that kind does.
+///
+/// *Red if* a landed mate struck out is not asked which way the copy
+/// stands: the plane mate opens `opposed` and turns the copy over; or if
+/// a row keeps the sense it opened in under its last kind.
+#[test]
+fn a_mate_in_place_of_a_landed_one_turns_no_copy_over() {
+    let mut scene = Scene::blocks(EVEN);
+    let mut tool = scene.editor();
+    scene.mated(&mut tool, VarKind::Axis, false, scene.axes(EVEN));
+    assert!(scene.offered(&mut tool));
+    assert!(scene.up() > 0.0, "the premise");
+    let mut tool = scene.editor();
+    tool.strike(0, true);
+    let tops = vec![scene.cap(RIGHT, CapEnd::End), scene.cap(LEFT, CapEnd::End)];
+    assert!(!scene.opened(&mut tool, VarKind::Plane, tops), "flush");
+
+    let mut other = tool.clone();
+    other.choose_kind(1, VarKind::Axis, scene.session.landed_pair());
+    other.choose_kind(1, VarKind::Plane, scene.session.landed_pair());
+    assert!(
+        other.rows()[1].flip(),
+        "the kind's own, until it is read again"
+    );
+
+    assert!(scene.offered(&mut tool), "{:?}", tool.pending());
+    assert_eq!(scene.holds().0, [VarKind::Plane]);
+    assert!(scene.up() > 0.0, "the copy is not turned over");
 }

@@ -79,9 +79,10 @@ pub struct OneMate {
 pub struct Opposite {
     /// The two rows, in the editor's order.
     pub pair: [usize; 2],
-    /// The later of the two, and the sense in which it asks the copy to
-    /// face the way the earlier does.
-    pub turned: Turned,
+    /// The one of the two that, read in its other sense, asks the copy to
+    /// face the way the other does: the later where either would. `None`
+    /// where neither does.
+    pub turned: Option<Turned>,
     /// Whether a button beside it lands the way out ([`WayOut::one`]).
     offered: bool,
 }
@@ -115,16 +116,20 @@ impl core::fmt::Display for Opposite {
         write!(
             f,
             "mates {a} and {b} ask the copy to face opposite ways, so nowhere it stands holds \
-             both. "
+             both"
         )?;
         if !self.offered {
-            f.write_str("Remove one of them. ")?;
+            f.write_str(". Remove one of them")?;
         }
-        write!(
-            f,
-            "As {}, mate {b} asks it to face the way mate {a} does",
-            self.turned.sense
-        )
+        if let Some(Turned { row, sense, .. }) = self.turned {
+            let row = row + 1;
+            let other = if row == a { b } else { a };
+            write!(
+                f,
+                ". As {sense}, mate {row} asks it to face the way mate {other} does"
+            )?;
+        }
+        Ok(())
     }
 }
 
@@ -304,7 +309,7 @@ impl WayOut {
     /// `doc`, `ev`: empty where the draft is not held as overconstrained.
     /// One mate is offered for a draft of exactly two; where the two ask
     /// the copy to face opposite ways it is the one that says both with
-    /// the later read in its other sense. `solve` is the door's judgement
+    /// one of them read in its other sense ([`Opposite::turned`]). `solve` is the door's judgement
     /// of a change: where the copy stands once it lands (where it stands
     /// now, for one that writes what the document holds), `None` for a
     /// change the door refuses.
@@ -324,7 +329,7 @@ impl WayOut {
             .collect();
         let against = opposite(doc, ev, tol, tool, &live);
         let one = <[usize; 2]>::try_from(live).ok().and_then(|pair| {
-            let Some((_, turned)) = against else {
+            let Some((_, Some(turned))) = against else {
                 return OneMate::find(doc, ev, tol, tool, pair, solve);
             };
             let mut agreeing = tool.clone();
@@ -347,23 +352,37 @@ impl WayOut {
 }
 
 /// The first two of `tool`'s `live` rows that ask the copy to face
-/// opposite ways, and the later of them in its other sense.
+/// opposite ways, and the one of them that agrees with the other once it
+/// is read in its other sense ([`Opposite::turned`]).
 fn opposite(
     doc: &Doc<ProfileProgram>,
     ev: &Evaluation<f64>,
     tol: Tol,
     tool: &PlacementEditor,
     live: &[usize],
-) -> Option<([usize; 2], Turned)> {
+) -> Option<([usize; 2], Option<Turned>)> {
     let proposal = tool.proposal(doc, ev, tol).ok()?;
     let asked: Vec<(usize, Asked)> = live
         .iter()
         .zip(&proposal.mates)
         .filter_map(|(&row, mate)| Some((row, Asked::of(doc, ev, tol, &proposal, mate)?)))
         .collect();
+    let against = |a: &Asked, b: &Asked| a.facing(b, tol) == Some(Facing::Opposite);
     asked.iter().enumerate().find_map(|(nth, (later, b))| {
-        let (earlier, _) = asked[..nth].iter().find(|(_, a)| a.against(b, tol))?;
-        Some(([*earlier, *later], Turned::of(tool, *later)?))
+        let (earlier, a) = asked[..nth].iter().find(|(_, a)| against(a, b))?;
+        // Asked again as it would be read, so no sense is named that does
+        // not agree.
+        let agrees = |row: usize, other: &Asked| {
+            let turned = Turned::of(tool, row)?;
+            let mut read = tool.clone();
+            read.set_sense(row, turned.flip);
+            let proposal = read.proposal(doc, ev, tol).ok()?;
+            let at = live.iter().position(|&live| live == row)?;
+            let mate = Asked::of(doc, ev, tol, &proposal, proposal.mates.get(at)?)?;
+            (other.facing(&mate, tol) == Some(Facing::Same)).then_some(turned)
+        };
+        let turned = agrees(*later, a).or_else(|| agrees(*earlier, b));
+        Some(([*earlier, *later], turned))
     })
 }
 
@@ -423,6 +442,16 @@ fn overconstrained(refusal: &Refusal) -> bool {
                 if matches!(**fault, MateFault::Overconstrained { .. })
         )
     )
+}
+
+/// How the ways two mates ask the copy to face compare
+/// ([`Asked::facing`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Facing {
+    /// They agree.
+    Same,
+    /// Nowhere the copy stands holds both.
+    Opposite,
 }
 
 /// **One mate of the pair, read**: the mate, where the copy stands
@@ -497,13 +526,15 @@ impl Asked {
         turned.all(|next| next == first).then_some(first)
     }
 
-    /// **Whether this mate and `other` ask the copy to face opposite
-    /// ways**: they would agree on a direction one of them fixes were
-    /// either read in its other sense.
-    fn against(&self, other: &Self, tol: Tol) -> bool {
-        self.agreeing(other, tol)
-            .or_else(|| other.agreeing(self, tol))
-            == Some(true)
+    /// **How the ways this mate and `other` ask the copy to face
+    /// compare**, on the directions either fixes of the other's. `None`
+    /// where neither fixes one.
+    fn facing(&self, other: &Self, tol: Tol) -> Option<Facing> {
+        match [self.agreeing(other, tol), other.agreeing(self, tol)] {
+            [Some(true), _] | [_, Some(true)] => Some(Facing::Opposite),
+            [Some(false), _] | [_, Some(false)] => Some(Facing::Same),
+            [None, None] => None,
+        }
     }
 
     /// Whether the mate turns its `to` round.
