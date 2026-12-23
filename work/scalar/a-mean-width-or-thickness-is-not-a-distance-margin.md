@@ -83,4 +83,8 @@ A tie (`PierceRingRecord::ties`) holds two germs' order at one vertex. It says n
 5. **`chart_region`'s orientation goes.** It leans on check 6 having held the face's sense against its loops, so it follows 3 and 4, once every door of the census is shown to have run tier 3 on that body.
 6. **`props`' signs and `face_extent`**, once the gate asks the embedding question (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), or check 9 reads a contact off a plane. Until then nothing else refuses a sliver there, nor a hole whose band has no width.
 
-**Found on the way:** the reader of a shell's role is asked, inside an operation, before any gate has searched the body for a near-meeting, and two faces at a gap that reads Zero send it to the sign of the volume. It may owe the condition that the loop's reader has here (read in the code, not run). `chart_region_area` and a sliver thinner than ε that ends the Boolean as a defect are the other two. Each gets a row.
+**Found on the way, each with a row of its own:**
+
+- `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch`: the reader of a shell's role may owe, inside an operation, the condition that the loop's reader has here;
+- `whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width`: `chart_region_area`;
+- `a-section-strip-thinner-than-epsilon-ends-the-boolean-as-a-defect`.
