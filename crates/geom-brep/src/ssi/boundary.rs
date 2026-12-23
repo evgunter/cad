@@ -789,6 +789,7 @@ impl<P: Partner> Pass<'_, P> {
                 strip,
                 sup,
                 self.band,
+                &|| false,
             ) {
                 SideCover::Within { distance } => {
                     return Ok(Some(SideClass::Region {
@@ -1412,8 +1413,9 @@ pub(super) fn stretch_clear(
     })
 }
 
-/// Whether the side's cover over `r` cannot come within `eps`, read
-/// cheaply ahead of the stretch and the cover ([`side_stretch`]): a zero
+/// Whether the side's cover over `r` cannot come within `eps`, asked
+/// where the coarsest reading of it did not ([`strip_reach`]), before
+/// the finer ones: a zero
 /// reached across from a point of the side where `|φ| ≥ m` lies at least
 /// `m / s` from it, `s` the steepest `φ` changes per metre across `r`
 /// (`|∇f·S⊥| / ‖S⊥‖`, never above 1 where `φ` is a plane distance). So
@@ -1493,18 +1495,18 @@ pub(crate) fn side_stretch<T: CertifiedBounds>(
         return false;
     };
     let covered = || {
-        !beyond_reach(boxes, across, reader, (side, r), (sup, band.zero()))
-            && matches!(
-                side_cover(
-                    boxes,
-                    &|w, along_u| across(Some(w), along_u),
-                    (side, domain),
-                    r,
-                    sup,
-                    band
-                ),
-                SideCover::Within { .. }
-            )
+        matches!(
+            side_cover(
+                boxes,
+                &|w, along_u| across(Some(w), along_u),
+                (side, domain),
+                r,
+                sup,
+                band,
+                &|| beyond_reach(boxes, across, reader, (side, r), (sup, band.zero())),
+            ),
+            SideCover::Within { .. }
+        )
     };
     covered() || stretch_clear(across, reader, (side, r), SIDE_SIGN_HALVINGS)
 }
@@ -1540,6 +1542,7 @@ pub(crate) enum SideCover {
 /// short of the strip's far face, or that face is the domain's opposite
 /// side (no zero lies beyond it): then the strip's zeros are all within
 /// `distance` of the side, and they end on the domain's sides.
+/// `beyond` is [`strip_reach`]'s.
 pub(crate) fn side_cover<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     across: &dyn Fn(UvWindow, bool) -> Interval,
@@ -1547,8 +1550,9 @@ pub(crate) fn side_cover<T: CertifiedBounds>(
     strip: UvRect,
     sup: f64,
     band: Band,
+    beyond: &dyn Fn() -> bool,
 ) -> SideCover {
-    let (depth, distance) = strip_reach(boxes, across, side, strip, sup, band);
+    let (depth, distance) = strip_reach(boxes, across, side, strip, sup, band, beyond);
     let (across, whole) = match side.fixed {
         ChartAxis::U => (strip.u, domain.u),
         ChartAxis::V => (strip.v, domain.v),
@@ -1578,6 +1582,10 @@ pub(crate) fn side_cover<T: CertifiedBounds>(
 /// rational wall's derivative boxes over a whole side pair its least
 /// slope with its greatest speed, which pieces part. `(∞, ∞)` where a
 /// piece's slope is not one-signed.
+///
+/// `beyond` answers whether no cutting can bring the distance within ε.
+/// It is asked once, where the uncut strip's is not, and ends the cutting
+/// there; a caller that reads the distance itself past ε answers `false`.
 fn strip_reach<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     across_of: &dyn Fn(UvWindow, bool) -> Interval,
@@ -1585,6 +1593,7 @@ fn strip_reach<T: CertifiedBounds>(
     strip: UvRect,
     sup: f64,
     band: Band,
+    beyond: &dyn Fn() -> bool,
 ) -> (f64, f64) {
     let along_u = side.fixed == ChartAxis::U;
     let along = if along_u { strip.v } else { strip.u };
@@ -1628,7 +1637,7 @@ fn strip_reach<T: CertifiedBounds>(
         if bound.1 < best.1 {
             best = bound;
         }
-        if best.1 <= band.zero() {
+        if best.1 <= band.zero() || (j == 0 && beyond()) {
             break;
         }
     }

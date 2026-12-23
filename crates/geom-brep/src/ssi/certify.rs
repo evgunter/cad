@@ -3845,7 +3845,9 @@ pub(crate) enum ChartProofMiss {
 ///   ([`tube_transversality`]): a sliver where it lies wholly inside the
 ///   zero band, an escalation otherwise;
 /// - a rung that was a graph but not one arc refuses
-///   [`SsiError::TubeNotOneArc`] with what that rung found.
+///   [`SsiError::TubeNotOneArc`] with what that rung found, and how many
+///   such rungs were read whole (the chart arm passes some by,
+///   [`climb`]).
 ///
 /// A narrower rung is the more specific reading of the same carrier, so
 /// it speaks over every wider one.
@@ -3875,6 +3877,34 @@ enum Probed {
     PassedBy,
 }
 
+/// What a ladder's rungs read, none of them taken ([`climb`]).
+#[derive(Default)]
+struct Tally {
+    /// How many were graphs and not proved one arc.
+    not_one_arc: u32,
+    /// How many measured no clearance.
+    refused: u32,
+    /// The last that measured one, the narrowest.
+    narrowest: Option<(Rung, Clearance)>,
+}
+
+impl Tally {
+    /// Counts `rung`, narrower than any before it; whether it measured a
+    /// clearance.
+    fn note(&mut self, rung: Rung) -> bool {
+        let Some(clearance) = rung.clearance else {
+            self.refused += 1;
+            return false;
+        };
+        // A graph whose proof did not run never reads as proved.
+        if clearance.clear().is_some() {
+            self.not_one_arc += 1;
+        }
+        self.narrowest = Some((rung, clearance));
+        true
+    }
+}
+
 /// [`limb_three`] over a probe that may pass a rung by. A rung passed by
 /// is never proved, so what is taken is what reading every rung takes;
 /// where none is, the narrowest rung that answers is read whole for the
@@ -3900,9 +3930,7 @@ fn climb<T: Decide>(
             floor: SSI_TUBE_RADIUS * band.zero(),
         });
     }
-    let mut not_one_arc = 0u32;
-    let mut refused = 0u32;
-    let mut narrowest: Option<(Rung, Clearance)> = None;
+    let mut tally = Tally::default();
     // The rungs passed by since the narrowest one read.
     let mut passed: Vec<f64> = Vec::new();
     for radius in ladder.iter().copied() {
@@ -3914,36 +3942,29 @@ fn climb<T: Decide>(
                 continue;
             }
         };
-        let Some(clearance) = rung.clearance else {
-            refused += 1;
-            continue;
-        };
-        // question-mark: which — limb_three's ladder over radii: the rung that certifies is
-        // the certificate's tube.
-        if let Some(t) = rung.certifies(extent, band)? {
-            return Ok((rung, t));
+        if rung.clearance.is_some() {
+            // question-mark: which — limb_three's ladder over radii: the rung that certifies is
+            // the certificate's tube.
+            if let Some(t) = rung.certifies(extent, band)? {
+                return Ok((rung, t));
+            }
         }
-        // A graph whose proof did not run never reads as proved.
-        if clearance.clear().is_some() {
-            not_one_arc += 1;
+        if tally.note(rung) {
+            passed.clear();
         }
-        narrowest = Some((rung, clearance));
-        passed.clear();
     }
     for radius in passed.into_iter().rev() {
-        let Probed::Read(Some(rung)) = probe(radius, RungRead::Reported)? else {
-            continue;
-        };
-        let Some(clearance) = rung.clearance else {
-            refused += 1;
-            continue;
-        };
-        if clearance.clear().is_some() {
-            not_one_arc += 1;
+        if let Probed::Read(Some(rung)) = probe(radius, RungRead::Reported)?
+            && tally.note(rung)
+        {
+            break;
         }
-        narrowest = Some((rung, clearance));
-        break;
     }
+    let Tally {
+        not_one_arc,
+        refused,
+        narrowest,
+    } = tally;
     let Some((rung, clearance)) = narrowest else {
         // Rungs were offered and none answered. Structural, and it
         // carries no margin: nothing was ever measured, so there is no
@@ -4517,7 +4538,18 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 let form = chart_partner_form(partner)?;
                 let phi = ChartPhi(&form);
                 let nodes = node_ends(p, n, &form, band);
-                let windows = |radius, layout| chart_tube(p, n.speeds().pad(radius), nodes, layout);
+                // The chain a rung lays, which the ladder asks a window of
+                // and the probe reads whole. The pad per axis: the rung ÷
+                // the operand's minted chart speed along that axis. The
+                // padded windows are the proved region and the certificate
+                // records them; the rung is the ladder's label, not a
+                // metre bound on that region (a window's corner can sit
+                // farther than the rung from the carrier).
+                let chain = |radius, layout| (radius, n.speeds().pad(radius), nodes, layout);
+                let windows = |radius, layout| {
+                    let (_, pad, nodes, layout) = chain(radius, layout);
+                    chart_tube(p, pad, nodes, layout)
+                };
                 let refuses = |rect| super::one_arc::refuses_window(n.boxes(), phi, rect, band);
                 chart_ladder(
                     (widest, extent),
@@ -4525,20 +4557,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     windows,
                     refuses,
                     |radius, layout| {
-                        // The pad per axis: the rung ÷ the operand's minted chart
-                        // speed along that axis. The padded windows are the
-                        // proved region and the certificate records them; the
-                        // rung is the ladder's label, not a metre bound on that
-                        // region (a window's corner can sit farther than the rung
-                        // from the carrier).
-                        let pad = n.speeds().pad(radius);
-                        probe_tube_chart(
-                            p,
-                            n.boxes(),
-                            phi,
-                            (radius, pad, nodes, layout),
-                            (ends, band),
-                        )
+                        probe_tube_chart(p, n.boxes(), phi, chain(radius, layout), (ends, band))
                     },
                 )?
             }
