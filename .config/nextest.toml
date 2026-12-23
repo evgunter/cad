@@ -2170,7 +2170,7 @@ failure-output = "immediate-final"
 #   0.9 s  geom-brep pair_section::spline_implicit::faces::rows::a_loop_with_its_waist_at_the_end_declines
 #   25 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_that_finish_decline_and_their_twins_clear
 #   15 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_beside_the_edge_decline
-#   99 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_that_run_long_decline
+#   15 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_that_run_long_decline
 # The box row of the turned-side reader (PR 9850): two boxed notched bodies
 # and five members of each, every point's side read on all of them. The
 # hosted kernel shard's time (run 51323065964):
