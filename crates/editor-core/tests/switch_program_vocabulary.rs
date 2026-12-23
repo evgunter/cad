@@ -114,7 +114,7 @@
 //! keep.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use editor_core::SlotPayload;
+use editor_core::program::SlotPayload;
 use std::collections::BTreeSet;
 
 use crate::fixture::{ang, len, len2, scl};
@@ -1410,7 +1410,7 @@ fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
         let mut env = env.clone();
         env.bindings.insert(
             probed,
-            editor_core::ParamValue::Continuous {
+            editor_core::expr::ParamValue::Continuous {
                 dim: arg.dimension(),
                 value: sentinel,
             },

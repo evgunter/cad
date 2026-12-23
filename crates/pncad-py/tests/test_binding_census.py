@@ -1,10 +1,10 @@
 """The Python-side census of the façade's curated surface, as a TEST.
 
 The Rust façade has one of these already:
-`crates/pncad/tests/all.rs::every_document_layer_root_export_is_carried_or_listed`
-makes the document layer's growth fail LOUDLY at the façade — every
-`editor-core` root export is either carried by a `pub use` list or
-named in `NOT_CARRIED` with the family it belongs to. Python had no
+`scripts/gates/facade-carries-every-root-export.sh` makes the document
+layer's growth fail LOUDLY at the façade — every `editor-core` root
+export is carried by a `pub use` list, and a name the façade does not
+carry is interior, reached by its module path. Python had no
 equivalent. `tests/test_stubs.py` compares the `.pyi` against the
 compiled module name for name, which catches stub DRIFT and nothing
 else: a door curated into the Rust façade and never spelled in Python
@@ -173,8 +173,7 @@ rather than carrying one in prose.
 WHAT THIS DOES NOT CLAIM
 ------------------------
 - Not that each `NOT_BOUND` entry is individually argued. They are
-  argued BY FAMILY, in that constant's docstring, the way `NOT_CARRIED`
-  argues its own.
+  argued BY FAMILY, in that constant's docstring.
 - Not that the `gap:` families are decisions. They are OWED WORK, and
   each entry names the id that owns it.
 - Not that a cited id is the RIGHT owner. The cross-doc check asks
@@ -1922,8 +1921,10 @@ FAMILIES: dict[str, str] = {
         "`Doc::read_index` (the whole document's reads and read-by, as "
         "`ReadIndex`), which the viewer's Properties draw as links. "
         "Python has no node-payload reader, so it cannot compose either "
-        "caller-side. Closing it needs a `Doc.reads(node)` / "
-        "`Doc.read_by(node)` door, `pncad.pyi` entries, and one Python "
+        "caller-side; nor what a placement copies (`Doc::copy_index`), "
+        "which the viewer names it by. Closing it needs a "
+        "`Doc.reads(node)` / `Doc.read_by(node)` door, a read of what a "
+        "placement copies, `pncad.pyi` entries, and one Python "
         "row asserting the inverse law on a corpus document "
         "(work/pydoor/python-cannot-ask-what-a-node-reads-or-what-reads-it.md)."
     ),
@@ -2771,6 +2772,9 @@ NOT_BOUND = {
     "failure_notation": f"{GAP}: B-FAILURE the unit rule that chooses them",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
+    "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
+    "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
+    "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -2857,8 +2861,12 @@ NOT_BOUND = {
     # name's text refuses with, its words and place in the message.
     "NameTextError": SHAPE,
     "NodeError": SHAPE,
-    "NodeResult": SHAPE,
-    # A family of members, which is no one value (`NodeResult::Members`),
+    # What stands for a node that built, a value or a family
+    # (`Evaluation::stand`): Python reads a node through
+    # `Evaluation.value`, which answers a value or a family's bodies and
+    # members, never as a result shape of its own.
+    "Stand": SHAPE,
+    # A family of members, which is no one value (`Stand::Family`),
     # and the family of bodies a port of it yields, one place per member
     # (`FamilyResult::bodies`): Python reads a family through a variable's
     # bodies and members, never as a result shape of its own.
@@ -4240,14 +4248,13 @@ MEMBERS_BOUND_AS = {
     "DocEdit::SetStructuralParam": "DocEdit.bind_v_degree_param",
     # THE RUST RUN'S OWN FIELDS, under a Python class that is a different
     # type: `pncad.pyi`'s `Evaluation` is the binding's captured
-    # (document, evaluation) pair. Four of its ten fields carry names
+    # (document, evaluation) pair. Four of its public fields carry names
     # the pair spells anyway (`order`, `recomputed`, `reused`,
     # `part_evaluations`); these are the rest. `prior_refused` is the
     # `PriorRefusal` entry's sentence in `NOT_BOUND` — the fact reaches
     # Python as `reused` being 0 with every node recomputed.
     "Evaluation::document": "Doc.id",
     "Evaluation::prior_refused": "Evaluation.reused",
-    "Evaluation::nodes": "Evaluation.value",
     # The run's variable bindings are what `reading` evaluates over.
     "Evaluation::env": "Evaluation.reading",
     "Evaluation::outcome": "Evaluation.canceled",

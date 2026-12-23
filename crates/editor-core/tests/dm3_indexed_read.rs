@@ -13,7 +13,7 @@ use crate::eval6_placers_over_instances::cube_doc;
 use crate::fixture;
 use editor_core::{
     Bodies, BodyRead, DocEdit, EditError, Evaluation, Formula, Node, NodeError, NodeErrorKind,
-    NodeResult, OperandSlot, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName, VarName,
+    OperandSlot, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName, VarName,
 };
 use fixture::{insert, insert_refused, len, run, step, table};
 use geom_core::Tol;
@@ -45,9 +45,9 @@ fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 fn error_of(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(NodeError { kind, .. })) => kind,
-        other => panic!("node {id} must fail typed, got {other:?}"),
+    match crate::fixture::own_failure(ev, id) {
+        Some(NodeError { kind, .. }) => kind,
+        None => panic!("node {id} must fail typed, got {:?}", ev.stand(id)),
     }
 }
 

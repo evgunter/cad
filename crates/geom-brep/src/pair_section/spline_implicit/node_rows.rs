@@ -8,7 +8,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::pair_section::SectionSiteRead;
 use crate::pair_section::spline_implicit::NurbsSectionRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
@@ -500,7 +499,7 @@ fn listing(
 
 /// **A node not placed within the band refuses by name.** The cross
 /// saddle's node, its point enclosure read wider than the band's zero, or
-/// not certified (its width NaN): the listing refuses `spline_node_box`
+/// not certified (its width NaN): the listing refuses `NurbsSectionRead::NodeBox`
 /// rather than list a node it has not placed. Red against the width left
 /// unread, and against a NaN width read as within the zero.
 #[test]
@@ -512,12 +511,7 @@ fn a_node_not_placed_within_the_band_refuses() {
         }
         let got = listing(pose, &decided, out);
         assert!(
-            matches!(
-                got,
-                Err(SectionError::Pinched {
-                    predicate: "spline_node_box"
-                })
-            ),
+            matches!(got, Err(SectionError::Pinched { predicate }) if predicate == NurbsSectionRead::NodeBox.key()),
             "{width}: {got:?}"
         );
     }
@@ -525,7 +519,7 @@ fn a_node_not_placed_within_the_band_refuses() {
 
 /// **A node whose rays are not each claimed once refuses by name.** The
 /// cross saddle's reading with one of its arcs listed twice: two ends
-/// claim one ray, and the listing refuses `spline_node_ray`; with one arc
+/// claim one ray, and the listing refuses `NurbsSectionRead::NodeRay`; with one arc
 /// dropped, a ray is unclaimed, and it refuses the same. Red against a
 /// doubled claim kept, and against the four-claim check skipped.
 #[test]
@@ -543,12 +537,7 @@ fn a_node_whose_rays_are_not_each_claimed_once_refuses() {
         }
         let got = listing(pose, &decided, out);
         assert!(
-            matches!(
-                got,
-                Err(SectionError::Pinched {
-                    predicate: "spline_node_ray"
-                })
-            ),
+            matches!(got, Err(SectionError::Pinched { predicate }) if predicate == NurbsSectionRead::NodeRay.key()),
             "{edit}: {got:?}"
         );
     }
@@ -698,7 +687,7 @@ fn a_generic_node_is_listed() {
 /// claimed once, each end naming the ray toward its own arc. Red at
 /// ε 1e-6 against a point decided over a box the operator was still
 /// narrowing at its round limit (the node's frame reads wider than the
-/// band places, `spline_node_box`).
+/// band places, `NurbsSectionRead::NodeBox`).
 #[test]
 fn a_unit_scale_node_is_listed() {
     for (what, wall) in [
@@ -1357,13 +1346,13 @@ fn flat() -> (NurbsSurface<f64>, SectionNode<f64>) {
 /// box, its last box before it in the `+x` ray's sector. A carrier
 /// coming in along `+x` names that ray; one whose end tangent leaves the
 /// node along `+y` though its tube lies along `+x` refuses
-/// `spline_node_ray`; and a chain of two windows, both node boxes, holds
+/// `NurbsSectionRead::NodeRay`; and a chain of two windows, both node boxes, holds
 /// no box of its own to read a sector from, and refuses as unread.
 ///
 /// Red against: the end tangent's check dropped (the hooked carrier
 /// names `+x`), and the window before the node's box read though it is
 /// itself a node's (a two-box chain reads a sector off a node's box and
-/// refuses as a ray, `spline_node_ray`).
+/// refuses as a ray, `NurbsSectionRead::NodeRay`).
 #[test]
 fn an_ends_ray_is_its_last_boxs_sector_and_its_tangent_agrees() {
     use geom::NurbsCurve3;
@@ -1407,7 +1396,7 @@ fn an_ends_ray_is_its_last_boxs_sector_and_its_tangent_agrees() {
     assert_eq!(
         differ,
         Err(SectionError::Pinched {
-            predicate: SectionSiteRead::NodeRay.key()
+            predicate: NurbsSectionRead::NodeRay.key()
         }),
         "a tangent leaving along +y with its tube along +x"
     );

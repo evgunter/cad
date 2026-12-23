@@ -28,9 +28,17 @@ use viewer::session::BooleanSpec;
 
 use common::{len, plate_index, session_insert};
 use pncad::document::{
-    Dimension, Doc, Formula, Node, NodeErrorKind, NodeResult, NodeStanding, ProfileProgram,
-    RecipeNodeId, Said, SlotId, Speaker,
+    Dimension, Doc, Evaluation, Formula, Node, NodeError, NodeErrorKind, NodeStanding,
+    ProfileProgram, RecipeNodeId, Said, SlotId, Speaker,
 };
+
+/// The error `node` itself failed with, where its standing is a failure.
+fn own_error(eval: &Evaluation<f64>, node: RecipeNodeId) -> Option<&NodeError> {
+    match eval.usable(node) {
+        Err(NodeStanding::Failed { .. }) => eval.node_error(node),
+        _ => None,
+    }
+}
 use pncad::geom_core::Tol;
 use pncad::prelude::{StableName, ValuePayload};
 use viewer::blend::FREEZE_NOTE;
@@ -133,12 +141,7 @@ fn plain_body_volume(session: &mut DocSession, node: RecipeNodeId, tol: Tol) -> 
     let eval = session.evaluation().expect("the inline seam landed");
     let ValuePayload::Body(body) = &eval
         .value(node)
-        .unwrap_or_else(|| {
-            panic!(
-                "the node evaluated: {:?}",
-                eval.result(node).and_then(NodeResult::error)
-            )
-        })
+        .unwrap_or_else(|| panic!("the node evaluated: {:?}", own_error(eval, node)))
         .payload
     else {
         panic!("a blend evaluates to a body");
@@ -740,10 +743,7 @@ fn a_stranded_selection_refuses_typed_rather_than_shrinking() {
 
     // And evaluation refuses it, typed, on the node's own badge.
     let eval = session.evaluation().expect("the inline seam landed");
-    let error = eval
-        .result(fillet)
-        .and_then(NodeResult::error)
-        .expect("the fillet refuses");
+    let error = own_error(eval, fillet).expect("the fillet refuses");
     assert!(
         matches!(error.kind, NodeErrorKind::SelectResolve { .. }),
         "expected a selection-resolve refusal, got {:?}",
@@ -784,10 +784,7 @@ fn a_blend_the_kernel_refuses_badges_on_the_authored_node() {
     session.pump();
 
     let eval = session.evaluation().expect("the inline seam landed");
-    let error = eval
-        .result(fillet)
-        .and_then(NodeResult::error)
-        .expect("an over-large fillet refuses");
+    let error = own_error(eval, fillet).expect("an over-large fillet refuses");
     assert!(
         matches!(error.kind, NodeErrorKind::Blend { .. }),
         "the kernel's own refusal, carried unaltered: {:?}",
@@ -1544,7 +1541,7 @@ fn a_click_on_a_revolves_rim_blends_the_whole_rim() {
     let fillet = commit(&mut session, &mut tools, op);
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    if let Some(error) = eval.result(fillet).and_then(NodeResult::error) {
+    if let Some(error) = own_error(eval, fillet) {
         panic!("the one-click rim fillet builds: {:?}", error.kind);
     }
     let radius = SIDE * 0.5;

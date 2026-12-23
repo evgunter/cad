@@ -343,7 +343,7 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
     );
     assert!(!done.completed());
     assert!(
-        done.evaluation.nodes.is_empty(),
+        done.evaluation.stands().next().is_none(),
         "a run canceled before its first node returns an empty prefix"
     );
 

@@ -276,7 +276,7 @@ impl ResolveError {
     /// Speak it from the document and evaluation of the run the
     /// resolution is about, never the prior run's.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(
+    pub fn spoken<P: crate::program::ProfilePayload>(
         &self,
         doc: &crate::doc::Doc<P>,
         evaluation: &dyn crate::NameTables,
@@ -329,7 +329,7 @@ impl ResolveError {
     /// own, decided there; issue
     /// `a-part-name-in-the-host-is-spelled-in-the-parts-ids` holds what
     /// that leaves open.
-    pub(crate) fn part_name<P: crate::ProfilePayload>(
+    pub(crate) fn part_name<P: crate::program::ProfilePayload>(
         name: &StableName,
         read: crate::VarId,
         doc: &Doc<P>,
@@ -918,7 +918,10 @@ impl Diagnosis {
     /// **The clause as the frame holding the resolved document says it**:
     /// each node as `doc` holds it now ([`crate::Doc::spoken`]).
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -1073,12 +1076,18 @@ impl ResolveRefusal {
     /// **The refusal as `doc` speaks it**: each node as the document
     /// holds it now, a node it does not hold by its tag.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
 
 /// The recorded tie a reference ran into (N2's tie mark, as evidence).
+///
+/// Interior (the pncad façade does not carry it): a consumer reads a tie
+/// through the refusal's own words, and no carried door asks for this payload.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TieWitness {
     /// The node whose table records the tie.
@@ -1110,6 +1119,9 @@ pub struct Tombstone {
 /// back-reference vocabulary (`FacePatch::face`,
 /// `BoundaryPolyline::edge`/vertices), scoped to the evaluation the
 /// mesh came from.
+///
+/// Interior (the pncad façade does not carry it): it holds an arena key, and
+/// the seal on keys is a naming barrier, so a consumer is not handed its name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MeshPatchKey {
     /// The node whose evaluation exposed the entity.
@@ -1120,6 +1132,9 @@ pub struct MeshPatchKey {
 
 /// A successful resolution: the node whose output is the read the name
 /// was resolved in, and the entity it denotes in that node's value.
+///
+/// Interior (the pncad façade does not carry it): its field is an
+/// `EntityRef`, and a caller reads the node, body and kind by field access.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Resolved {
     /// The carrying node.
@@ -1177,7 +1192,10 @@ impl ResolveIndeterminate {
     /// **The clause as the frame holding the resolved document says it**:
     /// each node as `doc` holds it now ([`crate::Doc::spoken`]).
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }

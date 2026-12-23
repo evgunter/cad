@@ -117,7 +117,7 @@
 //! any other refusal, an accounting that did not close among them, is
 //! [`SectionError::Unaccounted`], carrying its cause; but a reading with
 //! decided points handed in that does not account for the components
-//! beside them refuses as a pinch ([`CRITICAL_UNREAD`]): the surfaces meet
+//! beside them refuses as a pinch ([`NurbsSectionRead::CriticalUnread`]): the surfaces meet
 //! within the band there.
 //!
 //! The reading is a march, so the arm is the march door's
@@ -155,6 +155,26 @@ geom_core::decisions! {
         PlanePole,
         /// The partner's residual at a critical point.
         CriticalValue,
+        /// The components beside a decided node or touch were all read.
+        ///
+        /// **The pinch a crossing section refuses as where its whole
+        /// reading's accounting does not close** ([`read_crossing`]):
+        /// the surfaces meet within the band at a decided node or
+        /// touch, and the components beside it were not all read
+        /// (`work/sectarms/a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency.md`).
+        CriticalUnread,
+        /// Which of a node's rays an arc leaves along.
+        ///
+        /// Where a node's arcs are not listed, their ends at it name
+        /// no ray each (C5: "Each arc end at a node names its line and
+        /// the sense it leaves along").
+        NodeRay,
+        /// A node's point is placed.
+        ///
+        /// Where a node's frame is not read, its point is not placed
+        /// within the band (C5: "placed … or enclosed alone in a
+        /// certified box").
+        NodeBox,
     }
 }
 
@@ -902,7 +922,7 @@ pub(super) fn crosses(decided: &[sweep::Critical], reach: ChartReach) -> bool {
 ///
 /// # Errors
 ///
-/// [`SectionError::Pinched`]: [`CRITICAL_UNREAD`] where the reading's
+/// [`SectionError::Pinched`]: [`NurbsSectionRead::CriticalUnread`] where the reading's
 /// accounting does not close, `SectionLimbRead::TubeTransversality` where an arc's tube
 /// enclosure is decided a sliver or left undecided across the band
 /// ([`crate::ssi::SsiError::tube_enclosure_undecided`]); any other
@@ -953,7 +973,7 @@ fn never_empty_in_band(
 }
 
 /// **What a crossing section's whole reading refuses as**
-/// ([`read_crossing`]): [`CRITICAL_UNREAD`] where its accounting does not
+/// ([`read_crossing`]): [`NurbsSectionRead::CriticalUnread`] where its accounting does not
 /// close, `SectionLimbRead::TubeTransversality` where an arc's tube enclosure is decided a
 /// sliver or left undecided across the band, and every other refusal,
 /// an in-band clearance's escalation among them, mapped with its cause
@@ -966,7 +986,7 @@ fn crossing_refused(e: crate::ssi::SsiError) -> SectionError {
         // classification's pinch did before the points were listed.
         crate::ssi::SsiError::CellBudget { .. }
         | crate::ssi::SsiError::ExhaustivenessInconclusive(_) => SectionError::Pinched {
-            predicate: CRITICAL_UNREAD,
+            predicate: NurbsSectionRead::CriticalUnread.key(),
         },
         // An arc's tube enclosure beside a decided point is decided a
         // sliver, or left undecided across the band: the decided point
@@ -983,12 +1003,6 @@ fn crossing_refused(e: crate::ssi::SsiError) -> SectionError {
         other => super::whole_reading_refused(other),
     }
 }
-
-/// **The pinch a crossing section refuses as where its whole reading's
-/// accounting does not close** ([`read_crossing`]): the surfaces meet
-/// within the band at a decided node or touch, and the components beside
-/// it were not all read (`work/sectarms/a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency.md`).
-pub(super) const CRITICAL_UNREAD: &str = "spline_critical_unread";
 
 /// The decided points a whole reading was handed, beside its outcome
 /// ([`listed`]): the points in the sweep's order, and each one's witness.
@@ -1110,11 +1124,6 @@ fn contact_reach(region: &SsiBoundaryContact) -> ChartReach {
     }
 }
 
-/// Why a node's arcs are not listed: their ends at it name no ray each
-/// (C5: "Each arc end at a node names its line and the sense it leaves
-/// along").
-pub(super) const NODE_RAY: &str = "spline_node_ray";
-
 /// **The whole reading's outcome, each boundary region beside its row**
 /// ([`listed`]'s input): the branches the reading certified, and each
 /// region its boundary pass reported with its row
@@ -1161,12 +1170,12 @@ impl Whole {
 ///
 /// - each node listed (C5): its point, the wall's normal, its two lines
 ///   and the side of each other the surfaces lie on in sector 0, read off
-///   the Hessian that decided it; refused ([`sweep::NODE_BOX`]) where its point
+///   the Hessian that decided it; refused ([`NurbsSectionRead::NodeBox`]) where its point
 ///   is not placed within the band;
 /// - each arc end at a node named by the ray it leaves along: the ray
 ///   whose sector holds its tube's last box before the node's, checked
 ///   against its end tangent ([`ray_at`]); a node whose rays are not each
-///   claimed by exactly one end refuses ([`NODE_RAY`]);
+///   claimed by exactly one end refuses ([`NurbsSectionRead::NodeRay`]);
 /// - each touch a point component with its witness;
 /// - each point a tangency decided Zero, and the arcs sharing nodes one
 ///   node-joined set ([`NodeSet`]).
@@ -1208,7 +1217,7 @@ fn listed(
         .any(|f| f.width.is_nan() || f.width > band.zero())
     {
         return Err(SectionError::Pinched {
-            predicate: sweep::NODE_BOX,
+            predicate: NurbsSectionRead::NodeBox.key(),
         });
     }
     let nodes: Vec<SectionNode<f64>> = frames
@@ -1250,7 +1259,7 @@ fn listed(
                             .get(n)
                             .zip(at_node.get_mut(n))
                             .ok_or(SectionError::Pinched {
-                                predicate: NODE_RAY,
+                                predicate: NurbsSectionRead::NodeRay.key(),
                             })?;
                     let ray = ray_at(&b, pose.net(), (e, node), extent, band)?;
                     list.push((read.len(), e == 0, ray));
@@ -1286,7 +1295,7 @@ fn listed(
         for &(k, start, ray) in ends {
             if claimed[ray] {
                 return Err(SectionError::Pinched {
-                    predicate: NODE_RAY,
+                    predicate: NurbsSectionRead::NodeRay.key(),
                 });
             }
             claimed[ray] = true;
@@ -1306,7 +1315,7 @@ fn listed(
         }
         if claimed != [true; 4] {
             return Err(SectionError::Pinched {
-                predicate: NODE_RAY,
+                predicate: NurbsSectionRead::NodeRay.key(),
             });
         }
     }
@@ -1394,7 +1403,7 @@ type Minted = Result<[Option<usize>; 2], super::NoCarrier>;
 ///
 /// # Errors
 ///
-/// [`SectionError::Pinched`] ([`NODE_RAY`]) where no sector holds the
+/// [`SectionError::Pinched`] ([`NurbsSectionRead::NodeRay`]) where no sector holds the
 /// last box, or the end tangent names another ray;
 /// [`SectionError::Escalated`] where the tangent's lead reads in the band;
 /// [`SectionError::Unaccounted`] where the arc's tube does not end in the
@@ -1407,7 +1416,7 @@ fn ray_at(
     band: Band,
 ) -> Result<usize, SectionError> {
     let pinched = || SectionError::Pinched {
-        predicate: NODE_RAY,
+        predicate: NurbsSectionRead::NodeRay.key(),
     };
     let last = before_node(b, end)?;
     let image = UvWindow::new(last.u.0, last.u.1, last.v.0, last.v.1)
@@ -1491,7 +1500,7 @@ pub(super) fn named_ray(
     band: Band,
 ) -> Result<usize, SectionError> {
     let pinched = || SectionError::Pinched {
-        predicate: NODE_RAY,
+        predicate: NurbsSectionRead::NodeRay.key(),
     };
     let rays = node.rays();
     let off = |c: Interval, p: f64| c - Interval::from_certified(p);
@@ -1522,20 +1531,23 @@ pub(super) fn named_ray(
         }
     }));
     let d = geom_core::k_stats::decide_reported(
-        NODE_RAY,
+        NurbsSectionRead::NodeRay,
         Margin::levered(Interval::from_certified(dots[best] - dots[next]), extent),
         band,
     )
-    .map_err(SectionError::Escalated)?;
+    .map_err(|e| SectionError::Escalated(e.erased()))?;
     match d.sign {
         Sign::Positive if best == sector => Ok(sector),
         Sign::Positive | Sign::Negative => Err(pinched()),
-        Sign::Zero => Err(SectionError::Escalated(geom_core::k_stats::gate_rejection(
-            NODE_RAY,
-            d,
-            band,
-            geom_core::SizedPass::NonZero,
-        ))),
+        Sign::Zero => Err(SectionError::Escalated(
+            geom_core::k_stats::gate_rejection(
+                NurbsSectionRead::NodeRay,
+                d,
+                band,
+                geom_core::SizedPass::NonZero,
+            )
+            .erased(),
+        )),
     }
 }
 

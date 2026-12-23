@@ -143,6 +143,8 @@ geom_core::decisions! {
         /// turn about it trusted or the loop's whole turns
         /// decided (`Sweeper::winds_about`).
         Winds,
+        /// A double root of `Δ` is a tangency.
+        Tangency,
         /// Which way a crossing's second line turns from its first: their
         /// sine (`crossing_turn`).
         CrossingTurn,
@@ -1451,7 +1453,7 @@ pub(crate) struct Pass {
 /// **A double root of `Δ` the sweep decided a tangency** (C5): `Δ` turns
 /// once over the cell, monotone either side of a core where its slope
 /// is in band, and the side's clearance ceiling over that core
-/// ([`Ruled::ceiling`]) is decided `Zero` on [`TANGENCY`]. Below zero
+/// ([`Ruled::ceiling`]) is decided `Zero` on [`RulingRead::Tangency`]. Below zero
 /// either side (a maximum), the rulings touch the partner at one point
 /// of the section; above it (a minimum), two arcs of the section cross
 /// there, a node of the section the arcs either side end at (C5: a
@@ -1467,9 +1469,6 @@ pub(crate) struct Touch<T: Real> {
     /// The core's middle, the ruling angle the double meeting is read at.
     pub(crate) phi: f64,
 }
-
-/// The row a double root of `Δ` is decided a tangency on.
-pub(crate) const TANGENCY: &str = "ruling_tangency";
 
 /// **What one sweep read**: the components inside the ball, and how
 /// many loops the discriminant's arcs make before the ball cuts them or
@@ -2152,7 +2151,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// both ends; the core where the slope is in band found by bisection
     /// and widened by half its width either way; `Δ` monotone from each
     /// end to the core, every piece's slope decided; and the ceiling over
-    /// the core decided on [`TANGENCY`]. `Zero` is the tangency; past it,
+    /// the core decided on [`RulingRead::Tangency`]. `Zero` is the tangency; past it,
     /// or a cell of another shape, is none, and the cell is split; in
     /// band, it escalates.
     fn touch(&mut self, cell: &Cell<T>) -> Result<Option<Touch<T>>, SweepRefusal> {
@@ -2231,7 +2230,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
         let Some(ceiling) = self.ruled.ceiling(&core) else {
             return Ok(None);
         };
-        match decide_reported(TANGENCY, Margin::of(ceiling), self.band) {
+        match decide_reported(RulingRead::Tangency, Margin::of(ceiling), self.band) {
             Ok(geom_core::Decided {
                 sign: Sign::Zero,
                 margin,
@@ -2245,7 +2244,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
                 phi: geom::mid_param(a, b),
             })),
             Ok(_) => Ok(None),
-            Err(diag) => Err(SweepRefusal::Escalated(diag)),
+            Err(diag) => Err(SweepRefusal::Escalated(diag.erased())),
         }
     }
 

@@ -139,10 +139,10 @@ ALL_LISTS = ("document", "select", "prelude", "profile", "analysis")
 # `false-positive` — a row this scan reports and a reader has refuted, with the
 #            blind spot that produces it.
 DISPOSITIONS: dict[str, tuple[str, str]] = {
-    "Attr": ("argued", "NOT_CARRIED, the appearance family (crates/pncad/tests/all.rs); "
+    "Attr": ("argued", "interior to editor-core (off its root), the appearance family; "
                        "crates/pncad/src/document.rs says why the record types stay out"),
-    "BindingViolation": ("argued", "NOT_CARRIED, the analysis lane's interior residue "
-                                   "(crates/pncad/tests/all.rs)"),
+    "BindingViolation": ("argued", "interior to editor-core (off its root), the analysis "
+                                   "lane's interior residue"),
     # The entries whose home is the CARRIER's crate rather than the
     # façade's: the argument for not publishing the rung is about what a
     # façade carry would owe (the CUR3 matchability row, and a word for
@@ -285,14 +285,14 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "Diagnosis": ("argued", "the telemetry half, deliberately interior, "
                             "crates/pncad/src/select.rs"),
     "KProbe": ("filed", "work/bind/kprobe-is-a-rung-under-drive-config-on-the-analysis-list.md"),
-    "MetaValue": ("argued", "NOT_CARRIED, the metadata family; crates/pncad/src/document.rs "
+    "MetaValue": ("argued", "interior to editor-core (off its root), the metadata family; crates/pncad/src/document.rs "
                             "says why the value tree stays out"),
-    "Minted": ("argued", "NOT_CARRIED, the mint family (crates/pncad/tests/all.rs): a "
+    "Minted": ("argued", "interior to editor-core (off its root), the mint family: a "
                          "consumer holds ids, never the mint log, and a snapshot refusal "
                          "crosses as its tag word"),
-    "ParamValue": ("argued", "NOT_CARRIED, a curated face of a different shape "
-                             "(crates/pncad/tests/all.rs)"),
-    "Qualifier": ("argued", "NOT_CARRIED, the naming interior (crates/pncad/tests/all.rs)"),
+    "ParamValue": ("argued", "interior to editor-core (off its root), a curated face "
+                             "of a different shape"),
+    "Qualifier": ("argued", "interior to editor-core (off its root), the naming interior"),
     "RecipeEditRef": ("argued", "the telemetry half, deliberately interior, "
                                 "crates/pncad/src/select.rs"),
     # `CensusUnsupportedCause`'s shape: the argument sits beside the

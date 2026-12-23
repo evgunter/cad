@@ -38,7 +38,7 @@ use crate::corpus;
 use crate::fixture;
 
 use corpus::{Recorder, eval, failures};
-use editor_core::{Node, NodeResult, RecipeNodeId, SplitHalf, SplitSide, ValuePayload, persist};
+use editor_core::{Node, RecipeNodeId, SplitHalf, SplitSide, Stand, ValuePayload, persist};
 use fixture::digest::digest;
 use fixture::{len, square, tol};
 
@@ -171,7 +171,7 @@ fn the_split_documents_evaluate_to_their_committed_digests() {
         // Re-cut: PR 7471's along-edge chord keeps the edge's own description, so the cut box's rim lines name the surface record their edges carried in.
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
-        // `NodeResult::Members`); fed `instances` instead, the old pin holds.
+        // `Stand::Family`); fed `instances` instead, the old pin holds.
         ("part_select", 0x543d_2465_e40b_2739),
         ("kitchen_sink", 0x839c_73b9_6345_e555),
     ] {
@@ -364,8 +364,8 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
     let above = r.insert(still(SplitHalf::Above));
     let below = r.insert(still(SplitHalf::Below));
     let ev = eval::<f64>(&r.doc);
-    let empty = match ev.result(above) {
-        Some(NodeResult::Members(_)) => matches!(fixture::gathered(&ev, above)[..], [None]),
+    let empty = match ev.stand(above) {
+        Ok(Stand::Family(_)) => matches!(fixture::gathered(&ev, above)[..], [None]),
         _ => matches!(
             ev.value(above).map(|v| &v.payload),
             Some(ValuePayload::Boolean(editor_core::BooleanValue::Empty))
@@ -374,7 +374,7 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
     assert!(
         empty,
         "a copy of the empty half is the empty value, not a refusal: {:?}",
-        ev.result(above)
+        ev.stand(above)
     );
     let Some(ValuePayload::Split {
         below: SplitSide::Body(side),
@@ -384,8 +384,8 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
         panic!("the split's below side is a body");
     };
     let copies;
-    let read = match ev.result(below) {
-        Some(NodeResult::Members(_)) => {
+    let read = match ev.stand(below) {
+        Ok(Stand::Family(_)) => {
             copies = fixture::gathered(&ev, below);
             let [Some(read)] = &copies[..] else {
                 panic!("one copy of the half: {}", copies.len());
@@ -394,7 +394,7 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
         }
         _ => match ev.value(below).map(|v| &v.payload) {
             Some(ValuePayload::Body(body)) => body,
-            _ => panic!("the present half is read: {:?}", ev.result(below).is_some()),
+            _ => panic!("the present half is read: {:?}", ev.stand(below).is_ok()),
         },
     };
     assert_eq!(

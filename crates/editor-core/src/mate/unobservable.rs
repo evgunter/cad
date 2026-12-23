@@ -25,7 +25,7 @@ use geom_core::predicate::Band;
 use super::MateRef;
 use super::PoseSymmetry;
 use super::coset::{Arm, directions_parallel, slides_along, spun_in_place, turn_line};
-use crate::eval::{Evaluation, NodeResult};
+use crate::eval::Evaluation;
 use crate::node::RecipeNodeId;
 use crate::pose::{PoseDef, PoseValue};
 use crate::var::VarDef;
@@ -149,7 +149,7 @@ fn spin_moves_nothing(
     band: Band,
     tol: Tol,
 ) -> bool {
-    let Some(NodeResult::Ok(value)) = ev.result(placement) else {
+    let Ok(value) = ev.usable(placement) else {
         return false;
     };
     let to = crate::eval::read_pose_in(doc, ev, mate.to, tol);

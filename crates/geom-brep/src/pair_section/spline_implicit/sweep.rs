@@ -107,7 +107,7 @@ use crate::ssi::residual::ImplicitForm;
 mod critical;
 
 use critical::Point;
-pub(in crate::pair_section) use critical::{Critical, Kind, NODE_BOX, NodeFrame};
+pub(in crate::pair_section) use critical::{Critical, Kind, NodeFrame};
 
 geom_core::decisions! {
     /// What a cell of the spline sweep is decided on.

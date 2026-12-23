@@ -1562,7 +1562,7 @@ impl SsiError {
         let tangency = [
             ConeDecision::SphereTangency.key(),
             ConeDecision::SphereTangency.floor().key(),
-            crate::pair_section::ruling::TANGENCY,
+            crate::pair_section::ruling::RulingRead::Tangency.key(),
         ];
         match refusal {
             E::Escalated(diag) if diag.predicate.is_some_and(|p| tangency.contains(&p)) => {
@@ -2884,7 +2884,7 @@ pub enum TraceDecision {
     /// ([`crate::pair_section::ConeRuledPose`]): the operands' conventions, the axes,
     /// the apex on the partner and its form there.
     ConeRuledPose,
-    /// `ConeDecision::SphereTangency` and the ruling sweep's `ruling_tangency`: a
+    /// `ConeDecision::SphereTangency` and the ruling sweep's `RulingRead::Tangency`: a
     /// cone pair's tangency ([`SsiError::PairTangent`] is its verdict).
     ConeRuledTangency,
     /// `CsDecision::Coaxial`: whether the sphere's centre lies on the cylinder's
@@ -3239,7 +3239,7 @@ const TORUS_TORUS_TANGENCY: SizedDecision = SizedDecision {
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// A cone pair's tangency (`ConeDecision::SphereTangency`, `ruling_tangency`), as
+/// A cone pair's tangency (`ConeDecision::SphereTangency`, `RulingRead::Tangency`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const CONE_RULED_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the cone and the other surface, or move one so they are clearly not \
@@ -3328,7 +3328,7 @@ pub enum TangentPair {
     /// A cone against a cylinder, a cone or a sphere
     /// ([`crate::pair_section::ConeRuledPose`]): a sphere's centre `R` from one of the
     /// cone's lines in its meridian plane (`ConeDecision::SphereTangency`), or a
-    /// double root of the ruling sweep's clearance (`ruling_tangency`).
+    /// double root of the ruling sweep's clearance (`RulingRead::Tangency`).
     ConeRuled,
     /// Plane × torus (`PlaneTorusRead::NearTube`, `PlaneTorusRead::FarTube`, `PlaneTorusRead::BetweenTubes`,
     /// [`crate::PlaneTorusPose`]): the tube circle about a core point of

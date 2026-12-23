@@ -612,7 +612,7 @@ fn a_rod_grazing_the_cone_is_decided_tangent() {
     let tangency = section.tangency().expect("the graze is decided a tangency");
     assert_eq!(
         tangency.decision,
-        SectionDecision::Tangency("ruling_tangency")
+        SectionDecision::Tangency(geom_brep::RulingRead::Tangency.key())
     );
     assert_eq!(section.nodes().len(), 2, "a node at each crossing");
     for node in section.nodes() {
@@ -2113,7 +2113,7 @@ fn a_crossing_near_the_generator_is_carried_to_it() {
 /// inward normal by its own half-angle `0.2`, tangent to the unit cone
 /// at `(0, ½, ½)` from inside along `x`, in both orders
 /// ([`carried_either_way`]). At ε `1e-6` the sweep reads the crossing's
-/// ceiling in the escalation band (`ruling_tangency`, `1.3e-6` with the
+/// ceiling in the escalation band (`RulingRead::Tangency`, `1.3e-6` with the
 /// unit cone first) and the section escalates before any march, typed;
 /// the row
 /// pins that refusal there
@@ -2134,7 +2134,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
             assert!(
                 matches!(
                     &got,
-                    Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                    Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.key())
                 ),
                 "the narrow cone at the widest band: {got:?}"
             );
@@ -2150,7 +2150,7 @@ fn a_cone_pairs_crossing_is_carried_to_it() {
 /// by `1.3` about `(1, 1, 1)` and moved by `(0.2, 0.1, −0.3)`, in both
 /// orders ([`carried_either_way`]). At ε `1e-6` the sweep reads the
 /// crossing's ceiling in the escalation band, as unmoved, and escalates
-/// `ruling_tangency` before any march, typed
+/// `RulingRead::Tangency` before any march, typed
 /// (`work/sectcone/a-narrow-cones-crossing-escalates-its-ruling-tangency-at-the-widest-band.md`);
 /// at `1e-12` the row runs the first motion alone ([`at_the_finest`]).
 #[test]
@@ -2174,7 +2174,7 @@ fn a_moved_cone_pairs_crossing_is_carried_to_it() {
                 assert!(
                     matches!(
                         &got,
-                        Err(SectionError::Escalated(why)) if why.predicate == Some("ruling_tangency")
+                        Err(SectionError::Escalated(why)) if why.predicate == Some(geom_brep::RulingRead::Tangency.key())
                     ),
                     "the narrow cone under motion {i} at the widest band: {got:?}"
                 );

@@ -22,9 +22,9 @@ use crate::fixture;
 use std::collections::BTreeMap;
 
 use editor_core::{
-    CancelToken, Diagnosis, DocEdit, EntityKind, Entry, EvalOptions, Evaluation, Node, ProfileDoc,
-    Qualifier, RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, StableName, diff_verdicts,
-    evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, evaluate, names::Entry,
+    names::Qualifier, resolve::Diagnosis, resolve::diff_verdicts,
 };
 use fixture::{insert, len, on_frame, step};
 use geom_core::Tol;
@@ -304,7 +304,7 @@ fn fused_vertex_scenario(
         let honest_fallback = matches!(
             diagnosis,
             Diagnosis::RecipeEdit {
-                edit: editor_core::RecipeEditRef::NodeChanged { node }
+                edit: editor_core::resolve::RecipeEditRef::NodeChanged { node }
             } | Diagnosis::Parted { node, .. }
                 | Diagnosis::GroupResized { node, .. } if *node == name.node
         );
