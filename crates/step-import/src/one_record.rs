@@ -195,9 +195,12 @@ fn linked(
         if fa.is_empty() || fb.is_empty() {
             return false;
         }
-        let gap = farthest(solid, regions, &fa, b.record)
-            .and_then(|there| Some(there.max(farthest(solid, regions, &fb, a.record)?)));
-        gap.is_some_and(|gap| file.read(Reading::OneRecord, gap) == Read::Zero)
+        [(&fa, b.record), (&fb, a.record)]
+            .into_iter()
+            .all(|(faces, on)| {
+                farthest(solid, regions, faces, on)
+                    .is_some_and(|gap| file.read(Reading::OneRecord, gap) == Read::Zero)
+            })
     })
 }
 
@@ -232,6 +235,10 @@ fn unheld(
             let gap = gap(solid, regions[face].as_ref(), face, kept).filter(|_| faces);
             if gap.is_some_and(|gap| file.read(Reading::OneRecord, gap) == Read::Zero) {
                 continue;
+            }
+            // Only the first record's refusal is reported.
+            if k > 0 {
+                return Some(Unheld { face, gap });
             }
             let size = |gap: Option<f64>| gap.unwrap_or(f64::INFINITY);
             if worst.as_ref().is_none_or(|w| size(gap) > size(w.gap)) {
@@ -524,9 +531,13 @@ mod tests {
         solid
     }
 
+    /// What each face wears, its record and sense, and the joins as
+    /// `(joined, kept)`.
+    type Outcome = (Vec<(u64, bool)>, Vec<(u64, u64)>);
+
     /// [`one_record`] of `solid` at a zero of 1 µm and an escalation of
-    /// 10 µm: what each face wears then, and the joins `(joined, kept)`.
-    fn run(mut solid: SolidSpec) -> Result<(Vec<(u64, bool)>, Vec<(u64, u64)>), StepImportError> {
+    /// 10 µm.
+    fn run(mut solid: SolidSpec) -> Result<Outcome, StepImportError> {
         let mut sink = Vec::new();
         one_record(
             &mut solid,

@@ -11,8 +11,10 @@
 //! file's precision) and [`Read::Apart`] (definitely not). A reading
 //! that is a lane choice takes its closed form at Zero and its general
 //! lane otherwise; a structural one acts at Zero, keeps apart where
-//! apart, and refuses in band ([`Refusal::Ambiguous`]), naming what would
-//! decide it. One pass still reads ε_in as a raw distance: the C⁰-knot
+//! apart, and in band refuses where something is built on the answer
+//! ([`Refusal::Ambiguous`]), naming what would decide it. Where nothing
+//! is, in band changes nothing: two records undecided as one locus over
+//! faces that share no edge stay two ([`crate::one_record`]). One pass still reads ε_in as a raw distance: the C⁰-knot
 //! split (`knot_split`,
 //! `work/importgate/the-c0-knot-split-reads-eps-in-raw-not-at-the-file-band.md`).
 
@@ -73,8 +75,10 @@ geom_core::decisions! {
         /// Whether a wall's polynomial iso is straight: each control's distance
         /// from its end-to-end segment, read at the file's band.
         IsoStraight,
-        /// Whether two surface records state one locus: the farthest a face on
-        /// either lies from the other's surface, read at the file's band.
+        /// Whether a face lies on a surface record of its own record's kind,
+        /// and so whether two records state one locus: the farthest it, or
+        /// its own surface over it, lies from that record, read at the file's
+        /// band.
         OneRecord,
         /// Which way two unit vectors point relative to each other, read for
         /// its sign alone: whether two faces on one locus face one way, and

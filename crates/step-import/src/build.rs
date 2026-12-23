@@ -3493,6 +3493,24 @@ mod tests {
                 other.map(|c| c.carrier)
             ),
         }
+        // Folded by `4e-6` the discs' far rims stand `8e-6` off each
+        // other's plane, undecided as one locus, and their planes still
+        // cross definitely over the run: the edge decides, and builds.
+        assert!(
+            crate::one_record::undecided(&folded_discs(4e-6), (0, 1), FileBand::test(1e-6))
+                .is_some(),
+            "the discs are undecided as one locus"
+        );
+        assert!(
+            matches!(
+                read(4e-6),
+                Ok(Chosen {
+                    description: Description::Intersection,
+                    ..
+                })
+            ),
+            "a crease the faces' run decides is built"
+        );
         match read(1e-7) {
             Err(StepImportError::Interpretation {
                 refusal: crate::interpret::Refusal::Touching { reading, gap, .. },

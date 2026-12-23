@@ -541,17 +541,19 @@ pub enum NormalizationKind {
     },
     /// **Two surface records of one locus, made one** (`[import]`,
     /// `crates/topo/README.md` `[topo.one-record]`): on one solid, the
-    /// faces on `joined` read as lying on `kept`'s surface at the file's
-    /// band, decided at the faces, and the two face one way, so they take
-    /// `kept`, the earlier record in the file. Keyed by the first face on `joined`; its
+    /// two are of one set, records whose faces facing one way read as one
+    /// locus at the file's band, and `kept` is the earliest in the file
+    /// that every face of the set's other records reads on, so `joined`'s
+    /// faces take it. Keyed by the first face on `joined`; its
     /// census pair is empty, since no face, edge or vertex changes.
     OneRecord {
-        /// The surface record kept (the earlier in the file).
+        /// The surface record kept (the earliest in the file that holds the
+        /// set).
         kept: u64,
         /// The surface record its faces left.
         joined: u64,
-        /// The move (metres): a bound on the farthest a face on either
-        /// record lies from the other's surface.
+        /// The move (metres): a bound on the farthest a face on `joined`
+        /// lies from `kept`'s surface.
         moved_by: f64,
     },
     /// **A surface the snap catalogue moved** (`[import]`, D7 step 3): a
@@ -959,9 +961,14 @@ impl StepImport {
 /// ladder cannot certify, or a body the kernel's shared at-rest gate
 /// refuses ([`StepImportError::TierInvalid`]). A body the gate admits
 /// whose volume is wide at this ε is NOT an error: it imports, and its
-/// caller measures it through `StepImport::Solid`'s `certificate`. Files written by
-/// `step_export::step_string` from finished kernel bodies import
-/// cleanly.
+/// caller measures it through `StepImport::Solid`'s `certificate`.
+///
+/// A file `step_export::step_string` writes from a finished body is to
+/// import, at the tolerance the body was built at, to a body within ε of
+/// it (`docs/DESIGN.md` `[tolerance.boundary]`), not record for record:
+/// two records that read one locus at that tolerance come back as one
+/// ([`NormalizationKind::OneRecord`]), and two it leaves undecided come
+/// back as two where their faces share no edge.
 pub fn import_step(
     text: &str,
     options: &ImportOptions,
