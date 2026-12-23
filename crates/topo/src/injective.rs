@@ -73255,6 +73255,36 @@ mod lap_review_rows {
         ChartCurve::of(row, span, true).expect("a chart curve")
     }
 
+    /// **A cell's scans of an edge's net restrict it for the first cell
+    /// alone**: a closed net's runs on each axis with every member's image
+    /// and advance, and its pieces told against a rectangle, as each cell
+    /// beside the edge asks them. Asked for one cell and then for another,
+    /// the second restricts nothing. Red where the chart curve holds no
+    /// readings ([`ChartCurve::holding`]), or holds other pieces than the
+    /// scans cut.
+    #[test]
+    fn a_second_cell_beside_an_edge_restricts_its_net_no_more() {
+        use geom_core::spline::blossom::restrictions;
+        let pts = [(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (TURN, 0.0)];
+        let h = closed_row(&pts, RING);
+        let scan = |cell: ((f64, f64), (f64, f64))| {
+            for (column, a) in [(Axis::U, cell.0), (Axis::V, cell.1)] {
+                let p = Pieces::of(&h, column, RING, true);
+                for run in runs(&p, &torus(), a).unwrap_or_default() {
+                    for m in &run {
+                        let _ = (p.on(Axis::U, m), p.on(Axis::V, m), p.advance(m));
+                    }
+                }
+            }
+            super::wall_told(&h, RING, [true; 2], cell, |_, _, _| true)
+        };
+        let (first, told) = restrictions::taken_by(|| scan(((0.5, 1.0), (-0.5, 0.5))));
+        assert!(told && first > 0, "the first cell reads the net");
+        let (second, told) = restrictions::taken_by(|| scan(((2.0, 2.4), (-0.6, 0.3))));
+        assert!(told, "the second cell is told too");
+        assert_eq!(second, 0, "the second cell restricts nothing");
+    }
+
     /// **A fitted net is read a lap on as a general one is**: the same net
     /// held as a fitted row, on the ring's span and a lap of deck `(1, 0)`
     /// and `(0, −1)`, reads every member on laps −2..=2 as the general row
