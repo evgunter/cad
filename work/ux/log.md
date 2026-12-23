@@ -3986,6 +3986,8 @@ closes `a-callout-never-drawn-is-placed-at-a-guess` and
 failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
 have a point on the model, seconds a frame on main at 1600 by 1000, are being
 measured on its head; a row follows if they are still slow.
+
+- 2026-12-23 — (survey session, on request in chat) `extrude-on-a-face-makes-a-separate-body` went P1 and lost its design question: separate bodies are the design, and the row is now about making the join seamless.
 **05:33Z. 9837 is in; two reviews adjudicated.** A hundred failures
 that all have a point on the model, seconds a frame on main at 1600 by 1000 in
 the review's scene, take 16 ms with 9837, so no row is owed.
@@ -4024,3 +4026,29 @@ coincidence door replays only the operations its rows read: a landing that
 asked it took 6 to 7 s on a mirrored block with a fillet, a chamfer and a
 shell beside it, and takes 0.3 to 0.5 s. Its own whole gate was green on
 c7117714b6 and the tree of both on the run above.
+
+**07:05Z. 9816 lands: the connectedness check counts what the document
+says is separate.** A plate less a fused row of pins lights nothing; a body
+that comes out in more pieces than its inputs state is a caution at the
+operation that did it, beside a button that asserts the count. It closes
+`a-row-of-holes-lights-the-checks` (Ev's P1).
+
+- Its lane's whole gate was green on 3dec8ce9fd but for main's reds and one
+  Python row's old words, fixed. On the tree with 9782 and 9873 I ran the fast
+  suite of viewer, editor-core and pncad and the slow rows of what it edits.
+  One red: its own row pressed "Commit boolean", and since 9153 that button
+  names where the pattern goes. The row presses the button by its name now.
+- main's rewrites of CHECKS.md and LONGTERM-IDEAS.md were merged by taking
+  main's page and writing this PR's rule in its style. No rule changed.
+- **Friction:** four slow editor-core rows took 8 to 21 minutes each in that
+  run, because my build folder compiles the libraries at opt level 0. The
+  hosted settings (1) are two to five times faster on them.
+
+**07:22Z. 9887 lands: unsaved work is not lost without asking.** Every
+door that takes the document away asks first where something would be lost.
+Closes `an-open-or-a-new-document-replaces-unsaved-work-without-asking` (P1).
+Quit from the macOS menu stays open, since nobody here has a Mac. Checked as
+one tree with 9818 and 9783 on top.
+
+- Main's viewer README was rewritten by PR 9954 an hour before. All three
+  PRs take main's page and carry their rules in its style; no rule changed.

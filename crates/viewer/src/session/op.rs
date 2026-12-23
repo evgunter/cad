@@ -1068,8 +1068,8 @@ pub enum SessionOp {
     },
     /// **Author the assertion a check's finding carries**
     /// ([`pncad::document::Quieting`]): the kernel's own edits for it
-    /// (`Quieting::record`), the measure and the assertion `= 0` over
-    /// it, as one action and one undo — a check's Commit offer
+    /// (`Quieting::record`), the measure and the assertion holding it to
+    /// the claim's bound, as one action and one undo — a check's Commit offer
     /// ([`crate::recourse::Offer::Commit`]).
     ///
     /// **It takes the kernel's value, not seats.** A finding names its
@@ -1080,6 +1080,14 @@ pub enum SessionOp {
     AssertQuieting {
         /// The assertion, as the finding carries it.
         quieting: pncad::document::Quieting,
+    },
+    /// **Write the number a check's finding offers in an assertion that
+    /// counts a body and fails** ([`pncad::document::Recount`]):
+    /// `solids(x) = 2` to say 3, one edit and one undo, the assertion
+    /// the same node with its label kept.
+    Recount {
+        /// The change, as the finding carries it.
+        recount: pncad::document::Recount,
     },
     /// **Assert how many solids a body is** — the assertion tool's
     /// commit for its one-seat measure: `solids(of)`, the measure node
@@ -1679,6 +1687,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -1768,6 +1777,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2027,6 +2037,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2183,6 +2194,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2296,6 +2308,7 @@ impl SessionOp {
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
             | Self::SetVariable { .. }
+            | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
             | Self::SetVariableText { .. }
             | Self::DeclareVar { .. }
@@ -2582,11 +2595,26 @@ pub enum Kept {
     Untouched,
     /// The file it was read from or written to.
     File,
+    /// Its folder's history: opening its file again, and Undo or Redo
+    /// from there, brings it back.
+    Folder,
     /// Only a file handed to the browser, which does not say whether
     /// the person has it.
     Handed,
     /// Nobody: it holds changes no file does.
     Nowhere,
+}
+
+/// **What a save at the document's own file meets there**
+/// ([`super::DocSession::file_stands`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileStands {
+    /// The version this session last read or wrote: the save replaces it.
+    AsRead,
+    /// Another writer's version: the save is refused, with this choice.
+    Moved(super::HeadChoice),
+    /// No version of the document that can be read.
+    Unread,
 }
 
 impl OpOutcome {
