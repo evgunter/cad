@@ -2283,3 +2283,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 9946 merged at 22:11Z**: an interval's ends are read through `ends()`, which answers the refusal. PRs 10061 and 10065 are open and conflict with main in 19 and 23 files, so the hold on PRs 10129 and 10104 may well run to 00:00Z.
 - Both held lanes were asked to merge main now, so that they are ready at that time. PR 10129's added reads of the ends are all in tests; PR 10104 adds none.
+
+## 2026-12-23 22:32Z: the reached cap's first unit has its draft PR
+
+- **PR 10241** (unit 1 of eight) is open as a draft at `077b986cff9`, on the main of 21:56Z. Its new rows in `geom-brep`, `topo` and `sweep` have not run yet, so its review waits for them and for the author's mutants, and then starts at once: the brief is ready.
+- Two rows filed with it: `work/shell/a-shelled-loft-stops-at-a-section-of-its-fitted-walls.md` and `work/vseam/the-viewer-cannot-allow-more-work.md`.
