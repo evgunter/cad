@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR @@PR@@**, `embed/rest-ask-wired`, at the frozen head `@@HEAD@@`. It is stacked on PR 10124 at `43eceb981b`, which has its own review. Its own commits are `git log -p --first-parent --no-merges f75e50ab01..ea09d8b2a5`; read the two merges of PR 10124's branch too, for how `short_head` meets its `HeadStop`.
+**PR 10220**, `embed/rest-ask-wired`, at the frozen head `ea09d8b2a5c7599c43215622801d89147d7fe292`. It is stacked on PR 10124 at `43eceb981b`, which has its own review. Its own commits are `git log -p --first-parent --no-merges f75e50ab01..ea09d8b2a5`; read the two merges of PR 10124's branch too, for how `short_head` meets its `HeadStop`.
 
 The change wires an ask that was built and never made: in `part_distance::ask` (`crates/topo/src/clearance/part_distance.rs`), beside the parts of two faces that share something, each unshared edge that meets what they share is now read past where it leaves the other face. It also takes a guard out of `cell_region::cuts_in_one_piece`. The readings under the ask were reviewed in PRs 9718, 9999, 10051, 10102, 10105, 10124 and 10176; read them where a claim needs it, and do not review them again.
 
