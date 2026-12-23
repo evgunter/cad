@@ -9,7 +9,8 @@ review.
 
 **APPROVE-WITH-FIXES.** No MAJOR. The rule is right and I could not make
 it answer wrong: no `On`, `Stays` or `Leaves` contradicted the closed
-form on 73,000 `f64` runs in the box or on 60,000 `Interval` boxes. What
+form on 65,000 `f64` runs in the box (ε 1e-9 and 1e-6) or on 60,000
+`Interval` boxes. What
 it owes is on the test side and in what it says of itself: six of my
 eleven mutants survive geom-brep's fast set (four of them are killed by
 the two rows below), both body rows are green on the merge base, and
@@ -58,10 +59,10 @@ python3 probe/diff.py out-head/ends.txt out-base/ends.txt
 **2. Crossings move too, not only touches, and refusals change kind at
 the body** (same sites). DEMONSTRATED, sure. On 17,481 in-box general
 draws the base's 606 budget refusals become 366 answers and 240 in-band
-`Kappa` refusals, as the item says. Beside them 81 `Isolated` readings
+`Kappa` refusals, as the item says. Beside them 78 `Isolated` readings
 change: a crossing just past an end that stands within ε now is that
-end's meeting where the base read no meeting (24), and an inside
-crossing becomes an end's (57). On my 131 body pairs (786 ops) no op
+end's meeting where the base read no meeting (24), an inside crossing
+becomes an end's (52), and two are MINOR 1's. On my 131 body pairs (786 ops) no op
 moves between built and refused, but **16 pairs change their refusal's
 variant**, mostly `CurvedPierceUnsupported` → `CurvedPierceEscalated`
 or `CurvedSectorSideUnsupported` or `Escalated`: a frontier that said
@@ -369,7 +370,8 @@ seen on both):
 - 60,000 draws of the approach against exact arithmetic;
 - 60,000 `Interval` boxes, about 47 million member checks;
 - 84 through-axis, no-length and both-ways readings;
-- 11 mutants, 13 fast-set runs;
+- 11 mutants, 11 fast-set runs, and the two rows above against five of
+  them;
 - 131 body pairs, 786 ops, on head and base.
 
 Read only: `pose.rs`'s three `on` closures and `reaches`; `place_root`;
