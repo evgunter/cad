@@ -2596,7 +2596,7 @@ mod tests {
         // **The chord ladder closes the "pick another rung" escape,
         // for any regular polygon and not just this one.** Where the
         // sagitta falls below ε the pieces read as chords, and the
-        // `chord_side` ladder over the polygon's own vertices is
+        // `profile::Gate::ChordSide` ladder over the polygon's own vertices is
         // dⱼ = r(cos(π/n) − cos((2j+1)π/n)): it starts at d₁ = 8s
         // (exactly 8 in the small-angle limit, 7.99994 at n = 1025),
         // climbs with consecutive ratio (j + 2)/j ≤ 3, and tops out
@@ -2608,7 +2608,7 @@ mod tests {
         // "nearest rung is 8s, still under K·ε" step fails outright
         // while at K ≤ 3 the ladder can step over the band. Below
         // r ≈ 1.6e3·ε the chord 2r·sin(π/n) is itself in band or under
-        // ε and `vertex_separation` answers before the ladder does.
+        // ε and `profile::Gate::VertexSeparation` answers before the ladder does.
         //
         // **What guards this.** The claim the literal makes — that the
         // radius clears both walls — is guarded by the row itself: a

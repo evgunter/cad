@@ -227,7 +227,7 @@ fn a_bar_a_size_edit_puts_inside_a_concave_fill_vanishes_on_the_blends_verdict()
         assert_eq!(
             diagnosis,
             editor_core::resolve::Diagnosis::PredicateFlip {
-                predicate: "fillet3_ring_clearance",
+                predicate: sweep::blend::BlendDecision::RingClearance.key(),
                 from: geom_core::Sign::Positive,
                 to: geom_core::Sign::Negative,
             },

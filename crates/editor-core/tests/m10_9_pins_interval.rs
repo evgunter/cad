@@ -16,7 +16,7 @@
 //! pushforward, an identity between two independently built objects —
 //! door open and door SHUT alike
 //! (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`). The pad
-//! is bounded by `arc_span`, in the profile's validation.
+//! is bounded by `profile::Gate::ArcSpan`, in the profile's validation.
 //!
 //! **Which tier these rows pin.** M10-9's — the shipped set with the
 //! form-level algebra OFF (`SymRules::without_the_algebra`), which is
@@ -144,7 +144,7 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
         Study {
             name: "r2_filleted_bracket",
             certifies_at: 3.870e2,
-            // Bounded by `arc_span`, in the profile's validation.
+            // Bounded by `profile::Gate::ArcSpan`, in the profile's validation.
             refuses_at: Some(7.624e2),
             refused_by: None,
             // With the door shut, the bracket's replay reads the shipped
@@ -159,10 +159,10 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
         Study {
             name: "r2_rounded_pad",
             // Its straight legs' chord directors are their components
-            // (`profile`'s `path::chord_director`), so `line_span` no
+            // (`profile`'s `path::chord_director`), so `profile::Gate::LineSpan` no
             // longer bounds it.
             certifies_at: 3.151e3,
-            // Bounded by `arc_span`, in the profile's validation.
+            // Bounded by `profile::Gate::ArcSpan`, in the profile's validation.
             refuses_at: Some(3.152e3),
             refused_by: None,
             // With its legs' directors exact components, the tier proves
