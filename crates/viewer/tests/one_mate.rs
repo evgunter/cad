@@ -629,6 +629,52 @@ fn a_tie_between_corners_is_settled_by_their_order() {
     }
 }
 
+/// **Two round tubes, their axes picked on their round walls**, the outer
+/// or the bore, one's end on the other's or the two level: offered the
+/// frame, which stands them coaxial.
+#[test]
+fn two_tubes_picked_by_their_walls_are_offered_the_frame() {
+    for wall in [0, 1] {
+        for opposed in [true, false] {
+            let mut scene = Scene::of([&tube_section, &tube_section]);
+            let (_, ev) = scene.session.landed_pair().expect("landed");
+            let round = |body: usize| {
+                let node = scene.bodies[body];
+                let reach = |name: &StableName| {
+                    let var = scene.session.committed_doc().output(node, 0).expect("one");
+                    let ends = pncad::select::boundary_corners(ev, var, &[], name).expect("reads");
+                    (ends[0][0].1.x - MATING_AT[body]).hypot(ends[0][0].1.y)
+                };
+                let name = pncad::select::all_faces(ev, node)
+                    .into_iter()
+                    .filter(|name| {
+                        pncad::select::face_carrier_kind(ev, node, name)
+                            .is_ok_and(|kind| kind == pncad::geom::SurfaceKind::Cylinder)
+                    })
+                    .find(|name| (reach(name) - TUBE_RADII[wall]).abs() < 1e-9)
+                    .expect("a round wall");
+                scene.face(body, name)
+            };
+            let axes = [round(RIGHT), round(LEFT)];
+            let copy_end = if opposed { CapEnd::Start } else { CapEnd::End };
+            let ends = [scene.cap(RIGHT, copy_end), scene.cap(LEFT, CapEnd::End)];
+            let mut tool = scene.refused([
+                (VarKind::Axis, false, axes),
+                (VarKind::Plane, opposed, ends),
+            ]);
+            let one = scene.session.one_mate(&tool).expect("offered");
+            assert!(matches!(one.says, Says::Frame { .. }), "{one:?}");
+            taken(&mut scene, &mut tool, &one);
+            let foot = scene
+                .stands()
+                .transform_point(Point3::new(MATING_AT[RIGHT], 0.0, 0.0));
+            let [left, right] = MATING_HEIGHT;
+            let height = if opposed { left } else { left - right };
+            assert!(near(foot, [0.0, 0.0, height]), "{foot:?} not at {height}");
+        }
+    }
+}
+
 /// A block with a round hole through its middle.
 fn drilled(centre: [f64; 2]) -> AuthoredNode {
     let (Node::Profile(block), Node::Profile(mut tube)) =
