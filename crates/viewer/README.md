@@ -1900,7 +1900,8 @@ box of the `f32` corners that crossed the display seam, widened back.
 A preview with a loop that draws nothing (none of its sides has both
 its ends written) draws nothing and frames nothing; a loop of one
 vertex frames its point. The previews' step marks are not in it, nor is
-anything else sized by the view: a fit that framed them would depend on the camera it is choosing. Nor is a preview's
+anything else sized by the view: a fit that framed them would depend on
+the camera it is choosing. Nor is a preview's
 construction — the two sides each fused fillet step's fit was handed,
 whole, each with a heading mark at its anchor, and the fillet circle
 the fit found (`sketch::drawn`, out of the preview's own replay),

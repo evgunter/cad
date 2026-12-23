@@ -1673,10 +1673,11 @@ impl PreviewError {
 ///   trimmed; the pending fillet and the missing close are not drawn.
 ///   Where the geometry of its written steps stops the drawing short of
 ///   them (`Drawable::stopped`), it carries that refusal, at the step
-///   that raised it, for as long as it stands. Otherwise, at any tip but a leg end, or where the
-///   author's own last leg closes the loop and only its spelling is
-///   unfinished, it carries the end-of-program refusal naming the tip.
-///   Whether a close from there would work is not asked.
+///   that raised it, for as long as it stands. Otherwise, at any tip
+///   but a leg end, or where the author's own last leg closes the loop
+///   and only its spelling is unfinished, it carries the end-of-program
+///   refusal naming the tip. Whether a close from there would work is
+///   not asked.
 /// - A chain **refused** at step `k` is drawn as the longest prefix
 ///   its own steps fix ([`drawable_prefix`]) and ends
 ///   [`LoopEnd::Refused`] carrying the refusal.
