@@ -22,7 +22,9 @@
 //!   `Zero`) is an apex touch, the cone's form definite on the partner's
 //!   tangent plane there (a sphere centred on the axis is square to it at
 //!   the apex): a point with no carrier ([`NoCarrier::ApexTouch`]), its
-//!   station's margin the apex coincidence ([`Coincident::ConeApex`]).
+//!   station's margin the apex coincidence, named by that row
+//!   ([`Coincident::SphereThroughApex`], `kos_apex_station`;
+//!   [`Coincident::TorusThroughApex`], `kot_apex_station`).
 //! - **Two cones of one aperture on parallel axes**
 //!   ([`ClosedDoor::ConeConeParallel`]) meet in one plane's conic on
 //!   either ([`super::cones::parallel_plane`]: the plane computed, its
@@ -53,14 +55,9 @@ use super::{
 use crate::ExtentBall;
 use crate::extent::Reach;
 use crate::intersect::{
-    CoaxialConeRows, ConeSphereSection, OpenConic, PlaneConeSection, SectionError,
-    cone_sphere_section_read, cone_torus_section_read, plane_cone_section_read,
+    CoaxialConeRows, ConeSphereSection, KOS_REACH, KOT_REACH, OpenConic, PlaneConeSection,
+    SectionError, cone_sphere_section_read, cone_torus_section_read, plane_cone_section_read,
 };
-
-/// The row a coaxial sphere's tangent circle is decided on.
-const SPHERE_TANGENT_ROW: &str = "kos_reach";
-/// The row a coaxial torus's tangent circle is decided on.
-const TORUS_TANGENT_ROW: &str = "kot_reach";
 
 /// **What a pair the value reads elsewhere was listed from**: the
 /// closed form its door reads.
@@ -187,11 +184,11 @@ fn coaxial<T: Decide>(
                     ConeSphereSection::TangentCircle(circle) => (Vec::new(), vec![circle]),
                     ConeSphereSection::Empty => (Vec::new(), Vec::new()),
                 };
-                (crossing, tangent, rows, SPHERE_TANGENT_ROW)
+                (crossing, tangent, rows, KOS_REACH)
             }
             Partner::Torus => {
                 let (section, rows) = cone_torus_section_read(cone, other, lever, band)?;
-                (section.crossing, section.tangent, rows, TORUS_TANGENT_ROW)
+                (section.crossing, section.tangent, rows, KOT_REACH)
             }
         };
     let mut decided: Vec<ZeroVerdict> = rows
@@ -209,7 +206,12 @@ fn coaxial<T: Decide>(
         .collect();
     if let Some(margin) = rows.apex {
         decided.push(ZeroVerdict {
-            decision: SectionDecision::Coincidence(Coincident::ConeApex),
+            // Named by the row it was decided on, the closed form's root
+            // station at the apex.
+            decision: SectionDecision::Coincidence(match partner {
+                Partner::Sphere => Coincident::SphereThroughApex,
+                Partner::Torus => Coincident::TorusThroughApex,
+            }),
             margin,
         });
         components.push(SectionComponent::closed_form(

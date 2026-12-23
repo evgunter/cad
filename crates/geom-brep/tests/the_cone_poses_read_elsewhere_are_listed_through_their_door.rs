@@ -252,8 +252,9 @@ type CoaxialPose = (
 /// winding about the cone and, for a torus, about the torus; a tangent
 /// circle classification data (`ClassCarrier::Tangent`) under its reach
 /// row; a partner through the apex a point with no carrier
-/// (`NoCarrier::ApexTouch`) under the apex coincidence. A loop carries,
-/// and a point on it reads its foot on that component; a tangency or an
+/// (`NoCarrier::ApexTouch`) under the apex coincidence, named by the row
+/// it was decided on (`kos_apex_station`, `kot_apex_station`). A loop
+/// carries, and a point on it reads its foot on that component; a tangency or an
 /// apex touch refuses the carry by name. Red against a door that lists
 /// nothing, that drops the apex touch (the touch's row then fails), that
 /// reverses the winding's order, or that lists a tangent circle as a
@@ -424,7 +425,13 @@ fn every_coaxial_pose_lists_its_circles() {
                     .map(|_| if *is_torus { "kot_reach" } else { "kos_reach" })
                     .collect();
                 if want.apex {
-                    expected.push("kc_apex_on_partner");
+                    // Named by the row it was decided on, the root station
+                    // at the apex.
+                    expected.push(if *is_torus {
+                        "kot_apex_station"
+                    } else {
+                        "kos_apex_station"
+                    });
                 }
                 assert_eq!(rows, expected, "{what}: the rows its section stands on");
                 assert_eq!(
@@ -740,6 +747,41 @@ fn the_planes_rounding_is_charged_at_the_apexs_gap() {
     assert!(
         matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some("kc_parallel_apex_gap")),
         "the gap escalates across the charge, got {got:?}"
+    );
+}
+
+/// **A gap four ulps inside the zero band escalates, whatever the
+/// charge's formula**: the bound here is set by hand, not read off the
+/// code's charge. `K`'s apex stands off the plane by `Q(Δ)/(2|n|)`,
+/// computed from coordinates of about `1` through the normal's
+/// components, its length, the apexes' midpoint and a dot product, a
+/// chain of several roundings, each up to half an ulp of a value of about
+/// `1`. So a reading of the gap carries at least a few ulps of error, and
+/// one placed four ulps (`4·f64::EPSILON`, `8.9e-16`) inside the zero band
+/// is not decided `Zero` (the shared ruling, `Pinched`): it escalates
+/// (`kc_parallel_apex_gap`). Red against a door that reads the gap with
+/// no charge, and against any charge under four ulps.
+#[test]
+fn a_gap_four_ulps_inside_the_zero_band_escalates_whatever_the_charges_formula() {
+    let (s, c) = ALPHA.sin_cos();
+    let a = 1.0;
+    let gap = |b: f64| {
+        let q = c * c * b * b - s * s * a * a;
+        q / (2.0 * parallel_normal(b, a).norm())
+    };
+    let b0 = a * s / c;
+    let target = band().zero() - 4.0 * f64::EPSILON;
+    let b = solve(gap, target, (b0, b0 * 1.01));
+    let inside = band().zero() - gap(b);
+    assert!(
+        inside > 0.0 && inside < 8.0 * f64::EPSILON,
+        "the gap is placed a few ulps inside the zero band: {inside:e}"
+    );
+    let region = ExtentBall::fixture(Point3::new(0.0, 0.0, 1.0), 3.0);
+    let got = parallel_pair(b, a, region);
+    assert!(
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some("kc_parallel_apex_gap")),
+        "the gap escalates across its rounding, got {got:?}"
     );
 }
 

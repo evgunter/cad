@@ -537,6 +537,13 @@ pub enum Coincident {
     /// `kc_apex_on_partner`: a cone's apex on the other surface, a node
     /// or a touch.
     ConeApex,
+    /// `kos_apex_station`: a sphere centred on a cone's axis through its
+    /// apex, a touch (a root station of the coaxial closed form at the
+    /// apex, [`ClosedDoor::on_the_value`]).
+    SphereThroughApex,
+    /// `kot_apex_station`: a torus sharing a cone's axis through its
+    /// apex, a touch (likewise).
+    TorusThroughApex,
 }
 
 impl Coincident {
@@ -550,6 +557,8 @@ impl Coincident {
             Self::CylinderRadii => CcDecision::RadiusEquality.name(),
             Self::CylinderAxesMeet => CcDecision::AxesMeet.name(),
             Self::ConeApex => ConeDecision::ApexOnPartner.name(),
+            Self::SphereThroughApex => crate::intersect::KOS_APEX_STATION,
+            Self::TorusThroughApex => crate::intersect::KOT_APEX_STATION,
         }
     }
 }

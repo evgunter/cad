@@ -3730,6 +3730,15 @@ pub fn cone_sphere_section<T: Decide>(
     .map(|(section, _)| section)
 }
 
+/// `kos_reach`: a coaxial sphere's reach of the cone ([`cone_sphere_section`]).
+pub(crate) const KOS_REACH: &str = "kos_reach";
+/// `kos_apex_station`: a coaxial sphere's root station from the apex.
+pub(crate) const KOS_APEX_STATION: &str = "kos_apex_station";
+/// `kot_reach`: a coaxial torus's tube reach of the cone ([`cone_torus_section`]).
+pub(crate) const KOT_REACH: &str = "kot_reach";
+/// `kot_apex_station`: a coaxial torus's root station from the apex.
+pub(crate) const KOT_APEX_STATION: &str = "kot_apex_station";
+
 /// **The rows a coaxial cone pair's closed form decided `Zero` past its
 /// pose that its section stands on** ([`cone_sphere_section_read`],
 /// [`cone_torus_section_read`]), each with the margin it was decided on:
@@ -3845,13 +3854,13 @@ fn coaxial_cone_sphere<T: Decide>(
     let reach = radius - c.abs() * sin_a;
     let mut rows = CoaxialConeRows::default();
     let reached =
-        decide_reported("kos_reach", Margin::of(reach), band).map_err(SectionError::Escalated)?;
+        decide_reported(KOS_REACH, Margin::of(reach), band).map_err(SectionError::Escalated)?;
     let section = match reached.sign {
         Sign::Positive => {
             let root = (reach * (radius + c.abs() * sin_a)).sqrt() * cos_a;
             let mut circles = Vec::with_capacity(2);
             for h in [c * cos2 + root, c * cos2 - root] {
-                let station = decide_reported("kos_apex_station", Margin::of(h.abs()), band)
+                let station = decide_reported(KOS_APEX_STATION, Margin::of(h.abs()), band)
                     .map_err(SectionError::Escalated)?;
                 match station.sign {
                     Sign::Positive => circles.push(circle(h)?),
@@ -4058,15 +4067,15 @@ fn coaxial_cone_torus<T: Decide>(
         let foot = big_r * sin_a + s * c * cos_a;
         let reach = r - d;
         let mut on_ray = |lambda: T| -> Result<bool, SectionError> {
-            let station = decide_reported("kot_apex_station", Margin::of(lambda), band)
+            let station = decide_reported(KOT_APEX_STATION, Margin::of(lambda), band)
                 .map_err(SectionError::Escalated)?;
             if station.sign == Sign::Zero {
                 rows.apex = Some(station.margin);
             }
             Ok(station.sign == Sign::Positive)
         };
-        let reached = decide_reported("kot_reach", Margin::of(reach), band)
-            .map_err(SectionError::Escalated)?;
+        let reached =
+            decide_reported(KOT_REACH, Margin::of(reach), band).map_err(SectionError::Escalated)?;
         match reached.sign {
             Sign::Positive => {
                 let root = (reach * (r + d)).sqrt();
