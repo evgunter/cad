@@ -127,6 +127,13 @@ the cell. This row's witness and its twin
 `a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex` pass with it on a trial
 merge of the gate, and are refused there without it.
 
-**What stays open here:** a face that shares two edges, a vertex alone or
-nothing is still read whole only under twice the band, so the factor's
-question stands for those.
+**What stays open here:** a convex face that shares two adjacent edges, a
+vertex alone or nothing is still read whole only under twice the band
+(`whole`), so the factor's question stands for those three.
+
+**The two pins that kept the factor.** `self_intersection_ends_at_its_first_refusal`
+asked a comb with no depth; the comb is embedded, its parts 0.5 apart by hand,
+and now holds in its first cells, so the row asks a round pin and the comb has
+a row of its own. `a_budget_refusal_names_its_two_faces_and_ends_the_ask` asked
+the plate a void touches; it still refuses, now for its depth and on the void's
+wall and the top, and a rod takes the departure leg.
