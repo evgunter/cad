@@ -955,13 +955,18 @@ tiers".
      of its description ([tolerance.residuals]); the **material wedge**
      at every edge in (0, 2π); and tier 3 settles, once for every
      reader, the side on which the faces and edges meeting at an edge
-     or vertex lie of one another. First order settles it wherever
-     they leave along different directions. Where two leave along a
-     common tangent direction (the body's tangency, below), tier 3
-     reads the side one order down: the body is legal there only where
-     that reading decides it (the tangency is jet-determinate), and the
-     side is kept as a fact of the edge (an **end**: a cusp or a knife
-     slit) or of the vertex (a **tied vertex**);
+     or vertex lie of one another: the side on which one first stands
+     clear of the other, going out from what they share
+     (`crates/geom-core/README.md`, "The consumed extent"). Save for a
+     coincidence, below, the body is legal there only where that is
+     decided. Where the directions they leave along decide it, nothing
+     more is kept. Otherwise they leave along a common tangent direction
+     to within ε (the body's tangency, below), and the side is kept as a
+     fact: of the edge (an **end**: a cusp or a knife slit), read one
+     order down and decided only where the tangency is jet-determinate;
+     or of the vertex (a **tied vertex**), read off the two edges
+     themselves and kept with its direction and the part it was read
+     over;
      two edges leaving a vertex along one carrier (one line, or arcs
      of one curve) are not a tie but a **coincidence**: tier 3 finds
      it and keeps no fact of it, and the at-rest gate reads its two
@@ -1275,8 +1280,10 @@ tiers".
   ([tolerance.epsilon]).
 
   Two things are not decided again over a cell. That the two
-  curvatures are apart is tier 3's fact where it holds one (an end, a
-  tied vertex). How far the faces part is asked by the distances
+  curvatures are apart is tier 3's fact at an end. At a tied vertex
+  tier 3's fact is the side, its direction and its part: the question
+  does not decide that side again, and reads the bends over its own
+  cells against it. How far the faces part is asked by the distances
   between faces that meet, listed above. Where tier 3 has not read a
   tangency of the body, the question refuses, naming the vertex or
   edge and the reading tier 3 lacks.
