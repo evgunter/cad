@@ -339,13 +339,13 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
         use geom::CarrierRead as C;
         return match read {
-            C::Gap | C::Clear | C::Straddle | C::PieceClear | C::Piece => {
+            C::On | C::OnRestarted | C::Gap | C::Clear | C::Straddle | C::PieceClear | C::Piece => {
                 Some("whether a point lies on an edge's carrier")
             }
             // The same walk with a radius, read by the pose alone: whether
             // the window about a crossing misses an edge's span.
             C::PieceClearBy => Some("how two edges' carriers meet"),
-            C::Unadmitted | C::Speed => None,
+            C::Unadmitted | C::Speed | C::Unwalked | C::OneWay => None,
         };
     }
     Some(match predicate {
@@ -631,6 +631,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "curve_pair_span_end_chord"
         | "curve_pair_span_end_side"
         | "curve_pair_span_end_straddle"
+        | "curve_pair_span_on"
+        | "curve_pair_span_at"
+        | "curve_pair_span_within"
         // A searched crossing's chord to its edge's end, read for every
         // candidate within its reach (`geom_brep::curve_face::Along`).
         | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
@@ -705,6 +708,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_ruled_region_spline_leaf"
         | "bool_ruled_region_frame"
         | "bool_ruled_region_nappe"
+        | "bool_ruled_region_spline_nappe"
         | "bool_ruled_region_component"
         | "bool_ruled_region_at"
         | "bool_ruled_region_end"
