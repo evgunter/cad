@@ -39,7 +39,7 @@ COLLAPSED	3	3	0	2	2	0	0	2	a spline wall at its collapsed side	embedgate/a-collap
 TORUS-CUT-SMALL	3	3	0	3	3	0	0	2	not known: a torus cut at a very small tube radius	none	torus-meridian lane, diagnosis first	0	
 TIE-edgeface-tied	3	3	0	3	3	0	0	3	an edge on a face where another record already cuts the edge	embedgate/the-gate-has-no-tie-reading-for-an-edge-on-a-face-inside-a-solid (P2, open, on main)	edge- and vertex-on-face ties lane	0	
 UNREAD-REFUSAL	3	3	0	2	2	0	0	2	not known: the test does not print its refusal	none	none	0	
-KISS-VOID	3	3	0	3	1	0	2	3	two cylinder walls tangent along a recorded line with a void between	none	none: a lane once main says whether the ruling is recorded	0	
+KISS-VOID	3	3	0	3	1	0	2	3	two cylinder walls tangent along a recorded line with a void between	none	to be placed: main records the ruling, so the reader of recorded ties	0	
 IN-BAND-OFF-EDGE	2	2	0	2	1	1	0	2	faces inside each other's band away from their shared edge	embed/a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds (P1, closed, on main)	none	0	
 PINCHED-WALL	2	2	0	1	1	0	0	2	a cylinder face that passes one vertex twice	embedcorner/a-chart-face-pinched-at-a-vertex-by-four-coordinate-line-edges-is-untraced (P3, open, on main)	none	0	
 V-CORNER3	2	2	0	2	2	0	0	2	a plane corner cell holding a third edge	none	embedgate/plane-vertex-many-edges, diagnosis first	0	
