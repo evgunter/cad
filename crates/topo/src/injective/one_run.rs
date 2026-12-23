@@ -1,5 +1,5 @@
 //! **A shared edge and its next as one run through their vertex**: the
-//! one mint of [`SharedRun`], which [`super::graph_read`]'s run through a
+//! one mint of [`StraightRun`], which [`super::graph_read`]'s run through a
 //! corner of a shared edge at a straight angle is read under.
 
 use geom_core::Bounds as _;
@@ -10,10 +10,10 @@ use super::{
 };
 
 /// **A shared edge and its next are one run on their chart**:
-/// [`shared_run`] said so. Nothing else makes one, so a reading that holds it need not ask
-/// again.
+/// [`straight_run`] said so. Nothing else makes one, so a reading that
+/// holds it need not ask again.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct SharedRun(());
+pub(super) struct StraightRun(());
 
 /// **A shared edge `e` and its next, `o`, read as one run through their
 /// vertex on the chart `s`** ([`super::curve_onward`]): on a chart with no
@@ -34,9 +34,14 @@ pub(super) struct SharedRun(());
 /// At a scalar whose rows are brackets each reach is the outer range of
 /// the bracket's, so an edge whose bracket spans a turn is refused though
 /// the edge may not.
-pub(super) fn shared_run(s: &Surface<Interval>, e: &Rim, o: &Rim, band: Band) -> Option<SharedRun> {
+pub(super) fn straight_run(
+    s: &Surface<Interval>,
+    e: &Rim,
+    o: &Rim,
+    band: Band,
+) -> Option<StraightRun> {
     (runs_through(s) || [e, o].into_iter().all(|r| reaches_under_a_turn(s, r, band)))
-        .then_some(SharedRun(()))
+        .then_some(StraightRun(()))
 }
 
 /// **Whether an edge's chart curve reaches under a turn on each periodic

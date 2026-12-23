@@ -1,5 +1,5 @@
 //! **A shared edge and its next drawn in a chart, read as one run through
-//! their vertex** ([`shared_run`], [`curve_onward`], [`graph_read`]): each
+//! their vertex** ([`straight_run`], [`curve_onward`], [`graph_read`]): each
 //! edge a spline row through control points given in the chart, on every
 //! chart with a periodic axis. Each cell is asked twice, the next edge
 //! shared too ([`OnShared::Both`]) and not ([`OnShared::Read`]). A row here shows what refuses a cell by what is
@@ -524,7 +524,7 @@ fn crossings(lines: &[Vec<P>; 2], over_u: bool, turns: [bool; 2], a: f64, rb: P)
     out
 }
 
-/// **The region presented is the face's, on random edges** ([`shared_run`],
+/// **The region presented is the face's, on random edges** ([`straight_run`],
 /// [`curve_onward`], [`graph_read`]): two edges that leave a vertex at a
 /// straight angle, or a cusp, and wander, on a cylinder, a cone, a sphere
 /// and a torus, in cells of every size about the vertex, on every lift.
@@ -672,6 +672,13 @@ fn a_run_presents_the_faces_part_of_the_cell_on_random_edges() {
 /// face shares one half alone: the ball runs on past the vertex along the
 /// other, the rod is read by the shared half up to it, and the cells'
 /// columns end there.
+///
+/// **The graph over the run is read over what the ball's cell holds of the
+/// unshared half** ([`curve_onward`], [`NextImage::held`], [`graph_run`]):
+/// the ball's cell too ends at the cut, and that half's carrier is fitted a
+/// tenth of ε off its chart curve, away from the cell, so the cell's image
+/// meets none of it. The pair is certified all the same: red where the
+/// parameters the cell holds are dropped anywhere on the way.
 #[test]
 fn a_second_crossing_beside_the_junction_is_not_parted() {
     const R: f64 = 0.5;
@@ -688,7 +695,7 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
         )
     };
     // The section over `[a, b]` as a cubic Hermite spline.
-    let spline = |(a, b): P| {
+    let spline_off = |(a, b): P, off: Vec3<f64>| {
         const N: u32 = 256;
         let h = (b - a) / f64::from(N);
         let (mut knots, mut points) = (vec![a; 4], Vec::new());
@@ -709,14 +716,17 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
         let n = points.len();
         let net = geom::NurbsCurve3::new(
             geom_core::spline::KnotVector::clamped(knots, 3).expect("knots"),
-            points.into_iter().map(|x| Point3::origin() + x).collect(),
+            points
+                .into_iter()
+                .map(|x| Point3::origin() + x + off)
+                .collect(),
             vec![1.0; n],
         )
         .expect("a net");
         Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
     };
     let spans = [(0.0, REACH), (-REACH, 0.0)];
-    let halves = spans.map(spline);
+    let halves = spans.map(|span| spline_off(span, Vec3::new(0.0, 0.0, 0.0)));
     let (ball, rod) = (
         unit_sphere(),
         Surface::Cylinder {
@@ -774,8 +784,16 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
     on_half.vertices.remove(&vertex(3));
     on_half.vertices.insert(vertex(4), foot);
     let on_half = on_half.with_runs().with_vertex_runs(&[vertex(1)]);
-    // The two faces in cells `h` about the vertex, reaching `down` below it.
-    let pair = |on: OnShared, h: f64, down: f64| {
+    let mut on_ball_off = boundary(&ball);
+    let off = Vec3::new(0.0, -0.1 * geom_core::Tol::witness().eps(), 0.0);
+    on_ball_off.edges[1].arc = Some((
+        spline_off(spans[1], off),
+        (iv0(spans[1].0), iv0(spans[1].1)),
+    ));
+    // The two faces in cells `h` about the vertex, reaching `down` below it;
+    // with `cut`, the ball's ending at the vertex too, on `on_ball_off`.
+    let pair_in = |on: OnShared, h: f64, down: f64, cut: bool| {
+        let on_ball = if cut { &on_ball_off } else { &on_ball };
         let both = on == OnShared::Both;
         let on_rod = if both { &on_rod } else { &on_half };
         let near = Near {
@@ -787,7 +805,10 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
             vertices: vec![vertex(1)],
         };
         let cell = |wide: f64, v: f64| ((-wide * h, 0.9 * wide * h), (v - down, v + 0.8 * h));
-        let (at_ball, mut at_rod) = (cell(1.0, G.asin()), cell(2.0, G));
+        let (mut at_ball, mut at_rod) = (cell(1.0, G.asin()), cell(2.0, G));
+        if cut {
+            at_ball.0.0 = 0.0;
+        }
         if !both {
             at_rod.0.0 = 0.0;
         }
@@ -799,8 +820,8 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
                 ..reach
             }
         };
-        let (l, m) = (local(&ball, &on_ball, at_ball), local(&rod, on_rod, at_rod));
-        let a = about_the_seam(&ball, &on_ball, &l, 1, at_ball);
+        let (l, m) = (local(&ball, on_ball, at_ball), local(&rod, on_rod, at_rod));
+        let a = about_the_seam(&ball, on_ball, &l, 1, at_ball);
         let b = about_the_seam(&rod, on_rod, &m, 2, at_rod);
         for (piece, runs, what) in [(&a, true, "the ball"), (&b, both, "the rod")] {
             let got = seam_read_on(piece, &near.side(false));
@@ -813,6 +834,12 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
         }
         certify_pair(&a, &b, &near, band())
     };
+    let pair = |on, h, down| pair_in(on, h, down, false);
+    let cut = pair_in(OnShared::Read, 0.03 * G, 0.03 * G, true);
+    assert!(
+        matches!(cut, Outcome::Certified { .. }),
+        "the ball's cell ending at the cut: {cut:?}"
+    );
     for on in SHARED {
         let clear = pair(on, 0.03 * G, 0.03 * G);
         assert!(
@@ -829,91 +856,156 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
 
 /// **At a straight angle a conic is read alone where the next edge bends
 /// onto the face's side within ε, and as the run past it**
-/// ([`leaves_curve`] at order two, [`graph_read`]): on the unit cylinder, a
-/// shared conic row along `v = ½`, the face above it, and an unshared conic
-/// leaving it at a slope known to a bracket about zero and bending up, onto
-/// the face. It may stand across the first continued by the bracket's
-/// half-width squared over twice its bend, the depth. A tenth of ε: the
-/// shared conic is read alone, continued past the vertex, its zero on the
-/// shared cell. Five ε: the two are read as one run, past it. Bending down, away from the face, or
-/// leaving at a slope decided down: the run at any depth.
+/// ([`leaves_curve`] at order two, [`graph_read`]), on a cylinder and on a
+/// cone: a shared conic row along `v = ½`, the face above it, and an
+/// unshared conic leaving it at a slope known to a bracket about zero and
+/// bending up, onto the face. It may stand across the first continued by
+/// the bracket's half-width squared over twice its bend, the depth. A tenth
+/// of ε: the shared conic is read alone, continued past the vertex, its
+/// zero on the shared cell. Five ε: the two are read as one run, past it.
+/// Bending down, away from the face, or leaving at a slope decided down:
+/// the run at any depth. A cone's focal row has no second derivative read
+/// (`geom_brep::NoSecondRate`), so there the first is the run too.
 ///
 /// Red in the first where a periodic chart reads a straight angle only as
-/// the run, and in the second where the depth is not held within ε. The last
-/// is `a_cell_ending_at_the_vertexs_column_reads_the_run_to_the_next_edges_end`'s
-/// widening where the shared edge has a form past the vertex.
+/// the run, and in the second where the depth is not held within ε.
+///
+/// **The next conic's own start** is a tenth of ε past the vertex in a cell
+/// that ends there, whose run is read from it
+/// (`a_cell_ending_at_the_vertexs_column_reads_the_run_to_the_next_edges_end`'s
+/// widening, where the shared edge has a form past the vertex); and a
+/// thousand ε past it in the cell about the vertex, bending onto the face,
+/// which is read by neither: red where the reading alone does not hold it to
+/// the vertex ([`on_vertex`]).
 #[test]
-fn a_conic_at_a_straight_angle_on_a_cylinder_is_read_alone_only_within_the_depth() {
+fn a_conic_at_a_straight_angle_is_read_alone_only_within_the_depth() {
     const BEND: f64 = 0.5;
     const LONG: f64 = 0.5;
     let eps = geom_core::Tol::witness().eps();
     let wide = |depth: f64| (2.0 * BEND * depth * eps).sqrt();
-    // In the cell about the vertex, its columns up to `end`; the unshared
-    // conic starting `past` it.
-    let read_in = |(lo, hi): P, bend: f64, past: f64, end: f64| {
-        // `v = ½ + slope·sin u + bend·(1 − cos u)`.
-        let conic = |from: f64, slope: P, bend: f64| {
-            let mut h = harmonic([from, 0.5 + bend], 1.0, (-bend, 0.0, 0.0));
-            h.pb[1] = iv(slope);
-            h
-        };
-        let b = Boundary {
-            closes: false,
-            unmet: None,
-            loops: [None; 2],
-            corners: Vec::new(),
-            sense: geom_brep::FaceSense::ALONG,
-            edges: vec![
-                harmonic_rim(10, [2, 1], conic(0.0, (0.0, 0.0), 0.0), (-LONG, 0.0)),
-                harmonic_rim(11, [1, 3], conic(past, (lo, hi), bend), (0.0, LONG)),
-            ],
-            vertices: BTreeMap::from([
-                (vertex(1), on_cyl(0.0, 0.5)),
-                (vertex(2), on_cyl(-LONG, 0.5)),
-                (vertex(3), on_cyl(LONG, 0.5)),
-            ]),
-            extent: None,
-            outer: None,
-            facts: None,
-        }
-        .with_runs()
-        .with_vertex_runs(&[vertex(1)]);
-        let (s, what) = (cylinder(), format!("slope {lo:e} to {hi:e}, bend {bend}"));
-        assert!(
-            matches!(
-                seam_corner_on(&s, &b, OnShared::Read),
-                Some(Reading::Run(_))
-            ),
-            "{what}: a straight angle"
-        );
-        let cell = ((-0.02, end), (0.48, 0.52));
-        let got = seam_read_on(&about_the_seam(&s, &b, &both_arcs(), 1, cell), &[0]);
-        let got = got.unwrap_or_else(|e| panic!("{what}: {e}"));
-        assert_eq!(got.side, Side::YLo, "{what}: above");
-        (got.run, got.past)
-    };
-    let read = |slope: P, bend: f64| read_in(slope, bend, 0.0, 0.02);
-    let run = (Some(edge(11)), Some(vertex(1)));
     let (within, past) = (wide(0.1), wide(5.0));
-    assert_eq!(
-        read((-within, within), BEND),
-        (None, None),
-        "within the depth: alone"
-    );
-    assert_eq!(read((-past, past), BEND), run, "past the depth: the run");
-    assert_eq!(
-        read((-within, within), -BEND),
-        run,
-        "bending off the face: the run"
-    );
-    assert_eq!(
-        read((-eps, -0.9 * eps), BEND),
-        run,
-        "leaving off the face: the run"
-    );
-    assert_eq!(
-        read_in((-within, within), -BEND, 0.1 * eps, 0.0),
-        run,
-        "the columns up to the vertex: the run, from the conic's own start"
-    );
+    for on in [On::Cylinder, On::Cone] {
+        let s = on.surface();
+        // In the cell about the vertex, its columns up to `end`; the
+        // unshared conic starting `from` it.
+        let read_in = |(lo, hi): P, bend: f64, from: f64, end: f64| {
+            // `u = from + t`, `v = ½ + slope·sin t + bend·(1 − cos t)`: a
+            // cylinder's harmonic row, or a cone's focal row of no
+            // eccentricity.
+            let conic = |from: f64, slope: P, bend: f64| {
+                if on == On::Cone {
+                    let second = geom_brep::Channel::Free {
+                        c: iv0(0.5 + bend),
+                        a: iv0(-bend),
+                        b: iv(slope),
+                        l: iv0(0.0),
+                    };
+                    ChartCurve::focal_for_tests(geom_brep::FocalImage {
+                        u0: iv0(from),
+                        t0: iv0(0.0),
+                        second,
+                        beta: iv0(0.0),
+                        sense: iv0(1.0),
+                    })
+                    .expect("a focal row")
+                } else {
+                    let mut h = harmonic([from, 0.5 + bend], 1.0, (-bend, 0.0, 0.0));
+                    h.pb[1] = iv(slope);
+                    ChartCurve::harmonic_for_tests(h)
+                }
+            };
+            let rim = |n: u64, ends: [u64; 2], row: ChartCurve, t: P| {
+                let stand_in = harmonic([0.0; 2], 1.0, (0.0, 0.0, 0.0));
+                let mut rim = harmonic_rim(n, ends, stand_in, t);
+                rim.uses[0].curve = Some(row);
+                rim
+            };
+            let point = |u: f64| s.point_eval(u, 0.5);
+            let b = Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: geom_brep::FaceSense::ALONG,
+                edges: vec![
+                    rim(10, [2, 1], conic(0.0, (0.0, 0.0), 0.0), (-LONG, 0.0)),
+                    rim(11, [1, 3], conic(from, (lo, hi), bend), (0.0, LONG)),
+                ],
+                vertices: BTreeMap::from([
+                    (vertex(1), point(0.0)),
+                    (vertex(2), point(-LONG)),
+                    (vertex(3), point(LONG)),
+                ]),
+                extent: None,
+                outer: None,
+                facts: None,
+            }
+            .with_runs()
+            .with_vertex_runs(&[vertex(1)]);
+            assert!(
+                matches!(
+                    seam_corner_on(&s, &b, OnShared::Read),
+                    Some(Reading::Run(_))
+                ),
+                "{on:?}, slope {lo:e} to {hi:e}, bend {bend}: a straight angle"
+            );
+            let cell = ((-0.02, end), (0.48, 0.52));
+            seam_read_on(&about_the_seam(&s, &b, &both_arcs(), 1, cell), &[0]).map(|got| {
+                assert_eq!(got.side, Side::YLo, "{on:?}: above");
+                (got.run, got.past)
+            })
+        };
+        let run = Ok((Some(edge(11)), Some(vertex(1))));
+        let alone = if on == On::Cone {
+            run.clone()
+        } else {
+            Ok((None, None))
+        };
+        for (slope, bend, from, end, want, what) in [
+            (
+                (-within, within),
+                BEND,
+                0.0,
+                0.02,
+                alone,
+                "within the depth",
+            ),
+            (
+                (-past, past),
+                BEND,
+                0.0,
+                0.02,
+                run.clone(),
+                "past the depth",
+            ),
+            (
+                (-within, within),
+                -BEND,
+                0.0,
+                0.02,
+                run.clone(),
+                "bending off the face",
+            ),
+            (
+                (-eps, -0.9 * eps),
+                BEND,
+                0.0,
+                0.02,
+                run.clone(),
+                "leaving off the face",
+            ),
+            (
+                (-within, within),
+                -BEND,
+                0.1 * eps,
+                0.0,
+                run,
+                "the columns up to the vertex",
+            ),
+        ] {
+            assert_eq!(read_in(slope, bend, from, end), want, "{on:?}, {what}");
+        }
+        let off = read_in((-within, within), BEND, 1e3 * eps, 0.02);
+        assert!(off.is_err(), "{on:?}, starting off the vertex: {off:?}");
+    }
 }

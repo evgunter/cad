@@ -1,5 +1,5 @@
 //! **Two shared arcs of a sphere read as one run through their vertex**
-//! ([`shared_run`]): two circles of [`unit_sphere`] tangent at a point
+//! ([`straight_run`]): two circles of [`unit_sphere`] tangent at a point
 //! `P` of the meridian `u = 0`, an arc of each, one arriving at `P` and
 //! one leaving it, both on the shared cell. Each image is its projected
 //! row, which the sphere reads by its enclosures, as a section spline's
@@ -217,7 +217,7 @@ fn two_faces_running_on_past_the_edge_they_share_are_not_parted() {
 /// - *a decided angle*: the second circle turned at `P` by a
 ///   thousand times ε: no corner reading;
 /// - *either arc past a turn*: a circle about the pole, over seven
-///   radians. Red if [`shared_run`] does not ask that arc's reach.
+///   radians. Red if [`straight_run`] does not ask that arc's reach.
 ///
 /// A cusp has a reading, its lean being a straight angle's, and is told by
 /// its advance (`shared_run_rows`' `a_cusp_of_two_shared_edges_is_no_run`).
@@ -347,7 +347,7 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
 /// the pole is `Local`, one off it is read. Red if [`graph_read`] does not
 /// ask it of the run's rectangle. A circle through the pole itself has no
 /// chart row at all, its azimuth jumping there, so its corner is read by
-/// nothing whatever [`shared_run`] would say of it.
+/// nothing whatever [`straight_run`] would say of it.
 #[test]
 fn a_spheres_run_is_not_read_on_a_rectangle_reaching_a_pole() {
     use core::f64::consts::FRAC_PI_2;
