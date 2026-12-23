@@ -1,7 +1,7 @@
-# Review brief: PR @@N@@, a crossing's trim side reads the whole span
+# Review brief: PR @@N@@, a crossing's trim side reads the part of the span about it, by proof and off the record
 
 - **The PR:** @@N@@, branch `scalar/a-searchs-probes-are-not-the-bodys-questions`, FROZEN HEAD `@@HEAD@@`. Diff: `git diff @@BASE@@...@@HEAD@@`; compare with main at `@@BASE@@`. The PR body is the author's account, and what it says ran is a claim.
-- **Unit row:** `work/splice/main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing.md`.
+- **Unit rows:** `work/splice/main-red-a-near-surface-search-leaves-its-probes-on-the-log-so-the-tilted-cut-certifies-nothing.md`, and `work/scalar/main-red-the-boolean-twins-row-reads-a-search-stepped-in-the-band-as-off-scale.md`.
 - **Implementer brief**, on `scalar/briefs`: `a-searchs-probes-are-not-the-bodys-questions.md`.
 - **Tier:** SINGLE, letter M, FULL. A leaf that certifies for want of an escalation is a silent wrong claim, and a trim side read wrong puts a crossing on the wrong side of a face.
 - **Ratified text:** `docs/ERROR-DESIGN.md` E3 to E6; `crates/geom-core/README.md` DL5.2 (one meeting, one parameter); `crates/geom-brep/README.md`, the section on a crossing's end and trim; `docs/DESIGN.md` `[intrinsic.epsilon]`, `[verdicts]`.
@@ -9,34 +9,37 @@
 
 ## What it does
 
-`face_reading::on_the_trim` finds the boundary member of a face that a crossing is one meeting with. It used to read a window of the span about the crossing (`Stored::near`, `stretch::near_surface`), found by probes that were recorded as questions of the body. Over a box some probe is undecided, so no leaf certified. The window is deleted: the whole span is read, and `Stored::until` alone says whether a meeting belongs to the crossing.
+`face_reading::on_the_trim` finds the boundary member of a face that a crossing is one meeting with. It read a window of the span about the crossing (`Stored::near`, `stretch::near_surface`), whose probes were recorded as questions of the body. Over a box some probe is undecided, so no leaf certified. Now `Stored::part_about` gives the part: from the crossing outward it asks points at doubled distances (at most forty each way), and an end is the first one *decided off the surface*, or the span's own end. The probes are a choice, taken off the log under a new ledger row, F60, and they leave no K samples. `Stored::until` still says whether a meeting on the part belongs to the crossing.
+
+An earlier form of this branch read the whole span. It newly refused 37 of 288 poses with two crossings at `f64`, and up to 132 over boxes. The author counts none now.
 
 ## Claims to falsify
 
 Each is my belief about the head, not a finding.
 
-1. **The window only saved work.** Every answer read inside it is read the same way on the whole span. This is the claim I trust least, because three readings now see more than they did:
-   - a member the pass **cannot read**, far along the span, is in `located.undecided()` now, and `until` is asked only at the nearer end of its window. If that end reads `Undecided` or `Stays` where the old window had ended, a crossing that read `In` now refuses;
-   - a meeting far along whose `until` is **undecided** fills `stretch`, and the crossing then says nothing;
-   - a `MeetKind::Fault` **anywhere on the span** ends the operation as a `ClassificationInvariant`, where it used to need one near the crossing.
-   Build bodies for each and run base against head at `f64` and at a point `Interval`: a long edge that crosses a wall well inside the face and, farther on, grazes the trim, runs along a trim edge, passes a corner at a shallow angle, or meets a spline trim that no lane reads.
-2. **An edge that passes the surface twice near the trim** reads each crossing by itself. Try both crossings within a few escalations of the trim, a dip whose depth lies between one and two escalations (inside the old window and not read off it), and one that leaves by just over the escalation, where `until` must say `Leaves`.
-3. **Over a box, the wider reading asks nothing new that a leaf then escalates on.** A question about a member far from the crossing is on the record now, and it was not. Look for a crossing whose own side is plain at every member while the far member's meeting moves over the box. If the same question is asked elsewhere in the operation anyway, say where.
-4. **No leaf certifies that should not.** The four tilted-cut rows go green because probes are gone from the record. Say what each deleted probe was asked for, and that no answer the leaf keeps rests on one. Then take a box over which the side of the trim changes and show that it still refuses.
-5. **`curve_face_stretch_chord` is still a question of the body**, as the new paragraph of `stretch.rs` says: `within` rests on it. Its new row must go red if the search drops undecided probes. Is the same true of the contact probes?
-6. **`boundary_near` prunes no member that matters.** The ball is about the whole span now, so it is larger, and it can only keep more. Check the ascending order of a reversed span, and a ball of a very long edge.
-7. **The cost is what the body says.** One boundary pass of the whole span for each crossing: measure the tour, and an edge that crosses a face with many trim edges many times.
-8. **Nothing else read `near`.** The doc of `Stored`, `geom-brep`'s README, the predicate's words in `boolean::decision_words`, the predicate audit, and `editor-core`'s decision counts agree with the code. The README's paragraph is ratified text: say whether its principle is unchanged and only its "Today" moved.
-9. **The rows can go red.** The row that held the old window (`…past_a_dip_the_probes_step_over`) is rewritten without the probe tuning. What did it hold that no row holds now?
-10. **What the author's runs say.** Sample them: the four tilted-cut rows, the parity rows of `the_lanes_record_alike_at_the_nominal_interval` with a Boolean in them (`boss_union`, `crossing_slots`, `die_pips`, `plate_param`, `kiss_carry`, with `RUST_MIN_STACK=8388608`, never `cut_cylinder`, over 45 minutes), and `topo`'s and `geom-brep`'s fast sets.
+1. **No answer rests on where an end lands.** The argument: an end is a point decided off, on the way to anything past it, so `until` would drop a meeting there. Two things to try:
+   - `until` (`carrier_distance::between`) finds *its own* points to ask. Is there a meeting past an end that `until` alone would have read as `Stays` or `Undecided`? Then the end changes an answer. Is it always changed to the right one?
+   - the surfaces with no distance here (a spindle's sheet, a spline): `off` answers no, so the part is the whole span. Does what the 37 refusals came from come back there?
+2. **An end over a box is off at every member.** `off` takes a definite sign as off. Is that so over an enclosure, for each kind of surface, and across a sign (a point on one side at some members and on the other at others)?
+3. **The part may be longer over a box than at the witness**, since a wide probe is undecided where the witness's is decided. The boundary pass then reads more members, and *its* questions are on the log. The certified lane compares verdicts exactly (E6). Find a box where the leaf's log holds a member's question that the witness's does not: does a leaf refuse that should certify, and is that the case the unit was opened for, moved elsewhere?
+4. **No leaf certifies that should not.** The tilted-cut rows go green because probes are gone from the record. For the deleted ones and for the new ones, say what each was asked for, and that no answer the leaf keeps rests on an undecided one. Then take a box over which the side of the trim changes and show that it still refuses.
+5. **An edge that passes the surface twice near the trim** reads each crossing by itself. Both crossings within a few escalations of the trim; a dip between one and two escalations deep; one that leaves by just over the escalation; and a dip that the doubled points step over, where only `until` can tell the crossings apart.
+6. **`curve_face_stretch_chord` is still a question of the body**, as `stretch.rs` now says: `within` rests on it. Its row must go red if the search drops undecided probes. Is the same true of the contact probes? Is there another search in `curve_face` or `curve_pair` whose probes are recorded and that nothing kept rests on?
+7. **F60 fits the ledger's rule** for a choice off the log (`docs/predicate-dimension-audit.md`), and the `disallowed_methods` expectation says why in terms that stay true.
+8. **`boundary_near` prunes no member that matters**, reversed spans and very long edges included: the ball is about the part, by the carrier's greatest speed.
+9. **The cost is what the body says**: up to eighty point readings for each crossing. Measure the tour, or a stage of it, and an edge that crosses a face many times.
+10. **The boolean twins row** (`rim_dim_boolean_twins::boolean_margin_streams_scale_linearly_with_the_model`, a `probe`-feature row that only the nightly runs) is red on main since PR 9799 and is closed here. Run it. If the row was changed to compare a margin with the band's own part put back, does it still catch a margin that does not scale?
+11. **Nothing else read `near`**, and the docs agree with the code: `Stored`, `geom-brep`'s README (ratified text: say whether its principle is unchanged and only its "Today" moved), `boolean::decision_words`, the predicate audit, `editor-core`'s decision counts.
+12. **The rows can go red.** The row that held the old window (`…past_a_dip_the_probes_step_over`) is rewritten without the probe tuning: what did it hold that no row holds now? Try as mutants: an end taken at an *undecided* point, the doubling started at the far end, and one way's end dropped.
+13. **What the author's runs say.** Sample them: the four tilted-cut rows, the parity rows of `the_lanes_record_alike_at_the_nominal_interval` with a Boolean in them (`boss_union`, `crossing_slots`, `die_pips`, `plate_param`, `kiss_carry`, with `RUST_MIN_STACK=8388608`, never `cut_cylinder`, over 45 minutes), and `topo`'s and `geom-brep`'s fast sets.
 
 ## Out of scope
 
-The gather's own difference (`a_gather_carries_its_finished_members`), which has a row of its own, and `loft_prism`, which is main's red. A defect there is a NOTE.
+`loft_prism`, which is main's red. A defect there is a NOTE.
 
 ## Running things
 
-- The PR is a draft and its hosted jobs are skipped. Do not wait for them.
+- Do not wait for hosted jobs.
 - The slow sets hold long tests: the seven `a_rod_crossing_a_cones_side_at_a_tangency` tests take 28 to 53 minutes each, and `every_poked_crowns_crossing_faces_are_never_read_embedded` over an hour. Leave them out.
 - Build with `CARGO_INCREMENTAL=0`, one target directory for each tree, and fewer jobs if a build is killed.
 - Aim to report within about an hour and a half. If a claim is not settled by then, say so and what would settle it.
