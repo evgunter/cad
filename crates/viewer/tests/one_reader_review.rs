@@ -322,7 +322,7 @@ mod driven {
             .map(|l| l.text.clone())
             .expect("the entry");
         click(&mut d, &entry);
-        d.click("add", 1).expect("the part");
+        d.click("add", 0).expect("the part");
         d.settle().expect("settles");
         let dump = d.dump();
         // Read off the document: its box may lie outside the graph's view.
