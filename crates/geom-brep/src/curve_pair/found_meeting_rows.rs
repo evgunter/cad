@@ -12,7 +12,7 @@ test_utils::gated_to![
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use geom::{Circle, Curve3, Frame, StoresFoot};
+use geom::{Circle, Curve3, Ellipse, Frame, StoresFoot};
 use geom_core::k_stats::Bracket;
 use geom_core::sym::with_session_rules;
 use geom_core::{
@@ -239,8 +239,8 @@ fn a_box_from_a_tangent_to_a_crossing_is_refused() {
 /// **The steepest slope the one stretch is read at.** A line through the
 /// circle's end at `ν` to its plane, running in the plane's tangent there:
 /// steep, the found meeting is all of them; at a tenth of a degree the
-/// inequality is false and the crossing is polished. Red where the
-/// inequality is dropped.
+/// inequality is false, the crossing is polished, and the reading leaves no
+/// verdict. Red where the inequality is dropped, or its verdict kept.
 #[test]
 fn a_shallow_crossing_is_solved_for() {
     let asked = |nu: f64| {
@@ -257,11 +257,17 @@ fn a_shallow_crossing_is_solved_for() {
         );
         assert!(met.map_or(true, |m| m.points.len() == 1));
         let log = bracket.finish();
-        let mut one = log
+        let signs: Vec<_> = log
             .verdicts
             .iter()
-            .filter(|v| v.predicate == "curve_pair_pose_found_one");
-        one.next().is_some_and(|v| v.sign == Sign::Positive)
+            .filter(|v| v.predicate == "curve_pair_pose_found_one")
+            .map(|v| v.sign)
+            .collect();
+        assert!(
+            matches!(signs[..], [] | [Sign::Positive]),
+            "ν = {nu}: a reading that does not answer leaves nothing: {signs:?}"
+        );
+        !signs.is_empty()
     };
     assert!(asked(1.0) && asked(0.1) && asked(0.01));
     assert!(!asked(0.002) && !asked(1e-4));
@@ -315,6 +321,135 @@ fn a_leaning_crossing_off_its_end_is_one_meeting() {
         &Span::new(&c, (0.0, 0.999 * TAU)),
         &Span::new(&l, (0.0, 1.0)),
         "leaning",
+    );
+}
+
+/// The ellipse about the origin in `z = 0`, `a` along `x`.
+fn ellipse<T: Real>(a: f64, b: f64) -> Curve3<T> {
+    let (o, size) = (T::zero(), |x| Size::fixture(T::from_f64(x)));
+    let at = Frame::new(Point3::new(o, o, o), v([0.0, 0.0, 1.0]), v([1.0, 0.0, 0.0]));
+    Curve3::Ellipse(Ellipse::new(at, size(a), size(b)))
+}
+
+/// The meetings of `conic` run from its end `(at, 0)` nearly a turn, short
+/// of it by `gap`, with the line through that end in the tangent there,
+/// `tilt` out of the plane. `None` where it refuses.
+fn beside<T: StoresFoot>(conic: &Curve3<T>, at: f64, gap: T, tilt: f64) -> Option<usize> {
+    let k = T::from_f64;
+    let from = Point3::new(k(at), T::zero(), T::zero());
+    let l = line(from, [0.0, tilt.cos(), tilt.sin()]);
+    let arc = Span::new(conic, (T::zero(), k(TAU) - gap));
+    meet(&arc, &Span::new(&l, (k(-0.08), k(0.08))), band())
+        .ok()
+        .map(|m| m.points.len())
+}
+
+/// **An arc come round to a boxed gap is not one meeting**: an ellipse's
+/// arc runs from its vertex to within the gap of it, the line crossing at
+/// the vertex at a degree and a half. At the gap's narrow end the arc's two
+/// ends are one meeting, at its wide end two, so the second end's ring is
+/// open and the list of ends is not whole. Red where the crossing is read
+/// on such a list.
+#[test]
+fn an_ellipse_come_round_to_a_boxed_gap_is_not_one_meeting() {
+    let (a, b, tilt) = (27.78576550413983, 0.2882194814065944, 0.0256);
+    let mid = TAU - 6.283185231764024;
+    let (lo, hi) = (mid - 5.29e-8, mid + 5.29e-8);
+    let member = |gap: f64| beside::<f64>(&ellipse(a, b), a, gap, tilt);
+    assert_eq!((member(lo), member(hi)), (Some(1), Some(2)), "the members");
+    let boxed = over_a_box(mid, 5.29e-8, |gap| beside(&ellipse(a, b), a, gap, tilt));
+    assert_eq!(boxed, None, "a box whose members part is refused");
+}
+
+/// **The same on a circle**, in the tangent and across: pinned red, since
+/// the pose's solve is ringed by the one end there too
+/// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
+#[test]
+fn a_circle_come_round_to_a_boxed_gap_is_not_one_meeting() {
+    let round = |tilt: f64, lo: f64, hi: f64| {
+        let c = circle(0.0, 0.0, 0.5);
+        let member = |gap: f64| beside::<f64>(&c, 0.5, gap, tilt);
+        assert_eq!((member(lo), member(hi)), (Some(1), Some(2)), "{tilt}");
+        let boxed = over_a_box(0.5 * (lo + hi), 0.5 * (hi - lo), |gap| {
+            let k = Boxed::from_f64;
+            beside(&circle(k(0.0), k(0.0), k(0.5)), 0.5, gap, tilt)
+        });
+        assert_eq!(boxed, None, "tilt {tilt}: the members part");
+    };
+    for (tilt, lo, hi) in [(0.0, 1e-8, 1e-7), (0.02, 1e-8, 9e-8)] {
+        let what = "an arc come round to a boxed gap";
+        let says = format!("tilt {tilt}: the members part");
+        test_utils::pinned_red::row(1e-9, &[1e-9], what, &[&says], || round(tilt, lo, hi));
+    }
+}
+
+/// Whether `row` answered `sign` for the line through the conic's vertex
+/// `(at, 0)`, `turn` in the plane off the tangent and `tilt` out of it.
+fn answered(conic: &Curve3<f64>, at: f64, [turn, tilt]: [f64; 2], row: &str, sign: Sign) -> bool {
+    let (st, ct) = turn.sin_cos();
+    let (sl, cl) = tilt.sin_cos();
+    let l = line(Point3::new(at, 0.0, 0.0), [-st * cl, ct * cl, sl]);
+    let bracket = Bracket::open();
+    let _ = meet(
+        &Span::new(conic, (0.0, 1.5)),
+        &Span::new(&l, (0.0, 1.0)),
+        band(),
+    );
+    let log = bracket.finish();
+    log.verdicts
+        .iter()
+        .any(|v| v.predicate == row && v.sign == sign)
+}
+
+/// **The crossing reads an ellipse by its tightest bend**, `a/b²`, at
+/// either side of `ν²/(2κ) = e + 2e/ν`. Red where the bend is read by the
+/// greatest speed or off a semi-axis, or either side is loosened by two.
+#[test]
+fn a_crossing_is_steep_enough_by_the_ellipses_tightest_bend() {
+    let (a, b) = (2.0_f64, 0.1_f64);
+    // ν³ = 4eκ, but for the term `e` beside `2e/ν`.
+    let edge = (4.0 * E * a / (b * b)).cbrt();
+    let one = |nu: f64| {
+        let at = [0.0, nu.asin()];
+        let row = "curve_pair_pose_found_one";
+        answered(&ellipse(a, b), a, at, row, Sign::Positive)
+    };
+    assert!(one(1.1 * edge), "steeper");
+    assert!(!one(0.9 * edge), "shallower");
+}
+
+/// **The run in the plane counts `π` and the conic's speed**: through a
+/// vertex at a turn `δ` off the tangent the run is `π·|C′|max·sin δ`, held
+/// within the zero. Red where either factor is dropped or loosened.
+#[test]
+fn a_found_run_counts_its_arc_in_metres() {
+    let zero = |r: f64, run: f64| {
+        let turn = run / (PI * r);
+        let row = "curve_pair_pose_found_run";
+        answered(&circle(0.0, 0.0, r), r, [turn, 0.0], row, Sign::Zero)
+    };
+    for r in [0.01, 0.5, 20.0] {
+        assert!(zero(r, 0.7 * Z), "{r}: inside the zero");
+        assert!(!zero(r, 1.4 * Z), "{r}: past it");
+    }
+}
+
+/// **A thin ellipse's vertex, crossed steeply, is one meeting at `f64`**:
+/// its bend there is as tight as `5e6`, so the polish of the found end
+/// proves no basin. Red where the crossing is solved for again.
+#[test]
+fn a_line_through_a_thin_ellipses_vertex_is_one_meeting() {
+    let (a, b) = (1.2965348226091486e-1, 1.6650699454659256e-4);
+    let (turn, tilt) = (1.6651033607107822e-3_f64, 9.205555572881144e-1_f64);
+    let dir = [
+        -turn.sin() * tilt.cos(),
+        turn.cos() * tilt.cos(),
+        tilt.sin(),
+    ];
+    is_one(
+        &Span::new(&ellipse(a, b), (0.0, 6.276902121872407)),
+        &Span::new(&line(Point3::new(a, 0.0, 0.0), dir), (0.0, a)),
+        "a thin ellipse",
     );
 }
 

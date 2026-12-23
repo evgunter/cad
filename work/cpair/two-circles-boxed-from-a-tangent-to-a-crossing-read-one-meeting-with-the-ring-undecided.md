@@ -44,9 +44,16 @@ F54) forwards a meeting's escalations only where it refuses, so there the
 undecided ring is dropped with an `Ok` and the census reads the pair
 clean.
 
-A line and a circle boxed alike refuse
-(`found_meeting_rows::a_box_from_a_tangent_to_a_crossing_is_refused`),
-since the reflection's window is read before the ring is.
+**A line and a conic reach it too** (PR 9951's first review). A line and
+a circle boxed from a tangent to a crossing refuse, since the
+reflection's window is read before the ring is
+(`found_meeting_rows::a_box_from_a_tangent_to_a_crossing_is_refused`).
+But where the circle's arc comes round to a boxed gap short of a turn,
+its two ends are one meeting at the gap's narrow end and two at its wide
+end, and the box reads one: radius 0.5, the line through the arc's start
+in the tangent there, gap `[1e-8, 1e-7]`; and `0.02` out of the plane, gap
+`[1e-8, 9e-8]`. Pinned red by
+`found_meeting_rows::a_circle_come_round_to_a_boxed_gap_is_not_one_meeting`.
 
 ## Owed
 

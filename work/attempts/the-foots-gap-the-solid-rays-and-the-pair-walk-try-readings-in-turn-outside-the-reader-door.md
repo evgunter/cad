@@ -27,9 +27,13 @@ that unit leaves outside the door:
   logged, so a box scalar's extra pruning candidates lengthen the
   record with no decision turned.
 - The pose of a line and a conic (`geom-brep` `curve_pair::pose`'s
-  `first_road`): whether a found meeting is all of them, superseded
-  where the pose solves for the rest, whose answer is a pose and no
-  sign.
+  `first_road`): whether a found meeting is all of them, read before the
+  solve. **The door has no form for it**: a reading tried first, spliced
+  where it answers and leaving nothing where it does not, before a longer
+  one whose answer is a pose and no sign. `read_in_turn` records the
+  question's escalation where no attempt answers, and hands back only a
+  sign. So the site drops its own detached record, and under `probe` that
+  record's samples with it.
 
 For each: what the question is, what the reader hands back (all of it
 recorded, nothing else escaping), and a row that drives a document
