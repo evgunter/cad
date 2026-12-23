@@ -6442,9 +6442,8 @@ mod properties_pane_tests {
 
     /// **The placement editor's value rows are fields**: the editor on
     /// the startup copy, its identity bundle loaded. Each row is drawn as
-    /// its freedom's word and `=` (a literal's equation, `slide along x =
-    /// 0`) and, next after it, a field showing the number the bundle
-    /// holds — never a variable's raw id — and a value typed into one
+    /// its freedom's word and `=` in a field showing the number the bundle
+    /// holds and its unit — never a variable's raw id — and a value typed into one
     /// lands in the bundle as the field commits.
     #[test]
     fn the_placement_editors_value_rows_are_editable_number_fields() {
@@ -6476,7 +6475,7 @@ mod properties_pane_tests {
                     <pncad::document::Coord>::spin(axis),
                 ]
             })
-            .map(|coord| format!("{} =", coord.name()))
+            .map(|coord| format!("{} = ", coord.name()))
             .collect();
         let fields: Vec<(String, egui::Pos2)> = painted
             .windows(2)
@@ -6490,9 +6489,8 @@ mod properties_pane_tests {
         );
         for (text, _) in &fields {
             assert!(!text.contains('#'), "no field spells a raw id: {text:?}");
-            assert_eq!(
-                text.trim(),
-                "0",
+            assert!(
+                ["0 m", "0 pi rad"].contains(&text.as_str()),
                 "the identity's number reads as the number: {text:?}"
             );
         }
@@ -6501,7 +6499,7 @@ mod properties_pane_tests {
             .find(|pair| {
                 pair[0].0
                     == format!(
-                        "{} =",
+                        "{} = ",
                         <pncad::document::Coord>::slide(pncad::document::TargetAxis::X).name()
                     )
             })
