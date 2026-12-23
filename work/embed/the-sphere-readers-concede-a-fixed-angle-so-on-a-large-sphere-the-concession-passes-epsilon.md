@@ -37,10 +37,12 @@ limits are:
 At ε = 1e-9 each is a thousand times that. Past its limit such a joint is
 in the band, as on main.
 
-**The cluster.** Two copies of a shared meridian's row merge within the
-slack of each other, and a meeting between them is read as beside the
-row, however wide that is in metres. The bound, `R · 1.12e-14`, passes
-ε = 1e-12 from R of about 90, and is 1.1e-11 at R = 1000. This is open.
+**The cluster, held to ε by the unit `sphere-concession`.** Two copies of a
+shared meridian's row merge within the slack of each other, and a meeting
+between them is read as beside the row. That was conceded by its angle,
+whose bound, `R · 1.12e-14`, passes ε = 1e-12 from R of about 90 and is
+1.1e-11 at R = 1000. A cluster's own width is now decided within the band
+in metres, at the same site (`self_intersection_chart_concession`).
 
 **The session box** is 1000 in extent, so a whole ball reaches the
 cluster's bound at 1e-12 and not at the default 1e-9. A small face on a
@@ -53,16 +55,11 @@ overlap on
 (`a_disc_two_faces_overlap_on_is_conceded_only_within_the_tolerance`), and
 a strip between two rows of one meridian.
 
-## Owed
+**What it costs**, on balls cut into two lunes at twelve radii from 1e-6 to
+1000, poles in four directions, at ε = 1e-6, 1e-9 and 1e-12: no verdict
+moves. Ten tilted balls of R = 450 and more take one split at 1e-12 where
+they took none.
 
-- **The cluster's width taken to metres** by the record's radius and
-  decided on the band, as the pole's strip is: its own width, and not the
-  slack that bounds it, so that an ordinary large body is still read.
-- **The slack's other readers**, `sheets` (a cell's overlap with a copy of
-  its face) and `on_canonical_sheet`, and the other periodic charts: a
-  cylinder's, a cone's and a torus's.
-- **The reach's `few_ulps` of the parameter** (`present`'s clip and its
-  touch) reads a cell 1 to 16 ulps from an edge as holding none of the
-  face, which on a cylinder at `v = 1e3` drops up to 1.7e-12 m (found by a
-  reviewer of PR 10076).
-- A row at a radius where each bound passes ε.
+The slack's other readers, the other periodic charts, and the reach's
+`few_ulps` of the parameter are EMBEDCHART's
+`the-sheets-overlap-and-the-touch-concede-a-chart-length-so-on-a-large-curved-face-they-pass-epsilon`.

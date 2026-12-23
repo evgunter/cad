@@ -740,6 +740,26 @@ fn a_revolved_ball_holds_and_its_lunes_are_read_in_their_own_windows() {
     assert!(report.receipt.splits > 0, "{:?}", report.receipt);
 }
 
+/// **The two lunes of a large ball hold, read whole**: radii `180` and
+/// `900`, the second near the session box. At `ε = 1e-12` the slack the
+/// one-chart reading grants an angle spans two and ten tolerances there
+/// (`topo`'s `injective::chart_slack`), but the lunes' own rows and joints
+/// round within a float or two of each other and of the poles, which is
+/// within the tolerance. Red at `1e-12` if the reading declines by the
+/// slack and not by the angle that it concedes.
+#[test]
+fn the_two_lunes_of_a_large_ball_hold() {
+    for r in [180.0, 900.0] {
+        let p = |y: f64, b: f64| (Point2::new(0.0, y), b);
+        let mut lunes: Body<f64> =
+            revolved_about_y_at(vec![p(-r, 1.0), p(r, 0.0)], Revolution::Full, tol());
+        crate::seam_region_common::two_lunes(&mut lunes, tol());
+        let report = injective(&lunes, None, BUDGET);
+        assert_holds("the two lunes of a large ball", &report, &lunes);
+        assert_eq!(report.receipt.splits, 0, "R = {r}: {:?}", report.receipt);
+    }
+}
+
 /// **The flat cone**: the triangle `(0,0) (1,0) (0,k·ε)` revolved a full
 /// turn about `y`, in the sketch plane turned by `turn` (as built when
 /// `None`). The cone and the disc share the base circle and part at

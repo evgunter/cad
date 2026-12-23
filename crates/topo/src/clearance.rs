@@ -4446,8 +4446,8 @@ impl LocalMemo {
 /// sphere, and the argument holds for it: every mark encloses that
 /// realization's row and joints, and a station placed off a face, by its
 /// point door or by enclosures of its rows, is off it at every
-/// realization. A cluster wider than [`injective`]'s `chart_slack` refuses
-/// the pair, so width costs verdicts and never grants one.
+/// realization. A cluster wider than [`injective`]'s `chart_slack`, or than
+/// the band at the record's radius, refuses the pair, so width costs verdicts and never grants one.
 fn one_sphere<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
