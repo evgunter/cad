@@ -503,22 +503,20 @@ fn a_run_reaching_off_past_a_middle_in_the_gap_reads_off() {
 }
 
 /// **An end on the surface held by a near root, beside a far root whose
-/// run to it reads in the band's gap, refuses typed** (`cross::
-/// place_by_runs`). The near-Villarceau ellipse on R 10 / r 1, ε 1e-9,
-/// every crossing, the arc of two radians starting 1e-6 to 2e-3 m past it
-/// or stopping as far before it, the end within ε by the exact oracle. A
-/// near root's run to the end reads on, and the end has its meeting; a
-/// second root 1.57 rad along has a run to the same end whose middle
-/// stands just under Kε, in the gap, so whether that root joins the end
-/// turns on a run the band does not read, and the arc refuses over it,
-/// escalated, the end's meeting among what it found: a two-valued reading
-/// of that run, as not joined, answered these arcs. Every arc answered
-/// passes `conic_oracle::settled_meetings`.
+/// run to it leaves the surface, keeps only the near root's meeting**
+/// (`cross::place_by_runs`). The near-Villarceau ellipse on R 10 / r 1,
+/// ε 1e-9, every crossing, the arc of two radians starting 1e-6 to 2e-3 m
+/// past it or stopping as far before it, the end within ε by the exact
+/// oracle. A near root's run to the end reads on, and the end has its
+/// meeting. A second root 1.57 rad along has a run to the same end whose
+/// first middle stands just under Kε, in the gap, and which reaches past
+/// Kε further along: the run reads off, that root does not join the end,
+/// and every arc answers, passing `conic_oracle::settled_meetings`.
 #[test]
-fn a_far_roots_run_in_the_gap_beside_a_held_end_refuses() {
+fn a_far_roots_run_leaving_the_surface_beside_a_held_end_reads_off() {
     let (carrier, surface) = (near_villarceau_ellipse(10.0, 1.0), torus(10.0, 1.0));
     let exact = truth(&carrier, &surface);
-    let (mut answered, mut refused) = (0usize, 0usize);
+    let mut answered = 0usize;
     for &root in &exact.roots {
         for end in [SpanEnd::Start, SpanEnd::Stop] {
             for past in [1e-6, 1e-5, 1e-4, 1e-3, 2e-3] {
@@ -533,38 +531,18 @@ fn a_far_roots_run_in_the_gap_beside_a_held_end_refuses() {
                     "the end is on the surface"
                 );
                 let what = format!("at {root}, {end:?} {past:e} past");
-                match cross(&Span::new(&carrier, params), &surface, band()) {
-                    Ok(found) => {
-                        super::conic_oracle::settled_meetings(
-                            &found.meetings,
-                            &exact,
-                            params,
-                            band().zero(),
-                        )
-                        .unwrap_or_else(|why| panic!("{what}: {why}"));
-                        answered += 1;
-                    }
-                    Err(refusal) => {
-                        assert!(
-                            refusal.found.iter().any(|m| m.on_span.end() == Some(end)),
-                            "{what}: the end's meeting is among what the refusal found"
-                        );
-                        assert!(
-                            refusal.windows.iter().all(|w| matches!(
-                                w.why,
-                                super::cross::CrossWhy::Method {
-                                    fault: crate::curve_pair::MeetFault::Escalated(diag),
-                                    ..
-                                } if diag.predicate == Some("curve_face_end_run_at")
-                            )),
-                            "{what}: refused, escalated on the run's reading in the gap, got {:?}",
-                            refusal.windows
-                        );
-                        refused += 1;
-                    }
-                }
+                let found = cross(&Span::new(&carrier, params), &surface, band())
+                    .unwrap_or_else(|refusal| panic!("{what}: answers, got {refusal:?}"));
+                super::conic_oracle::settled_meetings(
+                    &found.meetings,
+                    &exact,
+                    params,
+                    band().zero(),
+                )
+                .unwrap_or_else(|why| panic!("{what}: {why}"));
+                answered += 1;
             }
         }
     }
-    assert_eq!((answered, refused), (37, 23), "(answered, refused)");
+    assert_eq!(answered, 60, "every crossing, both ends, five offsets");
 }
