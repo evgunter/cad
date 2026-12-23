@@ -6350,19 +6350,21 @@ mod callout_leader_tests {
     use super::{CALLOUT_WIDTH, CalloutWanted, Stands, place_callouts};
 
     /// **A callout whose point the overflow line covers is said in the
-    /// line**: in a room the line fills, it has no place clear of the
-    /// point, and the callout is given none.
+    /// line**: a line with no place clear of the point stands over it, and
+    /// the callout is given no place, though there is room for one under
+    /// the line.
     #[test]
     fn a_callout_whose_point_the_line_covers_is_given_no_place() {
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
+        let point = egui::pos2(150.0, 100.0);
         let wanted = [CalloutWanted {
             size: egui::vec2(60.0, 30.0),
-            stands: Stands::Over(egui::pos2(150.0, 20.0)),
+            stands: Stands::Over(point),
         }];
-        let line = egui::vec2(284.0, 160.0);
+        let line = egui::vec2(284.0, 140.0);
         let (places, at) = place_callouts(rect, &wanted, &[false], Some(line));
         let at = at.expect("the line always has a place");
-        assert!(at.contains(egui::pos2(150.0, 20.0)), "the premise: {at:?}");
+        assert!(at.contains(point), "the premise: {at:?}");
         assert_eq!(places, [None]);
     }
 
