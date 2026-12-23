@@ -2229,3 +2229,8 @@ mod tests {
 #[cfg(test)]
 #[path = "sphere_region_spline_rows.rs"]
 mod sphere_region_spline_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "sphere_stand_rows.rs"]
+mod sphere_stand_rows;

@@ -767,3 +767,8 @@ impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
 #[cfg(test)]
 #[path = "ruled_region_rows.rs"]
 mod ruled_region_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "cone_stand_rows.rs"]
+mod cone_stand_rows;

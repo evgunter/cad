@@ -1,0 +1,379 @@
+//! **A cone's parallel leg reads an edge that stands off its cone on the
+//! right side, at every half-angle**
+//! ([`geom_brep::curve_pair::on_surface::SurfaceCurve`]'s surface square
+//! to the cone along the leg): the strip of a cone between two of its
+//! sections, the face's cone moved along its normal under them. A
+//! station's side is read off the edge's foot on the face's cone along the
+//! station's ruling.
+
+use super::*;
+use crate::region::{
+    Path, RegionEdge, fixture_spline_of_conic, fixture_turn, fixture_turn_interval, read_path,
+};
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use geom::Curve3;
+use geom_core::{Interval, Point2, Real};
+
+/// The half-angles, in degrees.
+const HALF_ANGLES: [f64; 7] = [5.0, 20.0, 45.0, 70.0, 80.0, 89.0, 89.9];
+
+/// What the strip's two edges are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Edges {
+    /// Two of the cone's parallels.
+    Circles,
+    /// Two plane sections tilted half way to the rulings.
+    Ellipses,
+    /// The same on splines.
+    Splines,
+}
+
+/// The cone the edges lie on, its apex at the origin.
+#[derive(Clone, Copy, Debug)]
+struct Pose {
+    half_angle: f64,
+    edges: Edges,
+    /// How far the face's cone stands along its normal from the edges'.
+    moved: f64,
+}
+
+/// Readings that name the right side, the wrong one, and none.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Tally {
+    right: usize,
+    wrong: usize,
+    unread: usize,
+}
+
+impl Tally {
+    fn note(&mut self, got: Option<bool>, want: bool) {
+        match got {
+            Some(got) if got == want => self.right += 1,
+            Some(_) => self.wrong += 1,
+            None => self.unread += 1,
+        }
+    }
+}
+
+impl Pose {
+    /// The edges' planes' tilt.
+    fn tip(&self) -> f64 {
+        match self.edges {
+            Edges::Circles => 0.0,
+            Edges::Ellipses | Edges::Splines => (FRAC_PI_2 - self.half_angle) / 2.0,
+        }
+    }
+
+    /// How far down the axis the face's apex stands.
+    fn up(&self) -> f64 {
+        -self.moved / self.half_angle.sin()
+    }
+
+    fn face(&self) -> geom::Surface<f64> {
+        geom::Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, self.up()),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            half_angle: geom::HalfAngle::fixture(self.half_angle),
+        }
+    }
+
+    /// The plane section at `level`, at the azimuth `u`.
+    fn point(&self, level: f64, u: f64) -> Point3<f64> {
+        let ((sin, cos), (st, ct)) = (self.half_angle.sin_cos(), self.tip().sin_cos());
+        let slant = level * cos / (ct * cos - st * sin * u.cos());
+        Point3::new(slant * sin * u.cos(), slant * sin * u.sin(), slant * cos)
+    }
+
+    fn section(&self, level: f64) -> Curve3<f64> {
+        let (p, q) = (self.point(level, 0.0), self.point(level, PI));
+        let centre = p.mid(q);
+        let size = geom_core::Size::fixture;
+        if self.edges == Edges::Circles {
+            return Curve3::circle(
+                centre,
+                Vec3::new(0.0, 0.0, 1.0),
+                size((p - q).norm() / 2.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            );
+        }
+        let (st, ct) = self.tip().sin_cos();
+        let minor = ((centre.z * self.half_angle.tan()).powi(2) - centre.x.powi(2)).sqrt();
+        Curve3::ellipse(
+            centre,
+            Vec3::new(-st, 0.0, ct),
+            size((p - q).norm() / 2.0),
+            size(minor),
+            Vec3::new(ct, 0.0, st),
+        )
+        .unwrap()
+    }
+
+    fn region(&self, levels: [f64; 2]) -> RuledFaceRegion<f64> {
+        let mut edges = Vec::new();
+        for (level, forward) in levels.into_iter().zip([true, false]) {
+            let conic = self.section(level);
+            for (t0, t1) in [(0.0, PI), (PI, TAU)] {
+                let spline = self.edges == Edges::Splines;
+                edges.push(RegionEdge {
+                    edge: crate::EdgeKey::default(),
+                    r#loop: crate::entity::LoopKey::default(),
+                    cycle: 0,
+                    carrier: if spline {
+                        fixture_spline_of_conic(&conic, (t0, t1))
+                    } else {
+                        conic.clone()
+                    },
+                    t0: if spline { 0.0 } else { t0 },
+                    t1: if spline { 1.0 } else { t1 },
+                    turn: (!spline).then(|| fixture_turn(t0, t1)).flatten(),
+                    forward,
+                    slit: false,
+                });
+            }
+        }
+        on(&self.face(), edges)
+    }
+
+    /// The edge's foot on the face's cone at the azimuth `u`: its slant.
+    fn foot(&self, level: f64, u: f64) -> f64 {
+        let p = self.point(level, u);
+        let (sin, cos) = self.half_angle.sin_cos();
+        p.x.hypot(p.y) * sin + (p.z - self.up()) * cos
+    }
+
+    /// Every station a few bands to a thousand from an edge's foot along
+    /// its ruling and past the band from it, and whether it is in the
+    /// strip.
+    fn stations(&self, levels: [f64; 2], band: Band) -> Vec<((f64, f64), bool)> {
+        let (top, sin) = (band.escalate(), self.half_angle.sin());
+        let mut out = Vec::new();
+        for u in [0.3, 1.6, 2.9, -0.2, -2.0] {
+            for (level, inner) in levels.into_iter().zip([1.0, -1.0]) {
+                for k in [1.2, 2.0, 5.0, 15.0, 100.0, 1000.0] {
+                    for side in [1.0, -1.0] {
+                        let slant = self.foot(level, u);
+                        let v = slant + side * k * top;
+                        // Least over the edge's foot nearby, on the cone
+                        // rolled flat about the station.
+                        let from = |w: f64| (self.foot(level, u + w) - v).hypot(slant * sin * w);
+                        let reach = 1.5 * k * top / (slant * sin);
+                        let (mut lo, mut hi) = (-reach, reach);
+                        for _ in 0..60 {
+                            let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+                            if from(a) < from(b) { hi = b } else { lo = a }
+                        }
+                        if from(0.5 * (lo + hi)) > 1.05 * top {
+                            out.push(((u, v), side * inner > 0.0));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+fn on<T: geom::StoresFoot>(
+    surface: &geom::Surface<T>,
+    edges: Vec<RegionEdge<T>>,
+) -> RuledFaceRegion<T> {
+    let geom::Surface::Cone { frame, .. } = surface else {
+        unreachable!("the rows' face is a cone's")
+    };
+    let hull = edges
+        .iter()
+        .map(|e| {
+            e.carrier
+                .cover_over(geom::cover::ParamWindow::new(e.t0, e.t1))
+                .unwrap_or_else(|_| panic!("an edge's cover"))
+        })
+        .reduce(geom::cover::Cover::hull);
+    RuledFaceRegion {
+        charted: Charted::record(crate::SurfaceKey::default(), surface),
+        surface: Ruled::of(surface).unwrap(),
+        sense: geom_brep::FaceSense::ALONG,
+        reach: RuledReach::Apex(geom_brep::ExtentBall::of_cover_from(
+            hull.as_ref(),
+            frame.origin(),
+        )),
+        edges,
+    }
+}
+
+/// The region at `Interval`, every number a point.
+fn enclosed(region: &RuledFaceRegion<f64>) -> RuledFaceRegion<Interval> {
+    let edges = region.edges.iter().map(|e| RegionEdge {
+        edge: e.edge,
+        r#loop: e.r#loop,
+        cycle: e.cycle,
+        carrier: e.carrier.fixture_at(geom_core::lift::Embed),
+        t0: Interval::from_f64(e.t0),
+        t1: Interval::from_f64(e.t1),
+        turn: e
+            .turn
+            .as_ref()
+            .and_then(|_| fixture_turn_interval(e.t0, e.t1)),
+        forward: e.forward,
+        slit: e.slit,
+    });
+    on(
+        &region.charted.surface().fixture_at(geom_core::lift::Embed),
+        edges.collect(),
+    )
+}
+
+/// One region's stations, read by the door, and by each of the two
+/// parallel legs alone.
+fn read<T: geom::StoresFoot + geom_brep::ScalarLanes>(
+    region: &RuledFaceRegion<T>,
+    stations: &[((f64, f64), bool)],
+    band: Band,
+) -> [Tally; 2] {
+    let [mut door, mut legs] = [Tally::default(); 2];
+    let surface = region.charted.surface();
+    for &((u, v), want) in stations {
+        let (u, v) = (T::from_f64(u), T::from_f64(v));
+        door.note(
+            region.contains(surface.eval(u, v), band).ok().flatten(),
+            want,
+        );
+        let foot = QueryFoot::of_chart(surface, Point2::new(u, v));
+        for forward in [true, false] {
+            let path = Path::Single {
+                parallel: true,
+                forward,
+            };
+            legs.note(read_path(region, foot, path, band).ok(), want);
+        }
+    }
+    [door, legs]
+}
+
+/// The two bands a region is handed at the tolerance `eps`: the trim's,
+/// whose top is the tolerance, and the run's own.
+fn bands(eps: f64) -> [Band; 2] {
+    [
+        Band::new(0.5 * eps, eps).unwrap(),
+        Band::new(eps, 10.0 * eps).unwrap(),
+    ]
+}
+
+/// The levels the strip's edges meet the axis's side at.
+const LEVELS: [f64; 2] = [1.0, 3.0];
+
+/// How each pose's edges stand off the face's cone at the tolerance `eps`.
+fn stands(eps: f64) -> [f64; 3] {
+    [0.0, 0.9 * eps, -0.9 * eps]
+}
+
+/// Asserts that no station of any pose of `edges` reads a wrong side, at
+/// the door or along a parallel leg, and that the door reads every one:
+/// at `f64`, and one in four at `Interval`. Splines' stations the door may
+/// leave to the spline's own boundary reading.
+fn no_wrong_side(edges: Edges, eps: f64) {
+    for band in bands(eps) {
+        for deg in HALF_ANGLES {
+            for moved in stands(eps) {
+                let pose = Pose {
+                    half_angle: deg.to_radians(),
+                    edges,
+                    moved,
+                };
+                let region = pose.region(LEVELS);
+                let stations = pose.stations(LEVELS, band);
+                assert!(stations.len() >= 90, "{pose:?}: {}", stations.len());
+                let some: Vec<_> = stations.iter().copied().step_by(4).collect();
+                let lifted = enclosed(&region);
+                for (scalar, n, [door, legs]) in [
+                    ("f64", stations.len(), read(&region, &stations, band)),
+                    ("Interval", some.len(), read(&lifted, &some, band)),
+                ] {
+                    let what = format!("{pose:?} at {band:?}, {scalar}: {door:?} {legs:?}");
+                    assert_eq!((door.wrong, legs.wrong), (0, 0), "{what}");
+                    if edges == Edges::Splines {
+                        assert!(20 * door.right >= 15 * n, "{what}");
+                    } else {
+                        assert_eq!(door.right, n, "{what}");
+                    }
+                    // A parallel leg runs beside a parallel edge and meets
+                    // nothing; it crosses an ellipse all but anywhere.
+                    if edges == Edges::Ellipses {
+                        assert!(20 * legs.right >= 19 * 2 * n, "{what}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A station beside an edge off its cone reads its side**, at every
+/// half-angle and tolerance. Across the leg's own plane an edge `m` off
+/// the cone is met `m·tan a` along the slope from its foot, and up to 5
+/// stations in 12 read the wrong side.
+#[test]
+fn beside_an_ellipse_every_station_reads_its_side() {
+    for eps in [1e-6, 1e-9, 1e-12] {
+        no_wrong_side(Edges::Ellipses, eps);
+    }
+}
+
+/// [`beside_an_ellipse_every_station_reads_its_side`], the edges two of
+/// the cone's parallels.
+#[test]
+fn beside_a_parallel_every_station_reads_its_side() {
+    for eps in [1e-6, 1e-9, 1e-12] {
+        no_wrong_side(Edges::Circles, eps);
+    }
+}
+
+/// [`beside_an_ellipse_every_station_reads_its_side`], the same edges on
+/// splines.
+#[test]
+fn beside_a_spline_no_station_reads_a_wrong_side() {
+    for eps in [1e-6, 1e-9, 1e-12] {
+        no_wrong_side(Edges::Splines, eps);
+    }
+}
+
+/// **An edge on the other nappe is no crossing of a parallel leg**: the
+/// sphere about the apex that the leg's edges are read across cuts the
+/// cone in the leg's mirror as well. Under the strip stands another on the
+/// other nappe, its edges sections that cross the mirror, or a parallel
+/// that is the mirror of the station's own.
+#[test]
+fn an_edge_on_the_other_nappe_is_no_crossing() {
+    let [band, _] = bands(1e-9);
+    for deg in [5.0_f64, 45.0, 80.0, 89.0] {
+        let pose = Pose {
+            half_angle: deg.to_radians(),
+            edges: Edges::Ellipses,
+            moved: 0.0,
+        };
+        let one = pose.region(LEVELS);
+        let stations = pose.stations(LEVELS, band);
+        let both = |mirrored: RuledFaceRegion<f64>| {
+            on(&pose.face(), [one.edges.clone(), mirrored.edges].concat())
+        };
+        let n = stations.len();
+        let [door, legs] = read(&both(pose.region(LEVELS.map(|l| -l))), &stations, band);
+        assert_eq!(
+            (door.right, legs.right),
+            (n, 2 * n),
+            "{deg}°: {door:?} {legs:?}"
+        );
+        for &((u, v), want) in stations.iter().step_by(7) {
+            // The parallel whose slant is the station's.
+            let level = v * pose.half_angle.cos();
+            let rings = Pose {
+                edges: Edges::Circles,
+                ..pose
+            };
+            let region = both(rings.region([-level, -2.0 * level]));
+            let [door, legs] = read(&region, &[((u, v), want)], band);
+            assert_eq!((door.right, legs.right), (1, 2), "{deg}° at {u}, {v}");
+        }
+    }
+}
