@@ -412,29 +412,53 @@ fn arced(loops: &[&[(f64, f64, f64)]], z0: f64, h: f64) -> AtRestBody<f64> {
     fin("arced", extruded(sketch_at(z0), loops, h, Tol::witness()))
 }
 
-/// The plate [−1, 2]² × [−0.5, 0] with a unit hole through it, the
-/// hole's side from (0, 0) to (1, 0) an arc of bulge `hole`, below its
-/// chord where positive.
-fn holed_plate(hole: f64) -> AtRestBody<f64> {
-    arced(
-        &[
-            &[
-                (-1.0, -1.0, 0.0),
-                (2.0, -1.0, 0.0),
-                (2.0, 2.0, 0.0),
-                (-1.0, 2.0, 0.0),
-            ],
-            &[
-                (0.0, 0.0, hole),
-                (1.0, 0.0, 0.0),
-                (1.0, 1.0, 0.0),
-                (0.0, 1.0, 0.0),
-            ],
-        ],
-        -0.5,
-        0.5,
-    )
+/// The plate's outline, [−1, 2]².
+const RIM: [(f64, f64, f64); 4] = [
+    (-1.0, -1.0, 0.0),
+    (2.0, -1.0, 0.0),
+    (2.0, 2.0, 0.0),
+    (-1.0, 2.0, 0.0),
+];
+
+/// The unit square, its side from (0, 0) to (1, 0) an arc of `bulge`,
+/// below its chord where positive: the hole's outline, and the boss's.
+fn hole_side(bulge: f64) -> [(f64, f64, f64); 4] {
+    [
+        (0.0, 0.0, bulge),
+        (1.0, 0.0, 0.0),
+        (1.0, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+    ]
 }
+
+/// The slab's outline, below the hole and beside the kept edge of bulge
+/// `kept`.
+fn beside(kept: f64) -> [(f64, f64, f64); 4] {
+    [
+        (1.0, 0.0, -kept),
+        (0.0, 0.0, 0.0),
+        (0.0, -0.75, 0.0),
+        (1.0, -0.75, 0.0),
+    ]
+}
+
+/// The plate over [`RIM`], z −0.5..0, with the hole [`hole_side`] through
+/// it.
+fn holed_plate(hole: f64) -> AtRestBody<f64> {
+    arced(&[&RIM, &hole_side(hole)], -0.5, 0.5)
+}
+
+/// The middles of the plate top's edges but the hole's arc: the plate's
+/// four, then the hole's other three.
+const REST: [(f64, f64); 7] = [
+    (-1.0, 0.5),
+    (2.0, 0.5),
+    (0.5, -1.0),
+    (0.5, 2.0),
+    (0.0, 0.5),
+    (1.0, 0.5),
+    (0.5, 1.0),
+];
 
 /// The bulges of the hole's side and of the kept edge between its ends,
 /// which runs below it in the plate: both arcs above their chord, the
@@ -455,28 +479,12 @@ const LENSES: [(f64, f64); 4] = [(-0.6, -0.2), (-0.6, 0.0), (0.2, 0.6), (0.0, 0.
 /// the kept edge read as its chord, the last two do the same.
 #[test]
 fn a_boss_over_a_holes_arc_discards_the_plates_top_to_its_rim() {
-    let rest = [
-        "(-1,0.5,0)",
-        "(2,0.5,0)",
-        "(0.5,-1,0)",
-        "(0.5,2,0)", // the plate's
-        "(0,0.5,0)",
-        "(1,0.5,0)",
-        "(0.5,1,0)", // the hole's
-    ]
-    .map(String::from)
-    .into();
+    let rest: BTreeSet<String> = REST
+        .iter()
+        .map(|(x, y)| rounded(&format!("({x:.3},{y:.3},0.000)")))
+        .collect();
     for (hole, kept) in LENSES {
-        let boss = arced(
-            &[&[
-                (0.0, 0.0, kept),
-                (1.0, 0.0, 0.0),
-                (1.0, 1.0, 0.0),
-                (0.0, 1.0, 0.0),
-            ]],
-            0.0,
-            0.5,
-        );
+        let boss = arced(&[&hole_side(kept)], 0.0, 0.5);
         let out = op_fates("∖", &boss, &holed_plate(hole));
         let label = format!("hole {hole}, kept {kept}");
         let want = 0.5 * (1.0 + cut_off(kept));
@@ -501,16 +509,7 @@ fn a_boss_over_a_holes_arc_discards_the_plates_top_to_its_rim() {
 fn a_slab_beside_a_holes_arc_meets_its_plate_alike_in_either_order() {
     for (hole, kept) in [LENSES[0], LENSES[2]] {
         let plate = holed_plate(hole);
-        let slab = arced(
-            &[&[
-                (1.0, 0.0, -kept),
-                (0.0, 0.0, 0.0),
-                (0.0, -0.75, 0.0),
-                (1.0, -0.75, 0.0),
-            ]],
-            -0.5,
-            0.5,
-        );
+        let slab = arced(&[&beside(kept)], -0.5, 0.5);
         let label = format!("hole {hole}, kept {kept}");
         let [mut p, mut q] = [(&slab, &plate), (&plate, &slab)].map(|(x, y)| op_fates("∩", x, y));
         let want = 0.5 * (0.75 - cut_off(kept));
@@ -521,5 +520,103 @@ fn a_slab_beside_a_holes_arc_meets_its_plate_alike_in_either_order() {
             "{label}"
         );
         assert_eq!(p, q, "{label}: the two orders");
+    }
+}
+
+/// Where a posed row puts its operands: mirrored in x 0.5 or not, then
+/// moved.
+struct Pose {
+    label: &'static str,
+    mirrored: bool,
+    motion: RigidMotion<f64>,
+}
+
+impl Pose {
+    /// `loops` extruded as [`arced`] does, in this pose. A mirrored
+    /// loop runs the other way round.
+    fn arced(&self, loops: &[&[(f64, f64, f64)]], z0: f64, h: f64) -> AtRestBody<f64> {
+        let loops: Vec<Vec<_>> = loops
+            .iter()
+            .map(|l| {
+                l.iter()
+                    .map(|&(x, y, b)| match self.mirrored {
+                        true => (1.0 - x, y, -b),
+                        false => (x, y, b),
+                    })
+                    .collect()
+            })
+            .collect();
+        let loops: Vec<&[_]> = loops.iter().map(Vec::as_slice).collect();
+        let still = arced(&loops, z0, h);
+        fin(
+            self.label,
+            topo::transform_rigid(&still, &self.motion).expect("moved"),
+        )
+    }
+
+    /// The point (x, y, 0) in this pose, as [`OpFates::bounds`] spells it.
+    fn at(&self, (x, y): (f64, f64)) -> String {
+        let x = if self.mirrored { 1.0 - x } else { x };
+        let p = self
+            .motion
+            .transform_point(geom_core::Point3::new(x, y, 0.0));
+        rounded(&format!("({:.3},{:.3},{:.3})", p.x, p.y, p.z))
+    }
+}
+
+/// The poses: the mirror image runs each ring the other way round, and
+/// turned over, the cut face's outward normal points down.
+fn poses() -> [Pose; 3] {
+    let turn = |axis, by| RigidMotion::rotation(axis, by).expect("a rotation");
+    [
+        ("mirrored", true, RigidMotion::identity()),
+        ("turned", false, turn(UnitVec3::exact_z(), 0.7)),
+        ("turned over", false, turn(UnitVec3::exact_x(), 2.9)),
+    ]
+    .map(|(label, mirrored, motion)| Pose {
+        label,
+        mirrored,
+        motion,
+    })
+}
+
+/// **[`a_boss_over_a_holes_arc_discards_the_plates_top_to_its_rim`]
+/// mirrored, turned and turned over**, at the first of [`LENSES`].
+#[test]
+fn a_boss_over_a_holes_arc_discards_alike_in_every_pose() {
+    let (hole, kept) = LENSES[0];
+    for pose in poses() {
+        let label = pose.label;
+        let plate = pose.arced(&[&RIM, &hole_side(hole)], -0.5, 0.5);
+        let boss = pose.arced(&[&hole_side(kept)], 0.0, 0.5);
+        let out = op_fates("∖", &boss, &plate);
+        let want = 0.5 * (1.0 + cut_off(kept));
+        assert_eq!(out.volume, (want * 1e6).round() as i64, "{label}: the boss");
+        let rest: BTreeSet<String> = REST.iter().map(|&p| pose.at(p)).collect();
+        assert_eq!(
+            out.bounds.iter().filter(|(_, b)| *b == rest).count(),
+            1,
+            "{label}: the plate's top less the lens: {:?}",
+            out.bounds
+        );
+    }
+}
+
+/// **A slab beside a hole's arc meets its plate mirrored, turned and
+/// turned over**, at the first of [`LENSES`], the plate the operand cut.
+#[test]
+fn a_slab_beside_a_holes_arc_meets_its_plate_in_every_pose() {
+    let (hole, kept) = LENSES[0];
+    for pose in poses() {
+        let plate = pose.arced(&[&RIM, &hole_side(hole)], -0.5, 0.5);
+        let slab = pose.arced(&[&beside(kept)], -0.5, 0.5);
+        let out = op_fates("∩", &slab, &plate);
+        let want = 0.5 * (0.75 - cut_off(kept));
+        assert_eq!(
+            out.volume,
+            (want * 1e6).round() as i64,
+            "{}: the slab",
+            pose.label
+        );
     }
 }
