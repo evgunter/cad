@@ -26,6 +26,7 @@ pub mod certify_half;
 pub mod constant;
 pub mod decision;
 pub mod dual;
+mod ends;
 pub mod exact;
 pub mod interval;
 pub mod k_stats;
@@ -78,6 +79,7 @@ pub use decision::{Decision, Escalation, Names, Predicate};
 pub use dual::{
     CompiledSlotCount, Dual, Dual64, Dual64x4, DualInterval, SlotCount, Slots, Tangent, TangentSlot,
 };
+pub use ends::Ends;
 pub use interval::Interval;
 #[cfg(feature = "probe")]
 pub use k_stats::{MarginSample, Probe, SampleOutcome};
