@@ -577,12 +577,6 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
 ///   distance between two lines is affine along them, so it is greatest at
 ///   an end), so the error is the carrier's bound plus those residuals.
 ///
-/// *Not yet* on a torus whose edge's plane all but touches it: a leg of the
-/// torus's region is crossed with that plane and not with the edge
-/// ([`geom_brep::curve_pair::on_surface::direction`]), so the trim read is
-/// the plane's section, which can lie many times this error away
-/// (`work/embed/a-torus-leg-is-crossed-with-the-edges-plane-whose-section-can-lie-past-the-trims-error.md`).
-///
 /// A vertex's error is the greatest of its edges' there, each with its
 /// pinned ends.
 #[derive(Debug, Clone, Copy, PartialEq)]
