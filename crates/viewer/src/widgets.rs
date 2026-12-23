@@ -576,7 +576,7 @@ fn wrapped_in_region(
     )
 }
 
-/// The tag a [`column`] is found by.
+/// The tag a [`column()`] is found by.
 const COLUMN: &str = "a pane's column";
 
 /// **A pane's column**: `add`, in a region whose right-hand edge its rows
@@ -593,7 +593,7 @@ pub(crate) fn column<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R)
         .inner
 }
 
-/// **How far past its [`column`]'s right-hand edge `ui` has been
+/// **How far past its [`column()`]'s right-hand edge `ui` has been
 /// widened**, in points: nothing outside a column. The edge is the
 /// narrowest that `ui` and the regions between it and the column began
 /// with.
