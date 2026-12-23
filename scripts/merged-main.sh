@@ -9,7 +9,7 @@
 #   fork         the merge bases of BASE and merged_main: where they parted
 #
 # The last two are what the gates' ratchets read (scripts/gates/lib.sh, "WHAT A
-# RATCHET COMPARES WITH"), and are empty where BASE is on MAIN. Needs the
+# RATCHET COMPARES WITH"), and are empty where BASE is MAIN's tip. Needs the
 # history; `--selftest` runs it on a small one.
 set -euo pipefail
 

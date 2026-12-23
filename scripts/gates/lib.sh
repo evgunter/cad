@@ -179,8 +179,8 @@ gate_ladder_entry_points() {
 # work. `GATE_MERGED_MAIN` then lists the commits of main it merges in, and
 # `GATE_FORK` those where the base and they parted. `scripts/merged-main.sh`
 # computes both, for ci.yml's filter and for a local run (`merged-main.sh
-# BRANCH origin/main`, with `GATE_BASE=BRANCH`), and both are empty for a PR
-# to main. `census_ratchet.py` states what a count is then held to.
+# BRANCH origin/main`, with `GATE_BASE=BRANCH`), and both are empty where the
+# base is main's tip. `census_ratchet.py` states what a count is then held to.
 
 # gate_base_require — `GATE_BASE` and each of `GATE_MERGED_MAIN` and
 # `GATE_FORK` name a commit or tree in the root's repository, or the gate

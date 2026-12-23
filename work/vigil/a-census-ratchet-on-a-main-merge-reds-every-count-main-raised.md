@@ -48,8 +48,8 @@ seven gates that compare with `GATE_BASE` all go through it, by
 filter job and for a local run. The merged main is HEAD's merge bases with
 main, less the base's own ancestors. That is narrower than the `carried` list
 the fast-set check takes, which also holds main's tip: a rise main took after
-the merge is not in the tree, so excusing it would hide this change's own. A
-PR to main has empty lists and one comparison.
+the merge is not in the tree, so excusing it would hide this change's own.
+Where the base is main's tip both lists are empty and there is one comparison.
 
 Replayed on three main merges into `embedgate/gate`, no count rises: PR 9689
 (base `c4175e1de3`, main `1f6c5958fc`), whose nine files red against the base
