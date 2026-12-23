@@ -36,3 +36,17 @@
 
 - Fix pass: session_018u3gVJnC1RY17zcJSTvFzd (Opus), 2026-12-23T16:29:31Z to 2026-12-23T19:06:48Z. Tokens in/out/cache write/cache read: 151/108,895/354,133/23,927,258.
 - Second reviewer: **Opus**, session_018u3gVKV1vV3Vsime2pL2vH, dispatched 2026-12-23T19:11:04Z on the head `43eceb981b`, base `3c28e30856` (PR 9999), the whole unit. Brief `briefs/review-head-by-a-guess-second.md` @ ecb9ae3a469.
+- Second review: Opus 5.6 (served `claude-opus-5-6`), 2026-12-23T19:11:04Z to 2026-12-23T19:46:57Z (36 min by the harness), tokens 63 / 60,481 / 270,604 / 7,632,229. **APPROVE-WITH-FIXES, 0 MAJOR / 4 MINOR / 2 NOTE**, 9 style items, rubric 4/4/3. Report: `PR-10124-R2.md`.
+
+| finding of the second review | adjudication |
+|---|---|
+| M1 a run-off's end is read by the trim alone, so an edge that steps over the trim high ends its head inside the band (DEMONSTRATED on 18 and 92 heads, on no body) | TAKEN: the first review's MAJOR, half mended |
+| M2 a head past the band is named `Inside` where its foot is undecided (DEMONSTRATED, 4 of 27) | TAKEN |
+| M3 a doc and a tracker row say that no foot is searched on a posed window (DEMONSTRATED) | TAKEN |
+| M4 two mutants survive: the window's least, the piece's length by one speed (DEMONSTRATED) | TAKEN |
+| N1 a rise to 10.95 to 10.99 eps, then a dip, is refused where the parent cleared it (DEMONSTRATED) | no change: the rule's own answer; the body says it |
+| N2 no gate run at the head | no change: a draft, run locally |
+| style: the argued premise, four readers of one distance, `off_trim`'s two homes, the bool of `course`, `give`, `RISE_PIECES` | TAKEN |
+| style: `gives_up`'s bars, one module for the `dead_code` marks | no change: the marks go with the rest ask |
+
+- What the second raised and the first did not: all of M1 to M4 and N1. M1 is in code that the fix pass wrote; M3 and M4's two bars stood, or their like, on the first head.
