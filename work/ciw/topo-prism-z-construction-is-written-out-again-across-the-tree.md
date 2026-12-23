@@ -138,9 +138,13 @@ inside a `macro_rules!` body.
 because it was not a difference.** It read: *"its bottom plane takes
 `[c, b, a]` rather than the reversed-profile list."* For a profile
 `[a, b, c]` the reversed list `prism_ops` builds is `[a, c, b]`, which
-is a **cyclic rotation** of `[c, b, a]` — and `geom_brep::newell_plane`
-anchors at the centroid and sums a cyclic cross product, so it is
-rotation-invariant and both spellings give the same plane. The verdict
+is a **cyclic rotation** of `[c, b, a]` — and `geom_brep::newell_plane`'s
+normal sum is the loop's vector area, the same real from any start, so
+both spellings give the same plane in the reals. (Since 2026-12-22
+`newell_plane` also reads a fan from the loop's first vertex, so two
+rotations of a loop can round apart and, on a thin strip at a fine ε,
+certify differently: `work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`.)
+The verdict
 survives on the two substantive reasons (the `PlacedSegment` rims and
 the `ExtrudedPoint` struts), which is what the dump comparison actually
 turned on. Recorded rather than quietly deleted: a wrong reason in a

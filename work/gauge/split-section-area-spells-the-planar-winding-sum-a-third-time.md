@@ -73,6 +73,39 @@ area; listed so the next sweep does not re-find them:**
 - `crates/step-import/src/recognize.rs` — Newell over a control net's
   boundary ring to recognize a plane; normal only.
 
+## The Newell normal's own spellings (2026-12-22, PR 9759)
+
+The plane-normal cross-sum, the copies listed above as "normal only", is
+a class of its own, and its spellings now read it differently. Each
+should come from one home that states its evaluation, rather than each
+choosing its anchor and its cross:
+
+- `crates/geom-brep/src/newell.rs`, `newell_plane` (test-support): a fan
+  about the first vertex, each triangle crossed at its vertex opposite
+  its longest edge, met with the cyclic sum about the centroid
+  (`Real::meet_readings`), and at `f64` the centroid form's plane where
+  the fan's is refused.
+- `crates/topo/src/loop_winding.rs:546–554` (`winding_sum`):
+  a fan about the first point, each term `(p − p0) × (next − p0)`
+  crossed at `p0`.
+- `crates/mesh/src/planar.rs`, `chart_frame`: the cyclic sum translated
+  to the walk's first point.
+- (`crates/topo/src/test_support_meeting.rs`, `fin_crown_body`'s
+  `plane_of`, which crossed two edges at one corner for the face holding
+  the fin's mouth corners, is gone in the same PR. `newell_plane` now
+  certifies that face, and the fin builds alike at the default ε and at
+  1e-12.)
+- `crates/topo/src/splitting/join.rs`, `certify_section_area`: the 3-D
+  chord Newell about the first vertex (above).
+- `crates/step-import/src/recognize.rs`: Newell over a control net's
+  boundary ring (above).
+
+A thin strip or a needle is where they part. Crossed at `p0`, a triangle
+whose two long sides are nearly parallel rounds about their product
+against an area about one of them times the width; the centroid form
+carries the centroid's rounding into every term
+(`work/embedgate/the-slotted-pyramid-floors-at-eps-1e-12.md`).
+
 ## What the taker owes
 
 Decide whether `loop_vector_area` (exact, spline-aware) or
