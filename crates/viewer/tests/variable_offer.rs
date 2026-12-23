@@ -681,4 +681,326 @@ mod standing {
         );
         assert_eq!(held(&session, "gap"), None, "neither is written");
     }
+
+    fn escape(driver: &mut Driver) {
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+    }
+
+    /// Presses the form's Create, picking a length where it asks.
+    fn create(driver: &mut Driver) {
+        if driver.shows("scalar") {
+            let nth = driver
+                .screen()
+                .iter()
+                .filter(|run| run.text == "length")
+                .count()
+                - 1;
+            driver.click("length", nth).expect("the form's length");
+            driver.settle().expect("settles");
+        }
+        click(driver, CREATE);
+    }
+
+    /// How the variable `name` is defined, where it is.
+    fn defined(driver: &Driver, name: &str) -> bool {
+        let doc = driver.session().committed_doc();
+        let var = doc.var_named(name).expect("declared");
+        doc.var(var).expect("held").def().defined().is_some()
+    }
+
+    /// Escape in the field ends the offer its text raised, in a value's
+    /// field and in a variable's row: what is made after is entered nowhere.
+    #[test]
+    fn escape_ends_the_offer() {
+        let mut driver = rectangle("offer-escape-slot");
+        click(&mut driver, "0.01 m");
+        enter(&mut driver, "gap");
+        escape(&mut driver);
+        create(&mut driver);
+        assert!(held(driver.session(), "gap").is_some());
+        assert!(
+            !slots(&driver).iter().any(|row| row.contains("gap")),
+            "{:?}",
+            slots(&driver)
+        );
+
+        let mut driver = with_t("offer-escape-row");
+        enter(&mut driver, "gap");
+        escape(&mut driver);
+        create(&mut driver);
+        assert!(held(driver.session(), "gap").is_some());
+        assert!(!defined(&driver, "t"), "{}", driver.dump());
+    }
+
+    /// `t`, and an extrude of the rectangle whose distance refused `gap`.
+    fn with_t_and_gap(label: &str) -> (Driver, pncad::document::RecipeNodeId) {
+        let mut driver = with_t(label);
+        click(&mut driver, "Extrude");
+        enter(&mut driver, "gap");
+        let Selection::Node(extrude) = *driver.session().selection() else {
+            panic!("the extrude")
+        };
+        assert!(driver.shows("create variable gap?"), "{}", driver.dump());
+        (driver, extrude)
+    }
+
+    fn sources(driver: &Driver, node: pncad::document::RecipeNodeId) -> Vec<String> {
+        viewer::props::slot_rows(driver.session().committed_doc(), node)
+            .into_iter()
+            .map(|row| format!("{:?}", row.source))
+            .collect()
+    }
+
+    /// The same text refused in a value's field and then in a variable's
+    /// row is entered where it was refused last.
+    #[test]
+    fn one_text_at_two_fields_is_entered_in_the_last() {
+        let (mut driver, extrude) = with_t_and_gap("offer-same-text");
+        click(&mut driver, "0.01");
+        enter(&mut driver, "gap");
+        click(&mut driver, CREATE);
+        assert!(defined(&driver, "t"), "{}", driver.dump());
+        let rows = sources(&driver, extrude);
+        assert!(!rows.iter().any(|row| row.contains("gap")), "{rows:?}");
+    }
+
+    /// Another field refused for a reason that offers nothing leaves the
+    /// standing offer where it was, and keeps its own text.
+    #[test]
+    fn a_second_field_refused_leaves_the_first_ones_offer() {
+        let (mut driver, extrude) = with_t_and_gap("offer-second-field");
+        click(&mut driver, "0.01");
+        enter(&mut driver, "5 deg");
+        click(&mut driver, CREATE);
+        assert!(!defined(&driver, "t"), "{}", driver.dump());
+        let rows = sources(&driver, extrude);
+        assert!(rows.iter().any(|row| row.contains("gap")), "{rows:?}");
+        assert!(driver.shows("5 deg"), "it stands: {}", driver.dump());
+    }
+
+    /// **A variable's row goes with the name an Undo takes off it**, the
+    /// value's own variable staying: the text refused in the row is not
+    /// entered in the value it was once a row of, and nothing built moves.
+    #[test]
+    fn an_offer_whose_row_is_undone_enters_nothing() {
+        let mut driver = with_t("offer-row-undone");
+        enter(&mut driver, "gap");
+        click(&mut driver, "Undo");
+        assert_eq!(held(driver.session(), "t"), None, "premise: `t` is undone");
+        let was = slots(&driver);
+        if driver.shows(CREATE) {
+            create(&mut driver);
+        }
+        let now = slots(&driver);
+        assert_eq!(
+            now,
+            was,
+            "`gap` was typed in the row of `t`, which is gone: {}",
+            driver.dump()
+        );
+    }
+
+    /// The text a row refused is said to go with the row, as a node's is.
+    #[test]
+    fn a_rows_text_undone_away_is_said() {
+        let mut driver = with_t("offer-row-undone-said");
+        enter(&mut driver, "gap");
+        click(&mut driver, "Undo");
+        assert_eq!(held(driver.session(), "t"), None, "premise: `t` is undone");
+        assert!(driver.dump().contains("discarded"), "{}", driver.dump());
+    }
+
+    /// A variable declared on its own, its row's text refused, and undone
+    /// away: said, and entered nowhere.
+    #[test]
+    fn an_offer_whose_own_variable_is_undone_enters_nothing() {
+        let mut driver = rectangle("offer-own-var-undone");
+        click(&mut driver, "New variable…");
+        enter(&mut driver, "u");
+        create(&mut driver);
+        assert!(held(driver.session(), "u").is_some(), "{}", driver.dump());
+        enter(&mut driver, "gap");
+        assert!(driver.shows("gap"), "{}", driver.dump());
+        click(&mut driver, "Undo");
+        assert_eq!(held(driver.session(), "u"), None, "premise");
+        assert!(driver.dump().contains("discarded"), "{}", driver.dump());
+        let was = slots(&driver);
+        if driver.shows(CREATE) {
+            create(&mut driver);
+        }
+        assert_eq!(slots(&driver), was);
+    }
+
+    /// The question "create variable gap?" goes with the text that asked
+    /// it: put back by Escape, or gone with its field.
+    #[test]
+    fn the_question_goes_with_its_text() {
+        let mut still = Vec::new();
+        for way in ["Escape", "Undo", "another selection"] {
+            let mut driver = with_t(&format!("offer-question-{}", way.len()));
+            if way == "another selection" {
+                click(&mut driver, "0.01 m");
+                enter(&mut driver, "gap");
+                assert!(driver.shows("create variable gap?"));
+                click(&mut driver, "0.01");
+            } else {
+                enter(&mut driver, "gap");
+                assert!(driver.shows("create variable gap?"));
+                match way {
+                    "Escape" => escape(&mut driver),
+                    _ => click(&mut driver, "Undo"),
+                }
+            }
+            if driver.shows("create variable gap?") {
+                still.push(way);
+            }
+        }
+        assert!(still.is_empty(), "still asked after: {still:?}");
+    }
+
+    /// Text standing in a node's field survives another node selected: the
+    /// offer enters it there, in one step, or, where the document would
+    /// refuse it still, says that it was not entered.
+    #[test]
+    fn an_offer_of_a_field_not_shown_enters_it_there() {
+        for (text, now) in [("zz", true), ("zz + 2", false)] {
+            let mut driver = rectangle(&format!("offer-unseen-{}", text.len()));
+            click(&mut driver, "Extrude");
+            enter(&mut driver, text);
+            let Selection::Node(extrude) = *driver.session().selection() else {
+                panic!("the extrude")
+            };
+            let before = states(&driver);
+            click(&mut driver, "Profile 1");
+            assert_ne!(
+                *driver.session().selection(),
+                Selection::Node(extrude),
+                "premise"
+            );
+            create(&mut driver);
+            let doc = driver.session().committed_doc();
+            let rows: Vec<String> = viewer::props::slot_rows(doc, extrude)
+                .into_iter()
+                .map(|row| format!("{:?}", row.source))
+                .collect();
+            assert_eq!(rows.iter().any(|row| row.contains("zz")), now, "{rows:?}");
+            assert_eq!(states(&driver), before + 1, "{text}");
+            assert_eq!(driver.dump().contains("was not entered"), !now, "{text}");
+        }
+    }
+
+    /// A new document takes the offer with it.
+    #[test]
+    fn a_replaced_document_ends_the_offer() {
+        let mut driver = with_t("offer-replaced-doc");
+        enter(&mut driver, "gap");
+        let path = common::tempdir("offer-replaced-doc-file").join("doc.pncad");
+        driver.save(&path).expect("saves");
+        driver.open(&path).expect("opens");
+        driver.settle().expect("settles");
+        assert!(!driver.shows("create variable gap?"), "{}", driver.dump());
+        if driver.shows(CREATE) {
+            create(&mut driver);
+        }
+        assert!(!defined(&driver, "t"));
+    }
+
+    /// Every reason a row can refuse text for keeps it, says why once, and
+    /// ends with a value that lands.
+    #[test]
+    fn a_row_says_each_reason_once() {
+        for text in ["5 deg", "t", "t + 1 mm", "5 mm +", "gap", "3", "gap + 2"] {
+            let mut driver = with_t(&format!("row-reasons-{}", text.len()));
+            enter(&mut driver, text);
+            let runs: Vec<String> = driver.screen().iter().map(|run| run.text.clone()).collect();
+            assert!(!defined(&driver, "t"), "{text}");
+            let shown = runs.iter().filter(|run| *run == text).count();
+            if text != "3" {
+                assert!(shown >= 1, "{text} stands: {runs:?}");
+            }
+            let mut long: Vec<&String> = runs.iter().filter(|run| run.len() > 25).collect();
+            long.sort();
+            let all = long.len();
+            long.dedup();
+            assert_eq!(long.len(), all, "{text}: said twice");
+            escape(&mut driver);
+            let value = if text == "3" { 3.0 } else { 0.01 };
+            assert_eq!(
+                held(driver.session(), "t"),
+                Some(SlotValue::Continuous(value)),
+                "{text}"
+            );
+            assert!(
+                driver
+                    .screen()
+                    .iter()
+                    .any(|run| run.text == format!("{value}")),
+                "{text} put back: {}",
+                driver.dump()
+            );
+        }
+    }
+
+    /// One press over a driven value and a defined variable is one step,
+    /// which one Undo takes back whole.
+    #[test]
+    fn one_undo_takes_back_the_variable_and_its_entry() {
+        let mut driver = with_t("offer-one-undo");
+        let slots_was = slots(&driver);
+        // The width, driven by `t`.
+        let before = states(&driver);
+        click(&mut driver, "0.01 m");
+        enter(&mut driver, "v");
+        click(&mut driver, CREATE);
+        assert_eq!(
+            held(driver.session(), "v"),
+            Some(SlotValue::Continuous(0.01))
+        );
+        assert_eq!(states(&driver), before + 1, "one step");
+        click(&mut driver, "Undo");
+        assert_eq!(held(driver.session(), "v"), None);
+        assert_eq!(slots(&driver), slots_was);
+        assert_eq!(
+            held(driver.session(), "t"),
+            Some(SlotValue::Continuous(0.01))
+        );
+    }
+
+    /// The refusal of an entry that reads no variable, in full.
+    #[test]
+    fn the_entry_refusal_is_said_in_words() {
+        let driver = with_t("offer-words");
+        let doc = driver.session().committed_doc().clone();
+        let t = doc.var_named("t").expect("t");
+        for text in [
+            "5 mm",
+            "t",
+            "",
+            "(",
+            "5 mm + 1 mm",
+            "5 deg",
+            "gap2",
+            "0 * gap",
+        ] {
+            let mut session = DocSession::inline(doc.clone(), pncad::tolerance::witness());
+            let out = session.perform(SessionOp::DeclareInto {
+                name: pncad::document::VarName::from_static("gap"),
+                value: pncad::document::FreeVar::continuous(
+                    pncad::document::Dimension::Length,
+                    0.005,
+                ),
+                entry: NamingEntry::Variable {
+                    var: t,
+                    text: text.to_owned(),
+                },
+            });
+            if text != "0 * gap" {
+                assert!(out.refusal.is_some(), "{text}");
+                assert_eq!(held(&session, "gap"), None, "{text}: nothing is written");
+            }
+        }
+    }
 }

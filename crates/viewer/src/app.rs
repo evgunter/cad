@@ -6900,6 +6900,52 @@ mod properties_pane_tests {
         );
     }
 
+    /// A name typed as a pattern's count is one step, and one Undo puts the
+    /// count back and takes the variable away.
+    #[test]
+    fn a_count_named_is_one_step_and_one_undo() {
+        let mut driven = Driven::with(vec![SessionOp::AddPattern {
+            input: extrude().into(),
+            count: 4,
+            rule: crate::session::PatternRuleSpec::Linear {
+                direction: crate::PatternDirection::Axis(pncad::document::TargetAxis::X),
+                spacing: crate::test_support::len_mm(70.0),
+            },
+        }]);
+        driven.settle();
+        let was = driven.app.session.committed_doc().clone();
+        let index = was
+            .vars()
+            .keys()
+            .copied()
+            .find(|&var| {
+                crate::props::index_count_edit(&was, var, pncad::document::Formula::count(3))
+                    .is_some()
+            })
+            .expect("the pattern's index");
+        for text in ["n", "n + 1", "2 * n"] {
+            let states = driven.app.session.history().len();
+            driven.app.perform_batch(vec![SessionOp::SetVariableText {
+                var: index,
+                text: text.to_owned(),
+            }]);
+            driven.quiet();
+            driven.click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+            driven.settle();
+            let doc = driven.app.session.committed_doc();
+            let n = doc.var_named("n").expect("declared");
+            assert_eq!(
+                crate::props::variable_value(doc, n),
+                Some(crate::props::SlotValue::Count(4)),
+                "{text}"
+            );
+            assert_eq!(driven.app.session.history().len(), states + 1, "{text}");
+            driven.app.perform_batch(vec![SessionOp::Undo]);
+            driven.settle();
+            assert_eq!(*driven.app.session.committed_doc(), was, "{text}");
+        }
+    }
+
     /// **A name typed where a field holds a number for each copy** gives
     /// the variable none of them, and the form says what it starts at.
     #[test]
@@ -16386,6 +16432,155 @@ mod properties_pane_tests {
                     .iter()
                     .all(|held| held.offset().is_none()),
                 "the offset is entered on a row it was not typed in"
+            );
+        }
+
+        /// An offer taken while the picture is behind enters its text once,
+        /// in the field it was typed in, or says that it was not.
+        #[test]
+        fn an_offer_taken_while_busy_is_entered_or_said() {
+            for x in [true, false] {
+                let slide = <pncad::document::Coord<pncad::document::Operand>>::slide(if x {
+                    pncad::document::TargetAxis::X
+                } else {
+                    pncad::document::TargetAxis::Y
+                });
+                let mut mated = Mated::new();
+                type_value(&mut mated, &slide, "gap");
+                assert_eq!(mated.driven.app.drafts.new_variable_name, "gap", "offered");
+                mated.hold();
+                mated.click(crate::pane::properties::NEW_VARIABLE_COMMIT, 0);
+                mated.let_land();
+                mated.driven.settle();
+                let runs: Vec<String> = mated.painted().into_iter().map(|(run, _)| run).collect();
+                assert!(
+                    mated
+                        .driven
+                        .app
+                        .session
+                        .committed_doc()
+                        .var_named("gap")
+                        .is_some(),
+                    "declared"
+                );
+                assert!(
+                    reads_gap(&mated, mated.copies[1])
+                        || runs.iter().any(|run| run.contains("not entered")),
+                    "{runs:?}"
+                );
+            }
+        }
+
+        /// Two value fields refuse one text each: each keeps its own, and
+        /// the offer enters the one whose name it is.
+        #[test]
+        fn two_placement_fields_keep_their_own_texts() {
+            let slide = |axis| <pncad::document::Coord<pncad::document::Operand>>::slide(axis);
+            for (first, second) in [("gap", "hop"), ("gap", "gap"), ("gap", "5 deg")] {
+                let mut mated = Mated::new();
+                type_value(&mut mated, &slide(pncad::document::TargetAxis::X), first);
+                type_value(&mut mated, &slide(pncad::document::TargetAxis::Y), second);
+                let was: Vec<String> = mated.painted().into_iter().map(|(run, _)| run).collect();
+                assert!(was.iter().any(|run| run == first), "{was:?}");
+                assert!(was.iter().any(|run| run == second), "{was:?}");
+                let states = mated.driven.app.session.history().len();
+                mated
+                    .driven
+                    .click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+                mated.driven.settle();
+                let runs: Vec<String> = mated.painted().into_iter().map(|(run, _)| run).collect();
+                assert_eq!(mated.driven.app.session.history().len(), states + 1);
+                let doc = mated.driven.app.session.committed_doc();
+                let editor = crate::placement::PlacementEditor::edit(doc, mated.copies[1])
+                    .expect("a placement");
+                let written: Vec<String> = editor
+                    .door()
+                    .expect("open")
+                    .base
+                    .constraints
+                    .iter()
+                    .filter_map(|constraint| constraint.value())
+                    .map(|value| {
+                        format!(
+                            "{} {}",
+                            value.coord.name(),
+                            crate::placement::value_text(doc, &value.by)
+                        )
+                    })
+                    .collect();
+                let named = |text: &str| written.iter().filter(|w| w.ends_with(text)).count();
+                match second {
+                    "hop" => assert_eq!((named(" gap"), named(" hop")), (0, 1), "{written:?}"),
+                    "gap" => assert_eq!(named(" gap"), 1, "{written:?}"),
+                    _ => assert_eq!(named(" gap"), 1, "{written:?}"),
+                }
+                let other = if second == "hop" { first } else { second };
+                assert!(runs.iter().any(|run| run == other), "it stands: {runs:?}");
+            }
+        }
+
+        /// Escape in a placement's field ends the offer it raised.
+        #[test]
+        fn escape_in_a_placement_field_ends_its_offer() {
+            let slide = <pncad::document::Coord<pncad::document::Operand>>::slide(
+                pncad::document::TargetAxis::X,
+            );
+            let mut mated = Mated::new();
+            type_value(&mut mated, &slide, "gap");
+            mated.driven.frame(vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+            mated.driven.settle();
+            let runs: Vec<String> = mated.painted().into_iter().map(|(run, _)| run).collect();
+            assert!(mated.driven.app.drafts.asker().is_none(), "{runs:?}");
+            mated.click("length", 0);
+            mated
+                .driven
+                .click(crate::pane::properties::NEW_VARIABLE_COMMIT);
+            mated.driven.settle();
+            assert!(!reads_gap(&mated, mated.copies[1]));
+        }
+
+        /// Text a mate's offset refused goes with its row, undone away, and
+        /// is said to.
+        #[test]
+        fn refused_offset_text_undone_away_is_said() {
+            let mut mated = Mated::new();
+            let offset = mated
+                .painted()
+                .iter()
+                .find(|(run, _)| run == "offset = ")
+                .expect("the offset row")
+                .1;
+            mated
+                .driven
+                .click_at(egui::pos2(offset.right() + 30.0, offset.center().y));
+            mated
+                .driven
+                .frame(vec![egui::Event::Text("gap".to_owned())]);
+            mated.click("mate 1", 0);
+            assert!(
+                mated.driven.app.drafts.asker().is_some(),
+                "premise: offered"
+            );
+            for _ in 0..4 {
+                if mated.driven.app.tools.placement().is_none() || mated.rows().is_empty() {
+                    break;
+                }
+                mated.driven.app.perform_batch(vec![SessionOp::Undo]);
+                mated.driven.settle();
+            }
+            let runs: Vec<String> = mated.painted().into_iter().map(|(run, _)| run).collect();
+            assert!(mated.driven.app.drafts.asker().is_none(), "{runs:?}");
+            assert!(
+                runs.iter()
+                    .any(|run| run.contains("gap") && run.contains("discarded")
+                        || run.contains("change") && run.contains("discarded")),
+                "the text went unsaid: {runs:?}"
             );
         }
 
