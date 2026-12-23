@@ -1559,6 +1559,26 @@ pub(crate) fn piece_farthest_from_carrier(
     }
 }
 
+/// **A piece's distance from the plane through `origin` square to
+/// `normal`, from below**: the magnitude of its offset, read by the mean
+/// value ([`Stretch::mean`]), zero in its low end where the piece may
+/// meet the plane. `None` where a spline does not evaluate.
+pub(crate) fn piece_off_plane(
+    (origin, normal): (Point3<Interval>, geom_core::UnitVec3<Interval>),
+    piece: &crate::cell_region::NearPiece,
+) -> Option<Interval> {
+    use crate::cell_region::NearPiece;
+    let n = normal.get();
+    let off = |s: Stretch<'_>| Some(s.mean((s.mid - origin).dot(n), s.rate()?.dot(n)).abs());
+    match piece {
+        NearPiece::Point(p) => off(Stretch::point(*p)),
+        NearPiece::Span(arc) => {
+            let (carrier, (a, b)) = (&arc.0, arc.1);
+            off(Stretch::of(carrier, (place(a).0, place(b).1))?)
+        }
+    }
+}
+
 /// **A point of the face near `p`, where the face's point door places it
 /// inside**: the foot of `p` on the face's carrier where it has one in
 /// closed form, else a point of the root cell near it
