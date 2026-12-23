@@ -8833,7 +8833,7 @@ fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::At
         PlusVCheck::Through(quad_lane),
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
     );
-    // Tier 3′'s census, which these marks feed, reads every overlap.
+    // This pass is no gate: a coincidence is the finish's to refuse.
     handed.left_to_the_gate();
     if errors.is_empty() {
         Ok(marks)
@@ -13192,8 +13192,10 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // derived again. Otherwise it is derived.
         let (arrivals, kept, whole) = arrivals.into_parts();
         let carried_verdict = kept.map(|kept| Self::carried(&body, band, tol, kept));
-        let (sign, facts) = match carried_verdict {
-            Some(verdict) => verdict,
+        let (sign, facts, handed) = match carried_verdict {
+            // It hands on no coincidence: each arrival's own gate took
+            // its own, and a disjoint graft ties no new vertex.
+            Some((sign, facts)) => (sign, facts, crate::rest_facts::Coincidences::default()),
             None => {
                 crate::finish::count_finish();
                 let (sign, facts, handed) = geom_core::scope::checking(|| {
@@ -13203,29 +13205,26 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                     )
                     .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
                 })?;
-                // Dropped: nothing below reads what tier 3 handed on. The
-                // census finds some of it again, a straight edge in a
-                // planar face or two edges along one line, and reports it
-                // as a finding, refusing none. It reads no curved edge
-                // against a face, so one tier 3 found lying on a face of
-                // its own solid, unrecorded, is told to no one here, and
-                // only the question's budget refuses such a body
-                // (`work/embedgate/a-joins-finish-drops-an-edge-tier-3-found-lying-on-a-face.md`).
-                // A carried verdict hands on none: each arrival's own gate
-                // took its coincidences, and a disjoint graft ties no new
-                // vertex.
-                handed.left_to_the_gate();
-                (sign, facts)
+                (sign, facts, handed)
             }
         };
         let region = CertifiedLanes::<T>::held().region;
         // What the arrivals carried in, confirmed where the graft put it
         // as a deciding door's gate confirms its own: a record that does
         // not confirm here is the graft's defect, and refuses. A check,
-        // as there.
-        let read = geom_core::scope::checking(|| {
+        // as there. So does each coincidence tier 3 handed on that none of
+        // them backs. The census below mints no record for one: it is two
+        // cells leaving one vertex, so of one arrival, and the census
+        // records only touches between two.
+        let mut read = geom_core::scope::checking(|| {
             crate::census::confirm_only(&body, &carried, band, Some(region))
         });
+        read.refused.extend(crate::census::unbacked(
+            &body,
+            &handed,
+            &carried.edge_edge().collect::<Vec<_>>(),
+            &carried.edge_face().collect::<Vec<_>>(),
+        ));
         if !read.refused.is_empty() {
             return Err(read.refused);
         }

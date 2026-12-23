@@ -3,6 +3,7 @@ id: a-joins-finish-drops-an-edge-tier-3-found-lying-on-a-face
 kind: issue
 title: A join's finish drops an edge tier 3 found lying on a face of its own solid, and only the question's pair budget refuses the body
 status: open
+branch: embedgate/a-join-refuses-an-unrecorded-coincidence
 opened: 2026-12-23
 priority: P1
 ---
@@ -21,9 +22,12 @@ A budget is no reason to refuse a body. A cheaper walk, or a better reader of th
 
 Tier 3's facts do not hold the difference either: a vertex where an edge was found lying on a face reads the same as one with nothing along it (`Tier3Facts::edges_along` is empty at both), so a later reader cannot refuse for it.
 
-## What might fix it (not built)
+## Fixed (`embedgate/a-join-refuses-an-unrecorded-coincidence`)
 
-- `validate_assembled` calling `census::unbacked` on what tier 3 handed on, against the records carried in, as `validate` does. That is a few lines. It changes what a `⊔` refuses: check first that no door joins bodies whose coincidence its own later step records.
-- Keeping the lying edge as a fact, for the question's readers. That is more: every carry of the facts would take it.
+`validate_assembled` refuses each coincidence tier 3 handed on that no record carried in backs (`census::unbacked`), as `validate` does.
 
-`a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap` pins today's answer at both finishes, the budget by its kind.
+**No later step of a joining door records one.** What tier 3 hands on is two cells leaving one vertex, so of one solid and one arrival. The census mints a record only between two different arrivals (`record_at_rest`, `gx != gy`). The doors over it (the importer, editor-core's product and its assemble node) read the finished body's records and write none on it. Where every arrival came finished, the join carries their verdicts and hands on nothing: each was refused at its own gate or holds its record.
+
+`a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap` asserts the same refusal at both finishes, for 0, 0.3 ε and 0.9 ε.
+
+**Left as it is:** tier 3's facts still do not say an edge was found lying on a face, since both finishes refuse such a body. `validate_pseudomanifold`, a check and not the gate, still reports no curved edge lying on a face (read from the code).

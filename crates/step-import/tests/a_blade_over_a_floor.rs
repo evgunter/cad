@@ -755,19 +755,25 @@ fn a_clear_stretch_past_the_finest_step_is_refused_by_name() {
 
 /// **An edge lying on the floor is refused by name where no record states
 /// it.** The edge runs from the origin to a vertex of the floor's far side,
-/// on the floor and at most 0.3 ε over it: a coincidence, which tier 3 hands
-/// on and the solid's own finish refuses as an unrecorded overlap of that
-/// edge and that face. The file holds a second solid, so each is finished
-/// alone. Red if the edge is dropped without a trace.
-///
-/// A file of the one solid is finished as a `⊔` alone, which drops what
-/// tier 3 found, and there the question's pair budget is all that refuses
-/// the body
-/// (`work/embedgate/a-joins-finish-drops-an-edge-tier-3-found-lying-on-a-face.md`).
+/// on the floor and at most 0.9 ε over it: a coincidence, which tier 3 hands
+/// on and the finish refuses as an unrecorded overlap of that edge and that
+/// face. Beside a second solid in its file the blade is finished alone; the
+/// one solid of its file is finished as a `⊔` of one, which refuses it the
+/// same way and asks the question nothing. Red if either finish drops the
+/// edge.
 #[test]
 fn a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap() {
     let tol = Tol::witness();
-    for bands in [0.0, 0.3] {
+    let unrecorded = |errors: &[topo::ValidationError]| {
+        matches!(
+            errors,
+            [topo::ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::EdgeFaceOverlap { .. },
+                ..
+            }]
+        )
+    };
+    for bands in [0.0, 0.3, 0.9] {
         let solid = closed(arch(bands * tol.eps()));
         let two = file(&[&solid, &apart()], tol.eps());
         let errors = match import_step(&two, &ImportOptions::default(), tol) {
@@ -778,19 +784,10 @@ fn a_blade_whose_edge_lies_on_the_floor_is_refused_as_an_unrecorded_overlap() {
             }) => errors,
             other => panic!("{bands} ε: the blade refuses alone: {other:?}"),
         };
-        assert!(
-            matches!(
-                errors.as_slice(),
-                [topo::ValidationError::UnrecordedContact {
-                    contact: topo::CensusContact::EdgeFaceOverlap { .. },
-                    ..
-                }]
-            ),
-            "{bands} ε: {errors:?}"
-        );
+        assert!(unrecorded(&errors), "{bands} ε: {errors:?}");
         let errors = findings(&solid);
         assert!(
-            by_the_pair_budget(&errors),
+            unrecorded(&errors),
             "{bands} ε, alone in its file: {errors:?}"
         );
     }

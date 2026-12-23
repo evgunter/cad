@@ -44,9 +44,9 @@
 //!
 //! **An edge lying on the face is no tangency** but a coincidence
 //! ([`lies`]), as two edges along one carrier are: it is handed on
-//! ([`crate::rest_facts::EdgeOnFace`]) and [`crate::finish()`] refuses it
-//! where no edge–face record backs it. A `⊔`'s finish drops both: its census
-//! refuses no coincidence, and reads no curved edge against a face.
+//! ([`crate::rest_facts::EdgeOnFace`]) and the finish refuses it where no
+//! edge–face record backs it, a `⊔`'s ([`crate::finish_assembled`]) as any
+//! body's ([`crate::finish()`]).
 //!
 //! **An undecided place is read on.** Where the edge's order against a
 //! bound of the corner is not decided it is taken as inside: a decided bend

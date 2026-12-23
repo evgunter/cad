@@ -586,10 +586,10 @@ pub(crate) struct EdgeOnFace {
 }
 
 /// **The coincidences tier 3 found**, each pair of cells once, returned
-/// beside its facts and never among them. The at-rest gate reads them
-/// (`crate::census::unbacked`) and refuses each that no record backs; every
-/// other reader of tier 3, a `⊔`'s finish among them, says it leaves them
-/// ([`Self::left_to_the_gate`]).
+/// beside its facts and never among them. The at-rest gate reads them, a
+/// body's finish and a `⊔`'s alike (`crate::census::unbacked`), and refuses
+/// each that no record backs; every other reader of tier 3 says it leaves
+/// them ([`Self::left_to_the_gate`]).
 #[derive(Debug, Default)]
 #[must_use]
 pub(crate) struct Coincidences {
@@ -630,9 +630,8 @@ impl Coincidences {
         &self.on_faces
     }
 
-    /// **Read by no one here**: a door that runs tier 3 alone, or a
-    /// reading whose census reads every overlap itself, leaves the
-    /// coincidences to the at-rest gate and refuses none of them.
+    /// **Read by no one here**: a door that is not the at-rest gate leaves
+    /// the coincidences to it and refuses none of them.
     pub(crate) fn left_to_the_gate(self) {}
 }
 
