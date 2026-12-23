@@ -1,0 +1,2 @@
+(Condensed by the orchestrator; the agent had been resumed before the report was saved.)
+Holds two facts, having read `tied_apart`, `tied_parted`, `lens_parts`: the question builds its separating plane from `parting_dir`, the direction of the curvature difference; a certified pair must meet only on what it shares, which `AllOnSide` does not give. Corrects itself: the code decides the second derivative again over each cell, so what it needs of tier 3 is the direction the curvatures part in. Twelve replacement wordings, taken in substance.
