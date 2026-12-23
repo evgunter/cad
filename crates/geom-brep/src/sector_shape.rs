@@ -240,7 +240,7 @@ pub struct CornerArm<T: Real> {
     /// Either reach's chord underflowed the format.
     underflowed: bool,
     /// The gap between the two reaches' rays
-    /// ([`EdgeReach::placed_at`]): none where one reach is both bounds.
+    /// ([`EdgeReach::placed_at`]): none where both leave the vertex.
     gap: Option<T>,
 }
 
@@ -253,7 +253,8 @@ impl<T: Real> ArmSide<T> for crate::PlacedReach<T> {}
 impl<T: Real> CornerArm<T> {
     /// **The arm of the corner between two bounds with reaches `own` and
     /// `next`**, each unplaced or placed at the corner: the lesser at each
-    /// bound, the gap between their rays carried.
+    /// bound. Two unplaced reaches leave the corner's one point and have no
+    /// gap; where one is placed, the gap between the two rays is carried.
     ///
     /// # Panics
     ///
@@ -274,7 +275,7 @@ impl<T: Real> CornerArm<T> {
             bounds: a.min(b),
             finite: a.is_finite() && b.is_finite(),
             underflowed: own.underflowed() || next.underflowed(),
-            gap: own.gap_to(next),
+            gap: own.corner_gap(next),
         }
     }
 
@@ -1099,9 +1100,9 @@ mod tests {
     /// **A corner logs alike at `f64`, `Interval` and `Sym<Interval>`
     /// where its two rays' points differ only in how they were computed**:
     /// `x` and `(x + x) − x` are one double at `f64` and two enclosures
-    /// over a box. Read as two sides and as a corner's arm, at a definite
-    /// sign and at a Zero. Red where the gap's reading sets how many
-    /// decisions are logged.
+    /// over a box. Read as two sides and as a corner's arm, at each sign,
+    /// as a check. Red where the gap's reading sets how many decisions are
+    /// logged.
     #[test]
     fn a_corner_of_two_computed_points_logs_alike_over_a_box() {
         use geom_core::sym::{ParamSymbol, SymBudget, with_session};
@@ -1119,14 +1120,26 @@ mod tests {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let names = ("computed_row", "computed_row_straddle");
             let bracket = Bracket::open();
-            for (sine, sign) in [(T::one(), Sign::Positive), (T::zero(), Sign::Zero)] {
-                let sides = SideLength::from(b).decide_levered(a.into(), names, sine, band);
-                assert_eq!(sides, Ok(sign), "two sides");
-                let arm = CornerArm::of(a, b).decide_levered(names, sine, band);
-                assert_eq!(arm, Ok(sign), "an arm");
+            for (sine, sign) in [
+                (T::one(), Sign::Positive),
+                (-T::one(), Sign::Negative),
+                (T::zero(), Sign::Zero),
+            ] {
+                geom_core::k_stats::checking(|| {
+                    let sides = SideLength::from(b).decide_levered(a.into(), names, sine, band);
+                    assert_eq!(sides, Ok(sign), "two sides");
+                    let arm = CornerArm::of(a, b).decide_levered(names, sine, band);
+                    assert_eq!(arm, Ok(sign), "an arm");
+                });
             }
             let log = bracket.finish();
             assert!(log.escalations.is_empty(), "each question is answered");
+            assert!(
+                log.verdicts
+                    .iter()
+                    .all(|v| v.role == geom_core::k_stats::Role::Check),
+                "recorded in the caller's role"
+            );
             let log = log.verdicts.iter().map(|v| format!("{v:?}")).collect();
             (crate::extent::same_point(p, q), log)
         }
@@ -1145,10 +1158,56 @@ mod tests {
             one && !one_boxed && !one_sym,
             "the two points read as one at `f64` alone: {one}, {one_boxed}, {one_sym}"
         );
-        // Two questions at two signs, each at both bounds of a placed reach.
-        assert_eq!(at_f64.len(), 8);
+        // Two questions, each at both bounds of a placed reach: a definite
+        // sign is two entries there, a Zero one.
+        assert_eq!(at_f64.len(), 2 * 2 * (2 + 2 + 1));
         assert_eq!(at_f64, at_interval);
         assert_eq!(at_f64, at_sym);
+    }
+
+    /// **A corner whose two bounds disagree refuses, whichever way it
+    /// turns**: between placed reaches of 1 and of 100 a sine of `±5e-10`
+    /// stands within the band at one length and past it at the other, a
+    /// straddle under the straddle name and no panic on a negative side.
+    #[test]
+    fn a_placed_corner_straddling_its_bounds_refuses_on_either_side() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let names = ("bounds_row", "bounds_row_straddle");
+        let o = geom_core::Point3::origin();
+        let side = EdgeReach::fixture_at(
+            crate::LeverBounds::Between {
+                below: geom_core::test_support::fixture_lever(1.0),
+                above: geom_core::test_support::fixture_lever(100.0),
+            },
+            o,
+        )
+        .placed_at(o);
+        for sine in [5e-10, -5e-10] {
+            let got = CornerArm::of(side, side).decide_levered(names, sine, band);
+            assert_eq!(
+                got.unwrap_err().predicate,
+                Some("bounds_row_straddle"),
+                "{sine:e}"
+            );
+        }
+    }
+
+    /// **A corner's own two sides carry no gap over a box as wide as a
+    /// coordinate**: they leave one point by construction, so a short
+    /// corner's arm is read past the band at `Interval`, where the
+    /// distance of its wide vertex from itself would swallow it. Red where
+    /// the two sides of one corner carry that distance.
+    #[test]
+    fn a_corners_own_sides_carry_no_gap_over_a_wide_box() {
+        use geom_core::Interval;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let zero = Interval::from_f64(0.0);
+        let p = geom_core::Point3::new(Interval::from_bounds(1.999, 2.001), zero, zero);
+        let bounds = crate::LeverBounds::Exact(geom_core::Lever::of_consumed_extent(
+            Interval::from_f64(1e-4),
+        ));
+        let side = EdgeReach::fixture_at(bounds, p);
+        assert_eq!(sector_arm(CornerArm::of(side, side), band), Ok(()));
     }
 
     /// **Two enclosures that read equal are not one point**: two rays out

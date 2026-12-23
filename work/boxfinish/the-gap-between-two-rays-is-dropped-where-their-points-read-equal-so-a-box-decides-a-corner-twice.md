@@ -36,11 +36,13 @@ to be measured first.
 
 ## Built (PR 9853)
 
-- A gap is one question: `geom_core::k_stats::decide_off_point` reads both
-  ends and records one answer or one escalation, so the record no longer
-  depends on what the gap reads.
-- The gap is always carried. `gap_to` no longer drops it where two points
-  read equal, since two enclosures that read equal are not one point.
+- A gap is read across: a reading off its point by up to a gap goes
+  through `geom_core::k_stats::decide_across`, whose record depends on the
+  sign it answers and never on what the gap reads.
+- The gap comes from where the points come from. A corner's own two sides
+  leave one point by construction (one stored vertex, or one foot) and
+  carry none; every other pair carries it, though the two points read
+  equal, since two enclosures that read equal are not one point.
 - Measured on the deletion's tree (700b45667e), `kitchen_sink`, one
   variable at a time over ±ε/16: 13 of 37 parted there and certify on
   main; with this change 7 certify in one leaf. The other six (mint

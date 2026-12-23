@@ -1289,12 +1289,11 @@ impl<T: Real> Origin<T> {
 
     /// **The gap between two sides' rays, read at one point**: how far
     /// apart the two rays leave. A side stated by its length alone leaves
-    /// the point the pair is read at. Two halves of one edge from one foot,
-    /// placed together, read a gap of zero, whatever either was placed by:
-    /// a common shift moves neither against the other. It is carried
-    /// whatever the two points read, never dropped where they read equal:
-    /// two enclosures that read equal are not one point. `None` only where
-    /// neither side says where it is read.
+    /// the point the pair is read at. It is carried whatever the two points
+    /// read, never dropped where they read equal: two enclosures that read
+    /// equal are not one point. `None` where both sides leave the point the
+    /// pair is read at, which a caller says of two sides that leave one
+    /// point by construction ([`SideLength::unplaced`]).
     fn gap_to(self, other: Self) -> Option<T> {
         let read = self.read_at().or(other.read_at())?;
         let (a, b) = (self.ray().unwrap_or(read), other.ray().unwrap_or(read));
@@ -1333,7 +1332,10 @@ impl<T: Real> SideLength<T> {
     /// **The same bounds for a ray out of the point the side is read
     /// at**, not out of where this side's own ray leaves: the census's
     /// line through a contact point, levered at its corner's first
-    /// bound. Its gap to a side placed off that point is then the
+    /// bound. Both sides of a pair stated so leave one point and carry no
+    /// gap: a caller says it of two sides that do by construction, one
+    /// corner's two bounds or one edge's sheets, never of two points that
+    /// only read equal. Its gap to a side placed off that point is then the
     /// distance between the two rays' origins ([`Self::decide_levered`]),
     /// so the move is counted, never dropped; the bounds stay this side's
     /// (a placed reach's are widened by its move, which over-states the
@@ -1343,6 +1345,17 @@ impl<T: Real> SideLength<T> {
         Self {
             origin: Origin::Here,
             ..self
+        }
+    }
+
+    /// **The gap between a corner's two sides, this one and `next`**: none
+    /// where neither was placed, since the two are read at the corner's
+    /// one point ([`crate::sector_shape::CornerArm::of`]) and an unplaced
+    /// ray leaves where it is read; otherwise [`Self::gap_to`].
+    pub(crate) fn corner_gap(self, next: Self) -> Option<T> {
+        match (self.origin, next.origin) {
+            (Origin::At(_), Origin::At(_)) => None,
+            _ => self.gap_to(next),
         }
     }
 
@@ -1535,10 +1548,11 @@ pub fn decide_at_lever<T: geom_core::Decide>(
 
 /// **[`decide_at_lever`] of a reading taken off the point it stands
 /// for** by up to `gap` ([`EdgeReach::placed_at`]): each reading at a
-/// bound of the lever is one question
-/// ([`geom_core::k_stats::decide_off_point`]), a definite sign only past
-/// the band by more than the gap, a Zero only within it by more, recorded
-/// once whatever the gap reads. With no gap it is [`decide_at_lever`].
+/// bound of the lever is read across `± gap`
+/// ([`geom_core::k_stats::decide_across`]), a definite sign only past the
+/// band by more than the gap, a Zero only within it by more. What it
+/// records depends on the sign it answers and never on what the gap reads.
+/// With no gap it is [`decide_at_lever`].
 ///
 /// # Errors
 ///
@@ -1751,18 +1765,19 @@ pub fn settle_at_sides<B: Bounded, E: From<geom_core::Indeterminate>>(
     )?)
 }
 
-/// One reading `m`, off the point it stands for by up to `gap` where the
-/// caller carries one ([`geom_core::k_stats::decide_off_point`]).
+/// One reading `m`, read across `± gap` where the caller carries one
+/// ([`geom_core::k_stats::decide_across`]); alone for a lever with no
+/// second point, and for a corner whose two sides leave one.
 fn read_off<T: geom_core::Decide>(
     names: (&'static str, &'static str),
     m: geom_core::Margin<T>,
     gap: Option<T>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    use geom_core::k_stats::{decide_off_point, decide_reported};
+    use geom_core::k_stats::{decide_across_served, decide_reported};
     match gap {
         None => decide_reported(names.0, m, band),
-        Some(gap) => decide_off_point([names.0, names.1], m, gap, band),
+        Some(gap) => decide_across_served([names.0, names.1], m.value(), gap, band),
     }
 }
 
@@ -1819,9 +1834,9 @@ pub fn decide_between<T: geom_core::Decide>(
 }
 
 /// Two readings of one datum, `lower` at the lesser end of what it may
-/// be (a length's bound from below) and `upper` at the greater: the agreed verdict, a definite sign's reading
-/// the one from below and a Zero's the one from above, or their
-/// straddle under `straddle_name`.
+/// be (a length's bound from below) and `upper` at the greater: the agreed
+/// verdict, a definite sign's reading the one from below and a Zero's the
+/// one from above, or their straddle under `straddle_name`.
 fn agreed(
     straddle_name: &'static str,
     lower: geom_core::Decided,
