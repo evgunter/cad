@@ -1958,3 +1958,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 ## 2026-12-23 08:25Z — 9771 tested on the merged main
 
 - `geom-brep` and `topo` pass on `9c644a70557` at the default ε (9,009 of 9,009, `ci` profile, local). Nothing is owed; the lane is archived.
+
+## 2026-12-23 08:48Z — 9957's fixes accepted; 9799's fixes in re-read
+
+- **9957** (`0f62c5412`): I read the whole delta. The held number is the one main reads, bit for bit, and every curve a move, an edit or a reversal builds starts without it. Neither timed row is slower than the reviewed version. It merges once `geom`, `topo`, `mesh` and `sweep` pass here, which the lane had not run on this version.
+- **9799** (`faefbf0f6a7`): all 16 items are in, and the reviewer who raised the fragment refusal re-reads the four commits. Open before a merge: on whole solids at a shallow crossing half a zero band outside a trim edge, 24 straight-cubic bodies that main builds are refused, where 108 line bodies that main refuses build. The refusal is `Tangency` at an end read ON, which 9771 changed after this branch last merged main. The lane merges main and measures that table again before anything long.
