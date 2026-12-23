@@ -44,7 +44,10 @@ pub(super) struct Patch {
     pub(super) off: f64,
     /// Whether each side of its rectangle bounds the face, so that no loop
     /// inside the face reaches it: `[about the axis, along the meridian]`,
-    /// each `[low, high]`.
+    /// each `[low, high]`. A pole or an apex is no such side, though no
+    /// reading has turned on it: a loop through one runs along a meridian
+    /// there, where the turn about the axis moves no point, so a cell
+    /// beside it is not regular and the sweep has declined.
     bounds: [[bool; 2]; 2],
 }
 

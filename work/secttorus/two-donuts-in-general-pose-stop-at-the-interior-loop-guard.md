@@ -1,7 +1,7 @@
 ---
 id: two-donuts-in-general-pose-stop-at-the-interior-loop-guard
 kind: issue
-title: Two donuts in general pose (placements 1 and 3) pass the result gate and stop at the interior-loop guard, whose section certificate has no torus × torus arm
+title: Two donuts in general pose (placement 1) pass the result gate and stop at the interior-loop guard, which neither the surfaces' section nor the two faces clears
 status: open
 opened: 2026-11-10
 priority: P3
@@ -40,12 +40,26 @@ The certificate classifies a general-pose torus × torus pair, or the
 guard reads the pair's section the march already carried; the row moves
 to a body held to an independent volume.
 
+## What the two faces' reading changed
+
+The guard also asks two implicit faces whether a loop can lie inside both
+(`crates/geom-brep/README.md`, "What the boolean's *interior-loop guard*
+asks"). Since then placement 3 builds in both orders, and so does the steep
+rod below; each is held to a volume read line by line
+(`crates/sweep/tests/common/donut_lines.rs`).
+
+**Placement 1 still stops**, at 1e-9 (at 1e-6 it stops before, at a
+pierce). All four pairs of its tube halves decline `Enclosed`, in 3.5 to
+4.2 s each at opt 1: the sweep meets a critical point that it excludes and
+cannot join to the rectangle's boundary. A grid of 96 by 96 walks no loop
+inside any pair of the faces.
+
 ## The steep tilt meets the same guard on torus × cylinder
 
 `crates/sweep/tests/germ_tilted_rod.rs`
-`the_steeper_tilts_union_stops_by_identity` (the half donut ∪ a rod
-tilted 0.7 rad): with the half donut's torus wall measured (its spiric
-and its chords alike), the union passes the gate and stops at the same
+`the_steeper_tilts_union_builds_to_its_volume` (the half donut ∪ a rod
+tilted 0.7 rad) builds now. It stopped here: with the half donut's torus wall measured (its spiric
+and its chords alike), the union passed the gate and stopped at the same
 guard on the torus wall × the rod's cylinder wall
 (`CurvedPairUnsupported { site: InteriorLoopGuard, kind: Torus,
-other_kind: Cylinder }`), pinned by identity.
+other_kind: Cylinder }`).

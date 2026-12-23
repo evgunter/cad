@@ -8,6 +8,7 @@
 
 use core::f64::consts::PI;
 
+use crate::common::oracles::volume_slack;
 use geom::SurfaceKind;
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::test_support::{finished, revolved_about_y, tube_frame};
@@ -85,4 +86,62 @@ fn a_near_touch_of_two_tori_off_both_faces_is_nothing_to_them() {
         "{verdicts:?}"
     );
     topo::union(&a, &b, tol()).expect("the union builds");
+}
+
+/// **Walls that meet along a rim they are tangent at are not the guard's to
+/// refuse**: a quarter bend on another, turned back or square to it, and on
+/// a straight pipe, cap on cap. Neither the surfaces' section nor the two
+/// faces clears such a pair, whose tangency is on both, and the union builds
+/// to the two volumes' sum, each by Pappus.
+#[test]
+fn bends_and_a_pipe_on_one_rim_build() {
+    const R: f64 = 1.2;
+    const TUBE: f64 = 0.275;
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    // From the origin along `heading`, turning away from `out`.
+    let bend = |heading: Vec3<f64>, out: Vec3<f64>| {
+        tube_along_arc(
+            tube_frame(Point3::origin() - out * R, out.cross(heading), out, tol()),
+            R,
+            TubeWindow::Arc {
+                t0: 0.0,
+                t1: 0.5 * PI,
+            },
+            TUBE,
+            tol(),
+        )
+        .expect("the bend builds")
+        .body
+        .into_body()
+    };
+    let pipe = revolved_about_y(
+        vec![
+            (Point2::new(0.0, -1.0), 0.0),
+            (Point2::new(TUBE, -1.0), 0.0),
+            (Point2::new(TUBE, 0.0), 0.0),
+            (Point2::new(0.0, 0.0), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    );
+    let quarter = R * 0.5 * PI;
+    let up = finished("the bend up", bend(y, -x), tol());
+    for (what, below, length) in [
+        ("a bend turned back", bend(-y, x), quarter),
+        ("a bend square to it", bend(-y, z), quarter),
+        ("a pipe", pipe, 1.0),
+    ] {
+        let below = finished(what, below, tol());
+        let r = topo::union(&up, &below, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let b = r.body().unwrap_or_else(|| panic!("{what}: empty"));
+        let m = topo::mass_properties(&b.body, tol(), topo::test_support::pinned_resolution(tol()))
+            .expect("the volume integrates")
+            .enclosure;
+        let want = PI * TUBE * TUBE * (quarter + length);
+        assert!(
+            (m.volume - want).abs() <= volume_slack(&m, want),
+            "{what}: volume {} against {want}",
+            m.volume
+        );
+    }
 }
