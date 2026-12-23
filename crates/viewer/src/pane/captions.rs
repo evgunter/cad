@@ -590,6 +590,42 @@ mod tests {
         assert!(stands(95.0, &[corner]), "the foot is over its end");
     }
 
+    /// **A few points of its own body over one end of a caption do not
+    /// make it that body's**: the foot of an L in [`SPACE`] is over the
+    /// caption's first 3 points, and a body of the world is over its
+    /// middle, 31 points higher, more than twice the caption's height. It
+    /// reads as the world's body's. With 45 points of the foot over it, it
+    /// reads as the L's.
+    ///
+    /// Reds while how low its own body reaches is asked and not how much
+    /// of the caption that is over.
+    #[test]
+    fn a_caption_is_not_its_own_bodys_by_a_sliver_at_one_end() {
+        let ell = body(300.0, 100.0, 300.0, 100.0);
+        let middle = drawn(VarId::WORLD, body(420.0, 119.0, 60.0, 50.0));
+        let stands = |foot: f32| {
+            let mut taken = boxes(&[ell]);
+            taken.faces.push(middle);
+            let parts = [
+                body(300.0, 100.0, 300.0, 10.0),
+                body(300.0, 100.0, foot, 100.0),
+            ];
+            super::place(view(), &[(SIZE, SPACE, ell)], &taken, &|face, each| {
+                let own = face.space == Some(SPACE);
+                let held = [face.held];
+                for Rect { min, max } in if own { &parts[..] } else { &held[..] } {
+                    if !each(&[*min, pos2(max.x, min.y), *max, pos2(min.x, max.y)]) {
+                        break;
+                    }
+                }
+            })[0]
+                .is_some()
+        };
+        // The caption runs from 390 to 510.
+        assert!(stands(135.0), "the foot is over 45 points of it");
+        assert!(!stands(93.0), "the foot is over 3 points of it");
+    }
+
     /// **The lowest of a triangle over a width is on its sides, cut
     /// there**: not a corner aside of the width, nor the corners alone.
     #[test]
