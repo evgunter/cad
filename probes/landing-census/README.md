@@ -15,7 +15,7 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   kinds and the departure arm's exits (`CAD_GATE_LOG=<file>`);
   `CAD_GATE_PASS=1` then lets the body finish. Measurement only.
 
-Not covered: 102 slow tests were never reached, and the slow set was run at
+Not covered: the 102 slow tests in `unreached.txt` were never reached, and the slow set was run at
 the default eps alone.
 
 ## Merging main from PR 9827 (`56ce68e7be`) on
