@@ -155,21 +155,53 @@ fn a_value_with_an_undefined_member_refuses_every_certified_read() {
     });
 }
 
-/// **Two values computed two ways are two numbers, whatever their ends.**
-/// `x` and `(x + x) − x` over `[1, 2]` have one pair of ends, their
-/// expression's, and different intervals: each is itself and neither is
-/// the other. Red where the identity is read off the ends.
+/// **Whether two values are one is read off their expressions** (the
+/// contract on `Real::same_number`), each pair both ways. Over a box a
+/// value is itself, and neither what shares its ends (`(x + x) − x`) nor
+/// what shares its whole bracket (a second parameter) is it. Red where the
+/// identity is read off the ends, or off the brackets. A constant is
+/// itself however it was computed, a refusal is another refusal and no
+/// number, and a dual answers as its value part.
 #[test]
-fn values_with_one_pair_of_ends_are_told_apart_by_their_numbers() {
+fn one_value_is_one_expression_or_one_point() {
+    fn both<T: Real>(a: T, b: T, one: bool, what: &str) {
+        assert!(a.same_number(a) && b.same_number(b), "{what}: itself");
+        assert_eq!((a.same_number(b), b.same_number(a)), (one, one), "{what}");
+    }
     session(|| {
         let x = bound("ends_n", 1.0, 2.0);
-        let again = (x + x) - x;
+        let (again, other) = ((x + x) - x, bound("ends_m", 1.0, 2.0));
         assert_eq!(certified_reads(x), certified_reads(again));
-        assert!(x.same_number(x) && again.same_number(again));
-        assert!(!x.same_number(again) && !again.same_number(x));
-        // One real is asked of a point alone, so neither is itself there.
+        assert_eq!(x.value().ends(), other.value().ends());
+        both(x, again, false, "one pair of ends");
+        both(x, other, false, "one bracket");
+        both(x + lit(3.0), x + lit(3.0), true, "one expression");
+        both(lit(0.5) + lit(0.5), lit(1.0), true, "one point");
+        both(lit(1.0), lit(2.0), false, "two points");
+        both(lit(0.0), lit(-0.0), true, "zero");
+        both(lit(f64::NAN), -lit(f64::NAN), true, "two refusals");
+        both(lit(f64::NAN), lit(1.0), false, "a refusal and a number");
+        // Asked of a structure, a moving value is not even itself.
         assert!(!x.same_structure(x));
     });
+    both(0.0, -0.0, true, "zero at f64");
+    both(f64::NAN, -f64::NAN, true, "NaN at f64");
+    both(1.0, f64::NAN, false, "a number and NaN at f64");
+    let along = |value, deriv| crate::Dual { value, deriv };
+    both(along(1.0, 1.0), along(1.0, 0.0), true, "two tangents");
+    both(along(1.0, 1.0), along(2.0, 1.0), false, "one tangent");
+    let wide = Interval::from_bounds(1.0, 2.0);
+    let kept = Interval::from_bounds(1.0, 4.0).sqrt();
+    assert_eq!(wide.ends(), kept.ends(), "one pair of ends, two histories");
+    both(wide, kept, true, "a decoration");
+    let left = (Interval::from_bounds(-1.0, 4.0)).sqrt();
+    both(left, Interval::from_f64(-1.0).sqrt(), true, "two refusals");
+    both(
+        left,
+        Interval::from_bounds(0.0, 2.0),
+        false,
+        "a refusal's ends",
+    );
 }
 
 /// **Poison and boundedness agree with the ends.** Over `x` in `[0, 1]`:

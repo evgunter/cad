@@ -5006,10 +5006,10 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
 /// carrier, the operand surface (its orthonormal twin, the frame and the
 /// chart are derived from it, the chart also from the carrier's middle
 /// over the window and from the band), the window, the band, the breaks
-/// the rounds start from and the
-/// cuts, and nothing else: no decision is taken in a round (the
-/// composite is certification arithmetic; the chart's decisions are
-/// taken outside the memo, every call), so a hit skips no verdict, no
+/// the rounds start from and the cuts, and nothing else: no decision is
+/// taken in a round (the composite is certification arithmetic; the
+/// chart's decisions are taken outside the memo, every call), so a hit
+/// skips no verdict, no
 /// escalation and no decision count. Each scalar of the carrier, the
 /// surface and the window enters the key as its bracket's two ends' bits
 /// and whether they certify ([`crate::memo::Words::scalars`], which says

@@ -95,7 +95,7 @@ reals' equal ends are no one number:
 - `editor-core`'s `exactly_zero` already did.
 - `extent.rs`'s `same_point`, `reach.rs`'s `same_frame`,
   `spline_trim.rs`'s `close_gap` and `props.rs`'s `vertex_rings` ask
-  `Real::same_number`, the last three beside equal ends.
+  `Real::same_number`, which at `Sym` answers by the expression.
 
 **What moved.** The tilted cut certifies whole at ±0.05, ±0.1 and ±0.2
 (0 of 1, 0 of 2 and 3 of 5 leaves before): the refused leaves were

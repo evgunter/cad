@@ -72,9 +72,8 @@
 //!   measured bound, carries a [`SymOp::Free`] variable, which has no
 //!   enclosure, so the door declines on it; a hull's number is the hull
 //!   of its operands' enclosures and the door reads that and nothing
-//!   more; a lifted number ([`Sym::lifted`](super::Sym),
-//!   `Sym::tangentless`) is its lift's reading of the same real, an
-//!   enclosure where the lift is one (`Bracket`, `Certified`, a dual's
+//!   more; a lifted number (`Sym::tangentless`) is its lift's reading of
+//!   the same real, an enclosure where the lift is one (`Bracket`, `Certified`, a dual's
 //!   value part). An opaque value (a proposal admitted within the band of
 //!   its point, an iterate) is no expression of its real: the door
 //!   declines on it. A place ([`SymOp::Place`]) is a number the build
@@ -101,25 +100,26 @@ use crate::real::{Bounds, Real};
 use crate::{Ends, SpanLocate as _};
 use std::sync::Arc;
 
-/// **What a margin of `Sym<Self>` speaks for at a decision**: the lane's
-/// half of the read door. Every [`Real`] declares it and none defaults
+/// **What a value of `Sym<Self>` speaks for where it is read**: the
+/// lane's half of the read door, for a margin's sign and for a value's
+/// ends, its validity and whether it is bounded ([`ends`]). Every [`Real`] declares it and none defaults
 /// it, so a new scalar does not compile until it says which side it is
 /// on.
 ///
-/// - **`f64`** (and the K recorder `Probe`): a point. The rounded
-///   reading is the comparison the construction makes, `Sym<f64>` asks
+/// - **`f64`** (and the K recorder `Probe`): a point. The number is the
+///   value's ends, and its rounded reading is the comparison the construction makes, `Sym<f64>` asks
 ///   the identity test where it does not settle, and there is no box to
 ///   read an expression over.
 /// - **`Interval`**: as a lane of `Sym`, the value of one quantity over
-///   the parameter box the session brackets; its decision passes the
-///   read door. Bare, outside `Sym`, it is one real at a point or a box
+///   the parameter box the session brackets; its decisions and its ends
+///   pass the read door. Bare, outside `Sym`, it is one real at a point or a box
 ///   in a chart's own coordinates and decides on its own enclosure.
 /// - **`Dual<T>`**: `None`: a dual's value part is not asked.
 /// - **`Sym<T>`**: what its lane speaks for.
 pub trait LaneBox: Copy {
     /// The value's reading over the box `Sym<Self>` speaks for (an
     /// invalid one included), or `None` where it speaks for no box and
-    /// a decision reads its value alone.
+    /// every read is of its value alone.
     fn over_a_box(self) -> Option<Interval>;
 }
 
@@ -170,7 +170,9 @@ impl Memo {
     /// What a recorded or moved bracket for `p` leaves: the counts,
     /// whether a bracket was ever moved (`moved`: recorded where one was,
     /// or where `p` was minted with none), the parameters minted bare,
-    /// and nothing read over the old brackets.
+    /// and nothing read over the old brackets. Reads made between
+    /// brackets recorded one at a time are therefore made again, at a cost
+    /// cubic in the brackets; the drive binds them all before it reads.
     pub(super) fn forget(&mut self, p: u128, moved: bool) {
         let moved = self.moved || moved || self.bare.contains_key(&p);
         *self = Self {

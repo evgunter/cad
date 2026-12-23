@@ -626,30 +626,48 @@ pub trait Real:
     /// **What this scalar reads as in a sentence**: its value, its
     /// enclosure, or nothing ([`crate::told::Reading`]). The one
     /// projection a refusal payload takes of a scalar
-    /// ([`crate::Told`]); the reading has no accessor, so nothing
-    /// decides on it. Declared, never defaulted: a new scalar says what
+    /// ([`crate::Told`]). The reading has no accessor, so no code outside
+    /// this crate takes a number from it; whether two values are one is
+    /// [`Real::same_number`]'s to say, not two readings'. Declared, never defaulted: a new scalar says what
     /// a person reads of it.
     fn told_reading(&self) -> crate::told::Reading;
 
-    /// **Whether the two hold one computed number**: the number, or the
-    /// enclosure, the build carries reads the same at both. This is
-    /// structure (one point carried to two places), never a claim that
-    /// two reals are equal: two unknowns over one bracket hold one
-    /// enclosure. It is [`Real::told_reading`]'s comparison at a scalar
-    /// whose reading is its own number; [`crate::Sym`] reads its own
-    /// number here and not its ends, since two values computed two ways
-    /// can have one pair of ends.
+    /// **Whether the two are one real number, at every member the scalar
+    /// stands for**: one datum held in two places. A caller reads one
+    /// value for the other on a yes.
     ///
-    /// Three neighbours ask other questions.
-    /// [`crate::SpanLocate::same_structure`] asks for one real, so two
-    /// equal enclosures wider than a point are not one there, and here a
-    /// wide one is itself. [`crate::bit_identity::eq_bits`] asks for one
-    /// description, which at `Sym` is one node, and has no answer at a
-    /// dual. [`Real::same_value`] asks whether a certificate may be read
-    /// in place of its derivation, and is always `false` at `Sym`.
-    fn same_number(self, other: Self) -> bool {
-        self.told_reading() == other.told_reading()
-    }
+    /// - **At a point scalar**: the same number. `−0` and `0` are one.
+    /// - **At [`crate::Sym`]**: one expression (one node), or two numbers
+    ///   that are the same point. Two moving values that merely share
+    ///   their brackets, or their ends, are two: `s` and `t` over one
+    ///   range, `x` and `(x + x) − x`.
+    /// - **At a dual**: its value part's answer. The derivative takes no
+    ///   part, so a dual reads the structure its base does (DUAL-DESIGN
+    ///   DL3); a yes there is no claim that the two move alike.
+    /// - **At [`crate::Interval`]**: the same certified ends, whichever
+    ///   certifying decoration each carries. This is short of the question
+    ///   where they are wider than a point: a copy has the ends of its
+    ///   original, and so can another real, and nothing held there tells
+    ///   them apart
+    ///   (`work/readreach/equal-wide-enclosures-are-read-as-one-value-by-six-readers.md`).
+    ///
+    /// Two refusals (NaN, poison, an enclosure that does not certify) are
+    /// one answer, and a refusal beside a number is two: neither refusal
+    /// has a real, and what a caller computes from either refuses too.
+    ///
+    /// A no is no proof that the two differ: one real computed two ways is
+    /// two here, so a caller's no has to be a sound path as well.
+    ///
+    /// Declared, never defaulted: a new scalar says what tells its values
+    /// apart. Its neighbours ask other questions.
+    /// [`crate::SpanLocate::same_structure`] is for a structure two
+    /// records share, which every scalar must read as the `f64` build
+    /// does, so it says no to an enclosure and to its own copy.
+    /// [`crate::bit_identity::eq_bits`] is a fenced channel for the stored
+    /// description and has none at a dual. [`Real::same_value`] asks
+    /// whether a certificate may be read in place of its derivation, and
+    /// is always `false` at `Sym`.
+    fn same_number(self, other: Self) -> bool;
 
     /// The additive identity.
     fn zero() -> Self;
@@ -1907,10 +1925,23 @@ pub fn fold_signed_zero(x: f64) -> f64 {
 /// [`SpanLocate::middle`](crate::SpanLocate::middle).
 pub trait Bounds: crate::spline::SpanLocate {
     /// The ends of the bracket, or `None` where the value does not
-    /// certify: NaN at `f64`, an enclosure below `Def` at
-    /// [`Interval`](crate::Interval), the inner scalar's answer at the
-    /// wrappers. At a dual it says its value was defined; it does not
-    /// make a dual certify ([`CertifiedEnclosure`]).
+    /// certify:
+    ///
+    /// - at `f64`, the value twice, and `None` for NaN;
+    /// - at [`Interval`](crate::Interval), the enclosure's, and `None`
+    ///   below `Def`;
+    /// - at a dual, its value part's: they say its value was defined, and
+    ///   do not make a dual certify ([`CertifiedEnclosure`]);
+    /// - at [`Sym`](crate::Sym), its lane's at a point; over a box, for a
+    ///   value that moves, the read door's (ERROR-DESIGN E12), which can
+    ///   be narrower than the lane's and can certify where the lane does
+    ///   not.
+    ///
+    /// **They hold every member's real value**, and no member's rounded
+    /// one: at a step of the expression (`floor`, `atan2` at its cut, a
+    /// selection, a root at zero) whose argument cancels to exactly the
+    /// step, an `f64` build's rounding can land on the other side, and
+    /// its number outside these ends.
     fn ends(self) -> Option<crate::Ends>;
 }
 
@@ -3035,6 +3066,10 @@ pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
 impl Real for f64 {
     fn same_value(self, other: Self) -> bool {
         self.to_bits() == other.to_bits()
+    }
+
+    fn same_number(self, other: Self) -> bool {
+        self == other || (self.is_nan() && other.is_nan())
     }
 
     /// **INEXACT**: `f64` compares one rounded number against another.

@@ -5735,13 +5735,20 @@ impl<T: Real> Real for Sym<T> {
     /// The reading of the value's ends (`Sym::door_ends`), and the lane
     /// scalar's where the value's own number is its read.
     fn told_reading(&self) -> crate::told::Reading {
-        self.door_ends()
-            .map_or_else(|| self.own_number().told_reading(), |e| e.told_reading())
+        self.read_as(|e| e.told_reading(), |x| x.told_reading())
     }
 
-    /// The lane scalar's, off the number the build computed with.
+    /// One node, which is one expression and so one real at every member.
+    /// Else: two numbers that are one
+    /// point, that value at every member, or two refusals. Two brackets
+    /// that agree say nothing.
     fn same_number(self, other: Self) -> bool {
-        self.own_number().same_number(other.own_number())
+        let (a, b) = (self.own_number(), other.own_number());
+        let one_point = || match read::LaneBox::over_a_box(a).zip(read::LaneBox::over_a_box(b)) {
+            Some((a, b)) => a.same_structure(b),
+            None => a.same_number(b),
+        };
+        self.node() == other.node() || one_point() || (self.is_poison() && other.is_poison())
     }
 
     fn zero() -> Self {
@@ -5888,6 +5895,14 @@ impl<T: Real> Sym<T> {
     /// for an expression with no enclosure (an opaque value), and once a
     /// bracket the session held was moved.
     ///
+    /// **They hold the value's real at every member, and at a step no more
+    /// than that.** A member's own `f64` build computes a rounded number.
+    /// Where an argument cancels to exactly a step (`floor(h + h)` with
+    /// `h = (x + ½) − x`), the ends are on the real's side and a member's
+    /// rounding can land on the other. A read that takes a structure from
+    /// such ends takes the real's, which may not be the one a member's
+    /// build took, so it has to be one that either choice serves.
+    ///
     /// **Not every read of a value is of its ends.** A read that names
     /// the number the build computed with ([`SpanLocate::point_value`]
     /// and what stands on it: whether two records hold one value, which
@@ -5897,6 +5912,16 @@ impl<T: Real> Sym<T> {
     fn door_ends(self) -> Option<crate::Interval> {
         read::ends(self.node(), read::LaneBox::over_a_box(self.own_number())?)
     }
+
+    /// **The read of this value**: `door` of its ends
+    /// ([`Self::door_ends`]), or `own` of its own number where that is its
+    /// read.
+    fn read_as<R>(self, door: impl FnOnce(crate::Interval) -> R, own: impl FnOnce(T) -> R) -> R {
+        match self.door_ends() {
+            Some(ends) => door(ends),
+            None => own(self.own_number()),
+        }
+    }
 }
 
 /// The ends of the value over the box ([`Sym::door_ends`]), and its own
@@ -5905,8 +5930,7 @@ impl<T: Real> Sym<T> {
 // the read door's and every other value's are `T`'s, and nothing in this impl compares one
 impl<T: Bounds> Bounds for Sym<T> {
     fn ends(self) -> Option<crate::Ends> {
-        self.door_ends()
-            .map_or_else(|| self.own_number().ends(), Bounds::ends)
+        self.read_as(Bounds::ends, Bounds::ends)
     }
 }
 
@@ -5923,10 +5947,7 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
     }
 
     fn certified_bracket(self) -> Option<crate::Ends> {
-        self.door_ends().map_or_else(
-            || self.own_number().certified_bracket(),
-            |e| e.certified_bracket(),
-        )
+        self.read_as(|e| e.certified_bracket(), |x| x.certified_bracket())
     }
 
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
@@ -5956,10 +5977,7 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
 /// [`SymOp::Hull`]).
 impl<T: SpanLocate> SpanLocate for Sym<T> {
     fn locate_spans<'a>(self, knots: &'a KnotVector) -> Option<SpanSet<'a>> {
-        self.door_ends().map_or_else(
-            || self.own_number().locate_spans(knots),
-            |e| e.locate_spans(knots),
-        )
+        self.read_as(|e| e.locate_spans(knots), |x| x.locate_spans(knots))
     }
 
     fn enclosure_hull(self, other: Self) -> Self {
@@ -5977,29 +5995,19 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     }
 
     fn structure_positive(self) -> bool {
-        self.door_ends().map_or_else(
-            || self.own_number().structure_positive(),
-            |e| e.structure_positive(),
-        )
+        self.read_as(|e| e.structure_positive(), |x| x.structure_positive())
     }
 
     fn unasked_ends(self) -> Option<(f64, f64)> {
-        if let Some(e) = self.door_ends() {
-            return e.ends().map(crate::Ends::pair);
-        }
         #[expect(
             clippy::disallowed_methods,
-            reason = "home: the value channel's own answer"
+            reason = "home: the ends' own answer, or the own number's"
         )]
-        let ends = self.own_number().unasked_ends();
-        ends
+        self.read_as(|e| e.unasked_ends(), |x| x.unasked_ends())
     }
 
     fn structure_ends(self) -> Option<crate::Ends> {
-        self.door_ends().map_or_else(
-            || self.own_number().structure_ends(),
-            |e| e.structure_ends(),
-        )
+        self.read_as(|e| e.structure_ends(), |x| x.structure_ends())
     }
 
     /// A constant only when this value's node is the literal of its

@@ -169,8 +169,8 @@ fn body_read(offset: f64) -> ([usize; 3], f64) {
 /// than at the witness, and the leaf `[0, 0.2]` certifies across that, as
 /// the shut door's leaf `[0.1, 0.10625]` does (the attempts row above).
 ///
-/// In both no leaf is a flip and the box is not contained. Red, through the door-shut pins, with the read door shut
-/// in the shipped drive.
+/// In both no leaf is a flip and the box is not contained. Red, through
+/// the door-shut pins, with the read door shut in the shipped drive.
 #[test]
 fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
     for door in [true, false] {

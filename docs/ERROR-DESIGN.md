@@ -359,7 +359,10 @@ apart.
   moves when its expression contains a parameter whose bracket is wider
   than a point. Every read of it, a sign, a validity, a choice of arm or
   a reported range, goes through one door, which intersects the value's
-  own interval with an enclosure of the expression. A zero found this
+  own interval with an enclosure of the expression. *Not yet:* a choice of
+  arm, which is taken from the value's own interval
+  (`work/readreach/a-values-validity-and-a-selections-arm-are-not-read-through-the-door.md`).
+  A zero found this
   way is measured, not proven. An expression that contains a value found
   by iteration (below) gives no enclosure, so the value is read on its
   interval alone, and a read concludes only what that value's admission

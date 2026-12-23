@@ -897,7 +897,8 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         self.value.told_reading()
     }
 
-    /// The value channel's.
+    /// The value channel's: the derivative takes no part (DUAL-DESIGN
+    /// DL3).
     fn same_number(self, other: Self) -> bool {
         self.value.same_number(other.value)
     }

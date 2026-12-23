@@ -536,6 +536,12 @@ impl Real for Interval {
         self.same_enclosure(other)
     }
 
+    // owed(equal-wide-enclosures-are-read-as-one-value-by-six-readers) — Real::same_number at
+    //   Interval: an enclosure wider than a point is read as its copy's, and another real may hold it
+    fn same_number(self, other: Self) -> bool {
+        self.ends() == other.ends()
+    }
+
     /// **EXACT**: the value channel is a CERTIFIED enclosure of the
     /// real, so a comparison here is a proof — two enclosures that do
     /// not meet prove the reals differ

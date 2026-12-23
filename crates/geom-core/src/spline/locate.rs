@@ -39,6 +39,11 @@
 //!   [`SpanLocate::enclosure_hull`]) — the derivative channel gets the
 //!   hull of the spans' derivative enclosures, never a min/max
 //!   selection that could drop a branch.
+//! - **`Sym<T>`**: `T`'s, and over a box, for a value that moves, the
+//!   spans its ends overlap ([`Bounds::ends`](crate::Bounds::ends)). They
+//!   hold every member's real; where an expression cancels to exactly a
+//!   knot, a member's rounded value can lie in the span before it, whose
+//!   polynomial meets this one's at the knot.
 //!
 //! The trait is **sealed** (the private supertrait): it exists for the
 //! kernel's own scalars, is not a public extension point, and carries
@@ -225,7 +230,9 @@ pub trait SpanLocate: sealed::Sealed + Real {
 
     /// **The closed bracket of every value this scalar stands for**, or
     /// `None` for poison: `(v, v)` at a point, the enclosure's ends at
-    /// `Interval`, the value part's at the wrappers. A structure
+    /// `Interval`, the value part's at a dual, and at [`crate::Sym`] what
+    /// [`Bounds::ends`](crate::Bounds::ends) reads there: over a box, a
+    /// moving value's expression with its interval. A structure
     /// refusal carries it as its margin (C6), so a refinement of the
     /// inputs that narrows the bracket can lift the refusal.
     ///
@@ -242,7 +249,8 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// **The ends of this value's bracket, where it certifies**: the read
     /// of [`Bounds::ends`](crate::Bounds::ends) in a body that decides.
     /// `(v, v)` at a point, the enclosure's ends at `Interval`, the value
-    /// part's at the wrappers; `None` at poison and for an enclosure
+    /// part's at a dual, the read door's for a value that moves over a box
+    /// at [`crate::Sym`]; `None` at poison and for an enclosure
     /// whose computation left a domain, whose ends bound only the part of
     /// the value that was defined.
     fn structure_ends(self) -> Option<crate::Ends> {

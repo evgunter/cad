@@ -2495,16 +2495,16 @@ fn rederive_polygons<T: geom_core::Certifies>(
 
 /// A planar face bounded by lines, as its loops' closure polygons
 /// (`[geom-brep.face-anchored.closed]`): each edge's vertex point, then
-/// its carrier's traversal ends, in traversal order, a point equal to the
-/// one before it (its number as computed, and lifted) kept once, lifted
-/// through `lane`; `None` for any other face. Its polygons are the segments and carriers the fan route sums,
-/// so the two routes read one boundary.
+/// its carrier's traversal ends, in traversal order, a point that is the
+/// one before it ([`geom_core::Real::same_number`]) kept once, lifted
+/// through `lane`; `None` for any other face. Its polygons are the
+/// segments and carriers the fan route sums, so the two routes read one
+/// boundary.
 fn vertex_rings<T: geom_core::Certifies>(
     surface: &Surface<T>,
     loops: &[FlatLoop<T>],
     lane: QuadLane<T>,
 ) -> Result<Option<Rings>, MassPropsError> {
-    use geom_core::Bounds;
     let lines = loops
         .iter()
         .flat_map(|(edges, _)| edges)
@@ -2513,19 +2513,10 @@ fn vertex_rings<T: geom_core::Certifies>(
         return Ok(None);
     }
     let lift = |p: Point3<T>| Point3::new(lane.lift(p.x), lane.lift(p.y), lane.lift(p.z));
-    let bits = |x: Interval| {
-        let x = x.ends()?;
-        Some((x.lo().to_bits(), x.hi().to_bits()))
-    };
-    // The lift reads a value's ends, which two values computed two ways
-    // may share, so a point is another's copy only where both agree.
     let same = |a: Point3<T>, b: Point3<T>| {
         [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
             .into_iter()
-            .all(|(a, b)| {
-                let at = bits(lane.lift(a));
-                a.same_number(b) && at.is_some() && at == bits(lane.lift(b))
-            })
+            .all(|(a, b)| a.same_number(b))
     };
     loops
         .iter()

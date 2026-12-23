@@ -2437,21 +2437,13 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
 }
 
 /// Close the chain's gap to `to`: a segment from its last end, where
-/// that end is not `to` itself in homogeneous form, so the chain is
-/// continuous. `to` itself has the end's ends and its computed number
-/// ([`geom_core::Real::same_number`]): at [`geom_core::Sym`] two values
-/// may have one pair of ends and be two.
+/// that end is not `to` itself in homogeneous form
+/// ([`geom_core::Real::same_number`]), so the chain is continuous. A
+/// segment laid between two copies of one point has no length.
 fn close_gap<S: Decide<Value = S>>(chain: &mut Vec<Piece<S>>, to: Node<S>) {
     if let Some(last) = chain.last() {
         let from = last.last();
-        let same = |a: S, b: S| {
-            let bits = |x: S| {
-                x.structure_ends()
-                    .map(|x| (x.lo().to_bits(), x.hi().to_bits()))
-            };
-            a.same_number(b) && bits(a).is_some_and(|a| bits(b) == Some(a))
-        };
-        if !(0..3).all(|c| same(from[c], to[c])) {
+        if !(0..3).all(|c| from[c].same_number(to[c])) {
             chain.push(Piece::segment(from, to));
         }
     }

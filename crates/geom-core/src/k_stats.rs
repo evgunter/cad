@@ -2935,6 +2935,11 @@ impl Real for Probe {
         false
     }
 
+    /// `f64`'s verbatim.
+    fn same_number(self, other: Self) -> bool {
+        self.0.same_number(other.0)
+    }
+
     /// **INEXACT**, `f64`'s verbatim: the recording scalar's value
     /// channel IS an `f64` and every comparison it makes is that
     /// `f64`'s.

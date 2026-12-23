@@ -479,7 +479,7 @@ pub enum RigidMotionError {
 /// **Whether `x` reads negative, as a choice of arithmetic**: the middle
 /// of the bracket of every value it stands for below zero — the value
 /// itself at a point, the enclosure's middle at `Interval`, the value
-/// channel's at the wrappers. Never a verdict: a construction that reads
+/// part's at a dual, the middle of its ends at `Sym`. Never a verdict: a construction that reads
 /// it takes one of two forms that are one number over the reals, and
 /// picks the one whose divisor stays at least one. Poison reads
 /// non-negative.
