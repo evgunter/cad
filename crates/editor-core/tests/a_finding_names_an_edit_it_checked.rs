@@ -70,19 +70,30 @@ fn alike(a: &NamedCoincidence, b: &NamedCoincidence) -> bool {
     a.relation == b.relation && a.site == b.site && sorted(a) == sorted(b)
 }
 
-/// Whether some value of `doc` decides `row`.
-fn decides(doc: &ProfileDoc, row: &NamedCoincidence) -> bool {
-    let ev = run(doc);
-    ev.order
-        .iter()
-        .filter_map(|&node| ev.value(node))
-        .any(|value| value.coincidences.iter().any(|r| alike(r, row)))
+/// Whether `placement`'s copy stands in `b` where it stands in `a`.
+fn stands(a: &ProfileDoc, b: &ProfileDoc, placement: RecipeNodeId) -> bool {
+    let [a, b] = [a, b].map(|doc| {
+        editor_core::SolvedPoses::of(doc, &run(doc))
+            .relative_map(placement)
+            .unwrap_or_else(|| panic!("{placement:?} stands its copy"))
+    });
+    let apart = |u: geom_core::Vec3<f64>, v: geom_core::Vec3<f64>| (u - v).norm() > 1e-9;
+    let (l, m) = (a.linear, b.linear);
+    ![
+        (l.c0, m.c0),
+        (l.c1, m.c1),
+        (l.c2, m.c2),
+        (a.translation, b.translation),
+    ]
+    .into_iter()
+    .any(|(u, v)| apart(u, v))
 }
 
 /// **`doc` with the edit `recourse` names made** through the public
-/// doors, `row` still decided there; `None` where it names no particular
-/// edit.
-fn made(doc: &ProfileDoc, row: &NamedCoincidence, recourse: &Recourse) -> Option<ProfileDoc> {
+/// doors, nothing of it moved: a mate leaves the copy where it stands,
+/// so a row missing from its findings is proven and not gone. `None`
+/// where it names no particular edit.
+fn made(doc: &ProfileDoc, recourse: &Recourse) -> Option<ProfileDoc> {
     let step = |doc, edit| crate::fixture::step(doc, edit).0;
     let edited = match recourse {
         Recourse::Mate(edit) => {
@@ -101,8 +112,8 @@ fn made(doc: &ProfileDoc, row: &NamedCoincidence, recourse: &Recourse) -> Option
             [MateSense::Same, MateSense::Opposed]
                 .into_iter()
                 .map(mated)
-                .find(|doc| decides(doc, row))
-                .unwrap_or_else(|| panic!("{edit:?} moves the copy off {row:?}"))
+                .find(|mated| stands(doc, mated, edit.placement))
+                .unwrap_or_else(|| panic!("{edit:?} moves the copy"))
         }
         &Recourse::OneVariable { from, to, to_named } => {
             let mut doc = doc.clone();
@@ -129,7 +140,6 @@ fn made(doc: &ProfileDoc, row: &NamedCoincidence, recourse: &Recourse) -> Option
         }
         _ => return None,
     };
-    assert!(decides(&edited, row), "{recourse:?} keeps {row:?} decided");
     Some(edited)
 }
 
@@ -164,8 +174,7 @@ fn settles(finding: &CheckFinding, after: &[CheckFinding]) -> bool {
 /// **Whether the edit `finding` names, made, establishes what it says is
 /// missing** ([`settles`]); `None` where it names no particular edit.
 fn settled(doc: &ProfileDoc, finding: &CheckFinding) -> Option<bool> {
-    let (row, recourse, _) = found(finding);
-    let edited = made(doc, row, recourse)?;
+    let edited = made(doc, found(finding).1)?;
     Some(settles(finding, &unproven(&edited)))
 }
 
@@ -636,11 +645,10 @@ fn a_variable_two_slots_read_is_not_the_one_to_leave() {
 /// The corpus documents a finding names a particular edit in: how many
 /// findings name a variable edit, and how many a mate. A document not
 /// here is offered none.
-const NAMED: [(&str, [usize; 2]); 5] = [
+const NAMED: [(&str, [usize; 2]); 4] = [
     ("kitchen_sink", [0, 2]),
     ("blocks_on_one_floor", [1, 0]),
     ("revolves_on_one_axis", [0, 1]),
-    ("shaft_and_bearing_ball", [0, 1]),
     ("shaft_and_bearing_collar_by_values", [0, 1]),
 ];
 
@@ -670,11 +678,11 @@ fn the_corpus_edits_settle(part: usize) {
         // One edit is made once, however many rows it settles.
         let mut made_once: Vec<(&Recourse, Vec<CheckFinding>)> = Vec::new();
         for f in &findings {
-            let (row, recourse, _) = found(f);
+            let recourse = found(f).1;
             let at = match made_once.iter().position(|(r, _)| *r == recourse) {
                 Some(at) => at,
                 None => {
-                    let Some(edited) = made(&cd.doc, row, recourse) else {
+                    let Some(edited) = made(&cd.doc, recourse) else {
                         continue;
                     };
                     made_once.push((recourse, unproven(&edited)));

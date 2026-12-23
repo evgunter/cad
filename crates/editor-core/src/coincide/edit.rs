@@ -70,7 +70,7 @@ fn family(doc: &ProfileDoc, body: VarId) -> bool {
 
 /// **The mate that would establish what `row` is missing**: one axis
 /// where `left` is the axis, else one plane, for two faces the replay
-/// read as poses of kinds `reads`. The cells of a copy are tried as the
+/// read as poses of that kind (`reads`). The cells of a copy are tried as the
 /// one to mate, first the one no axis mate reaches yet (`reached`), then
 /// the one placed later, onto the other where it stands. `None` where no
 /// copy can carry one, which the edit door decides, or the mate would
@@ -94,6 +94,11 @@ pub(super) fn mate(
         }
         _ => return None,
     };
+    // A sphere's centre on an axis states no direction: a mate of the
+    // axis its revolve happens to be about would turn it.
+    if reads != [Some(kind); 2] {
+        return None;
+    }
     let ([Ok(a), Ok(b)], [ca, cb]) = (walked, row.cells.as_slice()) else {
         return None;
     };
@@ -114,7 +119,7 @@ pub(super) fn mate(
             _ => seats[i].body,
         };
         let face = |body: VarId, at: usize| {
-            (reads[at] == Some(kind) && !family(doc, body)).then(|| MatePose::Face {
+            (!family(doc, body)).then(|| MatePose::Face {
                 body,
                 face: Box::new(seats[at].name.clone()),
             })
