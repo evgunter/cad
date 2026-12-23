@@ -86,13 +86,64 @@ pub(crate) enum Witness<S, K = PointInSolidError> {
     InBand(K),
 }
 
-/// A decisive point-in-solid reading: the point is off the surface.
+/// **Which side of a boundary a point off it lies**: the two-valued
+/// answer of every reader of [`crate::ray_walk::walk`] (a solid, a planar
+/// loop, a chart polygon, a face's region) and of the side reader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Strict {
-    /// Inside the material.
+    /// Inside: in the material, the loop or the face.
     In,
     /// Outside it.
     Out,
+}
+
+impl Strict {
+    /// The side of a point a parity or a region reading says is `inside`.
+    pub(crate) const fn of_inside(inside: bool) -> Self {
+        if inside { Self::In } else { Self::Out }
+    }
+
+    /// The side as the sign a reader door records: inside negative,
+    /// outside positive.
+    pub(crate) const fn sign(self) -> geom_core::Sign {
+        match self {
+            Self::In => geom_core::Sign::Negative,
+            Self::Out => geom_core::Sign::Positive,
+        }
+    }
+
+    /// [`Self::sign`]'s inverse, on the sign a reader door hands back.
+    ///
+    /// # Panics
+    ///
+    /// On `Zero`, which no side states: a kernel defect.
+    pub(crate) const fn of_sign(sign: geom_core::Sign) -> Self {
+        match sign {
+            geom_core::Sign::Negative => Self::In,
+            geom_core::Sign::Positive => Self::Out,
+            geom_core::Sign::Zero => unreachable!(),
+        }
+    }
+}
+
+impl From<ShellRole> for Strict {
+    /// The side at infinity of a shell of this role: an `Outer` boundary
+    /// leaves infinity outside its material, a `Void` one inside.
+    fn from(role: ShellRole) -> Self {
+        match role {
+            ShellRole::Outer => Self::Out,
+            ShellRole::Void => Self::In,
+        }
+    }
+}
+
+impl From<Strict> for SolidContainment {
+    fn from(side: Strict) -> Self {
+        match side {
+            Strict::In => Self::In,
+            Strict::Out => Self::Out,
+        }
+    }
 }
 
 impl Witness<Strict> {

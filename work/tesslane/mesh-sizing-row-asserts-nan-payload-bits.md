@@ -19,4 +19,10 @@ pad at band NaN, x NaN (bitwise, NaN included)
 
 `x` is the band's lower neighbour, `f64::from_bits(NAN.to_bits() - 1)`, a signalling NaN. `Eps::pad(x)` is `bound + self.0`, and the row compares its bits with an inline `x + band`. Rust leaves the payload and sign of a NaN that arithmetic returns unspecified, so the two spellings may differ by inlining or constant folding alone. The hosted rows pass it: the nightly's `dev-budget` lib run of 2026-12-02 read 254 passed. So it is a row that can go red by build configuration rather than by a change in `pad`.
 
+**Also red without `--features budget`** (2026-12-23, found on PR 9966's branch,
+then on main by its review): on main `8c0bd89012`, built with the PR gate's profile variables
+(opt-level 1, LTO `off`, line tables only, stripped), it fails with the same
+bits. It passes there with the LTO variable unset, full debuginfo and
+`--features budget`. So a local run at the gate's profile meets it.
+
 **Done when** the row compares NaN results as NaN (both NaN, or the same bits when neither is) and keeps comparing every other result bit for bit.

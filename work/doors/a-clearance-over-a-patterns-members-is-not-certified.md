@@ -22,7 +22,7 @@ members of a pattern, so it is one requirement per member, and a
 clearance over a pattern's members is not certified yet. Recourse: seat
 one member — project it with the projection tool and pick the
 projection" — the viewer's row says the same at `f64`
-(`viewer::tree`'s `readout_of`), and `DocSession::land` no longer
+(`viewer::nodes`'s `readout_of`), and `DocSession::land` no longer
 submits a family (`holds_a_clearance` asks for a clearance verdict).
 A face of one drawn member, picked in the picture, already seats that
 member alone and is certified

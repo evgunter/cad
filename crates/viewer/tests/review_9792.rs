@@ -204,7 +204,7 @@ fn a_walls_direction_chosen_while_its_body_fails_solves_once_it_stands() {
         let Some(op) = op else {
             // Held, and said why: by the body that failed.
             let said = tool.pending().map(ToString::to_string);
-            let failed = viewer::tree::spelled(&session.committed_doc().spoken(pin));
+            let failed = viewer::nodes::spelled(&session.committed_doc().spoken(pin));
             assert!(
                 said.as_deref()
                     .is_some_and(|said| said.ends_with(&format!("is not known: {failed} failed"))),
