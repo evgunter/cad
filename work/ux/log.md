@@ -3564,3 +3564,16 @@ with its reviewer at 6ccd8a1683, while its lane merges main with 9792 in it.
 a body in the world and say it is not, because it is centred under all of its
 space's bodies together. A caption is now drawn only where the nearest body
 above it, over the caption's own width, is one it captions.
+
+**01:45Z. 9782 (the pane edits one thing) reviewed: no MAJOR, three to fix.**
+Ev's reported case is fixed. Ruled:
+
+- *Picks let go of are said for every tool*, on the way out and beforehand on
+  hover, as the body Ev approved says. The build did it for Place only.
+- *A second press* is taken as part of the first only where it lands within
+  egui's click distance of it and within its double-click time. The guard
+  that was built read where the pointer is now, so a double tap got through
+  and a quick press on a far control could be swallowed.
+
+The reviewer reads those two again. "Draw on…" needing two presses after a
+number is typed is main's too, and is filed.
