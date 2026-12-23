@@ -11,7 +11,7 @@ opened: 2026-12-23
 
 At a vertex two faces share alone, an edge of one leaves along the other's plane, tied by tier 3 to an edge of that face. `held_to_ties` (`crates/topo/src/injective.rs`) asks how much of the tie's parting stands off the plane, and refuses to certify where that is not past the band. No smaller cell changes that answer: it is read off the tie and the vertex. The pair still splits, to the walk's pair budget.
 
-Body: `blade_beside_an_arc` in `crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`, a blade that hugs the floor for 3 m beside an arc the floor is cut along. At a hug of 1e-4 ε and of 0.3 ε it refuses `Budget { Pairs 65,536 }` after 97 s and 92 s (default ε, local, opt 1). The refusal names the two faces and not the tangency, which is what the user could act on.
+Body: `blade_over_an_edge` in `crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`, a blade that hugs the floor for 3 m over a floor cut away along an arc. At a hug of 1e-4 ε and of 0.3 ε it refuses `Budget { Pairs 65,536 }` after 106 s and 107 s (default ε, local, opt 1). The refusal names the two faces and not the tangency, which is what the user could act on.
 
 ## Why it is not refused at once
 
@@ -19,4 +19,4 @@ A refusal before the budget must lose no certificate a deeper walk would make (`
 
 ## Fix
 
-Show, or read off the two corners at the vertex, that no plane through the ray parts them, and refuse there naming the vertex and the edge. Then the two slow tests above take a second.
+Show, or read off the two corners at the vertex, that no plane through the ray parts them, and refuse there naming the vertex and the edge. Then the row that holds both hugs, `an_edge_tied_only_within_the_faces_plane_is_not_certified`, takes a second or two and not the 214 s it takes now (slow set, `.config/nextest.toml`). A small pair budget cannot shorten it: import hands back no unfinished body to ask within one.
