@@ -171,6 +171,12 @@ impl Lost {
         format!("{self} will be discarded")
     }
 
+    /// [`Self::goes`] of each of `lost`, a line each; `None` of none.
+    pub fn all_go(lost: &[Self]) -> Option<String> {
+        let said: Vec<String> = lost.iter().map(Self::goes).collect();
+        (!said.is_empty()).then(|| said.join("\n"))
+    }
+
     /// Whether it is one thing, for the verb.
     fn is_one(&self) -> bool {
         match self {

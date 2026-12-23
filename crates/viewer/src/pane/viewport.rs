@@ -2410,7 +2410,6 @@ impl ViewerBehavior<'_> {
             ctx.data_mut(|data| data.insert_temp(kept, Overflowed { of, nodes }));
             overflow_at = Some(corner);
         }
-        let loses = self.leaving_loses().map(|lost| lost.goes());
         // Draw: each callout where it was placed, its leader to the rect
         // it was drawn in.
         let painter = ui.painter_at(rect);
@@ -2479,7 +2478,7 @@ impl ViewerBehavior<'_> {
                                         ui,
                                         offer,
                                         &theme,
-                                        loses.as_deref(),
+                                        &|lead| self.leaving_loses(lead.way()),
                                     ));
                                     if let Some(bound) = offer.bound(notation) {
                                         ui.label(crate::app::voiced(

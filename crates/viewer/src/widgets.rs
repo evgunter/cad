@@ -111,6 +111,9 @@ pub(crate) struct Closing {
 /// disabled commit's hover; `None` leaves it live. A form that says the
 /// reason in the open as well hands the same words to both.
 ///
+/// The row wraps, so a commit whose words are long (a combine naming the
+/// placements it writes) stays in the pane.
+///
 /// The form closes on its Cancel here, and on its commit only once the
 /// document ACCEPTS the op — that is the caller's to read, so a refused
 /// commit keeps what was typed.
@@ -120,8 +123,34 @@ pub(crate) fn commit_row(
     blocked: Option<&str>,
     between: impl FnOnce(&mut egui::Ui),
 ) -> Closing {
-    ui.horizontal(|ui| {
-        let commit = gated_button(ui, egui::Button::new(commit), blocked, None);
+    commit_row_as(ui, Commit::Drawn(commit.into(), blocked), between)
+}
+
+/// A form's commit as its closing row holds it.
+pub(crate) enum Commit<'a> {
+    /// The button, and why it is withheld.
+    Drawn(egui::WidgetText, Option<&'a str>),
+    /// No button, its room kept: what stands beside it stays where it
+    /// is when the commit leaves.
+    Room(egui::WidgetText),
+}
+
+/// [`commit_row`], its commit as `commit` says.
+pub(crate) fn commit_row_as(
+    ui: &mut egui::Ui,
+    commit: Commit<'_>,
+    between: impl FnOnce(&mut egui::Ui),
+) -> Closing {
+    ui.horizontal_wrapped(|ui| {
+        let commit = match commit {
+            Commit::Drawn(words, blocked) => {
+                gated_button(ui, egui::Button::new(words), blocked, None)
+            }
+            Commit::Room(words) => {
+                ui.add_visible(false, egui::Button::new(words));
+                false
+            }
+        };
         between(ui);
         Closing {
             commit,
@@ -6213,18 +6242,21 @@ pub(crate) enum Taken {
     Lead(crate::recourse::Lead),
 }
 
+/// What taking a lead lets go of, as its hover says it.
+pub(crate) type Loses<'a> = &'a dyn Fn(&crate::recourse::Lead) -> Option<String>;
+
 /// **A failure's offers, drawn** — the one drawer of
 /// [`crate::recourse::offers`]: a [`crate::recourse::Commit`] or a
 /// [`crate::recourse::Lead`] as a button, in a wrapping row, and an
 /// act no door here takes as its words. A lead with no control
 /// ([`crate::recourse::Heard::CreateVariable`], taken when its refusal
-/// is heard) draws nothing. `loses` is each lead's hover
+/// is heard) draws nothing. `loses` answers each lead's hover
 /// ([`offer_control`]). The offer whose button was clicked.
 pub(crate) fn offer_controls(
     ui: &mut egui::Ui,
     offers: &[crate::recourse::Offer],
     theme: &Theme,
-    loses: Option<&str>,
+    loses: Loses<'_>,
 ) -> Option<Taken> {
     let mut taken = None;
     let (controls, words): (Vec<_>, Vec<_>) =
@@ -6237,7 +6269,7 @@ pub(crate) fn offer_controls(
         });
     }
     for offer in words {
-        offer_control(ui, offer, theme, None);
+        offer_control(ui, offer, theme, loses);
     }
     taken
 }
@@ -6272,12 +6304,12 @@ fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
 /// **One offer, drawn**: its button where it is an act this viewer
 /// takes, answering what a click took; its words where it is not. A
 /// [`crate::recourse::Lead`] opens an editor in place of the one open,
-/// and `loses` is what its hover says that lets go of.
+/// and `loses` answers what its hover says that lets go of.
 pub(crate) fn offer_control(
     ui: &mut egui::Ui,
     offer: &crate::recourse::Offer,
     theme: &Theme,
-    loses: Option<&str>,
+    loses: Loses<'_>,
 ) -> Option<Taken> {
     use crate::recourse::Offer;
     match offer {
@@ -6287,7 +6319,7 @@ pub(crate) fn offer_control(
             .then(|| Taken::Op(commit.op.clone())),
         Offer::Lead(lead) => {
             let button = ui.button(offer.label()?);
-            match loses {
+            match loses(lead) {
                 Some(goes) => button.on_hover_text(goes),
                 None => button,
             }

@@ -73,7 +73,7 @@ pub(crate) struct StatusClicks {
 /// is, is its badge's, read off [`TreeRow::tone`] on the first line.
 /// Sentences are drawn against `on_screen`
 /// ([`crate::widgets::sentence`]), so a node they name in this document
-/// is a link. `loses` is what a lead's hover says goes with the editor
+/// is a link. `loses` answers what a lead's hover says goes with the editor
 /// open ([`crate::widgets::offer_control`]).
 pub(crate) fn status_ui(
     ui: &mut egui::Ui,
@@ -81,7 +81,7 @@ pub(crate) fn status_ui(
     on_screen: &Doc<ProfileProgram>,
     theme: &Theme,
     notation: Notation,
-    loses: Option<&str>,
+    loses: crate::widgets::Loses<'_>,
 ) -> StatusClicks {
     let mut clicks = StatusClicks::default();
     // Each piece of the section is a block of its own (`pane::hold`),
@@ -302,7 +302,7 @@ impl Pieces {
 /// `Ok`, and on one that is, what its value says — a measure's value,
 /// an assertion's verdict at its own tone and the comparison it
 /// decided, a clearance's equation, answer and detail, or which part of
-/// the value is empty.
+/// the value is empty and why.
 fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) {
     match &row.status {
         RowStatus::Ok => {
@@ -335,7 +335,8 @@ fn verdict(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) 
 /// measure's value, which part of the value is empty, an assertion's
 /// verdict or a clearance's state in the row's `tone`. The status
 /// line's verdict draws it among the comparison and equation around it;
-/// a recipe graph box draws it alone.
+/// a recipe graph box draws it alone, an empty value's in short
+/// ([`crate::tree::Emptiness::short`]).
 pub(crate) fn readout_said(
     readout: &Readout,
     tone: frame::Tone,
@@ -419,14 +420,13 @@ impl ViewerBehavior<'_> {
             return;
         };
         crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
-        let loses = self.leaving_loses().map(|lost| lost.goes());
         let clicks = status_ui(
             ui,
             &row,
             self.session.doc(),
             &self.theme,
             *self.notation,
-            loses.as_deref(),
+            &|lead| self.leaving_loses(lead.way()),
         );
         if let Some(followed) = clicks.followed {
             self.ops.push(SessionOp::Follow(followed));
@@ -482,7 +482,15 @@ mod tests {
 
     /// `row`'s status section, drawn; what a click in it followed.
     fn drawn(ui: &mut egui::Ui, row: &TreeRow) -> Option<Selection> {
-        status_ui(ui, row, &screen(), &Theme::DEFAULT, Notation::DEFAULT, None).followed
+        status_ui(
+            ui,
+            row,
+            &screen(),
+            &Theme::DEFAULT,
+            Notation::DEFAULT,
+            &|_| None,
+        )
+        .followed
     }
 
     /// One headless frame of a line nested `level` steps, drawn the way
@@ -1144,7 +1152,7 @@ mod tests {
                 &screen(),
                 theme,
                 Notation::DEFAULT,
-                None,
+                &|_| None,
             );
         });
         assert_eq!(find(&painted, FAILURE).ink, Some(voices.weak));
@@ -1193,7 +1201,7 @@ mod tests {
     /// `row`'s status section, drawn in the default notation; what a
     /// click in it asked for.
     fn status_drawn(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme) -> StatusClicks {
-        status_ui(ui, row, &screen(), theme, Notation::DEFAULT, None)
+        status_ui(ui, row, &screen(), theme, Notation::DEFAULT, &|_| None)
     }
 
     /// [`status_drawn`], its answer dropped.
@@ -1203,7 +1211,7 @@ mod tests {
 
     /// [`status_drawn`], read in `notation`.
     fn status_drawn_in(ui: &mut egui::Ui, row: &TreeRow, theme: &Theme, notation: Notation) {
-        status_ui(ui, row, &screen(), theme, notation, None);
+        status_ui(ui, row, &screen(), theme, notation, &|_| None);
     }
 
     /// What `painted` says, in paint order.
@@ -1495,6 +1503,14 @@ mod tests {
         };
         for (emptiness, phrase) in [
             (tree::Emptiness::Whole, "empty"),
+            (
+                tree::Emptiness::Because(tree::EmptyWhy::NothingShared),
+                "empty: its operands share no material",
+            ),
+            (
+                tree::Emptiness::Because(tree::EmptyWhy::AllRemoved { several: false }),
+                "empty: the tool removes all of it",
+            ),
             (tree::Emptiness::Half(SplitHalf::Above), "above half empty"),
             (tree::Emptiness::Half(SplitHalf::Below), "below half empty"),
         ] {

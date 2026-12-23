@@ -89,10 +89,8 @@ body cites the ruling).
 
 ## Review posture
 
-REACH's, inherited. The review tiers are those of
-`memories/orchestration-model.md`: style, full single, or a dual under
-`docs/DUAL-REVIEW-PROTOCOL.md`, logged in `docs/DUAL-REVIEW-LOG.md`. Any
-unit a review passes with fixes gets an independent verifier. A lane
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+Any unit a review passes with fixes gets an independent verifier. A lane
 measures its row's repro on current main before it builds, because the
 ground has moved since most of these rows were filed.
 

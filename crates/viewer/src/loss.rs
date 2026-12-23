@@ -27,7 +27,7 @@ use crate::drafts::Drafts;
 use crate::offer::Lost;
 use crate::placement::PlaceAsk;
 use crate::session::Kept;
-use crate::tools::Tools;
+use crate::tools::{Tools, Way};
 
 /// **What is about to go**: the document alone, another taking its
 /// place, or the document with the app around it.
@@ -82,12 +82,15 @@ pub(crate) fn losses(
                 .any(|(row, mate)| editor.incomplete(row) && !mate.untouched())
         })
     };
-    let placing = match tools.leaving_loses(Speaker::of(doc)) {
-        Some(Lost::Changes { .. }) if begun() => Some(Loss::Mate),
-        Some(Lost::Changes { said, .. }) => Some(Loss::Edits(said)),
-        // Picked again; said once they are gone (`offer::Dropped`).
-        Some(Lost::Picks { .. }) | None => None,
-    };
+    let placing = tools
+        .leaving_loses(Way::Leave, Speaker::of(doc))
+        .into_iter()
+        .find_map(|lost| match lost {
+            Lost::Changes { .. } if begun() => Some(Loss::Mate),
+            Lost::Changes { said, .. } => Some(Loss::Edits(said)),
+            // Picked again; said once they are gone (`offer::Dropped`).
+            Lost::Picks { .. } => None,
+        });
     let name = placement.and_then(|editor| match editor.asking()? {
         PlaceAsk::Name { text, .. } => Some(text.as_str()),
         _ => None,

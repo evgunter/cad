@@ -569,6 +569,7 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         &mut session,
         SessionOp::AddBoolean {
             spec: BooleanSpec::Intersect(vec![block.into(), moved.into()]),
+            relates: Vec::new(),
         },
         "overlap",
     );
@@ -1384,6 +1385,7 @@ fn a_degenerate_creation_still_mints_the_node_it_labels() {
                 from: block.into(),
                 tool: vec![block.into()],
             },
+            relates: Vec::new(),
         },
     ];
     for op in degenerate {

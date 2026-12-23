@@ -755,6 +755,7 @@ fn a_reader_added_since_the_run_takes_over_what_it_reads() {
             BodyRead::plain(Operand::from(a)),
             BodyRead::plain(Operand::from(b)),
         ]),
+        relates: Vec::new(),
     });
     assert!(added.refusal.is_none(), "{:?}", added.refusal);
     let union = *added.minted.first().expect("the union is minted");

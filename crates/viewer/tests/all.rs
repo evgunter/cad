@@ -152,6 +152,8 @@ mod mate_door_and_badge;
 mod mate_kinds;
 #[path = "mirror_authoring.rs"]
 mod mirror_authoring;
+#[path = "named_press.rs"]
+mod named_press;
 #[path = "named_source.rs"]
 mod named_source;
 #[path = "one_mate.rs"]
@@ -247,6 +249,8 @@ mod review_gui4_r1;
 mod review_gui4_r2;
 #[path = "review_m10_1_r1.rs"]
 mod review_m10_1_r1;
+#[path = "review_named_press.rs"]
+mod review_named_press;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
 #[path = "review_subtract_tool_seat.rs"]

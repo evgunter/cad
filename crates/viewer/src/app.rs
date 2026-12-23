@@ -298,7 +298,7 @@ fn standing_controls(
     let offers =
         crate::recourse::offers(crate::recourse::Failure::Refused(&standing.refusal)).drawn;
     if let Some(crate::widgets::Taken::Op(op)) =
-        crate::widgets::offer_controls(ui, &offers, theme, None)
+        crate::widgets::offer_controls(ui, &offers, theme, &|_| None)
     {
         offered.push(op);
     }
@@ -2584,13 +2584,10 @@ impl ViewerApp {
         }
         let mut open = true;
         let mut taken = None;
-        let loses = self
-            .drafts
-            .opening_loses(
-                &self.tools,
-                frame::landed_speaker(self.session.landed_pair()),
-            )
-            .map(|lost| lost.goes());
+        let by = frame::landed_speaker(self.session.landed_pair());
+        let loses = |lead: &crate::recourse::Lead| {
+            crate::offer::Lost::all_go(&self.drafts.opening_loses(&self.tools, lead.way(), by))
+        };
         Floating::Checks
             .window(room)
             .open(&mut open)
@@ -2639,12 +2636,9 @@ impl ViewerApp {
                                 );
                                 ops.extend(said.map(SessionOp::Follow));
                             });
-                            if let Some(offer) = crate::widgets::offer_controls(
-                                ui,
-                                &row.offers,
-                                &self.theme,
-                                loses.as_deref(),
-                            ) {
+                            if let Some(offer) =
+                                crate::widgets::offer_controls(ui, &row.offers, &self.theme, &loses)
+                            {
                                 taken = Some(offer);
                             }
                             for (label, select) in row.cells {
@@ -3153,7 +3147,7 @@ impl ViewerApp {
             {
                 let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
                 if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme, None)
+                    crate::widgets::offer_controls(ui, &offers, &self.theme, &|_| None)
                 {
                     self.offered.push(op);
                 }
@@ -3197,7 +3191,7 @@ impl ViewerApp {
                 crate::widgets::message(ui, CANCELED_LINE);
                 let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
                 if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme, None)
+                    crate::widgets::offer_controls(ui, &offers, &self.theme, &|_| None)
                 {
                     ops.push(op);
                 }
@@ -15228,9 +15222,10 @@ mod properties_pane_tests {
         /// before the re-point.
         fn combine_and_repoint(&mut self, boss: RecipeNodeId, land: bool) -> RecipeNodeId {
             let selected = self.app.session.selection().clone();
-            self.app.perform_batch(vec![SessionOp::AddBoolean {
-                spec: crate::session::BooleanSpec::Union(vec![extrude().into(), boss.into()]),
-            }]);
+            let spec = crate::session::BooleanSpec::Union(vec![extrude().into(), boss.into()]);
+            let combine = self.app.session.combine_offer(&spec).op;
+            self.app
+                .perform_batch(vec![combine.expect("the union is offered")]);
             let union = self.the_one(|node| matches!(node, pncad::document::Node::Union { .. }));
             self.app.perform_batch(vec![SessionOp::Select(selected)]);
             self.repoint_onto(union, land);

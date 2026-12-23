@@ -1639,34 +1639,13 @@ mod pattern_member_pick {
             "the pin clicked reads the pattern whole: {}",
             driver.dump()
         );
-        let before = driver.session().committed_doc().ids().len();
-        click(&mut driver, "Commit boolean");
-
         // The pin was drawn on a free profile, so the pattern stands in
-        // the pin's space and the plate in its own. A family read whole
-        // is moved only by its pattern (`session::in_one_space`), so the
-        // subtract is refused in the two spaces' names rather than
-        // landing one hole silently. That the combine re-targets the
-        // pattern into the plate's space instead is decision 3 of
-        // `[ev]` PR 9153 (`work/ux/a-row-of-holes-lights-the-checks.md`);
-        // once it lands this row asserts the three holes.
-        let doc = driver.session().committed_doc();
-        assert_eq!(
-            doc.ids().len(),
-            before,
-            "nothing lands: no subtract, and no placed copy of the one member clicked"
-        );
+        // the pin's space and the plate in its own: the commit names the
+        // move. What the press cuts is `named_press`'s.
+        let said = driver.dump().replace('⏎', " ");
         assert!(
-            !doc.ids()
-                .iter()
-                .any(|&id| matches!(doc.node(id), Some(Node::Subtract { .. }))),
-            "no subtract of one member landed"
-        );
-        let dump = driver.dump();
-        assert!(
-            dump.contains("the edit was refused")
-                && dump.contains("only a placement relates two spaces"),
-            "the refusal is said: {dump}"
+            said.contains("Move ") && said.contains(" and subtract"),
+            "the commit names the move: {said}"
         );
     }
 }
