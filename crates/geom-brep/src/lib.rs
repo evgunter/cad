@@ -213,7 +213,7 @@ pub use edge_nurbs::{
 };
 pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
-    edge_wedge_over_as, probe_meter, rim_routing_wedge,
+    edge_wedge_over_as, rim_routing_wedge,
 };
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,

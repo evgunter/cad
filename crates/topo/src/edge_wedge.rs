@@ -194,61 +194,6 @@ pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
     let read = walk_of(body, edge, band)?;
-    if let Ok(path) = std::env::var("CHECK4_CENSUS") {
-        if one_surface_seam(body, read.sides).is_none() {
-            let curve = body.edge(edge)?.certified()?;
-            let faces = [read.sides.plus.face, read.sides.minus.face];
-            let kind = |f| {
-                format!("{:?}", body.get_surface(f).ok())
-                    .split([' ', '(', '{'])
-                    .take(3)
-                    .collect::<Vec<_>>()
-                    .join("_")
-            };
-            let (line, _) = geom_core::k_stats::detached(|| {
-                let w = crate::WedgeReach::new(body, band);
-                let (lo, hi) = crate::wedge_reach::probe_runs(
-                    &w,
-                    faces,
-                    curve.carrier(),
-                    curve.params(),
-                    band,
-                );
-                geom_brep::probe_meter(&read.walk, reach, lo, hi, band)
-            });
-            use std::io::Write as _;
-            if let Ok(mut f) = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-            {
-                let text = line.map_or("SAME\n".to_string(), |line| {
-                    format!(
-                        "{line} | desc={} | {} x {} | carrier={} | T={} eps={:e} | {}\n",
-                        format!("{:?}", curve.description())
-                            .split([' ', '{', '('])
-                            .next()
-                            .unwrap_or(""),
-                        kind(read.sides.plus.surface),
-                        kind(read.sides.minus.surface),
-                        format!("{:?}", curve.carrier())
-                            .split([' ', '{', '('])
-                            .next()
-                            .unwrap_or(""),
-                        core::any::type_name::<T>()
-                            .rsplit("::")
-                            .next()
-                            .unwrap_or(""),
-                        band.zero(),
-                        std::thread::current().name().unwrap_or("?"),
-                    )
-                });
-                if text != "SAME\n" {
-                    let _ = f.write_all(text.as_bytes());
-                }
-            }
-        }
-    }
     Some(verdict_of(
         body,
         &read,
@@ -394,30 +339,4 @@ mod tests {
             "the fold reads the wrap edge's corner: {verdict:?}"
         );
     }
-}
-
-/// TEMPORARY CENSUS PROBE: the edge reads Transverse on the fold and not on the meter.
-pub(crate) fn probe_lost<T: crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    edge: EdgeKey,
-    reach: geom_brep::ReachBounds<'_, T>,
-    band: Band,
-) -> bool {
-    let Some(read) = walk_of(body, edge, band) else {
-        return false;
-    };
-    let Some(curve) = body.edge(edge).and_then(|e| e.certified()) else {
-        return false;
-    };
-    let faces = [read.sides.plus.face, read.sides.minus.face];
-    let (line, _) = geom_core::k_stats::detached(|| {
-        let w = crate::WedgeReach::new(body, band);
-        let (lo, hi) =
-            crate::wedge_reach::probe_runs(&w, faces, curve.carrier(), curve.params(), band);
-        geom_brep::probe_meter(&read.walk, reach, lo, hi, band)
-    });
-    line.is_some_and(|l| {
-        let head = l.split(' ').next().unwrap_or("").to_string();
-        head.starts_with("Transverse->") && !head.ends_with("/Transverse")
-    })
 }
