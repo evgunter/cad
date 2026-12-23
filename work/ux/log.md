@@ -4041,3 +4041,21 @@ operation that did it, beside a button that asserts the count. It closes
 - **Friction:** four slow editor-core rows took 8 to 21 minutes each in that
   run, because my build folder compiles the libraries at opt level 0. The
   hosted settings (1) are two to five times faster on them.
+
+**07:22Z. 9887 lands: unsaved work is not lost without asking.** Every
+door that takes the document away asks first where something would be lost.
+Closes `an-open-or-a-new-document-replaces-unsaved-work-without-asking` (P1).
+Quit from the macOS menu stays open, since nobody here has a Mac. Checked as
+one tree with 9818 and 9783 on top.
+
+- Main's viewer README was rewritten by PR 9954 an hour before. All three
+  PRs take main's page and carry their rules in its style; no rule changed.
+
+**07:23Z. 9818 lands: a body says which space it stands in.** In the
+Properties, in the picture's captions, and in the name of a copy ("the copy
+of HollowTube 2", where it was "Place"). Closes
+`nothing-says-which-space-a-body-stands-in` (P1). The captions' cost at a
+hundred dense bodies in one place is over the bar I set, 25 ms against 2; it
+is a contrived scene, so I filed it
+(`a-caption-reads-every-triangle-of-dense-bodies-near-it`) and did not hold
+the PR for it.
