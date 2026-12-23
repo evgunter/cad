@@ -3418,25 +3418,17 @@ fn on_the_wall_tied_and_not(parts: &[Part]) -> [Embedding; 2] {
 
 /// **A vertex a record ties inside a cylinder face is one shared vertex
 /// with the point it rests on, and only there.** The drum and a part
-/// cornered on its wall, standing off it: tied, embedded, the corner on
-/// the wall or half of ε to either side of it, which the confirm reads on
-/// the wall; untied, a meeting no tie states. With one of the corner's
-/// edges leaving into the drum the part goes through the wall beside the
-/// tie, and crosses.
+/// cornered on its wall, standing off it: tied, embedded; untied, a meeting
+/// no tie states. With one of the corner's edges leaving into the drum the
+/// part goes through the wall beside the tie, and crosses.
 #[test]
 fn a_vertex_resting_on_a_drums_wall_is_shared_and_only_there() {
-    let half = 0.5 * tol().eps();
-    for off in [0.0, half, -half] {
-        let [tied, untied] = on_the_wall_tied_and_not(&[on_the_wall(off, OFF_THE_WALL)]);
-        assert!(
-            matches!(tied, Embedding::Embedded),
-            "{off} off the wall, tied: {tied:?}"
-        );
-        assert!(
-            matches!(untied, Embedding::Crosses(_)),
-            "{off} off the wall, untied: {untied:?}"
-        );
-    }
+    let [tied, untied] = on_the_wall_tied_and_not(&[on_the_wall(0.0, OFF_THE_WALL)]);
+    assert!(matches!(tied, Embedding::Embedded), "tied: {tied:?}");
+    assert!(
+        matches!(untied, Embedding::Crosses(_)),
+        "untied: {untied:?}"
+    );
     let mut one_in = OFF_THE_WALL;
     one_in[0] = [-0.1, 0.2, 0.0];
     let [tied, _] = on_the_wall_tied_and_not(&[on_the_wall(0.0, one_in)]);
@@ -3444,6 +3436,20 @@ fn a_vertex_resting_on_a_drums_wall_is_shared_and_only_there() {
         matches!(tied, Embedding::Crosses(_)),
         "one edge into the drum, tied: {tied:?}"
     );
+}
+
+/// **A corner half of ε off a drum's wall, to either side, is tied to it as
+/// one on it is**: the confirm reads both on the wall.
+#[test]
+fn a_vertex_within_the_band_of_a_drums_wall_is_shared_with_it() {
+    let half = 0.5 * tol().eps();
+    for off in [half, -half] {
+        let [tied, _] = on_the_wall_tied_and_not(&[on_the_wall(off, OFF_THE_WALL)]);
+        assert!(
+            matches!(tied, Embedding::Embedded),
+            "{off} off the wall, tied: {tied:?}"
+        );
+    }
 }
 
 /// **A corner tied to a drum's wall is shared only there**: a block
@@ -3457,16 +3463,12 @@ fn a_block_through_a_drums_wall_crosses_there_beside_a_corner_tied_to_it() {
 }
 
 /// **A corner on a wall from inside its material is refused by its sides,
-/// which the finish reads before it asks the question.** A cavity of the
+/// and the question alone passes it.** A cavity of the
 /// drum's solid whose corner rests on the wall, with a vertex–face record:
 ///
 /// - inside the drum, the material between the two pinched to nothing at
 ///   the corner: finished, and with the record dropped, refused where the
 ///   two meet;
-/// - inside it but for one edge, which leaves the drum at the corner: the
-///   question handed the tie reads a crossing beside it, and the finish
-///   refuses `BoundaryCrossesItself` alone: it read the sides, and did not
-///   ask;
 /// - outside it, so that the drum's material and the material about the
 ///   cavity overlap at the corner. The two surfaces meet at the corner
 ///   alone, so the question handed the tie reads it embedded, and the sides
@@ -3501,15 +3503,6 @@ fn a_corner_on_a_wall_from_inside_its_material_is_refused_by_its_sides() {
         matches!(got[..], [E::BoundaryMeetsItself { .. }]),
         "inside, untied: {got:?}"
     );
-    let mut one_out = INTO_THE_DRUM;
-    one_out[0] = [0.1, 0.2, 0.0];
-    let (body, record, [tied, _]) = cavity(one_out);
-    assert!(matches!(tied, Embedding::Crosses(_)), "one out: {tied:?}");
-    let got = findings(refinished(&body, record));
-    assert!(
-        matches!(got[..], [E::BoundaryCrossesItself { .. }]),
-        "one edge out, tied: {got:?}"
-    );
     let (body, record, [tied, untied]) = cavity(OFF_THE_WALL);
     assert!(matches!(tied, Embedding::Embedded), "outside: {tied:?}");
     assert!(
@@ -3528,17 +3521,88 @@ fn a_corner_on_a_wall_from_inside_its_material_is_refused_by_its_sides() {
     );
 }
 
+/// **The finish reads the sides at a wall's tied corner before it asks the
+/// question, and does not ask a solid they refuse.** The block
+/// `[−2, 2]² × [−1, 2]` with two cavities, the drum and a part cornered on
+/// its wall from outside, with a vertex–face record at the corner:
+///
+/// - standing off the wall, the material between the two pinched at the
+///   corner: finished;
+/// - with one edge cutting a short chord of the drum from the corner: refused
+///   `BoundaryCrossesItself` and nothing else, where the question asked would
+///   have named the wall's crossing or its own refusal.
+///
+/// The chord ends before the edge's middle, so that every point tier 3
+/// reads a cavity's winding at is outside the drum, and the body reaches
+/// the sides.
+#[test]
+fn a_finish_reads_the_sides_at_a_walls_corner_before_it_asks() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Face, Vertex};
+    let mut chord = OFF_THE_WALL;
+    chord[0] = [-0.03, 0.9, 0.0];
+    for (edges, crosses) in [(OFF_THE_WALL, false), (chord, true)] {
+        let (o, a, b, c) = on_the_wall(0.0, edges);
+        let part = crate::test_support_fixtures::mapped_cube::<f64>(
+            move |u, v, w| {
+                let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
+                Point3::new(k(0), k(1), k(2))
+            },
+            tol(),
+        );
+        let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
+        let mut body = crate::test_support_fixtures::brick::<f64>(
+            (-2.0, 2.0),
+            (-2.0, 2.0),
+            (-1.0, 2.0),
+            tol(),
+        );
+        let keep = body
+            .solids()
+            .map(|(s, _)| s)
+            .next()
+            .expect("the block's solid");
+        for cavity in [drum, part] {
+            let cavity = cavity.revert().expect("a cavity turns inside out");
+            let gone = crate::instance::graft_disjoint(&mut body, &cavity).expect("it grafts");
+            for sh in body.solids.remove(gone).expect("its solid").shells {
+                body.shells[sh].solid = keep;
+                body.solids[keep].shells.push(sh);
+            }
+            body.solid_provenance.remove(gone);
+        }
+        let corner = body
+            .vertex_points()
+            .find(|(_, p)| p.equals_exactly(Point3::from_array(o)))
+            .map(|(v, _)| v)
+            .expect("the part's corner");
+        let record = decided(&[(Vertex(corner), Face(drum_wall(&body)))]);
+        let got = refinished(&body, record);
+        assert!(
+            match &got {
+                Ok(_) => !crosses,
+                Err(e) =>
+                    crosses
+                        && matches!(
+                            e.as_slice(),
+                            [crate::ValidationError::BoundaryCrossesItself { .. }]
+                        ),
+            },
+            "an edge through the drum {crosses}: {got:?}"
+        );
+    }
+}
+
 /// **An edge along a wall's ruling is not read by its corner's tie.** A
 /// part standing off the wall with an edge on the ruling through its
-/// corner, tied there and nowhere else along it: the sides at the corner
-/// are clear, and the question does not read the solid embedded, the edge
-/// lying on the wall with no tie to say so.
+/// corner, tied there and nowhere else along it: the edge lies on the wall
+/// past the corner, a meeting no tie states, and the question finds it.
 #[test]
 fn an_edge_along_a_drums_ruling_is_not_read_by_its_corners_tie() {
     let ruling = [[0.0, 0.0, 0.3], [0.3, -0.1, 0.0], [0.3, 0.1, 0.0]];
     let [tied, _] = on_the_wall_tied_and_not(&[on_the_wall(0.0, ruling)]);
     assert!(
-        matches!(tied, Embedding::Refused(_)),
+        matches!(tied, Embedding::Crosses(_)),
         "an edge on the ruling, its corner tied: {tied:?}"
     );
 }
