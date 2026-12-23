@@ -1214,26 +1214,17 @@ fn spiric_plane<T: ScalarLanes>(
             // Data a span spelled past the mint can carry, so a refusal,
             // not a fault: the regime's margin read as its rejection.
             let in_band = PoseRefusal::in_band(PoseRung::SpiricRegime);
-            let (name, read) = match regime {
-                geom::SpiricRegime::ThroughAxis => (
-                    "curve_face_pose_spiric_off_axis",
-                    geom_core::k_stats::decide_reported(
-                        "curve_face_pose_spiric_off_axis",
-                        Margin::of(offset.abs()),
-                        band,
-                    )
-                    .map_err(in_band)?,
-                ),
+            let (name, margin) = match regime {
+                geom::SpiricRegime::ThroughAxis => {
+                    (geom::SpiricSite::CurveFaceOffAxis, Margin::of(offset.abs()))
+                }
                 _ => (
-                    "curve_face_pose_spiric_two_ovals",
-                    geom_core::k_stats::decide_reported(
-                        "curve_face_pose_spiric_two_ovals",
-                        Margin::of((ring.major_radius() - ring.minor_radius()) - offset.abs()),
-                        band,
-                    )
-                    .map_err(in_band)?,
+                    geom::SpiricSite::CurveFaceTwoOvals,
+                    Margin::of((ring.major_radius() - ring.minor_radius()) - offset.abs()),
                 ),
             };
+            let read = geom_core::k_stats::decide_reported(name, margin, band)
+                .map_err(|e| in_band(e.erased()))?;
             return Err(PoseRefusal::InBand {
                 rung: PoseRung::SpiricRegime,
                 diag: geom_core::k_stats::gate_rejection(
@@ -1241,7 +1232,8 @@ fn spiric_plane<T: ScalarLanes>(
                     read,
                     band,
                     geom_core::SizedPass::Positive,
-                ),
+                )
+                .erased(),
             });
         }
     }
@@ -1528,7 +1520,11 @@ pub(super) fn line_wall_read<T: Decide>(
     let run = (t1 - t0).abs();
     let mid = geom::mid_param(t0, t1);
     let at_mid = wall.distance(line.origin + d.get() * mid) - radius;
-    // `|d⊥|` as `|d × â|`, which reads `d` once.
+    // `|d⊥|` as `|d × â|`, kept for the lines this rung is asked about:
+    // near parallel it holds more digits at `f64` than `|d − â(d·â)|`,
+    // and at a value the read door does not narrow
+    // (`Real::meet_readings`) it reads a turned parallel line's drift as
+    // zero at a fine band where that one does not.
     let speed = d.get().cross(wall.dir.get()).norm();
     let half_drift = speed * run / T::from_f64(2.0);
     match axis_drift(Margin::metered(run, geom_core::InfSpeed::new(speed)), band) {

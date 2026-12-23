@@ -5,6 +5,12 @@
 //! a proof that reads a node its own rows do not name answers them
 //! differently, or stops the door.
 //!
+//! One thing does depend on it: the edit an unproven row names. A mate is
+//! tried only on a copy no row the ask proved reads, so a row asked alone
+//! can name one that the whole ask leaves untried, and says so
+//! ([`the_same_but_for_an_untried_mate`]). The check asks every row at
+//! once.
+//!
 //! The documents are ones whose rows reach far or little: cells that came
 //! in through chains of features, mirrors of mirrors, a `⊔` one member of
 //! which decided nothing, families, and parts.
@@ -73,10 +79,30 @@ fn door(doc: &ProfileDoc, opts: &EvalOptions, asked: &[Asked]) -> (Vec<Vec<Proof
 struct Read {
     /// How many rows of each site were asked.
     sites: BTreeMap<String, usize>,
-    /// The most nodes one row set cost alone.
+    /// The most nodes one row set cost alone, of those answered as beside
+    /// the others: a mate tried is not what the row reads.
     alone: u64,
     /// The document's nodes.
     live: u64,
+}
+
+/// `alone`, and what `together` answers the same rows: the same proof, and
+/// for an unproven row the same recourse, unless `together` left a mate
+/// untried because of a row beside it. Then all but the edit is the same.
+fn the_same_but_for_an_untried_mate(alone: &[Proof], together: &[Proof]) -> bool {
+    alone.len() == together.len()
+        && alone
+            .iter()
+            .zip(together)
+            .all(|(alone, together)| match (alone, together) {
+                (Proof::Unproven { residual: one, .. }, Proof::Unproven { residual: all, .. })
+                    if !all.untried.is_empty() =>
+                {
+                    (&one.constructions, one.replay, one.axes)
+                        == (&all.constructions, all.replay, all.axes)
+                }
+                _ => alone == together,
+            })
 }
 
 /// Holds `doc`'s door to one answer, asked at once and a row set at a time.
@@ -94,9 +120,20 @@ fn agrees(what: &str, doc: &ProfileDoc, opts: &EvalOptions) -> Read {
     let mut most = 0;
     for (one, together) in asked.iter().zip(&together) {
         let (alone, ran) = door(doc, opts, core::slice::from_ref(one));
-        assert_eq!(&alone[0], together, "{what}: {:?} asked alone", one.0);
-        assert!(ran <= batch, "{what}: alone {ran}, together {batch}");
-        most = most.max(ran);
+        assert!(
+            the_same_but_for_an_untried_mate(&alone[0], together),
+            "{what}: {:?} asked alone: {:?}, together: {together:?}",
+            one.0,
+            alone[0]
+        );
+        // A mate the whole ask leaves untried costs this one its trial.
+        assert!(
+            ran <= batch || alone[0] != *together,
+            "{what}: alone {ran}, together {batch}"
+        );
+        if alone[0] == *together {
+            most = most.max(ran);
+        }
         for row in &one.1 {
             *sites.entry(format!("{:?}", row.site)).or_default() += 1;
         }
@@ -157,7 +194,10 @@ fn cells_through_several_features() {
     let (doc, _) = stand(doc, c, 5.0);
     let read = agrees("features", &doc, &EvalOptions::default());
     assert!(holds(&read, DecisionSite::CensusAtRest));
-    assert!(read.alone < read.live, "the third body is not read");
+    assert!(
+        0 < read.alone && read.alone < read.live,
+        "the third body is not read"
+    );
 }
 
 /// A block mirrored across its side, the image across its top, and the
