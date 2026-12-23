@@ -88,7 +88,7 @@ fn refused_offering(session: &mut DocSession, op: SessionOp, label: &str) -> Ses
 }
 
 /// **`op` lands, the binder the family `pattern` is yielded from
-/// yielding every output of the node it made**, which the tree shows
+/// yielding every output of the node it made**, which the graph shows
 /// evaluated; answers the made node.
 fn lands_in_the_binder(
     session: &mut DocSession,
@@ -123,12 +123,12 @@ fn lands_in_the_binder(
         eval.node_error(made).map(|e| &e.kind)
     );
     let row = session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .find(|row| row.id == made)
-        .expect("the tree shows the node the binder holds");
+        .expect("the graph shows the node the binder holds");
     assert!(
-        matches!(row.status, viewer::tree::RowStatus::Ok),
+        matches!(row.status, viewer::nodes::RowStatus::Ok),
         "its row reads Ok: {:?}",
         row.status
     );

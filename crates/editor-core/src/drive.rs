@@ -565,7 +565,26 @@ impl Default for DriveConfig {
 /// node of the witness's `order` is `Ok`, so no row it reads this from
 /// is of a prefix. A consumer that takes
 /// [`VerdictVector::of`] over some other evaluation can see `Absent`.
+///
+/// # Errors
+///
+/// [`Mispaired`](crate::ident::Mispaired) unless `ev` is an evaluation
+/// of `doc` (A2a): which rows are assertions is read off `doc`, and a
+/// twin recipe mints the same node ids, so a foreign evaluation would
+/// have the wrong rows dropped.
 pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
+    doc: &Doc<P>,
+    ev: &Evaluation<T>,
+) -> Result<VerdictVector, crate::ident::Mispaired> {
+    match crate::ident::mispaired(doc.id(), ev.document) {
+        Some(pairing) => Err(pairing),
+        None => Ok(certifying_rows(doc, ev)),
+    }
+}
+
+/// [`certifying_vector`] for a caller whose `ev` is its own run of
+/// `doc`.
+pub(crate) fn certifying_rows<T: topo::AtRestPolicy + geom_core::Decide, P>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
 ) -> VerdictVector {
@@ -1645,7 +1664,7 @@ pub(crate) fn open(
         return Err(DriveRefusal::NothingVaries);
     }
     let witness = witness_build(doc, analyzed, None, stop, tol)?;
-    let witness_vector = certifying_vector(doc, &witness);
+    let witness_vector = certifying_rows(doc, &witness);
     let witness_key = witness_vector.key();
     // **The drive's table**, created before the level loop and dropped
     // after it, so it holds nothing of the next drive. One for the
@@ -2240,20 +2259,13 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // bisect (a later sliver behind a refinable escalation does not
     // argue — refinement may never reach it on the branch a definite
     // first decision takes — so that order is the conservative one);
-    // (2) the error-enum arms, a CONSERVATIVE read with no live path
-    // to them today. Every mint of either kind — `NodeErrorKind::`
-    // `Escalated` and the `ProfileLaneReplay` structure refusal — is in
-    // `eval::wire`, inside the bracket `eval_node` opens around the op,
-    // so the escalation is on the node's log and read (1) answers
-    // first. That is a search, not a proof: it says no path reaches
-    // these arms, not that none can. Deleting them is a behaviour
-    // change of its own — read (1) speaks for the log's FIRST
-    // escalation where an arm speaks for the one the error carried, and
-    // those differ on a node that recovered from an earlier one — so it
-    // wants its own red-first row and its own measurement, which
-    // `work/verdict/should-classify-replays-error-enum-arms-be-deleted.md`
-    // holds. What HAS been discharged is the precondition the arms were
-    // kept for: the log now carries the op-minted escalations too.
+    // (2) the error-enum arms, a CONSERVATIVE read for an escalation
+    // that reaches the leaf in a node's error and not on its log. The
+    // mints of these kinds are in `eval::wire`, inside the bracket
+    // `eval_node` opens around the op, so read (1) answers first for
+    // them; the arms are what keeps a mint outside a bracket from
+    // falling to the arms below, which settle a turned node and bisect
+    // any other.
     // ITERATION ORDER IS THE LEAF'S EVALUATION ORDER, AND THE SPLIT
     // DEPENDS ON IT: the FIRST node in that order that did not settle
     // decides the leaf as a sliver or a bisect, a definite structure
@@ -2335,7 +2347,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     // (ii) The comparison. EXACT, on the CERTIFYING verdict vector —
     // never a width, and never a report node
     // ([`certifying_vector`]).
-    let vector = certifying_vector(doc, leaf);
+    let vector = certifying_rows(doc, leaf);
     if structure_flips.is_empty() && vector == *witness_vector {
         return LeafVerdict::Certified(CertifiedLeaf {
             box_: box_.clone(),
@@ -3089,7 +3101,7 @@ mod tests {
             Tol::witness(),
         )
         .expect("the slab builds");
-        let vector = certifying_vector(&slab.doc, &witness);
+        let vector = certifying_rows(&slab.doc, &witness);
         let verdict = classify_replay(
             &slab.doc,
             &ParamBox::of(&analyzed),
@@ -3174,7 +3186,7 @@ mod tests {
         witness: &Evaluation<f64>,
         leaf: &Evaluation<f64>,
     ) -> LeafVerdict {
-        let vector = certifying_vector(&slab.doc, witness);
+        let vector = certifying_rows(&slab.doc, witness);
         classify_replay(
             &slab.doc,
             &ParamBox::of(analyzed),
@@ -3790,8 +3802,8 @@ mod tests {
             sym: Arc::default(),
         });
         let (theirs, ours) = (
-            certifying_vector(&slab.doc, &witness),
-            certifying_vector(&slab.doc, &leaf),
+            certifying_rows(&slab.doc, &witness),
+            certifying_rows(&slab.doc, &leaf),
         );
         let _ = difference(&leaf, &witness, &ours, &theirs, Vec::new());
     }
@@ -3903,7 +3915,7 @@ mod tests {
             sym: Arc::default(),
             keys: None,
         });
-        let vector = certifying_vector(&doc, &witness);
+        let vector = certifying_rows(&doc, &witness);
         let verdict = classify_replay(
             &doc,
             &ParamBox::of(&analyzed),

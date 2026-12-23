@@ -466,6 +466,17 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
+        use geom_brep::StretchRead as R;
+        return Some(match read {
+            // How far along its edge a crossing is asked against the face's
+            // boundary (`geom_brep::curve_face::Stored::near`).
+            R::NearSurface => "whether an edge has left the face's carrier beside a crossing",
+            // The order of that reading's probes along the edge.
+            R::Order => "the order of two places along an edge beside a crossing",
+            R::Chord => return None,
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of_key(predicate) {
         use geom_brep::SpanRead as R;
         return Some(match read {
             // `geom_brep::curve_pair`'s span half of the point-on-span reading,
@@ -3726,6 +3737,39 @@ pub enum PoisonedDatum {
     Coincidence,
 }
 
+/// What is not read where an edge crosses a face beside the face's boundary
+/// ([`BooleanError::CurvedPierceUnsupported`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrimUnread {
+    /// The edge comes within the band of the boundary at two places decided
+    /// apart, and the crossing is one meeting with at most one of them.
+    TwoPlaces,
+    /// Whether the edge stays on the face's surface from the crossing to
+    /// the place it meets the boundary.
+    Stretch,
+    /// How the edge meets a curve of the boundary there.
+    Member,
+}
+
+impl TrimUnread {
+    /// What the refusal says of it, after the crossing it is beside.
+    const fn said(self) -> &'static str {
+        match self {
+            Self::TwoPlaces => {
+                "the edge comes that close to the boundary at two places there, and the \
+                 Boolean cannot tell which of them it crosses at"
+            }
+            Self::Stretch => {
+                "the Boolean cannot yet settle whether the edge stays on that face from the \
+                 crossing to the boundary"
+            }
+            Self::Member => {
+                "the Boolean cannot yet settle whether the edge meets the boundary there"
+            }
+        }
+    }
+}
+
 /// Typed failure of [`boolean_reduce`]; the operands are never touched.
 #[derive(Debug, Clone)]
 pub enum BooleanError {
@@ -3862,6 +3906,9 @@ pub enum BooleanError {
         edge: EdgeKey,
         /// The band the clearance margins were classified against.
         band: Band,
+        /// Where the pierce is read and its side of the face's boundary is
+        /// not, on a flat face or a curved one, what is not read there.
+        trim: Option<TrimUnread>,
     },
     /// An edge of the other operand crosses `face` of `operand` at a
     /// place a search found, and the storing door did not store it
@@ -6243,6 +6290,18 @@ impl BooleanError {
                  the other join smoothly, and the Boolean cannot yet read past an end that is \
                  both of its ends. There is no way through this in the kernel yet",
                 operand_word(*operand),
+            ),
+            Self::CurvedPierceUnsupported {
+                operand,
+                trim: Some(trim),
+                ..
+            } => write!(
+                f,
+                "an edge of the {} operand crosses a face of the other operand within the \
+                 input tolerance of that face's boundary: {}. {}",
+                operand_word(*operand),
+                trim.said(),
+                geom_core::MOVE_RECOURSE,
             ),
             Self::CurvedPierceUnsupported { operand, .. } => write!(
                 f,
@@ -13146,6 +13205,7 @@ mod tests {
                 face,
                 edge,
                 band,
+                trim: None,
             },
             BooleanError::CrossingNotStored {
                 operand: Operand::A,

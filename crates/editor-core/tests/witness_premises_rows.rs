@@ -57,8 +57,8 @@ fn vectors(doc: &ProfileDoc) -> (VerdictVector, VerdictVector) {
     assert_eq!(witness.outcome, EvalOutcome::Completed);
     assert_eq!(leaf.outcome, EvalOutcome::Completed);
     (
-        certifying_vector(doc, &witness),
-        certifying_vector(doc, &leaf),
+        certifying_vector(doc, &witness).expect("the evaluation is of the document"),
+        certifying_vector(doc, &leaf).expect("the evaluation is of the document"),
     )
 }
 
@@ -285,7 +285,8 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
     assert_eq!(verdict.certified().len(), 1, "{:?}", verdict.refused());
 
     let witness: Evaluation<f64> = eval(&doc);
-    let wshape = shape(&certifying_vector(&doc, &witness));
+    let wshape =
+        shape(&certifying_vector(&doc, &witness).expect("the evaluation is of the document"));
     let v0 = volume(&doc, solid);
     for k in [0.0, 0.25, 0.5, 0.75, 1.0] {
         let r = HOLE_R_VALUE + k * width;
@@ -293,7 +294,8 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
         let ev: Evaluation<f64> = eval(&member);
         assert_eq!(ev.outcome, EvalOutcome::Completed, "member {k} builds");
         assert!(
-            shape(&certifying_vector(&member, &ev)) == wshape,
+            shape(&certifying_vector(&member, &ev).expect("the evaluation is of the document"))
+                == wshape,
             "the member at {k} of the leaf decides other than the witness"
         );
         let stood = holes(&member, solid);

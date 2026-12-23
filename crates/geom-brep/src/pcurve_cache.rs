@@ -3694,7 +3694,9 @@ impl DoorCheck for PcurveCheck {
     }
 }
 
-pub use crate::recourse::{FITTED_GRADE_DOOR_RECOURSE, PLACEHOLDER_RECOURSE, fitted_door_recourse};
+pub use crate::recourse::{
+    FITTED_GRADE_DOOR_RECOURSE, PENDING_SURFACE_RECOURSE, fitted_door_recourse,
+};
 
 /// How a refusal of a [`PcurveCheck`] ends: as a span decision read on
 /// the image where the check restates one ([`SpanDecision`]), and

@@ -650,7 +650,7 @@ impl ChartRegionError {
                 f,
                 "chart-region: face {face}: {}. {}",
                 geom_brep::PENDING_SURFACE,
-                crate::pcurves::PLACEHOLDER_RECOURSE
+                crate::pcurves::PENDING_SURFACE_RECOURSE
             ),
             Self::NoOutline(_) => write!(
                 f,

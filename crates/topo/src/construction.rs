@@ -765,7 +765,7 @@ pub trait Construct<T: geom_core::Real> {
     /// refuses for one. The caller states the honest bit, and mints the
     /// rows, when it gives the face a real surface.
     ///
-    /// **The new face is chartless.** No description names the
+    /// **The new face is pending.** No description names the
     /// pending slot's fresh key and no certificate vouches on it, so of
     /// [`Body::mfkrh`](crate::construction::Construct::mfkrh)'s questions ([`Body::vouch_move`]) it asks only
     /// the strand, as [`RechartDoor::MfkrhPlug`](crate::RechartDoor::MfkrhPlug): a ring with an edge
@@ -1138,7 +1138,7 @@ pub trait Construct<T: geom_core::Real> {
     /// ([`EulerOpError::DescriptionUncertified`]; `tol` builds the band,
     /// [`EulerOpError::Band`]); then no unlisted edge strands
     /// ([`EulerOpError::RechartUndescribed`]); then, onto another chart
-    /// that is not chartless, every certified moved edge no description
+    /// that is not pending, every certified moved edge no description
     /// names there is vouched for by residual on a plane
     /// ([`EulerOpError::RechartOffBoundary`],
     /// [`EulerOpError::RechartBoundaryEscalated`]) and refused on a

@@ -1295,7 +1295,7 @@ mod tests {
                 &net,
                 6,
                 "a face has no surface described yet: it is still pending",
-                geom_brep::recourse::PLACEHOLDER_RECOURSE,
+                geom_brep::recourse::PENDING_SURFACE_RECOURSE,
             ),
             (
                 "the described net holding a NaN",
