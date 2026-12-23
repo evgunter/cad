@@ -1,10 +1,10 @@
 ---
 id: the-sheets-overlap-and-the-touch-concede-a-chart-length-so-on-a-large-curved-face-they-pass-epsilon
 kind: issue
-title: The sheet's overlap, the touch, the cover and the reach concede a few ulps of the chart, never taken to metres: on a curved face of radius above about 90 at 1e-12 that is wider than epsilon
+title: The sheet's overlap, the touch, the cover and the reach drop a strip of a curved face in one cell that only the neighbouring cell reads back, and past K epsilon in metres the neighbour's pair need not be asked
 status: open
 opened: 2026-12-23
-priority: P1
+priority: P2
 cost: M
 ---
 
@@ -45,12 +45,24 @@ cone's radius `ρ`, and up to `(R + r)·a` on a torus. So:
   carrier that wide, or of one whose origin is that far away, may be inside
   it. No such body was built.
 
-**All five can grant a certificate**, and not only withhold one (read off
-the code, not run): a pair is certified as soon as either face presents
-`Vacuous` in its cell, and `sheets` answers that directly, the touch, the
+**Each drops a strip of the face in one cell, and the neighbouring cell
+reads it back.** A pair of cells is certified as soon as either face
+presents `Vacuous`, and `sheets` answers that directly, the touch, the
 reach and the cover through `vacuous`, and `on_canonical_sheet` through
-`sheets`. What goes unread is a strip of the face at the cell's side, as
-wide as the overlap or gap that is really there.
+`sheets`. Run on an L-shaped face stated by hand on the unit cylinder, at
+the default ε, for each but `on_canonical_sheet`: the cell whose side stops
+a few ulps inside the face drops the strip, and the cell beyond that side
+has its rectangle widened to the line and holds it. So no wrong
+certificate of two faces was found. The presentations were run, not the
+certificate, and no body.
+
+**Where it can still go wrong** (read off the code): the neighbour helps
+only if its pair is asked. The walk measures distance on the cells before
+they are widened, and clears a pair past Kε. So the two faces' strips at
+one place have to come to less than Kε together: for one strip that is a
+radius of about 900 at ε = 1e-12 and 9e5 at 1e-9, ten times the radii
+above. And a neighbour with no line in its reach is not widened; whether a
+walk can meet that was not shown.
 
 `on_canonical_sheet`'s other reader, `pole_band`, is not in this: the
 one-chart reading decides what it concedes there, and the pole slivers
@@ -58,15 +70,12 @@ name the strip and drop nothing.
 
 ## Owed
 
-- Whether each drops a face point that no other cell of the walk reads.
-  The overlap of a whole-turn window with its own next copy is the
-  window's start read again, so that one drops nothing.
-- Where one does, the overlap or gap that is really there, taken to
-  metres and decided on the band, as
-  `one_sphere_meets_on_shared` does. Taking the slack itself to metres
-  would leave a whole-turn cell on a large face meeting two copies at
-  every depth.
-- Rows at a radius on each side of the bound.
+- Rows that ask the dropping cell and its neighbour together, for each
+  reader, against a partner that meets the face inside the strip. Nothing
+  pins the widening that this rests on.
+- The argument, and its limit, in the module docs.
+- A strip dropped only where the two faces' strips together are decided
+  less than the distance past which the walk clears a pair, in metres.
 
 `the-reach-and-the-cover-grant-few-ulps-at-the-cells-scale-on-a-periodic-axis-where-the-sheet-reads-a-turns`
 and `the-touch-rounds-its-own-slack-and-admits-a-cell-past-chart-slack`
