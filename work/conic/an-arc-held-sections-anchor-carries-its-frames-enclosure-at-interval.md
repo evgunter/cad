@@ -129,7 +129,11 @@ check alone does not close it.
 
 **Witness, pinned (PR 9811).** That row requires this refusal, turned
 and mirrored at `Interval` at ε 1e-12 exactly, on an enclosure that
-holds zero and is no terminal sliver (`the_sections_interval_width` in
-the same file), and reds when either pose builds or refuses otherwise
-there; at every other ε it excuses `split_ring_path_turn` alone, as
-before. Remove the pin when this item lands.
+holds zero and is no terminal sliver, and reds when either pose builds
+or refuses otherwise there (`pinned`, `requires_the_pinned_refusal` and
+`the_sections_interval_width` in the same test file); at every other ε
+it reads the shared fixture's `sliver`
+(`crates/topo/src/lens_fixture.rs`, `topo::test_support::lens`), which
+excuses `split_ring_path_turn` alone. Remove the pin when this item
+lands: those items and `enclosure` and `CONIC` go from the test file,
+and the fixture is untouched.
