@@ -17,3 +17,7 @@
 
 - Delivered 07:50:15Z (dispatched 06:09:00Z: 6,075 s), served by `claude-opus-5-6` (`last_served_model`); context 366,028 tokens, output 64,183. Session session_013mPGJ4VX8bUTtygPuD8Fjm; its report is that session's last message. NOT-MERGEABLE-AS-IS: 3 MAJOR (all DEMONSTRATED), 4 MINOR, 2 NOTE; ratings 4 / 3 / 3.
 - Adjudication (unblinded): every MAJOR, MINOR and NOTE TAKEN. MAJOR 3 is ruled by the orchestrator, not asked of Ev: a mate that undoes a proof is not offered.
+
+## PR 10015's pair
+
+- PR 10015 (a proof answers for its Zeros; letter H, DUAL, concurrent pair, FULL): byte 31 → R1 is Fable. Drawn 2026-12-23 09:46Z. Frozen head 2ce089beac1e9c46d2622e6df521deb76100db26. Implementer in a cloud session of its own (session_013mPGJ2d8DJUrwCsdSNR9cy), 03:52:21Z to 09:45:58Z.
