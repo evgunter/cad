@@ -99,8 +99,7 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> OriginEdge {
         band(),
     );
     let facts = Facts::of(
-        &kept,
-        face(1),
+        &crate::rest_facts::FaceFacts::of(&kept, face(1), [rim.key], []),
         std::slice::from_ref(rim),
         &BTreeMap::new(),
         (
