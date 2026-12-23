@@ -41,3 +41,24 @@ Nothing dispatched.
   description; a thread is always geometry. On whether a thread is a
   statement on a cylindrical face or a solid built whole, each moved to
   the other's first answer. Round 2 asks that alone.
+- 2026-12-23 — **Text: the designers agree after one round.** The
+  document carries its font as a table of letters; text is an entry in a
+  profile's list of loops; one letter for each character, with the font's
+  spacing; outlines exact, never fitted. What moved the one who had
+  pinned the font file by hash: a labelled part would be the first lone
+  part that needs a folder to replay, a font parser and shaper would run
+  in every evaluation, and only a table can hold a face of lines and
+  arcs. **Taken by me, not asked:** height is a capital's, and em can join
+  as a second form; a ligature that a font substitutes by default is an
+  entry of the table under its two or three characters; a font's nonzero
+  fill rule is translated into nesting where the font is read; crossing
+  contours refuse by name until a planar union of regions exists; a font
+  whose own flag forbids embedding is refused at the door; `skrifa` in a
+  `font-import` crate, off the kernel's graph.
+  **Measured by a designer:** of about 100 TrueType files on this box, 32
+  have a printable ASCII glyph whose contours cross, so the union belongs
+  with font files and not later. DejaVu, Liberation, Lato and IBM Plex
+  have none.
+  **Order after Ev's answer:** the built-in face of lines and arcs first,
+  since it waits only for the profile of several regions; font files wait
+  for SPLINEWALL's spline segment and its extruded wall.
