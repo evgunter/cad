@@ -481,7 +481,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         "pm_census_sheet_run" => {
             "whether a face of the body runs as far from a straight edge on it as the edge is long"
         }
-        "pm_census_ef_wall_side" => {
+        "pm_census_ef_wall_side" | "pm_census_ef_wall_over" | "pm_census_ef_wall_parts" => {
             "which side of a face of the body a wall of a straight edge lying in that face stands on"
         }
         "pm_census_ef_pierce_lever" | "pm_census_ef_pierce_lever_straddle" => {
@@ -1191,10 +1191,10 @@ pub use crate::cell::Cell;
 /// along a line through both interiors, each citing the glue door's
 /// tangency decision ([`verify_distinct`], written at the door, whatever
 /// the op: the carry keeps a row where both faces survive); and pieces
-/// of line edges of one operand lying in planar faces of the other, edge
+/// of line edges of one operand lying in faces of the other, edge
 /// first, each citing the records that placed the piece's two ends on
 /// the face: inside it, or one with a vertex bounding it
-/// (`reduce::settle_in_plane`).
+/// (`reduce::settle_in_face`).
 #[derive(Clone, Debug, Default)]
 pub struct ReductionContacts {
     rows: Vec<Cited<[(Operand, Cell); 2]>>,
@@ -9835,6 +9835,42 @@ pub(crate) fn tangent_table_at_rest<T: Decide + crate::props::AtRestPolicy>(
     )
 }
 
+/// **The C4 `Tangent` table of two faces along a line both lie on**, over
+/// `span` of it: the edge–face form of [`tangent_table_at_rest`], whose
+/// locus is the edge's own carrier and not one the pair derives
+/// (`crates/topo/README.md`, C3). Its lever arms are read as the face
+/// pair's are, over the two faces' meet and their runs off the line
+/// ([`touch_reach_of`]), one of them ending on it where it is a wall of
+/// the edge.
+///
+/// # Errors
+///
+/// [`MEET_UNREAD`] where the two faces' meet does not read.
+///
+/// # Panics
+///
+/// Where a face, one the census names, does not resolve.
+pub(crate) fn tangent_table_along<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    [fa, fb]: [FaceKey; 2],
+    (line, span): (&geom::Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<crate::contact::TangentVerdict, crate::contact::ContactRefusal> {
+    let faces = faces_meet((body, fa), (body, fb), band).map_err(|_| MEET_UNREAD)?;
+    let reach = touch_reach_of(&faces, (line, span), band).map_err(|_| MEET_UNREAD)?;
+    let ((sa, sense_a), (sb, sense_b)) = (record_face(body, fa), record_face(body, fb));
+    Ok(contact_verify::tangent_locus_relation_within(
+        sa,
+        sense_a,
+        sb,
+        sense_b,
+        line,
+        span,
+        Some(reach),
+        band,
+    ))
+}
+
 /// A glued face's carrier and orientation bit, read off one lookup: a
 /// key that does not resolve refuses typed here, so no later stage
 /// answers from a sense it invented.
@@ -10702,6 +10738,29 @@ pub(crate) fn line_through_both_faces<T: geom_brep::ScalarLanes, E>(
 ) -> Result<bool, Vec<E>> {
     line_runs_through_both_faces(faces, locus, overlap, (band, false), unread)
         .map(|runs| runs.iter().any(|r| r.interior))
+}
+
+/// **The runs of a line on one face's carrier that lie strictly inside
+/// the face**, over `span`: [`line_runs_through_both_faces`] of the face
+/// taken as both, so an edge lying in a face is cut and placed by the
+/// reading a tangent line is.
+///
+/// # Errors
+///
+/// As [`line_runs_through_both_faces`].
+pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
+    (body, face): (&Body<T>, FaceKey),
+    line: &geom::Curve3<T>,
+    span: (T, T),
+    (band, all): (Band, bool),
+    unread: impl Fn(usize, FaceUnread, &mut Vec<E>),
+) -> Result<Vec<(T, T)>, Vec<E>> {
+    let runs = line_runs_through_both_faces([(body, face); 2], line, span, (band, all), unread)?;
+    Ok(runs
+        .into_iter()
+        .filter(|run| run.interior)
+        .map(|run| run.span)
+        .collect())
 }
 
 /// **Where a tangent line runs through two faces' interiors**: the runs

@@ -4,10 +4,6 @@
 //! typed, no band face wears a source face's key, and a fillet consumes
 //! its own three records and no other contact's. Lifted from the
 //! reviewers' probes; each row asserts.
-//!
-//! A seam placement whose union records no line contact (one piece's
-//! seam on the touch and the other's off it) is skipped: that is
-//! `work/heldrecords/a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact.md`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -37,8 +33,11 @@ fn kissing_tubes_build_alike_over_a_matrix_of_seams() {
             let b = slab(vec![circle((2.0, 0.0), 1.0, sb)]);
             let kiss = union("kiss", &a, &b);
             let lc = line_contacts(&kiss);
-            // The heldrecords row: no line contact recorded.
             let [c] = lc[..] else {
+                fails.push(format!(
+                    "tubes sa={sa} sb={sb:.3}: {} line contacts",
+                    lc.len()
+                ));
                 continue;
             };
             for r in [0.05, 0.3] {
@@ -106,8 +105,11 @@ fn a_rod_in_a_bore_builds_alike_over_pairs_of_seams() {
         let inner = slab(vec![circle((0.5, 0.0), 0.5, sr)]);
         let inside = union("bore", &block, &inner);
         let lc = line_contacts(&inside);
-        // The heldrecords row: no line contact recorded.
         let [c] = lc[..] else {
+            fails.push(format!(
+                "rod-in-bore sr={sr:.3} sb={sb:.3}: {} line contacts",
+                lc.len()
+            ));
             continue;
         };
         for r in [0.05, 0.2] {
@@ -804,8 +806,12 @@ fn a_rod_in_a_bore_builds_alike_over_a_grid_of_seams() {
             ]);
             let inner = slab(vec![circle((0.5, 0.0), 0.5, sr)]);
             let inside = union("bore", &block, &inner);
-            // The heldrecords row: no line contact recorded.
-            let [c] = line_contacts(&inside)[..] else {
+            let lc = line_contacts(&inside);
+            let [c] = lc[..] else {
+                fails.push(format!(
+                    "bore sr={sr:.3} sb={sb:.3}: {} line contacts",
+                    lc.len()
+                ));
                 continue;
             };
             for r in [0.05, 0.2, 0.35, 0.45] {

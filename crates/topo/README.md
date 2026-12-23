@@ -261,7 +261,12 @@ pair is from the two cells' carriers:
 - A **curve touch** is certified by the jet schedule along its locus
   (coincidence within ε, normal opposition within ε·κ_rel, κ_rel
   definitely positive, hull bounds between samples). For an edge lying
-  in a face the locus is the edge's carrier; for a face–face pair on two
+  in a face the locus is the edge's carrier. A line's is confirmed in
+  closed form (`census::confirm_line_in_curved_face`): the whole edge
+  within the band of the cylinder or cone, a run of it inside the face,
+  and, the edge having no normal of its own to oppose the face's, its
+  material wedge on the far side of the face's material. For a face–face
+  pair on two
   carriers the census derives it from the carriers, on the closed-form
   lane the deciding operation used, and refuses typed where no such lane
   exists. Its endpoints are bounded by vertex records or the locus's
@@ -485,9 +490,10 @@ fragment goes unrecorded
 (`covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only`). A
 covered line against a torus or a cone, and a covered conic against a
 cone, keep the refusal where the touch is inside the edge. Two tubes
-tangent along one's seam build in either order without the edge–face
-record of the seam's span in the other wall
-(`a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`).
+tangent along one's seam build in either order, and record the seam's
+span in the other wall as an edge–face pair: once both directions have
+split the edges, the settle stage records each piece of a line edge that
+lies on a face's carrier, planar or curved, and that the face holds.
 
 *Edges lying on the carrier.* An edge decided to lie identically on the
 other operand's carrier is an ON event under the reduction's trilean
@@ -962,7 +968,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    refuses at the door that handed it over. A record backs a meeting
    and never its sides, so where the gate confirms an edge–edge record
    of two edges overlapping along one line or one curve it reads their
-   two material wedges as tier 3′ does, and refuses them overlapping or
+   two material wedges as tier 3′ does, and where it confirms an
+   edge–face record of a line edge lying in the face it reads the edge's
+   wedge against the face's material, and refuses either overlapping or
    unread; a record of two edges crossing at a point is read for the
    meeting alone. Two edges tier 3 finds leaving a vertex along one
    line or one curve are a coincidence it hands to the gate, which
@@ -986,7 +994,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    them and holds what it records. That is short of the sentence above
    in two respects, each with the rows that owe it. A record held on
    its citation is held unread: an edge lying in a face's carrier
-   inside it (a curve touch along the edge's own carrier), two carriers
+   inside it where the edge is curved (a curve touch along the edge's own
+   carrier), or where a wall of a line edge is tangent to the face and one
+   of the two is a cone, two carriers
    outside the locus and point lanes (a sphere against a cylinder off
    its axis, a cone, a torus off its coaxial circle), a kind outside the
    rest inventory or the jet certificate's lane, a trim the containment
@@ -1103,7 +1113,8 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      confirmed by reconstruction from its bounding vertex records
      (between two backed bounds, two lines sharing two points are one
      line; a missing bounding record is an unbacked contact, never
-     inferred), a curved one as a curve touch; a crossing of two edge
+     inferred), a straight edge in a cylinder or cone face the same way
+     along its line, a curved one as a curve touch; a crossing of two edge
      interiors has no bound, and its edge-edge record backs it. Every op carries the records through
      one lineage, which states for each cell what the op made of it:
      held whole, by each of the cells it names, every one holding its
@@ -1828,9 +1839,10 @@ crossing the pair is asked about: `SameOpposite` is `OppositeSides`, `SameOrient
 other places. Along one line it reads them by one wedge reading: two
 coincident edges' material wedges (pass 5, `line_wedges`, the reading
 the Boolean's result gate takes too, and arm 2 for two solids' unrecorded
-pair), and an edge lying in a face (`edge_in_face_sides`: pass 4 for a
-face of its own solid, planar or curved; arm 2 for a planar face of
-another solid), each edge's
+pair), and an edge lying in a face (`edge_in_face_finding`: pass 4 for a
+face of its own solid, planar or curved, and the record confirm for a
+recorded pair of any two solids; arm 2, through `edge_in_face_sides`, for
+a planar face of another solid), each edge's
 wedge from its two faces' sheets at a point, a direction strictly inside
 it by tier 3's pinch-corner reading under names of its own, and a face
 as the straight wedge its tangent plane makes. Against a planar face,
@@ -1839,10 +1851,16 @@ every edge with a cylinder or cone face it is a ruling of, that face
 read as its chord across the edge (`FaceSector::chord`): the wedge
 reading would take such a face's side from its tangent at the edge's
 length, where the arc may already have bent back across the plane, and
-the chord reading takes it at the face's own lever. A wall on a curved
-face's tangent plane refuses in band. Between two solids, a line touch
-with a face that is not planar is not read by the wedge reading: the
-touch analysis refuses it, as the exclusion step says. Nor is one where
+the chord reading takes it at the face's own lever. Against a curved
+face a wall is read by how the two part square to the line
+(`wall_beside`), over the shorter of their two runs off it: where it
+leans off the face's tangent plane, by the farthest it parts before its
+bend turns it back, so a wall back within the band stays in band; where
+it is tangent to the face, by the `Tangent` table along the line, or by
+the carrier identity where the two are one carrier. Between two solids,
+a line touch no record holds with a face that is not planar is not read
+by the wedge reading: the touch analysis refuses it, as the exclusion
+step says. Nor is one where
 a sheet the reading levers at an edge's length, a wall's or the face's,
 runs shorter than that length: a sign read past the sheet's own end
 could decide a touch the geometry leaves in band, so the touch analysis
