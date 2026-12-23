@@ -6916,6 +6916,39 @@ fn every_check_evidence_arm_has_a_row() {
     assert!(reports.is_empty(), "{}", reports.join("\n"));
 }
 
+/// The clauses a check finding opens with, each naming what it is about:
+/// its check, its subject, and the part a carried one is of.
+const OPENINGS: &[&str] = &[
+    "check at-rest",
+    "check connectedness",
+    "check unproven-coincidence",
+    "check unused",
+    "body 000000000004",
+    "node 000000000004",
+    "at node 000000000004",
+    "instance 000000000006",
+    "document THE-PART",
+    // The product gather's own subject, in the refusal a finding forwards.
+    "product",
+];
+
+/// `text` with the part's document id read as a word: a finding names a
+/// part by the id a person opens it by, which the key check cannot tell
+/// from an arena key.
+fn unnumbered(text: &str) -> String {
+    text.split(' ')
+        .map(|word| {
+            let id = word.trim_end_matches(':');
+            if id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                word.replace(id, "THE-PART")
+            } else {
+                word.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// **Every check finding's headline fits the window it is listed in**
 /// (`test_utils::refusal::HEADLINE_BUDGET`) and has a refusal's shape:
 /// one recourse, no stage prefix, no key. It holds none of what it stands
@@ -6938,7 +6971,7 @@ fn every_check_finding_has_a_headline_within_its_budget() {
                 "{name}'s headline is {words} words, over {HEADLINE_BUDGET}: {headline}"
             ));
         }
-        found.extend(problems(&name, &headline, &[], false));
+        found.extend(problems(&name, &unnumbered(&headline), OPENINGS, false));
         for provenance in [
             "margin",
             "census",
@@ -6952,7 +6985,7 @@ fn every_check_finding_has_a_headline_within_its_budget() {
         }
         let over = format!(" words, over {BUDGET}: ");
         found.extend(
-            problems(&name, &whole, &[], false)
+            problems(&name, &unnumbered(&whole), OPENINGS, false)
                 .into_iter()
                 .filter(|problem| !problem.contains(&over)),
         );
@@ -7145,7 +7178,12 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     assert!(!unowned.contains("thicken"), "{unowned}");
     for (name, finding) in &check_findings() {
         let text = finding.to_string();
-        assert!(!text.contains("lower"), "{name}: {text}");
+        // A member budget's recourse lowers a count, no tolerance.
+        assert_eq!(
+            text.contains("lower"),
+            name.contains("MemberBudget"),
+            "{name}: {text}"
+        );
     }
 }
 

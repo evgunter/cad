@@ -1250,13 +1250,15 @@ fn the_checks_window_speaks_from_the_landed_document() {
         .expect("the two overlapping boxes are an interference finding about the big one");
     assert_eq!(row.button, "big block");
     // The finding is about the two copies, and names them by their
-    // placements (A10).
+    // placements (A10), each with the body it copies.
     let copy = |body| tag(common::copy_of(landed, body).0.digest());
     assert!(
         row.headline.to_string().contains(&format!(
-            "Place {} and Place {} overlap",
+            "Place {} of \"big block\" ({}) and Place {} of Extrude {} overlap",
             copy(big),
-            copy(small)
+            tag(big.0.digest()),
+            copy(small),
+            tag(small.0.digest())
         )),
         "the finding speaks both copies from the landed document: {}",
         row.headline

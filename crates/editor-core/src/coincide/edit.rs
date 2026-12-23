@@ -20,7 +20,8 @@ use crate::program::ProfileProgram;
 use crate::{DocEdit, Formula, MateSense, ProfileDoc, VarId, VarKind};
 
 /// **A cell where a mate would read it**: the first copy it is read
-/// through, and its face there.
+/// through, and its face there. A cell in a family's member has none
+/// ([`family`]).
 struct Seat {
     /// The placement whose copy the cell is in, `None` for a cell read
     /// where it was built.
@@ -33,7 +34,7 @@ struct Seat {
 }
 
 /// Where a mate would read `cell`, whose construction is `at`; `None`
-/// for a cell that is no entity.
+/// for a cell that is no entity, or in a member of a family.
 fn seat(
     doc: &ProfileDoc,
     cell: &NamedCell,
@@ -45,7 +46,7 @@ fn seat(
     };
     let mut copied = None;
     super::walk(doc, *input, name, tol, &mut copied).ok()?;
-    Some(match (at.maps.first(), copied) {
+    let seat = match (at.maps.first(), copied) {
         (Some(Map::World(placement)), Some((body, name))) => Seat {
             placement: Some(*placement),
             body,
@@ -56,7 +57,15 @@ fn seat(
             body: *input,
             name: name.clone(),
         },
-    })
+    };
+    (!family(doc, seat.body)).then_some(seat)
+}
+
+/// Whether `body` is read as a family of bodies, which no mate's side
+/// reads: the edit door takes one there and the placement refuses it.
+fn family(doc: &ProfileDoc, body: VarId) -> bool {
+    let read = doc.through_sources(body);
+    !read.is_indexed() && doc.yielding(read.read).is_some()
 }
 
 /// **The mate that would establish what `row` is missing**: one axis
@@ -105,7 +114,7 @@ pub(super) fn mate(
             _ => seats[i].body,
         };
         let face = |body: VarId, at: usize| {
-            (reads[at] == Some(kind)).then(|| MatePose::Face {
+            (reads[at] == Some(kind) && !family(doc, body)).then(|| MatePose::Face {
                 body,
                 face: Box::new(seats[at].name.clone()),
             })

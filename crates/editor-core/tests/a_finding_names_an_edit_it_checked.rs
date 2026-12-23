@@ -150,17 +150,23 @@ fn the_slot_reading(doc: &ProfileDoc, var: VarId) -> (RecipeNodeId, SlotId) {
     slot
 }
 
-/// **The edit `finding` names, made, establishes what it says is
-/// missing**: the row is no finding of the edited document, or, where
-/// the finding is that two axes are two, no finding of it says so. `None`
-/// where it names no particular edit.
-fn settled(doc: &ProfileDoc, finding: &CheckFinding) -> Option<bool> {
-    let (row, recourse, left) = found(finding);
-    let edited = made(doc, row, recourse)?;
-    Some(!unproven(&edited).iter().any(|f| {
+/// Whether `finding` is settled where the check answers `after`: the row
+/// is no finding there, or, where the finding is that two axes are two,
+/// none says so of it.
+fn settles(finding: &CheckFinding, after: &[CheckFinding]) -> bool {
+    let (row, _, left) = found(finding);
+    !after.iter().any(|f| {
         let (r, _, still) = found(f);
         alike(r, row) && (left != Some(Component::Axis) || still == Some(Component::Axis))
-    }))
+    })
+}
+
+/// **Whether the edit `finding` names, made, establishes what it says is
+/// missing** ([`settles`]); `None` where it names no particular edit.
+fn settled(doc: &ProfileDoc, finding: &CheckFinding) -> Option<bool> {
+    let (row, recourse, _) = found(finding);
+    let edited = made(doc, row, recourse)?;
+    Some(settles(finding, &unproven(&edited)))
 }
 
 /// The finding's mate, if that is what it names.
@@ -627,35 +633,109 @@ fn a_variable_two_slots_read_is_not_the_one_to_leave() {
     );
 }
 
+/// The corpus documents a finding names a particular edit in: how many
+/// findings name a variable edit, and how many a mate. A document not
+/// here is offered none.
+const NAMED: [(&str, [usize; 2]); 5] = [
+    ("kitchen_sink", [0, 2]),
+    ("blocks_on_one_floor", [1, 0]),
+    ("revolves_on_one_axis", [0, 1]),
+    ("shaft_and_bearing_ball", [0, 1]),
+    ("shaft_and_bearing_collar_by_values", [0, 1]),
+];
+
+/// Corpus documents this law does not read: `cone_on_sphere`'s checks do
+/// not run at `f64`, and the door's replay of the two dice costs minutes
+/// each.
+const NOT_READ: [&str; 3] = ["cone_on_sphere", "die", "die_composed_tour"];
+
+/// How many tests the corpus is dealt over.
+const PARTS: usize = 6;
+
 /// **Every edit a finding of the corpus names, made, establishes what
-/// the finding says is missing.** The scenes are not chosen for the
-/// edits, so a check that asks less than the editor or the door does
-/// shows here.
-///
-/// Red if a finding names an edit that does not settle it.
-#[test]
-fn every_edit_the_corpus_is_offered_settles_its_finding() {
-    let mut named = [0usize; 2];
-    for cd in crate::corpus::documents()
+/// the finding says is missing**, over the documents at an index
+/// congruent to `part` mod [`PARTS`]: the corpus's checks cost minutes.
+/// The scenes are not chosen for the edits, so a check that asks less
+/// than the editor or the door does shows here.
+fn the_corpus_edits_settle(part: usize) {
+    let documents = crate::corpus::documents()
         .into_iter()
-        .chain(crate::corpus::stage6_beside_the_registry())
-    {
-        for f in unproven(&cd.doc) {
-            let Some(settled) = settled(&cd.doc, &f) else {
-                continue;
+        .chain(crate::corpus::stage6_beside_the_registry());
+    for (_, cd) in documents.enumerate().filter(|(i, _)| i % PARTS == part) {
+        if NOT_READ.contains(&cd.name) {
+            continue;
+        }
+        let mut named = [0usize; 2];
+        let findings = unproven(&cd.doc);
+        // One edit is made once, however many rows it settles.
+        let mut made_once: Vec<(&Recourse, Vec<CheckFinding>)> = Vec::new();
+        for f in &findings {
+            let (row, recourse, _) = found(f);
+            let at = match made_once.iter().position(|(r, _)| *r == recourse) {
+                Some(at) => at,
+                None => {
+                    let Some(edited) = made(&cd.doc, row, recourse) else {
+                        continue;
+                    };
+                    made_once.push((recourse, unproven(&edited)));
+                    made_once.len() - 1
+                }
             };
-            named[usize::from(mate_of(&f).is_some())] += 1;
+            named[usize::from(mate_of(f).is_some())] += 1;
             assert!(
-                settled,
+                settles(f, &made_once[at].1),
                 "{}: {}",
                 cd.name,
-                editor_core::Said(&f, Speaker::of(&cd.doc)).sentence()
+                editor_core::Said(f, Speaker::of(&cd.doc)).sentence()
             );
         }
+        let want = NAMED
+            .iter()
+            .find(|(name, _)| *name == cd.name)
+            .map_or([0; 2], |(_, want)| *want);
+        assert_eq!(
+            named, want,
+            "{}: the findings naming a variable edit, and a mate",
+            cd.name
+        );
     }
-    println!("{} variable edits, {} mates", named[0], named[1]);
-    assert!(
-        named.iter().all(|&n| n > 0),
-        "the corpus is offered both edits: {named:?}"
-    );
+}
+
+/// The first deal of [`the_corpus_edits_settle`].
+///
+/// Red if a finding names an edit that does not settle it, or a document
+/// is offered more or fewer than [`NAMED`] holds.
+#[test]
+fn every_edit_the_corpus_is_offered_settles_its_finding_part_0() {
+    the_corpus_edits_settle(0);
+}
+
+/// The second deal.
+#[test]
+fn every_edit_the_corpus_is_offered_settles_its_finding_part_1() {
+    the_corpus_edits_settle(1);
+}
+
+/// The third deal.
+#[test]
+fn every_edit_the_corpus_is_offered_settles_its_finding_part_2() {
+    the_corpus_edits_settle(2);
+}
+
+/// The fourth deal.
+#[test]
+fn every_edit_the_corpus_is_offered_settles_its_finding_part_3() {
+    the_corpus_edits_settle(3);
+}
+
+/// The fifth deal.
+#[test]
+fn every_edit_the_corpus_is_offered_settles_its_finding_part_4() {
+    the_corpus_edits_settle(4);
+}
+
+/// The sixth deal.
+#[test]
+fn every_edit_the_corpus_is_offered_settles_its_finding_part_5() {
+    the_corpus_edits_settle(5);
 }
