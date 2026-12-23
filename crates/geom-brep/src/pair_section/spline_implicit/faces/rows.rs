@@ -354,7 +354,8 @@ fn a_loop_past_the_end_about_a_wall_under_it_clears() {
 /// **A loop on the edge is parted from a branch of the section by the wall
 /// off the partner between them**, and clears, the branch ending on the
 /// wall's sides. One branch stands beside the end, and the other runs on
-/// from the end under it. Red with every border joining two cells.
+/// from the end under it. Red with every border joining two cells, and with
+/// one width of cell at an end.
 #[test]
 fn a_loop_on_the_edge_beside_a_branch_clears() {
     use crate::ssi::ChartAxis;
@@ -391,35 +392,6 @@ fn a_loop_on_the_edge_beside_a_branch_clears() {
             "off along {off:?}: {reach:?}"
         );
     }
-}
-
-/// **A loop on the edge clears where the wall past the end parts it from the
-/// wall in the face**, though one wide cell at the end holds the loop and
-/// meets the live wall. The wall is half an ε under the end about the loop,
-/// goes off past it and comes back to it at `v = ½`, a border of the widest
-/// cells, and on into the face, where the section has a branch. Red with one
-/// width of cell at an end.
-#[test]
-fn a_loop_on_the_edge_clears_by_a_narrower_cell_at_the_end() {
-    let (u, v) = (Along::new(2, &[]), Along::new(2, &[0.2, 0.3]));
-    let sum = |a: Vec<f64>, b: Vec<f64>| a.iter().zip(b).map(|(a, b)| a + b).collect::<Vec<_>>();
-    // The loop `(u − ½)² + (v − 0.1)² = 0.08²`, and past `v = 0.3` down again
-    // to a branch from the side `u = 0` to `u = 1`.
-    let along = sum(
-        v.poly(&[0.01 - 0.0064, -0.2, 1.0]),
-        times(-3.0, v.past(0.3)),
-    );
-    let phi = vec![(u.poly(&[0.25, -1.0, 1.0]), one(&v)), (one(&u), along)];
-    let off = sum(v.past(0.2), times(-2.25, v.past(0.3)));
-    let h = vec![(one(&u), v.poly(&[-0.5 * band().zero()])), (one(&u), off)];
-    let read = placed_on_plane(&frames()[0], &Graph { u, v, h, phi }, -1.0);
-    let FacesRead::Clear(reach) = read else {
-        panic!("{read:?}")
-    };
-    assert!(
-        reach.sides().count() == 2 && reach.sides().all(|s| s.fixed == crate::ssi::ChartAxis::U),
-        "{reach:?}"
-    );
 }
 
 /// [`a_loop_partly_at_the_end_declines`], of a waist.
@@ -751,8 +723,9 @@ fn a_loop_at_a_pole_a_crown_or_an_apex_declines() {
 
 /// **A touch inside the partner's face declines as a touch**, and one off it
 /// is the face's to clear, on a wall that lies off the face whole and on one
-/// that runs on over it. Red with the touch's region taken as settled, and
-/// the last with a touch declined wherever it stands.
+/// that runs on over it, and so is a near touch, no zero at the band. Red
+/// with the touch's region taken as settled, and the last with a touch, or a
+/// near one, declined wherever it stands.
 #[test]
 fn a_touch_in_the_face_declines_and_one_past_its_end_clears() {
     let touch = |h: f64| {
@@ -769,19 +742,23 @@ fn a_touch_in_the_face_declines_and_one_past_its_end_clears() {
     let past = touch(0.5);
     assert!(clears(past), "{past:?}");
     // The wall runs on into the face past the touch, or short of it.
-    let across = |h: f64| {
+    let across = |h: f64, gap: f64| {
         let (u, v) = (Along::new(2, &[]), Along::new(2, &[]));
-        let phi = bowl(&u, &v, (1.0, 1.0), (0.5, 0.5), 0.0);
+        let phi = bowl(&u, &v, (1.0, 1.0), (0.5, 0.5), -gap);
         let h = vec![(one(&u), v.poly(&[h + 0.5, -1.0]))];
         on_plane(&Graph { u, v, h, phi }, -1.0)
     };
-    let inside = across(-0.2);
+    let inside = across(-0.2, 0.0);
     assert!(
         matches!(inside, FacesRead::Declined(FacesDeclined::Touch)),
         "{inside:?}"
     );
-    let past = across(0.2);
-    assert!(clears(past), "{past:?}");
+    for gap in [0.0, 3.0 * band().zero()] {
+        let inside = across(-0.2, gap);
+        assert!(declines(inside), "{gap:e}: {inside:?}");
+        let past = across(0.2, gap);
+        assert!(clears(past), "{gap:e}: {past:?}");
+    }
 }
 
 /// **An end is stood at in metres along the face, not in height.** The loop
