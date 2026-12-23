@@ -13,7 +13,7 @@
 use crate::common::asm;
 
 use pncad::document::{
-    AuthoredNode, Dimension, EditError, FreeVar, MateFault, RecipeNodeId, VarKind, VarName,
+    AuthoredNode, Dimension, EditError, FreeVar, MateFault, Node, RecipeNodeId, VarKind, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::geom_core::linalg::{Affine3, Point3};
@@ -23,7 +23,9 @@ use viewer::placement::{MatePick, PlacementEditor, ValueFrom, typed_value};
 use viewer::session::{
     DocSession, EdgeSelection, FaceSelection, Refusal, SessionOp, VertexSelection,
 };
-use viewer::test_support::{MATING_AT, MATING_HEIGHT, block_section, len, two_mating_bodies};
+use viewer::test_support::{
+    MATING_AT, MATING_HEIGHT, TUBE_RADII, block_section, len, tube_section, two_mating_bodies,
+};
 
 /// A mate asked for: its kind, whether it is turned, and its two picks,
 /// the copy's first.
@@ -624,6 +626,78 @@ fn a_tie_between_corners_is_settled_by_their_order() {
     for (on, turn) in &taken {
         assert_eq!(on, &taken[0].0, "one corner of the copy's");
         assert!((turn - taken[0].1).abs() < 1e-9, "one way round: {taken:?}");
+    }
+}
+
+/// A block with a round hole through its middle.
+fn drilled(centre: [f64; 2]) -> AuthoredNode {
+    let (Node::Profile(block), Node::Profile(mut tube)) =
+        (block_section(centre, SIDE), tube_section(centre))
+    else {
+        panic!("profiles")
+    };
+    tube.loops[0] = block.loops.into_iter().next().expect("the block's loop");
+    Node::Profile(tube)
+}
+
+/// **A hole's own seam is the corner taken, never the block's**, though
+/// the block's stand as near the turn: a later change of the block's
+/// sides would move their direction off the axis, and turn the copy.
+#[test]
+fn a_holes_seam_is_the_corner_taken_and_not_the_blocks() {
+    let mut scene = Scene::of([&drilled, &drilled]);
+    let (_, ev) = scene.session.landed_pair().expect("landed");
+    let rim = |body: usize| -> MatePick {
+        let node = scene.bodies[body];
+        let name = pncad::select::all_edges(ev, node)
+            .into_iter()
+            .find(|name| {
+                pncad::select::edge_carrier_kind(ev, node, name)
+                    .is_ok_and(|kind| kind == pncad::select::CurveKind::Circle)
+            })
+            .expect("the hole's rim");
+        EdgeSelection {
+            name,
+            node: scene.copies[body],
+            body: 0,
+        }
+        .into()
+    };
+    let axes = [rim(RIGHT), rim(LEFT)];
+    let ends = scene.ends();
+    let tool = scene.refused([(VarKind::Axis, false, axes), (VarKind::Plane, true, ends)]);
+    let one = scene.session.one_mate(&tool).expect("offered");
+    let Says::Frame { mate, .. } = one.says else {
+        panic!("a frame mate")
+    };
+    let (_, ev) = scene.session.landed_pair().expect("landed");
+    for (side, body, end) in [
+        (&mate.on, RIGHT, CapEnd::Start),
+        (&mate.to, LEFT, CapEnd::End),
+    ] {
+        let node = scene.bodies[body];
+        let var = scene
+            .session
+            .committed_doc()
+            .output(node, 0)
+            .expect("a body");
+        let cap = StableName {
+            kind: EntityKind::Face,
+            node,
+            path: vec![RoleSeg::Cap(end)],
+        };
+        let round = pncad::select::boundary_corners(ev, var, &[], &cap).expect("reads");
+        let said = format!("{side:?}");
+        let taken: Vec<f64> = round
+            .iter()
+            .flatten()
+            .filter(|(name, _)| said.contains(&format!("{name:?}")))
+            .map(|(_, at)| (at.x - MATING_AT[body]).hypot(at.y))
+            .collect();
+        assert!(!taken.is_empty(), "premise: a corner of the face: {said}");
+        for off in taken {
+            assert!((off - TUBE_RADII[0]).abs() < 1e-9, "{off} off the axis");
+        }
     }
 }
 
