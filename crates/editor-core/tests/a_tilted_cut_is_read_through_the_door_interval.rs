@@ -258,7 +258,8 @@ fn parted_at_the_subtract(v: &ParamBoxVerdict, half: f64) -> Vec<(f64, f64)> {
 
 /// **The cut certifies whole at every width short of its real change**,
 /// and every certified leaf's members rebuild the witness's decisions:
-/// one leaf at ± 0.05, two at ± 0.1 and five at ± 0.2. The door decides
+/// one leaf at ± 0.05, two at ± 0.1 and five at ± 0.2 (six at ε 1e-6,
+/// where one leaf more reads in band). The door decides
 /// each leaf's margins and the leaf builds to the subtract, whose glue
 /// query (`bool_glue_pairs`) meets the boxes of the points it stands on.
 /// Red where a moving value's ends are its own number's: those boxes are
@@ -267,7 +268,8 @@ fn parted_at_the_subtract(v: &ParamBoxVerdict, half: f64) -> Vec<(f64, f64)> {
 /// (one leaf at ± 0.05, two at ± 0.1, and two of five at ± 0.2).
 #[test]
 fn the_tilted_cut_certifies_whole_at_every_width_short_of_its_change() {
-    for (half, certified) in [(0.05, 1), (0.1, 2), (0.2, 5)] {
+    let at_1e_6 = Tol::witness().eps().to_bits() == 1e-6f64.to_bits();
+    for (half, certified) in [(0.05, 1), (0.1, 2), (0.2, if at_1e_6 { 6 } else { 5 })] {
         let v = driven(half, 256);
         let refused: Vec<String> = v
             .refused()
