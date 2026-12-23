@@ -1964,3 +1964,14 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **9957** (`0f62c5412`): I read the whole delta. The held number is the one main reads, bit for bit, and every curve a move, an edit or a reversal builds starts without it. Neither timed row is slower than the reviewed version. It merges once `geom`, `topo`, `mesh` and `sweep` pass here, which the lane had not run on this version.
 - **9799** (`faefbf0f6a7`): all 16 items are in, and the reviewer who raised the fragment refusal re-reads the four commits. Open before a merge: on whole solids at a shallow crossing half a zero band outside a trim edge, 24 straight-cubic bodies that main builds are refused, where 108 line bodies that main refuses build. The refusal is `Tangency` at an end read ON, which 9771 changed after this branch last merged main. The lane merges main and measures that table again before anything long.
 - 2026-12-23 — (SECT orchestrator) **PR 9957 is one of the two fixes that take an everyday boolean back**: ball ∪ rod costs about 21 s on main and about 6 s with PRs 9957 and 9707 (counts and times on `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled`).
+
+## 2026-12-23 09:06Z — PR 9957 merged; five new lanes
+
+- **9957** merged 09:01Z as `4ec07272f03`, on local evidence: 10,019 of 10,019 tests of `geom`, `topo`, `mesh` and `sweep` at the default ε on `0f62c5412`, and all targets of those checked on the main it merged into. The drum pair is 287 s where it was 700 s, and the cone bite 44 s where it was 69 s. What the cone bite still costs over its time before PR 9203 landed later, with other changes.
+- **Two rows became P1 today**, by Ev's default for a rule marked *Not yet*, so the slate has room. Dispatched now, each on ground that no other lane of ours holds:
+  - **`a-reached-cap-has-no-typed-refusal-of-its-own`** (P1, design): a design fork, two designers, drawn on `analysis/design-fork/scalar-a-reached-cap`. Ev has ruled that a reached cap fails typed, in one consistent way, and that caps will be configurable. What it is and who is told is the question.
+  - **`a-mean-width-or-thickness-is-not-a-distance-margin`** (P1): letter H, DUAL, concurrent on one frozen head, because a wrong sign there is a silently wrong region. The lane reports a census of the sites before it builds.
+  - **`projected-hull-bounds-are-operands-of-t-arithmetic`** (P2, 13 of the P1 parent's 126 owed sites): letter M, SINGLE, FULL. It is a certificate's floor, which is silent when wrong.
+  - **the tour's frames** (P2, E; two rows): letter E, no review lane, read by the orchestrator.
+  - **`a-foot-on-a-spline-at-a-dual-bounds-the-carriers-speed-afresh`** (P2, E), to 9957's lane, which knows the code: letter E, no review lane, read by the orchestrator.
+- **Busy mode** is on again, so the new pull requests stay drafts and are verified locally.
