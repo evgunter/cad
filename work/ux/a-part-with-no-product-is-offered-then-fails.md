@@ -2,13 +2,13 @@
 id: a-part-with-no-product-is-offered-then-fails
 kind: issue
 title: Add part offers a saved document that has no product, and adding it fails 'the part has no product: the product slot reads nothing'
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
-design: true
-pr: 9149
-branch: ux/ev-part-product
+pr: 9272
+branch: ux/part-product
+closed: 2026-12-23
 ---
 
 

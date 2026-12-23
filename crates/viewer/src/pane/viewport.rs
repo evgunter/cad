@@ -19,7 +19,7 @@ use crate::input::{self, PickAction, PointerButton, ViewportEvent, ViewportSize}
 use crate::marks;
 use crate::narrowing::Narrow;
 use crate::pickcache;
-use crate::pickindex::{PickIndex, PictureKey};
+use crate::pickindex::{Aim, PickIndex, PictureKey};
 use crate::screen::{self, view_of};
 use crate::session::SessionOp;
 use crate::sketch::{self, PreviewLoop, TIP_MARK_PX, heading};
@@ -564,6 +564,59 @@ const CALLOUT_GAP: f32 = 8.0;
 /// frame it is first drawn in is laid out again at its measured size.
 const CALLOUT_UNMEASURED: egui::Vec2 = egui::vec2(CALLOUT_WIDTH, 120.0);
 
+/// **A drawn callout's size, and what it was measured of** ([`measure`]).
+#[derive(Clone, Copy, Debug)]
+struct Measured {
+    of: egui::Id,
+    size: egui::Vec2,
+}
+
+/// Where the size of the callout drawn in the area `id` is kept.
+fn measured_at(id: egui::Id) -> egui::Id {
+    id.with("measured")
+}
+
+/// The size the callout drawn in the area `id` was last measured at.
+fn measured(ctx: &egui::Context, id: egui::Id) -> Option<egui::Vec2> {
+    ctx.data(|data| data.get_temp::<Measured>(measured_at(id)))
+        .map(|last| last.size)
+}
+
+/// **Keep the size a callout was drawn at, and answer whether the pass
+/// is to be drawn again with it**: `of` names everything the size is
+/// laid out from, and one `of` asks at most once, so a still frame asks
+/// for nothing whatever size it draws. egui lays an area's first pass
+/// out its own way (`sizing`), so that pass is drawn again and measures
+/// nothing.
+fn measure(
+    ctx: &egui::Context,
+    id: egui::Id,
+    of: egui::Id,
+    placed: egui::Vec2,
+    (drawn, sizing): (egui::Vec2, bool),
+) -> bool {
+    if sizing {
+        return true;
+    }
+    let last = ctx.data_mut(|data| {
+        let last = data.get_temp::<Measured>(measured_at(id));
+        data.insert_temp(measured_at(id), Measured { of, size: drawn });
+        last
+    });
+    last.is_none_or(|last| last.of != of) && (drawn - placed).length() > 0.5
+}
+
+/// **The callouts the overflow line says, over one picture**: `of`
+/// names all their places are chosen from but the line's own size. The
+/// line's size depends on which it names, and which it names on the room
+/// its size leaves, so over one `of` a callout it has said stays in it:
+/// the set only grows, and so comes to rest.
+#[derive(Clone, Debug)]
+struct Overflowed {
+    of: egui::Id,
+    nodes: Vec<RecipeNodeId>,
+}
+
 /// The label of the control that puts a callout away.
 const PUT_AWAY: &str = "×";
 
@@ -584,12 +637,14 @@ fn crosses(leader: [egui::Pos2; 2], rect: egui::Rect) -> bool {
 }
 
 /// **What a callout asks of the layout** ([`place_callouts`]): its
-/// measured size, and the point on the picture it stands over, `None`
-/// for one docked at the viewport's top edge.
+/// measured size, the point on the picture it stands over, `None` for
+/// one docked at the viewport's top edge, and whether it is said in the
+/// overflow line already ([`Overflowed`]), so it is given no place.
 #[derive(Clone, Copy, Debug)]
 struct CalloutWanted {
     size: egui::Vec2,
     anchor: Option<egui::Pos2>,
+    overflowed: bool,
 }
 
 /// **Where each callout stands, none over another**: one pass over the
@@ -648,6 +703,9 @@ fn place_callouts(
     // callout placed later stands off them as it stands off a callout.
     let mut leaders: Vec<[egui::Pos2; 2]> = Vec::new();
     for i in order {
+        if wanted[i].overflowed {
+            continue;
+        }
         let want = desired[i];
         let anchor = wanted[i].anchor;
         let free = |r: &egui::Rect, taken: &[egui::Rect]| {
@@ -1093,6 +1151,16 @@ mod composed {
             self
         }
 
+        /// `edges` alone, for the renderer's own rows — a test door, so a
+        /// frame cannot reach it.
+        #[cfg(test)]
+        pub(crate) fn of_edges(edges: EdgeOverlay) -> Self {
+            Self {
+                highlight: Highlight::default(),
+                edges,
+            }
+        }
+
         /// Nothing marked and no lanes, for the renderer's own rows —
         /// a test door, so a frame cannot reach it.
         #[cfg(test)]
@@ -1116,6 +1184,7 @@ mod composed {
     ///
     /// A clearance row's witness pair is marked while the row is the
     /// selection or `row_hovered` names it ([`marks::witness`]).
+    /// `candidates` are the corners the pick asks for ([`asked_corners`]).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn frame_marks(
         on_screen: Option<&PickIndex>,
@@ -1125,6 +1194,7 @@ mod composed {
         drafts: &Drafts,
         create_drawn: bool,
         row_hovered: Option<pncad::document::RecipeNodeId>,
+        candidates: &[crate::session::VertexSelection],
     ) -> Composed {
         let Some(index) = on_screen else {
             return Composed {
@@ -1132,36 +1202,27 @@ mod composed {
                 edges: EdgeOverlay::default(),
             };
         };
-        // One tool is open at a time, so the placement editor's active
-        // row's two held faces, the mirror's or the split's plane and
-        // the assertion tool's face seats share these two slots.
-        // The placement editor's edge and vertex picks are drawn as geometry.
-        let mate = tools
-            .placement()
-            .map(crate::placement::PlacementEditor::active_picks);
+        // One tool is open at a time, so the mirror's or the split's
+        // plane and the assertion tool's face seats share these two
+        // slots.
         let plane = tools
             .mirror()
             .and_then(crate::combine::MirrorTool::face)
             .or_else(|| tools.split().and_then(crate::combine::SplitTool::face));
-        let [a, b] = match (mate, plane, tools.assertion()) {
-            (Some(picks), _, _) => picks.map(|pick| pick.and_then(|held| held.pick().face())),
-            (None, Some(plane), _) => [Some(plane), None],
-            (None, None, Some(tool)) => [tool.face(0), tool.face(1)],
-            (None, None, None) => [None, None],
+        let [a, b] = match (plane, tools.assertion()) {
+            (Some(plane), _) => [Some(plane), None],
+            (None, Some(tool)) => [tool.face(0), tool.face(1)],
+            (None, None) => [None, None],
         };
-        let entities = mate.map_or([None, None], |picks| {
-            picks.map(|pick| match pick.map(crate::tree::HeldPick::pick) {
-                Some(crate::placement::MatePick::Edge(edge)) => Some(marks::HeldEntity::Edge(edge)),
-                Some(crate::placement::MatePick::Vertex(vertex)) => {
-                    Some(marks::HeldEntity::Vertex(vertex))
-                }
-                Some(crate::placement::MatePick::Face(_)) | None => None,
-            })
-        });
+        let editor = tools.placement();
+        let pairs = editor
+            .and_then(|editor| Some(editor.pairs(editor.active()?)))
+            .unwrap_or_default();
         let held = marks::Held {
             faces: [drafts.marked_face(create_drawn), a, b],
             edges: tools.blend().and_then(crate::blend::BlendTool::held_edges),
-            entities,
+            pairs: &pairs,
+            candidates,
         };
         let (mut highlight, mut edges) =
             marks::compose(index, display, session.selection(), session.hover(), &held);
@@ -1188,6 +1249,25 @@ mod composed {
             }
         }
         Composed { highlight, edges }
+    }
+}
+
+/// **The corners the focused mate's empty point seats ask for**
+/// ([`PlacementEditor::point_candidates`]), gathered once a frame: the
+/// pick reaches further for them, and the marks draw them.
+///
+/// [`PlacementEditor::point_candidates`]: crate::placement::PlacementEditor::point_candidates
+pub(crate) fn asked_corners(
+    on_screen: Option<&PickIndex>,
+    display: &DisplayView,
+    session: &crate::session::DocSession,
+    tools: &crate::tools::Tools,
+) -> Vec<crate::session::VertexSelection> {
+    match (on_screen, tools.placement()) {
+        (Some(index), Some(editor)) => {
+            editor.point_candidates(session.doc(), index.drawn_corners(display))
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -1744,6 +1824,8 @@ impl ViewerBehavior<'_> {
         // 2026-09-15 ruling — the pick itself, which would otherwise
         // answer about geometry the screen is not showing.
         let on_screen = drawn_index(self.index, self.scene_key.clone());
+        let asked = asked_corners(on_screen, &display, self.session, self.tools);
+        let aim = Aim::asking(kinds, &asked);
         // Read before the loop spends `actions`: whether a pick action
         // below asks the ray at this frame's cursor, and so words its
         // refusal itself ([`cursor_news`] reads it).
@@ -1753,7 +1835,7 @@ impl ViewerBehavior<'_> {
                 if skips_the_ray(action, step) {
                     continue;
                 }
-                let op = index.op_under(eval, self.camera, viewport, action, &display, kinds);
+                let op = index.op_under(eval, self.camera, viewport, action, &display, aim);
                 // **A click on the edited profile is also a click on one
                 // of its steps**, read on the frame it is made from the
                 // segment the pick chose, or not at all: the editor
@@ -1829,6 +1911,7 @@ impl ViewerBehavior<'_> {
             self.drafts,
             self.profile_was_drawn.create,
             self.row_was_hovered,
+            &asked,
         )
         .with_site(
             on_screen
@@ -2176,7 +2259,10 @@ impl ViewerBehavior<'_> {
     /// the viewport's top edge. Every callout is measured, then all are
     /// placed in one pass ([`place_callouts`]), none over another nor
     /// over an anchor; those with no room are said in one line, "and 2
-    /// more failures:", naming each failed node as a link to it. Each
+    /// more failures:", naming each failed node as a link to it. A size
+    /// is laid out from the words and a width no measurement sets, and is
+    /// measured once per change of either ([`measure`]); what the line
+    /// names comes to rest too ([`Overflowed`]). Each
     /// can be put away until its failure changes. Every word is the
     /// failure value's, its offers the frame's failed row's
     /// ([`ViewerBehavior::failed_rows`]).
@@ -2194,10 +2280,10 @@ impl ViewerBehavior<'_> {
         let theme = self.theme;
         let ink = crate::app::chrome(theme.site.tint);
         let ctx = ui.ctx().clone();
-        let measured = |id: egui::Id| {
-            ctx.memory(|memory| memory.area_rect(id))
-                .map(|drawn| drawn.size())
-        };
+        // What every callout's layout reads beside its own words: the
+        // document its links resolve in, and the scale its glyphs are
+        // rounded at.
+        let laid_out = (self.session.landed_generation(), pixels_per_point.to_bits());
         // Gather: each failure not put away, its words, its anchor on
         // the picture, and its size as last drawn.
         let mut shown: Vec<(
@@ -2258,8 +2344,9 @@ impl ViewerBehavior<'_> {
             };
             let id = ui.id().with(("failure callout", *node));
             wanted.push(CalloutWanted {
-                size: measured(id).unwrap_or(CALLOUT_UNMEASURED),
+                size: measured(&ctx, id).unwrap_or(CALLOUT_UNMEASURED),
                 anchor,
+                overflowed: false,
             });
             shown.push((*node, row, failure, line, id));
         }
@@ -2269,12 +2356,17 @@ impl ViewerBehavior<'_> {
         // Place: once with the whole picture, and where some callouts
         // find no room, again with the overflow line's corner held for it.
         let overflow_id = ui.id().with("failure callouts overflow");
+        let frame = egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.5, ink));
+        let room = rect.shrink(CALLOUT_GAP).size();
+        // The widest the overflow line's words run: a callout's, or the
+        // room less its frame.
+        let overflow_width = (room.x - frame.total_margin().sum().x).clamp(0.0, CALLOUT_WIDTH);
         let mut places = place_callouts(rect, &wanted, &[]);
         let mut overflow_at = None;
         if places.iter().any(Option::is_none) {
-            let size = measured(overflow_id)
+            let size = measured(&ctx, overflow_id)
                 .unwrap_or(egui::vec2(CALLOUT_WIDTH, 2.0 * CALLOUT_GAP + 18.0))
-                .min(rect.shrink(CALLOUT_GAP).size());
+                .min(room);
             let corner = egui::Rect::from_min_size(
                 egui::pos2(
                     rect.right() - CALLOUT_GAP - size.x,
@@ -2282,7 +2374,37 @@ impl ViewerBehavior<'_> {
                 ),
                 size,
             );
+            let of = egui::Id::new((
+                laid_out,
+                [rect.min, rect.max].map(|at| [at.x.to_bits(), at.y.to_bits()]),
+                shown
+                    .iter()
+                    .zip(&wanted)
+                    .map(|((node, ..), want)| {
+                        (
+                            *node,
+                            [want.size.x.to_bits(), want.size.y.to_bits()],
+                            want.anchor.map(|at| [at.x.to_bits(), at.y.to_bits()]),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            ));
+            let kept = overflow_id.with("said");
+            let said = ctx
+                .data(|data| data.get_temp::<Overflowed>(kept))
+                .filter(|said| said.of == of)
+                .map_or_else(Vec::new, |said| said.nodes);
+            for ((node, ..), want) in shown.iter().zip(&mut wanted) {
+                want.overflowed = said.contains(node);
+            }
             places = place_callouts(rect, &wanted, &[corner]);
+            let nodes = shown
+                .iter()
+                .zip(&places)
+                .filter(|(_, place)| place.is_none())
+                .map(|((node, ..), _)| *node)
+                .collect();
+            ctx.data_mut(|data| data.insert_temp(kept, Overflowed { of, nodes }));
             overflow_at = Some(corner);
         }
         // Draw: each callout where it was placed, its leader to the rect
@@ -2297,14 +2419,30 @@ impl ViewerBehavior<'_> {
                 overflowed.push(node);
                 continue;
             };
+            let headline = failure.headline(notation);
+            let of = egui::Id::new((
+                laid_out,
+                failure.title.to_string(),
+                headline.to_string(),
+                row.offers
+                    .iter()
+                    .map(|offer| {
+                        let said = match offer {
+                            crate::recourse::Offer::Unoffered(act) => Some(act.words()),
+                            _ => offer.label(),
+                        };
+                        (said.map(str::to_owned), offer.bound(notation))
+                    })
+                    .collect::<Vec<_>>(),
+            ));
             let drawn = egui::Area::new(id)
                 .order(egui::Order::Foreground)
                 .fixed_pos(place.min)
                 .pivot(egui::Align2::LEFT_TOP)
                 .constrain(false)
                 .show(ui.ctx(), |ui| {
-                    egui::Frame::popup(ui.style())
-                        .stroke(egui::Stroke::new(1.5, ink))
+                    let sizing = ui.is_sizing_pass();
+                    let inner = frame
                         .show(ui, |ui| {
                             ui.set_max_width(CALLOUT_WIDTH);
                             let (followed, close) = ui
@@ -2324,13 +2462,8 @@ impl ViewerBehavior<'_> {
                                     (followed, close)
                                 })
                                 .inner;
-                            let followed = crate::widgets::sentence(
-                                ui,
-                                &failure.headline(notation),
-                                doc,
-                                None,
-                            )
-                            .or(followed);
+                            let followed =
+                                crate::widgets::sentence(ui, &headline, doc, None).or(followed);
                             // Each offer on a line of its own, its bound
                             // beside it: one arriving ahead of another moves
                             // it down, never sideways under a resting
@@ -2352,15 +2485,16 @@ impl ViewerBehavior<'_> {
                             }
                             (followed, taken, close)
                         })
-                        .inner
+                        .inner;
+                    (inner, sizing)
                 });
             let at = drawn.response.rect;
-            remeasure |= (at.size() - want.size).length() > 0.5;
+            let ((followed, taken, close), sizing) = drawn.inner;
+            remeasure |= measure(&ctx, id, of, want.size, (at.size(), sizing));
             if let Some(on) = want.anchor {
                 painter.line_segment([on, at.clamp(on)], egui::Stroke::new(1.5, ink));
                 painter.circle_filled(on, 4.0, ink);
             }
-            let (followed, taken, close) = drawn.inner;
             if close {
                 ctx.data_mut(|data| {
                     data.insert_temp(egui::Id::new(("failure callout put away", node)), line);
@@ -2372,16 +2506,21 @@ impl ViewerBehavior<'_> {
             self.take_callout_offer(node, taken);
         }
         if let (Some(corner), false) = (overflow_at, overflowed.is_empty()) {
+            let names: Vec<String> = overflowed
+                .iter()
+                .map(|node| crate::tree::spelled(&doc.spoken(*node)))
+                .collect();
+            let of = egui::Id::new((laid_out, overflow_width.to_bits(), &names));
             let drawn = egui::Area::new(overflow_id)
                 .order(egui::Order::Foreground)
                 .fixed_pos(corner.min)
                 .pivot(egui::Align2::LEFT_TOP)
                 .constrain(false)
                 .show(ui.ctx(), |ui| {
-                    egui::Frame::popup(ui.style())
-                        .stroke(egui::Stroke::new(1.5, ink))
+                    let sizing = ui.is_sizing_pass();
+                    let inner = frame
                         .show(ui, |ui| {
-                            ui.set_max_width(corner.width());
+                            ui.set_max_width(overflow_width);
                             ui.horizontal_wrapped(|ui| {
                                 let more = overflowed.len();
                                 ui.label(format!(
@@ -2389,8 +2528,7 @@ impl ViewerBehavior<'_> {
                                     if more == 1 { "" } else { "s" }
                                 ));
                                 let mut followed = None;
-                                for node in &overflowed {
-                                    let name = crate::tree::spelled(&doc.spoken(*node));
+                                for (node, name) in overflowed.iter().zip(&names) {
                                     if ui.link(name).clicked() {
                                         followed = Some(*node);
                                     }
@@ -2399,10 +2537,18 @@ impl ViewerBehavior<'_> {
                             })
                             .inner
                         })
-                        .inner
+                        .inner;
+                    (inner, sizing)
                 });
-            remeasure |= (drawn.response.rect.size() - corner.size()).length() > 0.5;
-            if let Some(node) = drawn.inner {
+            let (followed, sizing) = drawn.inner;
+            remeasure |= measure(
+                &ctx,
+                overflow_id,
+                of,
+                corner.size(),
+                (drawn.response.rect.size().min(room), sizing),
+            );
+            if let Some(node) = followed {
                 self.ops.push(crate::session::SessionOp::Follow(
                     crate::session::Selection::Node(node),
                 ));
@@ -2412,6 +2558,11 @@ impl ViewerBehavior<'_> {
             ctx.request_discard(
                 "a failure callout was drawn at another size than it was placed at",
             );
+            // On the frame's last pass the discard is refused, and the
+            // size measured is placed by the next frame.
+            if !ctx.will_discard() {
+                ctx.request_repaint();
+            }
         }
     }
 
@@ -5299,6 +5450,7 @@ mod tests {
             &crate::drafts::Drafts::default(),
             false,
             row,
+            &[],
         )
     }
 
@@ -6192,6 +6344,7 @@ mod callout_leader_tests {
                         CALLOUT_WIDTH.min(window.x - 40.0),
                         80.0 + 90.0 * seeded.next(),
                     ),
+                    overflowed: false,
                     anchor: (seeded.next() > 0.15).then(|| {
                         egui::pos2(
                             20.0 + (window.x - 40.0) * seeded.next(),
