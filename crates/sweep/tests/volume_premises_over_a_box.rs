@@ -271,18 +271,28 @@ fn slack(v: f64) -> f64 {
 /// symbolic box scalar: its caps and its wall summed as the walk took
 /// them, which keeps the radius the faces share. Re-derived face by face
 /// in interval arithmetic it read `[1.5338833, 2.6297088]`, each cap's
-/// term bracketed apart from the wall's; the walk's own sum reads
-/// `[1.7414568, 2.4221352]`, and still holds every member.
+/// term bracketed apart from the wall's; the walk's own sum, read at its
+/// ends, is `[1.8213056, 2.3422864]` against the members'
+/// `[1.8265340, 2.3370578]`. Red where those ends are the sum's own
+/// number's, `[1.7414568, 2.4221352]`.
 #[test]
 fn a_drums_boxed_volume_is_its_walks_own_sum() {
     let tol = Tol::witness();
     boxed(|param| {
         let (body, _) = fixture::<Boxed>(Wall::Cylinder, param("boxed", R - HALF, R + HALF), tol);
         let (_, (lo, hi)) = volume_role_reading(&body, tol).unwrap();
-        let walked = (1.741_456_802_716_464_5, 2.422_135_210_994_259);
+        let walked = (1.821_305_615_995_204, 2.342_286_397_715_519_3);
         assert!(
             (lo - walked.0).abs() <= 1e-9 && (hi - walked.1).abs() <= 1e-9,
             "the drum's boxed volume reads [{lo}, {hi}], not {walked:?}"
+        );
+        let (least, most) = (
+            exact(Wall::Cylinder, R - HALF),
+            exact(Wall::Cylinder, R + HALF),
+        );
+        assert!(
+            lo <= least + slack(least) && most - slack(most) <= hi,
+            "the drum's boxed volume [{lo}, {hi}] misses a member of [{least}, {most}]"
         );
     });
 }

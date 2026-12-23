@@ -411,11 +411,11 @@ fn the_rounds_start_at_eight_parts_a_span() {
     let band = Band::new(0.25 * eight, 2.5 * eight).unwrap();
     let (_, composed) = limb2(&c, &s, band);
     assert!(composed > 1, "the rounds read after the first reading");
-    let key = limb2_memo::Key::of(
-        &limb2_memo::operands(&c, &s, projected::Locus::Carrier),
-        (0.0, 1.0),
-        band,
-    );
+    let face = crate::pcurve_cache::Limb2Locus::Face;
+    let net = Limb2Net::of(&c, (0.0, 1.0), &s, face, band).unwrap();
+    let mut operands = limb2_memo::operands(&c, &s, net.locus);
+    limb2_memo::derived(&mut operands, &net.twin, &net.frame);
+    let key = limb2_memo::Key::of(&operands, (0.0, 1.0), band).on(&net.grid);
     let computed = core::cell::Cell::new(false);
     let round = limb2_memo::read(&key, Parts::Each(projected::INCIDENCE_CUTS), &[], || {
         computed.set(true);

@@ -4,8 +4,8 @@
 //! door. With the nominal at lift -0.1 and a half-width of 0.2 at a
 //! 64-leaf budget, the leaves whose records differ from the witness's
 //! turn no decision: each is refused `Parted`, none is a `FlipCrossing`,
-//! the box is not contained, and a parted leaf costs its one replay (the
-//! receipt: 64 leaves, 63 splits).
+//! the box is not contained, and a parted leaf costs its one replay (with
+//! the read door shut, the receipt is 64 leaves, 63 splits).
 //!
 //! What parts, read at the parted steps: at both subtracts, the
 //! Boolean's face-pair query for glue (`bool_glue_pairs`) hands on other
@@ -26,7 +26,7 @@ use crate::fixture::{insert, len, slid, step};
 use crate::m10_3_driver_interval::uniform;
 
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
-use editor_core::drive::{DriveConfig, RefusalReason, drive};
+use editor_core::drive::{DriveConfig, RefusalReason, certifying_vector, drive};
 use editor_core::{
     Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc,
     ProfileProgram, UnitSym, VarName,
@@ -129,11 +129,13 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
 /// 3 leaves the budget took read on into the glue query and part there
 /// (32 and 16 before; they go back when
 /// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`
-/// closes). With it open (the shipped drive) the door decides
-/// margins the interval reading left undecided, so the 16 leaves that
-/// certified read on into both subtracts' glue query and part there as
-/// the 32 do: none certifies, and a depth or leaf budget or a terminal
-/// sliver takes the rest. In both no leaf is a flip and the box is not
+/// closes). With it open (the shipped drive) the door decides margins
+/// the interval reading left undecided and the glue query's boxes stand
+/// on the points' ends over the box, so more certify than with it shut,
+/// and wider: at least 20 leaves of a drive that ends before its budget,
+/// the members of each building the witness's decisions. The others part
+/// (25 at the default ε). Red, through the count, where a moving value's
+/// ends are its own number's: none certifies and at least 32 part. In both no leaf is a flip and the box is not
 /// contained. Red, through the door-shut pins, with the read door shut
 /// in the shipped drive.
 #[test]
@@ -172,10 +174,24 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
         let parted = count(|r| matches!(r, RefusalReason::Parted { .. }));
         if door {
             assert!(
-                verdict.certified().is_empty() && parted >= 32,
-                "door open: the certified leaves part at the glue query, {parted} parted: {}",
+                verdict.certified().len() >= 20 && parted > 0,
+                "door open: {} certified, {parted} parted: {}",
+                verdict.certified().len(),
                 verdict.serialize()
             );
+            let witness = verdict.witness_vector().key();
+            for leaf in verdict.certified() {
+                let (_, lo, hi) = leaf.box_.varying().next().expect("the lift varies");
+                for f in [0.0, 1.0, 0.5, 0.377] {
+                    let at = lo + f * (hi - lo);
+                    let member = pruning_doc(-0.1 + at, 0.2, Some(0.2));
+                    assert_eq!(
+                        certifying_vector(&member, &crate::blocks::run(&member)).key(),
+                        witness,
+                        "the member at offset {at} of the certified leaf [{lo}, {hi}]"
+                    );
+                }
+            }
         } else {
             assert_eq!(
                 (receipt.certified, receipt.refused, receipt.splits),

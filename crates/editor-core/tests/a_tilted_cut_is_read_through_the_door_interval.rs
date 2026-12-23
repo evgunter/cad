@@ -478,21 +478,16 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
     }
 }
 
-/// **Reviewer row: the cut's ± 0.05 root leaf parts at the subtract, its
-/// volume check decided.** The cut evaluated once over its whole ± 0.05
-/// box builds every node; the subtract's row holds the decisions of one
-/// face pair more than the witness's (more `bool_vertex_face_side` and
-/// `plane_eq_parallel` choices), which is the parting of 2026-12-13; and
-/// the subtract's `positive_volume_exact` check is decided over the box
-/// (check 7 reads the walk's own sum at an enclosing scalar). So the
-/// drive compares this leaf with the witness and refuses it `Parted` at
-/// the subtract. While that check was undecided the drive bisected the
-/// leaf first and certified the cut whole in three leaves, the parting
-/// latent. It is the pair walk's
-/// (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`),
-/// and this row goes red when that row closes (the extra pair gone).
+/// **The cut's ± 0.05 root leaf hands on no face pair more than the
+/// witness.** The cut evaluated once over its whole ± 0.05 box builds
+/// every node, and its subtract holds as many `bool_vertex_face_side` and
+/// `plane_eq_parallel` choices as the witness's, with its volume check
+/// (`positive_volume_exact`) decided over the box; so the drive compares
+/// this leaf with the witness and certifies it. Red where a moving
+/// value's ends are its own number's: the boxes the glue query meets are
+/// then wider than the members spread and hand on one pair more.
 #[test]
-fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
+fn the_cuts_root_leaf_hands_on_no_pair_more_than_the_witness() {
     use editor_core::analysis::ParamBox;
     use editor_core::{CancelToken, EvalOptions, Evaluation, evaluate};
     let half = 0.05;
@@ -533,19 +528,17 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
             .count()
     };
     for name in ["bool_vertex_face_side", "plane_eq_parallel"] {
-        assert!(
-            count(&leaf, name) > count(&witness, name),
-            "{name}: the leaf's subtract decides {} against the witness's {}",
+        assert!(count(&witness, name) > 0, "{name}: the witness asks it");
+        assert_eq!(
             count(&leaf, name),
-            count(&witness, name)
+            count(&witness, name),
+            "{name}: the leaf's subtract against the witness's"
         );
     }
-    // And the drive compares the root leaf, which parts at the subtract.
     let v = driven(half, 64);
-    assert_eq!(v.certified().len(), 0, "no leaf certifies");
     assert_eq!(
-        parted_at_the_subtract(&v, half),
-        [(-half, half)],
-        "the root leaf parts"
+        (v.certified().len(), v.refused().len()),
+        (1, 0),
+        "the root leaf certifies"
     );
 }
