@@ -776,7 +776,7 @@ fn read_edge(
 
 /// What a decided class is wrong by, against the exact class `truth`,
 /// `in_band` where a band-sized move can flip it, `on_band` where an
-/// `On` may read (the band, widened by a tie's slack).
+/// `On` may read (the band, widened by the distance a corner stands off the point).
 fn defect(got: SideCode, truth: SideCode, in_band: bool, on_band: bool) -> Option<&'static str> {
     match got {
         SideCode::On => (!on_band).then_some("On out of band"),
@@ -790,8 +790,8 @@ fn defect(got: SideCode, truth: SideCode, in_band: bool, on_band: bool) -> Optio
 /// wrong also where face `k` of `faces` (the cone's faces, in its
 /// sectors' order, each its pieces) holds the far point neither exactly
 /// nor within the band. `slack` is how much wider than the band an `On`
-/// may read: a cone whose corners stand off its point by a tie reads
-/// over twice the tie ([`metric::Reading::tied`]).
+/// may read: a corner standing off the cone's point is read over the
+/// distance between the two ([`crate::link::metric::ConeReading`]).
 #[allow(clippy::too_many_arguments)]
 fn judge_read(
     what: &str,
@@ -2521,7 +2521,7 @@ fn check_touched(what: &str, band: Band, rng: &mut Rng, family: &mut Family) -> 
 /// band**: `cone`, its corner at `at`, read for each probe edge from the
 /// origin against the exact reading of the cone at `at`, and by probes
 /// at heights of a few bands over its faces' planes there. An `On` may
-/// read twice the tie wider than the band ([`metric::Reading::tied`]).
+/// read the distance between the two wider than the band.
 fn check_offset(
     what: &str,
     cone: &[Sector],
@@ -2578,7 +2578,7 @@ fn check_offset(
             far,
             truth,
             flip,
-            2.0 * tie,
+            tie,
             band,
             &mut family.reads,
         ));
@@ -2594,7 +2594,7 @@ fn check_offset(
 /// (each edge given its side of it, some the other side than its far
 /// point's), and a partner standing off the vertex's point by a
 /// fraction of the band, at the run's `K` and at `K = 1.5`, where the
-/// band's gap is narrower than twice the tie. Each family decides at
+/// band's gap is narrower than the tie. Each family decides at
 /// least a third of its probes, so a reader that reads nothing is red
 /// too.
 #[test]
@@ -3050,7 +3050,7 @@ fn a_line_cone_never_contradicts_the_exact_oracle() {
             )
             .expect("a line cone");
             let plane = cone.inside(0);
-            let slack = 2.0 * tie.norm();
+            let slack = tie.norm();
             let mut probes = probes_about(&mut rng, &flat);
             for _ in 0..2 {
                 let hair = [1e-9, 1e-7, 1e-4][rng.below(3)];
@@ -3275,7 +3275,7 @@ fn a_given_side_never_contradicts_the_exact_oracle() {
                     apex_differs += 1;
                 }
             }
-            let slack = 2.0 * tie_len;
+            let slack = tie_len;
             if within {
                 taken += 1;
             }
@@ -3360,7 +3360,8 @@ fn a_given_side_never_contradicts_the_exact_oracle() {
 /// inside one sector `k`'s face on its plane, bending off it along its
 /// normal by a curvature drawn across two decades. The arc's side of
 /// `k`'s face is read as the boolean reads a sheet's side, through the
-/// one bound-side reading on the cone's reading, and must be its bend's
+/// one bound-side reading over the distance between the two vertices
+/// ([`Cone::given_reading`]), and must be its bend's
 /// exact side, and at one point a side (off it, a conic's bend on a
 /// plane reads no side over the slack, `conic-bend-side-reads-no-slack`);
 /// that side, taken from the exact oracle, is handed to the cone. The cone reads the arc at its tangent ray's point, on
@@ -3477,7 +3478,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
                 crate::bound_side::FaceBend::Plane,
                 NO_CURVATURE(),
             );
-            let rd = cone.reading(band);
+            let rd = cone.given_reading(k, band);
             read += 1;
             // Handed nothing where unparted, as `cone_classes` hands it: a
             // side given is the bend's exact side.
@@ -3507,7 +3508,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
                 .filter(|&(j, _)| j != k)
                 .flat_map(|(_, f)| f.iter().cloned())
                 .collect();
-            let slack = 2.0 * tie_len;
+            let slack = tie_len;
             let flip = least_flip(&others, qa);
             // Where another sector stands within the band and the slack of
             // the tangent ray's point, every sector is given that point's

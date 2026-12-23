@@ -58,7 +58,7 @@ the two readings are met (`Real::meet_readings`), as PR 7724 does.
 - `geom_brep::implicit::implicit_hessian_form` and `scan_arc`;
 - `pcurve_cache::chart_distance`;
 - `curve_face::circle_torus::axes`;
-- `intersect::separation_range`;
+- `intersect::separation_swing`;
 - `extent::turn_lever`;
 - `geom::cover::segment_range`;
 - `curve_pair::pose::window::along_b`;

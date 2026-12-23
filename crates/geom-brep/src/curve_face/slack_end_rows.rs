@@ -399,11 +399,11 @@ fn an_arc_ending_in_the_bands_gap_reads_its_run_as_not_joined() {
 /// chords.
 #[test]
 fn a_root_inside_with_both_runs_uncertified_is_refused() {
-    use super::carrier_distance::RunReading;
+    use super::carrier_distance::{Run, RunReading};
     use super::cross::{PlaceWhy, place_by_runs};
     let carrier = near_villarceau(100.0, 0.01, -1e-7);
     let span = Span::new(&carrier, (0.0, 1.0));
-    let uncertified = |_: (f64, f64)| RunReading::Uncertified(None);
+    let uncertified = |_: Run<f64>| RunReading::Uncertified(None);
     match place_by_runs(&span, 0.5, &uncertified, band()) {
         Err(PlaceWhy::Unjoined(None, (r0, r1))) => assert!(
             r0 <= 0.0 && r1 >= 1.0,
@@ -413,8 +413,8 @@ fn a_root_inside_with_both_runs_uncertified_is_refused() {
     }
     // One end's run on and the other's uncertified: the place turns on
     // the one, and refuses over it alone.
-    let start_on = |run: (f64, f64)| {
-        if run.0.min(run.1) <= 0.0 {
+    let start_on = |run: Run<f64>| {
+        if run.root.min(run.end) <= 0.0 {
             RunReading::On
         } else {
             RunReading::Uncertified(None)
@@ -437,7 +437,7 @@ fn a_root_inside_with_both_runs_uncertified_is_refused() {
 /// roots, within the zero, and the middle is in the gap.
 #[test]
 fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
-    use super::carrier_distance::{RunReading, run_reading};
+    use super::carrier_distance::{Run, RunReading, run_reading};
     let (carrier, surface) = (near_villarceau(1.0, 0.25, -1e-7), torus(1.0, 0.25));
     let band = Band::new(3e-8, 3e-7).unwrap();
     let exact = truth(&carrier, &surface);
@@ -449,7 +449,7 @@ fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
         middle > band.zero() && middle < band.escalate(),
         "the middle stands in the gap, {middle:e} m off"
     );
-    let read = run_reading(&surface, &carrier, (r0, r1), band);
+    let read = run_reading(&surface, &carrier, Run { root: r0, end: r1 }, band);
     // The diagnosis quoted is the widest piece's: the whole run's middle.
     let at_middle = super::carrier_distance::distance(
         &surface,
@@ -475,7 +475,7 @@ fn a_run_whose_middle_is_in_the_gap_is_uncertified() {
 /// off. Read from either end the run is off.
 #[test]
 fn a_run_off_past_a_stretch_in_the_gap_reads_alike_from_either_end() {
-    use super::carrier_distance::{RunReading, run_reading};
+    use super::carrier_distance::{Run, RunReading, run_reading};
     let band = band();
     let surface = torus(1.0, 0.25);
     let circle = |turn: f64| {
@@ -497,8 +497,8 @@ fn a_run_off_past_a_stretch_in_the_gap_reads_alike_from_either_end() {
         ))
     };
     let (a, b) = (3.581_415_678_010_538, 9.817_477_041_295_106);
-    let there = run_reading(&surface, &circle(1.0), (a, b), band);
-    let back = run_reading(&surface, &circle(-1.0), (-a, -b), band);
+    let there = run_reading(&surface, &circle(1.0), Run { root: a, end: b }, band);
+    let back = run_reading(&surface, &circle(-1.0), Run { root: -a, end: -b }, band);
     assert_eq!(back, RunReading::Off, "read from the far end");
     assert_eq!(there, back, "the same run, its carrier turned");
 }
@@ -515,7 +515,7 @@ fn a_run_off_past_a_stretch_in_the_gap_reads_alike_from_either_end() {
 /// tube flush within ε, answers.
 #[test]
 fn a_run_reaching_off_past_a_middle_in_the_gap_reads_off() {
-    use super::carrier_distance::{RunReading, run_reading};
+    use super::carrier_distance::{Run, RunReading, run_reading};
     use core::f64::consts::{FRAC_PI_4, PI};
     let band = band();
     let radius = 1.0 + 0.9 * band.zero();
@@ -540,7 +540,7 @@ fn a_run_reaching_off_past_a_middle_in_the_gap_reads_off() {
         middle.abs() > band.zero() && middle.abs() < band.escalate(),
         "the run's middle in the gap, {middle:e}"
     );
-    let reading = run_reading(&surface, &carrier, (root, end), band);
+    let reading = run_reading(&surface, &carrier, Run { root, end }, band);
     assert_eq!(reading, RunReading::Off, "the run reaches 0.41 m off");
     let (meetings, refused) = read(&carrier, &surface, (0.0, FRAC_PI_4));
     assert!(

@@ -61,12 +61,12 @@ pub struct LoopAnchor {
 impl LoopAnchor {
     /// Canonical vertex `k` → kernel vertex index: `k`, or its
     /// reflection on a reversed loop — the profile's one spelling of it,
-    /// [`profile::reversed_joint`], which
+    /// [`profile::structure::reversed_joint`], which
     /// [`profile::CanonicalStructure::canonical_vertex`] reads too.
     pub fn vertex(&self, k: u32) -> u32 {
         let (n, k) = (self.len as usize, (k % self.len) as usize);
         let p = if self.reversed {
-            profile::reversed_joint(k, n)
+            profile::structure::reversed_joint(k, n)
         } else {
             k
         };
@@ -576,7 +576,7 @@ pub(crate) struct ProfilePre {
     pub written: crate::WrittenAt,
     /// What the second pass logs at `f64` over the nominal, in order:
     /// the replay's and validation's decisions less those guidance pins
-    /// ([`profile::PINNED_UNDER_GUIDANCE`]). The `f64` lane that skips
+    /// ([`profile::validate::PINNED_UNDER_GUIDANCE`]). The `f64` lane that skips
     /// the pass logs this in its place ([`super::ProfileLane`]).
     pub decided: geom_core::k_stats::Recorded,
 }

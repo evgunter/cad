@@ -383,7 +383,7 @@ pub struct Nurbs {
     pub cap_bands: f64,
     /// Always 0: no band schedule projects a band onto another column
     /// count. The column stays until the budget lane's re-cut drops it
-    /// (`work/budget/snap-bands-column-reads-zero-since-the-snap-retired`).
+    /// (`work/instr/snap-bands-column-reads-zero-since-the-snap-retired`).
     pub snap_bands: f64,
     /// Max over bands of the emitted lattice's post-`ceil` spacing
     /// ratio `s_u/s_v`, in raw UV. Reported, not judged.

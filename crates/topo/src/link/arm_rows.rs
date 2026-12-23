@@ -36,13 +36,13 @@ fn a_turn_is_read_at_the_lesser_arm_and_a_corners_turned_rays_at_its_lesser_boun
     let short = at(-1.0, 0.0, 1.0);
     let third = at(1.0, 1e-11, 1e3);
     assert_eq!(
-        Picture::turn(long, p, m, third, rd).ok(),
+        Picture::turn(long, p, m, third, rd.into()).ok(),
         Some(Sign::Positive),
         "against the long bound, at its arm 1e3"
     );
     let near_short = at(-1.0, 1e-11, 1e3);
     assert_eq!(
-        Picture::turn(short, p, m, near_short, rd).ok(),
+        Picture::turn(short, p, m, near_short, rd.into()).ok(),
         Some(Sign::Zero),
         "against the short bound, at its arm 1"
     );

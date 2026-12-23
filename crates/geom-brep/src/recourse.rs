@@ -1170,7 +1170,7 @@ pub const FITTED_GRADE_DOOR_RECOURSE: &str =
 
 /// The recourse for a face whose surface is still pending
 /// ([`crate::SurfaceMiss::Pending`]).
-pub const PLACEHOLDER_RECOURSE: &str = "Recourse: describe the surface first, then ask again";
+pub const PENDING_SURFACE_RECOURSE: &str = "Recourse: describe the surface first, then ask again";
 
 /// The one recourse for a carrier whose parameter domain its chart
 /// image cannot be expressed on ([`crate::CarrierDomainRefusal`]), read by the

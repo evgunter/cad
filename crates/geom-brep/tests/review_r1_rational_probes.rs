@@ -942,6 +942,7 @@ fn diag_refine_half_circle() {
 /// the weight-1 twin; the two enclosures must OVERLAP (both contain
 /// the same truth). Two-span half-cylinder net.
 #[test]
+#[allow(clippy::result_large_err)] // `Unmet` carries the stopped run's `LaneRun`
 fn diag_uniform_weight_twins() {
     let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
     let kv = KnotVector::unit_segment(NonZeroUsize::MIN);

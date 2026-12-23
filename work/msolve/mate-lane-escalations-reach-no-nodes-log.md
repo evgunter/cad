@@ -46,7 +46,7 @@ comment cited this file: a circular citation with no measurement at
 either end. It is removed. What is true is only (1) and (2) above:
 these escalations are on no node's log. Whether anything downstream
 should change because of that is
-`work/verdict/should-classify-replays-error-enum-arms-be-deleted.md`'s
+`should-classify-replays-error-enum-arms-be-deleted` (`docs/doc-ledger/verdict-leaves-the-tracker.md`)'s
 question, and it is open.
 
 ## Shape

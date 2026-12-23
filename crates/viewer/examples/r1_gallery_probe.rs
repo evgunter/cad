@@ -9,7 +9,7 @@
 //! opens every `.pncad` in it (and in `assembly/`) through
 //! `SessionOp::Open`, and CHECKS, per document:
 //!
-//! - the open succeeds and every tree row evaluates `Ok`, or is a
+//! - the open succeeds and every node row evaluates `Ok`, or is a
 //!   `new_space()`'s `NoResult` row (the resolver, on the real store);
 //! - per instance the picture draws, hide takes visible effect (the
 //!   drawn triangle count moves) or refuses typed — never
@@ -119,7 +119,7 @@ fn main() {
             continue;
         }
         session.pump();
-        let rows = session.tree_rows();
+        let rows = session.node_rows();
         let instances: Vec<_> = rows
             .iter()
             .filter(|r| r.spoken.kind() == Some("Instance"))
@@ -129,7 +129,7 @@ fn main() {
             .filter(|r| {
                 !matches!(
                     r.status,
-                    viewer::tree::RowStatus::Ok | viewer::tree::RowStatus::NoResult
+                    viewer::nodes::RowStatus::Ok | viewer::nodes::RowStatus::NoResult
                 )
             })
             .collect();
@@ -149,7 +149,7 @@ fn main() {
         // effect or refuses typed; a committed probe marks something.
         // Never a silent no-op. (The baseline tessellation is paid only for
         // documents that HAVE instances — the part documents' cost
-        // here is the open and the tree.)
+        // here is the open and the graph.)
         if instances.is_empty() {
             continue;
         }

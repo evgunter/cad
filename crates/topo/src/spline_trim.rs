@@ -86,18 +86,24 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use crate::body::Body;
-use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, gap, ray_parity_as};
+use crate::chain_parity::{
+    ChainPiece, ChainSideStop, ChainSideUnread, Gap, Pending, PieceBox, RayQuery, Side, gap,
+    ray_parity_as, read_side,
+};
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, LoopKey};
 use crate::joint::Deck;
 use crate::joint::Winding;
 use crate::live::proven;
-use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, Side, SplineTrimGap};
+use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, SplineTrimGap};
 use crate::validate::decide;
 
 /// A chart window's inf-side lever arm, gated as a length.
 pub(crate) const SPLINE_TRIM_ARM: &str = "spline_trim_arm";
 /// A query's clearance from the face's trim along the chart.
 pub(crate) const SPLINE_TRIM_CLEAR: &str = "spline_trim_clear";
+/// The question a query is asked of a trim ([`read_side`]): inside
+/// `Negative`, outside `Positive`.
+pub(crate) const SPLINE_TRIM_SIDE: &str = "spline_trim_side";
 
 // The trim's work bounds are the ring rule's, at the crate root
 // (`crate::pcurves`): one home for both readers of a point against a
@@ -587,6 +593,11 @@ impl<S: Decide<Value = S>> Piece<S> {
         (Self::point(self.first()), Self::point(self.last()))
     }
 
+    /// Where the piece starts at every member: its first node's box.
+    pub(crate) fn start_box(&self) -> Option<Rect> {
+        Self::segment(self.first(), self.first()).bbox()
+    }
+
     /// **The hull of the nodes out of homogeneous form**, which holds the
     /// piece (the convex-hull property, every weight positive): each
     /// node's `h/w` at the scalar, read as its bracket. `None` for a
@@ -941,7 +952,7 @@ pub(crate) fn ring_decks<T: Decide>(
     let unread =
         |ring: Option<LoopKey>| move |cause| RingPlacementError::SplineTrimUnread { ring, cause };
     let Ok(surface) = body.proven_face(face).surface() else {
-        return Err(unread(None)(SplineTrimGap::Placeholder));
+        return Err(unread(None)(SplineTrimGap::Pending));
     };
     let Some(chart) = surface.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
@@ -962,9 +973,11 @@ pub(crate) fn ring_decks<T: Decide>(
             let Some(first) = chain.pieces.first() else {
                 unreachable!("a chain read is not empty")
             };
-            trim.ring_shift(&cells, (first.ends().0, chain.allowance), band)
-                .map(|shift| shift.deck)
-                .map_err(|miss| miss.of(ring))
+            let at = first
+                .start_box()
+                .ok_or_else(|| unread(Some(ring))(SplineTrimGap::NoBox))?;
+            let read = trim.ring_shift(&cells, (at, chain.allowance), band);
+            crate::pcurves::placed::<T>(read, ring, band)
         })
         .collect()
 }
@@ -979,7 +992,7 @@ pub(crate) enum ChartSideUnread {
     /// or a joint element missing.
     Unlifted,
     /// The chart or a loop's chain is not read ([`TrimChart::of`],
-    /// [`TrimChart::chain_wound`]): the face is pending (`Placeholder`);
+    /// [`TrimChart::chain_wound`]): the face is pending (`Pending`);
     /// the chart is decided closed in a channel it states no period for,
     /// or another (`Periods`); the outer loop lifts to no row, the loops'
     /// windings do not sum to zero, or they wind both channels, through
@@ -1112,7 +1125,7 @@ pub(crate) fn chart_side<T: Decide>(
     let view = body.proven_face(face);
     let surface = view
         .surface()
-        .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Placeholder))?;
+        .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Pending))?;
     let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
     let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
     let (mut pieces, mut decks) = (Vec::new(), Vec::new());
@@ -2121,7 +2134,8 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// **This outer trim with `rings` in its cover**, each moved by the
     /// ring rule ([`crate::pcurves::place_ring`]) with this trim's own
     /// reading of a point in the cover ([`Self::place_in_cover`]); `None`
-    /// where a ring has no place.
+    /// where a ring has no place, an undecided one on the record
+    /// ([`crate::pcurves::recorded`]).
     pub(crate) fn with_rings(
         self,
         cells: &[Patch<S>],
@@ -2130,9 +2144,18 @@ impl<S: Decide<Value = S>> Trim<S> {
     ) -> Option<Self> {
         let mut pieces = self.pieces.clone();
         let mut allowance = self.allowance;
+        // A box with no value is an unread clearance, the ring's own.
+        const NO_BOX: Result<Shift, RingMiss> = Err(RingMiss::Undecided(ChainSideUnread::Stopped(
+            ChainSideStop::NoBracket,
+        )));
         for ring in rings {
-            let start = ring.pieces.first()?.ends().0;
-            let shift = self.ring_shift(cells, (start, ring.allowance), band).ok()?;
+            let Some(first) = ring.pieces.first() else {
+                unreachable!("a chain read is not empty")
+            };
+            let read = first.start_box().map_or(NO_BOX, |start| {
+                self.ring_shift(cells, (start, ring.allowance), band)
+            });
+            let shift = crate::pcurves::recorded::<S>(read, band).ok()?;
             // One, not their sum: a query is read clear of each piece by
             // itself ([`Self::charged`]).
             allowance = allowance.or(ring.allowance);
@@ -2145,7 +2168,10 @@ impl<S: Decide<Value = S>> Trim<S> {
             ];
             pieces.extend(ring.pieces.iter().map(|p| p.shifted(d)));
         }
-        let reach = Self::reach_of(&pieces)?;
+        let Some(reach) = Self::reach_of(&pieces) else {
+            crate::pcurves::unread::<S>(band).ok()?;
+            unreachable!("a clearance nothing read is poison")
+        };
         Some(Self {
             pieces,
             reach,
@@ -2156,16 +2182,16 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// **The ring rule over this trim** ([`crate::pcurves::place_ring`]):
     /// the one shift that puts a ring whose chain, held about this trim's
-    /// origin, starts at `at` in this trim's region, each candidate read in
-    /// the cover by [`Self::place_in_cover`]. A fit on the ring (`ring`,
-    /// its chain's [`Chain`] allowance) moves where it starts by its
+    /// origin, starts in the box `at` in this trim's region, each candidate
+    /// read in the cover by [`Self::place_in_cover`]. A fit on the ring
+    /// (`ring`, its chain's [`Chain`] allowance) moves where it starts by its
     /// allowance, and a fit on the trim moves the boundary it is read
     /// against by its own, so the cover is read charged by both
     /// ([`geom_brep::FitAllowance::together`]).
     pub(crate) fn ring_shift(
         &self,
         cells: &[Patch<S>],
-        ([u, v], ring): ([f64; 2], Option<geom_brep::FitAllowance>),
+        (at, ring): (Rect, Option<geom_brep::FitAllowance>),
         band: Band,
     ) -> Result<Shift, RingMiss> {
         let allowance = geom_brep::FitAllowance::together([self.allowance, ring]);
@@ -2176,12 +2202,14 @@ impl<S: Decide<Value = S>> Trim<S> {
             allowance
         };
         crate::pcurves::place_ring(
-            self.period_values(),
+            // One number each: a period is a knot domain's length, and a
+            // chart of knots wider than a point cuts to no cells.
+            self.period_values().map(|p| p.map(|p| (p, p))),
             [self.reach.u, self.reach.v],
-            [u, v],
+            [at.u, at.v],
             |shift| {
                 let [du, dv] = shift.offset;
-                self.place_in_cover(cells, Rect::point(u + du, v + dv), (band, allowance))
+                self.place_in_cover(cells, at.shifted(du, dv), (band, allowance))
             },
         )
     }
@@ -2198,7 +2226,8 @@ impl<S: Decide<Value = S>> Trim<S> {
     }
 
     /// [`Self::place`] of `q`, about the origin, alone, in the cover, with
-    /// no copy.
+    /// no copy. `q` is a point's box, whose width says nothing of how far
+    /// round it to look, so its window is a point's or wider.
     fn place_in_cover(
         &self,
         cells: &[Patch<S>],
@@ -2217,6 +2246,19 @@ impl<S: Decide<Value = S>> Trim<S> {
         &self,
         cells: &[Patch<S>],
         at: Rect,
+        band: (Band, Option<geom_brep::FitAllowance>),
+        copies: bool,
+    ) -> Side {
+        read_side(SPLINE_TRIM_SIDE, || {
+            self.window_side(cells, at, band, copies)
+        })
+    }
+
+    /// [`Self::read_window`]'s reading, its steps on the open frame.
+    fn window_side(
+        &self,
+        cells: &[Patch<S>],
+        at: Rect,
         (band, allowance): (Band, Option<geom_brep::FitAllowance>),
         copies: bool,
     ) -> Side {
@@ -2231,11 +2273,17 @@ impl<S: Decide<Value = S>> Trim<S> {
         let q = self.principal(at);
         let (du, dv) = self.domain.size();
         let (su, sv) = q.size();
-        let reach = (
-            if su > 0.0 { su } else { du / WINDOW_SHARE },
-            if sv > 0.0 { sv } else { dv / WINDOW_SHARE },
-        );
-        let mut pending = None;
+        // A cell's window is of its own size; a point's a share of the
+        // domain, or its box's size where that is more.
+        let room = |s: f64, d: f64| {
+            if copies && s > 0.0 {
+                s
+            } else {
+                s.max(d / WINDOW_SHARE)
+            }
+        };
+        let reach = (room(su, du), room(sv, dv));
+        let mut pending = Pending::default();
         for halving in 0..HALVINGS {
             let scale = f64::from(1u32 << halving);
             let (ru, rv) = (reach.0 / scale, reach.1 / scale);
@@ -2244,23 +2292,28 @@ impl<S: Decide<Value = S>> Trim<S> {
                 v: (q.v.0 - rv, q.v.1 + rv),
             };
             let Some(window) = window.overlap(self.domain) else {
-                return Side::Near(None);
+                return pending.stops(ChainSideStop::NoWindow);
             };
             let [ou, ov] = self.origin_value();
-            let arms = match window_arms(cells, window.shifted(ou, ov), band) {
-                Ok(arms) => arms,
-                Err(diag) => {
-                    pending = pending.or(diag);
-                    continue;
-                }
-            };
+            let arms = pending.read(
+                || window_arms(cells, window.shifted(ou, ov), band),
+                |arms| arms.as_ref().err().copied().flatten(),
+            );
+            let Ok(arms) = arms else { continue };
             // A path from `q` out of the window is at least the window's
             // way out long, so every piece's clearance is at most that:
             // it is decided past the band once, here. A narrower window
             // only shortens it, so past here a halving is for an arm
             // alone.
-            if let Err(diag) = self.exits_clear(q, window, arms, band) {
-                return Side::Near(diag.or(pending));
+            match self.exits_clear(q, window, arms, band) {
+                // This window's arms are decided, so no wider one's is asked.
+                Ok(()) => pending.past(),
+                // A wider window's arm in band may have left the room.
+                Err(None) => return pending.stops(ChainSideStop::NoWindow),
+                Err(Some(diag)) => {
+                    pending.past();
+                    return Side::Near(ChainSideUnread::InBand(diag));
+                }
             }
             return if copies {
                 self.copies(at, arms, band)
@@ -2268,7 +2321,7 @@ impl<S: Decide<Value = S>> Trim<S> {
                 self.copy(at, arms, band)
             };
         }
-        Side::Near(pending)
+        pending.stops(ChainSideStop::NoWindow)
     }
 
     /// `q`'s copy whose centre lies in the domain, a whole number of
@@ -2338,23 +2391,37 @@ impl<S: Decide<Value = S>> Trim<S> {
         };
         let (us, vs) = (shifts(0, q.u, self.reach.u), shifts(1, q.v, self.reach.v));
         if us.len() * vs.len() > COPIES {
-            return Side::Near(None);
+            return Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
         }
-        let mut out = true;
-        let mut near = None;
+        // A copy in band is decided past where another reads in: one copy in
+        // is in, whatever the others read. The first in band is reported,
+        // ahead of any stop.
+        let (mut pending, mut stopped) = (Pending::default(), None);
         for &du in &us {
             for &dv in &vs {
-                match self.copy(q.shifted(du, dv), arms, band) {
-                    Side::In => return Side::In,
-                    Side::Out => {}
-                    Side::Near(diag) => {
-                        out = false;
-                        near = near.or(diag);
+                let side = pending.read(
+                    || self.copy(q.shifted(du, dv), arms, band),
+                    |side| match side {
+                        Side::Near(why) => why.in_band(),
+                        Side::In | Side::Out => None,
+                    },
+                );
+                match side {
+                    Side::In => {
+                        pending.past();
+                        return Side::In;
                     }
+                    Side::Near(ChainSideUnread::Stopped(stop)) => {
+                        stopped = stopped.or(Some(stop));
+                    }
+                    Side::Out | Side::Near(ChainSideUnread::InBand(_)) => {}
                 }
             }
         }
-        if out { Side::Out } else { Side::Near(near) }
+        pending.in_band().unwrap_or(match stopped {
+            Some(stop) => Side::Near(ChainSideUnread::Stopped(stop)),
+            None => Side::Out,
+        })
     }
 
     /// One copy of the query in the cover: the ray parity of its centre
@@ -2389,7 +2456,7 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
         let b = self.bbox()?;
         Some(PieceBox {
             gap: [Gap::Bound(gap(q.u, b.u)), Gap::Bound(gap(q.v, b.v))],
-            extent: [b.u, b.v],
+            extent: [Some(b.u), Some(b.v)],
         })
     }
 
@@ -2552,7 +2619,7 @@ pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
 /// Bézier cells the window overlaps, of each cell's arms restricted to
 /// the window ([`crate::chart_region::spline_chart_arms`], gated as the
 /// chart region gates its own). `Err` carries the in-band arm, if any.
-fn window_arms<T: Decide<Value = T>>(
+pub(crate) fn window_arms<T: Decide<Value = T>>(
     cells: &[Patch<T>],
     window: Rect,
     band: Band,

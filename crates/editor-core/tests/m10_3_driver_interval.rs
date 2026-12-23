@@ -64,8 +64,8 @@ use editor_core::drive::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeErrorKind, NodeResult, ParamValue, ProfileDoc, ProfileProgram,
-    RunStatus, VarName, evaluate,
+    LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, evaluate,
+    expr::ParamValue, resolve::RunStatus,
 };
 use geom_core::{Bounds, Interval, Sym, Tol};
 
@@ -102,8 +102,7 @@ pub(crate) fn unit_square() -> LoopProgram<Formula> {
 /// **The slab**: a square extruded by a depth that is a document
 /// parameter. A depth is signed, so over a box that straddles zero the
 /// extrude builds on both sides and refuses definitely only in its
-/// coincidence zone, which the driver prices `Budget` at the floor
-/// (`work/verdict/coincidence-zone-priced-budget-at-the-floor.md`).
+/// coincidence zone.
 pub(crate) fn slab(nominal: f64, half: f64) -> ProfileDoc {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
@@ -133,7 +132,7 @@ pub(crate) fn slab(nominal: f64, half: f64) -> ProfileDoc {
 ///
 /// The flip is real and it is not a degeneracy of the analysis: below
 /// zero the vertex is a convex point and above it a notch, so
-/// `path_junction_turn` and the walls' cosurface tests decide the
+/// `profile::Gate::PathJunctionTurn` and the walls' cosurface tests decide the
 /// opposite sign and the body is a perfectly good solid built on a
 /// different branch. That is exactly the no-flips v1 case — definite,
 /// on a different verdict vector, refused as mass rather than
@@ -358,8 +357,8 @@ fn a_widened_box_at_a_point_scalar_refuses_naming_the_scalar() {
         for id in &ev.order {
             assert!(
                 matches!(
-                    ev.result(*id),
-                    Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
+                    crate::fixture::own_failure(&ev, *id),
+                    Some(e) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
                 ),
                 "{scalar}: node {} did not refuse the box",
                 id.0
@@ -397,10 +396,10 @@ fn a_box_of_no_width_builds_at_interval() {
     assert!(!ev.order.is_empty());
     for id in &ev.order {
         assert!(
-            matches!(ev.result(*id), Some(NodeResult::Ok(_))),
+            ev.usable(*id).is_ok(),
             "node {} builds at a point: {:?}",
             id.0,
-            ev.result(*id)
+            ev.stand(*id)
         );
     }
 }
@@ -414,10 +413,10 @@ fn a_box_of_no_width_builds_at_interval() {
 fn the_pair_over_a_point_scalar_refuses_a_named_span_of_width_naming_itself() {
     let var = editor_core::VarId::new(0, 7);
     assert_eq!(
-        <Sym<f64> as editor_core::AxisScalar>::axis_of(var, -1.0, 1.0).err(),
+        <Sym<f64> as editor_core::analysis::AxisScalar>::axis_of(var, -1.0, 1.0).err(),
         Some(editor_core::analysis::SpanRefusal::Unrepresentable)
     );
-    assert!(<Sym<f64> as editor_core::AxisScalar>::axis_of(var, 1.5, 1.5).is_ok());
+    assert!(<Sym<f64> as editor_core::analysis::AxisScalar>::axis_of(var, 1.5, 1.5).is_ok());
     let doc = slab(1.0, 0.05);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let Err(editor_core::analysis::ParamBoxError::AxisUnbound {
@@ -439,7 +438,7 @@ fn the_pair_over_a_point_scalar_refuses_a_named_span_of_width_naming_itself() {
 /// span of no width binds with or without one. Red if the refusal goes.
 #[test]
 fn the_pairs_named_door_binds_a_span_of_width_only_in_a_session() {
-    use editor_core::AxisScalar;
+    use editor_core::analysis::AxisScalar;
     use editor_core::analysis::SpanRefusal;
     let var = VarId::new(0, 7);
     assert_eq!(
@@ -461,7 +460,7 @@ fn the_pairs_named_door_binds_a_span_of_width_only_in_a_session() {
 /// Red if the refusal goes.
 #[test]
 fn the_pairs_scoped_named_door_binds_a_span_of_width_only_in_a_session() {
-    use editor_core::AxisScalar;
+    use editor_core::analysis::AxisScalar;
     use editor_core::analysis::SpanRefusal;
     let var = VarId::new(0, 7);
     assert_eq!(
@@ -493,7 +492,7 @@ fn a_box_of_width_at_the_pair_with_no_session_refuses_on_every_node() {
         evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
     assert!(!ev.order.is_empty());
     for id in &ev.order {
-        let Some(NodeResult::Failed(e)) = ev.result(*id) else {
+        let Some(e) = crate::fixture::own_failure(&ev, *id) else {
             panic!("node {} built with no session", id.0);
         };
         let NodeErrorKind::ParamBox {
@@ -735,11 +734,9 @@ fn node_failures(doc: &editor_core::ProfileDoc, analyzed: &AnalyzedBox) -> Vec<S
             evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness());
         ev.order
             .iter()
-            .filter_map(|id| match ev.result(*id) {
-                Some(NodeResult::Failed(e)) => {
-                    Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
-                }
-                _ => None,
+            .filter_map(|id| {
+                crate::fixture::own_failure(&ev, *id)
+                    .map(|e| format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
             })
             .collect::<Vec<_>>()
     });
@@ -1149,9 +1146,11 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
         })
         .collect();
     assert!(
-        named.iter().any(|(p, w, l)| *p == "path_junction_turn"
-            && *w == geom_core::Sign::Positive
-            && *l == geom_core::Sign::Negative),
+        named
+            .iter()
+            .any(|(p, w, l)| *p == profile::Gate::PathJunctionTurn.key()
+                && *w == geom_core::Sign::Positive
+                && *l == geom_core::Sign::Negative),
         "the flip was not named: {named:?}"
     );
     // And it is priced: the far side is refused MASS, not a silence.
@@ -1221,7 +1220,7 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
 ///
 /// A mint that fell back to the quotient where its sign escalates is
 /// red on the first half (the node fails on a logged
-/// `path_junction_turn` instead); a driver that took the unlogged
+/// `profile::Gate::PathJunctionTurn` instead); a driver that took the unlogged
 /// refusal for a definite one certifies nothing.
 #[test]
 fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
@@ -1241,19 +1240,20 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
             evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
         ev.order
             .iter()
-            .filter_map(|id| match ev.result(*id) {
-                Some(NodeResult::Failed(e)) => Some((
-                    matches!(
-                        e.kind,
-                        NodeErrorKind::ProfileLaneReplay {
-                            structure: None,
-                            ..
-                        }
-                    ),
-                    e.escalations.len(),
-                    format!("{:?}", e.kind),
-                )),
-                _ => None,
+            .filter_map(|id| {
+                crate::fixture::own_failure(&ev, *id).map(|e| {
+                    (
+                        matches!(
+                            e.kind,
+                            NodeErrorKind::ProfileLaneReplay {
+                                structure: None,
+                                ..
+                            }
+                        ),
+                        e.escalations.len(),
+                        format!("{:?}", e.kind),
+                    )
+                })
             })
             .collect::<Vec<_>>()
     };
@@ -1327,7 +1327,7 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
         assert_eq!(
             turns,
             [(
-                "path_junction_turn",
+                profile::Gate::PathJunctionTurn.key(),
                 geom_core::Sign::Positive,
                 geom_core::Sign::Negative
             )],
@@ -1483,7 +1483,7 @@ fn a_terminal_sliver_refuses_naming_its_predicate_and_is_not_refined() {
 /// still a sliver.** The planted-flip box `20ε ± 40ε` covers the
 /// ambiguity band on both sides of zero — `(ε, Kε)` and `(−Kε, −ε)` —
 /// and a leaf whose depth enclosure sits wholly inside either is
-/// deciding `extrusion_normal_component` on a quantity that IS in the
+/// deciding `sweep::ExtrusionRead::NormalComponent` on a quantity that IS in the
 /// band, so no refinement moves it out. That escalation does not
 /// surface as `NodeErrorKind::Escalated`: the extrude op wraps it in
 /// its own `ExtrudeError` first. The driver reads the node's
@@ -1523,7 +1523,9 @@ fn a_sliver_wrapped_in_the_ops_own_error_is_priced_sliver_terminal_not_budget() 
         })
         .collect();
     assert!(
-        slivers.iter().all(|p| *p == "extrusion_normal_component"),
+        slivers
+            .iter()
+            .all(|p| *p == sweep::ExtrusionRead::NormalComponent.key()),
         "every sliver here is the extrude's normal component: {slivers:?}"
     );
     let sliver_mass = v

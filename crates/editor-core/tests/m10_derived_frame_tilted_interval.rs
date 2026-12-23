@@ -24,7 +24,7 @@ use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, NodeResult, ProfileDoc, RoleSeg, UnitSym, VarName, evaluate,
+    FreeVar, Node, NodeStanding, ProfileDoc, RoleSeg, UnitSym, VarName, evaluate,
 };
 use geom_core::{Interval, SymBudget, SymRules, Tol};
 
@@ -38,11 +38,12 @@ fn budget() -> SymBudget {
 fn failures<T: topo::AtRestPolicy + geom_core::Decide>(ev: &Evaluation<T>) -> Vec<String> {
     ev.order
         .iter()
-        .filter_map(|id| match ev.result(*id) {
-            Some(NodeResult::Failed(e)) => {
+        .filter_map(|id| match ev.usable(*id) {
+            Err(NodeStanding::Failed { .. }) => {
+                let e = crate::fixture::own_failure(ev, *id)?;
                 Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
             }
-            Some(NodeResult::Poisoned { through }) => {
+            Err(NodeStanding::Poisoned { through, .. }) => {
                 Some(format!("node {} poisoned through {}", id.0, through.0))
             }
             _ => None,
@@ -357,8 +358,8 @@ fn nominal_vertices<const N: usize>(
 }
 
 fn body_vertices(ev: &Evaluation<f64>, node: editor_core::RecipeNodeId) -> Vec<[f64; 3]> {
-    let Some(NodeResult::Ok(value)) = ev.result(node) else {
-        panic!("{node} evaluates: {:?}", ev.result(node));
+    let Ok(value) = ev.usable(node) else {
+        panic!("{node} evaluates: {:?}", ev.stand(node));
     };
     let editor_core::ValuePayload::Body(body) = &value.payload else {
         panic!("{node} is a body: {:?}", value.payload);

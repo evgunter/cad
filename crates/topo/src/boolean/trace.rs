@@ -10,7 +10,15 @@
 //! reading ([`geom_brep::curve_face::cross()`]): the pose first (the piece
 //! lies on the carrier, passes through a cone's apex, or grazes it), then
 //! its meetings, each read for its sense. It reads no face boundary: the
-//! trace is the carrier's.
+//! trace is the carrier's, past the face's edges.
+//!
+//! **A cone's carrier is a double cone, and a cone face holds one
+//! nappe** of it: the door reads only the nappe the caller names, the
+//! face's own ([`face_held`], from the face's corner stations), and drops
+//! every meeting decided on the other. A crossing within the band of the
+//! apex, where the nappes meet, is on neither alone and refuses
+//! [`TraceFault::Apex`]. A face whose corners do not name one nappe is
+//! read on the whole double cone.
 //!
 //! The sense of a crossing is the face's: a piece ENTERS the face's
 //! material where it runs against the face's outward normal, and LEAVES
@@ -19,6 +27,7 @@
 //! and refuse.
 
 use geom::{Curve3, Surface, SurfaceKind};
+use geom_brep::Nappe;
 use geom_brep::curve_face::{CrossRefusal, CrossWhy, OnSpan, Pose, PoseRefusal, cross};
 use geom_brep::curve_pair::{MeetKind, Span, SpanEnd};
 use geom_brep::roots::Unsettled;
@@ -82,7 +91,8 @@ pub enum TraceFault {
     /// The piece grazes the carrier: a tangency, or a double root.
     Grazing,
     /// The piece crosses the carrier at a cone's apex, where it has no
-    /// tangent plane.
+    /// tangent plane, or within the band of it on a face holding one
+    /// nappe, where the band cannot say which nappe the crossing is on.
     Apex,
     /// The piece lies on the carrier.
     OnCarrier,
@@ -180,7 +190,9 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
 /// **The piece's meetings with the carrier, by the pose first**: one
 /// lying on it, through a cone's apex or grazing it refuses; apart, none;
 /// otherwise each meeting's parameter and point, ascending, past the
-/// ends `skip` names.
+/// ends `skip` names, on the cone's `nappe` where it names one
+/// ([`on_nappe`]). A touch decided on the other nappe grazes nothing the
+/// face holds.
 ///
 /// A spline carrier refuses [`TraceFault::Unsupported`] before the
 /// reading: a crossing's sense is read off the carrier's closed-form
@@ -191,7 +203,7 @@ fn refused<T: Real>(surface: &Surface<T>, refusal: &CrossRefusal<T>) -> TraceFau
 /// as it did before the arm.
 fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     span: &Span<'_, T>,
-    surface: &Surface<T>,
+    (surface, nappe): (&Surface<T>, Option<Nappe>),
     skip: &[SpanEnd],
     band: Band,
 ) -> Result<Vec<(T, Point3<T>)>, TraceFault> {
@@ -201,19 +213,25 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         });
     }
     let found = cross(span, surface, band).map_err(|refusal| refused(surface, &refusal))?;
+    let held = |point: Point3<T>| on_nappe((surface, nappe), point, band);
     // A touch is no crossing: it grazes the piece where it is on the
     // span read, and is no meeting there where it is not (at an end the
-    // read skips).
-    let touches = |m: &&geom_brep::curve_face::Meeting<T>| {
-        matches!(m.kind, geom_brep::curve_face::MeetingKind::Touch { .. })
+    // read skips, or a solved one on the nappe the face does not hold).
+    let mut grazes = false;
+    for m in &found.meetings {
+        if matches!(m.kind, geom_brep::curve_face::MeetingKind::Touch { .. })
             && !m.on_span.end().is_some_and(|end| skip.contains(&end))
-    };
+        {
+            grazes |= match m.place.solved() {
+                Some((_, point)) => held(point)?,
+                None => true,
+            };
+        }
+    }
     match found.pose {
         Pose::Lies(_) => return Err(TraceFault::OnCarrier),
         Pose::Through(_) => return Err(TraceFault::Apex),
-        Pose::Tangent(_) if found.meetings.iter().any(|m| touches(&m)) => {
-            return Err(TraceFault::Grazing);
-        }
+        Pose::Tangent(_) if grazes => return Err(TraceFault::Grazing),
         // A `Tangent` holds its one touch and no other meeting (C5's
         // curve × face pose, `curve_face::cross::Crossings`): a touch at an
         // end the read skips, which the filter below drops, and anything
@@ -234,7 +252,7 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
                 .map_or_else(|| span.carrier().eval(t), |(_, point)| point),
         )
     };
-    found
+    let met: Vec<(T, Point3<T>)> = found
         .meetings
         .into_iter()
         .filter_map(|m| match m.on_span {
@@ -263,7 +281,81 @@ fn meetings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
                 SpanEnd::Start => Some(Ok((t0, span.carrier().eval(t0)))),
             },
         })
+        .collect::<Result<_, _>>()?;
+    met.into_iter()
+        .filter_map(|(t, point)| match held(point) {
+            Ok(true) => Some(Ok((t, point))),
+            Ok(false) => None,
+            Err(fault) => Some(Err(fault)),
+        })
         .collect()
+}
+
+/// **Whether `point`, a meeting with `surface`, is on the nappe a cone
+/// face holds**: its station along the axis from the apex decided at
+/// `trace_cone_nappe`, positive on [`Nappe::Opening`] and negative on
+/// [`Nappe::Mirror`]. Every point of any other carrier, or of a cone
+/// whose face names no nappe, is held.
+///
+/// # Errors
+///
+/// [`TraceFault::Apex`] where the station decides zero: the meeting is
+/// within the band of the apex, on both nappes to the band.
+/// [`TraceFault::Escalated`] where it is in the sliver band.
+fn on_nappe<T: Decide>(
+    (surface, nappe): (&Surface<T>, Option<Nappe>),
+    point: Point3<T>,
+    band: Band,
+) -> Result<bool, TraceFault> {
+    let (Surface::Cone { frame, .. }, Some(nappe)) = (surface, nappe) else {
+        return Ok(true);
+    };
+    let station = (point - frame.origin()).dot(frame.axis());
+    match sign_as("trace_cone_nappe", Margin::of(station), band)? {
+        Sign::Zero => Err(TraceFault::Apex),
+        Sign::Positive => Ok(nappe == Nappe::Opening),
+        Sign::Negative => Ok(nappe == Nappe::Mirror),
+    }
+}
+
+/// **The nappe of its carrier that `face` holds, where the trace reads
+/// less than the whole carrier**: a cone face's own nappe, read off its
+/// corner stations ([`crate::face_nappe`]), and `None` for every other
+/// carrier, which the trace reads whole. A cone face whose corners stand
+/// strictly on both sides of its apex holds both nappes, and one whose
+/// every corner is at the apex names neither: both read the whole double
+/// cone (`None`).
+///
+/// # Errors
+///
+/// [`TraceFault::Escalated`] where a corner's station is in the sliver
+/// band.
+///
+/// # Panics
+///
+/// Where `face` does not resolve in `body`: its caller holds the face it
+/// reads.
+pub fn face_held<T: Decide>(
+    body: &crate::Body<T>,
+    face: crate::FaceKey,
+    band: Band,
+) -> Result<Option<Nappe>, TraceFault> {
+    use crate::offset_nappe::NappeRefusal;
+    let Some(view) = body.face(face) else {
+        #[allow(clippy::panic)]
+        {
+            panic!("face_held: {face:?} does not resolve")
+        }
+    };
+    if !matches!(view.surface(), Ok(Surface::Cone { .. })) {
+        return Ok(None);
+    }
+    match crate::offset_nappe::face_nappe_reading(body, face, band) {
+        Ok(nappe) => Ok(Some(nappe)),
+        Err(NappeRefusal::Straddles { .. }) => Ok(None),
+        Err(NappeRefusal::Escalated(diag)) => Err(TraceFault::Escalated(diag)),
+        Err(NappeRefusal::Stale) => unreachable!("{face:?} resolved above"),
+    }
 }
 
 /// **The storing door's refusal, as the trace's**: a candidate read in
@@ -313,7 +405,8 @@ fn sign_as(
 /// its start. Its `dir` is unit; `reach` is a length the size of the
 /// scene the piece runs through, the run the crossing reading reads, and
 /// each crossing's sense is levered at that run's reach from it.
-/// `sense` is the face's orientation sense.
+/// `sense` is the face's orientation sense, and `nappe` the nappe of a
+/// cone the face holds ([`face_held`]; `None` reads the whole carrier).
 ///
 /// # Errors
 ///
@@ -321,6 +414,7 @@ fn sign_as(
 pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: geom_brep::FaceSense,
+    nappe: Option<Nappe>,
     ray: &geom::Ray<T>,
     reach: T,
     band: Band,
@@ -330,7 +424,7 @@ pub fn ray_crossings<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCr
     let params = (ray.start(), ray.from_start(reach));
     let ends = (ray.start_point(), ray.start_point() + dir * reach);
     let span = Span::new(&carrier, params);
-    meetings(&span, surface, &[SpanEnd::Start], band)?
+    meetings(&span, (surface, nappe), &[SpanEnd::Start], band)?
         .into_iter()
         .map(|(t, point)| {
             // cover-reader: two-sided — the scene run's reach from a crossing, read from below, levers the crossing sense, a definite sign the passage and Zero a refused graze: a segment's cover is exact, so a looser one could only lengthen the arm and read a passage sooner
@@ -424,6 +518,7 @@ fn taken_over<T: Decide>(
 pub fn ray_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: geom_brep::FaceSense,
+    nappe: Option<Nappe>,
     ray: &geom::Ray<T>,
     reach: T,
     band: Band,
@@ -442,7 +537,7 @@ pub fn ray_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
         } else {
             &[SpanEnd::Start, SpanEnd::Stop]
         };
-        meetings(&span, surface, skip, band)?
+        meetings(&span, (surface, nappe), skip, band)?
             .into_iter()
             .map(|(t, point)| crossing(surface, sense, t, point, dir, arm(point), band))
             .collect()
@@ -483,7 +578,8 @@ fn circle_frame<T: Decide>(
 /// turn on, nearest first, the whole turn read for where they are, and
 /// each crossing levered at its read arc's reach from it. `radial` is
 /// square to `axis`, and its length is the radius. A `taken` that takes
-/// none reads the whole turn's crossings.
+/// none reads the whole turn's crossings. `sense` and `nappe` are
+/// [`ray_crossings`]'s.
 ///
 /// The frame is decided first ([`circle_frame`]), so a seam on the
 /// centre, or one whose length the format cannot square, refuses there,
@@ -506,6 +602,7 @@ fn circle_frame<T: Decide>(
 pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     sense: geom_brep::FaceSense,
+    nappe: Option<Nappe>,
     (center, axis, radial): (Point3<T>, Vec3<T>, Vec3<T>),
     band: Band,
     taken: impl Fn(&[Crossing<T>]) -> Option<usize>,
@@ -524,22 +621,27 @@ pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::St
     let carrier = Curve3::Circle(geom::Circle::new(frame, radius));
     let read = |run: T, _whole: bool| {
         let span = Span::new(&carrier, (T::zero(), run));
-        meetings(&span, surface, &[SpanEnd::Start, SpanEnd::Stop], band)?
-            .into_iter()
-            .map(|(theta, point)| {
-                let (s, c) = theta.sin_cos();
-                let velocity = v_ref * c - u_ref * s;
-                crossing(
-                    surface,
-                    sense,
-                    theta,
-                    point,
-                    velocity,
-                    arc_reach(&span, point),
-                    band,
-                )
-            })
-            .collect()
+        meetings(
+            &span,
+            (surface, nappe),
+            &[SpanEnd::Start, SpanEnd::Stop],
+            band,
+        )?
+        .into_iter()
+        .map(|(theta, point)| {
+            let (s, c) = theta.sin_cos();
+            let velocity = v_ref * c - u_ref * s;
+            crossing(
+                surface,
+                sense,
+                theta,
+                point,
+                velocity,
+                arc_reach(&span, point),
+                band,
+            )
+        })
+        .collect()
     };
     taken_over(tau, read, taken)
 }
@@ -604,8 +706,9 @@ pub const TRACE_PLANE_MISSES: &str = "trace_plane_misses";
 /// sphere or a torus it passes beyond (past the support of the carrier's
 /// cover along the normal on the plane's side, [`Surface::cover`]), and a
 /// cylinder whose axis it is parallel to and passes beyond. It is never
-/// shown to miss a cone, whose locus is double, or a cylinder it tilts
-/// across.
+/// shown to miss a cone, whose carrier is double whichever nappe the face
+/// holds, or a cylinder it tilts across: a plane that misses a face's
+/// nappe reads no crossing on it.
 ///
 /// # Errors
 ///
@@ -712,5 +815,177 @@ mod arc_reach_rows {
             lever <= sampled + 1e-12 && lever > sampled * (1.0 - 1e-6),
             "the lever {lever} is the reach from the crossing, {sampled}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod nappe_rows {
+    //! **A cone face's trace is its own nappe's**: the probe of a triangle
+    //! `(0,0)-(1,1)-(0,1)` revolved about `y`, read on the plane through
+    //! its axis, its apex at the origin and its half-angle `π/4`, so its
+    //! trace is the lines `y = ±x`, the face's nappe the half `y > 0`.
+    use super::{
+        Crossing, Passage, TraceFault, circle_crossings_to, face_held, on_nappe, ray_crossings,
+    };
+    use geom::Surface;
+    use geom_brep::{FaceSense, Nappe};
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn cone() -> Surface<f64> {
+        Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        }
+    }
+
+    /// A line from `(-2, y, z)` along `+x`, read 4 long on the cone's
+    /// `nappe`.
+    fn along_x(nappe: Option<Nappe>, y: f64, z: f64) -> Result<Vec<Crossing<f64>>, TraceFault> {
+        ray_crossings(
+            &cone(),
+            FaceSense::ALONG,
+            nappe,
+            &geom::Ray::new(
+                Point3::new(-2.0, y, z),
+                geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+            ),
+            4.0,
+            band(),
+        )
+    }
+
+    fn xs(found: &[Crossing<f64>]) -> Vec<f64> {
+        found.iter().map(|c| c.point.x).collect()
+    }
+
+    fn near(got: &[f64], want: &[f64], what: &str) {
+        assert!(
+            got.len() == want.len() && got.iter().zip(want).all(|(a, b)| (a - b).abs() <= 1e-12),
+            "{what}: {got:?} against {want:?}"
+        );
+    }
+
+    /// **A line past the apex finds none; the face's own nappe still
+    /// finds its two.** Above the apex the line enters at `x = −1/2` and
+    /// leaves at `1/2`; below it, on the nappe the face does not hold, it
+    /// finds nothing. A face on the other nappe reads the mirror image,
+    /// and one naming no nappe reads the whole double cone.
+    #[test]
+    fn a_line_past_a_cones_apex_crosses_no_phantom_nappe() {
+        let above = along_x(Some(Nappe::Opening), 0.5, 0.0).expect("above the apex");
+        near(&xs(&above), &[-0.5, 0.5], "the face's nappe");
+        assert_eq!(
+            above.iter().map(|c| c.passage).collect::<Vec<_>>(),
+            [Passage::Enter, Passage::Leave],
+            "into the cone's material and out"
+        );
+        let past = along_x(Some(Nappe::Opening), -0.5, 0.0).expect("past the apex");
+        assert!(past.is_empty(), "the phantom nappe: {past:?}");
+        let mirror_above = along_x(Some(Nappe::Mirror), 0.5, 0.0).expect("a mirror face");
+        assert!(mirror_above.is_empty(), "{mirror_above:?}");
+        let mirror_below = along_x(Some(Nappe::Mirror), -0.5, 0.0).expect("a mirror face");
+        near(&xs(&mirror_below), &[-0.5, 0.5], "the mirror face's nappe");
+        for y in [0.5, -0.5] {
+            let whole = along_x(None, y, 0.0).expect("the whole carrier");
+            near(&xs(&whole), &[-0.5, 0.5], "the double cone");
+        }
+    }
+
+    /// **A circle crossing only the other nappe finds none**: about
+    /// `(0, −2)` of radius `3/2`, it crosses each line of the mirror
+    /// nappe's trace twice, at `|x| = (4 ± √2)/4`, and the opening nappe's
+    /// not at all.
+    #[test]
+    fn a_circle_on_the_other_nappe_finds_none() {
+        let turn = |nappe| {
+            circle_crossings_to(
+                &cone(),
+                FaceSense::ALONG,
+                nappe,
+                (
+                    Point3::new(0.0, -2.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.5, 0.0, 0.0),
+                ),
+                band(),
+                |_| None,
+            )
+        };
+        let opening = turn(Some(Nappe::Opening)).expect("the opening face");
+        assert!(opening.is_empty(), "{opening:?}");
+        let mirror = turn(Some(Nappe::Mirror)).expect("the mirror face");
+        let mut got: Vec<f64> = xs(&mirror).iter().map(|x| x.abs()).collect();
+        got.sort_by(f64::total_cmp);
+        let (lo, hi) = ((4.0 - 2.0_f64.sqrt()) / 4.0, (4.0 + 2.0_f64.sqrt()) / 4.0);
+        near(&got, &[lo, lo, hi, hi], "the mirror nappe's four");
+    }
+
+    /// **A graze of the other nappe grazes nothing the face holds.** On
+    /// the plane `z = 1/2` the trace is the hyperbola `x² + 1/4 = y²`,
+    /// one branch on each nappe, and the line `y = −1/2` touches the
+    /// mirror's at `x = 0`: the opening face finds none there, and the
+    /// mirror face refuses the graze, as the opening face does at
+    /// `y = 1/2`.
+    #[test]
+    fn a_graze_of_the_other_nappe_is_no_graze() {
+        let past = along_x(Some(Nappe::Opening), -0.5, 0.5).expect("past the apex");
+        assert!(past.is_empty(), "{past:?}");
+        let mirror = along_x(Some(Nappe::Mirror), -0.5, 0.5);
+        assert!(matches!(mirror, Err(TraceFault::Grazing)), "{mirror:?}");
+        let above = along_x(Some(Nappe::Opening), 0.5, 0.5);
+        assert!(matches!(above, Err(TraceFault::Grazing)), "{above:?}");
+    }
+
+    /// **A meeting within the band of the apex is on neither nappe
+    /// alone**, and refuses as the apex. A line a quarter of the
+    /// coincidence band above it is refused there by the crossing
+    /// reading's own apex screen, ahead of the nappe's: the nappe's rule
+    /// is read on such a point directly, and a point off the band on
+    /// either side is placed.
+    #[test]
+    fn a_crossing_at_the_apex_refuses_on_a_nappe() {
+        let eta = band().zero() / 4.0;
+        let got = along_x(Some(Nappe::Opening), eta, 0.0);
+        assert!(matches!(got, Err(TraceFault::Apex)), "{got:?}");
+        let on = |y: f64| {
+            on_nappe(
+                (&cone(), Some(Nappe::Opening)),
+                Point3::new(y, y, 0.0),
+                band(),
+            )
+        };
+        assert_eq!(on(eta), Err(TraceFault::Apex), "within the band");
+        assert_eq!(on(0.5), Ok(true), "the face's nappe");
+        assert_eq!(on(-0.5), Ok(false), "the other nappe");
+    }
+
+    /// **A cone face's nappe is read off its corners**: a cap above its
+    /// apex and a frustum band above it hold the opening nappe, and a
+    /// plane face reads its whole carrier.
+    #[test]
+    fn a_cone_faces_held_nappe_is_its_own() {
+        let tol = Tol::witness();
+        let (cap, cone) = crate::test_support_fixtures::cone_cap(0.4, 1.0, tol);
+        assert_eq!(face_held(&cap, cone, band()), Ok(Some(Nappe::Opening)));
+        let (frustum, band_face) = crate::test_support_fixtures::seamless_cone_band(1.0, 2.0, tol);
+        assert_eq!(
+            face_held(&frustum, band_face, band()),
+            Ok(Some(Nappe::Opening))
+        );
+        let disc = cap
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| f != cone)
+            .expect("the cap's disc");
+        assert_eq!(face_held(&cap, disc, band()), Ok(None));
     }
 }

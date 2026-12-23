@@ -550,8 +550,16 @@ fn a_football_cavity_revolves() {
 /// is closed by a rim and reaches one apex by its tip: of the rim's two
 /// caps only one holds that apex, so it encodes the side the bit states.
 /// The needle's rim parts the horn into two caps that both end at its one
-/// cusp, so the held tip tells them apart no more than the rim does, and
-/// the bit is its reading too.
+/// cusp, and the held tip tells them apart no more than the rim does; the
+/// copy of the cusp the stored lift reaches at the tip does, so it
+/// encodes the side the bit states too, from above (the needle) and from
+/// below (the lower needle).
+///
+/// Check 6 compares a needle cap's bit against that encoding, and no
+/// body reaches it with the two apart: the cap's bit flipped, its stored
+/// rows no longer close in its chart, and the pcurve tier refuses it
+/// first (`LoopNotClosed`). The flip is pinned so that a body which
+/// reaches check 6 that way is seen here.
 #[test]
 fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
     let tol = Tol::witness();
@@ -570,11 +578,11 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
         ("the apple", football(0.4, 1.0), false),
         ("a lemon bullet", bullet(-0.5), true),
         ("an apple bullet", bullet(0.4), true),
-        ("the needle", needle, false),
+        ("the needle", needle, true),
+        ("the lower needle", lower_needle(), true),
     ] {
-        let body = revolve(&validated(vec![lp]), y_axis(), Revolution::Full, tol)
-            .unwrap()
-            .body;
+        let built = revolve(&validated(vec![lp]), y_axis(), Revolution::Full, tol).unwrap();
+        let body = &built.body;
         let mut sheets = 0;
         for (fk, f) in body.faces() {
             let s = body.face_surface(fk).unwrap();
@@ -589,7 +597,7 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
                     .unwrap();
             let (_, cycle) =
                 topo::props::loop_edges(body.cycle_loop(f.outer).expect("a cycle loop")).unwrap();
-            let held: Vec<_> = topo::surface_boundary::tips(&body, &cycle)
+            let held: Vec<_> = topo::surface_boundary::tips(body, &cycle)
                 .unwrap()
                 .into_iter()
                 .map(|v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap())
@@ -610,6 +618,26 @@ fn a_sheet_faces_boundary_encodes_its_side_where_a_rim_closes_it() {
                 geom_brep::props::MaterialSign::Unencoded
             };
             assert_eq!(got, Ok(want), "{what}: sense {}", f.sense.same_sense());
+            if what.ends_with("needle") {
+                let flipped = built
+                    .body
+                    .clone()
+                    .into_body()
+                    .flipped_face_sense_for_tests(fk, tol)
+                    .unwrap();
+                let refused = topo::finish(topo::Built::of(flipped), tol)
+                    .expect_err("a flipped bit")
+                    .into_findings();
+                assert!(
+                    matches!(
+                        refused.as_slice(),
+                        [topo::ValidationError::Pcurve {
+                            finding: topo::pcurves::PcurveMintError::LoopNotClosed { .. }
+                        }]
+                    ),
+                    "{what}: its cap's bit flipped reads {refused:?}"
+                );
+            }
         }
         assert_eq!(sheets, 1, "{what}: one sheet face");
     }
@@ -649,6 +677,15 @@ fn a_football_with_a_sheet_faces_bit_flipped_is_refused() {
     }
 }
 
+/// The lower needle's profile: the horn's cusp reached from below.
+fn lower_needle() -> profile::ProfileLoop<f64> {
+    bulge_loop(vec![
+        (Point2::new(0.0, -1.0), 0.0),
+        (Point2::new(1.0, -1.0), -(PI / 8.0).tan()),
+        (Point2::new(0.0, 0.0), 0.0),
+    ])
+}
+
 /// **The wide apples and the lower needle mesh and measure**: sheets
 /// with `v* > π − 1`, the horn's lower side among them, each point read
 /// in `[−v*, v*]` and the horn's cusp at `−π` on a face reaching it from
@@ -657,11 +694,7 @@ fn a_football_with_a_sheet_faces_bit_flipped_is_refused() {
 fn the_wide_apples_and_the_lower_needle_mesh_and_measure() {
     meshes_and_measures(
         "the lower needle",
-        bulge_loop(vec![
-            (Point2::new(0.0, -1.0), 0.0),
-            (Point2::new(1.0, -1.0), -(PI / 8.0).tan()),
-            (Point2::new(0.0, 0.0), 0.0),
-        ]),
+        lower_needle(),
         y_axis(),
         (
             PI * (5.0 / 3.0 - PI / 2.0),

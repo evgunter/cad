@@ -313,7 +313,7 @@ pub struct NurbsColumns {
     /// Always 0: no band schedule projects a band onto another column
     /// count (`mesh::nurbs_cert`'s `band_schedule`). The column stays
     /// until the budget lane's re-cut drops it
-    /// (`work/budget/snap-bands-column-reads-zero-since-the-snap-retired`).
+    /// (`work/instr/snap-bands-column-reads-zero-since-the-snap-retired`).
     pub snap_bands: usize,
     /// Max over bands of the emitted lattice's post-`ceil` spacing
     /// ratio `s_u/s_v`, in raw UV: how anisotropic the lattice is. The
@@ -1187,7 +1187,7 @@ pub fn unfloored_worst_excess(decades: f64, samples: usize) -> f64 {
 /// tree does not record — distribution, count and seed all unwritten —
 /// so a re-take cannot be compared with it and no figure from one is
 /// quoted here. `D206`'s residue
-/// `work/budget/tess-meter-sampled-retune-figure-unreproducible` owns
+/// `work/instr/tess-meter-sampled-retune-figure-unreproducible` owns
 /// what this crate should do about that; until it is answered, the
 /// argument above stands on the derivation and on the argmax member,
 /// both of which the suite re-takes.

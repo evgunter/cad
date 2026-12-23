@@ -55,14 +55,32 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
     weights: &[f64],
     normal: Vec3<f64>,
 ) -> (Body<T>, FaceKey, EdgeKey) {
-    let tol = Tol::witness();
     let at = |p: Point3<f64>| p.map(T::from_f64);
+    spline_sheet_placed(knots, control, weights, normal, at)
+}
+
+/// [`spline_sheet_on`] at the scalar `T`, its points placed by the
+/// translation `at`, on an edge of the degree its net says.
+fn spline_sheet_placed<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    knots: &[f64],
+    control: &[Point3<f64>],
+    weights: &[f64],
+    normal: Vec3<f64>,
+    at: impl Fn(Point3<f64>) -> Point3<T>,
+) -> (Body<T>, FaceKey, EdgeKey) {
+    let tol = Tol::witness();
     let along = |v: Vec3<f64>| v.map(T::from_f64);
     let (p0, p1) = (control[0], control[control.len() - 1]);
     let u_ref = (p1 - p0) / (p1 - p0).norm();
     let v_ref = normal.cross(u_ref);
-    let kv = || geom_core::spline::KnotVector::clamped(knots.to_vec(), 2).unwrap();
-    let net = geom::NurbsCurve3::new(kv(), control.to_vec(), weights.to_vec()).unwrap();
+    let degree = knots.len() - control.len() - 1;
+    let kv = || geom_core::spline::KnotVector::clamped(knots.to_vec(), degree).unwrap();
+    let net = geom::NurbsCurve3::new(
+        geom_core::spline::Knots::from(kv()).fixture_at(T::from_f64),
+        control.iter().map(|&p| at(p)).collect(),
+        weights.iter().map(|&w| T::from_f64(w)).collect(),
+    )
+    .unwrap();
     let image = geom::NurbsCurve2::new(
         kv(),
         control
@@ -101,7 +119,7 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
                     wrap: false,
                     declared: None,
                 },
-                carrier: Curve3::Nurbs(std::sync::Arc::new(net.fixture_at(T::from_f64))),
+                carrier: Curve3::Nurbs(std::sync::Arc::new(net)),
                 param_start: T::from_f64(knots[0]),
                 param_end: T::from_f64(knots[knots.len() - 1]),
             },
@@ -115,8 +133,10 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
         },
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(plane),
-            carrier: Curve3::line(p1, geom::stated_direction(-u_ref))
-                .fixture_at(geom_core::lift::Stated(T::from_f64)),
+            carrier: Curve3::Line(geom::Line {
+                origin: at(p1),
+                dir: geom_core::UnitVec3::squared(along(-u_ref)),
+            }),
             param_start: T::zero(),
             param_end: T::from_f64((p1 - p0).norm()),
         },
@@ -909,5 +929,243 @@ fn the_census_refuses_a_spline_edge_touching_a_wall_as_a_reading_that_ran() {
     assert!(
         !format!("{errors:?}").contains("NoLane"),
         "the reading ran: {errors:?}"
+    );
+}
+
+/// The one event of the edge of `a` against the spline face `f` of `b`,
+/// `b`'s sheet recharted onto the spline patch `[−4, 4]²` of its plane
+/// `z = 0`.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls curved_face_arm, which
+// carries the bound; reads no bracket of its own
+fn against_a_spline_face<T: geom_core::Bounds + crate::props::AtRestPolicy>(
+    (a, edge): (&Body<T>, EdgeKey),
+    (b, face): (&mut Body<T>, FaceKey),
+) -> Result<super::CurvedEvent<T>, BooleanError> {
+    let kv = geom_core::spline::KnotVector::unit_segment(core::num::NonZeroUsize::new(1).unwrap());
+    let control = [(-4.0, -4.0), (-4.0, 4.0), (4.0, -4.0), (4.0, 4.0)]
+        .map(|(x, y)| Point3::new(x, y, 0.0))
+        .to_vec();
+    let patch =
+        geom::surfaces::nurbs::NurbsSurface::new(kv.clone(), kv, control, vec![1.0; 4]).unwrap();
+    b.lifting_rechart_refusals_for_tests(|body| {
+        body.set_face_surfaces_describing(
+            vec![crate::construction::Rechart::new(
+                geom::Surface::Nurbs(std::sync::Arc::new(patch.fixture_at(T::from_f64))),
+                face,
+                geom_brep::FaceSense::ALONG,
+            )],
+            &[],
+            Tol::witness(),
+        )
+    })
+    .unwrap();
+    let ((u, pu), (v, pv)) = super::edge_ends(a, edge).unwrap();
+    super::curved_face_arm(
+        a,
+        b,
+        Operand::A,
+        a.proven_edge(edge),
+        u,
+        v,
+        face,
+        pu,
+        pv,
+        &GluedPairs::default(),
+        &mut super::ContactAcc::default(),
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+        Tol::witness(),
+    )
+}
+
+/// The sheet whose chord is the line `x = 0` from `(0, −1, 0)` to
+/// `(0, 1, 0)`, its parameter `y + 1`: the boundary the rows below meet.
+const CHORD_ON_Y: [Point3<f64>; 3] = [
+    Point3::new(0.0, 1.0, 0.0),
+    Point3::new(2.0, 0.0, 0.0),
+    Point3::new(0.0, -1.0, 0.0),
+];
+
+/// An edge of `a` on the net `swept`, `a` moved by `slide` along `x`, split
+/// with the boundary edge it meets of a spline face bounded by the arc on
+/// `arc` and its chord: the parameters stored in the two split bodies, the
+/// boundary edge's a line's where `chord`.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls curved_face_arm, which
+// carries the bound; reads no bracket of its own
+fn split_with_the_boundary<T: geom_core::Bounds + crate::props::AtRestPolicy>(
+    slide: T,
+    (knots, swept): (&[f64], &[Point3<f64>]),
+    (arc, chord): (&[Point3<f64>; 3], bool),
+) -> [T; 2] {
+    // Where the split edge of `body` was cut: the end two of its pieces
+    // share.
+    fn cut<T: geom_core::Decide>(body: &Body<T>, w: crate::VertexKey, line: bool) -> T {
+        body.edges_of_vertex(w)
+            .unwrap()
+            .into_iter()
+            .find_map(|e| {
+                let curve = super::certified(body.proven_edge(e)).unwrap();
+                assert_eq!(matches!(curve.carrier(), Curve3::Line(_)), line);
+                let (from, _) = crate::query::edge_ends(body, e);
+                (from == w).then_some(curve.params().0)
+            })
+            .expect("a piece starts at the split")
+    }
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let c = T::from_f64;
+    let (mut a, _, edge) = spline_sheet_placed(
+        knots,
+        swept,
+        &vec![1.0; swept.len()],
+        -Vec3::unit_z(),
+        |p| Point3::new(c(p.x) + slide, c(p.y), c(p.z)),
+    );
+    let (mut b, face, _) = spline_sheet_at::<T>(&ARC_KNOTS, arc, &[1.0; 3], Vec3::unit_z());
+    let event = against_a_spline_face((&a, edge), (&mut b, face));
+    let Ok(super::CurvedEvent::Pierce {
+        t,
+        p,
+        at: crate::contain::FaceContainment::OnEdge(on),
+        on_edge,
+        ..
+    }) = event
+    else {
+        panic!("the edge meets the boundary: {event:?}");
+    };
+    let acc = &mut super::ContactAcc::default();
+    let by = crate::boolean::Cell::Face(face);
+    let w = super::split_logged(&mut a, Operand::A, edge, t, Some(p), by, tol, acc).unwrap();
+    let by = crate::boolean::Cell::Edge(edge);
+    let held = (p, on_edge);
+    let wy = super::split_other_at_point(&mut b, Operand::B, on, held, by, band, tol, acc);
+    [cut(&a, w, false), cut(&b, wy.unwrap(), chord)]
+}
+
+/// [`split_with_the_boundary`]'s two parameters are `want`'s, each with its
+/// rate, at a dual over either base.
+fn splits_at(
+    swept: (&[f64], &[Point3<f64>]),
+    boundary: (&[Point3<f64>; 3], bool),
+    want: [(f64, f64); 2],
+) {
+    use geom_core::{Bounds, Dual, Interval, Real, TangentSlot};
+    let over_f64 = split_with_the_boundary(Dual::variable(0.0), swept, boundary);
+    let slide = Dual::variable(Interval::from_f64(0.0));
+    let over_interval = split_with_the_boundary(slide, swept, boundary);
+    for (k, (t, dt)) in want.into_iter().enumerate() {
+        let near = |x: f64, y: f64| (x - y).abs() < 1e-8;
+        let slot = TangentSlot(0);
+        let (at, moved) = (over_f64[k].value, over_f64[k].slot(slot).unwrap());
+        assert!(
+            near(at, t) && near(moved, dt),
+            "parameter {k} over f64: {at} moving at {moved}, for {t} at {dt}"
+        );
+        let (at, moved) = (over_interval[k].value, over_interval[k].slot(slot).unwrap());
+        assert!(
+            [at.lo(), at.hi()].iter().all(|&x| near(x, t))
+                && [moved.lo(), moved.hi()].iter().all(|&x| near(x, dt)),
+            "parameter {k} over Interval: {at:?} moving at {moved:?}, for {t} at {dt}"
+        );
+    }
+}
+
+/// **An edge that meets a spline face's boundary is split, and splits the
+/// boundary edge, at parameters that carry the model's tangents**, at a
+/// dual over either base. The edge is the cubic
+/// `(0.3t − 0.12, 0.03t² − 0.01t³)` sliding along `x` at unit rate, and the
+/// boundary the line `x = 0`. They meet at `t = 0.4`, which moves at
+/// `−1/0.3`, and at `y + 1` on the line, which moves at
+/// `(0.06t − 0.03t²)·(−1/0.3) = −0.064`. The parameters are read off the
+/// split bodies.
+///
+/// Mutant: either parameter stored as the search left it, red at
+/// `Dual<Interval>`: a zero tangent.
+#[test]
+fn an_edge_splits_with_a_spline_faces_boundary_at_the_models_tangents() {
+    let cubic = [(-0.12, 0.0), (-0.02, 0.0), (0.08, 0.01), (0.18, 0.02)]
+        .map(|(x, y)| Point3::new(x, y, 0.0));
+    let rate = -1.0 / 0.3;
+    splits_at(
+        (&[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], &cubic),
+        (&CHORD_ON_Y, true),
+        [(0.4, rate), (1.004_16, (0.06 * 0.4 - 0.03 * 0.16) * rate)],
+    );
+}
+
+/// **The tangents are read where the two curves meet, and not where a
+/// search from the boundary edge's middle ends.** The boundary is the
+/// skewed parabola `(3s² − 2s, 12s(1 − s))`, met at `s = 0.1`, the point
+/// `(−0.17, 1.08)`, on the arm that rises from its start. Its middle is
+/// past the turn, and the gap to that point falls from there down the other
+/// arm, to a foot `0.8` away. The edge is `(0.4t − 0.37, 0.98 + 0.4t²)`,
+/// sliding along `x` at unit rate, and meets it at `t = 1/2`. The two rates
+/// solve `0.4t′ + 1 = −1.4s′` and `0.4t′ = 9.6s′`: `s′ = −1/11`,
+/// `t′ = −24/11`.
+///
+/// Mutant: the boundary edge's place searched from its middle, red on `t′`.
+#[test]
+fn a_tangent_is_read_on_the_arm_of_the_boundary_the_edge_meets() {
+    let edge = [(-0.37, 0.98), (-0.17, 0.98), (0.03, 1.38)].map(|(x, y)| Point3::new(x, y, 0.0));
+    let arc = [(0.0, 0.0), (-1.0, 6.0), (1.0, 0.0)].map(|(x, y)| Point3::new(x, y, 0.0));
+    splits_at(
+        (&ARC_KNOTS, &edge),
+        (&arc, false),
+        [(0.5, -24.0 / 11.0), (0.1, -1.0 / 11.0)],
+    );
+}
+
+/// **Where the edge runs parallel to the boundary it meets, its parameter
+/// has no tangent, and the arm refuses at a dual by the storing door's own
+/// refusal**: an arc of the unit circle about `(−1, 0, 0)` touches the line
+/// `x = 0` at the origin. At `f64` the arm answers.
+#[test]
+fn an_edge_parallel_to_a_spline_faces_boundary_refuses_at_a_dual() {
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls curved_face_arm, which
+    // carries the bound; reads no bracket of its own
+    fn touch<T: geom_core::Bounds + crate::props::AtRestPolicy>()
+    -> Result<super::CurvedEvent<T>, BooleanError> {
+        let mut a = Body::<T>::new();
+        let frame = CylFrame {
+            origin: Point3::new(-1.0, 0.0, 0.0),
+            ..CylFrame::canonical(1.0)
+        };
+        cyl_wall_sheet(&mut a, frame, (-0.4, 0.5), (0.0, 1.0), Tol::witness());
+        let rim = a
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let curve = super::certified(a.proven_edge(e)).unwrap();
+                let at = curve.carrier().eval(curve.params().0);
+                matches!(curve.carrier(), Curve3::Circle(_)) && geom_core::Bounds::hi(at.z) < 0.5
+            })
+            .expect("the rim at z = 0");
+        let (mut b, face, _) =
+            spline_sheet_at::<T>(&ARC_KNOTS, &CHORD_ON_Y, &[1.0; 3], Vec3::unit_z());
+        against_a_spline_face((&a, rim), (&mut b, face))
+    }
+    let plain = touch::<f64>();
+    assert!(
+        matches!(plain, Ok(super::CurvedEvent::Pierce { .. })),
+        "{plain:?}"
+    );
+    let lifted = touch::<geom_core::Dual64>();
+    assert!(
+        matches!(
+            lifted,
+            Err(BooleanError::CrossingNotStored {
+                why: geom_brep::curve_face::StoreRefusal::FlatSlope(None),
+                ..
+            })
+        ),
+        "{lifted:?}"
+    );
+    let family = touch::<geom_core::DualInterval>();
+    assert!(
+        matches!(
+            &family,
+            Err(BooleanError::Escalated { diag, .. })
+                if diag.predicate == Some("curve_face_lift_slope")
+        ),
+        "{family:?}"
     );
 }

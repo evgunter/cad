@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::{
-    CancelToken, ContentKey, Dimension, Distribution, DocEdit, EvalOptions, EvalScalar, Evaluation,
-    Formula, FreeVar, LoopProgram, NamingKey, Node, OwnRecord, ProfileDoc, ProfileProgram,
-    RecipeNodeId, SlotId, SlotValue, UnitSym, VarDecl, VarName, evaluate,
+    CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
+    LoopProgram, Node, OwnRecord, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SlotValue,
+    UnitSym, VarDecl, VarName, eval::ContentKey, eval::EvalScalar, eval::NamingKey, evaluate,
 };
 use geom_core::{Interval, Sym, SymBudget, Tol};
 
@@ -213,8 +213,8 @@ fn every_replay_of_one_document_has_one_key_per_node() {
     for id in &unbound.order {
         assert!(
             matches!(
-                unbound.result(*id),
-                Some(editor_core::NodeResult::Failed(e)) if matches!(
+                crate::fixture::own_failure(&unbound, *id),
+                Some(e) if matches!(
                     &e.kind,
                     editor_core::NodeErrorKind::ParamBox {
                         source: editor_core::analysis::ParamBoxError::AxisUnbound {
@@ -226,7 +226,7 @@ fn every_replay_of_one_document_has_one_key_per_node() {
             ),
             "no session over the width: node {} refuses at the axis door: {:?}",
             id.0,
-            unbound.result(*id)
+            unbound.stand(*id)
         );
     }
 }

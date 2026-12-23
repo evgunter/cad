@@ -103,16 +103,16 @@ fn gate_sequence_is_data_independent_within_a_class() {
     assert_eq!(
         tail,
         [
-            "fillet_leg_reach",
-            "fillet_leg_reach",
-            "fillet_half_turn",
-            "fillet_leg_fit",
-            "fillet_leg_fit",
-            "fillet_leg_reach",
-            "fillet_leg_reach",
-            "fillet_half_turn",
-            "fillet_leg_fit",
-            "fillet_leg_fit"
+            profile::Gate::FilletLegReach.key(),
+            profile::Gate::FilletLegReach.key(),
+            profile::Gate::FilletHalfTurn.key(),
+            profile::Gate::FilletLegFit.key(),
+            profile::Gate::FilletLegFit.key(),
+            profile::Gate::FilletLegReach.key(),
+            profile::Gate::FilletLegReach.key(),
+            profile::Gate::FilletHalfTurn.key(),
+            profile::Gate::FilletLegFit.key(),
+            profile::Gate::FilletLegFit.key()
         ],
         "full sequence: {c:?}"
     );

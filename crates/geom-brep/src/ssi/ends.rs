@@ -123,7 +123,7 @@ pub(crate) enum Operands<'a> {
     /// A residual side and a NURBS wall (the 1×2 lane): the wall's
     /// pcurve carries the chart tube, read against the partner's form.
     Implicit {
-        /// The partner: a plane, cylinder, sphere or torus.
+        /// The partner: a plane, cylinder, cone, sphere or torus.
         partner: &'a Surface<f64>,
         /// The wall operand.
         wall: &'a SsiOperand<'a, f64>,

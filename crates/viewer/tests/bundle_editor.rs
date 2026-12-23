@@ -339,7 +339,7 @@ fn removing_a_mate_from_a_turned_copy_keeps_it_where_it_stands() {
     let struck = PlacementEditor::edit_striking(doc, mate).expect("the rest is a mate");
     assert!(
         struck.rows()[0].struck(),
-        "the tree's remove opens it struck"
+        "the graph's remove opens it struck"
     );
     let draft = struck
         .proposal(doc, ev, tol)
@@ -697,7 +697,7 @@ fn a_turn_at_the_chains_pole_is_said_dropped() {
 
 /// **A placement's value rows in Properties name their freedom**: each
 /// row is called by the coordinate its value sets, as the editor's own
-/// rows and the tree's constraint rows are, so post_b's slides along
+/// rows and the graph's constraint rows are, so post_b's slides along
 /// `x`, `y` and `z` read apart.
 #[test]
 fn a_value_row_in_properties_names_its_axis() {

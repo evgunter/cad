@@ -1,6 +1,8 @@
 //! [`Curve3::foot`] and [`Curve3::on_carrier`] on every kind: a point a
 //! stated number of zero bands off the carrier, read at its foot.
 
+use crate::curves::on_carrier::CarrierRead;
+use crate::curves::one_foot::FootRead;
 use geom_core::{Band, Point3, Vec3};
 
 use super::{CarrierEscalation, CarrierRefusal, OnCarrier, PieceWalkRefusal};
@@ -313,7 +315,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
         !rec.recorded()
             .escalations
             .iter()
-            .any(|e| e.predicate() == "curve_foot_nearer"),
+            .any(|e| e.predicate() == FootRead::Nearer.key()),
         "the polish's tie-break is a heuristic's and stays out of the log"
     );
     for r in [0.05, 1e-3] {
@@ -322,7 +324,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
             .recorded()
             .escalations
             .iter()
-            .filter(|e| e.predicate().starts_with("curve_carrier_piece"))
+            .filter(|e| e.predicate().starts_with(CarrierRead::Piece.key()))
             .count();
         assert_eq!(
             name(read),
@@ -417,7 +419,7 @@ fn a_carrier_past_the_box_reads_a_point_on_it_conservatively() {
 /// is posed shallow there, its residual reads in the band's zero, so the
 /// held end is neither claimed nor bracketed and the foot is the seed,
 /// admitted by nothing. Its gap reads zero, and that is refused
-/// (`curve_carrier_unadmitted`) rather than read `On`. Red under
+/// (`CarrierRead::Unadmitted`) rather than read `On`. Red under
 /// `ONE_FOOT_MUTANT=seed-admitted`.
 #[test]
 fn a_seed_no_search_admitted_certifies_no_parameter() {
@@ -431,7 +433,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
     );
     let got = foot.on_carrier(band());
     assert!(
-        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some("curve_carrier_unadmitted")),
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some(CarrierRead::Unadmitted.key())),
         "{got:?}"
     );
 }
@@ -592,10 +594,17 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span.rs",
-            2,
+            3,
             "`Span::place` reads the ends' sides at the seed, and whether the foot over \
              the span was held at an end, where the chord and the span's walk decide; \
-             `Span::read` takes `On`'s `t` for `Reading::On`",
+             `Span::read` takes `On`'s `t` for `Reading::On`; `Span::beside` starts the \
+             closest pair's polish at it",
+        ),
+        (
+            "topo/src/clearance/part_distance.rs",
+            1,
+            "a row's chord takes its ends at points of the edge, near the places it asks \
+             for: any point of the edge will do",
         ),
         (
             "geom-brep/src/curve_pair/span_rows.rs",
@@ -612,6 +621,12 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              on a closed carrier, and its last is the far end's parameter on the kept \
              carrier: the foot's parameter taken as the end's, which no reading certifies \
              (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
+        ),
+        (
+            "topo/src/clearance/part_distance.rs",
+            1,
+            "the farthest-from-edge rows build a chord's ends on the edge from the foot \
+             near each: a fixture's points, which no reading decides",
         ),
         (
             "topo/src/solid_contain/curved_edges.rs",
@@ -985,8 +1000,8 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
 /// **A point on a circle's axis is read at a chosen parameter, alike at
 /// every scalar**: its angle is undefined, so the foot's parameter is
 /// chosen and its gap `|q − C(t)|` read there. At the centre, `f64` and a
-/// zero-width `Interval` box log the same `curve_carrier_gap` and
-/// `curve_carrier_clear`, and neither claims the parameter nearest. Over
+/// zero-width `Interval` box log the same `CarrierRead::Gap` and
+/// `CarrierRead::Clear`, and neither claims the parameter nearest. Over
 /// a wide box about the axis, the gap holds `|q − C(t)|` for each member
 /// at the chosen `t`. Red where the chosen foot keeps the nearest claim,
 /// and where the enclosure's whole turn is read as the parameter (its gap
@@ -1017,7 +1032,7 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
     assert!(
         logged(&at_f64)
             .iter()
-            .any(|(p, _)| *p == "curve_carrier_gap"),
+            .any(|(p, _)| *p == CarrierRead::Gap.key()),
         "the gap is logged: {:?}",
         logged(&at_f64)
     );
@@ -1216,4 +1231,103 @@ fn a_direction_whose_squares_underflow_still_has_an_angle() {
         clearance.lo() <= 5.0 && 5.0 <= clearance.hi(),
         "5e-324: {clearance:?}"
     );
+}
+
+/// **A point on a line or a circle reads on its carrier over a box of
+/// real width**, whichever of the two moves: its foot is in closed form,
+/// so no other candidate lengthens its gap, and the gap is zero at every
+/// member. A point held off the carrier reads off over the same box. Red
+/// if the gap's reading takes the closed foot's reach as an unknown.
+#[test]
+fn a_point_on_a_closed_kind_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Size, Sym, SymBudget, UnitVec3};
+    type Boxed = Sym<Interval>;
+    let f = Boxed::from_f64;
+    let at = |x: Boxed, y: f64, z: f64| Point3::new(x, f(y), f(z));
+    let up = Vec3::new(f(0.0), f(0.0), f(1.0));
+    let along = Vec3::new(f(1.0), f(0.0), f(0.0));
+    let line = |origin, dir| Curve3::line(origin, UnitVec3::new(dir, "rows", band()).unwrap());
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for w in [1e-6, 1e-4, 1e-2] {
+        let read = |case: &str| {
+            with_session(budget, || {
+                let r = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("closed_foot_radius")),
+                    Interval::from_bounds(0.5 - w, 0.5 + w),
+                    0.5 - w,
+                    0.5 + w,
+                );
+                let origin = at(f(0.0), 0.0, 0.0);
+                let (carrier, q, near) = match case {
+                    "a point slides on a line" => (line(origin, along), at(r, 0.0, 0.0), 0.5),
+                    "a line moves with its point" => {
+                        (line(at(r, 0.0, 0.0), up), at(r, 0.0, 0.5), 0.5)
+                    }
+                    "a circle grows with its point" => (
+                        Curve3::circle(origin, up, Size::fixture(r), along),
+                        at(r, 0.0, 0.0),
+                        0.0,
+                    ),
+                    "off the line" => (line(at(r, 0.0, 0.0), up), at(r, 1e-3, 0.5), 0.5),
+                    _ => unreachable!("a named case"),
+                };
+                name(carrier.on_carrier(q, f(near), band()))
+            })
+            .0
+        };
+        for case in [
+            "a point slides on a line",
+            "a line moves with its point",
+            "a circle grows with its point",
+        ] {
+            assert_eq!(read(case), "on", "{case}, box ±{w:e}");
+        }
+        assert_eq!(read("off the line"), "off", "off the line, box ±{w:e}");
+    }
+}
+
+/// **A point at a spline's held end reads on over a box**: the end is the
+/// model's own parameter, so its gap is read alone as a closed form's is,
+/// and where the net moves with the point it is zero at every member. Red
+/// if only a line's and a circle's foot is read alone.
+#[test]
+fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget};
+    type Boxed = Sym<Interval>;
+    let f = Boxed::from_f64;
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for w in [1e-6, 1e-4, 1e-2] {
+        for off in [0.0, 1e-3] {
+            let got = with_session(budget, || {
+                let r = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("held_end_slide")),
+                    Interval::from_bounds(-w, w),
+                    -w,
+                    w,
+                );
+                let c: Curve3<Boxed> = spline().fixture_at(geom_core::lift::Embed);
+                let Curve3::Nurbs(net) = c else {
+                    unreachable!("a spline")
+                };
+                let slide = Vec3::new(r, f(0.0), f(0.0));
+                let c = Curve3::Nurbs(std::sync::Arc::new(net.map_points(|p| p + slide)));
+                // Beyond the start, against the end's tangent.
+                let q = Point3::new(r - f(off), f(0.0), f(0.0));
+                let foot = c.foot_within(q, (f(0.0), f(1.0)), f(0.0), band());
+                assert!(matches!(foot.held, super::Held::Model), "{:?}", foot.held);
+                name(foot.on_carrier(band()))
+            })
+            .0;
+            let want = if off == 0.0 { "on" } else { "off" };
+            assert_eq!(got, want, "off {off:e}, box ±{w:e}");
+        }
+    }
 }

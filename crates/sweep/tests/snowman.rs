@@ -839,13 +839,13 @@ fn the_snowman_waist_fillets() {
         },
         "the union's waist",
     );
-    let req = sweep::blend::battery::BlendRequest {
+    let req = sweep::blend::BlendRequest {
         body: &body,
         records: &topo::ContactRecords::default(),
         meets: sweep::blend::Meet::edges(waist.clone()),
         size: geom_core::Size::fixture(r),
     };
-    let verdict = sweep::blend::battery::run_battery(&req, Band::linear(Tol::witness()).unwrap())
+    let verdict = sweep::blend::run_battery(&req, Band::linear(Tol::witness()).unwrap())
         .unwrap_or_else(|e| panic!("the battery passes the waist: {e:?}"));
     let arms: Vec<_> = verdict
         .chains

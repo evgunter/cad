@@ -11,8 +11,8 @@ use crate::eval6_placers_over_instances::cube_doc;
 use crate::fixture;
 use editor_core::{
     BodyRead, Dimension, DocEdit, EditError, EntityKind, Evaluation, Formula, MeasurePrimitive,
-    Node, NodeError, NodeErrorKind, NodeResult, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
-    SnapshotError, StableName, ValuePayload, VarId,
+    Node, NodeError, NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, RoleSeg, SnapshotError,
+    StableName, ValuePayload, VarId,
 };
 use fixture::{insert, len, run};
 use geom_core::Tol;
@@ -61,9 +61,9 @@ fn least_x(ev: &Evaluation<f64>, id: RecipeNodeId) -> f64 {
 }
 
 fn error_of(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(NodeError { kind, .. })) => kind,
-        other => panic!("node {id} must fail typed, got {other:?}"),
+    match crate::fixture::own_failure(ev, id) {
+        Some(NodeError { kind, .. }) => kind,
+        None => panic!("node {id} must fail typed, got {:?}", ev.stand(id)),
     }
 }
 
@@ -153,7 +153,7 @@ fn a_member_read_at_the_familys_own_index_is_stored_as_written() {
     assert!(
         fixture::gathered(&ev, fillet).len() == 3,
         "a fillet of every member: {:?}",
-        ev.result(fillet)
+        ev.stand(fillet)
     );
 }
 
@@ -267,9 +267,11 @@ fn a_per_copy_selection_reads_the_next_member() {
     let ev = eval(&doc);
     // A family of measures is no one value: its members are its result's.
     let members = ev
-        .result(gap)
-        .and_then(editor_core::NodeResult::members)
-        .unwrap_or_else(|| panic!("a family of measures: {:?}", ev.result(gap)));
+        .stand(gap)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .map(|family| &family.members)
+        .unwrap_or_else(|| panic!("a family of measures: {:?}", ev.stand(gap)));
     let gaps: Vec<f64> = members
         .members
         .iter()
@@ -303,7 +305,7 @@ fn a_selection_of_an_empty_member_refuses_empty_operand() {
     assert!(
         matches!(error_of(&ev, fillet), NodeErrorKind::EmptyOperand { input } if *input == cut),
         "the empty member is an empty operand: {:?}",
-        ev.result(fillet)
+        ev.stand(fillet)
     );
 }
 

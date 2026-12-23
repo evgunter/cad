@@ -34,7 +34,6 @@ use topo::{ClearanceLaneOf, POSE_UNIT_NORM};
 use super::anchor::{self, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
 use super::{BooleanValue, NodeErrorKind, PoseValue, SplitSide, Stand, ValuePayload};
-use crate::decision::Decision;
 use crate::mate::solve::distance_from;
 use crate::names::{self, NameTable, SplitHalf};
 use crate::node::{Axis3, Node, RecipeNodeId, SlotId};
@@ -1241,7 +1240,7 @@ where
                     *orient,
                     arm,
                     b,
-                    crate::mate::value::DATUM_SELECTION_POLE,
+                    crate::mate::MateRead::DatumSelectionPole,
                 )?;
                 if found.is_some() {
                     own = Some(crate::mate::value::DatumChart::new(
@@ -1430,7 +1429,7 @@ fn place<T: topo::AtRestPolicy + Decide>(
 
 /// **The port of `at` the read `var` reads**: a split's half by its
 /// variable, 0 for every other read.
-fn port_of<P: crate::ProfilePayload>(
+fn port_of<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     var: crate::VarId,
     at: RecipeNodeId,
@@ -1689,19 +1688,27 @@ pub(crate) fn band(tol: Tol) -> Result<Band, NodeErrorKind> {
     Band::linear(tol).map_err(NodeErrorKind::Band)
 }
 
-/// **The funnel site name** of this layer's direction-length
-/// decision — a transform's rotation axis, a pattern's direction, and
-/// the mate solve's re-derivation of both from the recipe. A roster
-/// carrier (`docs/K-REPORT.md`, "The inventory method, restated"); one
-/// constant, so the telemetry and an escalation report the same name.
-pub(crate) const EVAL_DIRECTION_NORM: &str = "eval_direction_norm";
+geom_core::decisions! {
+    /// **What the evaluation decides of its own.**
+    pub enum EvalRead {
+        /// Whether a direction has a length: a transform's rotation
+        /// axis, a pattern's direction, and the mate solve's
+        /// re-derivation of both from the recipe.
+        DirectionNorm,
+        /// Whether a revolve makes a full turn ([`turns_off`]).
+        RevolveFullTurn,
+    }
+}
 
 /// What each of this layer's decisions decides, in words
 /// (`crate::decision::words` reads them).
 pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
-    (EVAL_DIRECTION_NORM, geom_core::DIRECTION_LENGTH_SUBJECT),
     (
-        "revolve_full_vs_partial",
+        EvalRead::DirectionNorm.key(),
+        geom_core::DIRECTION_LENGTH_SUBJECT,
+    ),
+    (
+        EvalRead::RevolveFullTurn.key(),
         "whether the revolve makes a full turn",
     ),
 ];
@@ -1712,7 +1719,7 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
 ///
 /// The decision is the kernel's one body
 /// ([`geom_core::decide_unit_direction`]); this adds the funnel name
-/// ([`EVAL_DIRECTION_NORM`]) and the ROLE word each refusal carries, so
+/// ([`EvalRead::DirectionNorm`]) and the ROLE word each refusal carries, so
 /// a user reads which vector of theirs was refused.
 ///
 /// **Two names, one body** (Ev's ruling on the direction-family home):
@@ -1729,8 +1736,7 @@ pub(crate) fn unit<T: Decide>(
     role: &'static str,
     band: Band,
 ) -> Result<UnitVec3<T>, NodeErrorKind> {
-    let decision = Decision::DirectionNorm;
-    UnitVec3::new(v, decision.name(), band).map_err(|e| {
+    UnitVec3::new(v, EvalRead::DirectionNorm, band).map_err(|e| {
         refusal(e, role, |source| {
             if role == crate::placement::PLACEMENT_AXIS_ROLE {
                 NodeErrorKind::PlacementAxisEscalated { source }
@@ -2121,17 +2127,17 @@ fn validation_refusal(error: profile::ProfileError, written: &crate::WrittenAt) 
 }
 
 /// The kernel loops `error` names, ascending
-/// ([`profile::ErrorPlaces::loops_touched`]).
+/// ([`profile::validate::ErrorPlaces::loops_touched`]).
 fn kernel_loops_named(error: &profile::ProfileError) -> Vec<usize> {
     error.places().loops_touched()
 }
 
 /// **What a guided second pass decides at `f64` over the nominal**: the
 /// first pass's decisions less those guidance pins
-/// ([`profile::PINNED_UNDER_GUIDANCE`]), each mark kept in its place
+/// ([`profile::validate::PINNED_UNDER_GUIDANCE`]), each mark kept in its place
 /// among the verdicts that stay.
 fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded {
-    let pinned = |name: &str| profile::PINNED_UNDER_GUIDANCE.contains(&name);
+    let pinned = |name: &str| profile::validate::PINNED_UNDER_GUIDANCE.contains(&name);
     let kept_before = |k: usize| {
         all.verdicts[..k.min(all.verdicts.len())]
             .iter()
@@ -2535,7 +2541,7 @@ fn wire_revolve<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
     // Kernel contract: exactly-full must SAY Full. Anything else wires
     // Partial and the kernel's own classification rules on it.
     let angle = slot_scalar(vals, SlotId::RevolveAngle);
-    let revolution = match turns_off(Decision::RevolveFullTurn, angle, T::tau(), b)? {
+    let revolution = match turns_off(EvalRead::RevolveFullTurn, angle, T::tau(), b)? {
         Sign::Zero => Revolution::Full,
         _ => Revolution::Partial(angle),
     };
@@ -2898,7 +2904,7 @@ mod ladder {
 
     /// Rung 1: `NodeGone` with the deleted-vs-foreign split, taken
     /// from the one home that mints it ([`ResolveError::node_gone`]).
-    pub(super) fn live<'n, P: crate::ProfilePayload>(
+    pub(super) fn live<'n, P: crate::program::ProfilePayload>(
         name: &'n StableName,
         doc: &crate::doc::Doc<P>,
         read: crate::VarId,
@@ -2922,7 +2928,7 @@ mod ladder {
     /// names at its kind ([`crate::var::Select::fault`]), and every
     /// `NameTable` door that seats a row holds its key at its name's
     /// kind, so it panics.
-    pub(super) fn resolve_key<K: Denoted, P: crate::ProfilePayload>(
+    pub(super) fn resolve_key<K: Denoted, P: crate::program::ProfilePayload>(
         name: &StableName,
         doc: &crate::doc::Doc<P>,
         read: crate::VarId,
@@ -3069,7 +3075,7 @@ fn select_one<T: topo::AtRestPolicy + Decide>(
 ///
 /// [`NodeErrorKind::UnresolvedRead`] for a read no live operation
 /// defines, `refuse`'s for a name the ladder refuses.
-pub(crate) fn resolve_name<P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+pub(crate) fn resolve_name<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
     doc: &crate::doc::Doc<P>,
     results: &View<'_, T>,
     slot: crate::OperandSlot,
@@ -3090,7 +3096,7 @@ pub(crate) fn resolve_name<P: crate::ProfilePayload, T: Decide + topo::AtRestPol
 
 /// `name`, read through `read`, resolved in `table` under the
 /// [`ladder`] into an entity of the name's own kind.
-fn resolve_in<P: crate::ProfilePayload>(
+fn resolve_in<P: crate::program::ProfilePayload>(
     name: &names::StableName,
     doc: &crate::doc::Doc<P>,
     read: crate::VarId,
@@ -3130,7 +3136,11 @@ fn resolve_in<P: crate::ProfilePayload>(
 /// cell or point to measure (`docs/DESIGN.md` `[topology.conventions]`),
 /// [`NodeErrorKind::MeasureRefUnreadable`] for a value holding no such
 /// body.
-pub(crate) fn reference_body<'r, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
+pub(crate) fn reference_body<
+    'r,
+    P: crate::program::ProfilePayload,
+    T: topo::AtRestPolicy + Decide,
+>(
     doc: &crate::doc::Doc<P>,
     results: &'r View<'_, T>,
     slot: crate::OperandSlot,
@@ -3146,7 +3156,11 @@ pub(crate) fn reference_body<'r, P: crate::ProfilePayload, T: topo::AtRestPolicy
 /// # Errors
 ///
 /// As [`reference_body`].
-pub(crate) fn reference_body_in<'e, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
+pub(crate) fn reference_body_in<
+    'e,
+    P: crate::program::ProfilePayload,
+    T: topo::AtRestPolicy + Decide,
+>(
     doc: &crate::doc::Doc<P>,
     ev: &'e super::Evaluation<T>,
     slot: crate::OperandSlot,
@@ -3157,7 +3171,7 @@ pub(crate) fn reference_body_in<'e, P: crate::ProfilePayload, T: topo::AtRestPol
 }
 
 /// [`reference_body`] of what a read of `at` found.
-fn body_landed<'a, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
+fn body_landed<'a, P: crate::program::ProfilePayload, T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<P>,
     found: Option<super::Stand<'a, T>>,
     slot: crate::OperandSlot,
@@ -4275,18 +4289,25 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
     Ok(results.with_replaced(replaced))
 }
 
-/// **The table a read of member `at` of `family` at its port `port`
-/// holds** ([`reads::member_projected`], `xs[i]`): for the test support only.
+/// **The table a read of member `at` of the family `node` evaluated to
+/// holds at its port `port`** ([`reads::member_projected`], `xs[i]`):
+/// for the test support only. `None` where `node` evaluated to no
+/// family.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
-    family: &Arc<super::FamilyResult<T>>,
+    ev: &super::Evaluation<T>,
+    node: RecipeNodeId,
     port: u8,
     at: &[i64],
-) -> Result<Arc<NameTable>, NodeErrorKind> {
-    let (_, _, value) = reads::member_projected(family, port, at)?;
-    Ok(value
-        .output(0)
-        .map_or_else(Arc::default, |names| Arc::new(names.table().clone())))
+) -> Option<Result<Arc<NameTable>, NodeErrorKind>> {
+    let family = ev.result(node).and_then(super::NodeResult::family)?;
+    Some(
+        reads::member_projected(family, port, at).map(|(_, _, value)| {
+            value
+                .output(0)
+                .map_or_else(Arc::default, |names| Arc::new(names.table().clone()))
+        }),
+    )
 }
 
 /// **One piece of a copy, read by its pick** ([`crate::VarDef::Pick`]):
@@ -6257,13 +6278,13 @@ pub(crate) use reads::{FamilyOf, Reads, Seats, SeenRead, View, seen_reads};
 /// radial extent the angle sweeps at, is the kernel's for the revolve
 /// and not in hand for the pattern's derived offset.
 fn turns_off<T: Decide>(
-    decision: Decision,
+    decision: EvalRead,
     angle: T,
     whole: T,
     band: Band,
 ) -> Result<Sign, NodeErrorKind> {
-    geom_core::k_stats::decide_flagged(decision.name(), angle.max(-angle) - whole, band, "F14")
-        .map_err(|source| NodeErrorKind::Escalated { source })
+    geom_core::k_stats::decide_flagged(decision, angle.max(-angle) - whole, band, "F14")
+        .map_err(|e| NodeErrorKind::Escalated { source: e.erased() })
 }
 
 // ---------------------------------------------------------------------

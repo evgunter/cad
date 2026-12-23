@@ -44,6 +44,21 @@ use pncad::document::{SolvedPoses, solve_document};
 use pncad::geom_core::Point3;
 use viewer::camera::Camera;
 
+/// **The box named `label` as the graph strip paints it**, which is
+/// under a clip that starts right below the strip's header; `None` when
+/// no part of it is on screen.
+#[cfg(feature = "app")]
+pub fn box_in_strip<'d>(
+    d: &'d viewer::app::drive::Driver,
+    label: &str,
+) -> Option<&'d viewer::app::drive::Landed> {
+    let header = d.find("Find a node", 0).expect("the strip's header").y;
+    d.screen().iter().find(|landed| {
+        let under = landed.clip.top() - header;
+        landed.text == label && (0.0..20.0).contains(&under) && landed.visible().is_some()
+    })
+}
+
 /// **The placements of `doc` solved under `session`'s own seam** —
 /// each mated part resolved through the session's resolver the way its
 /// landed evaluation resolved it (`DocSession::eval_options`), through
@@ -765,11 +780,11 @@ pub fn plane_inside(face: pncad::document::Operand, depth: f64) -> viewer::sessi
 
 /// **Every row of the session's graph built**: `Ok`, but a
 /// `new_space()`'s, which has no result to wear
-/// (`viewer::tree::RowStatus::NoResult`). `what` names the moment.
+/// (`viewer::nodes::RowStatus::NoResult`). `what` names the moment.
 pub fn assert_every_row_built(session: &DocSession, what: &str) {
-    use viewer::tree::RowStatus;
+    use viewer::nodes::RowStatus;
     let doc = session.graph_doc();
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         let want = if doc.node(row.id).is_some_and(viewer::graph::is_new_space) {
             RowStatus::NoResult
         } else {
@@ -779,32 +794,32 @@ pub fn assert_every_row_built(session: &DocSession, what: &str) {
     }
 }
 
-/// **One node's row out of a tree render.**
+/// **One node's row out of a graph render.**
 ///
 /// Panics rather than answering `None`: every id these rows pass is
 /// one the document holds, so a missing row is the failure, not a
 /// case to handle.
-pub fn row_of(rows: &[viewer::tree::TreeRow], id: RecipeNodeId) -> &viewer::tree::TreeRow {
+pub fn row_of(rows: &[viewer::nodes::NodeRow], id: RecipeNodeId) -> &viewer::nodes::NodeRow {
     rows.iter()
         .find(|row| row.id == id)
         .unwrap_or_else(|| panic!("node {id:?} has a row"))
 }
 
 /// **A placement's constraints as the Properties pane lists them**
-/// ([`viewer::tree::constraint_rows`]), off the committed document.
+/// ([`viewer::nodes::constraint_rows`]), off the committed document.
 pub fn constraints_of(
     session: &viewer::session::DocSession,
     id: RecipeNodeId,
-) -> Vec<viewer::tree::ConstraintRow> {
+) -> Vec<viewer::nodes::ConstraintRow> {
     let doc = session.committed_doc();
     let node = doc
         .node(id)
         .unwrap_or_else(|| panic!("node {id:?} is in the document"));
-    viewer::tree::constraint_rows(id, node)
+    viewer::nodes::constraint_rows(id, node)
 }
 
-/// One node's row status out of a tree render ([`row_of`]).
-pub fn status_of(rows: &[viewer::tree::TreeRow], id: RecipeNodeId) -> viewer::tree::RowStatus {
+/// One node's row status out of a graph render ([`row_of`]).
+pub fn status_of(rows: &[viewer::nodes::NodeRow], id: RecipeNodeId) -> viewer::nodes::RowStatus {
     row_of(rows, id).status.clone()
 }
 
@@ -1320,7 +1335,7 @@ pub fn points_off_flat_faces(
 /// before ([`viewer::placement::PlacementEditor::pick_node`]): the editor,
 /// or what it said instead.
 #[allow(clippy::result_large_err)]
-pub fn tree_picked(
+pub fn graph_picked(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     node: RecipeNodeId,
 ) -> Result<viewer::placement::PlacementEditor, viewer::placement::PlacementEvent> {
@@ -1347,7 +1362,7 @@ pub fn view_picked(
 }
 
 /// **The Place tool on `half` of `split`**: the split picked whole in
-/// the tree, then its half chosen
+/// the graph, then its half chosen
 /// ([`viewer::placement::PlacementEditor::choose_half`]).
 #[allow(clippy::result_large_err)]
 pub fn half_picked(
@@ -1355,7 +1370,7 @@ pub fn half_picked(
     split: RecipeNodeId,
     half: pncad::select::SplitHalf,
 ) -> Result<viewer::placement::PlacementEditor, viewer::placement::PlacementEvent> {
-    let mut tool = tree_picked(doc, split)?;
+    let mut tool = graph_picked(doc, split)?;
     assert!(
         tool.awaiting_half()
             .is_some_and(|waits| waits.id() == split),

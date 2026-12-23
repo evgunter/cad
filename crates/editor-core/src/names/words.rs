@@ -73,6 +73,8 @@
 //! The sentence is built from an explicit stack, never the call stack,
 //! so a name nested past every thread's stack renders.
 
+pub(crate) mod beside;
+
 use crate::{Sentence, sentence};
 use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
@@ -612,14 +614,27 @@ fn expand<'n, 's>(
     if !detail.opens(pos) {
         return vec![text(kind_np(name.kind))];
     }
+    let walk = walk(name, by);
+    let feature = sentence!(by.node(walk.leaf.node));
+    assembled(&walk, feature, pos, by, detail)
+}
+
+/// A walked name as the pieces it is said by, `feature` the words for the
+/// node that made its leaf.
+fn assembled<'n, 's>(
+    Walk { steps, leaf }: &Walk<'n>,
+    feature: Sentence,
+    pos: &[u16],
+    by: Speaker<'s>,
+    detail: &Detail,
+) -> Vec<Item<'n, 's>> {
     let mut cites = Cites {
         pos,
         next: 0,
         detail,
         by,
     };
-    let Walk { steps, leaf } = walk(name, by);
-    let levels = levels(&steps);
+    let levels = levels(steps);
     let last = levels.len() - 1;
     let mut items: Vec<Item<'n, 's>> = Vec::new();
     for (k, (_, level)) in levels.iter().enumerate() {
@@ -631,7 +646,7 @@ fn expand<'n, 's>(
     let said_whole = cites.said_whole_within(leaf);
     items.extend(head(leaf, by, &mut cites));
     if !said_whole {
-        items.push(text(sentence!(" of ", by.node(leaf.node))));
+        items.push(text(sentence!(" of ", feature)));
     }
     for (k, (joins, level)) in levels.iter().enumerate().rev() {
         if k < last {
@@ -670,6 +685,37 @@ fn expand<'n, 's>(
         items.push(text(")"));
     }
     items
+}
+
+/// **A name's own words** ([`beside`]): its role and `feature`, the
+/// words for the node that made its leaf, with no join it carries and each
+/// thing its role cites said by its kind alone.
+pub(crate) fn own(name: &StableName, by: Speaker<'_>, feature: Sentence) -> Sentence {
+    let mut walk = walk(name, by);
+    walk.steps.retain(|step| matches!(step, Step::Wrap(_)));
+    let closed = Detail::Open(BTreeSet::new());
+    let mut out = Sentence::new();
+    for item in assembled(&walk, feature, &[], by, &closed) {
+        match item {
+            Item::Text(words) => out.append(words),
+            Item::Name(cited, ..) => out.append(kind_np(cited.kind).into()),
+        }
+    }
+    out
+}
+
+/// **The reads `name`'s entity was carried through**, outermost first,
+/// each with the node that carried it: two bodies of one table that hold
+/// one feature differ in one.
+pub(crate) fn carried(name: &StableName) -> Vec<(RecipeNodeId, crate::VarId)> {
+    walk(name, Speaker::TAG)
+        .steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::Join(Join { at, read }) => Some((*at, *read)),
+            Step::Wrap(_) => None,
+        })
+        .collect()
 }
 
 /// The words a join says after the name it carried: what the carrying

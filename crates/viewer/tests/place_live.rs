@@ -544,7 +544,7 @@ fn every_way_out_of_a_held_draft_says_it() {
             "the document changed under them",
         ),
     ];
-    let on = viewer::tree::name_of(doc, copy);
+    let on = viewer::nodes::name_of(doc, copy);
     for (door, leave, why) in &doors {
         let mut tools = Tools::new();
         tools.open_placement(held.clone());
@@ -608,7 +608,7 @@ fn closing_loses_only_what_lands_nowhere() {
     assert!(tool.pick(session.doc(), top).is_none());
     assert!(offered(&session, &mut tool).is_none(), "half a mate");
     assert_eq!(
-        tool.closing_loses().map(viewer::tree::Named::id),
+        tool.closing_loses().map(viewer::nodes::Named::id),
         Some(copy),
         "the side picked is lost"
     );
@@ -616,13 +616,14 @@ fn closing_loses_only_what_lands_nowhere() {
 
 /// **A placement that moved or went under a held draft says what was
 /// lost with it**, by the one loss sentence and nothing beside it; under
-/// a draft that held nothing, the reload is what is said.
+/// a draft that held nothing, a placement that went is said and one that
+/// moved is not, since the editor shows it as it is now.
 #[test]
 fn a_bundle_changed_under_a_held_mate_says_it_went() {
     let tol = Tol::witness();
     let (mut session, tool, copy) = small_placed_beside_wide("place-live-reload", tol);
     let held = flushed_across_spaces(&session, tool.clone());
-    let on = viewer::tree::name_of(session.committed_doc(), copy);
+    let on = viewer::nodes::name_of(session.committed_doc(), copy);
     let left = |event: &viewer::tools::ToolNotice| {
         use viewer::placement::PlacementEvent;
         use viewer::tools::ToolNotice;
@@ -667,7 +668,11 @@ fn a_bundle_changed_under_a_held_mate_says_it_went() {
             "{what}"
         );
         let events = quiet.reconcile(doc, session.landed_pair());
-        assert!(events.iter().any(left), "{what}: its own news: {events:?}");
+        assert_eq!(
+            events.iter().any(left),
+            what == "deleted",
+            "{what}: its own news: {events:?}"
+        );
         assert!(
             quiet.take_dropped(None).is_empty(),
             "{what}: nothing was held"

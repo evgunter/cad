@@ -40,12 +40,12 @@ answer is in, since it applies the same rule one type over.
 
 ## With Ev (PR 9965, 2026-12-23)
 
-Two designers agree on one final state, and it is asked as two
-decisions: a stored direction means the unit vector along its numbers,
-so an operation that can shift the length always makes its result unit
-again and moving a line changes no parameter; and no door takes three
-numbers for a direction on a caller's word. The reports, probes and
-rounds are on `analysis/design-fork/what-a-moved-direction-holds`.
+Two designers agree on one final state: one type for every direction
+that is stored or moved, holding its vector as made, whose one way out
+is a read of the unit vector; a line's parameter is arc length, and no
+motion changes it. Ev has said yes to its second part, that nothing can
+claim that three numbers are unit. The reports, probes and six rounds
+are on `analysis/design-fork/what-a-moved-direction-holds`.
 
 What the build owes, if Ev agrees:
 
@@ -62,8 +62,17 @@ What the build owes, if Ev agrees:
 - `half_turned` on a direction goes (no production caller). A
   reflection's image is the reflection's own act, so `Reflection` moves
   beside `RigidMotion`.
-- At `Interval`, a caller that can name its construction does; one that
-  must normalize has its box measured, and a row that goes from decided
-  to in band is reported before the push.
+- At `Interval` the read is each component's range over the box, found at
+  two corners, and not the plain quotient, which loses a verdict
+  (`round-4/A.md`). Only lines were converted for that measurement: run
+  the `Interval` and `Sym` rows over the other forty stored directions
+  (the editor's poses, axes and mate values, the revolve's and the
+  sweep's axes, `Seat::turn`), mates first. If a verdict is lost there
+  for good, the type divides when a direction is made; the rule stands,
+  and Ev is told.
+- It needs `a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop`
+  (PERF) with it, or a union costs 8% and not 4%.
+- `Frame::radial` and `slope_along` pass unit vectors as bare `Vec3`; they
+  return and take a direction.
 - `UnitVec2::turned_by` and `reflected_across` form products and never
   normalize: the same rule in the plane, weighed in this unit.

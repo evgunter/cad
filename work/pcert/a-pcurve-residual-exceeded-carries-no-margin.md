@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-12
 priority: P3
 cost: E
-refs: [a-spline-capped-boxs-chart-move-leaves-its-caps-pcurve-unminted]
+refs: [9052]
 ---
 
 

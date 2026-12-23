@@ -158,3 +158,8 @@ Moved from PREDTAIL to HONEONE on 2026-11-02, by `git mv`, when PREDTAIL merged 
 PRs 5500 and 5674 merged (2026-10-26, 2026-10-25). The per-point names of
 the re-census are still separate predicates on main, so the design question
 stands: one home for the sites that escalate and the sites that fold.
+
+## Census note (TRACE, `trace/cone-face-nappe`, 2026-12-23)
+
+The trace door adds one per-point read: `trace_cone_nappe` (`crates/topo/src/boolean/trace.rs`, `on_nappe`), a meeting's station along the axis from the apex, placed against the face's nappe. The face's own nappe it reads through the face-level home, `offset_nappe::face_nappe_reading` (`trace::face_held`), so it adds no face-level spelling.
+

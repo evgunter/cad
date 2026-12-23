@@ -644,7 +644,6 @@ fn deflated_roots<T: Decide>(
     let mid = geom::mid_param(t0, t1);
     let near_mid = |theta: T| geom::conic_period().near(theta, mid);
     let theta_a = apex.at;
-    let spread_phi = apex.spread.1 - theta_a;
     let (k, r, (rc, rs), _, rounding) = deflated(&h, theta_a);
     // atan2: harmonic — a harmonic's phase, read once
     let beta = rs.atan2(rc);
@@ -685,7 +684,7 @@ fn deflated_roots<T: Decide>(
     let mut found = [theta_a; 2];
     for (slot, phi) in [beta + spin, beta - spin].into_iter().enumerate() {
         let theta = near_mid(theta_a + phi);
-        let off = geom::separation(theta, theta_a) - width - spread_phi;
+        let off = geom::separation(theta, theta_a) - width - apex.spread;
         match decide(
             CONE_DEFLATED_CLEAR,
             Margin::of(off * conic.speed_lo()),
