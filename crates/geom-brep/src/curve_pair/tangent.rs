@@ -14,12 +14,17 @@
 //! second's, `a′` and `b′` the curves' derivatives:
 //!
 //! - **A crossing** solves the closest pair's: `w` square to `a′` and to
-//!   `b′`. One Gauss–Newton step from the pair is the implicit derivative.
-//!   It divides by `|a′ × b′|²`, the sine, which the band decided is not
-//!   zero: the tilt of a line over the other's plane, a polish's basin, or
-//!   a residual that changes sign through the root.
+//!   `b′`. One Newton step from the pair is the implicit derivative. Its
+//!   divisor is `|a′ × b′|²` with the terms in `w·a″` and `w·b″`, which a
+//!   polish's Gauss–Newton step leaves out: a pair the band reads as
+//!   meeting can stand apart by the band's zero, and without them the
+//!   tangent is off by the gap times the curvature over the squared sine.
+//!   What holds it off zero is proved for a polished pair by its move
+//!   (`curve_pair_pose_move`: the squared sine past twice the curvatures
+//!   times the gap and the escalation), and in a plane is the residual that
+//!   changes sign through the root, the curves bending square to any gap.
 //! - **A contact** of two curves in the plane of normal `n` solves
-//!   `û·w = 0` and `n·(a′ × b′) = 0`, `û` along `a′`: the two points level
+//!   `a′·w = 0` and `n·(a′ × b′) = 0`: the two points level
 //!   along the common tangent, and the two tangents parallel. A crossing's
 //!   equations are singular there. These divide by the curves' relative
 //!   curvature, and what decides that is not zero is what decided one
@@ -35,8 +40,9 @@
 //!   candidate of the walk, a closed form's root found by reflecting a
 //!   known one, and the two roots about a slanted touch) is read as a
 //!   crossing where the sine there is past the turn the curves can make
-//!   within the band (`walk::angle_past_turning`), and has no tangent where
-//!   it is not. Over an enclosure that cannot tell, it is the crossing's,
+//!   within the band (`walk::angle_past_turning`) and the crossing's
+//!   divisor is positive, as it is at a least distance, and has no tangent
+//!   where either is not. Over an enclosure that cannot tell, it is the crossing's,
 //!   whose divisor holds zero wherever the sine may be zero, and the
 //!   tangent is then the whole line.
 //!
@@ -90,9 +96,11 @@ pub(super) fn meeting<T: geom::StoresFoot>(
                 Root::Unread => {
                     let past = super::walk::angle_past_turning(a, b, (s, t), band);
                     let none = geom_core::poison();
-                    crossing(a, b, (s, t)).map(|x| past.select_le_zero(none, x))
+                    let (step, det) = crossing(a, b, (s, t));
+                    let apart = past.min(det);
+                    step.map(|x| apart.select_le_zero(none, x))
                 }
-                Root::Own | Root::Crossing => crossing(a, b, (s, t)),
+                Root::Own | Root::Crossing => crossing(a, b, (s, t)).0,
             });
             (
                 Hit::On {
@@ -124,12 +132,19 @@ fn beside_a_point<T: geom::StoresFoot>(span: &Span<'_, T>, t: T, q: Point3<T>) -
     t
 }
 
-/// The Gauss–Newton step of the closest pair from `(s, t)`.
-fn crossing<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, (s, t): (T, T)) -> [T; 2] {
+/// The Newton step of the closest pair's two equations from `(s, t)`,
+/// and its divisor over `|a′|²·|b′|²` (module docs).
+fn crossing<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, (s, t): (T, T)) -> ([T; 2], T) {
     let ((pa, da), (pb, db)) = (a.carrier().ders1(s), b.carrier().ders1(t));
     let (w, n) = (pb - pa, da.cross(db));
-    let nn = n.dot(n);
-    [w.cross(db).dot(n) / nn, w.cross(da).dot(n) / nn]
+    let (bend_a, bend_b) = (w.dot(a.carrier().deriv2(s)), w.dot(b.carrier().deriv2(t)));
+    let (aa, bb) = (da.dot(da), db.dot(db));
+    let det = n.dot(n) + aa * bend_b - bb * bend_a - bend_a * bend_b;
+    let step = [
+        (w.cross(db).dot(n) + w.dot(da) * bend_b) / det,
+        (w.cross(da).dot(n) + w.dot(db) * bend_a) / det,
+    ];
+    (step, det / (aa * bb))
 }
 
 /// The Newton step of the contact's two equations from `(s, t)`, in the
@@ -137,9 +152,9 @@ fn crossing<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, (s, t): (T, T)) -> [T; 
 fn contact<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, (s, t): (T, T), n: Vec3<T>) -> [T; 2] {
     let ((pa, da), (pb, db)) = (a.carrier().ders1(s), b.carrier().ders1(t));
     let (dda, ddb) = (a.carrier().deriv2(s), b.carrier().deriv2(t));
-    let u = da.normalize();
-    let (level, turn) = ((pb - pa).dot(u), n.dot(da.cross(db)));
-    let (level_s, level_t) = (-da.dot(u), db.dot(u));
+    let w = pb - pa;
+    let (level, turn) = (w.dot(da), n.dot(da.cross(db)));
+    let (level_s, level_t) = (w.dot(dda) - da.dot(da), db.dot(da));
     let (turn_s, turn_t) = (n.dot(dda.cross(db)), n.dot(da.cross(ddb)));
     let det = level_s * turn_t - level_t * turn_s;
     [

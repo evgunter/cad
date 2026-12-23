@@ -15,6 +15,11 @@ struct Lane<T> {
 }
 
 type Side<T> = (Curve3<T>, (f64, f64));
+/// A gap inside the band's zero.
+const GAP: f64 = 5e-10;
+/// The angle, in radians, two curves pass each other at.
+const SHALLOW: f64 = 1e-3;
+
 type Pair<T> = (Side<T>, Side<T>);
 
 impl<T: geom::StoresFoot> Lane<T> {
@@ -153,6 +158,25 @@ impl<T: geom::StoresFoot> Lane<T> {
             Self::dir(0.0, 0.0, -1.0),
         );
         ((upright, (-0.7, 1.0)), (flat, (-1.0, 1.5)))
+    }
+    /// A circle standing on the origin along `x`, sliding along `y`, and a
+    /// line that passes [`GAP`] above it at the angle [`SHALLOW`].
+    fn passing(&self) -> Pair<T> {
+        self.passing_at(SHALLOW)
+    }
+    fn passing_at(&self, angle: f64) -> Pair<T> {
+        let upright = Curve3::circle(
+            self.at(Self::c(0.0), (self.v)(0.0), Self::c(1.0)),
+            Self::dir(0.0, -1.0, 0.0),
+            Size::fixture(Self::c(1.0)),
+            Self::dir(0.0, 0.0, -1.0),
+        );
+        let over = self.at(Self::c(0.0), Self::c(0.0), Self::c(GAP));
+        let along = Self::dir(angle.cos(), angle.sin(), 0.0);
+        (
+            (upright, (-0.5, 0.6)),
+            (self.line(over, along), (-0.5, 0.6)),
+        )
     }
     /// Two lines crossing at the origin, the second sliding along the
     /// first.
@@ -347,6 +371,20 @@ fn a_touch_of_the_plane_is_a_crossing_of_the_curve() {
     slopes(both!(standing), &[[1.0, 1.0]]);
 }
 
+/// **Two curves the band reads as meeting, a gap apart at a shallow angle,
+/// keep their closest pair's tangent**: the circle's bend towards the line
+/// moves it by the gap over the squared sine. Red where a crossing's step
+/// leaves out the curves' second derivatives.
+#[test]
+fn a_crossing_a_gap_apart_is_its_closest_pairs() {
+    let (sin, cos) = SHALLOW.sin_cos();
+    let det = sin * sin - GAP;
+    slopes(
+        both!(passing),
+        &[[sin * cos / det, sin * (1.0 - GAP) / det]],
+    );
+}
+
 /// **Two lines crossing.** Red where a crossing is read by a contact's
 /// equations.
 #[test]
@@ -392,10 +430,10 @@ macro_rules! as_root {
 }
 
 /// **A pair no reading decided at an angle has a tangent only where the
-/// angle is past the curves' turning**: two lines square enough are read as a crossing, and
-/// at a touch the tangent is not real, the value standing and nothing
-/// refusing. Red where that is not read, which hands on a finite
-/// slope at `Dual<f64>` for a sine that is rounding.
+/// angle is past the curves' turning**: two lines square enough are read as
+/// a crossing, and at a touch the tangent is not real, the value standing
+/// and nothing refusing. Red where that is not read, which hands on a
+/// finite slope at `Dual<f64>` for a sine that is rounding.
 #[test]
 fn an_unread_pair_has_a_tangent_where_it_stands_at_an_angle() {
     use crate::curve_pair::Root;
@@ -417,6 +455,46 @@ fn an_unread_pair_has_a_tangent_where_it_stands_at_an_angle() {
             assert!(!lo.is_finite() && !hi.is_finite(), "not real: {lo}..{hi}");
         }
     }
+}
+
+/// **An unread pair the curves' bend leaves no least distance at has no
+/// tangent**: the circle and the line of [`Lane::passing`] at a sine whose
+/// square is under the gap, a saddle of their distance. Red where only the
+/// angle is read, which hands on a slope of the wrong sign.
+#[test]
+fn an_unread_saddle_has_no_tangent() {
+    use crate::curve_pair::Root;
+    macro_rules! at {
+        ($base:ty) => {{
+            let lane = Lane {
+                v: |x| Dual::<$base>::variable(<$base as Real>::from_f64(x)),
+            };
+            let over = |(lo, hi): (f64, f64)| (Real::from_f64(lo), Real::from_f64(hi));
+            let band = Band::linear(Tol::witness()).unwrap();
+            let read = |angle: f64, at: Option<Hit<Dual<$base>>>| {
+                let (a, b) = lane.passing_at(angle);
+                let (a, b) = (Span::new(&a.0, over(a.1)), Span::new(&b.0, over(b.1)));
+                let place = at.unwrap_or_else(|| meet(&a, &b, band).unwrap().points[0].on_a);
+                let Hit::On { margin, .. } = place else {
+                    panic!("inside the circle's span")
+                };
+                let t = Dual::<$base>::from_f64(0.0);
+                let on = Hit::On { t, margin };
+                super::meeting((&a, &b), Root::Unread, (a.carrier().eval(t), on, on), band)
+            };
+            let shallow = read(SHALLOW, None);
+            [shallow, read(1e-5, Some(shallow.on_a))].map(|m| {
+                let Hit::On { t, .. } = m.on_a else {
+                    panic!("the side stands")
+                };
+                let slope = t.slot(TangentSlot(0)).unwrap();
+                slope
+                    .structure_bracket()
+                    .is_some_and(|(lo, hi)| lo.is_finite() && hi.is_finite())
+            })
+        }};
+    }
+    assert_eq!([at!(f64), at!(Interval)], [[true, false]; 2]);
 }
 
 /// **Beside a meeting at the other span's end the parameter is the foot**

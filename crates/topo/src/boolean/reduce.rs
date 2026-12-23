@@ -4292,7 +4292,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
             {
                 Some((at, margin)) => Ok(CurvedEvent::Pierce {
                     t,
-                    p,
+                    p: curve.carrier().eval(t),
                     at,
                     on: Some(margin),
                     plane: None,
