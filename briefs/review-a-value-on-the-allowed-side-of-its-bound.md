@@ -1,6 +1,6 @@
 # Review brief: PR 10173, a length short of its bound holds, however near
 
-- **The PR:** 10173, branch `scalar/a-value-on-the-allowed-side-of-its-bound`, FROZEN HEAD `@@HEAD@@`. Diff: `git diff @@BASE@@...@@HEAD@@`; compare with main at `@@BASE@@`. The PR body is the author's account, and what it says ran is a claim.
+- **The PR:** 10173, branch `scalar/a-value-on-the-allowed-side-of-its-bound`, FROZEN HEAD `b7cd941c77526809073145c2f02abbc9226575e2`. Diff: `git diff 9041e5ac76bac614fcd65db570fea45c6c546309...b7cd941c77526809073145c2f02abbc9226575e2`; compare with main at `9041e5ac76bac614fcd65db570fea45c6c546309`. The PR body is the author's account, and what it says ran is a claim.
 - **Unit row:** `work/scalar/a-value-on-the-allowed-side-of-its-bound-gets-no-verdict.md` (on the branch).
 - **Implementer brief**, on `scalar/briefs`: `a-value-on-the-allowed-side-of-its-bound.md`.
 - **Tier:** SINGLE, letter M, FULL. A wrong "holds" here tells an author that a part clears when it does not.
@@ -33,6 +33,8 @@ A claim on a volume (its own unit, being built), and the thickness of a body. Re
 
 ## Running things
 
+- The base is main of this morning. Reds that are its own and are mended on main since (PRs 10177, 10148): `a_tilted_cut_is_read_through_the_door_interval`, the drives and claims about a circle whose radius moves over a box. Where a red looks like one of these, run it on the base before you call it the PR's.
+- `sweep`'s slow `self_intersection_proves_injectivity` rows are mine to run, on a merge with main. Leave them out, apart from any that a claim of yours needs.
 - Do not wait for hosted jobs.
 - Leave out the seven `a_rod_crossing_a_cones_side_at_a_tangency` tests (28 to 53 minutes each) and `every_poked_crowns_crossing_faces_are_never_read_embedded` (over an hour). The parity rows (`the_lanes_record_alike_at_the_nominal_interval`) need `RUST_MIN_STACK=8388608`; leave `cut_cylinder`, `die_composed_tour` and `loft_prism` out.
 - Build with `CARGO_INCREMENTAL=0`, one target directory for each tree, and fewer jobs if a build is killed.
