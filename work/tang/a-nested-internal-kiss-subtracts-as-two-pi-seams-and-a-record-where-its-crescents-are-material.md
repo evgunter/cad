@@ -95,3 +95,17 @@ EMBEDCORNER's second-order spike (`measure/second-order-spike.md` on
 reads that body's solid `Crosses` at 8.9e-16 between `3v1` and `7v5`. On 6 of
 the 8 contacts the shared ray is the tangent ruling, and κ_rel along it is 0.
 That is the embedding question's view of this row's invalid crescent.
+
+## 2026-12-23: three tests that will refuse on the at-rest gate (EMBEDGATE)
+
+The gate (`embedgate/gate`) asks the embedding question of every finished
+body, and three tests whose bodies have this form refuse there: two holes
+of one plate tangent along a ruling, the crescents beside it material,
+built as each wall's own π seam plus one edge–edge record. The question
+reads the record as one shared edge, finds no class kept across it, and
+splits to its pair budget. EMBEDGATE adds no reading for it: one would
+certify edges that D1 tier 3 (Ev's PR 5395) says are the wrong ones. They
+come free when the op builds the two cusp edges
+(`a-material-crescent-tangent-line-builds-two-coincident-cusp-edges`).
+The tests are the census's KISS-VOID cause
+(`probes/landing-census/reds.tsv` on `embedgate/landing-census`).

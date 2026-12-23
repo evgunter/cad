@@ -1186,3 +1186,7 @@ The sitting's slate is the nine dispatchable P1 rows. Unilateral decisions:
 - 2026-12-03 — (GREEN, lane `green-p1-batch-a`, PR 8086) A crossing on your ground: `bounds_census` rosters `geom-brep/src/pcurve_cache.rs`'s `limb2_twin` (`7f99220ae1`) as a Selection.
 - 2026-12-03 — (GREEN U27, PR 8085) Crossing note: ORBIT's `the-off-face-touches-at-x250-escalate-a-tangent-locus-ahead-of-the-rods-pins-at-1e-12` names your PR 7987 (`tang/circle-locus-arm`) as the likely mover. On 12-01 a touch at ×250 refused FallbackExtentUnsupported at ε 1e-12, and it now escalates `Coincidence(TangentLocus)` at `st_critical_gap`. Not bisected.
 - 2026-12-03 — (GREEN U24, PR 8109) Crossing note: your PR 7880 (`dc6604a106`, `tang/tangent-witness-limb2`) moved editor-core's sym11 `r2_link` frozen column 656 → 669 at ε 1e-9, with symbolic and numeric unchanged, so thirteen newly frozen nodes and no decision moved. Bisected in CI and judged an expected consequence. The pin's doc now names 7880; the row is `work/green/main-red-sym11-r2-link-frozen-rose-to-669-over-its-ceiling-656`.
+
+## 2026-12-23: from EMBEDGATE
+
+Three tests refuse on the at-rest gate because two holes tangent along a ruling are built as π seams and a record where the crescents are material: note on `a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material`. Nothing asked of TANG now; before the gate lands, either the cusp-edge form is built or those tests state the refusal.
