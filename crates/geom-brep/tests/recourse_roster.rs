@@ -79,6 +79,8 @@ const CARRIERS: &[NameCarrier] = &[
     // A piece of a spline wall decided off its partner, by the sweep and
     // the sides alike.
     NameCarrier::Const("EXCLUDED"),
+    // A wall point against a cone's apex (`ssi/residual.rs`).
+    NameCarrier::Const("AT_APEX"),
     NameCarrier::Const("SQUARE_ORDER"),
     NameCarrier::Const("RADII"),
     // The cone × torus pose's apex rows (`pair_section/cone_torus.rs`).
