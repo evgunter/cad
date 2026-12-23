@@ -317,7 +317,10 @@ impl<'c, T: Decide> Foot<'c, T> {
 
 impl Held {
     /// How far along another candidate's point could lie, `None` where
-    /// nothing admitted the parameter.
+    /// nothing admitted the parameter. It guards which parameter is handed
+    /// on, not whether the foot is nearest: the model's is one stated
+    /// number, a closed form's, one chosen on a circle's axis, or a held
+    /// end, which need not be the nearest point.
     fn reach(self) -> Option<f64> {
         match self {
             Self::Model => Some(0.0),
@@ -329,34 +332,47 @@ impl Held {
 }
 
 impl<T: Decide> Foot<'_, T> {
-    /// The gap read for every candidate the foot's check admits: the
-    /// gap at the foot lengthened by its reach (`CarrierRead::Gap`).
+    /// The gap read for every candidate the foot's check admits
+    /// (`CarrierRead::Gap`). An admitted foot's is lengthened by its
+    /// reach, for the other parameters its check would have handed on. The
+    /// model's parameter is one stated number ([`Held::reach`]), so there
+    /// is nothing to lengthen by, and its gap is read alone: a reach of
+    /// zero carried as a bound is an unknown to the symbolic tier
+    /// ([`Margin::less`]), over which no gap is proved zero.
     ///
     /// At a foot nothing admitted, a gap read in the zero certifies no
     /// parameter: it is refused under `CarrierRead::Unadmitted`, so the
     /// point's reading escalates where nothing else decides it.
     fn gap_reading(&self, band: Band) -> Result<Decided, Indeterminate> {
-        let Some(reach) = self.held.reach() else {
-            let gap = decide_reported(CarrierRead::Gap, Margin::of(self.gap), band)
-                .map_err(Escalation::erased)?;
-            if gap.sign != Sign::Zero {
-                return Ok(gap);
+        let alone = || {
+            decide_reported(CarrierRead::Gap, Margin::of(self.gap), band)
+                .map_err(Escalation::erased)
+        };
+        match self.held {
+            Held::Model => alone(),
+            Held::Admitted(reach) => {
+                let reach = if super::one_foot::mutant("on-without-reach") {
+                    0.0
+                } else {
+                    reach
+                };
+                decide_reported(CarrierRead::Gap, Margin::of(self.gap).less(-reach), band)
+                    .map_err(Escalation::erased)
             }
-            return Err(geom_core::k_stats::gate_rejection(
-                CarrierRead::Unadmitted,
-                gap,
-                band,
-                geom_core::SizedPass::NonZero,
-            )
-            .erased());
-        };
-        let reach = if super::one_foot::mutant("on-without-reach") {
-            0.0
-        } else {
-            reach
-        };
-        decide_reported(CarrierRead::Gap, Margin::of(self.gap).less(-reach), band)
-            .map_err(Escalation::erased)
+            Held::Seed(_) => {
+                let gap = alone()?;
+                if gap.sign != Sign::Zero || super::one_foot::mutant("seed-admitted") {
+                    return Ok(gap);
+                }
+                Err(geom_core::k_stats::gate_rejection(
+                    CarrierRead::Unadmitted,
+                    gap,
+                    band,
+                    geom_core::SizedPass::NonZero,
+                )
+                .erased())
+            }
+        }
     }
 
     /// **The foot settled again from a piece the Off's walk keeps**

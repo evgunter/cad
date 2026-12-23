@@ -215,10 +215,289 @@ fn a_sample_on_the_chart_reads_on_it() {
         let read = Net::of(&chart, band).expect("the patch cuts").read(q, band);
         assert!(
             matches!(read, Read::On),
-            "case {case} ({mode}): a chart point does not read on the chart: {}",
+            "case {case} ({mode}): a chart point does not read on the chart but {read:?}: {}",
             test_utils::fuzz::replay()
         );
     }
+}
+
+/// Asserts the walk reads `q` on `chart` at `T`.
+fn reads_on<T: geom_core::Decide<Value = T>>(
+    chart: &NurbsSurface<f64>,
+    q: Point3<f64>,
+    label: &str,
+) {
+    let band = run_band();
+    let lifted = chart.fixture_at(T::from_f64);
+    let read = Net::of(&lifted, band)
+        .expect("the patch cuts")
+        .read(q.map(T::from_f64), band);
+    assert!(
+        matches!(read, Read::On),
+        "{label}, at {}: {read:?}",
+        T::NAME
+    );
+}
+
+/// A folded chart whose parameter directions meet at a sine of `2.0e-3` at
+/// `(0.123, 0.746)`: case 14 of [`a_sample_on_the_chart_reads_on_it`]'s
+/// sweep at seed `0x9e88337b65624e3f`, to three decimals.
+fn folded_chart() -> NurbsSurface<f64> {
+    let ku = vec![
+        0.0, 0.0, 0.0, 0.0, 0.431, 0.431, 0.627, 0.722, 1.0, 1.0, 1.0, 1.0,
+    ];
+    let kv = vec![0.0, 0.0, 0.0, 0.447, 0.9, 0.9, 1.0, 1.0, 1.0];
+    #[rustfmt::skip]
+    let net = [
+        (-7.581, -0.633, -5.354, 1.414),
+        (-7.799, -1.236, -4.544, 1.241),
+        (-7.008, 0.051, -4.752, 0.704),
+        (-7.187, -0.589, -3.818, 1.804),
+        (-7.21, 0.471, -3.91, 0.685),
+        (-6.559, 0.81, -3.761, 1.837),
+        (-6.586, -1.112, -4.425, 2.847),
+        (-7.426, -0.556, -3.547, 0.688),
+        (-6.603, 0.191, -5.294, 1.603),
+        (-7.608, 0.455, -5.544, 0.317),
+        (-6.962, 0.119, -4.333, 0.388),
+        (-7.309, -0.341, -4.348, 0.535),
+        (-6.474, -0.276, -5.047, 0.695),
+        (-6.196, -0.377, -4.206, 1.965),
+        (-6.858, 0.159, -2.866, 0.444),
+        (-7.337, -0.824, -4.888, 0.841),
+        (-6.414, 0.455, -3.409, 2.079),
+        (-6.861, 0.932, -3.49, 0.488),
+        (-7.166, -1.115, -5.53, 2.232),
+        (-6.435, -1.22, -3.53, 2.619),
+        (-6.519, -0.031, -3.739, 2.566),
+        (-6.269, 0.439, -5.533, 2.903),
+        (-6.093, -0.38, -4.527, 1.281),
+        (-6.54, -0.409, -5.408, 0.852),
+        (-6.64, -0.361, -3.947, 1.058),
+        (-5.89, -1.277, -3.253, 0.548),
+        (-6.187, 0.134, -4.569, 0.846),
+        (-7.144, -0.591, -5.658, 1.819),
+        (-6.878, 0.512, -4.078, 2.281),
+        (-7.01, 0.629, -5.311, 1.802),
+        (-6.812, -0.664, -4.871, 0.803),
+        (-5.932, -0.252, -3.887, 0.393),
+        (-6.186, 0.091, -4.804, 0.703),
+        (-6.933, 0.034, -3.669, 0.341),
+        (-6.667, -0.233, -5.001, 0.338),
+        (-6.895, 0.451, -4.504, 0.517),
+        (-6.348, -0.99, -4.456, 1.903),
+        (-6.713, -0.731, -3.909, 2.915),
+        (-5.706, -0.945, -3.708, 0.403),
+        (-6.234, 0.029, -2.947, 1.814),
+        (-6.32, -0.113, -3.728, 2.079),
+        (-5.924, -0.321, -3.765, 0.624),
+        (-5.862, -0.67, -3.121, 0.697),
+        (-6.595, -0.945, -4.531, 0.435),
+        (-5.369, 0.124, -3.701, 0.977),
+        (-5.846, 0.095, -4.556, 1.168),
+        (-5.383, -0.361, -4.849, 1.36),
+        (-5.605, 0.502, -3.417, 2.932),
+    ];
+    NurbsSurface::new(
+        KnotVector::clamped(ku, 3).unwrap(),
+        KnotVector::clamped(kv, 2).unwrap(),
+        net.iter()
+            .map(|&(x, y, z, _)| Point3::new(x, y, z))
+            .collect(),
+        net.iter().map(|h| h.3).collect(),
+    )
+    .unwrap()
+}
+
+/// Two unit directions square to each other, in a tilted plane.
+const SHEET_ALONG: Vec3<f64> = Vec3::new(2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0);
+const SHEET_ACROSS: Vec3<f64> = Vec3::new(1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0);
+
+/// A tilted parallelogram whose sides, 2.5 and 1.8 long, meet at `sine`.
+fn sheared_sheet(sine: f64) -> NurbsSurface<f64> {
+    let line = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let (du, dv) = (
+        SHEET_ALONG * 2.5,
+        (SHEET_ALONG + SHEET_ACROSS * sine) * -1.8,
+    );
+    let o = Point3::new(-7.0, 0.3, -4.6);
+    NurbsSurface::new(
+        line(),
+        line(),
+        vec![o, o + dv, o + du, o + du + dv],
+        vec![1.0; 4],
+    )
+    .unwrap()
+}
+
+/// **A sample on a sheared chart reads on it**: where the two parameter
+/// directions run nearly parallel a cell is a needle, and the walk reaches
+/// the sample's only by a floor as thin as the needle. Read on a tilted
+/// parallelogram, its sides at a sine of `1e-2` down to `1e-4`, and on
+/// [`folded_chart`], whose sample's foot misses it, so the door reads it by
+/// the walk too. Built with `PCERT_RADIAL_PAIR_MUTANT=spline-one-slab` (no
+/// slab across a cell's longer diagonal) it is red at every ε; with
+/// `spline-heights-from-origin` (the slab's heights taken from the net's
+/// origin), at `Interval`, at ε = 1e-9 and 1e-12. At `Interval` the
+/// sheet is read down to `3e-3`: past that the enclosure of the slab's
+/// normal is wider than the needle
+/// (`work/pcert/the-spline-incidence-read-dives-where-its-floors-already-decide.md`).
+#[test]
+fn a_sample_on_a_sheared_chart_reads_on_it() {
+    for sine in [1e-2, 3e-3, 1e-3, 1e-4] {
+        let sheet = sheared_sheet(sine);
+        for (u, v) in [(0.123_276, 0.745_554), (0.61, 0.37), (0.873, 0.219)] {
+            let label = format!("sides at a sine of {sine:e}, at ({u}, {v})");
+            reads_on::<f64>(&sheet, sheet.eval(u, v), &label);
+            if sine >= 3e-3 {
+                reads_on::<Interval>(&sheet, sheet.eval(u, v), &label);
+            }
+        }
+    }
+
+    let chart = folded_chart();
+    let q = chart.eval(0.123, 0.746);
+    reads_on::<f64>(&chart, q, "the folded chart");
+    reads_on::<Interval>(&chart, q, "the folded chart");
+    let door = super::spline_point_incidence_as("pin", &chart, q, run_band());
+    assert!(
+        matches!(door, Ok(super::Incidence::On)),
+        "the folded chart, at the door: {door:?}"
+    );
+}
+
+/// **A slab's gap is no more than the distance it bounds, however short
+/// its normal** ([`super::slab_gap`]): one point at a distance of 1 along
+/// a tilted normal scaled from 1 down to `1e-200`, through the lengths
+/// whose square is subnormal at `f64`.
+#[test]
+fn a_slab_with_a_short_normal_bounds_no_more_than_the_distance() {
+    let unit = Vec3::new(1.0, 2.0, 2.0) / 3.0;
+    let mut read = 0;
+    for step in 0..=2000 {
+        let scale = 10f64.powf(-0.1 * f64::from(step));
+        let points = [Point3::origin() + unit];
+        if let Some(gap) = super::slab_gap(&points, unit * scale, Point3::origin()) {
+            read += 1;
+            assert!(
+                gap <= 1.0 + 1e-15,
+                "a normal {scale:e} long reads a gap of {gap}"
+            );
+        }
+    }
+    assert!(read > 1500, "only {read} of the lengths were read");
+}
+
+/// The point of a cell's net at the fractions `(s, t)` of its ranges.
+fn cell_point<T: geom_core::Decide>(cell: &super::Cell<T>, pv: usize, s: T, t: T) -> Point3<T> {
+    let along = |mut row: Vec<[T; 4]>, t: T| {
+        while row.len() > 1 {
+            row = row
+                .windows(2)
+                .map(|w| super::blend(w[0], w[1], t))
+                .collect();
+        }
+        row[0]
+    };
+    let column = cell
+        .net
+        .chunks(pv + 1)
+        .map(|row| along(row.to_vec(), t))
+        .collect();
+    super::point(along(column, s))
+}
+
+/// **A cell's floor is below its every point's distance**, cell by cell
+/// down a dive, where [`a_samples_floor_is_below_a_chart_points_distance`]
+/// sees only the least floor of a walk that ends off. The sample stands off
+/// a point of the cell along one of the cell's slab normals, where a slab's
+/// floor is tight. At `Interval` the floor's lower end is never past the
+/// enclosed distance; at `f64` it is by no more than a hundredth of the
+/// zero band, on patches near the origin.
+#[test]
+fn a_dived_cells_floor_is_below_its_points() {
+    let mut rng = test_utils::fuzz::start("spline-cell-floor");
+    let band = run_band();
+    for case in 0..test_utils::fuzz::scaled(20) {
+        let (chart, mode) = near_patch(&mut rng);
+        let lifted = chart.fixture_at(lift);
+        let net = Net::of(&chart, band).expect("the patch cuts");
+        let enclosed = Net::of(&lifted, band).expect("the patch cuts");
+        let (pu, pv) = (net.pu, net.pv);
+        let k = rng.below(net.cells.len());
+        let (mut cell, mut twin) = (net.cells[k].clone(), enclosed.cells[k].clone());
+        for level in 0..60 {
+            let mut fraction = || [0.0, 1.0, rng.range(0.0, 1.0)][rng.below(3)];
+            let (s, t) = (fraction(), fraction());
+            let on = cell_point(&twin, pv, lift(s), lift(t));
+            let points: Vec<_> = cell.net.iter().map(|h| super::point(*h)).collect();
+            let n = super::slab_normals(&points, pu, pv)[rng.below(2)];
+            let off = band.zero() * 10f64.powf(rng.range(-1.0, 4.0));
+            let q = if n.norm() > 0.0 {
+                on.map(super::middle) + n * (off * [1.0, -1.0][rng.below(2)] / n.norm())
+            } else {
+                on.map(super::middle)
+            };
+            let upper = (q.map(lift) - on).norm().hi();
+            let (floor, low) = (net.floor(&cell, q), enclosed.floor(&twin, q.map(lift)).lo());
+            assert!(
+                low <= upper && floor <= upper + 0.01 * band.zero(),
+                "case {case} ({mode}), level {level}: a point {upper:e} away under a floor of \
+                 {floor:e} at f64, {low:e} at Interval: {}",
+                test_utils::fuzz::replay()
+            );
+            let along_u = cell.longer_along_u(pu, pv);
+            let (a, b) = (cell.split(pu, pv, along_u), twin.split(pu, pv, along_u));
+            (cell, twin) = if rng.below(2) == 0 {
+                (a.0, b.0)
+            } else {
+                (a.1, b.1)
+            };
+        }
+    }
+}
+
+/// **The edge door on a needle-celled sheet**: a segment across a sheet
+/// whose sides meet at a sine of `1e-3` reads on it, and lifted off its
+/// plane by a hundred escalations reads off.
+fn the_edge_door_reads_a_segment_on_a_sheared_sheet<T: geom_core::Decide>() {
+    let band = run_band();
+    let line = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let sheet = sheared_sheet(1e-3);
+    let chart = Surface::Nurbs(Arc::new(sheet.fixture_at(T::from_f64)));
+    let read = |lift: f64| {
+        let up = SHEET_ALONG.cross(SHEET_ACROSS) * lift;
+        let ends = vec![
+            (sheet.eval(0.1, 0.8) + up).map(T::from_f64),
+            (sheet.eval(0.9, 0.3) + up).map(T::from_f64),
+        ];
+        let segment = Curve3::Nurbs(Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::Knots::from(line.clone()).fixture_at(T::from_f64),
+                ends,
+                vec![T::one(); 2],
+            )
+            .unwrap(),
+        ));
+        crate::read_edge_incidence(&segment, T::zero(), T::one(), &chart, band)
+    };
+    let on = read(0.0);
+    assert_eq!(on, Ok(()), "on the sheet, at {}", T::NAME);
+    let off = read(100.0 * band.escalate());
+    assert!(
+        matches!(
+            off.as_ref().err().and_then(crate::IncidenceRead::of),
+            Some(crate::IncidenceRead::Off(_))
+        ),
+        "off the sheet, at {}: {off:?}",
+        T::NAME
+    );
+}
+
+#[test]
+fn the_edge_door_reads_a_segment_on_a_sheared_sheet_at_both_scalars() {
+    the_edge_door_reads_a_segment_on_a_sheared_sheet::<f64>();
+    the_edge_door_reads_a_segment_on_a_sheared_sheet::<Interval>();
 }
 
 /// [`patch`] at a scale of a tenth to ten, placed within ten of the
