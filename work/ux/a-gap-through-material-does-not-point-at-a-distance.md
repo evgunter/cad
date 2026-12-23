@@ -2,11 +2,12 @@
 id: a-gap-through-material-does-not-point-at-a-distance
 kind: issue
 title: a gap picked across a wall reads -2 mm and nothing says that a distance asks for its thickness
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P2
 cost: E
 branch: ux/measure-faces
+pr: 10145
 ---
 
 ## Finding

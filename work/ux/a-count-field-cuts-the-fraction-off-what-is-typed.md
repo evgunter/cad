@@ -2,11 +2,12 @@
 id: a-count-field-cuts-the-fraction-off-what-is-typed
 kind: issue
 title: 2.5 typed in a count's field writes 2 and says nothing
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P2
 cost: E
 branch: ux/measure-faces
+pr: 10145
 ---
 
 ## Finding
