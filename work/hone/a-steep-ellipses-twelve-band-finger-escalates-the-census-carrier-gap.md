@@ -38,3 +38,12 @@ Read which pair the census asks about and why its gap meters at half
 the finger, then either decide it (the arc's true distance from a wall
 it does not lie on is about `12ε` along the flank) or name the door's
 limit. The row's `k = 60` arm then reads `SOUND` or a named refusal.
+
+## 2026-12-23: the row is red at ε 1e-6 and 1e-12, pinned there (GREEN lane C)
+
+`sweep::all band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form` (slow set) passes at the default ε only. Nightly run 51255719130 (main `d35fffba5b`) and a hosted probe on main `8ede41aa2c` read, at `k = 60`, `A ∪ B`:
+
+- **ε 1e-12**: tier 3′ escalates twice, not at the carrier gap alone: `pm_census_ef_pierce_span_straddle` on an enclosure `[0, 1.0992e-11]` against the band's 1e-11 escalation, beside `geom::CarrierRead::Gap` at `6.0049e-12`.
+- **ε 1e-6**: the result measures `892.4802115 ± 5.68e-4` against the closed form `892.4802157`; the pad passes the row's ceiling of 1e-4 at that ε.
+
+It has been red on both legs on every night that reached it since 12-11. It was born red: a probe at 1e-12 on PR 8886's merge `bdd073645c`, which added the row, stops at `k = 60` too, on the union's volume (`VolumeUncomputable`, `props_chart_junction_closed` at `3.61e-12`); that stop has since moved to the census. The PR gate runs slow rows at the default ε only. The row is pinned at both stops at their ε (GREEN), so it goes red the day either leg passes or stops otherwise. This row's question now covers the census pair at 1e-12 and the pad at 1e-6 as well as the carrier gap.

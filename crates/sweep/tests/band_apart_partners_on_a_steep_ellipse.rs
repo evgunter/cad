@@ -180,6 +180,34 @@ fn pad_ceiling(tol: Tol) -> f64 {
 /// tier 3′, whose census escalates only at `geom::CarrierRead::Gap`.
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
+    // Pinned red at ε 1e-6 and 1e-12, where the `k = 60` union stops
+    // differently at each
+    // (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`).
+    let eps = Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[1e-6],
+        "the steep ellipse at ε 1e-6",
+        &["k = 60, A ∪ B: 892.4802115430107 ± 0.0005682473351290205 holds 892.4802157373282"],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[1e-12],
+                "the steep ellipse at ε 1e-12",
+                &[
+                    "k = 60, A ∪ B: tier 3′ escalates at the carrier gap alone",
+                    "hi: 1.099209804842071e-11",
+                    "predicate: Some(\"pm_census_ef_pierce_span_straddle\")",
+                    "Value(6.004917495125092e-12",
+                    "predicate: Some(\"geom::CarrierRead::Gap\")",
+                ],
+                build_at_the_closed_form,
+            );
+        },
+    );
+}
+
+fn build_at_the_closed_form() {
     let tol = Tol::witness();
     for k in [10.0, 60.0] {
         let g = gap_bands(k) * tol.eps();
