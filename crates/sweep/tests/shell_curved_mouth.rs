@@ -1169,7 +1169,7 @@ fn is_a_seamed_band(at: &str, shelled: &topo::Shelled<f64>, volume: f64) {
 
 /// The opened `shelled` has `shape` faces and rings, holds `volume`, and
 /// meshes closed.
-fn is_a_shell_of(at: &str, shelled: &topo::Shelled<f64>, shape: (usize, usize), volume: f64) {
+fn is_a_shell_of(at: &str, shelled: &topo::Shelled<f64>, shape: (usize, i64), volume: f64) {
     let tol = Tol::witness();
     let body = finished("the rim", Body::clone(&shelled.body), tol);
     assert_eq!((body.faces().count(), rings_of(&body)), shape, "{at}");

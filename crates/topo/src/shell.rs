@@ -2902,9 +2902,7 @@ fn canonicalize_chart<T: Decide>(
                 // slit is a band's seam, joining the band's two boundaries,
                 // and the band's surgery cuts it. A wrapping chart whose sides
                 // do not both wind (a hole whose nesting misreads) is no band
-                // and refuses below as the slit it is; `Chart` reads to
-                // just short of the period, so no verb path reaches that
-                // misread today and no row pins it.
+                // and refuses below as the slit it is.
                 band_seams.push(proven(&body.half_edges, he1, EntityId::HalfEdge).edge);
                 continue;
             } else {
@@ -3142,12 +3140,8 @@ fn turn_of<T: Decide>(
 /// comes back to where it started. A plane has no period, and a spline
 /// chart no closed-form read, so neither wraps here.
 ///
-/// **A boundary through a pole has no turn, and the other pole decides.**
-/// The faces wrap where they hold a pole inside them, which the boundary
-/// then goes round: a cap whose rim passes through the far pole. With no
-/// pole inside they are a window with a corner on the axis (a ball's
-/// wedge, a cone's sector). A pole inside a face's region is a vertex of
-/// it, so it is one inside the faces ([`holds_a_pole`]).
+/// A boundary through a pole has no turn, and [`cycles_wrap`] says what
+/// decides there.
 fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
@@ -3161,7 +3155,6 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
         return Ok(false);
     };
     let interior = interior_edges(body, faces);
-    let mut meets = false;
     let mut boundary: Vec<HeKey> = faces
         .iter()
         .map(|&f| body.proven_face(f))
@@ -3195,29 +3188,60 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
         }
         cycles.push(cycle);
     }
+    cycles_wrap(body, (surface, &chart), &interior, &cycles, band)
+}
+
+/// Whether a group of faces on one chart wraps its period, off the
+/// `cycles` of their common boundary and the edges `interior` to them.
+/// It wraps where a closed curve inside the faces parts the chart's two
+/// poles, and a cycle that winds is such a curve moved to the boundary.
+///
+/// **Where no cycle winds, one through a pole leaves two ways to wrap.**
+/// A pole inside the faces is parted from the one on the boundary: a cap
+/// whose rim passes through the far pole ([`holds_a_pole`]). And two
+/// cycles, each through a pole, are through different ones, a vertex
+/// being on one cycle, and the faces between them part the two. Otherwise
+/// the faces are a window with its corners on the axis (a ball's wedge, a
+/// cone's sector).
+///
+/// # Errors
+///
+/// A reading in band where nothing decided wraps, or an edge's want of an
+/// image ([`turn_of`]).
+fn cycles_wrap<T: Decide>(
+    body: &Body<T>,
+    (surface, chart): (&geom::Surface<T>, &crate::chart::Chart<T>),
+    interior: &[EdgeKey],
+    cycles: &[Vec<HeKey>],
+    band: Band,
+) -> Result<bool, ShellError<T>> {
+    let mut meets = 0_usize;
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
     // refusing only where no cycle winds.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let wound = climb(Answering::Any, &cycles, |cycle| {
-        let turn = turn_of(body, (surface, &chart), cycle, band);
-        meets |= matches!(turn, Ok(Turn::MeetsAxis));
+    let wound = climb(Answering::Any, cycles, |cycle| {
+        let turn = turn_of(body, (surface, chart), cycle, band);
+        meets += usize::from(matches!(turn, Ok(Turn::MeetsAxis)));
         let winds = turn.map(|turn| turn == Turn::Once);
         Rung::holds(winds, (), |unread: &TurnUnread| Ok(unread.refusal()))
     });
     match wound {
         Climb::Answered { answer, .. } => answer.map(|()| true),
-        Climb::Passed if meets => {
-            holds_a_pole(body, &chart, &interior, &cycles, band).map_err(TurnUnread::Undecided)
-        }
-        Climb::Passed => Ok(false),
+        Climb::Passed => match meets {
+            0 => Ok(false),
+            1 => holds_a_pole(body, chart, interior, cycles, band).map_err(TurnUnread::Undecided),
+            _ => Ok(true),
+        },
         Climb::Undecided(unread) => Err(unread),
     }
     .map_err(ShellError::from)
 }
 
 /// Whether some vertex of the edges `interior` to a group of faces, off
-/// the group's boundary `cycles`, is on `chart`'s axis.
+/// the group's boundary `cycles`, is on `chart`'s axis. A pole inside a
+/// face's region is a vertex of it (tier 3's rule), so on a finished body
+/// this is whether the faces hold a pole inside them.
 ///
 /// # Errors
 ///

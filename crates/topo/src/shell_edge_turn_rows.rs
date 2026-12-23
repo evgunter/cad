@@ -6,7 +6,10 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use super::{Turn, edge_turn, meets_axis, turn_of};
+use super::{Turn, cycle_of, cycles_wrap, edge_turn, meets_axis, turn_of};
+use crate::Body;
+use crate::chart::Chart;
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use core::f64::consts::{FRAC_1_SQRT_2, TAU};
 use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Point3, Size, Tol, Vec3};
@@ -141,24 +144,71 @@ fn a_vertex_on_the_axis_answers_past_one_in_band_of_it() {
     assert_eq!(meets_axis(&[1.0, 0.5, 2.0], band).ok(), Some(false));
 }
 
+/// The unit square's prism between `z = 0` and `z = 1`, and the cylinder
+/// about its edge at the origin.
+fn square_about_its_edge() -> (crate::test_support_fixtures::Prism<f64>, Surface<f64>) {
+    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    let about = Surface::Cylinder {
+        frame: Frame::new(Point3::origin(), z(), Vec3::new(1.0, 0.0, 0.0)),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
+    };
+    (
+        crate::test_support_fixtures::prism_z(&square, 0.0, 1.0, Tol::witness()),
+        about,
+    )
+}
+
+/// The cycle of `face`'s outer loop.
+fn rim(body: &Body<f64>, face: FaceKey) -> Vec<HalfEdgeKey> {
+    cycle_of(body, body.proven_face(face).outer().0)
+}
+
 /// **A cycle meets the axis at whichever of its vertices is on it.** A
 /// square's cycle is walked from each of its corners, about an axis
 /// through one of them.
 #[test]
 fn a_cycle_meets_the_axis_at_any_of_its_vertices() {
-    let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
-    let prism = crate::test_support_fixtures::prism_z::<f64>(&square, 0.0, 1.0, Tol::witness());
-    let body = prism.body;
-    let mut cycle = crate::shell::cycle_of(&body, body.proven_face(prism.top_face).outer().0);
-    let about = Surface::Cylinder {
-        frame: Frame::new(Point3::origin(), z(), Vec3::new(1.0, 0.0, 0.0)),
-        radius: geom::Radius::fixture(1.0, Tol::witness()),
-    };
-    let chart = crate::chart::Chart::of(&about).unwrap();
+    let (prism, about) = square_about_its_edge();
+    let chart = Chart::of(&about).unwrap();
+    let mut cycle = rim(&prism.body, prism.top_face);
     assert_eq!(cycle.len(), 4);
     for from in 0..4 {
-        let turn = turn_of(&body, (&about, &chart), &cycle, band());
+        let turn = turn_of(&prism.body, (&about, &chart), &cycle, band());
         assert!(matches!(turn, Ok(Turn::MeetsAxis)), "walk {from}");
         cycle.rotate_left(1);
     }
+}
+
+/// **What wraps beside a cycle that meets the axis**: a vertex inside
+/// that is on the axis, or a second cycle that meets it elsewhere. The
+/// top square alone does not, nor with an inside vertex off the axis.
+#[test]
+fn a_cycle_through_the_axis_wraps_by_what_else_meets_it() {
+    let (prism, about) = square_about_its_edge();
+    let body = &prism.body;
+    let chart = Chart::of(&about).unwrap();
+    let (top, bottom) = (rim(body, prism.top_face), rim(body, prism.bottom_face));
+    // The upright edge at `(x, y)`, its lower end off the top's cycle.
+    let upright = |x: f64, y: f64| {
+        let at = |v: VertexKey| body.linked_vertex_point(v, EntityId::Vertex(v), "end");
+        body.edges()
+            .map(|(edge, _)| edge)
+            .find(|&edge| {
+                let (s, t) = crate::query::edge_ends(body, edge);
+                [at(s), at(t)].iter().all(|p| p.x == x && p.y == y)
+            })
+            .unwrap()
+    };
+    let wraps = |interior: &[EdgeKey], cycles: &[Vec<HalfEdgeKey>]| {
+        cycles_wrap(body, (&about, &chart), interior, cycles, band()).unwrap()
+    };
+    let top = [top];
+    assert!(!wraps(&[], &top), "a window with a corner on the axis");
+    assert!(
+        !wraps(&[upright(1.0, 1.0)], &top),
+        "an inside vertex off it"
+    );
+    assert!(wraps(&[upright(0.0, 0.0)], &top), "an inside vertex on it");
+    let [top] = top;
+    assert!(wraps(&[], &[top, bottom]), "two cycles, each through it");
 }
