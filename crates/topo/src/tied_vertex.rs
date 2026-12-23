@@ -203,6 +203,38 @@ fn parting<T: Decide>(x: &Leaving<T>, y: &Leaving<T>) -> Vec3<T> {
     parting - x.dir * parting.dot(x.dir)
 }
 
+/// **Which side of a surface through a kept tie's vertex its second side
+/// parts to, past the first**: the tie's whole `parting`
+/// ([`TiedVertex::parting`]) along the surface's unit `normal` there, as
+/// the sagitta it makes at the tie's own `arm`, decided past the band.
+/// `None` where it is not.
+///
+/// A tie is two EDGES decided apart, in whatever direction. Where each
+/// lies on a face and the two faces are tangent at the vertex, the part of
+/// the parting along their common normal is the faces' relative curvature
+/// along the tie's ray, and the rest is how the edges bend within the
+/// faces: two edges bent apart within one tangent plane are tied and
+/// parted, and say nothing of the faces, which may hug each other within
+/// the band. A reader that needs the FACES apart asks this.
+///
+/// It is a stopgap for the faces' own fact, which tier 3 does not keep
+/// (`work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`, ruled on in
+/// PR 9909).
+pub(crate) fn parts_along<T: Decide>(
+    parting: Vec3<T>,
+    arm: Lever<T>,
+    normal: Vec3<T>,
+    band: Band,
+) -> Option<Sign> {
+    crate::validate::decide(
+        "tied_vertex_normal",
+        Margin::sagitta(parting.dot(normal), arm),
+        band,
+    )
+    .ok()
+    .filter(|s| *s != Sign::Zero)
+}
+
 /// **Whether `x` and `y` curve alike at their vertex**: both straight,
 /// or the parting's `size` over the larger curvature `κ`, levered at that
 /// curvature's radius (`½·size/κ²`, the parting's sagitta at `1/κ`),

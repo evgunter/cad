@@ -46,5 +46,5 @@ Not `a-turned-horn-and-a-face-across-its-edge-refuse-across-it-at-interval-at-1e
 which holds at the default ε. The shape may be the same: tier 3 keeps a tie
 at each node here too.
 
-Pinned: the body row admits this refusal at `Interval`, for this operation
-alone.
+Pinned: `ACROSS_THE_PLANES_EDGE` names the bodies and poses that refuse, and
+the body row is red when that list is not exact.
