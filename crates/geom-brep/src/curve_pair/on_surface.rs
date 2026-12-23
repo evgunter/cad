@@ -71,11 +71,18 @@ const END_CLEAR: &str = "on_surface_end_clear_of_reach";
 /// ([`SurfaceCurve::square`]).
 const SQUARE_ARM: &str = "on_surface_square_arm";
 
-/// A parallel's own plane stands for the surface's normals along it where
-/// they climb out of it by no more than one in this many
-/// ([`SurfaceCurve::square`]). It picks a method, and no crossing is read
-/// wrong at any value: what the plane leaves of an edge's stand is in the
-/// meeting's reach ([`SurfaceCurve::left`]).
+/// How many bands apart a cone's nappes stand at a parallel, at the least,
+/// for an edge to be read across the cone ([`SurfaceCurve::square`]): half
+/// the distance between them along the axis, so that a run of the edge
+/// between the two reads clear of both. It picks a method: a cone read
+/// closer leaves a window, never a wrong crossing.
+const NAPPES: geom_core::Lit = geom_core::lit!(8.0);
+
+/// On a cone or a sphere, a parallel's own plane stands for the surface's
+/// normals along it where they climb out of it by no more than one in this
+/// many ([`SurfaceCurve::square`]). It picks a method, and no crossing is
+/// read wrong at any value: what the plane leaves of an edge's stand is in
+/// the meeting's reach ([`SurfaceCurve::left`]).
 ///
 /// The sphere the plane gives way to is up to this many of the parallel's
 /// radii large, and its radius is a length the crossing reading rounds at.
@@ -105,15 +112,23 @@ pub enum Section<T: Real> {
         /// The nappe, on a cone (`true` the opening one).
         opening: Option<bool>,
     },
-    /// A plane or a sphere that cuts a torus's or a spindle sheet's tube in
-    /// two parallels: the one on the tube side `toward`, a unit across the
-    /// line that parts them. A plane square to the axis parts them along
-    /// the radial component of the tube angle, a sphere about the axis
-    /// ([`SurfaceCurve::square`]) across the line from the tube's centre
-    /// to its own.
+    /// A plane square to a torus's or a spindle sheet's axis: the parallel
+    /// on the tube side `toward`, a unit along the radial component of the
+    /// tube angle.
     TubeSide {
         /// The tube side's unit direction.
         toward: Azimuth<T>,
+    },
+    /// A sphere or a cone square to a torus's or a spindle sheet's tube
+    /// along a parallel ([`SurfaceCurve::square`]): the parallel, on the
+    /// tube side `toward`, a unit across the line that parts it from the
+    /// surface's other parallel on the tube, and on a cone on one nappe.
+    Square {
+        /// The tube side's unit direction.
+        toward: Azimuth<T>,
+        /// The nappe, on a cone: its apex's height, and the way it opens
+        /// along the axis (`±1`).
+        nappe: Option<(T, T)>,
     },
     /// A sphere about a cone's apex, square to it: the parallel on the
     /// nappe that opens along `toward`.
@@ -163,7 +178,7 @@ impl<T: Decide> Section<T> {
     /// # Panics
     ///
     /// On a section read through a chart ([`Self::HalfPlane`],
-    /// [`Self::TubeSide`], [`Self::Nappe`]): its curve's
+    /// [`Self::TubeSide`], [`Self::Square`], [`Self::Nappe`]): its curve's
     /// ([`SurfaceCurve::section_of`]).
     fn of_its_own(
         &self,
@@ -189,7 +204,10 @@ impl<T: Decide> Section<T> {
                 decide_reaching_signed(row, nearer, None, band)
             }
             Self::Oval { foot, side } => decide((y - foot).dot(side)),
-            Self::HalfPlane { .. } | Self::TubeSide { .. } | Self::Nappe { .. } => {
+            Self::HalfPlane { .. }
+            | Self::TubeSide { .. }
+            | Self::Square { .. }
+            | Self::Nappe { .. } => {
                 unreachable!("a section read through a chart is its curve's")
             }
         }
@@ -1097,67 +1115,117 @@ impl<T: Decide> SurfaceCurve<T> {
     /// surface that holds the normals along the parallel is met by an edge
     /// exactly where the edge's foot meets the parallel, however far the
     /// edge stands off. The normals along a parallel of radius `ρ` make up
-    /// a cone, or a plane, about its axis; let them climb `rise` along the
-    /// axis for `run` away from it ([`Leaning`]). Two surfaces stand for
-    /// them, `m` off the face:
+    /// a cone about its axis, or its plane; let them climb `rise` along the
+    /// axis for `run` away from it ([`Leaning`]).
     ///
-    /// - the sphere about the axis through the parallel, of radius
-    ///   `P = ρ/|rise|`, touches the normals all along it and leaves them by
-    ///   `m²/2P`. Its centre is where the face's own tangents along the
-    ///   parallel meet: a cone's apex, whatever its half-angle;
-    /// - where the normals are all but level (`|run| > `[`LEVEL`]`·|rise|`:
-    ///   by a torus's equators, a sphere's great circles, on a slender
-    ///   cone) that sphere grows without bound, and the parallel's own
-    ///   plane leaves them by `m·|rise/run|`, which the meeting's reach
-    ///   holds ([`Self::left`]).
+    /// **The sphere** about the axis through the parallel, of radius
+    /// `P = ρ/|rise|`, touches the normals all along it and leaves them by
+    /// `m²/2P` at `m` off the face, no length the band can read. Its centre
+    /// is where the face's own tangents along the parallel meet: a cone's
+    /// apex, whatever its half-angle. It grows without bound as the normals
+    /// near the parallel's plane, and what takes over there is the face's:
     ///
-    /// The sphere's remainder is no length the band can read. The plane cuts
-    /// the face in the parallel as [`Self::section`] says. The sphere cuts
-    /// a sphere in it alone, a cone in it and its mirror on the other
-    /// nappe, and a tube in it and one other, mirrored in the line from the
-    /// tube's centre to the sphere's ([`Section`]).
+    /// - on a cone or a sphere, past `|run| = `[`LEVEL`]`·|rise|` (a slender
+    ///   cone, a circle near a great one), the parallel's own plane. It
+    ///   leaves the normals by `m·|rise/run|`, which the meeting's reach
+    ///   holds ([`Self::left`]);
+    /// - on a torus or a spindle sheet, past `|run| = |rise|`, the cone of
+    ///   the normals themselves, whose apex stays within `ρ` of the
+    ///   parallel however large the torus; but where its two nappes stand
+    ///   within [`NAPPES`] of the band of each other at the parallel, by an
+    ///   equator, its own plane, `m·|rise|` from both, which is `m` times at
+    ///   most a few bands over `ρ`. Between that plane and a cone whose
+    ///   nappes the band can tell apart along an edge, the crossing reading
+    ///   leaves windows: such a leg, some `√band` from an equator, gives no
+    ///   reading.
     ///
-    /// The third is the share of a plane's offset from the parallel that it
-    /// leaves, where it stands for normals it does not hold.
+    /// The plane cuts the face in the parallel as [`Self::section`] says.
+    /// The sphere cuts a sphere in it alone, a cone in it and its mirror on
+    /// the other nappe ([`Section::Nappe`]), and a tube in it and one
+    /// other, mirrored in the line from the tube's centre to its own; the
+    /// normals' cone cuts a tube on each nappe in two, on opposite sides of
+    /// the tube's centre ([`Section::Square`]).
+    ///
+    /// The third is the share of a crossing's offset from the parallel that
+    /// a plane leaves, where the reach has to hold it.
     ///
     /// # Errors
     ///
     /// [`MeetRefusal::NoSquare`].
     #[allow(clippy::type_complexity)] // the surface, the section, the share
-    fn square(&self) -> Result<(geom::Surface<T>, Section<T>, Option<T>), MeetRefusal<T>> {
+    fn square(
+        &self,
+        band: Band,
+    ) -> Result<(geom::Surface<T>, Section<T>, Option<T>), MeetRefusal<T>> {
         let own = |share| (self.plane_surface(), self.section, share);
         let (Some(Leaning { axis, rise, run }), Shape::Circle(circle)) = (self.leaning, self.shape)
         else {
             return Ok(own(None));
         };
-        // Undecided is beside the border, where either stands.
-        if let Ok(Sign::Positive) = prove(
-            SQUARE_ARM,
-            Margin::sign_of(run.abs() - rise.abs() * T::lit(LEVEL)),
-        ) {
+        let chart = self.chart.frame();
+        let (centre, out) = (self.plane.0, circle.radius());
+        let sign = |x: T| x.select_le_zero(-T::one(), T::one());
+        let tube = match self.chart.arm() {
+            ChartArm::Torus { major, .. } | ChartArm::Spindle { major, .. } => Some(major),
+            _ => None,
+        };
+        let most = if tube.is_some() {
+            T::one()
+        } else {
+            T::lit(LEVEL)
+        };
+        let level = matches!(
+            prove(SQUARE_ARM, Margin::sign_of(run.abs() - rise.abs() * most)),
+            Ok(Sign::Positive)
+        );
+        // Undecided beside a comparable `|run|`, `|rise|` is far from zero:
+        // the sphere holds.
+        if !level {
+            let to = out * run / rise;
+            let about = centre + axis * to;
+            let radius = geom::Radius::new(out / rise.abs(), Band::least())
+                .map_err(|_| MeetRefusal::NoSquare)?;
+            let section = match (tube, self.chart.arm()) {
+                (Some(major), _) => {
+                    let up = chart.height(centre) + to;
+                    let (side, length) = (sign(rise), (up.powi(2) + major.powi(2)).sqrt());
+                    Section::Square {
+                        toward: Azimuth::of(side * major / length, side * up / length),
+                        nappe: None,
+                    }
+                }
+                // The normals climb toward the apex.
+                (None, ChartArm::Cone { .. }) => Section::Nappe {
+                    toward: -axis * sign(rise),
+                },
+                (None, _) => Section::Whole,
+            };
+            let frame = chart.with_origin(about);
+            return Ok((geom::Surface::Sphere { frame, radius }, section, None));
+        }
+        if tube.is_none() {
             return Ok(own(Some(rise.abs())));
         }
-        let (chart, out) = (self.chart.frame(), circle.radius());
-        let side = rise.select_le_zero(-T::one(), T::one());
-        let about = self.plane.0 + axis * (out * run / rise);
-        let radius = geom::Radius::new(out / rise.abs(), Band::least())
+        let apart = rise.abs() * out - band.escalate_width().times(NAPPES).at();
+        let nappes =
+            prove(SQUARE_ARM, Margin::sign_of(apart)).map_err(|_| MeetRefusal::NoSquare)?;
+        if nappes != Sign::Positive {
+            return Ok(own(None));
+        }
+        let to = out * rise / run;
+        let half_angle = geom::HalfAngle::new((run.abs() / rise.abs()).atan())
             .map_err(|_| MeetRefusal::NoSquare)?;
-        let section = match self.chart.arm() {
-            ChartArm::Torus { major, .. } | ChartArm::Spindle { major, .. } => {
-                let up = chart.height(about);
-                let length = (up.powi(2) + major.powi(2)).sqrt();
-                Section::TubeSide {
-                    toward: Azimuth::of(side * major / length, side * up / length),
-                }
-            }
-            // The normals climb toward the apex.
-            ChartArm::Cone { .. } => Section::Nappe {
-                toward: -axis * side,
+        Ok((
+            geom::Surface::Cone {
+                frame: chart.with_origin(centre - axis * to),
+                half_angle,
             },
-            _ => Section::Whole,
-        };
-        let frame = chart.with_origin(about);
-        Ok((geom::Surface::Sphere { frame, radius }, section, None))
+            Section::Square {
+                toward: Azimuth::of(rise, run),
+                nappe: Some((chart.height(centre) - to, sign(rise) * sign(run))),
+            },
+            None,
+        ))
     }
 
     /// **How far from `y`, a crossing of this parallel's plane by an edge
@@ -1230,6 +1298,15 @@ impl<T: Decide> SurfaceCurve<T> {
         let (toward, opening) = match section {
             Section::HalfPlane { toward, opening } => (toward, opening),
             Section::TubeSide { toward } => (toward, None),
+            Section::Square { toward, nappe } => {
+                if let Some((apex, opens)) = nappe {
+                    let on = decide((h - apex) * opens)?;
+                    if on != Sign::Positive {
+                        return Ok(on);
+                    }
+                }
+                (toward, None)
+            }
             Section::Nappe { toward } => {
                 return decide((y - self.chart.frame().origin()).dot(toward));
             }
@@ -1256,7 +1333,7 @@ impl<T: Decide> SurfaceCurve<T> {
             }
             ChartArm::Plane => unreachable!("no surface curve is built on a plane"),
         };
-        let tube = matches!(section, Section::TubeSide { .. });
+        let tube = matches!(section, Section::TubeSide { .. } | Section::Square { .. });
         let mut read = None;
         channels.read((x, yy, h), |angle, direction| {
             let wanted = match angle {
@@ -1901,7 +1978,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         // that end's point.
         let (reading, ends, read_carrier, read_span) = match read {
             Read::EdgeOverLeg => {
-                let (across, own, left) = curve.square()?;
+                let (across, own, left) = curve.square(band)?;
                 (section, share) = (own, left);
                 (
                     self.over(&across, band),

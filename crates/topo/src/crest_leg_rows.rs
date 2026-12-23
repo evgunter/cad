@@ -344,9 +344,9 @@ fn by_the_crests_every_station_reads_its_side_at_interval() {
     all_right(enclosed, &[FACES, out, inward], &vs);
 }
 
-/// **Away from the crests too**, down to by an equator, where the sphere
-/// is many times the torus's size, on both sides of the tube, the sphere's
-/// other parallel on the tube none of the leg's.
+/// **Away from the crests too**: where the sphere gives way to the cone,
+/// and by an equator while the cone's nappes stand apart, on both sides of
+/// the tube, the other nappe's crossings none of the leg's.
 #[test]
 fn between_the_crests_and_the_equators_every_station_reads_its_side() {
     let off = [1e-3, 0.05, 0.3, FRAC_PI_4 - 1e-3, FRAC_PI_4 + 1e-3];
@@ -356,26 +356,33 @@ fn between_the_crests_and_the_equators_every_station_reads_its_side() {
     all_right(enclosed, &some[..1], &vs[4..8]);
 }
 
-/// **By an equator every station reads its side**: there each leg reads
-/// across its own plane, within a share of the edge's stand of the normals.
+/// **By an equator no station reads a wrong side, and the door reads every
+/// one**: on it each leg does, across its own plane, and close by it a leg
+/// may read none.
 #[test]
-fn by_an_equator_every_station_reads_its_side() {
+fn by_an_equator_no_station_reads_a_wrong_side() {
     for v in [0.0, PI] {
         all_right(Clone::clone, &moved(), &[v]);
     }
     let vs = [
         1e-9,
+        1e-8,
         1e-7,
         -1e-6,
         1e-5,
-        1e-3,
         PI - 1e-9,
         PI - 1e-7,
         1e-5 - PI,
-        PI - 1e-2,
     ];
-    let some: Vec<Own> = moved().into_iter().step_by(2).collect();
-    all_right(Clone::clone, &some, &vs);
+    for band in bands() {
+        for own in moved() {
+            let (region, circles) = own.strip();
+            let stations = stations(&circles, &vs, band);
+            let [door, legs] = read(&region, &stations, band);
+            assert_eq!(door.right, stations.len(), "{door:?} at {band:?}, {own:?}");
+            assert_eq!(legs.wrong, 0, "{legs:?} at {band:?}, {own:?}");
+        }
+    }
 }
 
 /// **A leg crosses a strip narrower than its edges' stands in order**: the
@@ -392,19 +399,7 @@ fn a_leg_crosses_a_strip_narrower_than_its_edges_stands_in_order() {
             small: SMALL + s,
             ..FACES
         });
-        for v in [
-            0.124,
-            0.125,
-            0.6,
-            0.78,
-            0.79,
-            1.0,
-            1.5,
-            PI - 0.7,
-            PI - 1.2,
-            -0.75,
-            -0.9,
-        ] {
+        for v in [0.6, 0.78, 0.79, 1.0, 1.5, PI - 0.7, PI - 1.2, -0.75, -0.9] {
             let azimuth = |c: &geom::Curve3<f64>| foot_at(c, v).1;
             let one = first.villarceau(0.0);
             let apart = 4e-9 / (BIG + SMALL * v.cos());
@@ -421,18 +416,38 @@ fn a_leg_crosses_a_strip_narrower_than_its_edges_stands_in_order() {
     }
 }
 
-/// **Where the leg's plane gives way to the sphere no station is lost**: at
-/// `|cos v| = 8·|sin v|`, on either side of it and by either equator.
+/// **Where one surface gives way to the next, no station is lost between
+/// them**: at `|sin v| = |cos v|`, the sphere on one side and the cone on
+/// the other; and at the last tube angle read across the leg's own plane,
+/// 8 bands from an equator. Just past that the cone's nappes are no
+/// farther apart than the reading can tell, and a leg may read none, but
+/// none reads a wrong side and the door reads every station.
 #[test]
-fn at_the_border_between_the_surfaces_no_station_is_lost() {
-    let border = (1.0_f64 / 8.0).atan();
-    let vs: Vec<f64> = [0.0, 1e-15, -1e-15, 1e-12, -1e-12, 1e-4, -1e-4]
+fn at_each_border_between_the_surfaces_no_station_is_lost() {
+    let turn = [0.0, 1e-15, -1e-15, 1e-12, -1e-12];
+    let vs: Vec<f64> = turn
         .iter()
-        .flat_map(|d| [border + d, PI - border + d, d - border])
+        .flat_map(|d| [FRAC_PI_4 + d, 3.0 * FRAC_PI_4 + d, d - FRAC_PI_4])
         .collect();
     let some: Vec<Own> = moved().into_iter().step_by(5).collect();
     all_right(Clone::clone, &some, &vs);
     all_right(enclosed, &some[..1], &vs[..3]);
+    for band in bands() {
+        // The outer equator's parallels are `BIG + SMALL` from the axis.
+        let last = 8.0 * band.escalate() / (BIG + SMALL);
+        for own in &some {
+            let (region, circles) = own.strip();
+            for (v, plane) in [(0.999 * last, true), (1.001 * last, false)] {
+                for v in [v, -v] {
+                    let stations = stations(&circles, &[v], band);
+                    let [door, legs] = read(&region, &stations, band);
+                    let n = stations.len();
+                    assert_eq!((door.right, legs.wrong), (n, 0), "{v:e} {band:?} {own:?}");
+                    assert!(!plane || legs.right == 2 * n, "{legs:?} at {v:e} {band:?}");
+                }
+            }
+        }
+    }
 }
 
 /// **A spindle sheet's parallels read the same way**, by its crest and in

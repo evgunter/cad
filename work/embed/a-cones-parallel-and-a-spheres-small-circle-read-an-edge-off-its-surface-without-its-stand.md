@@ -64,8 +64,7 @@ spline read alike. The door reads a great circle first, whose plane holds
 the normals, and placed every station right.
 
 **The mend.** An edge is read across a surface square to the face along
-the leg (`SurfaceCurve::square`), by one rule for a torus's, a sheet's and
-a cone's parallel and a sphere's small circle. A point off the face has its
+the leg (`SurfaceCurve::square`), as a torus's parallel reads a spline's. A point off the face has its
 foot down the face's normal, so an edge meets such a surface where its foot
 meets the leg.
 
@@ -74,16 +73,17 @@ meets the leg.
   sphere about the cone's apex, at every half-angle. At `m` off it leaves
   the normals by `m²/2P`, `P` its radius.
 - Where the normals climb out of the leg's plane by less than one in 8 (a
-  slender cone, a circle near a great one, a torus's equators) that sphere
+  slender cone, a circle near a great one) that sphere
   is large and the plane stands for them. It leaves up to `m/8`, and the
   meeting's reach holds that share of the root's own offset from the leg
   (`SurfaceCurve::left`), so a station nearer the foot reads a straddle and
   no side. The band alone does not settle it: an edge that stands `0.999`
   of the tolerance off is past the band from a station a few hundredths of
   it from the foot.
-- The cone of the normals themselves is not read across. Its two nappes
-  merge where the leg's plane nears the normals, and between that and where
-  a reading tells them apart a leg gives none.
+- The cone of the normals, which a torus's leg is read across by an
+  equator, is not used here. Its two nappes merge where the leg's plane
+  nears the normals, and at `Interval` a circle's crossing of it reads
+  nothing on half the small circles past 45°.
 - A cone's sphere cuts the cone in the leg's mirror on the other nappe too,
   and which one a crossing is on is decided along the axis
   (`Section::Nappe`). Within the band over `cos a` of the apex that is in

@@ -405,6 +405,38 @@ fn a_station_by_an_edges_foot_reads_no_wrong_side() {
     }
 }
 
+/// **On a cone hundreds of metres wide the door reads every station
+/// too**: the sphere about the apex is as large as the face is far from
+/// it, and a spline's crossing of one past the session box is refused, so
+/// a parallel leg may read none and a ruling reads its side.
+#[test]
+fn on_a_wide_cone_no_station_reads_a_wrong_side() {
+    let band = bands(1e-9)[0];
+    for deg in [7.2, 45.0, 80.0] {
+        for (edges, moved) in [
+            (Edges::Ellipses, 0.9e-9),
+            (Edges::Ellipses, -0.9e-9),
+            (Edges::Splines, 0.9e-9),
+        ] {
+            let pose = Pose {
+                half_angle: f64::to_radians(deg),
+                edges,
+                moved,
+            };
+            // The nearer edge's parallels are about 200 m in radius.
+            let near = 200.0 / pose.half_angle.tan();
+            let levels = [near, 3.0 * near];
+            let stations = pose.stations(levels, band);
+            let [door, legs] = read(&pose.region(levels), &stations, band);
+            let what = format!("{pose:?}: {door:?} {legs:?}");
+            assert_eq!((door.wrong, legs.wrong), (0, 0), "{what}");
+            if edges == Edges::Ellipses {
+                assert_eq!(door.right, stations.len(), "{what}");
+            }
+        }
+    }
+}
+
 /// **An edge on the other nappe is no crossing of a parallel leg**: the
 /// sphere about the apex that the leg's edges are read across cuts the
 /// cone in the leg's mirror as well. Under the strip stands another on the
