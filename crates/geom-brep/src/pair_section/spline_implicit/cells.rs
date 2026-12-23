@@ -73,7 +73,7 @@ const SAMPLE_STRIDES: [usize; 4] = [64, 16, 4, 1];
 const CYCLE: u32 = 2;
 
 /// **The work bound of [`apart`]'s refinement, per cell of the section's
-/// first reading** (`crate::descent`'s cumulative budget, in cells
+/// first reading** (`geom_core::descent`'s cumulative budget, in cells
 /// halved over every round and arc). A section whose meeting cells are
 /// all kept, round after round, stalls after two idle cycles, four
 /// rounds, having halved `1 + 2 + 4 + 8 = 15` times the cells it began

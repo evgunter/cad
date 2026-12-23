@@ -78,7 +78,7 @@ fn refusal(ev: &Evaluation<f64>, shell: RecipeNodeId) -> &NodeErrorKind {
 /// refuses with the cap, how far it got and the factor, and over that
 /// run as its prior a run at 2 refuses at 2. The loft, which refused
 /// nothing, is served. And back at 1 over that run the node is asked
-/// again as well, since a prior serves no refusal.
+/// again as well: a prior holds values alone (`NodePrior::Held`).
 ///
 /// The wall is one that a factor of 2 does not reach either, since what
 /// follows a fitted wall in a shell (each seam between two fits) costs a
@@ -86,9 +86,8 @@ fn refusal(ev: &Evaluation<f64>, shell: RecipeNodeId) -> &NodeErrorKind {
 /// `saddle_wall_offset_fit::a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit`
 /// has the wall that it does.
 ///
-/// Mutants: `EvalOptions::allowance` not handed to the shell refuses the
-/// second run at a factor of 1; a prior that serves a stored refusal
-/// does the same.
+/// Mutant: `EvalOptions::allowance` not handed to the shell refuses the
+/// second run at a factor of 1.
 #[test]
 fn a_capped_node_is_asked_again_at_a_larger_factor() {
     let (doc, shell) = shelled_loft();

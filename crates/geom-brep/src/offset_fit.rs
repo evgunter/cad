@@ -1211,11 +1211,10 @@ pub fn fit_offset_at(
 /// row is [`OffsetFitError::RefinementStalled`], the sample cap and the
 /// cumulative budget, each times `allowance`'s factor, are
 /// [`OffsetFitError::WallReached`] or, after one idle round,
-/// [`OffsetFitError::IdleAtWall`], and a stall
-/// speaks over a wall on the round both fire. The two caps are the only
-/// thing `allowance` reaches: no round, marking or fit reads it. This loop's action on
-/// the first idle round is the both-directions marking
-/// ([`Refine::BothDirections`]).
+/// [`OffsetFitError::IdleAtWall`], and a stall speaks over a wall on the
+/// round both fire. The two caps are the only thing `allowance` reaches:
+/// no round, marking or fit reads it. This loop's action on the first
+/// idle round is the both-directions marking ([`Refine::BothDirections`]).
 fn refine_rounds_at<S>(
     (mut us, mut vs): (Vec<f64>, Vec<f64>),
     (speed_u, speed_v): (f64, f64),

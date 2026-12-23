@@ -3856,7 +3856,7 @@ crate::ended_by_write!(CarryError);
 
 /// **Which stop ended two arcs' refinement** ([`CarryRefusal::PadsMeet`],
 /// `spline_implicit::cells::apart`): the two a refining loop stops on
-/// short of its target (`crate::descent`).
+/// short of its target (`geom_core::descent`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "test-support"), derive(strum::VariantArray))]
 pub enum PadsStop {

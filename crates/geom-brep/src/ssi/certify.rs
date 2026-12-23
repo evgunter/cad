@@ -1148,7 +1148,7 @@ pub(crate) enum Subdivided<P = ()> {
 /// round's hull with its argument's breaks added. The composite's
 /// uncleared spans are halved, worst bound first, round by round, until
 /// its bound clears the band's zero, or a break's certified value lies
-/// past it, or it stops on the crate's stop rule ([`crate::descent`]):
+/// past it, or it stops on the kernel's stop rule ([`geom_core::descent`]):
 /// its rounds stall against the lowest bound over the whole carrier, or
 /// the next round would pass [`SSI_HULL_WORK`] (the cumulative budget),
 /// or no span is left to halve under [`SSI_HULL_CUTS`] (the cap); or
@@ -1771,7 +1771,7 @@ impl SpanRows {
 }
 
 /// **The work bound of limb 3's cover, per box of the carrier's first
-/// reading** (`crate::descent`'s cumulative budget, in boxes halved over
+/// reading** (`geom_core::descent`'s cumulative budget, in boxes halved over
 /// every round of one rung's cover). A box all of whose parts stay no
 /// graph is halved `1 + 2 + 4 + 8 = 15` times before its parts are a
 /// sixteenth of it, so sixteen a box lets every box of a chain be cut
@@ -1783,7 +1783,7 @@ const COVER_PER_BOX: usize = 16;
 const COVER_FLOOR: usize = 1 << 11;
 
 /// **Why limb 3 stopped halving a rung's cover short of a graph**
-/// (`crate::descent`), named by the refusal of a carrier no rung of
+/// (`geom_core::descent`), named by the refusal of a carrier no rung of
 /// which is one ([`SsiError::TubeStraddles`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CoverStop {
@@ -1797,7 +1797,7 @@ pub enum CoverStop {
     /// The widest box still to halve stopped narrowing over two rounds
     /// running. Every halving narrows a box whose hull reads, and one
     /// that cannot be halved stops the loop as [`Self::Padding`], so no
-    /// row reaches this: it is `crate::descent`'s backstop, kept so the
+    /// row reaches this: it is `geom_core::descent`'s backstop, kept so the
     /// loop's end does not rest on that argument.
     Stall,
     /// The next round would pass the work bound: sixteen halvings a box
@@ -1990,7 +1990,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     /// **The cover at the rung `radius`** (C2): the first cover, and
     /// round by round every link still to halve ([`Self::open`]) halved,
     /// until every link is a graph or the loop stops through
-    /// `crate::descent`:
+    /// `geom_core::descent`:
     ///
     /// - **the rung is lost** ([`CoverStop::Padding`]): some link is no
     ///   graph and not to be halved, so no halving of the others can
