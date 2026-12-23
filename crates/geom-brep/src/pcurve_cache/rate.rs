@@ -215,7 +215,10 @@ impl<T: SpanLocate> Pcurve<T> {
         t1: T,
         side: Option<geom::ParamSide>,
     ) -> Result<ChartWindow<T>, NoSpeedBound> {
-        match (t0.structure_bracket(), t1.structure_bracket()) {
+        match (
+            t0.structure_ends().map(geom_core::Ends::pair),
+            t1.structure_ends().map(geom_core::Ends::pair),
+        ) {
             (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
             _ => return Err(NoSpeedBound::NotASpan),
         }
@@ -286,7 +289,10 @@ impl<T: SpanLocate> Pcurve<T> {
     /// `NoClosedForm` for an arc rim, a spiric, a focal section, a
     /// projected, general or fitted image.
     pub fn second_rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSecondRate> {
-        match (t0.structure_bracket(), t1.structure_bracket()) {
+        match (
+            t0.structure_ends().map(geom_core::Ends::pair),
+            t1.structure_ends().map(geom_core::Ends::pair),
+        ) {
             (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
             _ => return Err(NoSecondRate::NotASpan),
         }
@@ -468,7 +474,10 @@ fn net2_rate_box<T: SpanLocate>(
     t1: T,
     side: Option<geom::ParamSide>,
 ) -> Result<ChartWindow<T>, NoSpeedBound> {
-    let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket()) else {
+    let (Some((a, _)), Some((_, b))) = (
+        t0.structure_ends().map(geom_core::Ends::pair),
+        t1.structure_ends().map(geom_core::Ends::pair),
+    ) else {
         return Err(NoSpeedBound::NotASpan);
     };
     let (lo, hi) = image.domain();

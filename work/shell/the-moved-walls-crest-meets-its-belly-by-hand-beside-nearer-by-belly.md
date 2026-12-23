@@ -4,6 +4,8 @@ kind: issue
 title: shell's moved wall meets a belly with its height's own reach by hand, the selection geom-brep's nearer_by_belly is
 status: open
 opened: 2026-12-23
+priority: P4
+cost: E
 ---
 
 

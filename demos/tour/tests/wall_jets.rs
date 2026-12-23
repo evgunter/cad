@@ -13,7 +13,8 @@ use std::time::Instant;
 use crate::common::rim_tangent_loft::rim_tangent_loft;
 use demo_tour::lily::{leaf_a, leaf_a_plan};
 use demo_tour::scalar::Scalar;
-use pncad::geom_core::{Band, Bounds, Interval, Real, RigidMotion, Tol, Vec3};
+use pncad::geom_core::test_support::RawEnds as _;
+use pncad::geom_core::{Band, Interval, Real, RigidMotion, Tol, Vec3};
 use pncad::topo::clearance::{
     BoundReport, BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
 };
