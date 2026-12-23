@@ -1970,12 +1970,8 @@ impl PickIndex {
             })
             .collect();
         let around = bvh::Aabb::from_points(corners)?;
-        let mid = |low: f64, high: f64| low + (high - low) / 2.0;
-        Some(Point3::new(
-            mid(around.min_x, around.max_x),
-            mid(around.min_y, around.max_y),
-            mid(around.min_z, around.max_z),
-        ))
+        let low = Point3::new(around.min_x, around.min_y, around.min_z);
+        Some(low.mid(Point3::new(around.max_x, around.max_y, around.max_z)))
     }
 
     /// The nearest face a ray meets, as a stable name.
