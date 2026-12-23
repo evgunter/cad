@@ -599,3 +599,7 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
 - 2026-12-23: PR 9707's gate at 15ca9d2c42 is red. `geom-brep`'s unit tests don't compile once merged with current main: EMBEDGATE's PR 10013 changed `end_read_factor`'s arguments.
   - **My two errors:** PR 10013 landed after the main that I merged, so that head never held it, though the entry above says it did. And the first green run on that head had skipped every test job, because I pushed and marked the PR ready within seconds and it was read as a draft. Read a run's jobs, not its conclusion.
   - **Second review, still running:** it has two wrong readings so far, a touch at a rational wall's doubled first row (main reads the same) and a crease at a short knot span on a spline carrier (this PR's).
+- 2026-12-23: PR 9707, second review: fix first, and sent back.
+  - **R1:** a wall whose normal vanishes along the row is classed from rounding noise. On straight rows main gives the same wrong answer; on arc rows main refuses and the PR reads a class. The fix covers both.
+  - **R2:** a carrier's end span, short in the parameter and long in space, is dropped, so a turning contact reads as a crease. The PR takes the rule from BOXFINISH's PR 10049 by merging that branch, so whichever lands first carries it.
+  - **Held:** the first round's flat-wall and build-time findings are fixed, and every listed means but one has a test that goes red without it.
