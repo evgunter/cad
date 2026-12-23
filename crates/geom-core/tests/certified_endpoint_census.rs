@@ -605,18 +605,18 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        42,
+        38,
         10,
         "The 10 that ask are the chart tube's span-hull window (`span_hulls` refuses \
          either window hull by name before padding it — a refused hull is NaI, and its NaN ends \
          name no window), and `cube_ends`' 6: `far`'s 4, a box's reach of the carrier's end, \
          which only select an apex or a link to try, each cube then held to \
          `contained_in` and claimed by `apex_alone` or the crossing's own reading; and the \
-         apex's value on the partner (2), read behind its own `is_certified()`. Of the other 30, `NodeCubes::pad`'s 4 select a link's pad, the \
+         apex's value on the partner (2), read behind its own `is_certified()`. Of the other 28, `NodeCubes::pad`'s 4 select a link's pad, the \
          middle of the node's point and the gap of the link's hull from it: the limbs are read \
          over the padded box itself, so any pad is sound and a gap read wrong only narrows or \
-         widens the tube. 18 are `T: Bounds` reads on the evaluation scalar and not \
-         certification endpoints at all — blind spot 1: `nurbs_limbs`' 5 are its projection \
+         widens the tube. 16 are `T: Bounds` reads on the evaluation scalar and not \
+         certification endpoints at all — blind spot 1: `nurbs_limbs`' 3 are its projection \
          seeds, limb 1's at each sample and the image-miss tell's at a refusing break, a \
          parameter the foot search starts from (structure; the carried distance stays honest \
          whatever the seed), `probe_tube_chart`'s 3 are its reads of the pcurve's tangent, which \
@@ -639,9 +639,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          upper end of their sum of products with the escape, exact points rounded outward, an \
          upper bound on how far the extension's point lies from the chart's. That bound is the \
          reach decided at the band and added to the hull bound; a refused arm makes it NaN, \
-         which `clears` does not clear and the band reads `Indeterminate`. `rectangle`'s 2 are \
-         the inner ends of the chart's knot domain, so an escape past it is never understated; \
-         a refused knot makes every escape NaN, which `image_escape` refuses",
+         which `clears` does not clear and the band reads `Indeterminate`",
     ),
     (
         "crates/geom-brep/src/ssi/crossing.rs",
@@ -818,7 +816,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (`work/inside/the-endpoint-census-has-no-line-for-spline-compose`)",
     ),
     ("crates/geom-core/src/spline/compose/patch.rs", 6, 6, ""),
-    ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
+    (
+        "crates/geom-core/src/spline/compose/tensor.rs",
+        14,
+        6,
+        "the remaining 8 are safe by construction. They are the ends of a cell's breaks in a \
+         closed channel's cover, 4 where `cover_cells` meets a window and 4 where `across_seam` \
+         meets a span's end: `CoverCell::ends` moves a knot, finite, by a whole count of at most \
+         `COVER_TURNS` domain lengths. Were a length to overflow, an end that is `NaN` meets no \
+         window, and a span no cell meets keeps its `NaN` bound, which refuses",
+    ),
     (
         "crates/geom-core/src/sym.rs",
         2,

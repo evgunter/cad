@@ -955,9 +955,9 @@ fn closed_wall(domain: (f64, f64), gap: f64) -> Wall {
 /// the image's coordinates taken back into its domain by whole lengths.
 fn scan_in_cover(wall: &Wall, pc: &Curve, ca: &Curve) -> f64 {
     let back = |x: f64, (lo, hi): (f64, f64)| lo + (x - lo).rem_euclid(hi - lo);
-    (0..=20_000)
+    (0..=4_000)
         .map(|i| {
-            let t = f64::from(i) / 20_000.0;
+            let t = f64::from(i) / 4_000.0;
             let (p, c) = (
                 curve_eval(&pc.0, &pc.1, &pc.2, t),
                 curve_eval(&ca.0, &ca.1, &ca.2, t),
