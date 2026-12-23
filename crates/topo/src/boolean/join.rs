@@ -1600,13 +1600,13 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 sa.curve(
                     &mut red.a,
                     &plan_a,
-                    JoinLane::Planar(plane_site(&gb)),
+                    JoinLane::Planar(Some(gb.clone())),
                     leave_a,
                 )?,
                 sb.curve(
                     &mut red.b,
                     &plan_b,
-                    JoinLane::Planar(plane_site(&ga)),
+                    JoinLane::Planar(Some(ga.clone())),
                     leave_b,
                 )?,
             ),
@@ -2523,11 +2523,6 @@ fn locus_at_site<T: Decide>(
     } else {
         Err(desync("an OnEdge germ's edge is not incident to its site"))
     }
-}
-
-/// A germ face's plane as a chord reads it, `None` off a plane.
-fn plane_site<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<geom_brep::PlaneSite<T>> {
-    geom_brep::SectionPlane::site(surface)
 }
 
 /// The edge a germ runs along, A's first where it runs along an edge
@@ -3571,7 +3566,7 @@ pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
 /// The gap of a site off its component's carrier, read in band: on a
 /// stood-in circle, the circle's miss off the section
 /// ([`carried_site_refusal`]).
-const SITE_GAP: &str = "curve_carrier_gap";
+const SITE_GAP: &str = geom::CarrierRead::Gap.key();
 
 /// **The plane's face of a pair whose door stood a circle in for its
 /// section**: the plane read square to the cylinder's axis, its section

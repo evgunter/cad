@@ -35,7 +35,8 @@ use pncad::topo::BooleanOp;
 
 use crate::nodes::HeldPick;
 use crate::seats::{
-    FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seated, Seats, pick_said, picks_line,
+    AssertedKind, FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seated, Seats, pick_said,
+    picks_line,
 };
 use crate::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
@@ -1897,6 +1898,22 @@ impl AssertionMeasure {
         }
     }
 
+    /// **Whether a seat of this choice reads a pick of `held`**: the
+    /// kinds its measure admits, and for a clearance a body or a face.
+    pub fn reads(self, held: AssertedKind) -> bool {
+        use pncad::document::VarKind;
+        let kind = match held {
+            AssertedKind::Face => VarKind::Face,
+            AssertedKind::Body => VarKind::Body,
+            AssertedKind::Family => VarKind::Bodies,
+            AssertedKind::Other => return false,
+        };
+        match self.verb() {
+            Some(verb) => verb.admits(kind),
+            None => matches!(kind, VarKind::Body | VarKind::Face),
+        }
+    }
+
     /// **How many seats this choice reads**: one body for a count of
     /// solids, two for every other.
     pub fn seats(self) -> usize {
@@ -1921,6 +1938,29 @@ impl AssertionMeasure {
     pub fn label(self) -> &'static str {
         self.verb()
             .map_or("clearance", pncad::document::MeasureVerb::verb)
+    }
+
+    /// **What the choice measures and what a person would use it for**,
+    /// in one sentence: its hover in the form's row.
+    pub fn meaning(self) -> &'static str {
+        match self {
+            Self::Clearance => {
+                "The shortest distance between two bodies or faces, checked all over them: \
+                 for parts that must never come too close."
+            }
+            Self::Gap => {
+                "The space between two faces, negative where it is filled by material: \
+                 for the play in a fit, which reads 2 mm where a 2 mm wall reads -2 mm."
+            }
+            Self::Distance => {
+                "How far apart two faces are, never negative, whatever is between them: \
+                 for the thickness of a wall or the width of a slot."
+            }
+            Self::Solids => {
+                "How many separate pieces a body is made of: \
+                 for a part that must stay in one piece."
+            }
+        }
     }
 
     /// **The claim this choice writes**, its bound at `at` and related
@@ -1970,8 +2010,9 @@ impl AssertionMeasure {
 /// and leave the insert door to refuse two seats in different spaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum AssertedPick {
-    /// A body: the node picked, as the document last spoke it.
-    Body(SpokenNode),
+    /// A node picked in the graph, as the document last spoke it, and
+    /// what it is there: one body, a family of them, or neither.
+    Body(SpokenNode, AssertedKind),
     /// A face, held as the mirror tool holds its plane.
     Face(HeldPick),
     /// A reference a check's finding carries, seated by the offer that
@@ -2000,6 +2041,20 @@ pub struct AssertionTool {
 impl Default for AssertionTool {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// **What `node` is as an assertion's body seat reads it**
+/// ([`crate::session::as_body`]).
+fn node_kind(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> AssertedKind {
+    use crate::session::{NodeKindWanted as K, admits_read, as_body};
+    let read = as_body(doc, Operand::Node(node));
+    if admits_read(doc, &read, K::Body) {
+        AssertedKind::Body
+    } else if admits_read(doc, &read, K::Instances) {
+        AssertedKind::Family
+    } else {
+        AssertedKind::Other
     }
 }
 
@@ -2066,7 +2121,7 @@ impl AssertionTool {
             });
         }
         let i = self.next();
-        self.picks[i] = Some(AssertedPick::Body(doc.spoken(node)));
+        self.picks[i] = Some(AssertedPick::Body(doc.spoken(node), node_kind(doc, node)));
         None
     }
 
@@ -2095,14 +2150,14 @@ impl AssertionTool {
     pub fn face(&self, i: usize) -> Option<&FaceSelection> {
         match self.picks.get(i)? {
             Some(AssertedPick::Face(held)) => Some(held.face()),
-            Some(AssertedPick::Body(_) | AssertedPick::Minted(_)) | None => None,
+            Some(AssertedPick::Body(..) | AssertedPick::Minted(_)) | None => None,
         }
     }
 
     /// The node seat `i` holds as a body, if it holds one.
     pub fn body(&self, i: usize) -> Option<RecipeNodeId> {
         match self.picks.get(i)? {
-            Some(AssertedPick::Body(node)) => Some(node.id()),
+            Some(AssertedPick::Body(node, _)) => Some(node.id()),
             Some(AssertedPick::Face(_) | AssertedPick::Minted(_)) | None => None,
         }
     }
@@ -2137,9 +2192,9 @@ impl AssertionTool {
         }
         for (i, pick) in self.picks.iter_mut().enumerate() {
             let (seat, _) = asserted(i);
-            if let Some(AssertedPick::Body(node)) = pick
+            if let Some(AssertedPick::Body(node, _)) = pick
                 && doc.node(node.id()).is_none()
-                && let Some(AssertedPick::Body(node)) = pick.take()
+                && let Some(AssertedPick::Body(node, _)) = pick.take()
             {
                 events.push(SeatEvent::PickLost { seat, node });
             }
@@ -2178,11 +2233,17 @@ impl AssertionTool {
         events
     }
 
-    /// The held picks spoken again from `doc` ([`Seats::respeak`]).
+    /// The held picks spoken again from `doc` ([`Seats::respeak`]), and
+    /// a node still held there taken as what it is now.
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         for pick in self.picks.iter_mut().flatten() {
             match pick {
-                AssertedPick::Body(node) => *node = node.respoken(doc),
+                AssertedPick::Body(node, kind) => {
+                    *node = node.respoken(doc);
+                    if doc.node(node.id()).is_some() {
+                        *kind = node_kind(doc, node.id());
+                    }
+                }
                 AssertedPick::Face(held) => *held = held.respoken(doc),
                 AssertedPick::Minted(_) => {}
             }
@@ -2195,7 +2256,7 @@ impl AssertionTool {
             .iter_mut()
             .filter_map(|pick| match pick {
                 Some(AssertedPick::Face(held)) => Some(crate::session::select::Held::One(held)),
-                Some(AssertedPick::Body(_) | AssertedPick::Minted(_)) | None => None,
+                Some(AssertedPick::Body(..) | AssertedPick::Minted(_)) | None => None,
             })
             .collect()
     }
@@ -2209,7 +2270,7 @@ impl AssertionTool {
     /// The line's items.
     pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
         let said = |i: usize| match &self.picks[i] {
-            Some(AssertedPick::Body(node)) => {
+            Some(AssertedPick::Body(node, _)) => {
                 Some(pick_said(by, node, &Port::ALONE, asserted(i).0))
             }
             Some(AssertedPick::Face(held)) => Some(Said(held, by).sentence()),
@@ -2221,6 +2282,27 @@ impl AssertionTool {
             .collect()
     }
 
+    /// **Why the seats as picked cannot be measured by `measure`**, if
+    /// they cannot: the first seat it reads that holds a pick of the
+    /// wrong kind. An empty seat rules nothing out. The form greys the
+    /// choice over it, and [`Self::op`] refuses the commit over it, so a
+    /// person reads one reason at both.
+    pub fn unread(&self, measure: AssertionMeasure) -> Option<SeatError> {
+        (0..measure.seats()).find_map(|i| {
+            let held = match self.picks[i].as_ref()? {
+                AssertedPick::Body(_, kind) => *kind,
+                // A finding's pair is of faces, or of the planes they
+                // lie in, and never a body.
+                AssertedPick::Face(_) | AssertedPick::Minted(_) => AssertedKind::Face,
+            };
+            (!measure.reads(held)).then_some(SeatError::Unread {
+                seat: asserted(i).0,
+                measure,
+                held,
+            })
+        })
+    }
+
     /// **The one committed edit**: `claim` between the two seats, or a
     /// count of solids over the first ([`SessionOp::AssertSolids`]).
     /// A count reads the first seat alone: a second seat still held,
@@ -2229,18 +2311,23 @@ impl AssertionTool {
     ///
     /// # Errors
     ///
-    /// [`SeatError::Empty`] naming the first seat still open that the
-    /// claim reads.
+    /// [`SeatError::Unread`] of a pick the claim's measure cannot read
+    /// ([`Self::unread`]), then [`SeatError::Empty`] naming the first
+    /// seat still open that the claim reads.
     pub fn op(&self, claim: impl Into<Asserting>) -> Result<SessionOp, SeatError> {
+        let claim = claim.into();
+        if let Some(unread) = claim.measure().and_then(|measure| self.unread(measure)) {
+            return Err(unread);
+        }
         let seat = |i: usize| match &self.picks[i] {
-            Some(AssertedPick::Body(node)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
+            Some(AssertedPick::Body(node, _)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
             Some(AssertedPick::Face(held)) => Ok(AssertedSeat::Face(held.face().clone())),
             Some(AssertedPick::Minted(reference)) => Ok(AssertedSeat::Minted(reference.clone())),
             None => Err(SeatError::Empty {
                 seat: asserted(i).0,
             }),
         };
-        Ok(match claim.into() {
+        Ok(match claim {
             Asserting::Solids { relation, bound } => SessionOp::AssertSolids {
                 of: seat(0)?,
                 relation,
@@ -2271,6 +2358,23 @@ pub enum Asserting {
         /// The bound, a count.
         bound: Formula,
     },
+}
+
+impl Asserting {
+    /// The form's choice this claim is of; `None` for a measure the
+    /// form does not offer.
+    fn measure(&self) -> Option<AssertionMeasure> {
+        use pncad::document::PairMeasure as P;
+        match self {
+            Self::Solids { .. } => Some(AssertionMeasure::Solids),
+            Self::Between(AssertedClaim::Clearance(_)) => Some(AssertionMeasure::Clearance),
+            Self::Between(AssertedClaim::Value { measure, .. }) => match measure {
+                P::Gap => Some(AssertionMeasure::Gap),
+                P::Distance => Some(AssertionMeasure::Distance),
+                P::Angle => None,
+            },
+        }
+    }
 }
 
 impl From<AssertedClaim> for Asserting {

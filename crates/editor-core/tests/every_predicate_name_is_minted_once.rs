@@ -5,7 +5,7 @@
 //! would merge their samples under it. Names are minted two ways:
 //!
 //! - **as a row bundle's rows**, held in the minting crate's row registry
-//!   (`geom::rows`, `geom_brep::rows`, `topo::rows`, `sweep::rows`), whose own `const`
+//!   (`geom_brep::rows`, `topo::rows`), whose own `const`
 //!   assertion keeps a crate's names distinct;
 //! - **as a plain site**, a literal at a `k_stats` door.
 //!
@@ -20,10 +20,8 @@
 /// Every registry's roster, by crate.
 fn rosters() -> Vec<(&'static str, &'static [&'static [&'static str]])> {
     vec![
-        ("geom", geom::rows::ROSTER),
         ("geom-brep", geom_brep::rows::ROSTER),
         ("topo", topo::rows::ROSTER),
-        ("sweep", sweep::rows::ROSTER),
     ]
 }
 
@@ -125,7 +123,7 @@ fn every_row_bundle_is_minted_in_its_registry() {
             }
         }
     }
-    assert!(registries >= 3, "the registries were read: {registries}");
+    assert!(registries >= 2, "the registries were read: {registries}");
     assert!(
         minted_outside.is_empty(),
         "two-row turn bundles minted outside a registry: {minted_outside:#?}"

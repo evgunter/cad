@@ -817,10 +817,18 @@ fn distance<T: Decide>(
     }
 }
 
+geom_core::decisions! {
+    /// **What a measure decides of its own.**
+    pub enum MeasureRead {
+        /// Whether a line edge runs parallel to a plane.
+        LineParallelToPlane,
+    }
+}
+
 /// **A line edge's offset from a plane is one number only where the line
 /// runs parallel to it**: its two ends' offsets along the unit `normal`
 /// decided apart by no more than the band
-/// (`measure_line_parallel_to_plane`, the difference a length). A line
+/// ([`MeasureRead::LineParallelToPlane`], the difference a length). A line
 /// that tilts across the plane, crossing it or not, has no one offset,
 /// and refuses `NotParallel`, as two planes that are not parallel have no
 /// distance. A difference in the band's gap escalates.
@@ -832,13 +840,13 @@ fn line_off_plane<T: Decide>(
     band: Band,
 ) -> Result<(), PrimitiveRefusal> {
     match geom_core::k_stats::decide(
-        "measure_line_parallel_to_plane",
+        MeasureRead::LineParallelToPlane,
         geom_core::Margin::of(normal.get().dot(end - start)),
         band,
     ) {
         Ok(geom_core::Sign::Zero) => Ok(()),
-        Ok(_) => not_parallel(verb, "measure_line_parallel_to_plane", a, b),
-        Err(diag) => Err(PrimitiveRefusal::Escalated(diag)),
+        Ok(_) => not_parallel(verb, MeasureRead::LineParallelToPlane.key(), a, b),
+        Err(e) => Err(PrimitiveRefusal::Escalated(e.erased())),
     }
 }
 

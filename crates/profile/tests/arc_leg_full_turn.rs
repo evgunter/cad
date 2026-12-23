@@ -1,7 +1,7 @@
 //! **An endpoint-free arc leg sweeps definitely less than a full
 //! turn.** `Sweep` and `ArcLen` refuse an angle whose arc length short
 //! of the full circle, `r(2π − θ)`, is not decided positive
-//! (`PathError::ArcSweepNotShortOfFullTurn`, `path_arc_sweep_full`):
+//! (`PathError::ArcSweepNotShortOfFullTurn`, `profile::Gate::PathArcSweepFull`):
 //! D1 holds a stored sweep to 0 < |Δθ| ≤ 2π, and a full turn at a chain
 //! vertex is a zero chord, which `circle` spells. Rows on both sides of
 //! the gate's band, at `f64` and at `Interval`, for both modes: 2π − 0.01
@@ -57,11 +57,10 @@ fn outcome<T: profile::ArcCarrierScalar>(leg: ArcData<f64>) -> Result<Outcome, S
             ReplayErrorKind::Path(PathError::ArcSweepNotShortOfFullTurn { .. }) => {
                 Ok(Outcome::NotShortOfFullTurn)
             }
-            ReplayErrorKind::Path(PathError::Escalated { source, .. })
-                if source.predicate == Some("path_arc_sweep_full") =>
-            {
-                Ok(Outcome::EscalatesAtTheGate)
-            }
+            ReplayErrorKind::Path(PathError::Escalated {
+                gate: profile::Gate::PathArcSweepFull,
+                ..
+            }) => Ok(Outcome::EscalatesAtTheGate),
             other => Err(format!("{other:?}")),
         },
     }

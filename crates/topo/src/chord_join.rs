@@ -1231,13 +1231,14 @@ fn section_reach<T: geom_brep::ScalarLanes>(
     let uncovered = |_| uncovered(face);
     Ok(match wall {
         geom::Surface::Cylinder { frame, .. } => {
-            let axis = frame.axis();
+            let axis = frame.axis_unit();
             // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
-            let (below, above) =
-                crate::cover::face_axial_range(body, face, p, axis, band).map_err(uncovered)?;
+            let (below, above) = crate::cover::face_axial_range(body, face, p, axis.get(), band)
+                .map_err(uncovered)?;
             SectionReach::Cylinder(WallReach {
                 // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
                 at: p,
+                axis,
                 below,
                 above,
                 across: crate::cover::face_reach_from(body, face, p, band).map_err(uncovered)?,
@@ -1496,6 +1497,21 @@ pub(crate) struct SectionCtx<T: Real> {
     pub(crate) plane_key: Option<SurfaceKey>,
 }
 
+impl<T: Real> SectionCtx<T> {
+    /// The section plane as a surface, its chart any: what a straight
+    /// chord's line is read against ([`planes_chord`], [`ruling_chord`]).
+    fn plane(&self) -> geom::Surface<T> {
+        let (u_ref, _) = self.normal.get().orthonormal_basis();
+        geom::Surface::Plane {
+            frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                self.origin,
+                self.normal,
+                u_ref,
+            )),
+        }
+    }
+}
+
 /// Which curved-section lane a [`ChordJoiner::join`] call runs
 /// (M5 PR 9 generalized the M3 `Option<&mut SectionCtx>`):
 ///
@@ -1514,7 +1530,7 @@ pub(crate) struct SectionCtx<T: Real> {
 pub(crate) enum JoinLane<'a, T: Real> {
     /// Straight chords only. It carries the partner face's plane, or
     /// `None` where the partner is a wall the plane meets along a ruling.
-    Planar(Option<geom_brep::PlaneSite<T>>),
+    Planar(Option<geom::Surface<T>>),
     /// The split lane / boolean wall-side conic lane.
     Split(&'a mut SectionCtx<T>),
     /// The boolean planar-side chord of a curved germ pair.
@@ -1809,6 +1825,8 @@ pub(crate) enum SectionReach<T: Real> {
 pub(crate) struct WallReach<T: geom_core::Real> {
     /// The point the measures are taken from.
     pub(crate) at: Point3<T>,
+    /// The wall's axis, which `below` and `above` are measured along.
+    pub(crate) axis: geom_core::UnitVec3<T>,
     /// How far the face reaches from `at` against the axis.
     pub(crate) below: T,
     /// How far the face reaches from `at` along the axis.
@@ -2042,7 +2060,11 @@ fn plane_wall_case<T: Decide>(
             };
         }
     };
-    let face_reach = geom_brep::Reach::of_face(reach.at, (reach.below, reach.above), reach.across);
+    let face_reach = geom_brep::Reach::of_face(
+        reach.at,
+        (reach.axis, (reach.below, reach.above)),
+        reach.across,
+    );
     let sec = geom_brep::plane_cylinder_section(plane_s, wall, &face_reach, band).map_err(table)?;
     match sec {
         geom_brep::PlaneCylinderSection::TiltedEllipse(c) => conic(c, false),
@@ -2551,7 +2573,7 @@ fn dihedral_sine<T: Decide>(
 fn planes_chord<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    planes: [geom_brep::PlaneSite<T>; 2],
+    planes: [&geom::Surface<T>; 2],
     (u1, u2): (VertexKey, VertexKey),
     band: Band,
 ) -> Result<Option<SectionChord<T>>, JoinError> {
@@ -2574,7 +2596,7 @@ fn planes_chord<T: Decide>(
 fn ruling_chord<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    (plane, wall): (geom_brep::PlaneSite<T>, &geom::Surface<T>),
+    (plane, wall): (&geom::Surface<T>, &geom::Surface<T>),
     (u1, u2): (VertexKey, VertexKey),
     band: Band,
 ) -> Result<Option<SectionChord<T>>, JoinError> {
@@ -2637,8 +2659,8 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
     let wall_key = view.record().surface;
     // The surface is a link of the face the join divides, mid-operation
     // ([`crate::live::OPERATORS_KEEP_LINKS`]): a torn one is not curved.
-    if let geom::Surface::Plane { frame, .. } = *view.expect_described() {
-        let own = geom_brep::PlaneSite::new(frame.origin(), frame.axis_unit());
+    if let own @ geom::Surface::Plane { .. } = view.expect_described() {
+        let own = own.clone();
         // The boolean's planar-side chord of a curved germ pair takes its
         // own lane; every other lane's is straight.
         return match lane {
@@ -2658,13 +2680,10 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                 leave,
             ),
             JoinLane::Planar(Some(partner)) => {
-                planes_chord(body, face, [own, partner], (u1, u2), band)
+                planes_chord(body, face, [&own, &partner], (u1, u2), band)
             }
             JoinLane::Planar(None) => Ok(None),
-            JoinLane::Split(ctx) => {
-                let cut = geom_brep::PlaneSite::new(ctx.origin, ctx.normal);
-                planes_chord(body, face, [own, cut], (u1, u2), band)
-            }
+            JoinLane::Split(ctx) => planes_chord(body, face, [&own, &ctx.plane()], (u1, u2), band),
             // A plane against a spline wall: its chord is an arc of the
             // carried component, as the wall's is.
             JoinLane::Carried(ctx) => {
@@ -2699,8 +2718,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
     };
     let conic = match case {
         SectionCase::Straight(_) => {
-            let cut = geom_brep::PlaneSite::new(ctx.origin, ctx.normal);
-            return ruling_chord(body, face, (cut, &wall), (u1, u2), band);
+            return ruling_chord(body, face, (&ctx.plane(), &wall), (u1, u2), band);
         }
         // The tangent ruling stores what the must-carry rule over it
         // demands, and is pushed through the ordinary certification
@@ -3233,10 +3251,7 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     )? {
         // The wall side's line, read off the same pair.
         SectionCase::Straight(_) => {
-            let Some(own) = geom_brep::SectionPlane::site(&plane_s) else {
-                unreachable!("{plane_key:?} was just read as a plane")
-            };
-            return ruling_chord(body, face, (own, wall), (u1, u2), band);
+            return ruling_chord(body, face, (&plane_s, wall), (u1, u2), band);
         }
         // A tangent germ pair in the boolean join means TOUCHING
         // operands: a germ tangent to a bound of its sector is read in
@@ -7216,7 +7231,11 @@ mod tests {
         let (below, above) =
             crate::cover::face_axial_range(&body, face, base, Vec3::unit_z(), band).unwrap();
         let across = crate::cover::face_reach_from(&body, face, base, band).unwrap();
-        let reach = geom_brep::Reach::of_face(base, (below, above), across);
+        let reach = geom_brep::Reach::of_face(
+            base,
+            (geom_core::UnitVec3::exact_z(), (below, above)),
+            across,
+        );
         assert!(
             matches!(
                 geom_brep::plane_cylinder_section(&plane, &wall, &reach, band),
@@ -7703,6 +7722,7 @@ mod section_case_pair_tests {
     fn reach() -> SectionReach<f64> {
         let reach = WallReach {
             at: Point3::origin(),
+            axis: geom_core::UnitVec3::exact_z(),
             below: 4.0,
             above: 4.0,
             across: geom_core::test_support::fixture_lever(4.0),
@@ -8797,7 +8817,7 @@ mod apex_section_standing_rows {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a band")),
-            predicate: Some("ellipse_frame"),
+            predicate: Some(geom::EllipseFrame::Basis.key()),
             terminal_sliver: false,
         };
         let table = |source| {

@@ -214,6 +214,7 @@ impl Pair {
         let (t0, t1) = edge.params();
         let [ia, ib] = images.map(|pcurve| geom_brep::ChartImage::Image { pcurve, t0, t1 });
         IntersectionDraft::of(Some(&edge), (p0, p1), [self.wall(0), self.wall(1)], band())
+            .expect("at a point scalar the draft's line is decided")
             .shared_row(
                 self.pair(),
                 [
