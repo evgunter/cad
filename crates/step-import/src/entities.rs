@@ -24,16 +24,14 @@ use crate::chart;
 use crate::error::StepImportError;
 use crate::geometry;
 use crate::interpret;
+use crate::interpret::{Frame, Reading};
 use crate::normalize;
 use crate::parse::{Instance, Record, StepFile, Value};
 use crate::recognize;
 use crate::recognize_curve;
 use crate::signed_zero;
 use crate::units::{self, Scale, UnitKind};
-use crate::{
-    CurvePromotion, FaceCensus, NormalizationKind, STEP_LINE_DIRECTION_UNIT,
-    STEP_PLACEMENT_IDENTITY, StructureNormalization,
-};
+use crate::{CurvePromotion, FaceCensus, NormalizationKind, StructureNormalization};
 
 /// A resolved model: the shape content plus the file's declared
 /// uncertainty (D7's ε_in default).
@@ -661,7 +659,7 @@ impl<'a> Resolver<'a> {
             origin,
             axis,
             reference,
-            crate::STEP_PLACEMENT_AXES,
+            Frame::PlacementAxes,
             geom_core::Band::least(),
         )
         .map_err(|_| StepImportError::MalformedRecord {
@@ -1789,7 +1787,7 @@ impl<'a> Resolver<'a> {
         let p = self.vertex(id, vertex_id)?;
         self.budget.agree_at(
             vertex_id,
-            interpret::STEP_VERTEX_LOOP_ON_SPHERE,
+            Reading::VertexLoopOnSphere,
             (p - center).norm() - radius.get(),
         )?;
 
@@ -2724,7 +2722,7 @@ impl Resolver<'_> {
         // builds, and the snap to the identity where it moves any point.
         let displacement = in_box_displacement(&motion.to_affine(), &Affine3::identity());
         let identity =
-            self.budget.read(STEP_PLACEMENT_IDENTITY, displacement) == interpret::Read::Zero;
+            self.budget.read(Reading::PlacementIdentity, displacement) == interpret::Read::Zero;
         let snap = (identity && displacement != 0.0).then_some(displacement);
         let moves = [da, db, snap];
         if moves.iter().any(Option::is_some) {
@@ -2774,7 +2772,7 @@ fn unit_line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
         Point3::origin(),
         ratios,
         reference,
-        STEP_LINE_DIRECTION_UNIT,
+        Frame::LineDirectionUnit,
         geom_core::Band::least(),
     )
     .ok()?;

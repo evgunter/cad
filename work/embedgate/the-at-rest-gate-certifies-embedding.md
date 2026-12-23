@@ -1416,7 +1416,7 @@ with it off.** That is 256 outside `sweep::all`, plus 46 of its sample
 | a refusal in a child process (`the_corners_offer_executes`) | 1 | 0 / 0 | 1 |
 
 - **Engine refusals** are on valid bodies. By arm and kinds:
-  `embedchart/the-departure-arm-refuses-valid-bodies-at-the-merged-gate`
+  `embedgate/the-departure-arm-refuses-valid-bodies-at-the-merged-gate`
   and `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`.
 - **Crossings at unrecorded in-solid meetings** are valid bodies that
   meet themselves where the door recorded nothing:

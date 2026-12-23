@@ -5843,6 +5843,43 @@ pub(crate) mod winding_arm_tests {
             .unwrap();
     }
 
+    /// Two triangles on `z = 0`, each a shell of its own with one side a
+    /// span of one cubic, which crosses itself at about `0.067` and `0.933`:
+    /// the body, the two sides, and the face each triangle's loop bounds.
+    pub(crate) fn two_sides_on_a_looped_cubic(
+        spans: [(f64, f64); 2],
+        tol: Tol,
+    ) -> (Body<f64>, [crate::entity::EdgeKey; 2], [FaceKey; 2]) {
+        let knots = || {
+            let ends = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+            geom_core::spline::KnotVector::clamped(ends, 3).unwrap()
+        };
+        let control = [[0.0, 0.0], [3.0, 2.0], [-2.0, 2.0], [1.0, 0.0]];
+        let net = control.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec();
+        let cubic = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots(), net, vec![1.0; 4]).unwrap(),
+        ));
+        let net = control.map(|[x, y]| geom_core::Point2::new(x, y)).to_vec();
+        let image =
+            std::sync::Arc::new(geom::NurbsCurve2::new(knots(), net, vec![1.0; 4]).unwrap());
+        let mut body = Body::<f64>::new();
+        let made = spans.map(|(t0, t1)| {
+            let (a, b) = (cubic.eval(t0), cubic.eval(t1));
+            let apex = Point3::new(0.5, -2.0, 0.0);
+            let (l, surface, side) = tri_into(&mut body, [a, b, apex], tol);
+            let image = geom_brep::pcurve_cache::Pcurve::General(image.clone());
+            let spec = EdgeCurveSpec {
+                description: EdgeDescriptionSpec::chart_image(surface, image),
+                carrier: cubic.clone(),
+                param_start: t0,
+                param_end: t1,
+            };
+            body.set_edge_curve(side, spec, tol).unwrap();
+            (side, body.get_loop(l).unwrap().face)
+        });
+        (body, made.map(|m| m.0), made.map(|m| m.1))
+    }
+
     /// Two shells on `z = 0`: the crescent `(2,0) → (0,2) → (1.2,1.2)`
     /// with its first edge the rational quarter circle
     /// ([`fit_a_nurbs_quarter`]), and a triangle of lines beside it. The

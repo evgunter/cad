@@ -4460,8 +4460,8 @@ fn check_1_names_a_described_net_carrying_poison_at_interval() {
         })
         .collect();
     let net = NurbsSurface::new(
-        Knots::from(kv.clone()).lift(Real::from_f64),
-        Knots::from(kv).lift(Real::from_f64),
+        Knots::from(kv.clone()).fixture_at(Real::from_f64),
+        Knots::from(kv).fixture_at(Real::from_f64),
         control,
         vec![Real::one(); 4],
     )

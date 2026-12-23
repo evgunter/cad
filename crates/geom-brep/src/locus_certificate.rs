@@ -126,6 +126,25 @@ impl<T: Real> LocusCertificate<T> {
         self.0.band.zero()
     }
 
+    /// **[`Self::decided_miss`] where `surface` is one of the pair by
+    /// content**, `None` where it is neither: the whole of what a reader
+    /// beside one of the two takes of this certificate.
+    #[must_use]
+    pub fn miss_on(&self, surface: &Surface<T>) -> Option<f64> {
+        // The support by name, so a new part of it is read here or left
+        // out before it compiles.
+        let Support {
+            carrier: _, // the edge's own, which its readers read there
+            params: _,
+            pair,
+            band: _,     // `decided_miss`
+            recorded: _, // replayed by a door that derives, no reading
+        } = &*self.0;
+        pair.iter()
+            .any(|s| s.shares_content_by(surface, T::same_value))
+            .then(|| self.decided_miss())
+    }
+
     /// The two surfaces of its support, in its order.
     #[must_use]
     pub fn pair(&self) -> &[Surface<T>; 2] {

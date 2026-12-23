@@ -84,5 +84,5 @@ One of: the import refuses such a crease itself, in the file's words
 over the edge's own extent before it builds; or certification reads a
 crease's crossing over the faces it bounds. Which is a choice about what
 an edge's crossing is consumed over, and `wedge_reach`'s pin
-(`work/oneround/lever-doors-pinned-sites-await-a-geometry-read.md`)
+(`work/lever/lever-doors-pinned-sites-await-a-geometry-read.md`)
 meets the same one.

@@ -510,3 +510,62 @@ fn a_spiric_root_stated_a_turn_off_its_span_is_placed_in_it() {
         placed.meetings
     );
 }
+
+/// **A line's run from its root to an end on a plane is read at the end,
+/// whatever the root's enclosure** (`carrier_distance::line_run_from_a_root`):
+/// at `Interval`, a plane tilted off every axis but `y`, its frame's zero
+/// data widened by `0.05ε` either way, and a line starting `0.5ε` above it
+/// that leaves it at a slope of `100ε`, so it crosses the plane `5·10⁻³`
+/// along and its root is enclosed over a stretch of about `10⁻³`. The
+/// offset is affine along the line and zero at the root, so the start's
+/// own offset, decided in the band's zero, bounds the run: one meeting,
+/// the start's by its run. Red where the run is read along its pieces from
+/// the root's enclosure, whose offset the tilted normal reads over
+/// micrometres (asserted below as the pieces' reading): the run is not
+/// joined, and the root, its chord to the start past the band, is an
+/// inside crossing.
+#[test]
+fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
+    use geom_core::{Bounds, Interval};
+    let fat = 0.05 * eps();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let widened = |x: f64| {
+        if x == 0.0 {
+            Interval::from_bounds(-fat, fat)
+        } else {
+            point(x)
+        }
+    };
+    let n = Vec3::new(0.6, 0.0, 0.8);
+    let u = Vec3::new(0.8, 0.0, -0.6);
+    let plane = Surface::Plane {
+        frame: Frame::new(Point3::origin(), n, u),
+    };
+    let slope = 100.0 * eps();
+    let line = Curve3::line(
+        Point3::origin() + n * (0.5 * eps()),
+        UnitVec3::squared(u * (1.0 - slope * slope).sqrt() - n * slope),
+    );
+    let surface = plane.fixture_at(geom_core::lift::Stated(&widened));
+    let carrier = line.fixture_at(geom_core::lift::Stated(&point));
+    let span = Span::new(&carrier, (point(0.0), point(1.0)));
+    let got = cross(&span, &surface, band()).unwrap();
+    let [meeting] = got.meetings.as_slice() else {
+        panic!("one meeting: {:?}", got.meetings);
+    };
+    let OnSpan::Joined { end, run, .. } = meeting.on_span else {
+        panic!("the start's by its run: {:?}", meeting.on_span);
+    };
+    assert_eq!(end, SpanEnd::Start);
+    let (root, _) = meeting.place.solved().unwrap();
+    let (lo, hi) = (root.lo(), root.hi());
+    assert!(
+        hi - lo > 1e-4 && lo < 5e-3 && 5e-3 < hi,
+        "the root's enclosure holds the crossing over a long stretch: [{lo}, {hi}]"
+    );
+    assert!(
+        super::carrier_distance::run_reading(&surface, &carrier, (root, point(0.0)), band())
+            != super::carrier_distance::RunReading::On,
+        "the run's pieces read from the root's enclosure do not certify it: run {run:?}"
+    );
+}

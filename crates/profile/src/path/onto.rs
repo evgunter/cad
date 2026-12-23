@@ -96,6 +96,11 @@ pub struct ArcOntoStart<T: Real> {
 }
 
 impl<T: Real> ArcOnto<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the last is the
     /// `arc_onto` that opened this state.
     ///
@@ -107,6 +112,11 @@ impl<T: Real> ArcOnto<T> {
 }
 
 impl<T: Real> ArcOntoStart<T> {
+    /// The chain's core, which a prefix's report reads.
+    pub(super) fn core(&self) -> &Core<T> {
+        &self.core
+    }
+
     /// **The steps recorded so far, in program order** — the last is the
     /// `arc_onto(Start)` that opened this state.
     ///

@@ -202,13 +202,13 @@ impl<T> core::fmt::Debug for AnchorPlace<T> {
 }
 
 /// **The step from the anchor's place to the scalar**, private to the
-/// slide's door. At `Interval` the point `[x, x]`; at `Sym` its own
-/// unknown, so nothing re-values a reading at a place chosen at the
-/// nominal values (`geom::places`).
+/// slide's door. The place is chosen (the middle of the anchor's
+/// bracket). At `Interval` the point `[x, x]`; at `Sym` a place node
+/// ([`Real::from_place`]): its point to a read over the box that chose
+/// it, and to the identity test and a re-valuation an unknown, so
+/// nothing re-values a reading at a place chosen at the nominal values.
 fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
-    // from_computed: place-step — geom_brep::extent::anchor_step, the step of the slide's own
-    //   place (surface_anchored_at)
-    T::from_computed(x)
+    T::from_place(x)
 }
 
 /// **`surface` with each datum its kind forgets re-anchored at `at`**
@@ -223,9 +223,12 @@ fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
 /// point of the same axis, so the carrier is the same set whichever
 /// place of `at`'s enclosure anchors it, and `at`'s width would only
 /// widen the anchored datum by its lever along the orbit. The place is
-/// chosen and used here and nowhere else (`geom_core`'s README, DL5.2's
-/// place row). With no door (a point scalar, a scalar that carries a
-/// tangent), the anchor is `at` itself.
+/// chosen here, and leaves only inside the anchored datum, which carries
+/// it (`geom_core`'s README, DL5.2's place row): a reader of that datum
+/// as a point reads the place (the cylinder face's flux does,
+/// `work/nearpoint/a-cylinder-faces-flux-reads-its-slid-axis-point-as-a-point.md`).
+/// With no door (a point scalar, a scalar that carries a tangent), the
+/// anchor is `at` itself.
 #[must_use]
 pub fn surface_anchored_at<T: Real>(
     surface: &geom::Surface<T>,
@@ -701,10 +704,10 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
 /// which make their read points from the one lever handed in
 /// ([`crate::certify`]'s residual × NURBS lane and its tube,
 /// `edge_nurbs`, and `topo`'s `replace_face::corner_arm` into the
-/// spline section lane: `work/oneround/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`),
+/// spline section lane: `work/lever/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`),
 /// and [`crate::conic_bend`]'s departure, whose bound packs a direction
 /// with its lever
-/// (`work/oneround/sector-bounds-pack-a-direction-and-its-lever-into-one-vector.md`).
+/// (`work/lever/sector-bounds-pack-a-direction-and-its-lever-into-one-vector.md`).
 ///
 /// A reading of a whole-edge datum that acts on its Zero and only
 /// refuses on a definite sign levers at [`edge_extent_sup`]: an arm
@@ -1160,7 +1163,7 @@ impl<T: Real> EdgeReach<T> {
     /// reach placed at their point ([`crate::sector_shape::CornerArm`] and
     /// the wedge doors) and do not come through here; a reader that builds
     /// one here instead is a seam, and names itself as one
-    /// (`work/oneround/the-bound-side-reading-takes-the-departure-record.md`).
+    /// (`work/lever/the-bound-side-reading-takes-the-departure-record.md`).
     #[must_use]
     pub fn outside_the_arm(self) -> LeverBounds<T> {
         self.bounds
@@ -1180,7 +1183,10 @@ impl<T: Real> EdgeReach<T> {
     /// it against a ray out of `at` is off by up to `g` at every length:
     /// the [`PlacedReach`] keeps both points, and every decision between
     /// it and another side carries the gap between their rays' origins
-    /// ([`SideLength`]). For a direction leaving one point read against a
+    /// ([`SideLength`]). A placed reach is known from both sides whatever
+    /// the two points read: a point scalar that reads them one would
+    /// decide once what an enclosure decides at both bounds. For a
+    /// direction leaving one point read against a
     /// corner at another (two bodies' coincident vertices, a census point
     /// beside an edge's foot).
     #[must_use]
@@ -1188,13 +1194,9 @@ impl<T: Real> EdgeReach<T> {
         let moved = points_lever_from(at, [self.from]).length();
         let (below, above) = (self.bounds.below(), self.bounds.above());
         PlacedReach {
-            bounds: if same_point(self.from, at) {
-                self.bounds
-            } else {
-                LeverBounds::Between {
-                    below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
-                    above: Lever::of_consumed_extent(above.length() + moved),
-                }
+            bounds: LeverBounds::Between {
+                below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
+                above: Lever::of_consumed_extent(above.length() + moved),
             },
             mint: self.from,
             at,
@@ -1470,7 +1472,7 @@ impl<T: SpanLocate> EdgeReach<T> {
     /// caller's: a turn out of `vertex` along the edge's tangent stands
     /// off by the turn times this length only where the edge runs
     /// straight out of `vertex`, a line edge leaving it
-    /// (`crates/geom-core/README.md`, "Float rounding").
+    /// (`crates/geom-core/README.md`, "Levers and extents").
     #[must_use]
     pub fn of_edge(
         carrier: &Curve3<T>,
@@ -2280,7 +2282,7 @@ impl<T: Real> Reach<T> {
     /// **The pivot on the line `axis` the reach is read at**: the origin
     /// of the tilt bound its lever meters, not a claim about the region,
     /// so any point of the axis is sound provided the datum and its
-    /// lever are read at it (`geom-core`'s README, "Float rounding").
+    /// lever are read at it (`geom-core`'s README, "Levers and extents").
     ///
     /// - [`Self::Face`]: the foot of its own `at`, which its measures are
     ///   read from.
@@ -4947,12 +4949,46 @@ mod anchor_rows {
         assert_eq!(through, without);
     }
 
+    /// **`anchor_step`, the slide's step, enters a place, which the read
+    /// door reads at its number** (the step alone, not the slide). `(x + s) − x − 0.25` over `x ∈ [0, 1]`, `s` the step
+    /// at `0.5`: the value reads `x` twice and straddles; the door reads
+    /// `s` as `0.5` and decides `0.25` positive. Red where `anchor_step`
+    /// enters its number as an opaque unknown (`from_computed`), which
+    /// the door declines, as on the anchor's junction before the place
+    /// node kind.
+    #[test]
+    fn anchor_step_enters_a_place_the_door_reads() {
+        use geom_core::{Band, Decide, ParamSymbol, Real, Sign, Sym, Tol};
+        type S = Sym<Interval>;
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let band = Band::linear(Tol::witness()).expect("a linear band");
+        let (out, _) = geom_core::sym::with_session(budget, || {
+            let x = S::param_over(
+                ParamSymbol::new(1),
+                Interval::from_bounds(0.0, 1.0),
+                0.0,
+                1.0,
+            );
+            let m = (x + anchor_step::<S>(0.5)) - x - S::from_f64(0.25);
+            (
+                m.value().sign_within(band).is_err(),
+                m.sign_within(band).map(|d| d.sign),
+            )
+        });
+        assert!(out.0, "the value alone leaves it undecided");
+        assert_eq!(out.1, Ok(Sign::Positive), "the door reads the place");
+    }
+
     /// **At `Sym<Interval>` nothing re-values a reading through the slid
     /// point**: a cylinder whose axis point and anchor are parameters,
     /// the anchor 2e-9 wide. Slid with no door, every coordinate of the
     /// slid point re-values at other values of the parameters
     /// (`geom_core::sym::revalue::revalue`); slid through the door, none
-    /// does, because each reaches the place's own unknown. Red against
+    /// does, because each reaches a place, which re-values to nothing
+    /// ([`Real::from_place`]). Red against
     /// the place stepped back as a literal, which re-values to the foot
     /// of the place the first values chose.
     #[test]
