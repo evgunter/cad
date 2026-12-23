@@ -130,3 +130,11 @@ Nothing dispatched.
   fonts and thread tables share one mechanism for standard data. Both
   designers are weighing it with the comment verbatim. The title drops
   `[ev]` until the body is rewritten.
+- 2026-12-23 — **Text as an entry of a sketch: agreed (Ev, PR 10202).**
+  Ev asked whether pinning the font library's version in the document
+  would be fully safe. My answer, by me and not by the designers: not
+  alone, since a build holds one version. The rule for an update is a
+  comparison of both versions over a large set of strings and fonts, and
+  a document names a version only once an update is known to move a
+  letter. A fingerprint of the letters in each document is left out,
+  since no other part of a body has one.
