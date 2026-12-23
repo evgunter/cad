@@ -31,6 +31,7 @@ use geom_core::NonzeroSign;
 use geom_core::k_stats::{Role, recorded_as};
 use geom_core::{Band, Decide, Margin, Real};
 
+use crate::parting::Aim;
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung, classify_faces,
@@ -856,7 +857,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         let read_arm = || self.crossing_arm(reach);
         let arms = crate::contact::ContactArms {
             crossing: crate::contact::LazyArm::new(&cell, &read_arm),
-            touching: reach,
+            touching: reach.narrower(),
         };
         let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_carrier);
         let read = crate::contact::contact_over(
@@ -1301,7 +1302,7 @@ pub(crate) fn class_pass<'f, T: Decide>(
 ) -> Result<Vec<ClassRead<'f, T>>, (u32, crate::LeverEscalation)> {
     stations
         .map(|(sample, station, [f1, f2])| {
-            classify_faces(f1, f2, station.point(), reach, band)
+            classify_faces([f1, f2], station.point(), Aim::At(station), reach, band)
                 .map(|(dihedral, margin)| ClassRead {
                     sample,
                     station,

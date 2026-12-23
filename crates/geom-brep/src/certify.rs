@@ -6284,7 +6284,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 surfs: [(k1, surf1), (k2, surf2)],
                 ..
             } => {
-                let p = spec.carrier.eval(t);
+                let station = crate::Station::on(&spec.carrier, t);
+                let p = station.point();
                 check_residual(
                     "carrier_on_surface_1",
                     CertCheck::SurfaceResidual { surface: *k1 },
@@ -6302,7 +6303,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     &mut max_residual,
                 )?;
                 if i > 0 && i < CERT_SAMPLES - 1 {
-                    match wedge_decided(surf1, surf2, p, reach, band) {
+                    match wedge_decided(surf1, surf2, station, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
                         Ok((DihedralClass::Smooth, margin)) => {
                             let verdict = Refused::Zero(Classified { margin, band });

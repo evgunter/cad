@@ -167,12 +167,15 @@ pub fn edge_wedge_reach<T: Decide>(
     band: Band,
 ) -> Option<EdgeReach<'_, '_, '_, T>> {
     let curve = body.proven_edge(edge).certified()?;
-    Some(EdgeReach::over(
-        Reader::Owned(WedgeReach::new(body, band)),
-        edge_faces(body, edge),
-        curve.carrier(),
-        curve.params(),
-    ))
+    Some(
+        EdgeReach::over(
+            Reader::Owned(WedgeReach::new(body, band)),
+            edge_faces(body, edge),
+            curve.carrier(),
+            curve.params(),
+        )
+        .across(edge),
+    )
 }
 
 /// **[`wedge_reach`] over one body, each face's boundary points read
@@ -198,6 +201,9 @@ pub(crate) type Used<T> = (Curve3<T>, (T, T), usize);
 /// A face's boundary stations.
 struct Stations<T: Decide> {
     of: geom_brep::BoundaryStations<T>,
+    /// The boundary cut in pieces ([`Rim`]), on the first run asked at a
+    /// station.
+    rim: OnceCell<Option<crate::section_run::Rim<T>>>,
 }
 
 /// What a face contributes to every wedge it bounds: its boundary's
@@ -375,11 +381,30 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
                 }),
                 lone,
             ),
+            rim: OnceCell::new(),
         });
         self.stations
             .borrow_mut()
             .insert(face, Rc::clone(&stations));
         stations
+    }
+
+    /// **How far `face` runs straight across its own edge `edge`** at a
+    /// station of it ([`crate::section_run::Rim::run_across`]), from
+    /// below; zero where that is not read.
+    fn run_across(
+        &self,
+        face: FaceKey,
+        edge: EdgeKey,
+        station: &geom_brep::Station<T>,
+    ) -> Lever<T> {
+        let stations = self.face_stations(face);
+        let rim = stations
+            .rim
+            .get_or_init(|| crate::section_run::Rim::of(self.body, face));
+        rim.as_ref()
+            .and_then(|rim| rim.run_across(edge, station))
+            .unwrap_or_else(|| Lever::of_consumed_extent(T::zero()))
     }
 
     /// [`wedge_reach`] of the edge on `carrier` over `interval` between
@@ -406,7 +431,10 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     #[must_use]
     pub fn edge(&self, edge: EdgeKey) -> Option<EdgeReach<'_, 'a, 'a, T>> {
         let curve = self.body.proven_edge(edge).certified()?;
-        Some(self.reach(edge_faces(self.body, edge), curve.carrier(), curve.params()))
+        Some(
+            self.reach(edge_faces(self.body, edge), curve.carrier(), curve.params())
+                .across(edge),
+        )
     }
 
     /// `face`'s read (module docs): every loop's vertices, a lone vertex
@@ -526,6 +554,12 @@ pub struct EdgeReach<'w, 'a, 'c, T: Decide> {
     interval: (T, T),
     below: geom_core::Lever<T>,
     above: OnceCell<Option<geom_core::Lever<T>>>,
+    /// The stored edge the reach is of, where it is one: its faces' runs
+    /// across it are read ([`geom_brep::ReadAcross`]). `None` for an edge
+    /// its faces' boundaries do not hold yet.
+    edge: Option<EdgeKey>,
+    runs: OnceCell<[Lever<T>; 2]>,
+    run_above: OnceCell<Option<Lever<T>>>,
 }
 
 impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
@@ -552,7 +586,29 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
             interval,
             below,
             above: OnceCell::new(),
+            edge: None,
+            runs: OnceCell::new(),
+            run_above: OnceCell::new(),
         }
+    }
+
+    /// The reach of the stored edge `edge`, whose faces' boundaries hold
+    /// it: the narrower face's run across it is read where a class is
+    /// ([`geom_brep::ReachBounds::with_across`]).
+    pub(crate) fn across(self, edge: EdgeKey) -> Self {
+        Self {
+            edge: Some(edge),
+            ..self
+        }
+    }
+
+    /// Each face's run from the edge's carrier
+    /// ([`WedgeReach::runs_from_edge`]), read once.
+    fn runs(&self) -> [Lever<T>; 2] {
+        *self.runs.get_or_init(|| {
+            self.reader
+                .runs_from_edge(self.faces, self.carrier, self.interval)
+        })
     }
 
     /// The bound from below ([`reach_over`]): the farthest of the stored
@@ -576,9 +632,12 @@ impl<T: geom_brep::ScalarLanes> EdgeReach<'_, '_, '_, T> {
     #[must_use]
     pub fn bounds(&self) -> ReachBounds<'_, T> {
         if self.unbounded() {
-            ReachBounds::below_only(self.below)
-        } else {
-            ReachBounds::lazy(self.below, self)
+            return ReachBounds::below_only(self.below);
+        }
+        let reach = ReachBounds::lazy(self.below, self);
+        match self.edge {
+            Some(_) => reach.with_across(self),
+            None => reach,
         }
     }
 
@@ -616,6 +675,88 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
             Some(above)
         })
     }
+}
+
+impl<T: geom_brep::ScalarLanes> geom_brep::ReadAcross<T> for EdgeReach<'_, '_, '_, T> {
+    fn run(&self) -> Lever<T> {
+        let [a, b] = self.runs();
+        a.min(b)
+    }
+
+    fn run_at(&self, station: &geom_brep::Station<T>) -> Lever<T> {
+        let [a, b] = [0, 1].map(|k| {
+            let run = self.runs()[k];
+            self.edge.map_or(run, |edge| {
+                run.max(self.reader.run_across(self.faces[k], edge, station))
+            })
+        });
+        a.min(b)
+    }
+
+    /// The lesser of the two faces' runs bounded by their covers: the
+    /// farthest any point of the face's section across the edge stands
+    /// from the station it is at, at every station.
+    fn above(&self) -> Option<Lever<T>> {
+        *self.run_above.get_or_init(|| {
+            let [a, b] = self.faces.map(|face| {
+                let read = self.reader.face(face);
+                let cover = self.reader.cover(&read, face)?;
+                section_above(cover, self.carrier, self.interval)
+            });
+            match (a, b) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            }
+        })
+    }
+}
+
+/// **How far a face held by `cover` can go from any station of the edge
+/// on `carrier` over `interval`, along its section by the plane across
+/// the edge there.** That plane holds the station and is square to the
+/// carrier:
+///
+/// - of a line, the plane's nearest point of the line is the station, so
+///   a point of the plane is as far from the station as from the line;
+/// - of a circle of radius `r`, the plane meets the circle at the station
+///   and opposite it, so a point within `D` of the circle is within `D`
+///   of one of them. For `D < r` the two neighbourhoods are apart and the
+///   section, which leaves from the station, stays in its own; else it is
+///   within `2r + D`;
+/// - of any other carrier, a point of the face is no farther from the
+///   station than the two are from the carrier's middle.
+///
+/// `None` where the edge has no cover to bound its stations by.
+fn section_above<T: geom_brep::ScalarLanes>(
+    cover: &Cover<T>,
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+) -> Option<Lever<T>> {
+    let about = |around| cover.range_about(&around).1;
+    let far = match carrier {
+        Curve3::Line(line) => about(geom::cover::Around::Line(*line)),
+        Curve3::Circle(circle) => {
+            let radius = circle.radius();
+            let axis = geom_brep::centre_line(carrier)?;
+            let d = about(geom::cover::Around::Circle(geom::cover::Core {
+                axis,
+                radius,
+            }));
+            (d - radius).select_le_zero(d, T::integer(2) * radius + d)
+        }
+        _ => {
+            let at = carrier.mid_point(t0, t1);
+            let face = ExtentBall::of_cover_from(Some(cover), at).lever();
+            let edge = crate::cover::edge_cover_over(
+                carrier,
+                (t0, t1),
+                (carrier.eval(t0), carrier.eval(t1)),
+            )
+            .ok()?;
+            face.length() + ExtentBall::of_cover_from(Some(&edge), at).lever().length()
+        }
+    };
+    Some(Lever::of_consumed_extent(far))
 }
 
 /// **The farther of two edges' reaches**, each read in its own body (two
