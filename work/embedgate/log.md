@@ -1325,3 +1325,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 21:18Z The census's last unheld causes have holders: PIERCE-WIDE's one test (an `EdgeFaceAcrossRim` tie) is queued with the ties-on-a-face lane, CUBIC-NET (two tests) with the spline lane, both diagnosis first.
 
 2026-12-23 21:20Z **PR 10076**: replied to Ev on the PR and took `[ev]` off; Ev's yes is conditional, so it merges only after the logged run over the horn, lemon and football tests shows no reader trusting a made-up normal. If one does, `[ev]` goes back on.
+
+2026-12-23 21:20Z **Tangent tie**: draft PR 10218 into the gate, d7c67a506c, stacked on 10165; frees none of the 15 tests by itself. Its two reviews (H) wait for 10165 to merge, so the diff shows its own change alone.
