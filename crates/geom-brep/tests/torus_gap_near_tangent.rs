@@ -259,6 +259,54 @@ fn no_pose_beside_a_tangency_reads_a_side_its_gap_contradicts() {
     println!("[beside a tangency] tangent, transverse, undecided, by kind: {tally:?}");
 }
 
+/// **A gap on the band's outer edge refuses with a type**, and so do the
+/// poses an ulp of the minor radius either side, or they read transverse: a
+/// cone whose axis the core passes within a cell of, so the least gap alone
+/// clears it. The number that does not clear is the number the refusal
+/// reads (`Sweep::refusal`).
+#[test]
+fn a_gap_on_the_bands_outer_edge_refuses_with_a_type() {
+    let tol = Tol::witness();
+    let band = Band::linear_at(tol, 1e-9).unwrap();
+    let axis = Vec3::new(0.8138934148296133, -0.4961363650076479, 0.3023676844737036);
+    let partner = Surface::Cone {
+        frame: geom::Frame::new(
+            Point3::new(-34.576807309761094, -2.644545764057532, -12.78611031458336),
+            axis,
+            axis.orthonormal_basis().0,
+        ),
+        half_angle: geom::HalfAngle::fixture(0.5933400026550779),
+    };
+    let at = |minor: f64| Pose {
+        torus: Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.3962673876893218, -0.8829211414473948, -0.2518380738472842),
+                Vec3::new(
+                    -0.7711867435519656,
+                    -0.17122924779263476,
+                    -0.6131488818142649,
+                ),
+            ),
+            ring: geom::RingTorus::fixture(27.874120597082527, minor, tol),
+        },
+        partner: partner.clone(),
+        near: 0.0,
+        what: format!("minor radius {minor:?}"),
+    };
+    let edge = 6.655398391865312_f64;
+    let read: Vec<_> = (-12..=12)
+        .map(|k| {
+            let pose = at(f64::from_bits(edge.to_bits().strict_add_signed(k)));
+            let got = read(&pose, band).expect("a sweep's to read");
+            assert_ne!(got, Some(true), "{}", pose.what);
+            got
+        })
+        .collect();
+    assert_eq!(read[0], None, "inside the edge it is undecided");
+    assert_eq!(read[24], Some(false), "past the edge it is decided");
+}
+
 /// **A gap of twenty zeros of the band is decided, whatever the partner.**
 /// Each partner is laid twenty ε from tangency, on both sides of it, as the
 /// search lays its own, and a pose whose true gap comes out twice the
@@ -579,7 +627,7 @@ fn pose_by_the_axis(g: &mut fuzz::Rng, cone: bool, k: f64, off: f64) -> Option<P
 
 /// How far past the band's outer edge a pose beside the axis is decided:
 /// within a few ε of the axis the foot has turned by a finite angle, which
-/// the bound on the skew takes at its most. The most seen undecided is
+/// the bound on the lean takes at its most. The most seen undecided is
 /// `1.15`, over some 12,500 poses (2026-12-23).
 const BY_THE_AXIS: f64 = 1.5;
 
@@ -589,7 +637,7 @@ const BY_THE_AXIS: f64 = 1.5;
 /// distance the core passes at, critical or not.
 ///
 /// Mutants: the bound that holds whatever the foot's azimuth
-/// (`Round::askew`) dropped from a cell's skew, and `ρ` read past the band
+/// (`Round::free`) dropped from a cell's lean, and `ρ` read past the band
 /// where the slope's bound only divides by it, each of which leaves a pose
 /// clear of tangency undecided.
 #[test]

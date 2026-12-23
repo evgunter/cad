@@ -274,6 +274,8 @@ pub(crate) struct GapRows {
     floor: &'static str,
     /// The floor's two bounds on the gap straddling the band.
     straddle: &'static str,
+    /// The cells spent before any came to the floor.
+    budget: &'static str,
 }
 
 impl GapRows {
@@ -307,10 +309,23 @@ impl GapRows {
         self.straddle
     }
 
+    /// The `budget` row.
+    #[must_use]
+    pub(crate) const fn budget(&self) -> &'static str {
+        self.budget
+    }
+
     /// Every row the bundle names, for the roster.
     #[must_use]
-    pub(crate) const fn names(&self) -> [&'static str; 5] {
-        [self.gap, self.clear, self.smooth, self.floor, self.straddle]
+    pub(crate) const fn names(&self) -> [&'static str; 6] {
+        [
+            self.gap,
+            self.clear,
+            self.smooth,
+            self.floor,
+            self.straddle,
+            self.budget,
+        ]
     }
 }
 
@@ -386,6 +401,7 @@ geom_core::row_registry! {
         smooth: "ct_critical_gap_smooth",
         floor: "ct_critical_gap_floor",
         straddle: "ct_critical_gap_straddle",
+        budget: "ct_critical_gap_budget",
     };
 
     /// The torus × torus gap's rows (`pair_section::torus`).
@@ -395,6 +411,7 @@ geom_core::row_registry! {
         smooth: "tt_critical_gap_smooth",
         floor: "tt_critical_gap_floor",
         straddle: "tt_critical_gap_straddle",
+        budget: "tt_critical_gap_budget",
     };
 
     /// The cone × torus gap's rows (`pair_section::cone_torus`).
@@ -404,6 +421,7 @@ geom_core::row_registry! {
         smooth: "kt_critical_gap_smooth",
         floor: "kt_critical_gap_floor",
         straddle: "kt_critical_gap_straddle",
+        budget: "kt_critical_gap_budget",
     };
 
     /// A span's whole turn, as the end rule reads it (`curve_pair::Span`'s

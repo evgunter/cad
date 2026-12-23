@@ -51,11 +51,11 @@ fn rotation(frame: &geom::Frame<f64>) -> [V3; 2] {
     [step[0], step[1]]
 }
 
-/// **The rounding of a pose's own size**: [`ROUNDING_ULPS`] ulps of its two
-/// spines' radii, its two offsets and how far its anchors stand apart. The
-/// sweep is plain `f64`, so a gap this near an edge of the band may be read
-/// on either side of that edge. It is no share of ε: at a metre it is some
-/// `10⁻¹⁵`. The pose's distance from the world origin is not in it.
+/// **The rounding of a pose's own size**: [`ulps`] of its two spines' radii,
+/// its two offsets and how far its anchors stand apart. The sweep is plain
+/// `f64`, so a gap this near an edge of the band may be read on either side
+/// of that edge. It is no share of ε: at a metre it is some `10⁻¹⁵`. The
+/// pose's distance from the world origin is not in it.
 #[allow(clippy::unwrap_used)] // a torus and its three partners each have an axis
 pub(crate) fn rounding(t: &Surface<f64>, partner: &Surface<f64>) -> f64 {
     let extent = |s: &Surface<f64>| match s {
@@ -65,17 +65,54 @@ pub(crate) fn rounding(t: &Surface<f64>, partner: &Surface<f64>) -> f64 {
     };
     let anchor = |s: &Surface<f64>| s.axis_line().unwrap().origin;
     let apart = (anchor(t) - anchor(partner)).norm();
-    ROUNDING_ULPS * f64::EPSILON * (extent(t) + extent(partner) + apart)
+    ulps(partner) * f64::EPSILON * (extent(t) + extent(partner) + apart)
 }
 
-/// Eight roundings of `u = ε/2`, by the count of the longest chain a
-/// distance is read by: the anchors' difference rounds once; its part along
-/// the partner's axis is a sum of three products, taken along the axis and
-/// off (four, and one for the axis itself as stored); the core point is
-/// added and its norm taken (two). The most seen is `0.44` ulp, over some
-/// 75,000 readings at ε 1e-12 (twelve runs of the two searches at
-/// `CAD_FUZZ_EFFORT=20`, 2026-12-23).
-const ROUNDING_ULPS: f64 = 4.0;
+/// **The most `|D − L|` rounds by at a tangency**, in ulps of the lengths
+/// it is read from, counted to first order with every rounding at its
+/// worst. In half ulps `u`:
+///
+/// - a vector's sum or its product with a scalar rounds by 1, a dot by 3, a
+///   cross by 2.31 (2 a component, by `√(4/3)`), a norm by 2.5, a sine or
+///   a cosine by 2, and a stored unit axis `d` is 3.5 off unit length;
+/// - the **core point** `p = c + R(u cos φ + v sin φ)`, about the anchor:
+///   the swing 5.4 `R` (the pair 2, products 1.4, sum 1, scaling 1), the
+///   sum with the centre 1 on `W = a + R`, `a` the anchors' distance apart;
+/// - the **core frame**, against the rotation [`Truth`] takes it as: 11.3
+///   `R`, since `v` is read as `axis × u`, whose length is off by the two
+///   axes' own and a cross, 9.3, and each leg leans on the others by up to
+///   3.5.
+///
+/// The partner's axis is the direction [`Truth`] takes, so its length alone
+/// counts: `d × (w × d)` is `|d|²` times what it should be, 7 of it.
+///
+/// | | `a` | `R` | `R₂` | `r + r₂` |
+/// |---|---|---|---|---|
+/// | line | 6.3 | 20 | | 14.8 |
+/// | circle | 5.8 | 21.5 | 11.8 | 18.3 |
+/// | cone | 20.4 | 36.1 | | 3.5 |
+///
+/// - **Line**: `a` rounds in the difference and the slide (3 `a`); `D` is
+///   flattened (2.31 `W` and 2.31 `D`, 7 `D` by the axis), its norm taken
+///   (2.5), squared and rooted again (2) and set against the level (1),
+///   and at a tangency `D` is at most `r + r₂`.
+/// - **Circle**: the difference is 1 `a`. `ρ` rounds by 2.31 `W` + 11.8 `ρ`
+///   and `h` by 3 `W` + 3.5 `h`, square to each other in `D`, and `ρ` is at
+///   most `R₂ + D`.
+/// - **Cone**: the same `ρ` and `h` by `cos α` and `sin α`, and 4 for the
+///   stored sine and cosine and the products. Both may be as long as `W`
+///   where `D` is short, so it is the widest.
+///
+/// The figure is the largest coefficient, rounded up. The most seen is about
+/// 1, over 3,000 poses each walked an `f64` at a time to the place its own
+/// verdict changes (2026-12-23).
+fn ulps(partner: &Surface<f64>) -> f64 {
+    match partner {
+        Surface::Cylinder { .. } => 10.0,
+        Surface::Torus { .. } => 11.0,
+        _ => 19.0,
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Partner {
@@ -85,6 +122,12 @@ enum Partner {
 }
 
 /// A torus's core circle about its partner's anchor.
+///
+/// **It holds critical values only.** Beside a fold, where two critical
+/// points are about to merge or have just parted, a pose with no critical
+/// value there stands a rounding from one that has it, and the sweep may
+/// read the tangency that is that near. A row that lays a pose on a fold
+/// takes either answer; none here does.
 pub(crate) struct Truth {
     from_anchor: V3,
     u: V3,
@@ -218,7 +261,11 @@ impl Truth {
     /// Between consecutive turns of its slope `D²` is monotone in slope, so
     /// it has at most one critical point there. The turns are searched on
     /// an even grid and on points closing geometrically on `near`, the
-    /// angle the pose was laid about.
+    /// angle the pose was laid about. **What it can miss**: two turns of the
+    /// slope between neighbouring nodes, a 512th of the turn apart away from
+    /// `near`, and the critical points between those two. The gap it gives
+    /// is then too large. So a row with no angle to give is held to the
+    /// critical values that grid separates.
     pub(crate) fn gap(&self, near: f64) -> f64 {
         // From opposite `near`, round the turn and one step more: a critical
         // point on the first node is inside the last step.
