@@ -141,9 +141,10 @@ const TUBE: f64 = 4.096e12;
 /// rational de Boor and Gauss–Legendre per knot span, about a point on
 /// both caps' planes), `0.0346059453481`.
 ///
-/// The bits at the default ε are pinned. Since PR 9719 (BOXFINISH, check 7
-/// read off the walk's own sum, a quadrature bracket read as its hull) the
-/// pad reads `9.929642551531614e-7`, two parts in 10¹¹ off the
+/// The bits at the default ε are pinned. Since PR 9719 (BOXFINISH, its
+/// item 1: `quad_lane::mid_pad` rounds the quadrature pad outward, and
+/// `carried` adds a face's carry pad with `add_up`) the pad reads
+/// `9.929642551531614e-7`, `1.85e-17` above (about 2.7 of the volume's ulps) the
 /// `9.92964255134658e-7` it read before; the volume did not move.
 #[test]
 fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
