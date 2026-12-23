@@ -86,3 +86,15 @@ closed forms, and those rows assert them. PR 9132's own body reports
 finishing at `4(1 + d)` the same way. The other producers named above
 (the twisted loft's NURBS × NURBS section, `split_cache`'s carried
 `General` rows) are not level rows and are untouched.
+
+## 2026-12-23: what the gap costs a section's chords (SECT)
+
+A chord of a carried section is its component's whole carrier and a span,
+but for a chord on a spline wall, which holds the net cut to its span
+(`chord_join::cut_arc`) because of this refusal. Stored whole there, a
+cone across a lofted wall and a lofted cylinder less a ball stopped at it
+(three rows of
+`a_cone_across_a_lofted_wall_is_joined_on_its_section_value`, one of
+`a_lofted_cylinder_less_a_ball_holds_its_volume`). So this row is what
+`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`
+(P1) waits on for its last step.

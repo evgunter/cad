@@ -966,7 +966,7 @@ refuses `ApproxLaneUnsupported`.
   with where one of the surfaces is a cone
   (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`) or a
   spline wall
-  (`work/sect/a-chord-on-a-spline-wall-is-proved-again-over-its-components-whole-net.md`).
+  (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`).
   It is proved again.
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid

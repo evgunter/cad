@@ -1470,9 +1470,13 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
 /// by content ([`geom::Curve3::same_content`]) and stands at `kept`'s
 /// parameter `tw` at the vertex, its interval is one of that carrier with
 /// `tw` at one end, so its far end `gx` is the joined edge's far
-/// parameter. `None` otherwise, or where `gx` does not lie past `tw` away
-/// from `kept`. Exact, since a split restates its parent's carrier
-/// verbatim on both children; at a scalar whose values are not plain
+/// parameter. Two chords of one fitted section are spans of one spline,
+/// and one that leaves its site backward holds it run back
+/// (`chord_join::carrier_run_back`), whose point at `t` is the spline's
+/// own at `−t`: such a `gone` is read at its negated parameters. `None`
+/// otherwise, or where `gx` does not lie past `tw` away from `kept`.
+/// Exact, since a split restates its parent's carrier verbatim on both
+/// children, and a net's reflection through 0 is exact; at a scalar whose values are not plain
 /// constants (an interval wider than a point, a derivative, a symbol)
 /// nothing carries.
 fn carried_far<T: Decide>(
@@ -1482,13 +1486,24 @@ fn carried_far<T: Decide>(
     gone: &geom::Curve3<T>,
     (gw, gx): (T, T),
 ) -> Option<T> {
-    let at_tw = matches!(
-        (gw.plain_constant(), tw.plain_constant()),
-        (Some(x), Some(y)) if x == y
-    );
-    if !(at_tw && carrier.same_content(gone)) {
+    let at_tw = |gw: T| {
+        matches!(
+            (gw.plain_constant(), tw.plain_constant()),
+            (Some(x), Some(y)) if x == y
+        )
+    };
+    let run_back = || {
+        matches!(gone, geom::Curve3::Nurbs(_))
+            && crate::chord_join::carrier_run_back(gone)
+                .is_some_and(|forth| carrier.same_content(&forth))
+    };
+    let gx = if at_tw(gw) && carrier.same_content(gone) {
+        gx
+    } else if at_tw(-gw) && run_back() {
+        -gx
+    } else {
         return None;
-    }
+    };
     let past = if backward { tw - gx } else { gx - tw };
     let pick = geom_core::k_stats::choose("edge_join_carried_far", Margin::of(past), "F39");
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
@@ -2027,6 +2042,46 @@ mod carry {
                 None,
                 "{kind}: a far end on the kept edge's side carries nothing"
             );
+        }
+    }
+
+    /// **A spline beside itself run back carries at the negated
+    /// parameters**: two chords of one fitted section that leave their
+    /// sites opposite ways hold its net and the net's reflection, and a
+    /// clamped net has no walk to fall back on, so the join refuses where
+    /// this reads nothing. Red under a carry of the same net alone, and
+    /// under one that answers in the reflection's own parameter.
+    #[test]
+    fn a_spline_beside_itself_run_back_carries_at_the_negated_parameters() {
+        let (_, kept, twin) = carriers().pop().expect("the spline is last");
+        let back = |c| crate::chord_join::carrier_run_back(c).expect("a net runs back");
+        let gone = back(&kept);
+        assert_eq!(
+            carried_far(&kept, 0.4, false, &gone, (-0.4, -0.7)),
+            Some(0.7),
+            "forward"
+        );
+        assert_eq!(
+            carried_far(&kept, 0.4, true, &gone, (-0.4, -0.2)),
+            Some(0.2),
+            "backward"
+        );
+        assert_eq!(
+            carried_far(&gone, -0.4, true, &kept, (0.4, 0.7)),
+            Some(-0.7),
+            "the kept one the one run back"
+        );
+        for (what, gone, at) in [
+            ("a twin's reflection", back(&twin), (-0.4, -0.7)),
+            (
+                "another parameter",
+                gone.clone(),
+                (f64::next_up(-0.4), -0.7),
+            ),
+            ("the parameter not negated", gone.clone(), (0.4, 0.7)),
+            ("the kept one's side", gone.clone(), (-0.4, -0.3)),
+        ] {
+            assert_eq!(carried_far(&kept, 0.4, false, &gone, at), None, "{what}");
         }
     }
 
