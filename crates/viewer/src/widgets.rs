@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are twenty-five — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are twenty-six — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,7 +30,8 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory; [`type_over`], which opens a value field to be typed over, and
+//! memory, and [`clicked_away`], which lets a button that goes give the
+//! focus up; [`type_over`], which opens a value field to be typed over, and
 //! `select_all`, which selects its text;
 //! [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
@@ -1421,6 +1422,18 @@ pub(crate) struct FieldShowing {
     /// unit rather than a picker beside it: the symbol of `writing`'s
     /// unit. Not said over a fixed `text`, which spells its own.
     pub(crate) unit: Option<&'static str>,
+}
+
+/// **Whether `button`, which goes with what its press removes, was
+/// clicked**: it lets go of the keyboard as it goes, or the next row's
+/// button, drawn in its place, would have it, and the next Enter would
+/// remove a row nobody aimed at.
+pub(crate) fn clicked_away(button: &egui::Response) -> bool {
+    let clicked = button.clicked();
+    if clicked {
+        button.surrender_focus();
+    }
+    clicked
 }
 
 /// **Let go of the focused field's keyboard edit, unwritten** — what a
@@ -3145,6 +3158,7 @@ mod roster_tests {
             "drag_ops",
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
+            "clicked_away",
             "select_all",
             "type_over",
             "doors_context",
@@ -6539,13 +6553,38 @@ pub(crate) fn offer_controls(
     theme: &Theme,
     loses: Loses<'_>,
 ) -> Option<Taken> {
+    offers_labelled(ui, offers, theme, loses, |_| None)
+}
+
+/// **A Checks row's offers, drawn** as [`offer_controls`] draws them,
+/// beside a sentence that has just said what each is of: a control is
+/// labelled by its act alone where it has one
+/// ([`crate::recourse::Offer::act`]), its whole label on hover.
+pub(crate) fn row_offers(
+    ui: &mut egui::Ui,
+    offers: &[crate::recourse::Offer],
+    theme: &Theme,
+    loses: Loses<'_>,
+) -> Option<Taken> {
+    offers_labelled(ui, offers, theme, loses, crate::recourse::Offer::act)
+}
+
+fn offers_labelled(
+    ui: &mut egui::Ui,
+    offers: &[crate::recourse::Offer],
+    theme: &Theme,
+    loses: Loses<'_>,
+    act: impl Fn(&crate::recourse::Offer) -> Option<&'static str>,
+) -> Option<Taken> {
     let mut taken = None;
     let (controls, words): (Vec<_>, Vec<_>) =
         offers.iter().partition(|offer| offer.label().is_some());
     if !controls.is_empty() {
         ui.horizontal_wrapped(|ui| {
             for offer in controls {
-                taken = taken.take().or(offer_control(ui, offer, theme, loses));
+                taken = taken
+                    .take()
+                    .or(offer_labelled(ui, offer, act(offer), theme, loses));
             }
         });
     }
@@ -6675,13 +6714,30 @@ pub(crate) fn offer_control(
     theme: &Theme,
     loses: Loses<'_>,
 ) -> Option<Taken> {
+    offer_labelled(ui, offer, None, theme, loses)
+}
+
+/// [`offer_control`], its button labelled `act` where there is one, and
+/// the offer's own label then on hover.
+fn offer_labelled(
+    ui: &mut egui::Ui,
+    offer: &crate::recourse::Offer,
+    act: Option<&str>,
+    theme: &Theme,
+    loses: Loses<'_>,
+) -> Option<Taken> {
     use crate::recourse::Offer;
+    let button = |ui: &mut egui::Ui| {
+        let label = offer.label()?;
+        Some(match act {
+            Some(act) => offer_button(ui, act).on_hover_text(label),
+            None => offer_button(ui, label),
+        })
+    };
     match offer {
-        Offer::Commit(commit) => offer_button(ui, offer.label()?)
-            .clicked()
-            .then(|| Taken::Op(commit.op.clone())),
+        Offer::Commit(commit) => button(ui)?.clicked().then(|| Taken::Op(commit.op.clone())),
         Offer::Lead(lead) => {
-            let button = offer_button(ui, offer.label()?);
+            let button = button(ui)?;
             match loses(lead) {
                 Some(goes) => button.on_hover_text(goes),
                 None => button,
