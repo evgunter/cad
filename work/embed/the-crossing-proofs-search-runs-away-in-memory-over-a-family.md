@@ -88,7 +88,8 @@ The same plate over wider families aborted on main and ends now. The plate
 is a `3 × 2` outline with a V to its tip, extruded by one at
 `Sym<Interval>` (`sweep::extrude`), as
 `crates/sweep/tests/a_notched_plate_over_a_family_ends_at_its_pairs.rs`
-builds it; the tip is at `(3 − t, 1)` (`Right`) or `(1.5, t)` (`Down`).
+builds it (the four others are on `embed/crossing-search-table` at
+`ff5d8d7d17`, with each run's cap); the tip is at `(3 − t, 1)` (`Right`) or `(1.5, t)` (`Down`).
 Opt 1, ε 1e-9, budgets 40 / 65,536, each alone. "Main" was read at
 `cf43dad81f`, "now" on PR 9857's branch merged with `a9be3432be`:
 
@@ -100,7 +101,9 @@ Opt 1, ε 1e-9, budgets 40 / 65,536, each alone. "Main" was read at
 
 With main's search put back in that build and capped, each of the five
 passes 3,000,000 readings in one search. The first is the slow row
-`a_notched_plate_over_a_tenth_is_refused_at_its_pairs`. The topo rows'
+`a_notched_plate_over_a_tenth_is_refused_at_its_pairs`, which watches the
+memory the question holds: under main's search it fails at 1 GB, at
+ε 1e-6, 1e-9 and 1e-12. The topo rows'
 `notched` stands the same outline up by `prism_ops`; it is another body,
 and over these five families it refuses without reaching this search.
 

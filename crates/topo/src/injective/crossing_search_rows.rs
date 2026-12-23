@@ -48,12 +48,17 @@ fn exhaustive(value: &impl Fn(Range) -> Interval, s: Range) -> Option<Range> {
     }
 }
 
+/// More pieces than any row's search may read: a search without its bound
+/// fails here rather than running on.
+const MOST: usize = 100 * END_READINGS;
+
 /// What the search answers for `value`, and how many pieces it read.
 fn searched(value: &impl Fn(Range) -> Interval) -> (Option<Range>, usize) {
     let read = Cell::new(0);
     let met = where_it_meets(
         |s| {
             read.set(read.get() + usize::from(s.0 < s.1));
+            assert!(read.get() <= MOST, "the search read past {MOST} pieces");
             Some(value(s))
         },
         band(),

@@ -69,15 +69,38 @@ fn verdict((lo, hi): (f64, f64)) -> Embedding {
     .0
 }
 
+/// This process's resident memory in bytes, where `/proc` tells it.
+fn resident() -> Option<usize> {
+    let pages = std::fs::read_to_string("/proc/self/statm").ok()?;
+    Some(pages.split_whitespace().nth(1)?.parse::<usize>().ok()? * 4096)
+}
+
+/// What `ask` answers, on a thread of its own, watched: past `most` more
+/// bytes than the process held, this fails while `ask` is still running.
+/// Where `/proc` does not tell the memory, nothing is watched.
+fn within<R: Send + 'static>(most: usize, ask: impl FnOnce() -> R + Send + 'static) -> R {
+    let before = resident().unwrap_or(0);
+    let asked = std::thread::spawn(ask);
+    while !asked.is_finished() {
+        let grown = resident().unwrap_or(0).saturating_sub(before);
+        assert!(
+            grown <= most,
+            "the question grew by {grown} bytes, past {most}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    asked.join().expect("the question ends")
+}
+
 /// **Refused at its pairs, over a tenth**: every member is clear, and the
 /// walls held a tenth wide are not parted within 65,536 pairs. The
 /// question ends, in about 0.23 GB. Red if the crossing proof's search
 /// reads every undecided piece of a path until its parameters stop
-/// halving: one pair's search is then past 3,000,000 readings, each
-/// logged, and the process runs out of memory.
+/// halving: one search then logs a decision a piece without end, and the
+/// watch on the memory fails the row at 1 GB.
 #[test]
 fn a_notched_plate_over_a_tenth_is_refused_at_its_pairs() {
-    let got = verdict((0.45, 0.55));
+    let got = within(1 << 30, || verdict((0.45, 0.55)));
     assert!(
         matches!(
             got,
