@@ -275,9 +275,8 @@ pub enum Rung {
     SameConstruction,
     /// The kernel's carrier-pair verdict, run on the two cells'
     /// carriers in the replay at `Sym`, decided them one carrier, every
-    /// Zero it stands on, and every one the carriers' forms were chosen
-    /// on, proven by the symbolic tier; for two planes
-    /// whose verdict over their faces did not discharge, their verdict
+    /// Zero it stands on proven by the symbolic tier, the ones the
+    /// carriers' forms were chosen on among them; for two planes whose verdict over their faces did not discharge, their verdict
     /// over the ball enclosing them did.
     CarrierVerdict,
     /// A margin read in the replay at `Sym` is proven zero by the

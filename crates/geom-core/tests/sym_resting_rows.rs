@@ -9,7 +9,7 @@ use geom_core::predicate::{Band, Margin, MarginDiag, Sign};
 use geom_core::scalar_map;
 use geom_core::sym::deferred::{Undischarged, discharge, rests_or_why, with_deferred_session};
 use geom_core::sym::resting::Rests;
-use geom_core::{Decide, ParamSymbol, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
+use geom_core::{Decide, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
 
 fn deferring<X>(f: impl FnOnce() -> X) -> X {
     let budget = SymBudget {
@@ -121,4 +121,26 @@ fn a_mark_moves_no_number_at_f64() {
     for x in [0.0, -0.0, 0.1, f64::MIN_POSITIVE, 1.0e300] {
         assert_eq!(x.resting_on(zero(0.0)).to_bits(), x.to_bits());
     }
+}
+
+/// The meet of two readings, narrowed by the second where the scalar
+/// meets, rests on what both do. Red where the second's marks are
+/// dropped.
+#[test]
+fn a_meet_rests_on_both_its_readings() {
+    deferring(|| {
+        let v = |name: &str| {
+            Sym::<Interval>::param(
+                ParamSymbol::new(test_utils::symbol_id(name)),
+                Interval::from(1.0),
+            )
+        };
+        let (a, b, c) = (v("a"), v("b"), v("c"));
+        let (first, second) = (a.resting_on(zero(a - b)), a.resting_on(zero(a - c)));
+        assert_eq!(
+            Real::meet_readings(first, || second).rests(),
+            first.rests().and(second.rests())
+        );
+        assert_ne!(second.rests().and(first.rests()), first.rests());
+    });
 }

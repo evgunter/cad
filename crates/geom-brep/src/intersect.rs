@@ -1089,7 +1089,7 @@ fn closed_form_shown<T: Decide>(
     band: Band,
 ) -> Result<Option<MarginDiag>, Indeterminate> {
     match decide_reported(name, margin, band) {
-        Ok(decided) => Ok((decided.sign == Sign::Zero).then_some(decided.margin)),
+        Ok(decided) => Ok(decided.at_zero()),
         Err(cause) if geom_core::ladder::in_band(&cause) => Ok(None),
         Err(cause) => Err(cause),
     }
@@ -2941,7 +2941,11 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         {
             let rows = PlaneConeRows {
                 apex: Some(on_plane.margin),
-                tangent: (verdict == Sign::Zero).then_some(section_margin),
+                tangent: Decided {
+                    sign: verdict,
+                    margin: section_margin,
+                }
+                .at_zero(),
             };
             if verdict == Sign::Negative {
                 return Ok((PlaneConeSection::ApexPoint(apex), rows));
@@ -3446,8 +3450,9 @@ impl ClassRead {
     ) -> Result<Option<MarginDiag>, Indeterminate> {
         match self {
             Self::Lane => closed_form_shown(name, margin, band),
-            Self::Structural => decide_reported(name, margin, band)
-                .map(|decided| (decided.sign == Sign::Zero).then_some(decided.margin)),
+            Self::Structural => {
+                decide_reported(name, margin, band).map(|decided| decided.at_zero())
+            }
         }
     }
 }
@@ -3674,7 +3679,7 @@ fn axis_normal_reported<T: Decide>(
         },
         // The circle's margin is the cap gap's alone: the axis-normal
         // tilt enters it only as the slack the gap is decided across.
-        (cap == Sign::Zero).then_some(margin),
+        Decided { sign: cap, margin }.at_zero(),
     )))
 }
 

@@ -632,7 +632,7 @@ where
     // Zero ⇒ on boundary; Positive (Negative unreachable for a
     // distance) ⇒ strictly off this segment.
     let decided = geom_core::k_stats::decide_reported(rows.boundary(), gap, band)?;
-    Ok((decided.sign == Sign::Zero).then_some(decided.margin))
+    Ok(decided.at_zero())
 }
 
 /// One schedule member's parity walk, in the in-plane orthonormal

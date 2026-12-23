@@ -23,8 +23,7 @@
 //! **A proof answers for the Zeros it rests on** ([`Standing`]): a closed
 //! form taken because a margin read Zero marks its numbers with that
 //! Zero ([`geom_core::sym::resting`]), and whichever rung proves a row,
-//! every Zero the proof read or, where the row decides two faces one
-//! carrier, either carrier rests on must be an identity too.
+//! every Zero the proof read must be an identity too.
 //!
 //! Either is a theorem for every value at which the construction takes
 //! the decisions it took here (ERROR-DESIGN E12). A replay that refuses,
@@ -417,18 +416,12 @@ fn prove_row(
     })
 }
 
-/// **What every proof of one row rests on beside the Zeros it reads**:
-/// the forms of the row's two carriers, where it decides two faces one
-/// carrier (`[coincidence.structural]`). A proof of it says the two
-/// surfaces are one, so it holds only while each cell is on its surface:
-/// while every Zero that surface's form was chosen on is zero. Any other
-/// row is decided on a margin, which holds the marks it reaches.
+/// **What a row is left with where a proof of it is not whole**, read
+/// once for every rung.
 struct Standing<'a> {
     doc: &'a crate::doc::Doc<ProfileProgram>,
-    /// The Zeros either carrier rests on.
-    carriers: Rests,
-    /// Of those, the ones two cylinders' radii rest on; `None` for a row
-    /// of any other cells.
+    /// The Zeros the radii rest on, of a row that decides two cylinders
+    /// one; `None` for any other row.
     radii: Option<Rests>,
     reads: [Option<crate::VarKind>; 2],
 }
@@ -439,38 +432,31 @@ impl<'a> Standing<'a> {
         row: &NamedCoincidence,
         reads: [Option<crate::VarKind>; 2],
     ) -> Self {
-        let mut carriers = Rests::NONE;
-        let mut radii = Vec::new();
-        if matches!(
-            row.relation,
-            topo::Relation::SameOriented | topo::Relation::SameOpposite
-        ) {
-            let faces = row.cells.iter().filter_map(|cell| face_of(ev, cell));
-            for surface in faces.filter_map(|(body, face)| body.body().face_surface(face).ok()) {
-                carriers = carriers.and(Rests::of_all(surface));
-                if let geom::Surface::Cylinder { radius, .. } = surface {
-                    radii.push(radius.get().rests());
-                }
-            }
-        }
-        Self {
-            doc,
-            carriers,
-            radii: match radii[..] {
-                [a, b] => Some(a.and(b)),
+        let radius = |cell| {
+            let (body, face) = face_of(ev, cell)?;
+            match body.body().face_surface(face).ok()? {
+                geom::Surface::Cylinder { radius, .. } => Some(radius.get().rests()),
                 _ => None,
-            },
-            reads,
-        }
+            }
+        };
+        let radii = match (row.relation, row.cells.as_slice()) {
+            (topo::Relation::SameOriented | topo::Relation::SameOpposite, [a, b]) => {
+                radius(a).zip(radius(b)).map(|(a, b)| a.and(b))
+            }
+            _ => None,
+        };
+        Self { doc, radii, reads }
     }
 
     /// **The one conjunction every rung passes**: whether each Zero the
-    /// proof `read`, and each one either carrier rests on, is an
-    /// identity; what the row is left where one is not. Two cylinders
-    /// are left their radius where a radius rests on it, which a wall's
-    /// other end does not share, else their axis.
+    /// proof `read` is an identity; what the row is left where one is
+    /// not. A Zero a surface's form was chosen on marks the numbers it
+    /// gave the surface, and a verdict that two surfaces are one reads
+    /// every number that places either, so `read` holds each of them.
+    /// Two cylinders are left their radius where a radius rests on the
+    /// Zero, which a wall's other end does not share, else their axis.
     fn settle(&self, read: Rests) -> Result<(), Left> {
-        deferred::rests_or_why(read.and(self.carriers)).map_err(|why| {
+        deferred::rests_or_why(read).map_err(|why| {
             let component = self.radii.map(|radii| match deferred::rests_or_why(radii) {
                 Err(_) => Component::Radius,
                 Ok(()) => Component::Axis,
@@ -480,9 +466,9 @@ impl<'a> Standing<'a> {
     }
 
     /// The row left open: its first component `component`, and the edit
-    /// that closes every Zero of `residual` and of the carriers at once,
-    /// where they are one pair's difference ([`gap`]); `None` where the
-    /// row's residual was not read whole.
+    /// that closes every Zero of `residual` at once, where they are one
+    /// pair's difference ([`gap`]); `None` where the row's residual was
+    /// not read whole.
     fn open(
         &self,
         why: (Unreplayed, Recourse),
@@ -491,7 +477,7 @@ impl<'a> Standing<'a> {
     ) -> Left {
         Left {
             component,
-            gap: residual.and_then(|read| gap(self.doc, read.and(self.carriers))),
+            gap: residual.and_then(|read| gap(self.doc, read)),
             reads: self.reads,
             ..Left::of(why)
         }
@@ -805,8 +791,8 @@ const ONE_CYLINDER_AXIS: &str = "replay_one_cylinder_axis";
 /// `Length` read twice); the material sides' bits giving `wanted`. The
 /// Zeros the components stand on, or the first component not established,
 /// why, and those Zeros where all were read; `None` where either face is
-/// not on a cylinder. That each wall is a cylinder at all is its
-/// carrier's own Zero, not a component's ([`Standing`]).
+/// not on a cylinder. That each wall is a cylinder at all is the Zero
+/// its radius is marked with, so the radii read it however the axis is.
 ///
 /// Where the axis is decided, its tilt and offset and the radii's
 /// difference are the kernel's own data (`topo::boolean::cylinder_pair_data`),

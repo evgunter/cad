@@ -543,21 +543,25 @@ impl<T: Real> Sym<T> {
     /// its own would differ between the `f64` and `Interval` runs, so
     /// the meet is not an entry of [`number`]. `second` is built only
     /// where `T` meets, and must mint nothing there, or names would
-    /// differ between the two scalars: a debug assertion holds it.
+    /// differ between the two scalars: a debug assertion holds it. Where
+    /// it is built the number is narrowed by it, so the meet rests on
+    /// what either reading does.
     pub(super) fn meeting(first: Self, second: impl FnOnce() -> Self) -> Self {
+        let mut rests = first.rests;
         let value = T::meet_readings(first.value, || {
             let before = mint::place();
-            let second = second().value;
+            let second = second();
             debug_assert!(
                 mint::place() == before,
                 "meet_readings: the second reading minted a name"
             );
-            second
+            rests = rests.and(second.rests);
+            second.value
         });
         Self {
             value,
             node: first.node,
-            rests: first.rests,
+            rests,
         }
     }
 

@@ -2977,6 +2977,15 @@ pub struct Decided {
     pub margin: MarginDiag,
 }
 
+impl Decided {
+    /// **The margin, where it was decided zero**: the Zero a form taken
+    /// on this answer rests on ([`Decide::resting_on`]).
+    #[must_use]
+    pub fn at_zero(self) -> Option<MarginDiag> {
+        (self.sign == Sign::Zero).then_some(self.margin)
+    }
+}
+
 /// Typed outcome when a sign cannot be certified — the predicate layer's
 /// D4 ¶3-style actionable error.
 ///

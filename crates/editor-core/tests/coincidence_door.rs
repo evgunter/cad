@@ -20,7 +20,7 @@ use geom_core::{MarginDiag, Point3, Tol};
 use topo::{DecisionSite, Relation};
 
 /// The `unproven-coincidence` check alone, over `ev`.
-fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFinding> {
+pub(crate) fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFinding> {
     let cfg = ChecksConfig {
         connectedness: Advisory::Off,
         at_rest: Severity::Off,
@@ -91,7 +91,7 @@ fn recourses(proofs: &[Proof]) -> Vec<Option<coincide::Recourse>> {
 }
 
 /// The door's proof of `row`, as the first of `node`'s rows at its site.
-fn proof(doc: &ProfileDoc, node: RecipeNodeId, row: &NamedCoincidence) -> Proof {
+pub(crate) fn proof(doc: &ProfileDoc, node: RecipeNodeId, row: &NamedCoincidence) -> Proof {
     proofs(doc, node, core::slice::from_ref(row)).remove(0)
 }
 
@@ -2067,7 +2067,7 @@ pub(crate) fn proof_words(proof: &Proof) -> String {
 
 /// **Every evaluated node's rows, each with the door's proof**, in
 /// evaluation then decision order, asked of the door at once.
-fn proved_rows(
+pub(crate) fn proved_rows(
     doc: &ProfileDoc,
     ev: &Evaluation<f64>,
 ) -> Vec<(RecipeNodeId, Vec<NamedCoincidence>, Vec<Proof>)> {
@@ -2094,7 +2094,10 @@ fn proved_rows(
 
 /// **The at-rest rows of `doc`'s `⊔`s**: the world product's, then each
 /// other `⊔`'s that gathered, each under its first copy's node.
-fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, NamedCoincidence)> {
+pub(crate) fn at_rest_rows(
+    doc: &ProfileDoc,
+    ev: &Evaluation<f64>,
+) -> Vec<(RecipeNodeId, NamedCoincidence)> {
     let Ok(product) = editor_core::product_recorded(doc, ev, Tol::witness()) else {
         return Vec::new();
     };
@@ -4895,5 +4898,368 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
         half(0, through.clone()),
         half(1, through),
         "read through the instance, the halves are the part's, and two"
+    );
+}
+
+/// **Two arcs that sweep one wall are one cylinder only where their radii
+/// are one** (`side_cylinders_cosurface`). A pin's wall is two tangent
+/// quarter arcs, of radii `a` and `other`; at equal values the extrude
+/// builds one cylinder, on the first arc's carrier. A pad of radius `a`
+/// stands against the second quarter alone. With both arcs reading `a`
+/// nothing is found; with the second reading `b` the wall is left, and at
+/// `b = 0.49` the pad comes off the pin.
+#[test]
+fn a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one() {
+    use crate::corpus::{PlacePart, Recorder, placed_in};
+    use editor_core::{Coord, Dimension, DocEdit, FreeVar, Operand, TargetAxis, VarDecl, VarName};
+    let scene = |other: &'static str, value: f64| {
+        let mut r = Recorder::new();
+        for (name, v) in [("a", 0.5), ("b", value)] {
+            r.push(DocEdit::DeclareVar {
+                name: VarName::from_static(name),
+                def: VarDecl::Free(FreeVar::continuous(Dimension::Length, v)),
+            });
+        }
+        let var = |n| Formula::named(VarName::from_static(n), Dimension::Length);
+        let zero = || Formula::zero(Dimension::Length);
+        let turn = |n| Formula::turn_over(n).unwrap();
+        let arc = |r, n| {
+            ProgramStep::ArcTo(ProgramArcData::Sweep {
+                r,
+                side: profile::ArcSide::Left,
+                angle: turn(n),
+            })
+        };
+        let to = |p| ProgramStep::LineTo(ProgramTarget::Point(len2(p)));
+        let mut swept = |mut steps: Vec<_>, h| {
+            steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+            let p = r.insert(Node::Profile(ProfileProgram {
+                loops: vec![LoopProgram::Chain(steps)],
+                ids: vec![],
+                on: None,
+            }));
+            r.insert(Node::Extrude {
+                profile: p.into(),
+                distance: len(h),
+            })
+        };
+        let pin = swept(
+            vec![
+                ProgramStep::At([var("a"), zero()]),
+                ProgramStep::Angle(turn(4)),
+                arc(var("a"), 4),
+                ProgramStep::Tangent,
+                arc(var(other), 4),
+                to([0.0, -0.2]),
+            ],
+            2.0,
+        );
+        let pad = swept(
+            vec![
+                ProgramStep::At([zero(), var("a")]),
+                ProgramStep::Angle(turn(2)),
+                arc(var("a"), 8),
+                to([-1.5, 1.5]),
+                to([0.0, 1.5]),
+            ],
+            1.0,
+        );
+        let axes = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z];
+        let up = editor_core::Placed {
+            mates: vec![],
+            values: (axes.iter())
+                .zip([zero(), zero(), len(0.5)])
+                .map(|(&a, by)| (Coord::slide(a), by))
+                .chain(axes.map(|a| (Coord::Spin(Some(a)), Formula::zero(Dimension::Angle))))
+                .collect(),
+        };
+        let pin = Operand::output(pin, 0);
+        let pad = placed_in(&mut r, &pin, Operand::output(pad, 0), up);
+        let union = r.insert(Node::Union {
+            members: editor_core::Bodies::spelled(vec![
+                editor_core::BodyRead::plain(pin),
+                pad.into(),
+            ]),
+        });
+        r.place_part(union);
+        let ev = run(&r.doc);
+        let solids = crate::corpus::body_of(&ev, union).solids().count();
+        (unproven(&r.doc, &ev).len(), solids)
+    };
+    assert_eq!(scene("b", 0.49).1, 2, "moved, the pad comes off the pin");
+    assert_eq!(scene("a", 0.5), (0, 1), "one radius, at every value");
+    let (found, solids) = scene("b", 0.5);
+    assert_eq!(solids, 1);
+    assert!(found > 0, "the wall rests on a == b, and nothing says so");
+}
+
+/// The rows of a scene that evaluates, each with the door's proof.
+fn scene_lines(doc: &ProfileDoc) -> Vec<String> {
+    let ev = run(doc);
+    assert_eq!(crate::corpus::failures(&ev), Vec::<String>::new());
+    proved_rows(doc, &ev)
+        .into_iter()
+        .flat_map(|(_, rows, proofs)| rows.into_iter().zip(proofs))
+        .map(|(row, proof)| format!("{:?} {:?} {}", row.relation, row.site, proof_words(&proof)))
+        .collect()
+}
+
+/// The [`scene_lines`] on two planes.
+fn plane_lines(doc: &ProfileDoc) -> Vec<String> {
+    let mut lines = scene_lines(doc);
+    lines.retain(|line| line.contains(" PlaneLadder "));
+    lines
+}
+
+/// **A half turn's two caps are one plane only while it is a half turn**
+/// (`Body::rest_plane_on`). A half disc that touches the axis is revolved
+/// by an angle, and a copy of it is spun an eighth of a turn in the plane
+/// its caps share. With the angle typed the two are one plane at its value
+/// alone; written `turn/2` they are at every value.
+///
+/// Red if the kept plane states nothing of the joint that kept it: the
+/// typed angle then proves too.
+#[test]
+fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn() {
+    use crate::corpus::{PlacePart, Recorder, placed_in};
+    use editor_core::{Coord, Dimension, Operand, Placed, TargetAxis};
+    for (angle, want) in [
+        (crate::fixture::ang(std::f64::consts::PI), "unproven"),
+        (Formula::turn_over(2).unwrap(), "CarrierVerdict"),
+    ] {
+        let mut r = Recorder::new();
+        let to = |p| ProgramStep::LineTo(ProgramTarget::Point(len2(p)));
+        let half = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At(len2([0.0, 0.0])),
+                to([0.5, 0.0]),
+                to([0.5, 1.0]),
+                to([0.0, 1.0]),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+            ids: vec![],
+            on: None,
+        }));
+        let drum = r.insert(crate::fixture::revolve_about(
+            half,
+            (0.0, 0.0),
+            crate::fixture::along_y(),
+            angle,
+        ));
+        let body = Operand::output(drum, 0);
+        let axes = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z];
+        let still = || Formula::zero(Dimension::Angle);
+        let spun = Placed {
+            mates: vec![],
+            values: axes
+                .map(|a| (Coord::slide(a), Formula::zero(Dimension::Length)))
+                .into_iter()
+                .chain(
+                    (axes.iter())
+                        .zip([still(), still(), Formula::turn_over(8).unwrap()])
+                        .map(|(&a, by)| (Coord::Spin(Some(a)), by)),
+                )
+                .collect(),
+        };
+        let copy = placed_in(&mut r, &body, body.clone(), spun);
+        let union = r.insert(Node::Union {
+            members: editor_core::Bodies::spelled(vec![
+                editor_core::BodyRead::plain(body),
+                copy.into(),
+            ]),
+        });
+        r.place_part(union);
+        let lines = plane_lines(&r.doc);
+        assert_eq!(lines.len(), 1, "{want}: {lines:?}");
+        assert!(lines[0].contains(want), "{want}: {lines:?}");
+    }
+}
+
+/// **A mate onto a face states the face, whatever made it one.** A ring
+/// rests by a mate on an annulus drawn between two heights, and the pair
+/// is one plane by the mate: the first rung, which rests on no Zero of
+/// the annulus. Nothing false follows once the heights part, because the
+/// annulus is then a cone and the mate, which reads a plane, refuses.
+///
+/// Red if the mate's statement stops proving the pair, or a mate takes a
+/// face that is no plane.
+#[test]
+fn a_mate_on_an_annulus_states_its_plane_and_refuses_a_cone() {
+    use crate::corpus::{PlacePart, Recorder, Revolved, revolved};
+    use crate::fixture::{body_read, opposed, plane, stood};
+    use editor_core::{
+        BodyRead, Coord, Dimension, DocEdit, FreeVar, Operand, TargetAxis, VarDecl, VarName,
+    };
+    let scene = |inner: f64| -> (Recorder, Revolved, Revolved, RecipeNodeId) {
+        let mut r = Recorder::new();
+        for (name, v) in [("inner", inner), ("outer", 1.0)] {
+            r.push(DocEdit::DeclareVar {
+                name: VarName::from_static(name),
+                def: VarDecl::Free(FreeVar::continuous(Dimension::Length, v)),
+            });
+        }
+        let var = |n| Formula::named(VarName::from_static(n), Dimension::Length);
+        let mut ring = |inner, outer| {
+            let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), y]));
+            revolved(
+                &mut r,
+                vec![
+                    ProgramStep::At(len2([0.25, 0.0])),
+                    to(0.5, len(0.0)),
+                    to(0.5, outer),
+                    to(0.25, inner),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ],
+            )
+        };
+        let base = ring(var("inner"), var("outer"));
+        let rested = ring(len(0.5), len(0.5));
+        let placed = r.insert(stood(BodyRead::plain(body_read(&r.doc, rested.body()))));
+        (r, base, rested, placed)
+    };
+    let mate = |r: &Recorder, base: Revolved, rested: Revolved| {
+        let face = |on: Revolved, k| plane(Operand::select(on.body(), vec![on.wall(r, k)]));
+        opposed(face(rested, 1), face(base, 3))
+    };
+    let free = || {
+        vec![
+            (
+                Coord::slide(TargetAxis::X),
+                Formula::zero(Dimension::Length),
+            ),
+            (
+                Coord::slide(TargetAxis::Z),
+                Formula::zero(Dimension::Length),
+            ),
+            (Coord::SPIN, Formula::zero(Dimension::Angle)),
+        ]
+    };
+    for (inner, holds) in [(1.0, true), (1.1, false)] {
+        let (mut r, base, rested, placed) = scene(inner);
+        let onto = mate(&r, base, rested);
+        r.constrain(placed, onto, free());
+        if holds {
+            let union = r.insert(Node::Union {
+                members: editor_core::Bodies::spelled(vec![
+                    BodyRead::plain(base.body()),
+                    placed.into(),
+                ]),
+            });
+            r.place_part(union);
+            assert_eq!(
+                plane_lines(&r.doc),
+                ["SameOpposite PlaneLadder SameConstruction"]
+            );
+        } else {
+            let failed = crate::corpus::failures(&run(&r.doc));
+            assert!(
+                failed.len() == 1 && failed[0].contains("NotPlanar"),
+                "the annulus is a cone: {failed:?}"
+            );
+        }
+    }
+}
+
+/// **A trace states its face, whatever made it one.** A boss leaves the
+/// trace of a wall swept by two tangent arcs, and is tangent to it by the
+/// trace: the first rung, which rests on no Zero of the wall. Nothing
+/// false follows once the radii part, because the wall is then two and
+/// the name the profile traces is neither's.
+///
+/// Red if the statement stops proving the pair, or the name of a wall
+/// swept by a run is read on a wall swept by part of it.
+#[test]
+fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
+    use crate::corpus::{PlacePart, Recorder};
+    use editor_core::pose::{PoseDef, RoleRead};
+    use editor_core::{
+        Dimension, DocEdit, DrawnOn, FreeValue, FreeVar, Operand, VarDecl, VarName, all_vertices,
+        vertex_position,
+    };
+    let mut r = Recorder::new();
+    for name in ["a", "b"] {
+        r.push(DocEdit::DeclareVar {
+            name: VarName::from_static(name),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.5)),
+        });
+    }
+    let var = |n| Formula::named(VarName::from_static(n), Dimension::Length);
+    let arc = |n, over| {
+        ProgramStep::ArcTo(ProgramArcData::Sweep {
+            r: var(n),
+            side: profile::ArcSide::Left,
+            angle: Formula::turn_over(over).unwrap(),
+        })
+    };
+    let pin = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(vec![
+            ProgramStep::At([
+                Formula::zero(Dimension::Length),
+                Formula::neg(var("a")).unwrap(),
+            ]),
+            ProgramStep::Angle(Formula::zero(Dimension::Angle)),
+            arc("a", 4),
+            ProgramStep::Tangent,
+            arc("b", 2),
+            ProgramStep::LineTo(ProgramTarget::Point(len2([-0.75, -0.75]))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])],
+        ids: vec![],
+        on: None,
+    }));
+    let pin = r.insert(Node::Extrude {
+        profile: pin.into(),
+        distance: len(1.0),
+    });
+    let body = Operand::output(pin, 0);
+    let ev = run(&r.doc);
+    let wall = crate::intent_s6_c_trace::face(&ev, pin, geom::SurfaceKind::Cylinder);
+    let traced = Operand::select(body.clone(), vec![wall]);
+    let seam = all_vertices(&ev, pin)
+        .into_iter()
+        .find(|v| {
+            let p = vertex_position(&ev, pin, v).expect("a vertex");
+            p.x.abs() < 1e-12 && (p.y + 0.5).abs() < 1e-12 && p.z.abs() < 1e-12
+        })
+        .expect("the vertex both arcs' wall starts at");
+    let pose = |def| RoleRead::plain(Operand::Pose(Box::new(def)));
+    let frame = Operand::Pose(Box::new(PoseDef::Through {
+        axis: pose(PoseDef::Axis { of: traced.clone() }),
+        point: pose(PoseDef::Point {
+            of: Operand::select(body.clone(), vec![seam]),
+        }),
+    }));
+    let foot = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(crate::intent_s6_c_trace::boss_steps())],
+        ids: vec![],
+        on: Some(DrawnOn {
+            frame,
+            faces: vec![traced],
+        }),
+    }));
+    let boss = r.insert(Node::Extrude {
+        profile: foot.into(),
+        distance: len(0.5),
+    });
+    let union = r.insert(Node::Union {
+        members: editor_core::Bodies::spelled(vec![
+            editor_core::BodyRead::plain(body),
+            editor_core::BodyRead::plain(Operand::output(boss, 0)),
+        ]),
+    });
+    r.place_part(union);
+    let lines = scene_lines(&r.doc);
+    let tangent = "SurfaceTangent TangentWitness SameConstruction";
+    assert!(lines.iter().any(|line| line == tangent), "{lines:?}");
+
+    let (b, _) = r.doc.free_vars().nth(1).expect("`b`");
+    r.push(DocEdit::SetVarValue {
+        var: b.into(),
+        value: FreeValue::Continuous(0.49),
+    });
+    let failed = crate::corpus::failures(&run(&r.doc));
+    assert!(
+        failed.iter().any(|f| f.contains("Vanished")),
+        "the traced wall is two: {failed:?}"
     );
 }

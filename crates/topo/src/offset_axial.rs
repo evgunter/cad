@@ -1844,7 +1844,7 @@ fn solve_corner<T: Decide>(
     if profiles.len() < 2 {
         // The Zero that puts the corner on the axis, where one does.
         let mut pole = match decide_reported("offset_axial_pole", Margin::of(rho_old), band) {
-            Ok(on) => (on.sign == Sign::Zero).then_some(on.margin),
+            Ok(on) => on.at_zero(),
             Err(source) => return Err(ReplaceFaceError::Escalated { source }),
         };
         let [only] = profiles[..] else {

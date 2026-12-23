@@ -73,7 +73,8 @@ pub struct Stride<T: Real> {
 impl<T: geom_core::Decide> Stride<T> {
     /// This stride, of a line that is one only where `zero` holds
     /// ([`geom_core::Decide::resting_on`]): no number moves.
-    pub(crate) fn resting_on(self, zero: geom_core::MarginDiag) -> Self {
+    #[must_use]
+    pub fn resting_on(self, zero: geom_core::MarginDiag) -> Self {
         Self {
             director: geom_core::scalar_map::resting_on(&self.director, zero),
             length: self.length.resting_on(zero),

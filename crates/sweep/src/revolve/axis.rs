@@ -460,6 +460,46 @@ pub(super) enum WallClass<T: Real> {
     },
 }
 
+impl<T: Decide> WallClass<T> {
+    /// **This class, of a wall that is one surface only where `zero`
+    /// holds** ([`Decide::resting_on`]): every number of its surface but
+    /// the axis, which is the revolve's whatever the wall is.
+    pub(super) fn resting_on(self, zero: MarginDiag) -> Self {
+        let Self::Wall { kind, sense } = self else {
+            return self;
+        };
+        let kind = match kind {
+            WallKind::Plane { level, outward } => WallKind::Plane {
+                level: level.jointly(zero),
+                outward,
+            },
+            WallKind::Cylinder { radius } => WallKind::Cylinder {
+                radius: resting_on(&radius, zero),
+            },
+            WallKind::Cone {
+                apex_axial,
+                half_angle,
+            } => WallKind::Cone {
+                apex_axial: apex_axial.resting_on(zero),
+                half_angle: resting_on(&half_angle, zero),
+            },
+            WallKind::Sphere { center_sk, radius } => WallKind::Sphere {
+                center_sk: resting_on(&center_sk, zero),
+                radius: resting_on(&radius, zero),
+            },
+            WallKind::Torus { center_sk, ring } => WallKind::Torus {
+                center_sk: resting_on(&center_sk, zero),
+                ring: resting_on(&ring, zero),
+            },
+            WallKind::Spindle { center_sk, sheet } => WallKind::Spindle {
+                center_sk: resting_on(&center_sk, zero),
+                sheet: resting_on(&sheet, zero),
+            },
+        };
+        Self::Wall { kind, sense }
+    }
+}
+
 impl<T: Real> WallClass<T> {
     /// The wall kind, if the segment sweeps one.
     pub(super) fn kind(&self) -> Option<&WallKind<T>> {
@@ -728,6 +768,8 @@ pub(super) fn classify_segment<T: Decide>(
                         geom_core::SizedPass::Positive,
                     )),
                 })?;
+                // The axis is the revolve's whatever the wall is; its one
+                // radius is the Zero's.
                 return Ok(WallClass::Wall {
                     kind: WallKind::Cylinder {
                         radius: resting_on(&radius, sr.margin),
@@ -817,11 +859,9 @@ pub(super) fn classify_segment<T: Decide>(
                     })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Sphere {
-                        center_sk: Point2::new(
-                            centre.x.resting_on(on_axis.margin),
-                            centre.y.resting_on(on_axis.margin),
-                        ),
-                        radius: resting_on(&radius, on_axis.margin),
+                        // The radius is the arc's whatever the wall is.
+                        center_sk: resting_on(&centre, on_axis.margin),
+                        radius,
                     },
                     sense,
                 });
@@ -912,6 +952,10 @@ pub(super) fn classify_segment<T: Decide>(
 ///   near the horn drawn to where it crosses the axis is its own sheet);
 /// - an end neither holds lies on the stretch where a circle near
 ///   tangency runs within the band of the axis: `ApexEndOffSheet`.
+///
+/// The horn rests on the reach's Zero alone: `axis_arc_apex_end` chooses
+/// between the two readings, which are one where the reach is an
+/// identity, and refuses where it holds neither.
 ///
 /// With no end on the axis the drawn circle stands. The horn moves the
 /// circle by `|rc − r|` everywhere, inside the band the reach was

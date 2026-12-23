@@ -126,9 +126,10 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
     /// section's reach along this axis, where the turns carry it, plus
     /// the sine between the two directions read at the profile's widest
     /// radius about this axis, together decided zero
-    /// (`path_sweep_coaxial_turns`): that Zero, where they are one. The distance between two lines is
-    /// linear along either, so the two ends bound it over the whole
-    /// section; an axis point authored far from the section levers its
+    /// (`path_sweep_coaxial_turns`). The answer is that Zero, `None`
+    /// where the axes are two. The distance between two lines is linear
+    /// along either, so the two ends bound it over the whole section; an
+    /// axis point authored far from the section levers its
     /// tilt over that distance, not at the point. The section
     /// coordinates of a turn's axis are the same at both its ends, since
     /// the turn fixes its axis and carries the section, so the two axes
@@ -151,7 +152,7 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
             Margin::of(off + tilt),
             band,
         )?;
-        Ok((decided.sign == Sign::Zero).then_some(decided.margin))
+        Ok(decided.at_zero())
     }
 
     /// **This turn continued by `next`**, which turns about the same axis
