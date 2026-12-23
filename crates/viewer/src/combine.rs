@@ -701,6 +701,20 @@ impl PlaneSeat {
         }
     }
 
+    /// The plane, unless it is a face that `eval` reads as curved.
+    ///
+    /// # Errors
+    ///
+    /// [`SeatError::CurvedPlane`] for one.
+    fn require_flat(&self, eval: Option<&Evaluation<f64>>) -> Result<(), SeatError> {
+        match (self.face(), eval) {
+            (Some(face), Some(eval)) if !crate::onface::is_flat(face, eval) => {
+                Err(SeatError::CurvedPlane { role: self.role })
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// **The plane's survival step**: a held face re-read against the
     /// landed pair, as the placement editor re-reads its picks, and a held
     /// variable looked up in the landed document; each dropped when it
@@ -815,6 +829,33 @@ impl PlaneSeats {
         self.plane.plane = None;
     }
 
+    /// The held plane's face, where the plane is a face.
+    pub fn face(&self) -> Option<&FaceSelection> {
+        self.plane.face()
+    }
+
+    /// The held body: its node, and the read of it the commit writes.
+    pub fn body(&self) -> Option<(RecipeNodeId, Operand)> {
+        Some((self.seats.held(0)?, self.seats.read(0)?))
+    }
+
+    /// **The plane the commit reads** ([`PlaneSeat::tool_plane`]), `None`
+    /// until one is held.
+    pub fn taken(&self) -> Option<ToolPlane> {
+        self.plane.tool_plane().ok()
+    }
+
+    /// **What a click that picks `selection` would leave held**, by the
+    /// click's own rule ([`Self::feed`]).
+    #[must_use]
+    pub fn clicked(&self, doc: &Doc<ProfileProgram>, selection: &Selection) -> Self {
+        let mut seats = self.clone();
+        // A pick that is declined leaves them as they are, and the click
+        // says so.
+        let _ = seats.feed(doc, selection);
+        seats
+    }
+
     /// The held picks spoken again from `doc` ([`Seats::respeak`]).
     fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         self.seats.respeak(doc);
@@ -913,6 +954,11 @@ impl<E: PlaneEdit> PlaneTool<E> {
         &self.held.seats
     }
 
+    /// **All it holds**: the body seat and the plane beside it.
+    pub fn body_and_plane(&self) -> &PlaneSeats {
+        &self.held
+    }
+
     /// The held body.
     pub fn body(&self) -> Option<RecipeNodeId> {
         self.held.seats.held(0)
@@ -1008,6 +1054,18 @@ impl<E: PlaneEdit> PlaneTool<E> {
         let body = self.held.seats.require_read(0)?;
         let plane = self.held.plane.tool_plane()?;
         Ok(E::op(body, plane))
+    }
+
+    /// **The edit as the panel's commit makes it**: [`Self::op`], waiting
+    /// too while the plane is a face that has none.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::op`]'s, and [`SeatError::CurvedPlane`].
+    pub fn offered(&self, eval: Option<&Evaluation<f64>>) -> Result<SessionOp, SeatError> {
+        let op = self.op()?;
+        self.held.plane.require_flat(eval)?;
+        Ok(op)
     }
 }
 
@@ -1629,7 +1687,7 @@ impl RepickTool {
                 // `xy`, which the door reads as the frame itself
                 // (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
                 // A face's plane is read off the landed evaluation at
-                // the commit (`DocSession::tool_plane`).
+                // the commit (`crate::session::tool_plane`).
                 let held = plane.clone();
                 let event = plane.feed(doc, selection);
                 if *plane != held
@@ -1928,8 +1986,9 @@ impl RepickTool {
     /// or a split's half unchosen ([`Seats::require_read`]), no plane
     /// ([`SeatError::NoPlane`]), no face ([`SeatError::NoFace`]), no
     /// edge ([`SeatError::NoEdges`]), no shelled body
-    /// ([`SeatError::Empty`]); and [`SeatError::AsRead`] where what is
-    /// held is what the slot reads in `doc` ([`Self::reads`]).
+    /// ([`SeatError::Empty`]); [`SeatError::AsRead`] where what is
+    /// held is what the slot reads in `doc` ([`Self::reads`]); and
+    /// [`SeatError::CurvedPlane`] for a plane's face that has none.
     pub fn op(
         &self,
         doc: &Doc<ProfileProgram>,
@@ -1938,6 +1997,9 @@ impl RepickTool {
         let pick = self.pick()?;
         if (self.reads(doc, eval)).is_some_and(|read| same_read(&pick, &read)) {
             return Err(SeatError::AsRead);
+        }
+        if let Repicking::Plane(plane) = &self.held {
+            plane.require_flat(eval)?;
         }
         Ok(SessionOp::Repick {
             node: self.node.id(),

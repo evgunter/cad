@@ -107,7 +107,7 @@ pub use delete::DeleteAffordance;
 pub use op::{
     AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
     GestureName, Kept, NamingEntry, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct,
-    SessionOp, ToolPlane, Unnamed, ValueGestureName,
+    SessionOp, TakenPlane, ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -5280,7 +5280,7 @@ impl DocSession {
                 plane: plane.clone(),
             })
         })?;
-        let tool = self.tool_plane(plane)?;
+        let tool = self.committed_plane(plane)?;
         let takeover = self.takeover(&target)?;
         // Where the product or a placement reads the body itself, a `⊔`
         // of the halves is written: what the slot reads, and what the
@@ -5365,25 +5365,61 @@ impl DocSession {
         (solved.fault(datum).is_none() && solved.relative(datum).is_some()).then_some(bundle)
     }
 
-    /// **The plane a split or a mirror reads** ([`ToolPlane`]): a picked
-    /// face read as its plane on the body it was picked on, or the read
-    /// as written. A face on a member of a pattern no node holds refuses
-    /// [`Refusal::PickedMember`].
-    fn tool_plane(&self, plane: &ToolPlane) -> Result<RoleRead<Operand>, Refusal> {
-        match plane {
-            ToolPlane::Face(face) => {
-                let doc = self.committed_doc();
-                let (on, name) = picked_body(doc, self.evaluation(), face).ok_or_else(|| {
-                    Refusal::PickedMember {
-                        node: doc.spoken(face.node),
-                    }
-                })?;
-                Ok(RoleRead::plain(crate::placement::plane_of(
-                    Operand::select(on, vec![name]),
-                )))
-            }
-            ToolPlane::Read(read) => Ok(read.clone()),
-        }
+    /// **The plane a split or a mirror committed now reads**
+    /// ([`tool_plane`]).
+    fn committed_plane(&self, plane: &ToolPlane) -> Result<RoleRead<Operand>, Refusal> {
+        tool_plane(self.committed_doc(), self.evaluation(), plane)
+    }
+
+    /// **The plane a split or a mirror takes of `plane`, as the picture
+    /// has it**: read as the commit reads it ([`tool_plane`]), of the
+    /// landed document and off its evaluation together
+    /// ([`Self::landed_pair`]), so the plane and the bodies drawn are of
+    /// one moment while a later document is evaluated. `None` where the
+    /// landed document does not hold what `plane` picks, or where it has no
+    /// value there: a curved face has no plane.
+    ///
+    /// There are two reads, since the one a node's plane is bound by
+    /// ([`editor_core::eval::bound_pose`]) reads a variable of the document,
+    /// and a face is one only once the commit defines it. A face not yet
+    /// written is read by the kernel's door for that
+    /// ([`pncad::select::entity_pose`]), which is the evaluator's own read
+    /// of the same definition.
+    pub fn plane_taken(&self, plane: &ToolPlane) -> Option<TakenPlane> {
+        use pncad::document::pose::PoseValue;
+        let (doc, eval) = self.landed_pair()?;
+        let read = tool_plane(doc, Some(eval), plane).ok()?;
+        let pose = match (plane, &read.read) {
+            (ToolPlane::Face(face), _) => pncad::select::entity_pose(
+                eval,
+                crate::marks::named_at(eval, crate::nodes::PickedEntity::on(face))?,
+                &face.name,
+                pncad::document::VarKind::Plane,
+                self.tol,
+            )
+            .ok()?
+            .ok()??,
+            (ToolPlane::Read(_), Operand::Var(var)) => editor_core::eval::bound_pose(
+                doc,
+                eval,
+                OperandSlot::Tool,
+                RoleRead {
+                    read: *var,
+                    role: read.role,
+                },
+                self.tol,
+            )
+            .ok()?,
+            (ToolPlane::Read(_), _) => return None,
+        };
+        let PoseValue::Plane { normal, offset } = pose else {
+            return None;
+        };
+        Some(TakenPlane {
+            space: doc.operand_space(&read.read),
+            foot: PoseValue::plane_foot(normal, offset),
+            normal: normal.get(),
+        })
     }
 
     /// **The re-pick's write** ([`SessionOp::Repick`]).
@@ -5454,7 +5490,7 @@ impl DocSession {
                     plain(Ok(read))
                 }
             },
-            Repicked::Plane(plane) => plain(Ok(self.tool_plane(&plane)?.read)),
+            Repicked::Plane(plane) => plain(Ok(self.committed_plane(&plane)?.read)),
             Repicked::Seat(AssertedSeat::Face(face)) if slot == OperandSlot::Frame => {
                 let (body, name) =
                     picked_body(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node))?;
@@ -5498,7 +5534,7 @@ impl DocSession {
                 plane: plane.clone(),
             })
         })?;
-        let plane = self.tool_plane(plane)?;
+        let plane = self.committed_plane(plane)?;
         let takeover = self.takeover(&body)?;
         let node = Node::mirror(body.clone(), plane);
         Ok(taking_over(takeover, move |run| {
@@ -5548,11 +5584,11 @@ impl DocSession {
         let node = match each {
             EachMember::Split { plane, .. } => Node::Split {
                 target: member,
-                tool: self.tool_plane(&plane)?,
+                tool: self.committed_plane(&plane)?,
             },
             EachMember::Mirror { plane, .. } => Node::Mirror {
                 body: member,
-                plane: self.tool_plane(&plane)?,
+                plane: self.committed_plane(&plane)?,
             },
             EachMember::Subtract { tool, relates, .. } => {
                 let spec = boolean_reads(doc, &BooleanSpec::Subtract { from: member, tool });
@@ -9090,6 +9126,28 @@ impl core::fmt::Display for SketchTraceFault {
 }
 
 impl core::error::Error for SketchTraceFault {}
+
+/// **The plane a split or a mirror reads** ([`ToolPlane`]) in `doc`: a
+/// picked face read as its plane on the body it was picked on, or the read
+/// as written. A face on a member of a pattern no node holds refuses
+/// [`Refusal::PickedMember`].
+fn tool_plane(
+    doc: &Doc<ProfileProgram>,
+    eval: Option<&Evaluation<f64>>,
+    plane: &ToolPlane,
+) -> Result<RoleRead<Operand>, Refusal> {
+    match plane {
+        ToolPlane::Face(face) => {
+            let (on, name) = picked_body(doc, eval, face).ok_or_else(|| Refusal::PickedMember {
+                node: doc.spoken(face.node),
+            })?;
+            Ok(RoleRead::plain(crate::placement::plane_of(
+                Operand::select(on, vec![name]),
+            )))
+        }
+        ToolPlane::Read(read) => Ok(read.clone()),
+    }
+}
 
 /// **The body a pick is read on, and the entity's name there**: the
 /// drawn body it landed on, a copy as itself (a copy carries its body's
