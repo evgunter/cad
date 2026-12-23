@@ -209,12 +209,11 @@ fn line_parts_lie<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Option<MarginDiag>, Indeterminate> {
-    let (Curve3::Line(line), Surface::Plane { frame, .. }) = (carrier, surface) else {
+    let Some([height, slope]) = crate::implicit::line_over_plane(surface, carrier) else {
         return Ok(None);
     };
-    let slope = line.dir.get().dot(frame.axis());
-    let start = crate::implicit::residual_along(surface, carrier, t0);
-    let rise = (t1 - t0) * slope;
+    let start = height + slope * t0;
+    let rise = slope * (t1 - t0);
     let twice = |part: T| Margin::of(part * T::from_f64(2.0));
     let start = decide_reported("within_band_line_start", twice(start), band)?;
     let rise = decide_reported("within_band_line_rise", twice(rise), band)?;
