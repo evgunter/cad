@@ -256,7 +256,7 @@ fn check(session: &mut DocSession, at: &str, label: &str, op: SessionOp, bad: &m
     }
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
     session.pump();
-    if !session.committed_doc().bit_eq(&before) {
+    if !common::same_document(session.committed_doc(), &before) {
         bad.push(format!("{at}: {label:?} one undo does not restore"));
     }
 }
@@ -315,21 +315,19 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
             }),
             5 => {
                 let other = pick(&mut rng, &bodies);
-                (other != any).then(|| SessionOp::AddBoolean {
-                    relates: Vec::new(),
-                    spec: BooleanSpec::Union(vec![any.into(), other.into()]),
-                })
+                (other != any)
+                    .then(|| BooleanSpec::Union(vec![any.into(), other.into()]))
+                    .and_then(|spec| session.combine_offer(&spec).op.ok())
             }
             6 => Some(pattern_op(any, 2)),
             7 => {
                 let other = pick(&mut rng, &bodies);
-                (other != any).then(|| SessionOp::AddBoolean {
-                    relates: Vec::new(),
-                    spec: BooleanSpec::Subtract {
+                (other != any)
+                    .then(|| BooleanSpec::Subtract {
                         from: any.into(),
                         tool: vec![other.into()],
-                    },
-                })
+                    })
+                    .and_then(|spec| session.combine_offer(&spec).op.ok())
             }
             8..=10 => Some(SessionOp::AddToProduct {
                 node: any,
@@ -552,7 +550,7 @@ fn a_worker_never_answers_for_another_document() {
                 let doc = session.committed_doc().clone();
                 let known = truth
                     .iter()
-                    .find(|(at, node, _)| *node == asked && at.bit_eq(&doc))
+                    .find(|(at, node, _)| *node == asked && common::same_document(at, &doc))
                     .map(|(.., act)| act.clone());
                 let want = known.unwrap_or_else(|| {
                     let mut fresh = common::inline_without_door(doc.clone(), tol);
