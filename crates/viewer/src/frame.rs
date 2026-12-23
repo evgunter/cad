@@ -1546,6 +1546,7 @@ pub fn outcome_notices(outcome: &OpOutcome) -> impl Iterator<Item = Message> + '
         previewed: _,
         minted: _,
         made: _,
+        selects: _,
         refusal: _,
         withdrawn,
         maintenance,
@@ -2391,6 +2392,7 @@ pub fn tool_notice(
     let subject = match notice {
         ToolNotice::Missed { .. } => Subject::Tool,
         ToolNotice::Place(_)
+        | ToolNotice::OnFace(_)
         | ToolNotice::Blend(_)
         | ToolNotice::Shell(_)
         | ToolNotice::Mirror(_)
@@ -2408,6 +2410,9 @@ pub fn tool_notice(
             | PlacementEvent::ChangeDropped { .. },
         ) => Retold::Never,
         ToolNotice::Place(PlacementEvent::NotADatum { .. }) => Retold::Again,
+        // A pick answers: the same picks say it again.
+        ToolNotice::OnFace(crate::onface::OnFaceEvent::DatumOver(_)) => Retold::Again,
+        ToolNotice::OnFace(crate::onface::OnFaceEvent::DatumGone(_)) => Retold::Never,
         ToolNotice::Mirror(event) | ToolNotice::Split(event) => plane_retold(event),
         ToolNotice::Assertion(crate::combine::AssertionEvent::FaceLost { .. }) => Retold::Never,
         ToolNotice::Assertion(crate::combine::AssertionEvent::SeveralCopies { .. }) => {

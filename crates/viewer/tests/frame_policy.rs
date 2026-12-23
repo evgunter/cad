@@ -4216,10 +4216,6 @@ fn a_panel_refusal_opens_with_its_panels_name_and_is_said_again() {
 
     let why = "the distance is not a number";
     let forms = [
-        (
-            FormKind::ProfileOnFace,
-            "profile on a face: the distance is not a number",
-        ),
         (FormKind::Extrude, "extrude: the distance is not a number"),
         (FormKind::Revolve, "revolve: the distance is not a number"),
         (FormKind::Tube, "tube: the distance is not a number"),
