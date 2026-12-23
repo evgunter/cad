@@ -5784,6 +5784,16 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_axis_foot(at, by, o, k, r)
     }
 
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        Self::posed_cone_foot(at, by, apex, k, half_angle)
+    }
+
     fn abs(self) -> Self {
         Self::of(SymOp::Abs, 0, [self])
     }

@@ -583,6 +583,117 @@ pub fn axis_foot(
     finite.then_some((radial, big_k, stand))
 }
 
+/// **`sin α` past an `f64`'s digits**: `(head, rest)` with `sin α =
+/// head + rest`, `head` exact and `rest` at `S`, about `u·α` in size. The
+/// series `α − α³/3! + …` is summed with each term's `f64` rounding in
+/// `head` and what that rounding dropped, an exact remainder carried on
+/// by the recurrence `tₖ = tₖ₋₁·α²/(2k(2k + 1))`, in `rest`. `lift` reads
+/// an exact expansion at `S`, and `tail` a bound on the terms left out
+/// (at an enclosure, the interval it bounds).
+fn sin_past_f64<S: crate::Real>(
+    alpha: f64,
+    lift: &impl Fn(&Expansion) -> S,
+    tail: &impl Fn(f64) -> S,
+) -> (Expansion, S) {
+    // The first term left out is under `α·(α²)¹⁷/35!`: `2⁻¹¹⁰·α` at a
+    // right angle.
+    const TERMS: u16 = 16;
+    let square = Expansion::product(alpha, alpha);
+    let square_s = lift(&square);
+    let (mut term, mut dropped) = (alpha, S::zero());
+    let mut head = Expansion::default();
+    head.add(alpha);
+    let mut rest = tail(alpha * crate::pow2(-110));
+    for k in 1..=TERMS {
+        let m = f64::from(2 * k * (2 * k + 1));
+        let next = term * (alpha * alpha) / m;
+        let mut left = square.scaled(term);
+        left.add_expansion(&Expansion::product(-m, next));
+        dropped = (lift(&left) + dropped * square_s) / S::integer(2 * k * (2 * k + 1));
+        term = next;
+        if k % 2 == 0 {
+            head.add(term);
+            rest = rest + dropped;
+        } else {
+            head.add(-term);
+            rest = rest - dropped;
+        }
+    }
+    (head.compressed(), rest)
+}
+
+/// **The offset of `at + by` from a cone's axis, its height along the
+/// axis from the apex, and its standing off the cone**
+/// ([`crate::Real::cone_foot`]), read at `S` off exact expansions. With
+/// `w = at − apex + by`, `K = |k|²` and `L = w·k`, the expansions are
+/// `K·w⊥ = K·w − L·k` per component, `L`, and
+///
+/// `K²·(ρ²·cos²α − h²·sin²α) = |K·w⊥|² − sin²α·(|K·w⊥|² + K·L²)`,
+///
+/// `ρ = |w⊥|` and `h = L/√K`: the standing `ρ·cos α − |h|·sin α` times
+/// `ρ·cos α + |h|·sin α`, which is a sum of like signs. `sin²α` is
+/// carried past `S`'s own digits ([`sin_past_f64`]), so the numerator's
+/// cancellation costs nothing at the apex's distance. `None` where an
+/// expansion is not finite; a caller keeps every nonzero input within
+/// `2^±100` and `α` within a right angle. `lift` and `tail` are
+/// [`sin_past_f64`]'s.
+pub(crate) fn cone_foot<S: crate::Real>(
+    [at, by, apex, k]: [[f64; 3]; 4],
+    alpha: f64,
+    lift: &impl Fn(&Expansion) -> S,
+    tail: &impl Fn(f64) -> S,
+) -> Option<crate::ConeFoot<S>> {
+    let w: [Expansion; 3] = core::array::from_fn(|i| {
+        let mut wi = Expansion::default();
+        wi.add(at[i]);
+        wi.add(-apex[i]);
+        wi.add(by[i]);
+        wi
+    });
+    let mut big_k = Expansion::default();
+    let mut along = Expansion::default();
+    for i in 0..3 {
+        big_k.add_expansion(&Expansion::product(k[i], k[i]));
+        along.add_expansion(&w[i].scaled(k[i]));
+    }
+    let (big_k, along) = (big_k.compressed(), along.compressed());
+    let radial: [Expansion; 3] = core::array::from_fn(|i| {
+        let mut ri = w[i].times(&big_k);
+        ri.add_expansion(&along.scaled(k[i]).negated());
+        ri.compressed()
+    });
+    let mut across = Expansion::default();
+    for ri in &radial {
+        across.add_expansion(&ri.times(ri));
+    }
+    let across = across.compressed();
+    let mut both = big_k.times(&along.times(&along).compressed());
+    both.add_expansion(&across);
+    let both = both.compressed();
+    let (sine, rest) = sin_past_f64(alpha, lift, tail);
+    let mut stand = across;
+    stand.add_expansion(&sine.times(&sine).compressed().times(&both).negated());
+    let stand = stand.compressed();
+    let finite = radial.iter().all(Expansion::is_finite)
+        && [&big_k, &along, &both, &sine, &stand]
+            .into_iter()
+            .all(Expansion::is_finite);
+    if !finite {
+        return None;
+    }
+    let (k2, sine_s) = (lift(&big_k), lift(&sine));
+    let radial = radial.map(|e| lift(&e) / k2);
+    let height = lift(&along) / k2.sqrt();
+    let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
+    let (sin_a, cos_a) = S::from_f64(alpha).sin_cos();
+    let numer = lift(&stand) - (sine_s + sine_s + rest) * rest * lift(&both);
+    Some(crate::ConeFoot {
+        radial,
+        height,
+        offset: numer / (k2.powi(2) * (rho * cos_a + height.abs() * sin_a)),
+    })
+}
+
 /// **Which side of the segment `p → q` the line `o + t·dir` passes**:
 /// the sign of `dir · ((p − o) × (q − o))` in real arithmetic on the
 /// `f64` inputs, as an [`Ordering`](core::cmp::Ordering) against zero.

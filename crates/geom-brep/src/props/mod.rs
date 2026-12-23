@@ -138,6 +138,7 @@
 
 mod bracket;
 mod closure;
+mod cone_shape;
 mod curved;
 mod loop_area;
 pub mod quad;

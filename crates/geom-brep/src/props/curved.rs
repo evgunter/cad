@@ -35,7 +35,9 @@ use geom_core::{
 };
 
 use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
-use super::{FaceAnchor, FaceContribution, LoopEdge, PropsCheck, PropsError, loop_vector_area};
+use super::{
+    FaceAnchor, FaceContribution, LoopEdge, PropsCheck, PropsError, cone_shape, loop_vector_area,
+};
 use crate::dihedral::{decide, decide_reported};
 use crate::implicit::cone_offset;
 use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
@@ -1650,7 +1652,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
 /// face (`[geom-brep.face-anchored.shape]`): its flux about the world
 /// origin `c` is `(a − c)·A⃗ + S(a)`, `a` the face's anchor ([`super::face_anchor`]
 /// over its vertices' stored points), `A⃗` its boundary's vector area summed about
-/// the anchor's lever ([`cylinder_vector_area`]), and `S(a) = ∫(x − a)·n dA`
+/// the anchor's lever ([`loops_vector_area`]), and `S(a) = ∫(x − a)·n dA`
 /// the face's own shape term ([`cylinder_shape`]); its area is `R·|A|`,
 /// `A` the chart area ([`cylinder_chart`]). Each loop is summed with its own
 /// winding and no sense bit is read: the traversal carries the side. The
@@ -1666,7 +1668,7 @@ fn cylinder_face<T: Decide>(
 ) -> Result<FaceContribution<T>, PropsError> {
     let anchor = cylinder_anchor(loops)?;
     let chart = cylinder_chart(origin, axis, radius, loops, anchor, band)?;
-    let va = cylinder_vector_area(loops, anchor.lever)?;
+    let va = loops_vector_area(loops, anchor.lever)?;
     let shape = cylinder_shape(origin, axis.get(), radius, anchor, &chart.rims, va);
     Ok(FaceContribution {
         flux: anchor.from(Point3::origin()).dot(va) + shape,
@@ -1687,7 +1689,7 @@ fn cylinder_face<T: Decide>(
 /// crossed with the lever (as far as the face's own extent) that would
 /// leave `ε·R·h` in the flux of a band whose vector area is zero: a
 /// needle's `R²·h` to `ε·h/R`.
-fn cylinder_vector_area<T: Decide>(
+fn loops_vector_area<T: Decide>(
     loops: &[&[LoopEdge<T>]],
     lever: Point3<T>,
 ) -> Result<Vec3<T>, PropsError> {
@@ -1725,7 +1727,7 @@ fn cylinder_vector_area<T: Decide>(
 /// short of `τ` keeps its stored end, and at an enclosure only a span at
 /// the turn itself reads both, which stand an `ε·R` apart. The face's
 /// vector area reads it where its loop states no vertex points
-/// ([`cylinder_vector_area`]); its chart's rims read
+/// ([`loops_vector_area`]); its chart's rims read
 /// their stored ends, where the two differ only by `τ`'s rounding times
 /// the radius, under an ulp of the curvature term.
 fn rim_end<T: Decide>(e: &LoopEdge<T>) -> Point3<T> {
@@ -2712,10 +2714,22 @@ pub fn cone_face_closed_form<T: Decide>(
     loops: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<FaceContribution<T>, PropsError> {
-    let read = cone_face_read(cone, apex, axis, half_angle, loops, band)?;
+    let (read, turns) = cone_face_read(cone, apex, axis, half_angle, loops, band)?;
+    let edges = loops.iter().flat_map(|lp| lp.iter());
+    let measured = cone_shape::shape_and_area(&cone_shape::ConeFace {
+        apex,
+        axis: axis.get(),
+        half_angle,
+        nappe: read.nappe,
+        anchor: read.anchor,
+        edges: edges.zip(turns.edges).collect(),
+        holds_apex: turns.holds_apex,
+        va: read.va,
+    })
+    .ok_or(PropsError::DegenerateFace)?;
     Ok(FaceContribution {
-        flux: (apex - Point3::origin()).dot(read.va),
-        area: (axis.get().dot(read.va) / half_angle.sin()).abs(),
+        flux: read.anchor.from(Point3::origin()).dot(read.va) + measured.shape,
+        area: measured.area.abs(),
     })
 }
 
@@ -2760,7 +2774,7 @@ fn cone_face_read<T: Decide>(
     half_angle: T,
     loops: &[&[LoopEdge<T>]],
     band: Band,
-) -> Result<ConeLoops<T>, PropsError> {
+) -> Result<(ConeLoops<T>, ConeTurns<T>), PropsError> {
     let Some((&outer, rings)) = loops.split_first() else {
         return Err(PropsError::NotIsoRectangle {
             what: "curved face with an empty boundary",
@@ -2773,6 +2787,7 @@ fn cone_face_read<T: Decide>(
         .map(|ring| cone_loop_winding(cone, apex, axis, ring, AtApex::Refuse, band))
         .collect::<Result<Vec<_>, _>>()?;
     let ring_charts = || rings.iter().map(|r| &r.chart);
+    let mut holds_apex = w.through_apex;
     let windings = if w.through_apex {
         // A loop through the apex has no winding: the azimuth it sweeps
         // is a sector's, a slit cap's whole turn admitted. One that
@@ -2804,6 +2819,7 @@ fn cone_face_read<T: Decide>(
         let mut with_apex = windings.clone();
         if total != 0 {
             with_apex.push([-total]);
+            holds_apex = true;
         }
         closure::require_boundary_windings(&with_apex)?;
         require_cone_loop_vertices_distinct(apex, axis, &w, band)?;
@@ -2813,12 +2829,29 @@ fn cone_face_read<T: Decide>(
         require_cone_loop_vertices_distinct(apex, axis, r, band)?;
     }
     require_cone_holes(&read, &windings, band)?;
-    Ok(read)
+    let edges = core::iter::once(&w)
+        .chain(&rings)
+        .flat_map(|w| w.turns.iter().copied())
+        .collect();
+    Ok((read, ConeTurns { edges, holds_apex }))
+}
+
+/// How a cone face's edges turn about its axis ([`cone_face_read`]).
+struct ConeTurns<T> {
+    /// Each edge's turn, loop by loop ([`ConeWinding::turns`]).
+    edges: Vec<T>,
+    /// Whether the face's closure holds the apex: a loop passes it, or
+    /// the loops wind it on balance.
+    holds_apex: bool,
 }
 
 /// A cone face's loops, read once for its flux and its side.
 struct ConeLoops<T: Real> {
-    /// The vector area of every loop, summed.
+    /// The face's anchor ([`super::face_anchor`]).
+    anchor: FaceAnchor<T>,
+    /// The nappe the face lies on, `±1` along the stored axis.
+    nappe: T,
+    /// The vector area of every loop, summed about the anchor's lever.
     va: Vec3<T>,
     /// The side the loops encode, definite.
     side: Sign,
@@ -2870,6 +2903,7 @@ fn cone_loops<T: Decide>(
         }
         require_cone_conic_spans(edges, band)?;
     }
+    let anchor = super::loops_anchor(loops).ok_or_else(empty_boundary)?;
     let (mut ends, mut length, mut axial, mut va) =
         (Vec::new(), T::zero(), T::zero(), Vec3::zero());
     let mut per_loop = Vec::with_capacity(loops.len());
@@ -2891,7 +2925,7 @@ fn cone_loops<T: Decide>(
             ends.push(slant(e.p0()));
             ends.push(slant(e.p1()));
         }
-        let loop_va = loop_vector_area(edges, apex)?;
+        let loop_va = loops_vector_area(&[edges], anchor.lever)?;
         let loop_axial = axis.get().dot(loop_va);
         axial = axial + loop_axial;
         va = va + loop_va;
@@ -2907,6 +2941,8 @@ fn cone_loops<T: Decide>(
         side => side,
     };
     Ok(ConeLoops {
+        anchor,
+        nappe,
         va,
         side,
         per_loop: per_loop
@@ -3412,7 +3448,9 @@ fn cone_material_sign<T: Decide>(
     band: Band,
 ) -> Result<MaterialSign, PropsError> {
     Ok(MaterialSign::Encoded(
-        cone_face_read(cone, apex, axis, half_angle, loops, band)?.side,
+        cone_face_read(cone, apex, axis, half_angle, loops, band)?
+            .0
+            .side,
     ))
 }
 
@@ -3834,6 +3872,10 @@ enum AtApex {
 struct ConeWinding<T: Real> {
     /// The azimuth the loop turns through, summed.
     total: T,
+    /// Each edge's own turn in the loop's sense, in the loop's order: a
+    /// rim's stored span, an ellipse's thirds summed, nothing for a
+    /// generator.
+    turns: Vec<T>,
     /// Its widest radius.
     arm: T,
     /// Whether an edge end lies on the apex.
@@ -3948,6 +3990,7 @@ fn cone_loop_winding<T: Decide>(
     // apex) at its traversal start and end.
     let mut steps = Vec::with_capacity(edges.len());
     let mut pieces = Vec::with_capacity(edges.len());
+    let mut turns = Vec::with_capacity(edges.len());
     for e in edges {
         let (mut a, mut b) = (radial(e.p0()), radial(e.p1()));
         let (mut a_apex, mut b_apex) = (false, false);
@@ -3997,6 +4040,7 @@ fn cone_loop_winding<T: Decide>(
                 let (n, center) = (the_circle.axis(), the_circle.frame().origin());
                 let own = sense(n, ends_arm)? * (e.t1 - e.t0);
                 let own = if e.forward { own } else { -own };
+                turns.push(own);
                 Turn::Carried(EdgeTurn::carried(
                     axis.get(),
                     apex,
@@ -4031,9 +4075,13 @@ fn cone_loop_winding<T: Decide>(
                             Sign::Zero => return refuse("props_cone_arc_turn"),
                         };
                 }
+                turns.push(if e.forward { thirds } else { -thirds });
                 Turn::Stored(thirds)
             }
-            _ => Turn::Stored(turn_about(axis.get(), a, b)),
+            _ => {
+                turns.push(T::zero());
+                Turn::Stored(turn_about(axis.get(), a, b))
+            }
         };
         let ends = ((a, a_apex), (b, b_apex));
         let ends = if e.forward { ends } else { (ends.1, ends.0) };
@@ -4080,6 +4128,7 @@ fn cone_loop_winding<T: Decide>(
     let apex_starts = (0..steps.len()).filter(|&k| (steps[k].1).0.1).collect();
     Ok(ConeWinding {
         total,
+        turns,
         arm,
         through_apex,
         apex_starts,

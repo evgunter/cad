@@ -273,6 +273,16 @@ pub(crate) fn axis_foot_in_range(points: [[f64; 3]; 4], r: f64) -> bool {
     points.iter().flatten().all(|&x| ok(x)) && ok(r)
 }
 
+/// Whether [`crate::exact::cone_foot`] answers for these inputs: every
+/// nonzero coordinate as [`axis_foot_in_range`] keeps them, and a half
+/// angle within a right angle and no smaller.
+#[must_use]
+pub(crate) fn cone_foot_in_range(points: [[f64; 3]; 4], half_angle: f64) -> bool {
+    axis_foot_in_range(points, half_angle)
+        && half_angle > 0.0
+        && half_angle <= core::f64::consts::FRAC_PI_2
+}
+
 /// **The plain formulas for a depressed quartic's `Δ` and
 /// `D = 64s − 16p²`**: the reading a scalar falls back to where its posed
 /// one ([`Real::quartic_sign_algebra`]) does not apply.
@@ -312,6 +322,47 @@ pub fn plain_axis_foot<T: Real>(at: [T; 3], by: [T; 3], o: [T; 3], k: [T; 3], r:
     AxisFoot {
         radial,
         offset: radius_gap(rho, r),
+    }
+}
+
+/// **A point's offset from a cone's axis, its height from the apex, and
+/// its standing off the cone** ([`Real::cone_foot`]).
+#[derive(Clone, Copy, Debug)]
+pub struct ConeFoot<T> {
+    /// The offset of the point from its foot on the axis.
+    pub radial: [T; 3],
+    /// The foot's height along the axis from the apex, signed by the
+    /// axis.
+    pub height: T,
+    /// The point's signed distance from the generator line nearest it, on
+    /// its own side of the apex: positive outside the cone.
+    pub offset: T,
+}
+
+/// **The plain formulas for [`Real::cone_foot`]**: `w = (at − apex) + by`
+/// rounded, split along and across the axis, and
+/// `ρ·cos α − |h|·sin α` differenced as written: the reading a scalar
+/// falls back to where its posed one does not apply.
+#[must_use]
+pub fn plain_cone_foot<T: Real>(
+    at: [T; 3],
+    by: [T; 3],
+    apex: [T; 3],
+    k: [T; 3],
+    half_angle: T,
+) -> ConeFoot<T> {
+    let w: [T; 3] = core::array::from_fn(|i| (at[i] - apex[i]) + by[i]);
+    let big_k = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
+    let dot = w[0] * k[0] + w[1] * k[1] + w[2] * k[2];
+    let along = dot / big_k;
+    let radial: [T; 3] = core::array::from_fn(|i| w[i] - along * k[i]);
+    let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+    let height = dot / big_k.sqrt();
+    let (sin_a, cos_a) = half_angle.sin_cos();
+    ConeFoot {
+        radial,
+        height,
+        offset: rho * cos_a - height.abs() * sin_a,
     }
 }
 
@@ -894,6 +945,34 @@ pub trait Real:
         k: [Self; 3],
         r: Self,
     ) -> AxisFoot<Self>;
+
+    /// **The offset of the point `at + by` from the axis of the cone at
+    /// `apex` along `k`, its height from the apex, and its standing off
+    /// the cone, posed so their digits are their own** ([`ConeFoot`]):
+    /// [`Real::axis_foot`]'s contract for a cone of half angle
+    /// `half_angle`, in `(0, π/2]`. The cone's radius at the point's
+    /// height is `|h|·tan α`, a rounding of the cone's own size, so its
+    /// standing is not [`Real::axis_foot`]'s for any stored radius: it is
+    /// read as `(ρ²·cos²α − h²·sin²α)/(ρ·cos α + |h|·sin α)`, the
+    /// numerator exact but for `sin α`, which is carried to about twice
+    /// an `f64`'s digits ([`crate::exact::cone_foot`]).
+    ///
+    /// **At a value scalar** the offset's components and the height are
+    /// each within a few `u` of themselves, and the standing within a few
+    /// `u` of itself plus `2⁻¹⁰⁰` of the point's distance from the axis,
+    /// where every nonzero input is within `2^±100`; past that the plain
+    /// formulas ([`plain_cone_foot`]). **At an enclosure** stated at
+    /// points, the same expansions enclosed; anywhere else, the plain
+    /// enclosure, which is sound. The other scalars, and the lack of a
+    /// default, as [`Real::axis_foot`].
+    #[must_use]
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> ConeFoot<Self>;
 
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
@@ -3239,6 +3318,31 @@ impl Real for f64 {
         } else {
             plain()
         }
+    }
+
+    /// The exact expansions, each rounded once, where every nonzero
+    /// input is within `2^±100`; the plain formulas elsewhere (the
+    /// trait's docs).
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> ConeFoot<Self> {
+        let points = [at, by, apex, k];
+        cone_foot_in_range(points, half_angle)
+            .then(|| {
+                crate::exact::cone_foot(
+                    points,
+                    half_angle,
+                    &crate::exact::Expansion::estimate,
+                    &|_| 0.0,
+                )
+            })
+            .flatten()
+            .filter(|foot| foot.offset.is_finite() && foot.radial.iter().all(|x| x.is_finite()))
+            .unwrap_or_else(|| plain_cone_foot(at, by, apex, k, half_angle))
     }
 
     /// The identity — every `f64` embeds as itself, exactly.

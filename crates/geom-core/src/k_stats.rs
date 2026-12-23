@@ -3045,6 +3045,22 @@ impl Real for Probe {
         }
     }
 
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let f = |p: [Self; 3]| p.map(|x| x.0);
+        let foot = f64::cone_foot(f(at), f(by), f(apex), f(k), half_angle.0);
+        crate::ConeFoot {
+            radial: foot.radial.map(Self),
+            height: Self(foot.height),
+            offset: Self(foot.offset),
+        }
+    }
+
     fn harmonic_belly(curve: crate::StoredHarmonic<Self>, o: [Self; 3], n: [Self; 3]) -> Self {
         Self(f64::harmonic_belly(
             curve.map(|x| x.0),
