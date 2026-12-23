@@ -378,6 +378,8 @@ mod review_mate9_r1_probes;
 mod review_mate9_r2_probes;
 #[path = "review_s6_probe.rs"]
 mod review_s6_probe;
+#[path = "review_section_line_rows.rs"]
+mod review_section_line_rows;
 #[path = "review_ssiflat_r1_probes.rs"]
 mod review_ssiflat_r1_probes;
 #[path = "review_ssiflat_r2_probes.rs"]
