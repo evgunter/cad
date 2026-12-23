@@ -421,8 +421,8 @@ mod driven {
         (driver, page)
     }
 
-    /// Drags the free-move probe's first box.
-    fn move_in_view(driver: &mut Driver) {
+    /// The free-move probe's first box, brought on screen.
+    fn probe_box(driver: &mut Driver) -> egui::Pos2 {
         click(driver, "Display");
         let probe = driver
             .screen()
@@ -430,7 +430,7 @@ mod driven {
             .find(|run| run.text.starts_with("free-move probe ("))
             .and_then(viewer::app::drive::Landed::visible)
             .unwrap_or_else(|| panic!("the probe\n{}", driver.dump()));
-        let field = driver
+        driver
             .screen()
             .iter()
             .filter(|run| run.text.parse::<f64>().is_ok())
@@ -438,7 +438,12 @@ mod driven {
             .filter(|rect| rect.top() >= probe.bottom() && rect.left() >= probe.left() - 1.0)
             .min_by(|a, b| (a.top().total_cmp(&b.top())).then(a.left().total_cmp(&b.left())))
             .expect("the probe's boxes")
-            .center();
+            .center()
+    }
+
+    /// Drags the free-move probe's first box.
+    fn move_in_view(driver: &mut Driver) {
+        let field = probe_box(driver);
         driver
             .drag(
                 field,
@@ -536,6 +541,30 @@ mod driven {
         driver.settle().expect("settles");
         assert!(!driver.shows("Open it"), "{}", driver.dump());
         assert!(driver.shows("ring"), "opened: {}", driver.dump());
+    }
+
+    /// **Nor is a number typed for one**, which the view takes as it is
+    /// typed: however it is spelled, the field holds nothing more.
+    #[test]
+    fn a_number_typed_for_a_move_in_the_view_is_nothing_to_lose() {
+        let (mut driver, page) = opened("web-review-typed-move");
+        let field = probe_box(&mut driver);
+        driver
+            .click_at(
+                field,
+                egui::PointerButton::Primary,
+                egui::Modifiers::NONE,
+                1,
+            )
+            .expect("clicked");
+        driver
+            .key(egui::Key::A, egui::Modifiers::COMMAND)
+            .expect("select all");
+        driver.type_text("12.50").expect("typed");
+        driver.settle().expect("settles");
+        assert!(driver.shows("12.50"), "the premise\n{}", driver.dump());
+        assert!(driver.session().display().holds_frames(), "taken");
+        assert!(!page.asks_before_leaving(), "{}", driver.dump());
     }
 
     /// **Keeping the document says nothing of the download**: whatever
