@@ -17980,14 +17980,18 @@ impl LensVertex {
 /// pieces read.
 ///
 /// **A far end in `R`** ([`corner_reach`], [`far_end`]). Where the run
-/// from a horn's one tied end reaches `O`'s far end `F`, the run is the
-/// whole of `O`, and `F`'s height off the straight side is decided past
-/// the band toward the face. `H` is convex toward the face over the run
-/// and crosses the straight side by no more than ε beside the tied end,
-/// so once past the band it stays off it: `F` lies strictly on the face's
-/// side, and no run from a tied end comes back to the straight side
-/// within `R` but in that concession. A lens's ends are both tied, and
-/// on the straight side.
+/// from a horn's one tied end `W` reaches `O`'s far end `F`, the run is
+/// the whole of `O`, and `F` must be shown off the straight side. Its
+/// height above `W`, `n̂·(F − W)`, is decided past the band toward the
+/// face, from below. `W` is on the straight side within ε, so `F` stands
+/// more than `(K − 1)·ε` off it. `H″` has one sign over the run, so `H`
+/// is convex toward the face: it dips at most the conceded depth beside
+/// `W`, turns once, and climbs from there to `F`. So `F` is strictly on
+/// the face's side, and no run from a tied end comes back to the straight
+/// side within `R` but in that dip. The height is a distance and it only
+/// clears: one not decided past the band leaves the horn unread, and says
+/// nothing of a crossing. A lens's ends are both tied, and on the
+/// straight side.
 ///
 /// The tie is tier 3's, between `O` and the straight edge at `W`
 /// ([`Tie`]), and it must put `O` past that edge toward the face along
@@ -70497,6 +70501,82 @@ mod lens_reading_rows {
             vec![(11, tie([1, 3], 1.0, side))],
             ((-0.01, 0.05), (-0.01, 0.01)),
         )
+    }
+
+    /// **A horn's far end in reach stands off the line by more than the
+    /// band, or the horn is not read** ([`lens_leaves`]): a circle of
+    /// radius a half tangent to the `x` axis at `V`, tied there, its whole
+    /// arc in reach, ending 1, 9 and 11 ε above the axis: read at 11
+    /// alone, though at each its bend has one sign and its depth is zero.
+    /// The same arc with its far end past the reach is read at every
+    /// height. Red if the far end's height is not decided, is held to the
+    /// band's zero, is read at the tied end, or is asked of an end the run
+    /// does not reach.
+    #[test]
+    fn a_horns_far_end_in_reach_stands_off_the_line_past_the_band() {
+        use super::margin_rows::key;
+        let read = |eps: f64, whole: bool| {
+            let turn = 2.0 * (eps * geom_core::Tol::witness().eps()).sqrt();
+            let end = (0.5 * turn.sin(), turn * turn * 0.25);
+            let curve = circle_from((0.0, 0.5), (0.0, 0.0), 0.5, 1.0);
+            let piece = plane_piece(
+                vec![rim(2, [11, 13], (curve, (iv0(0.0), iv0(turn))), true)],
+                &[(11, (0.0, 0.0)), (13, end)],
+                vec![(11, tie([1, 2], 1.0, 1.0))],
+                ((0.0, 0.5 * end.0), (0.0, end.0)),
+            );
+            let o = &piece.boundary.edges[0];
+            let h = plane_curve(piece.surface, o, band()).unwrap();
+            let far = if whole { 2.0 } else { 0.5 };
+            let reach = Presented {
+                surface: piece.surface,
+                map: Map::Chart,
+                x: (-end.0, far * end.0),
+                y: (-end.0, end.0),
+                zero: Zero::None,
+                corner: true,
+                cache: Cache::default(),
+                origin: None,
+            };
+            let at_v = [iv0(0.0), iv0(0.0)];
+            let v = LensVertex::tied(piece.boundary, key(11), at_v, (key(1), key(2)), [None; 2])
+                .expect("tied at V");
+            lens_leaves(o, &reach, &h, (v3(0.0, 1.0, 0.0), 1.0), &[v], band()).is_ok()
+        };
+        for (eps, reads) in [(1.0, false), (9.0, false), (11.0, true)] {
+            assert_eq!(read(eps, true), reads, "{eps}ε above the line, in reach");
+            assert!(read(eps, false), "{eps}ε above the line, past the reach");
+        }
+    }
+
+    /// **A far end's height is read from below, toward the face**
+    /// ([`lens_parts`]): the chord to it stated, 0, 1, 9 and 11 ε off the
+    /// line, as a point (a body at `f64`) and as a box a tenth of ε wide
+    /// either way (a family at `Interval`): read at 11 alone, never below
+    /// the line, and not over a box from 9 to 12 ε. Red if the height is
+    /// read from above, unsigned, or held to the band's zero.
+    #[test]
+    fn a_horns_far_height_is_read_from_below_and_toward_the_face() {
+        let eps = geom_core::Tol::witness().eps();
+        let read = |lo: f64, hi: f64| {
+            let far = Vec3::new(
+                iv0(0.1),
+                Interval::from_bounds(lo * eps, hi * eps),
+                iv0(0.0),
+            );
+            let horn = LensEnd {
+                far: Some(far),
+                ..end(0.3)
+            };
+            lens_parts(&circle(1.0), up(), &[horn], band())
+        };
+        for (at, reads) in [(0.0, false), (1.0, false), (9.0, false), (11.0, true)] {
+            for wide in [0.0, 0.1] {
+                assert_eq!(read(at - wide, at + wide), reads, "{at}ε, {wide}ε wide");
+                assert!(!read(-at - wide, -at + wide), "{at}ε below, {wide}ε wide");
+            }
+        }
+        assert!(!read(9.0, 12.0), "a box across the band's edge");
     }
 
     /// **A far corner in reach, or a wall beside, that lies past the

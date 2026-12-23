@@ -66,3 +66,53 @@ Stacked on `embed/contact-depth`, which is stacked on
 ## The scope changes: check 4 keeps a reader (2026-12-22)
 
 RESTFRONT's PR 9727 (Ev, yes) has tier 3's check 4 hold a crease over the narrower face's run, and `restfront/check4-meter` builds it. So part of the run machinery this unit lists for deletion (`BoundaryStations::run_from*`, the kept runs) gets a reader outside the embedding question. Before anything is deleted, read the scope above again against that unit's branch and `work/restfront/log.md`: what check 4 reads stays, named with its reader, and what only the question read goes. (EMBED orchestrator)
+
+## Re-scoped against check 4 (2026-12-23)
+
+Read off `embed/contact-depth` with main `e0bf0052da` merged in, against
+`restfront/check4-meter` at `47fd83a50f` (PR 9727's meter, not on main).
+Nothing is deleted yet. Once PR 8634 is in, no reading of the embedding
+question takes a run.
+
+**Stays, each with its reader.**
+- `WedgeReach::runs_from_edge`, and under it `EdgeLocus`, its `Locus`,
+  `BoundaryStations::of_boundary` and `run_from`. Check 4's meter reads
+  it (`wedge_reach::EdgeReach::runs`). Until that branch lands its only
+  caller is the store below.
+- `WedgeReach`'s reach, below and above: every wedge reading's lever.
+- `geom_brep::centre_line`: read by `extent/near_run.rs`, by `Locus`, and
+  by check 4's `cover::section_above`.
+- `section_run::Rim` (check 4's, new there): the run straight across an
+  edge. It is not the `RimPieces` that PR 8634 removes.
+- `NearRun` and `Gauge`: the asks' distances, no run of the lever's.
+
+**Can go, once PR 8634 is in.**
+- The store: `Tier3Facts`' `edge_runs` and `vertex_runs`,
+  `keep_edge_run`, `keep_vertex_run`, `keep_fan_runs`, the public
+  `edge_run` and `vertex_run`, and their two calls in `validate.rs`.
+  Check 4 reads its runs from `EdgeReach`, not from the store, and then
+  only hands them on to `keep_edge_run`.
+- `run_from_vertex`, on `WedgeReach` and on `BoundaryStations`: read by
+  the store alone.
+- `run_from_edge_by_covers`, on both, with the two meters
+  `edge_runs_beside_their_reference` and `edge_runs_beside_their_stations`:
+  a reference for the stored runs. If a reference for check 4's run is
+  wanted, they move to `runs_from_edge` instead.
+- `oval_clearance`: read by `wedge_reach::spanned` alone outside its own
+  rows, and PR 8634 removes `spanned`.
+- `TiedVertex::arm`'s copy in the question's facts went with PR 8634;
+  whether the public reader keeps a caller is to be read at the time.
+
+**Changes shape.** `EdgeLocus::of` takes a span that it does not read, so
+it loses the argument, and `runs_from_edge` with it. That edits a call on
+RESTFRONT's branch, so it follows that branch.
+`WedgeReach::run_from_edge` is left with one caller, the sweep test
+`a_rigid_turn_keeps_a_slivers_volume`, which can read `runs_from_edge`.
+
+**A seam to settle when the two meet.** `restfront/check4-meter` still
+holds `wedge_reach`'s `spanned` and `RimPieces`, and module docs that say
+the question reads a kept run. PR 8634 removes the first two. Whichever
+lands second drops them.
+
+**Order**: after PR 8634 and after `restfront/check4-meter`. The store can
+go before check 4's branch; the doors under it cannot.
