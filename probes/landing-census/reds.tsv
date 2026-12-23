@@ -444,6 +444,9 @@ t	UNTRACED	slow set	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_
 t	UNTRACED	slow set	sweep::all a_torus_wall_corner_against_its_cutting_plane::the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 441 s, 206ab869 490 s
 t	UNTRACED	slow set	sweep::all degree1_loft_slabs::the_output_stage_merge_keeps_every_slab_wall	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 40 s, 206ab869 43 s
 t	UNTRACED	slow set	sweep::all ellipse_torus::a_torus_crossing_the_rim_builds_every_op	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 76 s, 206ab869 93 s
+t	UNTRACED	slow set	sweep::all review_5956_r1_probes::r1_other_half_angles	default	local, merged gate 85793e605a, 2026-12-23	no verdict: TIMEOUT at 900 s		green on main
+t	UNTRACED	slow set	sweep::all review_6020_seam_probes::review_6020_seam_poses	default	local, merged gate 85793e605a, 2026-12-23	no verdict: TIMEOUT at 900 s		green on main
+t	UNTRACED	slow set	sweep::all review_d2_adv_probes::d2_no_input_reaches_a_panic	default	local, merged gate 85793e605a, 2026-12-23	no verdict: TIMEOUT at 900 s		green on main
 t	UNTRACED	slow set	sweep::all torus_doors_join::a_rod_across_the_inner_bound_builds_at_its_volume	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 8 s, 206ab869 19 s
 t	UNTRACED	slow set	sweep::all torus_touch_off_faces::near_misses_answer_by_the_closed_form_distance	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 34 s, 206ab869 54 s
 t	UNTRACED	slow set	sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_difference_is_refused	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 14 s
