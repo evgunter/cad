@@ -1171,7 +1171,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                     &w.named.tied,
                 ),
             );
-            w.boundary.facts = Some(facts.recording(&w.named.ties));
+            w.boundary.facts = Some(facts.recording(&w.named.ties).touching(&w.named.touches));
         }
         self
     }
@@ -3931,6 +3931,65 @@ where
             // none of the distance path's clears (`parted_in_depth` at the
             // root, `parted_on_faces`, `one_sphere`, `parted_about_loci`)
             // clears it: what distance clears is no crossing.
+            // **Two faces a record ties along a touch line** clear by the
+            // one reading that holds beside it, or by distance away from it,
+            // and split where neither does, to a refusal at the floor. They
+            // are never offered to the verifier: the line is a coincidence it
+            // would find, and the record answers for it. The two carriers are
+            // tangent along that line alone, so the pair has no other meeting
+            // to find.
+            let touching = !same
+                && !apart
+                && (x.boundary.facts.as_ref()).is_some_and(|facts| facts.touches(y.face));
+            if touching {
+                let la = self.locals.get(false, task.i, x, pair.a, band);
+                let lb = self.locals.get(true, task.j, y, pair.b, band);
+                let (px, py) = (piece_of(x, pair.a, &la), piece_of(y, pair.b, &lb));
+                if injective::touch_apart(&px, &py, band) {
+                    discharge(&mut walk.receipt, &mut self.widths);
+                    walk.receipt.certified += 1;
+                    let key = (x.face.min(y.face), x.face.max(y.face));
+                    *self.across.entry(key).or_default() += 1;
+                    return ControlFlow::Continue(());
+                }
+                // Faces that share nothing have had no support read yet.
+                let clear =
+                    along.unwrap_or_else(|| separated_by_support(pair, x, y, c, band, floor)) || {
+                        let mut door = Candidate::station_door(&mut self.region, &task, (x, y));
+                        distance_clears(
+                            &mut self.locals,
+                            &task,
+                            (x, y),
+                            (c, band),
+                            floor,
+                            Interval::from_certified,
+                            &mut door,
+                        )
+                    };
+                if clear {
+                    discharge(&mut walk.receipt, &mut self.widths);
+                    return ControlFlow::Continue(());
+                }
+                let split = walk.split(task, false, |floor| {
+                    split_by(pair, x, y, Axes::Metric, None, None, floor).map(|(p, q)| [p, q])
+                });
+                return match split {
+                    Ok(()) => ControlFlow::Continue(()),
+                    Err(CellBudget::Depth { .. }) => {
+                        self.refuse_below(EngineRefusal::Uncertified {
+                            a: x.face,
+                            b: y.face,
+                            shared: SharedCell::Face(x.face),
+                            arm: CertificateArm::SecondOrder,
+                        })
+                    }
+                    Err(stop) => self.refuse_below(EngineRefusal::Budget {
+                        stop,
+                        a: x.face,
+                        b: y.face,
+                    }),
+                };
+            }
             let near = if meet || sh.is_empty() || apart {
                 None
             } else {
@@ -6809,6 +6868,9 @@ pub(crate) struct Named {
     /// The ties the face's tangent meetings bring
     /// ([`PointTies::tangencies`]).
     ties: injective::RecordedTies,
+    /// A point of the line the face touches another along, by the other
+    /// ([`PointTies::touches`]).
+    touches: BTreeMap<FaceKey, Point3<Interval>>,
 }
 
 impl Named {
@@ -6876,6 +6938,8 @@ pub(crate) struct PointTies<T: Real> {
     /// record ties' meetings, with its two ties
     /// ([`crate::rest_facts::MeetingPart::Tangent`]).
     tangencies: Vec<(usize, [crate::TiedVertex<T>; 2])>,
+    /// The pairs of faces a record ties along a straight line.
+    touches: Vec<crate::rest_facts::TouchTie<T>>,
 }
 
 impl<T: Real> Default for PointTies<T> {
@@ -6889,6 +6953,7 @@ impl<T: Real> Default for PointTies<T> {
             slits: Vec::new(),
             meetings: BTreeMap::new(),
             tangencies: Vec::new(),
+            touches: Vec::new(),
         }
     }
 }
@@ -6960,6 +7025,7 @@ impl<T: Real> PointTies<T> {
             slits: records.slits.clone(),
             meetings,
             tangencies,
+            touches: records.touches.clone(),
         }
     }
 
@@ -7301,6 +7367,14 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             ..Boundary::default()
         };
         let mut named = Named::default();
+        for touch in &ties.touches {
+            let [a, b] = touch.faces;
+            for (own, other) in [(a, b), (b, a)] {
+                if own == face {
+                    named.touches.insert(other, point(&touch.at));
+                }
+            }
+        }
         let plane_frame = match f.surface() {
             Ok(Surface::Plane { frame }) => Some(*frame),
             _ => None,

@@ -77,7 +77,7 @@ fn corner<T: Decide>(
     ends: [EdgeKey; 2],
 ) -> TangentPiece<T> {
     let bend = |edge| Bound {
-        edge,
+        edge: crate::link::Along::Edge(edge),
         line: false,
         circle: false,
         bend: v(-0.5, 0.0, 0.0),
@@ -362,7 +362,7 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
                 along: UnitVec3::squared(v(0.0, dir, 0.0)),
                 reach: ex(2.0),
                 edge: Bound {
-                    edge,
+                    edge: crate::link::Along::Edge(edge),
                     line: true,
                     circle: false,
                     bend: Vec3::zero(),
@@ -479,7 +479,7 @@ fn flat<T: Decide>(
         frame: geom::Frame::new(p, m, m.cross(v::<T>(1.0, 0.3, 0.7)).normalize()),
     };
     let line = |edge| Bound {
-        edge,
+        edge: crate::link::Along::Edge(edge),
         line: true,
         circle: false,
         bend: Vec3::zero(),
@@ -591,7 +591,7 @@ fn a_dihedral_along_two_edges_on_one_line_is_no_lens<T: Decide>() {
         let x = v::<T>(2.0, 0.0, 0.0);
         let n = v::<T>(0.0, -0.8, -0.6);
         let line = |edge| Bound {
-            edge,
+            edge: crate::link::Along::Edge(edge),
             line: true,
             circle: false,
             bend: Vec3::zero(),
@@ -640,13 +640,13 @@ fn thorn<T: Decide>(
     let v = along;
     let d = v(2.0, 0.0, 0.0);
     let bound = |edge, bend: Vec3<T>| Bound {
-        edge,
+        edge: crate::link::Along::Edge(edge),
         line: false,
         circle: false,
         bend,
     };
     let l = Bound {
-        edge: keys[0],
+        edge: crate::link::Along::Edge(keys[0]),
         line: true,
         circle: false,
         bend: Vec3::zero(),
@@ -948,7 +948,7 @@ fn plane<T: Real>(p: Point3<T>, m: Vec3<T>) -> geom::Surface<T> {
 /// The edge `edge` along a line through `p`.
 fn line<T: Real>(edge: EdgeKey) -> Bound<T> {
     Bound {
-        edge,
+        edge: crate::link::Along::Edge(edge),
         line: true,
         circle: false,
         bend: Vec3::zero(),
@@ -958,7 +958,7 @@ fn line<T: Real>(edge: EdgeKey) -> Bound<T> {
 /// The edge `edge` along a curve bending by `bend` there.
 fn curve<T: Real>(edge: EdgeKey, bend: Vec3<T>) -> Bound<T> {
     Bound {
-        edge,
+        edge: crate::link::Along::Edge(edge),
         line: false,
         circle: false,
         bend,
@@ -1561,7 +1561,7 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
         _ => (cylinder_behind(p, r, out, z), true, 1.0 / r),
     };
     let arc = Bound {
-        edge: arc,
+        edge: crate::link::Along::Edge(arc),
         line: false,
         circle: true,
         bend: -out * T::from_f64(bend),

@@ -381,6 +381,25 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// [`TiePoint::Meeting`] by its place here
     /// (`clearance::PointTies::cuts`).
     pub(crate) meetings: Vec<MeetingTie<T>>,
+    /// **Each pair of faces a record ties along a straight line inside
+    /// both**: the question reads the two faces' cells across the line by
+    /// one sign of their second derivative (`injective::touch_apart`), and
+    /// the census cuts the two faces' sectors along it where it ends
+    /// (`link::Link::cut_at_touches`).
+    pub(crate) touches: Vec<TouchTie<T>>,
+}
+
+/// **Two faces a record ties along one straight line inside both**
+/// ([`RecordTies::touches`]): the faces, a point of the line inside both,
+/// and the two points that end it, each named by a record or a shared
+/// vertex and never by where the line leaves a face. That the faces bound
+/// an empty gap beside the line is what tier 3′ confirmed the record by
+/// (`census::confirm_face_pair`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TouchTie<T: geom_core::Real> {
+    pub(crate) faces: [FaceKey; 2],
+    pub(crate) at: geom_core::Point3<T>,
+    pub(crate) ends: [TiePoint; 2],
 }
 
 /// **What one record tie reaches** ([`RecordTies::reaches`]).
@@ -403,7 +422,7 @@ impl<T: geom_core::Real> RecordTies<T> {
     fn reaches(&self, body: &Body<T>) -> Vec<Reach> {
         // Every kind of tie by name, so a new kind is named here before it
         // compiles. Naming is not reading, and a new cell inside a
-        // `SpanTie`, `SlitTie` or `MeetingTie` compiles unread.
+        // `SpanTie`, `SlitTie`, `MeetingTie` or `TouchTie` compiles unread.
         let Self {
             vertices,
             edges,
@@ -412,6 +431,7 @@ impl<T: geom_core::Real> RecordTies<T> {
             spans,
             slits,
             meetings,
+            touches,
         } = self;
         let sides = |e: EdgeKey| {
             let sides = (body.edges.get(e)).and_then(|e| {
@@ -482,6 +502,19 @@ impl<T: geom_core::Real> RecordTies<T> {
                 faces: meeting.edges.iter().flat_map(|&e| sides(e)).collect(),
             });
         }
+        // A touch line's ends are ties of their own, which reach the faces
+        // there.
+        for touch in touches {
+            let vertex = |end: &TiePoint| match *end {
+                TiePoint::Vertex(v) => Some(v),
+                TiePoint::Meeting(_) => None,
+            };
+            out.push(Reach {
+                from: None,
+                vertices: touch.ends.iter().filter_map(vertex).collect(),
+                faces: touch.faces.into_iter().collect(),
+            });
+        }
         out
     }
 
@@ -531,6 +564,7 @@ impl<T: geom_core::Real> Default for RecordTies<T> {
             spans: Vec::new(),
             slits: Vec::new(),
             meetings: Vec::new(),
+            touches: Vec::new(),
         }
     }
 }
@@ -1129,6 +1163,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             return Ok(self.turned(map));
         }
         let mut moved = self.clone();
+        for touch in &mut moved.records.touches {
+            touch.at = map.transform_point(touch.at);
+        }
         for meeting in &mut moved.records.meetings {
             meeting.at = map.transform_point(meeting.at);
             for tie in meeting.ties_mut() {
@@ -1159,6 +1196,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// nothing can refuse.
     pub(crate) fn turned(&self, map: &geom_core::Affine3<T>) -> Self {
         let mut turned = self.clone();
+        for touch in &mut turned.records.touches {
+            touch.at = map.transform_point(touch.at);
+        }
         for meeting in &mut turned.records.meetings {
             meeting.at = map.transform_point(meeting.at);
             for tie in meeting.ties_mut() {

@@ -26,7 +26,6 @@ use super::{
     LinkFace, Material, Picture, Place, Sector, Sign, Tangent, TouchUnread, Vec3,
 };
 use super::{LINK_PLANE_STRADDLE, LINK_SECOND_ORDER_STRADDLE};
-use crate::entity::EdgeKey;
 use geom_brep::LeverBounds;
 use geom_core::UnitVec3;
 use geom_core::ladder::{Climb, Rung, climb_agreeing};
@@ -341,7 +340,7 @@ struct Sheet<T: Decide> {
     at: Vec3<T>,
     normal: Vec3<T>,
     run: Run<T>,
-    edge: Option<EdgeKey>,
+    edge: Option<super::Along>,
 }
 
 /// How a [`Sheet`] runs from its anchor in the cut: both ways, or one,
@@ -638,7 +637,7 @@ pub(super) fn lenses<T: Decide>(
 /// **Two sectors on one wedge, read one order down** ([`lenses`]): the
 /// pair `[i, j]`, `j`'s one wedge `wedge` and `j` itself as `own`, what
 /// lies between their sheets, the horns that cap it
-/// (`(horn, a point of its ray)`), and, where `i` runs on past the wedge
+/// (`(horn, a point of its ray)`), the rays it is open at, and, where `i` runs on past the wedge
 /// (a mouth), `i` less it, bounded at the mouth by `j`'s edge there.
 pub(super) struct OneWedge<T: Decide> {
     pub(super) pair: [usize; 2],
@@ -646,6 +645,7 @@ pub(super) struct OneWedge<T: Decide> {
     pub(super) own: usize,
     pub(super) kind: Lens,
     pub(super) caps: Vec<(usize, Dir<T>)>,
+    pub(super) open: Vec<Dir<T>>,
     pub(super) rest: Option<FaceSector<T, Dir<T>>>,
 }
 
@@ -661,6 +661,11 @@ enum Close {
     Cap(usize),
     /// `i` runs on past the end, which is a ray of its fan.
     Mouth,
+    /// Both bounded there, each by an edge of its own with no horn between
+    /// them, in a pair whose other end is a touch line a record names
+    /// ([`super::Link::cut_at_touches`]): what lies between the sheets runs
+    /// out between the two edges.
+    Open,
     /// `j` is bounded there by a line edge lying in the planar face `i`'s
     /// plane, `i` running on past it ([`along_a_line`]): both faces hold
     /// the line, as at a pinch of two lines.
@@ -705,6 +710,9 @@ fn pair<T: Decide>(
     // `W` as `i` holds it, from its ray at `d` to its ray at `c`.
     let (x, y) = if at_first { first } else { last };
     let only = s.wedges.len() == 1;
+    // The two faces are ones a record says touch along a line, cut there.
+    let touching = [i0, i1].iter().any(|b| b.edge == super::Along::Touch)
+        && [j0, j1].iter().any(|b| b.edge == super::Along::Touch);
     // A horn's two edges leave its vertex along one ray (`corner_fan`'s
     // cusp), so its edge out is read on the ray and stands for both.
     let close = |ei: Option<Bound<T>>, ej: Bound<T>, ray: Dir<T>| match ei {
@@ -721,7 +729,8 @@ fn pair<T: Decide>(
                     || (b0.edge, b1.edge) == (ej.edge, ei.edge))
                     && super::on_ray(p, s.outward, ray, e0, rd.into())
             })
-            .map(Close::Cap),
+            .map(Close::Cap)
+            .or(touching.then_some(Close::Open)),
     };
     let at_d = close(at_first.then_some(i0), j1, x)?;
     let at_y = close((!at_first || only).then_some(i1), j0, y)?;
@@ -784,8 +793,12 @@ fn one_wedge<T: Decide>(
         .iter()
         .filter_map(|&(r, e)| match e {
             Close::Cap(h) => Some((h, r)),
-            Close::Pinch { .. } | Close::Mouth | Close::Lying => None,
+            Close::Pinch { .. } | Close::Mouth | Close::Lying | Close::Open => None,
         })
+        .collect();
+    let open = ends
+        .iter()
+        .filter_map(|&(r, e)| matches!(e, Close::Open).then_some(r))
         .collect();
     kind(link, [i, j], ends, rd).map(|kind| OneWedge {
         pair: [i, j],
@@ -793,6 +806,7 @@ fn one_wedge<T: Decide>(
         own: j,
         kind,
         caps,
+        open,
         rest,
     })
 }
@@ -946,7 +960,7 @@ fn kind<T: Decide>(
                     None => return Err(TouchUnread::InBand),
                 }
             }
-            Close::Cap(_) | Close::Mouth => match gap(b, Some(u)) {
+            Close::Cap(_) | Close::Mouth | Close::Open => match gap(b, Some(u)) {
                 Ok(g @ (Sign::Positive | Sign::Negative)) if sigma.is_none_or(|x| x == g) => {
                     sigma = Some(g);
                 }
@@ -987,9 +1001,12 @@ fn kind<T: Decide>(
             }
         }
     }
-    Ok(if sigma == Sign::Positive {
-        Lens::Void
-    } else {
-        Lens::Sliver
-    })
+    // A sliver open at an end has no edge to close it there: the two
+    // materials overlap.
+    let open = ends.iter().any(|(_, e)| matches!(e, Close::Open));
+    match sigma {
+        Sign::Positive => Ok(Lens::Void),
+        _ if open => Err(unread),
+        _ => Ok(Lens::Sliver),
+    }
 }

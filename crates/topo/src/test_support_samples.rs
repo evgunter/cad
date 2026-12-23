@@ -2578,7 +2578,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             solid: crate::entity::SolidKey::default(),
             // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             cells: [crate::Cell::Face(face); 2],
-            kind: crate::UnreadTie::FaceFace,
+            kind: crate::UnreadTie::FaceFaceEndUnrecorded,
         },
     ));
     let ContainError::ArcEndClearOfCorners(gaps) = arc_end_clear_of_corners(true) else {

@@ -153,7 +153,7 @@ fn read(body: &Body<f64>, corner: VertexKey, ties: &Ties) -> (TouchUnread, Touch
     };
     (
         planar,
-        self_touch_verdict(body, &geo, ties, s, &keys, at, band()),
+        self_touch_verdict(body, &geo, ties, s, &keys, &[], at, band()),
     )
 }
 
@@ -924,7 +924,8 @@ fn a_solid_touching_itself_at_a_spline_crease_corner_is_read() {
         let ties = Ties::default();
         let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let verdict = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let verdict =
+            self_touch_verdict(&body, &geo, &ties, s, &keys, &[], geo.vmap[&corner], band());
         let found: Vec<_> =
             census_and_certify(&body, &Default::default(), band(), Tol::witness(), None)
                 .into_iter()
@@ -1175,7 +1176,7 @@ fn a_corner_on_a_whole_ball_reads_as_the_base_read_it() {
         let geo = snapshot(&body);
         let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, &[], geo.vmap[&corner], band());
         if rest {
             assert!(matches!(got, TouchVerdict::Rest(_)), "{what}: {got:?}");
         } else {
@@ -1271,7 +1272,8 @@ fn a_box_edge_lifted_off_an_arcs_tangent_refuses_in_band_at_the_faces_reach() {
         let geo = snapshot(&body);
         let keys = touch_keys(&geo, &ties, &[corner]).expect("the corner's keys");
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let verdict = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let verdict =
+            self_touch_verdict(&body, &geo, &ties, s, &keys, &[], geo.vmap[&corner], band());
         assert_eq!(
             verdict,
             TouchVerdict::Unread(TouchUnread::InBand),
@@ -1354,7 +1356,7 @@ fn a_box_edge_off_a_whole_ball_rests_wherever_its_lone_vertex_stands() {
         let geo = snapshot(&body);
         let keys = touch_keys(&geo, &ties, &[corner]).unwrap();
         let s = census_entity_solid(&body, EntityId::Vertex(corner)).unwrap();
-        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, geo.vmap[&corner], band());
+        let got = self_touch_verdict(&body, &geo, &ties, s, &keys, &[], geo.vmap[&corner], band());
         assert!(matches!(got, TouchVerdict::Rest(_)), "gap {gap:e}: {got:?}");
     }
 }

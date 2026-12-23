@@ -1144,13 +1144,29 @@ pub(crate) struct Tangent<T: Real> {
     bounds: Option<[Bound<T>; 2]>,
 }
 
-/// **The edge a tangent sector's bound runs along at the point**: its
-/// key, whether the ray is the edge's own (a line, not a curve's
+/// **What a tangent sector's bound runs along at the point.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Along {
+    /// An edge of the face.
+    Edge(EdgeKey),
+    /// The line a record says the face touches another along, inside both
+    /// ([`Link::cut_at_touches`]): no edge, and both faces hold it.
+    Touch,
+}
+
+impl From<EdgeKey> for Along {
+    fn from(edge: EdgeKey) -> Self {
+        Self::Edge(edge)
+    }
+}
+
+/// **The edge, or the touch line, a tangent sector's bound runs along at
+/// the point**: which it is, whether the ray is the edge's own (a line, not a curve's
 /// tangent), and its curvature vector there, zero on a line — what the
 /// reading one order down places the edge by ([`second_order`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Bound<T: Real> {
-    pub(crate) edge: EdgeKey,
+    pub(crate) edge: Along,
     pub(crate) line: bool,
     /// The edge is a circle's arc, which its point, its tangent and its
     /// curvature vector fix (`rest::kept_bound`).
@@ -1162,6 +1178,16 @@ mod dir;
 pub(crate) use dir::Dir;
 
 impl<T: Real> Bound<T> {
+    /// A touch line's bound: a line both faces hold, so straight.
+    fn touch() -> Self {
+        Self {
+            edge: Along::Touch,
+            line: true,
+            circle: false,
+            bend: Vec3::zero(),
+        }
+    }
+
     /// Whether two bounds along one ray lie there as their faces keep
     /// them by structure: one edge, or two lines on one line. Two arcs of
     /// one circle are kept too, but only by a reading of their bends
@@ -3306,7 +3332,127 @@ impl<T: Decide> Link<T, Dir<T>> {
     }
 }
 
+/// **A line two faces touch along, where a record's tie of them ends at
+/// the point** ([`crate::rest_facts::TouchTie`]): the two faces, and the
+/// line's direction from the point into both, over its own length.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TouchRay<T: Real> {
+    pub(crate) faces: [FaceKey; 2],
+    pub(crate) along: Dir<T>,
+}
+
+impl<T: Decide> Link<T, Dir<T>> {
+    /// **This link with each recorded touch line a bound of its two faces**:
+    /// the sector of either face that holds the line's ray inside it is cut
+    /// there into the two sides of the line, each bounded by it. The two
+    /// faces' sectors on one side then lie on one wedge with a line both
+    /// hold at one end, a pair [`second_order::lenses`] reads; uncut, the
+    /// two cover each other across the line and no pair is found.
+    /// `faces[k]` is the face of sector `k`.
+    ///
+    /// Only a record's tie cuts: two sheets this link reads on one plane
+    /// with no tie of their faces stay on each other, and refuse.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::CurvedUnread::Unreadable`] where either face does not hold
+    /// the ray inside exactly one of its sectors, or another sector holds
+    /// it, inside or on a bound: cut there, a sheet crossing the two along
+    /// the line would no longer be read crossing them. A reading in band is
+    /// [`TouchUnread::InBand`].
+    pub(crate) fn cut_at_touches(
+        mut self,
+        mut faces: Vec<FaceKey>,
+        touches: &[TouchRay<T>],
+        band: Band,
+    ) -> Result<Self, TouchUnread> {
+        let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+        for touch in touches {
+            if faces.len() != self.cone.sectors.len() {
+                return Err(TouchUnread::Corrupt);
+            }
+            let rd = Reading::tied(band, self.cone.tie + self.cone.tie);
+            let mut held = [None; 2];
+            for (k, s) in self.cone.sectors.iter().enumerate() {
+                match self.cone.side(s, touch.along, rd.into()) {
+                    Some(Sign::Zero) => {}
+                    Some(_) => continue,
+                    None => return Err(TouchUnread::InBand),
+                }
+                let of = touch.faces.iter().position(|&f| f == faces[k]);
+                match (s.place(self.cone.p, touch.along, rd.into()), of) {
+                    (Ok(Place::Outside), _) => {}
+                    (Ok(Place::Inside), Some(i)) if held[i].is_none() => held[i] = Some(k),
+                    (Ok(_), _) => return Err(unread),
+                    (Err(_), _) => return Err(TouchUnread::InBand),
+                }
+            }
+            let [Some(i), Some(j)] = held else {
+                return Err(unread);
+            };
+            let (p, horns, lobes) = (self.cone.p, self.horns, self.lobes);
+            let mut pieces = Vec::new();
+            let mut named = Vec::new();
+            for (k, (sector, face)) in self.cone.sectors.into_iter().zip(self.faces).enumerate() {
+                let whole = FaceSector { sector, face };
+                if k == i || k == j {
+                    for half in whole.cut_at(touch.along, band)? {
+                        pieces.push(TangentPiece::Sector(half));
+                        named.push(faces[k]);
+                    }
+                } else {
+                    pieces.push(TangentPiece::Sector(whole));
+                    named.push(faces[k]);
+                }
+            }
+            pieces.extend(horns.into_iter().map(TangentPiece::Horn));
+            pieces.extend(lobes.into_iter().map(TangentPiece::Apex));
+            self = Self::of_tangent(p, pieces)?;
+            faces = named;
+        }
+        Ok(self)
+    }
+}
+
 impl<T: Decide> FaceSector<T, Dir<T>> {
+    /// **This sector's two sides of a touch line's ray `r`**, which it holds
+    /// inside it ([`Link::cut_at_touches`]): from its first ray round to
+    /// `r`, and from `r` round to its last, each a corner's fan
+    /// ([`corner_fan`]). A whole plane has no first ray: it is cut nowhere,
+    /// and refuses.
+    fn cut_at(self, r: Dir<T>, band: Band) -> Result<[Self; 2], TouchUnread> {
+        let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+        let Some(tangent) = self.face.tangent else {
+            return Err(unread);
+        };
+        let (Some([b0, b1]), Some([d0, d1])) = (tangent.bounds, self.sector.bounds()) else {
+            return Err(unread);
+        };
+        let touch = Bound::touch();
+        let side = |ends: (Dir<T>, Dir<T>), bounds: [Bound<T>; 2]| {
+            let (m, apex) = (self.sector.outward, self.sector.apex);
+            match corner_fan(apex, m, ends, bounds.map(|b| b.bend), false, band)? {
+                CornerTurn::Fan(wedges) => Ok(Self {
+                    sector: Sector {
+                        outward: m,
+                        apex,
+                        wedges,
+                        closed: false,
+                    },
+                    face: LinkFace {
+                        tangent: Some(Tangent {
+                            bounds: Some(bounds),
+                            ..tangent
+                        }),
+                        ..self.face.clone()
+                    },
+                }),
+                CornerTurn::Horn => Err(unread),
+            }
+        };
+        Ok([side((d0, r), [b0, touch])?, side((r, d1), [touch, b1])?])
+    }
+
     /// **A face as its tangent cone at the point**: the sector of its
     /// tangent plane through `apex` of outward unit normal `outward`
     /// that the face leaves the point in, as `fan` places it — a
@@ -5857,7 +6003,25 @@ pub(crate) mod rest {
                     .chain(w.rest.as_ref().map(|f| &f.sector))
                     .any(|t| on_sector(&link.cone, t, r, rd) != Some(false))
             });
-            if reaches || crowded {
+            // At an open end the two sheets stop at two edges, and `parts`
+            // reads every sheet along that ray apart from every other: one
+            // that is no face of those edges stands between them, or past
+            // the gap, where the remainder, which holds the two edges at
+            // one ray, does not place it.
+            let edges = |k: usize| link.faces[k].tangent.and_then(|t| t.bounds);
+            let ours: Vec<super::Along> = [i, j]
+                .into_iter()
+                .filter_map(edges)
+                .flatten()
+                .map(|b| b.edge)
+                .collect();
+            let strange = w.open.iter().any(|&r| {
+                others.iter().any(|&k| {
+                    on_sector(&link.cone, &sectors[k], r, rd) != Some(false)
+                        && !edges(k).is_some_and(|b| b.iter().any(|b| ours.contains(&b.edge)))
+                })
+            });
+            if reaches || crowded || strange {
                 notes.in_band = true;
             }
             let probe = Picture::mid(a, b);

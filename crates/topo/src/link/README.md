@@ -152,6 +152,36 @@ leaves at an angle `δ`, so it stands `t·tan δ` over a point `t` from the
 line, where the lune is only of order `t²` thick, and stays out of it.
 If it leaves through the plane, the lune's kind refuses it.
 
+**Two faces along a recorded touch line** (`Link::cut_at_touches`). A rod
+lying on a plate touches it along a ruling inside both walls, and the two
+walls' sectors cover each other on both sides of that ruling. So neither
+is one wedge of the other, and no pair is found. Where a record's tie of
+the two faces ends at the point (`rest_facts::TouchTie`), each of the two
+sectors is cut along the line, into its two sides. Each side of one then
+pairs with a side of the other over one wedge, by the same reading as
+above:
+
+- **The line closes one end**, as a pinch of two lines does. Both faces
+  hold it and both are developable, so they part by `t²` times one sign.
+- **The other end closes as it did**, by an edge or by a horn, or it is
+  **open**: each sheet stops at an edge of its own, and what lies between
+  them runs out between the two edges. That is the rod's end flush with
+  the plate's. An open end's `b` is decided, as a mouth's is. The gap has
+  to be a void, since a sliver of material with no edge to close it is an
+  overlap.
+- **The remainder** closes the two edges of an open end on one ray, where
+  they are to first order. The winding still agrees. The void between the
+  sheets and the region past the two edges are one region through the gap,
+  and the remainder reads one material with the first of them inside it.
+  Along that ray `second_order::parts` holds every two sheets apart, and a
+  sheet that is a face of neither edge refuses.
+
+The cut comes only from the record. Two sectors that this link finds on
+one plane, with no tie of their faces, stay on each other and refuse. No
+other sector may hold the line's ray, inside it or on a bound: cut there,
+a sheet that crosses the two faces along the line would no longer be read
+crossing them.
+
 *Not read*, and refused: a cap whose ray another sheet reaches; a sheet
 on a *curved* face's whole tangent plane; and a sheet of which neither
 end, or both, is a line. In one pose a lune is not found, and the touch

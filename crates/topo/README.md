@@ -713,9 +713,21 @@ of both faces:
     the faces. That their materials lie on opposite sides is the gate's
     reading, and that they stay apart is the question's.
 
+- **Two faces that touch along a straight line** inside both part beside
+  that line. No edge is minted on it.
+  - *Beside the line* each cell of one face is read against the other's
+    carrier. One sign of the second derivative across the line, toward the
+    empty side that tier 3′ confirmed the record by, bounds how far the
+    cell can pass the carrier, and that length is decided within ε. No face
+    is slit and no cell is cut at the line.
+  - *At each end* the gate reads the sides with both faces cut along the
+    line (`src/link/README.md`).
+  - The line has to be one stretch inside both faces. More than one, a
+    curve or a point refuses, each under its own name (`UnreadTie`).
+
 A record or a key names each end of a shared span, and never where it
-lies. Edges tied in pairs are one edge only where every pair has a record
-of its own. Across a tie no edge's class holds, since the faces of two
+lies. A touch line's two ends are named so too. Edges tied in pairs are
+one edge only where every pair has a record of its own. Across a tie no edge's class holds, since the faces of two
 tied edges are not two sides of one wedge. A tie of any other kind
 refuses, and so does a record that is held on its citation
 (`SelfContactUnread`).
