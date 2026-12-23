@@ -14,9 +14,11 @@ every PR whose lint job builds inherits the red. It was met on PR 9928,
 which touches neither crate. Both links arrived with PR 9245:
 
 - `crates/geom-brep/src/pcurve_cache/dependent_mutants.rs:2` links
-  `super::mutants`, which does not resolve in an `--all-features` doc build.
-- `crates/topo/src/pcurves/decision.rs:1652` links `Arrived::point`:
-  `Arrived` has no such item.
+  `super::mutants`, a `#[cfg(test)]` module, from one that `test-support`
+  also turns on.
+- `crates/topo/src/pcurves/decision.rs:1652` links `Arrived::point`,
+  a `#[cfg(test)]` function, from a type every build has.
 
-Reproduced on main's own tree with the gate's lints
+A doc build has no `cfg(test)`, so neither resolves; naming each in plain
+code font fixes it. Reproduced on main's own tree with the gate's lints
 (`cargo doc --all-features --document-private-items`).
