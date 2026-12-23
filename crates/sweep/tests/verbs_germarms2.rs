@@ -266,8 +266,8 @@ fn every_pose_of_the_family_builds_at_its_closed_form() {
 const UNEQUAL_GUARDS: &[(&str, f64)] = &[("1e-6", 1.1e-5), ("1e-9", 3.2e-9), ("least", 4.2e-11)];
 
 /// **The skew axes' guards**, as [`UNEQUAL_GUARDS`]: measured `1.4e-6`,
-/// `8.7e-10`, `3.1e-11`.
-const SKEW_GUARDS: &[(&str, f64)] = &[("1e-6", 5.8e-6), ("1e-9", 3.5e-9), ("least", 1.3e-10)];
+/// `8.7e-10`, `2.83e-11`.
+const SKEW_GUARDS: &[(&str, f64)] = &[("1e-6", 5.8e-6), ("1e-9", 3.5e-9), ("least", 1.2e-10)];
 
 /// **The rod through the drum's guards**, as [`UNEQUAL_GUARDS`], over its
 /// four runs: measured `1.24e-7`, `4.0e-11`, `1.21e-12`.

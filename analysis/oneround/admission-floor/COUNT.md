@@ -13,7 +13,7 @@ at the least ε (1.37e-12).
 | the workspace suites, 21,390 rows | arcs of radius 1,000 km (two `join` rows) and a line anchored 1,000 km out (two `certify` rows) |
 | the tour, 104 rows | nothing |
 | the wild corpus | nothing |
-| the probe families | arcs of radius 366 km up to about 1,000 km; from there on main refuses too (the cylinder's rung-3 limit) |
+| the probe families | arcs of radius 366 km up to about 650 km; main builds 650 km and refuses 700 km and over (the cylinder's rung-3 limit), whatever the chord, 2 m to 1.8 km |
 | STEP: seamed cones | **slender tanks, now fixed; see below** |
 
 ## At the least ε (1.37e-12)
@@ -29,6 +29,11 @@ The tour and the wild corpus: nothing. In the suites and the probes:
 | a hollow pipe ring 2.2 km across, tilted, every point within 901 m | 1,103 m |
 | a barrel 100 m across, its middle 945 to 965 m up | 1,005 to 1,015 m |
 | a 100 m ball cut level, 960 and 985 m up | 1,010 to 1,035 m |
+| a spindle 30 m across and 60 m long, its side an arc of radius 37.5 m, 965 to 980 m out | 1,025 to 1,040 m |
+| a barrel cut from it, 40 m long, 975 m out | 1,035 m |
+| a wedge of a 60 m ball, of that spindle, or of an apple of the same length, wholly within 990 m | 1,020, 1,050, 1,035 m |
+| a lens 60 m across whose inner side is an arc of radius 78 m, a millimetre inside the box | 1,130 m |
+| a 40 m frustum under a dome of radius 50 m, a millimetre inside the box | 1,051 m |
 | a thin patch of a 100 m wide cylinder, 990 m up its axis | 1,040 m |
 | a funnel 1.2 km across at its mouth, the mouth 911 m up; one 2 km across, 1 km up | 1,523 m, 2,000 m |
 | a lofted prism with walls of radius 900 m (main refuses it as well, by its net) | 1,536 m |
@@ -40,6 +45,8 @@ body itself is inside the box. The second kind is there because the
 radius is added along every axis, the circle's own axis included, where a
 circle has no width: a ring lying level 300 m up reaches 350 m up, and is
 read as reaching 1,050 m.
+
+Every one of the bodies in this table builds at the default ε.
 
 ## The slender cone from a STEP file
 

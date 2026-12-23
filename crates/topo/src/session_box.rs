@@ -658,6 +658,10 @@ fn faces_past_reach<T: geom_brep::ScalarLanes, E>(
     band: Band,
 ) -> Result<Vec<ValidationError>, E> {
     let mut past = Vec::new();
+    // The two skips below hide no carrier of a body that finishes: a face
+    // with no surface yet is refused by tier 3's check 1
+    // (`ValidationError::UncertifiableSurface`), an edge with no carrier by
+    // tier 2 (`ValidationError::NoCarrierAtRest`).
     for (face, _) in body.faces() {
         let Ok(stored) = body.proven_face(face).surface() else {
             continue;
