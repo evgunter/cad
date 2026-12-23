@@ -63,6 +63,13 @@ so the plane case above is not always read either.
   what the corner presentation reads there (which `Reading`, and why the
   plane's first-order readings do not part 6v1 from 8v1); what face 8v1 is.
 
+**2026-12-23: this plane case is read.** With main merged into
+`embed/contact-depth`, the same body is `Embedded` in all four poses, at
+the default ε, 1e-6 and 1e-12. Its pin is restated:
+`crates/sweep/tests/a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn.rs`.
+Which of main's merged changes reads the horn is not traced. The finding
+above, a horn on a curved face's chart, is untouched by this and stays open.
+
 ## A rounding can type the refusal `Structural`
 
 From the sweep of `embedcorner/horns-tip-to-tip`, read from the code, not
