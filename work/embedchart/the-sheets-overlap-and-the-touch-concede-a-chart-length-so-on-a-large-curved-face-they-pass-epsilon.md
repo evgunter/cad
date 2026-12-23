@@ -7,6 +7,7 @@ opened: 2026-12-23
 priority: P2
 cost: M
 branch: embedgate/chart-slack
+pr: 10210
 closed: 2026-12-23
 ---
 
