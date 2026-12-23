@@ -52,3 +52,25 @@ says for the predicate's name alone.
 
 Rounding a box twice is ordinary and the message is unreadable, but "reduce
 the fillet radius" is in it, and following that gets there.
+
+## The rest of the class (2026-12-23)
+
+`BlendError::story` answers for `FaceClearanceUncertified` alone. These
+refusals name a smaller size too, state none, and are told by their
+predicate, each through its recourse constant in
+`crates/sweep/src/blend/mod.rs`:
+
+| Recourse | Refusal |
+|---|---|
+| `FILLET3_RADIUS_RECOURSE` | the ball is wider than a support's curvature |
+| `FILLET3_SPINE_RECOURSE` | the spine folds (above) |
+| `FILLET3_KNIFE_RECOURSE` | the ball does not fit a knife's crescent |
+| `FILLET3_BALL_ROOM_RECOURSE` | no ball touches both faces |
+| `FILLET3_RING_RECOURSE` | a ring in the band's part of a face (above), a face the band meets |
+| `FILLET3_INSIDE_RECOURSE` | a feature wholly inside the band's material |
+| `FEET_CROSS_RECOURSE` | the band's feet cross where it ends |
+
+The search that a clearance refusal states its size from (`answered`,
+`crates/sweep/src/blend/build.rs`) reads the size asked where the refusal
+gives it no place to start, so it could run for these as it is; what each
+costs, and which of them it would answer, are not measured.
