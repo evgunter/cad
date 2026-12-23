@@ -43,7 +43,7 @@ of an evaluation whose document does not hold that `Place`.
 
 ## Measure first
 
-`memories/refusal-text-is-not-cause.md` applies: the sentence names
+The sentence names
 where it was raised, not why. Reproduce it through the session doors
 (two parts placed in the world, a click-pick of each, then the
 boolean's subtract) and find which evaluation the face was asked of.
