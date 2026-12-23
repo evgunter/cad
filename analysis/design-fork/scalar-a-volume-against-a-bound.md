@@ -23,4 +23,7 @@ Agreement on the final state: on the length held, on Zero, on one decision share
 ## Round 2 (13:52Z)
 
 Both, each shown the other's first report and `briefs/fork-volume-bound/round-2.md` on `scalar/briefs`. Asked: the allowed side of the sliver band, the strongest rival, how an enclosure ends, the words, the plan, and what is Ev's.
-- 13:52Z: A's second round, `round-2/A.md`. Moved: B's words "up to ε the volume is the bound", the band stop's cause, "mean" goes. Holds: the allowed side holds, for lengths and clearances too. Tokens: read when its turn has ended.
+- 13:52Z: A's second round, `round-2/A.md`. Moved: B's words "up to ε the volume is the bound", the band stop's cause, "mean" goes. Holds: the allowed side holds, for lengths and clearances too. Session totals after it: 35,272 output, 4,641,101 cache read, 225,598 cache write; the round alone 9,592 output. Served `claude-opus-5-6`.
+- 13:52Z: B's second round, `round-2/B.md`. Moved to A on the allowed side, on the area's two ends, on reversed ends and on the empty body. Session totals after it: 44,590 output, 6,570,875 cache read, 141,139 cache write; the round alone 11,518 output. Served `claude-fable-5-2`.
+
+**Agreed after round 2**, on the final state, on both questions for Ev and on their order. What is left between them is wording, and one small point in the table: which end of the area's enclosure rules out "within ε" (A: the upper, B: the lower). A's is the certified one, since the true area is at most the upper end. Whether the door's four relations become one bounded claim is the implementer's.
