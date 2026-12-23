@@ -4153,7 +4153,10 @@ mod tests {
                     let cause = crate::validate::decide("test_outline_slot", margin, band)
                         .map(|sign| panic!("in band, read {sign:?}"))
                         .unwrap_err();
-                    Err(R::Undecided { ring, cause })
+                    Err(R::Undecided {
+                        ring,
+                        cause: crate::pcurves::RingUnread::InBand(cause),
+                    })
                 }
             });
             let log = bracket.finish();

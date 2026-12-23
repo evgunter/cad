@@ -1004,7 +1004,11 @@ fn a_trims_undecided_ring_is_on_the_record() {
             Trim::from_pieces(outer, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
         let bracket = geom_core::k_stats::Bracket::open();
         let placed = trim
-            .with_rings(&cells, vec![square(start, 0.5)], b)
+            .with_rings(
+                &cells,
+                vec![crate::spline_trim::Chain::stated(square(start, 0.5))],
+                b,
+            )
             .is_some();
         (placed, bracket.finish().escalations.len())
     };
