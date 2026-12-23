@@ -901,6 +901,25 @@ failure-output = "immediate-final"
 #    2.30 s  sweep::all pair_doors_read_apart::a_spline_cap_beside_a_rods_wall_unions_until_it_touches
 #    1.33 s  sweep::all pair_doors_read_apart::the_lumps_of_a_bar_through_a_ball_union_with_a_spline_cap_between_them
 #    0.23 s  sweep::all pair_doors_read_apart::a_split_between_the_lumps_clears_their_sphere_patches
+# The same between a ring's lumps, bodies in the session box whose carriers
+# poke out of it, and a face's support held against its closed form on
+# every crested kind, in turned poses (a local run):
+#    10 s  sweep::all pair_doors_read_apart::a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches
+#    1.04 s  sweep::all session_box_reach::a_wedge_pole_to_pole_is_in_the_box_though_its_carrier_pokes_out
+#    0.69 s  sweep::all session_box_reach::a_free_move_of_a_body_reads_the_bodys_own_reach
+#    0.55 s  sweep::all session_box_reach::a_spindle_faces_crest_decides_the_box_to_a_millimetre
+#    0.44 s  sweep::all session_box_reach::a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out
+#    6.5 s  topo cover::face_support_rows::every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it
+# The tests past a quarter second whose files a comment edit of `boxes.rs` and
+# `census.rs` counts as edited (PR 10001's gate, each alone):
+#    0.402 s  topo boxes::rect_extent_rows::the_torus_rect_extent_is_the_rectangles_support_along_every_direction
+#    0.459 s  topo census::opposed_box_review_rows::a_box_whose_sinking_end_is_the_edge_may_overlap
+#    0.461 s  topo census::opposed_box_review_rows::a_corner_sinking_past_the_band_under_walls_in_band_may_overlap
+#    0.450 s  topo census::opposed_box_review_rows::tilted_walls_over_a_box_may_overlap
+#    0.464 s  topo census::same_side_review_rows::opposed_walls_over_a_box_inside_the_band_stay_thin
+#    0.462 s  topo census::same_side_review_rows::opposed_walls_over_a_box_wider_than_the_band_may_overlap
+#    0.456 s  topo census::same_side_review_rows::opposed_walls_over_the_reviews_hundredth_box_answer_for_no_vertex_in_band
+#    0.253 s  topo census::tests::an_obtuse_sector_never_clears_a_dip_where_the_gate_separates
 # The arc-held cover's three seeded sweeps (6,000, 3,000 and 4,000
 # ellipses and windows each, against points of the stored curve):
 #    3.2 s  geom cover::tests::held_arc_rows::an_arc_held_cover_holds_its_stored_points_at_f64
@@ -2146,8 +2165,13 @@ failure-output = "immediate-final"
 # again here:
 #   1.162 s  editor-core::all binder_split_halves::a_leafs_keys_read_a_family_of_splits
 #   0.900 s  editor-core::all intent_literals_c_slots::two_typed_values_are_two_variables
+# The box row of the turned-side reader (PR 9850): two boxed notched bodies
+# and five members of each, every point's side read on all of them. The
+# hosted kernel shard's time (run 51323065964):
+#   1.24 s  topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
 default-filter = """
 not (
+  (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::curved::cone_rows::a_wall_just_off_the_apex_meets_the_cone_in_a_small_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_across_the_axis_meets_either_nappe_in_a_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_saddle_on_the_flank_lists_its_node_and_arcs) | test(=pair_section::spline_implicit::curved::cone_rows::a_node_within_the_band_of_the_apex_refuses) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_within_the_band_of_the_apex_is_never_misread) | test(=pair_section::spline_implicit::curved::cone_rows::a_classification_agrees_with_the_sampled_form))) |
   (binary_id(topo) & test(=boolean::section_cert::section_cert_rows::a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis)) |
   (binary_id(sweep::all) & (test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_whose_far_nappe_alone_meets_a_wall_is_nested) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_mirror_nappe_across_a_flat_wall_builds_every_operation) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_opening_nappe_across_a_flat_wall_builds_every_operation) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation))) |
@@ -2160,6 +2184,8 @@ not (
   (binary_id(geom-brep::all) & test(=review_r1_turn_probes::r1_certify_turn_is_sound_against_the_true_defect_length)) |
   (binary_id(topo) & (test(=chord_join::cone_ring_rows::a_path_escalating_by_a_corner_hands_the_winding_to_the_next) | test(=chord_join::cone_ring_rows::a_ring_on_a_cone_face_is_re_homed_by_a_path))) |
   (binary_id(topo) & test(=census::touch_beside_its_carrier_rows::posed_bodies_never_panic_the_census)) |
+  (binary_id(topo) & test(=cover::face_support_rows::every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it)) |
+  (binary_id(topo) & (test(=boxes::rect_extent_rows::the_torus_rect_extent_is_the_rectangles_support_along_every_direction) | test(=census::opposed_box_review_rows::a_box_whose_sinking_end_is_the_edge_may_overlap) | test(=census::opposed_box_review_rows::a_corner_sinking_past_the_band_under_walls_in_band_may_overlap) | test(=census::opposed_box_review_rows::tilted_walls_over_a_box_may_overlap) | test(=census::same_side_review_rows::opposed_walls_over_a_box_inside_the_band_stay_thin) | test(=census::same_side_review_rows::opposed_walls_over_a_box_wider_than_the_band_may_overlap) | test(=census::same_side_review_rows::opposed_walls_over_the_reviews_hundredth_box_answer_for_no_vertex_in_band) | test(=census::tests::an_obtuse_sector_never_clears_a_dip_where_the_gate_separates))) |
   (binary_id(sweep::all) & test(=four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean)) |
   (binary_id(topo) & (test(=spline_trim::review_rows::a_reading_is_under_the_true_width_by_quadrature) | test(=spline_trim::review_rows::a_tiles_element_and_sups_bound_dense_samples_of_it) | test(=spline_trim::review_rows::a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval) | test(=spline_trim::review_rows::a_rectangle_anywhere_on_a_closed_charts_cover_reads_under_its_true_width) | test(=spline_trim::review_rows::a_bodys_face_across_a_closed_charts_seam_reads_under_its_true_width))) |
   (binary_id(sweep::all) & test(=pinned_corners_build::a_hinge_in_its_first_middle_or_last_slab_builds)) |
@@ -2312,7 +2338,7 @@ not (
   (binary_id(geom-brep) & (test(=pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_images_exactly_at_f64_and_interval) | test(=pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses))) |
   (binary_id(sweep::all) & (test(=m5_s11_concave_sense::the_level_set_oracle_agrees_with_the_extruded_twin) | test(=one_segment_loop::one_segment_circles_revolve_at_interval) | test(=turning_orientation::an_inflecting_path_sweep_faces_out_through_the_reversal) | test(=vrev_acceptance_set::a_lofted_wall_reverses_exactly_at_every_section_count))) |
   (binary_id(sweep::all) & (test(=a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_tube_walls_sub_arc_joints_are_smooth_edges) | test(=degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams) | test(=encl_curved_loft_shell::shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row) | test(=one_segment_loop::a_lofted_one_segment_section_is_four_quarter_walls) | test(=one_segment_loop::every_one_segment_circle_stack_builds_at_every_degree) | test(=pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds) | test(=pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner))) |
-  (binary_id(sweep::all) & (test(=pair_doors_read_apart::a_spline_cap_beside_a_rods_wall_unions_until_it_touches) | test(=pair_doors_read_apart::the_lumps_of_a_bar_through_a_ball_union_with_a_spline_cap_between_them) | test(=pair_doors_read_apart::a_split_between_the_lumps_clears_their_sphere_patches))) |
+  (binary_id(sweep::all) & (test(=pair_doors_read_apart::a_spline_cap_beside_a_rods_wall_unions_until_it_touches) | test(=pair_doors_read_apart::the_lumps_of_a_bar_through_a_ball_union_with_a_spline_cap_between_them) | test(=pair_doors_read_apart::a_split_between_the_lumps_clears_their_sphere_patches) | test(=pair_doors_read_apart::a_cap_and_a_split_between_a_rings_lumps_clear_their_torus_patches) | test(=session_box_reach::a_wedge_pole_to_pole_is_in_the_box_though_its_carrier_pokes_out) | test(=session_box_reach::a_free_move_of_a_body_reads_the_bodys_own_reach) | test(=session_box_reach::a_spindle_faces_crest_decides_the_box_to_a_millimetre) | test(=session_box_reach::a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out))) |
   (binary_id(viewer::all) & test(=drive::pattern_member_pick::a_pin_of_an_unfused_pattern_clicked_as_the_body_removed_reads_every_member)) |
   (binary_id(viewer::all) & test(=story_assembly::the_windmill_story)) |
   (binary_id(viewer::all) & (test(=one_mate::an_axis_and_a_plane_square_to_it_become_one_frame_mate) | test(=one_mate::an_axis_and_a_point_off_it_become_one_frame_mate) | test(=one_mate::an_instances_axis_and_plane_become_one_frame_mate) | test(=one_mate::a_pair_no_one_mate_says_is_offered_nothing) | test(=one_mate::a_mate_said_twice_is_offered_the_first) | test(=one_mate::a_tie_between_corners_is_settled_by_their_order) | test(=one_mate::rv_a_driven_slide_is_said_dropped_before_the_offer) | test(=one_mate::rv_a_frame_finished_over_a_landed_one_is_not_said_to_hold_it) | test(=one_mate::rv_two_frame_mates_that_disagree_are_offered_nothing) | test(=one_mate::rv_what_the_offer_costs) | test(=one_mate::rv_small_and_far_bodies_are_offered_the_frame) | test(=one_mate::rv_widening_the_target_keeps_an_unturned_copys_turn) | test(=one_mate::rv_a_mirrored_copy_is_offered_the_frame) | test(=one_mate::rv_widening_the_target_keeps_a_turned_copys_turn) | test(=one_mate::rv_sweep_of_senses_turns_and_offsets_from_the_copys_start) | test(=one_mate::rv_sweep_of_senses_turns_and_offsets_from_the_copys_end) | test(=one_mate::rv_keep_only_is_the_row_that_implies_the_other) | test(=one_mate::two_tubes_picked_by_their_walls_are_offered_the_frame) | test(=one_mate::a_holes_seam_is_the_corner_taken_and_not_the_blocks) | test(=one_mate::rv2_the_hover_says_the_turn_the_copy_has) | test(=one_mate::a_chamfered_end_picked_by_its_wall_is_offered_the_frame))) |
