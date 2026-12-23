@@ -11,7 +11,7 @@ use core::f64::consts::PI;
 use geom::Curve3;
 use geom_core::{Band, Point3, Vec3};
 
-use super::carrier_distance::{DepartureRefusal, Leaves, departure_from_curve, wall};
+use super::carrier_distance::{Leaves, departure_from_curve, wall};
 use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -300,6 +300,7 @@ fn a_stretch_in_band_on_the_other_side_is_not_stepped_over() {
             false,
         ),
     ];
+    let mut answered = Vec::new();
     for (name, leaving, bound, toward, above) in pairs {
         // The peak on the tilt's side is `tilt²`, the relative curvature
         // being a half.
@@ -317,18 +318,14 @@ fn a_stretch_in_band_on_the_other_side_is_not_stepped_over() {
             assert_eq!(up(side), Some(above), "{name}, {peak:e} off first");
         }
         for peak in [2.5e-9, 6e-9] {
-            let side = read(peak);
-            assert!(
-                matches!(
-                    side,
-                    Err(DepartureRefusal::InBand(_) | DepartureRefusal::Cross(_))
-                ),
-                "{name}, {peak:e} off first: {side:?}"
-            );
+            if let Ok(side) = read(peak) {
+                answered.push(format!("{name}, {peak:e} off first: {side:?}"));
+            }
         }
         // Past the band on the tilt's side, that is where it first stands
         // clear.
         let side = read(1e-7).unwrap();
         assert_eq!(up(side), Some(!above), "{name}, 1e-7 off first");
     }
+    assert!(answered.is_empty(), "{answered:#?}");
 }

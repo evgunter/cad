@@ -34,9 +34,10 @@
 //! whose curvature nothing bounds). A piece is some `√(zero/κ)` long where
 //! the two stand near the zero, so on edges of a metre's radius at
 //! `1e-9` the budget reaches a known point about a tenth of a metre out,
-//! and two that need longer to part refuse. It refuses in band where a point
-//! stands off each way in the band, or stands clear past one that stood
-//! off the other way.
+//! and two that need longer to part refuse, but for a line or a circle,
+//! which then has its wall. It refuses in band where a point stands off
+//! each way in the band, or stands clear past one that stood off the
+//! other way.
 
 use std::sync::Arc;
 
@@ -133,7 +134,9 @@ impl<T: Decide> EdgeRun<T> {
 
 /// **A side proved**: a point known on one edge stands clear of the
 /// other, and every point of that edge from their common point out to it
-/// is on the same side or within the band's zero.
+/// is on the same side or within the band's zero. The edge read is the
+/// shorter, or against a wall the one off the line or circle, as far as
+/// both run.
 #[derive(Clone, Debug)]
 pub struct Clear<T: Real> {
     side: NonzeroSign,
@@ -150,14 +153,14 @@ impl<T: Real> Clear<T> {
         self.side
     }
 
-    /// The part the side was read over: of the shorter edge, against the
+    /// The part the side was read over: of the edge read, against the
     /// other, on that edge's own side of it.
     #[must_use]
     pub fn part(&self) -> &AllOnSideOrZero<T, EdgeRun<T>> {
         &self.part
     }
 
-    /// The point known on the shorter edge at the part's far end, clear of
+    /// The point known on the edge read at the part's far end, clear of
     /// the other.
     #[must_use]
     pub fn known(&self) -> &SomeNonzero<T, EdgeRun<T>> {
@@ -165,8 +168,8 @@ impl<T: Real> Clear<T> {
     }
 }
 
-/// **Two edges run together**: every point of the shorter's whole run in
-/// the part where both run is within the band's zero of the other.
+/// **Two edges run together**: every point of the edge read ([`Clear`]) in
+/// the whole part where both run is within the band's zero of the other.
 #[derive(Clone, Debug)]
 pub struct Together<T: Real> {
     part: Arc<Reach<T>>,
@@ -175,7 +178,7 @@ pub struct Together<T: Real> {
 }
 
 impl<T: Real> Together<T> {
-    /// The whole common part, of the shorter edge.
+    /// The whole common part, of the edge read.
     #[must_use]
     pub fn part(&self) -> &Arc<Reach<T>> {
         &self.part
@@ -214,7 +217,7 @@ pub enum Unread {
     /// The edge read against has no wall: its frame or its radius is not
     /// decided, or the wall does not cut the face squarely.
     Wall,
-    /// Neither edge is a line or a circle, and the two share no plane
+    /// Neither edge is a line or a circle, and the two lie in no one plane
     /// square to the normal.
     NoCommonPlane,
     /// The edge's crossings with the other's wall were not read.
@@ -269,55 +272,51 @@ pub fn edge_side<T: crate::ScalarLanes>(
     if at_least(half(), cosine) {
         return apart(&values, band);
     }
+    let edges = [first, second];
     let far = values.each_ref().map(far_distance);
     let shorter = usize::from(!at_least(far[1], far[0]));
-    // The edge read, `read`, and the one it is read against: the shorter
-    // against the longer, but a line or a circle is what is read against.
-    let read = match values.each_ref().map(EdgeRun::has_a_wall) {
-        [true, false] => 1,
-        [false, true] => 0,
-        _ => shorter,
-    };
-    let against = 1 - read;
-    let share = if read == shorter {
-        SHARES
-    } else {
-        first_out(&values[read], values[against].start(), far[against])
-    };
-    let edges = [first, second];
-    let part = values[read].cut(share);
-    let level = (values[against].start() - Point3::origin()).dot(normal);
-    let off_plane = [&part, &values[against]]
-        .into_iter()
-        .map(|edge| off_plane(edge, normal, level))
-        .try_fold(<T::Value as Real>::zero(), |most, off| {
-            Ok::<_, Unread>(most.max(off?))
-        })?;
+    let walls = values.each_ref().map(EdgeRun::has_a_wall);
+    let level = (values[1 - shorter].start() - Point3::origin()).dot(normal);
+    let off_plane =
+        off_plane(&values[0], normal, level)?.max(off_plane(&values[1], normal, level)?);
     let planar = at_least(band.zero_width().at(), off_plane);
-    let walked = if planar || !values[against].has_a_wall() {
+    let walked = if planar || walls == [false; 2] {
         match decide("edge_side_plane", Margin::of(off_plane), band)
             .map_err(EdgeSideRefusal::InBand)?
         {
             Sign::Zero => {}
             Sign::Positive | Sign::Negative => return Err(Unread::NoCommonPlane.into()),
         }
-        Some(walk(&Pair {
-            part: &part,
-            against: &values[against],
+        walk(&Pair {
+            part: &values[shorter],
+            against: &values[1 - shorter],
             n: normal,
             band,
-        })?)
+        })?
     } else {
-        None
+        Walked::Spent(None)
     };
-    let found = match walked {
-        Some(Walked::Read(found)) => found,
-        // Nothing was decided on the way: the wall reads the pair afresh.
-        None | Some(Walked::Spent(_)) if values[against].has_a_wall() => {
-            against_wall(&edges[read].cut(share), edges[against], n.normalize(), band)?
+    let (read, part, found) = match walked {
+        Walked::Read(found) => (shorter, values[shorter].clone(), found),
+        Walked::Spent(stood) if walls == [false; 2] => return Err(unsettled(stood, band)),
+        // Nothing was decided on the way: a wall reads the pair afresh,
+        // the edge off it cut where it leaves the other's reach.
+        Walked::Spent(_) => {
+            let read = match walls {
+                [true, false] => 1,
+                [false, true] => 0,
+                _ => shorter,
+            };
+            let against = 1 - read;
+            let share = if read == shorter {
+                SHARES
+            } else {
+                first_out(&values[read], values[against].start(), far[against])
+            };
+            let cut = edges[read].cut(share);
+            let found = against_wall(&cut, edges[against], n.normalize(), band)?;
+            (read, values[read].cut(share), found)
         }
-        None => return Err(Unread::Wall.into()),
-        Some(Walked::Spent(stood)) => return Err(unsettled(stood, band)),
     };
     let reach = |params| {
         #[expect(
@@ -328,7 +327,7 @@ pub fn edge_side<T: crate::ScalarLanes>(
             .map(Arc::new)
             .map_err(|_| EdgeSideRefusal::from(Unread::NoRegion))
     };
-    let against = values[against].clone();
+    let against = values[1 - read].clone();
     let Some(Found { side, at, floor }) = found else {
         return Ok(EdgeSide::Together(Together {
             part: reach(part.params)?,
@@ -733,8 +732,8 @@ impl<V: StoresFoot<Value = V>> Pair<'_, V> {
 enum Walked<V> {
     /// A point clear of the other edge, or none over the whole part.
     Read(Option<Found<V>>),
-    /// Its budget, with nothing decided: the last
-    /// point that stood off a side's other way past the zero, and how far.
+    /// Its budget, with nothing decided: how far the last point that stood
+    /// off a side's other way past the zero stood.
     Spent(Option<V>),
 }
 
@@ -771,29 +770,27 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
         return together(most, band).map(Walked::Read);
     }
     let other_way = |side, range: (V, V)| -off_the_other_way(side, range);
-    // Where each closed side closed: how far off its other way.
-    let mut closed: [Option<V>; 2] = [None; 2];
-    // The last such point, closed on or not.
+    let mut open = [true; 2];
+    // The last point past the zero off a side's other way, and how far.
     let mut stood = None;
-    // The most a piece proved on each side reaches its other way.
+    // The most each side was read off its other way: over the pieces
+    // proved on it, and where it closed.
     let mut most = [V::zero(); 2];
     let mut last = pair.stands(0, pair.against.outward().0);
     let (mut at, mut step) = (0, SHARES);
     for _ in 0..PIECE_BUDGET {
         if at == SHARES {
-            return match closed {
-                [None, None] => together(most[0].max(most[1]), band).map(Walked::Read),
-                [Some(off), _] | [_, Some(off)] => Err(unsettled(Some(off), band)),
-            };
+            // A side closed on the way is in the band here.
+            return together(most[0].max(most[1]), band).map(Walked::Read);
         }
         step = step.min(SHARES - at);
         let share = at + step / 2;
         let mid = pair.stands(share, last.foot.0);
         let (mut accepted, mut undecided) = (false, false);
-        let (mut closing, mut reached) = (closed, most);
+        let (mut still, mut reached) = (open, most);
         if let Some(range) = pair.range(&mid, (at, at + step), last.foot.1) {
             for (k, side) in SIDES.into_iter().enumerate() {
-                if closing[k].is_some() {
+                if !still[k] {
                     continue;
                 }
                 let (here, piece) = (other_way(side, (mid.off, mid.off)), other_way(side, range));
@@ -803,7 +800,8 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
                 } else if at_least(zero, here) {
                     undecided = true;
                 } else {
-                    closing[k] = Some(here);
+                    still[k] = false;
+                    reached[k] = reached[k].max(here);
                     stood = Some(here);
                 }
             }
@@ -816,13 +814,13 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
             }
             continue;
         }
-        (closed, most) = (closing, reached);
+        (open, most) = (still, reached);
         let end = pair.stands(at + step, mid.foot.0);
         if let Some((share, stands)) = [(share, mid), (at + step, end)]
             .into_iter()
             .find(|(_, stands)| at_least(stands.off.abs(), past))
         {
-            return clear(pair, (share, stands), closed, most);
+            return clear(pair, (share, stands), most);
         }
         at += step;
         step = step.saturating_mul(2);
@@ -832,11 +830,11 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
 }
 
 /// The walk's answer at a point past the band: its side, decided, where
-/// that is still open and the part up to it is decided on it.
+/// the part up to it is decided on it, by the most it was read off the
+/// other way.
 fn clear<V: StoresFoot<Value = V>>(
     pair: &Pair<'_, V>,
     (share, stands): (u64, Stands<V>),
-    closed: [Option<V>; 2],
     most: [V; 2],
 ) -> Result<Walked<V>, EdgeSideRefusal> {
     let sign = decide("edge_side_stands_clear", Margin::of(stands.off), pair.band)
@@ -846,9 +844,6 @@ fn clear<V: StoresFoot<Value = V>>(
         Sign::Negative => (1, NonzeroSign::Negative),
         Sign::Zero => return Err(Unread::Unsettled.into()),
     };
-    if closed[k].is_some() {
-        return Err(unsettled(closed[k], pair.band));
-    }
     match decide("edge_side_one_sided", Margin::of(-most[k]), pair.band)
         .map_err(EdgeSideRefusal::InBand)?
     {

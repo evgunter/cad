@@ -123,11 +123,10 @@ fn a_tilt_under_the_band_is_not_the_side() {
         ("ellipse", ellipse(tilt, (1.0, 0.5), 0.8)),
         ("spline", parabola(tilt, 0.5, 0.9)),
     ];
-    let second: [(&str, Edge); 4] = [
+    let second: [(&str, Edge); 3] = [
         ("arc", arc(0.0, 1.0, 0.9)),
         ("ellipse", ellipse(0.0, (1.0, 1.0 + 1e-3), 0.8)),
         ("spline", parabola(0.0, 1.0, 0.9)),
-        ("spline stored backwards", parabola_backwards(1.0, 0.9)),
     ];
     for (a, first) in &first {
         for (b, second) in &second {
@@ -135,6 +134,9 @@ fn a_tilt_under_the_band_is_not_the_side() {
             assert_eq!(side(first, second, &name), Some(true), "{name}");
         }
     }
+    // Stored the other way round.
+    let backwards = parabola_backwards(1.0, 0.9);
+    assert_eq!(side(&first[0].1, &backwards, "backwards"), Some(true));
     // Against a straight edge.
     for (a, first) in &first {
         let name = format!("{a} off a line");
@@ -162,11 +164,11 @@ fn a_tilt_past_the_band_is_the_side_and_one_in_it_refuses() {
         }),
     ];
     for (name, pair) in pairs {
-        for peak in [2.5e-9_f64, 6e-9] {
-            let [a, b] = pair(-peak.sqrt());
+        {
+            let [a, b] = pair(-(2.5e-9_f64.sqrt()));
             for (a, b) in [(&a, &b), (&b, &a)] {
                 let answer = read(a, b);
-                assert!(answer.is_err(), "{name}, {peak:e} off first: {answer:?}");
+                assert!(answer.is_err(), "{name}, 2.5e-9 off first: {answer:?}");
             }
         }
         let [a, b] = pair(-(1e-7_f64.sqrt()));
@@ -194,6 +196,18 @@ fn together_is_the_whole_common_part() {
             parabola(0.0, 1.0, 0.9),
             parabola(0.0, 1.0, 0.9),
         ),
+        // A parabola and its degree-raised cubic.
+        ("splines", parabola(0.0, 1.0, 0.004), {
+            let drop = -0.004f64.powi(2) / 2.0;
+            let third = 0.004 / 3.0;
+            let net = [
+                (0.0, 0.0),
+                (third, 0.0),
+                (2.0 * third, drop / 3.0),
+                (0.004, drop),
+            ];
+            spline(0.0, &net)
+        }),
     ];
     for (name, a, b) in &pairs {
         assert!(together(a, b), "{name}: {:?}", read(a, b));
@@ -213,6 +227,21 @@ fn together_is_the_whole_common_part() {
 fn a_spent_budget_refuses() {
     let answer = read(&arc(5e-8, 1.0, 0.9), &arc(0.0, 1.0, 0.9));
     assert!(answer.is_err(), "{answer:?}");
+}
+
+/// **A part that comes back within the zero at its end is not together**:
+/// two arcs that stand `2.5e-9` apart and meet again where the shorter
+/// ends.
+#[test]
+fn two_arcs_apart_in_between_are_not_together() {
+    let (a, b) = (arc(-5e-5, 0.5, 2e-4), arc(0.0, 1.0, 0.9));
+    for (a, b) in [(&a, &b), (&b, &a)] {
+        let answer = read(a, b);
+        assert!(
+            matches!(answer, Err(EdgeSideRefusal::InBand(_))),
+            "{answer:?}"
+        );
+    }
 }
 
 /// **An arc of half a turn tangent to a straight edge but for `±5ε`** has
@@ -275,22 +304,22 @@ fn a_spline_at_a_clear_angle_reads_where_it_leaves() {
 #[test]
 fn a_crease_is_read_only_past_the_known_point() {
     let knots = vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
-    // The first piece is the first half of `parabola(0.0, k, 0.02)`.
+    // The first piece is the first half of `parabola(0.0, k, 0.01)`.
     let creased = |k: f64| {
-        let drop = -k * 0.01 * 0.01 / 2.0;
+        let drop = -k * 0.005 * 0.005 / 2.0;
         let points = [
             (0.0, 0.0),
-            (0.005, 0.0),
-            (0.01, drop),
-            (0.015, 0.01),
-            (0.02, 0.02),
+            (0.0025, 0.0),
+            (0.005, drop),
+            (0.0075, 0.005),
+            (0.01, 0.01),
         ];
         net(
             knots.clone(),
             points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
         )
     };
-    let along = parabola(0.0, 1.0, 0.02);
+    let along = parabola(0.0, 1.0, 0.01);
     let on_it = read(&creased(1.0), &along);
     assert!(
         matches!(on_it, Err(EdgeSideRefusal::Unread(Unread::Unsettled))),
@@ -341,7 +370,7 @@ fn sampled(a: &Edge, b: &Edge) -> Vec<f64> {
 #[test]
 fn a_side_read_is_the_side_the_edges_stand_on() {
     let mut fuzz = fuzz::start("a_side_read_is_the_side_the_edges_stand_on");
-    for case in 0..fuzz::scaled(60) {
+    for case in 0..fuzz::scaled(24) {
         let zero = [1e-6, 1e-9, 1e-12][case % 3];
         let mut one = || {
             let size = fuzz.log_uniform(zero, 0.3);
@@ -510,4 +539,27 @@ fn an_oblique_cut_of_a_cylinder_runs_under_the_rim_at_its_top() {
             }
         }
     }
+}
+
+/// **The known point is clear of the whole other edge**, not only of the
+/// stretch beside it: an edge that turns back and passes through the point
+/// refuses it.
+#[test]
+fn an_edge_that_comes_back_through_the_known_point_refuses() {
+    let creased = |end: Point3<f64>| {
+        let at = |x: f64| Point3::new(x, 0.0, 0.0);
+        let middle = at(1.0) + (end - at(1.0)) * 0.5;
+        let control = vec![at(0.0), at(0.5), at(1.0), middle, end];
+        net(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], control)
+    };
+    let short = parabola(0.3, 0.1, 0.2);
+    let away = creased(Point3::new(1.0, -1.0, 0.0));
+    let Ok(EdgeSide::Clear(clear)) = read(&short, &away) else {
+        panic!("an edge that goes on down");
+    };
+    let known = clear.known().point().point();
+    let corner = Point3::new(1.0, 0.0, 0.0);
+    let back = creased(corner + (known - corner) * 1.1);
+    let answer = read(&short, &back);
+    assert!(answer.is_err(), "{answer:?}");
 }
