@@ -123,8 +123,8 @@ pub use select::{
 /// What a gesture is dragging.
 #[derive(Clone, Debug)]
 enum GestureTarget {
-    /// A node's named slot, with the display unit that slot's literal
-    /// remembered when the gesture opened.
+    /// A node's named slot, with its dimension ([`props::slot_dimension`])
+    /// and the display unit its literal remembered when the gesture opened.
     ///
     /// Captured at `begin_gesture` rather than re-read per preview
     /// because a gesture is defined against its BASE document (the one
@@ -134,6 +134,7 @@ enum GestureTarget {
     Slot {
         node: RecipeNodeId,
         slot: SlotId,
+        dimension: Dimension,
         unit: Option<UnitDef>,
     },
     /// A document variable, with the dimension it is declared at.
@@ -151,12 +152,11 @@ enum GestureTarget {
 }
 
 impl GestureTarget {
-    /// This target's dimension — a slot's from its `SlotId`, a
+    /// This target's dimension — a slot's as the document fixes it, a
     /// variable's from its declaration.
     fn dimension(&self) -> Dimension {
         match self {
-            Self::Slot { slot, .. } => slot.expr_dimension(),
-            Self::Variable { dimension, .. } => *dimension,
+            Self::Slot { dimension, .. } | Self::Variable { dimension, .. } => *dimension,
         }
     }
 
@@ -204,7 +204,9 @@ impl GestureTarget {
         value: SlotValue,
     ) -> Result<DocEdit<ProfileProgram>, DimensionError> {
         match self {
-            Self::Slot { node, slot, unit } => props::slot_edit(doc, *node, *slot, value, *unit),
+            Self::Slot {
+                node, slot, unit, ..
+            } => props::slot_edit(doc, *node, *slot, value, *unit),
             // A count dragged on an index is its count, as typed text is.
             Self::Variable { var, .. } => Ok(match value {
                 SlotValue::Count(count) => {
@@ -291,6 +293,7 @@ pub(crate) fn driven_refusal(
             node,
             slot: row.slot,
             variables: variables.clone(),
+            dimension: row.dimension,
             current: row.value.as_ref().ok().and_then(props::Reading::one),
             notation,
         }),
@@ -675,13 +678,13 @@ pub struct DocSession {
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
-    /// **The one mate offered for the editor's refused pair**
-    /// ([`DocSession::one_mate`]), kept as [`Self::proposals`] is, with
+    /// **The way out of the editor's refused pair**
+    /// ([`DocSession::way_out`]), kept as [`Self::proposals`] is, with
     /// whether the draft is held over a refusal: finding it solves the
     /// offer.
-    one_mates: crate::generation::GenerationMemo<
+    ways_out: crate::generation::GenerationMemo<
         (crate::placement::ProposalInputs, bool),
-        Option<crate::one_mate::OneMate>,
+        crate::one_mate::WayOut,
     >,
     /// **What would relate the bodies of a draft held between two spaces**
     /// ([`DocSession::relating`]), kept per landed generation and draft:
@@ -1139,6 +1142,68 @@ struct LandedRun {
     /// requirements** ([`Clearances`]): owed by the landing, and settled
     /// into it when the certify seam answers ([`DocSession::settle`]).
     clearances: Clearances,
+    /// **The answers the landing before had to the clearances this one
+    /// asks the same** ([`LandedRun::certified`]): said while this
+    /// landing's own are owed.
+    kept: Vec<pncad::analysis::ClearanceAnswer>,
+}
+
+impl LandedRun {
+    /// **What this landing says of the clearance requirement
+    /// `assertion`**: the certifying scalar's answer; while it is owed,
+    /// or its job was stopped, the answer the landing before had to the
+    /// same question; else that it is owed. `None` where the landing owes
+    /// none, or its answers leave this one out.
+    fn certified(&self, assertion: RecipeNodeId) -> Option<nodes::Certified> {
+        let kept = || {
+            let kept = self.kept.iter().find(|a| a.assertion == assertion)?;
+            Some(nodes::Certified::Answered(kept.answer.clone()))
+        };
+        match &self.clearances {
+            Clearances::None => None,
+            Clearances::Certifying => Some(kept().unwrap_or(nodes::Certified::Certifying)),
+            Clearances::Stopped => Some(kept().unwrap_or(nodes::Certified::Stopped)),
+            Clearances::OutOfBudget(sentence) => Some(nodes::Certified::OutOfBudget {
+                sentence: sentence.clone(),
+            }),
+            Clearances::Settled(answers) => answers
+                .iter()
+                .find(|a| a.assertion == assertion)
+                .map(|a| nodes::Certified::Answered(a.answer.clone())),
+        }
+    }
+
+    /// **The answers of this landing that `next` may go on saying**: each
+    /// to a clearance whose content key is the same in both runs, so its
+    /// bounds and everything it reads are ([`ContentKey`]). A name is no
+    /// part of that key, so a rename keeps them, and an answer kept says
+    /// the old name until the new one is in.
+    ///
+    /// [`ContentKey`]: pncad::document::Evaluation
+    fn answers_kept(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        next: &Evaluation<f64>,
+    ) -> Vec<pncad::analysis::ClearanceAnswer> {
+        if self.doc.id() != doc.id() {
+            return Vec::new();
+        }
+        let answers = match &self.clearances {
+            Clearances::Settled(answers) => answers,
+            Clearances::Certifying | Clearances::Stopped => &self.kept,
+            Clearances::None | Clearances::OutOfBudget(_) => return Vec::new(),
+        };
+        // One with no value keeps no answer.
+        let key = |run: &Evaluation<f64>, id| run.stand(id).ok().map(|stand| stand.content_key());
+        answers
+            .iter()
+            .filter(|a| {
+                key(next, a.assertion)
+                    .is_some_and(|now| key(&self.evaluation, a.assertion) == Some(now))
+            })
+            .cloned()
+            .collect()
+    }
 }
 
 /// **A landing's clearance answers**: none owed, owed, or in.
@@ -1207,6 +1272,7 @@ impl core::fmt::Debug for LandedRun {
             checks_refused,
             names_parts,
             clearances,
+            kept,
         } = self;
         let mut out = f.debug_struct("LandedRun");
         out.field("generation", generation);
@@ -1218,6 +1284,7 @@ impl core::fmt::Debug for LandedRun {
         };
         out.field("names_parts", names_parts);
         out.field("clearances", clearances);
+        out.field("kept", kept);
         match checks {
             Some(report) => out.field(
                 "checks",
@@ -1451,7 +1518,7 @@ impl DocSession {
             own_spaces: RunMemo::default(),
             into_world: RunMemo::default(),
             asked: RunMemo::default(),
-            one_mates: crate::generation::GenerationMemo::default(),
+            ways_out: crate::generation::GenerationMemo::default(),
             relating: crate::generation::GenerationMemo::default(),
             landing: None,
         };
@@ -1767,15 +1834,14 @@ impl DocSession {
     /// the picture is drawn from, and the pair's two points in the frame
     /// the pair was decided in ([`Witnessed`]).
     ///
-    /// `None` unless the certifying scalar's answer for the landing on
-    /// screen has a pair ([`nodes::witness_pair`]), and unless names are
+    /// `None` unless the answer the landing on screen says
+    /// ([`LandedRun::certified`]) has a pair ([`nodes::witness_pair`]), and unless names are
     /// judged by the run the picture is drawn from — the gate every held
     /// mark asks ([`Self::name_run`], [`Self::names_ahead_of_the_picture`]):
     /// a verdict of an older document is never drawn over a newer one,
     /// and while no run answers the shown document the question
     /// abstains.
     pub fn witness(&self, assertion: RecipeNodeId) -> Option<Witnessed<'_>> {
-        use editor_core::names::{EntityKey, EntityRef};
         if self.names_ahead_of_the_picture() {
             return None;
         }
@@ -1783,25 +1849,18 @@ impl DocSession {
         // the landed one.
         let (_, eval) = self.name_run()?;
         let run = self.derived.landed.as_ref()?;
-        let Clearances::Settled(answers) = &run.clearances else {
+        let nodes::Certified::Answered(answer) = run.certified(assertion)? else {
             return None;
         };
-        let pair = nodes::witness_pair(&answers.iter().find(|a| a.assertion == assertion)?.answer)?;
+        let pair = nodes::witness_pair(&answer)?;
         // Each face where the kernel read it: the node and the output
         // body — a pattern's member, for a face seat on one — that the
         // seat resolved to and the pair carries, named by its key in
         // that body's table. The certifying run and this one are runs of
         // one document, so the key is the same face in both.
         let seat = |(node, body): (RecipeNodeId, u32), key: pncad::topo::FaceKey| {
-            let (read, entity) = eval.entity_read(
-                node,
-                EntityRef {
-                    body,
-                    key: EntityKey::Face(key),
-                },
-            )?;
+            let (read, entity, name) = face_named(eval, (node, body), key)?;
             let framed = eval.read_body(read, entity.body).ok()?.ok()?;
-            let name = eval.table(read)?.name_of(&entity)?.clone();
             Some((FaceSelection { name, node, body }, framed))
         };
         let [side_a, side_b] = pair.bodies;
@@ -2315,6 +2374,106 @@ impl DocSession {
             .collect()
     }
 
+    /// **Each requirement's row that has an answer or is owed one**
+    /// ([`NodeRow::requirement`]), in document order, by the door every
+    /// row is built through ([`Self::node_rows`]): what the toolbar's
+    /// `checks:` badge counts, the Checks window lists and the picture
+    /// marks. Empty before a run lands.
+    pub fn requirement_rows(&self) -> Vec<(RecipeNodeId, NodeRow)> {
+        let Some(run) = &self.derived.landed else {
+            return Vec::new();
+        };
+        let mut held = run
+            .doc
+            .ids()
+            .into_iter()
+            .filter_map(|id| Some((id, run.doc.node(id)?)))
+            .filter(|(_, node)| matches!(node, Node::Assertion(_)))
+            .peekable();
+        if held.peek().is_none() {
+            return Vec::new();
+        }
+        let index = run.doc.read_index();
+        let mut rows: Vec<(RecipeNodeId, NodeRow)> = held
+            .map(|(id, node)| {
+                let row = nodes::row(
+                    &run.doc,
+                    &index,
+                    id,
+                    node,
+                    Some(&run.evaluation),
+                    self.part_files(),
+                );
+                (id, row)
+            })
+            .collect();
+        self.dress(Some(run), rows.iter_mut().map(|(_, row)| row));
+        rows.retain(|(_, row)| row.requirement().is_some());
+        rows
+    }
+
+    /// **What each broken requirement among `rows` is about, for the
+    /// picture to mark** ([`crate::marks::site`]): the faces its answer
+    /// names (the pair too close together, the two faces that cross),
+    /// and the faces, edges and vertices it was asked of. One asked of
+    /// whole bodies whose answer names no face, as a count of solids,
+    /// names the body.
+    pub fn broken_sites(&self, rows: &[(RecipeNodeId, NodeRow)]) -> Vec<crate::marks::BrokenSite> {
+        use crate::marks::{BrokenSite, SiteEntity};
+        let Some(run) = &self.derived.landed else {
+            return Vec::new();
+        };
+        let eval = &*run.evaluation;
+        let named = |(at, key)| {
+            let (read, _, name) = face_named(eval, at, key)?;
+            Some(SiteEntity {
+                output: eval.read_port(read),
+                name: Some(name),
+            })
+        };
+        let asked = |var: VarId| match run.doc.selection(var) {
+            Some(select) => select
+                .names
+                .iter()
+                .map(|name| SiteEntity {
+                    output: eval.read_port(select.body.read),
+                    name: Some(name.clone()),
+                })
+                .collect(),
+            None => vec![SiteEntity {
+                output: eval.read_port(var),
+                name: None,
+            }],
+        };
+        rows.iter()
+            .filter(|(_, row)| {
+                row.requirement()
+                    .is_some_and(|held| held.judged() == nodes::Judged::Broken)
+            })
+            .map(|(id, row)| {
+                let mut entities: Vec<SiteEntity> = match &row.readout {
+                    Some(nodes::Readout::Clearance(cleared)) => {
+                        cleared.faces().into_iter().filter_map(named).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                for entity in nodes::asked_of(&run.doc, *id).into_iter().flat_map(asked) {
+                    if !entities.contains(&entity) {
+                        entities.push(entity);
+                    }
+                }
+                // A body is named only where no part of one is.
+                if entities.iter().any(|entity| entity.name.is_some()) {
+                    entities.retain(|entity| entity.name.is_some());
+                }
+                BrokenSite {
+                    requirement: *id,
+                    entities,
+                }
+            })
+            .collect()
+    }
+
     /// **The recipe graph of the shown document** ([`RecipeGraph`]),
     /// each box wearing its node's row ([`Self::node_rows`]).
     pub fn recipe_graph(&self) -> RecipeGraph {
@@ -2353,25 +2512,13 @@ impl DocSession {
         };
         let mut rows: Vec<&mut NodeRow> = rows.collect();
         // A clearance row reads what the certifying scalar said
-        // of this landing, or that it is still saying it.
+        // ([`LandedRun::certified`]).
         for row in &mut rows {
             let Some(nodes::Readout::Clearance(cleared)) = &mut row.readout else {
                 continue;
             };
-            match &run.clearances {
-                Clearances::None => {}
-                Clearances::Certifying => cleared.answer = nodes::Certified::Certifying,
-                Clearances::Stopped => cleared.answer = nodes::Certified::Stopped,
-                Clearances::OutOfBudget(sentence) => {
-                    cleared.answer = nodes::Certified::OutOfBudget {
-                        sentence: sentence.clone(),
-                    };
-                }
-                Clearances::Settled(answers) => {
-                    if let Some(answer) = answers.iter().find(|a| a.assertion == row.id) {
-                        cleared.answer = nodes::Certified::Answered(answer.answer.clone());
-                    }
-                }
+            if let Some(answer) = run.certified(row.id) {
+                cleared.answer = answer;
             }
         }
         // An offer acts on the COMMITTED document, so it is read
@@ -2652,8 +2799,9 @@ impl DocSession {
         }
         // **A clearance is certified at rest**: at `f64` it reads the
         // third state, so the landing owes the certifying scalar's
-        // answer, and its rows read certifying until it settles
-        // ([`DocSession::certified`]).
+        // answer, and until it settles its rows read the answer the
+        // landing before had to the same question, or that it is owed
+        // ([`LandedRun::certified`]).
         //
         // Its parts are the ones this run read, not the files as they
         // are by then: the answer is about the picture beside it.
@@ -2671,6 +2819,12 @@ impl DocSession {
         } else {
             Clearances::None
         };
+        let kept = match (&clearances, &self.derived.landed) {
+            (Clearances::Certifying, Some(before)) => {
+                before.answers_kept(&self.requested_doc, &done.evaluation)
+            }
+            _ => Vec::new(),
+        };
         // The landed pair and its verdicts become the session's as ONE
         // value, which is the same value `Derived::none` clears.
         self.derived.landed = Some(LandedRun {
@@ -2683,6 +2837,7 @@ impl DocSession {
             checks_refused,
             names_parts,
             clearances,
+            kept,
         });
         // **The second prune** (DI5): whether a free-move gesture's copy
         // still evaluates is asked here, of the evaluation and the
@@ -3427,11 +3582,11 @@ impl DocSession {
     /// field's number is).
     fn set_slot(&mut self, node: RecipeNodeId, slot: SlotId, value: SlotValue) -> OpOutcome {
         let unit = props::rendering_unit(
-            slot.expr_dimension(),
+            props::slot_dimension(self.committed_doc(), node, slot),
             props::slot_unit(self.committed_doc(), node, slot),
             self.notation,
         );
-        match props::slot_typed_edit(node, slot, value, unit) {
+        match props::slot_typed_edit(self.committed_doc(), node, slot, value, unit) {
             Ok(edit) => {
                 let outcome = self.commit_written(edit);
                 self.offer_after(node, slot, &outcome);
@@ -3493,7 +3648,7 @@ impl DocSession {
             let spoken = self.committed_doc().spoken_var(var);
             return OpOutcome::refused(Refusal::OfferIsNamed(spoken));
         }
-        let read = props::slot_read_edit(node, slot, var);
+        let read = props::slot_read_edit(self.committed_doc(), node, slot, var);
         let outcome = match name {
             None => self.commit_written(read),
             Some(name) => self.commit_action(vec![
@@ -3859,6 +4014,7 @@ impl DocSession {
             Ok(GestureTarget::Slot {
                 node,
                 slot,
+                dimension: props::slot_dimension(doc, node, slot),
                 unit: props::slot_unit(doc, node, slot),
             })
         })
@@ -6759,29 +6915,27 @@ impl DocSession {
         Some(crate::placement::LandedProposal { doc, proposed })
     }
 
-    /// **The one mate that says what `tool`'s two refused mates say**
-    /// ([`crate::one_mate::OneMate::find`]), kept per landed generation
+    /// **The way out of `tool`'s two refused mates**
+    /// ([`crate::one_mate::WayOut::find`]), kept per landed generation
     /// and draft. Judged by the door's own judgement of the change
     /// ([`Self::bundle_judgement`]), which the press then lands with.
     /// While a value is dragged it is the answer last given for the
     /// draft, neither solved again at each landing nor taken away; asked
     /// otherwise while the picture answers an older document than the
-    /// committed one, which it would be judged against, it is `None`.
-    pub fn one_mate(
-        &self,
-        tool: &crate::placement::PlacementEditor,
-    ) -> Option<crate::one_mate::OneMate> {
+    /// committed one, which it would be judged against, it is empty.
+    pub fn way_out(&self, tool: &crate::placement::PlacementEditor) -> crate::one_mate::WayOut {
         let key = (tool.proposal_inputs(), tool.pending().is_some());
         if self.gesture.held().is_some() {
-            return self.one_mates.last(|kept| *kept == key)?;
+            return self.ways_out.last(|kept| *kept == key).unwrap_or_default();
         }
         if self.busy() {
-            return None;
+            return crate::one_mate::WayOut::default();
         }
-        let landed = self.landed_generation()?;
-        let (doc, ev) = self.landed_pair()?;
-        self.one_mates.get_or(landed, &key, || {
-            crate::one_mate::OneMate::find(doc, ev, self.tol, tool, |op| {
+        let (Some(landed), Some((doc, ev))) = (self.landed_generation(), self.landed_pair()) else {
+            return crate::one_mate::WayOut::default();
+        };
+        self.ways_out.get_or(landed, &key, || {
+            crate::one_mate::WayOut::find(doc, ev, self.tol, tool, |op| {
                 let SessionOp::SetBundle { placement, .. } = op else {
                     return None;
                 };
@@ -8899,6 +9053,27 @@ fn drawn_copy(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<Operand> {
     }
 }
 
+/// **A face an answer names, in `eval`**: the read that holds it, the
+/// entity there, and its name. `at` is the node and output body the seat
+/// resolved to; the certifying run and `eval` are runs of one document,
+/// so `key` is the same face in both.
+fn face_named(
+    eval: &Evaluation<f64>,
+    (node, body): (RecipeNodeId, u32),
+    key: pncad::topo::FaceKey,
+) -> Option<(VarId, editor_core::names::EntityRef, StableName)> {
+    use editor_core::names::{EntityKey, EntityRef};
+    let (read, entity) = eval.entity_read(
+        node,
+        EntityRef {
+            body,
+            key: EntityKey::Face(key),
+        },
+    )?;
+    let name = eval.table(read)?.name_of(&entity)?.clone();
+    Some((read, entity, name))
+}
+
 /// **Whether a landed run holds a clearance requirement the certifying
 /// scalar answers**: a clearance verdict `evaluation` holds — at `f64`,
 /// the third state the certifying scalar decides. One whose seats did
@@ -9074,7 +9249,7 @@ impl core::fmt::Debug for DocSession {
             own_spaces: _,
             into_world: _,
             asked: _,
-            one_mates: _,
+            ways_out: _,
             relating: _,
             landing: _,
         } = self;

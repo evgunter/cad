@@ -283,11 +283,12 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // sub-interval: a closed-form or projected image is derived
         // there, exactly as the mint derives it. A fitted, general or iso
         // image has no angular placement, and its children restrict the
-        // parent's, verbatim (`Pcurve::is_placed`).
+        // parent's (`Pcurve::is_placed`), a net's image named again in the
+        // knot domain of a closed channel where the child's own midpoint is
+        // past its seam.
         // A derivation that refuses over a child's span refuses the split
         // (fail-loud): the parent's image is not the child's row there.
-        let placed_again = image.is_placed();
-        let (first, second) = if placed_again {
+        let (first, second, placed_again) = if image.is_placed() {
             // A child keeps the parent's ends, and its end at the split's
             // new vertex is read at the carrier's point there, where the
             // split puts that vertex.
@@ -305,9 +306,18 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
                 start: at_split,
                 end: parent.end,
             };
-            (child(t0, t, first_ends)?, child(t, t1, second_ends)?)
+            (child(t0, t, first_ends)?, child(t, t1, second_ends)?, true)
         } else {
-            (image.clone(), image.clone())
+            let child = |a: T, b: T| {
+                geom_brep::placed_on_net(&image, (a, b), &surface, band).map_err(refused)
+            };
+            let (first, second) = (child(t0, t)?, child(t, t1)?);
+            let moved = first.is_some() || second.is_some();
+            (
+                first.unwrap_or_else(|| image.clone()),
+                second.unwrap_or_else(|| image.clone()),
+                moved,
+            )
         };
         // The loop runs from the child the parent's entry fed into the
         // other: first into second on a plus half, the other way on a

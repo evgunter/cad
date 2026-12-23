@@ -713,9 +713,22 @@ fn pose_kinds(ev: &ReadEvaluation<Lane>, row: &NamedCoincidence) -> [Option<crat
     }
 }
 
-/// The name a traced sweep's heading off its traced face's axis is
-/// decided Zero under ([`swept_along`]).
-const SWEPT_ALONG: &str = "replay_swept_along_the_traced_axis";
+geom_core::decisions! {
+    /// **What the replay decides of its own**, each Zero in the symbols.
+    pub enum ReplayRead {
+        /// A traced sweep's heading off its traced face's axis
+        /// ([`swept_along`]).
+        SweptAlong,
+        /// [`one_cylinder`]'s second axis's offset at the foot of the
+        /// pair's extent.
+        OneCylinder,
+        /// The difference of [`one_cylinder`]'s radii.
+        OneCylinderRadius,
+        /// [`one_cylinder`]'s axis parallelism: the axes' tilt
+        /// `|da × db|`, levered at the pair's reach.
+        OneCylinderAxis,
+    }
+}
 
 /// **The Zeros that show a traced sweep runs along the face its piece
 /// leaves**, the heading the trace statement leaves to the replay
@@ -757,7 +770,7 @@ fn swept_along(
     )));
     let zero = |component: Lane| {
         geom_core::k_stats::decide_reported(
-            SWEPT_ALONG,
+            ReplayRead::SweptAlong,
             geom_core::Margin::levered(component, arm),
             band,
         )
@@ -962,16 +975,6 @@ fn carrier_verdict(
     }
 }
 
-/// The name [`one_cylinder`]'s second axis's offset at the foot of the
-/// pair's extent is decided Zero under.
-const ONE_CYLINDER: &str = "replay_one_cylinder";
-/// The name the difference of [`one_cylinder`]'s radii is decided Zero
-/// under.
-const ONE_CYLINDER_RADIUS: &str = "replay_one_cylinder_radius";
-/// The name [`one_cylinder`]'s axis parallelism is decided Zero under:
-/// the axes' tilt `|da × db|`, levered at the pair's reach.
-const ONE_CYLINDER_AXIS: &str = "replay_one_cylinder_axis";
-
 /// **Two faces on cylinders, read as one axis, one radius and one
 /// sense**: the axis as stated where `stated`, else the two axes one
 /// line in the symbols; the radii's difference zero in the symbols (one
@@ -1023,7 +1026,7 @@ fn one_cylinder(
     let components = if stated {
         vec![(
             Component::Radius,
-            ONE_CYLINDER_RADIUS,
+            ReplayRead::OneCylinderRadius,
             geom_core::Margin::of(ra - rb),
         )]
     } else {
@@ -1039,9 +1042,13 @@ fn one_cylinder(
             }
         };
         vec![
-            (Component::Axis, ONE_CYLINDER_AXIS, data.tilt),
-            (Component::Axis, ONE_CYLINDER, data.offset),
-            (Component::Radius, ONE_CYLINDER_RADIUS, data.radius),
+            (Component::Axis, ReplayRead::OneCylinderAxis, data.tilt),
+            (Component::Axis, ReplayRead::OneCylinder, data.offset),
+            (
+                Component::Radius,
+                ReplayRead::OneCylinderRadius,
+                data.radius,
+            ),
         ]
     };
     let (mut stands, mut left) = (Some(Rests::NONE), None);
@@ -1146,13 +1153,13 @@ mod tests {
         let offset: Vec<_> = recorded
             .verdicts
             .iter()
-            .filter(|v| v.predicate == ONE_CYLINDER)
+            .filter(|v| v.predicate == ReplayRead::OneCylinder.key())
             .collect();
         assert!(offset.is_empty(), "no projection decided Zero: {offset:?}");
         let escalated: Vec<_> = recorded
             .escalations
             .iter()
-            .filter(|e| e.predicate() == ONE_CYLINDER)
+            .filter(|e| e.predicate() == ReplayRead::OneCylinder.key())
             .map(|e| e.source.margin)
             .collect();
         let dx = d / 2f64.sqrt();
@@ -1219,7 +1226,7 @@ mod tests {
             .recorded()
             .verdicts
             .iter()
-            .filter(|v| v.predicate == ONE_CYLINDER_AXIS)
+            .filter(|v| v.predicate == ReplayRead::OneCylinderAxis.key())
             .map(|v| v.sign)
             .collect();
         assert_eq!(axis, [geom_core::Sign::Zero], "one tilt, read at the reach");

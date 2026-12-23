@@ -2,12 +2,12 @@
 id: a-spline-implicit-arc-is-carried-to-its-node
 kind: unit
 title: A NURBS x implicit arc is carried to its node, certified by limb 3's graded tube
-status: dispatched
+status: review
 opened: 2026-11-12
 priority: P1
 cost: H
-branch: sectarms/spline-node-at-rest
-pr: 9809
+branch: sectarms/spline-node-at-rest-osculating
+pr: 9826
 ---
 
 
@@ -72,17 +72,28 @@ on its own graded knots
 (`node_rows::a_carried_node_arcs_chord_certifies_at_rest`;
 `a-node-arcs-chord-misses-its-at-rest-chart-image`, closed).
 
-One part of "Done when" waits:
+The nearly osculating row is in
+(`node_rows::a_nearly_osculating_node_is_carried_to_and_certified_at_rest`):
+a 1 m sphere on `z = 0.505x² + 0.495y²`. Two first-order readings failed
+on enclosure width there, each following the surfaces' own curvatures
+where the quantity read follows their relative one:
 
-- **The nearly osculating row.** A 1 m sphere on `z = 0.505x² + 0.495y²`:
-  the classification's sweep lists its node
-  (`curved::rows::a_nearly_osculating_node_is_listed`, PR 9313, which
-  closed `the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`).
-  The door then refuses `Pinched { ssi_tube_transversality }`, after
-  about 36 s at ε 1e-9 (debug), with the node's region capped as the
-  sweep now caps it, so the prototypes' uncapped region is ruled out as
-  the cause. That points at limb 3's first-order reading of `∇φ`
-  (`chart_transverse_margin`); which box pinched was not read. Moving
-  the crease pass's `along_line` onto `ChartPhi` would read crease-line
-  windows, which `deriv_box_closed` reads from one side
-  (`a-zero-width-window-on-a-crease-reads-its-derivative-from-one-side`).
+- limb 3's slope of `φ` across the arc straddled over every window, at
+  every rung of either ladder and every node grade. It is now met with
+  the slope read about the window's middle through `φ`'s Hessian
+  (`ChartPhi::met_along`);
+- the accounting's exclusion of a cell on the wall's box then ran out of
+  cells. A cell is now also read about its middle to second order
+  (`ChartPhi::clear_of_zero`).
+
+At ε 1e-7 to 1e-11 the pair carries its four arcs and their chords
+certify at rest. At 1e-6 it escalates in the band. At 3e-12 and 1e-12 it
+refuses unaccounted
+(`a-side-end-the-arithmetic-cannot-place-within-eps-refuses-after-every-rung`).
+
+Neither reading is taken about a window on a crease
+(`ChartPhi::about_middle` answers `None` there), so
+`a-zero-width-window-on-a-crease-reads-its-derivative-from-one-side` is
+not touched: such a window keeps its first-order reading.
+
+The rows of `two-node-reading-arms-no-row-reaches` are in.

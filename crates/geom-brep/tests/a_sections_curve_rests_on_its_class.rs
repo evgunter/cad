@@ -182,9 +182,10 @@ fn sections(zero: S) -> Vec<(&'static str, Vec<Curve3<S>>)> {
             wall(Point3::origin(), up, 0.5),
         ),
     ] {
-        let ConeCylinderSection::CoaxialCircles { c1, c2 } =
-            cone_cylinder_section(&cone(), &bore, lever(), band()).unwrap();
-        out.push((name, vec![c1, c2]));
+        let ConeCylinderSection::CoaxialCircles(circles) =
+            cone_cylinder_section(&cone(), &bore, region(), band()).unwrap();
+        assert_eq!(circles.len(), 2, "{name}: either nappe's");
+        out.push((name, circles));
     }
     out
 }

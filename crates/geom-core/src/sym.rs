@@ -258,7 +258,7 @@
 //! zero form — `atan2` of the zero form over a form non-negative by
 //! syntax, positive wherever the arc exists, and the `r² = 0` box is
 //! one clause 1 refuses first — and on the far side of the window's cut
-//! line (`pcurve_chart_cut_side`'s other side) the azimuth's `+ π`
+//! line (`geom::AzimuthCut::Chart`'s other side) the azimuth's `+ π`
 //! leaves `cos π = −1`; the rim identity closes
 //! what is left. Nothing read a sign: the fold is a fact about
 //! `atan2`'s value on a syntactic class, the same posture as the
@@ -270,11 +270,11 @@
 //!
 //! | document | M10-9 | M10-10 | over the band at ceiling + δ |
 //! | --- | --- | --- | --- |
-//! | two-hole plate | `7.81e2 · ε` | **0.2368 / 0.2631 / 0.2631 of its REAL study** (the three rows) | `assert_bound` — the web assertion, `[−2.1e-9, 2.0e-4]` at `1e-9` |
-//! | R1 annulus | `7.81e2 · ε` | **0.6963 / 0.8416 / 0.8415 of its real study** | `dihedral_wedge` `[1.0e-5, 5.3e-2]` at `1e-6`; `arc_diameter_clearance` `[−5.6e-8, 8.4e-4]` at the finer rows |
+//! | two-hole plate | `7.81e2 · ε` | **0.2368 / 0.2631 / 0.2631 of its REAL study** (the three rows) | `AssertionRead::Bound` — the web assertion, `[−2.1e-9, 2.0e-4]` at `1e-9` |
+//! | R1 annulus | `7.81e2 · ε` | **0.6963 / 0.8416 / 0.8415 of its real study** | `dihedral_wedge` `[1.0e-5, 5.3e-2]` at `1e-6`; `profile::Gate::ArcDiameterClearance` `[−5.6e-8, 8.4e-4]` at the finer rows |
 //! | R2 link | `4.93e2 · ε` | unmoved | `carrier_matches_mapped_source` |
 //! | R2 filleted bracket | `3.87e2 · ε` | unmoved | `carrier_matches_mapped_source` |
-//! | R2 rounded pad | `2.08e3 · ε` | `[2.4990e3, 2.5010e3] · ε` | `line_span` (identity-shaped) |
+//! | R2 rounded pad | `2.08e3 · ε` | `[2.4990e3, 2.5010e3] · ε` | `profile::Gate::LineSpan` (identity-shaped) |
 //!
 //! The plate's and the annulus's whole-certifying CEILINGS stopped
 //! scaling with ε — each is a fraction of the document's real study —
@@ -291,14 +291,14 @@
 //! `work/sym/pcurve-certificate-checks-widen-past-the-band-over-a-parameter-box.md`,
 //! pinned at `m10_10_pins_interval::m10_10_the_plates_web_margin_is_real_and_the_closing_mint_refuses_first`);
 //! at `1e-6` the same widened enclosure sits in the band. The annulus
-//! is the same class: `arc_diameter_clearance` cannot be zero for any
+//! is the same class: `profile::Gate::ArcDiameterClearance` cannot be zero for any
 //! `r > 0` — the widening finding's second site. The plate's rows are
 //! the staged walk's own end (0.2368, 0.2630, 0.2631 with every
 //! identity residual passed) to the bisection step, and passing
 //! further residuals moves nothing. The LEAVES certify up to the real
 //! flip: driven whole at 1024 leaves the plate's real study is 431
 //! certified / 593 refused, every refusal the leaf budget, and a
-//! refused leaf refined further is bounded by `{assert_bound}` alone
+//! refused leaf refined further is bounded by `{AssertionRead::Bound}` alone
 //! at every depth (`m10_10_the_plates_real_study_driven_whole`; both
 //! reviews' refinements, adopted as `m10_10_r1_probes_interval` and
 //! `m10_10_r2_probes_interval`; the tour's stop 1). So "not by ε" is
@@ -315,7 +315,7 @@
 //! degree 256 the bracket's bracket is unchanged at 16× the leaf cost;
 //! both reviews, by execution). What they wait on is the scaffold
 //! residual's retirement for arc carriers (PCURVE/D3). On the pad the
-//! fillet's identity-shaped `line_span` is a `Min` over frozen
+//! fillet's identity-shaped `profile::Gate::LineSpan` is a `Min` over frozen
 //! 60-term, degree-16 products (`work/sym/symbolic-tier-census`).
 //! And the reach was measured at the UNIT bulge: a parameter bulge was
 //! outside the mechanism while the carrier's span was spelled `atan|b|`
@@ -326,7 +326,7 @@
 //! `carrier_on_surface_2` 27 of 90 numeric with its ceiling unmoved;
 //! rule E has since taken the first six and eighteen of the
 //! twenty-seven, rule G the other nine, and rule G's exact quotient the
-//! boss's last value-free residual (`arc_span`), so the boss's ceiling
+//! boss's last value-free residual (`profile::Gate::ArcSpan`), so the boss's ceiling
 //! is `0.5024`, `0.7267` and `0.7271` of its REAL study at ε = 1e-6,
 //! 1e-9 and 1e-12, bounded by a real margin (`dihedral_wedge`). What stands at a parameter bulge is the sign of
 //! `b` and of the apothem, and freezes: the ring at `fl(0.4)`, and the
@@ -587,7 +587,7 @@
 //! whose argument's denominator divides its numerator exactly is
 //! minted over the polynomial quotient — rule E's cancellation carried
 //! past the monomial, at the one door every root goes through. It is
-//! what meets R1's boss's `arc_span` identity, whose root carries the
+//! what meets R1's boss's `profile::Gate::ArcSpan` identity, whose root carries the
 //! chord's polynomial to the fourth power in both halves. It trades a
 //! meeting for it: the re-keyed root no longer meets the split
 //! spelling `sqrt(N)/sqrt(D)` of the same value. [`root`] carries the
@@ -916,19 +916,19 @@
 //! the same funnel, over the M10 fixtures and the tour's plate):
 //! `carrier_endpoint_start` and `carrier_endpoint_end` (56/16 each),
 //! `carrier_matches_mapped_source` (288/72), `carrier_on_surface_1` and
-//! `carrier_on_surface_2` (216/72 each), `carrier_circles_identity`
-//! (6/0), `side_cylinders_cosurface` (4/0), `carrier_cyl_axis_parallel`
-//! (3/0), and `side_planes_cosurface` at 0/8. The rest carry their site,
+//! `carrier_on_surface_2` (216/72 each), `profile::Gate::CarrierCirclesIdentity`
+//! (6/0), `sweep::CosurfaceRead::SideCylinders` (4/0), `carrier_cyl_axis_parallel`
+//! (3/0), and `sweep::CosurfaceRead::SidePlanes` at 0/8. The rest carry their site,
 //! and many run at `f64` over no parameter box at all — a fact about
 //! this repository's fixtures rather than about their margins.
 //!
-//! `side_planes_cosurface`'s 0/8 is not a miss: consecutive walls of a
+//! `sweep::CosurfaceRead::SidePlanes`'s 0/8 is not a miss: consecutive walls of a
 //! rectangle are genuinely NOT cosurface, so all eight are definite
 //! non-coincidences. Its margin,
 //! `perp_dot(normalize(prev.b − prev.a), next.b − prev.a)`
 //! (`sweep/src/swept.rs`), is a quotient of polynomials and the form
 //! reaches it wherever the walls really are cosurface — which is what
-//! `side_cylinders_cosurface` at 4/0 on the plate's holes shows.
+//! `sweep::CosurfaceRead::SideCylinders` at 4/0 on the plate's holes shows.
 //!
 //! # What the census CANNOT see, and it is the expensive part
 //!
@@ -936,8 +936,8 @@
 //! of them is invisible to the instrument however much it decides. Five
 //! such names appear in the driver's own K CSV:
 //! `newell_plane_residual` (1,584 symbolic decisions),
-//! `segment_straightness` (1,650), `witness_at_mid_parameter` (1,377),
-//! `dihedral_wedge`, and `arc_diameter_clearance`.
+//! `profile::Gate::SegmentStraightness` (1,650), `witness_at_mid_parameter` (1,377),
+//! `dihedral_wedge`, and `profile::Gate::ArcDiameterClearance`.
 //!
 //! Two of them are not a footnote. **`dihedral_wedge` is what sets the
 //! slab's certification ceiling** — it lands in the band over a wide box
@@ -1890,7 +1890,7 @@ impl SymRules {
     /// | F, the manifest sign (`manifest_sign`, SYM-8) | none: shut alone (every other rule as shipped) it moves no receipt, split or ceiling on the eight measured documents, the five `m10_9` studies or the tilted-frame family. It was measured on Duff's basis, whose `copysign(1, n.z)` it folded (the tilt-`u` frame's `carrier_endpoint_end` 24/0/0/1 → 33/0/0/0 then); the axis-order basis mints no `copysign`, and on this tree the rule has no measured document consumer (`work/sym/the-negative-arm-lost-its-document-consumer`) | one coefficient-sign scan per `abs`/`copysign` node; the six leaf numbers live once, in the module header's rule-F section | **yes** |
     /// | F's NEGATIVE arm (the same dial, SYM-12) | none, as rule F: the tilt-`u` cube's START cap and its `FlipZ` twin certify as the end cap does with the dial on or off (`m10_derived_frame_tilted_interval`'s `m10_the_start_cap_and_flip_z_certify_as_the_end_cap_does_and_rule_f_is_inert`); its Duff-era reach is in the module header | a negation plus the predicate only on a numerator whose every coefficient is negative; the release leaf instrument's reading is in the header's cost paragraph below the rule-F section, the one place those numbers live | **yes** |
     /// | G, the canonical root (`canonical_root`, DECIDE-3) | the tilted derived boss certifies at both halves and both lifts and the tilt-`u` one outright; the link, the bracket and the pad gain theorems and the plate's ledger loses its `Early/Assertion` and `Door/Decision` freezes | the differential is `without_canonical_root`; the numbers live in the PR that shipped it and in [`root`] | **yes** |
-    /// | G's exact quotient (`root_quotient`, DECIDE-4) | R1's boss at bulge 2 `1.0309e3 · ε` → **0.5024 / 0.7267 / 0.7271 of its REAL study** at ε = 1e-6 / 1e-9 / 1e-12, bounded by `dihedral_wedge` (a real margin), its `arc_span` 5/0/0/1 → 6/0/0/0; no other split moves at the nominal on the plate, bracket, annulus, link, both D-tabs or the two controls; it trades the split spelling `sqrt(N)/sqrt(D)` of a re-keyed root (no measured document moves on it) | one whole-box leaf, release, best of 3, off → on: plate 0.339 → 0.349 s, plate at its real study 0.342 → 0.346, annulus 0.364 → 0.364, bracket 3.81 → 3.82, link 19.4 → 19.3, pad 144.5 → 145.7, boss 0.245 → 0.250; every receipt but the boss's unmoved | **yes**, with the bracket, the pad and the link over the 1.6 s line either way |
+    /// | G's exact quotient (`root_quotient`, DECIDE-4) | R1's boss at bulge 2 `1.0309e3 · ε` → **0.5024 / 0.7267 / 0.7271 of its REAL study** at ε = 1e-6 / 1e-9 / 1e-12, bounded by `dihedral_wedge` (a real margin), its `profile::Gate::ArcSpan` 5/0/0/1 → 6/0/0/0; no other split moves at the nominal on the plate, bracket, annulus, link, both D-tabs or the two controls; it trades the split spelling `sqrt(N)/sqrt(D)` of a re-keyed root (no measured document moves on it) | one whole-box leaf, release, best of 3, off → on: plate 0.339 → 0.349 s, plate at its real study 0.342 → 0.346, annulus 0.364 → 0.364, bracket 3.81 → 3.82, link 19.4 → 19.3, pad 144.5 → 145.7, boss 0.245 → 0.250; every receipt but the boss's unmoved | **yes**, with the bracket, the pad and the link over the 1.6 s line either way |
     /// | the decision read (`decision_read`, DECIDE-3) | the frame's conditioning comparisons, which no form settles; it answers at its node, and a zero through its arm is a zero (its differential is [`Self::without_the_reads`]; on the tilted derived-frame family the end cap refuses at `newell_plane_residual` with the read off) | the deep enclosure runs at every `Select` and `min`/`max`; the pin suites' wall time is the cost row `work/decide/decision-read-triples-the-plate-pin-suites-wall-time` | **yes**, with that cost disclosed |
     /// | H, angle sums (`angle_sum`, G) | a ring stepped by an exact `turn/N` proves every side seat at the door's 256 terms, `N ∈ {4, 5, 6, 8, 9, 12, 16, 24}`, the members at a rational cosine included (0/12 at `N = 12` shut); at the nominal, `carrier_matches_mapped_source` gains 2 on the bracket (339 → 341), 8 on the link (174 → 182) and 4 on the literal D-tab (188 → 192), every other split on the eight documents unmoved; no ceiling moves | one whole-box leaf, release, best of 3, off → on (`without_angle_sum`), on a faster machine than the other rows' timings: plate 0.104 → 0.110 s, bracket 1.149 → 1.161, annulus 0.089 → 0.097, pad 0.521 → 0.547, link 0.231 → 0.234, boss 0.115 → 0.123; M10-4's stackup hulls certify in one leaf as before | **yes** |
     ///
@@ -4368,7 +4368,7 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
 /// never replacing it, so a rule can only ADD a discharge and never
 /// lose one the plain form reached. That split is measured, not
 /// assumed: the first cut of this unit let a ruled form REPLACE the
-/// plain one and lost an `arc_span` cancellation and a straight edge's
+/// plain one and lost an `profile::Gate::ArcSpan` cancellation and a straight edge's
 /// endpoint theorem to it.
 ///
 /// Iterative rather than recursive: an evaluation's DAG is as deep as

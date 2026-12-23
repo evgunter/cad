@@ -1224,10 +1224,10 @@ fn bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars() {
 fn a_revolved_sheet_is_decided_once_at_its_wall() {
     use geom_core::k_stats::{Bracket, margin_watch};
     let ends = [
-        "spindle_tube_positive",
-        "spindle_far_end",
-        "spindle_not_sphere",
-        "spindle_horn_end",
+        geom::SpindleEnd::Tube.key(),
+        geom::SpindleEnd::Far.key(),
+        geom::SpindleEnd::Sphere.key(),
+        geom::SpindleEnd::Horn.key(),
     ];
     let rows = |log: Bracket| -> Vec<&'static str> {
         log.finish()

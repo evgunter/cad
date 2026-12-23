@@ -1197,6 +1197,10 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
 /// its parts resolved through `resolver` (those the evaluation read,
 /// [`crate::Evaluation::parts_as_read`]); where no row asks, nothing is.
 ///
+/// A row's proof does not depend on what is asked beside it. The edit an
+/// unproven row names does: it is checked to unprove none of the rows
+/// asked, so a caller that offers one asks every row of the document.
+///
 /// # Errors
 ///
 /// [`Canceled`] once `stop`'s token is canceled, which the replay checks

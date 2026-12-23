@@ -1362,7 +1362,7 @@ fn profile_of(doc: ProfileDoc, steps: LoopProgram<Formula>) -> (ProfileDoc, Reci
 /// profile** (§11 row 21, at the document). A line meets an arc at a
 /// turn `φ = √ε`: `sin φ · arm`, far past the band, which the lattice
 /// reads as a corner, and so does validation's joint pass, which reads
-/// the same turn (`path_junction_turn`). The profile builds with no
+/// the same turn (`profile::Gate::PathJunctionTurn`). The profile builds with no
 /// tangent joint, so it carries no `ProfileJunction` row and the check
 /// reports nothing; a circle, whose joints its form constructs, holds
 /// none either. A junction a document's profile could decide tangent
@@ -2220,7 +2220,7 @@ fn an_unproven_row_says_why_the_replay_left_it() {
 /// **What the door proves on the tour's composed dies**: nothing, as
 /// theorems. Each pip's wall is one band (a full revolve), so its rim is
 /// one closed edge and its fillet one chain with no joint: no blend
-/// joint publishes a `fillet3_chain_g1` margin for the door to cancel
+/// joint publishes a `sweep::blend::BlendDecision::ChainG1` margin for the door to cancel
 /// (where a rim of two seam-split arcs had two joints, which proved). The
 /// dies' booleans decide vertex identities, each a point minted on an
 /// edge (a pip's meridian seam edge against a face of the die),

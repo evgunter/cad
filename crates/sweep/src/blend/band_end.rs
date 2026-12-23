@@ -112,7 +112,7 @@ pub struct Overrun<T: Real> {
     pub end: Point3<T>,
     /// The far band's section by the near band's face of the third
     /// edge: a chamfer's chord, a fillet's circle or ellipse as
-    /// `fillet3_cap_transverse` picks it for any cut-off.
+    /// `BlendDecision::CapTransverse` picks it for any cut-off.
     pub section: EndSection<T>,
 }
 

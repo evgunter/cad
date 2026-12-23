@@ -14,7 +14,7 @@
 //! plane–plane fillet, the ruled band) an arc about the spine's
 //! crossing, of a circle of the band's radius where the spine is
 //! perpendicular to `C` and of an ellipse where it is oblique — the
-//! kind `fillet3_cap_transverse` picked ([`EndSection`]).
+//! kind `BlendDecision::CapTransverse` picked ([`EndSection`]).
 //!
 //! The carve, per end:
 //!
@@ -110,7 +110,7 @@ impl<T: Decide + Bounds> EndCut<T> {
     /// `along` to the stored end plane; nothing is sampled. `along` is
     /// transverse to the plane by the battery's classification of this
     /// end (independent face normals at the vertex, read by
-    /// `fillet3_corner_independence` on a planar band's corner and on a
+    /// `BlendDecision::CornerIndependence` on a planar band's corner and on a
     /// ruled band's tilted cap, or a cap perpendicular to a cylinder
     /// band's spine), so the quotient is total.
     ///
@@ -1077,7 +1077,7 @@ pub(in crate::blend) fn foot_param<T: Decide + Bounds>(
 /// the second foot must lie on that piece: the two feet in order along
 /// the rim,
 /// each nearer its own cut-off's vertex, apart by a margin
-/// (`fillet3_cut_off_feet`, the span between them metered into meters
+/// (`BlendDecision::CutOffFeet`, the span between them metered into meters
 /// as `topo`'s edge split meters its interior test) decided definitely
 /// positive. Feet that cross or coincide refuse typed here, naming the
 /// shared rim; feet apart only within the band escalate.
@@ -1142,7 +1142,7 @@ pub(in crate::blend) fn shared_rims_clear<T: Decide + Bounds>(
 }
 
 /// **Two of a band's feet in order and definitely apart along `edge`**
-/// (`fillet3_cut_off_feet`): the one decision behind every feet-order
+/// (`BlendDecision::CutOffFeet`): the one decision behind every feet-order
 /// meter, two cut-offs' feet on a shared rim ([`shared_rims_clear`]) and
 /// a straight link's two feet beside a junction
 /// ([`crate::blend::junction::feet_clear`]). `margin` is the separation
@@ -1964,7 +1964,7 @@ mod tests {
     }
 
     /// **Two crossed feet on a shared ARC read their distance along it**
-    /// (`fillet3_cut_off_feet`): the parameter span metered at the
+    /// (`BlendDecision::CutOffFeet`): the parameter span metered at the
     /// carrier's speed, which on a circle of radius one half is that
     /// radius. On the top rim arc from azimuth 0 to 120° of a cylinder
     /// of radius 0.5, the foot beside the 0° vertex stands at 80° and
