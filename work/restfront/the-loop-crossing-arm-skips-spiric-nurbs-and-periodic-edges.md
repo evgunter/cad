@@ -10,10 +10,12 @@ refs: [tier3-never-checks-a-planar-loop-is-simple, a-curved-faces-loop-that-cros
 ---
 
 **A closed solid with a planar face whose outline crosses itself on a
-spline side finishes.** SECTARMS built it: `a_wall_bowed_through_the_outline_on_a_flat_cap`
-in `crates/sweep/tests/walls_of_one_solid_that_cross.rs` (branch
-`sectarms/ring-crosses-its-outer-loop`), its case "outline, spline". One
-wall of a flat plate is moved onto a quadratic sheet bowed out through the
+spline side finishes.** SECTARMS built it with the helpers of
+`crates/sweep/tests/walls_of_one_solid_that_cross.rs`:
+`bowed(&extruded(outline, 0.5), Sheet::Spline, 0.0)`, where `outline` is
+the one loop (−5, 0), (−1, 0), (1, 0), (5, 0), (5, 0.6), (−5, 0.6) with
+bulge −0.3 on the side from (−1, 0). (At commit `74dac2572d` that file
+runs it as "outline, spline"; no row holds it now.) One wall of a flat plate is moved onto a quadratic sheet bowed out through the
 plate's far side, so both caps' outlines cross there. Run on PR 9830's head
 `06ab8483787`, it passes the finish. Hence P0.
 
@@ -38,3 +40,10 @@ is read as the touch it is, and valid spline-profile bodies still finish.
 
 A curved face's loops are
 `a-curved-faces-loop-that-crosses-itself-passes-tier-3`.
+
+**Two loops of one planar face are read on every carrier** (SECTARMS,
+2026-12-23): check 9's arm 6 (`validate::spans_meet`) reads a ring against
+its outer loop and against another ring through the same `meet`, spline
+and spiric edges included, with no bound but the walk's own budget, whose
+end refuses `RingContactUnread`. Over topo's and sweep's rows its costliest
+pair, a torus section's spiric edge against a line, took 32 ms at opt 1.

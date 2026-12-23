@@ -27,3 +27,7 @@ rules at one distance.
 
 What stays in tier 3 is the sectors: a meeting found is still read, and
 one whose sectors do not read still refuses.
+
+`RingContactUnread`, `RingPairContactUnread` and `SelfMeetingUnread`'s own
+unfinished reading are not in this list: they say that the reader found no
+answer, and not that a distance is in band.
