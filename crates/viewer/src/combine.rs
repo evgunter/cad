@@ -3142,7 +3142,7 @@ pub fn member_read(read: impl Into<Operand>, at: &[i64]) -> pncad::document::Bod
 /// member's kind to its door.
 ///
 /// **Each later section stands one step further along the first's own
-/// `z`** ([`LOFT_SECTION_STEP`] times its place), its station a single
+/// `z`** ([`loft_step`] times its place), its station a single
 /// slide the Properties slot rows then edit, and the v degree is 1,
 /// which every count of sections admits. A station's SHAPE (which
 /// moves, along which axes) is not edited here: only
@@ -3152,9 +3152,18 @@ pub struct LoftTool {
     sections: Vec<SpokenNode>,
 }
 
-/// How far each later loft section stands from the one before it, along
-/// the first section's own `z`, as the loft tool commits it, metres.
-pub const LOFT_SECTION_STEP: f64 = 0.01;
+/// **How far each later loft section stands from the one before it**,
+/// along the first section's own `z`, as the loft tool commits it,
+/// metres: a quarter ([`crate::sketch::SCALED_SHARE`]) of the sections'
+/// `longest` side at one figure of `unit`, as deep as an extrude of it
+/// is inserted, and [`crate::sketch::NOTHING_DRAWN`] where no side is to
+/// hand.
+pub fn loft_step(longest: Option<f64>, unit: pncad::quantity::LengthUnit) -> f64 {
+    let step = longest.map_or(crate::sketch::NOTHING_DRAWN, |side| {
+        crate::sketch::SCALED_SHARE * side
+    });
+    crate::props::one_figure(step, unit, crate::props::Rounding::Nearest)
+}
 
 impl LoftTool {
     /// Feed one node pick: the next section, in skin order.
@@ -3235,8 +3244,8 @@ impl LoftTool {
 
 /// **The loft the loft tool commits** ([`SessionOp::AddLoft`]): through
 /// `first` and then `then` in skin order, each later section slid
-/// [`LOFT_SECTION_STEP`] further along the first's own `z` than the one
-/// before, written in `notation`'s length unit, at v degree 1.
+/// [`loft_step`] further along the first's own `z` than the one before
+/// (the sections' `longest` side, metres), written in `notation`'s length unit, at v degree 1.
 ///
 /// # Errors
 ///
@@ -3245,14 +3254,22 @@ impl LoftTool {
 pub fn loft_op(
     first: RecipeNodeId,
     then: &[RecipeNodeId],
+    longest: Option<f64>,
     notation: crate::props::Notation,
 ) -> Result<SessionOp, pncad::document::DimensionError> {
     use crate::props::WorkingNotation as _;
+    let unit = notation.length.def();
+    // Counted in the figure's own power of ten: a float times a place is
+    // not the decimal a person would write.
+    let step = unit.quotient(loft_step(longest, notation.length));
+    #[allow(clippy::cast_possible_truncation)]
+    let figure = libm::log10(step).floor() as i32;
     let then = then
         .iter()
         .zip(1_u32..)
         .map(|(&node, place)| {
-            let by = notation.length_literal(LOFT_SECTION_STEP * f64::from(place))?;
+            let by = crate::props::round_at(step * f64::from(place), figure);
+            let by = notation.length_literal(crate::props::from_written(by, unit))?;
             Ok((
                 node,
                 vec![pncad::document::StationMove::Slide {
