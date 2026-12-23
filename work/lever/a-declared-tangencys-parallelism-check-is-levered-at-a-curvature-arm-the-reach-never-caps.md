@@ -2,11 +2,13 @@
 id: a-declared-tangencys-parallelism-check-is-levered-at-a-curvature-arm-the-reach-never-caps
 kind: issue
 title: Certification's tangent_normal_parallel is levered at 1/|κ_rel|, an arm the faces' reach never caps, so it refuses a declared tangency the wall join reads smooth
-status: spec
+status: dispatched
 opened: 2026-11-23
 priority: P2
 cost: M
 refs: [the-wedge-reach-counts-a-faces-run-along-its-edge]
+parent: a-dihedral-along-a-line-edge-is-levered-from-the-edges-line
+branch: lever/line-hinge
 ---
 
 
