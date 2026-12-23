@@ -199,7 +199,7 @@ pub(super) fn sweep(
     band: Band,
     extent: geom_core::Lever<Interval>,
 ) -> Sweep {
-    sweep_outside(boxes, phi, floor, band, extent, &|_| Past::No, f64::INFINITY)
+    sweep_outside(boxes, phi, floor, band, extent, &|_| Past::No, &|_| None, f64::INFINITY)
 }
 
 /// PROTOTYPE: the sweep, a cell `out` holds excluded whatever `φ` reads.
@@ -210,6 +210,7 @@ pub(super) fn sweep_outside(
     band: Band,
     extent: geom_core::Lever<Interval>,
     past: &dyn Fn(UvRect) -> Past,
+    falls: &dyn Fn(UvRect) -> Option<(f64, f64)>,
     rim_width: f64,
 ) -> Sweep {
     let live: RefCell<Vec<UvRect>> = RefCell::new(Vec::new());
@@ -371,6 +372,25 @@ pub(super) fn sweep_outside(
                     live.borrow_mut().push(cell);
                     return true;
                 }
+                // PROTOTYPE, the early exit: a point of the rim where the
+                // section is tangent, with a segment of the wall from it into
+                // the face that `phi` never leaves the band on. No cell on the
+                // segment can be strict, so the point's patch reaches a live
+                // cell or the floor.
+                if stopped.get().is_none()
+                    && let Some((u, v)) = falls(cell)
+                {
+                    let foot = UvRect { u: (u, u), v: (0.0, 0.0) };
+                    let way = UvRect { u: (u, u), v: (0.0, v) };
+                    if !regular(foot)
+                        && value(way).is_ok_and(|m| {
+                            use geom_core::Bounds as _;
+                            m.hi() < band.escalate() && m.lo() > -band.escalate()
+                        })
+                    {
+                        stopped.set(Some(Declined::Floor((u, 0.0), None)));
+                    }
+                }
                 point(cell, sub)
             },
             &|cell| {
@@ -522,7 +542,9 @@ pub(super) fn sweep_outside(
     let (rims, strict): (Vec<Excluded>, Vec<Excluded>) =
         excluded.into_iter().partition(|c| c.rim);
     let mut strict = strict;
-    match rim_beside_live(&rims, &live.into_inner()) {
+    match rim_beside_live(&rims, &live.into_inner(), &|c| {
+        past(c) == Past::Past || value(c).ok().and_then(|m| side(c, m)).is_some()
+    }) {
         Err(at) => {
             return Sweep::Declined(Declined::Enclosed([at.u.0, at.u.1, at.v.0, at.v.1]));
         }
@@ -600,7 +622,7 @@ fn pieces(root: UvRect, cu: &[f64], cv: &[f64]) -> Vec<UvRect> {
 
 /// PROTOTYPE: a rim cell not regular whose component of rim and live
 /// cells holds a live one.
-fn rim_beside_live(rims: &[Excluded], live: &[UvRect]) -> Result<Vec<Excluded>, UvRect> {
+fn rim_beside_live(rims: &[Excluded], live: &[UvRect], barred: &dyn Fn(UvRect) -> bool) -> Result<Vec<Excluded>, UvRect> {
     let cells: Vec<UvRect> = rims.iter().map(|c| c.cell).chain(live.iter().copied()).collect();
     if rims.is_empty() || live.is_empty() {
         return Ok(rims.to_vec());
@@ -613,7 +635,13 @@ fn rim_beside_live(rims: &[Excluded], live: &[UvRect]) -> Result<Vec<Excluded>, 
             if cells[j].u.0 > cells[i].u.1 {
                 break;
             }
-            if cells[i].meets(cells[j]) {
+            let (a, b) = (cells[i], cells[j]);
+            // A border no point of the section on the face lies on lets no loop by.
+            let border = UvRect {
+                u: (a.u.0.max(b.u.0), a.u.1.min(b.u.1)),
+                v: (a.v.0.max(b.v.0), a.v.1.min(b.v.1)),
+            };
+            if a.meets(b) && !barred(border) {
                 let (a, b) = (find(&mut parent, i), find(&mut parent, j));
                 parent[a] = b;
             }

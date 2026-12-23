@@ -1864,6 +1864,29 @@ pub fn loop_free_inside(
     let height_boxes = NurbsBoxes::new(&heights);
     let read = |m: f64| decide("proto_past_the_face", Margin::of(m), band);
     let cells = std::cell::Cell::new(0usize);
+    let rule_c2 = std::env::var_os("RULEC2").is_some();
+    // The early exit: at a point of the side v = 0 where the wall falls into
+    // the face, the depth past which a point is inside it, as a chart width.
+    let falls = |cell: UvRect| {
+        let (_, hi) = span?;
+        if cell.v.0 != 0.0 || std::env::var_os("NOEXIT").is_some() {
+            return None;
+        }
+        let u = 0.5 * (cell.u.0 + cell.u.1);
+        // The nearest halving of the way across the cell that is inside.
+        let depth = |v: f64| {
+            UvRect { u: (u, u), v: (v, v) }.window().map(|w| read(height_boxes.rect_box(w).z.hi() - hi))
+        };
+        let mut v = cell.v.1;
+        let inside = |v: f64| matches!(depth(v), Some(Ok(Sign::Negative)));
+        if !inside(v) {
+            return None;
+        }
+        while inside(0.5 * v) {
+            v *= 0.5;
+        }
+        Some((u, v))
+    };
     let rule_c = std::env::var_os("RULEC").is_some();
     let past = |cell: UvRect| {
         cells.set(cells.get() + 1);
@@ -1872,8 +1895,19 @@ pub fn loop_free_inside(
         };
         let z = height_boxes.rect_box(w).z;
         let ends = [read(z.lo() - hi), read(lo - z.hi())];
+        // The mean-value reading of the same height, off the side v = 0 at the
+        // upper end: the row's height, and the wall rising from it.
+        let rises = || {
+            let dom = net.knot_values_u().domain();
+            let row = UvRect { u: dom, v: (0.0, 0.0) }.window().map(|w| height_boxes.rect_box(w).z.lo());
+            cell.v.0 == 0.0
+                && row.is_some_and(|lo| matches!(read(lo - hi), Ok(Sign::Zero | Sign::Positive)))
+                && height_boxes.deriv_box_closed(w, false).z.lo() > 0.0
+        };
         if ends.iter().any(|e| matches!(e, Ok(Sign::Positive))) {
             sweep::Past::Past
+        } else if rule_c2 {
+            if rises() { sweep::Past::AtEnd } else { sweep::Past::No }
         } else if rule_c {
             // Designer C's (b), upper end, the side v = 0 alone: its row
             // decided at or past the end, the wall's slope along the axis
@@ -1889,7 +1923,7 @@ pub fn loop_free_inside(
             } else {
                 sweep::Past::No
             }
-        } else if ends.iter().any(|e| matches!(e, Ok(Sign::Zero))) {
+        } else if ends.iter().any(|e| matches!(e, Ok(Sign::Zero))) || rises() {
             sweep::Past::AtEnd
         } else {
             sweep::Past::No
@@ -1903,12 +1937,18 @@ pub fn loop_free_inside(
             band,
             pose.ball().certified_diameter(),
             &past,
+            &falls,
             rim_width,
         )
     };
     let mut answer = run(f64::INFINITY);
-    if span.is_some() && !matches!(answer, sweep::Sweep::LoopFree(_)) {
-        answer = run(1.0 / 64.0);
+    for width in [1.0 / 8.0, 1.0 / 64.0] {
+        if span.is_none()
+            || !matches!(answer, sweep::Sweep::Declined(sweep::Declined::Enclosed(_)))
+        {
+            break;
+        }
+        answer = run(width);
     }
     Ok(format!("{answer:?} cells={}", cells.get()))
 }

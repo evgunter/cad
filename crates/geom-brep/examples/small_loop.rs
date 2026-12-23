@@ -133,6 +133,22 @@ fn main() {
         }
         return;
     }
+    if std::env::var_os("R3").is_some() {
+        for d in [-0.9, -0.5, 0.9] { run(&format!("trap, row {d} eps"), &trap(e, d * e, true), (-1.0, 0.0), 0.0); }
+        // C's hook: up off the tangent rim, back below it at v = .2.
+        for (what, v0, r) in [("hook, loop past the end", 0.05, 0.02), ("hook, loop past the end, wide", 0.1, 0.05), ("hook, loop inside", 0.3, 0.05), ("hook, loop straddles the end", 0.2, 0.05)] {
+            run(what, &wall(1.0, 1.0, v0, r, &[0.0, 0.2, -1.0], 0.0), (-1.0, 0.0), 0.0);
+        }
+        run("into the face, loop inside", &wall(1.0, 1.0, 0.3, 0.1, &[0.0, -0.5], 0.0), (-1.0, 0.0), 0.0);
+        run("into the face, small loop inside", &wall(1.0, 1.0, 0.02, 0.01, &[0.0, -0.5], 0.0), (-1.0, 0.0), 0.0);
+        run("into the face as -v^2, loop inside", &wall(1.0, 1.0, 0.3, 0.1, &[0.0, 0.0, -0.5], 0.0), (-1.0, 0.0), 0.0);
+        run("flange, v^2, loop off", &wall(1.0, 1.0, 0.3, 0.1, &[0.0, 0.0, 0.5], 0.0), (-1.0, 0.0), 0.0);
+        // Falls so slowly that phi leaves the band inside the eps strip: no loop.
+        let q: P = vec![vec![1.0, 0.0, 1.0]];
+        run("falls slower than phi rises, no loop", &gwall(&q, &vec![vec![0.0, -1e-3 * e.sqrt()]]), (-1.0, 0.0), 0.0);
+        run("rising, row -.9 eps", &wall(1.0, 1.0, 0.3, 0.1, &[-0.9 * e, 0.5], 0.0), (-1.0, 0.0), 0.0);
+        return;
+    }
     if std::env::var_os("R2").is_some() {
         let one: P = vec![vec![1.0]];
         for d in [-0.9, -0.5, 0.0, 0.9] { run(&format!("trap real loop, row {d} eps"), &trap(e, d * e, true), (-1.0, 0.0), 0.0); }
