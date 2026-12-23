@@ -1764,3 +1764,66 @@ fn a_point_that_crosses_a_spans_end_turns_its_record() {
     assert_eq!(on, None, "a box over the end is not answered");
     assert_eq!(log, ["ESC curve_pair_span_on"]);
 }
+
+/// **A place that turns over a box is not recorded as its witness's**
+/// ([`Span::place`]). The span is one leg of a carrier that comes back
+/// within about ten zeros of itself, and the point rides the other leg:
+/// past the span where the span's walk clears it, and inside, by its
+/// foot, where the gap or the walk does not decide. `far_inside` reads an
+/// undecided gap or walk as "not past", so a box holding both kinds of
+/// member answers `Inside` with a clean record, a member's own. Red at
+/// `3dd4b37b5`.
+#[test]
+fn a_place_that_turns_over_a_box_is_not_recorded_as_its_witness() {
+    use geom_core::Interval;
+    fn read<T: geom::StoresFoot>(
+        (c, span, near): (&Curve3<T>, (T, T), T),
+        q: Point3<T>,
+    ) -> (Option<Place>, Vec<String>) {
+        let span = Span::new(c, span);
+        let (got, log) = lane_log(|| span.place(q, near, band()));
+        (got.ok(), log)
+    }
+    let mut poses = Vec::new();
+    for k in 0..12 {
+        let h = (9.6 + 0.2 * f64::from(k)) * ZERO;
+        let knots = vec![0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0];
+        let points = [(0.0, 0.0), (1e-3, 0.0), (1e-3, h), (0.0, h)];
+        let legs = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(knots, 1).unwrap(),
+                points.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ));
+        let thin = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(1e-6),
+            geom_core::Size::fixture(0.5 * h),
+        ));
+        poses.push((legs, (0.7, 0.98), 0.18));
+        poses.push((thin, (0.8, 2.3), -1.57));
+    }
+    let mut certified = Vec::new();
+    for (c, (t0, t1), at) in poses {
+        let q = c.eval(at);
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let pt = |x: f64| Interval::from_bounds(x, x);
+        let mid = 0.5 * (t0 + t1);
+        for r in [0.3 * ZERO, 0.6 * ZERO] {
+            let over = Point3::new(pt(q.x), Interval::from_bounds(q.y - r, q.y + r), pt(q.z));
+            let boxed = read((&ci, (pt(t0), pt(t1)), pt(mid)), over);
+            let members = [-r, 0.0, r].map(|dy| read((&c, (t0, t1), mid), q + Vec3::unit_y() * dy));
+            let clean = !boxed.1.iter().any(|l| l.starts_with("ESC"));
+            if clean && members.contains(&boxed) && members.iter().any(|m| m.0 != boxed.0) {
+                certified.push((c.kind(), r, boxed.0, members.map(|m| m.0)));
+            }
+        }
+    }
+    assert!(
+        certified.is_empty(),
+        "{} boxes hold two places under one record: {certified:#?}",
+        certified.len()
+    );
+}

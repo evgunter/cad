@@ -2463,6 +2463,43 @@ mod tests {
         assert!(counted > 0, "some box counts");
     }
 
+    /// **A ray leaving an arc's circle just past the arc's end is not
+    /// lost** ([`arc_crossings`]): from twelve zeros past the stop, within
+    /// about five degrees of the tangent and away from the arc, the run
+    /// from the point back to the end lies in the ray's plane, so the
+    /// crossing reading joins the root at the point to that end and lists
+    /// it. The boundary pass reads the point off the arc. Red at
+    /// `3dd4b37b5`: the root's advance is zero and the ray grazes, where
+    /// it was passed over while the pass said the circle held the point.
+    #[test]
+    fn a_ray_leaving_the_circle_just_past_the_arcs_end_is_not_lost() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let span = (0.0, 1.0);
+        let Ok(Some(k)) = conic_of(&carrier, span, WALK_ROWS.conic(), band) else {
+            panic!("a circle arc under a period");
+        };
+        let t = 1.0 + 12.0 * band.zero();
+        let q = carrier.eval(t);
+        assert_eq!(k.hit(q, band), Ok(ConicHit::Off));
+        let along = t + core::f64::consts::FRAC_PI_2 + 3.0_f64.to_radians();
+        let d = Vec3::new(along.cos(), along.sin(), 0.0);
+        let got = arc_crossings(
+            SurfaceKey::default(),
+            (&carrier, span),
+            Vec3::unit_z(),
+            q,
+            d,
+            band,
+        );
+        assert_eq!(got, Ok(Some(0)), "the ray leaves the arc behind");
+    }
+
     /// A steep ellipse (`a/b = 20`) read at the band's own width in
     /// metres, not in unit coordinates: a point `12ε` off the major
     /// vertex, either side, is not on the conic — the smaller semi-axis
