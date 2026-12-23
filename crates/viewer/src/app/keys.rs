@@ -257,6 +257,56 @@ impl Pressed {
     }
 }
 
+impl Pressed {
+    /// **What is not a key of a control, heard on its way to the frame**:
+    /// answers whether it is handed on. A press of the pointer that waited
+    /// and is no longer over what it was aimed at is not, with its release;
+    /// `outrun` says that it was.
+    fn passes(
+        &mut self,
+        ctx: &egui::Context,
+        next: &Arrived,
+        over: DocumentKey,
+        outrun: impl FnOnce(),
+    ) -> bool {
+        match &next.event {
+            egui::Event::Key { key, .. } => {
+                self.held = self.held.filter(|held| held.key != *key);
+            }
+            // Its release goes elsewhere.
+            egui::Event::WindowFocused(false) => self.held = None,
+            egui::Event::PointerButton {
+                pos,
+                pressed: true,
+                button,
+                ..
+            } => {
+                if next.aim.is_some_and(|aim| aim != self.aim(ctx, *pos, over)) {
+                    self.dropped = Some(*button);
+                    outrun();
+                    return false;
+                }
+            }
+            egui::Event::PointerButton { button, .. } if self.dropped == Some(*button) => {
+                self.dropped = None;
+                return false;
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// **The repeats of the held `key` at the front, dropped**: the ones
+    /// that piled up behind a slow frame are one with the one just read.
+    fn drop_repeats(&mut self, key: egui::Key) {
+        while self.arrived.front().is_some_and(|behind| {
+            matches!(&behind.event, egui::Event::Key { key: again, pressed: true, .. } if *again == key)
+        }) {
+            self.arrived.pop_front();
+        }
+    }
+}
+
 /// Who the key at the front of the queue is for.
 enum Taker {
     /// A field, which makes this many steps of its own.
@@ -335,36 +385,10 @@ impl ViewerApp {
                 _ => None,
             };
             let Some((control, repeats, key)) = control else {
-                match &next.event {
-                    egui::Event::Key { key, .. } => {
-                        pressed.held = pressed.held.filter(|held| held.key != *key);
-                    }
-                    // Its release goes elsewhere.
-                    egui::Event::WindowFocused(false) => pressed.held = None,
-                    egui::Event::PointerButton {
-                        pos,
-                        pressed: true,
-                        button,
-                        ..
-                    } => {
-                        if next
-                            .aim
-                            .is_some_and(|aim| aim != pressed.aim(ctx, *pos, over))
-                        {
-                            pressed.dropped = Some(*button);
-                            self.notices.push(said(CLICK_OUTRUN));
-                            continue;
-                        }
-                    }
-                    egui::Event::PointerButton { button, .. }
-                        if pressed.dropped == Some(*button) =>
-                    {
-                        pressed.dropped = None;
-                        continue;
-                    }
-                    _ => {}
+                let notices = &mut self.notices;
+                if pressed.passes(ctx, &next, over, || notices.push(said(CLICK_OUTRUN))) {
+                    input.events.push(next.event);
                 }
-                input.events.push(next.event);
                 continue;
             };
             // Decided over what everything before it has left.
@@ -372,15 +396,18 @@ impl ViewerApp {
                 pressed.arrived.push_front(next);
                 break;
             }
+            let hold = |field| {
+                Some(Held {
+                    key,
+                    field,
+                    at: now,
+                })
+            };
             // An undo that only moved the caret has still to be done.
             if let Some(field) = pressed.tried.take()
                 && !typing::only_moved_the_caret(ctx, field)
             {
-                pressed.held = Some(Held {
-                    key,
-                    field: Some(field),
-                    at: now,
-                });
+                pressed.held = hold(Some(field));
                 continue;
             }
             // A Mac's browser says no key went up while ⌘ is down.
@@ -388,58 +415,35 @@ impl ViewerApp {
             let repeat = pressed
                 .held
                 .filter(|held| held.key == key && (!unsaid || now - held.at < REPEATS_WITHIN));
-            pressed.held = Some(Held {
-                key,
-                field: repeat.and_then(|held| held.field),
-                at: now,
-            });
+            // The field the hold began in, whose alone its repeats are.
+            let begun_in = repeat.and_then(|held| held.field);
+            pressed.held = hold(begun_in);
             if repeat.is_some() {
-                // The repeats that piled up behind a slow frame are one.
-                while pressed.arrived.front().is_some_and(|behind| {
-                    matches!(&behind.event, egui::Event::Key { key: again, pressed: true, .. } if *again == key)
-                }) {
-                    pressed.arrived.pop_front();
-                }
+                pressed.drop_repeats(key);
                 if !repeats {
                     continue;
                 }
             }
-            let taker = Taker::of(ctx, control);
-            let begun_in = repeat.and_then(|held| held.field);
-            let field = match taker {
-                Taker::Field(field, _) | Taker::Unsettled(field) | Taker::Keeps(field) => {
-                    Some(field)
-                }
-                Taker::Document => None,
-            };
-            if begun_in.is_some() && (begun_in != field || matches!(taker, Taker::Keeps(_))) {
-                continue;
-            }
-            match taker {
+            match Taker::of(ctx, control) {
+                Taker::Field(field, _) | Taker::Unsettled(field)
+                    if begun_in.is_some_and(|begun_in| begun_in != field) => {}
+                Taker::Keeps(_) | Taker::Document if begun_in.is_some() => {}
                 Taker::Field(field, steps) => {
                     stepped = true;
-                    pressed.held = Some(Held {
-                        key,
-                        field: Some(field),
-                        at: now,
-                    });
+                    pressed.held = hold(Some(field));
                     (input.events).extend(core::iter::repeat_n(next.event, steps));
                 }
                 Taker::Unsettled(field) => {
                     stepped = true;
-                    // As it was: the next frame decides the same press.
-                    pressed.held = repeat;
                     pressed.tried = Some(field);
+                    // As it was: the next frame decides the same press.
+                    pressed.held = repeat.and(hold(begun_in));
                     input.events.push(next.event.clone());
                     pressed.arrived.push_front(next);
                     break;
                 }
                 Taker::Keeps(field) => {
-                    pressed.held = Some(Held {
-                        key,
-                        field: Some(field),
-                        at: now,
-                    });
+                    pressed.held = hold(Some(field));
                     self.notices.push(said(NOTHING_TO_PUT_BACK));
                     break;
                 }
