@@ -30,3 +30,4 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 - R1 report 10:52:15Z: NOT-MERGEABLE-AS-IS, 1 / 4 / 2, ratings 4 / 3 / 3. Kept rows: R1 `6f72d53b8` on `pcert/review-10026-a`, R2 `abaf83ed4` on `pcert/review-10026-b`.
 - Adjudicated union (unblinded) to the implementer's session at 10:54Z, before the blind coding returned. A span along a seam (R1 MAJOR, R2 MINOR): TAKEN. Missed readers (R2 MAJOR, R1 MINOR): TAKEN. Unpinned parts, the volume pad, the README citation, the wrap spellings: TAKEN. ARGUED DOWN: rows in the slow set, the `LazyCell` reading, the `InfSpeed` arm, the `Inventory` label, the re-exports' visibility.
 - Blind coding: byte 173, so A is R2 and B is R1. Reports in `PR-10026/`.
+- Blind coding returned (Opus subagent; its exact version to be read from the harness): 31 findings, 12 bilateral, 14 unilateral to A (R2), 5 to B (R1), none above MINOR. No tally candidate. Three contradictions of fact, in `coding.md`.
