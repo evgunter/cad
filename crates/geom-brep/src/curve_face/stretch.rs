@@ -83,16 +83,16 @@ pub fn stretch<T: geom::StoresFoot>(
     }
 }
 
-/// **The part of `span` near `surface` about the parameters `about`**: a
-/// run of the span that holds `about` and every point of the span joined
-/// to it by points within twice the band's escalation of the surface.
+/// **A run of `span` that holds every point of it joined to `at` near
+/// `surface`**: joined by points of the span within twice the band's
+/// escalation of the surface. It may hold more, so a point's place in it
+/// says nothing of whether the span stayed near the surface on the way
+/// there ([`super::carrier_distance::between`] says that).
 ///
 /// Each end of the run is an end of the span, or a point decided past
 /// twice the escalation from the surface (`curve_face_near_surface`), read
-/// at the probes of a stretch ([`reach_toward`]). Nothing is read between
-/// the probes, and nothing rests there: a run of the span within that
-/// distance of the surface cannot leave `about` without passing a point
-/// where it is not, so the run given holds all of it, and may hold more.
+/// at the probes of a stretch ([`reach_toward`]), which step over what lies
+/// between them.
 ///
 /// On a surface with no distance here (a spindle's sheet, a spline) it is
 /// the whole span.
@@ -100,18 +100,12 @@ pub fn stretch<T: geom::StoresFoot>(
 pub(super) fn near_surface<T: Decide>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
-    (from, to): (T, T),
+    at: T,
     band: Band,
 ) -> (T, T) {
     let (t0, t1) = super::ascending(span.params());
-    let height = |q: Point3<T>| match super::carrier_distance::distance(surface, q) {
-        Some((dist, ..)) => Some(dist),
-        // A cone's implicit residual is its elevation, the distance itself.
-        None => (surface.kind() == geom::SurfaceKind::Cone)
-            .then(|| crate::implicit_residual(surface, q)),
-    };
     let far = |q: Point3<T>| {
-        height(q).is_some_and(|dist| {
+        super::carrier_distance::height(surface, q).is_some_and(|(dist, _)| {
             decided_past(
                 "curve_face_near_surface",
                 Margin::of(dist.abs()).less(band.escalate()),
@@ -119,10 +113,9 @@ pub(super) fn near_surface<T: Decide>(
             )
         })
     };
-    let within = |t: T| t.max(t0).min(t1);
     (
-        reach_toward(span, &far, within(from), t0, band).1,
-        reach_toward(span, &far, within(to), t1, band).1,
+        reach_toward(span, &far, at, t0, band).1,
+        reach_toward(span, &far, at, t1, band).1,
     )
 }
 

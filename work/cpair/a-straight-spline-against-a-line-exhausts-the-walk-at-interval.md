@@ -39,6 +39,9 @@ and 1e-12 alike:
 (`curve_face::read`, `curve_face::located`) with a straight spline
 edge. The refused member's window is the whole span
 (`Span::window_near`), so the refusal is not confined to the crossing.
-SCALAR's row above waits on it: DL5.2 asks that an `Interval` run and an
-`f64` run read a crossing on a trim edge the same way, and today both
-do.
+SCALAR's row above no longer waits on it: a crossing on a trim edge
+reads the edge at both scalars, `Interval` at a point of the spline it
+searches for beside each edge (`face_reading::on_the_trim`). The two
+scalars still do not read alike in the band's gap: there `f64` refuses
+with the margin it read, and `Interval` refuses as unread
+(`face_reading_rows::an_interval_crossing_is_read_against_the_trim_or_refused_as_unread`).

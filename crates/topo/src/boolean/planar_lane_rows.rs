@@ -315,6 +315,7 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
                     &super::door_escalates,
                 )
             },
+            &|why| panic!("no crossing of the ellipse is read beside the trim: {why:?}"),
         ),
     );
     assert!(
@@ -432,4 +433,55 @@ fn a_dip_within_the_band_in_the_gap_is_each_ends_touch() {
         ),
         "the crescent's tip is each end's touch, by its runs: {answer:?}"
     );
+}
+
+/// **An arc that crosses a face twice, the second time on its trim edge, is
+/// split at both.** A unit circle's rim stands `over` zero bands past the
+/// brick's face at its top, and leaves through the face's edge
+/// `y = c`; its first crossing stands at `y = -c`, inside the face.
+#[test]
+fn an_arc_through_a_face_and_out_over_its_trim_edge_is_split_at_both_crossings() {
+    let mut wrong = Vec::new();
+    for over in [12.0, 15.0, 19.0, 25.0, 40.0] {
+        let h = over * band().zero();
+        let c = (h * (2.0 - h)).sqrt();
+        let mut sheet = Body::<f64>::new();
+        crate::test_support_fixtures::cyl_wall_sheet(
+            &mut sheet,
+            crate::test_support_fixtures::CylFrame::canonical(1.0),
+            (-1.0, 1.0),
+            (0.0, 2.0),
+            Tol::witness(),
+        );
+        let b: Body<f64> = crate::test_support_fixtures::brick(
+            (1.0 - h, 2.0),
+            (-1.0, c),
+            (-0.5, 0.5),
+            Tol::witness(),
+        );
+        let face = b
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&f| {
+                crate::face_normal::face_plane(&b, f)
+                    .is_some_and(|p| p.normal.dot(Vec3::unit_x()) < -0.5)
+            })
+            .expect("the brick's face");
+        let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            on_face(sweep_a(&sheet, &b), face)
+        }));
+        let at = |y: f64| {
+            got.as_ref().is_ok_and(|all| {
+                all.iter()
+                    .any(|p| (p.y - y).abs() < 0.1 * c && p.z.abs() < 0.1)
+            })
+        };
+        if !at(-c) {
+            wrong.push(format!(
+                "{over} over, half chord {c:e}: {:?}",
+                got.as_ref().ok()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

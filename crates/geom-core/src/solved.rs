@@ -16,7 +16,7 @@
 //! hands on ([`Reach`]) is the enclosure's: its length along, the band's
 //! zero across. The value leaves with that bound ([`Admitted`]), so a
 //! reader that decides where the value stands decides for every
-//! candidate ([`decide_reaching`], [`Reach::bands`]) and not for the one
+//! candidate ([`decide_reaching`]) and not for the one
 //! drawn. What it does not hold: that the residual measures the
 //! candidate's point (a residual that ignores its argument admits
 //! anything inside the enclosure), that the enclosure is one its search

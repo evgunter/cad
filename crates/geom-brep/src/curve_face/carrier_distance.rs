@@ -587,6 +587,137 @@ pub fn run_within_reading<T: Decide>(
     reading
 }
 
+/// **Whether a span stays on a surface between two of its points**
+/// ([`between`]).
+#[derive(Clone, Copy, Debug)]
+pub enum Between {
+    /// Every point of the run is decided within the band's zero of the
+    /// surface.
+    Stays,
+    /// A point of the run is decided off the surface.
+    Leaves,
+    /// Neither: a point of the run read in the band's gap (with its
+    /// diagnosis) and none found off, or the run not read out within
+    /// [`RUN_BUDGET`] pieces, or a surface with no distance here (a
+    /// spindle's sheet, a spline).
+    Undecided(Option<geom_core::Indeterminate>),
+}
+
+/// **[`Between`] for the run of `carrier` between two parameters.** The run
+/// is halved until each piece is one of:
+///
+/// - within the band's zero throughout, by the upper end of its
+///   [`piece_range`];
+/// - within the band's escalation throughout, by the same bound, with its
+///   middle in the gap: no point of it is decided off, and one is not
+///   decided on;
+/// - one whose middle is decided off, which ends the walk.
+///
+/// So `Stays` is a certificate, and `Leaves` rests on a point read, never
+/// on what a probe steps over. An end rule's reading ([`run_reading`]) is
+/// not this one: it stops at the first middle in the gap and reads a run
+/// with such an end as not joined, neither of which says the span left.
+pub(super) fn between<T: Decide>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    run: (T, T),
+    band: Band,
+) -> Between {
+    let run = super::ascending(run);
+    let Some(rho) = reach(surface).or_else(|| cone_reach(surface, carrier, run, band)) else {
+        return Between::Undecided(None);
+    };
+    let speed = geom::carrier_speed::speed_between(carrier, run.0, run.1).1;
+    let bend = geom::carrier_speed::curvature_hi_over(carrier, run);
+    // `bound` scaled so the band's zero stands at its escalation: a bound
+    // on it within the zero is one on the distance within the escalation.
+    let to_zero = T::from_f64(band.zero() / band.escalate());
+    let mut in_gap = None;
+    let piece = |(a, b): (T, T)| {
+        let mid = geom::mid_param(a, b);
+        let Some((dist, normal)) = height(surface, carrier.eval(mid)) else {
+            return Step::Stop(Between::Undecided(None));
+        };
+        let gap = match decide("curve_face_between_at", Margin::of(dist), band) {
+            Ok(Sign::Positive | Sign::Negative) => return Step::Stop(Between::Leaves),
+            Err(diag) => Some(diag),
+            Ok(Sign::Zero) => None,
+        };
+        let ell = geom_core::bisect::reach(speed, (a, b));
+        let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
+            matches!(
+                decide("curve_face_between_off_axis", Margin::of(axis_gap), band),
+                Ok(Sign::Positive)
+            )
+        });
+        let (_, bound) = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
+        let within = |bound: T| {
+            matches!(
+                decide("curve_face_between", Margin::of(bound), band),
+                Ok(Sign::Zero)
+            )
+        };
+        match gap {
+            None if within(bound) => Step::Settled,
+            Some(diag) if within(bound * to_zero) => {
+                in_gap.get_or_insert(diag);
+                Step::Settled
+            }
+            _ => Step::Halve([(a, mid), (mid, b)]),
+        }
+    };
+    match bisect_within([run], &mut Budget::new(RUN_BUDGET), piece) {
+        Ok(Some(stop)) => stop,
+        Ok(None) if in_gap.is_none() => Between::Stays,
+        Ok(None) | Err(_) => Between::Undecided(in_gap),
+    }
+}
+
+/// **A point's signed distance from the surface and the unit normal
+/// there**: [`distance`]'s, and a cone's, whose implicit residual is its
+/// elevation, the distance itself ([`crate::cone_elevation`]). `None` on a
+/// spindle's sheet and a spline.
+pub(super) fn height<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<T>)> {
+    match distance(surface, q) {
+        Some((dist, _, normal)) => Some((dist, normal)),
+        None => (surface.kind() == geom::SurfaceKind::Cone).then(|| {
+            (
+                crate::implicit_residual(surface, q),
+                crate::implicit_gradient(surface, q),
+            )
+        }),
+    }
+}
+
+/// **The least reach of a cone over a run of `carrier`**: at slant `L` from
+/// the apex its medial axis stands `L·tan α` in along the normal (the
+/// cone's axis) and `L·cot α` out (the plane through the apex square to
+/// it), so the lesser of the two at the least slant the run has. A point's
+/// foot stands no nearer the apex than the point does, less its height,
+/// which is within the band's escalation where a piece is read. Where the
+/// run may reach the apex this is no positive length, and no piece reads
+/// clear of the medial axis.
+fn cone_reach<T: Decide>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    run: (T, T),
+    band: Band,
+) -> Option<MedialDistance<T>> {
+    let &geom::Surface::Cone {
+        frame, half_angle, ..
+    } = surface
+    else {
+        return None;
+    };
+    let speed = geom::carrier_speed::speed_between(carrier, run.0, run.1).1;
+    let mid = carrier.eval(geom::mid_param(run.0, run.1));
+    let slant = (mid - frame.origin()).norm()
+        - geom_core::bisect::reach(speed, run)
+        - band.escalate_width().at::<T>();
+    let (sin, cos) = half_angle.get().sin_cos();
+    Some(MedialDistance::Bounded(slant * (sin / cos).min(cos / sin)))
+}
+
 /// **Which side of a surface a span leaves one of its ends to**
 /// ([`departure`]), by the surface's [`distance`]: along its normal, or
 /// against it, or on it.

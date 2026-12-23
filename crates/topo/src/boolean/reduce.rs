@@ -1145,6 +1145,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 face,
                                 edge: edge_key,
                                 band,
+                                trim: None,
                             },
                         });
                         continue;
@@ -1288,6 +1289,13 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // root's place or order where the placement does, and the
             // typed frontier for what the band cannot part
             // ([`plane_refused`]).
+            let frontier = |trim| BooleanError::CurvedPierceUnsupported {
+                operand: x_is,
+                face,
+                edge: edge_key,
+                band,
+                trim,
+            };
             let refused = |why| {
                 plane_refused(
                     why,
@@ -1297,13 +1305,15 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         )),
                         diag,
                     },
-                    || BooleanError::CurvedPierceUnsupported {
-                        operand: x_is,
-                        face,
-                        edge: edge_key,
-                        band,
-                    },
+                    || frontier(None),
                 )
+            };
+            // A crossing whose side of the face's trim is not read.
+            let beside = |why| match why {
+                super::face_reading::TrimWhy::InBand(diag) => {
+                    door_escalates(BooleanDecision::Crossing(CrossingDecision::OnEdge), diag)
+                }
+                super::face_reading::TrimWhy::Unread(trim) => Err(frontier(Some(trim))),
             };
             let unstored = |why| crossing_unstored(why, (x_is.other(), face), &door_escalates);
             // What an end owns is `cross`'s answer, and whether its vertex
@@ -1375,7 +1385,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     &span,
                     answer,
                     band,
-                    (&door_escalates, &refused, &unstored),
+                    (&door_escalates, &refused, &unstored, &beside),
                 )?;
                 match verdict {
                     SpanVerdict::Pierce { t, p, at, on } if straddle => {
@@ -1592,7 +1602,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         &span,
                         answer,
                         band,
-                        (&door_escalates, &refused, &unstored),
+                        (&door_escalates, &refused, &unstored, &beside),
                     )?),
                     _ => None,
                 }
@@ -1723,6 +1733,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     SpanVerdict::Miss
                     | SpanVerdict::LiesOn
                     | SpanVerdict::Unsettled
+                    | SpanVerdict::BesideTrim(_)
                     | SpanVerdict::AtApex,
                 ) => {
                     return Err(BooleanError::ClassificationInvariant {
@@ -3334,12 +3345,14 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ) -> Result<CurvedEvent<T>, BooleanError> {
     let (edge_key, edge) = (view.key(), view.record());
     let surface = y.proven_face(face).expect_described().clone();
-    let frontier = || BooleanError::CurvedPierceUnsupported {
+    let pierce_unread = |trim| BooleanError::CurvedPierceUnsupported {
         operand: x_is,
         face,
         edge: edge_key,
         band,
+        trim,
     };
+    let frontier = || pierce_unread(None);
     // A root door's decision read in band (a classifying sign in the gap,
     // or a root finder's touch) of a span the face may hold: the decision
     // escalates, located at the edge and the face.
@@ -3884,6 +3897,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // rows that routed here, and a contradiction between
                 // two certified predicates keeps the door.
                 SpanVerdict::LiesOn | SpanVerdict::Miss | SpanVerdict::Unsettled => Err(frontier()),
+                SpanVerdict::BesideTrim(trim) => Err(pierce_unread(Some(trim))),
                 SpanVerdict::AtApex => Err(at_apex()),
                 SpanVerdict::NoInterior | SpanVerdict::Elsewhere | SpanVerdict::OffFace => {
                     // UNDECLARED: the undeclared `NoInterior` rule
@@ -4036,6 +4050,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     lying_on(&arc, y, contacts)?.ok_or_else(frontier)
                 }
                 SpanVerdict::AtApex => Err(at_apex()),
+                SpanVerdict::BesideTrim(trim) => Err(pierce_unread(Some(trim))),
                 _ => Err(frontier()),
             }
         }
@@ -4060,7 +4075,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 &escalate,
             )?;
-            straddle_event(verdict, frontier, at_apex)
+            straddle_event(verdict, pierce_unread, at_apex)
         }
         // **Both endpoints on one side of a TORUS or a CONE, or of
         // anything along a CIRCLE: the roots decide, with no endpoint
@@ -4114,6 +4129,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 | SpanVerdict::Miss
                 | SpanVerdict::OffFace => Ok(CurvedEvent::None),
                 SpanVerdict::LiesOn | SpanVerdict::Unsettled => Err(frontier()),
+                SpanVerdict::BesideTrim(trim) => Err(pierce_unread(Some(trim))),
                 SpanVerdict::AtApex => Err(at_apex()),
             }
         }
@@ -4188,8 +4204,11 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // (a wall or a sphere), so its zero set is one
                 // point or one interval and a fragment's ends
                 // see it: deferred for the fragments.
-                SpanVerdict::Unsettled if covered => Ok(CurvedEvent::Deferred),
+                SpanVerdict::Unsettled | SpanVerdict::BesideTrim(_) if covered => {
+                    Ok(CurvedEvent::Deferred)
+                }
                 SpanVerdict::Unsettled => Err(frontier()),
+                SpanVerdict::BesideTrim(trim) => Err(pierce_unread(Some(trim))),
             }
         }
     }
@@ -4386,6 +4405,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
         face,
         edge: edge_key,
         band,
+        trim: None,
     };
     if !geom_brep::curve_face::route(curve.carrier().kind(), kind).implemented {
         return Err(unbuilt());
@@ -4500,11 +4520,17 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
     })
 }
 
-/// The boundary pass and the boundary pre-pass read one point of a
-/// face's boundary two ways ([`spline_face`]).
-fn disagree() -> BooleanError {
+/// **The boundary pass puts a point on a face's boundary and the boundary
+/// pre-pass puts it on no member** ([`spline_face`],
+/// [`super::face_reading`]'s trim side). Both read one point of one body
+/// against one boundary, by its distance from the member, at the one band.
+/// The pass's is within the band's zero; the pre-pass's `None` is a distance
+/// decided past the escalation, and a rounding's difference lands in the gap
+/// between, which refuses. So no sound body gives this: a kernel fault.
+pub(super) fn disagree() -> BooleanError {
     BooleanError::ClassificationInvariant {
-        what: "spline face: the boundary pass and the boundary pre-pass place one point apart",
+        what: "the boundary pass and the boundary pre-pass place one point of a face's \
+               boundary apart",
     }
 }
 
@@ -5618,6 +5644,10 @@ pub(super) enum SpanVerdict<T: geom_core::Real> {
     /// The root door reached a limit ([`Unsettled`](geom_brep::roots::Unsettled)), or has no lane for
     /// the pair, and the caller keeps its own typed frontier door.
     Unsettled,
+    /// A crossing strictly inside the span whose side of the face's trim is
+    /// not read ([`super::face_reading::FaceCrossings::BesideTrim`]): as
+    /// [`Self::Unsettled`], the frontier door saying what is not read.
+    BesideTrim(super::TrimUnread),
     /// A root within the band of a cone's apex
     /// ([`Unsettled::AtApex`](geom_brep::roots::Unsettled::AtApex)): the caller refuses
     /// [`BooleanError::CrossingAtConeApex`].
@@ -5779,6 +5809,18 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
             why,
         }),
     };
+    let beside = |why| {
+        refuse(match why {
+            super::face_reading::TrimWhy::InBand(diag) => escalated(diag),
+            super::face_reading::TrimWhy::Unread(trim) => BooleanError::CurvedPierceUnsupported {
+                operand: x_is,
+                face,
+                edge: edge_key,
+                band,
+                trim: Some(trim),
+            },
+        })
+    };
     let span = geom_brep::curve_pair::Span::new(carrier, params);
     let verdict = span_verdict(
         (y, x_is.other(), face),
@@ -5786,7 +5828,12 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         &span,
         answer,
         band,
-        (&|_, diag| Err(nappe_gap(diag)), &refused, &unstored),
+        (
+            &|_, diag| Err(nappe_gap(diag)),
+            &refused,
+            &unstored,
+            &beside,
+        ),
     )?;
     Ok(SplineRead {
         verdict,
@@ -5872,6 +5919,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
         face,
         edge: edge_key,
         band,
+        trim: None,
     };
     let located = |decision, diag| BooleanError::CurvedPierceEscalated {
         operand: x_is,
@@ -6101,6 +6149,12 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
             escalate,
             &|why| crossing_refused(why, carrier, surface, escalate),
             &|why| crossing_unstored(why, (operand, face), escalate),
+            &|why| match why {
+                super::face_reading::TrimWhy::InBand(diag) => {
+                    escalate(BooleanDecision::BoundaryMeeting, diag)
+                }
+                super::face_reading::TrimWhy::Unread(trim) => Ok(SpanVerdict::BesideTrim(trim)),
+            },
         ),
     )
 }
@@ -6170,10 +6224,11 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
     span: &geom_brep::curve_pair::Span<'_, T>,
     answer: Result<geom_brep::curve_face::Crossings<T>, geom_brep::curve_face::CrossRefusal<T>>,
     band: Band,
-    (escalate, refused, unstored): (
+    (escalate, refused, unstored, beside): (
         &impl Fn(BooleanDecision, geom_core::Indeterminate) -> Result<SpanVerdict<T>, BooleanError>,
         &impl Fn(geom_brep::curve_face::CrossWhy) -> Result<SpanVerdict<T>, BooleanError>,
         &impl Fn(geom_brep::curve_face::StoreRefusal) -> Result<SpanVerdict<T>, BooleanError>,
+        &impl Fn(super::face_reading::TrimWhy) -> Result<SpanVerdict<T>, BooleanError>,
     ),
 ) -> Result<SpanVerdict<T>, BooleanError> {
     // The sweep splits the edge at the crossing the face holds, so each
@@ -6192,6 +6247,7 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
         FaceCrossings::Apart => return Ok(SpanVerdict::Miss),
         FaceCrossings::Refused(window) => return refused(window.why),
         FaceCrossings::Unstored(why) => return unstored(why),
+        FaceCrossings::BesideTrim(why) => return beside(why),
         FaceCrossings::Met { meetings, windowed } => (meetings, windowed),
     };
     let (meetings, windowed) = meetings;
@@ -6560,7 +6616,7 @@ fn covered_posture<T: Decide>(
 /// where the verdict says no crossing (below).
 fn straddle_event<T: geom_core::Real>(
     verdict: SpanVerdict<T>,
-    frontier: impl Fn() -> BooleanError,
+    frontier: impl Fn(Option<super::TrimUnread>) -> BooleanError,
     at_apex: impl Fn() -> BooleanError,
 ) -> Result<CurvedEvent<T>, BooleanError> {
     match verdict {
@@ -6609,7 +6665,8 @@ fn straddle_event<T: geom_core::Real>(
                        with no crossing strictly inside it and no window",
             })
         }
-        SpanVerdict::Unsettled => Err(frontier()),
+        SpanVerdict::Unsettled => Err(frontier(None)),
+        SpanVerdict::BesideTrim(trim) => Err(frontier(Some(trim))),
     }
 }
 
@@ -7760,6 +7817,7 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
                     face,
                     edge: edge_key,
                     band,
+                    trim: None,
                 };
                 // The arm's own end side question, asked of the minted
                 // vertex.

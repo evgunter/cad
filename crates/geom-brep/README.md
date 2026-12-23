@@ -1634,12 +1634,19 @@ reading refuses (`Unsettled::Reach`). In a face's trim the face reading
 asks a crossing's side, solved or searched, of the span against the
 boundary (geom-core DL5.2). Where the crossing's own point reads on a
 boundary member, that is the meeting. Otherwise the boundary pass reads
-the part of the span near the surface about the crossing
-(`curve_face::Stored::near`): a member the span comes within the band of
-there is one meeting with the crossing, which stands at that member;
-where the pass shows the span apart from every member, the crossing's
-own point is every candidate's side; and where it shows neither, the
-reading refuses by the pass's own why. A run of a spline span
+the part of the span that can hold a member one with the crossing
+(`curve_face::Stored::near`, which may hold more). A member met there is
+one meeting with the crossing, which stands at that member, where the
+span is certified on the surface from the crossing to it
+(`curve_face::Stored::until`); where a point of the span between is
+decided off the surface, the member is another crossing's; and where
+neither is shown, the reading refuses. Two such places decided apart
+refuse too, since the crossing is one meeting with at most one of them;
+where the span is shown to meet no member so, the crossing's
+own point is every candidate's side; and where the pass could not read
+a member there, the reading refuses. The parameter a member's meeting
+is split at carries the tangent of the equation it solves
+(`curve_face::stored_beside`). A run of a spline span
 within the band of the surface over part of the span is an undecided
 window, and no run meeting is read. The span's meetings with
 the surface are `curve_face::cross(span, surface, band)`: the pose
