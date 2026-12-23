@@ -538,8 +538,10 @@ fn intractable_poses_refuse_on_reach() {
 /// falling by 2.36 per unit of `ρ`. The bump is the graph
 /// `z = 18·(¼ − x²/16)·(¼ − y²/16)`, whose slope is under 1.6 everywhere.
 /// So along every ray from the axis the cone starts above the bump and
-/// crosses it once: one loop, about the axis (essential on the cone),
-/// reaching no side of the bump, whose corners the cone passes under.
+/// crosses it once: one loop, about the axis, reaching no side of the
+/// bump, whose corners the cone passes under. The loop is essential on the
+/// cone, which a spline pair's arm does not read, so it claims it on
+/// neither (module docs, "an arm that does not read it claims none").
 #[test]
 fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
     let angle = 0.4;
@@ -561,12 +563,7 @@ fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
             *single && !part.unbounded && part.reaches.is_none(),
             "{what}: {s:?}"
         );
-        let (on_cone, on_bump) = if what.starts_with("the cone") {
-            (part.essential_f, part.essential_g)
-        } else {
-            (part.essential_g, part.essential_f)
-        };
-        assert!(on_cone && !on_bump, "{what}: {s:?}");
+        assert!(!part.essential_f && !part.essential_g, "{what}: {s:?}");
         let w = part.witness.expect("a loop has its witness");
         let off_cone = w.x.hypot(w.y) * angle.cos() - (3.0 - w.z) * angle.sin();
         let off_bump = w.z - 18.0 * (0.25 - w.x * w.x / 16.0) * (0.25 - w.y * w.y / 16.0);
