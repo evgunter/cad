@@ -44,7 +44,7 @@ to end.
 
 | order | item | cost | status |
 |---|---|---|---|
-| 1 | `census-cross-solid-curved-pairs-undecidable-on-shell-results` | X (16) | open: the touching half. Its 2026-11-03 sections say the D10 hold has lifted and what the half needs; cut it into its own row at dispatch |
+| 1 | `census-cross-solid-curved-pairs-undecidable-on-shell-results` | X (16) | parked on EMBEDGATE's `the-at-rest-gate-certifies-embedding`: the touching half, decided on PR 9881 (the embedding question reads two solids' faces, and each shell is decided outside the other solid) |
 | 2 | `boolean-door-runs-the-census-over-its-result` | H | parked on 1 |
 | 3 | `a-near-tangent-vertex-lands-within-the-band-of-a-face-and-ships-unrecorded` | M | parked on 2 |
 | 4 | `a-result-that-is-only-a-sliver-shell-passes-the-door` | M | parked on 2: under pairs only (PR 4690), its residue is the door census; 11 needles at ε 1e-9 and 34 `rc_wide` lines at 1e-6 ship (PR 4783) |
