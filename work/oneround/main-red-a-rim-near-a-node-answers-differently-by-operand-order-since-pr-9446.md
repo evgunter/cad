@@ -33,10 +33,10 @@ before d16 and are about other rims.
 
 ## Not a wrong answer
 
-Read on `oneround/main-reds` before PR 9825's fix pass, at the default
-ε, 1e-6 and 1e-12: every body the row builds (147 of 150 cells) is
-valid at tier 3 and has the right volume. What differs is only whether
-a cell builds:
+The row has 528 cells. Run with its assertions removed, at 1e-6, 1e-9 and
+1e-12, it builds 147, 147 and 150 bodies, and all 444 pass a validity
+gate with the right volume. What differs by operand order is only
+whether a cell builds:
 
 - "both caps, B's past the station, 1 zero off": A-first builds, B-first
   escalates, at 1e-6 and at 1e-12.
@@ -44,8 +44,10 @@ a cell builds:
   row does not type,
   `Join(Euler(DescriptionUncertified { EndpointStart, carrier_endpoint_start }))`,
   where the row expects a typed refusal or a body.
-- The poses that went by order at 0.3 and at 1·√escalate now build in
-  all six cells.
+- At 0.3·√escalate, at 1e-6, two poses still answer by order: "the rim's
+  vertex beyond B's cap" refuses `B ∩ A`, and "the partner's seam"
+  refuses `B ∩ A` and `A ∖ B`; in both `A ∩ B` builds. At 1e-9 and
+  1e-12 the poses at 0.3 and at 1·√escalate build in all six cells.
 
 So the fix is to make the B-first reading reach what the A-first one
 does, or to type the refusal both ways. Neither is a soundness repair.
