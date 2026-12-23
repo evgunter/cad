@@ -2,16 +2,17 @@
 id: every-loop-of-one-shape-is-numbered-zero-in-the-picture
 kind: issue
 title: in the viewport every circle and rectangle of a profile is labelled 0, where the pane says loop 0 to loop 4
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/path-steps
 ---
 
 
 ## Finding
 
-Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time.
+Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time, and replayed with the same result on `4e28e7d0e`.
 
 A profile with a rectangle and four circles draws five labels in the
 picture, and all five read `0`. They are step numbers, and each of these

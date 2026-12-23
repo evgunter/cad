@@ -932,9 +932,9 @@ pub struct EdgeInBand {
     /// reference was there to read by.
     pub face: Option<FaceKey>,
     /// The K row of the gate that refused: in band, or a decided zero
-    /// where a side was needed. `None` where no gate's margin refused (a
-    /// tie's slack moved a decided reading, an arc's crossing was left
-    /// unplaced, or no reference read).
+    /// where a side was needed. `None` where no gate's margin refused (the
+    /// distance between two vertices moved a decided reading, an arc's
+    /// crossing was left unplaced, or no reference read).
     pub predicate: Option<&'static str>,
 }
 
