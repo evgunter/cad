@@ -2659,10 +2659,10 @@ fn free_residual<T: Decide>(
         .map(|s| crate::pcurve_cache::orthonormal_chart(s))
         .collect();
     let at = |t: T| {
-        let p = carrier.eval(free(t));
+        let t = free(t);
         twins
             .iter()
-            .map(|twin| crate::implicit::implicit_residual(twin, p))
+            .map(|twin| crate::implicit::residual_along(twin, carrier, t))
             .collect::<Vec<T>>()
     };
     let residuals: Vec<T> = match carrier {

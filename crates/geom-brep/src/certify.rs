@@ -4994,13 +4994,14 @@ fn anchored<T: Real>(line: &geom::Line<T>, ends: (Point3<T>, Point3<T>)) -> Edge
 /// edge's `ends` from `line`, and of `run`, the line over the edge, from
 /// the edge's `surfaces`. `None` where a surface has no height in closed
 /// form.
-fn holding_spare<T: Real>(
+fn holding_spare<T: Decide>(
     line: &geom::Line<T>,
     run: &EdgeLine<T>,
     ends: (Point3<T>, Point3<T>),
     surfaces: [&Surface<T>; 2],
     band: Band,
 ) -> Option<T> {
+    let carrier = Curve3::Line(run.line);
     let mut miss = line.distance(ends.0).max(line.distance(ends.1));
     for surface in surfaces {
         let flat = matches!(surface, Surface::Plane { .. });
@@ -5008,8 +5009,12 @@ fn holding_spare<T: Real>(
             if flat && i != 0 && i != CERT_SAMPLES - 1 {
                 continue;
             }
-            let at = run.line.at(sample_param(T::zero(), run.length, i));
-            let (off, _) = crate::curve_face::carrier_distance::height(surface, at)?;
+            let t = sample_param(T::zero(), run.length, i);
+            let off = if flat {
+                crate::implicit::residual_along(surface, &carrier, t)
+            } else {
+                crate::curve_face::carrier_distance::height(surface, run.line.at(t))?.0
+            };
             miss = miss.max(off.abs());
         }
     }
@@ -6512,7 +6517,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     "carrier_on_surface_1",
                     CertCheck::SurfaceResidual { surface: *k1 },
                     i,
-                    Margin::of(implicit_residual(surf1, p)),
+                    Margin::of(crate::implicit::residual_along(surf1, &spec.carrier, t)),
                     band,
                     &mut max_residual,
                 )?;
@@ -6520,7 +6525,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     "carrier_on_surface_2",
                     CertCheck::SurfaceResidual { surface: *k2 },
                     i,
-                    Margin::of(implicit_residual(surf2, p)),
+                    Margin::of(crate::implicit::residual_along(surf2, &spec.carrier, t)),
                     band,
                     &mut max_residual,
                 )?;

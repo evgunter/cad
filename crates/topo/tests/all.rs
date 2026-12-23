@@ -102,6 +102,8 @@ mod a_glued_class_is_read_whole;
 mod a_keel_on_the_floor_subtracts_as_a_slit;
 #[path = "a_keel_wrapped_at_both_ends_splits_as_a_ring.rs"]
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
+#[path = "a_kept_line_splits_over_a_box.rs"]
+mod a_kept_line_splits_over_a_box;
 #[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
 mod a_rim_moved_down_a_chain_keeps_its_arm;
 #[path = "a_rotation_squares_a_line_direction_how_often.rs"]
