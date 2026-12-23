@@ -424,6 +424,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("LINK_WEDGE"),
     NameCarrier::Const("SELF_INTERSECTION_MONOTONE"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_SIDE"),
+    NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_BEND"),
+    NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_DEPTH"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE"),
     // The opposed pair's depth, read in turn through the reader door
     // (`census.rs`, `pm_census_opposed_sink_corner`).
