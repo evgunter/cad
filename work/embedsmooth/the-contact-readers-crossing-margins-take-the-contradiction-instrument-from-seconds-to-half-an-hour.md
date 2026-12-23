@@ -2,10 +2,13 @@
 id: the-contact-readers-crossing-margins-take-the-contradiction-instrument-from-seconds-to-half-an-hour
 kind: issue
 title: Since the whole-edge contact reader (PR 9514) the contradiction instrument spends half an hour on documents it read in seconds, and its corpus row is killed at the nightly's 30-minute end
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: M
+closed: 2026-12-23
+pr: 10178
+branch: embedsmooth/contact-asks-the-tier-once
 ---
 
 Found by GREEN lane D on 2026-12-22, sorting nightlies 50735113468 and 50980679397.
@@ -36,3 +39,15 @@ Three stack samples on main `4a8d1258f4` stand in `geom_core::sym::contradiction
 Name the dear margin (`counts` by predicate, or the profile's `Instrument` origin), then either give the tier a spelling of it that stays small, or withhold it from the instrument with the reason, as the growth guard's withheld margins are. The row is a gating slow row: it is not trimmed or ignored, and it is held here until then.
 
 Reproduce: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=m10_sym_profile_interval::the_plates_largest_form_is_under_the_growth_guard)'` (the quicker of the two).
+
+## Closed
+
+Closed by PR 10178. Timed per decision on the plate row, the dear margin was the definite **touch** at each crease: 75 of them took 224 s of a 240 s run. The crossings, asked after it, found its forms in the memo; with the touches out of the way they cost as much.
+
+Both are bounds over a piece, so they are decided as bounds (`Margin::hull_bound`), and the instrument counts them (`Report::bounds`) and does not walk them. The reason is on that field. CPU time on one box, at `48ce8e0285` and at the PR's head:
+
+| row | before | after |
+|---|---|---|
+| `the_measured_documents_contradict_nothing_at_sym_interval` | 25.2 s | 26.6 s |
+| `the_plates_largest_form_is_under_the_growth_guard` | 5.4 s | 6.7 s |
+| `sym11_the_exact_channel_never_contradicts_past_the_ceiling`, ε 1e-12 | 18.9 s | 25.9 s |

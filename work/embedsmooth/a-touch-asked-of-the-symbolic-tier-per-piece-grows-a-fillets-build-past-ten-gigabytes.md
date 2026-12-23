@@ -2,10 +2,13 @@
 id: a-touch-asked-of-the-symbolic-tier-per-piece-grows-a-fillets-build-past-ten-gigabytes
 kind: issue
 title: The whole-edge contact reader asks a touch of the symbolic tier piece by piece, so a fillet at Sym<Interval> that built in 1 GB passes 5 GB unfinished, and the composed tour's rows take the nightly's runners
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+closed: 2026-12-23
+pr: 10178
+branch: embedsmooth/contact-asks-the-tier-once
 ---
 
 Found by GREEN lane D on 2026-12-23, bisecting VIGIL's `work/green/main-red-the-composed-tour-interval-rows-outgrow-a-hosted-runner.md`.
@@ -51,3 +54,16 @@ Options, not weighed here: ask the tier once, of the whole edge's form (an ident
 Done when `spine` and `box` are back near 1 GB, and `lanes` and `zero-width` near 6 GB, each finishing in the minutes it took at `48ce8e0285`.
 
 Reproduce, with an eye on the process's memory: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair)'` at `48ce8e0285` and at `cee484d9fd` (default ε; the quickest of the four).
+
+## Closed
+
+Closed by PR 10178. Timed per decision on `box`, the numbers read every touch Zero, and the tier was then asked whether the Zero is an identity, which only marks it proven. It answered no, at about 110 s and 690 MB for each of the eight first-cut pieces; none was halved. The form is the hull bound's nested maximum over a piece's coefficients. A contact margin is now decided as a bound (`Margin::hull_bound`): the tier is asked only where the numbers do not decide.
+
+CPU time and peak resident memory on one box, at `48ce8e0285` and at the PR's head:
+
+| row | before | after |
+|---|---|---|
+| `box` | 676 s, 1.25 GB | 713 s, 1.26 GB |
+| `spine` | 1577 s, 1.35 GB | 1729 s, 1.22 GB |
+
+`lanes` and `zero-width` ran together on one hosted runner (probe 51407662455): `zero-width` passed in 697 s and `lanes` finished in 357 s. Their peak memory was not metered; both fitted the runner's 16 GB. `lanes` was red there at `curve_face_stretch_order`, the predicate of main's red that PR 10097 repairs.

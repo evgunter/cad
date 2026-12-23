@@ -589,3 +589,6 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
 - 2026-12-23 — (SECT orchestrator) **PR 9707 is one of the two fixes that take an everyday boolean back**: ball ∪ rod costs about 21 s on main and about 6 s with PRs 9707 and 9957 (counts and times on `the-whole-edge-contact-readers-turn-bound-runs-curved-cuts-three-times-slower`). If its remaining parts would hold it, SECT would gain from the reader's half landing first.
 - 2026-12-23 (BOXFINISH orchestrator): filed `the-contact-reader-drops-a-knot-span-short-in-the-parameter` (P1), a wrong answer of the contact reader on a hand-written chart, found by PR 9843's review and on main too.
 - 2026-12-23 (BOXFINISH orchestrator): filed two rows from the designers on PR 9843's question about C7: `a-lofts-junction-is-described-by-what-its-certificate-answers` (P1) and `a-ripple-within-eps-across-a-short-first-span-reads-as-a-lean` (P2).
+- 2026-12-23: PR 10178 closes the three rows on what the contact reader asks of the symbolic tier, over PR 9707's reader. The dear margin was the touch, asked of the tier after its numbers had read it Zero.
+  - **Filed:** `other-hull-bounds-still-ask-the-symbolic-tier-to-mark-a-zero` (P3).
+  - **For PR 9707's lane:** its branch conflicts with main in `certify.rs`, `contact.rs`, `curvature_arm.rs` and `patch_bound.rs`.

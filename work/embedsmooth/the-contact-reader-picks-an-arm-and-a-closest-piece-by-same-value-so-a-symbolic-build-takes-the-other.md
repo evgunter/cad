@@ -2,10 +2,13 @@
 id: the-contact-reader-picks-an-arm-and-a-closest-piece-by-same-value-so-a-symbolic-build-takes-the-other
 kind: issue
 title: The contact reader picks a ruling's arm and a verdict's closest piece by Real::same_value, so a symbolic build takes the other one
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+closed: 2026-12-23
+pr: 10178
+branch: embedsmooth/contact-asks-the-tier-once
 ---
 
 
@@ -77,3 +80,7 @@ fn a_rulings_arm_is_its_greater_ends_at_every_scalar() {
     }
 }
 ```
+
+## Closed
+
+The ruling's arm was closed by PR 9707, and the closest piece by PR 10178. `closest` compares each margin's end nearest the band on the value channel and keeps the earlier of two that tie, so a dual and a symbolic build record the piece their base does. It picks among decisions already taken and decides nothing. `the_closest_piece_is_the_closest_at_every_scalar` holds it at `f64`, `Interval`, `Dual64`, `Sym<f64>` and `Sym<Interval>`.
