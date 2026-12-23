@@ -26,5 +26,6 @@ per-pair wording, asked after.
 After round 3 A was shown B's per-pair amendment by the orchestrator and
 accepted it, asking that an entry stand on the certified search and that every
 side of every curve tie and rim be read. Before Ev as PR 9881.
-Harness token counts at the last report (cumulative context): A 258677, B 202133
-(B's first-report count, 366956, was before a context cut).
+Harness token counts as reported at each hand-back. A: 211461, 234515, 247638,
+257350, 258677. B: 366956, 152581, 185280, 202133. B's fall after its first
+report is unexplained, so these are not known to be cumulative.
