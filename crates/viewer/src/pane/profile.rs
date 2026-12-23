@@ -80,6 +80,7 @@ impl ViewerBehavior<'_> {
                 .filter(|(at, slot)| *at == node && matches!(slot, SlotId::Profile { .. }))
                 .map(|(_, slot)| (slot, self.drafts.expr_text.clone())),
             focus: self.drafts.step_focus,
+            again: self.drafts.reenter_held(node),
             ..FieldNews::default()
         };
         let held = news.standing.is_some();
@@ -123,8 +124,10 @@ impl ViewerBehavior<'_> {
         }
         match news.standing {
             Some((slot, text)) => {
-                self.drafts.expr_target = Some((node, slot));
-                self.drafts.expr_text = text;
+                self.drafts.hold(crate::drafts::Asked {
+                    field: crate::drafts::EntryField::Slot { node, slot },
+                    text,
+                });
             }
             None if held => {
                 self.drafts.expr_target = None;
@@ -132,13 +135,21 @@ impl ViewerBehavior<'_> {
             }
             None => {}
         }
-        // A refusal's lead is taken as it is heard.
+        // A refusal's lead is taken as it is heard, for the text that
+        // now stands in its field.
+        let asked = (self.drafts.expr_target).map(|(node, slot)| crate::drafts::Asked {
+            field: crate::drafts::EntryField::Slot { node, slot },
+            text: self.drafts.expr_text.clone(),
+        });
         for heard in news.refused.iter().flat_map(|refused| {
             crate::recourse::offers(crate::recourse::Failure::Refused(refused)).heard
         }) {
-            let news = self
-                .drafts
-                .take_heard(heard, self.tools, self.session.committed_doc());
+            let news = self.drafts.take_heard(
+                heard,
+                asked.clone(),
+                self.tools,
+                self.session.committed_doc(),
+            );
             self.notices.extend(news);
         }
     }
@@ -432,17 +443,16 @@ impl ArgDoors for HeldArgs<'_, '_> {
     fn under(&mut self, ui: &mut egui::Ui, row: usize) {
         // Said once, here, under the row: the committed slot's doors
         // below say no refusal of their own.
-        let said = self
-            .standing
-            .as_ref()
-            .filter(|(at, ..)| *at == row)
-            .and_then(|(_, arg, _, why)| {
-                // The argument's own role says its dimension.
-                Some(refusal_words(why.as_ref()?, arg.dimension()))
-            });
+        let said = self.standing.as_ref().filter(|(at, ..)| *at == row);
         super::hold::block(ui, ("refused", self.node, self.index, row), |ui| {
-            if let Some(said) = said {
-                crate::widgets::message_toned(ui, said, &self.theme, frame::Tone::Actionable);
+            if let Some((_, arg, _, why)) = said {
+                // The argument's own role says its dimension.
+                super::properties::standing_note(
+                    ui,
+                    &self.theme,
+                    (why.as_ref())
+                        .map(|why| super::properties::standing_words(why, arg.dimension())),
+                );
             }
         });
         let rows = self.slot_rows(row);
@@ -480,22 +490,6 @@ impl HeldArgs<'_, '_> {
     }
 }
 
-/// **Why a held field's text is refused**, in the words a slot row's
-/// field says it in: a parse refusal as [`super::properties::refused_words`]
-/// puts it for `dimension`, any other as the refusal's sentence.
-fn refusal_words(
-    refusal: &crate::session::Refusal,
-    dimension: pncad::document::Dimension,
-) -> String {
-    match refusal {
-        crate::session::Refusal::Parse(error) => super::properties::refused_words(
-            &crate::session::ParseRefusal(error.clone()),
-            dimension,
-        ),
-        other => crate::shown(other),
-    }
-}
-
 /// **What the edit door's fields hand the pane**, beside the op a
 /// change forms. The refused text standing in a field lives with the slot
 /// door's (`Drafts::expr_target` and `Drafts::expr_text`): the pane
@@ -522,6 +516,9 @@ pub(crate) struct FieldNews {
     /// The step (loop, place) the picture lights on the drawn loop: the
     /// one being edited, else the one whose row the pointer is over.
     pub(crate) lit: Option<(usize, usize)>,
+    /// A text to enter again, at the argument as the person reads it: in,
+    /// once the variable it was refused for is declared.
+    pub(crate) again: Option<(SlotId, String)>,
     /// The field the refused text stands in, where it was drawn this
     /// frame: whose Escape is that text's own.
     pub(crate) standing_field: Option<egui::Id>,
@@ -800,6 +797,12 @@ pub(crate) fn edit_door_ui(
     let committed = props::slot_rows(session.committed_doc(), node);
     let noted = |slot: SlotId| committed.iter().find(|row| row.slot == slot)?.unit;
     let mut faults = Vec::new();
+    if typed.is_empty()
+        && let Some((SlotId::Profile { loop_, step, arg }, text)) = news.again.take()
+        && let (Ok(loop_), Ok(row)) = (usize::try_from(loop_), usize::try_from(step))
+    {
+        typed.push(((loop_, row), arg, HeldEntry::Text(text)));
+    }
     for (at, step) in written {
         match edit.write_step(at, step, notation, &noted) {
             Ok(()) => edit.changed(),
@@ -2596,7 +2599,7 @@ mod tests {
         // **The chord ladder closes the "pick another rung" escape,
         // for any regular polygon and not just this one.** Where the
         // sagitta falls below ε the pieces read as chords, and the
-        // `chord_side` ladder over the polygon's own vertices is
+        // `profile::Gate::ChordSide` ladder over the polygon's own vertices is
         // dⱼ = r(cos(π/n) − cos((2j+1)π/n)): it starts at d₁ = 8s
         // (exactly 8 in the small-angle limit, 7.99994 at n = 1025),
         // climbs with consecutive ratio (j + 2)/j ≤ 3, and tops out
@@ -2608,7 +2611,7 @@ mod tests {
         // "nearest rung is 8s, still under K·ε" step fails outright
         // while at K ≤ 3 the ladder can step over the band. Below
         // r ≈ 1.6e3·ε the chord 2r·sin(π/n) is itself in band or under
-        // ε and `vertex_separation` answers before the ladder does.
+        // ε and `profile::Gate::VertexSeparation` answers before the ladder does.
         //
         // **What guards this.** The claim the literal makes — that the
         // radius clears both walls — is guarded by the row itself: a

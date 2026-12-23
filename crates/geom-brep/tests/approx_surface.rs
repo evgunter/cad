@@ -601,6 +601,15 @@ fn a_plane_section_of_a_curved_fit_certifies_as_the_fits() {
         bare.certificate().max_residual.to_bits(),
         "the Approx operand certifies as its fit, bit for bit"
     );
+    assert!(
+        fitted.certificate().limb_sup > 0.0,
+        "the lane's limbs ran over the fit"
+    );
+    assert_eq!(
+        fitted.certificate().limb_sup.to_bits(),
+        bare.certificate().limb_sup.to_bits(),
+        "and to the same bound"
+    );
 }
 
 /// Offsetting an approximating surface would nest one description

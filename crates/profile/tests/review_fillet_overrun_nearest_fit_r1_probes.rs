@@ -97,7 +97,7 @@ fn following_the_reported_deficit_can_leave_the_same_corner_refusing() {
         Err(e) => assert!(
             past_the_corner(&e).is_some()
                 || matches!(&e, profile::PathError::Escalated { source, .. }
-                    if source.predicate == Some("fillet_leg_fit")),
+                    if source.predicate == Some(profile::Gate::FilletLegFit.key())),
             "a reduction of 0.0482 satisfies the anchor fit, got {e:?}"
         ),
     }
