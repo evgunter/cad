@@ -2,10 +2,12 @@
 id: apex-reaches-read-a-lever-as-a-window-along-the-axis
 kind: issue
 title: Coaxial and apex rows read a lever as a window along an axis
-status: open
+status: review
 opened: 2026-11-23
 priority: P1
 cost: M
+pr: 9984
+branch: sect/apex-window
 ---
 
 Three rows of `geom_brep::intersect` read a lever's length as a window along an axis, where a lever read back as a length is a margin's business (`geom_core::Lever`'s doc):
