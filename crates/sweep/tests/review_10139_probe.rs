@@ -248,3 +248,27 @@ fn review_10139_probe_s6_a_ball_inside_the_cone_tangent_to_its_wall() {
         ],
     );
 }
+
+/// S7: a ball on the axis holding the whole wall of the hole, clear of
+/// the virtual apex: its sphere's two circles stand off the face (above
+/// the plate, and on the other nappe).
+#[test]
+fn review_10139_probe_s7_a_ball_holding_the_whole_wall_clear_of_the_apex() {
+    let tol = Tol::witness();
+    let (c, r) = (0.8_f64, 1.4_f64);
+    let slab = |y: f64| PI * (r * r * y - (y - c).powi(3) / 3.0);
+    let plate = 16.0 * 0.7 - PI / 3.0 * (1.0 - 0.027);
+    let inter = slab(0.5) - slab(-0.2) - PI / 3.0 * (1.0 - 0.027);
+    report(
+        "S7 ball holding the wall, clear of the apex",
+        &sunk(-0.2, tol),
+        &ball_poled_y(r, Vec3::new(0.0, c, 0.0), tol),
+        Affine3::identity(),
+        [
+            &format!("{:.9}", plate + BALL(r) - inter),
+            &format!("{inter:.9}"),
+            &format!("{:.9}", plate - inter),
+            &format!("{:.9}", BALL(r) - inter),
+        ],
+    );
+}

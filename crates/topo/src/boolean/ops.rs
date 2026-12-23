@@ -2572,7 +2572,8 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let door = sections.read_through_a_door((a, fa.face), (b, fb.face));
     let held = sections
         .held((a, fa.face), (b, fb.face))
-        .filter(|_| !plane_cone && !door);
+        .filter(|_| !plane_cone);
+    let _ = door;
     // A spline pair is read here, with the rows and corners its faces
     // share handed in; the glue door's table never holds one
     // (`glue::section_door`), and one held would be read with none of
