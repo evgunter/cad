@@ -18,3 +18,4 @@ Read section 2 of `docs/prompts/implementer-discipline.md` on current main (it c
 - `closure` does not run, so add the `ci` profile of the crates that depend on what you touched and that your change could reach: for `topo` that is `sweep`, and `mesh` and `editor-core` if a verdict of a body can move; for `geom-brep`, `topo` and `sweep` as well.
 - Do not wait for hosted CI. Say in your report which commands ran on which head, with their counts.
 - Dispatch no probe unless your brief asks for one.
+- **The endpoint census is a slow test**: the `ci` profile skips it, so a green `geom-core` run does not cover it. If you touch a file it counts (`crates/geom-core/tests/certified_endpoint_census.rs`' table), run `cargo nextest run -p geom-core -E 'test(certified_endpoint_census::)'` once on your final head.
