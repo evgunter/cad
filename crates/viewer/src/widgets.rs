@@ -2009,6 +2009,8 @@ pub(crate) fn count_field<Num: egui::emath::Numeric>(value: &mut Num) -> NumberF
 /// (`pane::profile`'s `HeldArgs`), or, for a row made this frame, a
 /// number in the editor's notation ([`WrittenIn`]).
 pub(crate) trait ArgDoors {
+    /// The units a number placed in a row is round in.
+    fn notation(&self) -> props::Notation;
     /// Argument `arg` of row `row`, named `name` in its field, its
     /// number `value` held canonical. Answers the field's id, where a
     /// field was drawn (a marker can stand in its place).
@@ -2074,6 +2076,10 @@ const DOOR_OPENED: &str = "door_opened";
 pub(crate) struct WrittenIn(pub(crate) props::Notation);
 
 impl ArgDoors for WrittenIn {
+    fn notation(&self) -> props::Notation {
+        self.0
+    }
+
     fn field(
         &mut self,
         ui: &mut egui::Ui,
@@ -2359,6 +2365,10 @@ struct FirstField<'a> {
 }
 
 impl ArgDoors for FirstField<'_> {
+    fn notation(&self) -> props::Notation {
+        self.doors.notation()
+    }
+
     fn field(
         &mut self,
         ui: &mut egui::Ui,

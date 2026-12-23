@@ -3618,7 +3618,7 @@ mod tests {
             assert!(edit.discardable(), "row {at}: a blank row is discarded");
             let steps = drawn_steps(edit, &doc);
             let placed =
-                sketch::placed_step(Verb::LineTo, None, (&steps[..at], &steps[at..]), None, tol);
+                sketch::placed_step(Verb::LineTo, None, (&steps[..at], &steps[at..]), None, Notation::CANONICAL, tol);
             edit.edit_row(
                 0,
                 RowEdit::Replace {
@@ -3697,7 +3697,7 @@ mod tests {
             "a blank row offers nothing"
         );
         let steps = drawn_steps(edit, &before);
-        let placed = sketch::placed_step(Verb::LineTo, None, (&steps[..4], &steps[4..]), None, tol);
+        let placed = sketch::placed_step(Verb::LineTo, None, (&steps[..4], &steps[4..]), None, Notation::CANONICAL, tol);
         edit.edit_row(
             0,
             RowEdit::Replace {

@@ -359,6 +359,10 @@ struct HeldArgs<'d, 'o> {
 }
 
 impl ArgDoors for HeldArgs<'_, '_> {
+    fn notation(&self) -> Notation {
+        self.notation
+    }
+
     fn field(
         &mut self,
         ui: &mut egui::Ui,
@@ -1590,6 +1594,7 @@ pub(crate) fn step_rows_ui(
                                                     (index, option, state),
                                                     (&viewed, places[index], blank),
                                                     within,
+                                                    args.notation(),
                                                     tol,
                                                 ))
                                             });
@@ -1614,7 +1619,7 @@ pub(crate) fn step_rows_ui(
                         &viewed[..place.min(viewed.len())],
                         &viewed[(place + 1).min(viewed.len())..],
                     );
-                    if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
+                    if let Some(placed) = sketch::replaced(&was, step, around, within, args.notation(), tol) {
                         *step = placed;
                     }
                 }
@@ -1686,6 +1691,7 @@ fn reverb(
     (index, verb, state): (usize, Verb, Option<TipState>),
     (viewed, place, blank): (&[Step<f64>], usize, bool),
     within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
     tol: Tol,
 ) -> RowEdit {
     let place = place.min(viewed.len());
@@ -1697,6 +1703,7 @@ fn reverb(
             state,
             (&viewed[..place], &viewed[after..]),
             within,
+            notation,
             tol,
         ),
     }
@@ -4496,6 +4503,10 @@ mod tests {
     struct Drawn(Vec<pncad::document::StepArg>);
 
     impl crate::widgets::ArgDoors for Drawn {
+        fn notation(&self) -> crate::props::Notation {
+            crate::props::Notation::CANONICAL
+        }
+
         fn field(
             &mut self,
             _: &mut egui::Ui,
