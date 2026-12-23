@@ -25,3 +25,4 @@
 
 - Raised by the second and not by the first: all of the above. M1 is the first review's MAJOR in a class that the fix did not cover, and both MAJORs are in code of the fix pass.
 - The mend goes to the fix pass's session, dispatched 2026-12-23T22:10Z.
+- Mend in at `c8b6391408c` (2026-12-23T22:43Z). The second reviewer read it again 22:45Z to 22:57:18Z (`PR-10153-R2-confirm.md`): both MAJORs, m1, m2 and m4 mended, m3 gone, m5 waits for the merge. New: 1 MINOR (two conditions of `chart_clearance` held by no row, DEMONSTRATED), 2 NOTE; all TAKEN. Its tokens over both: 618 / 73,217 / 336,158 / 11,509,321.
