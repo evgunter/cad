@@ -945,7 +945,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         carrier: NurbsCurve3<f64>,
         pa: Option<NurbsCurve2<f64>>,
         pb: Option<NurbsCurve2<f64>>,
-        cert: certify::SsiCertificate<f64>,
+        cert: certify::SsiCertificate,
         end: BranchEnd,
         march_tol: f64,
     ) -> SsiBranch {
