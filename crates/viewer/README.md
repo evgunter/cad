@@ -918,6 +918,9 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
 - **An assertion** is inserted as *at least*, unless the finding that
   opened the tool asks for *at most*. The bound's shape is a row on the
   node, since it decides neither the kind of node nor which nodes exist.
+  Its bound opens at contact, `0` (a count of solids at `1`), with the
+  keyboard in its field: what it must be is the person's to say, and a
+  value measured off the part would be a requirement that nobody typed.
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.

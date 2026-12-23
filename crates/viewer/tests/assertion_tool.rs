@@ -782,6 +782,14 @@ fn solids_over_a_family_is_not_offered_and_then_refused() {
     );
     let mut tool = AssertionTool::new();
     let _ = tool.seat_body(session.committed_doc(), family);
+    for measure in AssertionMeasure::ALL {
+        let why = tool.unread(measure).map(|unread| unread.to_string());
+        assert!(
+            why.as_ref()
+                .is_some_and(|why| why.contains("the first seat holds a family of copies")),
+            "no measure reads a family whole: {measure:?} {why:?}"
+        );
+    }
     let claim =
         AssertionMeasure::Solids.claim(tool.relation(), AssertionMeasure::Solids.at(len(0.0)));
     if tool.unread(AssertionMeasure::Solids).is_none()

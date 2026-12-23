@@ -596,10 +596,10 @@ impl<S: crate::expr::Slot> Claim<S> {
 
     /// The expression no slot addresses: a value claim's value. A
     /// claim's bounds are slots.
-    pub(crate) fn payload(&self) -> Vec<&S> {
+    pub(crate) fn payload(&self) -> Option<&S> {
         match self {
-            Self::Value { value, .. } => vec![value],
-            Self::Clearance { .. } => Vec::new(),
+            Self::Value { value, .. } => Some(value),
+            Self::Clearance { .. } => None,
         }
     }
 

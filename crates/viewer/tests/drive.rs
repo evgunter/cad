@@ -2199,7 +2199,7 @@ mod one_reader {
             // The value at the end of the row, past its label and any
             // formula written before it.
             let bound_field = |d: &Driver| {
-                let label = d.find("bound", 1).expect("the bound's own row");
+                let label = d.find("bound", 0).expect("the bound's own row");
                 d.screen()
                     .iter()
                     .filter(|run| run.text != "…" && run.text != "bound")
@@ -2210,9 +2210,8 @@ mod one_reader {
             };
             assert_eq!(bound_value(&d), 0.0, "{measure} starts at contact");
 
-            let at = bound_field(&d);
-            pick(&mut d, at);
-            enter(&mut d, "0.3 cm", false);
+            // The field has the keyboard and its text is selected.
+            enter(&mut d, "0.3 cm", true);
             assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
 
             let at = bound_field(&d);
@@ -2230,6 +2229,21 @@ mod one_reader {
             assert!((bound_value(&d) - 0.002).abs() < 1e-12, "{}", d.dump());
             click(&mut d, "Undo");
             assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
+
+            // An angle bounds no length: the field keeps what was typed,
+            // and says why under it.
+            let at = bound_field(&d);
+            pick(&mut d, at);
+            enter(&mut d, "10 deg", false);
+            assert!((bound_value(&d) - 0.003).abs() < 1e-12, "{}", d.dump());
+            let dump = d.dump();
+            assert!(dump.contains("10 deg"), "{measure}: {dump}");
+            let why = "that is an angle, and this bounds a length";
+            assert!(said(&dump, why), "{measure}: {dump}");
+            d.key(egui::Key::Escape, egui::Modifiers::NONE)
+                .expect("a key");
+            d.settle().expect("settles");
+            assert!(!said(&d.dump(), why), "{measure}: {}", d.dump());
         }
     }
 
@@ -2262,7 +2276,7 @@ mod one_reader {
         d.hover("solids", 0).expect("the choice");
         d.settle().expect("settles");
         let dump = d.dump();
-        let why = "solids reads a body, and the first seat holds a face";
+        let why = "solids reads one body, and the first seat holds a face";
         assert!(said(&dump, why), "{dump}");
         assert!(said(&dump, M::Solids.meaning()), "{dump}");
         let pressed = d.click("solids", 0);
@@ -2282,6 +2296,29 @@ mod one_reader {
             matches!(claim, pncad::document::Claim::Clearance { .. }),
             "the greyed choice is not taken: {claim:?}"
         );
+    }
+
+    /// **A clearance's one bound and a value's are called alike**, each
+    /// on a row of its own under the row that says how it bounds.
+    ///
+    /// Red where two rows of a requirement read alike, or a clearance
+    /// held to one bound calls it the low end of a band.
+    #[test]
+    fn a_requirements_two_rows_are_called_by_what_each_sets() {
+        for measure in ["clearance", "distance"] {
+            let (mut d, [left, right]) = two_blocks("one-reader-rows");
+            click(&mut d, "Require");
+            click(&mut d, "Assertion tool…");
+            pick(&mut d, left);
+            pick(&mut d, right);
+            click(&mut d, measure);
+            click(&mut d, "Commit assertion");
+            for label in ["must be", "bound"] {
+                assert!(d.find(label, 0).is_ok(), "{measure}: {}", d.dump());
+                assert!(d.find(label, 1).is_err(), "{measure}: {}", d.dump());
+            }
+            assert!(d.find("low bound", 0).is_err(), "{measure}: {}", d.dump());
+        }
     }
 
     /// Whether `dump` says `words`, wherever its lines break.

@@ -664,6 +664,43 @@ impl VectorSlot {
     }
 }
 
+/// **What dimension a node's slot takes in a document**
+/// ([`crate::Doc::slot_dimension`], which says which slot answers what).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotDimension {
+    /// Exactly this one.
+    Is(Dimension),
+    /// Any: a number written there is taken in its own dimension, since
+    /// nothing the document holds says one.
+    Unfixed,
+    /// None: an operand holds a read, and no number.
+    Operand,
+    /// The document holds no such node, or the node no such slot.
+    Absent,
+}
+
+impl SlotDimension {
+    /// The one dimension the slot takes, where there is one.
+    pub fn dimension(self) -> Option<Dimension> {
+        match self {
+            Self::Is(dim) => Some(dim),
+            Self::Unfixed | Self::Operand | Self::Absent => None,
+        }
+    }
+
+    /// **The dimension a variable the document does not hold is read
+    /// at** in the slot, so that the slot can still be written out:
+    /// a plain number's where nothing says one. `None` where the slot
+    /// holds no number.
+    pub(crate) fn read_at(self) -> Option<Dimension> {
+        match self {
+            Self::Is(dim) => Some(dim),
+            Self::Unfixed => Some(Dimension::Scalar),
+            Self::Operand | Self::Absent => None,
+        }
+    }
+}
+
 impl SlotId {
     /// **The kinds a value in this slot may have** — total over the
     /// vocabulary: a scalar slot holds exactly its dimension's kind
@@ -1211,24 +1248,24 @@ pub(crate) fn find_row<K: PartialEq, E>(rows: Vec<(K, E)>, key: K) -> Option<E> 
         .map(|(_, expr)| expr)
 }
 
-/// **The `Expr`s a node carries OUTSIDE its slots**, in deterministic
-/// order — `None` for the nodes that carry none, which is every node
-/// but a value [`Node::Assertion`].
+/// **The expression a node carries OUTSIDE its slots** — `None` for a
+/// node that carries none, which is every node but a value
+/// [`Node::Assertion`].
 ///
 /// The slot vocabulary is the ordinary home for a node's expressions,
 /// and it stays so. The one expression outside it is a value claim's
 /// value, which says what is claimed about, and may be of any
 /// dimension. The bound beside it is a slot ([`SlotId::Bound`]), as a
 /// clearance's are ([`SlotId::ClearanceBound`]).
-pub fn payload_exprs<P, S: Slot>(node: &Node<P, S>) -> Option<Vec<&S>> {
-    expr_table!(node, payload, Some, _rows => None)
+pub fn payload_expr<P, S: Slot>(node: &Node<P, S>) -> Option<&S> {
+    expr_table!(node, payload, core::convert::identity, _rows => None)
 }
 
 /// **THE expression table of a node, borrow-generic**: the payload
 /// carrier's expressions, read by `$exprs` of its claim, passed through
 /// `$wrap`, and every other node bound to `$rest` and answered by
 /// `$other` (its slot rows, or nothing). One text, so the
-/// readers [`payload_exprs`], [`Node::exprs`] and [`Node::exprs_mut`] cannot
+/// readers [`payload_expr`], [`Node::exprs`] and [`Node::exprs_mut`] cannot
 /// come to disagree about which node carries an expression outside its
 /// slots.
 macro_rules! expr_table {
@@ -2293,7 +2330,7 @@ macro_rules! node_rows {
             Node::Assertion(crate::measure::Claim::Clearance { a: _, b: _, bounds }) => {
                 $out.extend(bounds.$rows())
             }
-            // The value is payload ([`payload_exprs`]).
+            // The value is payload ([`payload_expr`]).
             Node::Assertion(crate::measure::Claim::Value {
                 value: _,
                 bound,
@@ -2323,16 +2360,15 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
     /// ([`crate::mate::Coord::value_label`]), which its address does not
     /// carry.
     pub fn slot_label(&self, slot: SlotId) -> String {
-        // `= c` has one bound, which is no end of a band.
+        // One bound alone is no end of a band: a clearance's is called
+        // what a value claim's is.
         if let (
             SlotId::ClearanceBound(_),
-            Node::Assertion(crate::measure::Claim::Clearance {
-                bounds: crate::measure::ClearanceBounds::Equal(_),
-                ..
-            }),
+            Node::Assertion(crate::measure::Claim::Clearance { bounds, .. }),
         ) = (slot, self)
+            && bounds.shape() != crate::measure::BoundShape::Within
         {
-            return String::from("bound");
+            return SlotId::Bound.label();
         }
         let value = match slot {
             SlotId::ValueSlide { constraint } | SlotId::ValueSpin { constraint } => {
@@ -2360,7 +2396,7 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
     }
 
     /// **Every expression this node carries**: its slot rows, and a
-    /// payload carrier's payload ahead of them ([`payload_exprs`]) — the one walk
+    /// payload carrier's payload ahead of them ([`payload_expr`]) — the one walk
     /// the edit door lowers and checks, a document's read queries ask,
     /// and a split or an inline re-points readers through.
     ///
@@ -2428,7 +2464,7 @@ impl<P> Node<P> {
             | Node::World
             | Node::Space
             // An assertion's value is a payload expression
-            // ([`payload_exprs`]), not an operand.
+            // ([`payload_expr`]), not an operand.
             | Node::Assertion(crate::measure::Claim::Value { .. }) => Vec::new(),
             // A clearance's two seats are operands; its bounds are
             // payload.
@@ -2620,10 +2656,12 @@ impl<P> Node<P> {
         &self,
         doc: &crate::doc::Doc<P>,
     ) -> Option<AssertionBoundFault> {
-        let dim = |var: &VarId| doc.vars.get(var)?.kind().dimension();
         match self {
             Node::Assertion(crate::measure::Claim::Value { value, bound, .. }) => {
-                AssertionBoundFault::against(dim(value)?, dim(bound)?)
+                AssertionBoundFault::against(
+                    scalar_dimension(doc, *value)?,
+                    scalar_dimension(doc, *bound)?,
+                )
             }
             _ => None,
         }
@@ -3428,13 +3466,11 @@ impl<P: crate::program::ProfilePayload> Node<P> {
     /// **The variable each slot reads**, in slot order, with the
     /// dimension it is read at: the address's ([`SlotId::dimension`]),
     /// and at [`SlotId::Bound`] the bound's own kind, as
-    /// [`claim_reads`] reads it. That it is the value's too is
+    /// [`value_claim_reads`] reads it. That it is the value's too is
     /// [`Self::assertion_bound_fault`]'s to ask.
     pub(crate) fn slot_reads(&self, doc: &crate::Doc<P>) -> Vec<(SlotId, VarId, Dimension)> {
-        if let Node::Assertion(claim @ crate::measure::Claim::Value { .. }) = self {
-            let [_, (bound, dim)] = claim_reads(doc, claim)[..] else {
-                unreachable!("a value claim reads its value and its bound")
-            };
+        if let Node::Assertion(crate::measure::Claim::Value { value, bound, .. }) = self {
+            let [_, (bound, dim)] = value_claim_reads(doc, *value, *bound);
             return vec![(SlotId::Bound, bound, dim)];
         }
         self.rows()
@@ -3444,15 +3480,52 @@ impl<P: crate::program::ProfilePayload> Node<P> {
     }
 
     /// **The variable the expression no slot addresses reads**
-    /// ([`payload_exprs`]), with the dimension it is read at: a value
+    /// ([`payload_expr`]), with the dimension it is read at: a value
     /// claim's value at its variable's kind — or, where `doc` no longer
     /// holds it, at the bound's. `None` for a slot-only node.
     pub(crate) fn payload_read(&self, doc: &crate::Doc<P>) -> Option<(VarId, Dimension)> {
-        let Node::Assertion(claim @ crate::measure::Claim::Value { .. }) = self else {
+        let Node::Assertion(crate::measure::Claim::Value { value, bound, .. }) = self else {
             return None;
         };
-        claim_reads(doc, claim).first().copied()
+        let [value, _] = value_claim_reads(doc, *value, *bound);
+        Some(value)
     }
+}
+
+/// The dimension of the scalar `var` holds; `None` where `doc` does not
+/// hold it, or it is no scalar.
+fn scalar_dimension<P>(doc: &crate::Doc<P>, var: VarId) -> Option<Dimension> {
+    doc.vars.get(&var)?.kind().dimension()
+}
+
+/// **What a value claim's bound takes** ([`crate::Doc::slot_dimension`]),
+/// decided here alone: its value's dimension, or its own where the value
+/// is no longer held.
+///
+/// [`SlotDimension::Unfixed`] where neither is held. A bound written
+/// there is taken in its own dimension, and the two still cannot
+/// disagree: no edit writes a claim's value, and a deleted variable's id
+/// is never minted again, so the value stays unheld for as long as the
+/// assertion lives.
+pub(crate) fn bound_dimension<P>(doc: &crate::Doc<P>, value: VarId, bound: VarId) -> SlotDimension {
+    scalar_dimension(doc, value)
+        .or_else(|| scalar_dimension(doc, bound))
+        .map_or(SlotDimension::Unfixed, SlotDimension::Is)
+}
+
+/// **A value claim's two reads**, its value then its bound, each at its
+/// variable's own kind, so that a pair that disagrees is refused as one
+/// ([`Node::assertion_bound_fault`]) and not as a misread variable; a
+/// variable `doc` does not hold at what [`bound_dimension`] answers.
+fn value_claim_reads<P>(
+    doc: &crate::Doc<P>,
+    value: VarId,
+    bound: VarId,
+) -> [(VarId, Dimension); 2] {
+    let unheld = bound_dimension(doc, value, bound)
+        .read_at()
+        .unwrap_or(Dimension::Scalar);
+    [value, bound].map(|var| (var, scalar_dimension(doc, var).unwrap_or(unheld)))
 }
 
 /// **The variables an assertion's claim evaluates**, each with the
@@ -3466,10 +3539,7 @@ pub(crate) fn claim_reads<P>(
 ) -> Vec<(VarId, Dimension)> {
     match claim {
         crate::measure::Claim::Value { value, bound, .. } => {
-            let dim = |var: &VarId| doc.vars.get(var).and_then(|v| v.kind().dimension());
-            let (v, b) = (dim(value), dim(bound));
-            let either = v.or(b).unwrap_or(Dimension::Scalar);
-            vec![(*value, v.unwrap_or(either)), (*bound, b.unwrap_or(either))]
+            value_claim_reads(doc, *value, *bound).to_vec()
         }
         crate::measure::Claim::Clearance { bounds, .. } => bounds
             .exprs()
@@ -3846,19 +3916,13 @@ where
         if self != other {
             return false;
         }
-        // The expressions no slot addresses ([`payload_exprs`]) are
+        // The expressions no slot addresses ([`payload_expr`]) are
         // invisible to the slot walk below, so they are compared here:
         // otherwise a `0.0` and a `-0.0` in an assertion's value would
-        // be one node to every D7 comparator. Equal payloads carry the same
-        // payload expressions in the same order (`self != other` has
-        // already returned), so the two vectors align.
-        match (payload_exprs(self), payload_exprs(other)) {
-            (Some(a), Some(b)) => {
-                if a.len() != b.len() || !a.iter().zip(&b).all(|(x, y)| x.bit_eq(y)) {
-                    return false;
-                }
-            }
-            (None, None) => {}
+        // be one node to every D7 comparator.
+        match (payload_expr(self), payload_expr(other)) {
+            (Some(a), Some(b)) if !a.bit_eq(b) => return false,
+            (Some(_), Some(_)) | (None, None) => {}
             _ => return false,
         }
         // A constraint's own scalars are float payload no slot

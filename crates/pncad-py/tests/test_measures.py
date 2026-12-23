@@ -606,9 +606,12 @@ class TestTheAssertion(unittest.TestCase):
         ):
             doc.apply(DocEdit.set_param(assertion, "bound", value))
             self.assertAlmostEqual(verdict(doc, assertion).bound, wanted, places=12)
-        with self.assertRaises(EditError) as caught:
-            doc.apply(DocEdit.set_param(assertion, "bound", doc.parse_formula("1 deg")))
-        self.assertEqual(caught.exception.variant, "assertion_dimension")
+        doc.apply(DocEdit.declare_var(VarName("tilt"), FreeVar.angle(1 * deg)))
+        for angle in (doc.parse_formula("1 deg"), doc.var(VarName("tilt"))):
+            with self.assertRaises(EditError) as caught:
+                doc.apply(DocEdit.set_param(assertion, "bound", angle))
+            self.assertEqual(caught.exception.variant, "assertion_dimension")
+            self.assertEqual(caught.exception.slot, "bound")
         self.assertAlmostEqual(verdict(doc, assertion).bound, 0.7, places=12)
 
     def test_equal_holds_only_at_the_bound(self):

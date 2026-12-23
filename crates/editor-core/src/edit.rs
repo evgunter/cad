@@ -19,7 +19,8 @@ use crate::formula::{Formula, FreshFault, LowerFault, NameFault, SlotRoot};
 use crate::meta::{MetaValue, MetaVersionError};
 use crate::names::{EntityKind, ProfileEdgeRef};
 use crate::node::{
-    AssertionBoundFault, Node, RecipeNodeId, SlotDimensionFault, SlotId, StableName, StepId,
+    AssertionBoundFault, Node, RecipeNodeId, SlotDimension, SlotDimensionFault, SlotId, StableName,
+    StepId,
 };
 use crate::say;
 use crate::sentence;
@@ -892,7 +893,7 @@ impl<P: crate::program::ProfilePayload> DocEdit<P> {
 
 /// **Where an expression an edit carries sits**, as the refusal of a
 /// read in it names the address: a slot, or the node's payload (the
-/// expressions no slot addresses).
+/// expression no slot addresses).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExprSite {
     /// A slot expression.
@@ -1278,9 +1279,8 @@ fn lower_node<P: crate::program::ProfilePayload>(
         .into_iter()
         .map(|(slot, formula)| (ExprSite::Slot(slot), formula))
         .chain(
-            crate::node::payload_exprs(node)
+            crate::node::payload_expr(node)
                 .into_iter()
-                .flatten()
                 .map(|formula| (ExprSite::Payload, formula)),
         )
         .collect();
@@ -1324,7 +1324,10 @@ fn zero_at_its_slots<P: Clone + crate::program::SlotPayload<Formula>>(
 
 /// **Whether `slot` admits `formula`** — D6's slot rule, refused as
 /// the edit door refuses it: a formula whose dimension is not the one
-/// the slot's address fixes, a lone `0` excepted (VR6). Every door that
+/// the slot's address fixes, a lone `0` excepted (VR6). At a
+/// [`SlotId::Bound`] the address fixes none, so every formula passes
+/// here, and what the bound takes is asked of the document
+/// ([`Doc::slot_dimension`]). Every door that
 /// writes one formula at one slot asks this; a caller holding a formula
 /// it has not written yet (a GUI's draft) asks it ahead of the write,
 /// in the door's own words.
@@ -4741,7 +4744,11 @@ impl EditError {
                 tail.recourse(f, format_args!("set it with a structural edit"))
             }
             Self::NotStructuralSlot { slot } => {
-                write!(f, "slot {} is continuous, not structural", slot.label())?;
+                match slot {
+                    // A bound may be a count, and still shapes nothing.
+                    SlotId::Bound => write!(f, "slot {} is not a structural count", slot.label()),
+                    _ => write!(f, "slot {} is continuous, not structural", slot.label()),
+                }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))
             }
             Self::PayloadUnknownVarName { name, node } => {
@@ -4791,15 +4798,14 @@ impl EditError {
                     f,
                     by.mention(node),
                     format_args!(
-                        " bounds {} {measured} value with {} {bound} expression — an assertion \
-                     compares like with like or not at all",
+                        " bounds {} {measured} with {} {bound}",
                         measured.article(),
                         bound.article()
                     )
                 )?;
                 tail.recourse(
                     f,
-                    format_args!("bound it with {} {measured} expression", measured.article()),
+                    format_args!("bound it with {} {measured}", measured.article()),
                 )
             }
             Self::ConstructionReadsObserved { node, slot, var } => {
@@ -10234,10 +10240,18 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 // is.
                 (_, SlotValue::Read(read)) => {
                     let spoken = || doc.spoken(*node);
-                    let dim = held_slot_dimension(new, doc, *node, *slot)?
-                        .unwrap_or_else(|| unreachable!("an operand slot is answered above"));
-                    let expected = crate::SlotKind::Is(VarKind::from(dim));
-                    let var = lower_operand(new, &spoken, *slot, read, expected)?;
+                    held_slot(new, doc, *node, *slot)?;
+                    // At a bound any number is read here, and
+                    // `set_slot` holds its dimension to the claim's, in
+                    // the words a formula's is refused in.
+                    let var = lower_operand(new, &spoken, *slot, read, slot.kind())?;
+                    let Some(dim) = new.vars.get(&var).and_then(|v| v.kind().dimension()) else {
+                        return Err(EditError::SlotUnresolvedVar {
+                            var: doc.spoken_var(var),
+                            node: spoken(),
+                            slot: *slot,
+                        });
+                    };
                     std::borrow::Cow::Owned(Formula::var(var, dim))
                 }
             };
@@ -10292,15 +10306,15 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 .vars
                 .get(&var)
                 .and_then(|v| v.kind().dimension())
-                .or_else(|| new.slot_dimension(path.node, path.slot))
-                .unwrap_or_else(|| unreachable!("the slot an expression is set in has one"));
+                .or_else(|| new.slot_dimension(path.node, path.slot).read_at());
             let off_tree = || EditError::PathOffTree {
                 node: doc.spoken(path.node),
                 slot: path.slot,
                 path: path.path.clone(),
             };
-            let root = new
-                .expansion_along(&Expr::var(var, dim), &path.path)
+            // An operand's read is no expression, and has no tree.
+            let root = dim
+                .and_then(|dim| new.expansion_along(&Expr::var(var, dim), &path.path))
                 .ok_or_else(off_tree)?;
             let rebuilt = Formula::from(&root)
                 .with_replaced(&path.path, expr.clone())
@@ -11204,15 +11218,15 @@ fn lower_index<P>(
     Ok(var)
 }
 
-/// **The dimension a held slot's expression must have**
-/// ([`Doc::slot_dimension`]), `None` for an operand; refused where the
-/// document holds no such node, or the node no such slot.
-fn held_slot_dimension<P: crate::program::ProfilePayload>(
+/// **What dimension a held slot takes** ([`Doc::slot_dimension`]),
+/// refused where the document holds no such node, or the node no such
+/// slot.
+fn held_slot<P: crate::program::ProfilePayload>(
     new: &Doc<P>,
     before: &Doc<P>,
     id: RecipeNodeId,
     slot: SlotId,
-) -> Result<Option<Dimension>, EditError> {
+) -> Result<SlotDimension, EditError> {
     if !new.nodes.contains_key(&id) {
         return Err(EditError::UnknownNode {
             id: SpokenNode::absent(id),
@@ -11222,13 +11236,13 @@ fn held_slot_dimension<P: crate::program::ProfilePayload>(
     // subject is an address a caller named, and `SetParam` aimed at a
     // radius on an extrude is a reachable mistake rather than the
     // node-layer invariant `Node::formula_dimension_fault` asserts.
-    if new.slot(id, slot).is_none() {
-        return Err(EditError::UnknownSlot {
+    match new.slot_dimension(id, slot) {
+        SlotDimension::Absent => Err(EditError::UnknownSlot {
             id: before.spoken(id),
             slot,
-        });
+        }),
+        held => Ok(held),
     }
-    Ok(new.slot_dimension(id, slot))
 }
 
 /// Shared slot-write path: node exists, slot exists, dimension
@@ -11243,17 +11257,18 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
     formula: &Formula,
     fresh: &[FreshEntry],
 ) -> Result<Vec<VarId>, EditError> {
-    let dim = held_slot_dimension(new, before, id, slot)?;
+    let takes = held_slot(new, before, id, slot)?.dimension();
     let spoken = before.spoken(id);
     let mut formula = formula.clone();
-    zero_at(dim, &mut formula);
+    zero_at(takes, &mut formula);
     let formula = &formula;
     // D6's comparison, from its one home ([`slot_admits`]) — the same
     // rule the node-wide walk asks, of a formula the node does not
     // hold yet. A value claim's bound is held to its value instead
     // (E10), in the words the insert refuses it with.
     slot_admits(slot, formula)?;
-    let dim = dim.unwrap_or_else(|| unreachable!("no formula is admitted at an operand"));
+    // Where nothing says what the slot takes, the formula does.
+    let dim = takes.unwrap_or(formula.dim());
     if let Some(AssertionBoundFault { measured, bound }) =
         AssertionBoundFault::against(dim, formula.dim())
     {

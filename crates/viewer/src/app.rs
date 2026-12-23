@@ -2398,21 +2398,21 @@ impl ViewerApp {
         }
         let refusal = frame::batch_refusal(refusal, &performed, self.session.committed_doc());
         let retyped = frame::retype_draft(&performed, refusal.as_ref());
-        // A parse refusal held in its field is said under the field
-        // (`pane::properties::refused_words`), and not again here.
+        // A refusal of the text its field holds is said under the field
+        // (`ViewerBehavior::slot_notes_ui`), and not again here.
         let verdict = frame::frame_status(
             &notices,
             &performed,
             refusal.as_ref().filter(|_| retyped.is_none()),
             frame::refusal_speaker(&performed, self.session.committed_doc()),
         );
-        // The refuse-then-offer pair for a parse refusal: hold the
+        // The refuse-then-offer pair for a refusal of the text: hold the
         // refused text in the field it was typed into so acting on the
         // refusal does not cost it, and — for an unknown variable
         // name — prefill the add-variable affordance with the name it
         // offers to create (dimension deliberately left unpicked). Any
         // other entry at the field holding the text — a number or a
-        // text, landed or refused for any reason but its parse —
+        // text, landed or refused for any other reason —
         // releases it back to the document, which now says what became
         // of what the user asked for. An entry at another field leaves
         // it standing.

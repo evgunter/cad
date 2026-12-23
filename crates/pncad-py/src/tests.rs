@@ -5990,10 +5990,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "slot_kind_tag",
-        literals: 3,
+        literals: 4,
         held_by: &[Holder::Test {
             name: "slot_kind_tags_are_stable",
-            holds: "its own three words, and a kind's word as `var_kind_tag`'s",
+            holds: "its own four words, and a kind's word as `var_kind_tag`'s",
         }],
     },
     MintingItem {

@@ -1364,19 +1364,25 @@ fn slot_row(
 
 /// **The dimension of a value written at `slot` on `node`**: the
 /// document's answer ([`Doc::slot_dimension`]), which for a
-/// requirement's bound is that of the value it bounds. An address the
-/// document does not hold has none but its own, or is taken as a plain
-/// number: the edit door refuses the address, whatever is offered there.
+/// requirement's bound is that of the value it bounds. Where the document
+/// fixes none ([`SlotDimension::Unfixed`]) a bare number is a plain
+/// number, and one typed with a unit is what the unit says. An address
+/// the document does not hold has none but its own: the edit door
+/// refuses the address, whatever is offered there.
+///
+/// [`SlotDimension::Unfixed`]: pncad::document::SlotDimension::Unfixed
 #[must_use]
 pub fn slot_dimension(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: SlotId) -> Dimension {
     doc.slot_dimension(node, slot)
+        .dimension()
         .or_else(|| slot.dimension())
         .unwrap_or(Dimension::Scalar)
 }
 
 /// **The row of `slot`, of `dimension`, were it written as `expr`**,
-/// read under `doc`'s variables: what a slot's row is of the expression it holds, and
-/// what a profile editor's field is of an argument its draft holds.
+/// read under `doc`'s variables: what a slot's row is of the expression
+/// it holds, and what a profile editor's field is of an argument its
+/// draft holds.
 pub(crate) fn formula_row(
     doc: &Doc<ProfileProgram>,
     (slot, dimension): (SlotId, Dimension),

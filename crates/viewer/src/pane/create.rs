@@ -1740,7 +1740,7 @@ impl ViewerBehavior<'_> {
             crate::widgets::message_toned(
                 ui,
                 format!(
-                    "inserted {} {}; its bound shape and its bound are then rows of the requirement",
+                    "inserted {} {}; both are then rows of the requirement",
                     crate::combine::shape_label(tool.relation().into()),
                     match measure {
                         AssertionMeasure::Solids => "1",

@@ -1071,10 +1071,23 @@ impl Refusal {
         }
     }
 
+    /// **Whether what was refused is the typed text itself**, so that
+    /// its field keeps it and says why under it: text that did not parse
+    /// ([`Self::parse_error`]), or that reads as another kind of value
+    /// than what a requirement's bound bounds.
+    pub fn keeps_text(&self) -> bool {
+        self.parse_error().is_some()
+            || matches!(
+                self,
+                Self::Edit(error)
+                    if matches!(**error, pncad::document::EditError::AssertionDimension { .. })
+            )
+    }
+
     /// **The parse error, when the refusal is the expression door's
     /// parse refusal** — the text an author typed did not parse, so
     /// nothing reached the document and the typed source is still the
-    /// author's. The reading `frame::retype_draft` takes.
+    /// author's.
     pub fn parse_error(&self) -> Option<&ParseError> {
         match self {
             Self::Parse(error) => Some(&**error),

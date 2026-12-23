@@ -6,8 +6,8 @@
 
 use editor_core::{
     AssertionRelation, Claim, Dimension, Doc, DocEdit, DocumentId, EditError, Formula, FreeVar,
-    Node, Operand, ProfileDoc, RecipeNodeId, SlotId, SlotValue, VarDecl, VarId, VarName, apply,
-    load, save,
+    Node, Operand, ProfileDoc, RecipeNodeId, SlotDimension, SlotId, SlotValue, VarDecl, VarId,
+    VarName, apply, load, save,
 };
 use geom_core::Tol;
 
@@ -88,7 +88,10 @@ fn bound(doc: &ProfileDoc, node: RecipeNodeId) -> (Formula, VarId) {
 fn a_bound_is_rewritten_at_each_dimension_a_value_has() {
     for dim in Dimension::ALL {
         let (doc, node) = asserted(dim);
-        assert_eq!(doc.slot_dimension(node, SlotId::Bound), Some(dim));
+        assert_eq!(
+            doc.slot_dimension(node, SlotId::Bound),
+            SlotDimension::Is(dim)
+        );
         let doc = bounded(&doc, node, number(3, dim))
             .unwrap_or_else(|e| panic!("a {dim} bound is rewritten: {e:?}"));
         assert_eq!(bound(&doc, node).0, number(3, dim), "at {dim}");
@@ -145,7 +148,17 @@ fn a_bound_of_another_dimension_refuses_as_the_insert_does() {
     let doc = declared(&doc, "tilt", FreeVar::continuous(Dimension::Angle, 2.0));
     let tilt = doc.var_named("tilt").expect("declared");
     let refused = bounded(&doc, node, SlotValue::Read(Operand::Var(tilt)));
-    assert!(refused.is_err(), "an angle bounds no length: {refused:?}");
+    assert!(
+        matches!(
+            refused,
+            Err(EditError::AssertionDimension {
+                measured: Dimension::Length,
+                bound: Dimension::Angle,
+                ..
+            })
+        ),
+        "a read is refused as a formula is: {refused:?}"
+    );
 }
 
 /// Red if a claim about a count takes the structural door: a bound
@@ -175,7 +188,10 @@ fn a_counts_bound_is_not_structural() {
 #[test]
 fn a_node_with_no_bound_has_no_such_slot() {
     let (doc, node) = asserted(Dimension::Length);
-    assert_eq!(doc.slot_dimension(node, SlotId::Distance), None);
+    assert_eq!(
+        doc.slot_dimension(node, SlotId::Distance),
+        SlotDimension::Absent
+    );
     let edit = DocEdit::SetParam {
         node,
         slot: SlotId::Distance,
@@ -224,6 +240,31 @@ fn a_bound_whose_claim_reads_nothing_live_is_answered_and_not_a_panic() {
     if let Ok(doc) = written {
         assert_eq!(bound(&doc, node).0, number(3, Dimension::Length));
     }
+}
+
+/// Red if a bound written where nothing fixes its dimension is not taken
+/// in its own, or leaves a document that the next write, or the load
+/// door, reads at another.
+#[test]
+fn a_bound_whose_claim_reads_nothing_live_fixes_its_own_dimension() {
+    let (doc, node) = both_reads_deleted();
+    assert_eq!(
+        doc.slot_dimension(node, SlotId::Bound),
+        SlotDimension::Unfixed
+    );
+    let doc = bounded(&doc, node, number(3, Dimension::Angle)).expect("any number is taken");
+    assert_eq!(bound(&doc, node).0, number(3, Dimension::Angle));
+    assert_eq!(
+        doc.slot_dimension(node, SlotId::Bound),
+        SlotDimension::Is(Dimension::Angle)
+    );
+    let refused = bounded(&doc, node, number(3, Dimension::Length));
+    assert!(
+        matches!(refused, Err(EditError::AssertionDimension { .. })),
+        "{refused:?}"
+    );
+    let text = save(&doc, Tol::witness()).expect("saves");
+    assert!(load(&text, Tol::witness()).expect("loads").bit_eq(&doc));
 }
 
 /// The same by a read, which is how Python hands a `Var`.

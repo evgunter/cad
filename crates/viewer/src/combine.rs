@@ -35,7 +35,8 @@ use pncad::topo::BooleanOp;
 
 use crate::nodes::HeldPick;
 use crate::seats::{
-    FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seated, Seats, pick_said, picks_line,
+    AssertedKind, FaceRole, PlaneRole, Port, Seat, SeatError, SeatEvent, Seated, Seats, pick_said,
+    picks_line,
 };
 use crate::session::{
     AssertedClaim, AssertedSeat, BooleanSpec, FaceSelection, PartSelectSpec, PatternDirection,
@@ -1897,6 +1898,22 @@ impl AssertionMeasure {
         }
     }
 
+    /// **Whether a seat of this choice reads a pick of `held`**: the
+    /// kinds its measure admits, and for a clearance a body or a face.
+    pub fn reads(self, held: AssertedKind) -> bool {
+        use pncad::document::VarKind;
+        let kind = match held {
+            AssertedKind::Face => VarKind::Face,
+            AssertedKind::Body => VarKind::Body,
+            AssertedKind::Family => VarKind::Bodies,
+            AssertedKind::Other => return false,
+        };
+        match self.verb() {
+            Some(verb) => verb.admits(kind),
+            None => matches!(kind, VarKind::Body | VarKind::Face),
+        }
+    }
+
     /// **How many seats this choice reads**: one body for a count of
     /// solids, two for every other.
     pub fn seats(self) -> usize {
@@ -1993,8 +2010,9 @@ impl AssertionMeasure {
 /// and leave the insert door to refuse two seats in different spaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum AssertedPick {
-    /// A body: the node picked, as the document last spoke it.
-    Body(SpokenNode),
+    /// A node picked in the graph, as the document last spoke it, and
+    /// what it is there: one body, a family of them, or neither.
+    Body(SpokenNode, AssertedKind),
     /// A face, held as the mirror tool holds its plane.
     Face(HeldPick),
     /// A reference a check's finding carries, seated by the offer that
@@ -2023,6 +2041,20 @@ pub struct AssertionTool {
 impl Default for AssertionTool {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// **What `node` is as an assertion's body seat reads it**
+/// ([`crate::session::as_body`]).
+fn node_kind(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> AssertedKind {
+    use crate::session::{NodeKindWanted as K, admits_read, as_body};
+    let read = as_body(doc, Operand::Node(node));
+    if admits_read(doc, &read, K::Body) {
+        AssertedKind::Body
+    } else if admits_read(doc, &read, K::Instances) {
+        AssertedKind::Family
+    } else {
+        AssertedKind::Other
     }
 }
 
@@ -2089,7 +2121,7 @@ impl AssertionTool {
             });
         }
         let i = self.next();
-        self.picks[i] = Some(AssertedPick::Body(doc.spoken(node)));
+        self.picks[i] = Some(AssertedPick::Body(doc.spoken(node), node_kind(doc, node)));
         None
     }
 
@@ -2118,14 +2150,14 @@ impl AssertionTool {
     pub fn face(&self, i: usize) -> Option<&FaceSelection> {
         match self.picks.get(i)? {
             Some(AssertedPick::Face(held)) => Some(held.face()),
-            Some(AssertedPick::Body(_) | AssertedPick::Minted(_)) | None => None,
+            Some(AssertedPick::Body(..) | AssertedPick::Minted(_)) | None => None,
         }
     }
 
     /// The node seat `i` holds as a body, if it holds one.
     pub fn body(&self, i: usize) -> Option<RecipeNodeId> {
         match self.picks.get(i)? {
-            Some(AssertedPick::Body(node)) => Some(node.id()),
+            Some(AssertedPick::Body(node, _)) => Some(node.id()),
             Some(AssertedPick::Face(_) | AssertedPick::Minted(_)) | None => None,
         }
     }
@@ -2160,9 +2192,9 @@ impl AssertionTool {
         }
         for (i, pick) in self.picks.iter_mut().enumerate() {
             let (seat, _) = asserted(i);
-            if let Some(AssertedPick::Body(node)) = pick
+            if let Some(AssertedPick::Body(node, _)) = pick
                 && doc.node(node.id()).is_none()
-                && let Some(AssertedPick::Body(node)) = pick.take()
+                && let Some(AssertedPick::Body(node, _)) = pick.take()
             {
                 events.push(SeatEvent::PickLost { seat, node });
             }
@@ -2201,11 +2233,17 @@ impl AssertionTool {
         events
     }
 
-    /// The held picks spoken again from `doc` ([`Seats::respeak`]).
+    /// The held picks spoken again from `doc` ([`Seats::respeak`]), and
+    /// a node still held there taken as what it is now.
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         for pick in self.picks.iter_mut().flatten() {
             match pick {
-                AssertedPick::Body(node) => *node = node.respoken(doc),
+                AssertedPick::Body(node, kind) => {
+                    *node = node.respoken(doc);
+                    if doc.node(node.id()).is_some() {
+                        *kind = node_kind(doc, node.id());
+                    }
+                }
                 AssertedPick::Face(held) => *held = held.respoken(doc),
                 AssertedPick::Minted(_) => {}
             }
@@ -2218,7 +2256,7 @@ impl AssertionTool {
             .iter_mut()
             .filter_map(|pick| match pick {
                 Some(AssertedPick::Face(held)) => Some(crate::session::select::Held::One(held)),
-                Some(AssertedPick::Body(_) | AssertedPick::Minted(_)) | None => None,
+                Some(AssertedPick::Body(..) | AssertedPick::Minted(_)) | None => None,
             })
             .collect()
     }
@@ -2232,7 +2270,7 @@ impl AssertionTool {
     /// The line's items.
     pub(crate) fn seated(&self, by: Speaker<'_>) -> Vec<Seated> {
         let said = |i: usize| match &self.picks[i] {
-            Some(AssertedPick::Body(node)) => {
+            Some(AssertedPick::Body(node, _)) => {
                 Some(pick_said(by, node, &Port::ALONE, asserted(i).0))
             }
             Some(AssertedPick::Face(held)) => Some(Said(held, by).sentence()),
@@ -2250,25 +2288,18 @@ impl AssertionTool {
     /// choice over it, and [`Self::op`] refuses the commit over it, so a
     /// person reads one reason at both.
     pub fn unread(&self, measure: AssertionMeasure) -> Option<SeatError> {
-        // A clearance reads a body or a face at either seat.
-        let verb = measure.verb()?;
-        (0..measure.seats()).find_map(|i| self.unread_at(i, verb))
-    }
-
-    /// [`Self::unread`] of seat `i` by `verb`.
-    fn unread_at(&self, i: usize, verb: pncad::document::MeasureVerb) -> Option<SeatError> {
-        use pncad::document::VarKind;
-        let face = match self.picks[i].as_ref()? {
-            AssertedPick::Body(_) => false,
-            // A finding's pair is of faces, or of the planes they lie
-            // in, and never a body.
-            AssertedPick::Face(_) | AssertedPick::Minted(_) => true,
-        };
-        let kind = if face { VarKind::Face } else { VarKind::Body };
-        (!verb.admits(kind)).then_some(SeatError::Unread {
-            seat: asserted(i).0,
-            verb,
-            face,
+        (0..measure.seats()).find_map(|i| {
+            let held = match self.picks[i].as_ref()? {
+                AssertedPick::Body(_, kind) => *kind,
+                // A finding's pair is of faces, or of the planes they
+                // lie in, and never a body.
+                AssertedPick::Face(_) | AssertedPick::Minted(_) => AssertedKind::Face,
+            };
+            (!measure.reads(held)).then_some(SeatError::Unread {
+                seat: asserted(i).0,
+                measure,
+                held,
+            })
         })
     }
 
@@ -2289,7 +2320,7 @@ impl AssertionTool {
             return Err(unread);
         }
         let seat = |i: usize| match &self.picks[i] {
-            Some(AssertedPick::Body(node)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
+            Some(AssertedPick::Body(node, _)) => Ok(AssertedSeat::Body(Operand::Node(node.id()))),
             Some(AssertedPick::Face(held)) => Ok(AssertedSeat::Face(held.face().clone())),
             Some(AssertedPick::Minted(reference)) => Ok(AssertedSeat::Minted(reference.clone())),
             None => Err(SeatError::Empty {

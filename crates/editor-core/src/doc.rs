@@ -15,7 +15,7 @@ use crate::distribution::{Distribution, DistributionFault, DistributionField};
 use crate::expr::{Dimension, Expr, ExprPath, ParamValue, VarEnv};
 use crate::ident::DocumentId;
 use crate::names::StableName;
-use crate::node::{Node, RecipeNodeId, SlotId};
+use crate::node::{Node, RecipeNodeId, SlotDimension, SlotId};
 use crate::var::{Var, VarDef, VarId};
 use geom_core::Tol;
 
@@ -3563,23 +3563,30 @@ impl<P> Doc<P> {
         }
     }
 
-    /// **The dimension an expression at a node's slot must have**: the
-    /// one its address fixes ([`SlotId::dimension`]), and at
-    /// [`SlotId::Bound`] that of the value the assertion bounds — or,
-    /// where the value is no scalar this document holds, the bound's
-    /// own. `None` if the node is gone or does not carry the slot, and
-    /// for an operand, which holds no expression.
-    pub fn slot_dimension(&self, node: RecipeNodeId, slot: SlotId) -> Option<crate::Dimension>
+    /// **What dimension a node's slot takes**, in every case:
+    ///
+    /// - a slot whose address fixes one ([`SlotId::dimension`]): that one;
+    /// - an assertion's bound ([`SlotId::Bound`]): that of the value it
+    ///   bounds, or its own where the value is no longer held, or
+    ///   [`SlotDimension::Unfixed`] where neither is;
+    /// - an operand: [`SlotDimension::Operand`], which takes no number;
+    /// - a node the document does not hold, or a slot the node does not
+    ///   carry: [`SlotDimension::Absent`].
+    pub fn slot_dimension(&self, node: RecipeNodeId, slot: SlotId) -> SlotDimension
     where
         P: crate::program::ProfilePayload,
     {
-        let var = self.slot(node, slot)?;
-        let scalar = |var: VarId| self.vars.get(&var)?.kind().dimension();
-        match self.nodes.get(&node)? {
-            Node::Assertion(crate::Claim::Value { value, .. }) if slot == SlotId::Bound => {
-                scalar(*value).or_else(|| scalar(var))
+        let (Some(_), Some(held)) = (self.slot(node, slot), self.nodes.get(&node)) else {
+            return SlotDimension::Absent;
+        };
+        match (slot, held) {
+            (SlotId::Operand(_), _) => SlotDimension::Operand,
+            (SlotId::Bound, Node::Assertion(crate::Claim::Value { value, bound, .. })) => {
+                crate::node::bound_dimension(self, *value, *bound)
             }
-            _ => slot.dimension(),
+            _ => slot
+                .dimension()
+                .map_or(SlotDimension::Unfixed, SlotDimension::Is),
         }
     }
 
@@ -3627,7 +3634,7 @@ impl<P> Doc<P> {
             .vars
             .get(&var)
             .and_then(|v| v.kind().dimension())
-            .or_else(|| self.slot_dimension(node, slot))?;
+            .or_else(|| self.slot_dimension(node, slot).read_at())?;
         Some(self.written(&Expr::var(var, dim)))
     }
 

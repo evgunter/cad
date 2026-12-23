@@ -60,7 +60,7 @@ pub(crate) struct Drafts {
     ///
     /// The field's text is egui's while it has focus and the
     /// document's afterwards, so there is only one thing this layer
-    /// has to remember: text a parse refusal sent back
+    /// has to remember: text whose own refusal sent it back
     /// ([`crate::frame::retype_draft`]). Acting on the refusal — going off to
     /// declare the variable it named — must not cost the text that
     /// raised it, so the field keeps showing it until the next entry at
@@ -1566,6 +1566,7 @@ impl Drafts {
                 Node::Extrude { .. } => Some(SlotId::Distance),
                 Node::Fillet { .. } => Some(SlotId::Radius),
                 Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
+                Node::Assertion(_) => node.slots().first().copied(),
                 _ => None,
             };
             self.slot_focus = typed_over.map(|slot| (id, slot));

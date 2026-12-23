@@ -852,7 +852,7 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
                     slot: *slot,
                 });
             };
-            if doc.slot_dimension(*node, *slot) == Some(crate::Dimension::Count) {
+            if doc.slot_dimension(*node, *slot).dimension() == Some(crate::Dimension::Count) {
                 return Err(RangeRefusal::CountSlot {
                     node: doc.spoken(*node),
                     slot: *slot,
