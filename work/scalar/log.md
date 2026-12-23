@@ -1921,3 +1921,57 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Least evidence:** the slow `spline_section_trims` rows, which mesh fitted boundaries at spline sections, had not finished in the lane. They are running here on the merged code.
 - **Open after it:** `a-joint-gap-at-a-fit-is-padded-as-if-the-chart-were-isometric` and `every-smooth-seam-at-a-fit-refuses`.
 - **9771:** `76957575642` changes `outward`: it proves the computed side before it forms a continuation, which is the first half of what `past` asks, and halves 20 times where it halved 64, so a reach errs long. No answer moves by the first and no arc falls short by the second; accepted on my read.
+
+## 2026-12-23 07:08Z — the foot's scale built and in review; CI back to normal
+
+- **9957** (a foot reads its spline's scale off the net): head `c7e0391442d` is frozen. Letter M, SINGLE, FULL, as logged before the draw. On PR 9203's own merge the two timed rows are back within 1% of their time before it, and no foot, bracket, reach or pose differed in 65,586 searches.
+  - On main they are still over the target, for costs that landed later: PR 9591 lets the drum pair's union build, and the one-arc walk takes about twice as long on the cone bite. The lane is bisecting the second.
+- **Busy mode** is off since 06:02Z. The lanes are told: the gate takes the wide fast sets again.
+- **9771** is on its last rows. **9799** has pushed the fix for its first blocking item (`3739a95dfe3`) and is on the rest.
+
+## 2026-12-23 07:09Z — 9245's least-tested rows pass
+
+- The eight `spline_section_trims` rows of `mesh` pass on 9245 merged with main (`d4d77607f15`, local), at the default ε. They are the slow rows the lane could not finish, and the part of that change with the least evidence. `every_op_of_a_spline_operand_refuses_typed_or_builds_right` and `crossing_rods_mesh_manifold` are still the nightly's.
+
+## 2026-12-23 07:45Z — main's rustdoc was red from 9245 for 72 minutes
+
+- PR 9245 (merged 06:32Z) left two doc links to test-only items, so the lint job's rustdoc pass was red on main, and on every PR's gate, until PR 9972 (07:44Z). Found through 9957's hosted run.
+- **Why it got through:** 9245 merged on local runs, and neither the lane's list nor mine had `scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit`, which `docs/prompts/implementer-discipline.md` names as part of the gate's lint. A merge on local evidence takes the gate's list from there, not from memory. The lanes on 9771 and 9799 are told to run it.
+- **9771:** its last rows are in and read (`a44ecd7e45c`). It merges once the lane reports that pass.
+- **9957:** the hosted slow set's one red is main's, `a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound`, which the lane has filed on EMBED.
+
+## 2026-12-23 08:17Z — PR 9771 merged: an end read ON is `cross`'s meeting; 9957's review in
+
+- **9771** merged 08:16Z as `9c644a70557`, on local evidence listed in the PR body: `geom-brep` and `topo` at the default ε (9,001), `geom-brep` at 1e-6 and 1e-12, clippy, the gates, and on the head merged with main the doc gate and a check of all targets. Closed with it: the P1 row, `three-readers-hold-three-rules-for-a-window-at-an-end`, and SECTARMS' vertex-within-ε row.
+  - **Not covered:** the hosted run on the final head was cancelled by the merge. The K-telemetry sweep was still running in the lane at the merge, and its result comes as a comment on the PR. The tour at 1e-12 and `every_op_of_a_spline_operand_refuses_typed_or_builds_right` did not finish locally, so they are the nightly's.
+  - **Open after it:** `two-composite-end-arms-decide-on-by-a-length-along-the-crossing` (P2), where the P1 row's fixture still refuses at `Interval`.
+- **9957:** the review of `c7e0391442d` is APPROVE-WITH-FIXES, no MAJOR. The net's scale charges a light, far control point that the rounding does not scale with, and a foot that was `Steep` turns `Shallow` on it. So the design changes: the cover's scale is held, read once per curve, and no answer can move. If either timed row is more than 5% slower than `c7e0391442d`, the lane stops and reports. There is no second review; I read the delta.
+  - **The cone bite's 12 s:** PR 9541 is about 5.5 s of it (box readings up 48%). The other 6 s has no merge named; `ssi/enclose.rs` is the lead.
+  - **The dual's speed bound:** PR 9203 did cause it (3 to 4 µs a foot before, 2 to 88 ms after, growing with the net). It keeps its own row.
+- **9799** is on its fix list and has been told that 9771 is in.
+
+## 2026-12-23 08:19Z — 9771's K sweep: nothing of ours
+
+- The driver lint, the one that gates, is green over the three ε. The large-K lint did not run, because the sweep stops before its dumps at three probe-only rows that main has failed since the 2026-12-20 and 12-21 nightlies. Nobody had a row for them; filed as `work/green/main-red-three-probe-rows-stop-the-nightlys-k-sweep-before-its-dumps.md` (P3).
+- `geom-brep` and `topo` are running here at the default ε on main with 9771 in it (`9c644a70557`). The lane stays open until that is read, for a fix-forward if one is owed.
+
+## 2026-12-23 08:25Z — 9771 tested on the merged main
+
+- `geom-brep` and `topo` pass on `9c644a70557` at the default ε (9,009 of 9,009, `ci` profile, local). Nothing is owed; the lane is archived.
+
+## 2026-12-23 08:48Z — 9957's fixes accepted; 9799's fixes in re-read
+
+- **9957** (`0f62c5412`): I read the whole delta. The held number is the one main reads, bit for bit, and every curve a move, an edit or a reversal builds starts without it. Neither timed row is slower than the reviewed version. It merges once `geom`, `topo`, `mesh` and `sweep` pass here, which the lane had not run on this version.
+- **9799** (`faefbf0f6a7`): all 16 items are in, and the reviewer who raised the fragment refusal re-reads the four commits. Open before a merge: on whole solids at a shallow crossing half a zero band outside a trim edge, 24 straight-cubic bodies that main builds are refused, where 108 line bodies that main refuses build. The refusal is `Tangency` at an end read ON, which 9771 changed after this branch last merged main. The lane merges main and measures that table again before anything long.
+- 2026-12-23 — (SECT orchestrator) **PR 9957 is one of the two fixes that take an everyday boolean back**: ball ∪ rod costs about 21 s on main and about 6 s with PRs 9957 and 9707 (counts and times on `every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled`).
+
+## 2026-12-23 09:06Z — PR 9957 merged; five new lanes
+
+- **9957** merged 09:01Z as `4ec07272f03`, on local evidence: 10,019 of 10,019 tests of `geom`, `topo`, `mesh` and `sweep` at the default ε on `0f62c5412`, and all targets of those checked on the main it merged into. The drum pair is 287 s where it was 700 s, and the cone bite 44 s where it was 69 s. What the cone bite still costs over its time before PR 9203 landed later, with other changes.
+- **Two rows became P1 today**, by Ev's default for a rule marked *Not yet*, so the slate has room. Dispatched now, each on ground that no other lane of ours holds:
+  - **`a-reached-cap-has-no-typed-refusal-of-its-own`** (P1, design): a design fork, two designers, drawn on `analysis/design-fork/scalar-a-reached-cap`. Ev has ruled that a reached cap fails typed, in one consistent way, and that caps will be configurable. What it is and who is told is the question.
+  - **`a-mean-width-or-thickness-is-not-a-distance-margin`** (P1): letter H, DUAL, concurrent on one frozen head, because a wrong sign there is a silently wrong region. The lane reports a census of the sites before it builds.
+  - **`projected-hull-bounds-are-operands-of-t-arithmetic`** (P2, 13 of the P1 parent's 126 owed sites): letter M, SINGLE, FULL. It is a certificate's floor, which is silent when wrong.
+  - **the tour's frames** (P2, E; two rows): letter E, no review lane, read by the orchestrator.
+  - **`a-foot-on-a-spline-at-a-dual-bounds-the-carriers-speed-afresh`** (P2, E), to 9957's lane, which knows the code: letter E, no review lane, read by the orchestrator.
+- **Busy mode** is on again, so the new pull requests stay drafts and are verified locally.

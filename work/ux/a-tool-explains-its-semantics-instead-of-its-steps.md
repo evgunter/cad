@@ -2,11 +2,12 @@
 id: a-tool-explains-its-semantics-instead-of-its-steps
 kind: issue
 title: the blend tool opens on a paragraph about stored selections, and commits a fillet without asking its radius
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P2
 cost: E
 refs: [a-disabled-pane-control-says-why-only-on-hover]
+branch: ux/open-on-the-selection
 ---
 
 ## Finding
