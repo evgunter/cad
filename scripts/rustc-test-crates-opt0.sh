@@ -3,18 +3,26 @@
 # and local-scripts/test-fast.sh's.
 #
 # A workspace member's integration-test binary (`tests/all.rs`, which
-# `scripts/gates/test-aggregation.sh` holds to one per member) builds at
-# opt-level 0 when cargo asked for 1. Every library, every dependency, each
-# lib's own unit-test harness, and a package whose profile override asks
-# for more (`mesh` at 2) keep the level cargo chose.
+# `scripts/gates/test-aggregation.sh` holds to one per member) and the
+# unit-test harnesses of `topo`, `geom-brep` and `editor-core` build at
+# opt-level 0 when cargo asked for 1. Every library, every dependency, every other lib's
+# unit-test harness, and a package whose profile override asks for more
+# (`mesh` at 2) keep the level cargo chose.
 #
 # WHY. An integration binary's build is mostly codegen of the kernel's
 # generics at the scalars the suites drive (`Interval`, `Sym<_>`, `Dual<_>`),
 # which no library instantiates and so none can share. The `f64` code the
-# suites mostly run is shared from the libraries, which stay at opt 1. A
-# lib's unit-test harness is left alone: it recompiles the crate's own code,
-# and at opt 0 its tests ran that code unoptimized. The measurement is in
-# work/green/kernel-shard-long-pole-is-one-test-binary.md.
+# suites mostly run is shared from the libraries, which stay at opt 1. The
+# measurement is in work/green/kernel-shard-long-pole-is-one-test-binary.md.
+#
+# A lib's unit-test harness recompiles the crate's own code, so at opt 0 its
+# tests run that code unoptimized; what they call in other crates stays at
+# opt 1. The three harnesses here are the ones a PR to their crates waits
+# on, and their fast sets stay under the 1 s bar (2026-12-23, one 4-vCPU
+# container; docs/LOCAL-BUILD-PERF.md, "Unit-test harnesses at opt 0"):
+# topo's compiles in about 120 s against 327 s, geom-brep's in 46 s against
+# 118 s, editor-core's in 42 s against 92 s. sweep's is too small to matter. Measure a harness's tests before
+# adding it: a crate whose tests spend their time in its own f64 code loses.
 #
 # THE STACK. Kernel generics built at opt 0 keep a stack slot for every
 # temporary, so their frames are several times larger than at opt 1:
@@ -28,7 +36,7 @@
 # a stack of a stated size (`test_utils::own_thread::on_the_smallest_stack`),
 # which RUST_MIN_STACK does not change.
 #
-# CAD_OPT0_LOG, when set, gets one line per integration binary:
+# CAD_OPT0_LOG, when set, gets one line per binary named above:
 # `rewrote <src>` or `kept <src> <cargo's opt-level>`. ci.yml's test job
 # checks it against the binaries the build wrote, so a wrapper that stops
 # applying (cargo no longer spelling `-C opt-level=1`, the profile moving)
@@ -45,7 +53,7 @@ prev=
 for arg in "$@"; do
   case $arg in
     --test) test_crate=true ;;
-    */tests/all.rs) src=$arg ;;
+    */tests/all.rs | crates/topo/src/lib.rs | crates/geom-brep/src/lib.rs | crates/editor-core/src/lib.rs) src=$arg ;;
   esac
   case $prev/$arg in
     -C/opt-level=*) level=${arg#opt-level=} ;;
