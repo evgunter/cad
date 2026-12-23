@@ -84,7 +84,8 @@ fn a_node_no_asking_row_reads_costs_the_door_nothing() {
     assert_eq!(ran, 4, "the union and what it reads");
 
     let (doc, source, union) = mirrored(empty());
-    let edges = fixture::prism_edges(&doc, source, 4);
+    let mut edges = fixture::prism_edges(&doc, source, 4);
+    edges.sort();
     let (doc, _) = insert(
         doc,
         Node::Fillet {
@@ -119,7 +120,7 @@ fn a_node_no_asking_row_reads_costs_the_door_nothing() {
 /// runs both blocks' three nodes and not the third's.
 ///
 /// Red where the door runs the row's own node alone (three, and no
-/// second face to read) or the whole document (nine).
+/// second face to read) or the whole document (ten).
 #[test]
 fn an_at_rest_row_reads_both_its_copies_and_no_third() {
     let mut doc = ProfileDoc::empty_derived("door-reads-at-rest", Tol::witness());
@@ -181,7 +182,6 @@ fn a_ring_no_row_reads_does_not_exhaust_the_door() {
     let rows = value.coincidences.to_vec();
     assert_eq!(rows.len(), without.len(), "the same union's rows");
     let (with, ran) = door(&doc, union, &rows);
-    assert_eq!(ran, 4, "the union and what it reads");
     let replays = |proofs: &[Proof]| -> Vec<Option<coincide::Unreplayed>> {
         proofs
             .iter()
@@ -192,4 +192,5 @@ fn a_ring_no_row_reads_does_not_exhaust_the_door() {
             .collect()
     };
     assert_eq!(replays(&with), replays(&without), "answered as without it");
+    assert_eq!(ran, 4, "the union and what it reads");
 }
