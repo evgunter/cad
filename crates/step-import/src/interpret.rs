@@ -180,7 +180,6 @@ geom_core::decisions! {
 
 impl core::fmt::Display for Reading {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        use geom_core::decision::Decision;
         f.write_str(self.key())
     }
 }
