@@ -1191,12 +1191,16 @@ fn place_each(
     line: egui::Rect,
 ) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(CALLOUT_GAP);
-    let mut taken: Vec<egui::Rect> = wanted
-        .iter()
-        .filter_map(|(w, _)| w.stands.anchor())
-        .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE)))
-        .chain([line])
-        .collect();
+    // Callouts of one point share its square, which is one rect to stand
+    // clear of however many they are.
+    let mut taken: Vec<egui::Rect> = Vec::new();
+    for at in wanted.iter().filter_map(|(w, _)| w.stands.anchor()) {
+        let square = egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE));
+        if !taken.contains(&square) {
+            taken.push(square);
+        }
+    }
+    taken.push(line);
     let inside = |r: egui::Rect| {
         let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
         let dy = (room.top() - r.top()).max(0.0) - (r.bottom() - room.bottom()).max(0.0);
@@ -1287,14 +1291,10 @@ fn place_each(
             let d = r.min - want.min;
             d.x.abs() + d.y.abs()
         };
-        let best = candidates
-            .into_iter()
-            .filter(|c| free(c, &taken))
-            .min_by(|a, b| {
-                away(a)
-                    .partial_cmp(&away(b))
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
+        // Nearest first, so the first that is free is the one: whether a
+        // place is free is the dear question.
+        candidates.sort_by(|a, b| away(a).total_cmp(&away(b)));
+        let best = candidates.into_iter().find(|c| free(c, &taken));
         if let Some(best) = best {
             taken.push(best);
             if let Some(at) = anchor {

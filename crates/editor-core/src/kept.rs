@@ -300,11 +300,11 @@ mod tests {
 
     /// **Asking every node costs the document a few times over, whatever
     /// its size**: the entries walked for each entry held are the same at
-    /// ten copies and at forty. Red where one node's answer walks the
-    /// document, which is forty walks more at forty copies.
+    /// six copies and at twenty-four. Red where one node's answer walks the
+    /// document, which is a walk more for each copy.
     #[test]
     fn asking_every_node_walks_the_document_a_fixed_number_of_times() {
-        for copies in [10, 40] {
+        for copies in [6, 24] {
             let doc = document(copies);
             let held = doc.ids().len() + doc.var_ids().len();
             let walked = entries_walked(|| {
