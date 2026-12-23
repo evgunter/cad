@@ -2338,7 +2338,7 @@ pages condense have notes in `docs/doc-ledger/`. Live work is on
 | `crates/topo/README.md` | CONTACT-DESIGN C1–C8, contact census, glued contact and the routing of a tangent rim (C7); the CENSUS-REST-CLOSURE-DESIGN clauses, at-rest identity | #178; #965 |
 | `crates/profile/README.md` | PROFILES-V2-DESIGN V1–V8, profiles as programs; ENCLOSING-TANGENCY-DESIGN, the ρ < 0 fillet tangency nothing reaches | V1–V8; #1210 |
 | `crates/sweep/README.md` | ARMS3-DESIGN A3-1…A3-3, the sphere×sphere fillet and run-outs; the blend vocabulary V1–V4 | #992 |
-| `crates/verbs/README.md` | VERB-SEAT-DESIGN S1–S4, V1–V4, P1–P3, one verb vocabulary | #1388, #1870, #1983, #1997, #5457 |
+| `crates/verbs/README.md` | VERB-SEAT-DESIGN S1–S4, V1–V4, P1, one verb vocabulary | #1388, #1870, #1983, #1997, #5457 |
 | `crates/mesh/README.md` | `[mesh.sizing]`, the mesher's sizing rule | #5708 |
 | `crates/editor-core/README.md` | SOLVER-DESIGN W1–W9, the witness mechanism; PROFILE-LIFT-DESIGN PP1–PP6, the profile-parameter lift; GROUP-BOOLEAN-DESIGN, a union over copies | #79; #1151, with a recorded hedge; #496, option A′ |
 | `crates/editor-core/src/names/README.md` | NAMING-DESIGN N1–N7, persistent naming | #74 |
