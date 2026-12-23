@@ -2,12 +2,11 @@
 id: the-ray-walks-curved-and-fallback-readings-subtract-an-aim-from-a-carriers-own-origin
 kind: issue
 title: The ray walk's curved-carrier readings and the fallback aim subtract two points that may share a boxed term; none is measured over a box
-status: parked
+status: open
 opened: 2026-11-15
 priority: P2
 cost: M
 refs: [the-side-readers-ray-rides-the-body-it-reads-over-a-box]
-blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 

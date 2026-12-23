@@ -387,6 +387,23 @@ pub fn seamless_cone_band_on(
 ///
 /// Where the fixture's own construction refuses (a kernel bug).
 pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
+    sphere_cap_framed(
+        z,
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        tol,
+    )
+}
+
+/// **A sphere cap on a sphere charted by `frame`** (about the origin):
+/// [`sphere_cap`]'s body, the cap below the rim at height `z`, its
+/// sphere's longitude and latitude read in `frame`. With `frame`'s
+/// reference direction `−z` the cap's middle lies on the chart's seam at
+/// its equator.
+///
+/// # Panics
+///
+/// Where the fixture's own construction refuses (a kernel bug).
+pub fn sphere_cap_framed(z: f64, frame: geom::Frame<f64>, tol: Tol) -> (Body<f64>, FaceKey) {
     use core::f64::consts::{FRAC_PI_2, PI};
     use geom_brep::CurveSelector;
     let r = (1.0 - z.powi(2)).sqrt();
@@ -405,7 +422,7 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
     )
     .unwrap();
     let carrier = body.add_surface(Surface::Sphere {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        frame,
         radius: geom::Radius::fixture(1.0, tol),
     });
     let half = |u0: f64| EdgeCurveSpec {
@@ -457,6 +474,25 @@ pub fn sphere_cap(z: f64, tol: Tol) -> (Body<f64>, FaceKey) {
 /// pushforward description (the sweep's own form for side struts).
 pub fn line<T: Real>(p0: Point3<T>, p1: Point3<T>) -> EdgeCurveSpec<T> {
     EdgeCurveSpec::line_between(p0, p1)
+}
+
+/// **The segment between two exact points**, enclosed: the line over
+/// their chord, and its span `(0, length)`.
+#[cfg(test)]
+pub(crate) fn exact_segment(
+    a: [f64; 3],
+    z: [f64; 3],
+) -> (
+    Curve3<geom_core::Interval>,
+    (geom_core::Interval, geom_core::Interval),
+) {
+    let p =
+        |q: [f64; 3]| Point3::new(q[0], q[1], q[2]).map(|x| geom_core::Interval::from_bounds(x, x));
+    let (line, length) = geom::Line::chord(p(a), p(z));
+    (
+        Curve3::Line(line),
+        (geom_core::Interval::from_bounds(0.0, 0.0), length),
+    )
 }
 
 /// A Newell-certified plane from an outward-CCW-ordered corner list,
@@ -1101,7 +1137,7 @@ pub fn computed_edge_channels<T: geom_core::Decide>(
                 .map(|t| (t.turn(), value(t.extent().get()).to_bits()));
             format!(
                 "{:?} | {:?} | {:?}",
-                edge.carrier().map_scalar(geom_core::lift::Stated(value)),
+                edge.carrier().fixture_at(geom_core::lift::Stated(value)),
                 [value(mid.x), value(mid.y), value(mid.z)].map(f64::to_bits),
                 turn
             )
@@ -1981,7 +2017,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(ellipse.eval(pi).map(T::from_computed)),
             },
-            carrier: ellipse.map_scalar(geom_core::lift::Stated(T::from_computed)),
+            carrier: ellipse.fixture_at(geom_core::lift::Stated(T::from_computed)),
             param_start: T::from_computed(pi - half),
             param_end: T::from_computed(pi + half),
         }
@@ -2309,7 +2345,7 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
     }
     for (_, slot) in &mut body.surfaces {
         if let Some(surface) = slot.plain_mut_for_tests() {
-            *surface = surface.map_scalar(geom_core::lift::Stated(|x| map(Stored::Surface, x)));
+            *surface = surface.fixture_at(geom_core::lift::Stated(|x| map(Stored::Surface, x)));
         }
     }
 }
@@ -2591,14 +2627,14 @@ pub fn base_alone_reads_a_shell<T: geom_core::Decide + crate::props::AtRestPolic
 ) -> bool {
     use crate::props::{Budget, FaceWalk, SignCertificate, own_role_walk_set};
     use crate::side_reader::{SideUnread, side_at_infinity};
-    use crate::solid_contain::{SolidContainment, SolidFaces};
+    use crate::solid_contain::SolidFaces;
     let band = Band::linear(tol).expect("the fixture's tolerance forms a band");
     let mut merged = body.clone();
     merged.merge_all_solids().expect("the solids merge");
     let base_only = |shell| {
         let no_ray = matches!(
             side_at_infinity(&merged, &SolidFaces::of_shell(&merged, shell), band, || {
-                Err::<SolidContainment, ()>(())
+                Err::<crate::stands::Strict, _>(crate::side_reader::VolumeUnasked)
             }),
             Ok(Err(SideUnread::Fallback { .. }))
         );
@@ -2933,7 +2969,8 @@ fn bezier_arc(mx: f64, h: f64) -> Curve3<f64> {
 /// same net, read in `(x, y)`.
 fn bezier_arc_image(mx: f64, h: f64) -> geom_brep::Pcurve<f64> {
     let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    geom_brep::Pcurve::Fitted(std::sync::Arc::new(
+    // A stated net: a fit is made only by the fitted lane's door.
+    geom_brep::Pcurve::General(std::sync::Arc::new(
         geom::NurbsCurve2::new(
             kv,
             vec![
@@ -3214,6 +3251,53 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
     .unwrap();
     crate::pcurves::mint_pcurves(&mut body, geom_core::Tol::witness()).unwrap();
     (body, cube.top_face)
+}
+
+/// **Two unit cubes meeting along one vertical edge**, each cube's edge
+/// there re-carried as one degree-1 spline between its ends: the body, a
+/// shell each, and the two edges, whose carriers are copies on one net.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+pub(crate) fn two_cubes_on_one_spline_edge(tol: Tol) -> (Body<f64>, [EdgeKey; 2]) {
+    use geom::NurbsCurve3;
+    use geom_brep::CurveSelector;
+    use geom_core::spline::{KnotVector, Knots};
+    let cube = |at: (f64, f64)| brick::<f64>(at, at, (0.0, 1.0), tol);
+    let mut body = cube((0.0, 1.0));
+    crate::instance::graft_disjoint(&mut body, &cube((1.0, 2.0))).unwrap();
+    let shared: Vec<_> = body
+        .edges()
+        .filter_map(|(k, e)| {
+            let (v0, v1) = body.edge_vertices(k)?;
+            let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            let (p0, p1): (Point3<f64>, Point3<f64>) = (p(v0), p(v1));
+            let on = |q: Point3<f64>| q.x == 1.0 && q.y == 1.0;
+            (on(p0) && on(p1)).then_some((k, [e.he_plus, e.he_minus], p0, p1))
+        })
+        .collect();
+    for &(key, halves, p0, p1) in &shared {
+        let [plus, minus] = halves.map(|he| {
+            let f = body.face_of_half_edge(he).unwrap();
+            body.get_face(f).unwrap().surface
+        });
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let spline = NurbsCurve3::new(Knots::from(knots), vec![p0, p1], vec![1.0; 2]).unwrap();
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(plus, minus),
+                selector: CurveSelector::Witness(p0.lerp(p1, 0.5)),
+            },
+            carrier: Curve3::Nurbs(std::sync::Arc::new(spline)),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
+        body.set_edge_curve(key, spec, tol).unwrap();
+    }
+    let [(a, _, a0, _), (b, _, b0, _)] = shared[..] else {
+        panic!("an edge of each cube: {}", shared.len())
+    };
+    assert!(a0.z == b0.z, "both run one way, so on one net");
+    (body, [a, b])
 }
 
 #[cfg(test)]

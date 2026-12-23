@@ -217,7 +217,7 @@ impl Image {
         match self {
             // Built by `Image::iso`: a row or a column.
             Self::Iso(p0, pl) => Pcurve::iso_line_for_tests(*p0, *pl).unwrap(),
-            Self::General(net) => Pcurve::General(Arc::new(net.map_scalar(T::from_f64))),
+            Self::General(net) => Pcurve::General(Arc::new(net.fixture_at(T::from_f64))),
         }
     }
 }
@@ -259,8 +259,8 @@ macro_rules! door_at {
                 let c = <$t as Real>::from_f64;
                 let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> =
                     slotmap::SlotMap::with_key();
-                let key = table.insert(surface.map_scalar(geom_core::lift::Embed));
-                let carrier = Curve3::Nurbs(Arc::new(net.map_scalar(c)));
+                let key = table.insert(surface.fixture_at(geom_core::lift::Embed));
+                let carrier = Curve3::Nurbs(Arc::new(net.fixture_at(c)));
                 let (start, end) = (carrier.eval(c(t0)), carrier.eval(c(t1)));
                 EdgeCurve::certify(
                     EdgeCurveSpec {
@@ -662,10 +662,10 @@ fn a_cone_image_at_a_steep_sample_certifies() {
     // The read's width, at a band no reading of this image is near.
     let c = Interval::from_f64;
     let (surface_i, carrier) = (
-        surface.map_scalar(geom_core::lift::Stated(&c)),
-        Curve3::Nurbs(Arc::new(net.map_scalar(c))),
+        surface.fixture_at(geom_core::lift::Stated(&c)),
+        Curve3::Nurbs(Arc::new(net.fixture_at(c))),
     );
-    let pcurve = Pcurve::General(Arc::new(image.map_scalar(c)));
+    let pcurve = Pcurve::General(Arc::new(image.fixture_at(c)));
     let coarse = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-6).unwrap();
     let cert = super::PcurveCache::certify_stated_bound(
         super::stated::StatedDoor::of(&surface_i, &pcurve),
@@ -822,8 +822,8 @@ fn certify_both(
         ($t:ty, $image:expr) => {{
             let c = <$t as Real>::from_f64;
             let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> = slotmap::SlotMap::with_key();
-            let key = table.insert(surface.map_scalar(geom_core::lift::Embed));
-            let carrier = carrier.map_scalar(geom_core::lift::Stated(c));
+            let key = table.insert(surface.fixture_at(geom_core::lift::Embed));
+            let carrier = carrier.fixture_at(geom_core::lift::Stated(c));
             let (start, end) = (carrier.eval(c(0.0)), carrier.eval(c(1.0)));
             EdgeCurve::certify(
                 EdgeCurveSpec {
@@ -864,9 +864,9 @@ fn a_wrong_image_through_its_pcurve_door_ends_as_its_miss() {
         let (_, carrier) = polyline_under(&cylinder, ruling, [0.0, h]);
         let image = super::projected::project(&on, Some((0.0, 1.0)), &cylinder, band()).unwrap();
         let interval = super::projected::project(
-            &on.map_scalar(geom_core::lift::Stated(fi)),
+            &on.fixture_at(geom_core::lift::Stated(fi)),
             Some((fi(0.0), fi(1.0))),
-            &cylinder.map_scalar(geom_core::lift::Stated(&fi)),
+            &cylinder.fixture_at(geom_core::lift::Stated(&fi)),
             band(),
         )
         .unwrap();
@@ -926,7 +926,7 @@ fn a_wrong_image_through_its_pcurve_door_ends_as_its_miss() {
         let got = certify_both(
             &wall,
             Pcurve::General(Arc::clone(&net)),
-            Pcurve::General(Arc::new(net.map_scalar(fi))),
+            Pcurve::General(Arc::new(net.fixture_at(fi))),
             &carrier,
         );
         for got in &got {
@@ -1008,7 +1008,7 @@ fn a_correct_image_far_out_certifies_or_ends_in_its_lever() {
             let got = iso.into_iter().chain([certify_both(
                 surface,
                 Pcurve::General(Arc::new(net.clone())),
-                Pcurve::General(Arc::new(net.map_scalar(fi))),
+                Pcurve::General(Arc::new(net.fixture_at(fi))),
                 carrier,
             )]);
             for got in got.flatten() {
@@ -1049,15 +1049,17 @@ fn a_correct_image_far_out_certifies_or_ends_in_its_lever() {
         "a correct image far out: {levers} read in band at ε {:e}",
         band().zero()
     );
-    // The lever is reached inside the box at the finest band only: at
-    // ε 1e-12 one reading at 600 m reads in band (at 1e-9 and 1e-6 none
-    // does); so at that band the lever's half of this row is read.
-    if band().zero() <= 1e-12 {
-        assert!(
-            levers > 0,
-            "at ε 1e-12 a correct image 600 m out reads in band"
-        );
-    }
+    // The lever was reached inside the box at 1e-12 only: one reading at
+    // 600 m read in band there. No admitted run is that tight, and at the
+    // least ε (1.37e-12) that reading is decided, as at 1e-9 and 1e-6, so
+    // the lever's half of this row reads nothing at any ε a run admits;
+    // the count is pinned so a reading that comes into band says so.
+    assert_eq!(
+        levers,
+        0,
+        "a correct image far out came into band at ε {:e}: read its lever's half again",
+        band().zero()
+    );
 }
 
 /// **A route decided once** (the review's interval iso line): an iso
@@ -1075,7 +1077,7 @@ fn an_iso_line_whose_u_is_an_enclosure_certifies_on_its_ruling() {
         at0: fi(-1.0),
         rate: fi(2.5),
     };
-    let surface = cylinder.map_scalar(geom_core::lift::Stated(&fi));
+    let surface = cylinder.fixture_at(geom_core::lift::Stated(&fi));
     assert!(
         matches!(
             super::StatedDoor::of(&surface, &image),

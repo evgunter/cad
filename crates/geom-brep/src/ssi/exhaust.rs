@@ -1075,6 +1075,23 @@ impl UvRect {
         u >= self.u.0 && u <= self.u.1 && v >= self.v.0 && v <= self.v.1
     }
 
+    /// The least rectangle holding both.
+    pub(crate) fn join(self, o: Self) -> Self {
+        Self {
+            u: (self.u.0.min(o.u.0), self.u.1.max(o.u.1)),
+            v: (self.v.0.min(o.v.0), self.v.1.max(o.v.1)),
+        }
+    }
+
+    /// The rectangle widened by `pu` along `u` and `pv` along `v` on
+    /// each side.
+    pub(crate) fn widened(self, (pu, pv): (f64, f64)) -> Self {
+        Self {
+            u: (self.u.0 - pu, self.u.1 + pu),
+            v: (self.v.0 - pv, self.v.1 + pv),
+        }
+    }
+
     /// Whether the two rectangles meet, sides included.
     pub(crate) fn meets(self, o: Self) -> bool {
         self.u.0 <= o.u.1 && o.u.0 <= self.u.1 && self.v.0 <= o.v.1 && o.v.0 <= self.v.1

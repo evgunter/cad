@@ -757,14 +757,21 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // 1036 → 988. Each certification of the box's 12 edges, at its mint
     // and at its re-certification, then asks the session box of the edge
     // first (`session_box_reach`, one decision where its cover is in the
-    // box): 988 → 1012. The copy is validated by no one, so main's
-    // matching +24 on the placing op does not arise.
+    // box): 988 → 1012. Each of those certifications then reads the
+    // edge's two faces' contact over the whole edge (`contact_crossing`,
+    // one decision on a straight edge): 1012 → 1036. After its box, each
+    // of them asks the one point a line carrier stores (its origin) against the
+    // scaled box (`session_box_stored_reach`): 1036 → 1060. The copy
+    // is validated by no one, so main's matching increments on the
+    // placing op do not arise; the placing door asks the stored extent of
+    // the six plane carriers and of the twelve edges' line carriers after
+    // its box ask, so the op decides 19.
     assert_eq!(
         first.len(),
-        1,
-        "the instantiate op decides its placement's box ask; the part's {direct_total} decisions are its own"
+        19,
+        "the instantiate op decides its placement's box ask and its eighteen carriers' extents; the part's {direct_total} decisions are its own"
     );
-    assert_eq!(direct_total, 1012, "the part's decisions on its own nodes");
+    assert_eq!(direct_total, 1060, "the part's decisions on its own nodes");
 }
 
 // ---- Row 3: instance-qualified naming ----
@@ -1408,7 +1415,7 @@ fn r1_a_broken_part_names_its_failing_piece_and_cause() {
     );
     assert!(
         rendered.contains(&format!(
-            "InstantiatePart {}",
+            "Instance {}",
             test_utils::refusal::tag(inner_root.0.digest())
         )) && !rendered.contains("did not resolve"),
         "it names the piece and points, never quoting the piece's own refusal: {rendered}"
@@ -1693,11 +1700,15 @@ fn a_gather_refusal_crosses_as_its_class_beside_its_sentence() {
         PartFault::PartProduct { refusal, .. } => {
             let said = fault.to_string();
             let sentence = said
-                .strip_prefix("the part has no product: ")
+                .strip_prefix("the part has no product")
                 .unwrap_or_else(|| panic!("the part's own header: {said}"));
             assert!(
-                !sentence.starts_with("product"),
+                !sentence.contains("product:"),
                 "the part says the gather's sentence without the gather's stage word: {said}"
+            );
+            assert!(
+                sentence.contains("Recourse: open the part and "),
+                "the act is the part's, and the sentence says so: {said}"
             );
             refusal.kind()
         }
@@ -1712,10 +1723,9 @@ fn a_gather_refusal_crosses_as_its_class_beside_its_sentence() {
         "an empty world reads as an absence"
     );
     assert!(
-        empty_fault
-            .to_string()
-            .contains("the product slot reads nothing"),
-        "and the sentence says so: {empty_fault}"
+        empty_fault.to_string()
+            == "the part has no product. Recourse: open the part and add a body to its product",
+        "and the sentence says so, as the part's act: {empty_fault}"
     );
 
     let twice_fault = part_fault(&ev, ids[1]);

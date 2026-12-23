@@ -271,7 +271,7 @@ fn axis_clearance(c: &Curve3<f64>, surf: &Surface<f64>, t0: f64, t1: f64) -> f64
 }
 
 fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
-    c.map_scalar(geom_core::lift::Embed)
+    c.fixture_at(geom_core::lift::Embed)
 }
 
 /// **Exactness**: on each chart, random poses and carriers on the chart
@@ -390,7 +390,12 @@ fn exactness_sweep(mut s: fuzz::Rng) -> usize {
                 lifts.push((0.0, TAU));
             }
             for &(du, dv) in &lifts {
-                let lifted = door(image.translate(du, dv), closed);
+                let lifted = door(
+                    image
+                        .translate(du, dv)
+                        .expect("a closed form takes the map"),
+                    closed,
+                );
                 assert!(
                     lifted.is_err(),
                     "{what}: the row lifted ({du}, {dv}) certified at f64"
@@ -402,7 +407,7 @@ fn exactness_sweep(mut s: fuzz::Rng) -> usize {
                 "{what}: envelope {env:e} under sampled {worst:e}"
             );
             // The interval scalar: the same pair, lifted.
-            let (ci, si) = (lift(&carrier), surf.map_scalar(geom_core::lift::Embed));
+            let (ci, si) = (lift(&carrier), surf.fixture_at(geom_core::lift::Embed));
             let (i0, i1) = (Interval::from_f64(t0), Interval::from_f64(t1));
             let image = super::super::chart_pcurve_over(&ci, i0, i1, &si, b)
                 .unwrap_or_else(|e| panic!("{what}: interval derivation refused: {e:?}"));
@@ -1427,7 +1432,7 @@ fn wrong_nappe_refusal() -> PcurveCertifyError {
         0.3,
         1.0,
     );
-    let (rim, cone) = (lift(&rim), cone.map_scalar(geom_core::lift::Embed));
+    let (rim, cone) = (lift(&rim), cone.fixture_at(geom_core::lift::Embed));
     let mut image = project(&rim, None, &cone, b).expect("the upper nappe's rim");
     if let super::super::ProjectedChart::Cone { ref mut nappe, .. } = image.chart {
         *nappe = crate::Nappe::Mirror;
@@ -1589,7 +1594,7 @@ fn line_near_a_ruling_sweep(mut s: fuzz::Rng) -> usize {
             env >= worst - slack && env < b.zero(),
             "{what}: the f64 envelope {env:e} covers the sampled {worst:e} inside the band"
         );
-        let (ci, si) = (lift(&carrier), surf.map_scalar(geom_core::lift::Stated(&f)));
+        let (ci, si) = (lift(&carrier), surf.fixture_at(geom_core::lift::Stated(&f)));
         let image_i = super::super::chart_pcurve_over(&ci, f(t0), f(t1), &si, b)
             .unwrap_or_else(|e| panic!("{what}: interval derivation refused: {e:?}"));
         reached += 1;
@@ -1752,7 +1757,7 @@ fn certify_both(
         PcurveCache::certify_projected(*p, t0, t1, c, surf, b, Some(lane))
             .map(|cache| cache.certificate().envelope)
     });
-    let (ci, si) = (lift(c), surf.map_scalar(geom_core::lift::Embed));
+    let (ci, si) = (lift(c), surf.fixture_at(geom_core::lift::Embed));
     let (i0, i1) = (Interval::from_f64(t0), Interval::from_f64(t1));
     let lane = crate::FittedLane::<Interval>::certified();
     let at_iv = super::super::chart_pcurve_over(&ci, i0, i1, &si, b).and_then(|image| {
@@ -2628,7 +2633,14 @@ fn an_uncertified_sector_bound_escalates() {
         )
         .unwrap();
     for (k, piece) in hull.pieces.iter().enumerate() {
-        hull_sector(piece, k, &image.chart, b).expect("the clean hull's sectors hold");
+        hull_sector(
+            piece,
+            k,
+            &image.chart,
+            super::super::projected::Positivity::Metres,
+            b,
+        )
+        .expect("the clean hull's sectors hold");
     }
     for poison in [
         |p: &mut super::super::projected::PieceHull| p.x_lo = f64::NAN,
@@ -2636,7 +2648,13 @@ fn an_uncertified_sector_bound_escalates() {
     ] {
         let mut piece = hull.pieces[0];
         poison(&mut piece);
-        let got = hull_sector(&piece, 0, &image.chart, b);
+        let got = hull_sector(
+            &piece,
+            0,
+            &image.chart,
+            super::super::projected::Positivity::Metres,
+            b,
+        );
         assert!(
             matches!(
                 got,
@@ -2685,7 +2703,13 @@ fn the_hull_lane_reads_an_uncertified_control_as_escalating() {
             &[],
         )
         .unwrap();
-    let got = hull_sector(&hull.pieces[0], 0, &image.chart, b);
+    let got = hull_sector(
+        &hull.pieces[0],
+        0,
+        &image.chart,
+        super::super::projected::Positivity::Metres,
+        b,
+    );
     assert!(
         matches!(
             got,
@@ -2737,7 +2761,13 @@ fn a_corrupt_net_escalates_the_azimuth_sector_on_a_cylinder() {
         )
         .unwrap();
     assert!(hull.pieces[0].x_lo.is_nan(), "{:?}", hull.pieces[0]);
-    let got = hull_sector(&hull.pieces[0], 0, &image.chart, b);
+    let got = hull_sector(
+        &hull.pieces[0],
+        0,
+        &image.chart,
+        super::super::projected::Positivity::Metres,
+        b,
+    );
     assert!(
         matches!(
             got,
@@ -2848,7 +2878,7 @@ fn a_spline_net_the_projected_lane_cannot_partition_ends_not_yet() {
                     "Interval",
                     crate::chart_pcurve(
                         &lift(&net),
-                        &surface.map_scalar(geom_core::lift::Embed),
+                        &surface.fixture_at(geom_core::lift::Embed),
                         b,
                     )
                     .map(|_| ()),
@@ -2949,7 +2979,7 @@ fn a_pole_ended_images_envelope_dominates_its_displacement() {
             cache.certificate().envelope,
             fuzz::replay()
         );
-        let (ci, si) = (lift(&circle), sphere.map_scalar(geom_core::lift::Embed));
+        let (ci, si) = (lift(&circle), sphere.fixture_at(geom_core::lift::Embed));
         let (i0, i1) = (Interval::from_f64(span.0), Interval::from_f64(span.1));
         let certified = super::super::chart_pcurve_over_ends(&ci, i0, i1, ends, &si, b)
             .and_then(|image| PcurveCache::certify(image, i0, i1, &ci, &si, b))

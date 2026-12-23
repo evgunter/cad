@@ -81,8 +81,6 @@ use std::collections::HashMap;
 use geom::Curve3;
 use geom_brep::{ChartAxis, NoSpeedBound, Pcurve};
 use geom_core::Bounds;
-use geom_core::interval::Interval;
-use geom_core::interval::certification::Certification;
 use topo::{Body, EdgeKey, FaceKey};
 
 use crate::chart_table::ChartRow;
@@ -412,17 +410,18 @@ fn rational_carrier_m_bound(
                    describe the edge at degree 18 or below",
         });
     }
-    let bound = n.map_scalar(Interval::point).accel_upper_bound();
-    if bound.is_certified() && bound.hi().is_finite() {
-        Ok(bound.hi())
-    } else {
-        Err(TessellateError::UnsupportedCurve {
+    let bound =
+        geom_core::scalar_map::Included::included::<geom_core::Interval>(n).accel_upper_bound();
+    bound
+        .ends()
+        .map(geom_core::Ends::hi)
+        .filter(|hi| hi.is_finite())
+        .ok_or(TessellateError::UnsupportedCurve {
             edge: ek,
             note: "rational B-spline carrier whose second-derivative bound does not certify: \
                    at high degree a wide weight spread lets the weight power reach zero \
                    within its rounding — outside the certified chord inventory",
         })
-    }
 }
 
 /// **The one chord rule.** Each chord's image, on each side of the edge
@@ -643,13 +642,13 @@ fn axis_count(extent: f64, step: f64) -> Result<f64, TessellateError> {
 }
 
 /// Whether an image's speed bound reads the span it is asked over
-/// ([`Pcurve::speed_bound`]): a projected, spiric or general image's
-/// does; a harmonic, iso, arc-rim or focal-section image's is one bound
+/// ([`Pcurve::speed_bound`]): a projected, spiric or net (general or
+/// fitted) image's does; a harmonic, iso, arc-rim or focal-section image's is one bound
 /// for its whole period.
 fn reads_the_span(image: &Pcurve<f64>) -> bool {
     matches!(
         image,
-        Pcurve::Projected(_) | Pcurve::Spiric { .. } | Pcurve::General(_)
+        Pcurve::Projected(_) | Pcurve::Spiric { .. } | Pcurve::General(_) | Pcurve::Fitted(_)
     )
 }
 
@@ -1002,11 +1001,6 @@ fn spline_image(
 /// The chord pass's note for an image with no certified speed bound.
 fn no_speed_note(e: NoSpeedBound) -> &'static str {
     match e {
-        NoSpeedBound::Fitted => {
-            "NURBS-face half-edge carries a FITTED pcurve — no certified UV speed bound is \
-             wired for a fitted image's chord schedule; its first tessellation consumer is \
-             the edge×NURBS-face boolean layer (the cut-loft unit)"
-        }
         NoSpeedBound::RationalGeneral => {
             "NURBS-face half-edge carries a RATIONAL general curve-in-UV pcurve — the \
              certified UV speed here is the polynomial net's difference hull, and a varying \
@@ -1218,12 +1212,10 @@ pub(crate) mod tests {
     use topo::EdgeKey;
 
     /// **Each refusal note names its class.** The chord pass hands these to
-    /// a caller as `UnsupportedCurve`, and the doors downstream read them
-    /// (`fitted_refusals`'s `FITTED` and `UV speed bound`).
+    /// a caller as `UnsupportedCurve`, and the doors downstream read them.
     #[test]
     fn each_speed_refusal_names_its_class() {
         for (e, keys) in [
-            (NoSpeedBound::Fitted, &["FITTED", "UV speed bound"][..]),
             (NoSpeedBound::RationalGeneral, &["RATIONAL"][..]),
             (
                 NoSpeedBound::OutsideDomain,
@@ -1690,7 +1682,7 @@ pub(crate) mod tests {
         #[allow(clippy::float_cmp)]
         let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
             Some("bool_vertex_face_side")
-        } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
+        } else if d == 1e-5 && spin == 0.0 && at_row(eps, &[test_utils::least_eps()]) {
             Some("pcurve_azimuth_period")
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
             Some("curve_face_departure")
@@ -1767,7 +1759,15 @@ pub(crate) mod tests {
     /// search keeps state from the side it read first.
     #[test]
     fn the_schedule_is_the_same_whichever_side_asks_first() {
-        let body = tilted_pair(1e-5).expect("the pair at d 1e-5 builds at every ε row");
+        // At the least ε the pair at d 1e-5 escalates on the azimuth
+        // period (pinned in `tilted_pair`); the circle at d 1e-4 reads the
+        // approach there instead.
+        let d = if test_utils::eps_row(geom_core::Tol::witness().get().eps) == "least" {
+            1e-4
+        } else {
+            1e-5
+        };
+        let body = tilted_pair(d).expect("the pair builds at this ε row");
         let (ek, _, n_sides) = busiest(&body, 1e-2);
         assert_eq!(n_sides, 2, "both faces of the circle read a lattice");
         let curve = crate::boundary::edge_curve(&body, ek).unwrap();
@@ -1862,7 +1862,8 @@ pub(crate) mod tests {
 
     /// **Where the circle's parameter starts moves its count by little,
     /// and a vertex on its closest approach halves it.** The tilted pair
-    /// at `d = 10⁻⁵`, the second ball spun about the line of centres
+    /// at `d = 10⁻⁵` (`10⁻⁴` at the least ε, where the pair at `10⁻⁵`
+    /// escalates), the second ball spun about the line of centres
     /// through sixteen steps of a turn: the circle is the same, and where
     /// its closest approach to the pole falls against the schedule's
     /// dyadic cuts moves with the spin, as does where that ball's seam
@@ -1883,16 +1884,25 @@ pub(crate) mod tests {
     /// one coarser than the rule cannot pass.
     #[test]
     fn the_circles_phase_against_the_cuts_moves_its_count_and_a_vertex_on_the_approach_halves_it() {
+        // At the least ε the pair at d 1e-5 escalates on the azimuth period
+        // (pinned in `tilted_pair`); the row reads the pair at d 1e-4 there.
+        let d = if test_utils::eps_row(geom_core::Tol::witness().get().eps) == "least" {
+            1e-4
+        } else {
+            1e-5
+        };
         let circle_chords = |k: u32| {
-            let body = spun_pair(1e-5, core::f64::consts::TAU * f64::from(k) / 16.0)
-                .expect("the pair at d 1e-5 builds at every ε row");
+            let body = spun_pair(d, core::f64::consts::TAU * f64::from(k) / 16.0)
+                .expect("the pair builds at this ε row");
             let pass = chords_of(&body, 1e-2);
             assert!(
                 premise_holds(&body, 1e-2) > 0,
                 "spin {k}: the premise is read"
             );
             let pole = geom_core::Point3::new(0.0, 1.0, 0.0);
-            let on_the_approach = body.vertex_points().any(|(_, p)| (p - pole).norm() < 2e-5);
+            let on_the_approach = body
+                .vertex_points()
+                .any(|(_, p)| (p - pole).norm() < 2.0 * d);
             let count = body
                 .edges()
                 .filter(|&(ek, _)| {

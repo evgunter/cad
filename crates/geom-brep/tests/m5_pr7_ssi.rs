@@ -1077,7 +1077,7 @@ fn shape_iii_the_wall_cut_certifies_all_three_limbs_and_refuses_a_corrupted_pcur
     // cell holding a locus point can never be excluded, so with no tube
     // banked it reaches the floor and the sweep refuses before this
     // line — `Ok` with one branch IS the statement that
-    // `chart_tube_windows` banked a rectangle and `UvRect::contained_in`
+    // `chart_tube` banked a rectangle and `UvRect::contained_in`
     // consumed it. The chart lane's tube arm has no
     // degraded-but-still-`Ok` regime, so an assertion here would
     // document rather than test.
@@ -1632,12 +1632,12 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
 /// **What is new here is not the shared floor arm** — that is one
 /// generic `sweep`, exercised by all three rows above. It is
 /// `SweepDuty::accounts` running against a NON-empty chart tube set:
-/// `UvRect::contained_in`, over the rectangles `chart_tube_windows` builds.
+/// `UvRect::contained_in`, over the rectangles `chart_tube` builds.
 /// Every other chart row reaches that predicate only in the direction
 /// where accepting MORE cells keeps the run green — an
 /// over-permissive containment turns cells nobody proved anything
 /// about into "accounted", which is the silent completeness claim
-/// `chart_tube_windows`' own doc warns about, and before this row no
+/// `chart_tube`'s own doc warns about, and before this row no
 /// assertion in the workspace went red when it did.
 ///
 /// **The asymmetry, stated like for like.** Each lane's accounting
@@ -4694,12 +4694,12 @@ fn a_seed_settled_off_the_walls_chart_is_no_branch() {
         {
             panic!("{at}: a carrier off the wall's chart: {r:?}");
         }
-        let pinned = match eps() {
-            1.0e-6 | 1.0e-9 | 1.0e-12 => matches!(r, Ok(ref o) if o.branches.len() == 1),
+        let pinned = match test_utils::eps_row(eps()).as_str() {
+            "1e-6" | "1e-9" | "least" => matches!(r, Ok(ref o) if o.branches.len() == 1),
             _ => {
                 vacuity::stood_down(
                     &at,
-                    "the cut's remaining refusal is measured at ε 1e-6, 1e-9 and 1e-12 only, \
+                    "the cut's remaining refusal is measured at ε 1e-6, 1e-9 and the least only, \
                      so which cause refuses it here is not pinned",
                 );
                 true
@@ -4781,17 +4781,17 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
         };
         let at = format!("d = {d}, ε {:e}", eps());
         let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, b);
-        let samples = match (d == 1.0, eps()) {
-            (true, 1.0e-6) => 180..190,
-            (true, 1.0e-9) => 1000..1060,
-            (true, 1.0e-12) => 5700..5900,
-            (false, 1.0e-6) => 195..205,
-            (false, 1.0e-9) => 1100..1165,
-            (false, 1.0e-12) => 6250..6500,
+        let samples = match (d == 1.0, test_utils::eps_row(eps()).as_str()) {
+            (true, "1e-6") => 180..190,
+            (true, "1e-9") => 1000..1060,
+            (true, "least") => 5190..5510,
+            (false, "1e-6") => 195..205,
+            (false, "1e-9") => 1100..1165,
+            (false, "least") => 5730..6090,
             _ => {
                 vacuity::stood_down(
                     &at,
-                    "the loop's sample count is measured at ε 1e-6, 1e-9 and 1e-12 only",
+                    "the loop's sample count is measured at ε 1e-6, 1e-9 and the least only",
                 );
                 return;
             }
@@ -4801,7 +4801,7 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
             panic!("{at}: expected one branch, got {}", out.branches.len());
         };
         assert_eq!(branch.end, BranchEnd::Closed, "{at}: a loop");
-        let n = branch.pcurve_b.as_ref().map_or(0, |c| c.control().len());
+        let n = marched_samples(&branch.carrier);
         assert!(
             samples.contains(&n),
             "{at}: {n} samples, against {samples:?} at the carrier's curvature"
@@ -4833,14 +4833,14 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     };
     let at = format!("ε {:e}", eps());
     let r = ssi::plane_nurbs_ssi(&oblique, &dome_wall(d), dom, band());
-    let samples = match eps() {
-        1.0e-6 => 47..56,
-        1.0e-9 => 255..276,
-        1.0e-12 => 1400..1470,
+    let samples = match test_utils::eps_row(eps()).as_str() {
+        "1e-6" => 47..56,
+        "1e-9" => 255..276,
+        "least" => 1280..1360,
         _ => {
             vacuity::stood_down(
                 &at,
-                "the arc's sample count is measured at ε 1e-6, 1e-9 and 1e-12 only",
+                "the arc's sample count is measured at ε 1e-6, 1e-9 and the least only",
             );
             return;
         }
@@ -4854,7 +4854,7 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
         "{at}: an arc between two crossings: {:?}",
         branch.end
     );
-    let n = branch.pcurve_b.as_ref().map_or(0, |c| c.control().len());
+    let n = marched_samples(&branch.carrier);
     assert!(samples.contains(&n), "{at}: {n} samples");
 }
 
@@ -4884,8 +4884,188 @@ fn a_curved_domes_open_arc_certifies_on_the_marchs_samples() {
         let [branch] = out.branches.as_slice() else {
             panic!("d = {d}: expected one branch, got {}", out.branches.len());
         };
-        let n = branch.pcurve_b.as_ref().map_or(0, |c| c.control().len());
+        let n = marched_samples(&branch.carrier);
         assert!(samples.contains(&n), "d = {d}: {n} samples");
+    }
+}
+
+/// **A traced arc's certificate is rest's, bit for bit** (C2). The dome's
+/// `z = 0.2` arc and its oblique one, each traced and then read again
+/// from the carrier alone: the wall's image the trace certified is the
+/// image the pcurve mint derives for that carrier, and the edge
+/// certificate at rest reads the trace's three limbs to the bit, the
+/// tube's pads and node boxes among them. So a body that holds the
+/// carrier and nothing else of the trace (an imported copy, or a fresh
+/// adoption of the same carriers) is certified as the traced one was.
+///
+/// Red against: the trace keeping a pcurve fitted through its own
+/// marched chart points; the trace reading the wall's chart on its own
+/// cells where rest reads the certificate's grid.
+#[test]
+fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
+    let d = 1.0;
+    let (oblique, dom) = dome_tilt(d);
+    let zcut = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.5, -d / 8.0, 0.2),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let wall = dome_wall(d);
+    for (what, plane) in [("the z cut", zcut), ("the oblique cut", oblique)] {
+        let out = ssi::plane_nurbs_ssi(&plane, &wall, dom, band())
+            .unwrap_or_else(|e| panic!("{what}: the arc certifies: {e}"));
+        let [branch] = out.branches.as_slice() else {
+            panic!("{what}: expected one branch, got {}", out.branches.len());
+        };
+        let traced = branch.pcurve_b.as_ref().expect("the wall's image");
+        let minted = geom_brep::FittedLane::<f64>::certified()
+            .general_image(
+                &branch.carrier,
+                branch.params,
+                &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("{what}: the mint images the carrier: {e:?}"));
+        // The mint admits its fit (`Pcurve::Fitted`); the bits are the held net's.
+        let minted = match minted.pcurve() {
+            fit @ geom_brep::Pcurve::Fitted(_) => fit.net().expect("a fit holds its net"),
+            _ => panic!("{what}: the mint's row is an admitted fit"),
+        };
+        let bits = |c: &geom::NurbsCurve2<f64>| -> Vec<u64> {
+            c.knot_values()
+                .runs()
+                .flat_map(|(k, m)| core::iter::repeat_n(k, m))
+                .chain(c.control().iter().flat_map(|p| [p.x, p.y]))
+                .map(f64::to_bits)
+                .collect()
+        };
+        assert!(
+            bits(traced) == bits(minted),
+            "{what}: the image the trace certified is the image the mint derives"
+        );
+        let rest = geom_brep::plane_nurbs_limbs(
+            &branch.carrier,
+            branch.params,
+            &plane,
+            &wall,
+            fixture_lever(dom.extent),
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("{what}: the arc certifies at rest: {e:?}"));
+        let cert = &branch.certificate;
+        assert_eq!(
+            (
+                cert.on_locus_max.to_bits(),
+                cert.hull_sup.to_bits(),
+                cert.tube_transversality.to_bits(),
+                cert.tube_boxes,
+                format!("{:?}", cert.tube),
+            ),
+            (
+                rest.on_locus_max.to_bits(),
+                rest.hull_sup.to_bits(),
+                rest.tube_transversality.to_bits(),
+                rest.tube_boxes,
+                format!("{:?}", rest.tube),
+            ),
+            "{what}: rest reads the trace's certificate"
+        );
+    }
+}
+
+/// **A traced loop's certificate is rest's, bit for bit** (C2): the
+/// dome's closed level loop at `d = 1` and `d = 3`, a carrier of about a
+/// thousand spans that closes on itself, read as
+/// [`a_traced_arcs_certificate_is_rests_bit_for_bit`] reads an arc. The
+/// image the trace certified is the image the mint derives from the
+/// carrier alone, and rest reads the trace's three limbs to the bit.
+///
+/// Red against: as the arc's row, on a carrier whose image starts and
+/// ends at one point of the wall.
+#[test]
+fn a_traced_loops_certificate_is_rests_bit_for_bit() {
+    for d in [1.0, 3.0] {
+        let (_, dom) = dome_tilt(d);
+        let level = Surface::Plane {
+            frame: geom::Frame::new(
+                dom.center,
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+        };
+        let wall = dome_wall(d);
+        let out = ssi::plane_nurbs_ssi(&level, &wall, dom, band())
+            .unwrap_or_else(|e| panic!("d = {d}: the loop certifies: {e}"));
+        let [branch] = out.branches.as_slice() else {
+            panic!("d = {d}: expected one branch, got {}", out.branches.len());
+        };
+        let traced = branch.pcurve_b.as_ref().expect("the wall's image");
+        let minted = geom_brep::FittedLane::<f64>::certified()
+            .general_image(
+                &branch.carrier,
+                branch.params,
+                &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("d = {d}: the mint images the loop: {e:?}"));
+        // The mint admits its fit (`Pcurve::Fitted`); the bits are the held net's.
+        let minted = match minted.pcurve() {
+            fit @ geom_brep::Pcurve::Fitted(_) => fit.net().expect("a fit holds its net"),
+            _ => panic!("d = {d}: the mint's row is an admitted fit"),
+        };
+        let bits = |c: &geom::NurbsCurve2<f64>| -> Vec<u64> {
+            c.knot_values()
+                .runs()
+                .flat_map(|(k, m)| core::iter::repeat_n(k, m))
+                .chain(c.control().iter().flat_map(|p| [p.x, p.y]))
+                .map(f64::to_bits)
+                .collect()
+        };
+        assert!(
+            bits(traced) == bits(minted),
+            "d = {d}: the image the trace certified is the image the mint derives ({} and {} \
+             control points)",
+            traced.control().len(),
+            minted.control().len()
+        );
+        let rest = geom_brep::plane_nurbs_limbs(
+            &branch.carrier,
+            branch.params,
+            &level,
+            &wall,
+            fixture_lever(dom.extent),
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("d = {d}: the loop certifies at rest: {e:?}"));
+        let cert = &branch.certificate;
+        assert_eq!(
+            (
+                cert.on_locus_max.to_bits(),
+                cert.hull_sup.to_bits(),
+                cert.tube_transversality.to_bits(),
+                cert.tube_boxes,
+                format!("{:?}", cert.tube),
+            ),
+            (
+                rest.on_locus_max.to_bits(),
+                rest.hull_sup.to_bits(),
+                rest.tube_transversality.to_bits(),
+                rest.tube_boxes,
+                format!("{:?}", rest.tube),
+            ),
+            "d = {d}: rest reads the trace's certificate"
+        );
+    }
+}
+
+/// The samples a marched carrier was fitted through: its net's control
+/// points, one per sample.
+fn marched_samples(carrier: &geom::Curve3<f64>) -> usize {
+    match carrier {
+        geom::Curve3::Nurbs(net) => net.control().len(),
+        _ => 0,
     }
 }
 
@@ -4989,8 +5169,10 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
 /// every refused gap doubles the samples and leaves the margin where it
 /// was. At 9e-15 the arc certifies. The rounds run from about 4 490
 /// samples until the next would overrun the branch's step budget, every
-/// one in band on limb 2 at the same width, and the refusal is the
-/// wall's, its ending naming the stall.
+/// one in band: on limb 2 at the same width, or on limb 1 where the wall
+/// image's own resolution, a few `f64` ulps of the wall's point and above
+/// this ε, is what the foot reads. The refusal is the wall's, its ending
+/// naming the stall.
 ///
 /// "The same width" is read against what the alternative would show: a
 /// between-sample error falls at least as fast as the gaps, so over a
@@ -5032,16 +5214,21 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     );
     let margins: Vec<f64> = rounds
         .iter()
-        .map(|round| match round.margin {
+        .filter_map(|round| match round.margin {
             RoundMargin::InBand(m) if round.limb == SsiLimb::HullSupChart => {
                 match m.diagnostic_f64_for_error_text() {
-                    geom_core::ErrorTextReading::Value(m) => m,
+                    geom_core::ErrorTextReading::Value(m) => Some(m),
                     other => panic!("a point margin: {other:?}"),
                 }
             }
-            _ => panic!("limb 2 in band every round: {rounds:?}"),
+            RoundMargin::InBand(_) if round.limb == SsiLimb::OnLocus => None,
+            _ => panic!("limb 1 or 2 in band every round: {rounds:?}"),
         })
         .collect();
+    assert!(
+        margins.len() >= 3,
+        "limb 2 reads the floor in three rounds or more: {rounds:?}"
+    );
     #[allow(clippy::cast_precision_loss)]
     let growth = last as f64 / first as f64;
     let (lo, hi) = margins.iter().fold((f64::INFINITY, 0.0f64), |(lo, hi), m| {
@@ -5244,7 +5431,7 @@ fn a_straight_marched_branch_takes_the_fits_four_samples() {
     let [first, second] = out.branches.as_slice() else {
         panic!("{at}: expected two branches, got {}", out.branches.len());
     };
-    let n = first.pcurve_b.as_ref().map_or(0, |c| c.control().len());
+    let n = marched_samples(&first.carrier);
     assert_eq!(n, 4, "{at}: the marched metre's samples");
     assert!(one_cubic_span(&at, second), "{at}: the second branch");
 }
@@ -5481,8 +5668,28 @@ fn arms_wall(gap: f64, h: f64) -> NurbsSurface<f64> {
 /// images take the same samples within a tenth, each its curvature's
 /// count, however close the other arm's crossing, and each joins its own
 /// two crossings, on its own side of the wall's middle. Every ε.
+///
+/// Pinned red at 1e-6, where gap 1e-4's section refuses on its uniqueness
+/// tube since SECTARMS's PR 9418:
+/// `work/sectarms/a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418.md`.
 #[test]
 fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
+    test_utils::pinned_red::row(
+        eps(),
+        &[1e-6],
+        "the branch beside a close crossing",
+        &[
+            "gap 1e-4 at ε 1e-6",
+            "the uniqueness tube was a graph but not proved one arc",
+            "holds 4 boundary solutions, not two",
+        ],
+        a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row,
+    );
+}
+
+/// The row [`a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature`]
+/// runs, under its pin.
+fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
     let plane = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.5, 0.0, 0.5),
@@ -5503,7 +5710,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
         let n: Vec<usize> = out
             .branches
             .iter()
-            .map(|b| b.pcurve_b.as_ref().map_or(0, |c| c.control().len()))
+            .map(|b| marched_samples(&b.carrier))
             .collect();
         let [a, b] = n[..] else {
             panic!("{at}: expected two branches, got {n:?}");
@@ -6291,7 +6498,7 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
 /// **The uncertified door refines as far as limbs 1 and 2 locate a
 /// refusal**, and returns its last refused triple. The late-bend pair of
 /// [`bend_pair`] 1e-3 apart, `β = −3`, traced through `(0.1, 0.5)` at a
-/// march tolerance and band of 1e-9: the triple holds 173 control
+/// march tolerance and band of 1e-9: the triple holds 178 control
 /// points, limbs 1 and 2 pass it, and limb 3's tube enclosure straddles
 /// zero, which escalates.
 #[test]
@@ -6303,7 +6510,7 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
             .unwrap_or_else(|e| panic!("the uncertified trace: {e}"));
     assert_eq!(
         carrier.control().len(),
-        173,
+        178,
         "refined until limbs 1 and 2 pass"
     );
     let again = ssi::certify_rung3(

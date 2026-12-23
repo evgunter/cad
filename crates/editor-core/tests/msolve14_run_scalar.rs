@@ -814,10 +814,10 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
-const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 0x139d_8700_56e0_248d),
-    (1e-6, 0x65f1_c239_10ff_13be),
-    (1e-12, 0x01ee_d8c3_c852_535b),
+const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
+    ("1e-9", 0x139d_8700_56e0_248d),
+    ("1e-6", 0x65f1_c239_10ff_13be),
+    ("least", 0x484a_484c_d969_fd0c),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -921,17 +921,15 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 /// every id the documents the digest feeds hold. The seats' positions
 /// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
 /// on the change; the solved maps were not dumped on both trees. The
-/// 1e-6 and 1e-12 rows were measured on `probe.yml`.
+/// 1e-6 row was measured on `probe.yml`; the least row locally.
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
 #[test]
 fn a3_the_f64_solve_is_its_pinned_digest_on_the_mate_corpus() {
     let eps = Tol::witness().eps();
-    let Some(&(_, pinned)) = PINNED_CORPUS_DIGEST
-        .iter()
-        .find(|(e, _)| e.to_bits() == eps.to_bits())
-    else {
+    let row = test_utils::eps_row(eps);
+    let Some(&(_, pinned)) = PINNED_CORPUS_DIGEST.iter().find(|(r, _)| *r == row) else {
         panic!("no digest is pinned at ε = {eps:e}; measure one")
     };
     let mut h = Fnv::new();
@@ -2423,4 +2421,57 @@ fn a_part_instancing_document_is_admitted_to_the_range_search() {
         !answer.nothing_proven(),
         "a replay that resolves its parts proves ground: {answer:?}"
     );
+}
+
+/// **A `⊔`'s finish logs alike at `f64` and over a box.** The bolted
+/// document's gather holds the bolt and its pattern's first copy in one
+/// place, so their faces, trims and corners are bit-equal at `f64` and of
+/// positive width over `± 1e-9` on the spacing, where the box holds the
+/// document's rounding many times over. A drive certifies a leaf on equal
+/// records, so every question the census asks of the pair is one both
+/// lanes ask.
+///
+/// *Red where* a point scalar takes a shortcut an enclosure cannot:
+/// bit-equal planes on one chart, bit-equal trims as one region, a
+/// carrier read at a span's end, or a reach placed at its own point
+/// decided at one bound.
+#[test]
+fn a_gathers_finish_logs_alike_over_a_box() {
+    let b = bolted("msolve14-lanes");
+    let gather = b
+        .doc
+        .product()
+        .and_then(|var| b.doc.operation_of(var))
+        .expect("the product is a gather");
+    macro_rules! finished {
+        ($t:ty, $opts:expr) => {{
+            let ev = run_at::<$t>(&b.doc, $opts, None);
+            let bracket = geom_core::k_stats::Bracket::open();
+            ev.value(gather)
+                .and_then(|v| v.payload.one_body().flatten())
+                .expect("the gather holds one body")
+                .holding()
+                .finished(Tol::witness())
+                .expect("the gather finishes");
+            let log = bracket.finish();
+            assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+            log.verdicts
+        }};
+    }
+    let witness = finished!(f64, &b.opts);
+    assert!(
+        witness
+            .iter()
+            .any(|v| v.predicate == "chart_region_carrier_tilt"),
+        "the census reads a declared pair"
+    );
+    let boxed = boxed(&b.doc, &b.opts, spacing(), -1e-9, 1e-9);
+    let leaf = crate::fixture::in_session(|| finished!(Boxed, &boxed));
+    let parted = witness.iter().zip(&leaf).position(|(w, l)| w != l);
+    assert_eq!(
+        parted.map(|at| (at, &witness[at], &leaf[at])),
+        None,
+        "the first decision the lanes part at"
+    );
+    assert_eq!(witness.len(), leaf.len(), "one record's length");
 }

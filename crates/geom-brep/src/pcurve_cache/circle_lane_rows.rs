@@ -189,10 +189,10 @@ pub(super) fn derived(
     (
         chart_pcurve_over(carrier, t0, t1, surface, band()),
         chart_pcurve_over(
-            &carrier.map_scalar(geom_core::lift::Stated(f)),
+            &carrier.fixture_at(geom_core::lift::Stated(f)),
             f(t0),
             f(t1),
-            &surface.map_scalar(geom_core::lift::Stated(&f)),
+            &surface.fixture_at(geom_core::lift::Stated(&f)),
             band(),
         ),
     )
@@ -240,8 +240,8 @@ pub(super) fn certifies_projected_at(
         image_i,
         f(span.0),
         f(span.1),
-        &carrier.map_scalar(geom_core::lift::Stated(f)),
-        &surface.map_scalar(geom_core::lift::Stated(&f)),
+        &carrier.fixture_at(geom_core::lift::Stated(f)),
+        &surface.fixture_at(geom_core::lift::Stated(&f)),
         band(),
     );
     let cache_i = match (
@@ -441,7 +441,7 @@ fn band_scale_circle_mints(carrier: &Curve3<f64>, span: (f64, f64), surface: &Su
         panic!("{span:?}: the band-scale circle mints at both scalars")
     };
     let f = Interval::from_f64;
-    let lift = |c: &Curve3<f64>| c.map_scalar(geom_core::lift::Stated(f));
+    let lift = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Stated(f));
     for (scalar, certified) in [
         (
             "f64",
@@ -454,7 +454,7 @@ fn band_scale_circle_mints(carrier: &Curve3<f64>, span: (f64, f64), surface: &Su
                 f(span.0),
                 f(span.1),
                 &lift(carrier),
-                &surface.map_scalar(geom_core::lift::Stated(&f)),
+                &surface.fixture_at(geom_core::lift::Stated(&f)),
                 band(),
             )
             .err(),
@@ -513,8 +513,8 @@ pub(super) fn lemma_envelopes(
         f(span.0),
         f(span.1),
         &p_i.chart_box(f(span.0), f(span.1)),
-        &carrier.map_scalar(geom_core::lift::Stated(f)),
-        &surface.map_scalar(geom_core::lift::Stated(&f)),
+        &carrier.fixture_at(geom_core::lift::Stated(f)),
+        &surface.fixture_at(geom_core::lift::Stated(&f)),
         band(),
         None::<geom_core::NoLane>,
         crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
@@ -707,8 +707,8 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
             unreachable!("the rows' charts have a form along a conic")
         };
         let (carrier_i, surface_i) = (
-            carrier.map_scalar(geom_core::lift::Stated(f)),
-            surface.map_scalar(geom_core::lift::Stated(&f)),
+            carrier.fixture_at(geom_core::lift::Stated(f)),
+            surface.fixture_at(geom_core::lift::Stated(&f)),
         );
         let exact = (0..2048)
             .map(|i| {
@@ -918,8 +918,8 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
     );
     let f = Interval::from_f64;
     let (ci, si) = (
-        carrier.map_scalar(geom_core::lift::Stated(f)),
-        surface.map_scalar(geom_core::lift::Stated(&f)),
+        carrier.fixture_at(geom_core::lift::Stated(f)),
+        surface.fixture_at(geom_core::lift::Stated(&f)),
     );
     let pi = projected::project(&ci, Some((f(0.0), f(TAU))), &si, b)
         .unwrap_or_else(|e| panic!("the section projects at Interval: {e:?}"));
@@ -1026,8 +1026,8 @@ fn a_lane_choices_azimuth_refusal_ends_not_yet() {
         }
     }
     let (ci, si) = (
-        carrier.map_scalar(geom_core::lift::Stated(f)),
-        surface.map_scalar(geom_core::lift::Stated(&f)),
+        carrier.fixture_at(geom_core::lift::Stated(f)),
+        surface.fixture_at(geom_core::lift::Stated(&f)),
     );
     let mut image_i = projected::project(&ci, Some((f(0.0), f(SPAN))), &si, b)
         .unwrap_or_else(|e| panic!("the rim projects at Interval: {e:?}"));
@@ -1250,9 +1250,9 @@ fn a_circles_projected_envelope_covers_its_residual() {
         let (Ok(image), Ok(image_i)) = (
             projected::project(&carrier, Some((t0, t1)), &surface, b),
             projected::project(
-                &carrier.map_scalar(geom_core::lift::Stated(f)),
+                &carrier.fixture_at(geom_core::lift::Stated(f)),
                 Some((f(t0), f(t1))),
-                &surface.map_scalar(geom_core::lift::Stated(&f)),
+                &surface.fixture_at(geom_core::lift::Stated(&f)),
                 b,
             ),
         ) else {
@@ -1295,8 +1295,8 @@ fn minted_and_certified(
 ) -> [Result<f64, PcurveCertifyError>; 2] {
     let f = Interval::from_f64;
     let (c, s) = (
-        carrier.map_scalar(geom_core::lift::Stated(f)),
-        surface.map_scalar(geom_core::lift::Stated(&f)),
+        carrier.fixture_at(geom_core::lift::Stated(f)),
+        surface.fixture_at(geom_core::lift::Stated(&f)),
     );
     [
         chart_pcurve_over(carrier, t0, t1, surface, band()).and_then(|image| {
@@ -1474,7 +1474,7 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
     }
     let image = chart_pcurve_over(&chord, span.0, span.1, &wall, band())
         .unwrap_or_else(|e| panic!("the chord mints: {e:?}"));
-    let moved = image.translate(TAU, 0.0);
+    let moved = image.translate(TAU, 0.0).unwrap();
     let f = Interval::from_f64;
     for (scalar, got) in [
         (
@@ -1485,18 +1485,19 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
             "Interval",
             PcurveCache::certify(
                 chart_pcurve_over(
-                    &chord.map_scalar(geom_core::lift::Stated(f)),
+                    &chord.fixture_at(geom_core::lift::Stated(f)),
                     f(span.0),
                     f(span.1),
-                    &wall.map_scalar(geom_core::lift::Stated(&f)),
+                    &wall.fixture_at(geom_core::lift::Stated(&f)),
                     band(),
                 )
                 .unwrap_or_else(|e| panic!("the chord mints at Interval: {e:?}"))
-                .translate(f(TAU), f(0.0)),
+                .translate(f(TAU), f(0.0))
+                .unwrap(),
                 f(span.0),
                 f(span.1),
-                &chord.map_scalar(geom_core::lift::Stated(f)),
-                &wall.map_scalar(geom_core::lift::Stated(&f)),
+                &chord.fixture_at(geom_core::lift::Stated(f)),
+                &wall.fixture_at(geom_core::lift::Stated(&f)),
                 band(),
             )
             .err(),
@@ -1587,8 +1588,8 @@ fn a_foreign_stored_row_never_ends_not_yet() {
     ];
     for (what, surface, a, span) in rows {
         let (a_i, s_i) = (
-            a.map_scalar(geom_core::lift::Stated(f)),
-            surface.map_scalar(geom_core::lift::Stated(&f)),
+            a.fixture_at(geom_core::lift::Stated(f)),
+            surface.fixture_at(geom_core::lift::Stated(&f)),
         );
         let row = chart_pcurve_over(&a, span.0, span.1, surface, band())
             .and_then(|image| PcurveCache::certify(image, span.0, span.1, &a, surface, band()))
@@ -1608,7 +1609,7 @@ fn a_foreign_stored_row_never_ends_not_yet() {
                     "Interval",
                     row_i
                         .recertify(
-                            &b.map_scalar(geom_core::lift::Stated(f)),
+                            &b.fixture_at(geom_core::lift::Stated(f)),
                             (f(span.0), f(span.1)),
                             &s_i,
                             band(),

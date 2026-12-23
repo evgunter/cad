@@ -9,14 +9,14 @@
 //!
 //! What parts, read at the parted steps: at both subtracts, the
 //! Boolean's face-pair query for glue (`bool_glue_pairs`) hands on other
-//! candidates over a leaf's box than at the witness's point; at the
-//! first, the point-in-solid ray decides an extra advance
-//! (`bool_point_in_solid_advance`) where the witness's ray decides an
-//! edge. Both are readers that try readings in turn outside the reader
-//! door (`work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
+//! candidates over a leaf's box than at the witness's point. It is a
+//! reader that tries readings in turn outside the reader door
+//! (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
 //! a known cause on `a-parted-leaf-panics-once-its-known-causes-are-closed`).
-//! When they record their answers alone these leaves should certify, and
-//! this row goes red: the lane that lands that re-cuts it to say so.
+//! When it records its answer alone these leaves should certify, and
+//! this row goes red: the lane that lands that re-cuts it to say so. The
+//! two leaves that parted on a point-in-solid ray's steps certify, a
+//! point's rays leaving its side alone (`topo::ray_walk::walk`).
 //!
 //! On the merge base the same 32 leaves were `flip_crossing unnamed`,
 //! with the same receipt, and the verdict said `containment true`.
@@ -123,49 +123,79 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
     doc
 }
 
-/// The drive's leaves, by what they are called.
+/// The drive's leaves, by what they are called. With the read door
+/// shut, 18 leaves certify, 33 part and 13 are refused for the budget,
+/// at every ε row: since check 7 decides a subtract's volume over a box,
+/// 3 leaves the budget took read on into the glue query and part there
+/// (they go back when
+/// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`
+/// closes). With it open (the shipped drive) the door decides
+/// margins the interval reading left undecided, so the leaves that
+/// certified read on into both subtracts' glue query and part there as
+/// the others do: none certifies, and a depth or leaf budget or a terminal
+/// sliver takes the rest. In both no leaf is a flip and the box is not
+/// contained. Red, through the door-shut pins, with the read door shut
+/// in the shipped drive.
 #[test]
 fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
-    let doc = pruning_doc(-0.1, 0.2, Some(0.2));
-    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let verdict = drive(
-        &doc,
-        &analyzed,
-        &DriveConfig {
+    for door in [false, true] {
+        let doc = pruning_doc(-0.1, 0.2, Some(0.2));
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let mut config = DriveConfig {
             max_leaves: 64,
             ..DriveConfig::default()
-        },
-        &editor_core::Stop::default(),
-        Tol::witness(),
-    )
-    .expect("the witness builds");
-    let receipt = verdict.receipt();
-    assert_eq!(
-        (receipt.certified, receipt.refused, receipt.splits),
-        (16, 48, 63),
-        "a parted leaf costs one replay and no split"
-    );
-    let count = |pick: fn(&RefusalReason) -> bool| {
-        verdict.refused().iter().filter(|l| pick(&l.reason)).count()
-    };
-    assert_eq!(
-        count(|r| matches!(r, RefusalReason::FlipCrossing { .. })),
-        0,
-        "no leaf of this drive answers a decision the other way: {}",
-        verdict.serialize()
-    );
-    assert_eq!(
-        (
-            verdict.certified().len(),
-            count(|r| matches!(r, RefusalReason::Parted { .. })),
-            count(|r| matches!(r, RefusalReason::Budget(_))),
-        ),
-        (16, 32, 16),
-        "certified, parted and budget leaves: {}",
-        verdict.serialize()
-    );
-    assert!(
-        verdict.serialize().contains("containment false"),
-        "a parted leaf on the boundary is no proof of containment"
-    );
+        };
+        config.symbolic.rules.read_door = door;
+        let verdict = drive(
+            &doc,
+            &analyzed,
+            &config,
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .expect("the witness builds");
+        let receipt = verdict.receipt();
+        let count = |pick: fn(&RefusalReason) -> bool| {
+            verdict.refused().iter().filter(|l| pick(&l.reason)).count()
+        };
+        assert_eq!(
+            count(|r| matches!(r, RefusalReason::FlipCrossing { .. })),
+            0,
+            "door {door}: no leaf of this drive answers a decision the other way: {}",
+            verdict.serialize()
+        );
+        assert_eq!(
+            receipt.splits + 1,
+            receipt.certified + receipt.refused,
+            "door {door}: a parted leaf costs one replay and no split"
+        );
+        let parted = count(|r| matches!(r, RefusalReason::Parted { .. }));
+        if door {
+            assert!(
+                verdict.certified().is_empty() && parted >= 32,
+                "door open: the certified leaves part at the glue query, {parted} parted: {}",
+                verdict.serialize()
+            );
+        } else {
+            assert_eq!(
+                (receipt.certified, receipt.refused, receipt.splits),
+                (18, 46, 63),
+                "door shut: the leaves and their splits"
+            );
+            assert_eq!(
+                (
+                    verdict.certified().len(),
+                    parted,
+                    count(|r| matches!(r, RefusalReason::Budget { .. })),
+                ),
+                (18, 33, 13),
+                "door shut: certified, parted and budget leaves: {}",
+                verdict.serialize()
+            );
+        }
+        assert!(
+            verdict.serialize().contains("containment false"),
+            "door {door}: a parted leaf on the boundary is no proof of containment"
+        );
+    }
 }

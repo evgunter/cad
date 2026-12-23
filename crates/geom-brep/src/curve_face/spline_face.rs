@@ -338,7 +338,7 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                 d: v(dir.get()),
             },
             Curve3::Circle(_) | Curve3::Ellipse(_) => Self::Conic {
-                curve: Box::new(carrier.map_scalar(geom_core::lift::Certified)),
+                curve: Box::new(geom_core::scalar_map::Reads::read_brackets(carrier)),
             },
             Curve3::Nurbs(_) => {
                 return sheet.map(|s| Self::Spline {
@@ -1033,6 +1033,7 @@ pub fn isolate<T: CertifiedBounds>(
             ));
         };
         if matches!(
+            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
             decide(PAST_THE_BAND, Margin::of(norm(f)), band),
             Ok(Sign::Positive)
         ) {

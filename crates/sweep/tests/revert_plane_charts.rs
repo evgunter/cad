@@ -356,7 +356,12 @@ fn a_plane_face_with_an_iso_line_or_nurbs_image_reverts_and_recertifies() {
             Pcurve::iso_column(0.3, (0.0, len), (0.0, len)),
             along_v,
         ),
-        ("Fitted", Pcurve::Fitted(Arc::new(lin())), slanted.clone()),
+        // A stated net: a fit is made only by the fitted lane's door.
+        (
+            "Stated net",
+            Pcurve::General(Arc::new(lin())),
+            slanted.clone(),
+        ),
         ("General", Pcurve::General(Arc::new(lin())), slanted),
     ];
     let band = Band::linear(tol()).unwrap();

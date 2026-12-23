@@ -209,7 +209,7 @@ fn the_windmill_story() {
     // (`work/graph/the-windmill-story-reads-a-space-row-as-a-fault.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "the windmill story",
         &["kind: Some(\"Space\")", "status: NoResult", "right: Ok"],
         the_windmill_story_row,
@@ -261,14 +261,14 @@ fn the_windmill_story_row() {
     assert!(
         matches!(
             PartChooser::opened(session.part_census()).offered(),
-            Err(Refusal::NoDocumentDirectory)
+            Err(Refusal::NoDocumentDirectory(_))
         ),
         "an unsaved assembly has no catalogue"
     );
     let refused = session.perform(SessionOp::AddInstance { id: tower_id });
     assert!(refused.committed.is_empty());
     assert!(
-        matches!(refused.refusal, Some(Refusal::NoDocumentDirectory)),
+        matches!(refused.refusal, Some(Refusal::NoDocumentDirectory(_))),
         "{:?}",
         refused.refusal
     );
@@ -290,14 +290,9 @@ fn the_windmill_story_row() {
         );
     }
     let own = session.committed_doc().id();
-    assert_eq!(
-        entries
-            .iter()
-            .filter(|entry| entry.open_document)
-            .map(|entry| entry.id)
-            .collect::<Vec<_>>(),
-        vec![own],
-        "the open document's own entry is marked, once"
+    assert!(
+        entries.iter().all(|entry| entry.id != own),
+        "the open document is not listed"
     );
 
     // ── 3. THE BASE'S INSTANCES, with a slip and the tree-shaped

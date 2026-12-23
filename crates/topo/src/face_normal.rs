@@ -1587,7 +1587,7 @@ mod tests {
         dual.set_face_surface(
             dual_face,
             FaceSurface::New {
-                surface: smooth_bump().map_scalar(Stated(seeded)),
+                surface: smooth_bump().fixture_at(Stated(seeded)),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )

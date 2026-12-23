@@ -16,10 +16,12 @@
 //! differ.
 //!
 //! An [`Opaque`](crate::sym::SymOp::Opaque) node has no value away from its
-//! own build, and neither has a [`Hull`](crate::sym::SymOp::Hull) (a
-//! function of enclosures, not of the reals they stand for), so a DAG
-//! reaching either re-values to `None`: no claim is made about it, and
-//! no identity is proved over it either.
+//! own build, nor has a [`Place`](crate::sym::SymOp::Place) (a build at
+//! other values would choose another place), nor a
+//! [`Hull`](crate::sym::SymOp::Hull) (a function of enclosures, not of
+//! the reals they stand for), so a DAG reaching any of them re-values to
+//! `None`: no claim is made about it, and no identity is proved over it
+//! either.
 //!
 //! Test-only (`sym-revalue-testing`): with the feature off nothing here
 //! compiles, and the hook in `Sym::sign_within` is absent.
@@ -137,7 +139,7 @@ pub(super) fn settle(noted: Option<usize>, decided: &Result<Decided, Indetermina
 /// `env`, each node numbered by the function that numbered it at
 /// `Sym<f64>` (EX2).
 ///
-/// `None` when the DAG reaches an opaque value or a hull, when `env`
+/// `None` when the DAG reaches an opaque value, a place or a hull, when `env`
 /// has no value for a parameter, or outside a session (the nodes live
 /// in the installed session's table, so call this inside the session
 /// that built `node`).
@@ -160,6 +162,7 @@ pub fn revalue(node: SymId, env: &dyn Fn(ParamSymbol) -> Option<f64>) -> Option<
             &mut Default::default(),
             node,
             &|symbol| env(ParamSymbol(symbol)),
+            &|_| None,
             &arms,
         )
     })
@@ -171,8 +174,28 @@ mod tests {
     use super::super::scalar::readings as r;
     use super::super::{ParamSymbol, Sym, SymBudget, with_session};
     use super::revalue;
+    use crate::Real;
 
     type S = Sym<f64>;
+
+    /// **A place re-values to nothing**: `x + p`, `p` the place `0.5`,
+    /// re-valued at another `x` makes no claim, since a build there would
+    /// choose another place, while `x + 0.5` with the literal re-values.
+    /// Red where a place is valued as its number away from its build.
+    #[test]
+    fn a_place_re_values_to_nothing() {
+        let x = ParamSymbol::new(1);
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let (out, _) = with_session(budget, || {
+            let env = |s: ParamSymbol| (s == x).then_some(2.0);
+            let at = |p: S| revalue((Sym::param(x, 1.0) + p).node(), &env);
+            (at(S::from_place(0.5)), at(S::from_f64(0.5)))
+        });
+        assert_eq!(out, (None, Some(2.5)), "a place, then the literal");
+    }
 
     /// **Every posed reading re-values to its own number at `Sym<f64>`**
     /// (EX2), at samples where its digits and its plain formula's part.

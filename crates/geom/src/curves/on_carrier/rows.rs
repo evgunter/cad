@@ -301,7 +301,7 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     use geom_core::{Bounds, Interval, Real, k_stats::detached};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let seed = Interval::from_f64(0.92);
     let (foot, rec) = detached(|| ci.foot(boxed(p, 0.1), seed, band()));
     assert!(
@@ -359,7 +359,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
 fn a_box_reads_on_from_a_seed_on_the_far_branch() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9 && t.lo() == t.hi()),
@@ -377,7 +377,7 @@ fn a_box_reads_on_from_a_seed_on_the_far_branch() {
 fn a_box_reads_on_from_a_knot_spans_sample() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.125), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9),
@@ -453,7 +453,7 @@ fn a_seed_no_search_admitted_certifies_no_parameter() {
 fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(1e-10);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if t.lo() > 0.5),
@@ -995,7 +995,7 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
 fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar() {
     use geom_core::{Bounds, Interval, Real, k_stats::detached};
     let c = circle();
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let centre = Point3::new(0.0, 0.0, 1.0);
     let logged = |rec: &geom_core::k_stats::Detached| -> Vec<_> {
         rec.recorded()
@@ -1080,7 +1080,7 @@ fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
             geom_core::Size::fixture(3.0),
             Vec3::unit_x(),
         );
-        let ci: Curve3<Interval> = c.map_scalar(Embed);
+        let ci: Curve3<Interval> = c.fixture_at(Embed);
         let q = Point3::new(o, -o, o + 4.0);
         assert_eq!(
             c.nearest(q, 0.3),
@@ -1193,7 +1193,7 @@ fn a_direction_whose_squares_underflow_still_has_an_angle() {
         geom_core::Size::fixture(3.0),
         Vec3::unit_x(),
     );
-    let ci: Curve3<Interval> = c.map_scalar(Embed);
+    let ci: Curve3<Interval> = c.fixture_at(Embed);
     let thin = |rho: f64| {
         Point3::new(
             Interval::from_f64(rho),
@@ -1216,4 +1216,103 @@ fn a_direction_whose_squares_underflow_still_has_an_angle() {
         clearance.lo() <= 5.0 && 5.0 <= clearance.hi(),
         "5e-324: {clearance:?}"
     );
+}
+
+/// **A point on a line or a circle reads on its carrier over a box of
+/// real width**, whichever of the two moves: its foot is in closed form,
+/// so no other candidate lengthens its gap, and the gap is zero at every
+/// member. A point held off the carrier reads off over the same box. Red
+/// if the gap's reading takes the closed foot's reach as an unknown.
+#[test]
+fn a_point_on_a_closed_kind_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Size, Sym, SymBudget, UnitVec3};
+    type Boxed = Sym<Interval>;
+    let f = Boxed::from_f64;
+    let at = |x: Boxed, y: f64, z: f64| Point3::new(x, f(y), f(z));
+    let up = Vec3::new(f(0.0), f(0.0), f(1.0));
+    let along = Vec3::new(f(1.0), f(0.0), f(0.0));
+    let line = |origin, dir| Curve3::line(origin, UnitVec3::new(dir, "rows", band()).unwrap());
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for w in [1e-6, 1e-4, 1e-2] {
+        let read = |case: &str| {
+            with_session(budget, || {
+                let r = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("closed_foot_radius")),
+                    Interval::from_bounds(0.5 - w, 0.5 + w),
+                    0.5 - w,
+                    0.5 + w,
+                );
+                let origin = at(f(0.0), 0.0, 0.0);
+                let (carrier, q, near) = match case {
+                    "a point slides on a line" => (line(origin, along), at(r, 0.0, 0.0), 0.5),
+                    "a line moves with its point" => {
+                        (line(at(r, 0.0, 0.0), up), at(r, 0.0, 0.5), 0.5)
+                    }
+                    "a circle grows with its point" => (
+                        Curve3::circle(origin, up, Size::fixture(r), along),
+                        at(r, 0.0, 0.0),
+                        0.0,
+                    ),
+                    "off the line" => (line(at(r, 0.0, 0.0), up), at(r, 1e-3, 0.5), 0.5),
+                    _ => unreachable!("a named case"),
+                };
+                name(carrier.on_carrier(q, f(near), band()))
+            })
+            .0
+        };
+        for case in [
+            "a point slides on a line",
+            "a line moves with its point",
+            "a circle grows with its point",
+        ] {
+            assert_eq!(read(case), "on", "{case}, box ±{w:e}");
+        }
+        assert_eq!(read("off the line"), "off", "off the line, box ±{w:e}");
+    }
+}
+
+/// **A point at a spline's held end reads on over a box**: the end is the
+/// model's own parameter, so its gap is read alone as a closed form's is,
+/// and where the net moves with the point it is zero at every member. Red
+/// if only a line's and a circle's foot is read alone.
+#[test]
+fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget};
+    type Boxed = Sym<Interval>;
+    let f = Boxed::from_f64;
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    for w in [1e-6, 1e-4, 1e-2] {
+        for off in [0.0, 1e-3] {
+            let got = with_session(budget, || {
+                let r = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("held_end_slide")),
+                    Interval::from_bounds(-w, w),
+                    -w,
+                    w,
+                );
+                let c: Curve3<Boxed> = spline().fixture_at(geom_core::lift::Embed);
+                let Curve3::Nurbs(net) = c else {
+                    unreachable!("a spline")
+                };
+                let slide = Vec3::new(r, f(0.0), f(0.0));
+                let c = Curve3::Nurbs(std::sync::Arc::new(net.map_points(|p| p + slide)));
+                // Beyond the start, against the end's tangent.
+                let q = Point3::new(r - f(off), f(0.0), f(0.0));
+                let foot = c.foot_within(q, (f(0.0), f(1.0)), f(0.0), band());
+                assert!(matches!(foot.held, super::Held::Model), "{:?}", foot.held);
+                name(foot.on_carrier(band()))
+            })
+            .0;
+            let want = if off == 0.0 { "on" } else { "off" };
+            assert_eq!(got, want, "off {off:e}, box ±{w:e}");
+        }
+    }
 }

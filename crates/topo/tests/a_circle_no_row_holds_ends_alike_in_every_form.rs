@@ -125,7 +125,7 @@ fn sheet<T: AtRestPolicy + geom_core::Bounds>(
         body.set_edge_curve(edge, spec, tol())
             .expect("the rim restates through the scaffolding door");
     }
-    let net = Surface::Nurbs(Arc::new(ring(push, low).map_scalar(T::from_f64)));
+    let net = Surface::Nurbs(Arc::new(ring(push, low).fixture_at(T::from_f64)));
     let body = body.with_surface_moved_for_tests(cyl, net).unwrap();
     (body, bottom)
 }
@@ -270,7 +270,7 @@ fn rim_image_on_the_ring<T: AtRestPolicy + geom_core::Bounds>() {
         // the read does not show it off, and it takes the general image.
         let got = derived::<T>((0.0, -0.5), form);
         assert!(
-            matches!(got, Ok(Pcurve::General(_))),
+            matches!(got, Ok(Pcurve::Fitted(_))),
             "{form:?}: a rim no row holds takes the general image, at {}: {got:?}",
             T::NAME
         );

@@ -1,8 +1,8 @@
 //! **A carrier whose foot path bends takes the general lane on a spline
 //! chart** (D3): a circle no boundary row holds, and an ellipse, which
 //! has no exact class there, mint the `General` image
-//! (`geom_brep::FittedLane::general_image`), climbed to the structure the
-//! bend asks for, and certify. Where its certificate still refuses on a
+//! (`geom_brep::FittedLane::general_image`), with the knots the bend
+//! asks for, and certify. Where its certificate still refuses on a
 //! rim the wall holds, the refusal is the lane's gap, "not yet", never a
 //! tolerance offer; a rim in band of the wall ends in its incidence read's
 //! lever. A stated row, and a stored row read at rest, keep their own
@@ -153,7 +153,7 @@ fn sheet<T: AtRestPolicy + geom_core::Bounds>(
         body.set_edge_curve(edge, spec, tol())
             .expect("the rim restates through the scaffolding door");
     }
-    let net = Surface::Nurbs(Arc::new(ring(push).map_scalar(T::from_f64)));
+    let net = Surface::Nurbs(Arc::new(ring(push).fixture_at(T::from_f64)));
     let body = body.with_surface_moved_for_tests(cyl, net).unwrap();
     (body, wall, bottom)
 }
@@ -238,8 +238,8 @@ fn a_bending_rim_certifies<T: AtRestPolicy + geom_core::CertifiedBounds>() {
         match got {
             Ok(row) => {
                 assert!(
-                    matches!(row.pcurve(), Pcurve::General(_)),
-                    "{rim:?}: the row is the general image, at {}: {:?}",
+                    matches!(row.pcurve(), Pcurve::Fitted(_)),
+                    "{rim:?}: the row is the general lane's fit, at {}: {:?}",
                     T::NAME,
                     row.pcurve()
                 );
@@ -335,11 +335,11 @@ fn a_stored_row_off_its_wall_keeps_its_term<T: AtRestPolicy + geom_core::Bounds>
             }
         };
         assert!(
-            matches!(row.pcurve(), Pcurve::General(_)),
-            "{rim:?}: a General row"
+            matches!(row.pcurve(), Pcurve::Fitted(_)),
+            "{rim:?}: a fitted row"
         );
         let (_, curve) = bottom_curve(&body, bottom);
-        let wall = |push: f64| Surface::Nurbs(Arc::new(ring(push).map_scalar(T::from_f64)));
+        let wall = |push: f64| Surface::Nurbs(Arc::new(ring(push).fixture_at(T::from_f64)));
         let lifted = curve
             .carrier()
             .translated(geom_core::Vec3::new(0.0, 0.0, 0.25).map(T::from_f64))
@@ -412,8 +412,10 @@ fn a_stated_wrong_general_row_keeps_its_term<T: AtRestPolicy + geom_core::Bounds
                 continue;
             }
         };
-        let Pcurve::General(image) = row.pcurve() else {
-            panic!("{rim:?}: a General row")
+        // The mint's row is the lane's fit; the row this reads states its
+        // net.
+        let (Pcurve::Fitted(_), Some(image)) = (row.pcurve(), row.pcurve().net()) else {
+            panic!("{rim:?}: a fitted row")
         };
         let (a, b) = image.domain();
         let samples: Vec<T> = (0..9)
@@ -486,7 +488,7 @@ fn a_stated_wrong_general_row_keeps_its_term<T: AtRestPolicy + geom_core::Bounds
         let (mut body, wall, bottom) = sheet::<T>(rim, 0.0);
         state(&mut body, wall, image).expect("the true row states");
         let key = body.get_face(wall).unwrap().surface;
-        let split = Surface::Nurbs(Arc::new(ring_split_at(0.0, 0.4).map_scalar(T::from_f64)));
+        let split = Surface::Nurbs(Arc::new(ring_split_at(0.0, 0.4).fixture_at(T::from_f64)));
         let mut body = body.with_surface_moved_for_tests(key, split).unwrap();
         let got = topo::mint_pcurves_of(&mut body, &[wall], tol());
         let Err(topo::PcurveMintError::Certify { half_edge, error }) = got else {

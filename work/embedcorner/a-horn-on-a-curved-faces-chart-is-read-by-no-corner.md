@@ -32,3 +32,18 @@ None measured. Every horn among PR 8142's witnesses is a plane cap's
 the code at `5390a52f0`, deleted with the horn reader at `03e5df4c5`, and
 restored by PR 8142's fix pass (review B, M5): its finding never depended on
 that reader.
+
+## A rounding can type the refusal `Structural`
+
+From the sweep of `embedcorner/horns-tip-to-tip`, read from the code, not
+measured. A line-and-curve horn tier 3 tied, on a curved face's chart,
+reaches two readings that sign the curve's side at the vertex off an
+enclosure with no band: `present_line_corner`'s `leaves_line`
+(`walk_from_vertex`'s `Walked::Reflex`), and `graph_read`'s
+`leaving_edge` (`Leaves::Reflex`). At a horn that side is zero to the
+band, so a rounding of the tangent (a `cos(−π/2)` on a body built off
+axis) can read it reflex and refuse the corner `Structural`, at once,
+where the tie reads it convex. `present_vertex_corner`'s quadrant had
+the same limit on every chart; it now answers `Local` where a tied
+corner's side reads across the line. Refusing is sound either way; the type and the depth spent
+differ.

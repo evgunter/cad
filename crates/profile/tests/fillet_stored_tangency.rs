@@ -474,10 +474,10 @@ fn corpus() -> Vec<(String, ConstructedLoop<f64>)> {
     // still satisfy "more than none". The three ε rows CI gates give
     // three counts because the window they read moves with ε; a row
     // outside them says so rather than guessing.
-    let expected = match format!("{:e}", tol().eps()).as_str() {
+    let expected = match test_utils::eps_row(tol().eps()).as_str() {
         "1e-9" => Some(47),
         "1e-6" => Some(45),
-        "1e-12" => Some(47),
+        "least" => Some(46),
         _ => None,
     };
     if let Some(expected) = expected {
@@ -678,10 +678,10 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
     for byte in dump.join("\n").bytes() {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
     }
-    let expected = match format!("{:e}", tol().eps()).as_str() {
+    let expected = match test_utils::eps_row(tol().eps()).as_str() {
         "1e-9" => Some(GOLDEN_DEFAULT),
         "1e-6" => Some(GOLDEN_1E6),
-        "1e-12" => Some(GOLDEN_1E12),
+        "least" => Some(GOLDEN_LEAST),
         _ => None,
     };
     if let Some(expected) = expected {
@@ -705,8 +705,9 @@ const GOLDEN_DEFAULT: u64 = 0x7155_177e_8c0d_e3e3;
 /// r=0.05` validates: its legs stand ≈ 1.5Kε apart across the carriers'
 /// shallow crossing, which their ends settle.
 const GOLDEN_1E6: u64 = 0xf115_70df_c209_1fd3;
-/// The same at `CAD_TOLERANCE_EPS=1e-12`.
-const GOLDEN_1E12: u64 = 0x5940_b204_3705_8e15;
+/// The same at the least ε (`.config/least-eps`), over its 46 loops (main
+/// built 47 at 1e-12, on a reach about 1.5 times this run's).
+const GOLDEN_LEAST: u64 = 0x2d14_d7a0_71fd_11fa;
 
 /// **The transition, bracketed.** Every other row here reads a turn a
 /// long way from the crossing; this one reads both sides of it at the

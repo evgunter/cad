@@ -2044,18 +2044,26 @@ fn assert_ops(
     }
 }
 
-/// The ε rows the suite runs a pose at: the default, `10⁻⁶`, `10⁻¹²`.
-const EPS_ROWS: [f64; 3] = [geom_core::tolerance::DEFAULT_EPS, 1e-6, 1e-12];
+/// The ε rows the suite runs a pose at: the default, `10⁻⁶` and the
+/// least ε ([`test_utils::least_eps`]).
+fn eps_rows() -> [f64; 3] {
+    [
+        geom_core::tolerance::DEFAULT_EPS,
+        1e-6,
+        test_utils::least_eps(),
+    ]
+}
 
 /// The boolean's refusal of a pose at this run's ε, by variant name,
 /// from `refuses`' `(ε, variant)` rows; `None` where it builds, at every
-/// other row of [`EPS_ROWS`]. A run at an ε that is not one of those rows
+/// other row of [`eps_rows`]. A run at an ε that is not one of those rows
 /// fails loud: the pose has not been read there.
 fn refused_at(refuses: &[(f64, &'static str)]) -> Option<&'static str> {
     let eps = tol().eps();
     assert!(
-        EPS_ROWS.contains(&eps),
-        "ε {eps:e} is not one of the rows this pose is stated at, {EPS_ROWS:?}"
+        eps_rows().contains(&eps),
+        "ε {eps:e} is not one of the rows this pose is stated at, {:?}",
+        eps_rows()
     );
     refuses.iter().find(|(e, _)| *e == eps).map(|&(_, v)| v)
 }
@@ -2157,8 +2165,7 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
 ///   and the mesh is the body's: the cone's certificate is the flat
 ///   triangle's own deviation (`mesh`'s `cert::cert_cone`), where a
 ///   bound over the triangle's chart box refused `CertificateExceeded`
-///   at the finer δ. At `s = 10⁻³` the door answers
-///   `Undecided { cause: None }`: no in-band decision stopped it, so the
+///   at the finer δ. At `s = 10⁻³` the door answers `Undecided`: the
 ///   reading of the outer loop ran past its work bounds or found no
 ///   window with lever arms round the ring's point.
 /// - **A torus outer loop with spirics, which meshes**: the donut less a

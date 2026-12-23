@@ -216,6 +216,46 @@ pub fn run_reading<T: Decide>(
     })
 }
 
+/// **A line's run from a root of its offset to a plane, read at its
+/// end**: `run` is `(root, end)`, the end rule's run from the root to an
+/// end's parameter ([`crate::curve_pair::Span::place_root`]). The offset
+/// is affine along the line and zero at the root, so over the run its
+/// magnitude is greatest at the end: the run is on the plane where the
+/// carrier's point at `end` is decided within the band's zero of it, off
+/// where decided past it, and uncertified in the band's gap. The root's
+/// own enclosure is never read, so a root enclosed over a long stretch of
+/// a line at a shallow tilt is joined as the exact root is.
+pub fn line_run_from_a_root<T: Decide>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    (_, end): (T, T),
+    band: Band,
+) -> RunReading {
+    end_reading(surface, carrier, end, band)
+}
+
+/// **The carrier's point at `t` read by its distance from the surface**:
+/// on within the band's zero, off past it, uncertified in its gap, and
+/// [`RunReading::Unread`] on a surface with no distance here (a cone, a
+/// spline).
+pub(super) fn end_reading<T: Decide>(
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    t: T,
+    band: Band,
+) -> RunReading {
+    distance(surface, carrier.eval(t)).map_or(RunReading::Unread, |(dist, ..)| end_at(dist, band))
+}
+
+/// [`end_reading`] of a point at distance `dist` from the surface.
+fn end_at<T: Decide>(dist: T, band: Band) -> RunReading {
+    match decide("curve_face_end_run_at", Margin::of(dist), band) {
+        Ok(Sign::Zero) => RunReading::On,
+        Ok(Sign::Positive | Sign::Negative) => RunReading::Off,
+        Err(diag) => RunReading::Uncertified(Some(diag)),
+    }
+}
+
 /// [`run_on`] the plane through `origin` with unit normal `normal`.
 pub fn run_on_plane<T: Decide>(
     (origin, normal): (Point3<T>, Vec3<T>),
@@ -472,6 +512,10 @@ pub fn run_within<T: Decide>(
 /// - a run whose every middle read within the band's zero but whose
 ///   pieces the budget did not certify is [`RunReading::Uncertified`]
 ///   with none.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where it certifies, superseded where an end in the gap reads the run off instead"
+)]
 pub fn run_within_reading<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     rho: MedialDistance<T>,
@@ -491,10 +535,10 @@ pub fn run_within_reading<T: Decide>(
     let mut an_end_in_the_gap = false;
     for end in [run.0, run.1] {
         if let Some((dist, _)) = dist(carrier.eval(end)) {
-            match decide("curve_face_end_run_at", Margin::of(dist), band) {
-                Ok(Sign::Positive | Sign::Negative) => return RunReading::Off,
-                Ok(Sign::Zero) => {}
-                Err(_) => an_end_in_the_gap = true,
+            match end_at(dist, band) {
+                RunReading::Off => return RunReading::Off,
+                RunReading::On => {}
+                _ => an_end_in_the_gap = true,
             }
         }
     }
@@ -576,7 +620,8 @@ pub enum DepartureRefusal {
 ///
 /// The span is read against the surface by the crossing reading
 /// ([`super::cross()`]), end rule included. The end's meeting is its
-/// chord's or its run's ([`super::OnSpan::Joined`]); the stretch read is
+/// chord's or its run's ([`super::OnSpan::Joined`], or the run a ring
+/// composite's end stands for); the stretch read is
 /// the span's from the far end of that run (or the end itself) to the
 /// next meeting along the span (or the other end). No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
@@ -621,8 +666,10 @@ pub fn departure<T: crate::ScalarLanes>(
         .map(|m| {
             let (lo, hi) = match m.on_span {
                 OnSpan::Joined { run, .. } => run,
-                OnSpan::End(SpanEnd::Start) => (t0, t0),
-                OnSpan::End(SpanEnd::Stop) => (t1, t1),
+                OnSpan::End(at) => m.place.end_run().unwrap_or(match at {
+                    SpanEnd::Start => (t0, t0),
+                    SpanEnd::Stop => (t1, t1),
+                }),
                 OnSpan::Inside => (m.place.value(), m.place.value()),
             };
             let own = m.on_span.end() == Some(from);
@@ -645,11 +692,10 @@ pub fn departure<T: crate::ScalarLanes>(
         .last()
         .unwrap_or(end);
     // A touch or tangency window whose near end is within the band of the
-    // end's point is the end's meeting, and the stretch starts past it: a
-    // touch or a pair of roots the method could not tell apart there, or
-    // the ring composite's end run, which lies on the end's monotone piece
-    // and so holds at most one crossing, the end's own, wherever along the
-    // run it stands.
+    // end's point holds the end's meetings, and the stretch starts past
+    // it: a touch or a pair of roots the method could not tell apart
+    // there, or the ring composite's run from an end it could not place.
+    // The side past them is the same whichever the window holds.
     let mut windows = windows;
     let mut start = start;
     if let Some(why) = refused

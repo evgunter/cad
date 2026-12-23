@@ -7,7 +7,7 @@
 //! mint verbatim: `nurbs_iso_derive`'s own-chart arm hands it to
 //! `mint_face` without deriving anything, so a stated
 //! `Pcurve::General` image reaches the fitted-grade certification
-//! (`PcurveCache::certify_general`) with no derivation in front of it
+//! (`PcurveCache::admit_fit`) with no derivation in front of it
 //! — at a dual too. The fitted-grade row reads its carrier and chart
 //! alone, so the carrier's kind decides nothing: a LINE carrier and a
 //! spline one each certify against the identity chart and mint their
@@ -63,8 +63,8 @@ fn lamina<T: AtRestPolicy>(carrier: Carrier) -> (Body<T>, [FaceKey; 2]) {
     // The identity chart: row-major over `u` then `v`.
     let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = NurbsSurface::new(
-        Knots::from(unit()).lift(geom_core::Real::from_f64),
-        Knots::from(unit()).lift(geom_core::Real::from_f64),
+        Knots::from(unit()).fixture_at(geom_core::Real::from_f64),
+        Knots::from(unit()).fixture_at(geom_core::Real::from_f64),
         [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
             .into_iter()
             .map(pt)
@@ -136,7 +136,7 @@ fn lamina<T: AtRestPolicy>(carrier: Carrier) -> (Body<T>, [FaceKey; 2]) {
         let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
         let (p, q) = (at(start), at(end));
         let image = NurbsCurve2::new(
-            Knots::from(unit()).lift(geom_core::Real::from_f64),
+            Knots::from(unit()).fixture_at(geom_core::Real::from_f64),
             vec![Point2::new(p.x, p.y), Point2::new(q.x, q.y)],
             vec![Real::one(); 2],
         )
@@ -147,7 +147,7 @@ fn lamina<T: AtRestPolicy>(carrier: Carrier) -> (Body<T>, [FaceKey; 2]) {
             Carrier::Spline => (
                 Curve3::Nurbs(Arc::new(
                     NurbsCurve3::new(
-                        Knots::from(unit()).lift(geom_core::Real::from_f64),
+                        Knots::from(unit()).fixture_at(geom_core::Real::from_f64),
                         vec![p, q],
                         vec![Real::one(); 2],
                     )
@@ -439,11 +439,16 @@ fn a_jogged_stated_general_image_is_restated() {
                 );
             }
             let edge = next.get_edge(ek).unwrap();
+            // A stated net's row is restated with it, a fit's dropped and
+            // fitted again (`PcurveCache::stretched`).
             for he in [edge.he_plus, edge.he_minus] {
-                assert!(
-                    next.pcurve(he).is_none(),
-                    "step {n}: {he:?}'s net row is dropped"
-                );
+                match next.pcurve(he).map(|row| row.pcurve()) {
+                    None | Some(Pcurve::General(_)) => {}
+                    Some(Pcurve::Fitted(_)) => {
+                        panic!("step {n}: {he:?}'s fit is carried across the stretch")
+                    }
+                    Some(other) => panic!("step {n}: {he:?} holds {other:?}"),
+                }
             }
         }
         return;

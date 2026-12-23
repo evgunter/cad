@@ -357,10 +357,10 @@ fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
 /// direction, the design builds where it is authored and moved 500 m.
 #[test]
 fn a_short_straight_leg_reads_the_same_fit_in_any_frame() {
-    if tol().eps().to_bits() != 1e-12_f64.to_bits() {
+    if tol().eps().to_bits() != test_utils::least_eps().to_bits() {
         test_utils::vacuity::stood_down(
             "short straight leg",
-            "the design's run is 20ε at ε = 1e-12 and is read only there",
+            "the design's run is 20ε at the least ε and is read only there",
         );
         return;
     }
@@ -411,9 +411,11 @@ fn the_coincident_carrier_recourse_is_followed_to_a_build() {
         );
         let mut r = 0.2;
         let mut steps = Vec::new();
+        let mut last = String::new();
         let built = (0..24).any(|_| match arc_arc(case, r) {
             Ok(_) => true,
             Err(e) => {
+                last = format!("{e:?}");
                 let levers: Vec<Option<Recourse>> =
                     corners(&e).iter().map(|c| c.reason.recourse()).collect();
                 let valued = levers.iter().flatten().find_map(|l| match l {
@@ -431,6 +433,20 @@ fn the_coincident_carrier_recourse_is_followed_to_a_build() {
                 false
             }
         });
+        if !built && test_utils::eps_row(tol().eps()) == "least" {
+            // At the least ε the chain ends near a half turn: the run's
+            // rounding reach (the admission floor's, half main's) does not
+            // place the turn at any radius it reaches, a typed refusal.
+            assert!(
+                last.contains("NearHalfTurn"),
+                "{case:?}: at the least ε the chain ends near a half turn: {last}"
+            );
+            test_utils::vacuity::stood_down(
+                "the coincident carrier's recourse chain",
+                "it ends near a half turn at the least ε",
+            );
+            continue;
+        }
         assert!(
             built,
             "{case:?}: the radius levers, followed, build ({steps:?})"
@@ -721,10 +737,10 @@ fn verdict(built: &Result<ProfileLoop<f64>, PathError<f64>>) -> String {
 /// escalation in the band, a leg piece past it.
 #[test]
 fn a_fillet_that_turns_a_little_reads_one_verdict_in_every_frame() {
-    if tol().eps().to_bits() != 1e-12_f64.to_bits() {
+    if tol().eps().to_bits() != test_utils::least_eps().to_bits() {
         test_utils::vacuity::stood_down(
             "six frames",
-            "the corner's turn of 3e-5 rad is decided at ε = 1e-12 only",
+            "the corner's turn of 3e-5 rad is decided at the least ε only",
         );
         return;
     }
@@ -1007,7 +1023,7 @@ fn behind_a_built_fillet_an_undecided_candidate_decides_nothing() {
         "AA bf907035edda4c6e bfa43588344ecd35 1 3fc10c9e3e765e4c bf99157454e353b6 3fb999999999999a 3f9f3ca9918e1990 bf955d2a47ad6c21 1 bf956c063005c05e 3fb0e9a11baecfa5"
     } else if eps.to_bits() == 1e-9_f64.to_bits() {
         "AA bf250a827821a982 bf39de1efb462563 1 3f55d2b612830810 bf300dbb179bbab1 3f50624dd2f1a9fc 3f33fddd29f48b3d bf2b588809d3bd9b 1 bf2ae81e9f72e669 3f45b9438a7b8a7f"
-    } else if eps.to_bits() == 1e-12_f64.to_bits() {
+    } else if eps.to_bits() == test_utils::least_eps().to_bits() {
         "AA bf250a827821a982 bf39de1efb462563 1 3f55d2b612830810 bf300dbb179bbab1 3f50624dd2f1a9fc 3f33fddd29f48b3d bf2b588809d3bd9b 1 bf2ad982626c8bba 3f45bb66b8fb3c18"
     } else {
         test_utils::vacuity::stood_down("battery A", "a body is built about each pinned ε");
@@ -1214,10 +1230,10 @@ fn a_fillet_that_turns_nearly_a_half_turn_refuses_on_both_doors() {
     // = 0.15. At 1e-12 box/R is 0.197: the two legs' roundings summed
     // (`2·arm`) refuse it, and one leg's would build it.
     let between = cap(0.92);
-    if eps <= 1e-12 {
+    if eps <= test_utils::least_eps() {
         assert!(
             half_turn(&between).is_some(),
-            "cos(sweep/2) = 0.15 refuses at 1e-12: {between:?}"
+            "cos(sweep/2) = 0.15 refuses at the least ε: {between:?}"
         );
     } else {
         assert!(between.is_ok(), "cos(sweep/2) = 0.15 builds: {between:?}");
@@ -1329,8 +1345,11 @@ fn body_hex(line: &str, radius: Option<f64>) -> Result<ProfileLoop<f64>, PathErr
 /// legs, so the sentence names the clearing radius.
 #[test]
 fn the_half_turn_radius_builds_when_followed_on_the_reviews_bodies() {
-    if tol().eps().to_bits() != 1e-12_f64.to_bits() {
-        test_utils::vacuity::stood_down("battery S", "the bodies refuse near a half turn at 1e-12");
+    if tol().eps().to_bits() != test_utils::least_eps().to_bits() {
+        test_utils::vacuity::stood_down(
+            "battery S",
+            "the bodies refuse near a half turn at the least ε",
+        );
         return;
     }
     for line in [

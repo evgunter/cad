@@ -3284,3 +3284,25 @@ new-test tokens leave out what it carries in from main; closed the P0
 `a-main-merge-into-an-integration-branch-reruns-...` and the P3
 `a-branch-with-two-merge-bases-...`), and PR 9589 (`fast_set_alone`'s
 `CLEAR`: a test at twice its bar is not re-timed).
+- 2026-12-22 — (UX `ux/web-files` lane, PR 9804) **Coupled change to `pages.yml`, announced here because CIW owns the workflows.** The `build` job gains one step after "assemble the site": a headless Chrome opens a repo document in the page just built, saves it, and compares the bytes (`crates/viewer/web/round-trip.mjs`), so a page whose files do not come back whole is not deployed. It installs `playwright-core` at a pinned version into `$RUNNER_TEMP` and drives the runner's own Chrome, downloading no browser. It runs where that job does, daily and on dispatch, and on no PR.
+
+## 2026-12-22 — VIGIL cut off; CIW keeps the census redesign
+
+At Ev's request in chat, 120 live rows that no census lane has started or
+would collide with moved to `work/vigil/`: hosted CI's running, the gates'
+matchers and harness, and tests that pass without checking. 43 live rows
+stay: the census units, and the rows on what they rewrite.
+
+**2026-12-23 04:22Z, from UX.** The 0.25 s bar's scripts looked for the junit
+report under `CARGO_TARGET_DIR`; nextest writes it under the checkout's
+`target/` whatever that says. So a lane that builds outside its worktree, as
+the discipline asks, got "wrote no junit report" from
+`check-fast-set-times.py`, or an old report where one lay there. Hosted jobs
+set no such directory and were read right. `fast_set_alone.report_path` is
+now the one home of the path, for `nextest-failures.py` too, which had it
+right in a copy, and the selftest runs with the variable set.
+
+**2026-12-23, from the COINCIDE orchestrator:** filed
+`an-intermediate-ci-mode-if-busy-mode-oscillates` (P4), as asked for in that
+session's chat. `ci-busy.py on` and `off` now point at it. It is wanted only if
+busy mode keeps being turned on and off.

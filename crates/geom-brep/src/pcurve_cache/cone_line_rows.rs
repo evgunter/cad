@@ -78,10 +78,10 @@ fn derived(
     (
         chart_pcurve_over(carrier, t0, t1, surface, band()),
         chart_pcurve_over(
-            &carrier.map_scalar(geom_core::lift::Stated(f)),
+            &carrier.fixture_at(geom_core::lift::Stated(f)),
             f(t0),
             f(t1),
-            &surface.map_scalar(geom_core::lift::Stated(&f)),
+            &surface.fixture_at(geom_core::lift::Stated(&f)),
             band(),
         ),
     )
@@ -130,8 +130,8 @@ fn certifies_projected(
         image_i,
         f(span.0),
         f(span.1),
-        &carrier.map_scalar(geom_core::lift::Stated(f)),
-        &surface.map_scalar(geom_core::lift::Stated(&f)),
+        &carrier.fixture_at(geom_core::lift::Stated(f)),
+        &surface.fixture_at(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));

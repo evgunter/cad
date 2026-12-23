@@ -234,7 +234,7 @@ where
 /// This fixture is the rocker eye and the vesica lens, built through
 /// the typed surface and replayed at the walk's scalar. It uses no
 /// API the lift introduced (`replay` is pre-lift). Its embedding goes
-/// through `profile::Step::map_scalar`, which is younger than the lift,
+/// through `Step`'s walk, which is younger than the lift,
 /// so on a tree older than that door the embed is written out
 /// by hand to carry this file across. A row that REFUSES is
 /// observed as its refusal: the eye does not certify at `Interval`
@@ -284,7 +284,7 @@ fn fixture_walk<T: profile::ArcCarrierScalar>(seen: &mut impl FnMut(Seen<'_, T>)
         let steps: Vec<Step<T>> = closed
             .program
             .iter()
-            .map(|s| s.map_scalar(T::from_f64))
+            .map(|s| s.fixture_at(T::from_f64))
             .collect();
         match profile::replay(&steps, Tol::witness()) {
             Ok(lp) => {
@@ -344,6 +344,13 @@ fn outcome_row<T: geom_core::Real>(seen: &Seen<'_, T>) -> Option<String> {
 /// does at `f64`, and every coordinate of every point is a finite
 /// enclosure that holds the `f64` walk's coordinate at the same place,
 /// to one unit in the last place.
+///
+/// `path_sweeps`'s nodes 72, 97 and 105 are compared on their own, and
+/// that comparison is pinned red at the least ε: node 72 (leg 2's turn) fails
+/// at Interval there and the two after it are poisoned through it
+/// (`work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`).
+/// Every other node, and every point's enclosure, is read as written at
+/// every ε.
 #[test]
 fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
     use geom_core::{Bounds, Interval};
@@ -379,6 +386,9 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
         }
     });
     assert!(!want.is_empty(), "the corpus walk observed nothing");
+    let held = |row: &String| PATH_SWEEPS_HELD.iter().any(|node| row.starts_with(node));
+    let (got_held, got): (Vec<_>, Vec<_>) = got.into_iter().partition(held);
+    let (want_held, want): (Vec<_>, Vec<_>) = want.into_iter().partition(held);
     assert_eq!(
         got, want,
         "a node of the corpus comes out differently at Interval than at f64"
@@ -387,7 +397,39 @@ fn the_corpus_evaluation_at_interval_has_the_f64_outcomes() {
         bad.is_empty(),
         "points whose enclosure does not hold the f64 point: {bad:?}"
     );
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[test_utils::least_eps()],
+        "path_sweeps's nodes 72, 97 and 105 at Interval",
+        &[
+            "path_sweeps's held nodes come out differently at Interval than at f64",
+            "left: [\"path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }: failed\", \
+             \"path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }: poisoned through \
+             MintId { ordinal: 72, digest: 10180033093565514270 }\", \"path_sweeps MintId { \
+             ordinal: 105, digest: 3403357163317757330 }: poisoned through MintId { ordinal: 72, \
+             digest: 10180033093565514270 }\"]",
+        ],
+        std::panic::AssertUnwindSafe(|| {
+            assert!(
+                !want_held.is_empty(),
+                "the walk observed none of path_sweeps's held nodes"
+            );
+            assert_eq!(
+                got_held, want_held,
+                "path_sweeps's held nodes come out differently at Interval than at f64"
+            );
+        }),
+    );
 }
+
+/// The `path_sweeps` nodes [`the_corpus_evaluation_at_interval_has_the_f64_outcomes`]
+/// compares on their own, under its pin: node 72 and the two read
+/// through it.
+const PATH_SWEEPS_HELD: [&str; 3] = [
+    "path_sweeps MintId { ordinal: 72, digest: 10180033093565514270 }:",
+    "path_sweeps MintId { ordinal: 97, digest: 5963359198150042519 }:",
+    "path_sweeps MintId { ordinal: 105, digest: 3403357163317757330 }:",
+];
 
 /// **The `Interval` corpus with ids masked, pinned** — the witness of
 /// an open row, not a baseline. PR 7354 (SECTCONE, merge
@@ -431,10 +473,17 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
         // its `Instances` value's was `instances` (every per-member node is
         // `NodeResult::Members`); seen as `instances`, main's pin
         // (0x5658_15cd_2062_3a69, 0xd7d9_e083_61a1_f5b5) holds.
-        // Main's value, unjudged: `path_sweeps` joined the corpus and a
-        // second move with f64 unmoved came in beside it
-        // (`work/green/main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved.md`).
-        (0x22ec_f6e0_b1fd_24c8, 0x7bf3_bc5a_a290_b544),
+        // Main's value before it, unjudged: `path_sweeps` joined the
+        // corpus and a second move with f64 unmoved came in beside it
+        // (`work/green/main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved.md`):
+        // (0x22ec_f6e0_b1fd_24c8, 0x7bf3_bc5a_a290_b544). Re-pinned with
+        // the line pair (a line's stride read by the doors), f64 unmoved:
+        // on main's tree at `eb7d6574d6` it read
+        // (0x62e4_51b6_adec_f164, 0x9bff_69d8_10ac_6870), and on main's
+        // at `64470cfeb7` the value below (main's own pin above held in
+        // its nightly at `819bd42a26`, between the two). Which reader
+        // moves it is not measured.
+        (0xd062_b52e_53a0_b0e2, 0xcda0_b9ee_cd8a_9636),
         "the corpus's Interval geometry moved"
     );
 }

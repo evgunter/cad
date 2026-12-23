@@ -107,3 +107,12 @@ through C5's plane instance, whose arms include line × ellipse,
 circle × ellipse and ellipse × ellipse. So an `Ellipse` edge on a planar
 face is read by `work/planar/check-9-reads-ring-against-outer-through-the-plane-instance.md`.
 This row keeps the non-planar faces and the spiric and NURBS edges.
+
+## Note from `tier3-never-checks-a-planar-loop-is-simple` (2026-12-19)
+
+Check 9's simple-loop arm (`topo::loop_simple`) reads two edges of one
+loop through `geom_brep::curve_pair::meet`, whose closed forms cover
+every pair of `Line`, `Circle` and `Ellipse` carriers (and whose walk the
+spiric and spline pairs). The same reader would read a ring's edge
+against its outer loop's on an `Ellipse` carrier, the half of this row
+arms 2, 3 and 5 skip, without a new closed form here.

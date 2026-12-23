@@ -9,8 +9,9 @@ new crate only runs that new crate's tests" — dependency-AWARE, not naive
 per-crate):
 
   TIER=docs     only NON-TRIGGERING paths changed — *.md anywhere,
-                memories/, local-scripts/, .claude/ (the full list is
-                `_is_docs`, and every entry past the first two is a tree
+                memories/, local-scripts/, .claude/, a .gitkeep under docs/
+                (the full list is
+                `_is_docs`, and the two trees past memories/ are ones
                 hosted CI structurally cannot read). Nothing builds; the
                 `docs-only ok` marker job is the whole gate. (Floor
                 convention: floors apply to CODE PRs.)
@@ -59,7 +60,7 @@ Usage:
   ci-filter.py --base <ref>        classify `git diff --name-only <ref>...HEAD`
   ci-filter.py --files <path|->    classify an explicit newline-separated list
   ci-filter.py --selftest          run the fixture battery below and exit
-  ci-filter.py ... --config eps=1e-12 klint=dev-probe
+  ci-filter.py ... --config eps=least klint=dev-probe
                                    NARROW the run to those points (below)
   ci-filter.py ... --config-from-message <file>
                                    read that same request out of a commit message
@@ -302,7 +303,7 @@ the draws went, and reduced to ONE SPELLING on 2026-09-04). While the draws
 existed, this was how someone ASKED for the point a draw kept missing. There is
 now exactly one way to say it:
 
-  --config eps=1e-12 klint=dev-probe   THE INVOCATION says it,
+  --config eps=least klint=dev-probe   THE INVOCATION says it,
       and it MAY NARROW. ci.yml's `workflow_dispatch` inputs land here, so a
       run can be aimed at a configuration with no commit and no push — typed
       by whoever is standing there now, which is what a deliberate narrowing
@@ -338,7 +339,7 @@ the trailer's one advantage over it died with the values that made it a no-op.
 PRECEDENCE is the invocation over the default, PER DIMENSION. A dimension
 nobody names keeps its default, and every default is now the WHOLE dimension —
 every eps row and every k-lint unification — so `--config
-eps=1e-12` narrows one axis and leaves the rest whole.
+eps=least` narrows one axis and leaves the rest whole.
 
 A REQUEST THAT NAMES NO REAL POINT IS A HARD FAILURE, not a fallback to the
 default: an unknown key, an unknown value, a repeated key, a token that is not
@@ -467,6 +468,8 @@ def _is_docs(path: str, consumed: frozenset[str] = frozenset()) -> bool:
         or path.endswith(".md")
         or path.startswith("local-scripts/")
         or path.startswith(".claude/")
+        # Git's placeholder for an empty directory: it has no content to read.
+        or (path.startswith("docs/") and path.endswith("/.gitkeep"))
     )
 
 
@@ -722,6 +725,10 @@ _BIND_RE = re.compile(
 # arguments. `assert!(p.join(x), "…")` must not read its message as a fragment,
 # which is what a comma-blind scan does.
 _GROUP_HEAD_RE = re.compile(r"(concat|format|vec)!\s*$")
+# A char or byte literal, which a lifetime (`'a`, no closing quote) is not; and
+# a raw string's opening, whose close is a quote and as many hashes.
+_CHAR_LIT_RE = re.compile(r"'(?:\\(?:u\{[0-9A-Fa-f_]+\}|x[0-9A-Fa-f]{2}|.)|[^\\'\n])'")
+_RAW_STR_RE = re.compile(r'(?<![A-Za-z0-9_])(?:b|c)?r(#*)"')
 
 
 def _rust_code_view(text: str, blank_literals: bool = False) -> str:
@@ -732,11 +739,28 @@ def _rust_code_view(text: str, blank_literals: bool = False) -> str:
     With `blank_literals`, a string literal's contents are blanked too (its
     quotes kept), the view of `test_utils::source::code_only`: a macro call
     spelled inside a string is text, not code. Every view blanks in place,
-    so an offset into one indexes the others."""
+    so an offset into one indexes the others.
+
+    A quote in a char literal is blanked in every view: `'"'` opens no
+    string, and a reader of the view that pairs quotes would take it for one."""
     out: list[str] = []
     i, n = 0, len(text)
     while i < n:
         c = text[i]
+        if c == "'" and (m := _CHAR_LIT_RE.match(text, i)):
+            out.append(m.group(0).replace('"', " "))
+            i = m.end()
+            continue
+        if c in "bcr" and (m := _RAW_STR_RE.match(text, i)):
+            j = text.find('"' + m.group(1), m.end())
+            j = n if j < 0 else j
+            end = min(n, j + 1 + len(m.group(1)))
+            inner = text[m.end() : j]
+            if blank_literals:
+                inner = "".join(ch if ch == "\n" else " " for ch in inner)
+            out.append(text[i : m.end()] + inner + text[j:end])
+            i = end
+            continue
         if c == '"':
             j = i + 1
             while j < n:
@@ -1452,8 +1476,8 @@ def classify(files: list[str], root: str, base: str | None = None) -> dict[str, 
         if _is_docs(f, consumed):
             continue
         # AUX PATHS build no workspace crate: the excluded demo and tool
-        # workspaces, the grep gates, the tracker, and the render-only
-        # workflow files. Their own jobs key on the diff directly (ci.yml's
+        # workspaces, the grep gates, the tracker, committed evidence, and the
+        # workflow files no gate job runs. Their own jobs key on the diff directly (ci.yml's
         # `filter` job), and the nightly re-takes everything, so they do not
         # force the whole-workspace tier.
         if f.startswith(AUX_PREFIXES):
@@ -1462,14 +1486,17 @@ def classify(files: list[str], root: str, base: str | None = None) -> dict[str, 
         if f.startswith(".github/"):
             if render_only is None:
                 render_only = _render_only_units(root)
-            if _workflow_unit(f) in render_only:
+            if f in OFF_GATE_WORKFLOWS or _workflow_unit(f) in render_only:
                 aux.append(f)
                 continue
         if f == NEXTEST_CONFIG:
             seeds |= _slow_set_seeds(root, base, set(dir_of.values()))
             continue
         if f.startswith("scripts/") and f.count("/") == 1 and f != _SELF:
-            seeds |= _script_reader_members(root, f, consumed, dir_of)
+            readers_of = _script_reader_members(root, f, consumed, dir_of)
+            seeds |= readers_of
+            if not readers_of:  # only the lint job reads it, on every tier
+                aux.append(f)
             continue
         member = _own_member(f, dir_of)
         # A PAGE A MEMBER READS seeds its readers, wherever it lives: an
@@ -1488,7 +1515,7 @@ def classify(files: list[str], root: str, base: str | None = None) -> dict[str, 
         # Everything else is workspace-level and forces TIER=all:
         #   root Cargo.toml / Cargo.lock / rust-toolchain.toml — resolution
         #     and toolchain move every crate;
-        #   .cargo/**, .github/** (but the render-only units above),
+        #   .cargo/**, .github/** (but the units no gate job runs, above),
         #     scripts/** (but a script whose readers are derived above) — how
         #     everything is built/run;
         #   demos/**, tools/**, interval-transcendentals/** — the EXCLUDED
@@ -1617,6 +1644,8 @@ def _all_tier(root: str, files: list[str] | None = None) -> dict[str, str]:
 #     member is one whose seeding runs ci.yml's python job (its `flag python
 #     "seeded <member>"` line, read on the run): the member is seeded;
 #   a line of ci.yml's `lint` job, which runs on every tier.
+# A line of a workflow in `OFF_GATE_WORKFLOWS` is neither: no gate job runs
+# it, so it cannot move a gate result, and it does not make a script visible.
 # ANY OTHER LIVE MENTION OF THE SCRIPT'S STEM ANYWHERE A HOSTED JOB CAN READ —
 # Rust code, a doc-comment code block (a doctest) or an attribute under any
 # Rust tree, python outside a reader, another script, any other workflow line,
@@ -1776,6 +1805,8 @@ def _script_reader_members(
             continue
         hash_comments = rel.endswith(_HASH_COMMENT_SUFFIXES)
         job = None
+        if rel in OFF_GATE_WORKFLOWS:
+            continue
         for ln in text.splitlines():
             if rel.startswith(".github/"):
                 if ln[:1].strip():
@@ -1802,7 +1833,30 @@ AUX_PREFIXES: tuple[str, ...] = (
     "docs/k-report-data/",
     "docs/tess-budget-data/",
     "docs/perf-data/",
+    # Committed evidence: probes, logs and pictures a review or a measurement
+    # left behind. No job builds, runs or reads any of it, a `.rs` there
+    # included; the lint job's python and gate rows still see it.
+    "analysis/",
+    "review/",
+    "review-probes/",
+    "docs/gui-shots/",
+    "docs/renders/",
+    # The criterion harness is its own cargo root, and only the nightly builds
+    # it. Its lockfile alone: geom-core's `enclosure_mints` reads its sources.
+    "benches/Cargo.lock",
 )
+
+# THE WORKFLOWS NO GATE JOB RUNS, aux paths too: a TIER=all run of ci.yml
+# executes none of them, so it says nothing about an edit to one. What does
+# read them is the lint job (actionlint, the `scripts/gates` rows), on every
+# tier. `closure.yml` does run on a PR, from the PR's own copy, but on
+# TIER=all it has nothing to test and stops after classifying. The selftest
+# holds that ci.yml reaches none of these (`_selftest_off_gate_premise`).
+OFF_GATE_WORKFLOWS: frozenset[str] = frozenset({
+    ".github/workflows/nightly.yml",
+    ".github/workflows/closure.yml",
+    ".github/workflows/probe.yml",
+})
 
 
 # THE RENDER-ONLY WORKFLOW FILES are aux paths too. Nothing the PR gate runs
@@ -1998,12 +2052,12 @@ def pncad_py_seeds(root: str) -> frozenset[str]:
 # (RING-4), and the one archive holds every test, so every leg runs the WHOLE
 # suite.
 
-# EPS rows straddle the compiled default (DEFAULT_EPS = 1e-9) three orders
-# either side, and `default` means the variable genuinely UNSET — an empty
+# EPS rows straddle the compiled default (DEFAULT_EPS = 1e-9): 1e-6 above it
+# and `least`, the least ε a run admits as `.config/least-eps` names it, below; and `default` means the variable genuinely UNSET — an empty
 # CAD_TOLERANCE_EPS is a parse error by design (geom-core/src/tolerance.rs).
 # All three run on every hosted run, as three matrix legs over ONE archive:
 # eps is runtime env, so they execute bit-identical binaries.
-EPS_ROWS: tuple[str, ...] = ("default", "1e-6", "1e-12")
+EPS_ROWS: tuple[str, ...] = ("default", "1e-6", "least")
 
 # `k-lint (gate)`'s FIVE FEATURE UNIFICATIONS. ALL FIVE RUN ON EVERY RUN
 # (2026-09-04); until that day one was drawn per run from the head SHA. ci.yml
@@ -2637,7 +2691,7 @@ def gated_filter(
 
 # ------------------------------------------------- the extra eps rows (EPS_EXTRA)
 #
-# The nextest expression ci.yml's `test (eps 1e-6, 1e-12 …)` step runs at each
+# The nextest expression ci.yml's `test (eps 1e-6 and the least eps …)` step runs at each
 # of the two non-default tolerances, ANDed with TEST_FILTER. Every row runs at
 # every eps nightly; this is what a pull request pays for before merge. Two
 # halves, each keyed to the diff:
@@ -2760,7 +2814,7 @@ def _slow_notice(
     )
     return (
         f"eps rows: {f}: {len(mine)} of its rows are in ci's slow set and skip this step; "
-        f"{every}they run at 1e-6/1e-12 nightly"
+        f"{every}they run at 1e-6 and the least ε nightly"
     )
 
 
@@ -2796,7 +2850,7 @@ def _changed_file_term(
         if mod is None:
             return None, [
                 f"eps rows: {f} is a helper no `#[path]` line in tests/all.rs includes; "
-                "the suites that use it run at 1e-6/1e-12 nightly"
+                "the suites that use it run at 1e-6 and the least ε nightly"
             ]
         term, problem = _suite_term(root, f, dir_of)
         if term is None:
@@ -2807,7 +2861,7 @@ def _changed_file_term(
         if _DEFINES_TEST_RE.search(_gated_code_only(text)):
             return None, [
                 f"eps rows: {f} is under src/bin/, its own binary target; "
-                "its rows run at 1e-6/1e-12 nightly"
+                "its rows run at 1e-6 and the least ε nightly"
             ]
         return None, []
     children, own = _file_test_layout(text)
@@ -2816,10 +2870,10 @@ def _changed_file_term(
     if f in mounts:
         return None, [
             f"eps rows: {f} is mounted by `#[path]` at {mounts[f]}, so its test-id prefix "
-            "is not derived; its rows run at 1e-6/1e-12 nightly"
+            "is not derived; its rows run at 1e-6 and the least ε nightly"
         ]
     if parts[3:] in (["lib.rs"], ["main.rs"]):
-        return None, [f"eps rows: {f} is a crate root; its own rows run at 1e-6/1e-12 nightly"]
+        return None, [f"eps rows: {f} is a crate root; its own rows run at 1e-6 and the least ε nightly"]
     term, problem = _suite_term(root, f, dir_of)
     if term is None:
         return None, [f"eps rows: {f}: {problem}"]
@@ -2864,7 +2918,7 @@ def eps_rows_filter(
                 terms.append(term)
         return " | ".join(terms), notices
     except Exception as exc:  # noqa: BLE001 — fail toward running more
-        return "all()", [f"eps rows: every row runs at 1e-6/1e-12 — the derivation failed ({exc})"]
+        return "all()", [f"eps rows: every row runs at 1e-6 and the least ε — the derivation failed ({exc})"]
 
 
 def gated_set(root: str) -> int:
@@ -3075,7 +3129,7 @@ CONFIG_DIMENSIONS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 
 def parse_config(tokens: list[str], source: str) -> dict[str, tuple[str, str]]:
-    """`["eps=1e-12", ...]` -> `{"EPS": ("1e-12", source)}`, or raise.
+    """`["eps=least", ...]` -> `{"EPS": ("least", source)}`, or raise.
 
     Raises rather than skipping: see the docstring's REQUEST section — an
     input error is the one failure here that must not fail open.
@@ -3732,16 +3786,17 @@ _FIXTURE_SCRIPT_READERS = {
         "  lint:\n    steps:\n"
         "      - run: python3 scripts/pinned-sweep.py --check\n"
         "      - run: python3 scripts/slow_set.py --selftest\n"
-        "      - run: for s in rung-code rung-doctest rung-indent rung-block rung-hidden rung-mdindent rung-data rung-ghost rung-pyjob rung-wf; do python3 scripts/$s.py; done\n"
+        "      - run: for s in rung-code rung-doctest rung-indent rung-block rung-hidden rung-mdindent rung-data rung-ghost rung-pyjob rung-wf rung-offgate; do python3 scripts/$s.py; done\n"
         "  test:\n    steps:\n      # pinned-sweep.py, in a comment\n      - run: python3 scripts/rung-wf.py\n"
     ),
+    ".github/workflows/nightly.yml": "      - run: python3 scripts/rung-offgate.py\n",
 }
 
 
 def _plant_script_readers(t: str) -> None:
     for name in ("pinned-sweep", "rung-code", "rung-doctest", "rung-indent", "rung-block",
                  "rung-hidden", "rung-mdindent", "rung-data", "rung-ghost", "rung-pyjob",
-                 "rung-wf", "rung-orphan"):
+                 "rung-wf", "rung-orphan", "rung-offgate"):
         open(os.path.join(t, "scripts", f"{name}.py"), "w").close()
     for rel, text in _FIXTURE_SCRIPT_READERS.items():
         os.makedirs(os.path.dirname(os.path.join(t, rel)), exist_ok=True)
@@ -3899,6 +3954,7 @@ def selftest() -> None:
             # stays in the docs tier. Widening `_is_docs`'s exception to all
             # of `docs/` would pass those and fail this.
             ("a page nothing consumes", ["docs/PROSE.md"]),
+            ("an empty directory's placeholder", ["docs/log/rows/.gitkeep"]),
         ):
             _files_case(t, f"{what} must classify docs", files,
                         TIER="docs", PKGS="", RUN_BUILD="false", RUN_K_LINT="false",
@@ -3937,6 +3993,8 @@ def selftest() -> None:
             ("a member manifest", ["crates/topo/Cargo.toml"], "all"),
             ("an unrecognised crate directory", ["crates/brand-new/src/lib.rs"], "all"),
             ("an unrecognised top-level file", ["deny.toml"], "all"),
+            ("an unrecognised file under docs/", ["docs/new-data/rows.csv"], "all"),
+            ("a benchmark source", ["benches/benches/kernel.rs"], "all"),
             # THE REST OF THE ALLOWLIST COMMENT IN `classify`, one case each.
             # That comment enumerates what is workspace-level and therefore
             # unscopable; an entry named there with no case here is a rule
@@ -4020,6 +4078,10 @@ def selftest() -> None:
             ("a gate script", ["scripts/gates/lib.sh"]),
             ("the excluded demos workspace", ["demos/tour/src/main.rs"]),
             ("the excluded tools workspace", ["tools/k-lint/src/main.rs"]),
+            ("a committed probe", ["analysis/oneround/probe.rs", "review-probes/x/m.py", "review/r1/run.txt"]),
+            ("a committed picture", ["docs/gui-shots/2026-12-13/a.png", "docs/renders/band/b.png"]),
+            ("the benchmark lockfile", ["benches/Cargo.lock"]),
+            ("a script the lint job and an off-gate workflow run", ["scripts/rung-offgate.py"]),
         ):
             _files_case(t, f"{what} must classify aux", files,
                         TIER="aux", PKGS="", RUN_BUILD="false")
@@ -4041,7 +4103,9 @@ def selftest() -> None:
             ("an action the nightly uses too", [".github/actions/shared-step/action.yml"], "all"),
             ("an action a script reads", [".github/actions/script-read/action.yml"], "all"),
             ("an action nothing uses", [".github/actions/orphan/action.yml"], "all"),
-            ("the nightly, which calls the render workflow", [".github/workflows/nightly.yml"], "all"),
+            ("a workflow no gate job runs", [".github/workflows/nightly.yml"], "aux"),
+            ("a workflow no gate job runs beside the gate workflow",
+             [".github/workflows/nightly.yml", ".github/workflows/ci.yml"], "all"),
             ("an unrecognised file under .github", [".github/CODEOWNERS"], "all"),
         ):
             _files_case(t, f"{what} must classify {tier}", files,
@@ -4308,9 +4372,9 @@ def selftest() -> None:
         _plant_fixture(t)
         _expect("a requested point must reach the output through the flag",
                 _selftest_invoke(t, ["--files", "-",
-                                     "--config", "eps=1e-12", "klint=dev-probe"],
+                                     "--config", "eps=least", "klint=dev-probe"],
                                  "crates/geom-core/src/lib.rs\n"),
-                {"EPS": "1e-12", "KLINT_ROW": "dev-probe",
+                {"EPS": "least", "KLINT_ROW": "dev-probe",
                  "CONFIG_SOURCE": "eps:requested klint:requested"})
         # `lane` IS AN ERROR NOW: the axis is gone with the `interval`
         # feature, and a dispatch or a brief that still names it must red
@@ -4348,6 +4412,8 @@ def selftest() -> None:
                  "EPS": "all", "KLINT_ROW": "all", "SEEDS": ""})
 
     _selftest_docs_premise()
+    _selftest_off_gate_premise()
+    _selftest_rust_code_view()
     _selftest_wheel_members_premise()
     _selftest_app_shard_premise()
     _selftest_unsampled()
@@ -5080,9 +5146,9 @@ def _selftest_eps_requested(t: str) -> None:
     # THE EPS ROW. Nothing else in this file would notice a draw returning to
     # it; `_selftest_unsampled` walks the file lists for that, and this is the
     # request half — narrowing works, and says it was a request.
-    one_row = _selftest_run(t, ["--files", "-", "--config", "eps=1e-12"],
+    one_row = _selftest_run(t, ["--files", "-", "--config", "eps=least"],
                             "crates/topo/src/lib.rs\n")
-    if "EPS=1e-12" not in one_row.stdout.splitlines() or "eps:requested" not in one_row.stdout:
+    if "EPS=least" not in one_row.stdout.splitlines() or "eps:requested" not in one_row.stdout:
         raise SystemExit("SELFTEST FAILED: a requested eps row did not narrow the run, or did not "
                          f"say it was requested\n{one_row.stdout}")
     every_row = _selftest_run(t, ["--files", "-", "--config", "eps=all"],
@@ -5149,7 +5215,7 @@ def _selftest_config() -> None:
     # when the hosted half started expanding it into three matrix legs. What
     # replaces it here is `eps=every`, a value that is still not one.
     for bad in (["eps"], ["eps="], ["=1e-12"], ["mode=1e-12"], ["eps=fast"],
-                ["eps=every"], ["eps=default", "eps=1e-12"], ["lane=interval"], ["lane=both"]):
+                ["eps=every"], ["eps=default", "eps=least"], ["lane=interval"], ["lane=both"]):
         try:
             parse_config(bad, "requested")
         except ConfigError:
@@ -5189,6 +5255,39 @@ def _selftest_docs_premise() -> None:
                              "classifies as documentation")
     print("ci-filter selftest: markdown this tree compiles or executes, and so keeps out of the docs "
           "tier: " + (", ".join(sorted(consumed)) or "(none)"))
+
+
+def _selftest_off_gate_premise() -> None:
+    """`OFF_GATE_WORKFLOWS` on the REAL tree: each exists, and nothing ci.yml
+    `uses:`, at any depth, is one of them."""
+    root = _repo_root()
+    seen: set[str] = set()
+    stack = [GATE_WORKFLOW]
+    while stack:
+        unit = stack.pop()
+        if unit in seen:
+            continue
+        seen.add(unit)
+        path = os.path.join(root, unit)
+        if os.path.isdir(path):
+            path = os.path.join(path, "action.yml")
+        with open(path, encoding="utf-8") as fh:
+            stack += re.findall(r"uses:\s*\./(\.github/[A-Za-z0-9_./-]+)", fh.read())
+    if reached := sorted(seen & OFF_GATE_WORKFLOWS):
+        raise SystemExit(f"SELFTEST FAILED: the gate runs {reached}, listed as workflows no gate job runs")
+    if gone := sorted(w for w in OFF_GATE_WORKFLOWS if not os.path.isfile(os.path.join(root, w))):
+        raise SystemExit(f"SELFTEST FAILED: OFF_GATE_WORKFLOWS names {gone}, which this tree does not have")
+
+
+def _selftest_rust_code_view() -> None:
+    """A quote that opens no string must not turn the rest of the file inside
+    out: the comment after it stays a comment, the string after it a string."""
+    for lead in ("'\"'", "b'\"'", "'\\''", "'\\\\'", 'r"\\"', 'r#"a " b"#', "f::<'a>(\"x\")"):
+        text = f'let c = {lead}; // PROSE\nlet p = "KEPT//";\n'
+        code, bare = _rust_code_view(text), _rust_code_view(text, blank_literals=True)
+        if not (len(code) == len(bare) == len(text) and "PROSE" not in code
+                and '"KEPT//"' in code and "KEPT" not in bare):
+            raise SystemExit(f"SELFTEST FAILED: the code view loses its place after {lead}: {code!r}")
 
 
 def _selftest_wheel_members_premise() -> None:
@@ -5288,7 +5387,7 @@ def main() -> int:
         nargs="+",
         metavar="KEY=VALUE",
         help="narrow this run to a named point, e.g. "
-        "`--config eps=1e-12 klint=dev-probe`; unnamed "
+        "`--config eps=least klint=dev-probe`; unnamed "
         "dimensions keep their default, which is the WHOLE dimension (every "
         "eps row, every k-lint unification)",
     )

@@ -113,8 +113,14 @@ enum Disposition {
 }
 
 /// The ambient tolerances this suite pins cell by cell — the hosted
-/// matrix's three rows (`CAD_TOLERANCE_EPS` unset, `1e-6`, `1e-12`).
-const PINNED_AMBIENT: [f64; 3] = [geom_core::tolerance::DEFAULT_EPS, 1e-6, 1e-12];
+/// matrix's three rows (`CAD_TOLERANCE_EPS` unset, `1e-6`, the least ε of
+/// `.config/least-eps`), by the names [`EPS_ROWS`] keys them by.
+const PINNED_AMBIENT: [&str; 3] = ["1e-9", "1e-6", "least"];
+
+/// The [`PINNED_AMBIENT`] name of the run's ε.
+fn ambient_row() -> String {
+    test_utils::eps_row(geom_core::Tol::witness().get().eps)
+}
 
 /// The `eps_in` overrides swept per ambient row, tagged as the failure
 /// messages name them. **Index 0 is the default row** — the file's own
@@ -217,26 +223,26 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
+const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
     // -- tests/fixtures/wild/stepcode/TAIL_TURBINE.stp -----------------
     // Its cylinder × sphere section, at its own ε_in: pinned red at every
     // band on the section edge `#170`'s end foot (see
     // `TAIL_TURBINE_END_FOOT_OFF`), which is read before `#217`'s ends.
     (
         TAIL_TURBINE,
-        1e-9,
+        "1e-9",
         "file",
         Refused(TAIL_TURBINE_END_FOOT_OFF),
     ),
     (
         TAIL_TURBINE,
-        1e-6,
+        "1e-6",
         "file",
         Refused(TAIL_TURBINE_END_FOOT_OFF),
     ),
     (
         TAIL_TURBINE,
-        1e-12,
+        "least",
         "file",
         Refused(TAIL_TURBINE_END_FOOT_OFF),
     ),
@@ -252,50 +258,50 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // Each meridian arc crosses the pole, which import makes a vertex
     // (`chart_singularity_vertex.rs`), so the census is that of the arc
     // split there.
-    (NEARPOLAR_SPLIT, 1e-9, "file", Pass(1, 1, 3, 4, 3)),
+    (NEARPOLAR_SPLIT, "1e-9", "file", Pass(1, 1, 3, 4, 3)),
     (
         NEARPOLAR_SPLIT,
-        1e-6,
+        "1e-6",
         "file",
         Refused(NEARPOLAR_RIM_IN_BAND),
     ),
-    (NEARPOLAR_SPLIT, 1e-12, "file", Pass(1, 1, 3, 4, 3)),
-    (NEARPOLAR_NOSPLIT, 1e-9, "file", Pass(1, 1, 3, 4, 3)),
+    (NEARPOLAR_SPLIT, "least", "file", Pass(1, 1, 3, 4, 3)),
+    (NEARPOLAR_NOSPLIT, "1e-9", "file", Pass(1, 1, 3, 4, 3)),
     (
         NEARPOLAR_NOSPLIT,
-        1e-6,
+        "1e-6",
         "file",
         Refused(NEARPOLAR_RIM_IN_BAND),
     ),
-    (NEARPOLAR_NOSPLIT, 1e-12, "file", Pass(1, 1, 3, 4, 3)),
+    (NEARPOLAR_NOSPLIT, "least", "file", Pass(1, 1, 3, 4, 3)),
     // -- tests/fixtures/declined/cyl_declined_loose.step --------------
     // The declined rim nudged 8e-11 m: at the fine band the circle
     // composite reads its stand-off about 2.7 times over and refuses
     // in band, where three samples read it Zero
     // (`work/exch/the-printed-on-built-certificate-reads-curved-pairs-loosely.md`).
-    (CYL_DECLINED_LOOSE, 1e-9, "file", Pass(1, 1, 3, 3, 2)),
-    (CYL_DECLINED_LOOSE, 1e-6, "file", Pass(1, 1, 3, 3, 2)),
+    (CYL_DECLINED_LOOSE, "1e-9", "file", Pass(1, 1, 3, 3, 2)),
+    (CYL_DECLINED_LOOSE, "1e-6", "file", Pass(1, 1, 3, 3, 2)),
     (
         CYL_DECLINED_LOOSE,
-        1e-12,
+        "least",
         "file",
         Refused(CYL_DECLINED_LOOSE_IN_BAND),
     ),
     // -- tests/fixtures/band/ftc11_uref_off.stp -----------------------
-    (FTC11, 1e-9, "file", Pass(1, 1, 6, 12, 8)),
+    (FTC11, "1e-9", "file", Pass(1, 1, 6, 12, 8)),
     // Read at an ε_in of 1e-6, a rim vertex 1.6e-6 m from the seam
     // azimuth lies in the file's band: whether it is the seam's vertex
     // is undecided, and the import refuses that ambiguity.
-    (FTC11, 1e-9, "1e-6", Refused(FTC11_SEAM_VERTEX_IN_BAND)),
-    (FTC11, 1e-9, "1e-12", Pass(1, 1, 6, 12, 8)),
-    (FTC11, 1e-6, "file", Pass(1, 1, 6, 12, 8)),
+    (FTC11, "1e-9", "1e-6", Refused(FTC11_SEAM_VERTEX_IN_BAND)),
+    (FTC11, "1e-9", "1e-12", Pass(1, 1, 6, 12, 8)),
+    (FTC11, "1e-6", "file", Pass(1, 1, 6, 12, 8)),
     // At ambient 1e-6 the file is read no finer than the run, so the
     // same vertex lies in band whatever ε_in it declares or is given.
-    (FTC11, 1e-6, "1e-6", Refused(FTC11_SEAM_VERTEX_IN_BAND)),
-    (FTC11, 1e-6, "1e-12", Refused(FTC11_SEAM_VERTEX_IN_BAND)),
-    (FTC11, 1e-12, "file", Pass(1, 1, 6, 12, 8)),
-    (FTC11, 1e-12, "1e-6", Refused(FTC11_SEAM_VERTEX_IN_BAND)),
-    (FTC11, 1e-12, "1e-12", Pass(1, 1, 6, 12, 8)),
+    (FTC11, "1e-6", "1e-6", Refused(FTC11_SEAM_VERTEX_IN_BAND)),
+    (FTC11, "1e-6", "1e-12", Refused(FTC11_SEAM_VERTEX_IN_BAND)),
+    (FTC11, "least", "file", Pass(1, 1, 6, 12, 8)),
+    (FTC11, "least", "1e-6", Refused(FTC11_SEAM_VERTEX_IN_BAND)),
+    (FTC11, "least", "1e-12", Pass(1, 1, 6, 12, 8)),
     // -- tests/fixtures/halfcap/halfcap_eps{6,7}.step (Ev, PR 4251) ---
     // The AMBIENT sweep only, at the files' own ε_in. The split vertex
     // sits 1e-8 m (eps6) and 1e-9 m (eps7) off the pole, and whether
@@ -305,12 +311,12 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // default band it lies in the band of the pole and the import
     // refuses rather than guess; at 1e-12 it is off the pole, so the
     // arc is split there and the vertex, a regular point, joined.
-    (HALFCAP_EPS6, 1e-9, "file", Refused(HALFCAP_EPS6_POLE)),
-    (HALFCAP_EPS6, 1e-6, "file", Pass(1, 1, 3, 4, 3)),
-    (HALFCAP_EPS6, 1e-12, "file", Pass(1, 1, 3, 4, 3)),
-    (HALFCAP_EPS7, 1e-9, "file", Refused(HALFCAP_EPS7_POLE)),
-    (HALFCAP_EPS7, 1e-6, "file", Pass(1, 1, 3, 4, 3)),
-    (HALFCAP_EPS7, 1e-12, "file", Pass(1, 1, 3, 4, 3)),
+    (HALFCAP_EPS6, "1e-9", "file", Refused(HALFCAP_EPS6_POLE)),
+    (HALFCAP_EPS6, "1e-6", "file", Pass(1, 1, 3, 4, 3)),
+    (HALFCAP_EPS6, "least", "file", Pass(1, 1, 3, 4, 3)),
+    (HALFCAP_EPS7, "1e-9", "file", Refused(HALFCAP_EPS7_POLE)),
+    (HALFCAP_EPS7, "1e-6", "file", Pass(1, 1, 3, 4, 3)),
+    (HALFCAP_EPS7, "least", "file", Pass(1, 1, 3, 4, 3)),
     // -- tests/fixtures/wild/stepcode/dm1-id-214.stp (#327) -----------
     // The AMBIENT sweep only, at this file's own ε_in: three cells,
     // all at the assembled body's at-rest gate. Every component adopts
@@ -328,9 +334,9 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // promoted). That measurement is now RECORDED here rather than
     // re-executed every run; see [`eps_in_rows_for`] for what the
     // three imports it cost were buying and what was given up.
-    (DM1, 1e-9, "file", Refused(DM1_CONTACT_UNRECORDED)),
-    (DM1, 1e-6, "file", Refused(DM1_CONTACT_UNRECORDED)),
-    (DM1, 1e-12, "file", Refused(DM1_CONTACT_UNRECORDED)),
+    (DM1, "1e-9", "file", Refused(DM1_CONTACT_UNRECORDED)),
+    (DM1, "1e-6", "file", Refused(DM1_CONTACT_UNRECORDED)),
+    (DM1, "least", "file", Refused(DM1_CONTACT_UNRECORDED)),
     // -- tests/fixtures/poleguard/*.step (issue 896) ------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). The twins' near-pole feature
@@ -341,32 +347,47 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // So each twin refuses at interpretation, where the circle is read,
     // before any span is certified or the pole beside it placed —
     // `poleguard.rs` holds the route argument.
-    (POLEBAND, 1e-9, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
-    (POLEBAND, 1e-6, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
-    (POLEBAND, 1e-12, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
+    (POLEBAND, "1e-9", "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
+    (POLEBAND, "1e-6", "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
+    (POLEBAND, "least", "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
     // The ε-relative sibling's circle is 0.9e-12 m, inside its file's
     // ε_in (1e-10 m) at every band, so it refuses the same way.
     (
         POLEBAND12,
-        1e-9,
+        "1e-9",
         "file",
         Refused(POLE_SIBLING_CIRCLE_UNREAD),
     ),
     (
         POLEBAND12,
-        1e-6,
+        "1e-6",
         "file",
         Refused(POLE_SIBLING_CIRCLE_UNREAD),
     ),
     (
         POLEBAND12,
-        1e-12,
+        "least",
         "file",
         Refused(POLE_SIBLING_CIRCLE_UNREAD),
     ),
-    (POLEFRUSTUM, 1e-9, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
-    (POLEFRUSTUM, 1e-6, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
-    (POLEFRUSTUM, 1e-12, "file", Refused(POLE_TWIN_CIRCLE_UNREAD)),
+    (
+        POLEFRUSTUM,
+        "1e-9",
+        "file",
+        Refused(POLE_TWIN_CIRCLE_UNREAD),
+    ),
+    (
+        POLEFRUSTUM,
+        "1e-6",
+        "file",
+        Refused(POLE_TWIN_CIRCLE_UNREAD),
+    ),
+    (
+        POLEFRUSTUM,
+        "least",
+        "file",
+        Refused(POLE_TWIN_CIRCLE_UNREAD),
+    ),
     // -- tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step -----
     // The AMBIENT sweep only, at the file's own ε_in. The hole passes
     // 1e-6 m from the north pole, so the pole's wrap edge is 1e-6 m long:
@@ -374,21 +395,22 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // map residual escalates at the at-rest gate
     // (`wrap_tip_review_witnesses.rs`'s `refuses_at_the_band`); at the
     // default and fine bands it imports.
-    (HOLE_GRAZING_THE_POLE, 1e-9, "file", Pass(1, 1, 2, 4, 4)),
+    (HOLE_GRAZING_THE_POLE, "1e-9", "file", Pass(1, 1, 2, 4, 4)),
     (
         HOLE_GRAZING_THE_POLE,
-        1e-6,
+        "1e-6",
         "file",
         Refused(HOLE_GRAZE_MAP_RESIDUAL),
     ),
-    (HOLE_GRAZING_THE_POLE, 1e-12, "file", Pass(1, 1, 2, 4, 4)),
+    (HOLE_GRAZING_THE_POLE, "least", "file", Pass(1, 1, 2, 4, 4)),
 ];
 
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
-const CYL_DECLINED_LOOSE_IN_BAND: &str = "(step_edge_on_description), in the band it is read at";
+const CYL_DECLINED_LOOSE_IN_BAND: &str =
+    "(step_import::Reading::EdgeOnDescription), in the band it is read at";
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
-const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_band_seam_vertex) lies in the";
+const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_import::Reading::BandSeamVertex) lies in the";
 pub(crate) const TAIL_TURBINE: &str = "tests/fixtures/wild/stepcode/TAIL_TURBINE.stp";
 /// TAIL_TURBINE's refusal at every band, pinned red at main's reading:
 /// its two records of one cylinder are one, and the cylinder × sphere
@@ -408,7 +430,7 @@ const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step"
 /// and its sphere lies within that band of the printed rim without
 /// reading one with it.
 const NEARPOLAR_RIM_IN_BAND: &str =
-    "(step_edge_on_description) lies in the band the file is read at";
+    "(step_import::Reading::EdgeOnDescription) lies in the band the file is read at";
 const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
 const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
 /// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
@@ -475,7 +497,7 @@ const HALFCAP_EPS7_POLE: &str = "step import: face #56: whether a sphere pole or
 /// at the snap (`snap.rs`'s
 /// `nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap`).
 const NIST09_TANGENCY_IN_BAND: &str = "entity #5130: the distance ⟨1e-5..1e-4⟩ m \
-     (step_snap_relation) lies in the band the file is read at";
+     (step_import::Reading::SnapRelation) lies in the band the file is read at";
 
 /// Every committed STEP file, with the disposition measured at M7-7.
 /// Paths are relative to this crate's manifest directory (the `../`
@@ -829,7 +851,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     // is ε-sensitive (its cells in [`EPS_ROWS`]).
     (
         "tests/fixtures/wrap-tip-review/hole_on_a_tilted_axis_sphere.step",
-        Refused("the distance NaN m (step_built_sense)"),
+        Refused("the distance NaN m (step_import::Reading::BuiltSense)"),
     ),
     (
         "tests/fixtures/wrap-tip-review/cone_with_two_struts_to_its_apex.step",
@@ -923,7 +945,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/occ-oss/b123d_nema17_bracket.step",
-        Refused("(SURFACE_CURVE) is outside the imported subset"),
+        Pass(1, 1, 42, 120, 80),
     ),
     (
         "tests/fixtures/wild/occ-oss/cq_red_cube_blue_cylinder.step",
@@ -964,6 +986,46 @@ const CORPUS: &[(&str, Disposition)] = &[
         // ambient sweep — the axis it MOVES on — is untouched.
         DM1,
         EpsSensitive,
+    ),
+    (
+        "tests/fixtures/wild/openbot/Name_Back.step",
+        Pass(1, 1, 8, 18, 12),
+    ),
+    (
+        "tests/fixtures/wild/zoo/helix_defaults_negative_extrude_output.step",
+        Pass(1, 1, 3, 3, 2),
+    ),
+    (
+        "tests/fixtures/wild/partcad/Arm.step",
+        Pass(5, 5, 21, 33, 22),
+    ),
+    (
+        "tests/fixtures/wild/openbot/glue_connector_bottom.step",
+        Refused("a tangency of its plane and its cone with no closed-form locus"),
+    ),
+    (
+        "tests/fixtures/wild/openbot/glue_connector_top_A.step",
+        Refused("(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset"),
+    ),
+    (
+        "tests/fixtures/wild/low_cost_robot/gripper_trigger.step",
+        Refused("internal: a built carrier that does not reverse"),
+    ),
+    (
+        "tests/fixtures/wild/zoo/cube.step",
+        Refused("expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)"),
+    ),
+    (
+        "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step",
+        Refused("a curved ADVANCED_FACE with more than one bound"),
+    ),
+    (
+        "tests/fixtures/wild/cad_to_dagmc/extrude_rectangle.stp",
+        Refused("an assembly placement no component's placement chain reaches"),
+    ),
+    (
+        "tests/fixtures/wild/foxtrot/abstract_pca.step",
+        Refused("is an unrecorded contact"),
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",
@@ -1190,7 +1252,7 @@ fn every_eps_sensitive_row_is_pinned_cell_by_cell() {
                     .count();
                 assert_eq!(
                     hits, 1,
-                    "{file} @ ambient {ambient:e} / eps {tag}: {hits} pins"
+                    "{file} @ ambient {ambient} / eps {tag}: {hits} pins"
                 );
             }
         }
@@ -1209,7 +1271,7 @@ fn expected(rel: &str, row: Disposition, eps_tag: &str) -> Option<Disposition> {
     if row != EpsSensitive {
         return Some(row);
     }
-    let ambient = geom_core::Tol::witness().get().eps;
+    let ambient = ambient_row();
     EPS_ROWS
         .iter()
         .find(|(p, a, t, _)| *p == rel && *a == ambient && *t == eps_tag)
@@ -1301,7 +1363,16 @@ fn every_corpus_import_passes_the_shared_gate() {
     // offer it checks and a reading that withholds one, so a guard that
     // parsed nothing cannot pass. Off it, no refusal cell is read.
     exposure.report();
-    if PINNED_AMBIENT.contains(&Tol::witness().get().eps) {
+    // At the least ε every tighter tolerance is below the floor, so every
+    // offer is withheld (D4 ¶4) and only a withheld one is required.
+    let ambient = ambient_row();
+    if ambient == "least" {
+        exposure.require_each(
+            &[WITHHELD],
+            1,
+            "the import door's guard read no withheld offer across the corpus",
+        );
+    } else if PINNED_AMBIENT.contains(&ambient.as_str()) {
         exposure.require_each(
             &[OFFERS, WITHHELD],
             1,

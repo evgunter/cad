@@ -1258,6 +1258,17 @@ fn over_anchor<T: Real>(amp: T, k: T, cross: T) -> T {
 }
 
 impl<T: Real> Circle<T> {
+    /// **The extent this circle stores** ([`crate::StoredExtent`]): its
+    /// centre, with its radius.
+    #[must_use]
+    pub fn stored_extent(&self) -> crate::StoredExtent<T> {
+        crate::StoredExtent::one(
+            crate::StoredPoint::Centre,
+            self.at.origin(),
+            self.radius.get(),
+        )
+    }
+
     /// The circle of `radius` placed by `frame`.
     #[must_use]
     pub fn new(frame: Frame<T>, radius: Size<T>) -> Self {
@@ -1283,9 +1294,21 @@ impl<T: Real> Circle<T> {
         }
     }
 
-    /// **This circle at another scalar**: its placement as `frame`
+    /// **A test's fixture circle built at `U`** ([`Self::walk_by`]): test
+    /// builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        lift: &impl Lift<T, U>,
+    ) -> Circle<U> {
+        self.walk_by(frame, lift)
+    }
+
+    /// **This circle at another scalar** (its curve's walk): its placement as `frame`
     /// carries it, its radius through the sealed `lift`, a size there.
-    pub fn map_scalar<U: Real>(
+    pub(crate) fn walk_by<U: Real>(
         &self,
         frame: impl FnOnce(&Frame<T>) -> Frame<U>,
         lift: &impl Lift<T, U>,
@@ -1297,15 +1320,16 @@ impl<T: Real> Circle<T> {
     }
 
     /// **This circle at another scalar, where the sealed `lift` has an
-    /// image for its radius** ([`TryLift`]): `None` where it has none.
-    pub fn try_map_scalar<U: Real>(
+    /// image for its radius** ([`TryLift`]) and `frame` one for its
+    /// placement: `None` where either has none.
+    pub(crate) fn try_walk_by<U: Real>(
         &self,
-        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        frame: impl FnOnce(&Frame<T>) -> Option<Frame<U>>,
         lift: &impl TryLift<T, U>,
     ) -> Option<Circle<U>> {
         Some(Circle {
             radius: self.radius.try_lifted(lift)?,
-            at: frame(&self.at),
+            at: frame(&self.at)?,
         })
     }
 
@@ -1561,6 +1585,14 @@ impl<T: Real> Conic<T> for Circle<T> {
     }
 }
 
+/// How far short of its pole [`Ellipse::distance_below`] holds its
+/// multiplier, as a share of the least semi-axis squared: `2⁻²⁰`.
+const FOOT_GAP: f64 = 1.0 / 1_048_576.0;
+
+/// The Newton steps [`Ellipse::distance_below`] takes: they read 0.98 of the
+/// distance or more at random points at aspects to `10⁸`, and four 0.89.
+const FOOT_STEPS: u32 = 8;
+
 /// **An ellipse's stored placement as its walk reads it**
 /// ([`Ellipse::stored`]).
 pub(super) struct Stored<T: Real> {
@@ -1607,13 +1639,112 @@ impl<T: Real> Ellipse<T> {
     /// `u_ref·semi_u` and `v_ref·semi_v`, `v_ref = axis × u_ref`, which
     /// [`Conic::point_at`] reads every point from: perpendicular by
     /// construction, and no centre is derived.
-    pub(crate) fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
+    #[must_use]
+    pub fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
         EllipseGauge::through(
             self.point_at(theta),
             self.basis(theta).0,
             self.at.u_ref() * self.semi_u.get(),
             self.at.v_ref() * self.semi_v.get(),
         )
+    }
+
+    /// **How far `p` stands from the ellipse, from below**: the greater of
+    /// its gauge ([`Self::gauge_at`]) and a bound that is the distance
+    /// itself at the right multiplier.
+    ///
+    /// With `(u, v)` the unit coordinates of `p`'s foot
+    /// ([`Conic::unit_in_plane`]), `h` its height, `m = min(a, b)²`,
+    /// `r = τ·m/a²` and `s = τ·m/b²`, every `τ > −1` has
+    ///
+    /// `|p − q|² ≥ h² + m·τ·G`, `G = u²/(1 + r) + v²/(1 + s) − 1`
+    ///
+    /// for every point `q` of the ellipse: the right side is `h²` plus the
+    /// least over the whole plane of `|foot − q|² + m·τ·F(q)`, a convex
+    /// quadratic in `q` for such a `τ`, and `F`, the ellipse's level
+    /// ([`Conic::level_at`]), is zero on it. So no choice of `τ` reads past
+    /// the distance, and the greatest of the bounds at a few is taken.
+    ///
+    /// The best `τ` makes the bound the distance: the root of
+    /// `(u/(1 + r))² + (v/(1 + s))² = 1`, or `−1` where that has none (a
+    /// point of the long axis past the tip's centre of curvature). It is
+    /// approached from below by [`FOOT_STEPS`] Newton steps, from the
+    /// greatest of: `−1`, held a [`FOOT_GAP`] short; the `τ` at which one
+    /// term alone is 1; and, inside the ellipse, the `τ` at which one term
+    /// is what the other leaves of 1 at `τ = 0`, which is next to the root
+    /// in a long ellipse, whose long term hardly moves with `τ`.
+    ///
+    /// **`G` is read so that it keeps its digits at every distance.** As
+    /// written it cancels beside the ellipse; as the level less
+    /// `r·u²/(1 + r) + s·v²/(1 + s)`, far from it, by the square of the
+    /// distance. With `u = c + δ`, `c` the anchor's coordinate (about a
+    /// centre `c` is 0 and the `−1` stays), and `l = δ·(2c + δ)`, which is
+    /// `u² − c²`, `u`'s share of `G` is `(l − c²·r)/(1 + r)` and is
+    /// `l − u²·r/(1 + r)`. It is the first where `r` and `l` are over zero
+    /// and the second elsewhere, in one reading that decides neither:
+    ///
+    /// `l⁺/(1 + r⁺) + l⁻ − min(u², c²)·r⁺/(1 + r⁺) − u²·r⁻/(1 + r⁻)`,
+    ///
+    /// `⁺` and `⁻` a number's parts over and under zero. No term taken
+    /// away passes `c²` in size, and the pole's `1/(1 + r)` multiplies
+    /// nothing but `u²`. At `f64` it is computed as if exact.
+    ///
+    /// At a box scalar every step is enclosed, and the low end is under
+    /// the distance of every point and every ellipse in the boxes. `m/a²`
+    /// and `m/b²` are read no greater than 1, so `r` and `s` are over `−1`
+    /// at semi-axes of any width, and no division is undecided.
+    #[must_use]
+    pub fn distance_below(&self, p: Point3<T>) -> T {
+        let (zero, one, two) = (T::zero(), T::one(), T::from_f64(2.0));
+        let tiny = T::from_f64(f64::MIN_POSITIVE);
+        let (a, b) = self.semi_axes();
+        let m = a.min(b).powi(2);
+        let (du, dv) = self.unit_of(p - self.at.origin());
+        let ((cu, cv), left) = match self.held {
+            Held::Centre => ((zero, zero), -one),
+            Held::Arc { phase } => (phase, zero),
+        };
+        // Each axis: `c²`, `δ`, `2c + δ`, `c + δ`, and `m` over its square.
+        let axes = [(cu, du, b / a), (cv, dv, a / b)]
+            .map(|(c, d, over)| (c.powi(2), d, two * c + d, c + d, over.powi(2).min(one)));
+        let [(.., u, ku), (.., v, kv)] = axes;
+        let (u, v) = (u.abs(), v.abs());
+        // What each term leaves of 1 at `τ = 0`.
+        let [by_u, by_v] = axes.map(|(cc, d, wide, ..)| (one - cc - d * wide).max(tiny).sqrt());
+        let start = T::from_f64(FOOT_GAP - 1.0)
+            .max((u - one) / ku)
+            .max((v - one) / kv)
+            .max(((u / by_v - one) / ku).min(zero))
+            .max(((v / by_u - one) / kv).min(zero));
+        // Past this the two terms' sum is under 1.
+        let most = (u + v) / ku.min(kv);
+        let (mut best, mut t) = (zero, start);
+        for _ in 0..=FOOT_STEPS {
+            let (over, under) = (t.max(zero), t.min(zero));
+            // `G`; the two terms' sum, less 1 and whole; and the sum's
+            // rate in `−2τ`.
+            let (mut g, mut excess, mut sum, mut slope) = (left, left, zero, zero);
+            for (cc, d, wide, x, k) in axes {
+                let (up, down) = (k * over, k * under);
+                let (wu, wd) = (one / (one + up), one / (one + down));
+                let (near, held) = (d * wu, x * wd);
+                // `l⁻`: `l` is `u² − c²`, so never under `−c²`.
+                let short = (d * wide).min(zero).max(-cc);
+                let taken = x.powi(2).min(cc) * up * wu;
+                g = g + ((near * wide).max(zero) + short - taken) - x * down * held;
+                excess = excess + ((near * (wide * wu)).max(zero) + short - taken * (one + wu))
+                    - held * (down * (two + down)) * held;
+                let term = (held * wu).powi(2);
+                sum = sum + term;
+                slope = slope + term * k * wu * wd;
+            }
+            best = best.max(m * t * g);
+            t = (t + sum * excess / ((sum.sqrt() + one) * slope.max(tiny)))
+                .max(start)
+                .min(most);
+        }
+        let foot = (self.height_of(p).powi(2) + best).sqrt();
+        foot.max(self.gauge_at(zero).distance_below(p))
     }
 
     /// The ellipse placed by `frame`, at its centre, with `semi_u` along
@@ -1760,10 +1891,22 @@ impl<T: Real> Ellipse<T> {
         }
     }
 
-    /// **This ellipse at another scalar**: its placement as `frame`
+    /// **A test's fixture ellipse built at `U`** ([`Self::walk_by`]): test
+    /// builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        lift: &impl Lift<T, U>,
+    ) -> Ellipse<U> {
+        self.walk_by(frame, lift)
+    }
+
+    /// **This ellipse at another scalar** (its curve's walk): its placement as `frame`
     /// carries it, its semi-axes and an anchor's phase through the
     /// sealed `lift`, the semi-axes sizes there.
-    pub fn map_scalar<U: Real>(
+    pub(crate) fn walk_by<U: Real>(
         &self,
         frame: impl FnOnce(&Frame<T>) -> Frame<U>,
         lift: &impl Lift<T, U>,
@@ -1812,6 +1955,22 @@ impl<T: Real> Ellipse<T> {
         Conic::frame(self)
     }
 
+    /// **The extent this ellipse stores** ([`crate::StoredExtent`]): held
+    /// at its centre, the centre with its larger semi-axis; held on its
+    /// arc, its anchor alone, its semi-axes read about the anchor.
+    #[must_use]
+    pub fn stored_extent(&self) -> crate::StoredExtent<T> {
+        use crate::StoredPoint::{Anchor, Centre};
+        match self.held {
+            Held::Centre => crate::StoredExtent::one(
+                Centre,
+                self.at.origin(),
+                self.semi_u.get().max(self.semi_v.get()),
+            ),
+            Held::Arc { .. } => crate::StoredExtent::one(Anchor, self.at.origin(), T::zero()),
+        }
+    }
+
     /// The centre as a datum ([`Conic::centre`]).
     #[must_use]
     pub fn centre(&self) -> Centre<T> {
@@ -1839,11 +1998,11 @@ impl<T: Real> Ellipse<T> {
     }
 
     /// **This ellipse at another scalar, where the sealed `lift` has an
-    /// image for its semi-axes and an anchor's phase** ([`TryLift`]):
-    /// `None` where it has none.
-    pub fn try_map_scalar<U: Real>(
+    /// image for its semi-axes and an anchor's phase** ([`TryLift`]) and
+    /// `frame` one for its placement: `None` where either has none.
+    pub(crate) fn try_walk_by<U: Real>(
         &self,
-        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        frame: impl FnOnce(&Frame<T>) -> Option<Frame<U>>,
         lift: &impl TryLift<T, U>,
     ) -> Option<Ellipse<U>> {
         let held = match self.held {
@@ -1856,7 +2015,7 @@ impl<T: Real> Ellipse<T> {
             held,
             semi_u: self.semi_u.try_lifted(lift)?,
             semi_v: self.semi_v.try_lifted(lift)?,
-            at: frame(&self.at),
+            at: frame(&self.at)?,
         })
     }
 
@@ -2419,6 +2578,7 @@ impl<T: Real> Curve3<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
 
     use geom_core::{Point3, Real, Vec3};
 
@@ -2967,7 +3127,7 @@ mod tests {
                         "the half-turned restatement of {x:?}"
                     );
                     let twin: Ellipse<Interval> =
-                        x.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Embed);
+                        x.fixture_at(|f| f.fixture_at(lift), &geom_core::lift::Embed);
                     assert_eq!(
                         stored(&twin.restatements()[1]),
                         stored(&half(&twin)),
@@ -3265,7 +3425,7 @@ mod tests {
             for seam in [0.3, 1.4, 2.9, -1.5] {
                 for r in [e.seamed_near(seam), e.seamed_near(seam).reversed()] {
                     let (_, phase) = anchor_of(&r).unwrap();
-                    let lifted = r.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Embed);
+                    let lifted = r.fixture_at(|f| f.fixture_at(lift), &geom_core::lift::Embed);
                     let lifted_phase = match lifted.held {
                         super::Held::Arc { phase } => phase,
                         super::Held::Centre => {
@@ -3453,7 +3613,7 @@ mod tests {
                 }
                 let lift = Interval::from_f64;
                 let wide = |x: f64| Interval::from_bounds(x - 1e-13 * x.abs(), x + 1e-13 * x.abs());
-                let ei = e.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Stated(wide));
+                let ei = e.fixture_at(|f| f.fixture_at(lift), &geom_core::lift::Stated(wide));
                 let width = |p: Point3<Interval>| {
                     [p.x, p.y, p.z]
                         .into_iter()
@@ -3577,7 +3737,7 @@ mod tests {
     fn an_enclosure_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
-            .map_scalar(Interval::from_f64);
+            .included::<geom_core::Interval>();
         let e = super::Ellipse::new(
             f,
             geom_core::Size::fixture(Interval::from_bounds(-2.0, 1.0)),
@@ -3600,7 +3760,7 @@ mod tests {
     fn a_circle_radius_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
-            .map_scalar(Interval::from_f64);
+            .included::<geom_core::Interval>();
         let c = super::Circle::new(
             f,
             geom_core::Size::fixture(Interval::from_bounds(-2.0, 1.0)),
@@ -3747,6 +3907,10 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod door_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod distance_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

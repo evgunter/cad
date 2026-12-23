@@ -276,6 +276,11 @@ fn a_sphere_split_into_two_rim_only_caps_weighs_the_ball() {
 #[test]
 fn a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces() {
     use geom_brep::chart_singularity::Undecided;
+    // At the least ε only the sized ending's offered tolerance stands down.
+    let offers = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces",
+    );
     let tol = Tol::witness();
     let delta = 3.0 * tol.eps();
     // The great circle whose normal makes `n·z = sin δ`: it passes `δ`
@@ -329,9 +334,10 @@ fn a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces() {
                 point,
                 reading: Undecided::Boundary(_),
             } => {
-                assert!(
+                assert_eq!(
                     e.render(geom_brep::recourse::Reading::AtRest)
                         .contains("tighten the tolerance below"),
+                    offers,
                     "the sized ending: {e_at}",
                     e_at = e.render(geom_brep::recourse::Reading::AtRest)
                 );
@@ -403,13 +409,13 @@ where
     let r = (1.0 - z * z).sqrt();
     let (a, b) = (Point3::new(r, 0.0, z), Point3::new(-r, 0.0, z));
     let (pi, tau) = (core::f64::consts::PI, core::f64::consts::TAU);
-    let rim = cut_circle(z).map_scalar(geom_core::lift::Stated(lift));
+    let rim = cut_circle(z).fixture_at(geom_core::lift::Stated(lift));
     let mut body = Body::<T>::new();
     let seed = body.mvfs(point(a), geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: sphere.map_scalar(geom_core::lift::Stated(&lift)),
+            surface: sphere.fixture_at(geom_core::lift::Stated(&lift)),
             sense: geom_brep::FaceSense::ALONG,
         },
     )
@@ -432,7 +438,7 @@ where
             },
             EdgeCurveSpec::arc_of_circle(rim, lift(pi), lift(tau)).unwrap(),
             FaceSurface::New {
-                surface: cut_plane(z, false).map_scalar(geom_core::lift::Stated(&lift)),
+                surface: cut_plane(z, false).fixture_at(geom_core::lift::Stated(&lift)),
                 sense: geom_brep::FaceSense::ALONG,
             },
             tol,

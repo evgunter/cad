@@ -628,8 +628,8 @@ fn a_southern_latitude_places_bit_equal_to_its_atan2() {
         );
         let f = Interval::from_f64;
         let (meridian, sphere) = (
-            meridian.map_scalar(geom_core::lift::Stated(f)),
-            sphere.map_scalar(geom_core::lift::Stated(&f)),
+            meridian.fixture_at(geom_core::lift::Stated(f)),
+            sphere.fixture_at(geom_core::lift::Stated(&f)),
         );
         let place = Placement::over((f(0.5), f(0.5)), &meridian, &sphere);
         let placed = place
@@ -772,8 +772,8 @@ fn a_far_half_meridian_certifies_at_interval_from_any_start() {
         ),
     ] {
         let (ci, si) = (
-            c.map_scalar(geom_core::lift::Stated(f)),
-            sphere.map_scalar(geom_core::lift::Stated(&f)),
+            c.fixture_at(geom_core::lift::Stated(f)),
+            sphere.fixture_at(geom_core::lift::Stated(&f)),
         );
         let image = chart_pcurve_over(&ci, f(t0), f(t1), &si, band()).unwrap_or_else(|e| {
             panic!(
@@ -896,8 +896,8 @@ fn placement_on_a_generic_axis_certifies_at_interval_from_either_start() {
         .into_iter()
         .map(|(start, c, (t0, t1))| {
             let (ci, si) = (
-                c.map_scalar(geom_core::lift::Stated(f)),
-                surface.map_scalar(geom_core::lift::Stated(&f)),
+                c.fixture_at(geom_core::lift::Stated(f)),
+                surface.fixture_at(geom_core::lift::Stated(&f)),
             );
             let image = chart_pcurve_over(&ci, f(t0), f(t1), &si, band()).unwrap_or_else(|e| {
                 panic!(
@@ -945,18 +945,30 @@ fn a_lifted_copy_refuses_as_its_channels_term_on_every_lane() {
         }
         lanes.push(name);
         let (ci, si) = (
-            carrier.map_scalar(geom_core::lift::Stated(f)),
-            surface.map_scalar(geom_core::lift::Stated(&f)),
+            carrier.fixture_at(geom_core::lift::Stated(f)),
+            surface.fixture_at(geom_core::lift::Stated(&f)),
         );
         let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band)
             .unwrap_or_else(|e| panic!("{name}: derives at Interval: {e:?}"));
         let at = |du: f64, dv: f64| {
-            let r64 =
-                PcurveCache::certify(base.translate(du, dv), t0, t1, &carrier, &surface, band)
-                    .map(|_| ());
-            let ri =
-                PcurveCache::certify(base_i.translate(f(du), f(dv)), f(t0), f(t1), &ci, &si, band)
-                    .map(|_| ());
+            let r64 = PcurveCache::certify(
+                base.translate(du, dv).unwrap(),
+                t0,
+                t1,
+                &carrier,
+                &surface,
+                band,
+            )
+            .map(|_| ());
+            let ri = PcurveCache::certify(
+                base_i.translate(f(du), f(dv)).unwrap(),
+                f(t0),
+                f(t1),
+                &ci,
+                &si,
+                band,
+            )
+            .map(|_| ());
             (read(r64), read(ri))
         };
         assert_eq!(
@@ -1014,8 +1026,8 @@ fn a_lifted_copy_never_certifies_at_any_whole_period_count() {
     for (name, surface, carrier, (t0, t1)) in arms() {
         let base = chart_pcurve_over(&carrier, t0, t1, &surface, band).unwrap();
         let (ci, si) = (
-            carrier.map_scalar(geom_core::lift::Stated(f)),
-            surface.map_scalar(geom_core::lift::Stated(&f)),
+            carrier.fixture_at(geom_core::lift::Stated(f)),
+            surface.fixture_at(geom_core::lift::Stated(&f)),
         );
         let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band).unwrap();
         // On a sphere the placed image's other name, its involution twin,
@@ -1053,7 +1065,7 @@ fn a_lifted_copy_never_certifies_at_any_whole_period_count() {
                 }
                 for (du, dv) in moves {
                     let at_f64 = PcurveCache::certify(
-                        row.translate(du, dv),
+                        row.translate(du, dv).unwrap(),
                         t0,
                         t1,
                         &carrier,
@@ -1061,7 +1073,7 @@ fn a_lifted_copy_never_certifies_at_any_whole_period_count() {
                         band,
                     );
                     let at_interval = PcurveCache::certify(
-                        row_i.translate(f(du), f(dv)),
+                        row_i.translate(f(du), f(dv)).unwrap(),
                         f(t0),
                         f(t1),
                         &ci,
@@ -1105,15 +1117,23 @@ fn a_free_channels_offset_is_the_lanes_envelope_not_a_placement_term() {
     };
     let base = chart_pcurve_over(&carrier, t0, t1, &surface, band).unwrap();
     let (ci, si) = (
-        carrier.map_scalar(geom_core::lift::Stated(f)),
-        surface.map_scalar(geom_core::lift::Stated(&f)),
+        carrier.fixture_at(geom_core::lift::Stated(f)),
+        surface.fixture_at(geom_core::lift::Stated(&f)),
     );
     let base_i = chart_pcurve_over(&ci, f(t0), f(t1), &si, band).unwrap();
     let dv = 4.0;
     let outcomes = [
-        PcurveCache::certify(base.translate(0.0, dv), t0, t1, &carrier, &surface, band).map(|_| ()),
         PcurveCache::certify(
-            base_i.translate(f(0.0), f(dv)),
+            base.translate(0.0, dv).unwrap(),
+            t0,
+            t1,
+            &carrier,
+            &surface,
+            band,
+        )
+        .map(|_| ()),
+        PcurveCache::certify(
+            base_i.translate(f(0.0), f(dv)).unwrap(),
             f(t0),
             f(t1),
             &ci,

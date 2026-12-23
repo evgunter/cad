@@ -156,7 +156,7 @@ pub use curved::{
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
     cone_face_closed_form, curved_face, curved_face_holding, curved_face_loops,
     iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_region_cover, sphere_region_material_sign, whole_surface,
+    seam_loops, sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
 };
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{
@@ -188,7 +188,7 @@ pub use loop_area::{
 /// `topo`'s flattening satisfies the contract by construction
 /// (first-seen traversal order over the half-edge cycle); callers
 /// constructing `LoopEdge`s by hand own it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub struct LoopEdge<T: Real> {
     /// The edge's carrier locus.
     pub carrier: Curve3<T>,
@@ -222,6 +222,31 @@ pub struct LoopEdge<T: Real> {
     /// loop stated without them ([`LoopEdge::hand_built`]), whose
     /// vertices are read as its carriers' ends.
     pub vertices: Option<VertexPoints<T>>,
+    /// Where the face's stored lift leaves the edge ([`LiftedEnd`]), on a
+    /// face whose readers take it: a spindle sheet's, where the copy of an
+    /// apex a loop passes is the lift's (`curved`'s apex jumps and tip
+    /// closure). `None` where the flattening read none: a loop stated
+    /// without a body ([`LoopEdge::hand_built`], which states it by
+    /// [`LoopEdge::lifted_at`]), a face of another kind, a half-edge
+    /// that stores no row, or an edge after which the chart image
+    /// dropped a spur whose tip the lift does not name once. A reader
+    /// that needs it refuses an edge without it ([`PropsError::Defect`]).
+    pub lifted: Option<LiftedEnd<T>>,
+}
+
+/// **The face's stored lift at one edge's end**, in its chart's second
+/// coordinate: `v` where the lift leaves the edge, and, where the face's
+/// chart image dropped a spur right after it (a wrap edge walked out to
+/// its tip and back), `v` at that spur's tip. On a spindle sheet an end
+/// at an apex reads `±v*`, and its sign is the copy of the apex the face
+/// reaches there ([`crate::chart_singularity::sheet_apex_copy`]).
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub struct LiftedEnd<T: Real> {
+    /// `v` at the edge's traversal end.
+    pub exit: T,
+    /// `v` at the tip of the one spur the chart image dropped after the
+    /// edge, where it dropped one.
+    pub tip: Option<T>,
 }
 
 /// **A loop's vertex points, each stated once**: the stored point of
@@ -238,11 +263,23 @@ impl<T: Real> VertexPoints<T> {
         self.0.get(tag as usize).copied()
     }
 
-    /// The same table with every point carried by `f` (a lift to another
-    /// scalar, a translation).
+    /// The same table with every point moved by `f`, at this scalar: a
+    /// carry, not a crossing. It takes any map of a point to a point at
+    /// the same scalar; its one caller moves the table by a translation
+    /// (`topo`'s quadrature lane, `moved_point`).
     #[must_use]
-    pub fn map<U: Real>(&self, f: impl Fn(Point3<T>) -> Point3<U>) -> VertexPoints<U> {
+    pub fn moved(&self, f: impl Fn(Point3<T>) -> Point3<T>) -> Self {
         VertexPoints(self.0.iter().map(|&p| f(p)).collect())
+    }
+}
+
+/// **A vertex table in a record map** ([`geom_core::scalar_map`]): every
+/// point walked, in tag order, into one new table.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for VertexPoints<T> {
+    type At<U: Real> = VertexPoints<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> VertexPoints<W::To> {
+        let Self(points) = self;
+        VertexPoints(points.iter().map(|p| p.walked(walk)).collect())
     }
 }
 
@@ -294,6 +331,18 @@ impl<T: Real> LoopEdge<T> {
             start,
             end,
             vertices: None,
+            lifted: None,
+        }
+    }
+
+    /// This edge with the face's stored lift at its end stated
+    /// ([`LiftedEnd`]): what a body's flattening reads, stated by the
+    /// author of a loop built without one.
+    #[must_use]
+    pub fn lifted_at(self, lifted: LiftedEnd<T>) -> Self {
+        Self {
+            lifted: Some(lifted),
+            ..self
         }
     }
 }
@@ -350,27 +399,13 @@ impl<T: SpanLocate> LoopEdge<T> {
     }
 }
 
-impl<T: Real> LoopEdge<T> {
-    /// The edge carried to another scalar: `carrier`, already carried,
-    /// and every scalar the edge states, its interval and its loop's
-    /// vertex points, through `f`.
-    #[must_use]
-    pub fn lifted<U: Real>(&self, carrier: Curve3<U>, f: impl Fn(T) -> U) -> LoopEdge<U> {
-        LoopEdge {
-            carrier,
-            carrier_id: self.carrier_id,
-            t0: f(self.t0),
-            t1: f(self.t1),
-            forward: self.forward,
-            start: self.start,
-            end: self.end,
-            vertices: self
-                .vertices
-                .as_ref()
-                .map(|v| v.map(|p| Point3::new(f(p.x), f(p.y), f(p.z)))),
-        }
-    }
-}
+/// **A loop edge read by name** ([`geom_core::scalar_map::Reads`]): its
+/// carrier, interval and vertex points, geometry with no certificate.
+/// Its carrier holds a direction or a frame, so its brackets are read and
+/// its `f64` shadow only at a point scalar.
+impl<T: Real> geom_core::scalar_map::Reads<T> for LoopEdge<T> {}
+impl<T: Real> geom_core::scalar_map::Reads<T> for VertexPoints<T> {}
+impl<T: Real> geom_core::scalar_map::HoldsNoDirection for VertexPoints<T> {}
 
 /// The identity of the original edge a boundary edge is a piece of —
 /// the root of its split lineage in the owning body, opaque here. A
@@ -384,6 +419,9 @@ impl<T: Real> LoopEdge<T> {
 /// geometry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CarrierId(u64);
+
+/// An identity names no number and no proof.
+impl geom_core::scalar_map::HoldsNoScalar for CarrierId {}
 
 impl CarrierId {
     /// The one constructor. `topo`'s flattening is the minter in
@@ -699,14 +737,16 @@ pub enum PropsError {
     /// The face's parameter extent is coincident with zero — a
     /// degenerate (zero-area) face, refused rather than integrated.
     ///
-    /// Read precisely, this is "the AREA ENCLOSURE does not certify a
-    /// positive extent", which is what `props_face_extent` /
-    /// `props_quad_face_extent` decide and what the quadrature's
-    /// convergence meter needs a lever from. A face whose true area is
-    /// positive but whose enclosure straddles zero — an area pad that
-    /// dwarfs the area, e.g. the extreme-weight rational patches in
-    /// [`quad`]'s envelope table — lands here too: a false negative
-    /// (a capability gap, recorded as such), never a wrong answer.
+    /// Read precisely: `props_face_extent` decided the extent zero, or
+    /// `props_quad_face_extent` read an area enclosure whose upper bound
+    /// is in the band (an enclosure straddling the band escalates there
+    /// instead, [`PropsCheck::Extent`]), or the quadrature's convergence
+    /// meter, which needs a positive lever, met an area enclosure
+    /// reaching zero. At the meter a face whose true area is positive but
+    /// whose enclosure straddles zero — an area pad that dwarfs the area,
+    /// e.g. the extreme-weight rational patches in [`quad`]'s envelope
+    /// table — lands here: a false negative (a capability gap, recorded
+    /// as such), never a wrong answer.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     DegenerateFace,

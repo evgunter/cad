@@ -2,12 +2,11 @@
 id: plane-nurbs-limb-two-refuses-a-non-row-section
 kind: issue
 title: the plane x NURBS certificate's limb 2 refuses every section that is not a wall's row, by micrometres on a polynomial wall and millimetres on a rational one, while the march's own certificate passes
-status: parked
+status: open
 opened: 2026-10-08
 priority: P1
 cost: H
 refs: [plane-nurbs-certificate-bound-does-not-refine-with-eps, shell-of-a-lofted-body-meets-the-oblique-corner-on-a-slanted-spline-seam]
-blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
 ---
 
 
@@ -160,6 +159,18 @@ charts). They were left on it because `plane_nurbs_limbs` rides its
 transversality sweep on the same schedule's feet. Whether they take the
 curved producer is this row's question.
 
+
+**The image this row describes is gone (2026-11-25, PR 7537).** The
+degree-1 interpolant of a fixed foot schedule was deleted with PR 7032's
+decision: a carrier's image on a spline wall is now one function
+(`geom_brep::carrier_image`), the wall's foot path interpolated on the
+carrier's own knots at the carrier's degree and no lower than cubic,
+with a knot more wherever its measured miss passes its share of the
+band, read by the trace, the mint and rest alike. This row's
+measurements were taken on the deleted image and have not been taken
+again; it stays open until they are, or until its "done when" is read
+against the new image.
+
 ## Parked on PR 7537 (SSIEDGE, 2026-12-11)
 
 Ev's one image function (PR 7032/7758), built on SECTARMS as PR 7537,
@@ -169,3 +180,7 @@ certifies at ε 1e-6, 1e-9 and 1e-12 (`a_tilted_caps_marched_rim_…`
 rewritten there to `…_certifies_and_the_cap_moves`). This row closes
 when 7537 lands, after a re-check on main. Whether limbs 1–2 are then
 read off the row rather than re-proved is `[ev]` PR 8918's open point.
+
+## Unparked (2026-12-22)
+
+`a-node-arcs-chord-misses-its-at-rest-chart-image` is closed: PR 7537 is on main, so the re-check this row closes on can be run. SECTARMS has not run it.

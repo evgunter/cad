@@ -12,7 +12,7 @@ Every row moved from `work/emit/` by `git mv`, id kept.
 |---|---|---|---|
 | P2 | `a-direct-operands-own-split-lineage-climbs-to-a-live-sibling-seam` | M | Borders reads a Direct operand's own split lineage up to a live sibling edge and credits a piece with the sibling's discard seam (filed by FLUSH, 2026-10-26) |
 | P2 | `no-reader-reads-a-fallbacks-uncut-faces` | M +design | No naming reader reads BooleanNaming::uncut: a name that depends on a dropped face the fallback could not divide is neither refused nor marked (filed 2026-10-25) |
-| P2 | `a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early` | M | Unions over a stepped plate or a flush engulf refuse 'a piece of a face held as several borders no recorded discard between them' in some me |
+| P1 | `a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early` | M +design | Unions over a stepped plate publish Borders that depend on member order where a corner meets a seam an earlier fold step joined |
 | P3 | `a-discard-border-inside-a-merged-face-or-joined-edge-reads-as-no-border` | M +design | A discard's bordered stretch whose end settles inside a merged face or a joined edge is read as no border |
 | P3 | `a-face-whose-discarded-fragments-share-a-chord-has-no-fixture` | M | No fixture pins the Borders obstacle join of two discarded fragments of one face across a chord |
 | P3 | `a-grafted-b-piece-whose-parent-the-merge-killed-chases-short` | E | A grafted B piece whose parent the boolean's merge killed: chase_b reads no output-stage hops, so its lineage stops at the dead parent |
@@ -79,7 +79,8 @@ whose build of FORK-ORIENT (nothing is ranked) retires `OrderAlong`.
 
 ### Review posture
 
-Inherits WIRE's (WIRE's plan, recoverable by `docs/doc-ledger/wire-leaves-the-tracker.md`): protocol v7, single reviews.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 **Class note from WIRE's 2026-10-20 sitting:** a row-4 (`unreachable!`) argument must hold for every K > 1 and every ε that `Tolerance` accepts. It must not rest on two independent tolerance decisions agreeing. Review probes with `CAD_AMBIGUITY_K=1.5` and `CAD_TOLERANCE_EPS=1e-6`.
 

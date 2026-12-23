@@ -27,11 +27,23 @@ use crate::Indeterminate;
 /// **A decided predicate**: a variant of a closed enum its deciding
 /// module declares through [`decisions!`](crate::decisions).
 pub trait Decision: Copy + Eq + fmt::Debug + 'static {
+    /// Every decision of the family, in declaration order.
+    const ALL: &'static [Self];
+
     /// The decision's one text key, `<crate>::<Enum>::<Variant>`, derived
     /// from its type. It is written only where a decision leaves the
     /// process (a probe CSV, a serialized summary, a script); inside the
     /// process a reader compares the variant or the [`Predicate`].
     fn key(self) -> &'static str;
+
+    /// The decision whose key `key` is, `None` where another family's.
+    /// While the crates migrate an escalation holds its decision as text,
+    /// and this is how a reader of that text gets the variant back
+    /// ([`Predicate::decided`] on a token). It goes with the text.
+    #[must_use]
+    fn of_key(key: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|d| d.key() == key)
+    }
 }
 
 /// **The erased decision**: what an escalation holds once it leaves the
@@ -46,6 +58,15 @@ impl Predicate {
     #[must_use]
     pub const fn name(self) -> &'static str {
         self.0
+    }
+
+    /// **The decision as the family `D` declares it**, `None` where
+    /// another family decided it: how a reader that holds the erased
+    /// token asks its question of one family, by an exhaustive match on
+    /// the variant.
+    #[must_use]
+    pub fn decided<D: Decision>(self) -> Option<D> {
+        D::of_key(self.0)
     }
 }
 
@@ -142,6 +163,16 @@ pub trait Names: Copy {
     /// crate can call it.
     #[doc(hidden)]
     fn escalation(self, source: Indeterminate, mint: Mint) -> Self::Escalation;
+
+    /// **The erasure**, for a door generic over what it is handed whose
+    /// own error leaves the family ([`Escalation::erased`]).
+    fn erase(escalation: Self::Escalation) -> Indeterminate;
+}
+
+/// [`Names::erase`] by a value of the door's argument type, for a door
+/// that takes `impl Names` (and so names no type to call it on).
+pub(crate) fn erased_as<N: Names>(_: N, escalation: N::Escalation) -> Indeterminate {
+    N::erase(escalation)
 }
 
 impl<D: Decision> Names for D {
@@ -157,6 +188,10 @@ impl<D: Decision> Names for D {
             decision: self,
         }
     }
+
+    fn erase(escalation: Escalation<D>) -> Indeterminate {
+        escalation.erased()
+    }
 }
 
 impl Names for &'static str {
@@ -168,6 +203,10 @@ impl Names for &'static str {
 
     fn escalation(self, source: Indeterminate, _: Mint) -> Indeterminate {
         source
+    }
+
+    fn erase(escalation: Indeterminate) -> Indeterminate {
+        escalation
     }
 }
 
@@ -197,8 +236,13 @@ macro_rules! decisions {
             $($(#[$vmeta])* $variant,)*
         }
 
-        impl $crate::decision::Decision for $enum {
-            fn key(self) -> &'static str {
+        impl $enum {
+            /// The decision's one text key, `<crate>::<Enum>::<Variant>`
+            /// (`geom_core::decision::Decision::key`), callable in a
+            /// `const`.
+            #[must_use]
+            #[allow(dead_code)]
+            $vis const fn key(self) -> &'static str {
                 match self {
                     $(Self::$variant => concat!(
                         env!("CARGO_CRATE_NAME"),
@@ -208,6 +252,16 @@ macro_rules! decisions {
                         stringify!($variant)
                     ),)*
                 }
+            }
+        }
+
+        impl $crate::decision::Decision for $enum {
+            const ALL: &'static [Self] = &[$(Self::$variant,)*];
+
+            fn key(self) -> &'static str {
+                // The inherent `const fn`, which a path names before the
+                // trait's.
+                <$enum>::key(self)
             }
         }
     };
@@ -239,6 +293,20 @@ mod tests {
     fn a_predicate_compares_by_its_decision() {
         assert_eq!(Predicate::from(Row::Coincide), Row::Coincide.into());
         assert_ne!(Predicate::from(Row::Coincide), Row::Order.into());
+    }
+
+    #[test]
+    fn a_predicate_is_read_back_by_the_family_that_decided_it_alone() {
+        crate::decisions! {
+            /// Another family.
+            enum Other {
+                /// One spelling, two enums.
+                Order,
+            }
+        }
+        let token = Predicate::from(Row::Order);
+        assert_eq!(token.decided(), Some(Row::Order));
+        assert_eq!(token.decided::<Other>(), None);
     }
 
     #[test]

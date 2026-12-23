@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are twenty-one — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are twenty-five — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,14 +30,18 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory; [`open_door`], which leaves word in it for a door field;
+//! memory; [`type_over`], which opens a value field to be typed over, and
+//! `select_all`, which selects its text;
+//! [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
 //! [`doors_width`], which measures the `…` a row leaves room for;
 //! `doors_hover`, which says what a `…` offers; [`hold_working_notation`]
 //! with `working_notation`, which leave the frame's working notation in
-//! the context's memory and read it back where a sentence is drawn; and
+//! the context's memory and read it back where a sentence is drawn;
 //! [`slot_field_key`], which names the id a slot's value field is drawn
-//! under.
+//! under; and [`text_in_the_field`], which answers what is typed in the
+//! focused value field and nowhere else, with `untaken_slot`, which names
+//! where that text is kept.
 //! Every read of Escape is [`escape`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
@@ -66,8 +70,13 @@ use crate::session::{DocSession, FreeMoveName, GestureName, SessionOp, ValueGest
 use crate::sketch;
 use crate::theme::Theme;
 
-/// What every open form's and tool's closing button says.
+/// What an open form's or tool's closing button says where nothing it
+/// did has landed: it drops what the form holds, and that is all of it.
 pub(crate) const CANCEL: &str = "Cancel";
+
+/// What a live editor's closing button says: its changes landed as they
+/// were made and stay, so closing it cancels nothing.
+pub(crate) const CLOSE: &str = "Close";
 
 /// **The door to a form or a tool**: the one button that opens what
 /// `label` names, drawn while it is closed. Every door in the chrome is
@@ -88,12 +97,12 @@ pub(crate) fn form_door(ui: &mut egui::Ui, label: &str, open: &mut bool) -> bool
 }
 
 /// What a form's [`commit_row`] was clicked for this frame.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Closing {
     /// The commit was clicked.
     pub(crate) commit: bool,
-    /// [`CANCEL`] was clicked.
-    pub(crate) cancel: bool,
+    /// [`CANCEL`], for its click and what its hover adds.
+    pub(crate) cancel: egui::Response,
 }
 
 /// **An open form's closing row**: its commit, labelled with what it
@@ -101,6 +110,9 @@ pub(crate) struct Closing {
 /// [`CANCEL`]. `blocked` is why the commit is withheld, said on the
 /// disabled commit's hover; `None` leaves it live. A form that says the
 /// reason in the open as well hands the same words to both.
+///
+/// The row wraps, so a commit whose words are long (a combine naming the
+/// placements it writes) stays in the pane.
 ///
 /// The form closes on its Cancel here, and on its commit only once the
 /// document ACCEPTS the op — that is the caller's to read, so a refused
@@ -111,12 +123,38 @@ pub(crate) fn commit_row(
     blocked: Option<&str>,
     between: impl FnOnce(&mut egui::Ui),
 ) -> Closing {
-    ui.horizontal(|ui| {
-        let commit = gated_button(ui, egui::Button::new(commit), blocked, None);
+    commit_row_as(ui, Commit::Drawn(commit.into(), blocked), between)
+}
+
+/// A form's commit as its closing row holds it.
+pub(crate) enum Commit<'a> {
+    /// The button, and why it is withheld.
+    Drawn(egui::WidgetText, Option<&'a str>),
+    /// No button, its room kept: what stands beside it stays where it
+    /// is when the commit leaves.
+    Room(egui::WidgetText),
+}
+
+/// [`commit_row`], its commit as `commit` says.
+pub(crate) fn commit_row_as(
+    ui: &mut egui::Ui,
+    commit: Commit<'_>,
+    between: impl FnOnce(&mut egui::Ui),
+) -> Closing {
+    ui.horizontal_wrapped(|ui| {
+        let commit = match commit {
+            Commit::Drawn(words, blocked) => {
+                gated_button(ui, egui::Button::new(words), blocked, None)
+            }
+            Commit::Room(words) => {
+                ui.add_visible(false, egui::Button::new(words));
+                false
+            }
+        };
         between(ui);
         Closing {
             commit,
-            cancel: ui.button(CANCEL).clicked(),
+            cancel: ui.button(CANCEL),
         }
     })
     .inner
@@ -312,7 +350,7 @@ pub(crate) fn sentence_drawn(
                     Some(var) if var.name().is_none() && on_screen.var(var.id()).is_some() => {
                         crate::props::variable_label(on_screen, var.id())
                     }
-                    _ => crate::tree::mention_text(mention),
+                    _ => crate::tree::mention_in(on_screen, mention),
                 };
                 (text, crate::relations::link(on_screen, mention))
             }
@@ -452,9 +490,15 @@ fn wrapped_in_region(
     ui: &egui::Ui,
     text: impl Into<egui::WidgetText>,
 ) -> std::sync::Arc<egui::Galley> {
+    // A region that asks for one line (a toolbar entry bounded in
+    // width) is cut with an ellipsis; every other region wraps.
+    let mode = match ui.style().wrap_mode {
+        Some(egui::TextWrapMode::Truncate) => egui::TextWrapMode::Truncate,
+        _ => egui::TextWrapMode::Wrap,
+    };
     text.into().into_galley(
         ui,
-        Some(egui::TextWrapMode::Wrap),
+        Some(mode),
         ui.available_width().max(message_floor(ui)),
         egui::FontSelection::Default,
     )
@@ -591,6 +635,7 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
         rendered,
         room: None,
         said: None,
+        live: true,
     }
     .custom_formatter(move |value, _| over.text(value))
 }
@@ -637,6 +682,37 @@ pub(crate) struct NumberField<'a> {
     /// prefix and its text, and whether its prefix cut it short
     /// ([`Self::said`]).
     said: Option<(String, bool)>,
+    /// Whether the field's value takes a number as it is typed, which is
+    /// egui's own way ([`Self::update_while_editing`]).
+    live: bool,
+}
+
+/// **The text a value field's open edit holds and nothing took**, under
+/// the field's id: written by the field each frame it has the focus
+/// ([`NumberField`]).
+#[derive(Clone)]
+struct Untaken {
+    field: egui::Id,
+    text: String,
+}
+
+/// Where [`Untaken`] is kept: one field at a time has the keyboard.
+fn untaken_slot() -> egui::Id {
+    egui::Id::new("text_in_the_field")
+}
+
+/// **The text typed over the value of the focused field, and in nothing
+/// but the field**: `None` where no value field has the focus, or it
+/// holds what it showed, or a number its value has already taken.
+///
+/// Every value field is a [`NumberField`], so this answers for all of
+/// them. A name's or a label's field keeps its text in `Drafts`, whose
+/// own answer is `Drafts::typed_texts`.
+pub(crate) fn text_in_the_field(ctx: &egui::Context) -> Option<String> {
+    let focused = ctx.memory(egui::Memory::focused)?;
+    ctx.data(|data| data.get_temp::<Untaken>(untaken_slot()))
+        .filter(|untaken| untaken.field == focused)
+        .map(|untaken| untaken.text)
 }
 
 impl<'a> NumberField<'a> {
@@ -681,6 +757,7 @@ impl<'a> NumberField<'a> {
     /// `egui::DragValue::update_while_editing`.
     pub(crate) fn update_while_editing(mut self, update: bool) -> Self {
         self.drag = self.drag.update_while_editing(update);
+        self.live = update;
         self
     }
 
@@ -740,6 +817,7 @@ impl egui::Widget for NumberField<'_> {
             rendered,
             room,
             said,
+            live,
         } = self;
         let room = room.unwrap_or_else(|| NumberField::room(ui, &prefix));
         let origin = ui.cursor().min;
@@ -755,6 +833,20 @@ impl egui::Widget for NumberField<'_> {
                 .intersect(bounds.expand2(egui::vec2(0.0, 1.0e4))),
         );
         let mut response = child.add(drag);
+        if response.has_focus() {
+            let id = response.id;
+            ui.data_mut(|data| {
+                let text = data.get_temp::<String>(id).filter(|text| {
+                    !(live && matches!(props::field_edit(text), props::FieldEdit::Number(_)))
+                });
+                match text {
+                    Some(text) => {
+                        data.insert_temp(untaken_slot(), Untaken { field: id, text });
+                    }
+                    None => data.remove::<Untaken>(untaken_slot()),
+                }
+            });
+        }
         let laid = response.rect;
         let clipped = laid.width() > room;
         let rect =
@@ -1175,10 +1267,11 @@ pub(crate) fn let_go_of_the_focused_edit(ctx: &egui::Context) {
 /// OPEN edit's buffer under the same id as a `String`
 /// (`egui-0.36.1/src/widgets/drag_value.rs`). A `String` written here
 /// would not sit beside that buffer — it would BE it.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 struct OpenEdit {
-    /// What the edit opened on ([`seed_edit`]).
-    seed: String,
+    /// What the edit opened on: the text the field shows as it first
+    /// draws the edit, `None` from [`type_over`] until then.
+    seed: Option<String>,
     /// Whether the user has typed since it opened. Until they have,
     /// the seed is the field's own text even after the document moved
     /// under it; once they have, the same characters are an act.
@@ -1307,7 +1400,7 @@ pub(crate) fn slot_field_key(node: RecipeNodeId, slot: pncad::document::SlotId) 
 /// `showing` is the number it holds IN that notation, `fixed` is a
 /// text it shows instead of a number, and `source` is the text a
 /// keyboard edit opens on where that is not what the field shows (a
-/// driven slot's expression, [`seed_edit`]). `dimension` is what turns
+/// driven slot's expression, [`OpenEdit::seed`]). `dimension` is what turns
 /// a typed number into the value the vocabulary's number door carries,
 /// and a typed number it refuses is the frame's news: its
 /// [`crate::session::Refusal`] goes onto `notices`, since there is no
@@ -1532,17 +1625,19 @@ pub(crate) fn value_field_ops<Op>(
     // including the echo this field is built to swallow.
     drag_gesture_ops(&widget, over.canonical_of(number), gesture, ops);
     let id = widget.id;
-    let mut open = ui.data(|data| data.get_temp::<OpenEdit>(id));
+    // Every edit opens one way ([`type_over`]), whether the person's
+    // click or key gave the focus this frame or the chrome did before
+    // it. A field focused this frame has not been typed into yet; one
+    // focused before it has read this frame's keys.
+    let reads_keys = widget.has_focus() && !widget.gained_focus();
     if widget.gained_focus() {
-        let seed = source.clone().unwrap_or_else(|| rendered.borrow().clone());
-        seed_edit(ui, id, &seed);
-        open = Some(OpenEdit {
-            copy: seed.clone(),
-            seed,
-            typed: false,
-        });
-    } else if let Some(edit) = open.as_mut().filter(|_| widget.has_focus()) {
-        if arrowed {
+        type_over(ui.ctx(), id);
+    }
+    let mut open = ui
+        .data(|data| data.get_temp::<OpenEdit>(id))
+        .or_else(|| widget.has_focus().then(OpenEdit::default));
+    if let Some(edit) = open.as_mut().filter(|_| reads_keys) {
+        if arrowed && edit.seed.is_some() {
             let copy = edit.copy.clone();
             ui.data_mut(|data| data.insert_temp(id, copy));
         }
@@ -1564,17 +1659,19 @@ pub(crate) fn value_field_ops<Op>(
                 )
             })
         });
-    } else if widget.has_focus() {
-        // Focus arrived without the frame that reports it: the edit
-        // opened on whatever the widget seeded it with.
-        let seed = ui
-            .data(|data| data.get_temp::<String>(id))
-            .unwrap_or_else(|| rendered.borrow().clone());
-        open = Some(OpenEdit {
-            copy: seed.clone(),
-            seed,
-            typed: false,
-        });
+    }
+    if let Some(edit) = open
+        .as_mut()
+        .filter(|edit| widget.has_focus() && edit.seed.is_none())
+    {
+        let seed = source.clone().unwrap_or_else(|| rendered.borrow().clone());
+        // The widget seeds the edit with its render, which a driven
+        // field's expression is not; what was typed already stands.
+        if !edit.typed {
+            ui.data_mut(|data| data.insert_temp(id, seed.clone()));
+            select_all(ui.ctx(), id);
+        }
+        edit.seed = Some(seed);
     }
     if let Some(edit) = open.as_mut()
         && let Some(buffer) = ui.data(|data| data.get_temp::<String>(id))
@@ -1589,7 +1686,11 @@ pub(crate) fn value_field_ops<Op>(
             || source
                 .as_deref()
                 .is_some_and(|source| props::echoed(text, source))
-            || (!edit.typed && props::echoed(text, &edit.seed))
+            || (!edit.typed
+                && edit
+                    .seed
+                    .as_deref()
+                    .is_some_and(|seed| props::echoed(text, seed)))
     };
     let handed = match (typed.into_inner(), &open) {
         (Some((text, edit)), Some(open)) if !own(&text, open) => Some(edit),
@@ -1597,6 +1698,11 @@ pub(crate) fn value_field_ops<Op>(
     };
     if widget.has_focus() {
         if let Some(open) = open {
+            // The field alone counts any text of an edit whose value
+            // does not follow it.
+            if own(&open.copy, &open) {
+                ui.data_mut(|data| data.remove::<Untaken>(untaken_slot()));
+            }
             ui.data_mut(|data| data.insert_temp(id, open));
         }
     } else {
@@ -1632,28 +1738,34 @@ pub(crate) fn value_field_ops<Op>(
     Some(widget)
 }
 
-/// **Open a field's keyboard edit on `text`**, all of it selected —
-/// what `egui::DragValue` does with the text it rendered, done with a
-/// text it did not.
+/// **A value field's keyboard edit opened, all of it selected, so what is
+/// typed replaces it**: the one way an edit opens, by the person's click
+/// or key ([`value_field_ops`], as the field takes focus) or by the
+/// chrome, which gives `field` the keyboard here once it is drawn.
 ///
-/// The widget keeps the open edit's buffer under its own id as a
-/// `String` ([`OpenEdit`] says why that type is taken) and reads it
-/// back on the frames it edits, so a buffer written here the frame the
-/// field takes focus is the one the edit opens on — every field's
-/// edit, so what it opened on is known exactly ([`OpenEdit`]). The
-/// selection is the widget's `select_all_text`, restated over the
-/// public `egui::TextEdit` state because the widget selected the
-/// length of its render and the buffer may be a different text.
-fn seed_edit(ui: &mut egui::Ui, id: egui::Id, text: &str) {
-    ui.data_mut(|data| data.insert_temp(id, text.to_owned()));
-    let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+/// What the edit opened on is the field's to say, and it is recorded as
+/// the field next draws ([`OpenEdit::seed`]); a key that arrives with
+/// that drawing is typed over it.
+pub(crate) fn type_over(ctx: &egui::Context, field: egui::Id) {
+    ctx.memory_mut(|memory| memory.request_focus(field));
+    ctx.data_mut(|data| data.insert_temp(field, OpenEdit::default()));
+    select_all(ctx, field);
+}
+
+/// The whole text of the edit `field` selected: `egui::DragValue`'s own
+/// `select_all_text`, over the public `egui::TextEdit` state, since the
+/// widget selects only on the frame focus arrives, and only the length
+/// of its own render.
+fn select_all(ctx: &egui::Context, field: egui::Id) {
+    let mut state = egui::TextEdit::load_state(ctx, field).unwrap_or_default();
     state
         .cursor
         .set_char_range(Some(egui::text::CCursorRange::two(
             egui::text::CCursor::default(),
-            egui::text::CCursor::new(text.chars().count()),
+            // The edit clamps it to its text.
+            egui::text::CCursor::new(usize::MAX),
         )));
-    state.store(ui.ctx(), id);
+    state.store(ctx, field);
 }
 
 /// **Three boxes, ONE gesture**: a row of draggable components over a
@@ -2656,6 +2768,25 @@ pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPi
     picked
 }
 
+/// **The words a trial leaves where no one press does an act**: greyed,
+/// as [`gated_button`] is, while they are the last run's and this one's
+/// answer `waits`, which their hover says.
+pub(crate) fn trial_words(
+    ui: &mut egui::Ui,
+    words: &str,
+    waits: Option<crate::generation::Waits>,
+    theme: &Theme,
+) {
+    let said = ui
+        .add_enabled_ui(waits.is_none(), |ui| {
+            message_toned(ui, words, theme, crate::frame::Tone::Advisory)
+        })
+        .inner;
+    if let Some(waits) = waits {
+        said.on_disabled_hover_text(waits.words());
+    }
+}
+
 /// **A button gated on a reason**: disabled while `blocked` holds one,
 /// which it says on the hover a disabled button still shows; `live` is
 /// the hover it shows while enabled. Whether it was clicked.
@@ -2797,6 +2928,8 @@ mod roster_tests {
             "drag_ops",
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
+            "select_all",
+            "type_over",
             "doors_context",
             "doors_width",
             "doors_hover",
@@ -2804,6 +2937,8 @@ mod roster_tests {
             "hold_working_notation",
             "working_notation",
             "slot_field_key",
+            "text_in_the_field",
+            "untaken_slot",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -2871,6 +3006,7 @@ mod roster_tests {
             callers,
             [
                 "app.rs",
+                "app/leave.rs",
                 "pane/create.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
@@ -6125,16 +6261,21 @@ pub(crate) enum Taken {
     Lead(crate::recourse::Lead),
 }
 
+/// What taking a lead lets go of, as its hover says it.
+pub(crate) type Loses<'a> = &'a dyn Fn(&crate::recourse::Lead) -> Option<String>;
+
 /// **A failure's offers, drawn** — the one drawer of
 /// [`crate::recourse::offers`]: a [`crate::recourse::Commit`] or a
 /// [`crate::recourse::Lead`] as a button, in a wrapping row, and an
 /// act no door here takes as its words. A lead with no control
 /// ([`crate::recourse::Heard::CreateVariable`], taken when its refusal
-/// is heard) draws nothing. The offer whose button was clicked.
+/// is heard) draws nothing. `loses` answers each lead's hover
+/// ([`offer_control`]). The offer whose button was clicked.
 pub(crate) fn offer_controls(
     ui: &mut egui::Ui,
     offers: &[crate::recourse::Offer],
     theme: &Theme,
+    loses: Loses<'_>,
 ) -> Option<Taken> {
     let mut taken = None;
     let (controls, words): (Vec<_>, Vec<_>) =
@@ -6142,14 +6283,82 @@ pub(crate) fn offer_controls(
     if !controls.is_empty() {
         ui.horizontal_wrapped(|ui| {
             for offer in controls {
-                taken = taken.take().or(offer_control(ui, offer, theme));
+                taken = taken.take().or(offer_control(ui, offer, theme, loses));
             }
         });
     }
     for offer in words {
-        offer_control(ui, offer, theme);
+        offer_control(ui, offer, theme, loses);
     }
     taken
+}
+
+/// The least room a line gives an offer's button: past the end of what
+/// is shown, it is scrolled to.
+const OFFER_FLOOR: f32 = 48.0;
+
+/// **A failure's offers, drawn on one line** (the toolbar's) with `room`
+/// left of it: [`offer_controls`], but a button whose label is longer
+/// than the room is cut with "…" and says all of it on hover.
+pub(crate) fn offer_controls_on_a_line(
+    ui: &mut egui::Ui,
+    offers: &[crate::recourse::Offer],
+    theme: &Theme,
+    room: f32,
+) -> Option<Taken> {
+    use crate::recourse::Offer;
+    let begun = ui.cursor().left();
+    let mut taken = None;
+    for offer in offers {
+        let took = match offer {
+            Offer::Unoffered(_) | Offer::LastSaid(_) => {
+                offer_control(ui, offer, theme, &|_| None);
+                continue;
+            }
+            Offer::Commit(commit) => Some(Taken::Op(commit.op.clone())),
+            Offer::Lead(lead) => Some(Taken::Lead(lead.clone())),
+            Offer::Checking(_) => None,
+        };
+        let Some(label) = offer.label() else {
+            continue;
+        };
+        let room = (room - (ui.cursor().left() - begun)).max(OFFER_FLOOR);
+        if cut_button(ui, label, took.is_none(), room) && taken.is_none() {
+            taken = took;
+        }
+    }
+    taken
+}
+
+/// A button no wider than `room`, its label whole on hover where it is
+/// cut; greyed with why while its act is being `checked`. Whether it was
+/// clicked.
+fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER)
+        .size()
+        .x
+        + 2.0 * ui.spacing().button_padding.x;
+    let cut = wide > room;
+    let why = crate::generation::Waits::Trial.words();
+    let blocked = match (checked, cut) {
+        (false, _) => None,
+        (true, false) => Some(why.to_owned()),
+        (true, true) => Some(format!("{label}\n{why}")),
+    };
+    let live = cut.then_some(label);
+    if !cut {
+        return gated_button(ui, egui::Button::new(label), blocked.as_deref(), live);
+    }
+    let size = egui::vec2(room, ui.spacing().interact_size.y);
+    ui.allocate_ui(size, |ui| {
+        ui.set_max_width(room);
+        let button = egui::Button::new(label).truncate();
+        gated_button(ui, button, blocked.as_deref(), live)
+    })
+    .inner
 }
 
 /// The key the frame's working notation is held under in egui's
@@ -6179,27 +6388,119 @@ fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
     held.unwrap_or(pncad::geom_core::Notation::CANONICAL)
 }
 
+/// An offer's button, its label whole: one too long for what is left of
+/// the row starts a row of its own, and wraps where it is wider than a
+/// row.
+fn offer_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER);
+    let room = ui.available_size_before_wrap().x - 2.0 * ui.spacing().button_padding.x;
+    if wide.size().x > room && ui.layout().is_horizontal() && ui.layout().main_wrap() {
+        ui.end_row();
+    }
+    ui.add(egui::Button::new(label).wrap())
+}
+
 /// **One offer, drawn**: its button where it is an act this viewer
-/// takes, answering what a click took; its words where it is not.
+/// takes, answering what a click took; its words where it is not. A
+/// [`crate::recourse::Lead`] opens an editor in place of the one open,
+/// and `loses` answers what its hover says that lets go of.
 pub(crate) fn offer_control(
     ui: &mut egui::Ui,
     offer: &crate::recourse::Offer,
     theme: &Theme,
+    loses: Loses<'_>,
 ) -> Option<Taken> {
     use crate::recourse::Offer;
     match offer {
-        Offer::Commit(commit) => ui
-            .button(offer.label()?)
+        Offer::Commit(commit) => offer_button(ui, offer.label()?)
             .clicked()
             .then(|| Taken::Op(commit.op.clone())),
-        Offer::Lead(lead) => ui
-            .button(offer.label()?)
+        Offer::Lead(lead) => {
+            let button = offer_button(ui, offer.label()?);
+            match loses(lead) {
+                Some(goes) => button.on_hover_text(goes),
+                None => button,
+            }
             .clicked()
-            .then(|| Taken::Lead(lead.clone())),
-        Offer::Unoffered(act) => {
-            message_toned(ui, act.words(), theme, crate::frame::Tone::Advisory);
+            .then(|| Taken::Lead(lead.clone()))
+        }
+        Offer::Checking(label) => {
+            let button = egui::Button::new(label.as_str()).wrap();
+            gated_button(
+                ui,
+                button,
+                Some(crate::generation::Waits::Trial.words()),
+                None,
+            );
             None
         }
+        Offer::Unoffered(act) => {
+            trial_words(ui, act.words(), None, theme);
+            None
+        }
+        Offer::LastSaid(act) => {
+            trial_words(
+                ui,
+                act.words(),
+                Some(crate::generation::Waits::Trial),
+                theme,
+            );
+            None
+        }
+    }
+}
+
+/// **The last run's steps are not drawn as this one's.**
+#[cfg(test)]
+mod trial_words_tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::panic)]
+
+    use eframe::egui;
+
+    use crate::recourse::{Offer, Unoffered};
+
+    /// The alpha `offer`'s words are painted in, out of 255.
+    fn alpha(offer: &Offer) -> u8 {
+        let ctx = egui::Context::default();
+        let theme = crate::theme::Theme::DEFAULT;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            super::offer_control(ui, offer, &theme, &|_| None);
+        });
+        output.textures_delta.clear();
+        let words: Vec<u8> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => text
+                    .galley
+                    .rows
+                    .iter()
+                    .flat_map(|row| &row.visuals.mesh.vertices)
+                    .map(|vertex| vertex.color.a())
+                    .max(),
+                _ => None,
+            })
+            .collect();
+        let [alpha] = words[..] else {
+            panic!("one line of words: {words:?}")
+        };
+        alpha
+    }
+
+    /// Red if a pane says the last document's steps in the look it says
+    /// this one's in.
+    #[test]
+    fn the_last_trials_words_are_dimmed_while_the_next_is_out() {
+        let steps = || Unoffered::Steps("place it there".to_owned());
+        let (last, now) = (
+            alpha(&Offer::LastSaid(steps())),
+            alpha(&Offer::Unoffered(steps())),
+        );
+        assert!(last < now, "{last} against {now}");
     }
 }
 
@@ -6314,7 +6615,7 @@ mod sentence_tests {
             "the sentence wraps at {REGION}: {:?}",
             landed.rows
         );
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::tree::name_of(&doc, extrude);
         let start = landed.text[..landed.text.find(&name).expect("the mention is painted")]
             .chars()
             .count();
@@ -6374,7 +6675,7 @@ mod sentence_tests {
         let other = doc
             .clone()
             .under_identity(DocumentId::derive("another part"));
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::tree::name_of(&doc, extrude);
         let here = said(Speaker::of(&doc), &doc, extrude);
         let there = said(Speaker::of(&other), &other, extrude);
         assert!(
@@ -6413,7 +6714,7 @@ mod sentence_tests {
             .expect("the profile is added");
         let held = session.committed_doc().clone();
         let mentioned = said(Speaker::of(&held), &held, added);
-        let name = crate::tree::spelled(&held.spoken(added));
+        let name = crate::tree::name_of(&held, added);
         assert_eq!(
             click(&mentioned, &held, mention_at(&mentioned, &held, &name)),
             Some(Selection::Node(added)),
@@ -6517,11 +6818,11 @@ mod sentence_tests {
         }
         let text = crate::tree::said(&said);
         assert!(
-            copied.iter().any(
-                |copy| copy.contains(&crate::tree::spelled(&doc.spoken(extrude)))
+            copied
+                .iter()
+                .any(|copy| copy.contains(&crate::tree::name_of(&doc, extrude))
                     && text.contains(copy.as_str())
-                    && copy.len() > text.len() / 2
-            ),
+                    && copy.len() > text.len() / 2),
             "the copy is the sentence's text, its mention in it: {copied:?} of {text:?}"
         );
     }
@@ -6537,7 +6838,7 @@ mod sentence_tests {
         let (doc, extrude) = plate();
         let said = said(Speaker::of(&doc), &doc, extrude);
         let landed = galley(&said, &doc);
-        let name = crate::tree::spelled(&doc.spoken(extrude));
+        let name = crate::tree::name_of(&doc, extrude);
         let grounds = |at: egui::Pos2| {
             let ctx = egui::Context::default();
             let mut found = 0;

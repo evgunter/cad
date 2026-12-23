@@ -462,7 +462,7 @@ fn dual_channels_are_consistent_with_derivatives() {
         .map(|p| p.map(Dual64::constant))
         .collect();
     let nd = NurbsCurve3::new(
-        n64.knot_values().lift(Dual64::constant),
+        n64.knot_values().fixture_at(Dual64::constant),
         ctrl,
         n64.weights().iter().map(|w| Dual64::constant(*w)).collect(),
     )
@@ -507,7 +507,7 @@ fn dual_kink_convention_at_knot_follows_the_tie_break() {
     let n64 = NurbsCurve3::new(kv.clone(), ctrl64.clone(), vec![1.0; 5]).unwrap();
     let ctrl: Vec<Point3<Dual64>> = ctrl64.iter().map(|p| p.map(Dual64::constant)).collect();
     let nd = NurbsCurve3::new(
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         ctrl,
         vec![Dual64::constant(1.0); 5],
     )
@@ -561,7 +561,7 @@ fn a_poison_parameter_evaluates_to_poison_in_every_channel() {
     ];
     let ctrl: Vec<Point3<Dual64>> = ctrl64.iter().map(|p| p.map(Dual64::constant)).collect();
     let nd = NurbsCurve3::new(
-        Knots::from(kv.clone()).lift(geom_core::Real::from_f64),
+        Knots::from(kv.clone()).fixture_at(geom_core::Real::from_f64),
         ctrl,
         vec![Dual64::constant(1.0); 4],
     )
@@ -581,7 +581,7 @@ fn a_poison_parameter_evaluates_to_poison_in_every_channel() {
         assert!(all_nan(v), "ders at NaN, {name}: {v:?}");
     }
     let ci = NurbsCurve3::new(
-        Knots::from(kv).lift(geom_core::Real::from_f64),
+        Knots::from(kv).fixture_at(geom_core::Real::from_f64),
         ctrl64.iter().map(|p| p.map(Interval::from_f64)).collect(),
         vec![Interval::from_f64(1.0); 4],
     )

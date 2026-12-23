@@ -313,7 +313,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     ("extrusion_normal_component", [0, 2]),
     ("interval_span_forward", [0, 36]),
     ("interval_span_winding", [0, 12]),
-    ("least_turn_conditioning", [0, 1]),
+    (geom_core::LeastTurn::Conditioning.key(), [0, 1]),
     ("line_span", [2, 4]),
     ("mate_chart_pole", [0, 1]),
     ("path_circle_radius", [0, 1]),
@@ -344,6 +344,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // it, its measure does not), one numeric decision; and each edge's
     // certification asks it of the edge first, 36 more.
     ("session_box_reach", [0, 37]),
+    ("session_box_stored_reach", [0, 46]),
     ("side_cylinders_cosurface", [2, 0]),
     ("side_planes_cosurface", [0, 2]),
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
@@ -558,7 +559,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             ("extrusion_normal_component", [0, 2]),
             ("interval_span_forward", [0, 24]),
             ("interval_span_winding", [0, 12]),
-            ("least_turn_conditioning", [0, 1]),
+            (geom_core::LeastTurn::Conditioning.key(), [0, 1]),
             ("line_span", [2, 0]),
             ("mate_chart_pole", [0, 1]),
             ("path_circle_radius", [0, 1]),
@@ -588,6 +589,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // decision; and each edge's certification asks it of the
             // edge first, 24 more.
             ("session_box_reach", [0, 25]),
+            ("session_box_stored_reach", [0, 34]),
             ("side_cylinders_cosurface", [2, 0]),
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it

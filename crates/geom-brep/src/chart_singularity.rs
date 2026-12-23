@@ -221,6 +221,40 @@ pub fn sheet_apexes<T: Real>(
     ]
 }
 
+/// **Which copy of a spindle sheet's apex a chart end at it names, the
+/// one home**: a sheet's tube angle is named in `(−π, π]`
+/// ([`geom::Window::Sheet`]), so its images lie in its window `[−v*, v*]`
+/// and an end at an apex reads `±v*`. The copy is the sign of the end's
+/// `v`, metred at the polar radius `minor` (`pcurve_sheet_apex_copy`), a
+/// margin of `r·v*`: positive for the copy at `+v*`
+/// ([`Singularity::SheetApexUp`]), negative for `−v*`. On a horn the two
+/// are one cusp, so only the face's own chart ends say which it reaches: the
+/// joint decision reads it there (`topo::pcurves`), and a reader of a
+/// face's loop reads it off the stored lift's ends the same way
+/// ([`crate::props::LiftedEnd`]). `Ok(None)` where `v` decides zero.
+///
+/// # Errors
+///
+/// The escalation of a `v` in the band: a sheet whose apexes lie within
+/// the band of its centre's plane.
+pub fn sheet_apex_copy<T: Decide>(
+    v: T,
+    minor: geom_core::SupSpeed<T>,
+    band: Band,
+) -> Result<Option<NonzeroSign>, Indeterminate> {
+    Ok(
+        match decide(
+            "pcurve_sheet_apex_copy",
+            Margin::metered_sup(v, minor),
+            band,
+        )? {
+            Sign::Positive => Some(NonzeroSign::Positive),
+            Sign::Negative => Some(NonzeroSign::Negative),
+            Sign::Zero => None,
+        },
+    )
+}
+
 /// **A sphere's two poles**, north first: its centre plus and minus its
 /// unit `axis` times its radius. The one spelling of them, which
 /// [`singular_points`] states for a sphere's chart.
@@ -466,9 +500,11 @@ pub enum Unread<T> {
     /// `loops[r#loop]`'s chart image does not state a winding about the
     /// surface axis: a sample reads no chart point away from every
     /// singular point, a step of its walk cannot be certified to turn
-    /// less than an eighth of a turn about the axis within the
-    /// refinement's budget, or the loop winds more than once. A limit:
-    /// no band moves a winding count.
+    /// less than a sixteenth of a turn about the axis within the
+    /// refinement's budget, or the loop winds more than once. The area
+    /// refinement's own bisections are held to the same certificate: a
+    /// walk one of them left uncertified is read only where its area
+    /// clears ([`walk_loop`]). A limit: no band moves a winding count.
     Loop {
         /// The loop.
         r#loop: usize,
@@ -490,6 +526,7 @@ impl<T> Unread<T> {
         match self {
             Self::Boundary { cause, .. }
             | Self::Side {
+                // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
                 why: SideUnread::Banded(cause) | SideUnread::InBand(_, cause),
                 ..
             } => Refusal::Margin(*cause),
@@ -555,6 +592,7 @@ impl Undecided {
     pub fn cause(&self) -> Option<&Indeterminate> {
         match self {
             Self::Boundary(cause)
+            // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
             | Self::Side(SideUnread::Banded(cause) | SideUnread::InBand(_, cause)) => Some(cause),
             Self::Side(SideUnread::Straddle | SideUnread::Cusp(..))
             | Self::SplineSide
@@ -584,6 +622,7 @@ impl Undecided {
                 End::Sized(LOOP_SIDE, RefusedArm::Undecided(cause))
             }
             Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
+            // reader_door: refusal — the chart singularity's own SideUnread (not the side reader's), ranked or rendered into its refusal
             Self::Side(SideUnread::InBand(at, cause)) => End::Sized(
                 match at {
                     InBand::Junction(CuspKind::Sliver) => SLIVER_JUNCTION,
@@ -1194,11 +1233,20 @@ struct WalkSample<T: Real> {
 /// singular point that lies on the loop (at its band, at a vertex or
 /// inside an edge), which no refinement certifies off the axis.
 ///
+/// A bisection of the area refinement can leave a step uncertified
+/// (beside a singular point on the loop, the half a detour gave up), so
+/// the walk is certified again after each one. Where that bisects, the
+/// walk is read only if its area then clears at winding 0; one whose
+/// budget is spent first is `None`. A walk that never needed certifying
+/// again stands where the budget is spent, its area read against its
+/// bound.
+///
 /// `None` where a sample reads no chart point away from every singular
 /// point, fewer than three samples read, a step cannot be certified to
-/// turn by less than a sixteenth of a turn, an edge has no speed bound
-/// ([`speed_bound`]: a rational spline), or the loop winds more than
-/// once.
+/// turn by less than a sixteenth of a turn (a step the area refinement
+/// left included), an edge has no speed bound ([`speed_bound`]: a
+/// rational spline), the loop winds more than once, or a walk certified
+/// again does not clear its area at winding 0.
 #[must_use]
 pub fn walk_loop<T: Decide>(
     chart: &ChartInverse<T>,
@@ -1264,31 +1312,38 @@ pub fn walk_loop<T: Decide>(
         })
         .collect();
     let shape = Shape::of(chart, on_loop, band.escalate_width().at::<T>())?;
-    // Certify every step's turn, bisecting where it is not.
-    loop {
-        let mut wide = Vec::new();
-        for i in 0..samples.len() {
-            let (s, q) = (samples[i], samples[(i + 1) % samples.len()]);
-            if !s.last && step_bound(&shape, &shapes, s, q).is_none() {
-                wide.push(i);
+    // Certifies every step's turn, bisecting where it is not: whether it
+    // bisected, or `None` where the depth or the budget is spent first.
+    let certify = |samples: &mut Vec<WalkSample<T>>| {
+        let mut bisected = false;
+        loop {
+            let wide: Vec<usize> = (0..samples.len())
+                .filter(|&i| {
+                    let (s, q) = (samples[i], samples[(i + 1) % samples.len()]);
+                    !s.last && step_bound(&shape, &shapes, s, q).is_none()
+                })
+                .collect();
+            if wide.is_empty() {
+                return Some(bisected);
             }
+            if !bisect(samples, &wide, &read) {
+                return None;
+            }
+            bisected = true;
         }
-        if wide.is_empty() {
-            break;
-        }
-        if !bisect(&mut samples, &wide, &read) {
-            return None;
-        }
-    }
+    };
+    certify(&mut samples)?;
     let mut reading = sum_walk(&shape, &shapes, &samples)?;
     if reading.winding != 0 {
         return Some(reading.walk());
     }
     // Bisect the steps carrying the most error until the area clears
-    // its bound.
+    // its bound, certifying the walk again after each bisection; once
+    // that has bisected, the walk stands only where its area clears.
+    let mut recertified = false;
     loop {
         if area_clears(&reading.walk()) {
-            break;
+            return Some(reading.walk());
         }
         let total = reading.error;
         let share = total / T::integer(2 * samples.len());
@@ -1302,9 +1357,14 @@ pub fn walk_loop<T: Decide>(
         if heavy.is_empty() || !bisect(&mut samples, &heavy, &read) {
             break;
         }
-        reading = sum_walk(&shape, &shapes, &samples)?;
+        recertified |= certify(&mut samples)?;
+        let next = sum_walk(&shape, &shapes, &samples)?;
+        if recertified && next.winding != 0 {
+            return None;
+        }
+        reading = next;
     }
-    Some(reading.walk())
+    (!recertified).then(|| reading.walk())
 }
 
 /// Whether a winding-free walk's area clears its error bound, its
@@ -1981,7 +2041,7 @@ mod axis_rows {
         (t0, t1): (f64, f64),
     ) -> (LoopEdge<f64>, LoopEdge<Interval>) {
         let c = Curve3::circle(centre, axis, Size::fixture(radius), u_ref);
-        let ci = c.map_scalar(Embed);
+        let ci = c.fixture_at(Embed);
         (
             LoopEdge::hand_built(c, t0, t1, true, 0, 1),
             LoopEdge::hand_built(
