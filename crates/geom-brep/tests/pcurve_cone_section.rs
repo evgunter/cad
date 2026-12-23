@@ -887,17 +887,18 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
 }
 
 /// **A section minted and turned at `Interval` certifies at ε 1e-12**:
-/// its image has no miss, so its envelope is the enclosures' width. The cone of a frustum of
-/// radii 0.7 and 0.31 over 0.9, cut at `(0, 0.43, 0)` by a plane tilted
-/// 0.3 toward the azimuth 0.7, every datum an enclosure, moved by
-/// [`skew`], its image read whole on the band `(1e-12, 1e-11)` at every
-/// ε row.
+/// its image has no miss, so its envelope is the enclosures' width. The
+/// cone of a frustum of radii 0.7 and 0.31 over 0.9, cut at
+/// `(0, 0.43, 0)` by a plane tilted 0.3 toward the azimuth 0.7, every
+/// datum an enclosure, moved by [`skew`], its image read whole on the
+/// band `(1e-12, 1e-11)` at every ε row.
 ///
-/// The ceiling is this pose's own: the envelope reads 0.745 of the
-/// band's zero, 0.825 where an enclosure frame is squared again, 0.934
-/// where the eccentricity is read off the vertex's position alone, and
-/// 0.947 where a radial part is taken in space and then read on the
-/// chart's axes.
+/// The ceiling holds each reading that keeps a datum's width from
+/// entering twice. The envelope reads 0.517 of the band's zero, and
+/// 0.564 where the point's reach and radius are read about the vertex
+/// alone, 0.573 where the enclosure frame is squared again, 0.588 where
+/// a radial part is taken in space and then read on the chart's axes, and
+/// 0.692 where the eccentricity is read off the vertex's position alone.
 #[test]
 fn a_section_turned_at_interval_certifies_at_its_enclosures_width() {
     let f = <Interval as Real>::from_f64;
@@ -941,7 +942,7 @@ fn a_section_turned_at_interval_certifies_at_its_enclosures_width() {
         .and_then(|image| PcurveCache::certify(image, t0, t1, &carrier, &turned, band))
         .map(|cache| cache.certificate().envelope.hi());
     assert!(
-        envelope.as_ref().is_ok_and(|&e| e < 0.78 * band.zero()),
+        envelope.as_ref().is_ok_and(|&e| e < 0.54 * band.zero()),
         "the turned section's envelope: {envelope:?}"
     );
 }

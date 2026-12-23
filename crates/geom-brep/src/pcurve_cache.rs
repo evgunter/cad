@@ -9888,15 +9888,23 @@ fn focal_cone_vertex_envelope<T: Real>(
     let through = |e: [T; 3]| e[0] + e[2] * bend + e[1] * reach;
     let bound = |big_a: T| {
         let c = big_a * short;
-        let at_vertex = |i: usize| if i == 0 { c } else { T::zero() };
-        let h = |i: usize| {
-            n * (cos_a * vj[i].value)
-                + d0 * at_vertex(i)
-                + d0 * (big_a * cos_less_one[i])
-                + d1 * (big_a * root * sin_e[i])
+        // The point's reach along `d0`, `A·(cos E − e)`, and its radius,
+        // `A·(1 − e·cos E)`. Each is read about the vertex, near which
+        // its two parts are small beside `A`; an enclosure meets that
+        // with the spelling that enters `A` and `e` once, tighter away
+        // from the vertex. Both are one function of the stored `β`.
+        let along = |i: usize| match i {
+            0 => T::meet_readings(c + big_a * bent, || big_a * (cp - ecc)),
+            _ => big_a * cos_less_one[i],
         };
+        let radius = |i: usize| match i {
+            0 => T::meet_readings(c - big_a * ecc * bent, || big_a * (T::one() - ecc * cp)),
+            _ => T::zero() - big_a * ecc * cos_less_one[i],
+        };
+        let h =
+            |i: usize| n * (cos_a * vj[i].value) + d0 * along(i) + d1 * (big_a * root * sin_e[i]);
         let miss: [Vec3<T>; 3] = core::array::from_fn(|i| h(i) - g(i));
-        let rem = |i: usize| sin_a * vj[i].value - at_vertex(i) + big_a * ecc * cos_less_one[i];
+        let rem = |i: usize| sin_a * vj[i].value - radius(i);
         first_degree_sup_vec(miss, w)
             + first_degree_sup([rem(0), rem(1), rem(2)], w)
             + through([g_error(0), g_error(1), g_error(2)])
