@@ -6975,7 +6975,7 @@ fn minted_meeting<T: geom::StoresFoot>(
 }
 
 /// A vertex's point.
-fn vertex_point<T: Real>(body: &Body<T>, v: VertexKey) -> Option<Point3<T>> {
+pub(super) fn vertex_point<T: Real>(body: &Body<T>, v: VertexKey) -> Option<Point3<T>> {
     body.get_vertex(v)
         .and_then(|d| body.get_point(d.point))
         .copied()

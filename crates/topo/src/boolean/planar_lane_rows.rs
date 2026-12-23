@@ -42,7 +42,9 @@ fn band() -> geom_core::Band {
 /// `û = (cos 0.6, sin 0.6, 0)`; a triangular prism's long edges run
 /// through `C` along `û` turned `10⁻⁶` rad, from `C − 100ê` to `C + 100ê`,
 /// at `z = ±½`. Its ends stand `∓10⁻⁴` m off the plane, past the band at
-/// every ε, so they straddle it. The `C − 100ê` vertex points are moved
+/// every ε, so they straddle it; and the face reaches 40 m each way, so
+/// the edges stand `4·10⁻⁵` m off its rims, past the band too, and the
+/// crossing is told apart from them. The `C − 100ê` vertex points are moved
 /// half the zero band off their carrier, towards the face's normal: an
 /// edge whose vertex points stand within the band of its carrier, as a
 /// built edge's may. The oracle is the stored carrier's crossing of the
@@ -77,7 +79,7 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
     let e = Vec3::new((a + 1e-6).cos(), (a + 1e-6).sin(), 0.0);
     let xy = |p: Point3<f64>| (p.x, p.y);
     // The brick: the face `Q₀ → Q₁` first, counter-clockwise.
-    let (q0, q1) = (c - u * 0.5, c + u * 0.5);
+    let (q0, q1) = (c - u * 40.0, c + u * 40.0);
     let b = prism_z::<f64>(
         &[xy(q0), xy(q1), xy(q1 - n_out), xy(q0 - n_out)],
         -1.0,
@@ -150,6 +152,141 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
             "the split lies on the face's plane within the zero band ({zero:e}): {:e} off",
             off_plane(*g)
         );
+    }
+}
+
+/// **A crossing within the band of a narrow face's two opposite edges
+/// refuses.** The far line's pose at a half-metre face, tilted by the zero
+/// band per metre: the prism's long edges pass half a zero band off each
+/// upright rim of the brick's face, half a metre either side of the
+/// crossing. That is a meeting at two places decided apart, and the
+/// crossing is one meeting with at most one of them (`geom-core`'s README,
+/// DL5.2). On a face reaching 40 m each way the pose is
+/// [`a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosses`]'s,
+/// and splits.
+#[test]
+fn a_line_crossing_a_narrow_face_within_the_band_of_both_its_edges_refuses() {
+    let e = Vec3::new(1.0, band().zero(), 0.0).normalize();
+    let b: Body<f64> =
+        crate::test_support_fixtures::brick((-0.5, 0.5), (0.0, 1.0), (-1.0, 1.0), Tol::witness());
+    let xy = |along: f64, down: f64| (e.x * along, e.y * along - down);
+    let prism = prism_z::<f64>(
+        &[xy(100.0, 0.0), xy(-100.0, 0.0), xy(0.0, 3.0)],
+        -0.5,
+        0.5,
+        Tol::witness(),
+    );
+    let got = sweep_a(&prism.body, &b).map(|_| ());
+    assert!(
+        matches!(
+            got,
+            Err(crate::boolean::BooleanError::CurvedPierceUnsupported {
+                trim: Some(crate::boolean::TrimUnread::TwoPlaces),
+                ..
+            })
+        ),
+        "both upright rims are met: {got:?}"
+    );
+}
+
+/// A triangular prism whose two long edges cross a brick's face at `sine`,
+/// `over` zero bands over its upright trim edge: the finished pair. The long
+/// edges are lines, or with `cubic` the same lines stated as cubic Béziers.
+fn prism_over_a_trim_edge(sine: f64, over: f64, cubic: bool) -> [crate::AtRestBody<f64>; 2] {
+    let tol = Tol::witness();
+    let e = Vec3::new(1.0, sine, 0.0).normalize();
+    let xy = |along: f64, off: f64| (e.x * along - e.y * off, e.y * along + e.x * off);
+    let mut a = prism_z::<f64>(
+        &[xy(-0.3, 0.0), xy(0.27, 0.0), xy(0.0, 0.2)],
+        -0.3,
+        0.3,
+        tol,
+    )
+    .body;
+    let long: Vec<_> = a
+        .edges()
+        .map(|(k, _)| k)
+        .filter(|&k| {
+            let curve = a.proven_edge(k).certified().unwrap();
+            let (t0, t1) = curve.params();
+            let chord = curve.carrier().eval(t1) - curve.carrier().eval(t0);
+            chord.norm() > 0.5 && chord.normalize().dot(e).abs() > 0.99
+        })
+        .collect();
+    assert_eq!(long.len(), 2, "the prism's two long edges");
+    for k in long.into_iter().filter(|_| cubic) {
+        let curve = a.proven_edge(k).certified().unwrap();
+        let (t0, t1) = curve.params();
+        let (q0, q1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
+        let (s1, s2) = crate::readback::edge_sides(&a, k).unwrap().surfaces();
+        let knots =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap();
+        let net = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|t| q0 + (q1 - q0) * t);
+        let net = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(s1, s2),
+                selector: geom_brep::CurveSelector::Witness(q0 + (q1 - q0) * 0.5),
+            },
+            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
+        a.set_edge_curve(k, spec, tol).unwrap();
+    }
+    let b = crate::test_support_fixtures::brick::<f64>(
+        (-1.0, over * band().zero() / sine),
+        (0.0, 1.0),
+        (-1.0, 1.0),
+        tol,
+    );
+    [a, b].map(|body| crate::finish(crate::Built::of(body), tol).expect("finished"))
+}
+
+/// Every operation on [`prism_over_a_trim_edge`]'s pair builds.
+#[track_caller]
+fn every_operation_builds(sine: f64, over: f64, cubic: bool) {
+    let [a, b] = prism_over_a_trim_edge(sine, over, cubic);
+    for (what, got) in [
+        ("union", crate::union(&a, &b, Tol::witness())),
+        ("subtract", crate::subtract(&a, &b, Tol::witness())),
+        ("intersect", crate::intersect(&a, &b, Tol::witness())),
+    ] {
+        assert!(
+            got.as_ref().is_ok_and(|r| r.body().is_some()),
+            "{what} at sine {sine}, {over} over, cubic {cubic}: {:?}",
+            got.err()
+        );
+    }
+}
+
+/// **A prism whose edges cross a face half a zero band over its trim edge
+/// builds**, by every operation. The two long edges cross the brick's face
+/// at a sine of `10⁻²` to `10⁻⁴`, their roots up to five thousand zero
+/// bands from the trim edge, on either side of it; each is split where it
+/// meets the edge, and the fragments and the sections agree on that vertex.
+///
+/// Red where the crossing is read at its root's own point: with the root
+/// inside the face the body refuses at the corner.
+#[test]
+fn a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
+    for sine in [1e-2, 1e-3, 1e-4] {
+        for over in [0.5, -0.5] {
+            every_operation_builds(sine, over, false);
+        }
+    }
+}
+
+/// **And where the edges are straight cubics**, at a sine of `10⁻³`. Split at
+/// the trim edge, a cubic's fragment starts within the band of the face and
+/// has its root five hundred zero bands along: `cross` answers the start's
+/// meeting with a run that holds the root, and the fragment is not split
+/// again.
+#[test]
+fn a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
+    for over in [0.5, -0.5] {
+        every_operation_builds(1e-3, over, true);
     }
 }
 
@@ -313,6 +450,7 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
                     &super::door_escalates,
                 )
             },
+            &|why| panic!("no crossing of the ellipse is read beside the trim: {why:?}"),
         ),
     );
     assert!(
@@ -430,4 +568,55 @@ fn a_dip_within_the_band_in_the_gap_is_each_ends_touch() {
         ),
         "the crescent's tip is each end's touch, by its runs: {answer:?}"
     );
+}
+
+/// **An arc that crosses a face twice, the second time on its trim edge, is
+/// split at both.** A unit circle's rim stands `over` zero bands past the
+/// brick's face at its top, and leaves through the face's edge
+/// `y = c`; its first crossing stands at `y = -c`, inside the face.
+#[test]
+fn an_arc_through_a_face_and_out_over_its_trim_edge_is_split_at_both_crossings() {
+    let mut wrong = Vec::new();
+    for over in [12.0, 15.0, 19.0, 25.0, 40.0] {
+        let h = over * band().zero();
+        let c = (h * (2.0 - h)).sqrt();
+        let mut sheet = Body::<f64>::new();
+        crate::test_support_fixtures::cyl_wall_sheet(
+            &mut sheet,
+            crate::test_support_fixtures::CylFrame::canonical(1.0),
+            (-1.0, 1.0),
+            (0.0, 2.0),
+            Tol::witness(),
+        );
+        let b: Body<f64> = crate::test_support_fixtures::brick(
+            (1.0 - h, 2.0),
+            (-1.0, c),
+            (-0.5, 0.5),
+            Tol::witness(),
+        );
+        let face = b
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&f| {
+                crate::face_normal::face_plane(&b, f)
+                    .is_some_and(|p| p.normal.dot(Vec3::unit_x()) < -0.5)
+            })
+            .expect("the brick's face");
+        let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            on_face(sweep_a(&sheet, &b), face)
+        }));
+        let at = |y: f64| {
+            got.as_ref().is_ok_and(|all| {
+                all.iter()
+                    .any(|p| (p.y - y).abs() < 0.1 * c && p.z.abs() < 0.1)
+            })
+        };
+        if !at(-c) {
+            wrong.push(format!(
+                "{over} over, half chord {c:e}: {:?}",
+                got.as_ref().ok()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
