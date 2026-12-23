@@ -11822,7 +11822,11 @@ mod properties_pane_tests {
             let ending = painted.iter().filter(|(run, _)| run.ends_with(" builds"));
             ending.count()
         };
-        assert_eq!(bounds(&driven.quiet()), 1, "the premise: the pane is covered");
+        assert_eq!(
+            bounds(&driven.quiet()),
+            1,
+            "the premise: the pane is covered"
+        );
         driven.click("radius…");
         assert_eq!(bounds(&driven.quiet()), 2, "the field is in view");
     }
