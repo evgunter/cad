@@ -10,7 +10,8 @@
 //! are lines and arcs, and no arc tangent to a line comes back to it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::Tol;
+use geom_core::{Affine3, Point3, Tol, Vec3};
+use step_import::{ImportOptions, StepImport, import_step};
 
 use crate::hand_written_solid::{Carrier, Curve, Knots, P, Solid, X, Y, Z, at_rest, minus};
 
@@ -253,21 +254,51 @@ fn an_edge_back_within_the_band_of_the_face_it_left_is_not_certified() {
     }
 }
 
-/// **An edge that leaves a vertex along a face, inside its corner, is
-/// refused at the vertex** (`docs/DESIGN.md` `[topology.tiers]`: "Where tier 3
-/// has not read a tangency of the body, the question refuses, naming the
-/// vertex or edge"): the blade, whose edge no other is tied to, with its dip
-/// in the band and clear of it alike. The clear ones are valid bodies, refused
-/// until tier 3 reads an edge against a face
-/// (`work/embedgate/tier-3-reads-no-edge-tangent-to-a-face-inside-its-corner-at-a-vertex.md`).
-/// Red if one is certified with no fact of tier 3's, or is left to the walk.
+/// **A blade builds where its edge clears the floor it left, and not where
+/// it comes back to it** (`docs/DESIGN.md` `[topology.tiers]`). No edge of the
+/// floor is tied to the blade's, which leaves along the middle of the floor:
+/// what the question is held to at the vertex is tier 3's side of the edge
+/// off the floor, the same in every body here. With the dip at 30 ε and at
+/// 0.2 the blade is valid, as built, turned and mirrored, each image
+/// finished afresh. With it at 0.3 ε and 3 ε the side is still kept, and the
+/// question refuses for what the edge does 3 m on, not for want of a fact.
+/// Red if a clear one refuses, or if the side is taken to answer for the
+/// dip.
 #[test]
-fn a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor() {
+fn a_blade_builds_where_its_edge_clears_the_floor_and_not_where_it_comes_back() {
     let tol = Tol::witness();
     let eps = tol.eps();
-    for dip in [0.3 * eps, 3.0 * eps, 30.0 * eps, 0.2] {
-        let errors = at_rest(&blade(&quartic(dip)), tol);
-        assert!(unread_tangency(&errors), "{dip:e}: {errors:?}");
+    for dip in [30.0 * eps, 0.2] {
+        let body = match import_step(
+            &blade(&quartic(dip)).step(eps),
+            &ImportOptions::default(),
+            tol,
+        ) {
+            Ok(StepImport::Solid { body, .. }) => body,
+            other => panic!("a dip of {dip:e}: {other:?}"),
+        };
+        let axis = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
+        let at = Point3::new(0.3, -0.2, 0.1);
+        let turn = Affine3::rotation_about_axis(at, axis, 0.7);
+        let rigid = geom_core::test_support::rigid(&turn, tol);
+        let across = topo::Reflection::across(at, axis, tol).unwrap();
+        for (what, image) in [
+            ("turned", topo::transform_rigid(&body, &rigid).unwrap()),
+            ("mirrored", topo::mirror_body(&body, &across).unwrap()),
+        ] {
+            let read = topo::finish(topo::Built::of(image), tol);
+            assert!(read.is_ok(), "a dip of {dip:e}, {what}: {:?}", read.err());
+        }
+    }
+    for bands in [0.3, 3.0] {
+        let errors = at_rest(&blade(&quartic(bands * eps)), tol);
+        assert!(
+            matches!(
+                errors.as_slice(),
+                [topo::ValidationError::EmbeddingUncertified { .. }]
+            ) && !unread_tangency(&errors),
+            "a dip of {bands} ε: {errors:?}"
+        );
     }
 }
 

@@ -208,7 +208,7 @@ fn f(x: f64) -> String {
 }
 
 impl Solid<'_> {
-    fn step(&self, eps: f64) -> String {
+    pub(crate) fn step(&self, eps: f64) -> String {
         let mut w = W(Vec::new());
         let at: BTreeMap<&str, P> = self.points.iter().copied().collect();
         let vert: BTreeMap<&str, u64> = self.points.iter().map(|&(n, p)| (n, w.vert(p))).collect();
