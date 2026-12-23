@@ -795,6 +795,13 @@ impl Driver {
         self.settle()
     }
 
+    /// **The window's close button pressed in the next frame driven**,
+    /// with whatever input that frame takes: a long frame gathers a
+    /// click and the close after it into one.
+    pub fn close_with_the_next_frame(&mut self) {
+        self.close.asked = true;
+    }
+
     /// Whether the window has closed.
     #[must_use]
     pub fn closed(&self) -> bool {

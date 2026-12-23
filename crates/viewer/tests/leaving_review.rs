@@ -195,6 +195,8 @@ mod driven {
         click(&mut driver, "Create document");
         assert!(driver.shows("Unsaved work"), "{}", driver.dump());
         // The form's own Cancel is above the question's.
+        let cancels = driver.screen().iter().filter(|l| l.text == "Cancel");
+        assert_eq!(cancels.count(), 2, "{}", driver.dump());
         driver.click("Cancel", 1).expect("clicked");
         driver.settle().expect("settles");
         assert!(!driver.shows("Unsaved work"), "{}", driver.dump());

@@ -4,8 +4,8 @@
 //! through one state ([`Leaving`]), which asks first exactly where
 //! something would be lost ([`crate::loss`]): a document's going is
 //! settled at the end of a frame ([`ViewerApp::settle_leaving`]), the
-//! window's in [`eframe::App::logic`] ([`ViewerApp::answer_close`]), the
-//! one call eframe makes whether the window is on screen or not.
+//! window's before the frame and at its end
+//! ([`ViewerApp::answer_close`]).
 //!
 //! Module kind: **driver** — part of the app driver: it reads and
 //! moves the [`ViewerApp`]'s state and draws its question.
@@ -174,22 +174,43 @@ impl ViewerApp {
         ctx.request_repaint();
     }
 
+    /// **A request to close the window, before the frame it came in**,
+    /// or with no frame where the window is minimized or covered: judged
+    /// anew, of the file and its folder as they are now
+    /// ([`Self::answer_close`]).
+    pub(super) fn close_requested(&mut self, ctx: &egui::Context) {
+        if !ctx.input(|input| input.viewport().close_requested()) {
+            return;
+        }
+        if matches!(self.leaving, Leaving::Asked(Leave::Close)) {
+            self.leaving = Leaving::No;
+        }
+        self.session.look_at_the_file();
+        self.answer_close(ctx);
+    }
+
     /// **Answer a request to close the window**: let it close where
     /// nothing would be lost, and otherwise take the close back and ask
-    /// ([`Floating::Leave`]). A window that is hidden draws no question,
-    /// so it is brought up; where the system lets no program do that, it
-    /// asks for the person's attention.
+    /// ([`Floating::Leave`]). Asked before the frame, which a hidden
+    /// window does not draw, and again once the frame's ops have landed,
+    /// for what the frame's own input made: a close already asked about,
+    /// or agreed to, is answered. A window that is hidden draws no
+    /// question, so it is brought up; where the system lets no program do
+    /// that, it asks for the person's attention.
     pub(super) fn answer_close(&mut self, ctx: &egui::Context) {
-        let (asked, away) = ctx.input(|input| {
+        let (requested, away) = ctx.input(|input| {
             let window = input.viewport();
             let away = window.visible() == Some(false)
                 || window.minimized == Some(true)
                 || window.focused == Some(false);
             (window.close_requested(), away)
         });
-        if !asked
-            || matches!(self.leaving, Leaving::Closing)
-            || self.loses_nothing(ctx, Goes::Everything)
+        if !requested
+            || matches!(
+                self.leaving,
+                Leaving::Asked(Leave::Close) | Leaving::Closing
+            )
+            || self.losses(ctx, Goes::Everything).is_empty()
         {
             return;
         }

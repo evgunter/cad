@@ -484,9 +484,11 @@ or the chooser that asked closes when the new document arrives, and the
 question takes the Escape before the frame, so that nothing else closes
 on it.
 
-A request to close the window is answered in `eframe::App::logic` alone,
-because eframe runs that and draws nothing while the window is minimized
-or covered. Where something would be lost the close is taken back, and a
+A request to close the window is judged on what stands once the frame's
+input is taken: in `eframe::App::logic`, which is all eframe runs while
+the window is minimized or covered, and again after the frame's
+operations, where it does nothing for a close already asked about or
+agreed to. Where something would be lost the close is taken back, and a
 window that is away is brought up to ask.
 
 Closing or reloading a browser's tab asks through `beforeunload` while

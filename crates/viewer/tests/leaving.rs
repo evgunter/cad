@@ -382,6 +382,62 @@ mod driven {
         assert!(driver.closed());
     }
 
+    /// **What a frame's own input makes counts for a close in the same
+    /// frame**: an edit a click commits, and text typed in a field. The
+    /// close is asked about once.
+    #[test]
+    fn a_close_in_the_frame_of_an_edit_asks() {
+        let dir = common::tempdir("leaving-same-frame");
+        let mut drawn = start(&dir);
+        click(&mut drawn, "Add");
+        let at = drawn.find("New profile", 0).expect("on screen");
+        drawn.step(vec![egui::Event::PointerMoved(at)]);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        drawn.step(vec![button(true)]);
+        assert_eq!(drawn.session().history().len(), 1, "not made yet");
+        drawn.close_with_the_next_frame();
+        drawn.step(vec![button(false)]);
+        assert_eq!(drawn.session().history().len(), 2, "made in that frame");
+
+        let mut typed = start(&dir);
+        click(&mut typed, "New variable…");
+        typed.close_with_the_next_frame();
+        typed.type_text("wall_gap").expect("typed");
+
+        for driver in [&mut drawn, &mut typed] {
+            driver.settle().expect("settles");
+            assert!(!driver.closed());
+            shown(driver, "Closing the window closes untitled.");
+            driver
+                .key(egui::Key::Escape, egui::Modifiers::NONE)
+                .expect("pressed");
+            driver.settle().expect("settles");
+            quiet(driver);
+            assert!(!driver.closed());
+        }
+    }
+
+    /// **A second close while the question stands is judged anew**: still
+    /// asked about, and with nothing left to lose it closes.
+    #[test]
+    fn a_second_close_is_judged_anew() {
+        let mut driver = start(&common::tempdir("leaving-close-anew"));
+        draw(&mut driver);
+        for _ in 0..2 {
+            driver.close_window().expect("settles");
+            assert!(!driver.closed());
+            shown(&driver, LOST);
+        }
+        click(&mut driver, "Undo");
+        driver.close_window().expect("settles");
+        assert!(driver.closed(), "{}", driver.dump());
+    }
+
     /// **What opens is what was read when it was asked about**, though
     /// the file is another by then.
     #[test]

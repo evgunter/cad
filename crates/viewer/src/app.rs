@@ -3344,10 +3344,10 @@ impl eframe::App for ViewerApp {
     }
 
     /// Runs before each [`Self::ui`], and alone while the window is
-    /// minimized or covered: the one place a request to close the window
-    /// is answered.
+    /// minimized or covered: the one place a request to close a hidden
+    /// window is answered.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.answer_close(ctx);
+        self.close_requested(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -3633,6 +3633,7 @@ impl eframe::App for ViewerApp {
         let ops = self.hold_leaving(ops);
         self.perform_batch(ops);
         self.settle_leaving(ui.ctx());
+        self.answer_close(ui.ctx());
         self.perform_page_acts(ui.ctx());
         // Last in the frame, after every other reader of Escape has
         // drawn (`widgets::escape`).
