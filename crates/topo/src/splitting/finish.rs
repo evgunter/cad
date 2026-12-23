@@ -1386,7 +1386,7 @@ pub enum SplitFinishError {
         /// Its diagnostic (`"split_edge_side"`).
         diag: geom_core::Indeterminate,
     },
-    /// A section-boundary edge's line chord, between vertices the split
+    /// A section-boundary edge's line, between vertices the split
     /// read on the plane or the operand placed on its faces, reads within
     /// the band of a surface it lies on, and not clearly on it, where the
     /// edge is described or restated in a section chart
@@ -3754,7 +3754,7 @@ mod edge_on_faces_rows {
     use crate::euler::EulerOpError;
     use crate::geometry::SurfaceKey;
 
-    /// **A section-boundary line chord's residual read in band is the
+    /// **A section-boundary line's residual read in band is the
     /// input's, and nothing else is.** A line's residual against a
     /// surface it lies on, or its image's against the section chart, read
     /// in band where the edge is described or re-charted, refuses as the

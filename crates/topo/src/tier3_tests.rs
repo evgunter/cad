@@ -1652,7 +1652,7 @@ fn a_drafted_chord_refused_its_span_is_typed() {
         .describe_intersection(
             KernelSite::SeamIntersection,
             split.edge,
-            geom_brep::DraftedIntersection::Chord(chord),
+            geom_brep::DraftedIntersection::Line(chord),
             tol,
         )
         .expect_err("a chord stated backwards refuses");

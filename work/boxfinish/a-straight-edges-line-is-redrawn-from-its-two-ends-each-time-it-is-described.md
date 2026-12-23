@@ -26,14 +26,10 @@ against an arc that ends at the edge's corner. At `f64` it is rounding:
 an edge a millimetre long 500 m out turns by `3e-11` at each description,
 where the line it held was exact.
 
-**The rule.** An edge's line is held once, and nobody redraws it from its
-two ends while it still holds the edge: its ends within half the band's
-zero of the line, and the line there within half of it of both surfaces.
-An edge described again keeps such a line; a joined edge takes the line
-of whichever piece's holds it, the kept one's first. Past that slack the
-line is redrawn. A line run on over a longer span can miss the far
-vertex, and one set against another record of its surface can stand past
-the band's zero where the chord cannot.
+**The rule** is at `geom_brep::edge_line` and in
+`crates/geom-brep/README.md` ("Edge descriptions"): an edge's line is held
+once, and nobody redraws it from its two ends while it still holds the
+edge.
 
 ## What is left
 
@@ -44,3 +40,5 @@ the band's zero where the chord cannot.
   (`splitting/join.rs`, through `chord_join`'s `mef_chord`). Its
   direction is the two normals' cross, which is ill-conditioned where the
   planes are nearly parallel as the chord is on a short edge.
+- **An edge beside a spline**, which can show no line to hold
+  ([its row](a-straight-edge-beside-a-spline-is-redrawn-from-its-two-ends.md)).

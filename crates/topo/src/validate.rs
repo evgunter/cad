@@ -495,7 +495,7 @@ pub(crate) fn decide_positive<T: Decide, A: geom_core::MarginTerms>(
 /// far from its arc) is typed as the
 /// input's, with its lever, only where this admits it; past it, no lever
 /// is offered. A reading whose rounding is a short chain on in-box
-/// coordinates (a line chord's residual,
+/// coordinates (a straight edge's residual,
 /// `merge_faces::edge_on_faces_reading`) is covered by the admission rule
 /// (`geom_core::tolerance::admissible`), and asks nothing here.
 ///

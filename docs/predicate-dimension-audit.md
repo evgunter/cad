@@ -424,6 +424,7 @@ which is what actually moves the number.
 | certify.rs:1164 | nurbs_span_meter | knot-domain length × speed_lower_bound() — the net's arc-length lower bound, reparametrization-invariant | m | OK (metered door; the collapsed-arm gate on the meter) |
 | certify.rs:1175 | interval_span_forward (Nurbs) | span × (m/param) | m | OK |
 | certify.rs:917/925 | carrier_endpoint_start/end | point distance | m | OK |
+| `certify.rs` `edge_line` | edge_line_holds | half the band's zero less the greatest of a held line's distances from its edge's two ends and from its two surfaces along the edge: lengths | m | OK |
 | certify.rs:950/958/992/1000 | carrier/tangent_on_surface_1/2 | implicit_residual (/2r-normalized) | m | OK |
 | certify.rs:1015 | tangent_second_order | κ_rel·arm²/2 | m | OK |
 | certify.rs:1982/1954 | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) on a Positive second-order margin; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) at a second-order refusal, where a definite reading only renames the refusal | m | OK (note N4) |
@@ -2625,27 +2626,6 @@ Flagged, NOT fixed here (dispositions):
   certification arithmetic. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
-
-- **F59** (added by BOXFINISH's held-line unit) `edge_line_holds` —
-  `geom-brep/src/certify.rs` `line_holds`: half the band's zero less the
-  greatest of the distances of an edge's two ends from a line it might
-  keep, and of the line's points there from the edge's two surfaces,
-  metres. Positive keeps the line; otherwise the next candidate is asked,
-  and last the chord between the ends is drawn. Read where an edge is
-  described again (`IntersectionDraft::of`) and where two planes' edges
-  are joined (`topo` `edge_join::planar_spec`, the kept piece's line and
-  then the other's). What keeps it off the logged doors is that no answer
-  rests on the pick: the chord is what an edge with no line gets, a kept
-  line has half the zero to spare on every length the edge's certificate
-  reads at its ends, and the certificate reads the stored line on the log,
-  whichever it is. Logged, a box that straddles it would leave an
-  escalation where the chord is certified.
-
-  **Carried as `k_stats::choose(.., "F59")`**, its tie passing the line
-  over. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
-  Rows: `geom-brep` `certify::tests::a_line_is_kept_only_where_it_holds_the_edge_on_its_surfaces`;
-  `topo` `boolean::edge_join::join_door`'s four on an edge's line, and
-  `a_glued_class_is_read_whole::a_bump_under_eps_merges_onto_a_record_that_holds_it`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

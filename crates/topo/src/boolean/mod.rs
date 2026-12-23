@@ -396,6 +396,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => {
             "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"
         }
+        // Whether a line an edge held still holds it, read beside its faces
+        // where the edge is described again or joined.
+        "edge_line_holds" => BooleanDecision::EdgeOnFaces.subject(),
         crate::euler::VERTICES_JOIN => "whether two stored points are one point",
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
         crate::session_box::SESSION_BOX_POINT => {
@@ -5050,7 +5053,7 @@ pub enum BooleanError {
     /// attachment gate refused its description on a reading no move of
     /// the parts reaches. It ends in the defect ending (a kernel bug,
     /// loudly), or, on a fitted carrier, in the certification's own
-    /// last resort. A line chord read in band of one of its faces is an
+    /// last resort. A line read in band of one of its faces is an
     /// [`BooleanError::Escalated`] of
     /// [`BooleanDecision::EdgeOnFaces`].
     ///
