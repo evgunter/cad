@@ -2319,3 +2319,13 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **The thin slab (main red)**: the refusals are right and the test is wrong. At `h = 1` the wall's far edge stands exactly K·ε from the cap, where `[topology.tiers]` asks for more than the band, so rounding decides each pose. The lane repairs the test on `embed/thin-slab-trace`. Review tier: single, FULL, letter S, because it moves expected verdicts.
 - **Out**: PR 9718's fix pass; the crossing search; the stuck junction; the rest ask's wiring (`embed/rest-ask-wired`, on PR 9718); the moving corner and the round hole measured again (`embed/moving-corner-remeasure`).
 - **Tracker**: `placement-decides-at-the-trims-certified-error-in-both-steps` closed (PR 9642 built it). The sphere against a torus waits on the stuck junction alone. `tier-3-keeps-no-run-for-the-embedding-question` is to be re-scoped against RESTFRONT's check 4.
+
+## 2026-12-22 23:35Z — the rest head's strata merged; a section run through its junction to review (orchestrator)
+
+- **PR 9718** (the rest head reads the other face's closure in three strata) merged on local results, listed in its body. The first reviewer closed its fix pass with nothing left to fix. Every rest of EMBEDCORNER's junction and ruling witnesses (48 bodies) now reads clear.
+- **The next unit is an edge stratum on any carrier** (`embed/rest-head-edge-any-carrier`), since the wired rest ask refuses the lens wall beside an ellipse edge. Review tier: dual, letter M, because a head read too long is a stretch of an edge nothing asks about. It lands before the wiring.
+- **The stuck junction** is a straight angle: a section curve cut where it crosses a face's own seam. A sphere's and a torus's charts had no reading of it. Chosen: read the two shared edges as one run (choice A in the row), and leave the one-shared half to EMBEDCHART. Built as **PR 9827**, dual, letter H; both reviews are running.
+- **PR 9814** (the thin slab, main red): one review, approve with fixes, no MAJOR. The re-pinned verdicts hold against exact arithmetic. Its fix pass is running. It must find why two pairs 0.4% past the band refuse, since an unmoved slab refuses them too.
+- **Noted for the wiring**: a slab under K·ε + ε thick may have side edges with no rest at all, which the clause refuses. The wiring's lane answers for that row.
+- **RESTFRONT's PR 9727** keeps a reader of the run machinery (check 4), so the second part of PR 8537 and `tier-3-keeps-no-run-for-the-embedding-question` are re-scoped against it before anything is deleted.
+- **Out**: the edge stratum; PR 9827's two reviews; PR 9814's fix pass; the crossing search; the rest ask's wiring; the moving corner and round hole re-measure.
