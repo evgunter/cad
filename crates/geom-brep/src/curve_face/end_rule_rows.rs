@@ -557,7 +557,8 @@ fn a_spiric_root_stated_a_turn_off_its_span_is_placed_in_it() {
 /// crossing.
 #[test]
 fn a_lines_run_from_its_root_to_an_end_on_a_plane_is_read_at_the_end() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let fat = 0.05 * eps();
     let point = |x: f64| Interval::from_bounds(x, x);
     let widened = |x: f64| {

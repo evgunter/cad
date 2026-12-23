@@ -128,7 +128,7 @@ use std::rc::Rc;
 use geom::cover::Lattice;
 use geom::{Collocation, Curve3, FitError, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
-use geom_core::Bounds;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Real, SizedPass};
 
 use crate::certify::CertCheck;
@@ -2233,7 +2233,7 @@ pub struct SsiBranch {
     pub end: BranchEnd,
     /// The three-limb certificate. An `SsiBranch` cannot be built
     /// without one.
-    pub certificate: SsiCertificate<f64>,
+    pub certificate: SsiCertificate,
     /// The witness, `carrier(mid)` — unchanged from M2
     /// (`WitnessMidpoint`; S2 stays discharged).
     pub witness: Point3<f64>,
@@ -4308,11 +4308,7 @@ where
     let sys = ImplicitPairR3 { a, b };
     let slab = domain.slab();
     let ctx = MarchContext::<3> {
-        domain: [
-            [slab.x.lo(), slab.x.hi()],
-            [slab.y.lo(), slab.y.hi()],
-            [slab.z.lo(), slab.z.hi()],
-        ],
+        domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
         extent: domain.extent,
         tol,
         max_steps: SSI_MAX_STEPS,
@@ -4755,7 +4751,7 @@ pub fn certify_rung3<T: geom_core::Decide + geom_core::Bounds + geom_core::Certi
     b: &SsiOperand<'_, T>,
     extent: T,
     band: Band,
-) -> Result<SsiCertificate<T>, SsiError> {
+) -> Result<SsiCertificate, SsiError> {
     certify::certify_branch(
         &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
         carrier.knot_values().domain(),
@@ -4793,11 +4789,7 @@ pub fn idealized_trace_r3(
     let sys = ImplicitPairR3 { a, b };
     let slab = domain.slab();
     let ctx = MarchContext::<3> {
-        domain: [
-            [slab.x.lo(), slab.x.hi()],
-            [slab.y.lo(), slab.y.hi()],
-            [slab.z.lo(), slab.z.hi()],
-        ],
+        domain: [slab.x, slab.y, slab.z].map(|i| [certified_lo(i), certified_hi(i)]),
         extent: domain.extent,
         tol: MarchTol::from_band(band, quadric_readout(a, b, slab))?,
         max_steps: SSI_MAX_STEPS,

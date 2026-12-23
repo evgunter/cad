@@ -191,7 +191,8 @@ fn the_boss_union_document_row_interval_bit_replay() {
         .volume;
         let expect = 7.2 + std::f64::consts::PI * 0.35 * 0.35 * 0.5;
         assert!(
-            geom_core::Bounds::lo(vol) <= expect && expect <= geom_core::Bounds::hi(vol),
+            geom_core::test_support::RawEnds::lo(vol) <= expect
+                && expect <= geom_core::test_support::RawEnds::hi(vol),
             "Interval volume enclosure {vol:?} does not bracket {expect}"
         );
         format!(
