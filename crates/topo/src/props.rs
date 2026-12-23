@@ -566,14 +566,11 @@ pub(crate) fn undetermined_recourse(holds_at: HoldsAt, eps: Option<f64>) -> Stri
         let eps =
             geom_core::Told::at_most(&eps, geom_core::told::Dimension::Length).of_the_tolerance();
         format!(
-            ", or, if the volume is to be told from the bound this closely, tighten the \
-             tolerance to at most {}",
+            ", or, to tell them apart this closely, tighten the tolerance to at most {}",
             geom_core::Tell::told_in(&eps, geom_core::Notation::CANONICAL)
         )
     });
-    format!(
-        "Recourse: change the part or the bound so that the two stand farther apart, or {room}{finer}"
-    )
+    format!("Recourse: set the part and the bound farther apart, or {room}{finer}")
 }
 
 impl std::error::Error for MassPropsError {}
