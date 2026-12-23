@@ -4571,3 +4571,11 @@ full review and a narrow second look, both on `ux/briefs`: `reviews/10166.md`,
   opened: a walk says which states it reaches, as a list does.
 - **An open number keeps its seat.** A second press on a number wrote the number
   beside it, on main too, because the row wrapped anew between the two.
+
+**21:41Z. Four more lanes, on the small rows.** The P1 rows that can be dispatched
+are all in flight, so the rows that this sitting's context makes cheap go out
+beside them: `ux/easy-said`
+(eight), `ux/easy-picks` (six), `ux/combine-offers` (three) and
+`ux/blend-size` (three). A single review each: what they change is words, marks
+and offers, except the re-pick of a pattern member's edges, whose claim is
+falsified in full.
