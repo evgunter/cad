@@ -148,11 +148,23 @@ impl Pose {
     /// its ruling and past the band from it, and whether it is in the
     /// strip.
     fn stations(&self, levels: [f64; 2], band: Band) -> Vec<((f64, f64), bool)> {
+        self.stations_at(levels, band, &[1.2, 2.0, 5.0, 15.0, 100.0, 1000.0], 1.05)
+    }
+
+    /// [`Self::stations`] `ks` bands from the foot, those at least `least`
+    /// bands from it.
+    fn stations_at(
+        &self,
+        levels: [f64; 2],
+        band: Band,
+        ks: &[f64],
+        least: f64,
+    ) -> Vec<((f64, f64), bool)> {
         let (top, sin) = (band.escalate(), self.half_angle.sin());
         let mut out = Vec::new();
         for u in [0.3, 1.6, 2.9, -0.2, -2.0] {
             for (level, inner) in levels.into_iter().zip([1.0, -1.0]) {
-                for k in [1.2, 2.0, 5.0, 15.0, 100.0, 1000.0] {
+                for &k in ks {
                     for side in [1.0, -1.0] {
                         let slant = self.foot(level, u);
                         let v = slant + side * k * top;
@@ -165,7 +177,7 @@ impl Pose {
                             let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
                             if from(a) < from(b) { hi = b } else { lo = a }
                         }
-                        if from(0.5 * (lo + hi)) > 1.05 * top {
+                        if from(0.5 * (lo + hi)) > least * top {
                             out.push(((u, v), side * inner > 0.0));
                         }
                     }
@@ -335,6 +347,61 @@ fn beside_a_parallel_every_station_reads_its_side() {
 fn beside_a_spline_no_station_reads_a_wrong_side() {
     for eps in [1e-6, 1e-9, 1e-12] {
         no_wrong_side(Edges::Splines, eps);
+    }
+}
+
+/// **Where a parallel's plane gives way to the sphere every station reads
+/// its side**: at a half-angle whose tangent is an eighth, on it and just
+/// to either side.
+#[test]
+fn at_the_border_between_the_plane_and_the_sphere_no_station_is_lost() {
+    let border = 0.125_f64.atan();
+    for eps in [1e-6, 1e-9, 1e-12] {
+        for band in bands(eps) {
+            for turn in [-1e-3, -1e-15, 0.0, 1e-15, 1e-3] {
+                for moved in stands(eps) {
+                    let pose = Pose {
+                        half_angle: border + turn,
+                        edges: Edges::Ellipses,
+                        moved,
+                    };
+                    let stations = pose.stations(LEVELS, band);
+                    let [door, legs] = read(&pose.region(LEVELS), &stations, band);
+                    let what = format!("{pose:?} at {band:?}: {door:?} {legs:?}");
+                    assert_eq!((door.right, legs.wrong), (stations.len(), 0), "{what}");
+                    assert!(20 * legs.right >= 19 * 2 * stations.len(), "{what}");
+                }
+            }
+        }
+    }
+}
+
+/// **However near an edge's foot a station stands, no reading of it is
+/// wrong**: an edge all but the tolerance off its cone is past the band
+/// from stations a small share of the band from its foot. On a slender
+/// cone the leg's own plane meets the edge up to an eighth of its stand
+/// from the foot, which the meeting's reach holds.
+#[test]
+fn a_station_by_an_edges_foot_reads_no_wrong_side() {
+    let eps = 1e-9;
+    let band = bands(eps)[0];
+    let ks = [0.01, 0.03, 0.06, 0.09, 0.12, 0.2, 0.5];
+    for deg in [3.0, 5.0, 7.1, 7.2, 45.0, 80.0, 89.0] {
+        for moved in [0.999 * eps, -0.999 * eps] {
+            let pose = Pose {
+                half_angle: f64::to_radians(deg),
+                edges: Edges::Ellipses,
+                moved,
+            };
+            let stations = pose.stations_at(LEVELS, band, &ks, 0.005);
+            assert!(stations.len() >= 100, "{}", stations.len());
+            let [door, legs] = read(&pose.region(LEVELS), &stations, band);
+            assert_eq!(
+                (door.wrong, legs.wrong),
+                (0, 0),
+                "{pose:?}: {door:?} {legs:?}"
+            );
+        }
     }
 }
 

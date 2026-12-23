@@ -17,7 +17,9 @@ use geom_core::{Point3, Real};
 
 use geom_core::spline::SpanLocate;
 
-use super::{Cover, Covered, Entity, Lattice, ParamWindow, Pieced, Site, Uncovered, Unknown};
+use super::{
+    Cover, CoverSpan, Covered, Entity, Lattice, ParamWindow, Pieced, Site, Uncovered, Unknown,
+};
 use crate::{Conic, Curve3, Frame, Line, Surface};
 
 impl<T: Real> Surface<T> {
@@ -111,18 +113,18 @@ impl<T: Real> Surface<T> {
                 finite(ruled(frame, &|v| (v * cos, v * sin)))
             }
             Surface::Sphere { frame, radius } => {
-                finite(Cover::patch(frame, (T::zero(), radius.get()), Some(u), v))
+                finite(Cover::patch(frame, (T::zero(), radius.get()), u, v))
             }
             Surface::Torus { frame, ring } => finite(Cover::patch(
                 frame,
                 (ring.major_radius(), ring.minor_radius()),
-                Some(u),
+                u,
                 v,
             )),
             Surface::Spindle { frame, sheet } => finite(Cover::patch(
                 frame,
                 (sheet.major_radius(), sheet.minor_radius()),
-                Some(u),
+                u,
                 v,
             )),
             Surface::Nurbs(_) | Surface::Approx(_) => self.cover(),
@@ -267,23 +269,15 @@ impl<T: SpanLocate> Curve3<T> {
     ///
     /// As [`Curve3::cover_over`], and [`Unknown::Unbounded`] for a line.
     pub fn cover(&self) -> Covered<T> {
-        // A spline is covered by its net; a carrier that repeats over its
-        // one period ([`Curve3::period`], which says which kinds repeat);
-        // any other, a line, bounds no region.
+        let entity = Entity::Curve(self.kind());
         match self {
-            Curve3::Nurbs(spline) => return net(Entity::Curve(self.kind()), spline.control()),
+            Curve3::Nurbs(spline) => net(entity, spline.control()),
             // The base opening's net holds the whole loop.
-            Curve3::Periodic(p) => {
-                return net(Entity::Curve(self.kind()), p.whole_loop().control());
+            Curve3::Periodic(p) => net(entity, p.whole_loop().control()),
+            Curve3::Line(_) => Err(Uncovered::new(entity, Unknown::Unbounded)),
+            Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                self.cover_over(CoverSpan::Whole)
             }
-            Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {}
-        }
-        match self.period() {
-            Some(turn) => self.cover_over(ParamWindow::new(T::zero(), turn.length())),
-            None => Err(Uncovered::new(
-                Entity::Curve(self.kind()),
-                Unknown::Unbounded,
-            )),
         }
     }
 
@@ -313,7 +307,7 @@ impl<T: SpanLocate> Curve3<T> {
                             frame.u_ref(),
                             (major_radius, minor_radius),
                             *offset,
-                            window,
+                            window.into(),
                         )
                         .map(Some)
                     }),
@@ -334,7 +328,8 @@ impl<T: SpanLocate> Curve3<T> {
         }
     }
 
-    /// **The region the curve occupies over `window`**: a line's segment
+    /// **The region the curve occupies over `span`**, the whole carrier's
+    /// ([`Curve3::cover`]) or a window's: a line's segment
     /// between its points at the two ends, a circle's or an ellipse's arc
     /// over the span, a spiric's tube met with the window's rectangle
     /// (the range of `f` and of the axial channel over the window), a
@@ -348,23 +343,31 @@ impl<T: SpanLocate> Curve3<T> {
     /// [`Uncovered`] naming the kind: [`Unknown::PoisonedNet`] for a
     /// spline whose net carries poison anywhere, and
     /// [`Unknown::NonFinite`] for data, a window end or a computed point
-    /// that is not a finite number (a spiric off its regime among them).
-    pub fn cover_over(&self, window: ParamWindow<T>) -> Covered<T> {
+    /// that is not a finite number (a spiric off its regime among them);
+    /// over the whole carrier, as [`Curve3::cover`].
+    pub fn cover_over(&self, span: impl Into<CoverSpan<T>>) -> Covered<T> {
+        let span = span.into();
         let entity = Entity::Curve(self.kind());
         let non_finite = || Uncovered::new(entity, Unknown::NonFinite);
-        match self {
-            Curve3::Line(Line { origin, dir }) => Cover::segment(
+        match (self, span) {
+            (Curve3::Line(_) | Curve3::Nurbs(_) | Curve3::Periodic(_), CoverSpan::Whole) => {
+                self.cover()
+            }
+            (Curve3::Line(Line { origin, dir }), CoverSpan::Window(window)) => Cover::segment(
                 *origin + dir.get() * window.lo,
                 *origin + dir.get() * window.hi,
             )
             .ok_or_else(non_finite),
-            Curve3::Circle(circle) => circle.cover_over(window).ok_or_else(non_finite),
-            Curve3::Ellipse(ellipse) => ellipse.cover_over(window).ok_or_else(non_finite),
-            Curve3::Spiric {
-                frame,
-                ring,
-                offset,
-            } => {
+            (Curve3::Circle(circle), span) => circle.cover_over(span).ok_or_else(non_finite),
+            (Curve3::Ellipse(ellipse), span) => ellipse.cover_over(span).ok_or_else(non_finite),
+            (
+                Curve3::Spiric {
+                    frame,
+                    ring,
+                    offset,
+                },
+                span,
+            ) => {
                 let major_radius = ring.major_radius();
                 let minor_radius = ring.minor_radius();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -375,19 +378,19 @@ impl<T: SpanLocate> Curve3<T> {
                     u_ref,
                     (major_radius, minor_radius),
                     *offset,
-                    window,
+                    span,
                 );
                 tube.zip(rectangle)
                     .map(|(tube, rectangle)| tube.meet(rectangle))
                     .ok_or_else(non_finite)
             }
-            Curve3::Nurbs(spline) => {
+            (Curve3::Nurbs(spline), CoverSpan::Window(window)) => {
                 let whole = net(entity, spline.control())?;
                 Ok(whole).meet(spline_pieces(spline, window, entity))
             }
             // The whole loop's net, met with the clamped view's cover
             // over the window where the window has one.
-            Curve3::Periodic(p) => {
+            (Curve3::Periodic(p), CoverSpan::Window(window)) => {
                 let whole = net(entity, p.whole_loop().control())?;
                 let view = window
                     .lo

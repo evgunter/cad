@@ -34,6 +34,14 @@ to 0.1 radian from the crest. At the band (0.5e-9, 1e-9) 56 of 512
 stations read the wrong side, up to 7.5e-8 m from the edge's foot, and at
 (1e-9, 1e-8) 16 of 512. With the face not moved, none.
 
+**Through a body's region ask** (`cell_region`; the probe is at `768a36bf4ae`,
+`crest_region_probe.rs`, a module of `cell_region`): the same strip as a
+face, its arcs cubics certified as the torus's sections with their
+planes, its ends parallels. On main 12 of 256 cells are on the wrong side
+with the tube moved +0.9e-9, and 28 of 256 on PR 9992's head
+(`37ba59136c`), which certifies the parallels too and so places the face
+at (0.5e-9, 1e-9) and not at (1e-9, 1e-8).
+
 **The mend.** The edge is read across a surface square to the torus along
 the leg (`SurfaceCurve::square`), and not across the leg's plane: a point
 off the torus has its foot down the torus's normal, so such a surface is

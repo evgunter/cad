@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # run-gates.sh [--selftest] — run every gate in scripts/gates/ (each
-# `*.sh` but lib.sh), each in its own log group, and exit 1 if any was
-# red. ci.yml's `lint` job runs it plain; nightly.yml's `gate-selftests`
-# job runs it with --selftest.
+# `*.sh` but lib.sh), each in its own log group, then the payload-rung
+# sweep (scripts/payload-rung-sweep.py), and exit 1 if any was red.
+# ci.yml's `lint` job runs it plain; nightly.yml's `gate-selftests` job
+# runs it with --selftest.
 #
 # Under --selftest a gate passes only when its output carries its own
 # `<gate> selftest OK` line, which lib.sh's harness prints after the last
@@ -115,4 +116,13 @@ for g in "${gates[@]}"; do
   printf '%s: %s s\n' "$g" "$(cat "$held/$name.secs" 2>/dev/null || echo '?')"
   endgroup
 done
+
+# The payload-rung sweep reads the façade's curated lists against every
+# crate they carry, and has readers of its own, so it is not a gate file.
+# It runs here so that a local run asks all that ci.yml's gates step does.
+sweep=$(dirname "$0")/payload-rung-sweep.py
+if [ "$mode" = plain ]; then ask=--check; else ask=--selftest; fi
+group "$sweep $ask"
+python3 "$sweep" "$ask" || fail "$sweep $ask failed"
+endgroup
 exit "$rc"
