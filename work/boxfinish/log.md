@@ -5594,3 +5594,6 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   - A second-order fact, measured: at plain `f64` the members at the box's two ends set the ray aside too, so no tighter enclosure would cure it.
   - Accepted: one escalation, the question's, where no ray answers; a refusal of the whole query drops an earlier ray's escalation, provided a leaf still bisects there.
   - **Tier: dual, letter M** (Opus, outage).
+- 2026-12-23 00:40Z: **a fifth main-only certificate, and a hole in the sweep.** `gap_reads_a_cell_against_a_round_face::the_analysis_lanes_read_a_round_gap_over_its_radius` (a tilted pin, radius 0.5 ± 1e-4) certifies on main in 1.9 s; with the deletion all 16 leaves refuse `Undecided` after 207 s (hosted shard). Cause not yet traced; the deletion's impl is on it. The sweep's ±ε/16 boxes find only lanes that part, not a finish that is undecided over a real width. **Ruled:** a second sweep at real widths (1e-4 and 1e-3 of the variable), comparing leaf counts too, once the three fixes are in the tree.
+  - CLASS: a certificate comparison needs two widths. A box of rounding width finds what the two lanes record differently; a box of real width finds what the enclosure reads too loosely.
+  - PR 9839's head under review is 503452c557.
