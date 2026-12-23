@@ -11,3 +11,9 @@
 - **9, the body's Verification is empty** (NOTE): known; filled in at the end.
 - Style: all taken but the `Vec`, which goes with 4.
 - The brief's claim 9 said "up to eighty point readings for each crossing"; the reviewer measured the time and found it even with main's.
+
+## 18:1xZ — section 3 of the fix brief measured by the author: the walk stays
+
+- Two forms of a walk from the band were measured on 432 crossings (five widths) and 768 lines near a trim edge. Both make the record at `f64` independent of the edge's far end (88 of 167 line poses depend on it today). Both newly refuse 36 crossings over a box, and the closed form parts on more records (20 against 2 at a 5 % box).
+- By the rule in the brief `part_about` stays. The dependence goes to a tracker row with the figures and one untried form (a step held as an `f64` power of two).
+- So no re-read: the orchestrator reads the fixes. The reviewer's session is archived, 18:1xZ.
