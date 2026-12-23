@@ -552,6 +552,21 @@ pub mod test_support {
         crate::clearance::posed_extents_holding(body, face, point, band)
     }
 
+    /// **The embedding question of `faces` with one face read moved off
+    /// the body** (`clearance::embedded_with_a_face_moved`): `None` where
+    /// the windows do not read or `faces` does not hold it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn embedded_with_a_face_moved(
+        of: &crate::Geometric<'_, f64>,
+        faces: Vec<crate::FaceKey>,
+        moved: (crate::FaceKey, geom_core::Vec3<f64>),
+        band: geom_core::Band,
+        budgets: crate::clearance::Budgets,
+    ) -> Option<crate::clearance::EmbeddingReport> {
+        crate::clearance::embedded_with_a_face_moved(of, faces, moved, band, budgets)
+    }
+
     /// **An edge's reach from below, for a test that reads the length**:
     /// [`crate::edge_wedge_reach`]'s bound from below. A production reader
     /// hands the reach to `geom_brep::decide_at_reach` or a gate instead
