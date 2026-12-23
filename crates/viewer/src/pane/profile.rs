@@ -4578,7 +4578,7 @@ mod tests {
         );
         let whole = said(&refused, None);
         assert!(
-            whole.contains("\"turn by\" cannot come after \"turn by\""),
+            whole.contains("\"turn by\" cannot come after \"start at\""),
             "{whole}"
         );
         assert_eq!(said(&refused, Some(SaidAbove::Refused)).trim(), "");

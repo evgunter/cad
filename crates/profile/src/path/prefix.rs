@@ -228,8 +228,11 @@ impl Short {
     pub fn of(refused: ReplayError<f64>, steps: &[Step<f64>], tol: Tol) -> Self {
         let (drawable, _aside) =
             geom_core::k_stats::detached(|| drawable_prefix(steps, refused.raised_at(), tol));
+        // Each prefix is drawn as whichever it is, and what stops it is
+        // said of what the chain was read as.
+        let read = refused.vocabulary();
         Self {
-            refused: drawable.stopped.unwrap_or(refused),
+            refused: (drawable.stopped).map_or(refused, |stopped| stopped.read_as(read, steps)),
             prefix: drawable.prefix,
         }
     }

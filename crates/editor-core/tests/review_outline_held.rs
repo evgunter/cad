@@ -209,13 +209,13 @@ fn an_unread_unfinished_outline_stops_no_monte_carlo() {
 }
 
 /// `doc` with an unfinished outline, whose third corner is at `x` and
-/// which nothing reads. At `x = 1.25`, its nominal, that corner is on the
-/// line of the side before it to within the box, so whether the sides turn
-/// is decided at no leaf.
+/// which nothing reads. At `x = 1.25`, its nominal, the side to it turns
+/// off the side before; over the box it crosses that side's line, so a
+/// drive that read the outline would find leaves that turn otherwise.
 fn beside_an_outline_of_x(doc: ProfileDoc) -> ProfileDoc {
     let x = Formula::named(VarName::from_static("x"), Dimension::Length);
     let third = ProgramStep::LineTo(ProgramTarget::Point([x, len(2.0)]));
-    let steps = vec![at(1.25, 0.0), to(1.25, 1.0), third, to(0.0, 2.0)];
+    let steps = vec![at(1.2495, 0.0), to(1.2495, 1.0), third, to(0.0, 2.0)];
     let (doc, id) = insert(doc, of(vec![LoopProgram::Chain(steps)]));
     assert!(eval::<f64>(&doc).unfinished(id), "{}", said(&doc, id));
     doc

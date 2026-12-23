@@ -1011,7 +1011,7 @@ mod inspector_holds {
         let mut d = empty("rev-d-s2", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add path loop");
         assert!(
-            d.dump().contains("loop 0 is not closed"),
+            d.dump().contains("loop 0 has no steps yet"),
             "premise: {}",
             d.dump()
         );

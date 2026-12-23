@@ -91,7 +91,7 @@ impl TargetKind {
 /// the loop, or the path, it is read as. Its `Display` is the clause
 /// that goes on from the chain's name ("the path", "profile loop 1"),
 /// and [`Self::recourse`] what to write instead. A chain is offered the
-/// steps a chain holds and no complete loop.
+/// steps a chain holds and no complete loop, and a path none that closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Order {
     /// The step that does not follow, or how many there are.
@@ -318,7 +318,7 @@ impl fmt::Display for Instead {
             return closes(f, state);
         }
         let takes: Vec<String> = (state.verbs())
-            .filter(|verb| !verb.is_loop_form())
+            .filter(|verb| !verb.is_loop_form() && !(path && *verb == Verb::CloseTo))
             .map(|verb| Quoted(verb.phrase_at(Some(state))).to_string())
             .collect();
         f.write_str(match (step, verb) {

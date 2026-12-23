@@ -287,9 +287,9 @@ mod driven {
         assert!(!typed(&d), "the abandoned text is back: {}", d.dump());
     }
 
-    /// **A part added leaves an unfinished outline where it was**: the
-    /// chooser takes no picks, so nothing in it asks the person to leave
-    /// the profile they are drawing.
+    /// **A part added takes nothing of an unfinished outline**: its steps
+    /// are in the document as they were, and are there to go on with when
+    /// its profile is selected again.
     #[test]
     fn a_part_added_keeps_an_unfinished_outline() {
         let dir = common::tempdir("one-reader-review-add-part");

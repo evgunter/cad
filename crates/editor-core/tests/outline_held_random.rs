@@ -49,7 +49,7 @@ use geom_core::{Interval, Point2, Tol};
 use profile::path::prefix::{Short, read_loop, read_path};
 use profile::{
     ArcData, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, ProfileError, ReplayErrorKind,
-    SketchPlane, Step, Target, chain_shape,
+    SketchPlane, Step, Target, Vocabulary, chain_shape,
 };
 use test_utils::fuzz::Rng;
 
@@ -164,10 +164,7 @@ fn any_pen(r: &mut Rng, traces: bool) -> Written {
     Written(step, None)
 }
 
-fn any_step(r: &mut Rng, shape: Shape) -> Written {
-    if r.below(6) == 0 {
-        return any_pen(r, shape.traces);
-    }
+fn any_step(r: &mut Rng) -> Written {
     let step = any_recorded(r);
     match LoopProgram::from_recorded(&[step]).expect("a step of finite numbers") {
         LoopProgram::Chain(steps) => Written(steps[0].clone(), Some(step)),
@@ -183,15 +180,17 @@ fn recorded(steps: &[Written]) -> Option<Vec<Step<f64>>> {
 
 /// A step to put after `before`: four times in five one that can follow.
 fn step_after(r: &mut Rng, shape: Shape, before: &[Written]) -> Written {
+    if shape.pen && r.below(4) == 0 {
+        return any_pen(r, shape.traces);
+    }
     let forms = recorded(before).filter(|_| r.below(5) > 0);
     let Some(mut forms) = forms.map(|steps| steps.iter().map(Step::form).collect::<Vec<_>>())
     else {
-        return any_step(r, shape);
+        return any_step(r);
     };
     for _ in 0..40 {
-        let step = any_step(r, shape);
-        let Some(kernel) = step.1 else { return step };
-        forms.push(kernel.form());
+        let step = any_step(r);
+        forms.push(step.1.expect("no step from the pen").form());
         let follows = match chain_shape(&forms) {
             Ok(_) => true,
             Err(fault) => fault.step == forms.len(),
@@ -201,7 +200,7 @@ fn step_after(r: &mut Rng, shape: Shape, before: &[Written]) -> Written {
         }
         forms.pop();
     }
-    any_step(r, shape)
+    any_step(r)
 }
 
 type Chains = Vec<Vec<Written>>;
@@ -238,6 +237,8 @@ fn edited(r: &mut Rng, shape: Shape, chains: &mut Chains, ids: &mut [Vec<Option<
 struct Shape {
     /// A path, of one chain and nothing beside it.
     path: bool,
+    /// Some of its steps are found from the pen.
+    pen: bool,
     /// Drawn on a frame, with the cylinder's wall to trace.
     traces: bool,
     /// The first chain is a block's, drawn once per value of an index of
@@ -392,6 +393,7 @@ fn is_refusal(error: &profile::ReplayError<f64>, owed: &profile::ReplayError<f64
 /// `kind` held against what the chains owe.
 fn answers(
     kind: Option<&NodeErrorKind>,
+    path: bool,
     (owed, closed): (Owed, Vec<(u32, ConstructedLoop<f64>)>),
     reached: &mut Reached,
 ) -> Result<(), String> {
@@ -454,7 +456,8 @@ fn answers(
                     short.refused
                 ));
             };
-            if *loop_ != at || !is_refusal(error, &short.refused) {
+            let read = [Vocabulary::Program, Vocabulary::Path][usize::from(path)];
+            if *loop_ != at || error.vocabulary() != read || !is_refusal(error, &short.refused) {
                 return Err(format!(
                     "it says loop {loop_}: {error}, and loop {at} owes {}",
                     short.refused
@@ -509,7 +512,7 @@ fn holds(
             .map_err(|e| format!("the checks: {e:?}"))?;
     }
     match owed(shape, chains) {
-        Some(owed) => answers(kind, owed, reached)?,
+        Some(owed) => answers(kind, shape.path, owed, reached)?,
         None => reached.from_the_pen += 1,
     }
     let quiet = kind.is_some_and(NodeErrorKind::is_unfinished);
@@ -562,9 +565,11 @@ fn a_document_holds_any_steps_and_evaluation_says_what_is_wrong() {
     let mut reached = Reached::default();
     for run in 0..runs {
         let path = r.below(5) == 0;
+        let traces = !path && r.below(5) == 0;
         let shape = Shape {
             path,
-            traces: !path && r.below(4) == 0,
+            pen: traces || r.below(5) == 0,
+            traces,
             block: !path && r.below(5) == 0,
             circle: !path && r.below(3) == 0,
         };

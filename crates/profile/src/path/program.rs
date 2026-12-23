@@ -2662,7 +2662,7 @@ impl<T: Real> ReplayError<T> {
     }
 
     /// The same refusal, of the program `steps` read in `vocabulary`.
-    fn read_as(self, vocabulary: Vocabulary, steps: &[Step<T>]) -> Self {
+    pub(super) fn read_as(self, vocabulary: Vocabulary, steps: &[Step<T>]) -> Self {
         let after = (self.applying.checked_sub(1)).and_then(|at| steps.get(at));
         Self {
             vocabulary,
