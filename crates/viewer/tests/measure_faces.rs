@@ -227,11 +227,11 @@ mod driven {
     /// a person would use it for**, on its hover.
     #[test]
     fn each_choice_of_a_tool_says_what_it_is_for() {
-        let rows: [(&str, &str, &[(&str, &str)]); 3] = [
+        let rows: [(&str, &str, Vec<(&str, &str)>); 3] = [
             (
                 "Combine",
                 "Boolean tool…",
-                &[
+                vec![
                     ("union", "for adding material"),
                     ("intersect", "for trimming one shape"),
                     ("subtract", "for a hole, a slot or a pocket"),
@@ -240,7 +240,7 @@ mod driven {
             (
                 "Combine",
                 "Pattern tool…",
-                &[
+                vec![
                     ("linear", "for a line of holes or ribs"),
                     ("circular", "for the bolt holes of a flange"),
                     ("instances", "for repeated parts"),
@@ -250,7 +250,7 @@ mod driven {
             (
                 "Reshape",
                 "Blend tool…",
-                &[
+                vec![
                     ("fillet", "an edge that is handled"),
                     ("chamfer", "for a lead-in"),
                 ],

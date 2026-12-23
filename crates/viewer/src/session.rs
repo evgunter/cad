@@ -2223,7 +2223,8 @@ impl DocSession {
         let measure = match doc.node(node)? {
             Node::Measure { .. } => node,
             Node::Assertion(pncad::document::Claim::Value { value, .. }) => {
-                let ValuePayload::Assertion(verdict) = &eval.value(node)?.payload else {
+                let pncad::document::ValuePayload::Assertion(verdict) = &eval.value(node)?.payload
+                else {
                     return None;
                 };
                 if verdict.holds() != Some(false) {

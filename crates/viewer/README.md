@@ -95,6 +95,8 @@ its state on the row (`= t`, `5..20 mm`).
   the number it was, to the last digit.
 - **Text that is refused stays in the field**, with the reason under it,
   until something else lands or Escape puts back the document's value.
+- **A count is a whole number.** One typed with a fraction is refused, and
+  never cut to the whole number under it. `2.0` is `2`.
 - **A value that nobody wrote** (a result, a measurement, the camera) is
   shown in your own units: metres and `pi rad` until you pick others.
   Pick them in the **written in** row at the top of the profile editor.
@@ -942,6 +944,13 @@ pattern, loft, assertion), `placement.rs`, and for tubes and datums
   Its bound opens at contact, `0` (a count of solids at `1`), with the
   keyboard in its field: what it must be is the person's to say, and a
   value measured off the part would be a requirement that nobody typed.
+  A gap or a distance is offered on two faces as the measure itself would
+  answer (`DocSession::pair_reads`): greyed in its own words where it
+  would refuse them, and waited for, not greyed, while the picture is
+  behind on a pick. A gap that is negative because it runs through a wall
+  says that a distance reads the wall, in the tool and beside the number.
+- **Each choice in a tool says on hover what a person would use it for**,
+  in one sentence.
 - **A hollow tube** has buttons of its own, since it is another kind of
   node. So do a ring and an elbow, since no edit changes one into the
   other.
