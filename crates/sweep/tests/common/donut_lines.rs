@@ -5,24 +5,30 @@
 //! quartic, each bracketed between the roots of its derivative and
 //! bisected, and the measure outside is the sum of the pieces between
 //! them whose middle is outside. Nothing of the kernel's reading enters
-//! it: with the donut's own closed form it is the union's volume. Both
-//! integrals over the lines are [`adapt`]'s, which halves at a corner or a
-//! square-root edge.
+//! it: with the donut's own closed form it is the union's volume. The
+//! lines are a fixed grid's, and not an adaptive rule's, whose panels can
+//! step over a sliver that one solid leaves of the other: at donuts of
+//! 0.6 and 0.2 one did, by `3e-5`.
 
-use crate::common::donut_slices::adapt;
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom_core::{Point3, Vec3};
 
-/// The tolerance of the outer integral.
-const TOL: f64 = 1e-4;
+/// How far an answer here may stand from its limit: a grid of twice the
+/// lines each way moves none of the rows' poses by more than `1.5e-6`.
+pub const OFF: f64 = 3e-6;
 
-/// How far an answer here may stand from its limit: runs at a tenth of
-/// [`TOL`] move none of the rows' poses by more than `4e-6`.
-pub const OFF: f64 = 5e-6;
-
-/// The inner integral's share of the tolerance: its error is noise to the
-/// outer one's panels, which must stand under theirs.
-const INNER: f64 = 1e-2;
+/// `∫∫ f` over the rectangle `a × b`, at the middles of `n × m` cells.
+fn grid(f: &dyn Fn(f64, f64) -> f64, a: (f64, f64), b: (f64, f64), (n, m): (u32, u32)) -> f64 {
+    let step = |(lo, hi): (f64, f64), n: u32| (hi - lo) / f64::from(n);
+    let (da, db) = (step(a, n), step(b, m));
+    let mid = |lo: f64, d: f64, k: u32| lo + d * (f64::from(k) + 0.5);
+    let row = |i| {
+        (0..m)
+            .map(|j| f(mid(a.0, da, i), mid(b.0, db, j)))
+            .sum::<f64>()
+    };
+    (0..n).map(row).sum::<f64>() * da * db
+}
 
 /// The donut about `y` at the origin, or its half `z ≤ 0`.
 #[derive(Clone, Copy, Debug)]
@@ -50,7 +56,7 @@ fn roots(c: &[f64], (lo, hi): (f64, f64)) -> Vec<f64> {
         if below == (at(b) < 0.0) {
             continue;
         }
-        for _ in 0..60 {
+        for _ in 0..45 {
             let m = 0.5 * (a + b);
             if (at(m) < 0.0) == below {
                 a = m;
@@ -115,31 +121,28 @@ impl Donut {
         };
         let x = (x - d * x.dot(d)).normalize();
         let y = d.cross(x);
-        let slice = |a: f64| {
+        // Each chord of the rod's disc, and the lines through it, under the
+        // sine that reads its ends as smooth.
+        let line = |a: f64, b: f64| {
             let (s, c) = a.sin_cos();
-            let line = |b: f64| {
-                let o = at + x * (rc * s) + y * (rc * c * b.sin());
-                self.outside(o, d, span) * rc * c * b.cos()
-            };
-            adapt(&line, -FRAC_PI_2, FRAC_PI_2, INNER * TOL, 0) * rc * c
+            let o = at + x * (rc * s) + y * (rc * c * b.sin());
+            self.outside(o, d, span) * rc * c * b.cos() * rc * c
         };
-        adapt(&slice, -FRAC_PI_2, FRAC_PI_2, TOL, 0)
+        let half = (-FRAC_PI_2, FRAC_PI_2);
+        grid(&line, half, half, (150, 150))
     }
 
     /// The volume outside of the whole donut of the same radii about the
     /// axis `y` at `at`, `x` square to `y`.
     pub fn donut_outside(self, at: Point3<f64>, (x, y): (Vec3<f64>, Vec3<f64>)) -> f64 {
         let z = x.cross(y);
-        let slice = |turn: f64| {
+        let line = |turn: f64, a: f64| {
             let (s, c) = turn.sin_cos();
             let e = x * c + z * s;
-            let line = |a: f64| {
-                let (s, c) = a.sin_cos();
-                let (rho, h) = (self.major + self.minor * s, self.minor * c);
-                self.outside(at + e * rho, y, (-h, h)) * rho * h
-            };
-            adapt(&line, -FRAC_PI_2, FRAC_PI_2, INNER * TOL, 0)
+            let (s, c) = a.sin_cos();
+            let (rho, h) = (self.major + self.minor * s, self.minor * c);
+            self.outside(at + e * rho, y, (-h, h)) * rho * h
         };
-        adapt(&slice, 0.0, TAU, TOL, 0)
+        grid(&line, (0.0, TAU), (-FRAC_PI_2, FRAC_PI_2), (600, 150))
     }
 }

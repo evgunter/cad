@@ -2812,10 +2812,13 @@ pub struct SsiLane<T: geom_core::Certifies> {
     /// section can lie inside both faces ([`FacesRead`]).
     faces: fn(&SplineImplicitPose<T>, &FaceEnds<T>, Band) -> FacesRead,
     /// [`Self::faces`] of two implicit surfaces' faces.
-    implicit_faces: fn([(&geom::Surface<T>, &ImplicitFace<T>); 2], Band) -> FacesRead,
+    implicit_faces: ImplicitFaces<T>,
     /// How far a tube's boxes reach along a direction.
     extents_along: ExtentsAlong<T>,
 }
+
+/// [`SsiLaneOf::implicit_faces`]'s body.
+type ImplicitFaces<T> = fn([(&geom::Surface<T>, &ImplicitFace<T>); 2], Band) -> FacesRead;
 
 /// [`SsiLaneOf::extents_along`]'s body.
 type ExtentsAlong<T> = fn((Point3<T>, Vec3<T>), &[TubeBox]) -> Vec<(f64, f64)>;

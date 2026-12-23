@@ -359,6 +359,26 @@ fn two_faces_of_one_surface_clear_only_apart() {
     assert!(!cleared(&low, &band_of((-0.2, 0.4))));
 }
 
+/// **Two walls tangent along the rim they share decline**: a pipe that goes
+/// on as a bend. A spline wall's reading would set the rim aside as its
+/// edge's to answer; nothing here is taken at an end, so that no clear of
+/// two implicit faces rests on another reading.
+#[test]
+fn two_walls_tangent_along_their_rim_decline() {
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let whole = (0.0, TAU);
+    let pipe = Surface::Cylinder {
+        frame: Frame::new(Point3::new(1.2, 0.0, 0.0), y, x),
+        radius: radius(0.275),
+    };
+    let bend = Frame::new(Point3::new(0.0, 0.0, 0.0), z, x);
+    let pipe = |end| face(pipe.clone(), whole, (-1.0, end));
+    let bend = face(torus(bend, 1.2, 0.275), (0.0, 0.5 * PI), whole);
+    assert!(!cleared(&pipe(0.0), &bend) && !cleared(&bend, &pipe(0.0)));
+    // Ended short of the bend, the pipe is apart from it.
+    assert!(cleared(&pipe(-0.01), &bend) && cleared(&bend, &pipe(-0.01)));
+}
+
 /// **A patch stands on its surface to within what it says, over the whole
 /// of the face and ε past its ends**, for each kind, on arcs up to a whole
 /// turn.

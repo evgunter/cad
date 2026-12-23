@@ -828,6 +828,7 @@ pub(crate) fn classify<T: crate::props::AtRestPolicy>(
 /// (`known`, read by the spline pair's arm alone), and `cleared`, asked
 /// before an implicit pair is marched: where it holds, the pair is cleared
 /// already and its section is left unmarched.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
     g: &geom::Surface<T>,

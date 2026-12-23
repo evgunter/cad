@@ -144,9 +144,7 @@ impl Patch {
                 let at = |h: f64| [p(h) * s / c, p(h)];
                 // One nappe, ended at the apex where the face's heights
                 // reach it.
-                let (lo, hi, bounds) = if chart.along.0 > slack {
-                    (lo, hi, [true; 2])
-                } else if chart.along.1 < -slack {
+                let (lo, hi, bounds) = if chart.along.0 > slack || chart.along.1 < -slack {
                     (lo, hi, [true; 2])
                 } else if chart.along.0 >= -slack && hi > 0.0 {
                     (0.0, hi, [false, true])
@@ -165,7 +163,7 @@ impl Patch {
                     } else if h >= r {
                         (FRAC_PI_2, false)
                     } else {
-                        ((h / r).asin(), true)
+                        (Real::asin(h / r), true)
                     }
                 };
                 let (from, to) = (latitude(lo), latitude(hi));

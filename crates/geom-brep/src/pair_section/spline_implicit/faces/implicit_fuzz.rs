@@ -525,13 +525,12 @@ pub(super) fn cleared(a: &Face, b: &Face) -> bool {
     matches!(answer(a, b), FacesRead::Clear(_))
 }
 
+/// The pair of the `k`th draw and what it holds, where the two share a loop.
+type Draw<'a> = &'a dyn Fn(&mut fuzz::Rng, usize) -> Option<(Face, Face, String)>;
+
 /// `loops` pairs of faces that share a loop, each from `draw`, read in turn:
 /// none may clear.
-fn none_clears(
-    rng: &mut fuzz::Rng,
-    loops: usize,
-    draw: &dyn Fn(&mut fuzz::Rng, usize) -> Option<(Face, Face, String)>,
-) {
+fn none_clears(rng: &mut fuzz::Rng, loops: usize, draw: Draw<'_>) {
     let mut declined = Vec::<(FacesDeclined, u32)>::new();
     for k in 0..loops {
         let (a, b, what) = (0..10_000)
