@@ -504,14 +504,17 @@ fn by_placement(
 
 /// **The station of a face's chart under `p`**: the foot of `p` on the
 /// carrier (`chart_point`), read as one place of the chart. `None` where
-/// the foot does not read or lies on the chart's singular set.
+/// the foot does not read or lies on the chart's singular set, but at a
+/// sphere's pole: there any azimuth names a place no farther from the
+/// foot than the band, and each reader takes the place's own distance.
 fn foot_station(
     surface: &geom::Surface<Interval>,
     p: Point3<Interval>,
     band: Band,
 ) -> Option<(f64, f64)> {
     let foot = surface.chart_point(p, band).ok()?;
-    (!foot.singular).then(|| (place_mid(foot.uv.x), place_mid(foot.uv.y)))
+    (!foot.singular || matches!(surface, geom::Surface::Sphere { .. }))
+        .then(|| (place_mid(foot.uv.x), place_mid(foot.uv.y)))
 }
 
 /// **A straight part beside a plane face, read by its projection**

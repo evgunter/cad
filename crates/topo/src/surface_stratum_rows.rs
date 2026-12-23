@@ -428,7 +428,8 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
 }
 
 /// **A head ends where its edge leaves the level, or past the band**: an
-/// edge that leaves the rectangle's corner over its interior, a line as
+/// edge that leaves the rectangle's corner over its interior (a sphere's
+/// pole among them), a line as
 /// built and a circle of radius `0.05` turned, at sines 0.1, 0.5 and
 /// 0.85.
 ///
@@ -442,8 +443,9 @@ fn posed(patch: Patch, pose: Pose) -> Patch {
 /// the rest begins past the band.
 ///
 /// Red where a face on any of the three carriers is not read (the head
-/// ends at the corner's reach, inside the band at a half), or its
-/// station is placed at the band and not at the trim's error.
+/// ends at the corner's reach, inside the band at a half), its station is
+/// placed at the band and not at the trim's error, or a foot near a pole
+/// names no station.
 fn heads_reach<T: Scalar>() {
     let level = head_level(band());
     let polar = Patch {
@@ -458,6 +460,12 @@ fn heads_reach<T: Scalar>() {
     let rows = [
         ("a sphere", SPHERE, (0.25, -0.25), FRAC_PI_4),
         ("a sphere, beside its pole", polar, (0.25, 0.5), FRAC_PI_4),
+        (
+            "a sphere, from its pole",
+            polar,
+            (0.6, FRAC_PI_2),
+            -FRAC_PI_2,
+        ),
         ("a torus", TORUS, (0.25, -0.25), FRAC_PI_4),
         ("a torus", TORUS, (1.25, 0.75), -3.0 * FRAC_PI_4),
         ("a cone", CONE, (0.25, 0.5), FRAC_PI_4),
