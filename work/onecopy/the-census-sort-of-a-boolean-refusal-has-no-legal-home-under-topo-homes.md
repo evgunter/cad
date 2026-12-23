@@ -11,7 +11,7 @@ refs: [6451]
 
 Found in PR 6451, which raised `census.rs`'s `names-boolean` pin from 506 to 510 in `scripts/gates/engine-leaves.counts`, in plain sight.
 
-`census.rs` `line_unread` sorts a `crate::boolean::FaceUnread` (why one face left a tangent-line station or its boundary unread, `boolean/mod.rs`) into the census's `ValidationError`s. PR 6451 added two arms to it (`FaceUnread::Boundary`, `FaceUnread::Uncertified`), and those raised the pin.
+`census.rs` `line_unread` sorts a `crate::line_runs::FaceUnread` (why one face left a tangent-line station or its boundary unread, `boolean/mod.rs`) into the census's `ValidationError`s. PR 6451 added two arms to it (`FaceUnread::Boundary`, `FaceUnread::Uncertified`), and those raised the pin.
 
 `[topo.homes]` (`crates/topo/README.md`) says code naming an engine's item belongs to that engine, so the sort's home is `boolean/`. It cannot be written there:
 - an engine may declare nothing `pub(crate)` (`engine-leaves.sh`'s crate-visible kind), so `pub(crate) fn census` on `FaceUnread` is refused;

@@ -682,12 +682,6 @@ which is what actually moves the number.
 | geom-brep curve_face/line_quadric.rs (`line_wall_roots`) | curve_face_pose_axis_parallel | `|d⊥|` levered by the run the caller reads (the ray: the selection's reach + 2r; an edge: its own span): the line's drift off its distance from the axis | m | FIXED (F2; was sin²/2r, 1/m) |
 | geom-brep curve_face/line_quadric.rs (`line_wall_roots`) | curve_face_pose_disc | disc/|d⊥|² over 2r (over_lever), the sphere arm's form; about the closest approach `b` is `|d⊥|²` times the clamp's excess `shift − free`, zero where the run does not hold the approach back, so there the real disc is `−a·c` with `c` the line's distance from the axis squared less `r²`. At `f64` `b` is the moved offset's `w·d⊥`, a rounding residue; at an enclosure it is met with the clamped form, so it is 0 there | m | FIXED (F2; was disc/(2r)², dimensionless) |
 | solid_contain.rs (`cast_ray`, wall arm) | (cylinder hit-outward) | read off the decided discriminant's root order, as the sphere lane reads it: no decision | — | FIXED (F2; was (unit·radial)/radius, dimensionless) |
-| solid_contain.rs (`sphere_chart_trim`, `trim_window_short`) | bool_sphere_trim_period | a face's azimuth hull against one turn through the turn rule (`Period::turn`'s row) at `Exact(R)`; only `Short` keeps a window. A meridian edge's own turn is its certificate's (`SpanTurn`, check 2's), read rather than re-decided | m | OK |
-| solid_contain.rs (`sphere_chart_trim`, through its `zero` closure) | bool_sphere_iso_meridian | `n_c·â`, a cosine levered by the circle's radius; then `‖c_c − c‖` and `r_c − R`, bare | m | OK (a meridian great circle: square to the polar axis, centred at the sphere's centre, at its radius) |
-| solid_contain.rs (`sphere_chart_trim`, through its `zero` closure) | bool_sphere_iso_rim | `surface_group::coaxial_margins`: `‖n_c × â‖` levered by `r_c`, and the centre's distance off the axis; then `√(‖w‖² + r_c²) − R`, the rim's seat on the sphere | m | OK |
-| solid_contain.rs (`sphere_chart_trim`, a meridian edge whose turn is `Short`) | bool_sphere_trim_pole_interior | `p̂·m̂ − cos(w/2)`, the pole's direction against the edge's mid-direction less the half-span's cosine, levered by `R` — the cosine-window construction | m | FLAG F26 |
-| solid_contain.rs (`latitude_after`, `latitude_extremes`) | bool_sphere_trim_latitude / bool_sphere_trim_antipode | `R·sin(v_b − v_a)` (`latitude_sine`, levered by `R`: the arc between the two latitudes to first order, which does not collapse at a pole); on its `Zero`, the axial difference `h_a − h_b`, bare | m | OK (the fold's in-band arm is a deterministic tie-break, D9; the axial tie-break is asked only where the sine is Zero, at two equal latitudes or the two poles, where it does not cancel) |
-| solid_contain.rs (`sphere_chart_trim`'s wrapping arm; `latitude_extremes`' `resolve`) | bool_sphere_trim_pole_end | a level's radial distance `ρ` from the axis, then its axial height `h`, bare | m | OK |
 | solid_contain.rs (`point_in_faces`, `FaceGeo::Sphere` and `FaceGeo::SpherePatch`) | bool_point_in_solid_sphere | `(‖q − c‖² − R²)/2R` | m | OK (the /2r linearization) |
 | solid_contain.rs (`root_outward`, cone) | bool_ray_cone_nappe / bool_ray_cone_incidence | the root's axial height above the apex, bare; `d·n̂`, the ray's cosine against the unit chart normal `r̂·cos α ∓ â·sin α`, levered by the root's radius `ρ` off the axis | m | OK (D4's θ·r; the nappe has put `ρ` definitely clear of the apex) |
 | solid_contain.rs (`root_outward`, torus) | bool_ray_torus_incidence | `d·∇̂F`, the ray's cosine against the tube's unit implicit gradient, levered by the minor radius | m | OK |
@@ -745,9 +739,6 @@ which is what actually moves the number.
 | geom-brep curve_face/stretch.rs (`reach_toward`, `stretch`) | curve_face_stretch_chord / curve_face_stretch_order | a probe's chord to the vertex; the next probe's reach along the span less the run's length at its greatest speed, or two span parameters' difference, each proved on its sign alone (`curve_pair::compare`) | m / m or the span's parameter | OK |
 | geom-brep curve_face/carrier_distance.rs (`run_within` and `between`, for the end rule and `Stored::until`) | curve_face_end_run_at / curve_face_end_run / curve_face_end_run_off_axis | the distance from the face's surface to a point of the edge; the upper end of its range over a piece (`piece_range`), at the band's zero and, scaled by zero over escalation, at its escalation; the medial axis's distance past the piece | m | OK |
 | splitting/classify.rs `reach_clears` | split_gate_box_side | an unarmed entity's reach, read in the plane's own frame, against the plane: its gap from the plane's offset along the unit normal, less the sweep pad (metres) | m | OK |
-| cover.rs `sphere_window` | cover_sphere_axis | a sphere's polar axis, read as a unit direction (`UnitVec3::new`'s own length decision) | m | OK |
-| cover.rs `sphere_window` | cover_sphere_seam_unit | a sphere's seam direction, read as a unit direction (`UnitVec3::new`'s own length decision) | m | OK |
-| cover.rs `sphere_window` | cover_sphere_seam | a sphere's seam direction against its polar axis: their cosine, levered by the radius | m | OK |
 | ray_walk.rs (via `containment.rs`'s `ROWS`) | point_in_loop_segment | a loop segment's own length — the degeneracy gate, through the `Margin::norm3` door | m | OK (split off `point_in_loop_boundary` by #712, which was deciding two questions under one name) |
 | ray_walk.rs (via `containment.rs`'s `ROWS`) | point_in_loop boundary/side/advance | distances; m²/m advance | m | OK |
 | splitting/containment.rs (`certify_plane`) | point_in_loop_plane / point_in_loop_query | a vertex's, conic centre's or control point's offset `(p − o)·n̂` off the plane, and a conic's or spiric's plane tilt `\|axis × n̂\|` levered by its larger semi-axis (a spiric's by `R + r + \|offset\|`); the query's offset `(q − o)·n̂` | m | OK (CLEAVE) |
@@ -1576,22 +1567,12 @@ Flagged, NOT fixed here (dispositions):
   F21, F23 and F24 use. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
-- **F26** (added by D46's first slice) `bool_sphere_trim_pole_interior`
-  — `topo/src/solid_contain.rs` `sphere_chart_trim`, on a
-  boundary meridian edge of a sphere face: `(p̂·m̂ − cos(w/2))·R`, the
-  cosine-window construction, asking whether a pole lies strictly inside
-  the edge's span `w`. A length, but levered wrongly: for a pole `δ`
-  inside an end the margin is about `R·sin(w/2)·δ`, not the arc `R·δ`,
-  so on a narrow edge (`w/2 ≲ √(Kε/R)`) or a near-whole one it reads
-  Zero for a pole definitely inside, the sibling F8 never named.
-  `Zero` is taken as "at an end or outside", so the latitude fold would
-  miss an interior pole and the window would stop short of it by up to
-  `R·w/2`. By reading, today's `chart_window::face_azimuth_window` refuses
-  a meridian edge through a pole (no closed-form chart image across it),
-  which sends the face out of the class first; unverified by a run. The
-  margin `geom_brep::props`' `span_membership` takes (the signed chord to
-  the nearer end) is the shape a fix would read. Filed as
-  `work/inside/sphere-trim-pole-interior-reads-a-collapsing-cosine-window.md`.
+- **F26** (added by D46's first slice; retired with its site)
+  `bool_sphere_trim_pole_interior`, whether a pole lay strictly inside a
+  sphere face's meridian edge, read on the cosine-window margin
+  `(p̂·m̂ − cos(w/2))·R`, which collapses on a narrow edge. A face's
+  latitudes are read off its boundary's chart images, and no decision
+  asks the question.
 - **F27** (added by D46's first slice) `bool_ray_cone_disc` —
   `topo/src/solid_contain.rs` `carrier_roots` and the
   `PartialCone` arm of `ray_crossings`: the ray × cone quadratic's
@@ -2710,6 +2691,57 @@ Flagged, NOT fixed here (dispositions):
   `curve_face::rows::choosing_a_crossings_part_leaves_no_record`, and over
   documents `editor-core`'s `revalue_corpus::revalue_boss_union` and
   `revalue_plate_param` (slow set).
+
+- **F61** (added by BOXES' axis-key unit) `topo/src/separating.rs`
+  `face_axes`, under `bool_pair_same_axis`: the sine between two
+  candidate axes, levered at the diameter of a ball about the faces they
+  were read off (metres: how far reading one for the other moves the gap
+  of two points there). A length, so `Margin::levered` fits it
+  dimensionally. What keeps it off the logged doors is WHAT it decides:
+  which directions are read.
+  - Zero, the later axis is dropped. Otherwise both are kept.
+  - It can move an answer one way only. A pair is apart on a gap decided
+    on the log along an axis read (`bool_pair_gap`), so a merge parts
+    nothing; a pair the dropped axis parts by less than ε past the band
+    can read "not apart", the caller's conservative verdict.
+  - Logged, an undecided pair of directions over a wide box would hand
+    the driver a cue, where both axes are read and the gaps decide.
+
+  It is not `k_stats::choose`'s: that door reads a sign, and the levered
+  sine less ε is no zero of the symbolic tier, so a leaf over a wide box
+  would keep two axes its witness merges. **Carried as
+  `k_stats::check_unlogged(.., "F61")` inside `k_stats::unlogged("F61",
+  ..)`**, so an undecided sine reaches no attempt around the merge
+  either. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
+  move. Rows: `topo` `separating::tests`,
+  `the_axes_of_a_turned_pair_are_the_same_at_every_scalar`,
+  `the_merge_reads_the_tilt_at_the_reach_against_the_kept_axes`,
+  `a_leafs_box_of_turns_reads_the_axes_its_witness_does` and
+  `a_wide_box_keeps_axes_its_witness_merges`.
+
+- **F62** (added by REACHHOLD's line in a curved wall)
+  `pm_census_ef_wall_over` — `topo/src/census.rs` `wall_beside`: which
+  of the two ways a curved face runs off a line edge lying in it the
+  edge's wall leans over, `side·sheet`, the cosine of two unit
+  directions square to the line. It chooses which of the face's two runs
+  bounds how far the wall and the face are read together: the run on the
+  side it leans over, or the lesser of the two where the cosine is in
+  band or below it.
+  - What keeps it off the logged doors is that **no verdict rests on the
+    choice**. The lesser run bounds the wall's side whichever that is,
+    and the lean and the parting read over the run chosen are each
+    decided on the log (`pm_census_ef_wall_side`,
+    `pm_census_ef_wall_parts`).
+  - At a tie the wall stands square to the face to within the band, so
+    its lean is a whole one, and the lean is decided at either run that
+    is itself past the band.
+  - Logged, an undecided cosine left an escalation where the lean it led
+    to was decided.
+
+  **Carried as `k_stats::choose_at(.., "F62", band)`**, the census's own
+  band, its tie taking the lesser run. Its K samples reach the sink
+  under `pm_census_ef_wall_over`. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
