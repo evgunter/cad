@@ -1,0 +1,1 @@
+- 2026-12-23: one-record-sets, PR 10209, head 2f811ea11f, letter M, SINGLE, FULL. Byte 103 → Fable.
