@@ -17158,3 +17158,58 @@ pub(crate) mod vertex_alone_rows {
         }
     }
 }
+
+pub(crate) fn tlr_measure(at: &crate::AtRestBody<f64>, tol: geom_core::Tol) {
+    use std::io::Write as _;
+    use std::sync::atomic::Ordering::Relaxed;
+    let Some(path) = std::env::var_os("TLR_LOG") else { return };
+    let kind = |f: FaceKey| at.face_surface(f).map_or("none".to_owned(), |s| format!("{:?}", s.kind()));
+    if !at.faces().any(|(f, _)| kind(f) == "Torus") { return }
+    let Ok(band) = Band::linear(tol) else { return };
+    let test = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
+    let g = at.geometric();
+    let mut out = String::new();
+    for (solid, _) in at.solids() {
+        let faces = at.faces_of_solid(solid).unwrap_or_default();
+        let both = std::env::var_os("TLR_BOTH").is_some();
+        crate::injective::TLR_RUN.store(both, Relaxed);
+        let mut whole = false;
+        for lift in if both { vec![true] } else { vec![false, true] } {
+            crate::injective::TLR_LIFT.store(lift, Relaxed);
+            if let Ok(mut m) = crate::injective::TLR_NOTES.lock() { m.clear(); }
+            let t0 = std::time::Instant::now();
+            let budgets = Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65_536 };
+            let r = embedded(&g, faces.clone(), band, budgets);
+            whole = matches!(r.verdict, Embedding::Embedded);
+            let mut v = format!("{:?}", r.verdict);
+            for f in &faces { v = v.replace(&format!("{f:?}"), &format!("{f:?}={}", kind(*f))); }
+            out += &format!("{test}\t{} faces\tlift={lift}\t{:.1}s\t{v}\n", faces.len(), t0.elapsed().as_secs_f64());
+            let notes = crate::injective::TLR_NOTES.lock().map(|m| m.clone()).unwrap_or_default();
+            for (n, k) in notes { out += &format!("{test}\t  {k}x {n}\n"); }
+        }
+        // Pair by pair: which pairs refuse, scope off and on.
+        if both && whole { continue; }
+        for (i, &a) in faces.iter().enumerate() {
+            for &b in &faces[i + 1..] {
+                let torus = kind(a) == "Torus" && kind(b) == "Torus";
+                for lift in [false, true] {
+                    if both && !lift { continue; }
+                    if !lift && !torus { continue; }
+                    crate::injective::TLR_LIFT.store(lift, Relaxed);
+                    if let Ok(mut m) = crate::injective::TLR_NOTES.lock() { m.clear(); }
+                    let t0 = std::time::Instant::now();
+                    let budgets = Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 8192 };
+                    let r = embedded(&g, vec![a, b], band, budgets);
+                    let ok = matches!(r.verdict, Embedding::Embedded);
+                    if ok && (both || !torus) { continue; }
+                    let v = if ok { "Embedded".to_owned() } else { format!("{:?}", r.verdict) };
+                    out += &format!("{test}\tPAIR {a:?}={} {b:?}={}\tlift={lift}\t{:.1}s\t{v}\n", kind(a), kind(b), t0.elapsed().as_secs_f64());
+                    let notes = crate::injective::TLR_NOTES.lock().map(|m| m.clone()).unwrap_or_default();
+                    if torus { for (n, k) in notes { out += &format!("{test}\t  {k}x {n}\n"); } }
+                }
+            }
+        }
+        crate::injective::TLR_LIFT.store(false, Relaxed);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) { let _ = f.write_all(out.as_bytes()); }
+}

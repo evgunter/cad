@@ -14113,7 +14113,7 @@ fn reading_in(
             curved(o)
                 && reads_curve(s, o, band)
                 && !lies_back(e, o, c.vertex)
-                && (runs_through(s) || lean() == Some(Lean::Decided))
+                && (runs_through(s) || tlr_run() || lean() == Some(Lean::Decided))
         };
         (reads_curve(s, e, band) && (straight || curve())).then_some(Reading::Curve)
     } else if let Surface::Plane { .. } = s {
@@ -14166,6 +14166,7 @@ fn reading_in(
             Surface::Sphere { .. } if straight || projected => Reflex::Unread,
             Surface::Torus { .. } if straight => Reflex::Unread,
             Surface::Torus { .. } if curve.wall().is_some() && parallel(e) => Reflex::OneRun,
+            Surface::Torus { .. } if projected && tlr_lift() => Reflex::Unread,
             Surface::Nurbs(_) if straight || curve.is_enclosed_only() => Reflex::Unread,
             _ => return None,
         };
@@ -15478,18 +15479,29 @@ fn present_line_corner<'a>(
             band,
         )?;
     } else {
-        leaves_line(
-            c.vertex,
-            &walked,
-            false,
-            h,
-            *span,
-            End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
-            (held, sigma),
-            line_away,
-            point(vm),
-            band,
-        )?;
+        let end = End::of(o, c.vertex).ok_or(Unpresented::Local(None))?;
+        let got = leaves_line(
+            c.vertex, &walked, false, h, *span, end, (held, sigma), line_away, point(vm), band,
+        );
+        if matches!(surface, Surface::Torus { .. })
+            && matches!(h.row(), geom_brep::Pcurve::Projected(_))
+        {
+            let t = at(end.pick(*span));
+            let sp = walked.speeds();
+            let up = h.rate(held, t) * at(sigma * end.away()) * at(sp[held.index()]);
+            let on = h.rate(held.other(), t) * at(end.away()) * at(sp[held.other().index()]);
+            let way = if line_away == Some(Sign::Positive) { 1.0 } else { -1.0 };
+            let ang = up.lo().atan2(on.lo() * way).to_degrees();
+            let v = geom::mid_param(cell.1.0, cell.1.1);
+            tlr_note(format!(
+                "corner {:?} {:?} edge {:?} {} sigma {sigma} angle {ang:.2} speeds {:.3}/{:.3} v~{:.1}deg -> {}",
+                piece.face, c.vertex, e.key,
+                if held == Axis::V { "parallel" } else { "meridian" },
+                sp[0], sp[1], if held == Axis::V { line.lo().to_degrees() } else { v.to_degrees() },
+                match &got { Ok(()) => "read", Err(Unpresented::Structural(_)) => "REFLEX", Err(_) => "local" }
+            ));
+        }
+        got?;
     }
     if let Some(f) = &second {
         f.leaves(
@@ -18497,6 +18509,7 @@ fn graph_read(
                     ));
                 }
                 let runs_on = runs_through(surface)
+                    || tlr_run()
                     || th.corner.on == OnShared::Alone
                     || th.one_run.is_some()
                     || piece
@@ -21947,6 +21960,7 @@ fn first_order(
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
         let Some(v) = lens(x, y, near, band) else {
+            tlr_note(format!("stuck_together no lens {:?} {:?} at {shared:?}: {} | {}", x.face, y.face, tlr_corner(x, &at_x), tlr_corner(y, &at_y)));
             return Outcome::Refuse(EngineRefusal::Uncertified {
                 a: x.face,
                 b: y.face,
@@ -53643,6 +53657,283 @@ mod presentation_rows {
         );
     }
 
+    /// The point of [`ring`]`(2)` a straight chart path from `at` leads to.
+    fn beside(at: (f64, f64), d: (f64, f64), s: f64) -> (f64, f64) {
+        (at.0 + s * d.0, at.1 + s * d.1)
+    }
+
+    /// **A section's row on [`ring`]`(2)`**: a cubic net on `legs + 1`
+    /// points of the torus along `path`, `s ∈ [0, 1]`, from vertex `ends[0]`, its
+    /// chart image the projected row the mint stores (`geom_brep`'s
+    /// `chart_pcurve_over`), run backward along the loop where `!plus`.
+    fn row_rim(
+        n: u64,
+        ends: [u64; 2],
+        (path, legs): (impl Fn(f64) -> (f64, f64), u32),
+        plus: bool,
+    ) -> Rim {
+        let points: Vec<Point3<f64>> = (0..=legs)
+            .map(|k| {
+                let (u, v) = path(f64::from(k) / f64::from(legs));
+                let rho = 2.0 + 0.5 * v.cos();
+                Point3::new(rho * u.cos(), rho * u.sin(), 0.5 * v.sin())
+            })
+            .collect();
+        let inner = points.len() - 4;
+        let knots = [0.0; 4]
+            .into_iter()
+            .chain((1..=inner).map(|k| k as f64 / (inner + 1) as f64))
+            .chain([1.0; 4])
+            .collect();
+        let weights = vec![1.0; points.len()];
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(knots, 3).expect("knots"),
+            points,
+            weights,
+        )
+        .expect("a net");
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed);
+        // The net is off the torus by its own fit, up to 5e-3 m on the
+        // longest path here. The band only admits it: the row minted is the
+        // net's projection at any band, and a reading of it is the chart's.
+        let fit = Band::new(0.02, 0.2).expect("a band over the fit");
+        let row = geom_brep::chart_pcurve_over(&carrier, iv0(0.0), iv0(1.0), &ring(2.0), fit)
+            .expect("a row on the torus");
+        assert!(
+            matches!(row, geom_brep::Pcurve::Projected(_)),
+            "a projected row"
+        );
+        Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((carrier, (iv0(0.0), iv0(1.0)))),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus,
+                image: Some([p2(path(0.0)), p2(path(1.0))]),
+                iso: None,
+                curve: Some(ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve")),
+            }],
+            ..Rim::bare()
+        }
+    }
+
+    /// Which coordinate line a [`row_corner`] is read from.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Kept {
+        Parallel,
+        Meridian,
+    }
+
+    /// **A corner at `at` on [`ring`]`(2)`** between a coordinate line
+    /// (edge 1, vertex 1 to vertex 2, run forward) and a section's row
+    /// along `path` (edge 2, from vertex 1 to vertex 3, run backward).
+    /// Along the outward normal the face lies left of the line: above a
+    /// parallel, at lower azimuth of a meridian.
+    fn row_corner(
+        kept: Kept,
+        at: (f64, f64),
+        (path, legs): (impl Fn(f64) -> (f64, f64), u32),
+        sense: geom_brep::FaceSense,
+    ) -> Boundary {
+        let far = path(1.0);
+        let (line, tip) = match kept {
+            Kept::Parallel => (
+                parallel(1, [1, 2], at.1, (at.0, at.0 + 0.5), true),
+                (at.0 + 0.5, at.1),
+            ),
+            Kept::Meridian => (
+                meridian(1, [1, 2], at.0, (at.1, at.1 + 0.5)),
+                (at.0, at.1 + 0.5),
+            ),
+        };
+        let mut b = walled(
+            vec![line, row_rim(2, [1, 3], (&path, legs), false)],
+            &[
+                (1, on_ring(at.0, at.1)),
+                (2, on_ring(tip.0, tip.1)),
+                (3, on_ring(far.0, far.1)),
+            ],
+            sense,
+        );
+        b.extent = Some([(at.0 - 0.6, at.0 + 0.6), (at.1 - 0.9, at.1 + 0.9)]);
+        b
+    }
+
+    /// The cell about the vertex of a [`row_corner`], the line shared.
+    fn row_cell(b: &Boundary, at: (f64, f64)) -> Result<Presentation<'_>, Unpresented> {
+        let s = Box::leak(Box::new(ring(2.0)));
+        let local = Box::leak(Box::new(at_the_corner()));
+        let cell = ((at.0 - 0.01, at.0 + 0.012), (at.1 - 0.03, at.1 + 0.035));
+        on_wall(s, b, local, (&[0], &[vertex(1)]), cell)
+    }
+
+    /// The straight chart path from `at` that leaves `deg` degrees round
+    /// from the line's own way, toward the side left of it, measured on
+    /// the surface, `len` metres long.
+    fn leaving_at(kept: Kept, at: (f64, f64), deg: f64, len: f64) -> impl Fn(f64) -> (f64, f64) {
+        let (sin, cos) = deg.to_radians().sin_cos();
+        let (su, sv) = (2.0 + 0.5 * at.1.cos(), 0.5);
+        let d = match kept {
+            Kept::Parallel => (len * cos / su, len * sin / sv),
+            Kept::Meridian => (-len * sin / su, len * cos / sv),
+        };
+        move |s| beside(at, d, s)
+    }
+
+    /// Where the line corners below stand: the outer and the inner
+    /// equator, whose parallels run at `R + r` and `R − r`, the top of the
+    /// tube, and a hair off both of the chart's cuts.
+    const ROW_CORNERS: [(f64, f64); 4] = [
+        (0.7, 0.0),
+        (0.7, core::f64::consts::PI),
+        (2.0, 1.4),
+        (3.14, -3.14),
+    ];
+
+    /// **A torus's coordinate line beside a section's row is read by the
+    /// line where the corner is convex, and by nothing where it is
+    /// reflex** ([`reading_in`]'s line arm, [`leaves_line`]): a parallel
+    /// and a meridian, at each of [`ROW_CORNERS`], the row leaving at
+    /// `deg` round from the line, in both senses of the face. Convex, the
+    /// corner is presented by the line's face side with the line for its
+    /// zero; reflex, it is `Structural` at the vertex, on every cell. Red
+    /// if the arm admits no projected row, or only a parallel's, or reads
+    /// a row's rate with the wrong sign or on the wrong axis.
+    #[test]
+    fn a_toruss_line_beside_a_sections_row_is_read_where_convex_and_never_where_reflex() {
+        for kept in [Kept::Parallel, Kept::Meridian] {
+            for at in ROW_CORNERS {
+                for deg in [22.5, 90.0, 157.5, 202.5, 270.0, 337.5] {
+                    let way = leaving_at(kept, at, deg, 0.2);
+                    let mut b = row_corner(kept, at, (way, 4), geom_brep::FaceSense::ALONG);
+                    for along in [true, false] {
+                        b.sense = geom_brep::FaceSense::of_same_sense(along);
+                        let got = row_cell(&b, at);
+                        let what = format!("{kept:?} at {at:?}, {deg} degrees, along {along}");
+                        if (deg < 180.0) == along {
+                            let Ok(Presentation::Of(q)) = &got else {
+                                panic!("convex, {what}: {:?}", got.as_ref().err());
+                            };
+                            let side = match (kept, along) {
+                                (Kept::Parallel, true) => Side::YLo,
+                                (Kept::Parallel, false) => Side::YHi,
+                                (Kept::Meridian, true) => Side::XHi,
+                                (Kept::Meridian, false) => Side::XLo,
+                            };
+                            let Zero::Side(read, zero) = &q.zero else {
+                                panic!("convex, {what}: {:?}", q.zero);
+                            };
+                            assert_eq!(*read, side, "{what}: the line's face side");
+                            assert_eq!(zero.edges, vec![edge(1)], "{what}: the line's zero");
+                            assert!(q.corner, "{what}: through the corner");
+                        } else {
+                            assert_eq!(
+                                got.err(),
+                                Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                                "reflex, {what}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A row that comes back into the cell on another copy is not read**
+    /// ([`walk_from_vertex`]'s copies, on both of the torus's axes): the
+    /// row leaves square to the line and winds the axis it leaves along by
+    /// `turns`, drifting `0.004` rad a turn along the line. Short of a
+    /// turn the corner is read; past it, the copy a turn back passes
+    /// through the cell a hair beside the vertex, and no cell holding the
+    /// vertex is presented. Red if the walk scans no copy but the
+    /// vertex's own.
+    #[test]
+    fn a_toruss_row_winding_back_into_the_corners_cell_is_not_read() {
+        let at = ROW_CORNERS[0];
+        for kept in [Kept::Parallel, Kept::Meridian] {
+            for (turns, read) in [(0.8, true), (1.2, false)] {
+                let path = |s: f64| match kept {
+                    Kept::Parallel => (at.0 + 0.004 * turns * s, at.1 + TURN * turns * s),
+                    Kept::Meridian => (at.0 - TURN * turns * s, at.1 + 0.004 * turns * s),
+                };
+                let b = row_corner(kept, at, (path, 48), geom_brep::FaceSense::ALONG);
+                let got = row_cell(&b, at);
+                let row = b.edges[1].uses[0].curve.as_ref().expect("a row");
+                let near = |x: Interval, to: f64, by: f64| {
+                    let off = mid(x) - to;
+                    (off - TURN * (off / TURN).round()).abs() < by
+                };
+                let back = (100..=1000).any(|k| {
+                    let [u, v] = row.at(iv0(f64::from(k) / 1000.0));
+                    near(u, at.0, 0.01) && near(v, at.1, 0.03)
+                });
+                assert_eq!(back, !read, "{kept:?}, {turns} turns: the row is back in the cell");
+                if read {
+                    assert!(
+                        matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Side(..))),
+                        "{kept:?}, {turns} turns: {:?}",
+                        got.as_ref().err()
+                    );
+                } else {
+                    assert_eq!(
+                        got.err(),
+                        Some(Unpresented::Local(None)),
+                        "{kept:?}, {turns} turns"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A row that leaves along the line, or returns to it in the cell,
+    /// is not read** ([`leaves_line`]): tangent to the line at the vertex
+    /// along the line's own ray, bending into the face (a cusp, whose
+    /// height's rate is zero at the vertex, and no straight angle); and
+    /// leaving square to it, then turning back across the line's
+    /// continuation inside the cell, where its rate changes sign. Red if a
+    /// rate holding zero is read as rising, or if only the piece at the
+    /// vertex is asked.
+    #[test]
+    fn a_toruss_row_tangent_to_the_line_or_back_across_it_is_not_read() {
+        for kept in [Kept::Parallel, Kept::Meridian] {
+            // The outer equator, where a parallel's chord holds `v` exactly.
+            for at in [ROW_CORNERS[0]] {
+                let on = |along: f64, up: f64| match kept {
+                    Kept::Parallel => (at.0 + along, at.1 + up),
+                    Kept::Meridian => (at.0 - up, at.1 + along),
+                };
+                for (what, b) in [
+                    (
+                        "tangent",
+                        row_corner(
+                            kept,
+                            at,
+                            (|s| on(0.1 * s, 0.1 * (s - 0.1).max(0.0).powi(2)), 24),
+                            geom_brep::FaceSense::ALONG,
+                        ),
+                    ),
+                    (
+                        "back across",
+                        row_corner(
+                            kept,
+                            at,
+                            (|s| on(-0.03 * s, 0.04 * s * (0.2 - s)), 24),
+                            geom_brep::FaceSense::ALONG,
+                        ),
+                    ),
+                ] {
+                    let got = row_cell(&b, at);
+                    assert_eq!(
+                        got.err(),
+                        Some(Unpresented::Local(None)),
+                        "{what}, {kept:?} at {at:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// **A run's share of a parallel has the parameters of its range
     /// from the vertex** ([`line_onward`]'s share, [`run_params`]): the
     /// columns `0.01` wide on the parallel `v = 1` from the vertex at
@@ -74378,4 +74669,21 @@ mod carrier_lap_rows {
         let p = zero(&circle).params.expect("params");
         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
     }
+}
+
+pub(crate) static TLR_LIFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(cfg!(test));
+pub(crate) static TLR_NOTES: std::sync::Mutex<std::collections::BTreeMap<String, u64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+pub(crate) static TLR_RUN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn tlr_run() -> bool { TLR_RUN.load(std::sync::atomic::Ordering::Relaxed) }
+fn tlr_lift() -> bool { TLR_LIFT.load(std::sync::atomic::Ordering::Relaxed) }
+fn tlr_note(s: String) { if let Ok(mut m) = TLR_NOTES.lock() { *m.entry(s).or_insert(0) += 1; } }
+fn tlr_corner(p: &Piece<'_>, at: &Stuck) -> String {
+    let vs = at.vertices(p);
+    let rows: Vec<String> = p.boundary.edges.iter().filter(|r| r.ends.iter().any(|v| vs.contains(v))).map(|r| {
+        let u = r.uses.first();
+        format!("{:?}:{}{}", r.key, u.and_then(|u| u.iso).map_or("", |i| if i.held == Axis::V { "parallel" } else { "meridian" }),
+            u.and_then(|u| u.curve.as_ref()).map_or(String::new(), |c| { let mut s = format!("{:?}", c.row()); s.truncate(s.find(|ch: char| !ch.is_alphanumeric()).unwrap_or(s.len()).min(14)); s }))
+    }).collect();
+    let mut s = format!("{:?}", p.surface); s.truncate(6);
+    format!("{s} {at:?} [{}]", rows.join(","))
 }
