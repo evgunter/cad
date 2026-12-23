@@ -9270,7 +9270,7 @@ impl<T: Real> RestTangent<T> {
     /// What a search for tangent lines makes of the pair: clear where the
     /// two faces are decided to share no span of one, and standing where
     /// one may lie in both, or no reading of the two carriers is built.
-    pub(crate) fn read(&self) -> geom_core::k_stats::CandidateRead {
+    pub fn read(&self) -> geom_core::k_stats::CandidateRead {
         use geom_core::k_stats::CandidateRead;
         match self {
             Self::Apart | Self::NotTangent(_) | Self::NoLocus { skew: true } => {
