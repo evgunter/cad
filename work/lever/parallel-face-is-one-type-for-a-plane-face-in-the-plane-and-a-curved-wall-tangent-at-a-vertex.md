@@ -2,12 +2,13 @@
 id: parallel-face-is-one-type-for-a-plane-face-in-the-plane-and-a-curved-wall-tangent-at-a-vertex
 kind: issue
 title: ParallelFace is one type for a plane face in the plane and a curved wall tangent at one vertex; its doc says 'over the whole face'
-status: dispatched
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: M
 branch: lever/split-face
 refs: [no-page-says-what-the-split-reads-of-a-curved-face-at-a-vertex]
+closed: 2026-12-23
 ---
 
 
@@ -28,12 +29,30 @@ Beside it, the same shape, both designers: `splitting::rules::WallReading::Clear
 
 `crates/topo/README.md` `[topo.split-face]`, on PR 7948's branch (Ev, PR 9905). Brief: `briefs/split-face.md` on `lever/briefs`. It builds after `lever/corner-side`'s first PR and `restfront/check4-meter`.
 
-**What the review of the in-plane act left for the knife edge** (2026-12-23).
+## Built (2026-12-23)
 
-- A flat that runs tangent into a wide wall no cut has narrowed refuses at
-  the join (`Join`), and not in band at the wall.
-- Strips bowing between `ε` and `2.5ε` are read by nothing built.
-- An edge can be marked lying in the plane by a face's claim while the
-  sections put one of its ends Above or Below (`sides`). At a vertex of that
-  face the split refuses it (`SectorReading::InPlaneFaceEndsOffIt`). No body
-  that reaches it is built; the row that shows it records the end by hand.
+In two PRs, 10108 (the face in the plane) and the one that closes this row
+(the knife edge, the edge with no corner, and what they retire).
+
+- `ParallelFace` is minted from an `AllZero` of the face's region and
+  nothing else, whatever the face's kind, and only the act that sends a face
+  with its material takes it.
+- A curved wall not in the plane is asked for its knife edge
+  (`splitting::knife_edge`) and, beside an edge with no corner, for an
+  `AllOnSideOrZero` of its region (`SectorReach::on_side`).
+- `FaceAlignment`, `TangentAtVertex`, `WallReading`, `Graze`, `RulingGraze`,
+  `apex_reading`, `wall_graze`, the osculation row and the tangency record
+  are gone, and with them `geom_brep`'s `ParallelNormal`,
+  `normal_alignment`, `WallBend` and `bends_into_material`.
+
+What the first PR's review left:
+
+- A flat that runs nearly tangent into a wide wall no cut has narrowed
+  refused at the join. It refuses at the vertex, as two readings of the
+  wall's arc that disagree (`SectorReading::EdgeEndsAcross`).
+- A strip bowing between `ε` and `2.5ε` is no body these doors build: the
+  profile and the strip's own first cut refuse in band.
+- An edge marked lying in the plane by a face's claim, one of its ends
+  recorded off it, refuses at that face's vertex
+  (`SectorReading::InPlaneFaceEndsOffIt`). No body that reaches it is
+  built; the row that shows it records the end by hand.

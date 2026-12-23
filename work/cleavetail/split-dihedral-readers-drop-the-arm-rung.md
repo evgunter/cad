@@ -13,7 +13,7 @@ cost: M
 `topo::splitting::finish::describe_section_boundary` (both
 `SplitFinishError::DescribeEscalated` arms),
 `splitting::neighborhood::classify_neighborhood` and
-`splitting::rules`'s `apply_rule_a`, `edge_wedge` and `wall_graze`
+`splitting::rules`'s `edge_wedge` and `splitting::knife_edge`
 (`SplitReduceError::SliverSector`) read only
 `geom_brep::LeverEscalation::diag()`, so the dihedral's arm —
 undecided, or decided collapsed (`LeverEscalation::collapsed_arm`) —

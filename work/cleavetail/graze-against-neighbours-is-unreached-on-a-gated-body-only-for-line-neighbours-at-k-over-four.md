@@ -2,10 +2,11 @@
 id: graze-against-neighbours-is-unreached-on-a-gated-body-only-for-line-neighbours-at-k-over-four
 kind: issue
 title: split: a grazed wall's material against its neighbours is unreachable on a gated body only for line neighbours at K > 4; the conic-neighbour bound is unproven
-status: open
+status: closed
 opened: 2026-10-10
 priority: P3
 cost: M
+closed: 2026-12-23
 ---
 
 
@@ -81,3 +82,9 @@ reachable at any K.
 - Moved to HONESPLIT (`work/honesplit/`) by `git mv`, id and body unchanged: whose charter is split and carve bookkeeping, unproven walks and the reads nothing reaches. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONESPLIT to CLEAVETAIL on 2026-11-20, by `git mv`, when HONESPLIT merged into CLEAVETAIL: HONESPLIT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+Closed 2026-12-23, moot: `wall_graze` and `GrazeAgainstNeighbours` are gone.
+An edge on the plane with no corner goes to its neighbours' side only on an
+`AllOnSideOrZero` claim over each face beside it, and refuses otherwise
+(`crates/topo/README.md`, `[topo.split-face]`), so no bound on a neighbour's
+departure is owed.
