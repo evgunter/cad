@@ -1,7 +1,7 @@
 ---
 id: a-longer-coil-may-run-a-parts-reading-out-of-its-cuts
 kind: issue
-title: The tour's coil springs read one part in 3,392 of the 4,096 cuts a reading may take, so a longer or thinner coil may refuse RunCuts
+title: The tour's coil springs read one part in 3,392 of the 4,096 cuts a reading may take, so a longer or thinner coil may be refused at its budget
 status: open
 opened: 2026-12-23
 priority: P2
@@ -26,8 +26,9 @@ Every one of those readings clears, and the three tests pass. `RUN_CUTS` is
 4,096, so 3,392 leaves a sixth of it. The cuts grow with a strip's length over
 its width, so a longer or a thinner coil can spend them all.
 
-**How to recognise it:** `Budget { stop: RunCuts { max_run_cuts: 4096 } }`
-between a coil's wall and a face it shares an edge with. It is a budget and
+**How to recognise it:** `BracketBudget { max_bracket_pairs: 4096, near:
+Some(..) }` between a coil's wall and a face it shares an edge with, `near`
+naming the part. It is a budget and
 not the stall (`BandGap`, its separation's low end at zero).
 
 Which edge of the coil takes the 3,392 was not recorded: the probe logged each
