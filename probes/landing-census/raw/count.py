@@ -21,7 +21,7 @@ out=open(S+f'count-{tag}.jsonl','a')
 for t in T:
     b,n=t.split(' ',1); q=[]; st=[]
     if b not in bins: out.write(json.dumps([t,['no binary'],[]])+'\n'); continue
-    for i in range(reps+1):
+    for i in ([1] if tag=='gate' else [0,1] if tag=='held' else range(reps+1)): # gate's asks are gate0's
         e=dict(os.environ,NEXTEST_TEST_NAME=n,NEXTEST_BINARY_ID=b,RUST_MIN_STACK='8388608')
         if i==0: e['CAD_COUNT_LOG']=S+f'asks-{tag}.tsv'
         cpu=lambda:sum(resource.getrusage(resource.RUSAGE_CHILDREN)[:2])

@@ -133,6 +133,9 @@ rows+=[['a','','slow set','topo tongue_rows::at_interval::rows::the_control_tong
 ['a','','slow set','sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt','1e-12',EC,'text only','','main nightlies 3cee88e99a and 206ab86912 fail at 1e-12 on the same pose'],
 ['d','','slow set','sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt','1e-6',EC,'text only','','a cutter tilted 1e-9 builds where the row wants Escalated: no refusal by the gate; no main reading at 1e-6'],
 ['d','','slow set','topo narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance','default',EC,'BandGap','','still refused, by a different stop: the row wants BracketBudget; green on main; the gate lane has it']]
+for r in rows:
+    if r[0]=='c' and any(x in r[3] for x in ('the_plate_built_far_off_the_origin','sym_9_the_brackets_leaf','sym_9_the_drive_writes')): r[8]+='; passes on the gate 300744510a'
+    if r[0]=='c' and 'the_public_surface_door_is_read_only' in r[3]: r[8]+='; no such call left at 300744510a, by its source'
 K94='PR 9894 kernel job 158300828382 (merged gate eb80d42a811)'
 for r in rows:
     if 'a_thin_lemons_lune_and_half' in r[3]: r[4]='default/1e-6'; r[5]+='; '+K94

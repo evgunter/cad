@@ -12,9 +12,10 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   merged-gate columns count only tests rerun there: the slow set and mesh by
   this lane, topo's and sweep's fast sets by the merge lane, default eps.
 - `repins-owed.tsv`: existing tests whose expectation has still to change when
-  the gate lands, what each pins today and what it would pin. The slow-set rows
-  were measured at `9053a00a6d` and are being rerun at `300744510a`: some may
-  be settled there already.
+  the gate lands, what each pins today and what it would pin. Rerun
+  at `300744510a`, which took four off: the far-off plate, two `sym_9` counts
+  and the public surface door (that one by its source, as the build measured
+  carries a patch the test would trip on).
 - `repinned.tsv`: existing tests whose expectation the gate branch has changed
   already, `a706d710cd` to `300744510a`, read from the diff and not run. "Not
   the gate's" marks a kernel fix made on the branch, which lands with it. A

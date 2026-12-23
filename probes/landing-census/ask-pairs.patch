@@ -1,0 +1,232 @@
+diff --git a/crates/topo/src/carry.rs b/crates/topo/src/carry.rs
+index 3aa8051a79..181bf8af58 100644
+--- a/crates/topo/src/carry.rs
++++ b/crates/topo/src/carry.rs
+@@ -31,7 +31,7 @@
+ //! of its source ([`FinishedOperand::image_of`]): its faces are compared
+ //! by key and boundary keys, the shape up to isometry keeping the verdict.
+ 
+-use std::collections::BTreeMap;
++use std::collections::{BTreeMap, BTreeSet};
+ use std::sync::Arc;
+ 
+ use geom_core::Real;
+@@ -52,6 +52,65 @@ pub struct FinishedOperand<T: Real> {
+     image: bool,
+ }
+ 
++// MEASUREMENT ONLY: a face by its surface, sense, loops, and each slot's
++// point and edge carrier, in walk order; bit for bit, by value, no key.
++fn measure_face<T: Real>(body: &Body<T>, face: FaceKey, b: &Boundary) -> u64 {
++    use core::hash::{Hash as _, Hasher as _};
++    let mut h = std::collections::hash_map::DefaultHasher::new();
++    format!("{:?}", body.face_surface(face)).hash(&mut h);
++    (b.sense, &b.loops).hash(&mut h);
++    for slot in &b.slots {
++        if let Some(v) = body.get_vertex(slot.vertex) {
++            format!("{:?}", body.point_of(slot.vertex, v)).hash(&mut h);
++        }
++        if let Some(c) = slot.edge.and_then(|e| body.edge(e)).and_then(|e| e.certified()) {
++            format!("{:?}", c.carrier()).hash(&mut h);
++        }
++    }
++    h.finish()
++}
++
++fn measure_faces<T: Real>(body: &Body<T>) -> BTreeMap<FaceKey, (u64, Boundary)> {
++    body.faces()
++        .filter_map(|(k, _)| {
++            let b = boundary_of(body, k)?;
++            Some((k, (measure_face(body, k, &b), b)))
++        })
++        .collect()
++}
++
++// MEASUREMENT ONLY: a body by its faces' prints.
++pub(crate) fn measure_print<T: Real>(body: &Body<T>) -> u64 {
++    use core::hash::{Hash as _, Hasher as _};
++    let mut prints: Vec<u64> = measure_faces(body).values().map(|f| f.0).collect();
++    prints.sort_unstable();
++    let mut h = std::collections::hash_map::DefaultHasher::new();
++    (core::any::type_name::<T>(), prints).hash(&mut h);
++    h.finish()
++}
++
++// MEASUREMENT ONLY: of `pairs`, how many this process has met before: the
++// two faces' prints and how their boundaries share.
++pub(crate) fn measure_repeats<T: Real>(
++    body: &Body<T>,
++    pairs: impl Iterator<Item = (FaceKey, FaceKey)>,
++) -> usize {
++    use core::hash::{Hash as _, Hasher as _};
++    static SEEN: std::sync::Mutex<BTreeSet<u64>> = std::sync::Mutex::new(BTreeSet::new());
++    let faces = measure_faces(body);
++    let mut again = 0;
++    for (a, b) in pairs {
++        let (Some(x), Some(y)) = (faces.get(&a), faces.get(&b)) else { continue };
++        let (x, y) = if x.0 <= y.0 { (x, y) } else { (y, x) };
++        let mut h = std::collections::hash_map::DefaultHasher::new();
++        (core::any::type_name::<T>(), a == b, x.0, y.0, shares(&x.1.slots, &y.1.slots)).hash(&mut h);
++        if let Ok(mut seen) = SEEN.lock() {
++            again += usize::from(!seen.insert(h.finish()));
++        }
++    }
++    again
++}
++
+ impl<T: Real> core::fmt::Debug for FinishedOperand<T> {
+     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+         f.debug_struct("FinishedOperand")
+@@ -62,6 +121,11 @@ impl<T: Real> core::fmt::Debug for FinishedOperand<T> {
+ }
+ 
+ impl<T: Real> FinishedOperand<T> {
++    // MEASUREMENT ONLY.
++    pub(crate) fn measured(&self) -> u64 {
++        measure_print(&self.body)
++    }
++
+     /// A finished body and tier 3's facts on it.
+     pub(crate) fn of(body: Arc<Body<T>>, facts: Arc<Tier3Facts<T>>) -> Self {
+         Self {
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 12fef91a5e..f8380cbeef 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -12917,6 +12917,34 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+                 } else {
+                     carry.asked(&faces)
+                 };
++                if std::env::var_os("CAD_COUNT_LOG").is_some() {
++                    let n = faces.len();
++                    let (kind, pairs) = match &asked {
++                        crate::clearance::Asked::Every => ("every", n * (n + 1) / 2),
++                        crate::clearance::Asked::Nothing => ("nothing", 0),
++                        crate::clearance::Asked::These(p) => ("these", p.len()),
++                    };
++                    let again = match &asked {
++                        crate::clearance::Asked::Every => crate::carry::measure_repeats(
++                            body,
++                            faces.iter().enumerate().flat_map(|(i, &a)| {
++                                faces[i..].iter().map(move |&b| (a, b))
++                            }),
++                        ),
++                        crate::clearance::Asked::Nothing => 0,
++                        crate::clearance::Asked::These(p) => {
++                            crate::carry::measure_repeats(body, p.iter().copied())
++                        }
++                    };
++                    let ops: Vec<String> =
++                        operands.iter().map(|o| format!("{:x}", o.measured())).collect();
++                    MEASURED.set(format!(
++                        "{:x}\t{}\t{kind}\t{n}\t{}\t{pairs}\t{again}",
++                        crate::carry::measure_print(body),
++                        ops.join(","),
++                        n * (n + 1) / 2
++                    ));
++                }
+                 solid_embedding_finding(&geometric, faces, asked, band)
+             })
+             .collect();
+@@ -13562,7 +13590,58 @@ where
+         return None;
+     }
+     let body = of.body();
+-    let crossing = match embedded_at_rest(of, faces, asked, band, GATE_BUDGETS).verdict {
++    let again = (faces.clone(), asked.clone());
++    let named = MEASURED.with(|m| {
++        let v = m.take();
++        m.set(v.clone());
++        v
++    });
++    let t = std::time::Instant::now();
++    let report = embedded_at_rest(of, faces, asked, band, GATE_BUDGETS);
++    let secs = t.elapsed().as_secs_f64();
++    measure_ask::<T>(secs, &report);
++    if secs > 0.5
++        && let Some(path) = std::env::var_os("CAD_PAIR_LOG")
++    {
++        use std::io::Write as _;
++        let (faces, asked) = again;
++        let pairs: Vec<(FaceKey, FaceKey)> = match asked {
++            crate::clearance::Asked::These(p) => p.into_iter().collect(),
++            _ => faces
++                .iter()
++                .enumerate()
++                .flat_map(|(i, &a)| faces[i..].iter().map(move |&b| (a.min(b), a.max(b))))
++                .collect(),
++        };
++        let kind = |f| body.face_surface(f).map_or("none".to_owned(), |s| format!("{:?}", s.kind()));
++        for pair in pairs {
++            let t = std::time::Instant::now();
++            let one = embedded_at_rest(
++                of,
++                faces.clone(),
++                crate::clearance::Asked::These([pair].into()),
++                band,
++                GATE_BUDGETS,
++            );
++            let r = &one.receipt;
++            let line = format!(
++                "{}\t{}\t{secs:.3}\t{pair:?}\t{} {}\t{:.4}\t{}\t{}\t{}\t{}\n",
++                std::env::var("NEXTEST_TEST_NAME").unwrap_or_default(),
++                named.split('\t').next().unwrap_or_default(),
++                kind(pair.0),
++                kind(pair.1),
++                t.elapsed().as_secs_f64(),
++                r.splits,
++                r.discharged,
++                r.certified,
++                matches!(one.verdict, Embedding::Embedded),
++            );
++            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
++                let _ = f.write_all(line.as_bytes());
++            }
++        }
++    }
++    let crossing = match report.verdict {
+         Embedding::Embedded => return None,
+         Embedding::Refused(refusal) => {
+             return Some(ValidationError::EmbeddingUncertified {
+@@ -23271,3 +23350,41 @@ pub(crate) mod offset_read_tally {
+         TALLY.with(|t| t.replace((0, 0)))
+     }
+ }
++
++thread_local! {
++    static MEASURED: std::cell::Cell<String> = const { std::cell::Cell::new(String::new()) };
++}
++
++// MEASUREMENT ONLY: one line per ask of the at-rest gate, appended to
++// $CAD_COUNT_LOG: test, scalar, body, operands, asked, faces, pairs in all,
++// pairs asked, those of them this process asked before, seconds, embedded, candidates, splits, discharged, certified,
++// abandoned, and the frames of the stack that name the door.
++fn measure_ask<T>(secs: f64, report: &crate::clearance::EmbeddingReport) {
++    use std::io::Write as _;
++    let Some(path) = std::env::var_os("CAD_COUNT_LOG") else { return };
++    let r = &report.receipt;
++    let stack = format!("{}", std::backtrace::Backtrace::force_capture());
++    let frames: Vec<&str> = stack
++        .lines()
++        .filter_map(|l| l.split_once(": ").map(|x| x.1.trim()))
++        .filter(|l| ["topo::", "sweep::", "editor_core::", "step_import::", "mesh::", "all::"].iter().any(|c| l.contains(c)))
++        .filter(|l| !l.contains("validate::") && !l.contains("measure"))
++        .take(14)
++        .collect();
++    let line = format!(
++        "{}\t{}\t{}\t{secs:.5}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
++        std::env::var("NEXTEST_TEST_NAME").unwrap_or_default(),
++        std::any::type_name::<T>(),
++        MEASURED.take(),
++        matches!(report.verdict, crate::clearance::Embedding::Embedded),
++        r.candidates,
++        r.splits,
++        r.discharged,
++        r.certified,
++        r.abandoned,
++        frames.join(" < ")
++    );
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
++        let _ = f.write_all(line.as_bytes());
++    }
++}
