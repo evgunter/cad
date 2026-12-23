@@ -6,7 +6,7 @@
 - Brief `briefs/review-singular-charts.md` @ 4ced43a8446 on `embed/w3-briefs`, the same for either arm. Protocol a1a39cc344c.
 - Implementer: session_018u3gVFySqwTPZD8NPhgX7v, Opus 5.6. Dispatched 2026-12-23T00:54:29Z, reported 04:25:09Z.
 - **R1**: session_018u3gVJVkZ5PnBnbPV2UH3w (requested `fable`), dispatched 2026-12-23T04:31:47Z.
-- R1 reported 2026-12-23T05:05:10Z (33 min): APPROVE-WITH-FIXES, 0 MAJOR / 5 MINOR / 3 NOTE. Served by Fable 5.2. Verbatim in `PR-9896-R1.md`. No MAJOR, so no second review runs. Tokens: read when its session had closed its turn (below).
+- R1 reported 2026-12-23T05:05:10Z (33 min): APPROVE-WITH-FIXES, 0 MAJOR / 5 MINOR / 3 NOTE. Served by Fable 5.2. Verbatim in `PR-9896-R1.md`. No MAJOR, so no second review runs. Tokens: input 89, output 60,659, cache write 238,084, cache read 9,637,407.
 
 ## Adjudication (orchestrator, UNBLINDED, 05:09Z)
 
