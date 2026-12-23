@@ -4582,6 +4582,6 @@ falsified in full.
 
 ## 2026-12-23 22:40Z — a person's two reports: false warnings, and a sphere that is hard to make
 
-- **"Why is this getting unproven coincidence warnings?"** They are false. A flat cut across a rounded edge records its own crossing as a coincidence. Filed on heldrecords as `a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made` (P1), and worked here on `ux/crossing-read-back`. A rectangle's straight edges do not get it, which is why no corpus row of ours showed it.
+- **"Why is this getting unproven coincidence warnings?"** They are false. A flat cut across a rounded edge records its own crossing as a coincidence. Filed on heldrecords as `a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made` (P1), and worked here on `ux/crossing-read-back`. A rectangle's straight edges do not get it.
 - **"You can't select the axis by just clicking the straight part of the semicircle."** This is `the-revolve-axis-is-not-drawn`, parked behind three large SELFREF units that its kernel half turns out not to need. U7 is worked now, on `ux/axis-line`; the viewer's pick follows on its types.
 - Filed `making-a-sphere-takes-a-half-disc-and-an-axis-typed-by-hand` (P2, design) for what is left once the axis can be picked.
