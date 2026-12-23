@@ -49081,6 +49081,15 @@ mod presentation_rows {
                 span,
             );
             rim.arc = Some((section, (iv0(span.0), iv0(span.1))));
+            if rise == 0.0 && bend == 0.0 {
+                // The wall's own circle, a coordinate line of its chart.
+                rim.uses[0].image = Some([p2((1.0, 0.5)), p2((1.0 + 0.5 * way, 0.5))]);
+                rim.uses[0].iso = Some(Iso {
+                    held: Axis::V,
+                    at: iv0(0.5),
+                    full: false,
+                });
+            }
             rim
         }
 
