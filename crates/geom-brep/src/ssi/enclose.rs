@@ -4445,10 +4445,23 @@ pub(super) mod tests {
         }
     }
 
+    /// The unit square in a tilted plane, its control net a square's four
+    /// corners.
+    fn flat_square() -> NurbsSurface<f64> {
+        let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1)
+            .expect("clamped linear");
+        let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+            .map(|(u, v)| Point3::new(0.4 + 0.8 * u, 0.3 + v, 0.2 + 0.6 * u))
+            .to_vec();
+        NurbsSurface::new(k.clone(), k, control, vec![1.0; 4]).expect("the square")
+    }
+
     /// A curved partner of each kind and a wall by it: the nearly
     /// osculating pair, and a rational wall against a cylinder and a
-    /// torus.
-    fn curved_pairs() -> [(&'static str, NurbsSurface<f64>, Surface<f64>); 3] {
+    /// torus; and a flat square against each, whose legs tie. The nearly
+    /// osculating wall is a square too: a seat that took the longest leg
+    /// would choose between equal ones by their rounding.
+    fn curved_pairs() -> [(&'static str, NurbsSurface<f64>, Surface<f64>); 6] {
         let (osculating, unit) = nearly_osculating();
         let torus = Surface::Torus {
             frame: geom::Frame::new(
@@ -4461,7 +4474,14 @@ pub(super) mod tests {
         [
             ("nearly osculating", osculating, unit),
             ("a cylinder", rational_wall(0.0), cylinder()),
-            ("a torus", rational_wall(0.0), torus),
+            ("a torus", rational_wall(0.0), torus.clone()),
+            (
+                "a flat square and a sphere",
+                flat_square(),
+                nearly_osculating().1,
+            ),
+            ("a flat square and a cylinder", flat_square(), cylinder()),
+            ("a flat square and a torus", flat_square(), torus),
         ]
     }
 
@@ -4537,6 +4557,8 @@ pub(super) mod tests {
     ///
     /// Red against the readings taken on the wall's world boxes: the
     /// fixed map alone turns that margin from zero-free to straddling.
+    /// Red too against a seat on the longest leg ([`first_long`]): the
+    /// fixed map alone picks another of the square wall's equal legs.
     #[test]
     fn a_rigidly_mapped_pair_reads_a_curved_partner_as_seated() {
         use super::super::residual::ImplicitForm;
