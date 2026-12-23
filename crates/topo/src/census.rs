@@ -12278,19 +12278,25 @@ fn face_points<T: Real>(body: &Body<T>, f: FaceKey) -> Vec<Point3<T>> {
 
 /// **The face pairs an earlier arm found meeting**, both orders: the
 /// faces holding the two cells that a finding of `standing` names as a
-/// touch or a pierce. A pair left out is only asked the search: one found
-/// meeting over an area is, as no body is known where arm 1 comes to such
-/// a pair and no touch of its cells is named.
+/// touch or a pierce.
 ///
 /// No reading parts such a pair: its faces stand within a few of the
 /// band's zeros of each other, and [`faces_apart`] clears two faces only
 /// past a [`sweep_pad`] for each
 /// (`decided_meeting_rows::no_reading_parts_a_pair_decided_to_meet`).
 ///
-/// **A touch of two edges, one of them curved, is left out**: its
-/// meeting's verdicts are off the log (`curved::meet_unlogged`), so where
-/// the meeting stops on a limit over a box and not at the witness, only
-/// the search's own decisions keep the two runs asking alike.
+/// A pair that this leaves out costs a search and changes no answer. Two
+/// kinds are left out:
+///
+/// - **A finding whose verdicts are off the log excuses nothing.** A
+///   meeting of curves (`curved::meet_unlogged`) may stop on a limit over
+///   a box and not at the witness. Were its touch read here, one run would
+///   search where the other did not, with no escalation to say why. So a
+///   touch of two edges, one of them curved, is not read. An edge resting
+///   in a face is: its cuts are such meetings, but each piece between them
+///   is placed on the log before it is a finding.
+/// - **A pair found meeting over an area**: no known body brings one to
+///   arm 1 without a touch of its cells.
 fn decided_meetings<T: Real>(
     body: &Body<T>,
     geo: &Geo<T>,
