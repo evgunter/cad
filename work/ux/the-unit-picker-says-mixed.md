@@ -2,10 +2,12 @@
 id: the-unit-picker-says-mixed
 kind: issue
 title: a row whose fields are written in two units reads only 'mixed', which says neither unit
-status: open
+status: review
 opened: 2026-12-13
 priority: P3
 cost: E
+branch: ux/narrow-window
+pr: 10166
 ---
 
 

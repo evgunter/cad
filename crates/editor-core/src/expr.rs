@@ -208,6 +208,9 @@ pub enum DimensionError {
     /// is exact, so an unrepresentable one is refused rather than
     /// rounded to the nearest end of the range.
     CountOutOfRange,
+    /// A finite number offered as a count that has a fraction: it is
+    /// refused rather than cut to the whole number under it.
+    CountNotWhole,
     /// A written quantity's display unit measures a different quantity
     /// than its dimension (`mm` can only suffix a `Length`; `deg` only
     /// an `Angle`; a `Scalar` takes no unit). LIB-SWITCH §4g: the
@@ -301,6 +304,7 @@ impl core::fmt::Display for DimensionError {
                 "the count does not fit a 64-bit integer: counts are exact, so an \
                  unrepresentable one is refused rather than rounded",
             ),
+            Self::CountNotWhole => f.write_str("a count is a whole number"),
             Self::DisplayUnitMismatch { unit, literal } => write!(
                 f,
                 "the display unit measures {unit} but the literal is {literal}"
