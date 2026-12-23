@@ -183,6 +183,8 @@ mod moved_copy_pick;
 mod msolve3_placer_refused;
 #[path = "msolve5_unplaced_read_badge.rs"]
 mod msolve5_unplaced_read_badge;
+#[path = "node_badges.rs"]
+mod node_badges;
 #[path = "node_labels.rs"]
 mod node_labels;
 #[path = "offers.rs"]
@@ -227,6 +229,8 @@ mod prefs;
 mod probe_6356;
 #[path = "product_door.rs"]
 mod product_door;
+#[path = "product_door_words.rs"]
+mod product_door_words;
 #[path = "product_group.rs"]
 mod product_group;
 #[path = "profile_draw.rs"]
@@ -241,6 +245,8 @@ mod refusal_concision_edits;
 mod review_6302;
 #[path = "review_9792.rs"]
 mod review_9792;
+#[path = "review_9997.rs"]
+mod review_9997;
 #[path = "review_bundle_r1.rs"]
 mod review_bundle_r1;
 #[path = "review_denotes_body.rs"]
@@ -297,8 +303,6 @@ mod subtract_tool_seat;
 mod takeovers;
 #[path = "theme.rs"]
 mod theme;
-#[path = "tree_badges.rs"]
-mod tree_badges;
 #[path = "trials.rs"]
 mod trials;
 #[path = "undo_tree.rs"]

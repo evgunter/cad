@@ -92,11 +92,11 @@ use crate::camera::{Camera, CameraError};
 use crate::display::DisplayView;
 use crate::generation::Generation;
 use crate::input::{PickAction, ViewportSize};
+use crate::nodes::DrawnBody;
 use crate::scene::{DisplayTolerance, SceneError, SceneMesh, ScenePart};
 use crate::session::{
     EdgeSelection, FaceSelection, Hovered, Selection, SessionOp, VertexSelection,
 };
-use crate::tree::DrawnBody;
 use crate::world::Shown;
 
 /// One drawn face patch, addressed the way selection speaks: the node
@@ -512,14 +512,14 @@ impl Say for IdMapError {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for IdMapError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -544,14 +544,14 @@ impl Say for PickIndexError {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for PickIndexError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -597,14 +597,14 @@ impl Say for UndrawnBody {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for UndrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -755,7 +755,7 @@ impl DrawnKind for Patches {
         eval: &Evaluation<f64>,
     ) -> Result<Vec<Result<StableName, UnnamedEntity>>, NameLookupError> {
         // standing-read: admitted — a `PickIndexError::Names` refuses the whole index, and
-        // `frame::index_badge` says it Actionable in its own words: louder than the tree, never
+        // `frame::index_badge` says it Actionable in its own words: louder than the graph, never
         // quieter
         part.patch_names(eval)
     }
@@ -783,7 +783,7 @@ impl DrawnKind for Edges {
         eval: &Evaluation<f64>,
     ) -> Result<Vec<Result<StableName, UnnamedEntity>>, NameLookupError> {
         // standing-read: admitted — a `PickIndexError::Names` refuses the whole index, and
-        // `frame::index_badge` says it Actionable in its own words: louder than the tree, never
+        // `frame::index_badge` says it Actionable in its own words: louder than the graph, never
         // quieter
         part.boundary_names(eval)
     }
@@ -1454,7 +1454,7 @@ impl PickIndex {
         let delta = key.delta().get();
         Self::assemble(doc, eval, key, |node, bodies| match bodies {
             // standing-read: admitted — held as an `UndrawnBody`; `frame::index_badge` says only a
-            // copy `tree::cause_row` names no row for, whose standing the tree draws unchanged
+            // copy `nodes::cause_row` names no row for, whose standing the graph draws unchanged
             None => NodePick::build_all(eval, node, delta, tol),
             Some(bodies) => bodies
                 .iter()
@@ -1737,13 +1737,13 @@ impl PickIndex {
     /// **The one body this picture draws of `node`**, or `None` where it
     /// draws none or several: what a node picked whole in the graph says
     /// of a body.
-    pub fn only_body_of(&self, node: RecipeNodeId) -> Option<crate::tree::DrawnBody> {
+    pub fn only_body_of(&self, node: RecipeNodeId) -> Option<crate::nodes::DrawnBody> {
         let mut drawn = self.parts().iter().filter(|part| part.node() == node);
         let only = drawn.next()?;
         drawn
             .next()
             .is_none()
-            .then(|| crate::tree::DrawnBody::new(node, only.body()))
+            .then(|| crate::nodes::DrawnBody::new(node, only.body()))
     }
 
     /// **Whether the drawn body `body` of `node` is outside the
@@ -3975,7 +3975,7 @@ impl core::fmt::Display for VertexNameFault {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -4019,14 +4019,14 @@ impl Say for PatchNameFault {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for PatchNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -4093,14 +4093,14 @@ impl Say for EdgeNameFault {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for EdgeNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -4163,14 +4163,14 @@ impl Say for EdgeNamesRefused {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for EdgeNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -4218,14 +4218,14 @@ impl Say for VertexNamesRefused {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for VertexNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -4263,14 +4263,14 @@ impl Say for PickError {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for PickError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -4321,7 +4321,7 @@ mod tests {
                 copy.to_string(),
                 format!(
                     "a node not in this document is not drawn: {}",
-                    crate::tree::said(&Said(&error, Speaker::TAG.about(node)).sentence())
+                    crate::nodes::said(&Said(&error, Speaker::TAG.about(node)).sentence())
                 ),
                 "the copy's sentence for {error:?}"
             );
@@ -4329,7 +4329,7 @@ mod tests {
     }
 
     /// **A copy that has a value and cannot be drawn is said loudly**:
-    /// no tree row reports it, so the badge names the copy, in the
+    /// no node row reports it, so the badge names the copy, in the
     /// build's own words, `Actionable`. No document reaches such a
     /// refusal today, so the plate's one copy is built through the
     /// index's own walk with its build answering a tessellation refusal.
@@ -4362,13 +4362,13 @@ mod tests {
         .expect("a copy that cannot be drawn does not refuse the index");
         assert!(index.parts().is_empty(), "the copy is not drawn");
         let badge = crate::frame::index_badge(None, Some(&index), Some((&doc, &eval)))
-            .expect("the copy has a value, so no tree row reports it: the badge does");
+            .expect("the copy has a value, so no node row reports it: the badge does");
         assert_eq!(badge.tone(), crate::frame::Tone::Actionable);
         assert_eq!(
             badge.label(),
             format!(
                 "picture: {}",
-                crate::tree::said(
+                crate::nodes::said(
                     &Said(
                         &UndrawnBody {
                             node: copy,
@@ -4382,7 +4382,7 @@ mod tests {
             "the copy, by name, in the build's own words"
         );
         assert!(
-            crate::tree::said_in(&doc, badge.said()).contains(&crate::tree::name_of(&doc, copy)),
+            crate::nodes::said_in(&doc, badge.said()).contains(&crate::nodes::name_of(&doc, copy)),
             "the label names the copy: {}",
             badge.label()
         );
@@ -4410,7 +4410,7 @@ mod tests {
             PatchNameFault::Unnamed { id: 9, error }.to_string(),
             format!(
                 "id 9, a drawn patch: {}",
-                crate::tree::said(&Said(&error, Speaker::TAG).sentence())
+                crate::nodes::said(&Said(&error, Speaker::TAG).sentence())
             )
         );
     }

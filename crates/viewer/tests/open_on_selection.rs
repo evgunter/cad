@@ -474,7 +474,7 @@ mod driven {
     /// The label of the node selected.
     fn selected(d: &Driver) -> String {
         match d.session().selection() {
-            Selection::Node(node) => viewer::tree::name_of(d.session().committed_doc(), *node),
+            Selection::Node(node) => viewer::nodes::name_of(d.session().committed_doc(), *node),
             other => panic!("a node is selected: {other:?}"),
         }
     }

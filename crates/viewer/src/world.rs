@@ -377,7 +377,7 @@ impl RunStanding {
                 // A family evaluated once per member built, as its members
                 // did: it lacks no value a reader reads.
                 // standing-read: admitted — `RunStanding::of` asks only whether a node built (a
-                // value, or a family evaluated once per member); the tree's re-read moves a
+                // value, or a family evaluated once per member); the graph's re-read moves a
                 // standing between failed and poisoned, never to or from a value, and the hover on
                 // a stand-in names its reader as the document says it
                 .filter(|&node| run.built(node).is_err())
@@ -926,7 +926,7 @@ pub fn stands_on(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     node: RecipeNodeId,
-) -> Option<crate::tree::DrawnBody> {
+) -> Option<crate::nodes::DrawnBody> {
     let rows = |at: RecipeNodeId, of: fn(pncad::document::OperandSlot) -> bool| {
         doc.node(at)
             .into_iter()
@@ -983,7 +983,7 @@ pub fn stands_on(
             .iter()
             .any(|drawn| drawn.draws(at, body));
     (drawn && !at_and_after(doc, [&node]).contains(&at))
-        .then(|| crate::tree::DrawnBody::new(at, body))
+        .then(|| crate::nodes::DrawnBody::new(at, body))
 }
 
 /// **What `node` is built on**: everything it reads as a body, at any
@@ -1356,9 +1356,9 @@ fn repoint_offer_on(
 /// second half is its node's body 1. `None` for a variable no operation
 /// defines: a placement's piece ([`Doc::pick`]) is a piece of a copy,
 /// whose index among the bodies the copy draws the read does not say.
-pub fn read_body(doc: &Doc<ProfileProgram>, var: VarId) -> Option<crate::tree::DrawnBody> {
+pub fn read_body(doc: &Doc<ProfileProgram>, var: VarId) -> Option<crate::nodes::DrawnBody> {
     let (operation, port) = doc.defined_by(var)?;
-    Some(crate::tree::DrawnBody::new(operation, u32::from(port)))
+    Some(crate::nodes::DrawnBody::new(operation, u32::from(port)))
 }
 
 /// **The original body of `node`**: down the copies `node` is a copy of
@@ -1794,7 +1794,7 @@ pub fn drawn_space(
         [Some(space)] => Ok(*space),
         [None] | [] => Err(DrawnSpaceFault::NoSpace),
         _ => Err(DrawnSpaceFault::InSpaces(InSpaces {
-            node: crate::tree::Named::of(doc, node),
+            node: crate::nodes::Named::of(doc, node),
             spaces: spaces
                 .iter()
                 .flatten()
@@ -1820,7 +1820,7 @@ pub enum DrawnSpaceFault {
 #[derive(Debug, Clone, PartialEq)]
 pub struct InSpaces {
     /// The node, as the document held it.
-    pub node: crate::tree::Named,
+    pub node: crate::nodes::Named,
     /// The spaces it is drawn in, in id order, as the document held
     /// them.
     pub spaces: Vec<pncad::document::SpokenSpace>,
@@ -1848,14 +1848,14 @@ impl core::fmt::Display for InSpaces {
             .spaces
             .iter()
             .map(|space| {
-                crate::tree::said(
+                crate::nodes::said(
                     // docless-speaker: admitted — `InSpaces`' `Display`, its spaces already spoken
                     // by the document that raised it
                     &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
                 )
             })
             .collect();
-        let spaces = crate::tree::listed(&said);
+        let spaces = crate::nodes::listed(&said);
         write!(
             f,
             "{node} is drawn through copies in {spaces}, so it stands in no one space: pick \

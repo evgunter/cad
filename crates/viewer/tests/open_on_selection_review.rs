@@ -166,7 +166,7 @@ fn review_every_selection_opens_as_its_click() {
     for node in doc.ids() {
         for (port, var) in doc.outputs(node).into_iter().enumerate() {
             picks.push((
-                format!("output {port} of {}", viewer::tree::name_of(doc, node)),
+                format!("output {port} of {}", viewer::nodes::name_of(doc, node)),
                 Selection::Variable(var),
             ));
         }
@@ -175,7 +175,7 @@ fn review_every_selection_opens_as_its_click() {
         picks.push((
             format!(
                 "edge of {} body {}",
-                viewer::tree::name_of(doc, part.node()),
+                viewer::nodes::name_of(doc, part.node()),
                 part.body()
             ),
             Selection::Edge(EdgeSelection {
