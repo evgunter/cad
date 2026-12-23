@@ -4566,18 +4566,6 @@ impl CubeEnd {
     }
 }
 
-/// **Whether every point of `node` stands within ε of every point of
-/// `end`** in space, in metres (C2's node end): a node read in a box is
-/// read at the box's farthest. A distance that does not certify is not
-/// within ε.
-fn stands_within(node: Box3, end: Box3, band: Band) -> bool {
-    use geom_core::interval::certification::Certification;
-    let squares =
-        [node.x - end.x, node.y - end.y, node.z - end.z].map(|c| Certification::powi(c, 2));
-    let far = Certification::sqrt(squares[0] + squares[1] + squares[2]);
-    far.is_certified() && far.hi() <= band.zero()
-}
-
 /// **Which ends of an ℝ³ chain are nodes** (C2's node end), at a cone's
 /// apex or a crossing tangency, with each one's cube
 /// ([`SsiTube::Spatial`]'s `nodes`).
@@ -4649,6 +4637,7 @@ fn stands_within(node: Box3, end: Box3, band: Band) -> bool {
 /// refuses the box that holds its apex (a carrier read at rest along a
 /// ruling into the apex).
 ///
+/// [`stands_within`]: super::node::stands_within
 /// [`NODE_END_SEED`]: super::node::NODE_END_SEED
 /// [`apex_alone`]: super::enclose::apex_alone
 /// [`node_cube_half`]: super::march::node_cube_half
@@ -4703,7 +4692,7 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
         // crossing within ε of the end as well, its partner tangent to
         // the cone as near the apex as this: at that distance the apex
         // reads as on the partner and the two are not told apart.
-        if apex.is_some_and(|(_, _, apex)| !stands_within(apex, end, band)) {
+        if apex.is_some_and(|(_, _, apex)| !super::node::stands_within(apex, end, band)) {
             return CubeEnd::Arc;
         }
         // The node and what its cube must hold: the apex, or the box the
@@ -4714,7 +4703,7 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
             None => {
                 use super::crossing::{CrossingRefusal as R, Reading};
                 match crossing(end.pad(seed)) {
-                    Reading::Node(zero) if stands_within(zero, end, band) => {
+                    Reading::Node(zero) if super::node::stands_within(zero, end, band) => {
                         (CubeNode::Crossing, Some(zero))
                     }
                     Reading::Refused(R::NotIsolated | R::PartnerUndecided | R::KindUndecided) => {
@@ -9047,8 +9036,7 @@ mod node_cube_rows {
     /// axis read for the distance.
     #[test]
     fn a_nodes_box_stands_within_eps_by_its_farthest_point() {
-        use super::stands_within;
-        use crate::ssi::enclose::Box3;
+        use crate::ssi::{enclose::Box3, node::stands_within};
         use geom_core::{Band, Point3};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let end = Point3::new(0.0, 0.0, 0.0);

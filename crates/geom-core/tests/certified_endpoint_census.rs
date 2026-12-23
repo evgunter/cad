@@ -604,16 +604,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/certify.rs",
-        39,
-        11,
-        "The 11 that ask are the chart tube's span-hull window (`span_hulls` refuses \
+        38,
+        10,
+        "The 10 that ask are the chart tube's span-hull window (`span_hulls` refuses \
          either window hull by name before padding it — a refused hull is NaI, and its NaN ends \
          name no window), and `cube_ends`' 6: `far`'s 4, a box's reach of the carrier's end, \
          which only select an apex or a link to try, each cube then held to \
          `contained_in` and claimed by `apex_alone` or the crossing's own reading; and the \
-         apex's value on the partner (2), read behind its own `is_certified()`, and \
-         `stands_within`'s 1, the upper end of a node's distance from an end, read behind its \
-         own `is_certified()`. Of the other 28, `NodeCubes::pad`'s 4 select a link's pad, the \
+         apex's value on the partner (2), read behind its own `is_certified()`. Of the other 28, `NodeCubes::pad`'s 4 select a link's pad, the \
          middle of the node's point and the gap of the link's hull from it: the limbs are read \
          over the padded box itself, so any pad is sound and a gap read wrong only narrows or \
          widens the tube. 16 are `T: Bounds` reads on the evaluation scalar and not \
@@ -703,12 +701,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     // (`hessian_over`'s two reads here stand without an argument).
     (
         "crates/geom-brep/src/ssi/node.rs",
-        28,
-        14,
-        "the 14 that ask are `krawczyk_split`'s 8 and `read_point`'s 2, the node's Krawczyk \
-         test and its critical-value door, moved here from `sweep/critical.rs` by PR 6897, and \
+        29,
+        15,
+        "the 15 that ask are `krawczyk_split`'s 8 and `read_point`'s 2, the node's Krawczyk \
+         test and its critical-value door, moved here from `sweep/critical.rs` by PR 6897, \
          `jet`'s 4, the closed rectangle the wall's jet is read over, read only once both its \
-         sides ask `is_certified()`. Of the other 14, `isolate_split`'s 8 compare the widths \
+         sides ask `is_certified()`, and `stands_within`'s 1, the upper end of a node's distance \
+         from an end, read behind its own `is_certified()`. Of the other 14, `isolate_split`'s 8 compare the widths \
          of a box and the next one `krawczyk_split` returns, which only choose whether to read again: each is `range` of \
          two `f64` ends or the meet of a box with an image `krawczyk_split` asks \
          `is_certified()` before it meets them; `read`'s 2 are the value's ceiling in metres, \

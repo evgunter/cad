@@ -26,7 +26,7 @@ ends that marches lay stand from theirs.
 
 An end is at a node where the node stands within ε of it in space, read
 at the farthest of the box the node is held in
-(`ssi::certify::stands_within`), the rule that PR 10021 holds a chart
+(`ssi::node::stands_within`), the rule that PR 10021 holds a chart
 chain's end to. The forty ε are how far a node is looked for, and measure nothing.
 
 **It was real, and a finished body held it.** Driven at 1e-6, 1e-9 and
