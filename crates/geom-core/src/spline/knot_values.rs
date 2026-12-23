@@ -58,8 +58,8 @@
 //! let w = geom_core::spline::Weights::new(vec![1.0, 2.0]).unwrap();
 //! let (ki, wi) = (k.included::<geom_core::Interval>(), w.included::<geom_core::Interval>());
 //! assert_eq!(ki.structure(), k.structure());
-//! assert!(ki.values().iter().zip(k.values()).all(|(i, x)| (i.lo(), i.hi()) == (*x, *x)));
-//! assert!(wi.values().iter().zip([1.0, 2.0]).all(|(i, x)| (i.lo(), i.hi()) == (x, x)));
+//! assert!(ki.values().iter().zip(k.values()).all(|(i, x)| i.ends().unwrap().pair() == (*x, *x)));
+//! assert!(wi.values().iter().zip([1.0, 2.0]).all(|(i, x)| i.ends().unwrap().pair() == (x, x)));
 //! assert_eq!(k.projected().values(), k.values());
 //! assert_eq!(w.projected().values(), [1.0, 2.0]);
 //! ```
