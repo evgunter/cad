@@ -204,6 +204,8 @@ sweep::all germ_plane_torus_frame::a_general_pose_builds_to_its_volume	JUNCTION-
 sweep::all germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares	TORUS-FITTED	runaway lane is filing the row	still refused	1v11/3v1	Edge 8v5	Departure at Edge	same stop		136.5
 sweep::all germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies	TORUS-FITTED	runaway lane is filing the row	still refused	4v1/5v5	Vertex 2v1	Departure at Vertex	same stop	vertex alone, kinds not read	52.8
 sweep::all germ_torus_doors::subtract_and_intersect_reach_the_doors_union_does	TORUS-FITTED	runaway lane is filing the row	still refused	4v1/7v5	Edge 14v1	Departure at Edge	same stop		85.8
+sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds	TORUS-FITTED	runaway lane is filing the row	still refused	2v3/5v1	Edge 4v1	Departure at Edge	same stop		477.7
+sweep::all section_end_poses::the_torus_square_lever_off_its_centre_builds_at_its_volumes	TORUS-FITTED	runaway lane is filing the row	still refused	2v3/5v1	Edge 4v1	Departure at Edge	same stop		408.6
 sweep::all spline_spiric_operands::a_poke_into_the_cavitys_torus_band_builds	TORUS-FITTED	runaway lane is filing the row	still refused	6v1/12v5	Edge 30v1	Departure at Edge	same stop		34.0
 sweep::all germ_plane_torus_frame::two_one_site_loops_on_one_face_pair_pass_the_dispatch	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		55.7
 sweep::all germ_plane_torus_spiric::every_point_of_the_spiric_box_on_the_one_face_torus_reads_its_side	TORUS-MERIDIAN	torus-meridian lane, diagnosis first	still refused	3v3/4v1	Edge 3v1	Departure at Edge	same stop		2.9
@@ -218,4 +220,11 @@ topo::all a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again
 topo::all a_vertex_read_by_two_sector_passes::a_touching_vertex_paired_on_the_face_builds_sound_in_every_op	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		1.5
 topo::all a_vertex_read_by_two_sector_passes::a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		2.2
 topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	UNRECORDED	meetings-no-record-states lane	still refused			BoundaryMeetsItself	same stop		3.1
+mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	passes						250.8
+sweep::all a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume	UNTRACED	none	still refused	1v1/4v1	Edge 8v1	BandGap	same stop		21.5
+sweep::all a_lofted_cylinder_less_a_ball_holds_its_volume::a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form	JUNCTION-A	PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)	still refused	4v1/12v3	Edge 21v1	Departure at Edge	same stop		48.2
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest	SPHERE-REFLEX	none	still refused	5v3/8v1	Edge 21v1	Departure at Edge	same stop		8.7
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_slab_round_the_prism_closes_a_ring_on_each_of_its_big_faces	LOFT-WALL	none	still refused	3v1/19v1	Edge 27v3	Departure at Edge	same stop		77.1
+sweep::all a_rod_down_the_donuts_tube_answers_its_chord_integral::a_rod_down_the_tubes_inner_side_answers_each_volume_its_chord_integral_does	UNTRACED	none	still refused	3v1/9v1	Edge 12v5	Departure at Edge	same stop		89.9
+sweep::all operand_gate_support_plates::plates_at_the_exact_support_of_a_frustum_and_a_torus_are_right_at_every_op	UNTRACED	none	still refused	1v1/5v1	Edge 11v1	BandGap	same stop		19.9
 topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	CUBIC-NET	none	still refused	1v1/3v1	Edge 7v1	Departure at Edge	another stop		7.2
