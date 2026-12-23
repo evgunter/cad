@@ -64,9 +64,11 @@ radius of about 900 at ε = 1e-12 and 9e5 at 1e-9, ten times the radii
 above. And a neighbour with no line in its reach is not widened; whether a
 walk can meet that was not shown.
 
-`on_canonical_sheet`'s other reader, `pole_band`, is not in this: the
-one-chart reading decides what it concedes there, and the pole slivers
-name the strip and drop nothing.
+`pole_band` reads the same slack, by `on_sheet` and not by
+`on_canonical_sheet`, and is not in this. Of its callers, the one-chart
+reading (`meets_on_shared`) decides what it concedes there, the pole
+slivers (`sphere_pole_slivers`) name the strip, and `SphereChain::of`
+places nothing in it: none drops a point.
 
 ## Owed
 

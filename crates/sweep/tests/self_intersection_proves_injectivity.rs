@@ -760,6 +760,39 @@ fn the_two_lunes_of_a_large_ball_hold() {
     }
 }
 
+/// **The one-chart reading takes its concession at the ball's own
+/// radius.** The two lunes of a ball of radius 460, turned about their
+/// axis so that the two rows of one meridian are stored several floats
+/// apart: at ε = 1e-12 that is wider than the band, so the pair is split
+/// and holds on its halves, and at a wider ε it is read whole.
+///
+/// *Breaks if* the reading is given the radius 1, or none: at 1e-12 the
+/// pair is then read whole too.
+#[test]
+fn a_large_turned_balls_rows_are_read_at_its_radius() {
+    use geom_core::{Affine3, Vec3};
+    let r = 460.133_862_604_475_5;
+    let p = |y: f64, b: f64| (Point2::new(0.0, y), b);
+    let mut lunes: Body<f64> =
+        revolved_about_y_at(vec![p(-r, 1.0), p(r, 0.0)], Revolution::Full, tol());
+    crate::seam_region_common::two_lunes(&mut lunes, tol());
+    let turn = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::new(0.0, 1.0, 0.0),
+        -2.545_685_692_760_056_6,
+    );
+    let turned =
+        topo::transform_rigid(&lunes, &geom_core::test_support::rigid(&turn, tol())).unwrap();
+    let report = injective(&turned, None, BUDGET);
+    assert_holds("the two lunes of a large turned ball", &report, &turned);
+    assert_eq!(
+        report.receipt.splits > 0,
+        tol().eps() <= 1e-12,
+        "{:?}",
+        report.receipt
+    );
+}
+
 /// **The flat cone**: the triangle `(0,0) (1,0) (0,k·ε)` revolved a full
 /// turn about `y`, in the sketch plane turned by `turn` (as built when
 /// `None`). The cone and the disc share the base circle and part at
