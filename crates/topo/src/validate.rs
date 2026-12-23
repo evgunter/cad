@@ -3157,7 +3157,8 @@ pub enum UnreadTie {
     /// end to another edge: the edge is read as one with the other, and is
     /// not cut.
     EdgeSpanOnTiedEdge,
-    /// Two edges along one curve.
+    /// Two edges along part of one curve: overlapping on one carrier, and
+    /// not running between the same two ends the same way round.
     EdgeCurve,
     /// Two line edges end to end that the class of tied edges names as
     /// one, but no record of their own states: a tie is never inferred
@@ -3221,7 +3222,7 @@ impl UnreadTie {
             Self::EdgeSpanOnTiedEdge => {
                 "two edges along part of one line where an edge is tied end to end to another"
             }
-            Self::EdgeCurve => "two edges along one curve",
+            Self::EdgeCurve => "two edges along part of one curve",
             Self::EdgeUnrecordedPair => "two edges on one segment that no record of their own ties",
             Self::EdgeFace => "an edge on a face that is not one overlap",
             Self::EdgeFaceOffPlanes => {
@@ -13028,6 +13029,53 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         };
         finished.embedded(band, &operands, &std::collections::BTreeSet::new(), &unread)?;
         Ok(finished)
+    }
+
+    /// **What the gate reads of `body` on `records`, tier 3's findings set
+    /// aside** ([`crate::test_support::asked_on_records`]): what confirming
+    /// the records and reading their sides refuses, and the embedding
+    /// question's verdict over every pair of `faces`, the ties kept as
+    /// [`Self::read_ties`] keeps them.
+    ///
+    /// # Errors
+    ///
+    /// A record the question reads as no tie.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn asked_on_records(
+        body: &Body<T>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: &crate::boolean::ContactRecords,
+        facts: &crate::Tier3Facts<T>,
+        faces: Vec<FaceKey>,
+        band: Band,
+    ) -> Result<(Vec<ValidationError>, crate::clearance::Embedding), Vec<crate::UnreadTie>>
+    where
+        T: geom_core::Certifies + geom_brep::ScalarLanes,
+    {
+        let region = Some(CertifiedLanes::<T>::held().region);
+        let read = crate::census::confirm_only(body, records, band, region);
+        let held = !read.no_lane.is_empty();
+        let crate::census::SelfTies {
+            ties,
+            unread,
+            sides,
+        } = crate::census::self_ties(body, records, held, band);
+        if !unread.is_empty() {
+            return Err(unread.into_iter().map(|(_, _, why)| why).collect());
+        }
+        let mut facts = facts.clone();
+        facts.keep_record_ties(body, ties, band);
+        let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
+        let budgets = crate::clearance::GATE_BUDGETS;
+        let verdict = crate::clearance::embedded_at_rest(
+            &of,
+            faces,
+            crate::clearance::Asked::Every,
+            band,
+            budgets,
+        )
+        .verdict;
+        Ok((read.refused.into_iter().chain(sides).collect(), verdict))
     }
 
     /// **Tier 3′'s ties** (`[topology.tiers]`, the finished body): the

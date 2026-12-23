@@ -74,3 +74,41 @@ On `embedgate/edge-curve-ties`; PR into `embedgate/gate`.
 - **Nothing more is read, and nothing new passes.** Every case still refuses typed. Only the kind changes.
 - **Pin:** `face_face_touch::a_bridges_floor_pinched_at_the_rods_touch_refuses_as_an_unnamed_point_meeting` (sweep). It is the bridged rod on the plate, holding its face–face record, and it refuses `SelfContactUnread { kind: EdgeCrossing }` alone. The mutant that keeps the old `EdgeCurve` turns it red. The two tests this row measured stay as they are: they hold valid bodies, red until the carry cites its meeting decision and the gate reads it (the crossing row).
 - **Census**, before = `cc4e2bca86`: the ci profile and the named sets with the slow set. No test moves from built to refused; each kind that moves is listed.
+
+## Reached by eleven tests (2026-12-23, the landing census)
+
+The slow set holds eleven `sweep` tests whose bodies tie two circles or
+arcs along one circle: a slit's two lips, and a rim that divides the face
+it lies in (`a_curved_keel_in_the_plane`, `a_curved_keel_on_the_floor_…`,
+`a_closed_rider_lying_in_a_face`). Each holds its edge–edge record.
+
+## Built (`embedgate/arcs-tied-end-to-end`)
+
+- **`census::ties::arcs_end_to_end`** ties two edges the census reads
+  overlapping along one curve where they run between the same two ends the
+  same way round. Shared ends alone do not say so, as they do for two
+  lines: two halves of a circle share both and lie apart, and two rings on
+  one vertex match either way. The census's point inside both edges and
+  their tangents there decide it. Any other overlap refuses `EdgeCurve`.
+- **A rim's chart curve** is read on the tied edge's name where the two
+  edges are stored as one carrier over one span
+  (`clearance::one_parameter`); stated otherwise, the rim carries none, and
+  a face that needs it refuses.
+- **The order of the four sheets round the edge.** Tier 3′ reads two arcs'
+  wedges at three points. Between them it is the embedding question's: it
+  asks every two of the four faces, those of one edge against those of the
+  other too, and none is carried from an operand's answer
+  (`RecordTies::faces_read`). Faces it shows to meet only along the edge
+  keep one order all along it, so one point's order is every point's.
+- **Two lips tangent along the edge** pass tier 3′: a sheet along the
+  other's bound is not inside it. The question is what refuses them, since
+  only its second-order arm parts tangent faces and it reads nothing across
+  a tie.
+
+Ten of the eleven tests pass. The eleventh,
+`a_rim_on_a_sphere_divides_its_face` with the keel turned 1.2, refuses past
+the tie: the ball's seam cuts its rim in two, and its two faces share two
+curved edges that meet at a vertex.
+
+Rows: `census::ties::kind_rows::two_arcs_are_one_edge_only_between_the_same_ends_one_way_round`;
+`crates/sweep/tests/two_rings_on_one_rim.rs`.

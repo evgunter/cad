@@ -331,6 +331,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // Tier 3's tied vertex, which every door's finish reads.
         "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
         "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",
+        // Tier 3′'s tie of two edges along one curve.
+        "tied_arcs_sense" => "whether two edges along one curve run the same way",
         // Tier 3's edge along a face inside its corner at a vertex.
         "edge_along_face_ray" => "whether an edge leaves a vertex along a face",
         "edge_along_face_bend" => "which way an edge leaving a vertex along a face bends off it",

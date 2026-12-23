@@ -290,14 +290,14 @@ pub struct Tier3Facts<T: geom_core::Real> {
 
 /// **The ties a solid's confirmed records make, as the injectivity
 /// question reads them** (`[topology.tiers]`, the finished body): two
-/// vertices one shared vertex, line edges tied end to end one shared
-/// edge. Derived at each finish from the records it confirmed; the
-/// records store no witness, and the one point kept here, a meeting's,
-/// is the confirm's own reading of the record's cells.
+/// vertices one shared vertex, edges tied end to end one shared edge.
+/// Derived at each finish from the records it confirmed; the records store
+/// no witness, and the one point kept here, a meeting's, is the confirm's
+/// own reading of the record's cells.
 #[derive(Clone, Debug)]
 pub(crate) struct RecordTies<T: geom_core::Real> {
     pub(crate) vertices: Vec<[VertexKey; 2]>,
-    /// **Each class of line edges tied end to end**, the least edge first,
+    /// **Each class of edges tied end to end**, the least edge first,
     /// each with whether it runs the other way from the least. Every pair
     /// of a class is a confirmed record of its own
     /// (`census::self_ties`).

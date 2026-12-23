@@ -1082,10 +1082,10 @@ pub mod test_support {
 
     pub use crate::boolean::levers::{
         GraftBridge, JoinedOperands, boolean_join_refusal, boolean_segment_sites,
-        boolean_through_the_join, face_describes, grafted_reverted_unrefused, maximal_faces_gate,
-        no_crossings_certificates, no_crossings_section_report, no_event_section_report,
-        ops_under_test, section_report, section_verdict, take_graft_bridges,
-        with_vertex_pairs_reversed,
+        boolean_through_the_join, face_describes, grafted_as_one_solid, grafted_reverted_unrefused,
+        maximal_faces_gate, no_crossings_certificates, no_crossings_section_report,
+        no_event_section_report, ops_under_test, section_report, section_verdict,
+        take_graft_bridges, with_vertex_pairs_reversed,
     };
     pub use crate::splitting::levers::{
         split_carrier_gate, split_reduce_unfinished, split_through_the_join,
@@ -1420,6 +1420,45 @@ pub mod test_support {
         } else {
             Err(findings)
         }
+    }
+
+    /// **A tied solid asked as the gate asks it, whatever tier 3 finds**:
+    /// for a row about two sheets on one curve whose body no door builds.
+    /// What confirming `records` and reading their sides refuses, and the
+    /// embedding question's verdict over every pair of `faces`, apart, so a row
+    /// can say which of the two holds it, and at which pair.
+    ///
+    /// The steps are the gate's, in its order: the records confirmed, the
+    /// ties read and kept, the question asked as it is at rest. What the gate
+    /// does that this does not:
+    /// - **tier 3**, whose findings are not made, the count of outer shells
+    ///   among them, and whose facts are not kept: the question reads
+    ///   [`crate::Geometric::fixture`]'s, every run and no edge's class;
+    /// - the coincidences tier 3 hands on, refused where no record backs
+    ///   them;
+    /// - stopping at what the confirmation or the sides refuse, which here
+    ///   is handed back beside the verdict;
+    /// - an operand's answers carried: every pair of `faces` is asked, and
+    ///   no other.
+    ///
+    /// # Errors
+    ///
+    /// The records the question has no reading for.
+    ///
+    /// # Panics
+    ///
+    /// Where `tol` has no band.
+    #[allow(clippy::expect_used)]
+    pub fn asked_on_records(
+        body: &Body<f64>,
+        records: &crate::ContactRecords,
+        faces: Vec<crate::FaceKey>,
+        tol: geom_core::Tol,
+    ) -> Result<(Vec<crate::ValidationError>, crate::clearance::Embedding), Vec<crate::UnreadTie>>
+    {
+        let band = geom_core::Band::linear(tol).expect("the tolerance has a band");
+        let fixture = crate::Geometric::fixture(body);
+        crate::AtRestBody::<f64>::asked_on_records(body, records, fixture.facts(), faces, band)
     }
 
     /// **`body` with its rows completed**, the finish's first act
