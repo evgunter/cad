@@ -266,9 +266,13 @@ where every attempt before it declined, so it can lose no discharge.
 | `die_composed#v18` | 304.3 s | 405.1 s | not run | not run |
 
 Each document's answer is the same in every column, and memory is within
-2 % but for `die_composed` at 512 (2.6 GB against 2.2). The 3.9 and 9 times
-above were measured on documents of arcs, whose forms are longer. How many
-of the tier's pinned discharges move was not measured.
+2 % but for `die_composed` at 512 (2.6 GB against 2.2).
+
+On documents of arcs it is dear, as above. The 22 rows of `m10_8`,
+`m10_9`, `m10_10` and `m10_bulge` that are not ignored took 437 s of CPU at
+256 bits and 1,338 s at a cap of 512, and at 1024 had not finished after
+2,541 s. The machine was shared. The same four rows fail at each cap on
+that scratch tree, so it says nothing of which discharges move.
 
 **What it would decide there.** Boxes with full-mantissa corners cut by a
 plane that moves or turns, each section edge on its two planes' line: a
