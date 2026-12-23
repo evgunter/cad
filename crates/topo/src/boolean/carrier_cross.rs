@@ -279,6 +279,11 @@ pub(super) fn stored_at<T: StoresCrossing + geom::StoresFoot>(
     Ok(stored_beside(t, swept, member, band))
 }
 
+/// A meeting's parameter on the swept span and the one held on the
+/// boundary edge, each as its body stores it, or why this scalar stores
+/// one of them not.
+type StoredMeeting<T> = Result<(T, Option<Held<T>>), StoreRefusal>;
+
 /// **A meeting's two parameters as the bodies store them**: `t` on `swept`
 /// ([`stored_at`]), and the one held on the boundary edge `at` names
 /// ([`held_on`]), each with the tangent of the equation it solves against
@@ -293,7 +298,7 @@ pub(super) fn stored_meeting<T: StoresCrossing + geom::StoresFoot>(
     (t, at): (T, FaceContainment),
     held: Option<Held<T>>,
     band: Band,
-) -> Result<Result<(T, Option<Held<T>>), StoreRefusal>, BooleanError> {
+) -> Result<StoredMeeting<T>, BooleanError> {
     let t = stored_at(y, swept, (t, at), band)?;
     let Some(Held { edge, t: s }) = held_on(at, held) else {
         return Ok(t.map(|t| (t, None)));

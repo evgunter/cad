@@ -1015,13 +1015,10 @@ fn an_edge_splits_with_a_spline_faces_boundary_at_the_models_tangents() {
     }
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls curved_face_arm, which
     // carries the bound; reads no bracket of its own
-    fn slid<B: Real>(slide: Dual<B>) -> [Dual<B>; 2]
-    where
-        Dual<B>: Bounds + crate::props::AtRestPolicy,
-    {
+    fn slid<T: Bounds + crate::props::AtRestPolicy>(slide: T) -> [T; 2] {
         let tol = Tol::witness();
         let band = geom_core::Band::linear(tol).unwrap();
-        let c = <Dual<B> as Real>::from_f64;
+        let c = T::from_f64;
         let cubic = [(-0.12, 0.0), (-0.02, 0.0), (0.08, 0.01), (0.18, 0.02)]
             .map(|(x, y)| Point3::new(x, y, 0.0));
         let (mut a, _, edge) = spline_sheet_placed(
@@ -1032,7 +1029,7 @@ fn an_edge_splits_with_a_spline_faces_boundary_at_the_models_tangents() {
             |p| Point3::new(c(p.x) + slide, c(p.y), c(p.z)),
         );
         let (mut b, face, _) =
-            spline_sheet_at::<Dual<B>>(&ARC_KNOTS, &CHORD_ON_Y, &[1.0; 3], Vec3::unit_z());
+            spline_sheet_at::<T>(&ARC_KNOTS, &CHORD_ON_Y, &[1.0; 3], Vec3::unit_z());
         let event = against_a_spline_face((&a, edge), (&mut b, face));
         let Ok(super::CurvedEvent::Pierce {
             t,
@@ -1053,8 +1050,8 @@ fn an_edge_splits_with_a_spline_faces_boundary_at_the_models_tangents() {
         [cut(&a, w, false), cut(&b, wy.unwrap(), true)]
     }
     let (over_f64, over_interval) = (
-        slid::<f64>(Dual::variable(0.0)),
-        slid::<Interval>(Dual::variable(Interval::from_f64(0.0))),
+        slid(Dual::variable(0.0)),
+        slid(Dual::variable(Interval::from_f64(0.0))),
     );
     let rate = -1.0 / 0.3;
     let want = [(0.4, rate), (1.004_16, (0.06 * 0.4 - 0.03 * 0.16) * rate)];
