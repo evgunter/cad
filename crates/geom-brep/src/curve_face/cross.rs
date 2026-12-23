@@ -1430,7 +1430,7 @@ pub fn cross<T: crate::ScalarLanes>(
                     },
                 });
             }
-            owed_ends(span, surface, door, &meetings, &mut windows, band);
+            owed_ends(span, (surface, &on), door, &meetings, &mut windows, band);
             return finish(span, pose, meetings, windows, band);
         }
         Pose::Through(apex) => match door {
@@ -1487,7 +1487,7 @@ pub fn cross<T: crate::ScalarLanes>(
     let beside = placed.beside_ends(door, &walked.held, windows.len());
     let (meetings, placed) = placed.read(door, None, &walked.held);
     let mut windows: Vec<_> = windows.into_iter().chain(placed).collect();
-    owed_ends(span, surface, door, &meetings, &mut windows, band);
+    owed_ends(span, (surface, &on), door, &meetings, &mut windows, band);
     finish_tracked(span, pose, meetings, windows, band)
         .map_err(|(refusal, sources)| carrying(refusal, &sources, beside))
 }
@@ -1501,8 +1501,10 @@ pub fn cross<T: crate::ScalarLanes>(
 ///   escalation width of it (the curve-pair rule's ring,
 ///   `curve_pair_meet_same`: a meeting held at an end at that end's
 ///   point, so a closed edge's meeting at one end rings the other, and
-///   any other at its root's); otherwise the end is refused, a window of
-///   the escalation about it:
+///   any other at its root's); an end decided on is held too by a meeting
+///   whose run to it reads on the surface (a root inside the span joined
+///   to both ends, which is neither end's); otherwise the end is refused,
+///   a window of the escalation about it:
 ///   escalated on its own reading where it is in the gap, and where it is
 ///   decided on, on the meter `curve_face_end_owed` (a meeting owed the
 ///   end that the door's method did not place).
@@ -1513,7 +1515,7 @@ pub fn cross<T: crate::ScalarLanes>(
 /// pass changes none.
 fn owed_ends<T: Decide>(
     span: &Span<'_, T>,
-    surface: &geom::Surface<T>,
+    (surface, on): (&geom::Surface<T>, &RunReader<'_, T>),
     door: Door,
     meetings: &[(Meeting<T>, T)],
     windows: &mut Vec<Undecided<T, CrossWhy>>,
@@ -1551,7 +1553,17 @@ fn owed_ends<T: Decide>(
                         .decide(|_, at| crate::curve_pair::ringed_by([at], point, band)),
                 }
         });
-        if held {
+        // An end on the surface is held too by a meeting whose run to it
+        // is on the surface: a root inside joined to both ends is neither
+        // end's, the span on the surface from end to end. On a closed
+        // carrier the run is read from the meeting's copy nearest the end,
+        // across the seam where that is nearer.
+        let period = span.carrier().period();
+        let joined = |m: &Meeting<T>| {
+            m.place
+                .decide(|at, _| on((period.map_or(at, |p| p.near(at, t)), t)) == RunReading::On)
+        };
+        if held || (fault_is_on(fault) && meetings.iter().any(|(m, _)| joined(m))) {
             continue;
         }
         windows.push(Undecided {
@@ -1559,6 +1571,17 @@ fn owed_ends<T: Decide>(
             why: CrossWhy::Method { door, fault },
         });
     }
+}
+
+/// A run's reading on the surface, as [`cross`] reads it.
+type RunReader<'a, T> = dyn Fn((T, T)) -> RunReading + 'a;
+
+/// Whether an end's fault is [`END_OWED`]'s: the end decided on.
+fn fault_is_on(fault: MeetFault) -> bool {
+    matches!(
+        fault,
+        MeetFault::Unsettled(Unsettled::Meter { row: END_OWED })
+    )
 }
 
 /// The meter an end decided on the surface is refused on where no

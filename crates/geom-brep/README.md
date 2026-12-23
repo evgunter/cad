@@ -1733,12 +1733,14 @@ offset is affine and zero at the root); a root so joined is
 `OnSpan::Joined`, its run with it, so a root `50ε` inside the span from
 an end `0.5ε` off the surface is that end's meeting and no inside one.
 A run read neither way is read both ways, and a root whose place
-differs between them escalates over the run (`curve_pair::RootUnplaced`).
+differs between them escalates over the run (`curve_pair::RootUnplaced`),
+or on its chord where that is in the gap too and binds first.
 Each span end is then read against the surface once
 (`carrier_distance::end_reading`, `cross`'s end pass) on every door
 whose surface has a distance: an end decided off is owed nothing; any
-other is held by a meeting at it or within the band's escalation of it,
-or refuses, escalated on its own reading where it is in the gap and on
+other is held by a meeting at it or within the band's escalation of it
+(an end decided on, too, by a meeting whose run to it reads on the
+surface), or refuses, escalated on its own reading where it is in the gap and on
 the meter `curve_face_end_owed` where it is decided on. The pass reads
 only an answer the placement left with no window on the span; on a cone
 or a spline surface it reads nothing. The root is read on the

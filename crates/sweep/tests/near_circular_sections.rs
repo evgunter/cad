@@ -373,13 +373,17 @@ fn rod_site(frame: &str, r: f64, k: usize) -> String {
     format!("{frame}r {r:e}, tilt {k}")
 }
 
-/// A rod-minus-box row held at main's stop on every ε row: it reads
+/// A rod-minus-box row held at its stop on every ε row: it reads
 /// every site and stops on the list of sites whose subtract escalates on
 /// [`SECTOR_SIDE`] in band, the sites where `r·sin θ` is `4·escalate`
 /// or `6·escalate`
 /// (`work/splice/a-near-square-rod-minus-a-box-refuses-its-departure-in-band-since-8579.md`).
-/// `refusing` names each such site with the leading digit of its margin,
-/// `≈ 0.122·r·sin θ` in units of the band's `zero`.
+/// `refusing` names each such site with the leading digit of its margin
+/// in units of the band's `zero`. The departure reads the stretch's
+/// middle, not its far end: that end stands in the band's gap and owes a
+/// meeting (C5's end rule, PR 9793), so it is no free end, and the middle
+/// reads a quarter of the far end's `≈ -5` and `≈ -7.5` on the parabola
+/// the span leaves by.
 fn pinned_rod_row(what: &str, sites: usize, refusing: &[(String, u8)], row: fn()) {
     let band = format!(" in {:?}", band());
     let mut says = vec![format!(
@@ -524,7 +528,7 @@ fn a_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the near-square rod minus a box",
         SCALES.len() * 3,
-        &SCALES.map(|r| (rod_site("", r, 0), 4)),
+        &SCALES.map(|r| (rod_site("", r, 0), 1)),
         a_near_square_rod_minus_a_box_builds_row,
     );
 }
@@ -965,10 +969,10 @@ fn a_turned_near_square_rod_minus_a_box_builds() {
         &TURNED_SCALES
             .into_iter()
             .flat_map(|r| {
-                [
-                    (rod_site("turned, ", r, 0), 7),
-                    (rod_site("turned, ", r, 5), 4),
-                ]
+                // The scale-5 rod at tilt 0 builds since PR 9793, its
+                // volume checked: its stretch reads off the box face.
+                let tilt0 = (r != 5.0).then(|| (rod_site("turned, ", r, 0), 1));
+                tilt0.into_iter().chain([(rod_site("turned, ", r, 5), 1)])
             })
             .collect::<Vec<_>>(),
         a_turned_near_square_rod_minus_a_box_builds_row,

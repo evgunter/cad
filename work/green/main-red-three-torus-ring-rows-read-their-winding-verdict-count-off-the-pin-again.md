@@ -24,3 +24,5 @@ Three slow-set rows of `crates/topo/src/chord_join/torus_ring_rows.rs` read thei
 **Owed.** Bisect the move on main, then either re-take the pin with the move's cause named or fix the cause. The row's message says a change here moves the K record.
 
 - 2026-12-20: the reproduction above used `--all-features`, which turns on `topo/per-op-postcondition`, a feature the gate holds out. PR 9104's delta review measured at the gate's features on merged main `79b9c10515`, and read the same three counts (11,441,280, 14,362,560, 14,691,840). That is the measurement of record.
+
+- 2026-12-22 (SPLICE, `splice/gap-end-escalates`): that branch moves these counts again, by its own reads: `cross` reads each span end against the surface on an answer with no window (`curve_face_end_run_at`, C5's end pass). Measured at the branch's head: 12,437,760, 15,633,600 and 16,011,840 (twentieths per run 16,195, 16,285, 16,679), against main's 11,441,280, 14,362,560 and 14,691,840 at its base `3c1e9da0c27`. The branch re-pins to its own counts, which carry main's unexplained move as well; the bisection this row owes is unchanged by it.
