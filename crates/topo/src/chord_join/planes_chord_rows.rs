@@ -87,7 +87,7 @@ fn a_booleans_seam_edges_lie_along_their_planes_lines() {
     let sliver = far_sliver((0.0, 1e-3), (0.0, 1.0), (0.0, 1.0));
     let block = far_sliver((-1.0, 1.0), (-1.0, 2.0), (0.625, 2.0));
     let kept = crate::boolean::subtract(&sliver, &block, Tol::witness()).unwrap();
-    let (edges, turn) = section_turn(kept.body().unwrap(), OUT.z + 0.625);
+    let (edges, turn) = section_turn(&kept.body().unwrap().body, OUT.z + 0.625);
     assert_eq!(edges, 4, "the seam is a rectangle");
     assert!(turn < SLACK, "a seam edge turned by {turn:e}");
 }
