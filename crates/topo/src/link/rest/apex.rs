@@ -82,7 +82,7 @@ pub(super) fn at_apex<T: Decide>(
         };
         match nappes[j]
             .centre(l)
-            .and_then(|c| rest.cone.material_round(c, rd))
+            .and_then(|c| rest.cone.material_round(c, rd.into()))
         {
             Some(around) if around == want => {}
             // The nappe winds a third value beside the rest's two.

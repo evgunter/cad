@@ -3,7 +3,7 @@
 //!
 //! A trace is a face's carrier cut by the frame's `xy` plane, read in
 //! closed form from the carrier the evaluation holds at its lane scalar
-//! (`topo::boolean::trace`). It is never a variable and never stored:
+//! (`topo::boolean::trace`), on the one nappe of a cone the face holds. It is never a variable and never stored:
 //! every resolution reads it again, so a moved or resized traced body
 //! moves the profile with it.
 //!
@@ -21,7 +21,7 @@
 //!   tangent at the crossing the previous piece reached.
 //!
 //! A piece's pen and heading are the replay's own: the prefix before
-//! the step is replayed ([`profile::pen`]), guided by the first pass's
+//! the step is replayed ([`profile::path::program::pen`]), guided by the first pass's
 //! record on a lane's second pass. A prefix that refuses is left to the
 //! program's own replay, which refuses at the same step.
 //!
@@ -46,8 +46,9 @@ use crate::program::{
 pub const TRACE_REACHES: &str = "trace_reaches";
 
 /// **One traced face, as the evaluation read it** at its lane scalar:
-/// the carrier in its body's coordinates, the face's sense, and the
-/// maps between the sketch's coordinates (the frame's) and the body's.
+/// the carrier in its body's coordinates, the face's sense and the
+/// nappe of a cone it holds, and the maps between the sketch's
+/// coordinates (the frame's) and the body's.
 #[derive(Debug, Clone)]
 pub struct TracedFace<T: geom_core::Real> {
     /// The face's carrier, in its body's coordinates, or the kind of a
@@ -55,6 +56,11 @@ pub struct TracedFace<T: geom_core::Real> {
     pub surface: Result<geom::Surface<T>, geom::SurfaceKind>,
     /// The face's orientation sense.
     pub sense: bool,
+    /// The nappe of a cone carrier the face holds, which a step reads
+    /// alone, or `None` where it reads the whole carrier
+    /// ([`kernel::face_held`]); or why the face names none, which a step
+    /// reading it refuses.
+    pub nappe: Result<Option<geom_brep::Nappe>, TraceFault>,
     /// The region the face can occupy, in its body's coordinates
     /// ([`topo::face_cover`]), or why it has none: the extent a piece's
     /// decisions about the face are levered over, which a step reading
@@ -490,7 +496,7 @@ pub(crate) fn resolve_chain<
         // refusal (`ReplayError<T>` is the lane's, and this fault is
         // the document's).
         let record = traces.records.and_then(|r| r.get(kernel_loop));
-        let pen = match profile::pen(&out, record, traces.tol) {
+        let pen = match profile::path::program::pen(&out, record, traces.tol) {
             Ok(pen) => pen,
             Err(_) => return Ok(out),
         };
@@ -632,16 +638,18 @@ fn carrier<T: geom_core::Real>(face: &TracedFace<T>) -> Result<&geom::Surface<T>
         .map_err(|&carrier| TraceStepFault::Carrier(TraceFault::Unsupported { carrier }))
 }
 
-/// The face's carrier, refusing where the frame's plane misses it.
+/// The face's carrier and the nappe of it the face holds, refusing
+/// where the frame's plane misses it.
 fn traced<T: Decide>(
     face: &TracedFace<T>,
     band: Band,
-) -> Result<&geom::Surface<T>, TraceStepFault> {
+) -> Result<(&geom::Surface<T>, Option<geom_brep::Nappe>), TraceStepFault> {
     let surface = carrier(face)?;
+    let nappe = face.nappe.map_err(TraceStepFault::Carrier)?;
     let (point, normal) = plane_in_body(face);
     match kernel::plane_misses(surface, point, normal, band) {
         Ok(true) => Err(TraceStepFault::NoTrace),
-        Ok(false) => Ok(surface),
+        Ok(false) => Ok((surface, nappe)),
         Err(fault) => Err(TraceStepFault::Carrier(fault)),
     }
 }
@@ -706,12 +714,13 @@ fn ray_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     crossing: TraceCrossing,
     band: Band,
 ) -> Result<kernel::Crossing<T>, TraceStepFault> {
-    let surface = traced(face, band)?;
+    let (surface, nappe) = traced(face, band)?;
     let origin = face.sketch_to_body.transform_point(lift(pen));
     let dir = heading_in_body(face, heading);
     let crossings = kernel::ray_crossings_to(
         surface,
         geom_brep::FaceSense::of_same_sense(face.sense),
+        nappe,
         &geom::Ray::new(origin, dir),
         reach_of(face, origin).map_err(TraceStepFault::Uncovered)?,
         band,
@@ -731,7 +740,7 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     crossing: TraceCrossing,
     band: Band,
 ) -> Result<(Point2<T>, Vec3<T>), TraceStepFault> {
-    let surface = traced(face, band)?;
+    let (surface, nappe) = traced(face, band)?;
     let radial = pen - centre;
     let up = match winding {
         ArcSweep::Ccw => T::one(),
@@ -750,6 +759,7 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     let crossings = kernel::circle_crossings_to(
         surface,
         geom_brep::FaceSense::of_same_sense(face.sense),
+        nappe,
         circle,
         band,
         taken(crossing),
@@ -822,7 +832,7 @@ pub fn trace_marks(
     rays: u32,
     band: Band,
 ) -> Result<TraceMarks, TraceStepFault> {
-    let surface = traced(face, band)?;
+    let (surface, nappe) = traced(face, band)?;
     let mut out = TraceMarks {
         marks: Vec::new(),
         refused: 0,
@@ -846,6 +856,7 @@ pub fn trace_marks(
             let Ok(crossings) = kernel::ray_crossings(
                 surface,
                 geom_brep::FaceSense::of_same_sense(face.sense),
+                nappe,
                 &geom::Ray::new(origin, dir),
                 reach,
                 band,
