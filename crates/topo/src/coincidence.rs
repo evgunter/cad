@@ -206,15 +206,15 @@ pub enum DecisionSite {
     /// pose's `Lies` by.
     SplitOn,
     /// The blend battery's turn whose two bands' feet on its third edge
-    /// are one point (`fillet3_turn_feet_gap` and
-    /// `fillet3_turn_overrun_chord`, jointly).
+    /// are one point (`sweep::blend::BlendDecision::TurnFeetGap` and
+    /// `sweep::blend::BlendDecision::TurnOverrunChord`, jointly).
     BatteryTurn,
     /// The blend battery's chain junction, its two links decided
-    /// tangent so one band runs through it (`fillet3_chain_g1`).
+    /// tangent so one band runs through it (`sweep::blend::BlendDecision::ChainG1`).
     BatteryJoint,
     /// The blend battery's curved support pair, decided to share the
     /// axis or ruling its band is minted on
-    /// (`fillet3_support_coaxiality`).
+    /// (`sweep::blend::BlendDecision::SupportCoaxiality`).
     BatterySupportAxis,
     /// A profile's junction no constructor made, its carriers' margin
     /// decided Zero (`profile`'s joint pass).

@@ -13,7 +13,7 @@
 //! torus (`geom::Curve3::clearance`), so a ray crossing either face a
 //! few bands from the edge there stands within the zero band of both
 //! carriers and past the band from the curve's foot: the carrier's two
-//! bounds straddle the band (`curve_carrier_straddle`), at `f64`, on a
+//! bounds straddle the band (`geom::CarrierRead::Straddle`), at `f64`, on a
 //! body a door builds. The span reads such a point against the span
 //! itself, and the piece walk over the span clears it (`Span::read`'s early clearance):
 //! off the span, certified, so the ray reads `Out`.
@@ -59,7 +59,7 @@ fn flat_torus(tol: Tol) -> Body<f64> {
 ///
 /// **Red where the span's clearance is not read** (`Span::read` with its
 /// clearance step off): four rays are set aside on the carrier's
-/// straddle (`SetAside(Crossing(Escalated(..)))`, `curve_carrier_straddle`)
+/// straddle (`SetAside(Crossing(Escalated(..)))`, `geom::CarrierRead::Straddle`)
 /// at ε 1e-9. Before the span read its own clearance, this row pinned
 /// that loss, by a count of rays set aside on a straddle above zero.
 #[test]

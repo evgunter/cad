@@ -438,7 +438,7 @@
 //! is within `e` and the pose reads none (`curve_pair_pose_clear`). Where
 //! the ball of `ℓ + e` is clear of either span, by the span's own
 //! piece walk in metres ([`Span::clear_by`],
-//! `curve_carrier_piece_clear_by`), the window holds no such pair and the
+//! `geom::CarrierRead::PieceClearBy`), the window holds no such pair and the
 //! pose reads none. A parameter's distance along a carrier is no such
 //! bound, nor is a ball about the start's foot on the second carrier: the
 //! foot need not be the crossing's nearest point, and a conic can come

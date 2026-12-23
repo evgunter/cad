@@ -42,10 +42,11 @@ pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
 pub(crate) use wire::Arrivals;
+pub(crate) use wire::DECISION_WORDS;
+pub use wire::EvalRead;
 pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
-pub(crate) use wire::{DECISION_WORDS, EVAL_DIRECTION_NORM};
 
 pub(crate) use wire::unit as unit_direction;
 pub(crate) use wire::{View, reference_body_in, resolve_name};
@@ -929,7 +930,7 @@ pub(in crate::eval) fn usable_in<T: topo::AtRestPolicy + Decide>(
     }
 }
 
-/// **An assertion's evaluated payload** ([`crate::node::payload_exprs`]):
+/// **An assertion's evaluated expressions** ([`crate::Claim::exprs`]):
 /// a value claim's value and bound, or a clearance's bounds low to
 /// high, in that order.
 #[derive(Debug)]
@@ -3003,17 +3004,12 @@ pub enum NodeErrorKind {
     /// it was asked about (E3's honest v1 scope).
     MeasureUnsupported(measure::MeasureUnsupported),
     /// A node's PAYLOAD expression failed to evaluate — a value
-    /// claim's value or its bound. A clearance's bound is a slot, and
-    /// fails as [`Self::Expr`] at it.
-    ///
-    /// The address is the expression's position in `payload_exprs`
-    /// order, because a value claim's two expressions have no slot
-    /// address. The rendering says WHICH one it is.
+    /// claim's value ([`crate::node::payload_expr`]), which has no slot
+    /// address. A claim's bound is a slot, and fails as [`Self::Expr`]
+    /// at it.
     PayloadExpr {
-        /// Which node kind's payload this is, for the message.
+        /// The expression, for the message.
         what: &'static str,
-        /// The expression's index in `payload_exprs` order.
-        index: usize,
         /// The expression evaluator's refusal, unaltered.
         source: EvalError,
     },
@@ -3709,13 +3705,9 @@ impl crate::spoken::Say for NodeErrorKind {
                 "the measured expression did not evaluate to a finite value: ",
                 Said(source, by)
             ),
-            Self::PayloadExpr {
-                what,
-                index,
-                source,
-            } => say!(
+            Self::PayloadExpr { what, source } => say!(
                 f,
-                format_args!("{what} {index} failed to evaluate: "),
+                format_args!("{what} failed to evaluate: "),
                 Said(source, by)
             ),
             Self::AssertionDimension { measured, bound } => write!(
@@ -7626,8 +7618,8 @@ where
                 form,
             }
         }
-        // AN ASSERTION'S EXPRESSIONS (E10): a value claim's value and
-        // bound, which are payload, and a clearance's bound slots, which
+        // AN ASSERTION'S EXPRESSIONS (E10): a value claim's value, which
+        // is payload, and either claim's bound slots, which
         // `slots::eval_slots` leaves to this arm. They are evaluated exactly once here, under the
         // discipline `slots` states and for the same reason: these
         // values feed BOTH the content key and the op, so a parameter
@@ -7642,7 +7634,7 @@ where
             for (index, &(var, dim)) in reads.iter().enumerate() {
                 let read = measure::observe(doc, env, results, var, dim).map_err(|refusal| {
                     match refusal {
-                        // A clearance's bound is a slot, and is named so.
+                        // A bound is a slot, and is named so.
                         measure::ObservedRefusal::Expr(source) => match claim {
                             crate::measure::Claim::Clearance { bounds, .. } => {
                                 let Some(&(slot, _)) = bounds.rows().get(index) else {
@@ -7650,13 +7642,14 @@ where
                                 };
                                 NodeErrorKind::Expr { slot, source }
                             }
-                            crate::measure::Claim::Value { .. } => NodeErrorKind::PayloadExpr {
-                                what: if index == 0 {
-                                    "the assertion's value,"
-                                } else {
-                                    "the assertion's bound,"
-                                },
-                                index,
+                            crate::measure::Claim::Value { .. } if index == 0 => {
+                                NodeErrorKind::PayloadExpr {
+                                    what: "the assertion's value",
+                                    source,
+                                }
+                            }
+                            crate::measure::Claim::Value { .. } => NodeErrorKind::Expr {
+                                slot: SlotId::Bound,
                                 source,
                             },
                         },
@@ -8871,9 +8864,8 @@ where
                 }
             }
         }
-        // The RELATION is payload. The value and the bound are payload
-        // expressions, whose evaluated values are fed with the others
-        // below; the measures under the value are upstream, so their
+        // The RELATION is payload. The value's and the bound's evaluated
+        // values are fed below; the measures under the value are upstream, so their
         // own keys carry them.
         Node::Assertion(crate::measure::Claim::Value {
             value: _,
@@ -9049,7 +9041,7 @@ where
             ),
         }
     }
-    // The node's evaluated PAYLOAD expressions, in `payload_exprs`
+    // An assertion's evaluated expressions, in `Claim::exprs`
     // order — resolved values, as the slots above are, so a parameter
     // under a measured bound moves the key exactly as one under an
     // extrude's distance does. No nominal rides them, and [`tag::slot`]

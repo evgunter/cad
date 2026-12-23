@@ -203,7 +203,7 @@ fn sagitta(
 /// **The rim identity holds at |b| = 1 and |b| > 1 and b < 0**, over a
 /// box, and discharges the rim residual `v·(r/‖v‖ − 1)`; the witness
 /// records each. (A bulge STRADDLING zero is not a case: the arc is
-/// classified `segment_straightness` over the box first and refuses
+/// classified `profile::Gate::SegmentStraightness` over the box first and refuses
 /// there before any carrier is built.)
 #[test]
 fn r2_the_rim_identity_holds_at_the_semicircle_the_major_arc_and_a_clockwise_turn() {

@@ -280,7 +280,7 @@ fn a_radius_not_definitely_positive_is_refused_where_it_is_minted() {
         unminted(small)
             .expect_err("a radius in the band is undecided")
             .predicate,
-        Some("surface_radius_positive"),
+        Some(geom::RadiusMint::Convention.key()),
     );
 }
 

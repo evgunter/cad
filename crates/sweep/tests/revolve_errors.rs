@@ -57,7 +57,10 @@ fn sliver_radius_is_typed() {
     // mint: under the revolve's own row, on the run's band.
     match e {
         RevolveError::SliverRadius { source, .. } => {
-            assert_eq!(source.predicate, Some("axis_vertex_radius"));
+            assert_eq!(
+                source.predicate,
+                Some(geom::RadiusMint::RevolveVertex.key())
+            );
             assert_eq!(
                 source.band,
                 geom_core::Band::linear(Tol::witness()).unwrap()
@@ -162,7 +165,10 @@ fn child_a_wall_parallel_to_the_axis_from_a_pinned_vertex() {
                 refusal: geom::RadiusRefusal::Band(source),
                 ..
             }) => {
-                assert_eq!(source.predicate, Some("axis_vertex_radius"));
+                assert_eq!(
+                    source.predicate,
+                    Some(geom::RadiusMint::RevolveVertex.key())
+                );
                 assert_eq!(source.band, geom_core::Band::linear(tol).unwrap());
             }
             other => panic!("a pinned start's parallel wall: {other:?}"),
@@ -413,11 +419,11 @@ fn a_sheet_arc_dipping_across_the_axis_crosses_it() {
 /// **A revolved cylinder's radius is decided once, where its vertex is
 /// classified**: a washer's two walls are cylinders whose radii are
 /// their vertices' radial coordinates, each decided positive under
-/// `axis_vertex_radius`, and that decision is the wall's radius witness.
+/// `geom::RadiusMint::RevolveVertex`, and that decision is the wall's radius witness.
 /// The revolve's log holds no second reading of a radius.
 ///
 /// Mutant: `classify_segment` minting the cylinder's radius afresh
-/// (`geom::Radius::new(va.r, band)`) logs `surface_radius_positive`.
+/// (`geom::Radius::new(va.r, band)`) logs `geom::RadiusMint::Convention`.
 #[test]
 fn a_revolved_cylinders_radius_is_decided_once_at_its_vertex() {
     let vp = validated(vec![washer()]);
@@ -439,11 +445,11 @@ fn a_revolved_cylinders_radius_is_decided_once_at_its_vertex() {
     );
     let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
     assert!(
-        rows.contains(&"axis_vertex_radius"),
+        rows.contains(&geom::RadiusMint::RevolveVertex.key()),
         "the vertices' radii are decided: {rows:?}"
     );
     assert!(
-        !rows.contains(&"surface_radius_positive"),
+        !rows.contains(&geom::RadiusMint::Convention.key()),
         "no wall's radius is decided a second time: {rows:?}"
     );
 }
