@@ -234,8 +234,11 @@ returns. A curve that no route can image refuses where the body is made.
   that is a ruling of a cylinder. A curve that is merely close takes the
   general lane. A curve that is off the surface is a contradiction in
   the input, whatever its kind. *Not yet*: a line within the band of a
-  sphere or a torus, and any curve on a spindle torus, have no general
-  lane.
+  sphere or a torus
+  (`work/pcert/a-line-within-the-band-of-a-sphere-or-torus-has-no-general-image.md`),
+  and any curve on a spindle torus
+  (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
+  general lane.
 
 *Angles.* An angle comes back to where it started, so a value read off
 the geometry does not say which turn it is on.
@@ -292,9 +295,13 @@ kinds its rung, and the pose then says whether a closed form serves.
   or equal with axes that meet.
 - **Rung 3**: every other pose of the analytic kinds, and a spline with
   anything.
-- *Not built*: a spindle torus with anything; two cones through one
-  apex, or on parallel axes with one aperture; a cone against a spline;
-  and a cone whose apex touches a torus that it is not coaxial with.
+- *Not built*: a spindle torus with anything
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`); a
+  cone against a spline
+  (`work/sectarms/a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm.md`);
+  and two cones through one apex, two on parallel axes with one
+  aperture, and a cone whose apex touches a torus that it is not coaxial
+  with (`work/sectcone/three-cone-poses-have-no-section.md`).
 
 `Surface::Approx` (O2) is met through its fit. Its distance from what it
 approximates is the face's claim (O3, O5), and is not added to the
@@ -309,9 +316,11 @@ those fixed distances. So tangency is one question about spines, and a
 cone enters it as its own spine at distance zero. Beside a spline, it is
 where the partner's residual over the wall has a critical point with the
 value zero. *Not yet*: two splines have no such decision, and only the
-certificate finds that they touch. *The section value* (`pair_section`)
-is what the boolean reads. It lists the components (closed loops, open
-arcs and touches) and the nodes where arcs meet.
+certificate finds that they touch
+(`work/sectarms/two-tangent-splines-are-found-only-by-the-certificate.md`).
+*The section value* (`pair_section`) is what the boolean reads. It lists
+the components (closed loops, open arcs and touches) and the nodes where
+arcs meet.
 
 - **It is classified first and carried after.** Classifying decides the
   pose, and counts the components where a closed form can. Between
@@ -342,7 +351,8 @@ a plane along a cone's side meets it in that line.
   is, and how it is found, is today's means (`ssi/{node,crossing}.rs`).
 - A cone's apex on another surface is a node or a touch by the same
   rule, read from the cone's own form. *Not yet*: a crossing tangency of
-  a cone and a sphere refuses.
+  a cone and a sphere refuses
+  (`work/sectcone/a-cone-sphere-tangency-beside-a-crossing-refuses-at-the-pose.md`).
 
 #### Two curves
 
@@ -427,10 +437,13 @@ The fourth has one question and one answer, for every reader:
 
 *Not yet*:
 
-- a `Spiric` against any face but a plane, and any span against a
-  spindle face;
+- a `Spiric` against any face but a plane
+  (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
+  and any span against a spindle face
+  (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
 - a line's crossing of a spline chart, stored at a dual
-  (`StoreRefusal::NotBuilt`);
+  (`StoreRefusal::NotBuilt`;
+  `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
 - a boundary meeting on the run that joins a root to its end
   (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
 - a run that joins several roots
@@ -498,7 +511,8 @@ two surfaces' curvatures across the curve. So `κ_rel` is the margin.
 
 Between the samples, C2's bounds and tube do the same work. *Not yet*:
 off the axis of a torus or a cone, nothing bounds how `κ_rel` drifts
-between samples, and it refuses (`TangentDriftUnargued`).
+between samples, and it refuses (`TangentDriftUnargued`;
+`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`).
 
 **Readings of different equations are never added together**, because
 each is a defect of its own equation and not a distance to the curve.
@@ -601,19 +615,23 @@ as it does for a boolean's tool:
   through-hole becomes blind, and a blind hole becomes a void;
 - a feature that crosses the band is cut by it.
 
-*Not yet*: most of these. The carve takes a feature wholly inside where
-it joins the body only through the band's end faces or the strips beside
-a straight band (`crates/sweep/README.md`, predicate 2). The rest
-refuse, typed, as pairs that a boolean does not serve do, and the advice
-is to blend before cutting the feature. The blend is surgery in place
-and not a boolean against a body for the region, because that body would
-have a cusp along both its long edges.
+*Not yet*: most of these
+(`work/band/a-concave-fill-and-a-whole-shell-inside-a-bands-region.md`).
+The carve takes a feature wholly inside where it joins the body only
+through the band's end faces or the strips beside a straight band
+(`crates/sweep/README.md`, predicate 2). The rest refuse, typed, as
+pairs that a boolean does not serve do, and the advice is to blend
+before cutting the feature. The blend is surgery in place and not a
+boolean against a body for the region, because that body would have a
+cusp along both its long edges.
 
 **A fillet of constant radius is a torus or a cylinder**: the envelope
 of equal spheres along a circle or a line. A cone belongs to a varying
 radius. *Not yet*: any other spine, which needs an approximating surface
-(O2) and refuses `SpineUnsupported`. A fillet's trimlines are stored as
-`TangentIntersection`, since that is what they are (C7).
+(O2) and refuses `SpineUnsupported`
+(`work/band/a-blend-along-a-general-spine-refuses.md`). A fillet's
+trimlines are stored as `TangentIntersection`, since that is what they
+are (C7).
 
 ### Arithmetic substrate and the BVH
 
@@ -647,7 +665,8 @@ closed form for an analytic surface, and from the control net for a
 spline. It is built in arena order, with every tie broken and no hashing
 (`crates/bvh`). The boolean's edges against faces, the separation of
 placed parts, the census at rest, clearance, and picking in the viewport
-use it. *Not yet*: the intersection search (C3).
+use it. *Not yet*: the intersection search (C3;
+`work/ssiarith/the-intersection-search-does-not-use-the-box-tree.md`).
 
 ### NURBS scope
 
@@ -825,8 +844,10 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
   (`offset_nappe::face_nappe`).
 - **A NURBS refuses** `NotClosedUnderOffset`, and goes to O2.
 
-*Not yet*: offsets that are trimmed, or whose distance is solved for,
-and the offset of a spindle torus.
+*Not yet*: offsets that are trimmed, or whose distance is solved for
+(`work/shell/an-offset-cannot-be-trimmed-or-solved-for-its-distance.md`),
+and the offset of a spindle torus
+(`work/shell/an-outward-ring-offset-past-the-spine-could-mint-a-spindle-sheet.md`).
 
 **O2 — A spline's offset is fitted, and says what it approximates.**
 Making the normal a unit vector takes a square root, so the offset of a
@@ -849,7 +870,7 @@ stores the intent, which is the base and the distance, beside a fit
   its own, and the closed enum makes every such place answer.
 
 *Not yet*: any other description. The blend along a general spine would
-be the next (C8).
+be the next (C8; `work/band/a-blend-along-a-general-spine-refuses.md`).
 
 **O3 — The fit is certified as an edge's carrier is, over a surface.**
 What is claimed is that at every `(u, v)` the fit is within ε of the
@@ -872,7 +893,8 @@ true offset.
 - **A rational base needs no special case.** It is fitted and certified
   by the same route.
 
-*Not yet*: thinning the fit's knots afterwards.
+*Not yet*: thinning the fit's knots afterwards
+(`work/encl/an-offset-fit-keeps-every-knot-it-refined-to.md`).
 
 **O4 — A shell is a boolean by definition, and is not run as one.**
 `shell(B, t) = B − offset_inward(B, t)`. An open shell of zero thickness
