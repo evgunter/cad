@@ -545,3 +545,9 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Merge order:** it conflicts with PR 9695 in `contact.rs` and `curvature_arm.rs`. Whichever lands second takes the merge.
   - **Lapse, reported by the lane:** it pushed three temporary probe branches with `-f`. The lane says each push was a fast-forward, and the PR branch was not among them.
   - **To delete by hand:** `embedsmooth/unread-refusal-dbg`, `-dbg2`, `-slow`, `-e12`, `-e6` and `-base`. The proxy refuses branch deletion.
+- 2026-12-23: merged PR 9695 (cone arm) and closed `the-reader-and-d1-read-a-cones-ruling-with-different-arms`.
+  - **Ev's answer to question 1:** "sounds good!". An edge's end at a cone's apex is read by the 9374 Q4 end rule.
+  - **CI at 3511428a2f:** red only on the four slow-set rows already open on main. I compiled the branch merged with current main before landing.
+  - **Demos:** not rerun after the review round. The walk on 9707, once it has merged main, covers both.
+  - **Unblocked:** `a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`, the P1 design row that waited on this. It is next for two designers.
+- 2026-12-23: PR 9707, review A: fix first. BLOCKER: `sine_bounds` reads a sine of 0/0 as a touch where a wall's normal vanishes along the row. MAJOR: `flat_net` reads equal wide intervals as one point. Review B is still out.
