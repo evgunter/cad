@@ -594,18 +594,30 @@ fn a_one_face_torus_cuts_cavity_holds_across_its_meridian() {
 }
 
 /// **A cavity the engine cannot certify refuses `CavityUncertified`**,
-/// never Ok and never with a witness: the vessel's coaxial void again
-/// ([`vessel_with_void`]), dilated until its rim stands off the eroded
-/// wall by the middle of the run's band. No reading decides the two
-/// apart or together there, whatever the certificate learns to read.
+/// never Ok and never with a witness: a cube of side 2 holding a ball of
+/// radius 0.3 whose centre is 0.6 off the middle, dilated until the ball
+/// stands off the eroded wall, at one point, by the middle of the run's
+/// band. The gap is in the band whatever the certificate learns to read.
 /// Red if a cavity left undecided is inserted.
 #[test]
 fn a_cavity_the_engine_cannot_certify_refuses_uncertified() {
     let band = geom_core::Band::linear(tol()).expect("the run's band");
     let gap = 0.5 * (band.zero() + band.escalate());
-    let got = shell(vessel_with_void::<Interval>(), 0.5 * (0.05 - gap));
+    let at = |x: f64| Interval::from_bounds(x, x);
+    let centre = geom_core::Vec3::new(at(0.1), at(0.07), at(0.6));
+    let ball = sweep::test_support::ball_poled_y(at(0.3), centre, tol());
+    let side = (-1.0, 1.0);
+    let got = shell(
+        with_void(brick(side, side, side, tol()), ball),
+        0.5 * (0.1 - gap),
+    );
     assert!(
-        matches!(got, Err(ShellError::CavityUncertified { .. })),
+        matches!(
+            got,
+            Err(ShellError::CavityUncertified {
+                refusal: topo::clearance::EngineRefusal::BandGap { .. },
+            })
+        ),
         "a gap of {gap:e} m, in the band: {:?}",
         got.map(|_| ())
     );

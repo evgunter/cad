@@ -6980,7 +6980,11 @@ fn a_one_face_torus_cut_is_embedded_on_both_sides() {
         let body = one_face_torus_side::<T>(keep).into_body();
         let what = format!("kept {keep}");
         let report = injective(&body, None, BUDGET);
-        assert_eq!(report.verdict, BoundVerdict::Holds, "{what}");
+        assert!(
+            matches!(report.verdict, BoundVerdict::Holds),
+            "{what}: {:?}",
+            report.verdict
+        );
         let cut = spiric_pairs(&body);
         assert_eq!(cut.len(), 2, "{what}: two caps, each on one whole oval");
         for p in &cut {
