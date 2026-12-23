@@ -1284,15 +1284,18 @@ fn head_to(
         .filter(|&t| span.0 <= t && t <= span.1)
         .filter(|&t| t == last || feet.apart(boundary, t) >= band.escalate())
         .unwrap_or(last);
-    let course = course(feet, stretch(goal), from_end, (w, boundary), region, band);
-    let goal = course.last().copied().unwrap_or(goal);
-    // The pieces still to read, the next on top.
-    let mut stack: Vec<(f64, f64)> = core::iter::once(near)
-        .chain(course.iter().copied())
-        .zip(course.iter().copied())
-        .filter(|(from, to)| from != to)
-        .map(|(from, to)| if from_end { (to, from) } else { (from, to) })
-        .collect();
+    // The pieces still to read, the next on top. Two places guessed apart
+    // may lie a rounding out of order, and the second is then the first.
+    let mut stack = Vec::new();
+    let mut end = near;
+    for to in course(feet, stretch(goal), from_end, (w, boundary), region, band) {
+        let from = end;
+        if (from_end && to < from) || (!from_end && from < to) {
+            stack.push(if from_end { (to, from) } else { (from, to) });
+            end = to;
+        }
+    }
+    let goal = end;
     stack.reverse();
     let mut reached = near;
     let mut cuts = 0u32;
