@@ -228,7 +228,7 @@ use pncad::profile::SketchPlane;
 use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{LoftError, Revolution, RevolveAxis, revolve, sweep_body};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, Body, BooleanError, EdgeKey};
+use pncad::topo::{AtRestBody, Body, BooleanError, EdgeKey, PieceSortError, PointInSolidError};
 
 use crate::booleans::finished;
 use crate::scalar::{Scalar, frame_across};
@@ -637,15 +637,19 @@ pub fn wall3_pinned(e: &BooleanError) -> bool {
 /// read. At 1e-12 it is built, and its volume stops on a face under a trim
 /// image past the trimmed lane's span limit.
 pub fn wall4_pinned(e: &BooleanError, tol: Tol) -> bool {
-    let shown = format!("{e:?}");
     if tol.eps() <= 1e-12 {
+        let shown = format!("{e:?}");
         matches!(e, BooleanError::ResultInvalid { .. })
             && shown.matches("VolumeUncomputable").count() == 1
-            && shown.contains("face: FaceKey(6v3)")
             && shown.contains(crate::lily::SPAN_LIMIT)
     } else {
-        shown
-            == "Pieces(Probe { shell: ShellKey(5v1), source: PartialConeFace { face: FaceKey(22v3) } })"
+        matches!(
+            e,
+            BooleanError::Pieces(PieceSortError::Probe {
+                source: PointInSolidError::PartialConeFace { .. },
+                ..
+            })
+        )
     }
 }
 

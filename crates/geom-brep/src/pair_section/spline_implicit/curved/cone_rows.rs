@@ -368,8 +368,8 @@ fn a_saddle_on_the_flank_lists_its_node_and_arcs() {
 
 /// **A wall through the apex along two rulings refuses typed.** The flat
 /// wall through the axis and the bowed one touching it at the apex: `φ`'s
-/// critical point there is a node, whose arcs end where the cone has no
-/// tangent plane, and no reading of the lane carries an arc to it. Red
+/// critical point there is a node, which has no side of the cone to be
+/// listed on ([`crate::ssi::residual::ImplicitForm::off_apex`]). Red
 /// against either answered as a section with the crossing unlisted.
 #[test]
 fn a_wall_through_the_apex_along_two_rulings_refuses() {
@@ -390,9 +390,9 @@ fn a_wall_through_the_apex_along_two_rulings_refuses() {
 /// thousand `ε`, on either side. Across the axis the section is a loop
 /// about `d` wide: it may be listed as that loop or as one touch within
 /// the band of the apex, never as nothing. Beside the axis it is two arcs
-/// about `d` from crossing: it may be listed as the two, or within the
-/// band as four meeting at one node, or read loop-free on the two sides
-/// they run to, never as fewer.
+/// about `d` from crossing: it may be listed as the two, or read loop-free
+/// on the two sides they run to, never as fewer, nor as four meeting at a
+/// node ([`a_node_within_the_band_of_the_apex_refuses`]).
 #[test]
 fn a_wall_within_the_band_of_the_apex_is_never_misread() {
     let eps = super::rows::band().zero();
@@ -433,12 +433,31 @@ fn a_wall_within_the_band_of_the_apex_is_never_misread() {
                     let nodes =
                         |c: &SectionComponent<f64>| c.shape.nodes().iter().flatten().count();
                     let at_nodes: Vec<usize> = counted(got).iter().map(nodes).collect();
-                    assert!(
-                        at_nodes == [0; 2] || (d.abs() <= 10.0 * eps && at_nodes == [1; 4]),
-                        "beside the axis, {d:e} m: {got:?}"
-                    );
+                    assert_eq!(at_nodes, [0; 2], "beside the axis, {d:e} m: {got:?}");
                 }
             }
+        }
+    }
+}
+
+/// **A wall crossing itself within the band of the apex refuses typed.**
+/// The bowed wall beside the axis, its foot at the apex and up to three
+/// `ε` from it, on cones from narrow to wide: the crossing is a node by its
+/// value, and the side of the cone it would be listed on is a sign of `∇f`,
+/// which has no direction within the band of the apex. Red with that
+/// distance unread: a node of four arcs is listed.
+#[test]
+fn a_node_within_the_band_of_the_apex_refuses() {
+    let eps = super::rows::band().zero();
+    let yz = (Vec3::unit_y(), Vec3::unit_z());
+    let span = [(-1.0, 1.0), (-0.9, 1.1)];
+    for half in [0.15, ALPHA, 1.3] {
+        let cone = cone_at(pt(0.0, 0.0, 0.0), Vec3::unit_z(), half);
+        for d in [0.0, 0.1, 0.9, 3.0].map(|k| k * eps) {
+            let began = std::time::Instant::now();
+            let got = read(&over(pt(d, 0.0, 0.0), yz, span, [0.1, 0.1, 0.0]), &cone);
+            println!("half-angle {half}, {d:e} m: {:?} {got:?}", began.elapsed());
+            assert!(refused(&got), "half-angle {half}, {d:e} m: {got:?}");
         }
     }
 }

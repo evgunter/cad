@@ -1304,7 +1304,7 @@ its one reading. That foot is the site's orthogonal foot on the
 carrier within the band's zero, its along-residual decided zero
 (`CarriedComponent::reads`), or the end of an open component the site
 stands past, never a witness the padded band reads on: a reading that
-cannot decide it escalates. A spline wall against a plane, cylinder, sphere or
+cannot decide it escalates. A spline wall against a plane, cylinder, cone, sphere or
 ring torus is carried from its whole reading: each branch between two
 rim ends as the reading fitted and certified it, and each `Side` region
 as the row along its side, the wall's net's row verbatim with the
@@ -1522,9 +1522,9 @@ coaxial cone is `cone_torus_section`'s closed form, which the value
 reads elsewhere. A cone against a plane is the conic pairs' closed
 form (above). Against a spline side a cone is a partner of the spline × implicit arm
 (above), read on both nappes; a wall touching it at the apex alone is a
-touch, and a wall crossing itself there, a node whose arcs end at the
-apex, refuses typed, since `∇f` vanishes at the apex and no arc's tube
-there is proved transversal.
+touch, and a wall crossing itself there, or within the band of it, a
+node whose arcs end at the apex, refuses typed, since `∇f` has no
+direction at the apex to say which side of the cone the wall is on.
 A plane against a torus (`PlaneTorusPose`) is read first by the C5
 table's own axis rows (`plane_torus_section`), levered over the torus's
 ball: a plane holding the axis, square to it, or parallel to it short of

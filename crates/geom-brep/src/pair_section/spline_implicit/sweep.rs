@@ -147,9 +147,16 @@ pub(super) enum Declined {
     /// there, decided Zero or in band.
     Floor((f64, f64), Option<geom_core::Indeterminate>),
     /// A critical point proved alone, its value in band but not decided
-    /// zero, at the point: the band's escalation, which the pose answers
+    /// zero, or a node whose distance from a cone's apex is, at the point:
+    /// the band's escalation, which the pose answers
     /// (`crates/geom-brep/README.md`, anything in band escalates).
     InBand((f64, f64), geom_core::Indeterminate),
+    /// A node within the band of a cone's apex ([`AT_APEX`]): the wall
+    /// crosses itself where the cone has no tangent plane, so the node has
+    /// no side to be listed with and the pose refuses.
+    ///
+    /// [`AT_APEX`]: crate::ssi::residual::AT_APEX
+    Apex,
     /// The shared recursion's cell budget ran out.
     Budget,
     /// A cell that is not regular, excluded on one side, and joined to
@@ -291,6 +298,10 @@ pub(super) fn sweep(
             }
             Point::InBand(at, why) => {
                 stopped.set(Some(Declined::InBand(at, why)));
+                false
+            }
+            Point::Apex => {
+                stopped.set(Some(Declined::Apex));
                 false
             }
             Point::Decided(c) => {

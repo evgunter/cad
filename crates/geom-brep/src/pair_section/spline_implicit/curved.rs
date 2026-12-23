@@ -85,7 +85,8 @@ pub(super) fn whole(
 /// [`SectionError::Escalated`]; the door's
 /// [`SectionError::Unaccounted`]; the pass's refusals, mapped
 /// ([`super::super::whole_reading_refused`]); the sweep's
-/// [`SectionError::Escalated`] at a critical point in band; and, where
+/// [`SectionError::Escalated`] at a critical point in band and its
+/// [`SectionError::Pinched`] at a node on a cone's apex; and, where
 /// the sweep declines otherwise, the whole reading's ([`whole`]).
 pub(super) fn section(
     pose: SplineImplicitPose<f64>,
@@ -119,6 +120,9 @@ pub(super) fn section(
         pose.ball().certified_diameter(),
     ) {
         Sweep::Declined(Declined::InBand(_, why)) => Err(SectionError::Escalated(why)),
+        Sweep::Declined(Declined::Apex) => Err(SectionError::Pinched {
+            predicate: crate::ssi::residual::AT_APEX,
+        }),
         Sweep::Declined(declined) => {
             let out = super::Whole::read(reading, |r| {
                 r.all().map_err(super::super::whole_reading_refused)

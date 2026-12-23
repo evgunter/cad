@@ -1585,7 +1585,7 @@ pub enum SectionRead<T: Real> {
 /// torus side is read over that side's own ball and does not read it.
 ///
 /// `lane` is the march door: a spline wall (an approximating surface read
-/// as its fit) and an implicit surface (a plane, cylinder, sphere or
+/// as its fit) and an implicit surface (a plane, cylinder, cone, sphere or
 /// torus) are classified through it ([`spline_implicit`]), and two spline
 /// walls read whole. No other pair reads it.
 pub fn pair_section<T: Decide>(

@@ -42,10 +42,12 @@
 
 use geom::{Surface, SurfaceKind};
 use geom_core::interval::certification::Certification;
+use geom_core::k_stats::Magnitude;
 use geom_core::spline::compose::CanonicalSurface;
-use geom_core::{Bounds, Interval, Point3, Vec3};
+use geom_core::{Band, Bounds, Indeterminate, Interval, Margin, Point3, Vec3};
 
 use super::enclose::Box3;
+use crate::dihedral::decide_magnitude;
 use crate::pcurve_cache::projected::{Locus, Meters};
 
 /// **A plane, cylinder, cone, sphere or torus as a wall's partner**
@@ -65,6 +67,10 @@ pub(crate) struct ImplicitForm {
     /// plane read at a pivot ([`ImplicitForm::lifted`]).
     lift: Interval,
 }
+
+/// The decision whether a point of a wall is a cone's apex
+/// ([`ImplicitForm::off_apex`]).
+pub(crate) const AT_APEX: &str = "spline_node_at_apex";
 
 /// **The five forms**, their scalars as certification enclosures: the
 /// plane `z`, the cylinder `x² + y² − R²`, the cone
@@ -414,6 +420,28 @@ impl ImplicitForm {
         let g = self.frame_gradient(q);
         let n = (g.x.sqr() + g.y.sqr() + g.z.sqr()).sqrt();
         if n.is_certified() { n.hi() } else { f64::NAN }
+    }
+
+    /// **How far the frame box `q` stands from the partner's singular
+    /// point**, a cone's apex, decided against the band ([`AT_APEX`]) by
+    /// its farthest point; past the band for a form with no such point.
+    /// `∇f` is zero at the apex and has no direction there, so nothing
+    /// read off its sign within the band of it says which side of the
+    /// cone a wall is on.
+    ///
+    /// # Errors
+    ///
+    /// The band's escalation.
+    pub(crate) fn off_apex(
+        &self,
+        q: Vec3<Interval>,
+        band: Band,
+    ) -> Result<Magnitude, Indeterminate> {
+        let Form::Cone { .. } = self.form else {
+            return Ok(Magnitude::Positive);
+        };
+        let far = (q.x.sqr() + q.y.sqr() + q.z.sqr()).sqrt();
+        decide_magnitude(AT_APEX, Margin::of(far.hi()), band)
     }
 
     /// **A floor in metres** (module docs): `f`'s enclosure over the

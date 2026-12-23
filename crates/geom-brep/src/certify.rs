@@ -1110,8 +1110,7 @@ impl core::fmt::Display for CertifyError {
                  conventional description, cannot be certified in this build — rung-3 \
                  carriers certify as the Intersection of two analytic surfaces, or of \
                  one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
-                 two spline charts, through the declare-and-check lane; a spline beside a \
-                 cone has no certificate"
+                 two spline charts, through the declare-and-check lane"
             ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
@@ -3231,8 +3230,8 @@ pub struct StatedImage<T: Real> {
 pub struct NurbsLane<T: geom_core::Certifies> {
     /// The residual × NURBS lanes' one door at `T`
     /// (`edge_nurbs::residual_nurbs_limbs`): [`crate::plane_nurbs_limbs`]
-    /// for a plane, [`crate::curved_nurbs_limbs`] for a sphere, cylinder
-    /// or torus.
+    /// for a plane, [`crate::curved_nurbs_limbs`] for a sphere, cylinder,
+    /// cone or torus.
     limbs:
         fn(
             &Curve3<T>,
@@ -6670,7 +6669,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // arms' faces' `reach`.
     let extent = crate::edge_extent_inf(&spec.carrier, t0, t1);
     // ---- Intersection, a residual × NURBS pair (a plane, sphere,
-    // cylinder or torus beside a spline chart), over a carrier of
+    // cylinder, cone or torus beside a spline chart), over a carrier of
     // any kind: the whole declare-and-check certificate (C2's three
     // limbs, limbs 1–2 reading the carrier through the
     // carrier-enclosure door) — the partner's closed-form residual,
@@ -7063,8 +7062,8 @@ enum Resolved<T: Real> {
         /// now lives — not a new predicate.
         declared: Option<crate::mapped::MappedCurve<T>>,
     },
-    /// `Intersection` of a residual partner (a plane, sphere, cylinder
-    /// or torus) and a described NURBS wall or a fitted one: the
+    /// `Intersection` of a residual partner (a plane, sphere, cylinder,
+    /// cone or torus) and a described NURBS wall or a fitted one: the
     /// declare-and-check lane's shape, with the lane that derives its
     /// limbs. `wall` has a spline chart.
     ResidualNurbs {
