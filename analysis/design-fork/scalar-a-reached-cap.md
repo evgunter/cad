@@ -9,3 +9,13 @@ Protocol `e4f7f90fbdb` (`docs/DESIGN-FORK-PROTOCOL.md`). Brief: `briefs/designer
 - Byte 2: **245**, odd, so **Fable is A and Opus is B**.
 - Each designer is a cloud session of its own, read-only: A `session_013mPGJ4rwV5h4dyt4xdghyh`, B `session_013mPGJ2wvopqBXPawZRLY6X`. Both created 2026-12-23 09:07Z.
 - B reported 2026-12-23 09:12Z: `scalar-a-reached-cap/round-1/B.md`.
+- A reported 2026-12-23 09:17Z: `scalar-a-reached-cap/round-1/A.md`.
+
+## First reports (recorded before any reconciliation)
+
+| | answer | one line | confidence | rejected the framing | ratified text |
+|---|---|---|---|---|---|
+| A | A refinement stops short in two ways: at its *floor* (it stopped paying: a kernel limit) or at its *wall* (the work allowed ran out while it still paid). Only the wall is a cap reached: a standing of its own, whose recourse is the work allowed, by one work scale for the run. | The missing concept is the stop, apart from the reading that it stopped on. | likely; the split, sure | yes: the row's sketch would move stalls onto the new class | `[failure]`, `[failure.taxonomy]`, `[tolerance.recourse]`, `[tolerance.measure]`, geom-core README |
+| B | A cap is a number that, made larger, could only turn a refusal into an answer. Reaching one is a fourth kind of failure, made by a spent work counter and by nothing else, with one standing and the recourse to raise the limit, by one factor for the run. | The test is what a larger number would have changed: floors, stalls, settings and admission limits are not caps. | the class, the test and the one standing, sure; the one factor, likely; the ladder rank, unsure | yes: "several things under one word" | the same, with `[loud-failure]`, and geom-brep README C2 once the image is fixed |
+
+**Agreement in the first reports:** on the cut (work ran out, against refinement that stopped paying), on the invariant (raising the work allowed never exchanges one answer for another), on one standing and one minting counter, on raising the limit as the recourse, on one run-wide factor, and on the floor that every refinement owes. **Split:** whether a loop with no floor yet may claim the new standing; where the factor is stated (beside ε, or an argument of the call) and whether the document records it; the ladder rank; the words.
