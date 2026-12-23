@@ -359,6 +359,10 @@ struct HeldArgs<'d, 'o> {
 }
 
 impl ArgDoors for HeldArgs<'_, '_> {
+    fn notation(&self) -> Notation {
+        self.notation
+    }
+
     fn field(
         &mut self,
         ui: &mut egui::Ui,
@@ -572,10 +576,7 @@ pub(crate) fn edit_door_ui(
                 .push(frame::tool_news(&FormKind::EditProfile.refuses(&fault))),
         }
     }
-    ui.label(format!(
-        "profile {}",
-        crate::tree::spelled(&landed.spoken(node))
-    ));
+    ui.label(format!("profile {}", crate::nodes::name_of(landed, node)));
     let loops = edit.loops().len();
     // Whether the draft is ahead of the landed run: it holds what the
     // document does not, or the run that answers the document is owed.
@@ -617,7 +618,14 @@ pub(crate) fn edit_door_ui(
             if loops > 1 {
                 ui.label(format!("loop {index}"));
             }
-            if ui.button(REMOVE_LOOP).clicked() {
+            // The loop's own, not its place's: the next loop moves up
+            // to the place of the one removed. A loop with no committed
+            // step goes by its number in the draft.
+            let own = loop_keys[index].ok_or(edit.loop_number(index));
+            let removes = crate::widgets::losing(ui, "remove loop", (node, own), |ui| {
+                ui.button(REMOVE_LOOP).clicked()
+            });
+            if removes {
                 removed = Some(index);
             }
         });
@@ -907,7 +915,10 @@ pub(crate) fn edit_door_ui(
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
         }
     });
-    if discard_control(ui, edit.discardable()) {
+    let discard = super::hold::block(ui, ("discard", node), |ui| {
+        discard_control(ui, edit.discardable())
+    });
+    if discard {
         edit.revert();
         news.standing = None;
     }
@@ -1025,8 +1036,7 @@ fn new_loop(
 ) -> Option<Change> {
     let unit = edit
         .authored_unit(StepArg::Radius, notation)
-        .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length))
-        .factor();
+        .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length));
     let (steps, took) = crate::drafts::template_steps(
         kind,
         crate::drafts::TemplateRoom {
@@ -1169,7 +1179,7 @@ fn shape_word(kind: ShapeKind) -> &'static str {
 /// **The editor's add-loop row**, one button per template
 /// ([`ShapeKind`]): the template clicked, if one was.
 pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
-    ui.horizontal(|ui| {
+    let row = |ui: &mut egui::Ui| {
         let mut added = None;
         for (kind, _) in ShapeKind::ALL {
             if ui.button(add_loop_label(kind)).clicked() {
@@ -1177,8 +1187,21 @@ pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
             }
         }
         added
-    })
-    .inner
+    };
+    own_row(ui, "add loop", |ui| ui.horizontal(row).inner)
+}
+
+/// **A row under or between the editor's lists, drawn in ids of its
+/// own**, so its buttons keep theirs, and the keyboard with them, when a
+/// loop or a step arrives or leaves above it (egui counts a child's
+/// widgets from what came before the child).
+fn own_row<R>(
+    ui: &mut egui::Ui,
+    row: impl std::hash::Hash + core::fmt::Debug,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let id = egui::Id::new("profile editor row").with(row);
+    ui.scope_builder(egui::UiBuilder::new().id(id), add).inner
 }
 
 /// **Why a driven argument keeps the draft pending**, if one does — said
@@ -1590,6 +1613,7 @@ pub(crate) fn step_rows_ui(
                                                     (index, option, state),
                                                     (&viewed, places[index], blank),
                                                     within,
+                                                    args.notation(),
                                                     tol,
                                                 ))
                                             });
@@ -1614,7 +1638,9 @@ pub(crate) fn step_rows_ui(
                         &viewed[..place.min(viewed.len())],
                         &viewed[(place + 1).min(viewed.len())..],
                     );
-                    if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
+                    if let Some(placed) =
+                        sketch::replaced(&was, step, around, within, args.notation(), tol)
+                    {
                         *step = placed;
                     }
                 }
@@ -1662,19 +1688,20 @@ pub(crate) fn step_rows_ui(
         }
     }
     rows.lit = rows.held.or(hovered);
-    let whole = ui
-        .horizontal(|ui| {
-            // **"Add step" only when there is no row to insert after.**
-            // Once the list has rows, every row's menu inserts after it
-            // — the last row's being the append — so a second control
-            // at the bottom would be the same move spelled twice.
-            if steps.is_empty() {
-                ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
-            } else {
-                ui.button("Clear").clicked().then_some(RowEdit::Clear)
-            }
-        })
-        .inner;
+    let empty = steps.is_empty();
+    let whole = own_row(ui, (salt, empty), |ui| {
+        ui.set_min_height(ui.spacing().interact_size.y);
+        // **"Add step" only when there is no row to insert after.**
+        // Once the list has rows, every row's menu inserts after it
+        // — the last row's being the append — so a second control
+        // at the bottom would be the same move spelled twice.
+        if steps.is_empty() {
+            ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
+        } else {
+            crate::widgets::losing(ui, "clear", salt, |ui| ui.button("Clear").clicked())
+                .then_some(RowEdit::Clear)
+        }
+    });
     edit.or(whole)
 }
 
@@ -1686,6 +1713,7 @@ fn reverb(
     (index, verb, state): (usize, Verb, Option<TipState>),
     (viewed, place, blank): (&[Step<f64>], usize, bool),
     within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
     tol: Tol,
 ) -> RowEdit {
     let place = place.min(viewed.len());
@@ -1697,6 +1725,7 @@ fn reverb(
             state,
             (&viewed[..place], &viewed[after..]),
             within,
+            notation,
             tol,
         ),
     }
@@ -1994,10 +2023,11 @@ pub(crate) const DISCARD: &str = "Discard pending changes";
 /// clicked.
 pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
     pending
-        && ui
-            .button(DISCARD)
-            .on_hover_text("drop the pending changes and show it as the document has it")
-            .clicked()
+        && crate::widgets::losing(ui, "discard", (), |ui| {
+            ui.button(DISCARD)
+                .on_hover_text("drop the pending changes and show it as the document has it")
+                .clicked()
+        })
 }
 
 #[cfg(test)]
@@ -3056,6 +3086,11 @@ mod tests {
         )
     }
 
+    /// What the pane edits with `profile` selected and no tool open.
+    fn editing(profile: pncad::document::RecipeNodeId) -> crate::tools::Edited {
+        crate::tools::Edited::Selection(crate::session::Selection::Node(profile))
+    }
+
     /// **The edit door, clicked** — the `nth` painting of `target`,
     /// over the draft `drafts` holds of `profile`, through
     /// [`super::edit_door_ui`]. Answers what the door painted once
@@ -3638,7 +3673,7 @@ mod tests {
             .collect();
         assert_eq!(
             line,
-            vec![crate::tree::said(
+            vec![crate::nodes::said(
                 &pncad::document::Said(&expected[0], pncad::document::Speaker::TAG).sentence()
             )],
             "the status line carries it in its own words"
@@ -4023,7 +4058,7 @@ mod tests {
         assert!(session.perform(op.clone()).refusal.is_none());
         drafts.landed(&op, Some(session.committed_doc()));
         assert!(session.perform(SessionOp::Undo).refusal.is_none());
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         assert_eq!(
             drafts
                 .take_dropped()
@@ -4040,7 +4075,7 @@ mod tests {
         let op = waiting(&session, &mut drafts);
         assert!(session.perform(op.clone()).refusal.is_none());
         drafts.landed(&op, Some(session.committed_doc()));
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         assert!(drafts.take_dropped().is_empty(), "landed, nothing is lost");
         let edit = drafts.profile_edit.as_mut().expect("reloaded");
         assert_eq!(edit.take_deferred().len(), 1, "the removal is made over it");
@@ -4174,11 +4209,11 @@ mod tests {
         let out = session.perform(formed.expect("the removal formed the op"));
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let landed = session.committed_doc().clone();
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::MOVE_EARLIER, 3);
         assert!(formed.is_none(), "the second change is pending");
         assert!(session.perform(SessionOp::Undo).refusal.is_none());
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         assert!(
             session.committed_doc().bit_eq(&square),
             "undo took the removal back"
@@ -4191,7 +4226,7 @@ mod tests {
             "the pending draft went with the program it was made over"
         );
         assert!(session.perform(SessionOp::Redo).refusal.is_none());
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         assert!(
             session.committed_doc().bit_eq(&landed),
             "redo restores the removal"
@@ -4491,6 +4526,10 @@ mod tests {
     struct Drawn(Vec<pncad::document::StepArg>);
 
     impl crate::widgets::ArgDoors for Drawn {
+        fn notation(&self) -> crate::props::Notation {
+            crate::props::Notation::CANONICAL
+        }
+
         fn field(
             &mut self,
             _: &mut egui::Ui,
@@ -4570,7 +4609,7 @@ mod tests {
         drafts: &mut Drafts,
         profile: pncad::document::RecipeNodeId,
     ) -> f64 {
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let held = drafts
             .door_loops(session.doc(), session.tol())
             .expect("the edit door holds loops");
@@ -4686,7 +4725,7 @@ mod tests {
         drafts: &mut Drafts,
         profile: pncad::document::RecipeNodeId,
     ) -> (String, bool) {
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let painted = crate::pane::headless::painted_text(|ui| {
             let edit = drafts
                 .profile_edit(session.committed_doc(), profile)
@@ -4854,7 +4893,7 @@ mod tests {
         profile: pncad::document::RecipeNodeId,
         nth: usize,
     ) -> Result<crate::session::OpOutcome, String> {
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         match click_door(session, drafts, profile, super::REMOVE_LOOP, nth) {
             (_, Some(op)) => Ok(session.perform(op)),
             (painted, None) => Err(painted),
@@ -4944,13 +4983,13 @@ mod tests {
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         assert_eq!(strands(&out), 1, "the removal strands the shell's name");
         let removed = session.committed_doc().clone();
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let added = super::add_loop_label(ShapeKind::Circle);
         let (painted, formed) = click_door(&session, &mut drafts, profile, &added, 0);
         let out = session.perform(formed.unwrap_or_else(|| panic!("the circle lands: {painted}")));
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let crossing = session.committed_doc().clone();
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let edit = drafts
             .profile_edit(session.committed_doc(), profile)
             .expect("open");
@@ -5087,7 +5126,7 @@ mod tests {
             });
             assert!(out.refusal.is_none(), "{:?}", out.refusal);
         }
-        drafts.sync_profile_edit(session.committed_doc(), Some(profile));
+        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
         let kept = drafts
             .profile_edit
             .as_ref()

@@ -44,12 +44,11 @@ on main the same row is red already, at the loft's build
 how it refuses: main's one leaf ends `flip_crossing` in 0.3 s, and here the finish's undecided
 reading makes the drive bisect to its budget.
 
-**Traced.** Each strut's turn bound read a net with NaN control points, as above. The struts reached that
-bound only because the net identity compares value for value too (`contact::Posed::same_row`): with
-the rows decided one, no edge of this loft needs the turn bound. The rims' crossing arm read the net
-as points as well.
+**Fix.** A chart's cells are read on its net's brackets (`geom-brep`'s `patch_bound::cells`). The
+arithmetic is inclusion isotone, so the turn and the arm bound every member's. Measured on the
+finish alone, at `Sym<Interval>`, the loft held on one wall as main holds it, half-widths from `6.25e-11` to `1e-2` m:
+42 `wedge_chart_span` escalations before with the width boxed, 84 with the height boxed (at `6.25e-11`), none after.
+`a_boxed_lofts_finish_reads_every_crease` (`crates/sweep/tests/`) holds it.
 
-**Fix.** The rows as on
-`main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary`, and a chart's cells read on
-its net's brackets (`geom-brep`'s `patch_bound::cells`): the arithmetic is inclusion isotone, so the turn
-and the arm bound every member's.
+The loft does not certify yet: its build still parts from its witness, which is
+`main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary`.

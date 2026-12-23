@@ -146,6 +146,10 @@ mod instance_authoring;
 mod landing_gathers;
 #[path = "lands_unplaced.rs"]
 mod lands_unplaced;
+#[path = "leaving.rs"]
+mod leaving;
+#[path = "leaving_review.rs"]
+mod leaving_review;
 #[path = "mate_door_and_badge.rs"]
 mod mate_door_and_badge;
 #[path = "mate_kinds.rs"]
@@ -162,6 +166,10 @@ mod one_mate;
 mod placement_editor;
 #[path = "range_reading.rs"]
 mod range_reading;
+#[path = "review_9783.rs"]
+mod review_9783;
+#[path = "review_9783_delta.rs"]
+mod review_9783_delta;
 #[path = "review_bundle_editor_r2.rs"]
 mod review_bundle_editor_r2;
 #[path = "review_intent_e_r1.rs"]
@@ -175,12 +183,22 @@ mod moved_copy_pick;
 mod msolve3_placer_refused;
 #[path = "msolve5_unplaced_read_badge.rs"]
 mod msolve5_unplaced_read_badge;
+#[path = "node_badges.rs"]
+mod node_badges;
 #[path = "node_labels.rs"]
 mod node_labels;
 #[path = "offers.rs"]
 mod offers;
+#[path = "one_editor.rs"]
+mod one_editor;
+#[path = "one_editor_review.rs"]
+mod one_editor_review;
 #[path = "one_reader_review.rs"]
 mod one_reader_review;
+#[path = "open_on_selection.rs"]
+mod open_on_selection;
+#[path = "open_on_selection_review.rs"]
+mod open_on_selection_review;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
@@ -211,6 +229,10 @@ mod prefs;
 mod probe_6356;
 #[path = "product_door.rs"]
 mod product_door;
+#[path = "product_door_words.rs"]
+mod product_door_words;
+#[path = "product_group.rs"]
+mod product_group;
 #[path = "profile_draw.rs"]
 mod profile_draw;
 #[path = "profile_edit.rs"]
@@ -223,6 +245,8 @@ mod refusal_concision_edits;
 mod review_6302;
 #[path = "review_9792.rs"]
 mod review_9792;
+#[path = "review_9997.rs"]
+mod review_9997;
 #[path = "review_bundle_r1.rs"]
 mod review_bundle_r1;
 #[path = "review_denotes_body.rs"]
@@ -279,8 +303,8 @@ mod subtract_tool_seat;
 mod takeovers;
 #[path = "theme.rs"]
 mod theme;
-#[path = "tree_badges.rs"]
-mod tree_badges;
+#[path = "trials.rs"]
+mod trials;
 #[path = "undo_tree.rs"]
 mod undo_tree;
 #[path = "view_toggles.rs"]
@@ -295,3 +319,7 @@ mod whole_rim_pick;
 test_utils::every_suite_file_is_aggregated!();
 #[path = "source_readers.rs"]
 mod source_readers;
+#[path = "spaces.rs"]
+mod spaces;
+#[path = "spaces_review.rs"]
+mod spaces_review;

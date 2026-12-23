@@ -1033,9 +1033,11 @@ pub enum ChartArmRefusal {
 
 /// The distance from `p` to `cell`'s spatial enclosure ([`chart_arm`]):
 /// the chart at the cell's low corner, plus, per coordinate, the partials'
-/// enclosures times each side's extent, signed toward either end. `0`, the
-/// vacuous lower bound, where a partial does not certify or the distance
-/// reads NaN: either way no enclosure was read.
+/// enclosures times each side's extent, signed toward either end. No farther
+/// than any point of the cell, to a rounding: the enclosures round outward,
+/// the sums and the root here in plain `f64`. `0`, the vacuous lower bound,
+/// where a partial does not certify or the distance reads NaN: either way
+/// no enclosure was read.
 fn cell_distance(
     net: &geom::surfaces::NurbsSurface<Interval>,
     cell: &PatchCell,
@@ -1870,6 +1872,43 @@ mod tests {
             arm > 0.0 && arm <= 5.0,
             "past the member's at a = 0.1: {arm}"
         );
+    }
+
+    /// **A moving cell is no farther than its nearest member's**: the chart
+    /// `(u + v, −u − v, u)` over the unit square moving by `±0.1` along each
+    /// axis at once, read 0.5 off its low corner along `x`, which climbs in
+    /// both parameters, and along `y`, which falls in both. A member stands
+    /// 0.4 away. Red where the corner is read at the other end of its
+    /// bracket: nothing in the partials widens those two sides to cover it.
+    #[test]
+    fn a_moving_cell_is_no_farther_than_its_nearest_member() {
+        let kv = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let corners = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        let still = corners.map(|(u, v)| geom_core::Point3::new(u + v, -u - v, u));
+        let shell = geom::surfaces::NurbsSurface::new(kv(), kv(), still.to_vec(), vec![1.0; 4])
+            .unwrap()
+            .included();
+        let moves = |x: f64| Interval::from_bounds(x - 0.1, x + 0.1);
+        let moving = geom::surfaces::NurbsSurface::new(
+            shell.knot_values_u().clone(),
+            shell.knot_values_v().clone(),
+            still
+                .map(|p| geom_core::Point3::new(moves(p.x), moves(p.y), moves(p.z)))
+                .to_vec(),
+            shell.weights().to_vec(),
+        )
+        .unwrap();
+        let cells = ChartArmCells::spans(&moving).unwrap();
+        assert_eq!(cells.cells.len(), 1, "one span, one cell");
+        let cell = &cells.cells[0];
+        for p in [[-0.5, 0.0, 0.0], [0.0, 0.5, 0.0]] {
+            let [x, y, z] = p;
+            let read = cell_distance(&cells.net, cell, geom_core::Point3::new(x, y, z));
+            assert!(
+                read <= 0.4 + 1e-12,
+                "{p:?}: {read}, where a member stands 0.4 away"
+            );
+        }
     }
 
     /// **A cell whose partial does not certify counts as touching the
