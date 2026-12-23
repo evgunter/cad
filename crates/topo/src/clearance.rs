@@ -3715,6 +3715,7 @@ where
                                     &mut self.locals,
                                     &task,
                                     (x, y),
+                                    band,
                                     &mut Candidate::station_door(&mut self.region, &task, (x, y)),
                                 ) =>
                             {
@@ -3892,7 +3893,8 @@ where
                             floor,
                             &mut door,
                         ))
-                    || (self.injective && one_sphere(&mut self.locals, &task, (x, y), &mut door))
+                    || (self.injective
+                        && one_sphere(&mut self.locals, &task, (x, y), band, &mut door))
                     || parted_about_loci(
                         &mut self.locals,
                         &task,
@@ -4450,6 +4452,7 @@ fn one_sphere<T: Real>(
     locals: &mut LocalMemo,
     task: &Task,
     (x, y): (&Window<'_, T>, &Window<'_, T>),
+    band: Band,
     door: Door<'_>,
 ) -> bool {
     let pair = task.pair;
@@ -4467,9 +4470,9 @@ fn one_sphere<T: Real>(
     // `LocalMemo::frontier` checks the kind too, for its reader's domain,
     // so either check alone declines; this one is what the argument rests
     // on.
-    if !matches!(x.surface, Surface::Sphere { .. }) {
+    let Surface::Sphere { radius, .. } = x.surface else {
         return false;
-    }
+    };
     let (Some(fa), Some(fb)) = (
         locals.frontier(false, task.i, x),
         locals.frontier(true, task.j, y),
@@ -4489,6 +4492,7 @@ fn one_sphere<T: Real>(
     injective::one_sphere_meets_on_shared(
         (&fa, &fb),
         ((pair.a.u, pair.a.v), (pair.b.u, pair.b.v)),
+        (radius.get(), band),
         &mut off,
     )
 }
@@ -7412,7 +7416,7 @@ fn distance_clears<T: geom_brep::ScalarLanes>(
 ) -> bool {
     (task.pair.depth == 0 && parted_in_depth(x, y, c, band, lift))
         || parted_on_faces(locals, task, (x, y), c, band, search, door)
-        || one_sphere(locals, task, (x, y), door)
+        || one_sphere(locals, task, (x, y), band, door)
         || parted_about_loci(locals, task, (x, y), c, band, true, door)
 }
 
@@ -7479,8 +7483,9 @@ enum Hulls {
 /// read as the face's part of it ([`injective::plane_part_corners`]),
 /// and each sphere face's cell whose band off the poles holds none of
 /// the face as the cover over its sliver at the pole it reaches
-/// ([`LocalMemo::poles`]: the face's part of the cell is then at most
-/// that pole), every other side whole ([`Hull::of`]). A cell that has no
+/// ([`LocalMemo::poles`]: the face's part of the cell is then within that
+/// sliver, the pole and the strip beside it as far out as the boundary's
+/// own boxes at the pole, no wider than the chart's slack), every other side whole ([`Hull::of`]). A cell that has no
 /// band and reaches no pole is vacant; one reaching both poles names a
 /// sliver at each and is read whole, as one hull over two slivers would
 /// be the cell's own again. A part is read in its body's
@@ -15950,7 +15955,7 @@ mod pole_part_rows {
     };
     use crate::FaceContainment;
     use crate::cell_region::station_region;
-    use crate::injective::{Axis, Boundary, Iso, Use, few_ulps, sphere_pole_slivers};
+    use crate::injective::{Axis, Boundary, Iso, Use, few_ulps, floats, sphere_pole_slivers};
 
     type Rects = Option<Vec<((f64, f64), (f64, f64))>>;
 
@@ -16166,12 +16171,7 @@ mod pole_part_rows {
     /// floats past the pole's latitude, short of it where `n` is negative:
     /// a rounding a row's value there may land on.
     pub(super) fn poles_rounded<'a>(w: &Window<'a, f64>, n: i32) -> Window<'a, f64> {
-        let end = (0..n.abs()).fold(
-            FRAC_PI_2,
-            |v, _| {
-                if n > 0 { v.next_up() } else { v.next_down() }
-            },
-        );
+        let end = floats(FRAC_PI_2, n);
         let mut w = w.clone();
         let uses = w.boundary.edges.iter_mut().flat_map(|e| &mut e.uses);
         let mut moved = 0;
@@ -16204,7 +16204,7 @@ mod pole_part_rows {
         let x = window_of(&body, face, Which::First, None).unwrap();
         for n in 1..=8 {
             let short = poles_rounded(&x, -n);
-            let joint = (0..n).fold(FRAC_PI_2, |v, _| v.next_down());
+            let joint = floats(FRAC_PI_2, -n);
             for v in [(south_end(), -joint), (joint, north_end())] {
                 let read = slivers(&short, &short.boundary, (1.0, 1.1), v);
                 assert_eq!(read, Some(vec![((1.0, 1.1), v)]), "{n} floats short, {v:?}");
@@ -16660,7 +16660,7 @@ mod one_chart_rows {
     use geom_core::{Bounds, Point3, Tol, Vec3};
 
     use super::pole_part_rows::{
-        door, lune, lune_tilted, off, poles_rounded, south_end, task, two_sided, walk_one,
+        band, door, lune, lune_tilted, off, poles_rounded, south_end, task, two_sided, walk_one,
     };
     use super::{
         Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, injective, one_sphere,
@@ -16679,7 +16679,13 @@ mod one_chart_rows {
         (a, b): (Cell, Cell),
         place: &mut dyn FnMut(bool, (f64, f64)) -> Option<FaceContainment>,
     ) -> bool {
-        one_sphere(&mut LocalMemo::default(), &task(0, 1, a, b), (x, y), place)
+        one_sphere(
+            &mut LocalMemo::default(),
+            &task(0, 1, a, b),
+            (x, y),
+            band(),
+            place,
+        )
     }
 
     /// The lune sheet's two faces' windows, and the two windows' indices.
@@ -17253,6 +17259,7 @@ mod one_chart_rows {
             injective::one_sphere_meets_on_shared(
                 (&frontier(&x), &frontier(&y)),
                 ((u, v), (u, v)),
+                (Interval::from_bounds(1.0, 1.0), band()),
                 |b, _| !b,
             ),
             "the control: the chart argument alone holds"

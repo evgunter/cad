@@ -130,9 +130,10 @@ seam.
 
 2026-12-23 by PR 10055. `injective::pole_band` ends the band at every
 boundary box within the canonical sheet's slack of a pole, on either side
-of it, so steps 2 and 4 both read a joint there as at the pole. It serves
-all three readers. Run on the lune fixture, `sphere_pole_slivers` had the
-same fault, in cells a few floats tall, and `sphere_chain` read the same
-with the change as without it. What the readers concede on a large sphere
-is EMBED's
+of it, so steps 2 and 4 both read a joint there as at the pole. The
+one-chart reading does so only where what it then concedes is within ε in
+metres. The function serves all three readers. Run on the lune fixture,
+`sphere_pole_slivers` had the same fault, in cells a few floats tall, and
+`sphere_chain` read the same with the change as without it. What the
+reading still concedes by an angle alone, a cluster's width, is EMBED's
 `the-sphere-readers-concede-a-fixed-angle-so-on-a-large-sphere-the-concession-passes-epsilon`.

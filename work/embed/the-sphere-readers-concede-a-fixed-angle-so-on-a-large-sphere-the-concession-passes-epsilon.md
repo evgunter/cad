@@ -12,53 +12,55 @@ cost: M
 ## Finding
 
 Filed by EMBEDGATE `pole-joints` (2026-12-23, PR 10055), at the
-orchestrator's ask. It predates that PR, which concedes no more.
+orchestrator's ask.
 
 The one-chart reading of two faces of one sphere
-(`injective::one_sphere_meets_on_shared`) concedes in the chart, by an
-angle that knows neither the radius nor ε:
+(`injective::one_sphere_meets_on_shared`) conceded in the chart, by an
+angle that knows neither the radius nor ε: `chart_slack`, which is
+`few_ulps(2π) = 8 · 2.2e-16 · 2π = 1.12e-14` rad. The question may certify
+no pair that meets off what it shares by more than ε. The bounds pass
+ε = 1e-12 from these radii:
 
-- `chart_slack` is `few_ulps(2π) = 8 · 2.2e-16 · 2π = 1.12e-14` rad;
-- **the shared-pole sliver** (step 2) concedes a meeting within that angle
-  of the pole, so within `2R · 1.12e-14` of the vertex the faces share;
-- **the cluster** (steps 4 and 6) concedes one within `R · 1.12e-14` of a
-  shared row.
+| concession | from R of | at R = 1000 | state |
+|---|---:|---:|---|
+| the shared-pole sliver (step 2), `2R · 1.12e-14` | 45 | 2.2e-11 | held to ε by PR 10055 |
+| the cluster (steps 4 and 6), `R · 1.12e-14` | 90 | 1.1e-11 | open |
 
-The question may certify no pair that meets off what it shares by more
-than ε. The bounds pass ε = 1e-12 from these radii:
+**The pole.** PR 10055 ends the band at a boundary box up to the slack
+short of a pole, where main did so only by a few floats. So the bound was
+main's, and what reached it was not. It therefore decides the pole's
+concession in metres, by the angle where the band really ends
+(`self_intersection_pole_concession`). At ε = 1e-12 a joint one float
+short of the pole is then read up to R of about 1125, two short to 750,
+four short to 450. At ε = 1e-9 each is a thousand times that.
 
-| concession | from R of | at R = 1000 |
-|---|---:|---:|
-| the pole sliver, `2R · 1.12e-14` | 45 | 2.2e-11 |
-| the cluster, `R · 1.12e-14` | 90 | 1.1e-11 |
+**The cluster.** Two copies of a shared meridian's row merge within the
+slack of each other, and a meeting between them is read as beside the
+row, however wide that is in metres.
 
-At ε = 1e-9 the first is reached at R of about 45,000.
+**The session box** is 1000 in extent, so a whole ball reaches either
+bound at 1e-12 and neither at the default 1e-9. A small face on a wider
+sphere was not looked at. Measured with the pole conceded by its angle
+alone: a ball of R = 1, 45, 100 and 1000 cut into its two lunes and
+finished, at ε = 1e-12, `Holds` with no split, so its pole cells were read
+by these steps. R = 1e4 refuses `OutsideSessionBox`, typed.
 
-**A finished body of that size reaches the reading.** Measured on PR
-10055: a ball of radius R cut into its two lunes
-(`revolved_about_y_at`, `two_lunes`), finished by `topo::finish` and asked
-by the injectivity question. At ε = 1e-12 it `Holds` with no split at
-R = 1, 45, 100 and 1000, so its two whole windows, which hold both poles,
-were read by these steps. With PR 10055's change switched off, the answer
-is the same. R = 1e4 was not read: the fixture's own build panics there at
-every ε tried, for a cause not looked at.
-
-**What was not found is a wrong certificate.** On these bodies the band
-ends within a few floats of the pole, about `1e-15 · R`, far inside the
-bound. No body was built whose joints or rows stand near the whole slack
-apart and whose faces meet there.
+**What was not found is a wrong certificate on a body.** On frontiers
+stated by hand there are both kinds: a disc about the pole two faces
+overlap on
+(`a_disc_two_faces_overlap_on_is_conceded_only_within_the_tolerance`), and
+a strip between two rows of one meridian.
 
 ## Owed
 
-- The slack's image in space held to the question's band: the reading
-  declines, or takes the smaller of the two, where `R` times it is not
-  clear below ε. A sphere's `R` is at hand in the caller
-  (`clearance::one_sphere`).
-- Or, for the pole, the angle read where the band really ends
-  (`pole_band`'s `south`, `north` against the pole's latitude) in place
-  of the slack that bounds it: on the bodies above that is a few floats,
-  so they would still be read. The clusters' own widths are read
-  likewise.
-- The same question of the slack's other readers, `sheets` (a cell's
-  overlap with a copy of its face) and `on_canonical_sheet`.
-- A row at a radius where the bound passes ε.
+- **The cluster's width taken to metres** by the record's radius and
+  decided on the band, as the pole's strip is: its own width, and not the
+  slack that bounds it, so that an ordinary large body is still read.
+- **The slack's other readers**, `sheets` (a cell's overlap with a copy of
+  its face) and `on_canonical_sheet`, and the other periodic charts: a
+  cylinder's, a cone's and a torus's.
+- **The reach's `few_ulps` of the parameter** (`present`'s clip and its
+  touch) reads a cell 1 to 16 ulps from an edge as holding none of the
+  face, which on a cylinder at `v = 1e3` drops up to 1.7e-12 m (found by a
+  reviewer of PR 10076).
+- A row at a radius where each bound passes ε.
