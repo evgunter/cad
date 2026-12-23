@@ -1,6 +1,6 @@
 //! **The three claims about a point's stand-off over a consumed extent**
-//! (`crates/geom-core/README.md`, "Float rounding", the consumed-extent
-//! bullet): [`AllZero`], [`AllNonzero`] and [`SomeNonzero`], each a type
+//! (`crates/geom-core/README.md`, "The consumed
+//! extent"): [`AllZero`], [`AllNonzero`] and [`SomeNonzero`], each a type
 //! that holds what proves it.
 //!
 //! A point's *stand-off* is its signed distance from the surface carrier

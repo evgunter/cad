@@ -2,7 +2,7 @@
 id: restfront
 kind: program
 title: RESTFRONT — what tier 3 passes at rest that it should refuse: a face's region on the plane and off it, and a body's shells and solids
-status: ready
+status: active
 opened: 2026-09-27
 group: kernel/topo/certify
 prefix: restfront/

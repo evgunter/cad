@@ -85,7 +85,7 @@ disallowed-methods = [
     { path = "geom_core::RigidMotion::squared", reason = "a frame squared from raw directions with no decision: decide it (RigidMotion::from_axis_and_reference, from_aim_and_reference), or state it about an axis held as a UnitVec3 (RigidMotion::squared_about_stated)" },
     { path = "geom_core::RigidMotion::squared_about", reason = "the interval squaring, which drops the stated-point read at an enclosure scalar: RigidMotion::squared_about_stated, or a decided mint (from_aim_and_reference)" },
     # The constructors that place points known on a reach
-    # (`crates/geom-core/README.md`, "Float rounding", the consumed extent:
+    # (`crates/geom-core/README.md`, "The consumed extent":
     # a point is known on a reach only where its construction places it).
     # A reader cannot make a `KnownPoint`; what the type cannot hold is the
     # geometry a caller hands these, so each production caller says at the

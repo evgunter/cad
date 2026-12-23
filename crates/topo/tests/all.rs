@@ -304,8 +304,6 @@ mod props_sphere_cap_door;
 mod r1_lane1_bracket_read_census;
 #[path = "r1_mate4a_probes.rs"]
 mod r1_mate4a_probes;
-#[path = "r1_mate5_interval_probe.rs"]
-mod r1_mate5_interval_probe;
 #[path = "r1_mate5_probe.rs"]
 mod r1_mate5_probe;
 #[path = "r1_mate8_decomp_probe.rs"]

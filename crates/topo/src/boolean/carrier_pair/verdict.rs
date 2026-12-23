@@ -13,7 +13,7 @@
 //! face standing past the band from the other's
 //! ([`geom_brep::claim::SomeNonzero`]); where neither is proved the pair
 //! is in band and refused
-//! (`crates/geom-core/README.md`, "Float rounding", the consumed extent).
+//! (`crates/geom-core/README.md`, "The consumed extent").
 //!
 //! This module holds the verdict, that reading, the verdict's use and
 //! what the glue records of a pair glued one carrier

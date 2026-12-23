@@ -1,6 +1,6 @@
 //! **A face against the split plane** ([`face_alignment`]), read by the
 //! claims over an extent (`geom_brep::claim`, `crates/geom-core/README.md`,
-//! "Float rounding", the consumed extent), the face's region
+//! "The consumed extent"), the face's region
 //! (`crate::face_reach::face_region`) held against the plane:
 //!
 //! - **a plane face in the plane** ([`ParallelFace`]): every point of the

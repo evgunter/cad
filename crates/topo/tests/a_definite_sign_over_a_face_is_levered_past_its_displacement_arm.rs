@@ -1,6 +1,6 @@
 //! **A face within the band of a plane over the whole of it is refused,
 //! because a definite sign over a face is levered past its displacement
-//! arm** (`work/oneround/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
+//! arm** (`work/lever/a-definite-sign-over-a-face-is-levered-past-its-displacement-arm.md`).
 //!
 //! Both whole-face mints lever a tilt at a far distance from a point: the
 //! split's at the face's reach from a vertex, the boolean's over a ball
@@ -68,7 +68,7 @@ fn hinged_split(
 /// divider the star cuts the top's wide corner at is read off the plane
 /// at the corner's arm (`0.05ε × 50`, in the band), where the top runs 1
 /// along it
-/// (`work/oneround/a-directions-side-of-a-faces-plane-is-levered-no-further-than-the-face-runs.md`).
+/// (`work/lever/a-directions-side-of-a-faces-plane-is-levered-no-further-than-the-face-runs.md`).
 ///
 /// The slab 2 along its side and 100 deep refuses at `0.5ε` per unit on
 /// consecutive On sectors. There the face does stand `50ε` off the plane,

@@ -1,5 +1,5 @@
 //! **A geometry without its tangent** (DL5.2's place row, the crate
-//! README, "Reading a bracket where nothing certifies").
+//! README, "Numbers in and out of a scalar").
 //!
 //! A place is an `f64` the code chose to evaluate at. It is handed to an
 //! evaluator as an `f64`, and the evaluator answers at a scalar that
