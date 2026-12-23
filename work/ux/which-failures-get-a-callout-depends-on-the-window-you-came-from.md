@@ -2,11 +2,13 @@
 id: which-failures-get-a-callout-depends-on-the-window-you-came-from
 kind: issue
 title: which failures get a callout in the viewport depends on the window you came from, and the overflow line covers what a callout points at
-status: dispatched
+status: closed
 opened: 2026-12-22
 priority: P2
 cost: M
 branch: ux/callouts-measured-first
+pr: 9837
+closed: 2026-12-23
 ---
 
 ## Finding
@@ -43,3 +45,15 @@ callouts' own rule, clear of every anchor.
 
 Four tests that fail today are on the branch
 `ux/still-callouts-reviewer-tests`.
+
+## Closed
+
+PR 9837, not quite as the fix above has it. The sizes are read before anything
+is placed and nothing is kept between frames, so the same failures, window and
+view draw the same picture from the first frame. The line has one place of its
+own, one row in the viewport's top right corner (`overflow_place`), kept clear
+whether or not it is drawn, so there are no rounds; it is cut to the viewport,
+and its hover names every failure. A callout's point may still lie under the
+line; the callout then stands beside it. Which failures get a callout is a rule
+in `crates/viewer/README.md`: those with a point on the model first, up to a
+third of the viewport.

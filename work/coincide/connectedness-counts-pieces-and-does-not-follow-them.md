@@ -19,13 +19,13 @@ leaves the number where it was, and two readings come out of it:
 - **A part broken beside one removed is no finding.** A `⊔` of two
   parts, cut by a tool that swallows one and saws the other in two: two
   go in, two come out
-  (`crates/editor-core/tests/review_9816.rs:735`,
+  (`crates/editor-core/tests/review_9816.rs:997`,
   `a_part_broken_beside_one_removed_is_no_finding`).
 - **A cut is blamed for its successor's break.** A plate sawn in two,
   then a second cut that removes the offcut and severs the part kept:
   the finding is at the first cut, whose offcut is gone, and asserting
   its two silences the second
-  (`crates/editor-core/tests/review_9816.rs:219`,
+  (`crates/editor-core/tests/review_9816.rs:227`,
   `a_cut_that_removes_one_piece_and_severs_another_is_blamed_on_the_earlier_cut`).
 
 Both rows pin the behaviour as it is and turn red when this lands.

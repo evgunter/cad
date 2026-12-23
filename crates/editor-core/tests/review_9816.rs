@@ -566,6 +566,43 @@ fn a_count_of_one_of_a_row_is_the_bodys_own() {
     });
 }
 
+/// **A count whose number cannot be worked out is pointed at**: its
+/// assertion has no verdict, and is a count of the body all the same.
+///
+/// *Breaks if* the finding offers a claim, which its own edit then refuses.
+#[test]
+fn a_count_with_no_verdict_is_pointed_at() {
+    // Past an i64, so the count refuses at evaluation.
+    let unworkable = || Formula::mul(Formula::count(i64::MAX), Formula::count(2)).unwrap();
+    let mut w = W::new("r-no-verdict");
+    let p = w.bx(PLATE);
+    let s = w.bx(saw(4.0));
+    let c = w.cut(p, s);
+    w.place(c);
+    let said = w.assert_related(c.into(), AssertionRelation::Equal, unworkable());
+    assert!(eval(&w.doc).value(said).is_none(), "it has no verdict");
+    let f = found(&w.doc);
+    let [f] = f.as_slice() else { panic!("{f:?}") };
+    assert_eq!(row(&w.doc, f), (whole(c), 2, 1, true));
+    assert!(f.carried_assertion().is_none(), "{f:?}");
+    let CheckEvidence::Connectedness { answer, .. } = &f.evidence else {
+        panic!("{f:?}")
+    };
+    assert_eq!(*answer, PiecesAnswer::Failing(said));
+}
+
+/// **A count of a member the family lacks does not stop the others'
+/// answer**: `solids(xs[9])` counts nothing, so member 1 is offered its own
+/// count, and the press is taken.
+#[test]
+fn a_count_of_no_member_stops_no_answer() {
+    let (mut w, c) = one_of_three_in_two();
+    let none = Operand::source(BodyRead::indexed(c, vec![Formula::count(9)]));
+    w.assert_related(none, AssertionRelation::Equal, Formula::count(2));
+    let d = press(&w.doc).expect("a button");
+    assert!(found(&d).iter().all(|f| !f.is_loud()));
+}
+
 /// **A claim is written once, and never beside a count written since**: said
 /// already, of the body, of a copy or of its whole family, the edit answers
 /// that assertion and writes nothing; another count of it, or an inequality
@@ -1156,7 +1193,7 @@ fn a_break_is_followed_through_a_fillet_a_chamfer_and_a_shell() {
             let table = fixture::table(&ev, c);
             let read = w.doc.output(c, 0).unwrap();
             let (body, _) = subject_body(&w.doc, &ev, read, &[]).unwrap();
-            let face = fixture::face_of(&table, "a face", name);
+            let face = fixture::face_of(table, "a face", name);
             fixture::face_vertices(body.body(), face)
                 .into_iter()
                 .all(|v| fixture::point_modulo_position(body.body(), v).unwrap().z == 1.0)
@@ -1211,12 +1248,11 @@ const G: usize = 40;
 struct Vox(Vec<bool>);
 impl Vox {
     pub(crate) fn bx(b: Bx) -> Self {
-        let mut v = vec![false; G * G * G];
-        for i in 0..G * G * G {
+        let inside = |i: usize| {
             let at = [i / (G * G), i / G % G, i % G].map(|c| (c as f64 + 0.5) / 4.0);
-            v[i] = (0..3).all(|k| b[k][0] < at[k] && at[k] < b[k][1]);
-        }
-        Vox(v)
+            (0..3).all(|k| b[k][0] < at[k] && at[k] < b[k][1])
+        };
+        Vox((0..G * G * G).map(inside).collect())
     }
     fn zip(&self, o: &Self, f: impl Fn(bool, bool) -> bool) -> Self {
         Vox(self.0.iter().zip(&o.0).map(|(&a, &b)| f(a, b)).collect())
@@ -1264,7 +1300,7 @@ impl Vox {
 #[test]
 #[ignore = "a sweep"]
 fn random_booleans_against_voxels() {
-    let mut r = Rng(0x9816_2026_1222_77);
+    let mut r = Rng(0x0098_1620_2612_2277);
     let (mut docs, mut multi, mut silent, mut misblamed, mut late, mut wrong_count, mut raised) =
         (0, 0, 0, 0, 0, 0, 0);
     let rounds: u64 = std::env::var("REV_ROUNDS")
@@ -1299,7 +1335,7 @@ fn random_booleans_against_voxels() {
             all.insert(t, (tv.clone(), vec![], "box"));
             let cv = all[&cur].0.clone();
             let (n, v, from, k) = match r.n(5) {
-                0 | 1 | 2 => (w.cut(cur, t), cv.zip(&tv, |a, b| a && !b), vec![cur], "cut"),
+                0..=2 => (w.cut(cur, t), cv.zip(&tv, |a, b| a && !b), vec![cur], "cut"),
                 3 => (
                     w.uni(&[cur, t]),
                     cv.zip(&tv, |a, b| a || b),
