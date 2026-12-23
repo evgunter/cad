@@ -560,9 +560,14 @@ const CALLOUT_CLEARANCE: f32 = 48.0;
 /// The gap between two callouts, and between one and the viewport's edge.
 const CALLOUT_GAP: f32 = 8.0;
 
-/// The narrowest and the lowest room a callout or the overflow line is
-/// drawn in: under it nothing legible fits, and nothing is drawn.
-const CALLOUT_LEAST: egui::Vec2 = egui::vec2(48.0, 28.0);
+/// The widest the overflow line is, its frame included: room for its
+/// count and a name or two, and little enough that a callout stands
+/// beside it in a viewport of moderate width.
+const OVERFLOW_WIDTH: f32 = 240.0;
+
+/// The narrowest room a callout or the overflow line is drawn in: under
+/// it nothing legible fits, and nothing is drawn.
+const CALLOUT_LEAST: f32 = 48.0;
 
 /// Where the copies laid out for their sizes stand ([`laid_out_size`]):
 /// farther out than a window is wide, and a power of two, so the sizes
@@ -715,47 +720,93 @@ fn callout_contents(
         .inner
 }
 
-/// The overflow line's contents, wrapped to `width` in `frame`: how many
-/// failures have no callout, and a link to each; scrolled inside
-/// `height`, where one is given. Answers the link clicked, by its place
-/// in `names`.
-fn overflow_contents<'a>(
+/// The height of the overflow line inside its frame: one row, whatever
+/// its names are written in.
+fn overflow_row(style: &egui::Style) -> f32 {
+    let text = egui::TextStyle::Body.resolve(style).size;
+    (1.5 * text).max(style.spacing.interact_size.y).ceil()
+}
+
+/// **The overflow line's contents: one row of `size` in `frame`**. It
+/// leads with how many failures have no callout, then a link to each as
+/// far as they fit, the first that does not cut with "…". Its hover
+/// names them all. Answers the link clicked, by its place in `names`.
+fn overflow_contents(
     ui: &mut egui::Ui,
     frame: egui::Frame,
-    width: f32,
-    height: Option<f32>,
-    names: impl ExactSizeIterator<Item = &'a String>,
+    size: egui::Vec2,
+    names: &[&String],
 ) -> Option<usize> {
-    let line = |ui: &mut egui::Ui| {
-        ui.horizontal_wrapped(|ui| {
-            let more = names.len();
-            ui.label(format!(
-                "and {more} more failure{}:",
-                if more == 1 { "" } else { "s" }
-            ));
-            let mut followed = None;
-            for (k, name) in names.enumerate() {
-                if ui.link(name).clicked() {
-                    followed = Some(k);
-                }
-            }
-            followed
-        })
-        .inner
-    };
     frame
         .show(ui, |ui| {
-            ui.set_max_width(width);
-            match height {
-                Some(height) => {
-                    egui::ScrollArea::vertical()
-                        .max_height(height)
-                        .min_scrolled_height(0.0)
-                        .show(ui, line)
-                        .inner
+            let (row, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let count = format!(
+                "and {} more failure{}:",
+                names.len(),
+                if names.len() == 1 { "" } else { "s" }
+            );
+            let every = names
+                .iter()
+                .map(|name| name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let all = format!("{count} {every}");
+            let mut line = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(row)
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            line.set_clip_rect(line.clip_rect().intersect(row));
+            line.add(egui::Label::new(count).truncate());
+            let width = |ui: &egui::Ui, text: &str| {
+                egui::WidgetText::from(text)
+                    .into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Extend),
+                        f32::INFINITY,
+                        egui::TextStyle::Body,
+                    )
+                    .size()
+                    .x
+            };
+            let cut = width(&line, "…");
+            let mut followed = None;
+            for (k, name) in names.iter().enumerate() {
+                let left = line.available_width();
+                if left < cut {
+                    break;
                 }
-                None => line(ui),
+                // A name another follows leaves room for the "…" that
+                // would say so.
+                let more = if k + 1 < names.len() {
+                    line.spacing().item_spacing.x + cut
+                } else {
+                    0.0
+                };
+                let fits = width(&line, name) + more <= left;
+                let text = if fits || more == 0.0 {
+                    (*name).clone()
+                } else {
+                    format!("{name}…")
+                };
+                let link = egui::RichText::new(text).color(line.visuals().hyperlink_color);
+                let link = egui::Label::new(link)
+                    .truncate()
+                    .show_tooltip_when_elided(false)
+                    .sense(egui::Sense::click());
+                let link = line
+                    .add(link)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if link.clicked() {
+                    followed = Some(k);
+                }
+                if !fits {
+                    break;
+                }
             }
+            ui.interact(row, ui.id().with("every name"), egui::Sense::hover())
+                .on_hover_text(all);
+            followed
         })
         .inner
 }
@@ -815,49 +866,20 @@ struct CalloutWanted {
     stands: Stands,
 }
 
-/// **Every callout's place, and what the overflow line says**: the
-/// callouts are placed, those with no room are said in the line, the
-/// line is measured for them (`line_size`) and all are placed again
-/// about it, until no callout is without a room or a mention. The line
-/// only gains names, so this ends, after at most one round for each
-/// callout. The line says no point of the picture, so it has one place,
-/// the viewport's top right corner, wherever the model is: the callouts
-/// give way to it. It starts from nothing each frame, so the same picture is
-/// laid out the same however it was come to.
-struct Settled {
-    places: Vec<Option<egui::Rect>>,
-    /// The callouts the line names, in order, and where it stands.
-    line: Option<(Vec<usize>, egui::Rect)>,
-}
-
-fn settle_callouts(
-    rect: egui::Rect,
-    wanted: &[CalloutWanted],
-    mut line_size: impl FnMut(&[usize]) -> egui::Vec2,
-) -> Settled {
+/// **Where the overflow line stands, drawn or not**: one row in the
+/// viewport's top right corner, of a size only `rect` and the style
+/// decide. It says no point of the picture, so nothing about the model
+/// or its failures moves it, and the callouts keep clear of it from the
+/// first one on, so its arrival moves none of them. `None` where the
+/// viewport has no room for it.
+fn overflow_place(rect: egui::Rect, frame: egui::Frame, style: &egui::Style) -> Option<egui::Rect> {
     let room = rect.shrink(CALLOUT_GAP);
-    let mut said = vec![false; wanted.len()];
-    let mut line = None;
-    loop {
-        let places = place_callouts(rect, wanted, &said, line);
-        let mut grew = false;
-        for (said, place) in said.iter_mut().zip(&places) {
-            grew |= place.is_none() && !*said;
-            *said |= place.is_none();
-        }
-        let named: Vec<usize> = (0..said.len()).filter(|&i| said[i]).collect();
-        if !grew {
-            return Settled {
-                places,
-                line: line.map(|at| (named, at)),
-            };
-        }
-        let size = line_size(&named).min(room.size());
-        line = Some(egui::Rect::from_min_size(
-            egui::pos2(room.right() - size.x, room.top()),
-            size,
-        ));
-    }
+    let size = egui::vec2(
+        OVERFLOW_WIDTH.min(room.width()),
+        overflow_row(style) + frame.total_margin().sum().y,
+    );
+    (room.width() >= CALLOUT_LEAST && room.height() >= size.y)
+        .then(|| egui::Rect::from_min_size(egui::pos2(room.right() - size.x, room.top()), size))
 }
 
 /// **Where each callout stands, none over another**: one pass over the
@@ -866,21 +888,20 @@ fn settle_callouts(
 /// (above its anchor, or under the docked ones already placed), inside
 /// `rect` less a gap, clear by a gap of every callout placed before it
 /// and of the square about every anchor, so what a callout points at
-/// stays pickable. The overflow line's rect, `line`, is taken before any
-/// of them, over an anchor or not. A callout with no such place is
-/// `None`, and so is one `said` in the line already.
+/// stays pickable, and of the overflow line's rect, `line`, over an
+/// anchor or not. A callout with no such place is `None`: it is said in
+/// the line instead.
 fn place_callouts(
     rect: egui::Rect,
     wanted: &[CalloutWanted],
-    said: &[bool],
-    line: Option<egui::Rect>,
+    line: egui::Rect,
 ) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(CALLOUT_GAP);
     let mut taken: Vec<egui::Rect> = wanted
         .iter()
         .filter_map(|w| w.stands.anchor())
         .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE)))
-        .chain(line)
+        .chain([line])
         .collect();
     let inside = |r: egui::Rect| {
         let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
@@ -914,9 +935,6 @@ fn place_callouts(
     for i in order {
         let want = desired[i];
         let anchor = wanted[i].stands.anchor();
-        if said[i] {
-            continue;
-        }
         let free = |r: &egui::Rect, taken: &[egui::Rect]| {
             room.contains_rect(*r)
                 && !taken
@@ -2441,10 +2459,11 @@ impl ViewerBehavior<'_> {
     /// ([`crate::marks::SiteMark::anchors`]) to the callout as drawn; a
     /// failure whose site lights nothing, or stands out of view, docks at
     /// the viewport's top edge. Every callout's size is known before any is
-    /// placed ([`laid_out_size`]), then all are placed ([`settle_callouts`]),
+    /// placed ([`laid_out_size`]), then all are placed ([`place_callouts`]),
     /// none over another nor over an anchor; those with no room are said
-    /// in one line, "and 2 more failures:", naming each failed node as a
-    /// link to it. Nothing is kept between frames but which are put away.
+    /// in one row in the top right corner, "and 2 more failures:", naming
+    /// the failed nodes as links to them ([`overflow_contents`]), and that
+    /// corner is kept clear whether the row is drawn or not. Nothing is kept between frames but which are put away.
     /// Each can be put away until its failure changes. Every word is the
     /// failure value's, its offers the frame's failed row's
     /// ([`ViewerBehavior::failed_rows`]).
@@ -2463,12 +2482,12 @@ impl ViewerBehavior<'_> {
         let ink = crate::app::chrome(theme.site.tint);
         let ctx = ui.ctx().clone();
         let frame = egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.5, ink));
-        let room = rect.shrink(CALLOUT_GAP).size();
-        if room.x < CALLOUT_LEAST.x || room.y < CALLOUT_LEAST.y {
+        let Some(line_place) = overflow_place(rect, frame, ui.style()) else {
             return;
-        }
-        // The width words wrap to, in a callout and in the overflow line.
-        let width = (room.x - frame.total_margin().sum().x).clamp(0.0, CALLOUT_WIDTH);
+        };
+        // The width a callout's words wrap to.
+        let room = rect.shrink(CALLOUT_GAP).width();
+        let width = (room - frame.total_margin().sum().x).clamp(0.0, CALLOUT_WIDTH);
         // Gather: each failure not put away, its words, its anchor on
         // the picture, and its size.
         let mut shown: Vec<(RecipeNodeId, CalloutWords<'_>, String, egui::Id)> = Vec::new();
@@ -2545,18 +2564,13 @@ impl ViewerBehavior<'_> {
             .iter()
             .map(|(node, ..)| crate::tree::spelled(&doc.spoken(*node)))
             .collect();
-        let line_id = overflow_area();
-        let settled = settle_callouts(rect, &wanted, |said| {
-            laid_out_size(&ctx, line_id.with(said.len()), |ui| {
-                overflow_contents(ui, frame, width, None, said.iter().map(|&i| &names[i]));
-            })
-        });
+        let places = place_callouts(rect, &wanted, line_place);
+        let said: Vec<usize> = (0..places.len()).filter(|&i| places[i].is_none()).collect();
         // Draw: each callout where it was placed, its leader to it.
         let nodes: Vec<RecipeNodeId> = shown.iter().map(|(node, ..)| *node).collect();
         let painter = ui.painter_at(rect);
-        for ((node, words, line, id), (place, want)) in shown
-            .into_iter()
-            .zip(settled.places.into_iter().zip(&wanted))
+        for ((node, words, line, id), (place, want)) in
+            shown.into_iter().zip(places.into_iter().zip(&wanted))
         {
             let Some(place) = place else {
                 continue;
@@ -2578,12 +2592,11 @@ impl ViewerBehavior<'_> {
             }
             self.take_callout_offer(node, clicked.taken);
         }
-        if let Some((said, place)) = settled.line {
-            // As tall as the room is a line cut to it: what is under the
-            // cut is scrolled to.
-            let height = (place.height() >= room.y).then(|| room.y - frame.total_margin().sum().y);
-            let followed = draw_placed(&ctx, line_id, place, rect, |ui| {
-                overflow_contents(ui, frame, width, height, said.iter().map(|&i| &names[i]))
+        if !said.is_empty() {
+            let named: Vec<&String> = said.iter().map(|&i| &names[i]).collect();
+            let size = line_place.size() - frame.total_margin().sum();
+            let followed = draw_placed(&ctx, overflow_area(), line_place, rect, |ui| {
+                overflow_contents(ui, frame, size, &named)
             });
             if let Some(k) = followed {
                 self.ops.push(crate::session::SessionOp::Follow(
@@ -6314,21 +6327,31 @@ mod callout_leader_tests {
 
     use super::{CALLOUT_WIDTH, CalloutWanted, Stands, place_callouts};
 
-    /// **A callout whose point the overflow line covers is said in the
-    /// line**: in a room the line fills, it has no place clear of the
-    /// point, and the callout is given none.
+    /// A row in the top right corner of `rect`, as the overflow line's.
+    fn line_in(rect: egui::Rect) -> egui::Rect {
+        let size = egui::vec2(240.0, 36.0);
+        egui::Rect::from_min_size(
+            egui::pos2(rect.right() - 8.0 - size.x, rect.top() + 8.0),
+            size,
+        )
+    }
+
+    /// **A callout whose point the overflow line covers stands beside
+    /// the line, or, with no room there, has no place.**
     #[test]
-    fn a_callout_whose_point_the_line_covers_is_given_no_place() {
-        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 200.0));
+    fn a_callout_whose_point_the_line_covers_stands_clear_of_the_line() {
         let wanted = [CalloutWanted {
             size: egui::vec2(60.0, 30.0),
             stands: Stands::Over(egui::pos2(150.0, 20.0)),
         }];
-        let line = egui::vec2(284.0, 160.0);
-        let (places, at) = place_callouts(rect, &wanted, &[false], Some(line));
-        let at = at.expect("the line always has a place");
-        assert!(at.contains(egui::pos2(150.0, 20.0)), "the premise: {at:?}");
-        assert_eq!(places, [None]);
+        for (height, fits) in [(200.0, true), (60.0, false)] {
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(256.0, height));
+            let line = line_in(rect);
+            assert!(line.contains(egui::pos2(150.0, 20.0)), "the premise");
+            let places = place_callouts(rect, &wanted, line);
+            assert_eq!(places[0].is_some(), fits, "{height} high: {places:?}");
+            assert!(places[0].is_none_or(|at| !at.intersects(line)));
+        }
     }
 
     /// Whether the segment `a`–`b` meets `rect`, exactly (Liang–Barsky).
@@ -6397,7 +6420,7 @@ mod callout_leader_tests {
                     },
                 })
                 .collect();
-            let places = place_callouts(rect, &wanted, &vec![false; wanted.len()], None);
+            let places = place_callouts(rect, &wanted, line_in(rect));
             for (i, (place, want)) in places.iter().zip(&wanted).enumerate() {
                 let (Some(place), Some(at)) = (place, want.stands.anchor()) else {
                     continue;

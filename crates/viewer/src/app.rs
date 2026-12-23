@@ -11368,6 +11368,14 @@ mod properties_pane_tests {
             if off.x.abs().max(off.y.abs()) > 1.5 {
                 faults.push(format!("{at}: the line is {off:?} from its corner"));
             }
+            // One row of a width the viewport alone decides.
+            let size = drawn.areas[line].size();
+            let wide = (drawn.viewport.width() - 16.0).min(240.0);
+            if (size.x - wide).abs() > 0.1 || size.y > 40.0 {
+                faults.push(format!(
+                    "{at}: the line is {size:?}, not {wide} wide and a row"
+                ));
+            }
         }
         for (i, a) in drawn.areas.iter().enumerate() {
             for b in &drawn.areas[i + 1..] {
@@ -11699,6 +11707,47 @@ mod properties_pane_tests {
             }
         }
         assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// **The overflow line leads with its count, and its hover names
+    /// every failure in it**, the ones its row has no room for among
+    /// them; the row says it was cut.
+    #[test]
+    fn the_overflow_lines_hover_names_every_failure_in_it() {
+        let mut driven = failing(egui::vec2(900.0, 360.0), 0, 8);
+        let names: Vec<String> = (0..8)
+            .map(|i| format!("intake manifold runner {i}"))
+            .collect();
+        label_failures(&mut driven, &names);
+        let drawn = shot(&mut driven, 1.0, 1.0);
+        let count = drawn.line.clone().expect("the premise: an overflow line");
+        let row = *drawn.areas.last().expect("the line's area");
+        let painted = driven.quiet();
+        assert!(
+            painted
+                .iter()
+                .any(|(run, at)| run.ends_with('…') && row.contains(at.min)),
+            "the row is cut: {painted:?}"
+        );
+        // Over the count, and over a link.
+        for at in [
+            row.left_center() + egui::vec2(30.0, 0.0),
+            row.right_center() - egui::vec2(30.0, 0.0),
+        ] {
+            driven.quiet();
+            let hover: Vec<String> = driven
+                .hovered(at)
+                .into_iter()
+                .map(|(run, _)| run)
+                .filter(|run| run.starts_with(&count) && *run != count)
+                .collect();
+            assert_eq!(hover.len(), 1, "one hover at {at:?}: {hover:?}");
+            let said = names.iter().filter(|name| hover[0].contains(*name)).count();
+            assert!(
+                count.starts_with(&format!("and {said} more")),
+                "{count:?} names {said}: {hover:?}"
+            );
+        }
     }
 
     /// **The same window says the same failures in the overflow line
