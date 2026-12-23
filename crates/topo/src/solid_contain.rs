@@ -5475,6 +5475,7 @@ mod census_probe_ranking {
 
 #[cfg(test)]
 mod infinity_name_rows {
+    #![allow(clippy::unwrap_used)]
     //! The name the side at infinity's volume is recorded under.
 
     use super::*;

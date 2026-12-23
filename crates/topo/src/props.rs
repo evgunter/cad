@@ -872,13 +872,13 @@ pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
 /// ([`volume_sign`]). Where the scalar's sums are
 /// enclosures, the walk's own settlement stands. Where they round, it is
 /// confirmed on the round re-derived in interval arithmetic
-/// ([`Round::rederived`]), whatever lane the walk was measured
-/// through, as a sign is ([`Round::certify`]): `step` reads the
-/// re-derived enclosure again, its ends carried into the scalar as
-/// computed values and metered over the area's upper end. A settlement
-/// the re-derivation does not confirm refines on, and a re-derivation
-/// that does not certify confirms nothing. At a dual, whose lane holds
-/// no values, the walk's own enclosure is read again.
+/// ([`rederive`], through the scalar's own lane), whatever lane the
+/// walk was measured through, as a sign is ([`Round::certify`]): `step`
+/// reads the re-derived enclosure again, its ends carried into the
+/// scalar as computed values and metered over the area's upper end. A
+/// settlement the re-derivation does not confirm refines on, and a
+/// re-derivation that does not certify confirms nothing. At a dual,
+/// whose lane holds no values, the walk's own enclosure is read again.
 ///
 /// # Errors
 ///
@@ -895,21 +895,23 @@ fn deciding_walk<T: AtRestPolicy>(
             settled @ settle::Step::Settled(_) => match volume_sign::<T>() {
                 VolumeSignRead::OwnSum => settled,
                 VolumeSignRead::AtBase => step(round.props().enclosure()),
-                VolumeSignRead::Rederived(lane) => match round.rederived(lane, true) {
-                    Ok(Rederived { volume, area, .. })
-                        if volume.is_certified() && area.is_certified() =>
-                    {
-                        step(VolumeEnclosure {
-                            // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
-                            //   a bracket end held as a T field
-                            volume_lo: T::from_computed(volume.lo()),
-                            volume_hi: T::from_computed(volume.hi()),
-                            surface_area: T::from_computed(area.hi()),
-                        })
+                VolumeSignRead::Rederived(lane) => {
+                    match lane.rederive(round.body, round.band, round.tol, round.runs, true) {
+                        Ok(Rederived { volume, area, .. })
+                            if volume.is_certified() && area.is_certified() =>
+                        {
+                            step(VolumeEnclosure {
+                                // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
+                                //   a bracket end held as a T field
+                                volume_lo: T::from_computed(volume.lo()),
+                                volume_hi: T::from_computed(volume.hi()),
+                                surface_area: T::from_computed(area.hi()),
+                            })
+                        }
+                        Ok(_) => settle::Step::Refine,
+                        Err(source) => return Ask::Decided(Err(source)),
                     }
-                    Ok(_) => settle::Step::Refine,
-                    Err(source) => return Ask::Decided(Err(source)),
-                },
+                }
             },
             read => read,
         };
@@ -1618,17 +1620,6 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
         self.props().reading()
     }
 
-    /// This round re-derived in interval arithmetic ([`rederive`])
-    /// through `lane`, the scalar's own ([`VolumeSignRead::Rederived`]'s),
-    /// whatever lane the walk was measured through.
-    ///
-    /// # Errors
-    ///
-    /// [`rederive`]'s.
-    fn rederived(&self, lane: T::QuadLane, tight: bool) -> Result<Rederived, MassPropsError> {
-        lane.rederive(self.body, self.band, self.tol, self.runs, tight)
-    }
-
     /// The walk's own sum as check 7 reads its sign where the scalar's
     /// sums are enclosures ([`VolumeSignRead::OwnSum`]), and the limit a
     /// straddle of it is unresolved by.
@@ -1672,7 +1663,7 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
             }
             VolumeSignRead::Rederived(lane) => certify_role(
                 |tight| {
-                    self.rederived(lane, tight)
+                    lane.rederive(self.body, self.band, self.tol, self.runs, tight)
                         .map(|r| (SignReading::exact(r.volume, r.area), r.limit()))
                 },
                 name,
