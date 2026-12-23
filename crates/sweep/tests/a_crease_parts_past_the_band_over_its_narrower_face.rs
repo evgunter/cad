@@ -206,7 +206,7 @@ fn rounded(width: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
         tol,
     )
     .expect("the round wall stands on its edges");
-    topo::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    topo::mint_pcurves(&mut body, tol).unwrap();
     (body, edge)
 }
 
@@ -259,7 +259,7 @@ fn swept(
     outline: &[(f64, f64)],
     bulged: (usize, f64),
     tol: Tol,
-) -> Result<Body<f64>, ExtrudeError> {
+) -> Result<topo::AtRestBody<f64>, ExtrudeError> {
     let ring = profile::test_support::bulge_loop(
         outline
             .iter()
