@@ -1,0 +1,6 @@
+seam|1e-6|loop	crossings=64 of 64 v in [0.496873, 0.5] z in [-0.35, -0.25] seam_gap=0.0
+seam|1e-6|twin	crossings=0 of 64 seam_gap=0.0
+seam|1e-9|loop	crossings=64 of 64 v in [0.496873, 0.5] z in [-0.35, -0.25] seam_gap=0.0
+seam|1e-9|twin	crossings=0 of 64 seam_gap=0.0
+seam|1e-12|loop	crossings=64 of 64 v in [0.496873, 0.5] z in [-0.35, -0.25] seam_gap=0.0
+seam|1e-12|twin	crossings=0 of 64 seam_gap=0.0

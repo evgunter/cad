@@ -132,11 +132,35 @@ circle against the same wall refuses (`Unsettled(Floor)`, 0.4 s), and answers
 "no meetings" on the twin; so the boolean is refused by the edge's read and by
 nothing else.
 
+## The attacks on the patch and border step (files of their own)
+
+Each has its generator, `cases.<family>.txt` and `truth.<family>.txt`, in the
+format of `cases.txt`. `runH.sh` and `runP.sh` run the prototype on them; the
+answers are in `results/`. All on graze-form-B at 98cc45963 with one local
+change (its early exit returns nothing when the rim point is itself inside the
+face), which changed no answer.
+
+| family | what it is | the stage |
+|---|---|---|
+| `hook` | `lip2` with the loop's top brought to v = 0.03 … 0.0001, inside the cells that touch the row; the wall rises from the row for v < 0.2 and hooks down 3 to 5 cm | loop declined `Enclosed`, 3 to 4 s; twin clears. No cell is at the end: the row's cells are regular while still wide |
+| `peanut` | the same with a waist in the sliver (a saddle of phi, phi decided there) | loop declined at the patch step, an at-end cell that is not regular beside a live one, 13 s; twin clears |
+| `pocketd` | the pocket with its loop's bottom d eps under the end, d from 0.3 to 20, at three widths along the rim | widest: clears for d <= 0.9, declined `Enclosed` from d = 1. Narrower: declined at every depth |
+| `seam` | a tube closed in u through the cylinder's wall 0.3 under the end; the loop runs round the tube, across the seam | **clears**, 0.06 s; no at-end cell. The row to turn from clear to declined |
+
+- The row test (`rises()`: the row at the end and the wall's height increasing
+  over the cell) never set a cell at the end that the hull of the cell's
+  heights had not: 0 cells in every case that finishes.
+- The partner's rim edge against the `pocketd` walls refuses at every depth
+  through 11 eps (at 1e-6; through 20 eps at 1e-9 and 1e-12), and answers "no
+  meetings" on the twins. No depth has the patch set aside and the edge clear.
+- A patch joined to a live cell only at a corner is joined: both unions use
+  closed rectangles, and the border tested is then the corner point.
+
 ## Not done
 
 - The loop's truth is sampled (a 49 × 49 grid in a box round the loop, each
   zero crossing bisected), as loopfix's is. It is not an enclosure.
 - No case has a first row that is partly on the cylinder and partly off it.
-- No case has a loop crossing a periodic wall's seam, or a patch that joins the
-  rectangle's edge only on a side that does not bound the wall's face.
+- No case has a patch that joins the rectangle's edge only on a side that does
+  not bound the wall's face, other than `seam`; none has a corner-only join.
 - Main's readings are not taken for the second and third batches.

@@ -1,0 +1,110 @@
+diff --git a/crates/geom-brep/examples/small_loop.rs b/crates/geom-brep/examples/small_loop.rs
+index 453795558..f7d9c4a50 100644
+--- a/crates/geom-brep/examples/small_loop.rs
++++ b/crates/geom-brep/examples/small_loop.rs
+@@ -94,7 +94,31 @@ fn main() {
+         let f: Vec<&str> = all.lines().nth(line).unwrap().split('\t').collect();
+         let p = nums(f[4]).chunks(3).map(|c| Point3::new(c[0], c[1], c[2])).collect();
+         let w = Surface::Nurbs(std::sync::Arc::new(NurbsSurface::new(KnotVector::clamped(nums(f[2]), 5).unwrap(), KnotVector::clamped(nums(f[3]), 3).unwrap(), p, nums(f[5])).unwrap()));
+-        run(f[0], &w, (-1.0, 0.0), 0.0);
++        if f.get(6) == Some(&"sphere") {
++            let ball = Surface::Sphere { frame: Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)), radius: Radius::fixture(1.0, Tol::witness()) };
++            for (what, span) in [("top is no end", Some((0.9, 5.0))), ("top read as an end", Some((0.9, 1.0)))] {
++                let t = std::time::Instant::now();
++                let g = match geom_brep::loop_free_inside(&ball, &w, span, band) { Ok(s) => s, Err(x) => format!("ERR {x:?}") };
++                println!("{:<44} [{what}] CLEARS={:<5} {:.3}s | {} {}", f[0], g.starts_with("LoopFree([])"), t.elapsed().as_secs_f64(), g.chars().take(70).collect::<String>(), g.rsplit(" ").next().unwrap_or(""));
++            }
++            return;
++        }
++        if std::env::var_os("EDGE").is_some() {
++            // The partner face's end edge (the rim circle z = 0) against the wall: premise S'.
++            use geom_brep::curve_face::spline_face::{SpanCarrier, isolate, settle};
++            let Surface::Nurbs(chart) = &w else { return };
++            let (sn, cs) = (-0.3f64).sin_cos();
++            for z in [0.0f64] {
++                let c = geom::Curve3::Circle(geom::Circle::new(Frame::new(Point3::new(0.0, 0.0, z), Vec3::new(0.0, 0.0, 1.0), Vec3::new(cs, sn, 0.0)), geom_core::Size::fixture(1.0)));
++                let t = std::time::Instant::now();
++                let got = isolate(&SpanCarrier::of(&c), (0.1, 0.5), chart, band).and_then(|i| settle(&c, chart, &i, band));
++                let got = match got { Ok(m) => format!("answers {} meetings", m.len()), Err(x) => format!("refuses {x:?}") };
++                println!("{:<40} rim edge z={z} against the wall: {} ({:.2}s)", f[0], got.chars().take(140).collect::<String>(), t.elapsed().as_secs_f64());
++            }
++            return;
++        }
++        let span = std::env::var("SPAN").ok().map(|s| { let v = nums(&s); (v[0], v[1]) }).unwrap_or((-1.0, 0.0));
++        run(f[0], &w, span, 0.0);
+         return;
+     }
+     // The premise S': a circle standing `d` off a spline wall's inside.
+diff --git a/crates/geom-brep/src/pair_section/spline_implicit.rs b/crates/geom-brep/src/pair_section/spline_implicit.rs
+index f61112afc..3ebaaa5f8 100644
+--- a/crates/geom-brep/src/pair_section/spline_implicit.rs
++++ b/crates/geom-brep/src/pair_section/spline_implicit.rs
+@@ -1825,6 +1825,8 @@ mod tests {
+     }
+ }
+ 
++pub static HULL_AT_END: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++pub static RISES_AT_END: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+ /// PROTOTYPE: whether no closed loop of the section lies inside both
+ /// faces, by the sweep alone. The partner's face lies between `span`
+ /// along the partner's axis; a cell of the wall standing at or past an
+@@ -1879,7 +1881,7 @@ pub fn loop_free_inside(
+         };
+         let mut v = cell.v.1;
+         let inside = |v: f64| matches!(depth(v), Some(Ok(Sign::Negative)));
+-        if !inside(v) {
++        if !inside(v) || inside(0.0) {
+             return None;
+         }
+         while inside(0.5 * v) {
+@@ -1904,6 +1906,9 @@ pub fn loop_free_inside(
+                 && row.is_some_and(|lo| matches!(read(lo - hi), Ok(Sign::Zero | Sign::Positive)))
+                 && height_boxes.deriv_box_closed(w, false).z.lo() > 0.0
+         };
++        if std::env::var_os("PASTLOG").is_some() && cell.v.0 == 0.0 {
++            eprintln!("PAST? {cell:?} z={z:?} ends={ends:?} dz={:?}", height_boxes.deriv_box_closed(w, false).z);
++        }
+         if ends.iter().any(|e| matches!(e, Ok(Sign::Positive))) {
+             sweep::Past::Past
+         } else if rule_c2 {
+@@ -1923,7 +1928,12 @@ pub fn loop_free_inside(
+             } else {
+                 sweep::Past::No
+             }
+-        } else if ends.iter().any(|e| matches!(e, Ok(Sign::Zero))) || rises() {
++        } else if ends.iter().any(|e| matches!(e, Ok(Sign::Zero))) {
++            HULL_AT_END.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            sweep::Past::AtEnd
++        } else if std::env::var_os("NORISES").is_none() && rises() {
++            RISES_AT_END.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            if std::env::var_os("PATCHLOG").is_some() { eprintln!("RISES alone: {cell:?} z={z:?}"); }
+             sweep::Past::AtEnd
+         } else {
+             sweep::Past::No
+diff --git a/crates/geom-brep/src/pair_section/spline_implicit/sweep.rs b/crates/geom-brep/src/pair_section/spline_implicit/sweep.rs
+index e023ef4d2..aeb5e501d 100644
+--- a/crates/geom-brep/src/pair_section/spline_implicit/sweep.rs
++++ b/crates/geom-brep/src/pair_section/spline_implicit/sweep.rs
+@@ -542,15 +542,20 @@ pub(super) fn sweep_outside(
+     let (rims, strict): (Vec<Excluded>, Vec<Excluded>) =
+         excluded.into_iter().partition(|c| c.rim);
+     let mut strict = strict;
+-    match rim_beside_live(&rims, &live.into_inner(), &|c| {
++    let live = live.into_inner();
++    if std::env::var_os("PATCHLOG").is_some() {
++        eprintln!("PATCH width={rim_width} rims={} (not regular {}) live={} strict={} past={}", rims.len(), rims.iter().filter(|c| !c.regular).count(), live.len(), strict.len(), strict.iter().filter(|c| c.out).count());
++    }
++    match rim_beside_live(&rims, &live, &|c| {
+         past(c) == Past::Past || value(c).ok().and_then(|m| side(c, m)).is_some()
+     }) {
+         Err(at) => {
++            if std::env::var_os("PATCHLOG").is_some() { eprintln!("PATCH declines: a rim cell not regular beside a live one, {at:?}"); }
+             return Sweep::Declined(Declined::Enclosed([at.u.0, at.u.1, at.v.0, at.v.1]));
+         }
+         // A patch no live cell meets holds a whole loop or none, so it
+         // joins as a strict cell does.
+-        Ok(apart) => strict.extend(apart.into_iter().map(|c| Excluded { out: true, ..c })),
++        Ok(apart) => { if std::env::var_os("PATCHLOG").is_some() { eprintln!("PATCH apart={} of {}", apart.len(), rims.len()); } strict.extend(apart.into_iter().map(|c| Excluded { out: true, ..c })) },
+     }
+     match joined(&strict, root) {
+         Sweep::LoopFree(_) => Sweep::LoopFree(decided),

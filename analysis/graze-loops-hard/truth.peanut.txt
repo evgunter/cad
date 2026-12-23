@@ -1,0 +1,12 @@
+0	peanut|1e-6|waist=0.02|loop	fence=0.00040013 lowest=-0.0081436 rest=0.0047504 loop=True top=-3.0e-7 bottom=-0.026796 points=278 u_from=0.42781 u_to=0.57219 top_over_end_in_eps=-0.3 bottom_under_end=0.026796
+1	peanut|1e-6|waist=0.02|twin	fence=0.0204 lowest=0.011856 rest=0.02475 loop=False
+2	peanut|1e-6|waist=0.005|loop	fence=0.00040014 lowest=-0.0081436 rest=0.0047504 loop=True top=-3.0e-7 bottom=-0.026796 points=282 u_from=0.42781 u_to=0.57219 top_over_end_in_eps=-0.3 bottom_under_end=0.026796
+3	peanut|1e-6|waist=0.0005|loop	fence=0.00040014 lowest=-0.0081436 rest=0.0047504 loop=True top=-3.0e-7 bottom=-0.026796 points=282 u_from=0.42781 u_to=0.57219 top_over_end_in_eps=-0.3 bottom_under_end=0.026796
+4	peanut|1e-9|waist=0.02|loop	fence=0.00040013 lowest=-0.0081436 rest=0.0047504 loop=True top=-3.0e-10 bottom=-0.02679 points=278 u_from=0.42781 u_to=0.57219 top_over_end_in_eps=-0.3 bottom_under_end=0.02679
+5	peanut|1e-9|waist=0.02|twin	fence=0.0204 lowest=0.011856 rest=0.02475 loop=False
+6	peanut|1e-9|waist=0.005|loop	fence=0.00040014 lowest=-0.0081436 rest=0.0047504 loop=True top=-3.0e-10 bottom=-0.02679 points=282 u_from=0.42781 u_to=0.57219 top_over_end_in_eps=-0.3 bottom_under_end=0.02679
+7	peanut|1e-9|waist=0.0005|loop	fence=0.00040014 lowest=-0.0081436 rest=0.0047504 loop=True top=-3.0e-10 bottom=-0.02679 points=282 u_from=0.42781 u_to=0.57219 top_over_end_in_eps=-0.3 bottom_under_end=0.02679
+8	peanut|1e-12|waist=0.02|loop	fence=0.00040013 lowest=-0.0081436 rest=0.0047504 loop=True top=-3.0e-13 bottom=-0.02679 points=278 u_from=0.42781 u_to=0.57219 top_over_end_in_eps=-0.3 bottom_under_end=0.02679
+9	peanut|1e-12|waist=0.02|twin	fence=0.0204 lowest=0.011856 rest=0.02475 loop=False
+10	peanut|1e-12|waist=0.005|loop	fence=0.00040014 lowest=-0.0081436 rest=0.0047504 loop=True top=-3.0e-13 bottom=-0.02679 points=282 u_from=0.42781 u_to=0.57219 top_over_end_in_eps=-0.3 bottom_under_end=0.02679
+11	peanut|1e-12|waist=0.0005|loop	fence=0.00040014 lowest=-0.0081436 rest=0.0047504 loop=True top=-3.0e-13 bottom=-0.02679 points=282 u_from=0.42781 u_to=0.57219 top_over_end_in_eps=-0.3 bottom_under_end=0.02679
