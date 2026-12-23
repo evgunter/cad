@@ -6,7 +6,7 @@
 //! would not contain the trim; and an
 //! off-axis ring — a BORE the extrude door mints, no boolean — that
 //! puts the exact containment backstop at the front door with a
-//! NEGATIVE `fillet3_ring_clearance` reading for each of the two new
+//! NEGATIVE `sweep::blend::BlendDecision::RingClearance` reading for each of the two new
 //! relations, because the bore's sample lattice and the rim's do not
 //! align and predicate 2's sampled gap is strictly larger than the true
 //! one.
@@ -270,7 +270,8 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_annulus_backstop_at_the_front_
     .error;
     let (predicate, sign, read) = refusal(err);
     assert_eq!(
-        predicate, "fillet3_ring_clearance",
+        predicate,
+        sweep::blend::BlendDecision::RingClearance.key(),
         "the exact backstop answers, not the screen"
     );
     assert_eq!(sign, Sign::Negative);
@@ -320,7 +321,8 @@ fn r1_a_bored_cylinders_off_axis_ring_reaches_the_ladder_backstop_at_the_front_d
         .error;
     let (predicate, sign, read) = refusal(err);
     assert_eq!(
-        predicate, "fillet3_ring_clearance",
+        predicate,
+        sweep::blend::BlendDecision::RingClearance.key(),
         "the exact backstop answers, not the screen"
     );
     assert_eq!(sign, Sign::Negative);
@@ -540,7 +542,7 @@ mod recorded {
         b
     }
 
-    /// **`fillet3_ring_clearance` decisions per carve on the boss's
+    /// **`sweep::blend::BlendDecision::RingClearance` decisions per carve on the boss's
     /// three rims**: one per cycle the carve does not replace whole —
     /// its outer cycle and each ring — of each distinct host AND mate
     /// support (`support_boundary_clearance`), at that cycle's least
@@ -581,11 +583,13 @@ mod recorded {
                 .expect("carves");
                 let mut margins: Vec<f64> = k_stats::take_samples()
                     .iter()
-                    .filter(|s| s.predicate == "fillet3_ring_clearance")
+                    .filter(|s| s.predicate == sweep::blend::BlendDecision::RingClearance.key())
                     .map(|s| s.margin)
                     .collect();
                 margins.sort_by(f64::total_cmp);
-                println!("[r1] rim {rim:?}: fillet3_ring_clearance margins {margins:?}");
+                println!(
+                    "[r1] rim {rim:?}: sweep::BlendDecision::RingClearance margins {margins:?}"
+                );
                 margins
             })
             .collect();

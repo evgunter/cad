@@ -139,7 +139,7 @@ fn refuses_at(body: &Body<f64>, edges: &[EdgeKey], r: f64, want: f64, what: &str
     );
 }
 
-/// The fillet escalates in band, decided by `fillet3_ring_clearance`.
+/// The fillet escalates in band, decided by `sweep::blend::BlendDecision::RingClearance`.
 fn escalates(body: &Body<f64>, edges: &[EdgeKey], r: f64, what: &str) {
     let err = fillet_edges(&sweep::test_support::at_rest(body, tol()), edges, r, tol())
         .err()
@@ -150,7 +150,7 @@ fn escalates(body: &Body<f64>, edges: &[EdgeKey], r: f64, what: &str) {
     };
     assert_eq!(
         source.predicate,
-        Some("fillet3_ring_clearance"),
+        Some(sweep::blend::BlendDecision::RingClearance.key()),
         "{what}: r = {r} is the ring meter's band"
     );
 }
@@ -519,7 +519,7 @@ mod interval_lane {
                 .error;
             assert!(
                 matches!(&err, BlendError::Escalated { source, .. }
-                    if source.predicate == Some("fillet3_ring_clearance")
+                    if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.key())
                         && source.terminal_sliver),
                 "r = {r}: a terminal sliver of the ring meter, got {err:?}"
             );

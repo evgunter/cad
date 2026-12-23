@@ -2,11 +2,13 @@
 id: a-variable-made-from-a-number-field-is-not-joined-to-it
 kind: issue
 title: a variable created from the offer at a number field is not joined to the field, which goes on showing its name as if it were
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
 branch: ux/variable-offer
+closed: 2026-12-23
+pr: 10092
 ---
 
 
@@ -82,3 +84,7 @@ it worked.
 
 Taking the offer declares the variable with the field's dimension and its
 number, and enters the text that asked for it, as one undo step.
+
+## Closed (2026-12-23)
+
+PR 10092. `Create` declares the variable at the field's own dimension and number and enters the text, in one undo step.

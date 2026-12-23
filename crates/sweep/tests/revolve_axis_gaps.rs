@@ -186,7 +186,9 @@ fn the_c_profile_revolves_to_a_column_with_a_cavity() {
         "the pocket is the degenerate no-crossing arm: got {crossing:?}"
     );
     assert!(
-        verdicts.iter().any(|v| v.predicate == "axis_gap"),
+        verdicts
+            .iter()
+            .any(|v| v.predicate == sweep::RevolveRead::AxisGap.key()),
         "the gap order is decided through the funnel"
     );
     assert_all_tiers(&t.body);

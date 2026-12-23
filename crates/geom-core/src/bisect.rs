@@ -1,5 +1,6 @@
 //! **The bisection walk** the kernel's localizations take: a stack of
-//! pieces read depth first, earlier first, each either settled by its
+//! pieces read depth first, earlier first (or, where a walk asks for it,
+//! breadth first: [`bisect_breadth_within`]), each either settled by its
 //! visit, cut in two, or answering the walk's question, under one piece
 //! budget (D9). The visit is the parameter — what clears a piece, how
 //! small a piece may get, and what a piece too small to cut answers are
@@ -26,6 +27,7 @@
 //! [`Budget::implied_by_depth`]), which never binds first.
 
 use crate::{Margin, Real, SupSpeed};
+use std::collections::VecDeque;
 
 /// The most pieces one walk reads before it gives up. Sized from a
 /// measurement taken once, on 2026-10-13, that nothing re-takes: a count
@@ -127,18 +129,52 @@ pub fn bisect<P, R>(
 pub fn bisect_within<P, R>(
     roots: impl IntoIterator<Item = P>,
     budget: &mut Budget,
-    mut visit: impl FnMut(P) -> Step<P, R>,
+    visit: impl FnMut(P) -> Step<P, R>,
 ) -> Result<Option<R>, Exhausted> {
-    let mut stack: Vec<P> = roots.into_iter().collect();
-    stack.reverse();
-    while let Some(piece) = stack.pop() {
+    walk(roots, budget, visit, |due, [first, second]| {
+        due.push_front(second);
+        due.push_front(first);
+    })
+}
+
+/// [`bisect_within`], breadth first: every piece of one size is read
+/// before any half of one.
+///
+/// **Which order.** Depth first where the first answer along the parameter
+/// is the one wanted, or where every stretch settles: it holds few pieces
+/// at once and reads in order. Breadth first where any answer will do and a
+/// stretch may never settle, a distance inside the ambiguity band along a
+/// run of the curve: depth first spends the whole budget in that stretch,
+/// and never reads the answer past it.
+///
+/// # Errors
+///
+/// [`Exhausted`] where a piece is due with `budget` spent.
+pub fn bisect_breadth_within<P, R>(
+    roots: impl IntoIterator<Item = P>,
+    budget: &mut Budget,
+    visit: impl FnMut(P) -> Step<P, R>,
+) -> Result<Option<R>, Exhausted> {
+    walk(roots, budget, visit, |due, halves| due.extend(halves))
+}
+
+/// The walk, `halve` putting a piece's halves among the pieces `due`,
+/// whose front is read next.
+fn walk<P, R>(
+    roots: impl IntoIterator<Item = P>,
+    budget: &mut Budget,
+    mut visit: impl FnMut(P) -> Step<P, R>,
+    halve: impl Fn(&mut VecDeque<P>, [P; 2]),
+) -> Result<Option<R>, Exhausted> {
+    let mut due: VecDeque<P> = roots.into_iter().collect();
+    while let Some(piece) = due.pop_front() {
         if budget.left == 0 {
             return Err(Exhausted);
         }
         budget.left -= 1;
         match visit(piece) {
             Step::Settled => {}
-            Step::Halve([first, second]) => stack.extend([second, first]),
+            Step::Halve(halves) => halve(&mut due, halves),
             Step::Stop(answer) => return Ok(Some(answer)),
         }
     }
@@ -167,7 +203,34 @@ pub fn tangency_floor<T: Real>(rho: T, escalate: crate::BandWidth) -> T {
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod rows {
-    use super::{Budget, Exhausted, Step, bisect_within};
+    use super::{Budget, Exhausted, Step, bisect_breadth_within, bisect_within};
+
+    /// **The two walks read the same pieces in their own order**: one
+    /// root's halves named by their path, to depth two.
+    #[test]
+    fn a_breadth_walk_reads_every_piece_of_a_size_first() {
+        let order = |breadth: bool| {
+            let mut read = Vec::new();
+            let mut budget = Budget::implied_by_depth(1, 2);
+            let visit = |path: String| -> Step<String, ()> {
+                read.push(path.clone());
+                if path.len() == 3 {
+                    return Step::Settled;
+                }
+                Step::Halve(["a", "b"].map(|half| format!("{path}{half}")))
+            };
+            let roots = [String::from("r")];
+            let walked = if breadth {
+                bisect_breadth_within(roots, &mut budget, visit)
+            } else {
+                bisect_within(roots, &mut budget, visit)
+            };
+            assert!(matches!(walked, Ok(None)));
+            read
+        };
+        assert_eq!(order(false), ["r", "ra", "raa", "rab", "rb", "rba", "rbb"]);
+        assert_eq!(order(true), ["r", "ra", "rb", "raa", "rab", "rba", "rbb"]);
+    }
 
     /// Walks `roots` pieces, halving every piece above `depth` and
     /// counting halvings, within `budget`: the most a depth- or

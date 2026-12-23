@@ -1541,7 +1541,7 @@ impl<U: Decide + topo::AtRestPolicy> Prior<'_, U> {
     /// is the node set and the arm the evidence is wrapped in, and
     /// the path scope's extra rungs ahead of it (the name's own
     /// qualifier vocabulary), which this table deliberately does not
-    /// know about: a `name_frag_*` flip at an upstream node
+    /// know about: a discriminator's flip at an upstream node
     /// re-qualified some OTHER name.
     fn lanes<T: topo::AtRestPolicy + Decide>(
         &self,
@@ -1593,7 +1593,7 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
     /// `StructuralParam` or `RecipeEdit`, with the name's own
     /// qualifier vocabulary ahead of it:
     ///
-    /// 1. **A recorded `name_frag_*` flip on the path wins** — those
+    /// 1. **A recorded discriminator's flip on the path wins** — those
     ///    predicates are the name's OWN qualifier vocabulary, so a
     ///    discriminator flip is definitionally the flip that
     ///    re-qualified the fragment.
@@ -1609,7 +1609,10 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
         let flips = diff_verdicts(self.ctx.eval, new.eval);
         let family = in_id_order(flips.flips_on_nodes(path))
             .into_iter()
-            .find(|(_, f)| f.predicate.starts_with(crate::names::FAMILY));
+            .find(|(_, f)| {
+                <crate::names::NameRead as geom_core::decision::Decision>::of_key(f.predicate)
+                    .is_some_and(crate::names::NameRead::discriminates)
+            });
         let flip = |f: VerdictFlip| Diagnosis::PredicateFlip {
             predicate: f.predicate,
             from: f.from,

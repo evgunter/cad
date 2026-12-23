@@ -436,7 +436,10 @@ fn colliding_bands_on_a_shared_wall_refuse_upfront() {
                     ..
                 },
             ) => {
-                assert_eq!(margin.predicate, "fillet3_face_clearance");
+                assert_eq!(
+                    margin.predicate,
+                    sweep::blend::BlendDecision::FaceClearance.key()
+                );
                 assert!(
                     margin
                         .reading

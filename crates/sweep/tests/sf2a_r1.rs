@@ -378,7 +378,7 @@ fn r1d_the_straight_footprint_vertex_through_shell() {
 // `delta` ladder, and `delta` is a LENGTH in the same meters the run's
 // band is stated in — so the ladder meets the band head-on, and which
 // rungs are even constructible is a function of the ε the matrix drew.
-// The quantity that decides it is the profile validator's `chord_side`
+// The quantity that decides it is the profile validator's `profile::Gate::ChordSide`
 // margin at the near-straight vertex (`near_straight_chord_margin`
 // below, ~2·delta), and at ε = 1e-6 the delta = 1e-6 rung lands at
 // 2e-6 — strictly inside (ε, 10ε) — so `Profile::validate` escalates
@@ -391,7 +391,7 @@ fn r1d_the_straight_footprint_vertex_through_shell() {
 // re-tuning of the band or the predicate cannot leave this row's arm
 // selection silently stale. The lesson is already recorded next door
 // in `verbs_rim_r1_probes.rs` ("small kinks land the profile
-// validator's `chord_side` margin (~kink·a) in the ε = 1e-6 band").
+// validator's `profile::Gate::ChordSide` margin (~kink·a) in the ε = 1e-6 band").
 // =====================================================================
 
 /// R1-E's footprint: the unit square with an extra vertex pushed
@@ -407,7 +407,7 @@ fn near_straight_footprint(delta: f64) -> Vec<(f64, f64)> {
     ]
 }
 
-/// The `chord_side` margin `Profile::validate` meters at that vertex,
+/// The `profile::Gate::ChordSide` margin `Profile::validate` meters at that vertex,
 /// in closed form — the replica this row's arm selection reads.
 ///
 /// The joint is line/line, so the validator's carrier-identity question
@@ -452,20 +452,20 @@ fn r1e_conditioning_verdict_moves_with_the_offset_alone() {
                 // so by name rather than build something arbitrary.
                 let Some(ProfileError::Escalated { site, source, .. }) = refusal else {
                     panic!(
-                        "delta={delta:e}: chord_side margin {margin:e} is in band \
+                        "delta={delta:e}: ChordSide margin {margin:e} is in band \
                          ({:e}, {:e}) — the profile door must escalate, got {refusal:?}",
                         b.zero(),
                         b.escalate()
                     );
                 };
                 assert_eq!(site, near_straight_site());
-                assert_eq!(source.predicate, Some("chord_side"));
+                assert_eq!(source.predicate, Some(profile::Gate::ChordSide.key()));
                 assert_eq!(source.band, b);
                 // `==`, not a ceiling: the replica above and the
                 // kernel's own arithmetic must agree bit for bit.
                 assert_eq!(source.margin, MarginDiag::value(margin));
                 println!(
-                    "[r1e] delta={delta:e}: chord_side margin {margin:e} IN BAND ({:e}, {:e}) \
+                    "[r1e] delta={delta:e}: ChordSide margin {margin:e} IN BAND ({:e}, {:e}) \
                      — the profile escalates honestly; the conditioning meter is not reached",
                     b.zero(),
                     b.escalate()
@@ -477,13 +477,13 @@ fn r1e_conditioning_verdict_moves_with_the_offset_alone() {
                 // conditioning fixture, so no offset is swept.
                 assert!(
                     refusal.is_none(),
-                    "delta={delta:e}: chord_side margin {margin:e} is below the band's zero \
+                    "delta={delta:e}: ChordSide margin {margin:e} is below the band's zero \
                      ({:e}) — the vertex is definitely straight and the profile must validate, \
                      got {refusal:?}",
                     b.zero()
                 );
                 println!(
-                    "[r1e] delta={delta:e}: chord_side margin {margin:e} BELOW zero ({:e}) \
+                    "[r1e] delta={delta:e}: ChordSide margin {margin:e} BELOW zero ({:e}) \
                      — the corner is definitely straight (R1-D's fixture), not a near-straight \
                      one; no conditioning question to ask",
                     b.zero()
@@ -494,7 +494,7 @@ fn r1e_conditioning_verdict_moves_with_the_offset_alone() {
         // DEFINITE ARM — the row's measurement, unchanged.
         assert!(
             try_polygon(&pts).is_ok(),
-            "delta={delta:e}: chord_side margin {margin:e} is definite (≥ {:e}); \
+            "delta={delta:e}: ChordSide margin {margin:e} is definite (≥ {:e}); \
              the near-straight footprint must validate",
             b.escalate()
         );

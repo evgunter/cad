@@ -328,7 +328,7 @@ fn hollow_wall_and_shared_refusal_doors() {
     // radius a thickness far above ε still falls under that radius's
     // own ulp, so `wall` and the bore both decide Positive and the
     // subtraction rounds the inner radius onto the outer. Only the
-    // realized-gap decide sees it. Delete the `tube_wall_gap` decide
+    // realized-gap decide sees it. Delete the `sweep::TubeDecision::WallGap` decide
     // and this goes red — the body builds (or refuses downstream by
     // luck, from the pcurve mint or the cap-plane fit) with a
     // `Carried { Positive }` cavity certificate over two coincident

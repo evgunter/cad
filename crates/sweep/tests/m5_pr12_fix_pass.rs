@@ -161,7 +161,10 @@ fn f1_the_clearance_screen_is_conservative_by_direction_on_the_hexagon() {
         assert!(r < apothem, "the row is only interesting below the apothem");
         match fillet_edges(&body, &edges, r, Tol::witness()).map_err(|r| r.error) {
             Err(e @ BlendError::FaceClearanceUncertified { margin, gap, .. }) => {
-                assert_eq!(margin.predicate, "fillet3_face_clearance");
+                assert_eq!(
+                    margin.predicate,
+                    sweep::blend::BlendDecision::FaceClearance.key()
+                );
                 assert!(
                     margin
                         .reading

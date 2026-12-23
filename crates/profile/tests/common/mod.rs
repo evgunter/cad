@@ -79,7 +79,7 @@ pub fn half_turn_radius<T: Real>(err: &PathError<T>) -> Option<Option<f64>> {
 /// `(incoming, outgoing, refusals)`, its anchor-fit entries by side and
 /// the authorings that built and now refuse. At ε = 1e-12 a fillet
 /// within about 23° of a half turn refuses `NearHalfTurn`
-/// (`fillet_half_turn`); at the wider rows the run's rounding reach
+/// (`profile::Gate::FilletHalfTurn`); at the wider rows the run's rounding reach
 /// covers every grid-A corner. Pinned per row, measured on the commit
 /// that adds the class.
 pub fn grid_a_half_turn() -> (usize, usize, usize) {
@@ -1399,16 +1399,21 @@ pub fn grid_a(
 ///   the fillet is short enough to be stored as its chord. That chord
 ///   turns from the fillet by half its sweep over its own length, about
 ///   four times its sagitta, and where that reads in band the door
-///   escalates on `path_fillet_joint_turn`.
+///   escalates on `profile::Gate::PathFilletJointTurn`.
 ///
 /// Neither is the fillet corner's fit, whose gates classify on the
 /// exact band.
 pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
     match e.refusal() {
         PathError::Escalated { source, .. }
-            if source.predicate.is_some_and(|p| {
-                p.starts_with("path_junction_") || p == "path_fillet_joint_turn"
-            }) =>
+            if matches!(
+                source.decided::<profile::Gate>(),
+                Some(
+                    profile::Gate::PathJunctionSide
+                        | profile::Gate::PathJunctionTurn
+                        | profile::Gate::PathFilletJointTurn
+                )
+            ) =>
         {
             Some(source.predicate.unwrap_or("<unnamed>"))
         }
@@ -1429,10 +1434,10 @@ const GRID_A_CHILD_OUT: &str = "PROFILE_GRID_A_ANCHOR_FITS_OUT";
 /// refusals they were. A leg's run is decided on the band validation
 /// reads a segment's length on, which widens with ε, so a refusal whose
 /// candidates' runs a setback overruns by less than K·ε is, at this row,
-/// an in-band `fillet_leg_fit` escalation instead, and its anchor-fit
+/// an in-band `profile::Gate::FilletLegFit` escalation instead, and its anchor-fit
 /// entries leave the census. Computed, not pinned: grid A's entries are
 /// read whole at [`LEAST_ROW_EPS`] in a child process, and those of the
-/// authorings that escalate on `fillet_leg_fit` at this row are counted.
+/// authorings that escalate on `profile::Gate::FilletLegFit` at this row are counted.
 pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     let out =
         std::env::temp_dir().join(format!("profile_grid_a_anchor_fits_{}", std::process::id()));
@@ -1457,7 +1462,7 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     grid_a(|n, _, _, res| {
         if let Err(e) = res
             && let PathError::Escalated { source, .. } = e.refusal()
-            && source.predicate == Some("fillet_leg_fit")
+            && source.predicate == Some(profile::Gate::FilletLegFit.key())
         {
             taken.insert(n);
         }

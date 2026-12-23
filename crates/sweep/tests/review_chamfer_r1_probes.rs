@@ -41,10 +41,11 @@ test_utils::gated_to![
 
 use crate::common::oracles::chamfered_cube_volume;
 use geom::Surface;
+use geom_core::decision::Decision as _;
 use geom_core::{Point2, Point3, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::blend::BlendError;
+use sweep::blend::{BlendDecision, BlendError};
 use sweep::chamfer::chamfer_edges;
 use sweep::{Extrusion, extrude};
 use test_utils::fuzz;
@@ -261,22 +262,22 @@ fn a_skewed_wedge_chamfers_with_every_face_outward() {
 /// **C4, re-taken at the recording scalar.** Chamfer a box end to end
 /// at `Probe` and read the funnel: the predicate NAMES that recorded
 /// must be exactly the chamfer's — the two rolling-ball facts
-/// (`fillet3_radius_headroom`, `fillet3_spine_regularity`) absent, and
+/// (`sweep::blend::BlendDecision::RadiusHeadroom`, `sweep::blend::BlendDecision::SpineRegularity`) absent, and
 /// nothing new minted. Asserted as set equality, so a vacuous
 /// predicate ENTERING the corpus reddens this row exactly as a real
 /// one vanishing does.
 ///
-/// Note what the set does NOT contain: `fillet3_chain_g1`. A
+/// Note what the set does NOT contain: `sweep::blend::BlendDecision::ChainG1`. A
 /// fully-chamfered box has no two-link junctions (every vertex is a
 /// trivalent corner), so chain G1 never fires — on this scene OR on
 /// the tour's `spacer` scene, whose K-row registration names it as one
-/// of the four the scene delivers. Nor `fillet3_chain_arm`: it gates the
+/// of the four the scene delivers. Nor `sweep::blend::BlendDecision::ChainArm`: it gates the
 /// chain's junction readings, and an edge's wedge is read through the
 /// whole-edge fold, its sign under the fold's own `dihedral_sign`, with
 /// no arm gate of its own. The two battery rows that reach the funnel
 /// from such a scene are face-clearance and corner-independence, beside
-/// the door's own size decision (`fillet3_size`), which both verbs ask,
-/// and the surgery's band-surface frame (`fillet3_carrier_frame`).
+/// the door's own size decision (`sweep::blend::BlendDecision::Size`), which both verbs ask,
+/// and the surgery's band-surface frame (`sweep::blend::BlendDecision::CarrierFrame`).
 #[cfg(feature = "probe")]
 #[test]
 fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
@@ -317,17 +318,17 @@ fn the_chamfers_probe_rows_are_exactly_its_own_questions() {
     let mut names: Vec<&str> = samples
         .iter()
         .map(|s| s.predicate)
-        .filter(|n| n.starts_with("fillet3_"))
+        .filter(|n| BlendDecision::of_key(n).is_some())
         .collect();
     names.sort_unstable();
     names.dedup();
     assert_eq!(
         names,
         vec![
-            "fillet3_carrier_frame",
-            "fillet3_corner_independence",
-            "fillet3_face_clearance",
-            "fillet3_size"
+            sweep::blend::BlendDecision::CarrierFrame.key(),
+            sweep::blend::BlendDecision::CornerIndependence.key(),
+            sweep::blend::BlendDecision::FaceClearance.key(),
+            sweep::blend::BlendDecision::Size.key()
         ],
         "the chamfer's battery rows: ball facts absent, nothing new minted, \
          and no junction ever asks chain G1 or its arm on an all-corners request"
