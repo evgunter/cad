@@ -8,6 +8,7 @@ priority: P1
 cost: M
 refs: [9587, 9689]
 branch: vigil/ratchet-carried
+pr: 9874
 ---
 
 ## Finding
