@@ -82,8 +82,9 @@ your prompt) says what to build. This file says how.
     `pcurve_interval_meter` against the box lane's `session_box_reach`,
     BOXFINISH's row
     `main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary`.
-    Leave out `cut_cylinder` and `die_composed_tour`, which run for most
-    of an hour or more, and say in the body that you did;
+    Leave out `die_composed_tour`, which takes 22 GB, and `cut_cylinder`,
+    which gave a lane no answer in 53 minutes, and say in the body that
+    you did;
   - a decision that is dropped from the record, moved off it or asked
     in a search (`k_stats::detached`, `trial`, `read_in_turn`): the rows
     that compare the symbolic log across two builds, `editor-core`'s slow
