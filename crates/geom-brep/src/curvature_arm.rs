@@ -220,7 +220,7 @@ pub fn chart_curvature_arm<T: Real>(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use geom::Curve3;
     use geom_core::{Bounds, Interval, Lever, Point3, Real, Vec3};
