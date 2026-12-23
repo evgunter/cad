@@ -394,6 +394,10 @@ fn fixed_partners<T: geom_brep::ScalarLanes>(
                         ..
                     }) => ruling_pairs(face, &rulings, &crossings, band)?,
                     Some(WallSection {
+                        wall,
+                        case: SectionCase::Open(section),
+                    }) => open_conic_pairs(face, &wall, &section, &crossings, band)?,
+                    Some(WallSection {
                         case: SectionCase::Loops { .. },
                         ..
                     }) => {
@@ -748,29 +752,9 @@ fn conic_pairs<T: Decide>(
 ) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError> {
     let refuse = |case| JoinError::SectionCrossings { face, case, band };
     let escalate = |diag| JoinError::Escalated { face, diag };
-    let mut heading = None;
-    let mut walk = Vec::with_capacity(crossings.len());
-    for c in crossings {
-        let theta = conic.param(c.point);
-        let tangent = conic.tangent(theta);
-        let h = if c.down { c.leave } else { -c.leave };
-        let sine = h.dot(tangent) / tangent.norm();
-        let arm = geom_brep::curvature_lever_arm(wall, c.point);
-        let sign = match decide("split_join_conic_heading", Margin::levered(sine, arm), band) {
-            Ok(Sign::Zero) => return Err(refuse(ConicCrossingsCase::Grazing)),
-            Ok(sign) => sign,
-            Err(diag) => return Err(escalate(diag)),
-        };
-        if *heading.get_or_insert(sign) != sign {
-            return Err(JoinError::SectionInvariant {
-                face,
-                what: "crossings of one curved face read opposite headings along a section \
-                       conic the face meets transversally all round",
-            });
-        }
-        walk.push(theta);
-    }
-    if heading == Some(Sign::Negative) {
+    let mut walk: Vec<T> = crossings.iter().map(|c| conic.param(c.point)).collect();
+    let tangents: Vec<_> = walk.iter().map(|&theta| conic.tangent(theta)).collect();
+    if !walks_forward(face, wall, crossings, &tangents, band)? {
         for w in &mut walk {
             *w = T::zero() - *w;
         }
@@ -839,6 +823,120 @@ fn conic_pairs<T: Decide>(
                 crossings[order[(k + 1) % n]].half,
             )
         })
+        .collect())
+}
+
+/// **Whether a section conic's walk into the face runs with its
+/// parameter** ([`conic_pairs`]' heading): `tangents` the conic's
+/// derivative at each crossing.
+///
+/// # Errors
+///
+/// [`JoinError::Escalated`] and [`ConicCrossingsCase::Grazing`] as
+/// [`conic_pairs`] says; [`JoinError::SectionInvariant`] for two
+/// crossings of opposite heading.
+fn walks_forward<T: Decide>(
+    face: FaceKey,
+    wall: &geom::Surface<T>,
+    crossings: &[Crossing<T>],
+    tangents: &[geom_core::Vec3<T>],
+    band: Band,
+) -> Result<bool, JoinError> {
+    let mut heading = None;
+    for (c, &tangent) in crossings.iter().zip(tangents) {
+        let h = if c.down { c.leave } else { -c.leave };
+        let sine = h.dot(tangent) / tangent.norm();
+        let arm = geom_brep::curvature_lever_arm(wall, c.point);
+        let sign = match decide("split_join_conic_heading", Margin::levered(sine, arm), band) {
+            Ok(Sign::Zero) => {
+                return Err(JoinError::SectionCrossings {
+                    face,
+                    case: ConicCrossingsCase::Grazing,
+                    band,
+                });
+            }
+            Ok(sign) => sign,
+            Err(diag) => return Err(JoinError::Escalated { face, diag }),
+        };
+        if *heading.get_or_insert(sign) != sign {
+            return Err(JoinError::SectionInvariant {
+                face,
+                what: "crossings of one curved face read opposite headings along a section \
+                       conic the face meets transversally all round",
+            });
+        }
+    }
+    Ok(heading != Some(Sign::Negative))
+}
+
+/// **A cone face's crossings paired along its parabola or hyperbola**:
+/// [`conic_pairs`]' walk on a curve that does not close. The face lies on
+/// one nappe, and each branch of the section on one, so its crossings lie
+/// on the branch the first stands on; one off it is refused where its
+/// chord's arc is minted ([`geom_brep::ConicBranch::arc`]).
+///
+/// The walk's coordinate is the height `η` from the branch's vertex
+/// ([`geom_brep::ConicBranch::height`]), run the way the section enters
+/// the face at a down crossing ([`walks_forward`]), and the gap between
+/// two crossings is read as `Δη·|C′|` at the height halfway, as
+/// [`conic_pairs`]' is. The curve starts and ends outside the face, which
+/// holds a bounded part of it, so the walk's first crossing enters, its
+/// last leaves, and a run of crossings at one point is ordered by the one
+/// before it, the start of the walk reading as an exit.
+///
+/// # Errors
+///
+/// [`conic_pairs`]', and [`JoinError::OpenConicChord`] or
+/// [`JoinError::Escalated`] where the first crossing names no branch.
+fn open_conic_pairs<T: Decide>(
+    face: FaceKey,
+    wall: &geom::Surface<T>,
+    section: &geom_brep::OpenConicSection<T>,
+    crossings: &[Crossing<T>],
+    band: Band,
+) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError> {
+    let escalate = |diag| JoinError::Escalated { face, diag };
+    let branch = section
+        .branch_at(crossings[0].point, band)
+        .map_err(|e| crate::chord_join::open_conic_refusal(face, section, e))?;
+    let mut walk: Vec<T> = crossings.iter().map(|c| branch.height(c.point)).collect();
+    let tangents: Vec<_> = walk.iter().map(|&eta| branch.tangent(eta)).collect();
+    if !walks_forward(face, wall, crossings, &tangents, band)? {
+        for w in &mut walk {
+            *w = T::zero() - *w;
+        }
+    }
+    // `|C′|` is even in the height, so it reads the same at `w` as at the
+    // `η` it came from.
+    let gap = |a: usize, b: usize| {
+        (walk[a] - walk[b]) * branch.tangent(geom::mid_param(walk[a], walk[b])).norm()
+    };
+    let runs = super::order::sort_along_runs(crossings.len(), gap, band).map_err(escalate)?;
+    let mut order: Vec<usize> = Vec::with_capacity(crossings.len());
+    for mut run in runs {
+        while !run.is_empty() {
+            let inside = order.last().is_some_and(|&i| crossings[i].down);
+            let next = run
+                .iter()
+                .position(|&i| crossings[i].down != inside)
+                .unwrap_or(0);
+            order.push(run.remove(next));
+        }
+    }
+    let alternates = order
+        .iter()
+        .enumerate()
+        .all(|(k, &i)| crossings[i].down == (k % 2 == 0));
+    if !alternates || order.len() % 2 != 0 {
+        return Err(JoinError::SectionCrossings {
+            face,
+            case: ConicCrossingsCase::NotAlternating,
+            band,
+        });
+    }
+    Ok(order
+        .chunks_exact(2)
+        .map(|pair| (crossings[pair[0]].half, crossings[pair[1]].half))
         .collect())
 }
 
@@ -987,7 +1085,7 @@ impl<T: Decide> Sweep<T> {
     }
 }
 
-impl<T: Decide> Sweep<T> {
+impl<T: Decide + crate::props::AtRestPolicy> Sweep<T> {
     /// `cut` with the split lane's role resolution, area certification,
     /// and F9 record-keeping layered on the shared core.
     fn cut(&mut self, body: &mut Body<T>, edge: EdgeKey, tol: Tol) -> Result<(), JoinError> {
@@ -1109,9 +1207,9 @@ impl<T: Decide> Sweep<T> {
     /// perimeter contribution is raised from the chord to the
     /// conservative arc-length bound `s_a·|Δt|` (a larger perimeter
     /// only shrinks the mean-width margin — refuses more, never less).
-    /// A spiric or spline section edge has no such term here, and its
-    /// chord is not its area: it refuses
-    /// ([`JoinError::RunEdgeCarrierUnsupported`]).
+    /// A polygon with a spiric or spline section edge, a cone's parabola
+    /// or hyperbola among them, is read by the one winding sum that
+    /// encloses their areas ([`Self::certify_enclosed_area`]).
     ///
     /// The join's body is mid-operation, and an edge's curve is a link
     /// there ([`crate::live::OPERATORS_KEEP_LINKS`]): a torn one panics,
@@ -1169,12 +1267,7 @@ impl<T: Decide> Sweep<T> {
                 geom::Curve3::Spiric { .. }
                 | geom::Curve3::Nurbs(_)
                 | geom::Curve3::Periodic(_) => {
-                    return Err(JoinError::RunEdgeCarrierUnsupported {
-                        face,
-                        edge: body
-                            .split_root(he_data.edge, |_| false)
-                            .map_err(|_| corrupt_edge(he_data.edge))?,
-                    });
+                    return self.certify_enclosed_area(body, face, (below_loop, he_data.edge));
                 }
             };
             let ((sa, sb), reach) = (conic.semi_axes(), conic.speed_hi());
@@ -1208,6 +1301,39 @@ impl<T: Decide> Sweep<T> {
             Ok(Sign::Positive) => Ok(()),
             Ok(_) => Err(JoinError::DegenerateSection { face }),
             Err(diag) => Err(JoinError::Escalated { face, diag }),
+        }
+    }
+
+    /// [`Self::certify_section_area`] for a polygon with an edge that has
+    /// no closed form there, `edge` the first: the same mean width, signed,
+    /// as [`Body::planar_loop_winding_decided`] reads it, off zero either
+    /// way round.
+    ///
+    /// # Errors
+    ///
+    /// [`JoinError::DegenerateSection`] and [`JoinError::Escalated`] as
+    /// there; [`JoinError::RunEdgeCarrierUnsupported`] where the edge's
+    /// area is not enclosed (a scalar that does not certify).
+    fn certify_enclosed_area(
+        &self,
+        body: &Body<T>,
+        face: FaceKey,
+        (below_loop, edge): (LoopKey, EdgeKey),
+    ) -> Result<(), JoinError> {
+        use crate::loop_winding::LoopWinding;
+        let normal = self.plane.normal.get();
+        match body.planar_loop_winding_decided(below_loop, normal, self.band) {
+            LoopWinding::Wound(Ok(wound)) if wound.sign != Sign::Zero => Ok(()),
+            LoopWinding::Wound(Ok(_)) | LoopWinding::Empty => {
+                Err(JoinError::DegenerateSection { face })
+            }
+            LoopWinding::Wound(Err(diag)) => Err(JoinError::Escalated { face, diag }),
+            LoopWinding::Unsupported(_) => Err(JoinError::RunEdgeCarrierUnsupported {
+                face,
+                edge: body
+                    .split_root(edge, |_| false)
+                    .map_err(|_| corrupt_edge(edge))?,
+            }),
         }
     }
 }

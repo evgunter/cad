@@ -325,6 +325,13 @@ impl<T: Real> OpenConicSection<T> {
         self.conic
     }
 
+    /// The section's in-plane axis direction `û`, unit, along which its
+    /// vertices lie.
+    #[must_use]
+    pub fn in_plane(&self) -> Vec3<T> {
+        self.frame.u_ref()
+    }
+
     /// **Each branch's vertex**, a point of the section on it: the near
     /// branch's, then, on a hyperbola, the far one's. Each is the
     /// branch's frame origin ([`ConicBranch`]), on the plane by its
@@ -482,6 +489,26 @@ impl<T: Real> ConicBranch<T> {
         let s = eta / self.conjugate();
         let c = (T::one() + s.powi(2)).sqrt();
         s.select_le_zero(T::one() / (c - s), s + c).sqrt()
+    }
+
+    /// `p`'s height `η = (p − V)·v̂` from the vertex, in metres: the
+    /// branch's own coordinate, each of its points at one height.
+    #[must_use]
+    pub fn height(&self, p: Point3<T>) -> T {
+        self.frame.in_plane(p).1
+    }
+
+    /// The branch's derivative in the height, at the height `eta`:
+    /// `X′·û + v̂`, never shorter than one metre a metre. By the curve's
+    /// equation `X′ = 2cos²α·η/(L − 2K·X)`, whose divisor is
+    /// `L·cosh t = L·√(1 + (η/b)²)` on a hyperbola and `L` on a parabola.
+    #[must_use]
+    pub fn tangent(&self, eta: T) -> Vec3<T> {
+        let fall = match self.conic {
+            OpenConic::Parabola => self.l,
+            OpenConic::Hyperbola => self.l * (T::one() + (eta / self.conjugate()).powi(2)).sqrt(),
+        };
+        self.frame.u_ref() * (self.cos2 * eta * T::from_f64(2.0) / fall) + self.frame.v_ref()
     }
 
     /// The branch's point at the height `eta` from its vertex.

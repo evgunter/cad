@@ -108,11 +108,17 @@ fn vol(b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
 /// height `y` the slice is a disk of radius `r` cut by the line
 /// `x = d`, and the side kept is `x > d` (or the whole disk / nothing).
 fn slice_oracle(r_of: fn(f64) -> f64, phi: f64, qy: f64) -> f64 {
+    past_line(r_of, |y| (qy - y) * phi.cos() / phi.sin())
+}
+
+/// The volume of the solid of revolution `r(y)`, `y ∈ [0, 1]`, past the
+/// line `x = d(y)` of each slice.
+fn past_line(r_of: fn(f64) -> f64, d_of: impl Fn(f64) -> f64) -> f64 {
     let n = 200_000;
     let h = 1.0 / f64::from(n);
     let segment = |y: f64| {
         let r = r_of(y);
-        let d = (qy - y) * phi.cos() / phi.sin();
+        let d = d_of(y);
         if d >= r {
             0.0
         } else if d <= -r {
@@ -286,36 +292,84 @@ fn cuts_through_a_cap_and_the_apex_region() {
     }
 }
 
-/// Past the ellipse: a plane parallel to a generator cuts a parabola, a
-/// steeper one a hyperbola, and the split refuses each naming its conic:
-/// the arc is a NURBS chord with no certificate on a cone yet. A tilt
-/// within a few ε of the parabola escalates on the conic-type trilean,
-/// from either side, rather than being snapped to a conic.
+/// Past the ellipse: a plane parallel to a generator cuts a parabola and
+/// a steeper one a hyperbola. Each splits either frustum along the conic's
+/// exact arcs, the halves valid, their volumes closing and the upper at
+/// the slice oracle, which reads no conic.
 #[test]
-fn the_parabola_and_hyperbola_refuse_naming_their_conic() {
+fn cuts_along_a_parabola_and_a_hyperbola_are_exact_on_both_nappes() {
+    for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
+        for (phi, qy) in [
+            (FRAC_PI_2 - alpha(), 0.5),
+            (1.3, 0.5),
+            (1.3, 0.9),
+            (1.5, 0.2),
+        ] {
+            let what = format!("{name}, phi {phi}, through y = {qy}");
+            let result = split(
+                &sweep::test_support::finished("the operand", f.body.clone(), Tol::witness()),
+                &plane(phi, qy),
+                Tol::witness(),
+            )
+            .unwrap_or_else(|e| {
+                panic!(
+                    "{what}: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
+            let (above, below) = halves(&result, &what);
+            let (va, vb) = (vol(&above), vol(&below));
+            assert!(
+                (va + vb - FRUSTUM_VOLUME).abs() < 1e-9,
+                "{what}: {va} and {vb} sum"
+            );
+            let oracle = slice_oracle(f.r, phi, qy);
+            assert!((va - oracle).abs() < 1e-9, "{what}: {va} vs {oracle}");
+        }
+    }
+}
+
+/// The plane parallel to the axis, off it: across the whole wall at
+/// `x = 0.3`, and at `x = 0.7`, past the narrow rim's radius, over the
+/// hyperbola's vertex, where one cap alone is cut.
+#[test]
+fn a_cut_parallel_to_the_axis_is_exact_on_both_nappes() {
+    for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
+        for x in [0.3, 0.7] {
+            let what = format!("{name}, x = {x}");
+            let cut = SplitPlane {
+                origin: Point3::new(x, 0.0, 0.0),
+                normal: unit(Vec3::unit_x()),
+            };
+            let result = split(
+                &sweep::test_support::finished("the operand", f.body.clone(), Tol::witness()),
+                &cut,
+                Tol::witness(),
+            )
+            .unwrap_or_else(|e| {
+                panic!(
+                    "{what}: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
+            let (above, below) = halves(&result, &what);
+            let (va, vb) = (vol(&above), vol(&below));
+            assert!(
+                (va + vb - FRUSTUM_VOLUME).abs() < 1e-9,
+                "{what}: {va} and {vb} sum"
+            );
+            let oracle = past_line(f.r, |_| x);
+            assert!((va - oracle).abs() < 1e-9, "{what}: {va} vs {oracle}");
+        }
+    }
+}
+
+/// A tilt within a few ε of the parabola escalates on the conic-type
+/// trilean, from either side, rather than being snapped to a conic.
+#[test]
+fn a_tilt_in_the_parabolas_band_escalates() {
     let f = narrowing();
     let parabola = FRAC_PI_2 - alpha();
-    for (phi, conic) in [
-        (parabola, geom_brep::OpenConic::Parabola),
-        (1.3, geom_brep::OpenConic::Hyperbola),
-    ] {
-        let err = split(
-            &sweep::test_support::finished("the operand", f.body.clone(), Tol::witness()),
-            &plane(phi, 0.5),
-            Tol::witness(),
-        )
-        .unwrap_err();
-        let SplitError::Join(JoinError::OpenConicChord { conic: named, .. }) = &err else {
-            panic!("{conic:?}: expected the open-conic refusal, got {err:?}");
-        };
-        assert_eq!(*named, conic);
-        assert!(
-            err.render(geom_brep::recourse::Reading::Build)
-                .contains(conic.named()),
-            "{conic:?}: {err_at}",
-            err_at = err.render(geom_brep::recourse::Reading::Build)
-        );
-    }
     let eps = Tol::witness().get().eps;
     for k in [-3.0, 3.0] {
         let err = split(
