@@ -21,6 +21,7 @@ use crate::session::{
     NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName, admits,
 };
 use crate::theme::Theme;
+use crate::tools::{Edited, ToolKind};
 use crate::tree::PickedName;
 use crate::widgets::{
     CANCEL, DoorPicked, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH,
@@ -71,20 +72,62 @@ pub(crate) const RENAME_COMMIT: &str = "Rename";
 pub(crate) const NEW_VARIABLE_COMMIT: &str = "Create variable";
 
 impl ViewerBehavior<'_> {
-    /// **The inspector of the focus**, top to bottom: the open tool, if
-    /// one is open ([`Self::open_tool_ui`]); the selection's name,
-    /// status and Delete; the acts that take it;
-    /// what edits it ([`EditSurface`]); then, folded, what it reads and
-    /// what reads it, and its display. What can be made is the create
-    /// bar's (`pane::create`), and the document's variables are their
-    /// own pane ([`Self::variables_pane_ui`]).
+    /// **What the pane edits, and nothing else** ([`Edited`]): the open
+    /// tool ([`Self::open_tool_ui`]), and under it the selected node's
+    /// failure where it failed; or, with no tool open, the selection
+    /// ([`Self::selection_ui`]). The part chooser is a window of its
+    /// own. What can be made is the create bar's (`pane::create`), and
+    /// the document's variables are their own pane
+    /// ([`Self::variables_pane_ui`]).
     pub(crate) fn properties_ui(&mut self, ui: &mut egui::Ui) {
         // The room the hold reserves (`pane::hold`) heads the pane: the
         // open tool's lines that change are blocks of their own, as
         // what is said about the selection is, so a pointer on one is
         // held when another above it arrives, leaves or wraps.
         super::hold::reserved(ui);
-        self.open_tool_ui(ui);
+        let edited = self.tools.edited(self.session.selection());
+        if edited != Edited::Tool(ToolKind::Place) {
+            self.drafts.sync_placement_edits(None, &[]);
+        }
+        match &edited {
+            Edited::Tool(tool) => {
+                self.open_tool_ui(ui, *tool);
+                self.failure_under_tool_ui(ui);
+            }
+            Edited::Selection(selection) => self.selection_ui(ui, selection),
+        }
+        self.add_part_ui(ui);
+        super::hold::settle(ui, &edited, self.tools.edited_node());
+    }
+
+    /// **The selected node's failure under an open tool**: its name and
+    /// its status, with the offers it carries, and nothing that edits
+    /// it. Nothing where the node did not fail. This pane is the one
+    /// place a failure is read whole (GUI-DESIGN G6).
+    fn failure_under_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Standing::Node {
+            node,
+            present: true,
+        } = self.session.standing()
+        else {
+            return;
+        };
+        if self.failed_row(node).is_none() {
+            return;
+        }
+        let name = crate::tree::node_label(self.session.doc(), node, self.session.part_files());
+        super::hold::block(ui, "failed name", |ui| {
+            ui.separator();
+            ui.strong(name);
+        });
+        self.node_status_ui(ui, node);
+    }
+
+    /// **The inspector of `selection`**, top to bottom: its name, status
+    /// and Delete; the acts that take it; what edits it
+    /// ([`EditSurface`]); then, folded, what it reads and what reads it,
+    /// and its display.
+    fn selection_ui(&mut self, ui: &mut egui::Ui, selection: &Selection) {
         // First the selection's name and verdict, then its status, then
         // its Delete.
         let standing = self.session.standing();
@@ -124,11 +167,12 @@ impl ViewerBehavior<'_> {
         super::hold::block(ui, "sweep", |ui| self.sweep_ui(ui));
         self.product_ui(ui);
         self.placement_ui(ui);
-        match self.session.selection().clone() {
+        match selection {
             Selection::None => {
                 ui.weak("select a feature");
             }
             Selection::Node(node) => {
+                let node = *node;
                 // `live()`: a deleted node has no surface because it
                 // has no node, and the header has already said which.
                 if standing.live() {
@@ -145,11 +189,11 @@ impl ViewerBehavior<'_> {
             // same way a face does. The placement drawn is the one the
             // ray met ([`Selection::seat_node`]), where that is another.
             Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => {
-                if let Some(feature) = self.session.selection().node()
+                if let Some(feature) = selection.node()
                     && standing.live()
                 {
                     let surface = self.edit_surface(feature);
-                    let placed_apart = self.session.selection().seat_node() != Some(feature);
+                    let placed_apart = selection.seat_node() != Some(feature);
                     self.edit_surface_ui(ui, feature, surface);
                     if placed_apart {
                         self.placement_editing_ui(ui);
@@ -167,11 +211,9 @@ impl ViewerBehavior<'_> {
                 }
             }
         }
-        if let Some(node) = self.session.selection().node() {
+        if let Some(node) = selection.node() {
             self.display_fold_ui(ui, node);
         }
-        let selection = self.session.selection().clone();
-        super::hold::settle(ui, &selection);
     }
 
     /// **The Variables pane**: the document's variables, each its own
@@ -259,6 +301,13 @@ impl ViewerBehavior<'_> {
         // gesture's scratch shares the committed graph, whose door the
         // commit enters.
         let tol = self.session.tol();
+        // The doors below act on this node, whose own pending outline
+        // they would let go of: they wait for it.
+        let waits = self
+            .drafts
+            .leaving_loses(None)
+            .map(crate::offer::waits_for_the_outline);
+        let waits = waits.as_deref();
         let mut repick = None;
         for (direction, rows) in [
             (Direction::Reads, &related.reads),
@@ -285,12 +334,14 @@ impl ViewerBehavior<'_> {
                         Direction::Reads => crate::combine::RepickTool::aimed(doc, node, slot, tol),
                         Direction::ReadBy => None,
                     };
-                    if let Some(tool) = relation_rows(ui, doc, direction, rows, self.ops, aim) {
+                    if let Some(tool) =
+                        relation_rows(ui, doc, direction, rows, self.ops, waits, aim)
+                    {
                         repick = Some(tool);
                     }
                 });
         }
-        let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
+        let drawn = drawn_on_ui(ui, self.session, node, tol, waits, self.ops);
         if let Some(tool) = repick.or(drawn) {
             self.tools.open_repick(tool);
         }
@@ -701,7 +752,7 @@ impl ViewerBehavior<'_> {
             gate.as_ref().err().map(|(words, _)| words.as_str()),
             |_| {},
         );
-        if closing.cancel {
+        if closing.cancel.clicked() {
             self.drafts.close_new_variable();
         }
         // The form closes when the document accepts the declaration
@@ -2227,13 +2278,14 @@ pub(crate) fn placement_controls(
 ///
 /// **A row whose seat `aim` opens the re-pick tool on carries the
 /// tool's button** ([`ToolKind::button`]), and the answer is the tool a
-/// click opened.
+/// click opened. `waits` greys it, with why.
 pub(crate) fn relation_rows(
     ui: &mut egui::Ui,
     on_screen: &Doc<ProfileProgram>,
     direction: Direction,
     rows: &[crate::relations::RelationRow],
     ops: &mut Vec<SessionOp>,
+    waits: Option<&str>,
     aim: impl Fn(OperandSlot) -> Option<crate::combine::RepickTool>,
 ) -> Option<crate::combine::RepickTool> {
     if rows.is_empty() {
@@ -2256,10 +2308,9 @@ pub(crate) fn relation_rows(
                 crate::relations::Seat::Part | crate::relations::Seat::Constraint { .. } => None,
             };
             if let Some(tool) = tool
-                && ui
-                    .small_button(tool.button())
-                    .on_hover_text(tool.hover())
-                    .clicked()
+                && waiting_door(ui, waits, tool.button(), |ui| {
+                    ui.label(tool.hover());
+                })
             {
                 opened = Some(tool);
             }
@@ -2268,17 +2319,35 @@ pub(crate) fn relation_rows(
     opened
 }
 
+/// **A small button that `waits` greys**, saying why on its hover; drawn
+/// live, it says `hover`. Answers a click.
+fn waiting_door(
+    ui: &mut egui::Ui,
+    waits: Option<&str>,
+    label: impl Into<egui::WidgetText>,
+    hover: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    let button = ui.add_enabled(waits.is_none(), egui::Button::new(label).small());
+    match waits {
+        Some(why) => button.on_disabled_hover_text(why),
+        None => button.on_hover_ui(hover),
+    }
+    .clicked()
+}
+
 /// **Where a profile is drawn**, under its relations, which are folded:
 /// **Draw on…**, which puts it on a face or a datum (a framed profile
 /// has it on its frame's row too), and on a framed profile **Draw
 /// free**, which takes it off its frame ([`SessionOp::DrawFree`]), its
 /// hover saying what moves with it ([`crate::combine::moved_with`]).
 /// Nothing for any other node. The answer is the tool a click opened.
+/// `waits` greys both, with why.
 fn drawn_on_ui(
     ui: &mut egui::Ui,
     session: &crate::session::DocSession,
     node: RecipeNodeId,
     tol: pncad::geom_core::Tol,
+    waits: Option<&str>,
     ops: &mut Vec<SessionOp>,
 ) -> Option<crate::combine::RepickTool> {
     let doc = session.committed_doc();
@@ -2292,10 +2361,9 @@ fn drawn_on_ui(
         }
         let tool = crate::combine::RepickTool::aimed(doc, node, OperandSlot::Frame, tol);
         if let Some(tool) = tool
-            && ui
-                .small_button(tool.button())
-                .on_hover_text(tool.hover())
-                .clicked()
+            && waiting_door(ui, waits, tool.button(), |ui| {
+                ui.label(tool.hover());
+            })
         {
             opened = Some(tool);
         }
@@ -2305,16 +2373,12 @@ fn drawn_on_ui(
                 let moves = session.moved_with(node);
                 crate::combine::moves_line(&moves, pncad::document::Speaker::of(doc))
             };
-            if ui
-                .small_button(DRAW_FREE)
-                .on_hover_ui(|ui| {
-                    ui.label(format!(
-                        "take it off its frame, into its own coordinates; {}",
-                        said()
-                    ));
-                })
-                .clicked()
-            {
+            if waiting_door(ui, waits, DRAW_FREE, |ui| {
+                ui.label(format!(
+                    "take it off its frame, into its own coordinates; {}",
+                    said()
+                ));
+            }) {
                 ops.push(SessionOp::DrawFree { node });
             }
         }

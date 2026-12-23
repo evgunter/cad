@@ -51,3 +51,7 @@ On `[ev]` PR 9223, Ev on the zero tangent a dual reads through `from_computed`: 
 `from_computed`: it calls `Real::from_place`, whose dual impl also
 claims a zero tangent (a place moves with nothing), so the end state
 above is `from_computed` called only by the solved-value door.
+
+## `mint::computed_foot`, moved here (2026-12-14)
+
+`crates/topo/src/pcurves/mint.rs` `computed_foot` was marked owed by `an-admitted-fit-is-a-pcurve-arm-of-its-own`. That unit makes a fit an arm of `Pcurve`. The foot builds a candidate iso line, which is no fit, so that unit does not discharge it. The marker now names this row.
