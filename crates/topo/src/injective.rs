@@ -5655,6 +5655,15 @@ fn present<'a: 'h, 'h>(
     band: Band,
     poses: &'h Poses<'_>,
 ) -> Result<Presentation<'h>, Unpresented> {
+    let _probe = crate::walk_trace::presenting(|| {
+        format!(
+            "{:?} {:?} {:?} {near_edges:?} {near_vertices:?} {:?}",
+            piece.face,
+            [piece.u.0, piece.u.1].map(f64::to_bits),
+            [piece.v.0, piece.v.1].map(f64::to_bits),
+            piece.toward,
+        )
+    });
     match piece.surface {
         Surface::Plane { .. } => present_plane(piece, near_edges, near_vertices, band),
         Surface::Nurbs(_) => present_chart(piece, near_edges, near_vertices, band),
@@ -11045,10 +11054,14 @@ fn chart_curve(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> O
 /// as a line.
 fn plane_curve(surface: &Surface<Interval>, rim: &Rim, band: Band) -> Option<ChartCurve> {
     let (carrier, (t0, t1)) = rim.arc.as_ref().filter(|(c, _)| c.is_curved())?;
+    let Surface::Plane { frame } = surface else {
+        return plane_curve_afresh(surface, rim, band, (carrier, (*t0, *t1)));
+    };
+    let (o, a, u) = (frame.origin(), frame.axis(), frame.u_ref());
     crate::walk_trace::plane_row(
         (
-            core::ptr::from_ref(surface) as usize,
-            core::ptr::from_ref(rim) as usize,
+            [o.x, o.y, o.z, a.x, a.y, a.z, u.x, u.y, u.z]
+                .map(|x| [x.lo().to_bits(), x.hi().to_bits()]),
             rim.key,
             [t0.lo().to_bits(), t1.hi().to_bits()],
         ),

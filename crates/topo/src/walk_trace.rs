@@ -66,7 +66,45 @@ thread_local! {
     static OPEN: RefCell<Vec<Ask>> = const { RefCell::new(Vec::new()) };
 }
 
-type RowKey = (usize, usize, crate::EdgeKey, [u64; 2]);
+type RowKey = ([[u64; 2]; 9], crate::EdgeKey, [u64; 2]);
+
+thread_local! {
+    static SEEN: RefCell<std::collections::HashSet<String>> =
+        RefCell::new(std::collections::HashSet::new());
+    static INSIDE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// One presentation being made, timed as the first of its cell in the ask
+/// or as one made before.
+pub(crate) struct Presenting(Option<(Instant, bool)>);
+
+pub(crate) fn presenting(key: impl FnOnce() -> String) -> Presenting {
+    if !on() || INSIDE.with(|i| i.replace(true)) {
+        return Presenting(None);
+    }
+    let first = SEEN.with(|s| s.borrow_mut().insert(key()));
+    Presenting(Some((Instant::now(), first)))
+}
+
+impl Drop for Presenting {
+    fn drop(&mut self) {
+        let Some((at, first)) = self.0 else { return };
+        INSIDE.with(|i| i.set(false));
+        let ns = at.elapsed().as_nanos();
+        OPEN.with(|o| {
+            if let Some(ask) = o.borrow_mut().last_mut() {
+                let name = if first {
+                    "present_first"
+                } else {
+                    "present_again"
+                };
+                let e = ask.phases.entry(name).or_default();
+                e.0 += 1;
+                e.1 += ns;
+            }
+        });
+    }
+}
 
 thread_local! {
     static ROWS: RefCell<std::collections::HashMap<RowKey, Option<crate::injective::ChartCurve>>> =
@@ -137,6 +175,7 @@ pub(crate) fn begin(name: String) {
         return;
     }
     ROWS.with(|r| r.borrow_mut().clear());
+    SEEN.with(|s| s.borrow_mut().clear());
     let id = ASKS.fetch_add(1, Ordering::Relaxed);
     if std::env::var_os("RW_WHO").is_some() {
         let who = std::backtrace::Backtrace::force_capture().to_string();
