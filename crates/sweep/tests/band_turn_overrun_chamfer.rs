@@ -25,7 +25,8 @@
 
 use geom::Surface;
 use geom_core::RigidMotion;
-use geom_core::{Bounds, Interval, Point3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3};
 use profile::SketchPlane;
 use sweep::blend::build::{Blended, chamfer_edges};
 use sweep::test_support::{assert_naming_totality, at_rest, realized};
