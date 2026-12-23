@@ -1296,7 +1296,7 @@ pub(crate) struct Facts {
     /// ([`crate::Tier3Facts::edges_along`]), by the vertex: every one kept
     /// at a vertex of this face, this face's edges off other faces among
     /// them. [`held_to_ties`] is their one reader.
-    along: BTreeMap<VertexKey, Vec<AlongFace>>,
+    along: BTreeMap<VertexKey, Vec<KeptAlong>>,
     /// **The face's line edges tier 3's check 5 read on its plane**
     /// ([`crate::Tier3Facts::on_plane`]): each within ε of the face's
     /// plane over its span, at every member, with the residual the check
@@ -1382,7 +1382,7 @@ struct Tie {
 /// vertex and one clear point against the face's carrier, and nothing of the
 /// edge between or after ([`crate::EdgeAlongFace::outward`]).
 #[derive(Clone, Copy, Debug)]
-struct AlongFace {
+struct KeptAlong {
     edge: EdgeKey,
     end: End,
     face: FaceKey,
@@ -1527,7 +1527,7 @@ impl Facts {
                     let along = own(v)
                         .into_iter()
                         .flat_map(|o| kept.edges_along(o))
-                        .map(|a| AlongFace {
+                        .map(|a| KeptAlong {
                             edge: a.edge(),
                             end: End::leaving(a.from_start()),
                             face: a.face(),
@@ -24267,7 +24267,7 @@ fn ties_of_end<'a>(
 }
 
 /// **Every fact tier 3 kept at `v` of the end `(e, end)` of an edge of `of`
-/// off `sep`'s face, inside its corner** ([`AlongFace`]). The edge, the end
+/// off `sep`'s face, inside its corner** ([`KeptAlong`]). The edge, the end
 /// and the face are one fact's together: one of the edge's other end, of
 /// another edge, or off another face says nothing of this pair.
 fn along_of_end<'a>(
@@ -24275,7 +24275,7 @@ fn along_of_end<'a>(
     sep: &Piece<'_>,
     v: VertexKey,
     (e, end): (EdgeKey, End),
-) -> impl Iterator<Item = &'a AlongFace> {
+) -> impl Iterator<Item = &'a KeptAlong> {
     let face = sep.face;
     let along = of.boundary.facts.as_ref().and_then(|f| f.along.get(&v));
     along
@@ -40693,7 +40693,7 @@ mod presentation_rows {
     }
 
     /// The boundary `b` with tier 3's facts `along` at vertex 1.
-    fn along_at_1(mut b: Boundary, along: &[AlongFace]) -> Boundary {
+    fn along_at_1(mut b: Boundary, along: &[KeptAlong]) -> Boundary {
         b.facts.get_or_insert_with(Facts::default).along =
             BTreeMap::from([(vertex(1), along.to_vec())]);
         b
@@ -40701,8 +40701,8 @@ mod presentation_rows {
 
     /// Edge 3, leaving its start, off the outer side of the face every
     /// fixture piece is of.
-    fn outside_the_floor() -> AlongFace {
-        AlongFace {
+    fn outside_the_floor() -> KeptAlong {
+        KeptAlong {
             edge: edge(3),
             end: End::Start,
             face: FaceKey::default(),
@@ -40728,7 +40728,7 @@ mod presentation_rows {
         let local = two_edges_and_vertex_1();
         let extent = geom_core::test_support::fixture_lever(iv0(1.0));
         let read =
-            |sep_on: &Surface<Interval>, up: bool, along: &[AlongFace], ties: &[Tie], side| {
+            |sep_on: &Surface<Interval>, up: bool, along: &[KeptAlong], ties: &[Tie], side| {
                 let mut sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
                 sep_b.sense = if up {
                     geom_brep::FaceSense::ALONG
@@ -40751,22 +40751,22 @@ mod presentation_rows {
             };
         let (above, below) = (Sign::Positive, Sign::Negative);
         let out = outside_the_floor();
-        let inner = AlongFace {
+        let inner = KeptAlong {
             outward: false,
             ..out
         };
         assert!(read(&floor, true, &[out], &[], above), "outside, facing up");
         assert!(read(&floor, false, &[inner], &[], above), "inside, down");
         assert!(read(&floor, true, &[inner], &[], below), "proved below");
-        let far = AlongFace {
+        let far = KeptAlong {
             end: End::Finish,
             ..out
         };
-        let other = AlongFace {
+        let other = KeptAlong {
             edge: edge(9),
             ..out
         };
-        let off = AlongFace {
+        let off = KeptAlong {
             face: margin_rows::key(7),
             ..out
         };
@@ -41170,7 +41170,7 @@ mod presentation_rows {
                 "its other end",
                 [h, h, 0.0],
                 None,
-                Some(AlongFace {
+                Some(KeptAlong {
                     end: End::Finish,
                     ..out
                 }),
@@ -41180,7 +41180,7 @@ mod presentation_rows {
                 "another edge",
                 [h, h, 0.0],
                 None,
-                Some(AlongFace {
+                Some(KeptAlong {
                     edge: edge(2),
                     ..out
                 }),
@@ -41190,7 +41190,7 @@ mod presentation_rows {
                 "another face",
                 [h, h, 0.0],
                 None,
-                Some(AlongFace {
+                Some(KeptAlong {
                     face: margin_rows::key(7),
                     ..out
                 }),
