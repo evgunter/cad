@@ -2417,13 +2417,15 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
 /// ([`geom::Curve3::cover_over`]), with no ends. An edge's own cover is
 /// built in geom-brep, with its ends ([`edge_cover_over`],
 /// `geom_brep::session_box::edge_cover`). Topo's readers of a carrier over
-/// a span come through here, but for two production sites that read
-/// `cover_over` directly: `boolean::zip`'s one-vertex seam (the ball of its
-/// span) and `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
-/// span with no edge record behind them (`cell_region`'s boundary arcs,
-/// through `containment::arc_distance_floor`, and the
-/// clearance sweep's face boundary, `clearance::boundary_of`), which
-/// reads its ends as vertices of its own.
+/// a span come through here, but for three production sites:
+/// `boolean::zip`'s one-vertex seam (the ball of its span) and
+/// `rim_wedge`'s rim (a whole turn of its circle), which read `cover_over`
+/// directly, and `cell_region`'s boundary arcs, whose nearest distance is
+/// read off the cover the lifted edge keeps
+/// ([`geom::Curve3::nearest_over`], through `containment::held_arc_floor`).
+/// Read alone by a reader that holds a lifted carrier and span with no
+/// edge record behind them (the clearance sweep's face boundary,
+/// `clearance::boundary_of`), which reads its ends as vertices of its own.
 ///
 /// # Errors
 ///

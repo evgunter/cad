@@ -2033,6 +2033,8 @@ pub use validate::{
 #[cfg(test)]
 mod narrow_faces_rows;
 #[cfg(test)]
+mod one_question_restricts_once_rows;
+#[cfg(test)]
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
