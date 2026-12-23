@@ -3551,3 +3551,104 @@ different words (P2, easy).
 back to a copy that is no longer there and leaves the viewport empty. Ruled:
 the target moves by where the member is drawn in the new picture less where
 it was drawn in the old, and by nothing where the new one doesn't draw it.
+
+**01:40Z. 9819 read on its delta: merge after two small fixes.** The camera
+one is above. The other: "Into" was drawn as a button where the press breaks
+the product, because the try looked only at nodes that lose their value and
+the product is no node. The press is judged by the same faults 9783 compares
+(a node's own failure, the product's, a body nothing uses), so the two checks
+can become one. I read the last delta and merge; 9783 follows. 9810 is back
+with its reviewer at 6ccd8a1683, while its lane merges main with 9792 in it.
+
+**01:41Z. 9818: one MAJOR on its delta, ruled.** A caption could stand under
+a body in the world and say it is not, because it is centred under all of its
+space's bodies together. A caption is now drawn only where the nearest body
+above it, over the caption's own width, is one it captions.
+
+**01:45Z. 9782 (the pane edits one thing) reviewed: no MAJOR, three to fix.**
+Ev's reported case is fixed. Ruled:
+
+- *Picks let go of are said for every tool*, on the way out and beforehand on
+  hover, as the body Ev approved says. The build did it for Place only.
+- *A second press* is taken as part of the first only where it lands within
+  egui's click distance of it and within its double-click time. The guard
+  that was built read where the pointer is now, so a double tap got through
+  and a quick press on a far control could be swallowed.
+
+The reviewer reads those two again. "Draw on…" needing two presses after a
+number is typed is main's too, and is filed.
+
+**01:46Z. 9820 (the loft's refusal) read on its delta: merge after two
+fixes.** Its advice is right for each pair and goes round for ever over three
+sections (a circle first, then a rectangle and a hexagon). Ruled: every
+section of a loft is asked to come to one count, the largest among the loops
+that can't be split, or the largest of all where every loop can. Following
+the advice then always ends. I read the last delta and merge.
+
+**9837 (callouts measured first)** is back with its reviewer at 71e10f489e.
+Docked callouts jump up to 577 points in a frame while panning; if main does
+it as much, it is filed and doesn't hold the PR up.
+
+**9782**: the rule for a second press gained two conditions from its reviewer
+before it was built: an earlier press must have changed what the pane edits,
+and the time runs from that press's release.
+
+My first merge of 9804 onto 9792 did not compile: one line of 9792 read the
+offset buffer in its old shape. The check before the push caught it.
+
+**01:50Z. 9153 (the Boolean tool's button names what it places or moves) read
+on its delta: two small things, then I merge.** 1880 generated presses wrote
+only what they named, and every undo was exact.
+
+- A Boolean tool waiting behind the placement editor was lost without a word
+  when another placement's editor opened. Ruled: it stays waiting while one
+  placement editor replaces another; where anything else opens, the status
+  line says its picks went. 9782 builds one function for what an open tool
+  holds, and the two become one with whichever lands second.
+- "Place 1 is in the product" was said where the product holds a shell of it.
+
+**02:09Z. 9804 merges: in the browser a document can be saved, copied and
+opened.** Closed: `the-web-viewer-cannot-hand-out-the-file-it-makes` (P1)
+and CHROME's `no-file-part-recourse-names-a-save-the-browser-build-lacks`,
+which was deferred until the browser had a save. `loss::losses` is the one
+answer to what would be lost if the document went away, and the browser's
+Open… and closing the tab ask by it; `ux/ask-before-replacing` brings the
+doors that don't ask yet. Run on the merged tree: 2206 of 2206 fast viewer
+tests, the 22 slow ones in the files it edits, clippy, wasm32 clippy,
+`run-gates.sh`, and the page built and driven in Chromium (a document opened
+and saved again, the same bytes). `pages.yml` runs that last check for the
+first time in Actions on the next deploy; I dispatch it and read it.
+**01:54Z. 9818 (which space a body stands in) read on its delta: merge after
+three fixes.** The caption under another body is ruled above. A named space
+must still say whose it is ("in `bench`" never mentioned A). The idle-frame
+table had no captions in its scene; it gets one, and if they cost more than
+2 ms a frame at 100 copies the boxes are kept until the camera or the picture
+changes. Filed by its lane as a design question: a body whose caption finds
+no place looks as if it stands in the world. The reviewer re-reads
+`captions.rs` alone, and I read the rest.
+
+The P1 row `where-a-copy-stands-and-how-to-reach-the-world-is-unseen` is
+answered in parts by 9818 (the picture and the words say the space), 9819
+(what is clicked stays put, and "Into" is offered only where it works) and
+9783 (one press brings mated bodies into the world as a group). I check it
+against Ev's own scene when 9783 lands, and close it then or say what is left.
+
+**02:00Z. 9804, landing.** Its lane had not run the app's rows on its last
+head, and the whole suite on the merged tree found one red my filter had
+missed: `widgets.rs` names its helpers that take no `ui`, and two new ones
+were not named. Fixed in the merge. **For the merges after it: a filter by
+topic does not stand in for the fast suite** (`--profile ci`, a few minutes),
+so each merge runs that. The page is also built from the merged tree and
+opens and saves a document in Chromium before it lands, since nothing in the
+crate reaches the browser's half.
+
+**9816 (how many pieces a body is in), three breaks of "one body has one
+count", ruled:** a family's count is offered only where no member has a count
+of its own; the edit refuses where what is written is no longer what it was
+made over; a count on a copy is a count of what it copies, and the button
+rewrites the failing one wherever it stands.
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
