@@ -65,8 +65,13 @@ mod driven {
         (d, copies)
     }
 
-    /// Each face the picture shows of `node`, by its name, and where.
-    fn faces(d: &mut Driver, node: RecipeNodeId) -> Vec<(String, egui::Pos2)> {
+    /// The faces the picture shows of `node`, by name, and where, up to
+    /// the first that makes them `enough`.
+    fn faces(
+        d: &mut Driver,
+        node: RecipeNodeId,
+        enough: impl Fn(&[(String, egui::Pos2)]) -> bool,
+    ) -> Vec<(String, egui::Pos2)> {
         let mut found: Vec<(String, egui::Pos2)> = Vec::new();
         for (x, y) in (1..20).flat_map(|x| (3..17).map(move |y| (x, y))) {
             let at = d
@@ -82,15 +87,19 @@ mod driven {
                     found.push((name, at));
                 }
             }
+            if enough(&found) {
+                break;
+            }
         }
         found
     }
 
     /// Where the picture shows the cap `end` of `node`.
     fn cap(d: &mut Driver, node: RecipeNodeId, end: &str) -> egui::Pos2 {
-        let faces = faces(d, node);
         let named = format!("Cap({end})");
-        let at = faces.iter().find(|(name, _)| name.contains(&named));
+        let is = |(name, _): &(String, egui::Pos2)| name.contains(&named);
+        let faces = faces(d, node, |found| found.iter().any(is));
+        let at = faces.iter().find(|face| is(face));
         at.unwrap_or_else(|| panic!("the premise: {named} is seen: {faces:?}"))
             .1
     }
@@ -110,7 +119,7 @@ mod driven {
     #[test]
     fn faces_that_are_not_parallel_are_offered_no_gap_and_no_distance() {
         let (mut d, [left, _]) = blocks("measure-faces-tilted");
-        let seen = faces(&mut d, left);
+        let seen = faces(&mut d, left, |found| found.len() == 2);
         let [(_, one), (_, other), ..] = seen[..] else {
             panic!("the premise: two faces of a block are seen: {seen:?}")
         };
@@ -176,7 +185,12 @@ mod driven {
             assert_eq!(said(&d, WALL), noted, "{measure}: {}", d.dump());
             click(&mut d, "Commit assertion");
             assert_eq!(said(&d, WALL), noted, "{measure}: {}", d.dump());
-            assert_eq!(said(&d, "-10 mm"), noted, "{measure}: {}", d.dump());
+            assert_eq!(
+                said(&d, "measured -0.01 m"),
+                noted,
+                "{measure}: {}",
+                d.dump()
+            );
         }
     }
 
@@ -235,6 +249,9 @@ mod driven {
         d.settle().expect("settles");
         click(&mut d, "count");
         click(&mut d, "Create variable");
+        d.key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("lets the field go");
+        d.settle().expect("settles");
         let held = |d: &Driver| {
             let doc = d.session().committed_doc();
             let var = doc.var_named("n").expect("declared");
