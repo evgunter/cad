@@ -4002,3 +4002,13 @@ closes `a-callout-never-drawn-is-placed-at-a-guess` and
 failures cost 9 to 14 ms a frame where main takes up to 41. A hundred that all
 have a point on the model, seconds a frame on main at 1600 by 1000, are being
 measured on its head; a row follows if they are still slow.
+
+**06:00Z. 9810 is in; three more stand on it, landing in order.**
+9782 (two rows' words corrected by its lane), 9873 and 9816 are each merged
+onto the one before, with no conflict beyond 9782's one, so that the lanes of
+9783, 9818 and 9887 merge main once and now rather than wait for it. The fast
+suite of viewer, editor-core and pncad runs once over 9782 and 9873 together.
+**Read, nothing to change:** 9887's rulings built (831b5fe1ec), 9818's two
+fixes (030a594e84), 9783's three (e701d64bdd). 9783 keeps 56 lines where I had
+allowed 40 for one version of a body in a group: the alternative was a refusal
+that sends a person to take the old version out by hand.
