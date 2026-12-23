@@ -5881,8 +5881,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::MeasureNonFinite { source }
         }),
         ("PayloadExpr", |source| NodeErrorKind::PayloadExpr {
-            what: "placement",
-            index: 2,
+            what: "the assertion's value",
             source,
         }),
         ("IndexCount", |source| NodeErrorKind::IndexCount {
