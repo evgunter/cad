@@ -1,12 +1,10 @@
 # pncad — Python bindings
 
-Python bindings for the `pncad` B-rep CAD kernel: author exact solids,
-validate them, measure them, tessellate and cross-check the mesh, export
-STEP and STL — headless, from a script.
+The same kernel as the Rust library, from a Python script: build exact
+solids, check them, measure them, mesh them, and export STEP and STL.
 
-`pncad` is a **placeholder name** (design question Q9); the crate, the
-module and the docs get renamed together when the project is named.
-Nothing is published to PyPI.
+`pncad` is a placeholder until the project has a name (Q9). It is not on
+PyPI.
 
 ## Install
 
@@ -18,17 +16,16 @@ $ pip install maturin
 $ maturin develop -m crates/pncad-py/Cargo.toml --features extension-module
 ```
 
-Without `pip` — build the cdylib and stage it, which is what this
-repo's own runner does:
+Without `pip`, the test runner builds the module and leaves it where
+Python can import it:
 
 ```console
 $ ./crates/pncad-py/run-python-tests.sh          # builds, stages, runs the tests
 $ PYTHONPATH=target/python-stage python3 crates/pncad-py/examples/bracket.py
 ```
 
-Wheels are abi3 (`py38`), so one wheel per platform serves every CPython
-from 3.8. The bindings are f64-only; the kernel's certified interval and
-dual-number lanes are not bound.
+One wheel for each platform serves CPython 3.8 and later. The bindings
+compute in `f64`, and do not offer the kernel's other scalars.
 
 ## A first model
 
@@ -51,8 +48,8 @@ body.validate()
 print(f"{body.mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume:.3e} m^3")      # 2.560e-05 m^3
 ```
 
-Rounds and arcs are the PATHS lattice, where each state of the tip is
-its own class exposing only its legal continuations:
+An outline with rounds or arcs is written as a path. Each state of the
+path is a class that has only the steps allowed next:
 
 ```python
 from pncad import Doc, Formula, Node, Open, Start, evaluate, mm
@@ -71,79 +68,55 @@ plate = doc.insert(Node.extrude(doc.insert(Node.profile(rounded)), Formula.lengt
 assert evaluate(doc).succeeded(plate)
 ```
 
-The rounded corner is never authored: you give the two rays that would
-have met there and the arc is fitted to their virtual intersection,
-trimming both. Off-lattice moves — a second director, `.tangent()` on a
-point with no incoming leg, a leading `.fillet` — are not methods that
-refuse; they are methods that do not exist.
+You never write where the rounded corner is. You give the two directions
+that would have met there, and the arc is fitted between them. A step
+that makes no sense, such as a fillet at the very start, is a method
+that does not exist.
 
-`examples/bracket.py` is the full journey — build, evaluate, validate,
-measure, export STEP, and re-import the result to prove it round-trips.
+`examples/bracket.py` goes all the way: it builds a part, checks and
+measures it, exports it as STEP, and reads the file back.
 
 ## What you are talking to
 
-Python speaks the kernel's **document layer**, not a second
-kernel-bypassing API. You insert nodes describing what to build,
-`evaluate` the document, and read typed values out. The document layer
-is the single API surface shared with the GUI, macro recording and
-headless tests, so a Python script is a recipe that persists, replays
-and undoes. `Doc.save()` / `load()` round-trip bit-identically.
+**Python writes the same document as the GUI.** You insert nodes that
+say what to build, `evaluate` the document, and read the results. So a
+script's model can be saved, reopened, edited and undone like any other.
+The rule for this layer is Ev's (PR 5742, 2026-10-26): "the python
+facade should never have code that's not just calling the rust facade".
+So a Python door writes no default value that the kernel owns. A test,
+`signature_defaults::no_door_defaults_a_value_the_kernel_owns`, checks
+that. *Not yet*: four doors of the store still write one
+(`work/pydoor/python-write-doors-default-missing-the-kernel-requires.md`).
 
-Three things to expect, all treated at length in the guide:
+The guide says more of each of these:
 
-- **Typed quantities.** `25 * mm` is a `Length`, not a float. Mixing
-  dimensions raises `QuantityOpMismatch` with `op`, `left`, `right`.
-- **`evaluate` is total** — it never raises. Every node either has a
-  value or has failed; ask with `ev.succeeded(node)`. Reading a failed
-  node raises `EvaluationError`, and a node poisoned by an upstream
-  failure names the culprit in `through`.
-- **The kernel refuses rather than guesses.** Faces whose margin
-  decides them on one surface glue; a coincidence the margin cannot
-  decide fails loudly, and the refusal carries its own recourse (move
-  the geometry, or the tolerance its margin gives). Refusals are
-  exceptions carrying attributes, never prose to parse — all of them
-  subclass `PncadError`. A refusal's discriminant is one word on one
-  attribute, with a single stated exception: `Body.validate*` is the
-  one door that reports MANY failures in one raise, so `ValidationError`
-  carries `findings`, a sequence of `ValidationFinding`s, one per
-  failure. The door's own shape is the whole argument for it; nothing
-  else on the surface is shaped that way.
-- **Every arm's payload is an attribute**, present on every arm of the
-  class and `None` where that arm does not carry one — so `getattr`
-  never raises and a caller reads the payload without first branching
-  on the discriminant. Each door projects it from ONE exhaustive
-  match with no wildcard, so a kernel arm added without a payload
-  stops the bindings compiling. Where an arm wraps a refusal of
-  another layer, that refusal's own word rides on `inner_variant` and
-  its payload stays the inner door's surface. Two doors are still
-  tag-plus-prose, each with its reason at the site: `PathError` waits
-  on a kernel-side discriminant its tag map currently hand-writes, and
-  `StepImportError`'s twenty-one arms are all reachable with their
-  entity id and line in the message.
-
-## Where the code behind a door lives
-
-> "the python facade should never have code that's not just calling
-> the rust facade" (Ev, PR 5742, 2026-10-26)
-
-`signature_defaults::no_door_defaults_a_value_the_kernel_owns` fails
-when a door's `#[pyo3(signature = ...)]` writes a default other than
-`None`.
+- **Quantities have units.** `25 * mm` is a `Length`. Mixing dimensions
+  raises `QuantityOpMismatch`.
+- **`evaluate` never raises because a node failed.** Ask
+  `ev.succeeded(node)`. Reading a node that failed raises
+  `EvaluationError`, and `through` names the earlier node that caused
+  it.
+- **A refusal is an exception with attributes**, so you never parse its
+  message. Each is a `PncadError`. Most name the refusal in one word on
+  one attribute, usually `variant`, `reason` or `kind`. `Body.validate`
+  and its kin can report several failures at once, so a
+  `ValidationError` carries a list, `findings`, with one entry for each.
+- **The payload is on attributes too**, and each is `None` where the
+  refusal has nothing for it. So you can read one without first asking
+  which refusal you have. `StepImportError` keeps the entity and the
+  line of the file in its message.
 
 ## Documentation
 
-- `docs/GUIDE.md` — the guide. §1.3 is the Python quickstart, §2.8 the
-  canonical journey.
-- `docs/guide/fail-loud.md` — the refusal vocabulary, with executed
-  Python examples.
-- `docs/guide/meshing.md` — what a `Mesh` carries across, and how a
-  caller re-derives closure and volume from it.
-- `docs/guide/north-star-audit.md` — **what is not bound yet**, gap by
-  gap. Read this before assuming a feature exists.
-- `pncad.pyi` — the stubs, checked against the compiled module by
-  `tests/test_stubs.py` name for name, and by `ty` for signatures in
-  `tests/test_ty.py`, where the lattice's illegal states are pinned as
-  type errors. The runtime checks live once at the Rust boundary.
+- `docs/GUIDE.md` is the guide. Python starts at §1.3, and a whole part
+  is built in §2.8.
+- `docs/guide/fail-loud.md`: reading a refusal.
+- `docs/guide/meshing.md`: what a `Mesh` holds, and how to check one.
+- `docs/guide/north-star-audit.md`: **what cannot be built from Python
+  yet**.
+- `pncad.pyi`: every class and method. It is checked against the
+  compiled module by `tests/test_stubs.py`, and its types by
+  `tests/test_ty.py`.
 
 ## Tests
 
@@ -151,17 +124,9 @@ when a door's `#[pyo3(signature = ...)]` writes a default other than
 $ ./crates/pncad-py/run-python-tests.sh [python-binary]
 ```
 
-Covers the document surface, quantities, stub drift, D9 bit-identical
-replay, persistence and STEP round-trips, the mesh door and its STL
-exports, plus every Python block in the guide (`tests/test_guide.py`
-reads the Markdown directly, so the documentation cannot rot).
-
-The runner is `run_suite.py`, which ci.yml's and nightly.yml's `python
-suite` jobs call against the installed wheel. It discovers what
-`unittest discover` would and runs it across worker processes
-(`--jobs`, one per core by default): a class with a `setUpClass` stays
-whole in one worker, and every other test is scheduled on its own. It
-then prints the slowest tests, units and modules.
+This also runs every Python block in the guide, straight from its
+Markdown. The runner is `run_suite.py`, which CI uses too. It spreads
+the tests over the machine's cores and prints the slowest.
 
 ## License
 

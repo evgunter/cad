@@ -30,7 +30,8 @@ a formula (§5), so it can be written against a named variable.
 
 **Convexity is reserved, not built (GS-Q2).** An edge's wedge
 (`topo::edge_wedge`) is read at stations along it, and one that changes
-sign has no single class, so an atom owes a reading of the whole edge.
+sign has no single class, so an atom owes a reading of the whole edge
+(`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
 
 ## §2 — Geometry filters what structure selected
 
