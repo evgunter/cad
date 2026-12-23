@@ -78,13 +78,13 @@ impl KeptCells {
         if let Some(kept) = this.get(&asked) {
             let got = kept.on(piece.surface, poses);
             #[cfg(test)]
-            rows::hold(&got, kept.posed(), afresh);
+            rows::hold(&got, afresh);
             return got;
         }
         if let Some(kept) = self.last.borrow_mut().remove(&asked) {
             let got = kept.on(piece.surface, poses);
             #[cfg(test)]
-            rows::hold(&got, kept.posed(), afresh);
+            rows::hold(&got, afresh);
             this.insert(asked, kept);
             return got;
         }
@@ -129,17 +129,6 @@ struct KeptPiece {
 }
 
 impl Kept {
-    /// Whether a piece is read in a pose.
-    #[cfg(test)]
-    fn posed(&self) -> bool {
-        match self {
-            Self::Unpresented(_) | Self::Vacuous => false,
-            Self::Of(p) => p.pose.is_some(),
-            Self::Pair(p, q) => p.pose.is_some() || q.pose.is_some(),
-            Self::Sectors(ps) => ps.iter().any(|p| p.pose.is_some()),
-        }
-    }
-
     /// `got`, to keep; `None` where a piece borrows a surface that is
     /// neither the face's nor one of its poses', which none does.
     fn of(
@@ -213,4 +202,4 @@ impl Kept {
 
 #[cfg(test)]
 #[path = "kept_rows.rs"]
-mod rows;
+pub(crate) mod rows;

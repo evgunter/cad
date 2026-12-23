@@ -61534,6 +61534,91 @@ mod posed_rows {
         (set.poses.len(), set.unplaced, !set.unread.is_empty())
     }
 
+    /// **A kept presentation is told by the cell and by what it is near**
+    /// ([`kept::KeptCells`]): a triangle on a sphere, each of its cells
+    /// asked near each choice of its edges and vertices, over and over from
+    /// one store. Every answer is what presenting it afresh gives, on the
+    /// same surface, the sphere's or a pose's, and each is presented once.
+    /// Red where the key leaves out either side of the cell, the edges or
+    /// the vertices: two that differ in that alone are presented apart. A
+    /// piece told to read toward an edge is presented afresh and not kept.
+    /// What a level did not read is presented again after the next.
+    #[test]
+    fn a_kept_presentation_is_told_by_its_cell_and_what_it_is_near() {
+        use kept::rows::{Tally, taken_by, words};
+        let (s, b) = (sphere(), charted(triangle()));
+        let faces = FacePoses::default();
+        let sides = |of: [(f64, f64); 2]| of.map(|side| side);
+        let cells: Vec<_> = sides([(1.29, 1.34), (0.2, 0.7)])
+            .into_iter()
+            .flat_map(|u| sides([(-0.03, 0.03), (0.1, 0.4)]).map(|v| (u, v)))
+            .collect();
+        let nears: Vec<(Vec<usize>, Vec<VertexKey>)> = [vec![], vec![0], vec![1], vec![0, 1]]
+            .into_iter()
+            .flat_map(|e| [vec![], vec![vertex(1)]].map(|v| (e.clone(), v)))
+            .collect();
+        let store = kept::KeptCells::default();
+        // What the store and [`present`] each give, in words.
+        let ask = |cell: ((f64, f64), (f64, f64)), near: &(Vec<usize>, Vec<VertexKey>), toward| {
+            let (local, ball) = reach(&s, &b, cell);
+            let piece = Piece {
+                toward,
+                face: face(1),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: cell.0,
+                v: cell.1,
+                local: &local,
+                ball,
+            };
+            let poses = [Poses::of(&faces), Poses::of(&faces)];
+            [
+                words(&store.present(&piece, &near.0, &near.1, band(), &poses[0])),
+                words(&present(&piece, &near.0, &near.1, band(), &poses[1])),
+            ]
+        };
+        let all = || -> Vec<Vec<String>> {
+            let each = |&cell: &_| {
+                let read = |near| {
+                    let [stored, afresh] = ask(cell, near, None);
+                    assert_eq!(stored, afresh, "{cell:?} near {near:?}");
+                    afresh
+                };
+                nears.iter().map(read).collect()
+            };
+            cells.iter().map(each).collect()
+        };
+        let asked = cells.len() * nears.len();
+        let (fresh, kept) = (
+            Tally {
+                fresh: asked,
+                kept: 0,
+            },
+            Tally {
+                fresh: 0,
+                kept: asked,
+            },
+        );
+        let (read, first) = taken_by(all);
+        assert_eq!(first, fresh, "each is presented");
+        for (c, r) in cells.iter().zip(&read) {
+            for (n, w) in nears.iter().zip(r) {
+                eprintln!("{c:?} {n:?} {w}");
+            }
+        }
+        assert_eq!(taken_by(all).1, kept, "and then kept");
+        store.age();
+        assert_eq!(taken_by(all).1, kept, "through one level");
+        store.age();
+        assert_eq!(taken_by(all).1, kept, "and the next that reads them");
+        store.age();
+        store.age();
+        assert_eq!(taken_by(all).1, fresh, "a level that did not drops them");
+        let toward = || cells.iter().map(|&c| ask(c, &nears[0], Some(0))).count();
+        assert_eq!(taken_by(toward).1, Tally::default(), "toward an edge");
+    }
+
     /// **A sphere face beside an off-axis circle reads it as a parallel
     /// of the circle's own pose** ([`present_posed`]). At `E1`, across
     /// the circle `x = A`, the stored chart has no coordinate line for the
