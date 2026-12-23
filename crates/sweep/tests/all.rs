@@ -1662,6 +1662,8 @@ mod the_football_revolves;
 
 #[path = "a_ball_with_no_room_at_its_rim_refuses_typed.rs"]
 mod a_ball_with_no_room_at_its_rim_refuses_typed;
+#[path = "a_block_at_a_closed_rims_vertex.rs"]
+mod a_block_at_a_closed_rims_vertex;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]

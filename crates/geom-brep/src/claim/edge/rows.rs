@@ -295,6 +295,40 @@ fn together_is_the_whole_common_part() {
     assert_eq!(side(&full, &long, "arcs 5e-7 off"), Some(true));
 }
 
+/// **The common part ends where the first of the two edges ends**, though
+/// the edge read is the one that runs on: two statements of one parabola,
+/// the one a few nanometres the longer going faster at its
+/// start than at its end, so that it is the shorter by its chords.
+#[test]
+fn two_edges_run_together_no_further_than_the_first_to_end() {
+    let end = |length: f64| -500.0 * length * length;
+    let (length, over) = (1e-3, 3e-9);
+    let short = parabola(0.0, 1e3, length);
+    let long = {
+        let x = length + over;
+        let control = [(0.0, 0.0), (x / 2.0, 0.0), (x, end(x))]
+            .map(|(x, y)| Point3::new(x, y, 0.0))
+            .to_vec();
+        let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
+        // One geometry whatever `w`: weights 1, w, w² turn the parameter.
+        let w: f64 = 2.0;
+        let weights = vec![1.0, w, w * w];
+        let net = geom::NurbsCurve3::new(knots, control, weights).unwrap();
+        edge(Curve3::Nurbs(Arc::new(net)), 1.0)
+    };
+    assert!(super::length(&long) < super::length(&short), "the chords");
+    let last = Point3::new(length, end(length), 0.0);
+    for (a, b) in [(&short, &long), (&long, &short)] {
+        let Ok(EdgeSide::Together(together)) = read(a, b) else {
+            panic!("{:?}", read(a, b));
+        };
+        let known = together.part().known();
+        let far = known.last().unwrap().point();
+        assert!((far - last).norm() < ZERO, "{:e}", (far - last).norm());
+    }
+}
+
 /// **A walk that spends its budget refuses, and says so**: two ellipses
 /// tilted so little that they need two tenths of a metre to part.
 #[test]
@@ -580,7 +614,9 @@ fn the_interval_lane_reads_no_other_side() {
 
 /// **On a curved face the wall reads the side**: a cylinder's rim and the
 /// oblique cut through the cut's highest point, where the two are tangent
-/// and share no plane, and through a point where they cross at 0.1.
+/// and share no plane, and through a point where they cross at 0.1. The
+/// rim's circle is stored turning either way, so its wall, the plane it
+/// lies in, is positive on its left or on its right.
 #[test]
 fn an_oblique_cut_of_a_cylinder_runs_under_the_rim_at_its_top() {
     let up = Vec3::unit_z();
@@ -590,6 +626,16 @@ fn an_oblique_cut_of_a_cylinder_runs_under_the_rim_at_its_top() {
         let centre = Point3::new(0.0, 0.0, slant * c);
         let carrier = Curve3::circle(centre, up, Size::fixture(1.0), Vec3::new(c, s, 0.0));
         edge(carrier, 1.0)
+    };
+    let rim_backwards = |theta: f64, slant: f64| {
+        let (s, c) = theta.sin_cos();
+        let centre = Point3::new(0.0, 0.0, slant * c);
+        let carrier = Curve3::circle(centre, -up, Size::fixture(1.0), Vec3::new(c, s, 0.0));
+        EdgeRun {
+            carrier,
+            params: (-1.0, 0.0),
+            from: SpanEnd::Stop,
+        }
     };
     let slant = 0.1f64;
     let cut = |theta: f64| {
@@ -608,8 +654,11 @@ fn an_oblique_cut_of_a_cylinder_runs_under_the_rim_at_its_top() {
         let (s, c) = theta.sin_cos();
         // The outward normal of the wall: left of the rim is up.
         let n = Vec3::new(c, s, 0.0);
-        let (cut, rim) = (cut(theta), rim(theta, slant));
-        for (a, b, below) in [(&cut, &rim, true), (&rim, &cut, false)] {
+        let (cut, rims) = (cut(theta), [rim(theta, slant), rim_backwards(theta, slant)]);
+        let both = rims
+            .iter()
+            .flat_map(|rim| [(&cut, rim, true), (rim, &cut, false)]);
+        for (a, b, below) in both {
             match read_on(&unit_cylinder(), n, a, b) {
                 Ok(EdgeSide::Clear(clear)) => {
                     assert_eq!(clear.side() == NonzeroSign::Negative, below, "{theta}");
@@ -659,30 +708,26 @@ fn an_edge_that_comes_back_across_the_part_is_read_short_of_it() {
 }
 
 /// **A bump of either edge between two readings is not stepped over**: the
-/// one runs straight, and the other leaves along it, crosses it by a
-/// tenth a quarter of the way out, and stands off the other way at the
-/// middle and at the end.
+/// one runs straight, and the other leaves along it, stands off it a
+/// quarter of the way out, crosses it, and runs level the other way over
+/// its whole far half. The middle and the end alone read that side. The edge read is the shorter: the bump beside a
+/// long line, and the line beside a long bump.
 #[test]
 fn a_bump_of_either_edge_is_not_stepped_over() {
-    let straight = line(0.0, 1.0);
+    let straight = line(0.0, 2.0);
     for up in [1.0, -1.0] {
-        let y = [0.0, 0.0, 0.4, 0.4, -0.3, -0.3, -0.3, -0.3, -0.3];
+        let y = [0.0, 0.0, 0.4, 0.4, -0.3, -0.3, -0.3, -0.3, -0.3, -0.3, -0.3];
         let control: Vec<_> = y
             .iter()
             .enumerate()
-            .map(|(k, y)| Point3::new(k as f64 / 8.0, up * y, 0.0))
+            .map(|(k, y)| Point3::new(k as f64 / 10.0, up * y, 0.0))
             .collect();
         let mut knots = vec![0.0; 3];
-        knots.extend((1..7).map(|k| f64::from(k) / 7.0));
+        knots.extend((1..9).map(|k| f64::from(k) / 9.0));
         knots.extend([1.0; 3]);
         let bump = net(knots, control);
         assert_eq!(side(&bump, &straight, "a bump"), Some(up > 0.0), "{up}");
-        // The bump cut short, so the straight edge is the one read.
-        let long = EdgeRun {
-            params: (0.0, 1.0),
-            ..bump.clone()
-        };
-        let short = line(0.0, 0.8);
-        assert_eq!(side(&short, &long, "a longer bump"), Some(up < 0.0), "{up}");
+        let short = line(0.0, 0.95);
+        assert_eq!(side(&short, &bump, "a longer bump"), Some(up < 0.0), "{up}");
     }
 }

@@ -1006,6 +1006,12 @@ impl<V: StoresFoot<Value = V>> Pair<'_, V> {
     /// `κ₁·cos ψ − κ₂·cos² ψ / (1 − κ₂·d)`, `ψ` the angle the two run at:
     /// at most `κ₁ + 2·κ₂` in magnitude, which also bounds how fast `ψ`
     /// turns.
+    ///
+    /// The range bounds every point of the piece, whatever is known of its
+    /// ends. The walk is handed more: a piece starts where the last one was
+    /// proved, and its far end is read. That is why no pose of the walk is
+    /// known that shows the slope's term, or the foot's own error in `ℓ`,
+    /// which is zero but where the foot is held to an end of the edge.
     fn range(&self, mid: &Stands<V>, (lo, hi): (u64, u64), from: Point3<V>) -> Option<(V, V)> {
         let two = V::integer(2);
         let run = ascending((self.part.param(lo), self.part.param(hi)));
@@ -1017,8 +1023,9 @@ impl<V: StoresFoot<Value = V>> Pair<'_, V> {
         if !at_least(slack, (mid.foot.at - from).norm()) {
             return None;
         }
-        // The foot's neighbourhood on the other edge, widened until its
-        // own least speed covers the metres the foot may move.
+        // The foot's neighbourhood on the other edge, its own least speed
+        // covering the metres the foot may move. No pose is known that
+        // shows that test.
         let window = {
             let about = |w: V| (mid.foot.t - w, mid.foot.t + w);
             let here = self.against.carrier.deriv(mid.foot.t).norm();
@@ -1040,7 +1047,9 @@ impl<V: StoresFoot<Value = V>> Pair<'_, V> {
             return None;
         }
         let curl = bends[0] + two * bends[1];
-        // The foot only moves out over the piece.
+        // The foot only moves out over the piece, so where the part ends is
+        // read at its two ends. No pose is known that shows it: the edge
+        // read would have to turn back within one piece.
         if !at_least(mid.ahead, curl * ell) {
             return None;
         }

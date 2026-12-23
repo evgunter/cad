@@ -481,9 +481,11 @@ is stand-off.
 
 **Two edges out of one point.** One lies on the side of the other, about
 the normal of the face they are read in, on which it first stands clear
-of it, going out over the part where both run: as far as the lesser of
-their two far distances from the point. Two vertices within ε of each
-other are one point here, and each edge is read where it stands.
+of it, going out over the part where both run. That part ends where the
+first of the two edges ends, going out along both: today, at the end of
+the edge read, or where a point's foot on the other edge reaches that
+one's end. Two vertices within ε of each other are one point here, and
+each edge is read where it stands.
 
 - *The side* is proved on a part of that, from the point out to a point
   known on the shorter edge. The known point is `SomeNonzero` off the

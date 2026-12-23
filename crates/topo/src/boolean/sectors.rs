@@ -3773,9 +3773,9 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
         Err(DepartureRefusal::InBand(diag)) => return Err(escalate(diag)),
         // The crossing reading decided no meeting of the end: no stretch
         // past it is read, so there is no departure.
-        Err(
-            DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::Unproved,
-        ) => return Ok(None),
+        Err(DepartureRefusal::Cross(_) | DepartureRefusal::Unread | DepartureRefusal::Unproved) => {
+            return Ok(None);
+        }
     };
     let at = edge.carrier.eval(match edge.from {
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
