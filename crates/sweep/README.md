@@ -302,7 +302,8 @@ tag can fire**.
 **A3-3 — A run-out in the middle of an edge is not implemented.** A band
 that stops at a station with no vertex could end in a ball's cap or
 taper to nothing. The ball cap is the presumptive first when a consumer
-comes.
+comes. How each end is chosen, and any setback, are left for that
+design.
 
 ## Where a straight band ends, and where it turns
 

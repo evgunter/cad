@@ -213,10 +213,13 @@ const SPEED_PIECE_SPLITS: usize = 32;
 pub(crate) struct SpanMemo {
     enclosures: Table<[u64; 2], Option<Point3<Interval>>>,
     derivs: Table<[u64; 2], Option<Vec3<Interval>>>,
-    /// The cover over a window, as its nearest from a point is read, by
-    /// the window's two ends as stored ([`Interval::repr_bits`]).
-    covers: Table<[(u64, u64, u8); 2], Arc<Pieced<Interval>>>,
+    /// The cover over a window, as its nearest from a point is read.
+    covers: Table<[EndKey; 2], Arc<Pieced<Interval>>>,
 }
+
+/// A window's end as [`SpanMemo`]'s covers are keyed by it: its bounds'
+/// bits, and whether it is certified.
+type EndKey = (u64, u64, bool);
 
 /// A curve and a plan chain to apply to its net
 /// (`apply_plans`, at either half of [`spline::ProjectiveSplit`]).
@@ -2239,6 +2242,7 @@ impl NurbsCurve3<Interval> {
         window: ParamWindow<Interval>,
         read: impl FnOnce() -> Pieced<Interval>,
     ) -> Arc<Pieced<Interval>> {
+        use geom_core::real::Bounds as _;
         static OFF: OnceLock<bool> = OnceLock::new();
         if *OFF
             .get_or_init(|| std::env::var_os("RW_FRESH").is_some_and(|v| v == "1" || v == "cover"))
@@ -2246,14 +2250,16 @@ impl NurbsCurve3<Interval> {
             return Arc::new(read());
         }
         let mutant = std::env::var("RW_KEY").unwrap_or_default();
-        let [lo, hi] = [window.lo, window.hi].map(Interval::repr_bits);
+        let key =
+            |x: Interval| -> EndKey { (x.lo().to_bits(), x.hi().to_bits(), x.is_certified()) };
+        let [lo, hi] = [window.lo, window.hi].map(key);
         kept(
             self.spans.as_deref(),
             |m| &m.covers,
             match mutant.as_str() {
-                "nolow" => [(0, 0, 0), hi],
+                "nolow" => [(0, 0, true), hi],
                 "lower" => [(lo.0, 0, lo.2), (hi.0, 0, hi.2)],
-                "cert" => [(lo.0, lo.1, 0), (hi.0, hi.1, 0)],
+                "cert" => [(lo.0, lo.1, true), (hi.0, hi.1, true)],
                 _ => [lo, hi],
             },
             || Arc::new(read()),
