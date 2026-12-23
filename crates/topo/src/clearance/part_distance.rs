@@ -1312,6 +1312,9 @@ fn head_to(
             && let Some(off) = places.run_off(feet, piece, from_end, (w, boundary), region, band)
         {
             goal = off;
+            if goal == reached {
+                return stop(HeadStop::Leave);
+            }
             stack = vec![if from_end { (off, t1) } else { (t0, off) }];
             cuts += 1;
             continue;
@@ -1381,9 +1384,10 @@ impl Places {
     /// is the trim's own, looked for from the piece's far end inward: a step
     /// of the distance to the trim never passes it.
     ///
-    /// Asked once for a head, of the first failed piece that ends at its goal
-    /// and starts past the band of the trim. `None` where the edge is not off
-    /// the face there, or [`LEAVE_STEPS`] steps do not come to the trim.
+    /// Asked once for a head, of the first failed piece that ends at its
+    /// goal; `None` where the edge is not off the face there, or
+    /// [`LEAVE_STEPS`] steps do not come to the trim. The piece's near end
+    /// where the head has reached the leave already.
     fn run_off(
         &mut self,
         feet: &mut Feet<'_>,
@@ -1394,16 +1398,12 @@ impl Places {
         band: Band,
     ) -> Option<f64> {
         let (near, far) = if from_end { (piece.1, piece.0) } else { piece };
-        if self.asked_off || feet.off_trim(boundary, near, f64::INFINITY) < band.escalate() {
+        if core::mem::replace(&mut self.asked_off, true) {
             return None;
         }
-        self.asked_off = true;
         let (level, give) = (head_level(band), SHARE * slack(band));
-        let mut side = |feet: &mut Feet<'_>, t: f64| {
-            feet.at(t, &[])
-                .map_or(CellRegion::Undecided, |foot| region.side(w, foot.at))
-        };
-        if side(feet, far) == CellRegion::Inside {
+        let side = region.side(w, feet.at(far, &[])?.at);
+        if side == CellRegion::Inside {
             return None;
         }
         let mut t = far;
@@ -1415,13 +1415,14 @@ impl Places {
             let on = (d - (level - 0.5 * give)) / feet.rate_at((t, t), false);
             t = if from_end { t + on } else { t - on };
             if !(piece.0 < t && t < piece.1) {
-                return None;
+                t = near;
+                break;
             }
         }
-        // Off the face for certain, or past the band of its foot as well: a
-        // spline's foot is held to its domain, whose end is the face's too.
-        let off =
-            side(feet, t) == CellRegion::Outside || feet.apart(boundary, t) >= band.escalate();
+        // The steps passed no trim, so the edge is off the face here where it
+        // was at the far end. Where that did not say, a spline's foot held
+        // to the end of its domain, the place stands past the band itself.
+        let off = side == CellRegion::Outside || feet.apart(boundary, t) >= band.escalate();
         if !(off && feet.off_trim(boundary, t, f64::INFINITY) <= level) {
             return None;
         }
@@ -1468,7 +1469,7 @@ pub(crate) fn head_least(band: Band) -> f64 {
 }
 
 /// The most places [`leave`] reads closing in on one.
-const LEAVE_STEPS: u32 = 40;
+const LEAVE_STEPS: u32 = 80;
 
 /// **Where an edge first leaves the head's level of something, guessed**:
 /// a place where `apart`, its plain distance from it, is under the level by
@@ -1477,8 +1478,8 @@ const LEAVE_STEPS: u32 = 40;
 ///
 /// Stepped out from the near end by doubling, the first step the level's
 /// own length at the edge's `speed` there, then closed in between the last
-/// place under the level and the first past it (by false position, a
-/// halving where that stalls). **A guess**: an edge that leaves and is back
+/// place under the level and the first past it (by false position
+/// and halving in turn). **A guess**: an edge that leaves and is back
 /// between two places read is passed over, and whoever takes the place
 /// certifies the stretch up to it.
 fn leave(
@@ -1526,7 +1527,7 @@ fn leave(
             return Some(at(a));
         }
         let chord = a + (b - a) * (fa / (fa - fb));
-        let mid = if step % 3 == 2 || !(a < chord && chord < b) {
+        let mid = if step % 2 == 1 || !(a < chord && chord < b) {
             0.5 * (a + b)
         } else {
             chord
