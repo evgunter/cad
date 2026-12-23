@@ -5610,3 +5610,12 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - **The deletion now waits on five causes:** 9839 (lofts), the corner's gap, the solid rays, the foot's reading, and the tilted pin's undecided finish (untraced).
 - CLASS: the sweep took at most four single variables a document. `kitchen_sink` parts on 13 of 37, so a document that passed on four has not passed. The second sweep drives every variable.
 - 2026-12-23 01:15Z: **`kitchen_sink`, all 37 variables, one leaf, ±ε/16:** besides the 13 that part, seven more (ordinals 1, 19, 25, 41, 43, 62, 161) certify on main and end UNDECIDED on the deletion at the product union, node 245. Not traced; the corner-gap lane is naming the predicate and running 8 leaves. It may be the tilted pin's cause. The foot's six are all traced to `curve_carrier_gap` against `curve_carrier_clear` (probe: `boxfinish/probe-corner-gap`, never-merge).
+
+**2026-12-23 01:20Z — The tilted pin traced: a finish that reads loosely over a real width. It blocks.**
+- **Where:** the pin-and-cube assembly's census. At ±1e-4, 52 readings are undecided (`pm_census_ee_parallel`, `ee_overlap`, `ef_pierce_*`, `curve_pair_pose_one_curve`); each margin holds 0 and shrinks with the square of the width, all decided at ±1e-6. So about 128 leaves of 11 s each, where main certifies in 1.9 s.
+- **Main never asks these questions** (read from the diff, being measured): over a box it leaves the assembly at tier 2, and a gap takes no finished body.
+- **Ruled: it blocks.** The gate at every scalar is the ratified state, and stays. But the pin is plainly valid over its whole box, so a census that needs 128 leaves to say so is the reader's defect, not the price of a stricter check. Alternative rejected: accept it and state the price. A radius ±1e-4 is an ordinary tolerance study, and at the row's budget it would be refused.
+- New lane, `boxfinish/a-turned-pins-census-over-a-real-box`, trace and proposal first. **Tier: set at its proposal.**
+- **The bore** also parts at ±1e-8 on `bool_point_in_solid_denom`, likely the solid rays'; being checked.
+- **Not `kitchen_sink`'s seven** (inferred): a square of ±ε/16 is nothing.
+- **If a finish still costs many times main's time once its readings are tight,** that price goes in the deletion's PR, and to Ev if it changes what a study can afford.
