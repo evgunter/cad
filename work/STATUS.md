@@ -7119,7 +7119,6 @@ No open items.
 | 50 | `lumps-meeting-four-sheets-on-a-line-refuse-line-wedges` | cleavetail | open | Lumps whose faces meet four sheets on a line, less a flush partner, refuse LineWedges Overlap |
 | 50 | `maintenance-crosses-python-as-a-nine-attribute-union-class` | bind | open | Maintenance crosses Python as one class with nine attributes, seven of them None for a strand |
 | 50 | `mate-frame-tag-says-degenerate-for-every-frame-fault` | bind | open | MateFault::Frame tags mate_frame_degenerate for every FrameError, a non-finite or underflowed frame included |
-| 50 | `meshing-guide-and-stub-lag-the-tessellate-refusals` | bind | open | docs/guide/meshing.md and pncad.pyi enumerate TessellateError short of the enum, and the guide says it has no Display |
 | 50 | `no-row-asserts-the-operand-gate-and-the-sweep-agree` | gauge | open | No row asserts that the operand gate and the sweep's curved arm agree on the pairs the narrow phase parts |
 | 50 | `no-row-checks-the-ellipse-torus-door-certifies-at-eps-1e-12` | germ | open | At eps 1e-12 no row checks that the ellipse x torus door still certifies: the crossing row accepts Uncertain on every pose there |
 | 50 | `no-row-pins-that-the-boolean-union-path-reads-window-copies-alike` | pcert | open | No row pins that the boolean union path reads an image's window copies alike |
