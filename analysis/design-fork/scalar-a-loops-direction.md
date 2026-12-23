@@ -9,3 +9,5 @@ Protocol `e4f7f90fbdb` (`docs/DESIGN-FORK-PROTOCOL.md`). Brief: `briefs/designer
 - Byte 2: **13**, mod 3 is 1, so **Fable is B; the two Opus designers are A and C**.
 - Each designer is a cloud session of its own, read-only.
 - Exposure: the lane's census, on its branch, recommends an answer. The brief names the branch to nobody and asks the designers not to read work on this question.
+- Sessions created 09:15Z to 09:16Z. C's start was refused for the account's session limit, and asked for again.
+- 09:25Z: the same page of measured facts to all three (`briefs/designer-a-loops-direction-facts.md`), after the lane found that no site has a guard that holds. It adds `chart_region`'s orientation, the `props` signs and `face_extent` to the question. It gives the measurements and not the lane's recommendation.
