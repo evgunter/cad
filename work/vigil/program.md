@@ -2,7 +2,7 @@
 id: vigil
 kind: program
 title: VIGIL — hosted CI's running, the gates' matchers and harness, and the tests that pass without checking
-status: ready
+status: active
 opened: 2026-12-22
 group: infra/ci
 prefix: vigil/

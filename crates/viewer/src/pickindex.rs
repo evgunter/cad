@@ -1607,9 +1607,15 @@ impl PickIndex {
     /// [`Self::drawn_corners`] has.
     pub fn rim_joints(&self, eval: &Evaluation<f64>, edge: &EdgeSelection) -> Vec<VertexSelection> {
         let (node, body) = (edge.node, edge.body);
-        let (Some(part), Some(Ok(arcs))) = (self.part_of(node, body), self.rims.rim_holding(edge))
-        else {
+        let Some(part) = self.part_of(node, body) else {
             return Vec::new();
+        };
+        // The table holds the rims of several arcs: an edge it does not
+        // hold is a rim only where it closes on itself.
+        let (arcs, alone) = match self.rims.rim_holding(edge) {
+            Some(Ok(arcs)) => (arcs, false),
+            Some(Err(_)) => return Vec::new(),
+            None => (core::slice::from_ref(&edge.name), true),
         };
         let mut joints: Vec<VertexSelection> = Vec::new();
         for &id in self.edges_in(node, body) {
@@ -1619,6 +1625,9 @@ impl PickIndex {
             let Ok(Some(ends)) = part.boundary_end_names(eval, id.boundary) else {
                 return Vec::new();
             };
+            if alone && ends[0] != ends[1] {
+                return Vec::new();
+            }
             for name in ends.into_iter().flatten() {
                 let joint = VertexSelection { name, node, body };
                 let key = (node, body, joint.name.clone());
@@ -2043,6 +2052,26 @@ impl PickIndex {
             let drawn = placement(display, part);
             part.mesh().positions.iter().map(|&at| drawn(at)).collect()
         })
+    }
+
+    /// **The middle of `node`'s drawing**, in its space's coordinates: of
+    /// the box around every part of it. `None` where no part is drawn.
+    pub fn centre_in_space(&self, node: RecipeNodeId) -> Option<Point3<f64>> {
+        let corners: Vec<Point3<f64>> = self
+            .parts
+            .iter()
+            .filter(|part| part.node() == node)
+            .flat_map(|part| {
+                let map = in_space_of(part);
+                part.mesh()
+                    .positions
+                    .iter()
+                    .map(move |&at| map.map_or(at, |map| map.transform_point(at)))
+            })
+            .collect();
+        let around = bvh::Aabb::from_points(corners)?;
+        let low = Point3::new(around.min_x, around.min_y, around.min_z);
+        Some(low.mid(Point3::new(around.max_x, around.max_y, around.max_z)))
     }
 
     /// The nearest face a ray meets, as a stable name.
