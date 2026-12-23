@@ -1410,7 +1410,8 @@ mod rows {
     /// its cover's range all the same: that range's rounding grows with
     /// the distance out and as the piece shrinks, and at a hundred units
     /// the low end reads zero at the cutter's floor. Red where a cut
-    /// pair's low is dropped with a reading that is no enclosure.
+    /// pair's low is not passed to its halves, and where a cut makes a half
+    /// with no direction.
     #[test]
     fn an_edge_is_parted_from_its_own_curve_run_on_however_far_out() {
         let ellipse = ellipse_at(
@@ -1566,6 +1567,44 @@ mod rows {
                 past(end.1)
             );
             assert_eq!(is_bare(&chord, &curve, span), bare, "to {end:?}: {chord:?}");
+        }
+    }
+
+    /// **A bound that is no enclosure takes nothing from the others.** A
+    /// stretch of an ellipse one step of its parameter wide has no
+    /// direction, so its chord's readings are poison, and it stands two
+    /// over a quarter of a unit circle: its cover about the whole circle
+    /// reads that, and the run keeps it at its first state and as the arc
+    /// is cut.
+    ///
+    /// Red where a reading that is no enclosure is folded in with the
+    /// rest: the low end is then zero.
+    #[test]
+    fn a_bound_that_is_no_enclosure_takes_nothing_from_the_others() {
+        let over = ellipse_at(
+            p(0.0, 0.0, 2.0),
+            v(0.0, 0.0, 1.0),
+            (2.0, 1.0),
+            v(1.0, 0.0, 0.0),
+        );
+        let (over, rim) = (lifted(&over), lifted(&circle(1.0)));
+        let step = held((0.7, 0.7_f64.next_up()));
+        let mut run = NearRun::of(
+            RunFrom::Span(&over, step),
+            &[RunPart::Edge(
+                &rim,
+                held((0.0, core::f64::consts::FRAC_PI_2)),
+            )],
+        )
+        .unwrap();
+        assert!(
+            run.live.iter().any(|pair| !pair.from.has_direction()),
+            "the stretch has a piece with no direction"
+        );
+        for cut in 0..=8 {
+            let low = key_lo(run.low());
+            assert!(low > 1.9, "after {cut} cuts: {low}");
+            assert!(run.step(), "the arc is cut");
         }
     }
 

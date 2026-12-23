@@ -163,8 +163,8 @@ fn no_piece_leaves_its_bulge_and_no_low_end_passes_a_sampled_distance() {
 /// **A cut never lowers the low end**: random pairs of stretches, cut
 /// until no cut is left or 120 are made, at `Interval`.
 ///
-/// Red where a cut pair's low is dropped with a reading that is no
-/// enclosure, and where a cut makes a half with no direction.
+/// Red where a cut pair's low is not passed to its halves, and where a
+/// cut makes a half with no direction.
 #[test]
 fn no_cut_lowers_a_low_end() {
     let mut r = fuzz::start("near_run_low_ends");

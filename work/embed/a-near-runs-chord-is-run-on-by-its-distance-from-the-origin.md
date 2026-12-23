@@ -64,13 +64,22 @@ their direction; a bare chord does not. Over 4000 ellipse pieces from
 
 | row | red with |
 |---|---|
-| `an_edge_is_parted_from_its_own_curve_run_on_however_far_out` (an ellipse and a spiric oval to 10 000 units out, two splines to 100, each cut on to its floor) | the run-on always taken; a pair's low dropped with a reading that is no enclosure; the halves' directions not asked |
-| `a_piece_that_turns_back_along_its_chord_is_run_on_past_its_ends` (a cubic, and an ellipse over more than a turn) | no sign asked; the sign asked at the two ends alone, or at the middle |
-| `a_piece_with_box_ends_is_its_chord_only_where_every_member_runs_one_way` | the hull taken of the ends' middles; no sign asked |
-| `piece_fuzz::no_piece_leaves_its_bulge_and_no_low_end_passes_a_sampled_distance` | no sign asked; the bulge dropped |
-| `piece_fuzz::no_cut_lowers_a_low_end` | a pair's low dropped with a reading that is no enclosure; the halves' directions not asked |
+| `an_edge_is_parted_from_its_own_curve_run_on_however_far_out` (an ellipse and a spiric oval to 10 000 units out, two splines to 100, each cut on to its floor) | the run-on always taken; a cut pair's low not passed to its halves; a cut making a half with no direction |
+| `a_piece_that_turns_back_along_its_chord_is_run_on_past_its_ends` (a cubic, and an ellipse over more than a turn) | no sign asked; the sign asked at the two ends alone, or at the middle; the bulge dropped |
+| `a_piece_with_box_ends_is_its_chord_only_where_every_member_runs_one_way` | the hull taken of the ends' middles; no sign asked; the run-on always taken; the sign asked at the middle |
+| `piece_fuzz::no_piece_leaves_its_bulge_and_no_low_end_passes_a_sampled_distance` | no sign asked; the sign asked at the middle; the bulge dropped |
+| `piece_fuzz::no_cut_lowers_a_low_end` | a cut pair's low not passed to its halves; a cut making a half with no direction |
+| `a_bound_that_is_no_enclosure_takes_nothing_from_the_others` | a reading that is no enclosure folded in with the rest |
 
-A spline past that is
+A spline farther out than 100 units is
 `a-splines-rate-over-a-span-is-read-off-its-control-points-where-they-stand`.
+
+**The row's own pose** (`the_difference_holds_in_every_pose_at_f64`, and at
+`Interval`): green in all five on this branch, where the rest ask is not
+wired. With the ask wired (a scratch merge with `embed/rest-ask-wired`),
+the pose a hundred units out refuses `RunFloor` on 3v1 and 4v1 with main's
+near-run reading and no longer does with this one. The `f64` row is still
+red there, on `HeadFloor` in four poses under either reading:
+`the-curved-pairs-rests-refuse-head-floor-in-four-poses-with-the-rest-ask-wired`.
 
 **Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before any draw): a mistake is a silent wrong verdict on a short argument.
