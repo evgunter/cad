@@ -5,7 +5,12 @@
 //!
 //! `thread_probe key=value ...`; `Args` lists the keys and defaults.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::print_stdout
+)]
 
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
@@ -112,20 +117,35 @@ fn kind(s: &Surface<f64>) -> &'static str {
 fn faces(who: &str, b: &Body<f64>, walls: &[(String, String)]) -> Vec<(String, String)> {
     b.faces()
         .map(|(k, f)| {
-            let s = b.described_surfaces().find(|(q, _)| *q == f.surface).unwrap().1;
+            let s = b
+                .described_surfaces()
+                .find(|(q, _)| *q == f.surface)
+                .unwrap()
+                .1;
             let key = format!("{k:?}");
-            let named = walls.iter().find(|(w, _)| *w == key).map(|(_, n)| n.clone());
+            let named = walls
+                .iter()
+                .find(|(w, _)| *w == key)
+                .map(|(_, n)| n.clone());
             let at = match s {
                 Surface::Plane { frame, .. } => {
                     let (o, n) = (frame.origin(), frame.axis());
                     format!(
                         " at ({:.3},{:.3},{:.3})mm n=({:.2},{:.2},{:.2})",
-                        o.x / mm_unit(), o.y / mm_unit(), o.z / mm_unit(), n.x, n.y, n.z
+                        o.x / mm_unit(),
+                        o.y / mm_unit(),
+                        o.z / mm_unit(),
+                        n.x,
+                        n.y,
+                        n.z
                     )
                 }
                 _ => String::new(),
             };
-            (key, format!("{who}:{}{at}", named.unwrap_or_else(|| kind(s).into())))
+            (
+                key,
+                format!("{who}:{}{at}", named.unwrap_or_else(|| kind(s).into())),
+            )
         })
         .collect()
 }
@@ -138,11 +158,18 @@ fn edges(who: &str, b: &Body<f64>) -> Vec<(String, String)> {
         let u = mm_unit();
         format!(
             "(r {:.4}, {:.2} deg, z {:.4})",
-            p.x.hypot(p.y) / u, p.y.atan2(p.x).to_degrees(), p.z / u
+            p.x.hypot(p.y) / u,
+            p.y.atan2(p.x).to_degrees(),
+            p.z / u
         )
     };
     b.edges()
-        .map(|(k, e)| (format!("{k:?}"), format!("{who} edge {} to {}", at(e.he_plus), at(e.he_minus))))
+        .map(|(k, e)| {
+            (
+                format!("{k:?}"),
+                format!("{who} edge {} to {}", at(e.he_plus), at(e.he_minus)),
+            )
+        })
         .collect()
 }
 
@@ -184,7 +211,14 @@ fn main() {
         "ridge" => (R - 0.613_434_328, 1.0),
         _ => (R, -1.0),
     };
-    let depth = args.f("depth", if sec == "tri" { 0.613_434_328 } else { 0.541_265_877 });
+    let depth = args.f(
+        "depth",
+        if sec == "tri" {
+            0.613_434_328
+        } else {
+            0.541_265_877
+        },
+    );
     let tan30 = (PI / 6.0).tan();
     let flat = if sec == "tri" { 0.0 } else { P / 8.0 };
     let wide = flat + (depth + proud) * tan30;
@@ -212,7 +246,12 @@ fn main() {
             _ => z0 + turns * P - if turns >= 1.0 { 0.7 } else { 0.1 },
         },
     );
-    let h = Helix { r: spine, a0: args.f("a0", 0.35), z0, turns };
+    let h = Helix {
+        r: spine,
+        a0: args.f("a0", 0.35),
+        z0,
+        turns,
+    };
     let stations = (turns * per).round() as usize + 1;
     println!(
         "CASE how={how} op={op} turns={turns} per_turn={per} stations={stations} ends={ends} \
@@ -221,7 +260,11 @@ fn main() {
         tol.eps()
     );
 
-    let mm = |q: &[(f64, f64)]| q.iter().map(|p| (p.0 * mm_unit(), p.1 * mm_unit())).collect::<Vec<_>>();
+    let mm = |q: &[(f64, f64)]| {
+        q.iter()
+            .map(|p| (p.0 * mm_unit(), p.1 * mm_unit()))
+            .collect::<Vec<_>>()
+    };
     let section: Vec<ConstructedLoop<f64>> = vec![polygon(&mm(&poly), tol).expect("section")];
 
     let t = Instant::now();
@@ -240,7 +283,9 @@ fn main() {
         loft_body(&vec![section.clone(); stations], &places, vdeg, tol)
     } else {
         let m = (args.f("spine", 32.0) * turns).ceil().max(8.0) as usize;
-        let pts: Vec<_> = (0..=m).map(|k| pt(h.at(turns * k as f64 / m as f64))).collect();
+        let pts: Vec<_> = (0..=m)
+            .map(|k| pt(h.at(turns * k as f64 / m as f64)))
+            .collect();
         let path = NurbsCurve3::interpolate(&pts, 3).expect("spine");
         let (p, d) = path.ders1(path.domain().0);
         let place = SketchPlane::from_frame(RigidMotion::squared(p, d, vc(h.radial(0.0))));
@@ -258,9 +303,17 @@ fn main() {
     for (i, w) in lofted.side_faces.iter().flatten().enumerate() {
         let (a, b) = (poly[i % poly.len()], poly[(i + 1) % poly.len()]);
         let n = if a.0 == b.0 {
-            if a.0 == x1 { "tool back wall" } else { "tool root wall" }
+            if a.0 == x1 {
+                "tool back wall"
+            } else {
+                "tool root wall"
+            }
         } else if a.1 + b.1 > 0.0 {
-            if how == "axial" { "tool lower flank" } else { "tool flank +v" }
+            if how == "axial" {
+                "tool lower flank"
+            } else {
+                "tool flank +v"
+            }
         } else if how == "axial" {
             "tool upper flank"
         } else {
@@ -270,7 +323,10 @@ fn main() {
             names.push((format!("{k:?}"), format!("{n} (spline)")));
         }
     }
-    names.push((format!("{:?}", lofted.bottom), "tool start cap (plane)".into()));
+    names.push((
+        format!("{:?}", lofted.bottom),
+        "tool start cap (plane)".into(),
+    ));
     names.push((format!("{:?}", lofted.top), "tool end cap (plane)".into()));
     let body = pncad::topo::FinishedBody::into_body(lofted.body);
     say(t, "TOOL built", &format!("faces={}", body.faces().count()));
@@ -285,7 +341,9 @@ fn main() {
     // The blank.
     let floor = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, 0.0)));
     let ring = |r: f64| -> ConstructedLoop<f64> {
-        circle_split(p2(0.0, 0.0), r * mm_unit(), arcs, args.f("seam", 0.0), tol).expect("circle").into()
+        circle_split(p2(0.0, 0.0), r * mm_unit(), arcs, args.f("seam", 0.0), tol)
+            .expect("circle")
+            .into()
     };
     let loops = match op.as_str() {
         "tap" => {
@@ -299,13 +357,19 @@ fn main() {
     };
     let blank = extrude(
         &validated(floor, loops, tol).expect("blank profile"),
-        Extrusion::Distance { depth: len * mm_unit(), side: ExtrudeSide::Along },
+        Extrusion::Distance {
+            depth: len * mm_unit(),
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .expect("blank");
     let blank = finish(pncad::topo::FinishedBody::into_body(blank.body), tol).expect("blank rests");
     if args.0.contains_key("dump") {
-        for (k, n) in faces("tool", &tool, &names).into_iter().chain(edges("tool", &tool)) {
+        for (k, n) in faces("tool", &tool, &names)
+            .into_iter()
+            .chain(edges("tool", &tool))
+        {
             println!("  {k} {n}");
         }
     }
@@ -341,7 +405,16 @@ fn main() {
     let kinds: Vec<_> = result
         .body
         .faces()
-        .map(|(_, f)| kind(result.body.described_surfaces().find(|(q, _)| *q == f.surface).unwrap().1))
+        .map(|(_, f)| {
+            kind(
+                result
+                    .body
+                    .described_surfaces()
+                    .find(|(q, _)| *q == f.surface)
+                    .unwrap()
+                    .1,
+            )
+        })
         .collect();
     say(
         t,
@@ -358,8 +431,15 @@ fn main() {
         ),
     );
     let t = Instant::now();
-    let again = finish(pncad::topo::FinishedBody::into_body(result.body.clone()), tol);
-    say(t, "RESULT re-finished", &again.map_or_else(|e| e, |_| "ok".into()));
+    let again = finish(
+        pncad::topo::FinishedBody::into_body(result.body.clone()),
+        tol,
+    );
+    say(
+        t,
+        "RESULT re-finished",
+        &again.map_or_else(|e| e, |_| "ok".into()),
+    );
 
     let blank_v = PI * spine * spine * len;
     let (blank_v, sign, side) = match op.as_str() {
@@ -376,7 +456,11 @@ fn main() {
         rolled_volume(&h, &poly, side, clip)
     };
     let want = blank_v + sign * moved;
-    say(t, "REFERENCE", &format!("V={want:.6} mm3 (tool's share {moved:.6})"));
+    say(
+        t,
+        "REFERENCE",
+        &format!("V={want:.6} mm3 (tool's share {moved:.6})"),
+    );
 
     let t = Instant::now();
     let width = args.f("width", 1e-5) * mm_unit();
@@ -448,7 +532,15 @@ fn main() {
 /// **The volume an axial section sweeps by an exact screw motion**, on
 /// the material's side of the spine's cylinder: `∫∫ (length in z) r dr
 /// dθ`, exact but for the runout, which is summed at 40000 angles.
-fn screw_volume(h: &Helix, x0: f64, x1: f64, flat: f64, wide: f64, side: f64, clip: Option<f64>) -> f64 {
+fn screw_volume(
+    h: &Helix,
+    x0: f64,
+    x1: f64,
+    flat: f64,
+    wide: f64,
+    side: f64,
+    clip: Option<f64>,
+) -> f64 {
     const G: [(f64, f64); 5] = [
         (0.0, 0.568_888_888_888_889),
         (0.538_469_310_105_683, 0.478_628_670_499_366),
@@ -504,8 +596,14 @@ fn rolled_volume(h: &Helix, poly: &[(f64, f64)], side: f64, clip: Option<f64>) -
     let _ = s;
     let xs = poly.iter().map(|p| p.0);
     let ys = poly.iter().map(|p| p.1);
-    let (a, b) = (xs.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max));
-    let (d, e) = (ys.clone().fold(f64::MAX, f64::min), ys.fold(f64::MIN, f64::max));
+    let (a, b) = (
+        xs.clone().fold(f64::MAX, f64::min),
+        xs.fold(f64::MIN, f64::max),
+    );
+    let (d, e) = (
+        ys.clone().fold(f64::MAX, f64::min),
+        ys.fold(f64::MIN, f64::max),
+    );
     let n = 200;
     let m = (200.0 * h.turns).ceil() as usize;
     let mut total = 0.0;
@@ -549,7 +647,10 @@ fn stray(tool: &Body<f64>, h: &Helix, poly: &[(f64, f64)], how: &str) {
         let surface = s.clone();
         let ((u0, u1), (v0, v1)) = {
             let e = |k: &[f64]| (k[0], k[k.len() - 1]);
-            (e(net.knot_values_u().values()), e(net.knot_values_v().values()))
+            (
+                e(net.knot_values_u().values()),
+                e(net.knot_values_v().values()),
+            )
         };
         let m = (h.turns * 512.0).ceil() as usize;
         for i in 0..=8 {
