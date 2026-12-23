@@ -66,8 +66,8 @@
 //! scalar-free or `f64`-only channels a caller compares directly.
 
 use editor_core::{
-    AssertionVerdict, BooleanValue, Dimension, Evaluation, NodeResult, RecipeNodeId, SplitSide,
-    ValuePayload,
+    AssertionVerdict, BooleanValue, Dimension, Evaluation, NodeStanding, RecipeNodeId, SplitSide,
+    Stand, ValuePayload,
 };
 use geom_core::Decide;
 use topo::{Body, MassProperties};
@@ -212,22 +212,24 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
 ) {
     d.u64(u64::from(id.0.ordinal()));
     d.u64(id.0.digest());
-    match ev.result(id) {
-        None => d.u64(0),
+    match ev.stand(id) {
+        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => d.u64(0),
+        Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
         // A refusal by its class: which arm refused, without the
         // payload (whose numbers are a lane's), so a differential sees a
         // refusal change kind.
-        Some(NodeResult::Failed(e)) => {
+        Err(NodeStanding::Failed { .. }) => {
+            let e = crate::fixture::own_failure(ev, id).expect("a failed node's own error");
             d.u64(1);
             for b in format!("{:?}", e.kind.class()).bytes() {
                 d.u64(u64::from(b));
             }
         }
-        Some(NodeResult::Poisoned { .. }) => d.u64(2),
+        Err(NodeStanding::Poisoned { .. }) => d.u64(2),
         // A family of bodies: the bodies its read gathers at port 0
         // (`FamilyResult::bodies`), each place in member order, a word
         // of its own at an empty member — as its `Instances` value was.
-        Some(NodeResult::Members(family)) if family.of_bodies() => {
+        Ok(Stand::Family(family)) if family.of_bodies() => {
             d.u64(3);
             d.u64(18);
             let bodies = family
@@ -247,11 +249,11 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
         // A family of anything else, as its `Family` value was digested:
         // its members are its own nodes' values, digested where each is
         // read.
-        Some(NodeResult::Members(_)) => {
+        Ok(Stand::Family(_)) => {
             d.u64(3);
             d.u64(25);
         }
-        Some(NodeResult::Ok(v)) => {
+        Ok(Stand::Value(v)) => {
             d.u64(3);
             match &v.payload {
                 ValuePayload::Profile(p) => {
@@ -453,11 +455,11 @@ pub fn placed_body_digest(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<(u64
     d.u64(u64::from(id.0.ordinal()));
     d.u64(id.0.digest());
     d.u64(3);
-    let v = match ev.result(id) {
-        Some(NodeResult::Ok(v)) => v,
+    let v = match ev.stand(id) {
+        Ok(Stand::Value(v)) => v,
         // A family of bodies: each member's body, in member order, and a
         // word of its own at an empty member.
-        Some(NodeResult::Members(family)) if family.of_bodies() => {
+        Ok(Stand::Family(family)) if family.of_bodies() => {
             let bodies = family.bodies_of_family().ok()?;
             d.u64(15);
             d.u64(bodies.places.len() as u64);
