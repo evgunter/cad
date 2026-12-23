@@ -21,7 +21,8 @@ test_utils::gated_to![
 ];
 
 use crate::common::{tol, try_replay_at};
-use geom_core::{Arc2, Bounds, Interval, Point2, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Arc2, Interval, Point2, Real};
 use profile::{
     ArcData, ConstructedLoop, ConstructedProfile, PathError, ProfileError, ReplayError,
     ReplayErrorKind, Segment, SketchPlane, Step, Target,

@@ -2,10 +2,11 @@
 id: a-sweeps-path-cannot-be-re-picked
 kind: issue
 title: the re-pick tool opens on a sweep's path and its commit is refused whatever is picked, as no body
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-picks
 ---
 
 

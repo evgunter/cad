@@ -110,9 +110,10 @@
 
 use geom::{NurbsCurve3, Surface, SurfaceKind};
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::pieces::span_row;
-use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point3, Vec3};
+use geom_core::{Band, Bounds, CertifiedBounds, Ends, Interval, Point3, Vec3};
 
 use crate::ssi::enclose::Box3;
 
@@ -259,7 +260,7 @@ pub fn tube_bounds<T: CertifiedBounds>(
             let moat = m * (t * s / Interval::point(2.0) - e)
                 - Interval::point(q.hess()) * t.sqr()
                 - e * Interval::point(q.lipschitz()) * t;
-            if !(moat.is_certified() && moat.lo() > 0.0) {
+            if !moat.ends().is_some_and(|x| x.lo() > 0.0) {
                 return Err(Unstated::Pose(
                     "the ε-overlap may reach the tube's moat (another component of the section, \
                      or a near miss of the two surfaces)",
@@ -497,16 +498,16 @@ fn floors(a: Quadric, b: Quadric, region: Box3, pair: Unstated) -> Result<Floors
         ) => {
             let delta = (apex - origin).dot(normal);
             let z = (y - apex).dot(axis);
-            if !(z.is_certified() && (z.lo() > 0.0 || z.hi() < 0.0)) {
+            let Some(above) = side_of_zero(z) else {
                 return Err(Unstated::Pose(
                     "the carrier's stretch reaches the height of the cone's apex",
                 ));
-            }
-            let side = Interval::point(if z.lo() > 0.0 { 1.0 } else { -1.0 });
+            };
+            let side = Interval::point(if above { 1.0 } else { -1.0 });
             let height = z * side;
             (
                 zero - (delta * cos_a.sqr() / height + side * normal.dot(axis)) / sin_a,
-                [one, two * Interval::point(height.lo()) * sin_a],
+                [one, two * Interval::point(certified_lo(height)) * sin_a],
             )
         }
         (
@@ -521,9 +522,8 @@ fn floors(a: Quadric, b: Quadric, region: Box3, pair: Unstated) -> Result<Floors
                 radius: r2,
             },
         ) => {
-            let same = |x: Interval, y: Interval| {
-                x.is_certified() && x.lo() == x.hi() && y.lo() == x.lo() && y.hi() == x.hi()
-            };
+            let point = |x: Interval| x.ends().and_then(Ends::point);
+            let same = |x: Interval, y: Interval| point(x).is_some() && point(x) == point(y);
             if !(same(r1, r2) && same(c1.x, c2.x) && same(c1.y, c2.y) && same(c1.z, c2.z)) {
                 return Err(Unstated::Pose(
                     "the cylinders' radii or the point their axes share are not one stored value",
@@ -532,7 +532,7 @@ fn floors(a: Quadric, b: Quadric, region: Box3, pair: Unstated) -> Result<Floors
             let v = y - c1;
             let k = a1.dot(a2);
             let (minus, plus) = (v.dot(a2 - a1), v.dot(a2 + a1));
-            let clear = |p: Interval| p.is_certified() && (p.lo() > 0.0 || p.hi() < 0.0);
+            let clear = |p: Interval| side_of_zero(p).is_some();
             // `Γ` lies where `minus` or `plus` vanishes; the bisector the
             // stretch keeps clear of is not the one holding it.
             let lean = if clear(plus) {
@@ -572,7 +572,7 @@ fn floors(a: Quadric, b: Quadric, region: Box3, pair: Unstated) -> Result<Floors
         _ => return Err(pair),
     };
     let square = one - cos.sqr();
-    if !(square.is_certified() && square.lo() > 0.0) {
+    if !square.ends().is_some_and(|x| x.lo() > 0.0) {
         return Err(Unstated::Pose(
             "the crossing angle's sine has no positive floor over the carrier's stretch",
         ));
@@ -611,8 +611,15 @@ fn sphere_cylinder_cos(
     (rc.sqr() + normal_part.dot(y - origin)) / (rs * rc)
 }
 
+/// Whether `x` certifies as above zero, or as below it; `None` where it
+/// certifies as neither.
+fn side_of_zero(x: Interval) -> Option<bool> {
+    let x = x.ends()?;
+    (x.mig() > 0.0).then_some(x.lo() > 0.0)
+}
+
 fn finish(sin: Interval, m: [Interval; 2]) -> Result<Floors, Unstated> {
-    let floor = |x: Interval| (x.is_certified() && x.lo() > 0.0).then(|| x.lo());
+    let floor = |x: Interval| x.ends().map(Ends::lo).filter(|&lo| lo > 0.0);
     let sin = floor(sin).ok_or(Unstated::Pose(
         "the crossing angle's sine has no positive floor over the carrier's stretch",
     ))?;
@@ -682,7 +689,7 @@ fn control_hulls<T: CertifiedBounds>(
     carrier: &NurbsCurve3<T>,
     params: (T, T),
 ) -> Option<Vec<Span>> {
-    let (lo, hi) = (Bounds::lo(params.0), Bounds::hi(params.1));
+    let (lo, hi) = (params.0.ends()?.lo(), params.1.ends()?.hi());
     let p = carrier.degree();
     let weights: Vec<Interval> = carrier
         .weights()
@@ -710,7 +717,7 @@ fn control_hulls<T: CertifiedBounds>(
         let ((a, ma), (b, _)) = (pair[0], pair[1]);
         last += ma;
         let s = last - 1;
-        if !(Bounds::hi(b) >= lo && Bounds::lo(a) <= hi) || s < p {
+        if !(b.ends()?.hi() >= lo && a.ends()?.lo() <= hi) || s < p {
             continue;
         }
         let ends = (*knots.get(s)?, *knots.get(s + 1)?);
@@ -788,7 +795,7 @@ where
 // `!(lo < hi)` is deliberate (NaN-catching).
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
 fn witness<T: CertifiedBounds>(carrier: &NurbsCurve3<T>, params: (T, T)) -> Option<V3> {
-    let (lo, hi) = (Bounds::hi(params.0), Bounds::lo(params.1));
+    let (lo, hi) = (params.0.ends()?.hi(), params.1.ends()?.lo());
     if !(lo < hi) {
         return None;
     }
@@ -807,7 +814,7 @@ fn witness<T: CertifiedBounds>(carrier: &NurbsCurve3<T>, params: (T, T)) -> Opti
 /// sides `±A` along `uᵢ`. Each side's value is `Qᵢ(c) + ∇Qᵢ(c)·(y − c)`
 /// within `qᵢ‖y − c‖²`, exact for a quadric.
 fn miranda(a: Quadric, b: Quadric, at: V3, reach: f64) -> bool {
-    let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
+    let mid = geom_core::interval::middle_of::<Interval>;
     let c = Vec3::new(
         Interval::point(mid(at.x)),
         Interval::point(mid(at.y)),
@@ -832,7 +839,7 @@ fn miranda(a: Quadric, b: Quadric, at: V3, reach: f64) -> bool {
         )
     });
     let len = |v: V3| v.norm_squared().sqrt();
-    let side = 0.99 * reach / (len(u[0]).hi() + len(u[1]).hi());
+    let side = 0.99 * reach / (certified_hi(len(u[0])) + certified_hi(len(u[1])));
     if !(side.is_finite() && side > 0.0) {
         return false;
     }
@@ -850,11 +857,9 @@ fn miranda(a: Quadric, b: Quadric, at: V3, reach: f64) -> bool {
             value + lin + Interval::from_bounds(-1.0, 1.0) * curve
         };
         let (hi_side, lo_side) = (along(1.0), along(-1.0));
-        if !(hi_side.is_certified() && lo_side.is_certified()) {
-            return false;
-        }
-        let opposite = (hi_side.lo() > 0.0 && lo_side.hi() < 0.0)
-            || (hi_side.hi() < 0.0 && lo_side.lo() > 0.0);
+        let opposite = side_of_zero(hi_side)
+            .zip(side_of_zero(lo_side))
+            .is_some_and(|(hi, lo)| hi != lo);
         if !opposite {
             return false;
         }

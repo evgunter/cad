@@ -11,7 +11,8 @@ use geom::curves::one_foot::{HeldEnd, Settled};
 use geom::{Curve3, NurbsCurve3, StoresFoot};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::sym::{ParamSymbol, SymCounts, with_session_retry};
-use geom_core::{Band, Bounds as _, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Point3, Real, Sym, SymBudget, SymRetry, SymRules};
 
 use super::{Hit, MeetFault, MeetRefusal, Meetings, Sense, Span, SpanEnd, meet};
 
@@ -467,4 +468,289 @@ fn a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set() {
     );
     let asked = counts.decisions();
     assert!(asked < 1900, "the pair asks {asked} decisions");
+}
+
+/// The cubic `(t² - r², t³ - r²t)` over `t` in `(-1, 1)`: it crosses itself
+/// at the origin, at `t = -r` and `t = r`, and the loop between them is as
+/// long as `r` makes it.
+fn node_of<T: StoresFoot>(r: T) -> Curve3<T> {
+    let f = T::from_f64;
+    let third = f(1.0) / f(3.0);
+    let row = |square: T, cube: f64, linear: T| {
+        Point3::new(square - r * r, f(cube) - r * r * linear, T::zero())
+    };
+    let control = vec![
+        row(f(1.0), -1.0, f(-1.0)),
+        row(-third, 1.0, -third),
+        row(-third, -1.0, third),
+        row(f(1.0), 1.0, f(1.0)),
+    ];
+    spline(3, control, &[1.0; 4])
+}
+
+/// The node's cubic from its first parameter there, `-r`, and its copy from
+/// the second, `r`: the first is the run and the loop before it. Either
+/// order.
+fn a_loop_before_a_run<T: StoresFoot>(r: T) -> [Met<T>; 2] {
+    let (c, copy) = (node_of(r), node_of(r));
+    let half = T::from_f64(0.5);
+    let (a, b) = (
+        Span::new(&c, (half - half * r, T::one())),
+        Span::new(&copy, (half + half * r, T::one())),
+    );
+    [meet(&a, &b, band()), meet(&b, &a, band())]
+}
+
+/// [`a_loop_before_a_run`] with `r` boxed over `(lo, hi)`.
+fn a_boxed_loop_before_a_run((lo, hi): (f64, f64)) -> [Met<Boxed>; 2] {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let boxed = || {
+        let r = Interval::from_bounds(lo, hi);
+        a_loop_before_a_run(Sym::param_over(ParamSymbol::new(1), r, lo, hi))
+    };
+    with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), boxed).0
+}
+
+/// **A loop beside a run that a box grows from nothing refuses.** The part
+/// before the run starts where it is cut at every member, and is a loop at
+/// the far one, whose crossing `f64` reads, and all one point at the near
+/// one. Over the two the part has no one answer, and the refusal names the
+/// reading that is open and keeps the run. A box whose every member's loop
+/// lies in the zero of the point reads the run alone. Red where a part whose
+/// extent straddles the band is taken for no part, which answers the run
+/// with nothing beside it.
+#[test]
+fn a_loop_beside_a_run_that_a_box_grows_from_nothing_refuses() {
+    for met in a_loop_before_a_run(0.4) {
+        is_a_run(&met, "the far member");
+        let beside = met.unwrap().beside;
+        let [m] = &*beside else {
+            panic!("the far member: one crossing: {beside:?}")
+        };
+        assert!((m.point - at([0.0; 3])).norm() < 1e-9, "at the node: {m:?}");
+    }
+    for met in a_boxed_loop_before_a_run((1e-10, 0.4)) {
+        let Err(MeetRefusal {
+            fault: MeetFault::Escalated(diag),
+            shared,
+            beside,
+            ..
+        }) = met
+        else {
+            panic!("a loop at some members only refuses: {met:?}")
+        };
+        assert_eq!(diag.predicate, Some("curve_pair_walk_part"));
+        assert_eq!(shared, Some(Sense::Same), "the run is read");
+        assert!(beside.is_empty(), "no member is answered for: {beside:?}");
+    }
+    let near = |met: Met<_>| is_alone(&met, "loops within the zero");
+    a_loop_before_a_run(1e-10).into_iter().for_each(near);
+    for met in a_boxed_loop_before_a_run((1e-10, 2e-10)) {
+        is_alone(&met, "boxed loops within the zero");
+    }
+}
+
+/// The run, and nothing beside it.
+fn is_alone<T: StoresFoot>(met: &Met<T>, label: &str) {
+    is_a_run(met, label);
+    let Ok(met) = met else {
+        unreachable!("a run is read")
+    };
+    assert!(met.beside.is_empty(), "{label}: {:?}", met.beside);
+}
+
+/// **A part that never leaves its cut is no part**, however long the span's
+/// greatest speed would make it: two copies of a curve that starts slowly,
+/// the second begun within the zero of the first's start. Red where that
+/// part is measured at the greatest speed and walked, which reads its kept
+/// end as a crossing beside the run.
+#[test]
+fn a_short_slow_part_beside_a_run_is_no_crossing() {
+    for slow in [0.1, 0.03, 0.01] {
+        let mk = || {
+            let control = [
+                [0.0; 3],
+                [0.3 * slow, 0.2 * slow, 0.0],
+                [0.7, -0.4, 0.3],
+                [1.0, 0.0, 0.0],
+            ];
+            spline::<f64>(3, control.map(at).to_vec(), &[1.0; 4])
+        };
+        let (c, copy) = (mk(), mk());
+        for off in [0.3e-9, 0.6e-9, 0.9e-9] {
+            // The start's speed is three times its first control chord.
+            let late = off / (3.0 * 0.13_f64.sqrt() * slow);
+            let (a, b) = (whole(&c), Span::new(&copy, (late, 1.0)));
+            for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+                is_alone(&met, &format!("speed {slow}, {off:e} m late"));
+            }
+        }
+    }
+}
+
+/// **A loop stays at its cut while all of it lies short of the band's far
+/// edge**, leaves where some of it is decided past, and is refused between:
+/// where its middle lies short of the edge and a piece of it may not, at
+/// `f64` and over a box whose members lie on both sides. The node's loop,
+/// `0.25` of the curve's scale from the node at its middle. Red where a
+/// piece that may lie past the edge is read as one that does not.
+#[test]
+fn a_loop_near_the_bands_edge_is_no_part_a_part_or_refused() {
+    fn scaled<T: StoresFoot>(far: T) -> Result<bool, MeetFault> {
+        let to_scale = far * T::from_f64(4.0);
+        let c = node_of(T::from_f64(0.5));
+        let net = c.whole_net().unwrap();
+        let control = net.control().iter();
+        let control = control.map(|p| at([0.0; 3]) + (*p - at([0.0; 3])) * to_scale);
+        let c = spline(3, control.collect(), &[1.0; 4]);
+        let (e, l) = (T::from_f64(0.25), T::from_f64(0.75));
+        super::walk::leaves(&Span::new(&c, (e, l)), l, band())
+    }
+    let refused = |read: Result<bool, MeetFault>, label: &str| match read {
+        Err(MeetFault::Escalated(diag)) => {
+            assert_eq!(diag.predicate, Some("curve_pair_walk_part"), "{label}");
+        }
+        other => panic!("{label}: refused on the part's reading: {other:?}"),
+    };
+    assert!(matches!(scaled(5e-9), Ok(false)), "short of the edge");
+    assert!(matches!(scaled(2e-8), Ok(true)), "past the edge");
+    refused(scaled(9.8e-9), "a piece may lie past the edge");
+    refused(
+        scaled(Interval::from_bounds(9.47e-9, 9.53e-9)),
+        "a piece may, over a box",
+    );
+}
+
+/// The polyline through `corners`, each in units of `10⁻⁹` m.
+fn wire(corners: &[[f64; 2]]) -> Curve3<f64> {
+    let control = corners.iter().map(|&[x, y]| at([x * 1e-9, y * 1e-9, 0.0]));
+    spline(1, control.collect(), &vec![1.0; corners.len()])
+}
+
+/// **A loop short of the band's far edge is the run's end**: a triangle that
+/// reaches five times the zero from the run's start reads as nothing beside
+/// it, in either order, where a loop well past the edge at the run's stop
+/// reads its crossing. No point of the triangle reads apart from the end that
+/// it closes at, so it is that one meeting (C5). Red where every part is
+/// walked, which reads the triangle's start as a crossing too.
+#[test]
+fn a_loop_short_of_the_bands_edge_is_the_runs_end() {
+    let loops = [
+        [0.0, 0.0],
+        [-5.0, 2.0],
+        [-5.0, -2.0],
+        [0.0, 0.0],
+        [100.0, 0.0],
+        [140.0, 12.0],
+        [140.0, -12.0],
+        [100.0, 0.0],
+    ];
+    let (c, copy) = (wire(&loops), wire(&loops));
+    let (a, b) = (whole(&c), Span::new(&copy, (3.0 / 7.0, 4.0 / 7.0)));
+    for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+        is_a_run(&met, "a triangle short of the edge");
+        let beside = met.unwrap().beside;
+        let [m] = &*beside else {
+            panic!("the far loop's crossing alone: {beside:?}")
+        };
+        let off = (m.point - at([1e-7, 0.0, 0.0])).norm();
+        assert!(off < 1e-9, "at the run's stop: {m:?}");
+    }
+}
+
+/// **A part whose middle lies at its cut is a part where a piece of it is
+/// clear.** A bow tie about the cut, its middle parameter at the cut's own
+/// point, before a run: it crosses the run's end twice, at its middle and at
+/// its start. Red where a near middle with a piece clear is taken for no
+/// part, which answers the run with nothing beside it.
+#[test]
+fn a_part_whose_middle_lies_at_its_cut_is_a_part() {
+    let bow = [
+        [0.0, 0.0],
+        [-40.0, 40.0],
+        [40.0, -40.0],
+        [0.0, 0.0],
+        [200.0, 20.0],
+    ];
+    let (c, copy) = (wire(&bow), wire(&bow));
+    let part = Span::new(&c, (0.0, 0.75));
+    assert!(matches!(super::walk::leaves(&part, 0.75, band()), Ok(true)));
+    let (a, b) = (whole(&c), Span::new(&copy, (0.75, 1.0)));
+    for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+        let beside = match met {
+            Ok(met) => met.beside,
+            Err(refusal) => refusal.beside,
+        };
+        assert!(!beside.is_empty(), "the bow tie's crossings go unsaid");
+    }
+}
+
+/// **A part refused keeps the other part's crossing.** One loop reaches the
+/// band's edge at the run's start, and one well past it closes at the run's
+/// stop. Red where the first part's refusal ends the reading.
+#[test]
+fn a_refused_part_keeps_the_other_parts_crossing() {
+    let loops = [
+        [0.0, 0.0],
+        [-9.8, 2.94],
+        [-9.8, -2.94],
+        [0.0, 0.0],
+        [100.0, 0.0],
+        [140.0, 12.0],
+        [140.0, -12.0],
+        [100.0, 0.0],
+    ];
+    let (c, copy) = (wire(&loops), wire(&loops));
+    let (a, b) = (whole(&c), Span::new(&copy, (3.0 / 7.0, 4.0 / 7.0)));
+    for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+        let Err(MeetRefusal {
+            fault: MeetFault::Escalated(diag),
+            shared,
+            beside,
+            ..
+        }) = met
+        else {
+            panic!("a loop at the band's edge refuses: {met:?}")
+        };
+        assert_eq!(diag.predicate, Some("curve_pair_walk_part"));
+        assert_eq!(shared, Some(Sense::Same), "the run is read");
+        assert_eq!(beside.len(), 1, "the far loop's crossing: {beside:?}");
+    }
+}
+
+/// **A small loop is no kernel fault under any `K`**, the ratio of the band's
+/// escalation to its zero, which `CAD_AMBIGUITY_K` sets anywhere above one.
+/// Below three a piece's floor can lie in the zero while its ceiling lies past
+/// the edge: a reading left open, and no contradiction. Red where the floor is
+/// held to be in the gap.
+#[test]
+fn a_loop_near_a_narrow_bands_edge_is_no_contradiction() {
+    let mut faults = Vec::new();
+    for k in [1.5, 2.0, 2.5, 3.0, 10.0] {
+        let narrow = Band::new(1e-9, k * 1e-9).unwrap();
+        for step in 1..=60 {
+            let far = 1.3 * k * f64::from(step) / 60.0;
+            let corners = [
+                [0.0, 0.0],
+                [-far, 0.4 * far],
+                [-far, -0.4 * far],
+                [0.0, 0.0],
+                [40.0, 0.0],
+            ];
+            let (c, copy) = (wire(&corners), wire(&corners));
+            let met = meet(&whole(&c), &Span::new(&copy, (0.75, 1.0)), narrow);
+            if let Err(MeetRefusal {
+                fault: MeetFault::Contradiction { .. },
+                ..
+            }) = met
+            {
+                faults.push((k, far));
+            }
+        }
+    }
+    let n = faults.len();
+    assert!(faults.is_empty(), "{n} loops abort: {faults:?}");
 }

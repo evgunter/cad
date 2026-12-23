@@ -357,10 +357,10 @@ impl Ends {
         let read = net.map_points(|p| {
             let q = p.map(Interval::point) - o;
             let [x, y, z] = self.dirs.map(|d| {
-                let c = q.dot(d.map(Interval::point));
-                if !c.is_certified() {
+                let Some(c) = q.dot(d.map(Interval::point)).ends() else {
                     pad.set(f64::INFINITY);
-                }
+                    return f64::NAN;
+                };
                 let m = geom::mid_param(c.lo(), c.hi());
                 pad.set(pad.get().max(c.hi() - m).max(m - c.lo()));
                 m
@@ -375,10 +375,10 @@ impl Ends {
     /// How the wall over `cell` stands against the face, `at` its box in
     /// the ends' directions ([`Self::coordinates`]).
     fn stands(&self, at: Vec3<Interval>, pad: f64, band: Band) -> Stands {
-        let at = [at.x, at.y, at.z];
-        if !at.iter().all(|x| x.is_certified()) {
+        let (Some(x), Some(y), Some(z)) = (at.x.ends(), at.y.ends(), at.z.ends()) else {
             return Stands::On;
-        }
+        };
+        let at = [x, y, z];
         // How far past each half-space of `end` the cell stands at least.
         let past = |b: &Beyond| {
             let x = at[b.dir];

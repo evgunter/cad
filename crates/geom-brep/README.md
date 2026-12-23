@@ -450,10 +450,11 @@ The fourth has one question and one answer, for every reader:
   between, the boundary point belongs to another crossing. Where the
   span is shown to meet no part of the boundary so, the crossing's own
   point says which side it is on. Where neither is shown, or two such
-  points are decided apart, the reading refuses. Today `Stored::near`
-  gives the part of the span to read, `Stored::until` decides what lies
-  in between, and `stored_beside` gives the point's parameter the
-  tangent of the equation that it solves.
+  points are decided apart, the reading refuses. Today
+  `Stored::part_about` gives the part of the span to read,
+  `Stored::until` decides what lies in between, and `stored_beside`
+  gives the point's parameter the tangent of the equation that it
+  solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
   distance.
@@ -666,9 +667,11 @@ So certification arithmetic itself never relies on a library's sine.
 
 - **It runs on `geom_core::Interval`**, the same type as the evaluation
   scalar. It is always compiled, and no build has a copyleft dependency.
-- **A bracket that may not certify still has ordinary endpoints.** So a
-  consumer asks for the refusal by name (`is_certified`), and the
-  certification doors refuse the bracket whatever its endpoints say.
+- **A bracket that may not certify still has ordinary endpoints.** So the
+  read of its ends answers the refusal: `Bounds::ends` gives the ends of
+  a value that certifies and nothing otherwise, and the certification
+  doors refuse the bracket whatever its endpoints say. The one read that
+  does not ask (`unasked_ends`) carries its reason at each use.
 - **Certification code cannot reach evaluation's operations by
   mistake.** The doors are the `Certification` trait's, sealed to
   `Interval`. A file that imports it has no `Real` in its production
@@ -678,7 +681,7 @@ So certification arithmetic itself never relies on a library's sine.
   lane's scalar is evaluation, and still can. A value crosses from an
   evaluation lane through one function, `Interval::from_certified`,
   which carries its verdict along.
-- Such code reads brackets through `Bounds`, and asks for admission
+- Such code reads ends through `Bounds::ends`, and asks for admission
   through `CertifiedEnclosure`.
 
 **C10 — The box tree may only drop pairs that cannot meet.** Then every

@@ -1858,6 +1858,7 @@ pub(super) fn of_carried<T: Decide>(
             | CarryError::Refused(CarryRefusal::PadShort { .. })
             | CarryError::Refused(CarryRefusal::TubeUnread(_))
             | CarryError::Refused(CarryRefusal::PadsMeet { .. })
+            | CarryError::Refused(CarryRefusal::CutEndsOnTwoArcs { .. })
             | CarryError::Escalated(_)
             | CarryError::Desync(_)
             | CarryError::Refused(CarryRefusal::Unwalked(_)),
