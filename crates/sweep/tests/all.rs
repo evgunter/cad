@@ -1611,6 +1611,8 @@ mod an_aimed_ray_over_boxed_door_bodies;
 mod join_lever_is_the_joined_edge;
 #[path = "remeasure_after_the_doors.rs"]
 mod remeasure_after_the_doors;
+#[path = "review_10042_probes.rs"]
+mod review_10042_probes;
 #[path = "review_4737_span_probes.rs"]
 mod review_4737_span_probes;
 #[path = "side_reader_aims_ask_nothing.rs"]
