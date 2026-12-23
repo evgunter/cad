@@ -34,3 +34,11 @@ Trace the two faces and their least distance. If they are apart past the band, r
 The row is pinned red at 1e-6 (`test_utils::pinned_red::row`) on this item.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo nextest run -p sweep --ignore-default-filter -E 'test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64)'` (passes under the pin; remove the pin to see the refusal).
+
+## Since check 4 reads a crease by the faces' parting (PR 10099)
+
+The pose above is no longer built: a dome `1e-9` short of tangent parts
+from its wall by that gap, which is under the band at every ε the suite
+runs but `1e-12`, and the revolve refuses the joint (`SliverJoin`). The
+row's gaps are now `20ε` and `200ε`, and at 1e-6 its hollow holds with no
+pin. The stalled bracket itself is unchanged and has no body here.

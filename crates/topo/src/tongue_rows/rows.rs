@@ -725,7 +725,7 @@ fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
     seen.pinned(
         "B through A",
         &[
-            ("f64", 1e-6, census(18, [3, 6, 0, 0])),
+            ("f64", 1e-6, census(18, [9, 0, 0, 0])),
             ("Interval", 1e-6, census(18, [9, 0, 0, 0])),
             ("f64", 1e-9, census(27, [0; 4])),
             ("Interval", 1e-9, census(27, [0; 4])),
@@ -941,7 +941,7 @@ fn a_dip_no_deeper_than_the_band_is_never_told_it_crosses() {
         "the dip no deeper than the band",
         &[
             ("f64", 1e-6, census(0, [1, 1, 0, 0])),
-            ("Interval", 1e-6, census(0, [1, 1, 0, 0])),
+            ("Interval", 1e-6, census(0, [2, 0, 0, 0])),
             ("f64", 1e-9, census(2, [0; 4])),
             ("Interval", 1e-9, census(2, [0; 4])),
             ("f64", 1e-12, census(2, [0; 4])),
