@@ -83,6 +83,8 @@ mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
 mod a_straight_seam_on_a_retimed_column_imports;
+#[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
+mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
