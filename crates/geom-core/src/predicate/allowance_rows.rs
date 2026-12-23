@@ -660,3 +660,84 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
         assert_eq!(got, refused(terminal), "{what}");
     }
 }
+
+// ---- Review rows for PR 10008 (second review), never merge. ----
+
+/// **Review probe: a bound that GROWS as the box shrinks.** The rule takes
+/// every bound from zero to this one as possible. A bound that is an
+/// enclosure's lower end grows on a smaller box, and a leaf the rule calls
+/// final is then decided by a split.
+#[test]
+fn review2_a_bound_that_grows_with_a_split_ends_a_leaf_a_split_decides() {
+    let read = |lo: f64, hi: f64| {
+        let least = Interval::from_bounds(lo, hi).lo();
+        verdict_of(Margin::of(Interval::from_f64(5e-9)).less(least))
+    };
+    assert_eq!(read(0.0, 4.5e-9), "undecided(terminal true)", "the whole box");
+    assert_eq!(read(4.2e-9, 4.5e-9), "Zero proven false", "its last piece");
+}
+
+/// **Review probe: the bit's other readers.** `ladder::in_band` asks whether
+/// a reading lies in the band, and reads the same bit. A margin under a
+/// bound that is wholly in the band is kept at `f64` and aborts at an
+/// enclosure.
+#[test]
+fn review2_a_ladder_keeps_a_bounded_margin_at_f64_and_aborts_on_it_over_a_box() {
+    let kept = |r: Result<Decided, Indeterminate>| crate::ladder::in_band(&r.unwrap_err());
+    let at_f64 = k_stats::decide_reported("review2", Margin::of(5e-8).less(4.5e-8), band());
+    let at_box = k_stats::decide_reported(
+        "review2",
+        Margin::of(Interval::from_f64(5e-8)).less(4.5e-8),
+        band(),
+    );
+    let plain = k_stats::decide_reported("review2", Margin::of(Interval::from_f64(5e-9)), band());
+    assert!(kept(at_f64), "f64: kept");
+    assert!(kept(plain), "an enclosure in band with no bound: kept");
+    assert!(!kept(at_box), "the same margin under a bound, over a box: aborts");
+}
+
+/// **Review probe: the sibling spelling.** `decide_reaching_signed` takes
+/// its reach as a `T` and forms `value − reach` as a plain margin, so the
+/// same reading that `Margin::less` no longer calls final is final there.
+#[test]
+fn review2_a_reach_carried_as_t_is_still_final_where_the_bound_is_not() {
+    let at = Interval::from_f64;
+    let signed =
+        crate::solved::decide_reaching_signed("review2", at(1.31e-8), Some(at(1e-8)), band());
+    let Err(crate::solved::Unreached::InBand(diag)) = signed else {
+        panic!("{signed:?}")
+    };
+    assert!(diag.terminal_sliver, "the reach a T: final");
+    assert_eq!(
+        verdict_of(Margin::of(at(1.31e-8)).less(1e-8)),
+        "undecided(terminal false)",
+        "the reach a bound: split"
+    );
+}
+
+/// **Review probe: rounding at the band's edge.** A bound of exactly zero
+/// changes nothing, but the rule widens the enclosure by an ulp each way
+/// to put it back, so a reading an ulp inside the band is final alone and
+/// not under `less(0.0)`.
+#[test]
+fn review2_a_bound_of_zero_an_ulp_inside_the_band_is_not_final() {
+    let r = Interval::from_bounds(ZERO.next_up(), 5e-9);
+    assert_eq!(verdict_of(Margin::of(r)), "undecided(terminal true)");
+    assert_eq!(verdict_of(Margin::of(r).less(0.0)), "undecided(terminal false)");
+}
+
+/// **Review probe: the rule at `Sym`, through the read door.** A reading
+/// that is one length at every member and two wide as an interval: final
+/// where it is in the band with and without its bound, on each side and
+/// for a reach added; split where it leaves the band at a bound of zero.
+#[test]
+fn review2_the_rule_reads_the_doors_enclosure_at_sym() {
+    let read = |c: f64, b: f64| {
+        with_session(budget(), || verdict_of(Margin::of(settled(c)).less(b))).0
+    };
+    assert_eq!(read(5e-9, 2e-9), "undecided(terminal true)", "less");
+    assert_eq!(read(3e-9, -2e-9), "undecided(terminal true)", "a reach added");
+    assert_eq!(read(-3e-9, 2e-9), "undecided(terminal true)", "below");
+    assert_eq!(read(5e-8, 4.5e-8), "undecided(terminal false)", "past at zero");
+    assert_eq!(read(5e-10, -4e-9), "undecided(terminal false)", "zero at zero");
+}
