@@ -88,6 +88,12 @@ which that end's own reading answers for.
 Of the 17,000 draws of PR 10191's review, 78 answered in one order or both with
 a crossing unsaid, all of this kind. None does now.
 
+Of the 34,000 reads, 78 that answered now refuse. For 50 the curves between the
+two crossings read in the band's gap, so one meeting or two is undecided: 44
+have a bulge there by the turn drawn, and for the other 6 it was not worked out
+why. For 28, a line leans out of the conic's plane and the near miss at the
+reflection is left open. No body is known to reach either.
+
 Rows, in `found_meeting_rows.rs`:
 `two_ends_at_one_root_leave_the_other_crossing_owed`,
 `a_line_from_inside_an_arcs_start_meets_it_again_past_its_gap`,

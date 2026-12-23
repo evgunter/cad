@@ -618,6 +618,41 @@ mod crossing_rows {
         assert_eq!(crossing((1.0, 1.3)), None, "inside the sheet");
     }
 
+    /// **A meeting left in band is told by whether the edge is on the wall.** A
+    /// circle in the plane of a wall's rim comes within half the escalation of
+    /// it from inside, at one point, and does not lie on the wall: the refusal
+    /// is the meeting's ([`BooleanDecision::BoundaryMeeting`]), and says of no
+    /// edge that it is on the face's carrier. The same reading of an edge that
+    /// is on it says so. Red where the two are told alike.
+    #[test]
+    fn a_meeting_in_band_says_whether_the_edge_is_on_the_wall() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = crate::body::Body::<f64>::new();
+        let frame = CylFrame::canonical(1.0);
+        let face = cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (0.0, 1.0), tol);
+        // Toward the rim's middle, `(cos 0.8, sin 0.8, 0)`.
+        let out = Vec3::new(0.8_f64.cos(), 0.8_f64.sin(), 0.0);
+        let centre = Point3::origin() + out * (0.5 - 0.5 * band.escalate());
+        let size = geom_core::Size::fixture(0.5);
+        let near = Curve3::circle(centre, Vec3::unit_z(), size, out);
+        let told = |on_wall: bool| {
+            let edge = (Operand::B, EdgeKey::default(), on_wall);
+            match boundary_crossing(&body, edge, face, &near, (-0.3, 0.3), band) {
+                Err(e @ BooleanError::CurvedPierceEscalated { decision, .. }) => {
+                    let text = e.render(geom_brep::recourse::Reading::Build);
+                    (
+                        decision,
+                        text.contains("an edge on a curved face's carrier"),
+                    )
+                }
+                _ => panic!("half the escalation off the rim is in band"),
+            }
+        };
+        assert_eq!(told(false), (BooleanDecision::BoundaryMeeting, false));
+        assert_eq!(told(true), (BooleanDecision::CurveMeeting, true));
+    }
+
     /// **A swept span's end is read by its chord to the meeting.** The
     /// unit cylinder's section by a plane of slope `m = 400` through
     /// `(cos θ*, sin θ*, 0.5)`, `θ* = 0.05`, whose parameter is the
