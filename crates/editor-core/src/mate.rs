@@ -52,8 +52,8 @@ pub use orient::{Orientation, SignedAxis};
 pub use pin::{FrameMove, Placed, moved_frame, stand};
 pub use reach::{ReachRefusal, SurfaceKind, body_reach, part_reach, part_reach_from};
 pub use solve::{
-    Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset,
-    relative_freedom_components, solve_document, solve_document_at,
+    Composing, PoseRefusal, SolveScalar, SolvedPoses, in_space, mate_coset, mate_holds,
+    mate_implies, relative_freedom_components, solve_document, solve_document_at,
 };
 pub use turn::{least_turn_onto, slides_across, slides_left_along, turn_onto};
 pub use unobservable::{Unobservable, unobservable};
@@ -1439,6 +1439,10 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         MateRead::AxisPointOffset.key(),
         "whether a mate's point lies on its axis",
     ),
+    (
+        MateRead::PointHeld.key(),
+        "whether a pose the copy could stand at leaves a mated point where the mate holds it",
+    ),
     // The `f64` door's rigidity margins (`geom_core::RigidMotion::
     // check_rigid`), asked of a frame a layout or a gesture hands in.
     (
@@ -1509,6 +1513,9 @@ geom_core::decisions! {
         AxisNormalPerpendicular,
         /// Whether a point lies on an axis.
         AxisPointOffset,
+        /// A pose a copy could stand at leaves a mated point where the
+        /// mate holds it.
+        PointHeld,
         /// A placement's chart's least turn: its pole verdict.
         ChartPole,
         /// The least turn an unoriented placement is read against, from

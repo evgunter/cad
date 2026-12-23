@@ -471,6 +471,27 @@ fn undecided_symmetry(diag: Indeterminate) -> TorusPoseRefusal {
     }
 }
 
+impl SectionError {
+    /// **Whether this is a crossing's side of a line left undecided**, and
+    /// the side's reading: [`Self::Unordered`]'s question with its margin in
+    /// the band's gap, which stands as an escalation ([`Self::refusal`]).
+    /// The carriers cross there all the same, so it is no tangency.
+    #[must_use]
+    pub fn crossing_side_undecided(&self) -> Option<&'static str> {
+        use super::RulingRead as R;
+        use super::torus_arms::TorusArmRead as A;
+        let Self::Escalated(diag) = self else {
+            return None;
+        };
+        diag.predicate.filter(|_| {
+            matches!(
+                diag.decided::<A>(),
+                Some(A::SquareFoldHalf | A::SquareEdgeOver)
+            ) || matches!(diag.decided::<R>(), Some(R::CrossingTurn | R::CrossingSide))
+        })
+    }
+}
+
 /// An arm's refusal as the value's.
 fn arm_refused(refusal: ArmRefusal) -> SectionError {
     match refusal {
@@ -1420,7 +1441,7 @@ pub(super) fn torus_torus<T: Decide>(
 #[cfg(test)]
 mod unordered_rows {
     use super::{SectionError, arm_refused};
-    use crate::pair_section::torus_arms::ordered_side_as;
+    use crate::pair_section::torus_arms::{TorusArmRead, ordered_side_as};
     use geom_core::Band;
 
     /// **An unordered crossing reads by its side's margin**: decided
@@ -1432,19 +1453,44 @@ mod unordered_rows {
     fn an_unordered_crossing_reads_by_its_sides_margin() {
         let band = Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a valid band"));
         let read = |margin: f64| {
-            ordered_side_as("section_torus_square_fold_half", margin, band).map_err(arm_refused)
+            ordered_side_as(TorusArmRead::SquareFoldHalf, margin, band).map_err(arm_refused)
         };
         assert_eq!(read(1.0), Ok(true), "a side decided positive");
         assert_eq!(read(-1.0), Ok(false), "a side decided negative");
         assert!(
-            matches!(read(0.0), Err(SectionError::Unordered { predicate }) if predicate == "section_torus_square_fold_half"),
+            matches!(read(0.0), Err(SectionError::Unordered { predicate }) if predicate == TorusArmRead::SquareFoldHalf.key()),
             "a side decided zero is unordered: {:?}",
             read(0.0)
         );
         assert!(
-            matches!(read(5e-9), Err(SectionError::Escalated(diag)) if diag.predicate == Some("section_torus_square_fold_half")),
+            matches!(read(5e-9), Err(SectionError::Escalated(diag)) if diag.predicate == Some(TorusArmRead::SquareFoldHalf.key())),
             "a side in band escalates on its margin: {:?}",
             read(5e-9)
         );
+    }
+
+    /// **An undecided side says whose question it was**, and no other
+    /// escalation does. Red if a reader of it cannot tell a crossing from
+    /// an undecided tangency.
+    #[test]
+    fn an_undecided_side_is_named_as_a_crossings() {
+        let band = Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a valid band"));
+        let named = |predicate: TorusArmRead, margin: f64| {
+            ordered_side_as(predicate, margin, band)
+                .map_err(arm_refused)
+                .err()
+                .and_then(|e| e.crossing_side_undecided())
+        };
+        for predicate in [TorusArmRead::SquareFoldHalf, TorusArmRead::SquareEdgeOver] {
+            for margin in [5e-9, -5e-9] {
+                assert_eq!(
+                    named(predicate, margin),
+                    Some(predicate.key()),
+                    "{margin:e}"
+                );
+            }
+            assert_eq!(named(predicate, 1.0), None, "a decided side");
+        }
+        assert_eq!(named(TorusArmRead::SquareTube, 5e-9), None);
     }
 }

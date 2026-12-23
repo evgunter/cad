@@ -35,8 +35,7 @@ use geom_core::Tol;
 use geom_core::k_stats::{self, Probe};
 use k_lint::{BASELINE_FLOOR_MARGIN, Reason, is_eps_coupled, lint_sample, zero_arm_usage};
 use profile::{
-    Gate, Open, Profile, ProfileLoop, SketchPlane, Start, bulge_from_via,
-    test_support::bulge_loop,
+    Gate, Open, Profile, ProfileLoop, SketchPlane, Start, bulge_from_via, test_support::bulge_loop,
 };
 
 fn p2(x: f64, y: f64) -> Point2<Probe> {

@@ -66,6 +66,19 @@ pub(crate) fn pad_first_leg_by_angle(
     pad_built(scale, tol, true)
 }
 
+/// The scale at which a drive of [`pad_first_leg_by_angle`] read at 64
+/// terms splits and retries, `√(10⁵·ε)`: into two certified leaves, 15
+/// decisions retried, at each ε row. At a third of it the read door
+/// certifies the pad whole at its root box, and at three times it a
+/// three-leaf drive certifies nothing (measured at ε 1e-6, 1e-9 and
+/// 1e-12, the test profile). It goes as `√ε`, as a term of second order
+/// in the box does against a band of ε, so no multiple of ε serves every
+/// row. A change that lets the door certify the pad whole here turns the
+/// premises of the rows that drive it red, and the scale is re-cut.
+pub(crate) fn splitting_scale(tol: Tol) -> f64 {
+    (1.0e5 * tol.eps()).sqrt()
+}
+
 fn pad_built(
     scale: f64,
     tol: Tol,

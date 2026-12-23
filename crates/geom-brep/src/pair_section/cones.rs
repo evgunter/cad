@@ -1321,19 +1321,16 @@ fn crossing_turn<T: Decide>(
     band: Band,
 ) -> Result<(bool, Vec3<T>), SectionError> {
     let sine = lines[0].cross(lines[1]).dot(normal);
-    match geom_core::k_stats::decide(CROSSING_TURN, Margin::levered(sine, lever), band)
+    match geom_core::k_stats::decide(RulingRead::CrossingTurn, Margin::levered(sine, lever), band)
         .map_err(SectionError::Escalated)?
     {
         Sign::Positive => Ok((false, lines[1])),
         Sign::Negative => Ok((true, -lines[1])),
         Sign::Zero => Err(SectionError::Unordered {
-            predicate: CROSSING_TURN,
+            predicate: RulingRead::CrossingTurn.key(),
         }),
     }
 }
-
-/// [`crossing_turn`]'s sine.
-const CROSSING_TURN: &str = "ruling_crossing_turn";
 
 /// **What a crossing reads of its sector 0's middle**, in the cone's
 /// chart there ([`ruling::Crossing`]): the partner's form on the
@@ -1380,7 +1377,7 @@ fn crossing_side<T: Decide>(
     band: Band,
 ) -> Result<PairSide, SectionError> {
     match geom_core::k_stats::decide(
-        CROSSING_SIDE,
+        RulingRead::CrossingSide,
         Margin::sagitta(bend.curvature(), lever),
         band,
     )
@@ -1389,13 +1386,10 @@ fn crossing_side<T: Decide>(
         Sign::Positive => Ok(cone),
         Sign::Negative => Ok(cone.other()),
         Sign::Zero => Err(SectionError::Unordered {
-            predicate: CROSSING_SIDE,
+            predicate: RulingRead::CrossingSide.key(),
         }),
     }
 }
-
-/// [`crossing_side`]'s sagitta.
-const CROSSING_SIDE: &str = "ruling_crossing_side";
 
 /// **`above` at a node** ([`SectionNode::above`]): `cone` where the
 /// reading on sector 0 is positive, the partner otherwise.
@@ -1417,7 +1411,7 @@ mod crossing_rows {
     #![allow(clippy::unwrap_used, clippy::panic)]
     use geom_core::{Band, Tol, Vec3};
 
-    use super::{Bend, CROSSING_SIDE, CROSSING_TURN, PairSide, SectionError};
+    use super::{Bend, PairSide, RulingRead, SectionError};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -1469,14 +1463,14 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_turn([l0, near(in_band())], n, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_TURN)
+                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingTurn.key())
             ),
             "a sine in band"
         );
         assert!(
             matches!(
                 super::crossing_turn([l0, near(0.5 * band().zero())], n, lever, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_TURN
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingTurn.key()
             ),
             "a sine decided Zero"
         );
@@ -1493,7 +1487,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_turn([l0, near(2.0 * band().zero())], n, short, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_TURN
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingTurn.key()
             ),
             "a sine at a quarter of the lever, decided Zero"
         );
@@ -1526,14 +1520,14 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_side(bend(2.0 * in_band()), PairSide::First, lever, band()),
-                Err(SectionError::Escalated(why)) if why.predicate == Some(CROSSING_SIDE)
+                Err(SectionError::Escalated(why)) if why.predicate == Some(RulingRead::CrossingSide.key())
             ),
             "a sagitta in band"
         );
         assert!(
             matches!(
                 super::crossing_side(bend(band().zero()), PairSide::First, lever, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingSide.key()
             ),
             "a sagitta decided Zero"
         );
@@ -1553,7 +1547,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 super::crossing_side(bend(16.0 * band().zero()), PairSide::First, short, band()),
-                Err(SectionError::Unordered { predicate }) if predicate == CROSSING_SIDE
+                Err(SectionError::Unordered { predicate }) if predicate == RulingRead::CrossingSide.key()
             ),
             "the sagitta at a quarter of the lever, decided Zero"
         );

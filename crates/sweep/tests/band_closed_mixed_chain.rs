@@ -20,7 +20,6 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use crate::band_closed_mixed_chain_shapes::{assert_touch_escalation, tightest_interval};
 use crate::band_open_mixed_chain::chamfer_row;
 use crate::common::interval::iv;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
@@ -127,20 +126,8 @@ fn plate_row<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolicy>(
 ) {
     let body = plate::<T>(0.0, 0.0, 0.0, H);
     let edges = every_edge(&body);
-    let out = match fillet_edges(&at_rest(&body, tol()), &edges, size, tol()) {
-        Ok(out) => {
-            assert!(
-                !tightest_interval::<T>(),
-                "{what}: built where its touch escalates"
-            );
-            out
-        }
-        Err(e) if tightest_interval::<T>() => {
-            assert_touch_escalation(what, &e.error);
-            return;
-        }
-        Err(e) => panic!("{what}: the rounded plate fillets whole, got {e:?}"),
-    };
+    let out = fillet_edges(&at_rest(&body, tol()), &edges, size, tol())
+        .unwrap_or_else(|e| panic!("{what}: the rounded plate fillets whole, got {e:?}"));
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
     let requested: Vec<EdgeKey> = rim_at(&body, 0.0)
         .into_iter()
