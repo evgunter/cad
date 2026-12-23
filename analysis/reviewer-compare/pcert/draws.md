@@ -25,3 +25,4 @@ Protocol a1a39cc344. Single review: even is Opus, odd is Fable.
 ## PR 10026, for the row
 
 - Pair created 10:14:53Z (R1) and 10:14:55Z (R2), identical briefs, frozen head `d0b1c60587`. Implementation dispatched 05:00:51Z.
+- R2 report 10:39:47Z: APPROVE-WITH-FIXES, 1 / 3 / 4, ratings 3 / 3 / 3. Not adjudicated until R1 is in.
