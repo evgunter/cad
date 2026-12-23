@@ -507,6 +507,12 @@ macro_rules! inside_out_recourse {
 }
 pub(crate) use inside_out_recourse;
 
+impl ray_walk::RayRefusal for PointInSolidError {
+    fn ending(&self) -> geom_core::k_stats::AttemptEnd {
+        ray_walk::ending_of(self.refusal())
+    }
+}
+
 impl PointInSolidError {
     /// **What a solid read inside-out is owed**, whichever reader found
     /// its material holding the side at infinity: this door
@@ -2361,20 +2367,32 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     // A ray that crosses nothing reads the at-infinity side
     // (`missed_side`), which says how the ray's reading ranks.
     let read = MissedRead::new();
-    ray_walk::walk(
+    let inside = ray_walk::walk(
+        POINT_READ,
         &SCHEDULE,
         |r| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
             let d = UnitVec3::squared(r.map(T::from_f64));
-            // question-mark: premise — `missed_side` is read only where `cast_ray` found no hit.
-            match cast_ray(body, &geos, ball, d, band)? {
-                Some(side) => Ok(side),
-                None => missed_side(body, sel, band, tol, &read),
-            }
+            let side = match cast_ray(body, &geos, ball, d, band)? {
+                Some(side) => side,
+                None => missed_side(body, sel, band, tol, &read)?,
+            };
+            Ok(match side {
+                SolidContainment::In => true,
+                SolidContainment::Out => false,
+                SolidContainment::OnBoundary => {
+                    unreachable!("a ray's count and the side at infinity are each one of two sides")
+                }
+            })
         },
         || PointInSolidError::RayExhausted,
-    )
+    )?;
+    Ok(if inside {
+        SolidContainment::In
+    } else {
+        SolidContainment::Out
+    })
 }
 
 /// **Whether `face` holds `q` on the boundary**, read off its query
@@ -2867,6 +2885,10 @@ fn ray_passes_beside<T: Decide>(
         .map_err(|diag| RayFault::InBand(PointInSolidError::Escalated { face, diag }))?
         == Sign::Positive)
 }
+
+/// The question the scheduled rays read in turn ([`ray_walk::walk`]):
+/// which side of the selection's material a point off its boundary lies.
+pub(crate) const POINT_READ: &str = "bool_point_in_solid_read";
 
 /// A schedule ray's rows (module docs).
 const SCHEDULE_ROWS: RayRows = crate::rows::SCHEDULE_RAY;
@@ -3554,7 +3576,7 @@ fn wall_crosses_by_turn<T: Decide>(
 /// tie census counts it as a margin.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F23): the winding's undecided outcome ends the ray; inside the side reader's door the attempt's frame holds it, outside it the point-in-solid rays read the next ray past it (the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door)"
+    reason = "reader door, dropped (ledger row F23): the winding's undecided outcome ends the ray, an attempt of the side reader's door or the ray walk's, whose frame holds it"
 )]
 fn turned_inside<T: Decide>(
     face: FaceKey,
