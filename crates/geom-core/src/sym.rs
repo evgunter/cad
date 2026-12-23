@@ -7378,19 +7378,17 @@ mod tests {
             }
             assert_eq!(proved_at(m), None, "{at:?} over [-1, 9], depth {depth}");
         }
-        let rungs: [(&dyn Fn() -> Arm, (Rung, u8)); 4] = [
-            (&early, (Rung::Early, 0)),
-            (&door, (Rung::Door, 0)),
-            (&retry, (Rung::Early, 1)),
-            (&retry_door, (Rung::Door, 1)),
-        ];
-        for (arm, at) in rungs {
+        let check = |arm: &dyn Fn() -> Arm, at: (Rung, u8)| {
             with_session_retry(budget(), SymRules::shipped(), ring(512), || {
                 let (a, b, fact) = arm();
                 let x = over("x", 1.0, 2.0);
                 ask((-x).select_le_zero(a, over("z", 0.0, 2.0)) - b, fact, at, 0);
             });
-        }
+        };
+        check(&early, (Rung::Early, 0));
+        check(&door, (Rung::Door, 0));
+        check(&retry, (Rung::Early, 1));
+        check(&retry_door, (Rung::Door, 1));
     }
 
     /// **What the budget cost one bracket's form is not said of the
