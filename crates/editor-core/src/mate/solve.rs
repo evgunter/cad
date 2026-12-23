@@ -638,14 +638,17 @@ pub fn mate_coset<T: SolveScalar>(
 
 /// **Whether a copy standing at `at` holds the mate** of `on` with `to`:
 /// whether the copy's pose carried there is the target's, decided over
-/// the session box. `None` where the tolerance cannot tell, or `at` is no
-/// rigid motion.
+/// the session box. `None` where the tolerance cannot tell, `at` is no
+/// rigid motion, or the two poses are of different kinds.
 #[must_use]
 pub fn mate_holds(
     (on, to): (&PoseValue<f64>, &PoseValue<f64>),
     at: &geom_core::Affine3<f64>,
     band: geom_core::Band,
 ) -> Option<bool> {
+    if on.kind() != to.kind() {
+        return None;
+    }
     let at = geom_core::RigidMotion::check_rigid(at).ok()?;
     let arm = Arm::over_the_session_box(1.0).ok()?;
     stands_on(on, to, at, band, arm).ok()
@@ -656,13 +659,17 @@ pub fn mate_holds(
 /// its target's. The poses `kept` allows are one of them moved by each
 /// motion keeping its target ([`mate_coset`]), so `other` is held
 /// throughout where that one holds it and each of those motions keeps
-/// `other`'s target too. `None` where the tolerance cannot tell.
+/// `other`'s target too. `None` where the tolerance cannot tell, or
+/// either mate's two poses are of different kinds.
 #[must_use]
 pub fn mate_implies(
     kept: (&PoseValue<f64>, &PoseValue<f64>),
     (on, to): (&PoseValue<f64>, &PoseValue<f64>),
     band: geom_core::Band,
 ) -> Option<bool> {
+    if kept.0.kind() != kept.1.kind() || on.kind() != to.kind() {
+        return None;
+    }
     let kept = mate_coset(kept.0, kept.1).ok()?;
     let arm = Arm::over_the_session_box(1.0).ok()?;
     every([

@@ -455,7 +455,9 @@ fn rv_random_pairs_are_implied_only_where_every_pose_holds() {
         let honest = match implied {
             Some(true) => worst <= 3.0 * near * zero + sampled,
             None => worst >= zero / 2.0 - sampled && worst <= 3.0 * near * out + sampled,
-            Some(false) => worst > zero,
+            // A no rests on one read past the band, and a turn about an
+            // axis reads twice its offset.
+            Some(false) => worst > zero.max(out / 2.0 - sampled),
         };
         if !honest {
             wrong.push(format!(
@@ -471,4 +473,64 @@ fn rv_random_pairs_are_implied_only_where_every_pose_holds() {
         &wrong[..wrong.len().min(8)]
     );
     assert_eq!(said.len(), 25, "every pair of kinds met");
+}
+
+/// **What the kept mate leaves free is read, and not its one pose alone**:
+/// on a copy standing unturned that pose holds both mates of each pair,
+/// and the kept mate's turns and slides do not. Two plates with an axis
+/// mate on each of two holes are the first.
+#[test]
+fn rv_a_mate_beside_its_parallel_is_not_implied_by_an_unturned_copy() {
+    let z = unit(0.0, 0.0, 1.0);
+    let (p, q) = (Point3::new(0.02, 0.01, 0.05), Point3::new(0.05, 0.01, 0.0));
+    let pairs = [
+        (PoseValue::axis_through(p, z), PoseValue::axis_through(q, z)),
+        (
+            PoseValue::Point { position: p },
+            PoseValue::Point { position: q },
+        ),
+        (
+            PoseValue::Direction { dir: z },
+            PoseValue::axis_through(p, z),
+        ),
+        (
+            PoseValue::Direction { dir: z },
+            PoseValue::plane_through(p, z),
+        ),
+        (
+            PoseValue::plane_through(p, z),
+            PoseValue::plane_through(p, unit(0.0, 1.0, 0.0)),
+        ),
+    ];
+    for at in [RigidMotion::identity(), slide(Vec3::new(0.3, -0.2, 0.1))] {
+        for (kept, other) in &pairs {
+            let (kept_to, other_to) = (carried(at, kept), carried(at, other));
+            let holds = mate_holds((other, &other_to), &at.to_affine(), band());
+            assert_eq!(holds, Some(true), "premise: {other:?} held");
+            let implied = mate_implies((kept, &kept_to), (other, &other_to), band());
+            assert_eq!(implied, Some(false), "{kept:?} beside {other:?}");
+        }
+    }
+}
+
+/// **A mate of two different kinds is no mate**, and neither door
+/// answers for one, whichever side of the question it stands on.
+#[test]
+fn a_mate_of_two_kinds_is_not_answered() {
+    let at = stands();
+    for on in poses() {
+        for to in poses() {
+            if on.kind() == to.kind() {
+                continue;
+            }
+            let whole = PoseValue::Point {
+                position: Point3::origin(),
+            };
+            let whole_to = carried(at, &whole);
+            let (odd, sound) = ((&on, &to), (&whole, &whole_to));
+            assert_eq!(mate_holds(odd, &at.to_affine(), band()), None);
+            assert_eq!(mate_implies(odd, sound, band()), None);
+            assert_eq!(mate_implies(sound, odd, band()), None);
+        }
+    }
 }

@@ -776,7 +776,7 @@ pub(crate) fn slides_along<T: SolveScalar>(
 }
 
 /// **Whether `g` holds every translation across `n`**: within a plane it
-/// does where that plane's normal is `n`, which is read of the two
+/// does where that plane's normal is `n`, which is read off the two
 /// normals and of no pair of directions chosen across one.
 ///
 /// # Errors
@@ -885,7 +885,8 @@ pub(crate) fn every(
 /// them ([`super::solve::mate_coset`]): each frame rounds, and over the
 /// session box a direction's last bits are a length the band sees.
 ///
-/// Two poses of different kinds never are one.
+/// Two poses of different kinds never are one; the public doors answer
+/// nothing for such a mate and never ask.
 ///
 /// # Errors
 ///
@@ -978,5 +979,28 @@ impl Subgroup<f64> {
             Self::PlaneTranslation { normal } => across(normal),
             Self::Trivial => Ok(true),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    /// **A plain no wins wherever it stands among the verdicts**, and
+    /// with none, one undecided leaves the whole undecided.
+    #[test]
+    fn a_plain_no_answers_past_an_undecided_read() {
+        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
+        let between = 0.5 * (band.zero() + band.escalate());
+        let undecided = decide(crate::mate::MATE_POINT_HELD, Margin::of(between), band)
+            .expect_err("between the band's edges");
+        assert_eq!(every([Err(undecided), Ok(false)]).ok(), Some(false));
+        assert_eq!(every([Ok(false), Err(undecided)]).ok(), Some(false));
+        assert_eq!(every([Err(undecided), Ok(true)]).ok(), None);
+        assert_eq!(every([Ok(true), Err(undecided)]).ok(), None);
+        assert_eq!(every([Ok(true), Ok(false)]).ok(), Some(false));
+        assert_eq!(every([Ok(true), Ok(true)]).ok(), Some(true));
     }
 }
