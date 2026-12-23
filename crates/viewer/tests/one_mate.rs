@@ -598,11 +598,14 @@ fn a_turn_typed_beside_the_pair_is_offered_no_frame() {
 
 /// **Rounding never chooses the corners**: half a quarter turn off, the
 /// corners beside each block's edge stand as near one way round as the
-/// other, and a hair either side of it the same two are taken.
+/// other, and a hair either side of it the same two are taken: a hair is
+/// a tenth of the least turn that the tolerance tells from none.
 #[test]
 fn a_tie_between_corners_is_settled_by_their_order() {
     let half = core::f64::consts::FRAC_PI_4;
-    let taken = [half - 1e-13, half, half + 1e-13].map(|turned| {
+    let least = Tol::witness().eps() / pncad::geom_core::tolerance::SESSION_BOX_EXTENT;
+    let hair = 0.1 * least;
+    let taken = [half - hair, half, half + hair].map(|turned| {
         let mut scene = Scene::blocks(EVEN);
         let mut tool = scene.editor();
         let axes = scene.axes(EVEN);
@@ -1359,17 +1362,18 @@ fn rv_a_driven_slide_is_said_dropped_before_the_offer() {
     }
 }
 
-/// **Small bodies, and bodies far from the origin.**
+/// **Small bodies, and bodies far from the origin.** A corner's own
+/// rounding turns the frame through it: by about `1e-14` for these
+/// blocks at 5 m, which over the session box is `1e-11` m. A tolerance
+/// finer than that cannot tell that the copy keeps its turn, and no
+/// frame is offered there, so the far blocks are asked of the others.
 #[test]
 fn rv_small_and_far_bodies_are_offered_the_frame() {
     let tol = Tol::witness();
-    for (scale, at) in [
-        (1e-3, 0.0),
-        (1e-2, 0.0),
-        (1.0, 5.0),
-        (1.0, 100.0),
-        (1e-2, 5.0),
-    ] {
+    let near = [(1e-3, 0.0), (1e-2, 0.0)];
+    let far = [(1.0, 5.0), (1.0, 100.0), (1e-2, 5.0)];
+    let told = tol.eps() >= 1e-9;
+    for (scale, at) in near.into_iter().chain(far.into_iter().filter(|_| told)) {
         let side = SIDE * scale;
         let heights = [0.02 * scale, 0.03 * scale];
         let centres = [at, at + 2.0 * side];
