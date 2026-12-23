@@ -95,7 +95,7 @@ impl SectionError {
         diag.predicate.is_some_and(|p| {
             [CcDecision::ParallelGap, CcDecision::ParallelNest]
                 .into_iter()
-                .any(|d| p == d.name() || p == d.floor())
+                .any(|d| p == d.key() || p == d.floor().key())
                 || crate::intersect::PC_PARALLEL_GAP.contains(&p)
         })
     }
@@ -195,8 +195,8 @@ pub struct CylinderCylinderPose<T: Real> {
 
 /// `Ok` where the margin decides, the predicate named.
 fn read<T: Decide>(decision: CcDecision, value: T, band: Band) -> Result<Decided, SectionError> {
-    geom_core::k_stats::decide_reported(decision.name(), Margin::of(value), band)
-        .map_err(SectionError::Escalated)
+    geom_core::k_stats::decide_reported(decision, Margin::of(value), band)
+        .map_err(|e| SectionError::Escalated(e.erased()))
 }
 
 impl<T: Decide> CylinderCylinderPose<T> {
@@ -286,9 +286,9 @@ impl<T: Decide> CylinderCylinderPose<T> {
             let at = parallel_axes_at(reach, l1, l2);
             let swing = parallel_swing(reach, l1, l2, at.d);
             let across = |decision: CcDecision, value: T| {
-                decide_across_reported([decision.name(), decision.floor()], value, swing, band)
+                decide_across_reported([decision, decision.floor()], value, swing, band)
                     .map(|(sign, margin)| Decided { sign, margin })
-                    .map_err(SectionError::Escalated)
+                    .map_err(|e| SectionError::Escalated(e.erased()))
             };
             let gap = parallel_cylinder_gap_reported((r1, r2), at.d, swing, band)
                 .map(|(sign, margin)| Decided { sign, margin })
@@ -352,7 +352,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                         // which `Band::new` admits.
                         Sign::Positive | Sign::Negative => {
                             return Err(SectionError::Pinched {
-                                predicate: CcDecision::AxesMeet.name(),
+                                predicate: CcDecision::AxesMeet.key(),
                             });
                         }
                     }
@@ -506,7 +506,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         let zero = |decision: CcDecision, d: Decided| {
             (d.sign == Sign::Zero).then_some(ZeroVerdict {
-                decision: SectionDecision::Tangency(decision.name()),
+                decision: SectionDecision::Tangency(decision.key()),
                 margin: d.margin,
             })
         };

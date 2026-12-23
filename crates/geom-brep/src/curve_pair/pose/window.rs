@@ -193,14 +193,14 @@ fn bent<T: Decide>(a: T, b: T, k: T, w: T) -> T {
 
 /// Whether `x` is definitely positive, read exactly
 /// ([`super::super::compare`]).
-fn positive<T: Decide>(row: &'static str, x: T) -> bool {
+fn positive<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
     super::super::compare(row, x, T::zero()) == Some(Sign::Positive)
 }
 
 /// Whether the width `x` is not decided empty: positive, or an
 /// enclosure that may be, which holds points to read. Only a width
 /// decided at most zero passes an arc over.
-fn reaches<T: Decide>(row: &'static str, x: T) -> bool {
+fn reaches<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
     !matches!(
         super::super::compare(row, x, T::zero()),
         Some(Sign::Negative | Sign::Zero)
@@ -209,7 +209,7 @@ fn reaches<T: Decide>(row: &'static str, x: T) -> bool {
 
 /// Whether `x` and `y` are definitely of the sign `away` names
 /// (`true` for positive) when multiplied.
-fn same_way<T: Decide>(row: &'static str, x: T, y: T, away: bool) -> bool {
+fn same_way<N: geom_core::decision::Names, T: Decide>(row: N, x: T, y: T, away: bool) -> bool {
     let product = x * y;
     let product = if away { product } else { T::zero() - product };
     positive(row, product)

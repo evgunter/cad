@@ -26,7 +26,6 @@
 //! ([`crate::WedgeRung`]); no verdict is read past one.
 
 use crate::dihedral_side::WedgeChartRead;
-use crate::dihedral_side::SideRead;
 use crate::dihedral::WedgeRead;
 use crate::contact::ContactRead;
 use core::ops::ControlFlow;

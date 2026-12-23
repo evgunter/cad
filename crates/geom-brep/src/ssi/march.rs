@@ -1921,7 +1921,7 @@ fn returned(margin: f64, band: Band) -> Result<bool, SsiError> {
     match decide(MarchRead::ClosureReturn, Margin::of(margin), band) {
         Ok(Sign::Positive | Sign::Zero) => Ok(true),
         Ok(Sign::Negative) => Ok(false),
-        Err(diag) if !diag.margin.is_invalid() => Ok(true),
+        Err(diag) if !diag.source().margin.is_invalid() => Ok(true),
         Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag.erased())),
     }
 }

@@ -253,12 +253,12 @@ impl<T: Decide> Along<T> {
     /// # Errors
     ///
     /// The band's escalation of the reading that would have answered.
-    pub(super) fn decide_every(
+    pub(super) fn decide_every<N: geom_core::decision::Names>(
         self,
-        row: &'static str,
+        row: N,
         chord: geom_core::Vec3<T>,
         band: Band,
-    ) -> Result<EveryCandidate, Indeterminate> {
+    ) -> Result<EveryCandidate, N::Escalation> {
         let (chord, reach) = (chord.norm(), self.arc);
         let nearest = (chord - reach).max(T::zero());
         if decide(row, Margin::of(nearest), band)? == Sign::Positive {
@@ -2169,7 +2169,7 @@ pub(super) fn place_past<T: Decide>(
                     continue 'next;
                 }
                 Err(diag) => {
-                    refused.push((window, PlaceWhy::Apart(diag)));
+                    refused.push((window, PlaceWhy::Apart(diag.erased())));
                     ordered.remove(at - 1);
                     continue 'next;
                 }
@@ -2415,7 +2415,7 @@ fn clear_of_ends<T: Decide>(
         None => Ok(EveryCandidate::Apart),
     };
     let mut ends = span.ends();
-    let (start, stop) = (read(ends.next())?, read(ends.next())?);
+    let (start, stop) = (read(ends.next()).map_err(geom_core::decision::Escalation::erased)?, read(ends.next()).map_err(geom_core::decision::Escalation::erased)?);
     Ok(start == EveryCandidate::Apart && stop == EveryCandidate::Apart)
 }
 
@@ -2460,7 +2460,7 @@ fn every_candidates<T: Decide>(
             let chord = span.carrier().eval(t) - p;
             match along
                 .decide_every(CrossRead::EndReach, chord, band)
-                .map_err(PlaceWhy::End)?
+                .map_err(|e| PlaceWhy::End(e.erased()))?
             {
                 EveryCandidate::Within => Ok(at),
                 EveryCandidate::Apart | EveryCandidate::Neither => Err(PlaceWhy::Reach),

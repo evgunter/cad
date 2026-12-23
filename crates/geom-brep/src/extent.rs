@@ -1573,8 +1573,8 @@ pub fn decide_at_lever_off<T: geom_core::Decide>(
 /// # Errors
 ///
 /// Either bound's refusal, or the straddle.
-pub fn settle_at_bounds<T: geom_core::Real, E: From<geom_core::Indeterminate>>(
-    straddle_name: &'static str,
+pub fn settle_at_bounds<N: geom_core::decision::Names, T: geom_core::Real, E: From<geom_core::Indeterminate>>(
+    straddle_name: N,
     lever: LeverBounds<T>,
     settle: impl Fn(Lever<T>) -> Result<geom_core::Decided, E>,
     band: geom_core::Band,
@@ -1734,8 +1734,8 @@ pub enum LeverSide {
 /// # Errors
 ///
 /// Either side's refusal, or the straddle.
-pub fn settle_at_sides<B: Bounded, E: From<geom_core::Indeterminate>>(
-    straddle_name: &'static str,
+pub fn settle_at_sides<N: geom_core::decision::Names, B: Bounded, E: From<geom_core::Indeterminate>>(
+    straddle_name: N,
     of: &[B],
     settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
     band: geom_core::Band,
@@ -1748,7 +1748,7 @@ pub fn settle_at_sides<B: Bounded, E: From<geom_core::Indeterminate>>(
         settle(LeverSide::Below)?,
         settle(LeverSide::Above)?,
         band,
-    )?)
+    ).map_err(N::erase)?)
 }
 
 /// One reading `m` taken off the point it stands for by up to `gap`:
@@ -1833,12 +1833,12 @@ pub fn decide_between<T: geom_core::Decide>(
 /// `upper` at the greater: the agreed verdict, a definite sign's reading
 /// the one from below and a Zero's the one from above, or their
 /// straddle under `straddle_name`.
-fn agreed(
-    straddle_name: &'static str,
+fn agreed<N: geom_core::decision::Names>(
+    straddle_name: N,
     lower: geom_core::Decided,
     upper: geom_core::Decided,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     if lower.sign == upper.sign {
         return Ok(if lower.sign == geom_core::Sign::Zero {
             upper

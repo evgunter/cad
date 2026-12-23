@@ -252,17 +252,17 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
         ),
         (
             "the foot's bend",
-            escalated(geom_brep::SectionRead::SiteFootBend.key(), MarginDiag::value(2e-9), false),
+            escalated(geom_brep::SectionSiteRead::SiteFootBend.key(), MarginDiag::value(2e-9), false),
             false,
         ),
         (
             "the foot along",
-            escalated(geom_brep::SectionRead::SiteFootAlong.key(), MarginDiag::value(2e-9), false),
+            escalated(geom_brep::SectionSiteRead::SiteFootAlong.key(), MarginDiag::value(2e-9), false),
             false,
         ),
         (
             "the distance from a node",
-            escalated(geom_brep::SectionRead::SiteAtNode.key(), MarginDiag::value(2e-9), false),
+            escalated(geom_brep::SectionSiteRead::SiteAtNode.key(), MarginDiag::value(2e-9), false),
             false,
         ),
         (

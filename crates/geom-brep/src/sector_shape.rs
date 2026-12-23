@@ -147,13 +147,12 @@ geom_core::decisions! {
 /// states; `None` for a name that is not one of the three or their
 /// straddles.
 pub fn rung_words(predicate: &str) -> Option<&'static str> {
-    Some(match predicate {
-        "sector_arm" | "sector_arm_straddle" => SectorRung::Arm.subject(),
-        "sector_reflex" | "sector_reflex_straddle" => "whether a corner is convex or reflex",
-        "sector_straight" | "sector_straight_straddle" => {
+    Some(match geom_core::decision::Decision::of_key(predicate)? {
+        SectorRead::Arm | SectorRead::ArmStraddle => SectorRung::Arm.subject(),
+        SectorRead::Reflex | SectorRead::ReflexStraddle => "whether a corner is convex or reflex",
+        SectorRead::Straight | SectorRead::StraightStraddle => {
             SectorRung::Straight { full_circle: false }.subject()
         }
-        _ => return None,
     })
 }
 

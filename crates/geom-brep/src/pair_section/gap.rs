@@ -120,7 +120,6 @@
 //! held escalation if there is one, without reading the cells left.
 
 pub(crate) use crate::rows::GapRows;
-use crate::pair_section::torus::TorusPairRead;
 use geom::Conic as _;
 use geom_core::decision::Escalation;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
@@ -494,13 +493,13 @@ fn nearest<T: Real>(d: Rounded<T>, levels: [T; 2]) -> Rounded<T> {
 }
 
 /// One sweep's frame: what it reads and at which band.
-struct Sweep<'a, T: Real> {
+struct Sweep<'a, N, T: Real> {
     core: Core<T>,
     /// The core circle's lever, its cover's ball read once.
     core_lever: geom_core::Lever<T>,
     spine: Spine<T>,
     levels: [T; 2],
-    rows: &'a GapRows,
+    rows: &'a GapRows<N>,
     band: Band,
 }
 
@@ -511,8 +510,8 @@ enum Cell<T: Real> {
     Open(Reading<T>),
 }
 
-impl<T: Decide> Sweep<'_, T> {
-    fn positive_as(&self, name: &'static str, m: Margin<T>) -> bool {
+impl<N: geom_core::decision::Names, T: Decide> Sweep<'_, N, T> {
+    fn positive_as(&self, name: N, m: Margin<T>) -> bool {
         matches!(decide(name, m, self.band), Ok(Sign::Positive))
     }
 
@@ -686,12 +685,12 @@ impl<T: Decide> Sweep<'_, T> {
         let (lower, upper) = r.apart(self.levels, reach);
         let bound = |m: T| decide_reported(self.rows.gap(), Margin::of(m), self.band);
         match (bound(lower), bound(upper)) {
-            (Err(e), _) | (_, Err(e)) => e,
+            (Err(e), _) | (_, Err(e)) => N::erase(e),
             (Ok(lower), Ok(upper)) if lower.sign < upper.sign => {
-                straddle(self.rows.straddle(), lower, upper, self.band)
+                N::erase(straddle(self.rows.straddle(), lower, upper, self.band))
             }
             (Ok(_), Ok(upper)) => {
-                gate_rejection(self.rows.gap(), upper, self.band, SizedPass::Positive)
+                N::erase(gate_rejection(self.rows.gap(), upper, self.band, SizedPass::Positive))
             }
         }
     }
@@ -709,11 +708,11 @@ impl<T: Decide> Sweep<'_, T> {
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-pub(crate) fn critical_gap<T: Decide>(
+pub(crate) fn critical_gap<N: geom_core::decision::Names, T: Decide>(
     core: Core<T>,
     spine: Spine<T>,
     [ra, rb]: [T; 2],
-    rows: &GapRows,
+    rows: &GapRows<N>,
     band: Band,
 ) -> Result<Gap<T>, Indeterminate> {
     let sweep = Sweep {

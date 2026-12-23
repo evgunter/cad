@@ -624,17 +624,17 @@ fn signed_wedge<T: Real>(
 
 /// The wedge's rows at its reach ([`decide_at_reach`]): a corner and a
 /// tangency are two actions.
-pub const DIHEDRAL_WEDGE_ROWS: ReachRows<EverySign> = ReachRows {
-    name: WedgeRead::Wedge.key(),
-    straddle: WedgeRead::WedgeStraddle.key(),
+pub const DIHEDRAL_WEDGE_ROWS: ReachRows<WedgeRead, EverySign> = ReachRows {
+    name: WedgeRead::Wedge,
+    straddle: WedgeRead::WedgeStraddle,
     acts: EverySign,
 };
 
 /// The second order's rows at its reach ([`decide_at_reach`]): a
 /// determinate bend and an osculation are two actions.
-pub const TANGENT_SECOND_ORDER_ROWS: ReachRows<EverySign> = ReachRows {
-    name: WedgeRead::SecondOrder.key(),
-    straddle: WedgeRead::SecondOrderStraddle.key(),
+pub const TANGENT_SECOND_ORDER_ROWS: ReachRows<WedgeRead, EverySign> = ReachRows {
+    name: WedgeRead::SecondOrder,
+    straddle: WedgeRead::SecondOrderStraddle,
     acts: EverySign,
 };
 
@@ -1286,10 +1286,10 @@ fn wedge_of<T: Decide>(
     let Decided { sign, margin } =
         decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(sin_theta), arm, band).map_err(
             |diag| {
-                if diag.margin.is_invalid() && !magnitudes.is_poison() {
-                    FirstOrderEscalation::NoTangentPlane(diag)
+                if diag.source().margin.is_invalid() && !magnitudes.is_poison() {
+                    FirstOrderEscalation::NoTangentPlane(diag.erased())
                 } else {
-                    FirstOrderEscalation::Lever(LeverEscalation::reading(diag))
+                    FirstOrderEscalation::Lever(LeverEscalation::reading(diag.erased()))
                 }
             },
         )?;
@@ -1354,8 +1354,8 @@ fn at_wedge<T: Decide>(
 /// the wedge `sin θ · arm`, at its own arm, decided under `name` in the
 /// band at that tolerance ([`Indeterminate::offered_band`]), where the
 /// refused margin (the arm, or the pairing's cosine at it) decides.
-fn wedge_reads_zero_at_the_offer<T: Decide>(
-    name: &'static str,
+fn wedge_reads_zero_at_the_offer<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     wedge: Margin<T>,
     offered: Band,
 ) -> bool {
@@ -1497,7 +1497,7 @@ fn second_order_verdict<T: Decide>(
         Levered::second(jet.kappa_rel.abs()),
         arm,
         band,
-    )
+    ).map_err(Escalation::erased)
 }
 
 /// **The edge-level stations**: the certification schedule's interior
@@ -1645,9 +1645,9 @@ impl<'f, T: Decide> WalkSpan<'f, T> {
 
 /// The tube margin's rows at its reach ([`decide_at_reach`]): separated
 /// and not are two actions.
-pub const TANGENT_TUBE_MARGIN_ROWS: ReachRows<EverySign> = ReachRows {
-    name: WedgeRead::TubeMargin.key(),
-    straddle: WedgeRead::TubeMarginStraddle.key(),
+pub const TANGENT_TUBE_MARGIN_ROWS: ReachRows<WedgeRead, EverySign> = ReachRows {
+    name: WedgeRead::TubeMargin,
+    straddle: WedgeRead::TubeMarginStraddle,
     acts: EverySign,
 };
 
@@ -1667,7 +1667,7 @@ pub(crate) fn tube_separation<T: Decide>(
         Levered::second(kappa_min - drift),
         arm,
         band,
-    )
+    ).map_err(Escalation::erased)
 }
 
 /// The least `|κ_rel|` and the least arm over the stations read so far
@@ -2608,14 +2608,14 @@ pub enum GradientAlignment {
 /// ([`normals_alignment`]). The material pairing of the two faces is read
 /// off it ([`AlignmentReading::pairing`]), never off the cosine again.
 #[derive(Clone, Copy, Debug)]
-pub struct AlignmentReading {
+pub struct AlignmentReading<N> {
     alignment: GradientAlignment,
     decided: Decided,
-    name: &'static str,
+    name: N,
     band: Band,
 }
 
-impl AlignmentReading {
+impl<N: geom_core::decision::Names> AlignmentReading<N> {
     /// The verdict.
     #[must_use]
     pub const fn alignment(&self) -> GradientAlignment {
@@ -2638,7 +2638,7 @@ impl AlignmentReading {
     /// A [`GradientAlignment::Perpendicular`] reading names no side: it is
     /// refused under the reading's name as the nonzero gate refuses a
     /// decided zero.
-    pub fn pairing(&self) -> Result<MaterialPairing, Indeterminate> {
+    pub fn pairing(&self) -> Result<MaterialPairing, N::Escalation> {
         match self.alignment {
             GradientAlignment::Same => Ok(MaterialPairing::Aligned),
             GradientAlignment::Reversed => Ok(MaterialPairing::Opposed),
@@ -2661,15 +2661,15 @@ impl AlignmentReading {
 ///
 /// As [`normals_alignment`].
 #[allow(clippy::too_many_arguments)] // two faces read at a point, the lever and the name
-pub fn gradient_alignment<T: Decide>(
-    name: &'static str,
+pub fn gradient_alignment<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     s1: &Surface<T>,
     s2: &Surface<T>,
     p: Point3<T>,
     [sense1, sense2]: [crate::FaceSense; 2],
     lever: geom_core::Lever<T>,
     band: Band,
-) -> Result<AlignmentReading, Indeterminate> {
+) -> Result<AlignmentReading<N>, Indeterminate> {
     normals_alignment(
         name,
         OutwardNormal::from_chart(implicit_gradient(s1, p).normalize(), sense1),
@@ -2701,15 +2701,15 @@ pub fn gradient_alignment<T: Decide>(
 /// [`Indeterminate`] under `name` in band or poisoned, or under
 /// `WedgeRead::AlignmentLever` where the cosine decided zero over a
 /// lever not decided positive.
-pub(crate) fn normals_alignment<T: Decide>(
-    name: &'static str,
+pub(crate) fn normals_alignment<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     n1: OutwardNormal<T>,
     n2: OutwardNormal<T>,
     lever: geom_core::Lever<T>,
     band: Band,
-) -> Result<AlignmentReading, Indeterminate> {
+) -> Result<AlignmentReading<N>, Indeterminate> {
     let cosine = n1.vec().dot(n2.vec());
-    let decided = decide_reported(name, Margin::levered(cosine, lever), band)?;
+    let decided = decide_reported(name, Margin::levered(cosine, lever), band).map_err(N::erase)?;
     let alignment = match decided.sign {
         Sign::Positive => GradientAlignment::Same,
         Sign::Negative => GradientAlignment::Reversed,
@@ -2740,7 +2740,7 @@ fn smooth_pairing<T: Decide>(
     // reach reads it, so it is levered at the bound from below the class
     // was read on, alone ([`crate::gate_at_reach`]).
     normals_alignment(WedgeRead::MaterialSide, n_plus, n_minus, arm, band)
-        .and_then(|reading| reading.pairing())
+        .and_then(|reading| reading.pairing().map_err(Escalation::erased))
         .map_err(|refusal| {
             let (a, b) = (n_plus.vec(), n_minus.vec());
             pairing_at_wedge(refusal, a.cross(b).norm(), arm, band)
@@ -2946,13 +2946,13 @@ mod tests {
             decide_positive(WedgeRead::Arm, Margin::of(x * three / three - x), b).unwrap_err()
         });
         assert_eq!(
-            (proved.margin.rejected_sign(), proved.margin.proven()),
+            (proved.source().margin.rejected_sign(), proved.source().margin.proven()),
             (Some(Sign::Zero), true),
             "the proved zero is a gate's rejection: {proved:?}"
         );
         assert_eq!(
-            proved.margin.diagnostic_f64_for_error_text(),
-            rounded.margin.diagnostic_f64_for_error_text(),
+            proved.source().margin.diagnostic_f64_for_error_text(),
+            rounded.source().margin.diagnostic_f64_for_error_text(),
             "the proof is the only difference from the rounded reading"
         );
         let in_band = Indeterminate {
@@ -2962,7 +2962,7 @@ mod tests {
             terminal_sliver: false,
         };
         let negative = reject(Margin::of(-1e-3));
-        assert_eq!(negative.margin.rejected_sign(), Some(Sign::Negative));
+        assert_eq!(negative.source().margin.rejected_sign(), Some(Sign::Negative));
 
         let lever = "Recourse: move the geometry so that edge's faces clearly run farther and none \
                      curves tightly there";
@@ -3041,7 +3041,7 @@ mod tests {
         // The same negative wedge decided on the sign-certain arm ends as
         // the undecided route does at every door.
         let definite = Refused::Negative {
-            margin: negative.margin,
+            margin: negative.source().margin,
         };
         for at in [
             ReadAt::Run(Reading::Build),

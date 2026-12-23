@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use crate::curve_face::composite::walk::CompositeRead;
+use crate::CompositeRead;
 use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};

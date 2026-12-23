@@ -154,7 +154,7 @@ pub(crate) use sealed::Mint;
 /// [`Indeterminate`].
 pub trait Names: Copy {
     /// What the door returns for an undecided reading.
-    type Escalation;
+    type Escalation: Copy;
 
     /// The erased decision, for the K stream and the verdict channel.
     fn predicate(self) -> Predicate;

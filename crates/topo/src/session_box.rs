@@ -624,7 +624,7 @@ pub(crate) fn points_reach_in_session_box(
         .into_iter()
         .map(|p| Walls::by(|wall| unread(wall.along(p))))
         .fold(Walls::zero(), Walls::max);
-    match Walls::by(|wall| reach.0[wall.slot()] + slack).past_the_box(geom_brep::SessionBoxRead::Reach.key(), band) {
+    match Walls::by(|wall| reach.0[wall.slot()] + slack).past_the_box(geom_brep::SessionBoxRead::Reach, band) {
         None => Ok(()),
         Some(walls) => Err(ValidationError::OutsideSessionBox { walls }),
     }

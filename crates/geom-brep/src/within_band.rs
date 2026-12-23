@@ -392,11 +392,11 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     /// A floor decided against `band` under `predicate`: at the
     /// enclosure scalar, whatever `T` is, so every scalar that measures
     /// one floor records one verdict.
-    pub(crate) fn decide(
-        predicate: &'static str,
+    pub(crate) fn decide<N: geom_core::decision::Names>(
+        predicate: N,
         floor: f64,
         band: Band,
-    ) -> Result<geom_core::Decided, Indeterminate> {
+    ) -> Result<geom_core::Decided, N::Escalation> {
         decide_reported(
             predicate,
             Margin::of(Interval::from_bounds(floor, floor)),

@@ -437,7 +437,7 @@ fn half_cosine() -> crate::half_angle::fixture::TrigPoly<f64> {
     }
 }
 
-const WALK_ROWS: crate::half_angle::SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+const WALK_ROWS: crate::half_angle::SubdivisionRows<crate::ConicQuadricRead> = *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
 /// **A turn with one refused piece and one decided crossing answers both,
 /// with no fault**: `F = cos θ − ½`, its residual read in the band's gap
@@ -716,8 +716,8 @@ fn overlapping_windows_merge_and_a_fault_is_never_merged_away() {
     let merged = super::cross::merged(
         &span,
         vec![
-            window(0.1, 0.3, MeetFault::Escalated(diag)),
-            window(0.7, 0.8, MeetFault::Escalated(diag)),
+            window(0.1, 0.3, MeetFault::Escalated(diag.erased())),
+            window(0.7, 0.8, MeetFault::Escalated(diag.erased())),
             window(
                 0.2,
                 0.5,
@@ -899,7 +899,7 @@ fn merged_windows_keep_the_why_of_the_one_starting_first() {
         window: (0.4, 0.6),
         why: CrossWhy::Method {
             door: super::Door::PlaneCrossing,
-            fault: MeetFault::Escalated(diag),
+            fault: MeetFault::Escalated(diag.erased()),
         },
     };
     let starts_first = super::Undecided {

@@ -498,7 +498,7 @@ impl<T: Decide> Pivot<'_, T> {
                 // A nearer window may clear; the first reading in band is
                 // the refusal's where none does.
                 Err(diag) => {
-                    in_band.get_or_insert(diag);
+                    in_band.get_or_insert(diag.erased());
                 }
             }
             s_w = s_w * T::from_f64(0.5);

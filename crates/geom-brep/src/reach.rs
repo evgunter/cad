@@ -37,8 +37,9 @@
 //! at the bound from above for every sign, and in that this door takes
 //! only readings of that shape.
 
+use geom_core::decision::Names;
 use geom_core::scalar_map::MapScalar as _;
-use geom_core::{Band, Decide, Decided, Indeterminate, Lever, Margin, Real, Sign, SizedPass};
+use geom_core::{Band, Decide, Decided, Lever, Margin, Real, Sign, SizedPass};
 
 geom_core::decisions! {
     /// What sets a reading's reach.
@@ -357,13 +358,13 @@ impl Acts for ZeroAsPositive {
 /// **A decision levered at a reach**: its row, its straddle row, and
 /// which of its signs are one action ([`Acts`]).
 #[derive(Clone, Copy, Debug)]
-pub struct ReachRows<A: Acts> {
+pub struct ReachRows<N, A: Acts> {
     /// The decision's own row: its readings, and a Zero no bound from
     /// above stands behind.
-    pub name: &'static str,
+    pub name: N,
     /// The straddle row: a Zero at the bound from below against a sign at
     /// the bound from above it acts on otherwise.
-    pub straddle: &'static str,
+    pub straddle: N,
     /// Which signs are one action, and so what the door answers.
     pub acts: A,
 }
@@ -376,12 +377,12 @@ pub struct ReachRows<A: Acts> {
 ///
 /// The reading's escalation at either bound, the straddle, or the Zero
 /// no bound from above stands behind.
-pub fn decide_at_reach<T: Decide, A: Acts>(
-    rows: ReachRows<A>,
+pub fn decide_at_reach<N: Names, T: Decide, A: Acts>(
+    rows: ReachRows<N, A>,
     reading: Levered<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<A::Answer, Indeterminate> {
+) -> Result<A::Answer, N::Escalation> {
     let lower = geom_core::k_stats::decide_reported(rows.name, reading.at(reach.below()), band)?;
     if lower.sign != Sign::Zero {
         return Ok(A::answer(lower));
@@ -402,18 +403,18 @@ pub fn decide_at_reach<T: Decide, A: Acts>(
 ///
 /// The reading's escalation at the bound from above, the straddle, or the
 /// Zero no bound from above stands behind.
-pub fn decide_past_a_zero<T: Decide, A: Acts>(
-    rows: ReachRows<A>,
+pub fn decide_past_a_zero<N: Names, T: Decide, A: Acts>(
+    rows: ReachRows<N, A>,
     lower: Decided,
     reading: Levered<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<A::Answer, Indeterminate> {
+) -> Result<A::Answer, N::Escalation> {
     debug_assert_eq!(
         lower.sign,
         Sign::Zero,
         "{}: a Zero to decide further",
-        rows.name
+        rows.name.predicate().name()
     );
     if reach.is_exact() {
         return Ok(A::answer(lower));

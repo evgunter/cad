@@ -1980,7 +1980,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "Escalated",
             NodeErrorKind::Escalated {
-                source: named(editor_core::EvalRead::RevolveFullTurn.key()),
+                source: named(editor_core::EvalRead::RevolveFullTurn),
             },
         ),
         row(
@@ -1992,7 +1992,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PlacementAxisEscalated",
             NodeErrorKind::PlacementAxisEscalated {
-                source: named(editor_core::EvalRead::DirectionNorm.key()),
+                source: named(editor_core::EvalRead::DirectionNorm),
             },
         ),
         row(
@@ -2392,7 +2392,7 @@ fn tube() -> Vec<(String, NodeErrorKind)> {
             "Escalated",
             E::Escalated {
                 decision: sweep::TubeDecision::WindowSpan,
-                source: named(sweep::TubeDecision::WindowSpan.key()),
+                source: named(sweep::TubeDecision::WindowSpan),
             },
         ),
         (
@@ -2742,7 +2742,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                         geom_core::OrthonormalizeError {
                             axis: geom_core::OrthoAxis::V,
                             error: geom_core::UnitVec3Error::Escalated(payloads::named(
-                                geom::EllipseFrame::Basis.key(),
+                                geom::EllipseFrame::Basis,
                             )),
                         },
                     )),
@@ -4607,7 +4607,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: EscalationSite::Segment(a),
                 gate: profile::Gate::VertexSeparation,
-                source: named(profile::Gate::VertexSeparation.key()),
+                source: named(profile::Gate::VertexSeparation),
             },
         ),
         (
@@ -4615,7 +4615,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: EscalationSite::SegmentPair(a, b),
                 gate: profile::Gate::CollinearOverlap,
-                source: named(profile::Gate::CollinearOverlap.key()),
+                source: named(profile::Gate::CollinearOverlap),
             },
         ),
         ("Structure", E::Structure(structure_refusal())),
@@ -4648,7 +4648,7 @@ fn structure_refusal_indeterminate() -> profile::StructureRefusal {
         },
         kind: StructureRefusalKind::Indeterminate {
             gate: profile::Gate::LoopOrientation,
-            source: payloads::named(profile::Gate::LoopOrientation.key()),
+            source: payloads::named(profile::Gate::LoopOrientation),
         },
     }
 }
@@ -4884,7 +4884,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             P::Escalated {
                 site: profile::EscalatedAt::Door,
                 gate: profile::Gate::RaySide,
-                source: named(profile::Gate::RaySide.key()),
+                source: named(profile::Gate::RaySide),
             },
         ),
         (
@@ -5695,7 +5695,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated",
             NamingError::Escalated {
-                source: named(editor_core::NameRead::OnMemberEdge.key()),
+                source: named(editor_core::NameRead::OnMemberEdge),
             },
         ),
     ];

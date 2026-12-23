@@ -589,12 +589,12 @@ impl<T: geom_core::Real> Surface<T> {
 ///
 /// What [`crate::half_angle::certified_subdivision_past`] refuses for
 /// the turn as a whole.
-pub(crate) fn walk<T: Decide>(
+pub(crate) fn walk<N: geom_core::decision::Names, T: Decide>(
     conic: &dyn Conic<T>,
     surface: Surface<T>,
     residual: &dyn Fn(T) -> T,
     (t0, t1): (T, T),
-    (degree, rows): (u8, &SubdivisionRows),
+    (degree, rows): (u8, &SubdivisionRows<N>),
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     let distance = ConicDistance::new(conic, surface);

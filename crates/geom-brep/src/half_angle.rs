@@ -251,9 +251,9 @@ pub enum LocalJet<'a, T> {
 /// in a wrapper, not a row bundle; a crate's `rows` registry holds bundles
 /// alone. Plain sites' uniqueness is the tree-wide census's question
 /// (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
-pub struct RootSlack<'a, T> {
+pub struct RootSlack<'a, N, T> {
     /// The row the slack is decided under.
-    pub row: &'static str,
+    pub row: N,
     /// The surface's residual, with a running bound on its rounding.
     pub residual: &'a dyn Fn(T) -> Rounded<T>,
     /// The ceiling on `|F| / |residual|` near the surface.
@@ -351,11 +351,11 @@ const POLE_CANDIDATES: u32 = 32;
 /// quartic's count and roots are not read, and [`certified_subdivision`]
 /// decides the roots in the residual's own metres.
 #[allow(clippy::too_many_lines)] // the anchor search and the quartic, one walk
-fn ladder_roots<T: Decide>(
+fn ladder_roots<N: geom_core::decision::Names, T: Decide>(
     f: &geom::ConicPoly<T>,
     residual: &impl Fn(T) -> T,
     frame: &HalfAngleFrame<'_, T>,
-    rows: &HalfAngleRows,
+    rows: &HalfAngleRows<N>,
     band: Band,
 ) -> Result<(), Indeterminate> {
     let HalfAngleFrame {
@@ -590,12 +590,12 @@ pub(crate) const SPLITS: [geom_core::Lit; 9] = [
 /// own rows pass as `None`), and the meterless walks are the ruling
 /// charts' uncharged reading, which only chooses a refusal's row, and
 /// the rows.
-pub fn certified_subdivision<T: Decide>(
+pub fn certified_subdivision<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
-    rows: &SubdivisionRows,
-    slack: Option<&RootSlack<'_, T>>,
+    rows: &SubdivisionRows<N>,
+    slack: Option<&RootSlack<'_, N, T>>,
     band: Band,
 ) -> Result<TrigRoots<T>, RootRefusal> {
     subdivision(terms, residual, frame, rows, slack, None, false, band)
@@ -616,12 +616,12 @@ pub fn certified_subdivision<T: Decide>(
 ///
 /// As [`certified_subdivision`], for the turn as a whole: no first cut,
 /// the piece budget, or an impossible count where every piece was read.
-pub fn certified_subdivision_past<T: Decide>(
+pub fn certified_subdivision_past<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
-    rows: &SubdivisionRows,
-    slack: Option<&RootSlack<'_, T>>,
+    rows: &SubdivisionRows<N>,
+    slack: Option<&RootSlack<'_, N, T>>,
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     subdivision(terms, residual, frame, rows, slack, None, true, band).map(|walk| ReadPast {
@@ -645,12 +645,12 @@ pub fn certified_subdivision_past<T: Decide>(
 ///
 /// [`RootRefusal::Escalated`], the ladder's in-band sign, and what
 /// [`certified_subdivision_past`] refuses for the turn as a whole.
-pub fn half_angle_roots_past<T: Decide>(
+pub fn half_angle_roots_past<N: geom_core::decision::Names, T: Decide>(
     f: &geom::ConicPoly<T>,
     residual: impl Fn(T) -> T,
     frame: HalfAngleFrame<'_, T>,
-    rows: &HalfAngleRows,
-    slack: &RootSlack<'_, T>,
+    rows: &HalfAngleRows<N>,
+    slack: &RootSlack<'_, N, T>,
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     ladder_roots(f, &residual, &frame, rows, band)?;
@@ -841,12 +841,12 @@ impl<T: Real> Walk<T> {
 ///
 /// As [`certified_subdivision`], and [`RootRefusal::Touch`] where the
 /// stretch's bound reads in the band's gap.
-pub fn certified_subdivision_touching<T: Decide>(
+pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
-    rows: &SubdivisionRows,
-    touch: &TouchRows,
+    rows: &SubdivisionRows<N>,
+    touch: &TouchRows<N>,
     band: Band,
 ) -> Result<Touching<T>, RootRefusal> {
     subdivision(terms, residual, frame, rows, None, Some(touch), false, band).map(Walk::held)
@@ -855,13 +855,13 @@ pub fn certified_subdivision_touching<T: Decide>(
 /// [`certified_subdivision`]'s walk, placing touches where `touch` is
 /// given ([`certified_subdivision_touching`]).
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // one walk: the cut, the pieces, the bisection
-fn subdivision<T: Decide>(
+fn subdivision<N: geom_core::decision::Names, T: Decide>(
     terms: Terms<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &SubdivisionFrame<T>,
-    rows: &SubdivisionRows,
-    slack: Option<&RootSlack<'_, T>>,
-    touch: Option<&TouchRows>,
+    rows: &SubdivisionRows<N>,
+    slack: Option<&RootSlack<'_, N, T>>,
+    touch: Option<&TouchRows<N>>,
     past: bool,
     band: Band,
 ) -> Result<Walk<T>, RootRefusal> {
@@ -941,7 +941,7 @@ fn subdivision<T: Decide>(
         Ok(Sign::Zero) => None,
         Err(diag) => {
             if first_in_gap.get().is_none() {
-                first_in_gap.set(Some(diag));
+                first_in_gap.set(Some(N::erase(diag)));
             }
             None
         }
@@ -1092,11 +1092,11 @@ fn subdivision<T: Decide>(
             let bracket = Bisected { lo, hi, speed_hi };
             match decide(rows.side(), Margin::of(residual(root)), band) {
                 Ok(Sign::Zero) => {}
-                Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),
+                Err(diag) => return Step::Stop((None, RootRefusal::Touch(N::erase(diag)))),
                 // Definitely off beside a sign change: the residual's
                 // step between adjacent scalars is past the band.
                 Ok(Sign::Positive | Sign::Negative) => {
-                    return Step::Stop((None, Unsettled::Meter { row: rows.side() }.into()));
+                    return Step::Stop((None, Unsettled::Meter { row: rows.side().predicate().name() }.into()));
                 }
             }
             if let Some(meter) = slack {
@@ -1130,7 +1130,7 @@ fn subdivision<T: Decide>(
                                     speed_hi,
                                 },
                             }),
-                            Unsettled::Meter { row: meter.row }.into(),
+                            Unsettled::Meter { row: meter.row.predicate().name() }.into(),
                         ));
                     }
                 }
@@ -1189,7 +1189,7 @@ fn subdivision<T: Decide>(
                             });
                             return Step::Settled;
                         }
-                        Err(diag) => return Step::Stop((None, RootRefusal::Touch(diag))),
+                        Err(diag) => return Step::Stop((None, RootRefusal::Touch(N::erase(diag)))),
                         Ok(Sign::Positive | Sign::Negative) => {}
                     }
                 }
@@ -1271,7 +1271,7 @@ mod subdivision_guard_rows {
     use super::fixture::{DegreeTwo, TrigPoly};
     use super::*;
 
-    const ROWS: SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+    const ROWS: SubdivisionRows<crate::ConicQuadricRead> = *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
     fn walk(
         f: &TrigPoly<f64>,
@@ -1622,7 +1622,7 @@ mod subdivision_guard_rows {
             residual_reach: None,
         };
         let residual = |t: f64| Rounded::exact((t - a).sin());
-        let walk = |slack: Option<&RootSlack<'_, f64>>| {
+        let walk = |slack: Option<&RootSlack<'_, _, f64>>| {
             certified_subdivision(
                 Terms::Local(Local {
                     at: LocalJet::Read(&read),
@@ -1951,7 +1951,7 @@ mod review_5993_recut_rows {
     use super::fixture::{DegreeTwo, TrigPoly};
     use super::*;
 
-    const ROWS: SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+    const ROWS: SubdivisionRows<crate::ConicQuadricRead> = *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
     fn walk(f: &TrigPoly<f64>, eps: f64) -> Result<TrigRoots<f64>, RootRefusal> {
         let frame = SubdivisionFrame {
@@ -2143,7 +2143,7 @@ mod review3_fault_rows {
     use super::fixture::DegreeTwo;
     use super::*;
 
-    const ROWS: SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+    const ROWS: SubdivisionRows<crate::ConicQuadricRead> = *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
     #[test]
     #[ignore = "review probe"]

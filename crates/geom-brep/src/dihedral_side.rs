@@ -350,7 +350,7 @@ fn foot_normal<T: Decide>(
     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_normal: a foot
     //   the side's normal is read at, to decide; a place held at T
     let uv = (T::from_computed(foot.u), T::from_computed(foot.v));
-    chart_point_normal(chart, sense, uv, p, reach, SideRead::Foot.key(), band).map_err(|refusal| {
+    chart_point_normal(chart, sense, uv, p, reach, SideRead::Foot, band).map_err(|refusal| {
         match refusal {
             ChartPointRefusal::Irregular(reading) | ChartPointRefusal::Crease(reading) => {
                 SideEscalation::Crease { role, reading }
@@ -392,13 +392,13 @@ pub enum ChartPointRefusal {
 /// # Errors
 ///
 /// [`ChartPointRefusal`], as its variants say.
-pub fn chart_point_normal<T: Decide>(
+pub fn chart_point_normal<N: geom_core::decision::Names, T: Decide>(
     chart: &NurbsSurface<T>,
     sense: crate::FaceSense,
     (u, v): (T, T),
     p: Point3<T>,
     reach: Lever<T>,
-    name: &'static str,
+    name: N,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), ChartPointRefusal> {
     let jet =
@@ -407,7 +407,7 @@ pub fn chart_point_normal<T: Decide>(
     {
         Ok((Magnitude::Zero, _)) => {}
         Ok((Magnitude::Positive, margin)) => return Err(ChartPointRefusal::Apart(margin)),
-        Err(diag) => return Err(ChartPointRefusal::Undecided(diag)),
+        Err(diag) => return Err(ChartPointRefusal::Undecided(N::erase(diag))),
     }
     chart_normal_at(chart, sense, &jet, (u, v), reach, band).map_err(ChartPointRefusal::Crease)
 }
@@ -479,13 +479,13 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 /// # Errors
 ///
 /// [`chart_point_normal`]'s.
-pub fn chart_point_normal_at<T: Decide<Value = T>>(
+pub fn chart_point_normal_at<N: geom_core::decision::Names, T: Decide<Value = T>>(
     chart: &NurbsSurface<T>,
     sense: crate::FaceSense,
     (u, v): (f64, f64),
     p: Point3<T>,
     reach: Lever<T>,
-    name: &'static str,
+    name: N,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), ChartPointRefusal> {
     chart_point_normal(
@@ -557,11 +557,11 @@ pub fn chart_normal_at<T: Decide>(
 
 /// A length the foot lies within: `Some` with its reading where the band
 /// does not decide it positive (zero or in band), `None` past the band.
-fn near_as<T: Decide>(name: &'static str, distance: T, band: Band) -> Option<CreaseReading> {
+fn near_as<N: geom_core::decision::Names, T: Decide>(name: N, distance: T, band: Band) -> Option<CreaseReading> {
     match crate::dihedral::decide_magnitude_reported(name, Margin::of(distance), band) {
         Ok((Magnitude::Positive, _)) => None,
         Ok((Magnitude::Zero, margin)) => Some(Ok(margin)),
-        Err(diag) => Some(Err(diag)),
+        Err(diag) => Some(Err(N::erase(diag))),
     }
 }
 
@@ -755,10 +755,10 @@ pub(crate) enum Runs {
 /// unreadable. It is taken back from the funnel door, which records it
 /// on the frame's log as it records any unreadable margin; an unreadable
 /// margin never classifies positive.
-pub(crate) fn unread(name: &'static str, band: Band) -> Indeterminate {
-    crate::dihedral::decide_positive(name, Margin::of(f64::NAN), band)
+pub(crate) fn unread<N: geom_core::decision::Names>(name: N, band: Band) -> Indeterminate {
+    N::erase(crate::dihedral::decide_positive(name, Margin::of(f64::NAN), band)
         .err()
-        .unwrap_or_else(|| unreachable!("an unreadable margin never classifies positive"))
+        .unwrap_or_else(|| unreachable!("an unreadable margin never classifies positive")))
 }
 
 /// `jet`, gated where its normal is defined and well-conditioned: past
@@ -772,10 +772,19 @@ fn conditioned<T: Decide>(
     reach: T,
     band: Band,
 ) -> Result<SurfaceJet<T>, Indeterminate> {
-    let gate = |name, length: T| crate::dihedral::decide_positive(name, Margin::of(length), band);
-    gate(SideRead::Regular, irregular_reach(&jet, reach)).map_err(Escalation::erased)?;
+    crate::dihedral::decide_positive(
+        SideRead::Regular,
+        Margin::of(irregular_reach(&jet, reach)),
+        band,
+    )
+    .map_err(Escalation::erased)?;
     let sine = jet.du.cross(jet.dv).norm() / (jet.du.norm() * jet.dv.norm());
-    gate(WedgeChartRead::Conditioning, sine * reach).map_err(Escalation::erased)?;
+    crate::dihedral::decide_positive(
+        WedgeChartRead::Conditioning,
+        Margin::of(sine * reach),
+        band,
+    )
+    .map_err(Escalation::erased)?;
     Ok(jet)
 }
 
@@ -1000,13 +1009,13 @@ fn side_of_line<T: Decide>(
             band,
         )
         .map(|sign| sign == geom_core::Sign::Positive)
-        .map_err(Err)
+        .map_err(|cause| Err(cause.erased()))
     };
     let above = (line.run, RunSide::Above);
     Ok(match line.seam_end {
         None => {
-            let up = past(hi - line.at, above).map_err(Escalation::erased)?;
-            let down = past(line.at - lo, (line.run, RunSide::Below)).map_err(Escalation::erased)?;
+            let up = past(hi - line.at, above)?;
+            let down = past(line.at - lo, (line.run, RunSide::Below))?;
             match (up, down) {
                 (true, false) => Some(above),
                 (false, true) => Some((line.run, RunSide::Below)),
@@ -1014,8 +1023,8 @@ fn side_of_line<T: Decide>(
             }
         }
         Some((last, end)) => {
-            let off_first = past(lo - line.at, above).map_err(Escalation::erased)?;
-            let off_last = past(end - hi, (last, RunSide::Below)).map_err(Escalation::erased)?;
+            let off_first = past(lo - line.at, above)?;
+            let off_last = past(end - hi, (last, RunSide::Below))?;
             match (off_first, off_last) {
                 (false, true) => Some(above),
                 (true, false) => Some((last, RunSide::Below)),

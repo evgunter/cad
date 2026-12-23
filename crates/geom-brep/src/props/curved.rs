@@ -1323,13 +1323,13 @@ fn rim_dir(s: NonzeroSign, forward: bool) -> NonzeroSign {
 /// because it is about the REFUSAL and not the decision — and because
 /// `tools/k-lint`'s `predicate_roster` reads a mint's margin as the
 /// funnel call's second argument, deliberately by spelling.
-fn classify_as<T: Decide>(
-    name: &'static str,
+fn classify_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     check: PropsCheck,
 ) -> Result<Sign, PropsError> {
-    decide(name, margin, band).map_err(|cause| PropsError::Escalated { cause, check })
+    decide(name, margin, band).map_err(|cause| PropsError::Escalated { cause: N::erase(cause), check })
 }
 
 /// **Which premise a consistency residual checks** — the split
@@ -1367,15 +1367,15 @@ impl Premise {
 
 /// Require a consistency residual of `premise` to be coincident with
 /// zero.
-fn require_zero<T: Decide>(
-    name: &'static str,
+fn require_zero<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     premise: Premise,
 ) -> Result<(), PropsError> {
     match classify_as(name, margin, band, premise.check())? {
         Sign::Zero => Ok(()),
-        Sign::Positive | Sign::Negative => Err(premise.refusal(name)),
+        Sign::Positive | Sign::Negative => Err(premise.refusal(name.predicate().name())),
     }
 }
 
@@ -2142,8 +2142,8 @@ fn cylinder_holes<T: Decide>(
 /// check, and so does the cone, as a band's rim ([`require_cone_holes`]);
 /// the torus's every loop already closes in its lift. The whole is
 /// read under `whole_name`, the predicate its kind meters a side with.
-pub(super) fn require_holes_wound_against<T: Decide>(
-    whole_name: &'static str,
+pub(super) fn require_holes_wound_against<N: geom_core::decision::Names, T: Decide>(
+    whole_name: N,
     whole: (T, T),
     holes: &[(T, T)],
     band: Band,
@@ -2172,8 +2172,8 @@ fn require_holes_against<T: Decide>(
 
 /// The sign of a region's mean width `2·A/P` under `name`: its signed
 /// `area` (m²) over its boundary `length`.
-pub(super) fn mean_width_side<T: Decide>(
-    name: &'static str,
+pub(super) fn mean_width_side<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     (area, length): (T, T),
     band: Band,
 ) -> Result<Sign, PropsError> {
@@ -2734,18 +2734,18 @@ fn apex_loop_sweep<T: Decide>(total: T, arm: T, band: Band) -> Result<NonzeroSig
     let (sense, extent) =
         Extent::decide_signed(ConeFaceRead::ApexLoopNet, total, InfSpeed::new(arm), band)
             .map_err(
-                |cause: geom_core::Indeterminate| match cause.margin.rejected_sign() {
+                |e: geom_core::decision::Escalation<ConeFaceRead>| match e.source().margin.rejected_sign() {
                     Some(Sign::Zero) => PropsError::ConeLoop {
                         what: ConeFaceRead::ApexLoopNet.key(),
                     },
-                    _ => escalated(cause),
+                    _ => escalated(e.erased()),
                 },
             )?;
-    let sweep = ConeFaceRead::ApexLoopSweep.key();
+    let sweep = ConeFaceRead::ApexLoopSweep;
     match Period::angle().not_over(TurnRows::exact(sweep), extent, Exact::new(arm), band) {
         Ok(true) => Ok(sense),
-        Ok(false) => Err(PropsError::ConeLoop { what: sweep }),
-        Err(undecided) => Err(escalated(undecided.diag)),
+        Ok(false) => Err(PropsError::ConeLoop { what: sweep.key() }),
+        Err(undecided) => Err(escalated(undecided.diag.erased())),
     }
 }
 
@@ -3369,7 +3369,7 @@ fn require_cone_conic_spans<T: Decide>(
                 let Some(floor) = geom::carrier_speed::speed_floor(ellipse) else {
                     unreachable!("`speed_floor` answers an ellipse")
                 };
-                let rows = crate::rows::PROPS_CONE_ELLIPSE_SPAN_WINDING.rows();
+                let rows = crate::rows::PROPS_CONE_ELLIPSE_SPAN_WINDING;
                 require_span_within_period(
                     (e.t0, e.t1),
                     floor,
@@ -3377,7 +3377,7 @@ fn require_cone_conic_spans<T: Decide>(
                         let rate = geom::carrier_speed::turn_defect_rate(ellipse, e.t0, extent);
                         (rate, rows)
                     },
-                    ConeFaceRead::EllipseSpanForward.key(),
+                    ConeFaceRead::EllipseSpanForward,
                     band,
                     |what| PropsError::ConeLoop { what },
                 )?;
@@ -4593,8 +4593,8 @@ fn triangle_solid_angle<T: Real>(q: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
 /// Require a solid angle (sr) to be definitely positive, levered by the
 /// sphere radius; a refusal is [`PropsError::SphereLoop`] named by the
 /// predicate.
-fn require_solid_angle_as<T: Decide>(
-    name: &'static str,
+fn require_solid_angle_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     angle: T,
     arm: Lever<T>,
     band: Band,
@@ -4606,7 +4606,7 @@ fn require_solid_angle_as<T: Decide>(
         PropsCheck::Inventory,
     )? {
         Sign::Positive => Ok(()),
-        Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop { what: name }),
+        Sign::Zero | Sign::Negative => Err(PropsError::SphereLoop { what: name.predicate().name() }),
     }
 }
 
@@ -4768,8 +4768,8 @@ fn sphere_loop_uncusped<T: Decide>(
             r_c,
             band,
             [
-                SphereFaceRead::ArcSpanForward.key(),
-                SphereFaceRead::ArcSpanWinding.key(),
+                SphereFaceRead::ArcSpanForward,
+                SphereFaceRead::ArcSpanWinding,
             ],
             |what| PropsError::SphereLoop { what },
         )?;
@@ -4831,14 +4831,14 @@ fn sphere_loop_uncusped<T: Decide>(
 
 /// Require a premise of [`sphere_loop`] to read zero, refusing as
 /// [`PropsError::SphereLoop`] named by the predicate.
-fn require_on_loop<T: Decide>(
-    name: &'static str,
+fn require_on_loop<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
 ) -> Result<(), PropsError> {
     match classify_as(name, margin, band, PropsCheck::Inventory)? {
         Sign::Zero => Ok(()),
-        Sign::Positive | Sign::Negative => Err(PropsError::SphereLoop { what: name }),
+        Sign::Positive | Sign::Negative => Err(PropsError::SphereLoop { what: name.predicate().name() }),
     }
 }
 
@@ -4897,7 +4897,7 @@ enum CuspRefused {
 /// A loop of one arc joins it to itself, a turn of nothing.
 fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), CuspRefused> {
     use crate::chart_singularity::CuspKind;
-    let passes = |kind: CuspKind, what: &'static str, margin: Margin<T>| match decide_reported(
+    let passes = |kind: CuspKind, what: SphereFaceRead, margin: Margin<T>| match decide_reported(
         what, margin, band,
     ) {
         Ok(Decided {
@@ -4905,11 +4905,14 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
             ..
         }) => Ok(()),
         Ok(Decided { margin, .. }) => Err(CuspRefused::Zero {
-            what,
+            what: what.key(),
             kind,
             zero: crate::recourse::Classified { margin, band },
         }),
-        Err(cause) => Err(CuspRefused::Banded { kind, cause }),
+        Err(cause) => Err(CuspRefused::Banded {
+            kind,
+            cause: cause.erased(),
+        }),
     };
     if lp.arcs.len() < 2 {
         return Ok(());
@@ -5808,7 +5811,7 @@ fn require_rim_span<T: Decide>(
         (e.t0, e.t1),
         r_c,
         band,
-        [RimRead::SpanForward.key(), RimRead::SpanWinding.key()],
+        [RimRead::SpanForward, RimRead::SpanWinding],
         |what| PropsError::SpanUncertified { what },
     )
 }
@@ -5829,7 +5832,7 @@ fn require_meridian_span<T: Decide>(
         (e.t0, e.t1),
         radius,
         band,
-        [MeridianRead::SpanForward.key(), MeridianRead::SpanWinding.key()],
+        [MeridianRead::SpanForward, MeridianRead::SpanWinding],
         |what| PropsError::SpanUncertified { what },
     )
     .map(|_| ())
@@ -5838,11 +5841,11 @@ fn require_meridian_span<T: Decide>(
 /// [`require_span_within_period`] on a circle of radius `radius`, whose
 /// speed is its radius everywhere: the forward half at it, the turn at
 /// [`Exact`].
-fn require_circle_span<T: Decide>(
+fn require_circle_span<N: geom_core::decision::Names, T: Decide>(
     span: (T, T),
     radius: T,
     band: Band,
-    [forward, winding]: [&'static str; 2],
+    [forward, winding]: [N; 2],
     refuse: fn(&'static str) -> PropsError,
 ) -> Result<Extent<T>, PropsError> {
     require_span_within_period(
@@ -5888,11 +5891,11 @@ fn require_circle_span<T: Decide>(
 /// The torus decides the same pair for a span it reconstructs across
 /// pieces (`MeridianRead::PiecesForward`,
 /// `MeridianRead::PiecesWinding`, [`fold_chain`]).
-fn require_span_within_period<T: Decide, R: TurnRate<T>>(
+fn require_span_within_period<N: geom_core::decision::Names, T: Decide, R: TurnRate<T>>(
     (t0, t1): (T, T),
     forward_rate: InfSpeed<T>,
-    rate: impl FnOnce(Extent<T>) -> (R, TurnRows<R::Straddle<&'static str>>),
-    forward: &'static str,
+    rate: impl FnOnce(Extent<T>) -> (R, TurnRows<R::Straddle<N>, N>),
+    forward: N,
     band: Band,
     refuse: fn(&'static str) -> PropsError,
 ) -> Result<Extent<T>, PropsError> {
@@ -5901,17 +5904,17 @@ fn require_span_within_period<T: Decide, R: TurnRate<T>>(
         check: PropsCheck::Inventory,
     };
     let extent = Extent::forward(forward, t0, t1, forward_rate, band).map_err(|n| match n {
-        NotForward::Undecided(cause) => escalated(cause),
-        NotForward::Zero(_) | NotForward::Reversed(_) => refuse(forward),
+        NotForward::Undecided(cause) => escalated(N::erase(cause)),
+        NotForward::Zero(_) | NotForward::Reversed(_) => refuse(forward.predicate().name()),
     })?;
     let (rate, rows) = rate(extent);
     if Period::angle()
         .not_over(rows, extent, rate, band)
-        .map_err(|undecided| escalated(undecided.diag))?
+        .map_err(|undecided| escalated(N::erase(undecided.diag)))?
     {
         Ok(extent)
     } else {
-        Err(refuse(rows.turn()))
+        Err(refuse(rows.turn().predicate().name()))
     }
 }
 
@@ -7961,9 +7964,9 @@ mod ruling_scale_rows {
                     (
                         false,
                         Err(PropsError::NotIsoRectangle {
-                            what: MeridianRead::Generator.key(),
+                            what,
                         }),
-                    ) => {}
+                    ) if *what == MeridianRead::Generator.key() => {}
                     _ => panic!("shift {shift:e}, dir ×{k}: {read:?}"),
                 }
             }

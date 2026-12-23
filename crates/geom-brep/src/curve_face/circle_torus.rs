@@ -79,7 +79,6 @@
 //!   width, refused `Unsettled` (module docs of [`super::circle_roots`],
 //!   "The half-angle ladder, and the subdivision that answers").
 
-use crate::curve_face::pose::EdgeFacePose;
 use geom::Conic;
 use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
@@ -111,7 +110,7 @@ geom_core::decisions! {
 }
 
 /// The circle × torus lane's ladder rows.
-const CIRCLE_TORUS_ROWS: crate::half_angle::SubdivisionRows = crate::rows::CIRCLE_TORUS;
+const CIRCLE_TORUS_ROWS: crate::half_angle::SubdivisionRows<crate::curve_face::circle_torus::CircleTorusRead> = crate::rows::CIRCLE_TORUS;
 
 /// The refusal of a carrier or a surface of a kind the door does not
 /// read.

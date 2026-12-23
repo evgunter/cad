@@ -58,9 +58,7 @@
 //! never disagree with the vertices by more than ε without failing
 //! loudly.
 
-use crate::ssi::certify::SectionLimbRead;
-use crate::curve_face::composite::walk::CompositeRead;
-use crate::dihedral::WedgeRead;
+use crate::curve_face::CompositeRead;
 use crate::pcurve_cache::EnvelopeRead;
 use geom::Curve3;
 use geom::Surface;
@@ -5143,7 +5141,7 @@ fn mapped_source<T: Decide>(
         return Ok(());
     };
     check_residual(
-        CertifyRead::MappedSource.key(),
+        CertifyRead::MappedSource,
         CertCheck::MappedSource,
         i,
         Margin::of(p.distance(mc.at_station(i, CERT_SAMPLES - 1))),
@@ -5261,7 +5259,7 @@ fn gap_orientation<T: Decide>(
     // one way `+1`, opposite ways `−1`, and no side refused.
     let (oriented, orientation) = geom_core::k_stats::detached(|| {
         let reading = crate::dihedral::gradient_alignment(
-            CertifyRead::TangentGapOrientation.key(),
+            CertifyRead::TangentGapOrientation,
             surf1,
             surf2,
             p,
@@ -5269,7 +5267,7 @@ fn gap_orientation<T: Decide>(
             extent,
             band,
         )?;
-        reading.pairing().map(|pairing| {
+        reading.pairing().map_err(Escalation::erased).map(|pairing| {
             let sign = match pairing {
                 crate::MaterialPairing::Aligned => geom_core::NonzeroSign::Positive,
                 crate::MaterialPairing::Opposed => geom_core::NonzeroSign::Negative,
@@ -6317,7 +6315,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // ---- Check 3: endpoint pinning. ----
     let ends = [
         end_residual(
-            CertifyRead::EndpointStart.key(),
+            CertifyRead::EndpointStart,
             CertCheck::EndpointStart,
             0,
             spec.carrier.eval(t0).distance(start),
@@ -6325,7 +6323,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             &mut max_residual,
         )?,
         end_residual(
-            CertifyRead::EndpointEnd.key(),
+            CertifyRead::EndpointEnd,
             CertCheck::EndpointEnd,
             CERT_SAMPLES - 1,
             spec.carrier.eval(t1).distance(end),
@@ -6374,7 +6372,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             } => {
                 let p = spec.carrier.eval(t);
                 check_residual(
-                    CertifyRead::OnSurface1.key(),
+                    CertifyRead::OnSurface1,
                     CertCheck::SurfaceResidual { surface: *k1 },
                     i,
                     Margin::of(implicit_residual(surf1, p)),
@@ -6382,7 +6380,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     &mut max_residual,
                 )?;
                 check_residual(
-                    CertifyRead::OnSurface2.key(),
+                    CertifyRead::OnSurface2,
                     CertCheck::SurfaceResidual { surface: *k2 },
                     i,
                     Margin::of(implicit_residual(surf2, p)),
@@ -6464,7 +6462,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 }
                 let sigma: T = sign.unit();
                 check_residual(
-                    CertifyRead::TangentGap.key(),
+                    CertifyRead::TangentGap,
                     CertCheck::TangentGap,
                     i,
                     Margin::of(r1 - sigma * r2),
@@ -6472,7 +6470,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     &mut max_residual,
                 )?;
                 check_residual(
-                    CertifyRead::TangentOnSurface1.key(),
+                    CertifyRead::TangentOnSurface1,
                     CertCheck::SurfaceResidual { surface: *k1 },
                     i,
                     Margin::of(r1),
@@ -6480,7 +6478,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     &mut max_residual,
                 )?;
                 check_residual(
-                    CertifyRead::TangentOnSurface2.key(),
+                    CertifyRead::TangentOnSurface2,
                     CertCheck::SurfaceResidual { surface: *k2 },
                     i,
                     Margin::of(r2),
@@ -6563,7 +6561,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     tangent_arm_min =
                         Some(tangent_arm_min.map_or(folded, |least| least.least(folded)));
                     check_residual(
-                        CertifyRead::TangentNormalParallel.key(),
+                        CertifyRead::TangentNormalParallel,
                         CertCheck::TangentParallel,
                         i,
                         Margin::levered_inv(jet.sin_theta, jet.kappa_rel.abs()),
@@ -6592,7 +6590,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             Resolved::Scaffold(mc) => {
                 let p = spec.carrier.eval(t);
                 check_residual(
-                    CertifyRead::MappedSource.key(),
+                    CertifyRead::MappedSource,
                     CertCheck::MappedSource,
                     i,
                     Margin::of(p.distance(mc.at_station(i, CERT_SAMPLES - 1))),
@@ -6625,7 +6623,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 if let StatedChart::None = chart_stated {
                     let q = chart.pcurve.eval(t);
                     check_residual(
-                        EnvelopeRead::MapResidual.key(),
+                        EnvelopeRead::MapResidual,
                         CertCheck::ChartResidual,
                         i,
                         Margin::of(p.distance(surface.eval(q.x, q.y))),
@@ -6658,7 +6656,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             } => {
                 let p = spec.carrier.eval(t);
                 check_residual(
-                    CertifyRead::OnSurface1.key(),
+                    CertifyRead::OnSurface1,
                     CertCheck::SurfaceResidual { surface: *k1 },
                     i,
                     Margin::of(implicit_residual(surf1, p)),
@@ -6666,7 +6664,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     &mut max_residual,
                 )?;
                 check_residual(
-                    CertifyRead::OnSurface2.key(),
+                    CertifyRead::OnSurface2,
                     CertCheck::SurfaceResidual { surface: *k2 },
                     i,
                     Margin::of(implicit_residual(surf2, p)),
@@ -7013,7 +7011,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     } = &resolved
     {
         check_residual(
-            CertifyRead::WitnessOnSurface1.key(),
+            CertifyRead::WitnessOnSurface1,
             CertCheck::WitnessSurfaceResidual { surface: *k1 },
             NOT_A_SAMPLE,
             Margin::of(implicit_residual(surf1, *witness)),
@@ -7021,7 +7019,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             &mut max_residual,
         )?;
         check_residual(
-            CertifyRead::WitnessOnSurface2.key(),
+            CertifyRead::WitnessOnSurface2,
             CertCheck::WitnessSurfaceResidual { surface: *k2 },
             NOT_A_SAMPLE,
             Margin::of(implicit_residual(surf2, *witness)),
@@ -7030,7 +7028,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
         let mid = spec.carrier.mid_point(t0, t1);
         check_residual(
-            CertifyRead::WitnessAtMid.key(),
+            CertifyRead::WitnessAtMid,
             CertCheck::WitnessMidpoint,
             (CERT_SAMPLES - 1) / 2,
             Margin::of(mid.distance(*witness)),
@@ -7050,7 +7048,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     if let Resolved::PairNurbs { witness, .. } = &resolved {
         let mid = spec.carrier.mid_point(t0, t1);
         check_residual(
-            CertifyRead::WitnessAtMid.key(),
+            CertifyRead::WitnessAtMid,
             CertCheck::WitnessMidpoint,
             (CERT_SAMPLES - 1) / 2,
             Margin::of(mid.distance(*witness)),
@@ -7067,7 +7065,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     } = &resolved
     {
         check_residual(
-            CertifyRead::WitnessOnSurface1.key(),
+            CertifyRead::WitnessOnSurface1,
             CertCheck::WitnessSurfaceResidual {
                 surface: *partner_key,
             },
@@ -7078,7 +7076,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
         let mid = spec.carrier.mid_point(t0, t1);
         check_residual(
-            CertifyRead::WitnessAtMid.key(),
+            CertifyRead::WitnessAtMid,
             CertCheck::WitnessMidpoint,
             (CERT_SAMPLES - 1) / 2,
             Margin::of(mid.distance(*witness)),
@@ -11028,7 +11026,7 @@ mod tests {
             CertifyError::Escalated {
                 check: CertCheck::ParamSpan,
                 sample: 0,
-                cause: rejected,
+                cause: rejected.erased(),
             }
             .render(Reading::Build),
             "the stored parameter interval's length at sample 0 escalated: margin 1.5e-12 lies \

@@ -1083,9 +1083,9 @@ fn a_node_the_region_does_not_hold_is_not_listed() {
 /// node between two of its rays lies within the band of both arcs while
 /// decided off the node, and within the band of each arc's end there:
 /// it escalates on its foot's place on the first arc
-/// (`geom_brep::SectionRead::SiteInSpan`), never naming one. A site in the band of the
+/// (`geom_brep::SectionSiteRead::SiteInSpan`), never naming one. A site in the band of the
 /// node itself escalates on its distance from it
-/// (`geom_brep::SectionRead::SiteAtNode`).
+/// (`geom_brep::SectionSiteRead::SiteAtNode`).
 #[test]
 fn a_site_reads_as_a_node_or_as_one_arc() {
     use geom_brep::{SiteReading, SiteRefusal};
@@ -1132,7 +1132,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
     let between = node.point + (node.lines[0] + node.lines[1]).normalize() * 1.3e-4;
     assert_eq!(
         escalates_on(between),
-        Some(geom_brep::SectionRead::SiteInSpan.key()),
+        Some(geom_brep::SectionSiteRead::SiteInSpan.key()),
         "near a node, on two of its arcs: {:?}",
         tight_carried.site(between, tight)
     );
@@ -1140,7 +1140,7 @@ fn a_site_reads_as_a_node_or_as_one_arc() {
     let near = node.point + node.lines[0] * 1.05e-4;
     assert_eq!(
         escalates_on(near),
-        Some(geom_brep::SectionRead::SiteAtNode.key()),
+        Some(geom_brep::SectionSiteRead::SiteAtNode.key()),
         "in band of the node: {:?}",
         tight_carried.site(near, tight)
     );

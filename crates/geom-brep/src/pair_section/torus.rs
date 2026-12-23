@@ -217,7 +217,7 @@ pub fn axis_pose<T: Decide>(
             tilt,
             offset: e,
         });
-    match decide_across_reported([TorusPairRead::AxesOffset.key(), TorusPairRead::AxesOffsetFloor.key()], e, swing, band) {
+    match decide_across_reported([TorusPairRead::AxesOffset, TorusPairRead::AxesOffsetFloor], e, swing, band) {
         Ok((Sign::Zero, margin)) => AxisPose::Coaxial {
             slack: e + swing,
             margin,
@@ -228,10 +228,10 @@ pub fn axis_pose<T: Decide>(
             slack: swing,
         },
         Ok((Sign::Negative, _)) => unreachable!(
-            "`{"section_axes_offset"}` read a distance's floor Negative: the offset is a norm, and its floor \
+            "the axes' offset read a distance's floor Negative: the offset is a norm, and its floor \
              is shrunk toward zero, never past it"
         ),
-        Err(diag) => AxisPose::Undecided(diag),
+        Err(diag) => AxisPose::Undecided(diag.erased()),
     }
 }
 
@@ -376,25 +376,25 @@ impl<T: Real> Ring<T> {
 }
 
 /// The cylinder × torus gap's rows.
-pub(super) const CT_GAP: GapRows = crate::rows::CT_GAP;
+pub(super) const CT_GAP: GapRows<crate::pair_section::torus::TorusPairRead> = crate::rows::CT_GAP;
 /// The torus × torus gap's rows.
-pub(super) const TT_GAP: GapRows = crate::rows::TT_GAP;
+pub(super) const TT_GAP: GapRows<crate::pair_section::torus::TorusPairRead> = crate::rows::TT_GAP;
 /// The sphere × torus gap's row: the closed form's, read across its
 /// rounding.
-const ST_GAP: [&str; 2] = [TorusPairRead::SphereGap.key(), TorusPairRead::SphereGapFloor.key()];
+const ST_GAP: [TorusPairRead; 2] = [TorusPairRead::SphereGap, TorusPairRead::SphereGapFloor];
 
 /// The sweep's verdict as the pose holds it.
-pub(super) fn swept<T: Decide>(
+pub(super) fn swept<N: geom_core::decision::Names, T: Decide>(
     ring: Ring<T>,
     spine: Spine<T>,
     radii: [T; 2],
-    rows: &GapRows,
+    rows: &GapRows<N>,
     band: Band,
 ) -> Result<TorusGap<T>, TorusPoseRefusal> {
     match critical_gap(ring.core(), spine, radii, rows, band) {
         Ok(Gap::Transverse) => Ok(TorusGap::Transverse),
         Ok(Gap::Tangent { margin, at }) => Ok(TorusGap::Tangent {
-            row: rows.gap(),
+            row: rows.gap().predicate().name(),
             margin,
             at: Some(at),
         }),
@@ -437,13 +437,17 @@ impl<T: Real> TorusGap<T> {
 
 /// A closed-form gap: a row decided across its slack, `Zero` a tangency
 /// (at `at`, where one point reads it, else along a parallel).
-fn closed_gap<T: Real>(
-    row: &'static str,
+fn closed_gap<N: geom_core::decision::Names, T: Real>(
+    row: N,
     (sign, margin): (Sign, MarginDiag),
     at: Option<Point3<T>>,
 ) -> TorusGap<T> {
     match sign {
-        Sign::Zero => TorusGap::Tangent { row, margin, at },
+        Sign::Zero => TorusGap::Tangent {
+            row: row.predicate().name(),
+            margin,
+            at,
+        },
         Sign::Positive | Sign::Negative => TorusGap::Transverse,
     }
 }
@@ -657,7 +661,7 @@ impl<T: Decide> SphereTorusPose<T> {
                         coaxial: coaxial.margin,
                         tube,
                     },
-                    closed_gap(TorusPairRead::SphereTube.key(), tube, None),
+                    closed_gap(TorusPairRead::SphereTube, tube, None),
                 )
             } else {
                 (
@@ -792,7 +796,7 @@ fn sphere_gap<T: Decide>(
     let size = ring.size() + radius + rho + h.abs();
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let read =
-        decide_across_reported(ST_GAP, gap, rounding_charge(size), band).map_err(undecided_gap)?;
+        decide_across_reported(ST_GAP, gap, rounding_charge(size), band).map_err(|e| undecided_gap(e.erased()))?;
     let side = (near - far).select_le_zero(T::one(), T::zero() - T::one());
     let at = ring.center + perp / rho * (ring.big_r() * side);
     Ok(closed_gap(ST_GAP[0], read, Some(at)))
@@ -953,7 +957,7 @@ impl<T: Decide> CylinderTorusPose<T> {
                                 coaxial: margin,
                                 wall,
                             },
-                            closed_gap(TorusPairRead::CoaxialWall.key(), wall, None),
+                            closed_gap(TorusPairRead::CoaxialWall, wall, None),
                         )
                     }
                     AxisPose::Parallel { e, toward, slack } => {
@@ -1243,9 +1247,9 @@ impl<T: Decide> TorusTorusPose<T> {
                         r2.r(),
                     );
                     let mut tube = None;
-                    for (row, m) in [(TorusPairRead::TubeReach.key(), tubes.reach()), (TorusPairRead::TubeNest.key(), tubes.internal())] {
+                    for (row, m) in [(TorusPairRead::TubeReach, tubes.reach()), (TorusPairRead::TubeNest, tubes.internal())] {
                         let read = decide_across_reported([row, floor_of(row)], m, slack, band)
-                            .map_err(undecided_gap)?;
+                            .map_err(|e| undecided_gap(e.erased()))?;
                         match (read.0, tube) {
                             (Sign::Zero, _) => {
                                 tube = Some((row, read));
@@ -1316,10 +1320,10 @@ impl<T: Decide> TorusTorusPose<T> {
 }
 
 /// A coaxial tube row's floor row.
-fn floor_of(row: &'static str) -> &'static str {
+fn floor_of(row: TorusPairRead) -> TorusPairRead {
     match row {
-        "section_torus_coaxial_tube_reach" => TorusPairRead::TubeReachFloor.key(),
-        _ => TorusPairRead::TubeNestFloor.key(),
+        TorusPairRead::TubeReach => TorusPairRead::TubeReachFloor,
+        _ => TorusPairRead::TubeNestFloor,
     }
 }
 

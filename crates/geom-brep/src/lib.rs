@@ -279,9 +279,8 @@ pub use locus::{
 };
 pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{ChordRefusal, MappedCurve, MappedSource, SketchLine, SketchSegment, SubRange};
-pub use newell::NewellRead;
 #[cfg(any(test, feature = "test-support"))]
-pub use newell::{NewellError, newell_plane};
+pub use newell::{NewellError, NewellRead, newell_plane};
 pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row, reversed_column,
@@ -312,7 +311,7 @@ pub use pair_section::{
     PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring, SectionComponent, SectionDecision,
     SectionNode, SectionPick, SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd,
     SphereTorusPose, SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance,
-    TT_COINCIDENT, TT_COINCIDENT_FLOOR, TorusCoincidence, TorusData, TorusDatum, TorusDisplacement,
+    TorusCoincidence, TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement,
     TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose, TtStance, Turn, Winding,
     WindsRefusal, ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle,
     coaxial_tangent_kinds, line_tilt, pair_section, plane_torus_closed_form, spline_pair_section,
@@ -395,6 +394,6 @@ pub use within_band::WithinBandRead;
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
 pub use curve_face::{WindowRead, EndRunRead, WallRead, CircleTorusRead, EllipseTorusRead, CompositeRead, ConicQuadricRead, CrossRead, EndRootRead, LinePatchRead, LineQuadricRead, EdgeFacePose, SpiricOvalRead, SplineFaceRead, LiftRead, StretchRead};
 pub use curve_pair::{MeetRead, OnSurfaceRead, PolishRead, EdgePairPose, PairWindowRead, SpanRead, PairWalkRead};
-pub use pair_section::{SectionRead, ConeTorusRead, GapSweepRead, PlaneTorusRead, NurbsSectionRead, CurvedPartnerRead, CellRead, TorusPairRead, TorusArmRead};
+pub use pair_section::{SectionSiteRead, ConeTorusRead, GapSweepRead, PlaneTorusRead, NurbsSectionRead, CurvedPartnerRead, CellRead, TorusPairRead, TorusArmRead};
 pub use intersect::{SectionPoseRead, ConicArcRead};
 pub use ssi::{BoundaryRead, MarchRead, SectionLimbRead, PartnerZeroRead};

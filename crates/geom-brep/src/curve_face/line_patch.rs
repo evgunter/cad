@@ -127,6 +127,7 @@
 
 use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, prove};
 use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
@@ -315,15 +316,15 @@ enum Read {
 
 impl Read {
     /// `x`'s side: under `name` past the band, under `proved` on its sign.
-    fn side_as<T: Decide>(
+    fn side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: Decide>(
         self,
-        name: &'static str,
-        proved: &'static str,
+        name: N,
+        proved: P,
         x: T,
     ) -> Result<Sign, Indeterminate> {
         match self {
-            Self::Past(band) => decide(name, Margin::of(x), band),
-            Self::Proved => prove(proved, Margin::sign_of(x)),
+            Self::Past(band) => decide(name, Margin::of(x), band).map_err(N::erase),
+            Self::Proved => prove(proved, Margin::sign_of(x)).map_err(P::erase),
         }
     }
 }
@@ -331,9 +332,9 @@ impl Read {
 /// Every value read on one side ([`Read::side_as`], under `name` past
 /// the band or under `proved` on the sign): that side, or `None`, with
 /// the first decision in the gap.
-fn one_side_as<T: Decide>(
-    name: &'static str,
-    proved: &'static str,
+fn one_side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: Decide>(
+    name: N,
+    proved: P,
     values: impl Iterator<Item = T>,
     read: Read,
     pending: &mut Option<Indeterminate>,
@@ -1223,7 +1224,7 @@ pub fn read_measured<T: Decide>(
                 unread.push(stretch(
                     &walk,
                     &narrow,
-                    gap.or(pending),
+                    gap.map(Escalation::erased).or(pending),
                     Unsettled::Tangency,
                 ));
             }

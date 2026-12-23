@@ -5,8 +5,8 @@
 //! would merge their samples under it. Names are minted two ways:
 //!
 //! - **as a row bundle's rows**, held in the minting crate's row registry
-//!   (`geom_brep::rows`, `topo::rows`), whose own `const`
-//!   assertion keeps a crate's names distinct;
+//!   (`topo::rows`), whose own `const` assertion keeps a crate's names
+//!   distinct;
 //! - **as a plain site**, a literal at a `k_stats` door.
 //!
 //! This is the one place every minting crate is seen at once, so it is
@@ -20,7 +20,6 @@
 /// Every registry's roster, by crate.
 fn rosters() -> Vec<(&'static str, &'static [&'static [&'static str]])> {
     vec![
-        ("geom-brep", geom_brep::rows::ROSTER),
         ("topo", topo::rows::ROSTER),
     ]
 }

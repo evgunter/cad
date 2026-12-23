@@ -376,9 +376,9 @@ pub fn enters_material<T: Decide>(
 /// [`EntersRead::Enters`]'s rows at a wedge's reach
 /// ([`crate::decide_at_reach`]): entering, exiting and tangent are three
 /// actions.
-pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
-    name: EntersRead::Enters.key(),
-    straddle: EntersRead::EntersStraddle.key(),
+pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<EntersRead, crate::EverySign> = crate::ReachRows {
+    name: EntersRead::Enters,
+    straddle: EntersRead::EntersStraddle,
     acts: crate::EverySign,
 };
 
@@ -405,7 +405,7 @@ pub fn enters_material_at_reach<T: Decide>(
         reach,
         band,
     )
-    .map_err(LeverEscalation::reading)?;
+    .map_err(|e| LeverEscalation::reading(e.erased()))?;
     Ok(match sign {
         Sign::Negative => EntersMaterial::Enters,
         Sign::Positive => EntersMaterial::Exits,
@@ -506,13 +506,13 @@ pub enum ParallelSense {
 /// # Errors
 ///
 /// The funnel's [`Indeterminate`] for an in-band or poisoned margin.
-pub fn normal_alignment<T: Decide>(
-    name: &'static str,
+pub fn normal_alignment<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     dir: Vec3<T>,
     outward_normal: OutwardNormal<T>,
     arm: Lever<T>,
     band: Band,
-) -> Result<NormalAlignment<T>, Indeterminate> {
+) -> Result<NormalAlignment<T>, N::Escalation> {
     let sine = Margin::levered(outward_normal.vec().cross(dir).norm(), arm);
     Ok(
         match crate::dihedral::decide_magnitude_reported(name, sine, band)? {
@@ -972,7 +972,7 @@ mod tests {
             ("reading's rung", LeverEscalation::reading(read(5e-9))),
             (
                 "zero arm, in-band reading",
-                LeverEscalation::arm(gate(1e-9)),
+                LeverEscalation::arm(gate(1e-9).erased()),
             ),
         ];
         for (row, escalation) in unchanged {
@@ -983,8 +983,8 @@ mod tests {
             );
         }
         let (zero, in_band) = (
-            LeverEscalation::arm(gate(5e-10)),
-            LeverEscalation::arm(gate(5e-9)),
+            LeverEscalation::arm(gate(5e-10).erased()),
+            LeverEscalation::arm(gate(5e-9).erased()),
         );
         assert!(
             zero.collapsed_arm().is_some() && in_band.collapsed_arm().is_none(),

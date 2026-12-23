@@ -2757,7 +2757,7 @@ fn measured_ends(
         )
     };
     // An end decided off the plane, and its miss.
-    let off = |decided: &Result<Decided, Indeterminate>| match decided {
+    let off = |decided: &Result<Decided, Escalation<SectionLimbRead>>| match decided {
         Ok(Decided { sign, margin }) if *sign != Sign::Zero => Some(*margin),
         _ => None,
     };
@@ -2894,7 +2894,7 @@ fn upper_bound<T: Decide>(
             margin,
         }) => Ok(margin),
         Ok(Decided { margin, .. }) => Err(limit(margin)),
-        Err(cause) => Err(limit(cause.margin)),
+        Err(cause) => Err(limit(cause.source().margin)),
     }
 }
 
@@ -4047,7 +4047,7 @@ mod tests {
             OneArcRefusal::Count { solutions: 4 },
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
-            OneArcRefusal::Undecided(undecided),
+            OneArcRefusal::Undecided(undecided.erased()),
             OneArcRefusal::AlongSide { chart: 1 },
             OneArcRefusal::EndOnSides { sides: 4 },
             OneArcRefusal::NodeUnclaimed {

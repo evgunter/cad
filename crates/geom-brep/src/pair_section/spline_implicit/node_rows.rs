@@ -1379,7 +1379,7 @@ fn an_ends_ray_is_its_last_boxs_sector_and_its_tangent_agrees() {
     assert_eq!(
         differ,
         Err(SectionError::Pinched {
-            predicate: SectionRead::NodeRay.key()
+            predicate: SectionSiteRead::NodeRay.key()
         }),
         "a tangent leaving along +y with its tube along +x"
     );

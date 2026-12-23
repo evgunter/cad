@@ -135,7 +135,7 @@
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
-use geom_core::decision::Escalation;
+use geom_core::decision::{Decision, Escalation};
 use geom_core::spline::algebra::{dehomogenize, domain_grid_points, range_grid_points};
 use geom_core::spline::compose::{CurveCertData, tensor};
 use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
@@ -685,7 +685,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         }
         limb_verdict(
             SsiLimb::OnLocus,
-            decided,
+            decided.map_err(Escalation::erased),
             || RefusedResidual::Floor(floor),
             at,
         )?;
@@ -707,7 +707,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             at.spans.extend(read.uncleared.iter().copied());
             limb_verdict(
                 arm.value_limb,
-                decided,
+                decided.map_err(Escalation::erased),
                 || RefusedResidual::Floor(floor),
                 at,
             )?;
@@ -719,7 +719,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         at.spans.extend(read.uncleared.iter().copied());
     }
     let upper = read.upper;
-    limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(upper), at)?;
+    limb_verdict(arm.sup_limb, decided.map_err(Escalation::erased), || RefusedResidual::Over(upper), at)?;
     Ok((worst, sup))
 }
 
@@ -1060,10 +1060,10 @@ fn limb_verdict(
 /// definite one, or one undecided on a margin that is a number. A
 /// margin that is no number is no residual a denser carrier answers, so
 /// that refusal stands at once.
-fn locatable(decided: &Result<Decided, geom_core::Indeterminate>) -> bool {
+fn locatable<D: Decision>(decided: &Result<Decided, Escalation<D>>) -> bool {
     match decided {
         Ok(Decided { sign, .. }) => *sign != Sign::Zero,
-        Err(cause) => !cause.margin.is_invalid(),
+        Err(cause) => !cause.source().margin.is_invalid(),
     }
 }
 
@@ -1329,11 +1329,11 @@ pub(crate) fn subdivide<P, E>(
 /// at, and the limb a refusal on the value names.
 pub(crate) struct HullArm {
     /// The bound's predicate.
-    sup: &'static str,
+    sup: SectionLimbRead,
     /// The limb a refusal on the bound names.
     sup_limb: SsiLimb,
     /// The value's predicate.
-    value: &'static str,
+    value: SectionLimbRead,
     /// The limb a refusal on the value names.
     value_limb: SsiLimb,
 }
@@ -1341,18 +1341,18 @@ pub(crate) struct HullArm {
 /// Limb 2 against an analytic operand: its value at a break is the
 /// reader's lower bound on the carrier's distance there, in metres.
 const ANALYTIC_HULL: HullArm = HullArm {
-    sup: SectionLimbRead::HullSup.key(),
+    sup: SectionLimbRead::HullSup,
     sup_limb: SsiLimb::HullSup,
-    value: SectionLimbRead::HullValue.key(),
+    value: SectionLimbRead::HullValue,
     value_limb: SsiLimb::HullValue,
 };
 
 /// Limb 2 against a NURBS operand: its value at a break is the bound's
 /// quantity at a point.
 pub(crate) const CHART_HULL: HullArm = HullArm {
-    sup: SectionLimbRead::HullSupChart.key(),
+    sup: SectionLimbRead::HullSupChart,
     sup_limb: SsiLimb::HullSupChart,
-    value: SectionLimbRead::HullValueChart.key(),
+    value: SectionLimbRead::HullValueChart,
     value_limb: SsiLimb::HullValueChart,
 };
 
@@ -1419,7 +1419,7 @@ pub(crate) fn off_wall(distance: f64, band: Band) -> Option<SsiError> {
             limb,
             margin: geom_core::MarginDiag::value(distance),
         }),
-        Err(cause) if cause.margin.is_invalid() => {
+        Err(cause) if cause.source().margin.is_invalid() => {
             Some(SsiError::CertificateEscalated { limb, cause: cause.erased() })
         }
         Err(_) => None,
@@ -1446,7 +1446,7 @@ pub(crate) fn hull_limb<T: Decide>(
             hull.uncleared(band, &mut at.spans);
             limb_verdict(
                 arm.value_limb,
-                decided,
+                decided.map_err(Escalation::erased),
                 || RefusedResidual::Floor(floor),
                 at,
             )?;
@@ -1465,7 +1465,7 @@ pub(crate) fn hull_limb<T: Decide>(
     if locatable(&decided) {
         hull.uncleared(band, &mut at.spans);
     }
-    limb_verdict(arm.sup_limb, decided, || RefusedResidual::Over(bound), at)?;
+    limb_verdict(arm.sup_limb, decided.map_err(Escalation::erased), || RefusedResidual::Over(bound), at)?;
     Ok(sup)
 }
 
@@ -4654,6 +4654,7 @@ fn tube_transversality<T: Decide>(
         } else {
             decide_reported(SectionLimbRead::TubeTransversalityStraddleEnd, Margin::bound_levered(x, arm), band)
         }
+        .map_err(Escalation::erased)
     };
     let ends = |lower: Result<Decided, _>, upper: Result<Decided, _>| match (lower, upper) {
         (Err(cause), _) | (_, Err(cause)) => BandVerdict::Undecided(cause),
@@ -4672,7 +4673,7 @@ fn tube_transversality<T: Decide>(
             let transversality = Margin::levered(T::from_computed(clearance), arm);
             match decide_reported(SectionLimbRead::TubeTransversality, transversality, band) {
                 Ok(near) if near.sign == Sign::Positive => return Ok(transversality.value()),
-                Ok(near) => ends(Ok(near), end(i.hi()).map_err(Escalation::erased)),
+                Ok(near) => ends(Ok(near), end(i.hi())),
                 Err(cause) => BandVerdict::Undecided(cause.erased()),
             }
         }

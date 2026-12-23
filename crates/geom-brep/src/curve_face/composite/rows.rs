@@ -10,7 +10,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use crate::curve_face::composite::walk::CompositeRead;
+use crate::CompositeRead;
 use core::f64::consts::FRAC_1_SQRT_2;
 
 use geom::{NurbsCurve3, Surface};

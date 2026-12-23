@@ -780,7 +780,7 @@ pub fn departure<T: crate::ScalarLanes>(
             Ok(Sign::Positive) => return Ok(Leaves::Above),
             Ok(Sign::Negative) => return Ok(Leaves::Below),
             Ok(Sign::Zero) => {}
-            Err(diag) => in_band = in_band.or(Some(diag)),
+            Err(diag) => in_band = in_band.or(Some(diag.erased())),
         }
     }
     if in_band.is_none() && run_on(&on, &carrier, (start, stop), band) {

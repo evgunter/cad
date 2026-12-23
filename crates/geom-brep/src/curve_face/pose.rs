@@ -341,20 +341,20 @@ impl PoseRefusal {
 /// the gate's rejection of the zero reading `decided`
 /// ([`geom_core::k_stats::gate_rejection`]), passing only a definite
 /// sign.
-fn zero_band(
+fn zero_band<N: geom_core::decision::Names>(
     rung: PoseRung,
-    name: &'static str,
+    name: N,
     decided: geom_core::Decided,
     band: Band,
 ) -> PoseRefusal {
     PoseRefusal::InBand {
         rung,
-        diag: geom_core::k_stats::gate_rejection(
+        diag: N::erase(geom_core::k_stats::gate_rejection(
             name,
             decided,
             band,
             geom_core::SizedPass::NonZero,
-        ),
+        )),
     }
 }
 
@@ -600,8 +600,8 @@ pub(crate) use crate::curve_pair::pose::TwoEnds as Constant;
 
 /// The one reading of a constant residual ([`Constant`]) decided as
 /// `name`, the spread's gap refusing on `rung`.
-fn constant_residual_as<T: Decide>(
-    name: &'static str,
+fn constant_residual_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     rung: PoseRung,
     (value, spread): (T, T),
     band: Band,
@@ -616,13 +616,15 @@ fn constant_residual_as<T: Decide>(
 /// # Errors
 ///
 /// [`PoseRefusal::InBand`] on `rung` where either is in the band's gap.
-fn extremes_residual_as<T: Decide>(
-    name: &'static str,
+fn extremes_residual_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     rung: PoseRung,
     ends: (T, T),
     band: Band,
 ) -> Result<Constant, PoseRefusal> {
-    crate::curve_pair::pose::ends_as(name, ends, band).map_err(PoseRefusal::in_band(rung))
+    crate::curve_pair::pose::ends_as(name, ends, band)
+        .map_err(N::erase)
+        .map_err(PoseRefusal::in_band(rung))
 }
 
 impl Constant {
@@ -949,7 +951,7 @@ fn reaches<T: Decide>(
             Ok(read) if read.sign == Sign::Positive => Ok(Ok(Reaching(g, reach))),
             Ok(read) if read.sign == Sign::Zero => Err(zero_band(
                 PoseRung::Kappa,
-                EdgeFacePose::GrazeReach.key(),
+                EdgeFacePose::GrazeReach,
                 read,
                 band,
             )),
@@ -989,7 +991,7 @@ fn curvature<T: Decide>(
     if decided.sign == Sign::Zero {
         return Err(zero_band(
             PoseRung::Kappa,
-            EdgeFacePose::Kappa.key(),
+            EdgeFacePose::Kappa,
             decided,
             band,
         ));
@@ -1204,15 +1206,16 @@ pub(super) fn plane_conic<T: ScalarLanes>(
 /// # Errors
 ///
 /// [`PoseRung::PlaneParallel`] in band.
-pub(crate) fn plane_conic_offset_as<T: Decide>(
-    parallel: &'static str,
-    offset: &'static str,
+pub(crate) fn plane_conic_offset_as<N: geom_core::decision::Names, T: Decide>(
+    parallel: N,
+    offset: N,
     conic: &dyn geom::Conic<T>,
     (origin, normal): (Point3<T>, geom_core::Vec3<T>),
     band: Band,
 ) -> Result<Option<Constant>, PoseRefusal> {
     let height = conic.height_along(origin, normal);
     let swing = geom_core::k_stats::decide_reported(parallel, Margin::of(height.swing()), band)
+        .map_err(N::erase)
         .map_err(PoseRefusal::in_band(PoseRung::PlaneParallel))?;
     match swing.sign {
         Sign::Zero => Ok(Some(
@@ -1943,7 +1946,7 @@ pub(super) fn line_cone_read<T: Decide>(
                 Ok(Sign::Zero) => Ok(()),
                 Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
                     PoseRung::Discriminant,
-                    EdgeFacePose::ConeDepth.key(),
+                    EdgeFacePose::ConeDepth,
                     depth,
                     band,
                 )),
@@ -2224,11 +2227,11 @@ fn lane<T: ScalarLanes>(
 /// # Errors
 ///
 /// `A₂` in its gap.
-pub(crate) fn lane_first_as<T: Decide>(
-    second_harmonic: &'static str,
+pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
+    second_harmonic: N,
     h: &crate::ConicForm<T>,
     band: Band,
-) -> Result<Option<super::circle_roots::FirstHarmonic<T>>, Indeterminate> {
+) -> Result<Option<super::circle_roots::FirstHarmonic<T>>, N::Escalation> {
     let (first, second, rest) = h.f.split_second();
     Ok(match decide(second_harmonic, Margin::of(second), band)? {
         Sign::Zero if !ladder_lane::forced() => {
@@ -2366,8 +2369,8 @@ fn first_harmonic<T: ScalarLanes>(
     // Each extreme read as the interval its noise spans: ends that
     // disagree read zero, and the zero end is kept for a refusal.
     let extreme = |read: Rounded<T>| {
-        let (below, above) = crate::roots::rounded_readings(EdgeFacePose::Extreme.key(), read, band)
-            .map_err(PoseRefusal::in_band(PoseRung::Extreme))?;
+        let (below, above) = crate::roots::rounded_readings(EdgeFacePose::Extreme, read, band)
+            .map_err(|e| PoseRefusal::in_band(PoseRung::Extreme)(e.erased()))?;
         Ok::<_, PoseRefusal>(if below.sign == above.sign {
             (below.sign, below)
         } else if above.sign == Sign::Zero {
@@ -2429,7 +2432,7 @@ fn first_harmonic<T: ScalarLanes>(
                 Ok(Sign::Zero) => Ok(()),
                 Ok(Sign::Positive | Sign::Negative) => Err(zero_band(
                     PoseRung::Extreme,
-                    EdgeFacePose::Extreme.key(),
+                    EdgeFacePose::Extreme,
                     read,
                     band,
                 )),
@@ -2446,7 +2449,7 @@ fn first_harmonic<T: ScalarLanes>(
         (Sign::Negative, Sign::Positive) => Ok(Pose::Isolated(Form(Formed::FirstHarmonic(h)))),
         (Sign::Zero, Sign::Positive) => graze(phi + T::pi(), h.lo, lo_read),
         (Sign::Negative, Sign::Zero) => graze(phi, h.hi, hi_read),
-        _ => Err(zero_band(PoseRung::Extreme, EdgeFacePose::Extreme.key(), lo_read, band).into()),
+        _ => Err(zero_band(PoseRung::Extreme, EdgeFacePose::Extreme, lo_read, band).into()),
     }
 }
 
@@ -2714,7 +2717,7 @@ fn torus_parallel<T: Decide>(
     let in_band = PoseRefusal::in_band(PoseRung::Contour);
     let height = EdgeFacePose::TorusPlaneHeight.key();
     let graze = match crate::roots::spread_readings(
-        EdgeFacePose::TorusPlaneHeight.key(),
+        EdgeFacePose::TorusPlaneHeight,
         c.depth,
         c.charge_h,
         band,
@@ -2735,15 +2738,15 @@ fn torus_parallel<T: Decide>(
             above,
             band,
         ).erased())),
-        Err(diag) => Some(in_band(diag)),
+        Err(diag) => Some(in_band(diag.erased())),
     };
     let residual = EdgeFacePose::ContourResidual.key();
     let side = EdgeFacePose::ContourSide.key();
     let place = |theta: T, rho: T| -> Result<Band3, PoseRefusal> {
         let res = crate::implicit_residual(surface, circle.point_at(theta));
         let (below, above) =
-            crate::roots::spread_readings(EdgeFacePose::ContourResidual.key(), res, c.charge, band)
-                .map_err(&in_band)?;
+            crate::roots::spread_readings(EdgeFacePose::ContourResidual, res, c.charge, band)
+                .map_err(|e| (&in_band)(e.erased()))?;
         match (below.sign, above.sign) {
             (_, Sign::Negative) => return Ok(Band3::Tube),
             (Sign::Positive, _) => {}

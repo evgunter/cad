@@ -301,8 +301,8 @@ impl<T: Decide> Piece<T> {
 
 /// Whether a walk decision definitely came out `sign`; an escalation
 /// keeps the piece open.
-fn surely<T: Decide>(name: &'static str, margin: T, band: Band, sign: Sign) -> bool {
-    decide(name, Margin::of(margin), band) == Ok(sign)
+fn surely<N: geom_core::decision::Names, T: Decide>(name: N, margin: T, band: Band, sign: Sign) -> bool {
+    matches!(decide(name, Margin::of(margin), band), Ok(read) if read == sign)
 }
 
 /// Whether a polish step that moves its point `moved` metres is taken:
@@ -331,7 +331,7 @@ fn step_taken<T: Decide>(moved: T, slack: T) -> bool {
 /// Whether a piece of reach `reach` is small enough to stop at, decided on
 /// `row`: within the floor, or within the band where there is no finite
 /// floor.
-fn stops<T: Decide>(row: &'static str, reach: T, floor: Option<T>, band: Band) -> bool {
+fn stops<N: geom_core::decision::Names, T: Decide>(row: N, reach: T, floor: Option<T>, band: Band) -> bool {
     let within_as = |margin: T| {
         matches!(
             decide(row, Margin::of(margin), band),

@@ -223,14 +223,14 @@ pub struct FaceCutBounds {
 /// are certification-substrate `f64` lengths decided at the caller's
 /// scalar ([`Margin::bound_of`]) so every lane (f64 / Probe / Interval)
 /// records identically.
-pub(super) fn classify_len_as<T: Decide>(
-    name: &'static str,
+pub(super) fn classify_len_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<f64>,
     band: Band,
     check: PropsCheck,
 ) -> Result<Sign, PropsError> {
     geom_core::k_stats::decide(name, Margin::<T>::bound_of(margin), band)
-        .map_err(|cause| PropsError::Escalated { cause, check })
+        .map_err(|cause| PropsError::Escalated { cause: N::erase(cause), check })
 }
 
 /// **The face-extent gate**, asked of the enclosure a lane answers an
@@ -242,7 +242,7 @@ pub(in crate::props) fn face_extent<T: Decide>(
     perimeter: f64,
     band: Band,
 ) -> Result<(), PropsError> {
-    match classify_len_as::<T>(
+    match classify_len_as::<_, T>(
         QuadRead::FaceExtent,
         Margin::over_lever(lo_or_refuse(area), perimeter),
         band,

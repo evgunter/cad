@@ -42,13 +42,13 @@ pub use line_patch::LinePatchRead;
 pub use end_root::EndRootRead;
 pub use cross::CrossRead;
 pub use conic_quadric::ConicQuadricRead;
-pub use composite::walk::CompositeRead;
+pub use composite::CompositeRead;
 pub use ellipse_torus::EllipseTorusRead;
 pub use circle_torus::CircleTorusRead;
 pub use carrier_distance::WallRead;
 pub use carrier_distance::EndRunRead;
 use geom::{CurveKind, SurfaceKind};
-use geom_core::decision::Escalation;
+use geom_core::decision::{Decision, Escalation};
 use geom_core::{Band, Decide, Indeterminate, Point3};
 
 use crate::curve_pair::{Hit, MeetFault, MeetKind, Meetings, Span, meet};
@@ -191,41 +191,34 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
 const PERIODIC_READS_ITS_VIEW: &str = "a periodic cubic's span is read on its clamped view, \
      which routes as a spline";
 
-/// **The K-name prefix of every door this crate decides in**, by door:
-/// a K name's prefix is the module that decides its margin
-/// (`[topo.homes]`), and every name decided in `curve_face.rs` or under
-/// `curve_face/` starts with one of these or with [`TABLE_K_PREFIX`]
-/// (its row `every_door_name_carries_a_listed_prefix` reads those
-/// sources for it). A door built elsewhere decides under its own
-/// module's prefix there, and has no row here until it moves beside
-/// [`route`]. A reader that asks whether a recorded name is curve × face
-/// machinery asks [`decided_by_curve_face`], not a copy of this list.
-///
-/// The plane door decides no row of its own: its class is the pose's
-/// (`curve_face_pose_*`), its roots' places the crossing's
-/// (`curve_face_cross_*`), both under [`TABLE_K_PREFIX`].
-pub const DOOR_K_PREFIXES: &[(Door, &str)] = &[
-    (Door::LineRoots, "line_quadric_"),
-    (Door::ConicQuadric, "conic_quadric_"),
-    (Door::ConicTorus, "circle_torus_"),
-    (Door::ConicTorus, "ellipse_torus_"),
-    (Door::SplineComposite, "spline_composite_"),
-    (Door::SplineFace, "spline_face_"),
-    (Door::SpiricPlane, "spiric_plane_"),
-];
-
-/// The K-name prefix of this module's own readings, ahead of any door:
-/// the boundary pass and its windows.
-pub const TABLE_K_PREFIX: &str = "curve_face_";
-
 /// Whether `predicate` is decided by the curve × face table or one of
-/// its doors in this crate ([`TABLE_K_PREFIX`], [`DOOR_K_PREFIXES`]).
+/// its doors in this crate: a name of a family declared in this module
+/// or under it.
 #[must_use]
 pub fn decided_by_curve_face(predicate: &str) -> bool {
-    predicate.starts_with(TABLE_K_PREFIX)
-        || DOOR_K_PREFIXES
-            .iter()
-            .any(|(_, prefix)| predicate.starts_with(prefix))
+    fn of<D: Decision>(predicate: &str) -> bool {
+        D::of_key(predicate).is_some()
+    }
+    [
+        of::<WindowRead>,
+        of::<EdgeFacePose>,
+        of::<CrossRead>,
+        of::<EndRootRead>,
+        of::<EndRunRead>,
+        of::<WallRead>,
+        of::<LiftRead>,
+        of::<StretchRead>,
+        of::<LineQuadricRead>,
+        of::<LinePatchRead>,
+        of::<ConicQuadricRead>,
+        of::<CircleTorusRead>,
+        of::<EllipseTorusRead>,
+        of::<CompositeRead>,
+        of::<SplineFaceRead>,
+        of::<SpiricOvalRead>,
+    ]
+    .iter()
+    .any(|decided| decided(predicate))
 }
 
 /// What the boundary pass makes of a span ([`boundary`]).

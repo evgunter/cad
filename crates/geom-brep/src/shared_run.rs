@@ -50,6 +50,7 @@
 
 use geom::Line;
 use geom::cover::{Around, Core, Cover};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
@@ -1183,7 +1184,7 @@ fn run_on<T: Decide>(
     let (far, far_raw) = at_end(|x| x.1, T::one());
     let near = decide_reported(SharedRunRead::Run, Margin::of(near), band);
     let far = decide_reported(SharedRunRead::Run, Margin::of(far), band);
-    let zero_run = |d: &Result<geom_core::Decided, Indeterminate>| matches!(d, Ok(decided) if decided.sign == Sign::Zero);
+    let zero_run = |d: &Result<geom_core::Decided, Escalation<SharedRunRead>>| matches!(d, Ok(decided) if decided.sign == Sign::Zero);
     let zeros = (zero_run(&near), zero_run(&far));
     match (near, far) {
         _ if zeros == (true, true) => SharedRun::Arm(SagittaArm(Beside::LocusOnly)),

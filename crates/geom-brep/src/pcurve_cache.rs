@@ -176,7 +176,6 @@
 pub use closed_bound::ClosedBoundRead;
 pub use projected::ProjectedRead;
 pub use spline_incidence::SplineChartRead;
-use crate::ssi::certify::SectionLimbRead;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};

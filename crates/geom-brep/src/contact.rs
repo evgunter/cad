@@ -90,9 +90,9 @@ geom_core::decisions! {
 }
 
 /// A touch's rows at the reach: a touch and a crossing are two actions.
-const CONTACT_TOUCH_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
-    name: ContactRead::Touch.key(),
-    straddle: ContactRead::TouchStraddle.key(),
+const CONTACT_TOUCH_ROWS: crate::ReachRows<ContactRead, crate::EverySign> = crate::ReachRows {
+    name: ContactRead::Touch,
+    straddle: ContactRead::TouchStraddle,
     acts: crate::EverySign,
 };
 
@@ -603,7 +603,7 @@ fn touch<T: Decide>(
         crate::Levered::first(magnitude),
         arms.touching,
         band,
-    )?;
+    ).map_err(Escalation::erased)?;
     Ok(match decided.sign {
         Sign::Zero => geom_core::k_stats::Magnitude::Zero,
         Sign::Positive | Sign::Negative => geom_core::k_stats::Magnitude::Positive,
@@ -703,7 +703,7 @@ fn end_read<T: Decide>(
                     )
                     .map(|_| sign)
                     .map_err(|cause| geom_core::k_stats::Ended {
-                        ending: cause.into(),
+                        ending: cause.erased().into(),
                         report: (),
                     }),
                 )

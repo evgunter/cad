@@ -853,7 +853,7 @@ fn closed<T: Decide>(
             prove(CompositeRead::BracketSide, Margin::sign_of(residual(t))).map(Some)
         }
     };
-    let decided = |read: &Result<Option<Sign>, Indeterminate>| matches!(read, Ok(Some(_)));
+    let decided = |read: &Result<Option<Sign>, Escalation<CompositeRead>>| matches!(read, Ok(Some(_)));
     let (mut lo, mut hi) = (lo, hi);
     let (mut l, mut r) = (side(lo), side(hi));
     if shallow {
@@ -892,7 +892,7 @@ fn closed<T: Decide>(
         (Ok(Some(a @ (Sign::Positive | Sign::Negative))), Ok(None)) if joined == Some(false) => {
             (*a, Some(false))
         }
-        (Err(diag), _) | (_, Err(diag)) => return Err(CompositeRefusal::Escalated(*diag.erased())),
+        (Err(diag), _) | (_, Err(diag)) => return Err(CompositeRefusal::Escalated(diag.erased())),
         _ => return Err(Unsettled::Meter { row }.into()),
     };
     let read = |t: T| match side(t) {
@@ -1269,7 +1269,9 @@ fn near_end<T: Decide>(
                 // where the end reads ON, and may stand anywhere on the run
                 // from the end over which `f` reads within the band
                 // ([`near_run`]); an end read off is no meeting.
-                Err(CompositeRefusal::Unsettled(Unsettled::Meter { row: CompositeRead::BracketSide.key() })) => {
+                Err(CompositeRefusal::Unsettled(Unsettled::Meter { row }))
+                    if row == CompositeRead::BracketSide.key() =>
+                {
                     // Inward the run within the band; outward the band's
                     // reach past the end, where the sign change may stand
                     // by rounding. Reached, at any scalar, by a steep
@@ -1298,8 +1300,8 @@ fn near_end<T: Decide>(
                 // end's own zero holds a change (a joined bracket is
                 // `closed`'s answer where they show one beside it).
                 Err(
-                    refusal @ CompositeRefusal::Unsettled(Unsettled::Meter { row: CompositeRead::BracketBand.key() }),
-                ) => {
+                    refusal @ CompositeRefusal::Unsettled(Unsettled::Meter { row }),
+                ) if row == CompositeRead::BracketBand.key() => {
                     return match decide(CompositeRead::RootOn, off(end).1, band) {
                         Ok(Sign::Positive | Sign::Negative) => Ok(Meeting::Past),
                         _ => Err(refusal),
@@ -1658,7 +1660,7 @@ fn settle<T: Decide>(
                 Ok(_) => match along.decide_every(CompositeRead::RootAtCrease, p - crease, band) {
                     Ok(EveryCandidate::Apart) => continue,
                     Ok(EveryCandidate::Within | EveryCandidate::Neither) => Unsettled::Reach.into(),
-                    Err(diag) => CompositeRefusal::Escalated(diag),
+                    Err(diag) => CompositeRefusal::Escalated(diag.erased()),
                 },
                 Err(diag) => CompositeRefusal::Escalated(diag.erased()),
             };

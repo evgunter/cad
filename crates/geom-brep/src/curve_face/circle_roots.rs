@@ -205,11 +205,11 @@ impl<T: Decide> FirstHarmonic<T> {
 ///
 /// [`SlackRefused`] where the root slack is not definitely inside the
 /// band, or not readable: the two roots, and the slack each lies within.
-pub fn harmonic_roots_as<T: Decide>(
+pub fn harmonic_roots_as<N: geom_core::decision::Names, T: Decide>(
     h: &FirstHarmonic<T>,
     speed: T,
     (t0, t1): (T, T),
-    root_slack: &'static str,
+    root_slack: N,
     band: Band,
 ) -> Result<FirstHarmonicRoots<T>, SlackRefused<T>> {
     let FirstHarmonic {
@@ -262,7 +262,7 @@ pub fn harmonic_roots_as<T: Decide>(
         Ok(Roots::all(roots))
     } else {
         Err(SlackRefused {
-            row: root_slack,
+            row: root_slack.predicate().name(),
             roots,
             slack: angle,
         })

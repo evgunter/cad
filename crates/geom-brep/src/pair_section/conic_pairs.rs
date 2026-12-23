@@ -32,9 +32,9 @@ use crate::intersect::{
 };
 
 /// **The tangency a pose's row decided**, where it read `Zero`.
-fn tangency(row: &'static str, margin: MarginDiag) -> ZeroVerdict {
+fn tangency<N: geom_core::decision::Names>(row: N, margin: MarginDiag) -> ZeroVerdict {
     ZeroVerdict {
-        decision: SectionDecision::Tangency(row),
+        decision: SectionDecision::Tangency(row.predicate().name()),
         margin,
     }
 }

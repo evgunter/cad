@@ -1997,7 +1997,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     }
 
     fn positive(&self, row: RulingRead, m: Margin<T>) -> bool {
-        matches!(decide(row.name(), m, self.band), Ok(Sign::Positive))
+        matches!(decide(row, m, self.band), Ok(Sign::Positive))
     }
 
     /// The bounds of `reading` straddle the band: its lower end decided
@@ -2013,19 +2013,20 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// on the row's own straddle row, bounds both `Zero` as a `Zero` no
     /// side passes.
     fn escalate(&self, row: RulingRead, reading: Iv<T>) -> SweepRefusal {
-        let name = row.name();
+        let name = row;
         let bound_as = |m: T| decide_reported(name, Margin::of(m), self.band);
         SweepRefusal::Escalated(match (bound_as(reading.lo), bound_as(reading.hi)) {
-            (Err(e), _) | (_, Err(e)) => e,
+            (Err(e), _) | (_, Err(e)) => e.erased(),
             (Ok(lower), Ok(upper)) if lower.sign < upper.sign => {
                 straddle(row.straddle(), lower, upper, self.band).erased()
             }
             (Ok(_), Ok(upper)) if upper.sign == Sign::Zero => {
-                gate_rejection(name, upper, self.band, SizedPass::NonZero)
+                gate_rejection(name, upper, self.band, SizedPass::NonZero).erased()
             }
             (Ok(_), Ok(upper)) => unreachable!(
-                "`{name}` escalated an enclosure decided {:?} at both ends: the sweep \
+                "`{}` escalated an enclosure decided {:?} at both ends: the sweep \
                  escalates only a cell no test settled",
+                name.key(),
                 upper.sign
             ),
         })
@@ -2707,7 +2708,7 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     /// rounding, and no closing check is read.
     fn whole_turns(&self, total: T, lever: geom_core::Lever<T>) -> Result<bool, &'static str> {
         match decide(
-            RulingRead::Winds.name(),
+            RulingRead::Winds,
             Margin::levered(total.abs() - T::pi(), lever),
             self.band,
         ) {

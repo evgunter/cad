@@ -858,12 +858,12 @@ impl<'a, T: Decide> Span<'a, T> {
     ) -> Result<bool, Indeterminate> {
         let extent = geom_core::period::Extent::between(self.t0, self.t1);
         let read = period.whole_turn(
-            crate::rows::CURVE_PAIR_SPAN_WHOLE_TURN.rows(),
+            crate::rows::CURVE_PAIR_SPAN_WHOLE_TURN,
             extent,
             geom::carrier_speed::turn_defect_rate(self.carrier, self.t0, extent),
             band,
         );
-        read.map_err(|undecided| undecided.diag)
+        read.map_err(|undecided| undecided.diag).map_err(Escalation::erased)
     }
 
     /// **`t` on the turn from the start**, `[t0, t0 + P)` on a closed
@@ -1118,12 +1118,13 @@ impl<'a, T: Decide> Span<'a, T> {
                     SpanRead::EndSide,
                     Margin::metered_sup(m, self.hi),
                     band,
-                )?;
+                )
+                .map_err(Escalation::erased)?;
                 match (side.sign, chord) {
                     (Sign::Positive, _) => Ok(Side::Clear),
                     (Sign::Negative, _) => Ok(Side::Past),
                     (Sign::Zero, Ok(chord)) => {
-                        Err(straddle(SpanRead::EndStraddle, side, *chord, band))
+                        Err(straddle(SpanRead::EndStraddle, side, *chord, band).erased())
                     }
                     (Sign::Zero, Err(why)) => Err(*why),
                 }
@@ -1385,7 +1386,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let [Some(start), Some(stop)] = chords else {
             unreachable!("both chords are read above")
         };
-        EndRule::Apart([start.map_err(Escalation::erased), stop])
+        EndRule::Apart([start.map_err(Escalation::erased), stop.map_err(Escalation::erased)])
     }
 
     /// [`Self::place`] at a foot already found over this span

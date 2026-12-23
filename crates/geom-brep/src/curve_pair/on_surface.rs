@@ -130,11 +130,11 @@ impl<T: Decide> Section<T> {
     ///
     /// On a section read through a chart ([`Self::HalfPlane`],
     /// [`Self::TubeSide`]): its curve's ([`SurfaceCurve::section_of`]).
-    fn of_its_own(
+    fn of_its_own<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
         reach: Option<T>,
-        row: &'static str,
+        row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
         let decide = |value| decide_reaching_signed(row, value, reach, band);
@@ -491,8 +491,8 @@ impl<T: Decide> SurfaceCurve<T> {
     /// whose radius the format cannot hold refuses at its size rather than
     /// at its seam's length.
     #[allow(clippy::too_many_arguments)] // the chart, the family, the circle and its section
-    fn circle(
-        name: &'static str,
+    fn circle<N: geom_core::decision::Names>(
+        name: N,
         chart: Placed<T>,
         family: Family,
         (center, normal): (Point3<T>, Vec3<T>),
@@ -500,6 +500,7 @@ impl<T: Decide> SurfaceCurve<T> {
         start: Point3<T>,
         section: Section<T>,
     ) -> Result<Self, FamilyRefusal> {
+        let name = name.predicate().name();
         let radius = geom_core::Size::new(radius).map_err(|refusal| match refusal {
             geom_core::SizeRefusal::Zero { .. } => FamilyRefusal::PointCircle { family: name },
             refusal => FamilyRefusal::Size {
@@ -1007,11 +1008,11 @@ impl<T: Decide> SurfaceCurve<T> {
     /// # Errors
     ///
     /// [`Unreached`]: a reading in band, or the straddle.
-    pub fn section_of(
+    pub fn section_of<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
         reach: Option<T>,
-        row: &'static str,
+        row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
         let (toward, opening) = match self.section {
@@ -1441,11 +1442,11 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// # Errors
     ///
     /// [`MeetRefusal`], as its variants say.
-    pub fn meet(
+    pub fn meet<N: geom_core::decision::Names>(
         &self,
         curve: &SurfaceCurve<T>,
         span: impl FnOnce() -> ((T, T), bool),
-        row: &'static str,
+        row: N,
         band: Band,
     ) -> Result<Met<T>, MeetRefusal<T>>
     where

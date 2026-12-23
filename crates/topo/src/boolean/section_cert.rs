@@ -1582,7 +1582,7 @@ pub(super) fn of_pair_section<T: Decide>(
         }
         Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
         // Two surfaces decided one share a carrier: no component count
-        // is certified, as at a tangency. Two tori (`tt_coincident`), two
+        // is certified, as at a tangency. Two tori (`TorusCoincidenceRead::Coincident`), two
         // cylinders, and a spline wall on a plane
         // (`geom_brep::NurbsSectionRead::PlaneCoincident`) or on a cylinder, sphere or
         // torus (`geom_brep::CurvedPartnerRead::Coincident`) are decided one; the

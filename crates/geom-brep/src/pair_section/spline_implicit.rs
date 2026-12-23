@@ -162,6 +162,8 @@ mod node_rows;
 #[cfg(test)]
 mod rest_rows;
 mod sweep;
+pub use curved::CurvedPartnerRead;
+pub use sweep::CellRead;
 
 /// **A spline wall and an implicit partner**, in the order the section
 /// was asked of.

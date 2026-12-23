@@ -3894,7 +3894,7 @@ fn apex_reading<T: Decide>(
         let floor = rho_lo - d;
         require_positive_read(
             Positivity::Sign,
-            ProjectedRead::ApexFloor.key(),
+            ProjectedRead::ApexFloor,
             floor,
             band,
             PcurveCheck::EnvelopeTerm(EnvelopeTerm::Fidelity),
@@ -4056,7 +4056,7 @@ fn net_incidence_past<T: Decide>(
                 };
                 require_positive_read(
                     reading,
-                    ProjectedRead::Lever.key(),
+                    ProjectedRead::Lever,
                     lever,
                     band,
                     PcurveCheck::Sector,

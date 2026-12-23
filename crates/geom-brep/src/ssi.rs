@@ -363,7 +363,7 @@ pub enum SsiError {
         /// The verdict on the gap, with the margin it classified.
         verdict: Refused,
     },
-    /// Two tori decided one surface (`tt_coincident` decided `Zero`): a
+    /// Two tori decided one surface (`TorusCoincidenceRead::Coincident` decided `Zero`): a
     /// coincidence (D10), which no march traces, refused at the door.
     CoincidentTori,
     /// A cone operand's half-angle is decided at or past an end of its
@@ -1490,8 +1490,8 @@ impl SsiError {
         };
         match self {
             Self::TransversalityBand { .. } => Some(MarchRead::Transversality.key()),
-            Self::BoundaryGraze { verdict, .. } => Some(named(verdict, BoundaryRead::Crossing)),
-            Self::BoundaryTangent { verdict, .. } => Some(named(verdict, BoundaryRead::Strip)),
+            Self::BoundaryGraze { verdict, .. } => Some(named(verdict, BoundaryRead::Crossing.key())),
+            Self::BoundaryTangent { verdict, .. } => Some(named(verdict, BoundaryRead::Strip.key())),
             Self::PairRowTangent => Some("ssi_pair_row"),
             Self::PairBoundaryUnresolved {
                 cause: PairBoundaryCause::Unresolved,
@@ -1556,8 +1556,8 @@ impl SsiError {
         use crate::SectionError as E;
         use crate::pair_section::ConeDecision;
         let tangency = [
-            ConeDecision::SphereTangency.name(),
-            ConeDecision::SphereTangency.floor(),
+            ConeDecision::SphereTangency.key(),
+            ConeDecision::SphereTangency.floor().key(),
             crate::pair_section::ruling::TANGENCY,
         ];
         match refusal {
@@ -2892,7 +2892,7 @@ pub enum TraceDecision {
     /// The torus pose's lever and pivot margins and the square reading:
     /// how a cylinder's axis stands to the torus's.
     CylinderTorusAxis,
-    /// The torus pose's lever and pivot margins and `tt_coincident`: how
+    /// The torus pose's lever and pivot margins and `TorusCoincidenceRead::Coincident`: how
     /// the second torus's axis stands to the first's.
     TorusTorusAxis,
     /// `BoundaryRead::OnPartner` and `BoundaryRead::Corner`: how far a
@@ -3401,7 +3401,7 @@ const SPHERE_TORUS_COAXIAL: SizedDecision = SizedDecision {
     ..PAIR_COAXIAL
 };
 
-/// Two tori decided one (`tt_coincident`): a definite coincidence, whose
+/// Two tori decided one (`TorusCoincidenceRead::Coincident`): a definite coincidence, whose
 /// lever is the pose.
 const TORI_COINCIDENT: SizedDecision = SizedDecision {
     lever: "move one torus clearly off the other; two tori decided one surface are a \

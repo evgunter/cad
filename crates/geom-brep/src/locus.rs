@@ -1002,9 +1002,9 @@ mod tests {
         match tangent_locus(&plane, &cyl, metre, band) {
             Err(TangentLocusError::NotTangent {
                 apart: false,
-                predicate: SectionPoseRead::PlaneCylinderGap.key(),
+                predicate,
                 decided,
-            }) => assert_eq!(
+            }) if predicate == SectionPoseRead::PlaneCylinderGap.key() => assert_eq!(
                 decided.sign,
                 Sign::Positive,
                 "the gap under the radius keeps its reading: {decided:?}"

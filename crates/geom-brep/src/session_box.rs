@@ -66,7 +66,7 @@ pub enum BoxRefusal<U, P = MarginDiag> {
 /// ([`geom_core::Real::without_tangent`]): the number itself at a scalar
 /// that carries no tangent, and at a dual its base's, so no derivative
 /// enters the decision.
-pub fn past_the_box_as<T: Decide>(name: &'static str, reach: T, band: Band) -> Option<MarginDiag> {
+pub fn past_the_box_as<N: geom_core::decision::Names, T: Decide>(name: N, reach: T, band: Band) -> Option<MarginDiag> {
     let reach = reach.without_tangent();
     let margin = Margin::of(Lever::<T::Value>::session_box().length() - reach);
     match geom_core::k_stats::decide_reported(name, margin, band) {
@@ -87,7 +87,7 @@ pub trait BoxReach: Copy {
     type Past;
     /// `name`'s decision on the box's extent less the reach: what is
     /// definitely past the box, `None` where nothing is.
-    fn past_the_box(self, name: &'static str, band: Band) -> Option<Self::Past>;
+    fn past_the_box<N: geom_core::decision::Names>(self, name: N, band: Band) -> Option<Self::Past>;
     /// Whether every reading the reach holds is a finite number.
     fn reads_finite(&self) -> bool;
 }
@@ -95,7 +95,7 @@ pub trait BoxReach: Copy {
 impl<T: Decide> BoxReach for T {
     type Past = MarginDiag;
 
-    fn past_the_box(self, name: &'static str, band: Band) -> Option<MarginDiag> {
+    fn past_the_box<N: geom_core::decision::Names>(self, name: N, band: Band) -> Option<MarginDiag> {
         past_the_box_as(name, self, band)
     }
 
@@ -127,7 +127,7 @@ pub fn region_in_box<R: BoxReach, U>(
     band: Band,
 ) -> Result<(), BoxRefusal<U, R::Past>> {
     let unshown = match cover {
-        Ok(reach) => match reach.past_the_box(SessionBoxRead::Reach.key(), band) {
+        Ok(reach) => match reach.past_the_box(SessionBoxRead::Reach, band) {
             None => return Ok(()),
             Some(margin) => BoxRefusal::Unshown { margin },
         },
@@ -137,7 +137,7 @@ pub fn region_in_box<R: BoxReach, U>(
     if !inside.reads_finite() {
         return Err(unshown);
     }
-    match inside.past_the_box(SessionBoxRead::Point.key(), band) {
+    match inside.past_the_box(SessionBoxRead::Point, band) {
         Some(margin) => Err(BoxRefusal::Point { margin }),
         None => Err(unshown),
     }

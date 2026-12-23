@@ -1113,7 +1113,7 @@ impl<P: Partner> Pass<'_, P> {
             let zero = match decide(BoundaryRead::Corner, margin, self.band) {
                 Ok(Sign::Positive) => continue,
                 Ok(Sign::Zero | Sign::Negative) => true,
-                Err(cause) if cause.margin.is_invalid() => {
+                Err(cause) if cause.source().margin.is_invalid() => {
                     return Err(TraceDecision::BoundarySection.escalated(cause.erased()));
                 }
                 Err(_) => false,

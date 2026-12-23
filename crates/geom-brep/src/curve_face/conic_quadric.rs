@@ -239,7 +239,7 @@ mod shallow_sweep;
 mod ladder_lane_fuzz;
 
 /// The ladder's rows.
-const LADDER_ROWS: HalfAngleRows = crate::rows::CONIC_QUADRIC_LADDER;
+const LADDER_ROWS: HalfAngleRows<crate::curve_face::conic_quadric::ConicQuadricRead> = crate::rows::CONIC_QUADRIC_LADDER;
 
 /// The refusal of a carrier or a surface of a kind the door does not
 /// read.
@@ -564,7 +564,7 @@ fn cone_ladder<T: Decide>(
             ladder_frame(conic, (t0, t1), noise, h.floor),
             &LADDER_ROWS,
             &RootSlack {
-                row: ConicQuadricRead::ConeRootSlack.key(),
+                row: ConicQuadricRead::ConeRootSlack,
                 residual: &placed,
                 f_per_metre_hi: T::one(),
             },

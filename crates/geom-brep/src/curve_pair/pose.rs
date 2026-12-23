@@ -703,6 +703,7 @@
 //! escalates. No escalation prunes a candidate.
 
 mod window;
+pub use window::PairWindowRead;
 
 use geom::{Azimuth, Curve3, CurveKind};
 use geom_core::UnitVec3;
@@ -909,11 +910,11 @@ mod row {
 }
 
 /// The coplanar conic subdivision's rows.
-const COPLANAR_ROWS: SubdivisionRows = crate::rows::COPLANAR;
+const COPLANAR_ROWS: SubdivisionRows<crate::curve_pair::pose::EdgePairPose> = crate::rows::COPLANAR;
 
 /// The coplanar subdivision's touch rows (module docs, "A touch in the
 /// subdivision").
-const COPLANAR_TOUCH: TouchRows = crate::rows::COPLANAR_TOUCH;
+const COPLANAR_TOUCH: TouchRows<crate::curve_pair::pose::EdgePairPose> = crate::rows::COPLANAR_TOUCH;
 
 /// **The pose of `a`'s and `b`'s carriers** (module docs), dispatched
 /// through the table ([`super::method`]).
@@ -1099,12 +1100,12 @@ fn sense<T: Decide>(cosine: T, lever: Lever<T>, band: Band) -> Result<Sense, Mee
 }
 
 /// Whether `margin` is definitely nonzero (`row`).
-fn definite_as<T: Decide>(
-    row: &'static str,
+fn definite_as<N: geom_core::decision::Names, T: Decide>(
+    row: N,
     margin: Margin<T>,
     band: Band,
 ) -> Result<bool, MeetFault> {
-    Ok(match decide(row, margin, band)? {
+    Ok(match decide(row, margin, band).map_err(N::erase)? {
         Sign::Zero => false,
         Sign::Positive | Sign::Negative => true,
     })
@@ -2162,7 +2163,9 @@ fn transverse<T: geom::StoresFoot>(
                 // unsettled, the band's own question is what is open: the
                 // height's extreme in the gap, which a finer band decides.
                 // The basin is only the polish's premise for reading it.
-                Err(MeetFault::Unsettled(Unsettled::Meter { row: EdgePairPose::Basin.key() })) => {
+                Err(MeetFault::Unsettled(Unsettled::Meter { row }))
+                    if row == EdgePairPose::Basin.key() =>
+                {
                     Err(MeetFault::Escalated(gap))
                 }
                 Err(other) => Err(other),
@@ -2192,8 +2195,8 @@ fn transverse<T: geom::StoresFoot>(
 /// # Errors
 ///
 /// An end in the band's gap, or ends that straddle the band.
-fn constant_as<T: Decide>(
-    row: &'static str,
+fn constant_as<N: geom_core::decision::Names, T: Decide>(
+    row: N,
     value: T,
     spread: T,
     band: Band,
@@ -2207,8 +2210,8 @@ fn constant_as<T: Decide>(
 /// # Errors
 ///
 /// An end in the band's gap, or ends that straddle the band.
-fn extremes_as<T: Decide>(row: &'static str, ends: (T, T), band: Band) -> Result<bool, MeetFault> {
-    match ends_as(row, ends, band)? {
+fn extremes_as<N: geom_core::decision::Names, T: Decide>(row: N, ends: (T, T), band: Band) -> Result<bool, MeetFault> {
+    match ends_as(row, ends, band).map_err(N::erase)? {
         TwoEnds::Apart => Ok(true),
         TwoEnds::Lies(_) => Ok(false),
         TwoEnds::Straddle(diag) => Err(MeetFault::Escalated(diag)),
@@ -2235,17 +2238,17 @@ pub(crate) enum TwoEnds {
 /// # Errors
 ///
 /// Either end in the band's gap.
-pub(crate) fn ends_as<T: Decide>(
-    row: &'static str,
+pub(crate) fn ends_as<N: geom_core::decision::Names, T: Decide>(
+    row: N,
     (lo, hi): (T, T),
     band: Band,
-) -> Result<TwoEnds, geom_core::Indeterminate> {
+) -> Result<TwoEnds, N::Escalation> {
     let read = |x: T| geom_core::k_stats::decide_reported(row, Margin::of(x), band);
     let (below, above) = (read(lo)?, read(hi)?);
     Ok(match (below.sign, above.sign) {
         (Sign::Positive, _) | (_, Sign::Negative) => TwoEnds::Apart,
         (Sign::Zero, Sign::Zero) => TwoEnds::Lies(below.margin.worst(above.margin)),
-        _ => TwoEnds::Straddle(straddle(row, below, above, band)),
+        _ => TwoEnds::Straddle(N::erase(straddle(row, below, above, band))),
     })
 }
 

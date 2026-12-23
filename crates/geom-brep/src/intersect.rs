@@ -1181,14 +1181,14 @@ pub enum PlaneCylinderSection<T: Real> {
 /// reading to take refuses: a poisoned one, and an enclosure straddling
 /// a boundary, which a narrower box decides and on which the general
 /// lane's frame (the tilt's own direction) is not yet defined.
-fn closed_form_shown<T: Decide>(
-    name: &'static str,
+fn closed_form_shown<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, N::Escalation> {
     match decide(name, margin, band) {
         Ok(sign) => Ok(sign == Sign::Zero),
-        Err(cause) if geom_core::ladder::in_band(&cause) => Ok(false),
+        Err(cause) if geom_core::ladder::in_band(&N::erase(cause)) => Ok(false),
         Err(cause) => Err(cause),
     }
 }
@@ -1302,11 +1302,11 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
     let t_star = (T::zero() - geom::plane_offset(q, n, o)) / c;
     let center = o + a.get() * t_star;
     let section = if closed_form_shown(
-        SectionPoseRead::PlaneCylinderRim.key(),
+        SectionPoseRead::PlaneCylinderRim,
         Margin::levered(sin_norm, crate::uniform_curvature_arm(cylinder)),
         band,
     )
-    .map_err(SectionError::Escalated)?
+    .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         // The cylinder's own frame at the rim's centre: held, so nothing
         // is decided or re-squared.
@@ -1816,12 +1816,12 @@ pub fn plane_sphere_section_read<T: Decide>(
             )?;
             // The circle's seam, a placement read only here ([`frame_seam`]).
             let u_ref = frame_seam(
-                SectionPoseRead::PlaneSphereSeam.key(),
+                SectionPoseRead::PlaneSphereSeam,
                 (n, sph_axis, sph_u),
                 crate::uniform_curvature_arm(sphere),
                 band,
             )
-            .map_err(SectionError::Escalated)?;
+            .map_err(|e| SectionError::Escalated(e.erased()))?;
             PlaneSphereSection::Circle(section_circle(foot, (n, u_ref), radius))
         }
         Sign::Zero => PlaneSphereSection::TangentPoint(foot),
@@ -2004,12 +2004,12 @@ pub fn sphere_sphere_section_read<T: Decide>(
                         Sign::Positive => {
                             let n = at.direction();
                             let seam = frame_seam(
-                                SectionPoseRead::SpheresSeam.key(),
+                                SectionPoseRead::SpheresSeam,
                                 (n, axis1, u1),
                                 crate::uniform_curvature_arm(a),
                                 band,
                             )
-                            .map_err(SectionError::Escalated)?;
+                            .map_err(|e| SectionError::Escalated(e.erased()))?;
                             // The secant's two rows make each factor of
                             // the half-chord's square positive.
                             let radius = section_size(pair.half_chord(), "circle's radius")?;
@@ -2048,12 +2048,12 @@ pub fn sphere_sphere_section_read<T: Decide>(
 ///
 /// A selection the band cannot read at all (a poisoned sine, an
 /// enclosure straddling the band's edge) is no tie: it escalates.
-fn frame_seam<T: Decide>(
-    name: &'static str,
+fn frame_seam<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     (n, axis, u_ref): (Vec3<T>, Vec3<T>, Vec3<T>),
     lever: geom_core::Lever<T>,
     band: Band,
-) -> Result<Vec3<T>, Indeterminate> {
+) -> Result<Vec3<T>, N::Escalation> {
     let (by_seam, by_axis) = (n.cross(u_ref), n.cross(axis));
     // The longer, `n̂ × â` where the two are equal: a raw pick
     // ([`Vec3::select`]), which at an enclosure straddling equal encloses
@@ -2067,7 +2067,7 @@ fn frame_seam<T: Decide>(
         Ok(Sign::Positive) => by_seam,
         Ok(Sign::Negative) => by_axis,
         Ok(Sign::Zero) => longer(),
-        Err(cause) if geom_core::ladder::in_band(&cause) => longer(),
+        Err(cause) if geom_core::ladder::in_band(&N::erase(cause)) => longer(),
         Err(cause) => return Err(cause),
     };
     Ok(pick.normalize())
@@ -2613,12 +2613,12 @@ impl<T: geom_core::Decide> ApartAxes<T> {
     /// # Errors
     ///
     /// The decision's escalation.
-    pub fn posed(
-        name: &'static str,
+    pub fn posed<N: geom_core::decision::Names>(
+        name: N,
         (a1, a2): (Vec3<T>, Vec3<T>),
         arm: geom_core::Lever<T>,
         band: geom_core::Band,
-    ) -> Result<AxesPose<T>, geom_core::Indeterminate> {
+    ) -> Result<AxesPose<T>, N::Escalation> {
         let decided = geom_core::k_stats::decide_reported(
             name,
             geom_core::Margin::levered(a1.cross(a2).norm(), arm),
@@ -3090,8 +3090,8 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         radius: rim_r,
     })
     .map_or(extent, |c| ExtentBall::of_cover(&c).lever().max(extent));
-    match closed_form_shown(SectionPoseRead::PlaneConeNormal.key(), Margin::levered(s, arm), band)
-        .map_err(SectionError::Escalated)?
+    match closed_form_shown(SectionPoseRead::PlaneConeNormal, Margin::levered(s, arm), band)
+        .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         // The cone's own frame at the circle's centre: held, so nothing
         // is decided or re-squared. The radius `|δ/c|·tan α` is never
@@ -3484,8 +3484,8 @@ pub(crate) fn plane_torus_tangent_circle<T: Decide>(
     let (n, a) = (parts.site.normal(), parts.frame.axis());
     let class = ClassRead::Structural;
     if class
-        .shown(SectionPoseRead::PlaneTorusAxisIn.key(), Margin::levered(a.dot(n), extent), band)
-        .map_err(SectionError::Escalated)?
+        .shown(SectionPoseRead::PlaneTorusAxisIn, Margin::levered(a.dot(n), extent), band)
+        .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         return Ok(None);
     }
@@ -3505,12 +3505,12 @@ enum ClassRead {
 }
 
 impl ClassRead {
-    fn shown<T: Decide>(
+    fn shown<N: geom_core::decision::Names, T: Decide>(
         self,
-        name: &'static str,
+        name: N,
         margin: Margin<T>,
         band: Band,
-    ) -> Result<bool, Indeterminate> {
+    ) -> Result<bool, N::Escalation> {
         match self {
             Self::Lane => closed_form_shown(name, margin, band),
             Self::Structural => decide(name, margin, band).map(|sign| sign == Sign::Zero),
@@ -3570,8 +3570,8 @@ fn plane_torus_read<T: Decide>(
     // the extent being long.
     let tilt = Margin::levered(a.dot(n), extent);
     match class
-        .shown(SectionPoseRead::PlaneTorusAxisIn.key(), tilt, band)
-        .map_err(SectionError::Escalated)?
+        .shown(SectionPoseRead::PlaneTorusAxisIn, tilt, band)
+        .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         true => {
             // The axis direction lies in the plane: containing vs
@@ -3690,8 +3690,8 @@ fn axis_normal_reported<T: Decide>(
     let (c, a) = (frame.origin(), frame.axis());
     let tilt = Margin::levered(a.cross(n).norm(), parts.tilt_lever);
     if !class
-        .shown(SectionPoseRead::PlaneTorusNormal.key(), tilt, band)
-        .map_err(SectionError::Escalated)?
+        .shown(SectionPoseRead::PlaneTorusNormal, tilt, band)
+        .map_err(|e| SectionError::Escalated(e.erased()))?
     {
         return Ok(None);
     }
@@ -4724,12 +4724,12 @@ mod frame_seam_rows {
     fn read_at(n: Vec3<f64>, lever: f64) -> Result<[f64; 3], geom_core::Indeterminate> {
         let (axis, seam) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         frame_seam(
-            crate::intersect::SectionPoseRead::SpheresSeam.key(),
+            crate::intersect::SectionPoseRead::SpheresSeam,
             (n, axis, seam),
             Lever::curvature_radius(lever),
             band(),
         )
-        .map(|v| [v.x, v.y, v.z])
+        .map(|v| [v.x, v.y, v.z]).map_err(geom_core::decision::Escalation::erased)
     }
 
     /// A unit section axis in the chart's `xy` plane whose `|n̂ × û|` is

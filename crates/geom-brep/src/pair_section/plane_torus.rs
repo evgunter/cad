@@ -372,18 +372,18 @@ impl<T: Decide> PlaneTorusMeridian<T> {
     /// [`PtPinch`]: a row decided `Zero`, or one in the band.
     pub fn cut(&self, band: Band) -> Result<PtCut, PtPinch> {
         let ([big_r, r], h, s) = (self.radii, self.h, self.s);
-        let read = |row: &'static str, datum: T, near: Option<bool>| match decide_reported(
+        let read = |row: PlaneTorusRead, datum: T, near: Option<bool>| match decide_reported(
             row,
             Margin::of(datum),
             band,
         ) {
             Ok(d) if d.sign == Sign::Zero => Err(PtPinch::Zero {
-                row,
+                row: row.key(),
                 margin: d.margin,
                 near,
             }),
             Ok(d) => Ok(d.sign == Sign::Positive),
-            Err(diag) => Err(PtPinch::Undecided(diag)),
+            Err(diag) => Err(PtPinch::Undecided(diag.erased())),
         };
         let near = read(PlaneTorusRead::NearTube, r - (h - s * big_r).abs(), Some(true))?;
         let far = read(PlaneTorusRead::FarTube, r - (h + s * big_r).abs(), Some(false))?;

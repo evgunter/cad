@@ -181,6 +181,7 @@ impl ConeDecision {
             Self::SphereOnAxis => Self::SphereOnAxisFloor,
             Self::SphereTangency => Self::SphereTangencyFloor,
             Self::SphereBetweenNappes => Self::SphereBetweenNappesFloor,
+            floor => floor,
         }
     }
 }
@@ -265,9 +266,9 @@ fn read_across<T: Decide>(
     swing: T,
     band: Band,
 ) -> Result<Decided, SectionError> {
-    decide_across_reported([decision.name(), decision.floor()], datum, swing, band)
+    decide_across_reported([decision, decision.floor()], datum, swing, band)
         .map(|(sign, margin)| Decided { sign, margin })
-        .map_err(SectionError::Escalated)
+        .map_err(|e| SectionError::Escalated(e.erased()))
 }
 
 /// `Ok` where the margin decides, the predicate named.
@@ -276,7 +277,7 @@ fn read<T: Decide>(
     margin: Margin<T>,
     band: Band,
 ) -> Result<Decided, SectionError> {
-    decide_reported(decision.name(), margin, band).map_err(SectionError::Escalated)
+    decide_reported(decision, margin, band).map_err(|e| SectionError::Escalated(e.erased()))
 }
 
 /// **A cone's convention**, its half-angle strictly inside a right angle,
@@ -609,7 +610,7 @@ impl<T: Decide> ConeRuledPose<T> {
             == Sign::Zero
         {
             return Err(SectionError::Pinched {
-                predicate: ConeDecision::GeneratorAlongAxis.name(),
+                predicate: ConeDecision::GeneratorAlongAxis.key(),
             });
         }
         let o = frame.origin();
@@ -694,7 +695,7 @@ impl<T: Decide> ConeRuledPose<T> {
         Ok(Some(match (first_on.sign, second_on.sign) {
             (Sign::Zero, Sign::Zero) => {
                 return Err(SectionError::Pinched {
-                    predicate: ConeDecision::PartnerApexOnCone.name(),
+                    predicate: ConeDecision::PartnerApexOnCone.key(),
                 });
             }
             (_, Sign::Zero) => (false, on_one, second_on),
@@ -741,7 +742,7 @@ impl<T: Decide> ConeRuledPose<T> {
         match decided.sign {
             Sign::Positive => Ok(ConeStance::Touch { normal }),
             Sign::Zero => Err(SectionError::Pinched {
-                predicate: ConeDecision::ApexForm.name(),
+                predicate: ConeDecision::ApexForm.key(),
             }),
             Sign::Negative => {
                 // `Q(cos θ e₁ + sin θ e₂) = h + b cos 2θ + s₂ sin 2θ`, `h`
@@ -806,7 +807,7 @@ impl<T: Decide> ConeRuledPose<T> {
             SphereTangency::Crossing(margin) => *margin,
         };
         Some(ZeroVerdict {
-            decision: SectionDecision::Tangency(ConeDecision::SphereTangency.name()),
+            decision: SectionDecision::Tangency(ConeDecision::SphereTangency.key()),
             margin,
         })
     }
@@ -965,12 +966,12 @@ pub(crate) fn cone_ruled<T: Decide>(
         ConeStance::Sheets if pose.tangent.is_some() => {
             let Some(SphereTangency::Touches(points)) = &pose.tangent else {
                 return Err(SectionError::Pinched {
-                    predicate: ConeDecision::SphereTangency.name(),
+                    predicate: ConeDecision::SphereTangency.key(),
                 });
             };
             for &(margin, at) in points {
                 decided.push(ZeroVerdict {
-                    decision: SectionDecision::Tangency(ConeDecision::SphereTangency.name()),
+                    decision: SectionDecision::Tangency(ConeDecision::SphereTangency.key()),
                     margin,
                 });
                 listed.push(point(at, NoCarrier::Tangent));

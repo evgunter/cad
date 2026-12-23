@@ -59,7 +59,7 @@ mod walk;
 
 pub use walk::PairWalkRead;
 pub use span::SpanRead;
-pub use pose::window::PairWindowRead;
+pub use pose::PairWindowRead;
 pub use pose::EdgePairPose;
 pub use polish::PolishRead;
 pub use on_surface::OnSurfaceRead;
@@ -656,7 +656,7 @@ fn pair_both<T: Decide>(
         geom_core::k_stats::splice_superseded(on_b.record);
         let read = match gap {
             Ok(_) => Ok(None),
-            Err(diag) => Err(diag.into()),
+            Err(diag) => Err(diag.erased().into()),
         };
         return (read, gap.map_err(Escalation::erased));
     };
@@ -1106,7 +1106,7 @@ fn before<T: Decide>(s: T, t: T) -> bool {
 
 /// [`geom_core::k_stats::param_order`], `None` where an enclosure
 /// straddles.
-pub fn compare<T: Decide>(name: &'static str, s: T, t: T) -> Option<geom_core::Sign> {
+pub fn compare<N: geom_core::decision::Names, T: Decide>(name: N, s: T, t: T) -> Option<geom_core::Sign> {
     geom_core::k_stats::param_order(name, s, t).ok()
 }
 

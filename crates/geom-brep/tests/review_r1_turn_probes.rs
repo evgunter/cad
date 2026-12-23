@@ -354,7 +354,7 @@ fn r1_circle_check_two_records_the_same_stream() {
                                     Margin::metered(TAU - span, rate),
                                     band
                                 )
-                                .map_err(|e| format!("{:?}", e.margin))
+                                .map_err(|e| format!("{:?}", e.source().margin))
                             )
                         })();
                         let old_rec = old_b.finish();

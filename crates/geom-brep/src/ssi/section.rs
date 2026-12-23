@@ -129,14 +129,14 @@ impl BandVerdict {
 /// The verdict of the decision `predicate` on `margin` where it does
 /// not pass: refused in the band or definitely, or undecided. `None`
 /// where it passes positive.
-pub(crate) fn band_verdict<T: Decide>(
-    predicate: &'static str,
+pub(crate) fn band_verdict<N: geom_core::decision::Names, T: Decide>(
+    predicate: N,
     margin: Margin<T>,
     band: Band,
 ) -> Option<BandVerdict> {
     match decide_reported(predicate, margin, band) {
         Ok(decided) => Refused::of(decided, band).map(BandVerdict::Refused),
-        Err(cause) => Some(BandVerdict::Undecided(cause)),
+        Err(cause) => Some(BandVerdict::Undecided(N::erase(cause))),
     }
 }
 
@@ -726,7 +726,7 @@ fn read_section(
     ) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) => return on(true),
-        Err(cause) if cause.margin.is_invalid() => {
+        Err(cause) if cause.source().margin.is_invalid() => {
             return Err(super::TraceDecision::BoundarySection.escalated(cause.erased()));
         }
         // In band: the curve lies within the band's reach of the plane,
