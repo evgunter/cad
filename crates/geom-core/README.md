@@ -517,10 +517,9 @@ A reader claims only what is true of every value an enclosure holds. An
 enclosure of one value, met with an exact value, is certainly below it,
 certainly above it, or holds it. Where it holds it the reader says
 neither, and takes the claim that stands wherever in the enclosure the
-value is. No site widens an enclosure, stands a count of roundings in
-its place, or flattens it to one outward `f64` bound before it is met. A
-hull of many values is not an enclosure of one, and is never read as
-one.
+value is. An enclosure is met as it is: not widened, not replaced by a
+count of roundings, and not flattened to one outward `f64` bound. A hull
+of many values is not an enclosure of one, and is never read as one.
 
 Today's means, in the embedding certificate's walk (`topo::injective`),
 which meets the lines and ends a body stores with the exact sides of the
@@ -528,17 +527,24 @@ cells it cuts:
 
 - *A boundary line against a cell's side.* The line is on the side where
   no value of it lies inside the cell and its bound nearest the cell is
-  the side. It is outside the cell where every value of it is. Where any
-  value may lie inside, it is a line in the cell, read as its enclosure.
-  A cell that lies whole inside a line's enclosure has that line as its
-  side, and the face is possibly anywhere in it and certainly nowhere.
-- *An edge two faces share, near its end.* The edge certainly runs as far
-  as its end's near bound and possibly as far as its far bound. The two
-  faces meet at most where the edge possibly runs, so that is where a
-  cell names it. Past the near bound it is named only inside the end
-  vertex's own enclosure, in a cell that stands to one side of the
-  edge's line, and only where what is read along it holds past any end:
-  where the edge is the line or circle its chart line is the image of.
+  the side. The cell holds none of the face where every value of the
+  line is at or past the cell's far side, away from the face. Where any
+  value may lie inside, it is a line in the cell, read as its enclosure,
+  except in a cell that lies whole inside the enclosure: there the line
+  is the cell's side away from the face, and the face may lie anywhere
+  in the cell but is certain to fill none of it.
+- *An edge two faces share, near its end.* The two faces meet at most
+  where the edge possibly runs. A cell names the edge where it certainly
+  runs. Past that, up to the end's far bound, a cell names it only where
+  all of the cell past the near bound lies inside the end vertex's joint
+  enclosure, the cell stands to one side of the edge's line, and what is
+  read along the edge holds past any end: where the edge is itself the
+  whole line or circle its chart line is the image of. A meeting inside
+  the joint's enclosure is the joint's own concession; one past it is
+  never excused as the shared edge.
+- *Two allowances of a few roundings remain* and are owed their removal:
+  the touch of a cell read as empty (`vacuous`), and the ask of an
+  edge's cover (`inward`).
 
 ### Where an iteration stops
 
