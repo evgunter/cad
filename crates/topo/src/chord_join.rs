@@ -1230,13 +1230,14 @@ fn section_reach<T: geom_brep::ScalarLanes>(
     let uncovered = |_| uncovered(face);
     Ok(match wall {
         geom::Surface::Cylinder { frame, .. } => {
-            let axis = frame.axis();
+            let axis = frame.axis_unit();
             // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
-            let (below, above) =
-                crate::cover::face_axial_range(body, face, p, axis, band).map_err(uncovered)?;
+            let (below, above) = crate::cover::face_axial_range(body, face, p, axis.get(), band)
+                .map_err(uncovered)?;
             SectionReach::Cylinder(WallReach {
                 // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
                 at: p,
+                axis,
                 below,
                 above,
                 across: crate::cover::face_reach_from(body, face, p, band).map_err(uncovered)?,
@@ -1807,6 +1808,8 @@ pub(crate) enum SectionReach<T: Real> {
 pub(crate) struct WallReach<T: geom_core::Real> {
     /// The point the measures are taken from.
     pub(crate) at: Point3<T>,
+    /// The wall's axis, which `below` and `above` are measured along.
+    pub(crate) axis: geom_core::UnitVec3<T>,
     /// How far the face reaches from `at` against the axis.
     pub(crate) below: T,
     /// How far the face reaches from `at` along the axis.
@@ -2040,7 +2043,11 @@ fn plane_wall_case<T: Decide>(
             };
         }
     };
-    let face_reach = geom_brep::Reach::of_face(reach.at, (reach.below, reach.above), reach.across);
+    let face_reach = geom_brep::Reach::of_face(
+        reach.at,
+        (reach.axis, (reach.below, reach.above)),
+        reach.across,
+    );
     let sec = geom_brep::plane_cylinder_section(plane_s, wall, &face_reach, band).map_err(table)?;
     match sec {
         geom_brep::PlaneCylinderSection::TiltedEllipse(c) => conic(c, false),
@@ -7148,7 +7155,11 @@ mod tests {
         let (below, above) =
             crate::cover::face_axial_range(&body, face, base, Vec3::unit_z(), band).unwrap();
         let across = crate::cover::face_reach_from(&body, face, base, band).unwrap();
-        let reach = geom_brep::Reach::of_face(base, (below, above), across);
+        let reach = geom_brep::Reach::of_face(
+            base,
+            (geom_core::UnitVec3::exact_z(), (below, above)),
+            across,
+        );
         assert!(
             matches!(
                 geom_brep::plane_cylinder_section(&plane, &wall, &reach, band),
@@ -7635,6 +7646,7 @@ mod section_case_pair_tests {
     fn reach() -> SectionReach<f64> {
         let reach = WallReach {
             at: Point3::origin(),
+            axis: geom_core::UnitVec3::exact_z(),
             below: 4.0,
             above: 4.0,
             across: geom_core::test_support::fixture_lever(4.0),

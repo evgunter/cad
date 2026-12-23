@@ -23,10 +23,11 @@ use crate::fixture;
 
 use std::sync::Arc;
 
+use editor_core::NodeStanding;
 use editor_core::{
     CapEnd, Coord, DocEdit, DocumentId, EditError, EvalOptions, Formula, Frame, MateFault, MateRef,
-    MateSide, Node, NodeErrorClass, NodeErrorKind, NodeResult, OperandSlot, ProfileDoc,
-    RecipeNodeId, TargetAxis, VarId,
+    MateSide, Node, NodeErrorClass, NodeErrorKind, OperandSlot, ProfileDoc, RecipeNodeId,
+    TargetAxis, VarId,
 };
 use fixture::resolver::{PartStore, in_part};
 use fixture::{insert, insert_pinned, len, on_frame, run, scl, solve, step};
@@ -76,8 +77,8 @@ impl Scene {
 
     /// **The failed node the mated placement is poisoned through.**
     fn poisoned_through(&self) -> RecipeNodeId {
-        match run(&self.doc, &self.opts()).result(self.mate.placement) {
-            Some(NodeResult::Poisoned { through }) => *through,
+        match run(&self.doc, &self.opts()).usable(self.mate.placement) {
+            Err(NodeStanding::Poisoned { through, .. }) => through,
             other => panic!("the placement is poisoned through what it reads: {other:?}"),
         }
     }
@@ -88,19 +89,20 @@ impl Scene {
     /// no equality of their own; and its class.
     fn own_refusal_of(&self, node: RecipeNodeId) -> (String, NodeErrorClass) {
         let ev = run(&self.twin, &self.opts());
-        match ev.result(node) {
-            Some(NodeResult::Failed(err)) => (format!("{:?}", err.kind), err.kind.class()),
-            other => panic!("node {node:?} must fail on its own on the twin: {other:?}"),
+        match crate::fixture::own_failure(&ev, node) {
+            Some(err) => (format!("{:?}", err.kind), err.kind.class()),
+            None => panic!(
+                "node {node:?} must fail on its own on the twin: {:?}",
+                ev.stand(node)
+            ),
         }
     }
 
     /// What `node`'s row in the MATED document fails with, when it
     /// fails in its own right.
     fn mated_refusal_of(&self, node: RecipeNodeId) -> Option<String> {
-        match run(&self.doc, &self.opts()).result(node) {
-            Some(NodeResult::Failed(err)) => Some(format!("{:?}", err.kind)),
-            _ => None,
-        }
+        let ev = run(&self.doc, &self.opts());
+        crate::fixture::own_failure(&ev, node).map(|err| format!("{:?}", err.kind))
     }
 
     /// **The placement points at `failed` and `failed` states the
@@ -266,8 +268,9 @@ fn an_index_at_the_count_is_still_a_dangling_head() {
 fn a_stranded_operand_is_still_a_dangling_head() {
     let scene = patterned("msolve3-stranded", row, 4, 1);
     let (doc, _) = step(scene.doc.clone(), DocEdit::DeleteNode { id: scene.placer });
-    match run(&doc, &scene.opts()).result(scene.mate.placement) {
-        Some(NodeResult::Failed(err)) => assert!(
+    let ev = run(&doc, &scene.opts());
+    match crate::fixture::own_failure(&ev, scene.mate.placement) {
+        Some(err) => assert!(
             matches!(
                 err.kind,
                 NodeErrorKind::UnresolvedRead {
@@ -281,7 +284,10 @@ fn a_stranded_operand_is_still_a_dangling_head() {
             "{:?}",
             err.kind
         ),
-        other => panic!("the stranded placement refuses its read: {other:?}"),
+        None => panic!(
+            "the stranded placement refuses its read: {:?}",
+            ev.stand(scene.mate.placement)
+        ),
     }
 }
 
