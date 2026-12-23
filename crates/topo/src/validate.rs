@@ -11031,6 +11031,8 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
         left_as(names.after_leaving(), a, d, after),
         left_as(names.before_arriving(), d, b, before),
     );
+    // Against each other the two bounds leave the corner's one point.
+    let (a, b) = (a.of_one_corner(), b.of_one_corner());
     // A corner whose bounds leave along one ray is, at first order, that
     // ray: a horn holds no side apart from it, the whole turn but a horn
     // every such side.
@@ -11041,9 +11043,7 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
     }
     let turned = match turn {
         RayPair::Ordered(sign) => sign,
-        RayPair::Unread | RayPair::TwoRays | RayPair::Refused => {
-            read(names.turn(), a.of_one_corner(), b.of_one_corner())?
-        }
+        RayPair::Unread | RayPair::TwoRays | RayPair::Refused => read(names.turn(), a, b)?,
     };
     match turned {
         // Under a half turn: inside both bounds.
@@ -11058,8 +11058,8 @@ pub(crate) fn wedge_holds_tied<T: Decide>(
             (Ok(false), Ok(false)) => Ok(false),
             (Err(e), _) | (_, Err(e)) => Err(e),
         },
-        Sign::Zero => match b.of_one_corner().decide(
-            a.of_one_corner(),
+        Sign::Zero => match b.decide(
+            a,
             (names.straight(), names.straddle()),
             a.dir.get().dot(b.dir.get()),
             band,
@@ -17642,10 +17642,10 @@ mod tests {
         assert_eq!(got, Ok(true));
         let log = bracket.finish();
         let under = |row| log.verdicts.iter().filter(|v| v.predicate == row).count();
-        assert_eq!(under(PINCH_CORNER.turn()), 2, "the turn, at both bounds");
-        assert_eq!(under(PINCH_CORNER.after_leaving()), 2, "the far rows");
-        assert_eq!(under(PINCH_CORNER.before_arriving()), 2, "the far rows");
-        assert_eq!(under(PINCH_CORNER.straddle()), 4, "the side's floors alone");
+        assert_eq!(under("pinch_corner_turn"), 2, "the turn, at both bounds");
+        assert_eq!(under("pinch_corner_after_leaving"), 2, "the far rows");
+        assert_eq!(under("pinch_corner_before_arriving"), 2, "the far rows");
+        assert_eq!(under("pinch_corner_straddle"), 4, "the side's floors alone");
     }
 
     /// **A side placed from another point carries the gap between its ray

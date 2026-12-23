@@ -1192,6 +1192,39 @@ mod tests {
         }
     }
 
+    /// **Each reading of a gapped corner is one K sample under its row**: a
+    /// definite sign is the far row's and the floor's at each bound of the
+    /// placed reach, a Zero the far row's alone.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_gapped_corner_leaves_a_sample_per_reading() {
+        use geom_core::{Probe, k_stats};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let zero = Probe::from_f64(0.0);
+        let o = geom_core::Point3::new(zero, zero, zero);
+        let x = Vec3::new(Probe::from_f64(1.0), zero, zero);
+        let side = EdgeReach::of_chord(o, o + x).placed_at(o);
+        for (sine, want) in [
+            (
+                1.0,
+                vec!["k_row", "k_row_straddle", "k_row", "k_row_straddle"],
+            ),
+            (0.0, vec!["k_row", "k_row"]),
+        ] {
+            k_stats::start_recording();
+            let _ = CornerArm::of(side, side).decide_levered(
+                ("k_row", "k_row_straddle"),
+                Probe::from_f64(sine),
+                band,
+            );
+            let got: Vec<_> = k_stats::take_samples()
+                .iter()
+                .map(|s| s.predicate)
+                .collect();
+            assert_eq!(got, want, "{sine}");
+        }
+    }
+
     /// **A corner's own two sides carry no gap over a box as wide as a
     /// coordinate**: they leave one point by construction, so a short
     /// corner's arm is read past the band at `Interval`, where the
@@ -1203,7 +1236,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let zero = Interval::from_f64(0.0);
         let p = geom_core::Point3::new(Interval::from_bounds(1.999, 2.001), zero, zero);
-        let bounds = crate::LeverBounds::Exact(geom_core::Lever::of_consumed_extent(
+        let bounds = crate::LeverBounds::Exact(geom_core::test_support::fixture_lever(
             Interval::from_f64(1e-4),
         ));
         let side = EdgeReach::fixture_at(bounds, p);
