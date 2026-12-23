@@ -232,7 +232,6 @@ pub(crate) fn note_rounds(rounds: usize) {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     use super::*;
-    use geom_core::test_support::RawEnds as _;
 
     thread_local! {
         /// A factor on the lane's analytic steps, its square on the
