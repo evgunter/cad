@@ -6487,7 +6487,9 @@ impl DocSession {
                 .map_err(|error| Refusal::Edit(Box::new(error.respoken(doc))))?;
             let placed = run.doc().clone();
             let stood = self.scratch_run(&placed, Some(ev));
-            let seated = tool.clone().seated_on_copy(&placed, body.node, copy);
+            let seated = tool
+                .clone()
+                .seated_on_copy((&placed, &stood), body.node, copy);
             let (proposal, tried) = self.tried(seated, run, (&placed, &stood), body.space)?;
             Ok((copy, proposal, tried))
         });
@@ -6518,7 +6520,8 @@ impl DocSession {
     /// **Whether writing `draft` whole is a press, by its outcome**: its
     /// bundle, derived against `over`, is written on `run`, and the
     /// document that makes is solved. It is a press where the placement
-    /// stands, the draft then holds nothing, and no node loses its value;
+    /// stands, the draft then holds nothing, and it raises no failure
+    /// ([`Self::raised`]);
     /// what it leaves behind in `from` and what it breaks are read off
     /// that same run.
     ///
@@ -6561,22 +6564,59 @@ impl DocSession {
             return Ok((proposal, Tried::StillHeld));
         }
         let standing = crate::world::RunStanding::of(&stood);
-        let red = standing.newly_lacking(&self.run_standing());
-        let tried = if red.is_empty() {
-            Tried::Lands(crate::placement::said_left(
-                &after.doc,
-                &standing,
-                from,
-                &after.maintenance,
-            ))
+        let raised = self.raised(&after.doc, &stood);
+        let tried = if raised.is_empty() {
+            Tried::Lands(crate::placement::said_left(&after.doc, &standing, from))
         } else {
             Tried::Breaks(crate::placement::said_broken(
                 &after.doc,
                 &after.maintenance,
-                &red,
+                &raised,
             ))
         };
         Ok((proposal, tried))
+    }
+
+    /// **The failures a person sees in `doc`, a scratch document `ev`
+    /// answers, that the landed one does not have**: a node's own, the
+    /// product's, and a body nothing uses.
+    fn raised(&self, doc: &Doc<ProfileProgram>, ev: &Evaluation<f64>) -> crate::placement::Raised {
+        let Some(landed) = &self.derived.landed else {
+            return crate::placement::Raised::default();
+        };
+        let failed = |doc: &Doc<ProfileProgram>, ev: &Evaluation<f64>| {
+            doc.ids()
+                .into_iter()
+                // failure-read: admitted — asks only which nodes of a run fail of
+                // themselves, and says none of their failures.
+                .filter(|&id| crate::tree::own_error(id, ev).is_some())
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let unused = |doc: &Doc<ProfileProgram>| {
+            doc.unused()
+                .operations
+                .into_iter()
+                // An emptied space a person made draws nothing.
+                .filter(|&id| crate::world::body_read(doc, id, Some(0)).is_some())
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let new = |now: std::collections::BTreeSet<RecipeNodeId>,
+                   was: &std::collections::BTreeSet<RecipeNodeId>| {
+            now.difference(was).copied().collect::<Vec<_>>()
+        };
+        use pncad::document::ProductErrorKind::{ReadFailed, ReadPoisoned};
+        // standing-read: admitted — a scratch run's product, asked for its kind of refusal
+        // alone and drawn nowhere.
+        let product = product_recorded(doc, ev, self.tol).err().map(|e| e.kind());
+        let before = landed.gather.as_ref().err().map(|e| e.kind());
+        // One that failed before and now reads a node that fails: that
+        // node's failure is the one raised.
+        let explained = before.is_some() && matches!(product, Some(ReadFailed | ReadPoisoned));
+        crate::placement::Raised {
+            nodes: new(failed(doc, ev), &failed(&landed.doc, &landed.evaluation)),
+            product: product.is_some() && product != before && !explained,
+            unused: new(unused(doc), &unused(&landed.doc)),
+        }
     }
 
     /// The landed evaluation, what a scratch run starts from.

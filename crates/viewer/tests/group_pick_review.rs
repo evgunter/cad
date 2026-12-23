@@ -683,7 +683,7 @@ fn a_question_over_a_deleted_placement_is_dropped() {
 /// world**: the placement is in the product, and moving it into the wide
 /// box's space leaves the product with a fault it did not have.
 ///
-/// *Red at c85ca5563*: `DocSession::tried` reads only the nodes that lose
+/// *Red at c85ca5563*: `DocSession::tried` read only the nodes that lose
 /// their value, and the product is no node.
 #[test]
 fn into_is_no_press_where_it_breaks_the_product() {
@@ -707,13 +707,22 @@ fn into_is_no_press_where_it_breaks_the_product() {
         face(wide, cap(wide, CapEnd::End)),
     );
     let space = s.committed_doc().node_space(wide).expect("a space");
-    if !relating(&s, &tools).into.contains_key(&space) {
-        return;
-    }
+    let offers = relating(&s, &tools);
+    assert!(!offers.into.contains_key(&space), "{offers:?}");
+    assert!(
+        offers.stopped.contains(&(
+            space,
+            viewer::session::Stopped::IntoBreaks(
+                "leaves the product reading a body outside the world".to_owned()
+            )
+        )),
+        "the way is said with its cost: {offers:?}"
+    );
+    assert!(offers.here.is_some(), "the copy placed here breaks nothing");
     tools
         .placement_mut()
         .expect("open")
         .set_target(viewer::session::PlaceTarget::space(space));
     run_out(&mut s, &mut tools);
-    assert!(s.product_fault().is_none(), "{:?}", s.product_fault());
+    assert!(s.product_fault().is_some(), "made by hand, it does");
 }

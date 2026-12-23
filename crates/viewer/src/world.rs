@@ -385,12 +385,6 @@ impl RunStanding {
         ))
     }
 
-    /// **The nodes this run leaves without a value that `was` did not**,
-    /// in id order.
-    pub fn newly_lacking(&self, was: &Self) -> Vec<RecipeNodeId> {
-        self.0.difference(&was.0).copied().collect()
-    }
-
     /// Whether the run leaves `node` without a value.
     pub fn lacks(&self, node: RecipeNodeId) -> bool {
         self.0.contains(&node)
@@ -855,7 +849,7 @@ pub fn placements_through(
 }
 
 /// The `⊔`s that read `node`, in document order.
-fn groups_over(
+pub(crate) fn groups_over(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
 ) -> impl Iterator<Item = RecipeNodeId> + '_ {
