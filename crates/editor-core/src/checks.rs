@@ -770,18 +770,23 @@ impl<'a> SaidFinding<'a> {
             }
             CheckEvidence::CarriedInterference { finding } => {
                 finding.route.say_at(f, by, self.depth)?;
-                f.write_str(" reports an overlap of its own: ")?;
+                f.write_str(if whole {
+                    " reports an overlap of its own: "
+                } else {
+                    IN_ITS_PART
+                })?;
                 interference_words(f, &finding.finding, crate::spoken::Speaker::TAG, self.depth)
             }
             CheckEvidence::CarriedCoincidence { finding } => {
                 let part = self.of_the_part(finding);
                 finding.route.say_at(f, by, self.depth)?;
-                f.write_str(" leaves a coincidence of its own unproven")?;
                 if whole {
-                    f.write_str(", at ")?;
+                    f.write_str(" leaves a coincidence of its own unproven, at ")?;
                     part.about(f)?;
+                    f.write_str(": ")?;
+                } else {
+                    f.write_str(IN_ITS_PART)?;
                 }
-                f.write_str(": ")?;
                 part.evidence_story(f)
             }
             CheckEvidence::AtRest { evidence } => evidence.say_at(f, by, self.depth),
@@ -906,6 +911,10 @@ impl<'a> SaidFinding<'a> {
         }
     }
 }
+
+/// Joins the instance a part's finding came through to what was found in
+/// the part, in the headline.
+const IN_ITS_PART: &str = ": in its part, ";
 
 /// A body the connectedness check could not count.
 const UNCOUNTED: &str = "its pieces cannot be counted";
