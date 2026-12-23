@@ -422,3 +422,7 @@ evidence. (EMBEDCONE orchestrator)
 - 2026-12-22 — **PR 9479's reviews are in and coded:** both CHANGES-NEEDED on one shared MAJOR (its closed-end fallback turns `a_revolved_ball_holds_only_after_it_splits` red in closure, undisclosed). The fix pass is with the implementer.
   - **No review row.** The second-reviewer experiment concluded today, and a unit already dispatched under it records none. The reports and coding are on `analysis/second-reviewer/embedwalk-lune-column`.
   - **`sphere-key` and `pole-joints` go to the reviewer comparison** (`docs/REVIEWER-COMPARE-PROTOCOL.md`). Both keep letter H and DUAL, so each has one Opus and one Fable reviewer, concurrent, with a byte for the slot order. Their lane commits carry no co-author line, and nothing a reviewer reads names the implementer's model.
+- 2026-12-22 — **PR 9770 merged** (`08f7c2f8bc`): the RK probes' slabs stand where the at-rest gate admits them, so `review_blend_k_rk_probes` no longer blocks the gate's landing. Both its rows are closed.
+- 2026-12-22 — **`sphere-key` is PR 9774**, gate and closure green at `e930e30463`. Its two reviews are out on that head, under the reviewer comparison.
+  - Measured on `embedgate/gate` with PR 9479: the two `the_door_reads_seam_regions…` blockers go green. The three `seam_siblings` tests stay red, as expected, and wait for `pole-joints`.
+  - Four ball × cylinder `the_door_names…` tests are also red there, with and without this change.
