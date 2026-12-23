@@ -52,3 +52,61 @@ sets.
 Found by the census on
 `a-mean-width-or-thickness-is-not-a-distance-margin` (2026-12-23), which
 leaves these two sites out.
+
+## No multiple of ε·A bounds the change (2026-12-23), before any build
+
+**What has to be bounded.** Moving the boundary's points by less than ε
+moves no point that is ε or more from the boundary across it (the straight
+path from each point to where it goes stays clear of it, so the winding
+there stands). So the volume changes by at most the volume of the points
+within ε of the boundary, on the outside for a gain and on the inside for
+a loss. On a convex body the outside part is exact: moves come as near to
+it as one likes. It is `ε·A + ε²·M + (4π/3)·ε³`, with `M` half the sum
+over edges of length times turning angle, plus the faces' mean curvature.
+
+**`ε·A·(1 + 2/K + 4/(3K²))` is a bound for two classes of body.** With
+`r = K·ε/2`, it holds of
+
+- a body that is a union of balls of radius `r` (the area of a parallel
+  surface grows no faster than the square of the distance, Kneser), so of
+  no body with a convex edge;
+- a convex body, edges and all, that holds one ball of radius `r`
+  (`M ≤ A/r` and `4π ≤ A/r²`, by mixed volumes).
+
+A loss asks the same of the complement. "Two sides stand at least K·ε
+apart" is not enough: a regular tetrahedron that wide holds a ball of
+0.29·K·ε only, and changes by 1.246·ε·A where the candidate allows 1.213.
+
+**The kernel accepts bodies outside both**, and no gate holds a body's
+thickness to K·ε. The profile door does refuse a sheet or fin at 9ε and
+takes it at 11ε. A body that comes by another way is not asked. Of 5,983
+random tetrahedra past the candidate, with every edge at least 10ε long,
+the at-rest gate accepted 2,893 (scratch code through `apex_pyramid_kept`,
+not committed, ε 1e-9). The worst found is a hair, its apex at the origin
+and its base, in units of ε:
+
+    (-1.4154260437022297,  0.8223262762932554, -2376.9204985200877)
+    (-1.2681871584473297, -0.507411687462427,    463.7732121274345)
+    (-0.661703124032549,   0.49691023074721624, 2148.324493519963)
+
+Its volume can change by 2.645·ε·A (2.641 ± 0.006 by a Monte Carlo count).
+A thinner hair does worse, without limit. So no factor on `ε·A` is a
+bound, and neither is any function of the volume and the area.
+
+**A bound that needs a new measure.** The nearest boundary point of an
+outside point lies inside a face or on an edge, so the change is at most
+
+    Σ faces ∫ dA ∫₀^ε |1 + t·κ₁|·|1 + t·κ₂| dt
+      + Σ edges (π·ε²·length + (4π/3)·ε³)
+
+with no assumption on the body, on either side. A planar face gives `ε·A`
+and nothing else. Past `ε·A` every term carries ε², so loose upper ends
+do. The edges' lengths have an upper end already
+(`geom::carrier_speed::length_hi`). The faces need a bound on their
+curvature: closed forms on a sphere, a cylinder and a torus, an integral on
+a cone (it has no bound at the apex, and its integral has), and a cell walk
+on a spline (`geom_brep`'s `patch_curvature`, crate-private today, which
+has no bound at a cell whose normal degenerates; there the cell's own box,
+grown by ε, bounds the same volume).
+
+I read the pieces that the bound would use and did not build it.
