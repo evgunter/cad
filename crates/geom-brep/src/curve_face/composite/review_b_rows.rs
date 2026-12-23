@@ -1,0 +1,490 @@
+//! **Review probes, second review of PR 9771** (review lane `b`): an
+//! exact-oracle census of the composite walk's end arms, and the rows it
+//! found.
+//!
+//! The census (`#[ignore]`, run by name with `--nocapture`) prints one
+//! line per walk: `CASE <label> | <normalized answer> | <arms> <arcs>`,
+//! and `BAD` lines for a walk that breaks the contract:
+//!
+//! - `LOST`: an exact root inside the span that no window holds, no
+//!   crossing's bracket holds, and no end meeting's arc reaches;
+//! - `SHORT`: an end meeting whose arc is short of the exact root nearest
+//!   the end.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::print_stdout,
+    clippy::too_many_lines,
+    clippy::type_complexity,
+    clippy::too_many_arguments
+)]
+
+use geom::{NurbsCurve3, Surface};
+use geom_core::spline::KnotVector;
+use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
+
+use super::test_support_end_window::{FAR, NEAR, exact_root, exact_side, stepped, straight};
+use crate::curve_face::Held;
+use crate::curve_pair::Span;
+
+type Dual = geom_core::Dual<f64, f64>;
+
+fn ground() -> Surface<f64> {
+    Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    }
+}
+
+fn bezier(net: Vec<Point3<f64>>) -> NurbsCurve3<f64> {
+    let p = net.len() - 1;
+    let mut knots = vec![0.0; p + 1];
+    knots.extend(vec![1.0; p + 1]);
+    NurbsCurve3::new(
+        KnotVector::clamped(knots, p).unwrap(),
+        net,
+        vec![1.0; p + 1],
+    )
+    .unwrap()
+}
+
+/// `flattening_end_rows::power`, reversed where `flip`.
+fn power(p: i32, (m, r0): (f64, f64), (t0, off): (f64, f64), flip: bool) -> NurbsCurve3<f64> {
+    let a = off / ((t0 - m).powi(p) - (r0 - m).powi(p));
+    let mut net: Vec<_> = (0..=p)
+        .map(|i| {
+            let blossom = (-m).powi(p - i) * (1.0 - m).powi(i);
+            let z = a * (blossom - (r0 - m).powi(p));
+            let x = f64::from(i) / f64::from(p);
+            Point3::new(if flip { 1.0 - x } else { x }, 0.0, z)
+        })
+        .collect();
+    if flip {
+        net.reverse();
+    }
+    bezier(net)
+}
+
+/// The end part of a held bracket at head: its parameter, run and arc.
+fn end_parts<T: Copy>(held: &Held<T>) -> Option<(T, (T, T), T)> {
+    match held {
+        Held::Composite(super::Bracket::End { at, run, arc }) => Some((*at, *run, *arc)),
+        _ => None,
+    }
+}
+
+struct Case {
+    label: String,
+    net: NurbsCurve3<f64>,
+    surface: Surface<f64>,
+    span: (f64, f64),
+    /// Exact roots near the end under test, each closed on adjacent floats.
+    roots: Vec<(f64, f64)>,
+    /// The end under test.
+    end: f64,
+    /// Metres per unit parameter, an upper bound near the end.
+    speed: f64,
+}
+
+struct Tally {
+    walks: usize,
+    ends: usize,
+    arms: std::collections::BTreeMap<String, usize>,
+    bad: Vec<String>,
+}
+
+fn run_case<T: crate::ScalarLanes + std::fmt::Debug>(
+    case: &Case,
+    band: Band,
+    scalar: &str,
+    lift: &dyn Fn(f64) -> T,
+    lo: &dyn Fn(T) -> f64,
+    hi: &dyn Fn(T) -> f64,
+    tally: &mut Tally,
+) {
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(case.net.clone()))
+        .fixture_at(geom_core::lift::Stated(lift));
+    let surface = case.surface.fixture_at(geom_core::lift::Stated(lift));
+    let span = Span::new(&carrier, (lift(case.span.0), lift(case.span.1)));
+    super::walk::ARMS.with(|a| a.borrow_mut().clear());
+    let walked = super::method(&span, &surface, band);
+    let arms = super::walk::ARMS.with(|a| a.borrow().join(","));
+    tally.walks += 1;
+    *tally.arms.entry(arms.clone()).or_default() += 1;
+    // The f64 residual at the end against the band, the walk's own ON.
+    let res = crate::implicit_residual(&case.surface, case.net.eval(case.end));
+    let on = match geom_core::k_stats::decide(
+        "spline_composite_root_on",
+        geom_core::Margin::of(res),
+        band,
+    ) {
+        Ok(geom_core::Sign::Zero) => "on",
+        Ok(_) => "off",
+        Err(_) => "gap",
+    };
+    let mut answer = String::new();
+    let mut detail = String::new();
+    let mut covered: Vec<bool> = case.roots.iter().map(|_| false).collect();
+    for (t, held) in walked.roots.iter().zip(&walked.held) {
+        if let Some((at, run, arc)) = end_parts(held) {
+            tally.ends += 1;
+            answer += &format!("End@{:e};", lo(at));
+            detail += &format!(
+                "run=({:e},{:e}) arc={:e};",
+                lo(run.0),
+                hi(run.1),
+                hi(arc)
+            );
+            let at = lo(at);
+            // The nearest exact root to the end.
+            let nearest = case
+                .roots
+                .iter()
+                .map(|r| (r.0 - at).abs().max((r.1 - at).abs()))
+                .fold(f64::INFINITY, f64::min);
+            if nearest.is_finite() && nearest * case.speed > hi(arc) {
+                tally.bad.push(format!(
+                    "SHORT {} {scalar} eps={:e} [{arms}] on={on}: arc {:e} < {:e} to the nearest root",
+                    case.label,
+                    band.zero(),
+                    hi(arc),
+                    nearest * case.speed
+                ));
+            }
+            let inside: Vec<_> = case
+                .roots
+                .iter()
+                .filter(|r| lo(run.0) <= r.0 && r.1 <= hi(run.1))
+                .collect();
+            if inside.len() > 1 {
+                tally.bad.push(format!(
+                    "TWO-IN-RUN {} {scalar} eps={:e} [{arms}]: {inside:?}",
+                    case.label,
+                    band.zero()
+                ));
+            }
+            for (root, c) in case.roots.iter().zip(&mut covered) {
+                let far = (root.0 - at).abs().max((root.1 - at).abs());
+                *c |= far * case.speed <= hi(arc);
+            }
+        } else {
+            let (a, b) = held.ends();
+            let (a, b) = (lo(a).min(lo(b)), hi(a).max(hi(b)));
+            answer += &format!("X@{:e};", lo(*t));
+            detail += &format!("br=({a:e},{b:e});");
+            for (root, c) in case.roots.iter().zip(&mut covered) {
+                // A steep f64 bracket is two adjacent floats: allow the
+                // band along the carrier.
+                let slack = band.zero() / case.speed * 4.0;
+                *c |= a - slack <= root.0 && root.1 <= b + slack;
+            }
+        }
+    }
+    for ((a, b), fault, _) in &walked.windows {
+        answer += &format!("W({:e},{:e}):{fault:?};", lo(*a), hi(*b));
+        for (root, c) in case.roots.iter().zip(&mut covered) {
+            *c |= lo(*a) <= root.0 && root.1 <= hi(*b);
+        }
+    }
+    for (root, c) in case.roots.iter().zip(&covered) {
+        let inside = case.span.0 <= root.0 && root.1 <= case.span.1;
+        if inside && !c {
+            tally.bad.push(format!(
+                "LOST {} {scalar} eps={:e} [{arms}] on={on}: root {root:?} inside the span {:?}: {answer} {detail}",
+                case.label,
+                band.zero(),
+                case.span
+            ));
+        }
+    }
+    // An end the band reads ON with nothing answered at all.
+    if on == "on" && walked.roots.is_empty() && walked.windows.is_empty() {
+        tally.bad.push(format!(
+            "SILENT-ON {} {scalar} eps={:e} [{arms}]",
+            case.label,
+            band.zero()
+        ));
+    }
+    println!(
+        "CASE {} {scalar} eps={:e} on={on} | {answer} | [{arms}] {detail}",
+        case.label,
+        band.zero()
+    );
+}
+
+/// A straight cubic with one interior knot at `0.5`, uniform in its
+/// parameter (control points at the Greville abscissae).
+fn knotted(a: Point3<f64>, b: Point3<f64>) -> NurbsCurve3<f64> {
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
+    let greville = [0.0, 1.0 / 6.0, 0.5, 5.0 / 6.0, 1.0];
+    NurbsCurve3::new(
+        KnotVector::clamped(knots, 3).unwrap(),
+        greville.iter().map(|g| a + (b - a) * *g).collect(),
+        vec![1.0; 5],
+    )
+    .unwrap()
+}
+
+/// The exact root nearest `near`, searched over shrinking brackets.
+fn root_near(net: &NurbsCurve3<f64>, surface: &Surface<f64>, near: f64) -> Option<(f64, f64)> {
+    [5e-3, 5e-4, 5e-5, 5e-6, 5e-7]
+        .iter()
+        .find_map(|w| exact_root(net, surface, ((near - w).max(0.0), (near + w).min(1.0))))
+}
+
+/// The ends tried about a root: `(label, distance from the surface in
+/// zero bands, float steps)`; negative puts the root outside the span.
+const OFFSETS: [f64; 19] = [
+    -6.0, -3.0, -1.5, -0.99, -0.9, -0.5, -0.1, -1e-3, -1e-6, 0.0, 1e-6, 1e-3, 0.1, 0.5, 0.9, 0.99,
+    1.5, 3.0, 6.0,
+];
+
+fn straight_cases(zero: f64, full: bool) -> Vec<Case> {
+    let mut out = Vec::new();
+    let kinds: &[(&str, (f64, f64))] = &[
+        ("plane", (0.0, 0.0)),
+        ("cylinder", (1000.0, 0.0)),
+        ("sphere", (50.0, 0.0)),
+        ("torus", (100.0, 0.1)),
+    ];
+    let sines: &[f64] = if full {
+        &[1e-1, 1e-2, 1e-3, 1e-4, 1e-5]
+    } else {
+        &[1e-2, 1e-4, 1e-5]
+    };
+    let lens: &[f64] = if full { &[0.002, 0.05, 1.0] } else { &[0.05] };
+    let origins: &[(&str, Point3<f64>)] = if full {
+        &[("near", NEAR), ("far", FAR)]
+    } else {
+        &[("near", NEAR)]
+    };
+    for &(kind, size) in kinds {
+        for &sin in sines {
+            for &len in lens {
+                for &(oname, q) in origins {
+                    let (net, surface) =
+                        straight((kind, size), sin, (3, len, 0.37), (q, Tol::witness()));
+                    let Some(root) = root_near(&net, &surface, 0.37) else {
+                        continue;
+                    };
+                    for at_start in [true, false] {
+                        for off in OFFSETS {
+                            let steps: &[i32] = if off == 0.0 {
+                                &[-3, -2, -1, 0, 1, 2, 3]
+                            } else {
+                                &[0]
+                            };
+                            for &k in steps {
+                                // Positive `off`: the root inside the span.
+                                let dt = off * zero / (sin * len);
+                                let end = if at_start {
+                                    stepped(root.0 - dt, -k)
+                                } else {
+                                    stepped(root.1 + dt, k)
+                                };
+                                if !(0.01 < end && end < 0.99) {
+                                    continue;
+                                }
+                                let span = if at_start { (end, 1.0) } else { (0.0, end) };
+                                out.push(Case {
+                                    label: format!(
+                                        "{kind} sin={sin:e} len={len} {oname} {} off={off} k={k}",
+                                        if at_start { "start" } else { "stop" }
+                                    ),
+                                    net: net.clone(),
+                                    surface: surface.clone(),
+                                    span,
+                                    roots: vec![root],
+                                    end,
+                                    speed: len,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Straight cubics with an interior knot at `0.5`: the root at offsets
+/// about the knot, the span ending at the knot or a little past it.
+fn knot_cases(zero: f64) -> Vec<Case> {
+    let mut out = Vec::new();
+    let d = Vec3::new(0.61, 0.33, -0.2);
+    let d = d * (1.0 / d.norm());
+    for (kind, size) in [("plane", (0.0, 0.0)), ("cylinder", (1000.0, 0.0))] {
+        for sin in [1e-2, 1e-4, 1e-5] {
+            for len in [0.05, 1.0] {
+                for off in OFFSETS {
+                    // The root stands `off` bands (across) from the knot.
+                    let t_star = 0.5 + off * zero / (sin * len);
+                    let (_, surface) =
+                        straight((kind, size), sin, (3, len, t_star), (NEAR, Tol::witness()));
+                    let (a, b) = (NEAR - d * (t_star * len), NEAR + d * ((1.0 - t_star) * len));
+                    let net = knotted(a, b);
+                    let Some(root) = root_near(&net, &surface, t_star) else {
+                        continue;
+                    };
+                    for (name, span, end) in [
+                        ("stop at knot", (0.0, 0.5), 0.5),
+                        ("start at knot", (0.5, 1.0), 0.5),
+                        (
+                            "stop a band past the knot",
+                            (0.0, 0.5 + zero / len),
+                            0.5 + zero / len,
+                        ),
+                        (
+                            "start a band before the knot",
+                            (0.5 - zero / len, 1.0),
+                            0.5 - zero / len,
+                        ),
+                    ] {
+                        out.push(Case {
+                            label: format!("knot {kind} sin={sin:e} len={len} {name} off={off}"),
+                            net: net.clone(),
+                            surface: surface.clone(),
+                            span,
+                            roots: vec![root],
+                            end,
+                            speed: len,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Flattening ends on the ground: the power carrier at several degrees,
+/// flat points and offsets, from either end.
+fn power_cases(zero: f64) -> Vec<Case> {
+    let mut out = Vec::new();
+    for p in [2, 3, 5, 7, 9] {
+        for (r0, t0) in [(0.02, 0.32), (0.25, 0.6), (0.1, 0.12), (0.3, 0.9)] {
+            for share in [-0.2, 0.0, 0.25, 0.45, 0.8, 1.0, 1.3] {
+                for off in [0.05, 0.5, 0.95, -0.5, -0.95] {
+                    for flip in [false, true] {
+                        let m = r0 + share * (t0 - r0);
+                        if f64::abs(t0 - m) < 1e-9 {
+                            continue;
+                        }
+                        let net = power(p, (m, r0), (t0, off * zero), flip);
+                        let z = |t: f64| exact_side(&net, &ground(), t);
+                        // Every exact root on a grid of the whole domain.
+                        let mut roots = Vec::new();
+                        let n = 50;
+                        let sides: Vec<i8> = (0..=n).map(|i| z(f64::from(i) / f64::from(n))).collect();
+                        for i in 0..n {
+                            let (a, b) = (f64::from(i) / f64::from(n), f64::from(i + 1) / f64::from(n));
+                            let (sa, sb) = (sides[i as usize], sides[i as usize + 1]);
+                            if sa != 0 && sa == -sb {
+                                roots.extend(exact_root(&net, &ground(), (a, b)));
+                            }
+                        }
+                        let (span, end) = if flip {
+                            ((0.0, 1.0 - t0), 1.0 - t0)
+                        } else {
+                            ((t0, 1.0), t0)
+                        };
+                        out.push(Case {
+                            label: format!(
+                                "power p={p} r0={r0} t0={t0} share={share} off={off} flip={flip}"
+                            ),
+                            net,
+                            surface: ground(),
+                            span,
+                            roots,
+                            end,
+                            speed: 1.0,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn census(which: &str, scalars: &[&str], zeros: &[f64], full: bool) {
+    let mut tally = Tally {
+        walks: 0,
+        ends: 0,
+        arms: std::collections::BTreeMap::new(),
+        bad: Vec::new(),
+    };
+    for &zero in zeros {
+        let band = Band::linear_at(Tol::witness(), zero).unwrap();
+        let cases = match which {
+            "straight" => straight_cases(zero, full),
+            "knot" => knot_cases(zero),
+            "power" => power_cases(zero),
+            _ => panic!("no census {which}"),
+        };
+        for case in &cases {
+            for &scalar in scalars {
+                match scalar {
+                    "f64" => run_case(case, band, scalar, &|x| x, &|x| x, &|x| x, &mut tally),
+                    "interval" => run_case(
+                        case,
+                        band,
+                        scalar,
+                        &|x| Interval::from_bounds(x, x),
+                        &|x: Interval| x.lo(),
+                        &|x: Interval| x.hi(),
+                        &mut tally,
+                    ),
+                    "dual" => run_case(
+                        case,
+                        band,
+                        scalar,
+                        &|x| Dual::new(x, 0.25 * x + 0.5),
+                        &|x: Dual| geom_core::SpanLocate::value_channel(x),
+                        &|x: Dual| geom_core::SpanLocate::value_channel(x),
+                        &mut tally,
+                    ),
+                    _ => panic!("no scalar {scalar}"),
+                }
+            }
+        }
+    }
+    println!(
+        "TALLY {which} {scalars:?}: {} walks, {} end meetings",
+        tally.walks, tally.ends
+    );
+    for (arms, n) in &tally.arms {
+        println!("ARMS [{arms}] {n}");
+    }
+    for bad in &tally.bad {
+        println!("BAD {bad}");
+    }
+    println!("BADCOUNT {}", tally.bad.len());
+}
+
+const ZEROS: [f64; 3] = [1e-9, 1e-12, 2e-13];
+
+#[test]
+#[ignore = "review census: run by name with --nocapture"]
+fn census_straight_f64() {
+    census("straight", &["f64"], &ZEROS, true);
+}
+
+#[test]
+#[ignore = "review census: run by name with --nocapture"]
+fn census_straight_interval_dual() {
+    census("straight", &["interval", "dual"], &ZEROS, false);
+}
+
+#[test]
+#[ignore = "review census: run by name with --nocapture"]
+fn census_knot() {
+    census("knot", &["f64", "interval", "dual"], &ZEROS, true);
+}
+
+#[test]
+#[ignore = "review census: run by name with --nocapture"]
+fn census_power() {
+    census("power", &["f64", "interval", "dual"], &ZEROS, true);
+}

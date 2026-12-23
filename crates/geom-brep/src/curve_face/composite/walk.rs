@@ -195,6 +195,19 @@ impl Reading {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Review probe: the end arms a walk took, in order.
+    pub(super) static ARMS: std::cell::RefCell<Vec<&'static str>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+/// Review probe: records an end arm (test builds only).
+#[allow(unused_variables)]
+fn arm(name: &'static str) {
+    #[cfg(test)]
+    ARMS.with(|a| a.borrow_mut().push(name));
+}
+
 /// What the walk found, before it is placed.
 enum Meeting<T> {
     /// A crossing located at the parameter, to be read ON, and the
@@ -1277,6 +1290,7 @@ fn near_end<T: Decide>(
                     // past it, every one closed), and the unit's rows run
                     // at `f64`
                     // (work/scalar/the-walks-unclosed-and-stretch-end-arms-have-no-row.md).
+                    arm("opp:side");
                     let past = past_the_end_reach(net, band).ok_or(Unsettled::Reach)?;
                     return Ok(match decide(ROOT_ON, off(end).1, band) {
                         Ok(Sign::Zero) => end_meeting(end, run(), speed, past),
@@ -1295,6 +1309,7 @@ fn near_end<T: Decide>(
                 Err(
                     refusal @ CompositeRefusal::Unsettled(Unsettled::Meter { row: BRACKET_BAND }),
                 ) => {
+                    arm("opp:band");
                     return match decide(ROOT_ON, off(end).1, band) {
                         Ok(Sign::Positive | Sign::Negative) => Ok(Meeting::Past),
                         _ => Err(refusal),
@@ -1324,20 +1339,24 @@ fn near_end<T: Decide>(
                 // The bracket is closed on the surface's residual, the run
                 // on the form's rows: the end's run holds both. The bracket
                 // holds the sign change inward, so nothing stands past.
+                arm("opp:joined");
                 let (a, b) = run();
                 return Ok(end_meeting(end, (a.min(lo), b.max(hi)), speed, T::zero()));
             }
+            arm("opp:crossing");
             Ok(Meeting::Crossing(t, bracket))
         }
         // The end is `f`'s root, so nothing stands past it. At `f64` the
         // zero may be rounding, which a shallow crossing's sine carries
         // along the curve (DL5.2), so the meeting stands for its run.
         Ok(Sign::Zero) => {
+            arm("zero");
             let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
             Ok(end_meeting(end, run(), speed, T::zero()))
         }
         Ok(_) => past_the_end(piece, at_start, far, (off, &run), band),
         Err(_) => {
+            arm("unproved");
             let proved = |v: T| matches!(prove(SIDE, Margin::sign_of(v)), Ok(s) if s == far);
             let until = stretch(piece, at_start, proved);
             let window = if at_start { (end, until) } else { (until, end) };
@@ -1416,16 +1435,24 @@ fn past_the_end<T: Decide>(
 ) -> Result<Meeting<T>, CompositeRefusal> {
     let end = if at_start { piece.a } else { piece.b };
     match decide(ROOT_ON, off(end).1, band) {
-        Ok(Sign::Positive | Sign::Negative) => return Ok(Meeting::Past),
+        Ok(Sign::Positive | Sign::Negative) => {
+            arm("past:off");
+            return Ok(Meeting::Past);
+        }
         Ok(Sign::Zero) => {}
-        Err(diag) => return Ok(Meeting::Stretch(run(), MeetFault::Escalated(diag))),
+        Err(diag) => {
+            arm("past:gap");
+            return Ok(Meeting::Stretch(run(), MeetFault::Escalated(diag)));
+        }
     }
     let Some(past) = outward(piece, at_start, far) else {
+        arm("past:tangency");
         return Ok(Meeting::Stretch(
             run(),
             MeetFault::Unsettled(Unsettled::Tangency),
         ));
     };
+    arm("past:on");
     let inward = sup_speed(piece).ok_or(Unsettled::Reach)?;
     Ok(end_meeting(end, run(), inward, past))
 }
@@ -1459,6 +1486,7 @@ fn outward<T: Decide>(piece: &Piece<T>, at_start: bool, far: Sign) -> Option<T> 
             .and_then(one_signed)
             .is_some();
         if monotone {
+            arm("outward:monotone");
             let bracket = bracket_root(&beyond, left);
             let reach = if at_start {
                 beyond.b - bracket.a
@@ -1468,6 +1496,9 @@ fn outward<T: Decide>(piece: &Piece<T>, at_start: bool, far: Sign) -> Option<T> 
             return Some(reach * speed);
         }
         whole = Some((beyond.b - beyond.a) * speed);
+    }
+    if whole.is_some() {
+        arm("outward:whole");
     }
     whole
 }

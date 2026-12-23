@@ -194,6 +194,8 @@ mod review_r2_rows;
 mod end_window_rows;
 #[cfg(test)]
 mod flattening_end_rows;
+#[cfg(test)]
+mod review_b_rows;
 
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
