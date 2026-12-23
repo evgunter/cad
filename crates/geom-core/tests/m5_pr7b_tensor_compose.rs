@@ -1141,3 +1141,212 @@ fn a_seams_gap_is_charged_at_the_seam() {
     assert!(short < 1e-3 * gap, "short of the seam: {short:e}");
     assert!(onto >= gap && onto < 1.01 * gap, "onto the seam: {onto:e}");
 }
+
+// ---------------------------------------------------------------------
+// Review probes for PR 10026 (the cover read)
+// ---------------------------------------------------------------------
+
+mod review_10026 {
+    use super::*;
+
+    /// `closed_wall` with its last `u` row moved `gap` along `z` at the odd
+    /// `v` columns only, so the two boundary curves meet at every `v` break
+    /// and stand apart between them.
+    fn wall_apart_between_breaks(domain: (f64, f64), gap: f64) -> Wall {
+        let mut wall = closed_wall(domain, 0.0);
+        for j in (1..9).step_by(2) {
+            wall.3[2][8 * 9 + j] += gap;
+        }
+        wall
+    }
+
+    /// The boundary row `i` of `wall` as a carrier over `v`'s knots.
+    fn boundary_row(wall: &Wall, i: usize) -> Curve {
+        (
+            wall.1.clone(),
+            (0..9).map(|j| wall.2[i * 9 + j]).collect(),
+            (0..3)
+                .map(|d| (0..9).map(|j| wall.3[d][i * 9 + j]).collect())
+                .collect(),
+        )
+    }
+
+    fn along(u: f64) -> Curve {
+        (
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![1.0; 2],
+            vec![vec![u, u], vec![0.0, 1.0]],
+        )
+    }
+
+    fn scan_at(wall: &Wall, u: f64, ca: &Curve) -> f64 {
+        (0..=4_000)
+            .map(|i| {
+                let t = f64::from(i) / 4_000.0;
+                let c = curve_eval(&ca.0, &ca.1, &ca.2, t);
+                let s = surf_eval(&wall.0, &wall.1, &wall.2, &wall.3, u, t);
+                (0..3).map(|d| (s[d] - c[d]).powi(2)).sum::<f64>().sqrt()
+            })
+            .fold(0.0, f64::max)
+    }
+
+    /// PROBE (claim 2): an image that runs ALONG a seam. Prints, for each
+    /// domain and each seam copy, the bound against the carrier on either
+    /// boundary row, beside the dense scan of the wall's own value at the
+    /// knot-domain end the image names.
+    #[test]
+    fn probe_an_image_along_a_seam() {
+        let gap = 1e-7;
+        for domain in [(0.0, 1.0), (0.1, 0.8), (0.3, 1.0), (-0.7, 0.4), (1.0e3, 1.0e3 + 0.7)] {
+            let wall = wall_apart_between_breaks(domain, gap);
+            let length = domain.1 - domain.0;
+            for (name, u, own_end) in [
+                ("d1", domain.1, domain.1),
+                ("d0", domain.0, domain.0),
+                ("d1+L", domain.1 + length, domain.1),
+                ("d0-L", domain.0 - length, domain.0),
+            ] {
+                for (row_name, row) in [("first", 0), ("last", 8)] {
+                    let carrier = boundary_row(&wall, row);
+                    let sup = sup_in_cover(&wall, &along(u), &carrier, [true, false], 1);
+                    let own = scan_at(&wall, own_end, &carrier);
+                    let other = scan_at(
+                        &wall,
+                        if own_end == domain.1 { domain.0 } else { domain.1 },
+                        &carrier,
+                    );
+                    println!(
+                        "domain {domain:?} image u≡{name} carrier on {row_name} row: bound {sup:.3e}; \
+                         scan at that end {own:.3e}, at the other end {other:.3e}{}",
+                        if sup < own.max(other) { "   <-- UNDER the larger" } else { "" }
+                    );
+                }
+            }
+        }
+    }
+
+    fn lcg(state: &mut u64) -> f64 {
+        *state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((*state >> 11) as f64) / ((1u64 << 53) as f64)
+    }
+
+    /// Per-span dense scan in the cover, skipping samples within `skip` of a
+    /// seam copy (where a gapped wall is two-valued).
+    fn span_scan(wall: &Wall, pc: &Curve, ca: &Curve, lo: f64, hi: f64) -> f64 {
+        let back = |x: f64, (a, b): (f64, f64)| {
+            let r = a + (x - a).rem_euclid(b - a);
+            r.clamp(a, b)
+        };
+        (0..=200)
+            .map(|i| {
+                let t = lo + (hi - lo) * f64::from(i) / 200.0;
+                let (p, c) = (
+                    curve_eval(&pc.0, &pc.1, &pc.2, t),
+                    curve_eval(&ca.0, &ca.1, &ca.2, t),
+                );
+                let (u, v) = (back(p[0], wall.0.domain()), back(p[1], wall.1.domain()));
+                let s = surf_eval(&wall.0, &wall.1, &wall.2, &wall.3, u, v);
+                (0..3).map(|d| (s[d] - c[d]).powi(2)).sum::<f64>().sqrt()
+            })
+            .fold(0.0, f64::max)
+    }
+
+    /// PROBE (claim 1): random images about the seams, per span against a
+    /// scan. Every wall here closes exactly, so the cover is single-valued.
+    #[test]
+    fn probe_fuzz_the_bound_against_a_scan_per_span() {
+        let mut state = 0x1002_6b00_u64;
+        let mut worst_ratio = f64::INFINITY;
+        let mut checked = 0usize;
+        let mut refused = 0usize;
+        for domain in [
+            (0.0, 1.0),
+            (0.1, 0.8),
+            (1.0e6, 1.0e6 + 3.0),
+            (0.0, 1.0e-3),
+            (-5.0, 7.0e3),
+            (0.3, 0.3 + 1.0 / 3.0),
+        ] {
+            let mut wall = closed_wall(domain, 0.0);
+            // v's domain moved too, off zero and inexact.
+            let vdom = (0.2, 0.9);
+            wall.1 = {
+                let k = [0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0]
+                    .map(|x: f64| if x == 1.0 { vdom.1 } else { vdom.0 + x * (vdom.1 - vdom.0) });
+                KnotVector::clamped(k.to_vec(), 2).unwrap()
+            };
+            let (lu, lv) = (domain.1 - domain.0, vdom.1 - vdom.0);
+            for round in 0..120 {
+                let closed = [[true, false], [false, true], [true, true]][round % 3];
+                // Control points: a base somewhere within a few periods, steps of
+                // a fraction of a period, some snapped onto seam copies or breaks.
+                let mut pick = |d0: f64, l: f64, is_closed: bool| -> Vec<f64> {
+                    let k = if is_closed { (lcg(&mut state) * 7.0).floor() - 3.0 } else { 0.0 };
+                    let base = lcg(&mut state);
+                    let step = (lcg(&mut state) - 0.5) * 0.9;
+                    (0..4)
+                        .map(|i| {
+                            let mut x = base + step * f64::from(i) / 3.0 + (lcg(&mut state) - 0.5) * 0.2;
+                            if !is_closed {
+                                x = x.clamp(0.0, 1.0);
+                            }
+                            let snap = lcg(&mut state);
+                            if snap < 0.2 {
+                                x = (x * 4.0).round() / 4.0; // a break or a seam
+                            } else if snap < 0.3 {
+                                x = x.round(); // a seam
+                            } else if snap < 0.35 {
+                                x = x.round() + (lcg(&mut state) - 0.5) * 1e-13;
+                            }
+                            if !is_closed {
+                                x = x.clamp(0.0, 1.0);
+                            }
+                            d0 + (k + x) * l
+                        })
+                        .collect()
+                };
+                let us = pick(domain.0, lu, closed[0]);
+                let vs = pick(vdom.0, lv, closed[1]);
+                let weights: Vec<f64> = if round % 2 == 0 {
+                    vec![1.0; 4]
+                } else {
+                    (0..4).map(|_| 0.3 + 3.0 * lcg(&mut state)).collect()
+                };
+                let image: Curve = (
+                    KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap(),
+                    weights,
+                    vec![us, vs],
+                );
+                let carrier = chord();
+                let cuts_n = [1usize, 3, 16][round % 3];
+                let (sx, px, cx) = (lift(&wall.3), lift(&image.2), lift(&carrier.2));
+                let s = SurfaceCertData::new(&wall.0, &wall.1, &wall.2, &sx)
+                    .unwrap()
+                    .closed_in(closed);
+                let p = CurveCertData::new(&image.0, &image.1, &px).unwrap();
+                let c = CurveCertData::new(&carrier.0, &carrier.1, &cx).unwrap();
+                #[allow(clippy::cast_precision_loss)]
+                let cuts: Vec<f64> = (1..cuts_n).map(|k| k as f64 / cuts_n as f64).collect();
+                let res = surface_curve_residual(&s, &p, &c, &cuts).unwrap();
+                for (n, w) in res.breaks().windows(2).enumerate() {
+                    let bound = res.span_bounds()[n];
+                    if !bound.is_finite() {
+                        refused += 1;
+                        continue;
+                    }
+                    let truth = span_scan(&wall, &image, &carrier, w[0], w[1]);
+                    checked += 1;
+                    worst_ratio = worst_ratio.min(bound / truth);
+                    assert!(
+                        bound >= truth * (1.0 - 1e-9),
+                        "domain {domain:?} closed {closed:?} round {round} span {n} {w:?}: bound {bound:e} under {truth:e}; image {:?} w {:?}",
+                        image.2, image.1
+                    );
+                }
+            }
+        }
+        println!("checked {checked} spans, {refused} unbounded; least bound/scan ratio {worst_ratio}");
+    }
+}
