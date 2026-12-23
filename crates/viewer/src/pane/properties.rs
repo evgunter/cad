@@ -135,6 +135,7 @@ impl ViewerBehavior<'_> {
         let standing = self.session.standing();
         super::hold::block(ui, "name", |ui| self.standing_ui(ui, &standing));
         self.stands_ui(ui);
+        self.stand_in_ui(ui);
         // Under the node's name, above everything that edits it: what
         // its run said, the one place a failure is put into words.
         // Its status draws each of its pieces as a block of its own
@@ -258,6 +259,34 @@ impl ViewerBehavior<'_> {
             listed(ui);
         }
         self.ops.extend(followed.map(SessionOp::Follow));
+    }
+
+    /// **What the picture shows of the selection in place of what**
+    /// ([`crate::pickindex::StandInPair`]), where the selection is a
+    /// stand-in or a node one stands in for: the words of the picture's
+    /// caption, which is not drawn where it has no clear place
+    /// ([`super::captions`]). Each node named is a link to it.
+    fn stand_in_ui(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.doc();
+        let node = self.session.selection().seat_node();
+        let said: Vec<_> = self
+            .index
+            .zip(node)
+            .map(|(index, node)| {
+                index
+                    .stand_in_pairs(self.unseen_display)
+                    .into_iter()
+                    .filter(|pair| pair.node == node || pair.reader == node)
+                    .filter_map(|pair| Some((pair, pair.said(doc)?)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (pair, said) in said {
+            let key = ("stand-in", pair.node, pair.reader);
+            let followed =
+                super::hold::block(ui, key, |ui| crate::widgets::sentence(ui, &said, doc, None));
+            self.ops.extend(followed.map(SessionOp::Follow));
+        }
     }
 
     /// **The Variables pane**: the document's variables, each its own

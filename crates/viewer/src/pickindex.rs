@@ -75,7 +75,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::resolve::RimNameFault;
 use pncad::document::{
-    Doc, Evaluation, Frame, ProfileProgram, RecipeNodeId, Said, Say, Speaker, VarId,
+    Doc, Evaluation, Frame, ProfileProgram, RecipeNodeId, Said, Say, Sentence, Speaker, VarId,
 };
 use pncad::geom_core::{Affine3, Point3, Tol};
 use pncad::prelude::StableName;
@@ -1761,14 +1761,14 @@ impl PickIndex {
     }
 
     /// **Each node a drawn body stands in for, beside the node that
-    /// body is**: `(stand-in, reader)`, once per pair, in node order.
-    pub fn stand_in_pairs(&self) -> Vec<(RecipeNodeId, RecipeNodeId)> {
-        let pairs: BTreeSet<(RecipeNodeId, RecipeNodeId)> = self
-            .stand_ins
+    /// body is**, once per pair, in node order: of the bodies `display`
+    /// shows.
+    pub fn stand_in_pairs(&self, display: &DisplayView) -> BTreeSet<StandInPair> {
+        self.stand_ins
             .iter()
-            .map(|(&(node, _), &reader)| (node, reader))
-            .collect();
-        pairs.into_iter().collect()
+            .filter(|&(&(node, body), _)| !display.hides(node, body))
+            .map(|(&(node, _), &reader)| StandInPair { node, reader })
+            .collect()
     }
 
     /// **The standing of the run this index was built from**: the one
@@ -2001,6 +2001,12 @@ impl PickIndex {
                 let map = drawn(display, part);
                 DrawnBoxes {
                     space: self.spaces.get(&part.node()).copied(),
+                    stands_in: self.stands_in_for(part.node(), part.body()).map(|reader| {
+                        StandInPair {
+                            node: part.node(),
+                            reader,
+                        }
+                    }),
                     faces: faces
                         .iter()
                         .map(|face| FaceBox {
@@ -3643,12 +3649,40 @@ fn drawn_target<'a>(display: &DisplayView, part: &'a NodePick) -> PickTarget<'a>
     part.target().drawn(display.display_map(part.node()))
 }
 
+/// **A node drawn in place of one that reads it and has no value**
+/// ([`PickIndex::stands_in_for`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StandInPair {
+    /// The node whose body is drawn.
+    pub node: RecipeNodeId,
+    /// The reader with no value.
+    pub reader: RecipeNodeId,
+}
+
+impl StandInPair {
+    /// **The pair, said**: what the picture shows, and in place of what.
+    /// `None` where `doc` holds one of the two no longer.
+    #[must_use]
+    pub fn said(self, doc: &Doc<ProfileProgram>) -> Option<Sentence> {
+        doc.node(self.node).and(doc.node(self.reader))?;
+        let by = Speaker::of(doc);
+        Some(pncad::document::sentence!(
+            "showing ",
+            by.node(self.node),
+            " in place of ",
+            by.node(self.reader)
+        ))
+    }
+}
+
 /// **One drawn body as the boxes about its faces**
 /// ([`PickIndex::drawn_boxes`]).
 #[derive(Debug, Clone)]
 pub struct DrawnBoxes {
     /// The space it stands in, `None` where it is in none.
     pub space: Option<VarId>,
+    /// What it stands in for, where it is a stand-in.
+    pub stands_in: Option<StandInPair>,
     /// Per face, a box holding it, where the picture draws it.
     pub faces: Vec<FaceBox>,
 }

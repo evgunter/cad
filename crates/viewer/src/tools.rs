@@ -1036,6 +1036,7 @@ impl Tools {
 
     /// The boolean tool waiting behind the placement editor
     /// ([`Self::edit_in_the_way`]).
+    #[cfg(feature = "app")]
     pub(crate) fn waiting(&self) -> Option<&BooleanTool> {
         self.aside.as_ref()
     }

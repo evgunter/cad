@@ -1077,7 +1077,7 @@ fn place_each(
 }
 
 /// The type the picture's own labels are written in: the bearings' and
-/// the spaces' captions'.
+/// the captions'.
 pub(super) fn label_font() -> egui::FontId {
     egui::FontId::proportional(12.0)
 }
@@ -1087,6 +1087,14 @@ pub(super) fn label_font() -> egui::FontId {
 /// its figure stand in.
 const TRIAD_CORNER: egui::Vec2 = egui::vec2(88.0, 88.0);
 const SCALE_STRIP: f32 = 46.0;
+
+/// Where the bearings stand in the viewport `rect`: the triad's corner
+/// and the scale bar's strip.
+fn bearings_places(rect: egui::Rect) -> [egui::Rect; 2] {
+    [TRIAD_CORNER, egui::vec2(rect.width(), SCALE_STRIP)].map(|size| {
+        egui::Rect::from_min_size(egui::pos2(rect.left(), rect.bottom() - size.y), size)
+    })
+}
 
 /// **The viewport's bearings**, painted over the picture: an
 /// orientation triad in the lower-left corner — each world axis drawn
@@ -1489,7 +1497,7 @@ mod composed {
     ///
     /// A clearance row's witness pair is marked while the row is the
     /// selection or `row_hovered` names it ([`marks::witness`]).
-    /// `candidates` are the corners the pick asks for ([`asked_corners`]).
+    /// `candidates` are the corners the pick asks for ([`super::asked_corners`]).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn frame_marks(
         on_screen: Option<&PickIndex>,
@@ -2295,7 +2303,9 @@ impl ViewerBehavior<'_> {
             .map(|refused| frame::Spelled::in_landed(refused, landed));
         // What a caption stands clear of, read only where one is drawn;
         // not what a hover marks, which comes and goes with the pointer.
-        let captioned = self.index.is_some_and(|index| index.mixes_spaces(&display));
+        let captioned = self
+            .index
+            .is_some_and(|index| super::captions::any(index, &display));
         let outlines = if captioned {
             [
                 &framed.profiles,
@@ -2454,46 +2464,15 @@ impl ViewerBehavior<'_> {
             *self.notation,
         );
         let steps = self.step_overlay(ui, rect, viewport, pixels_per_point);
-        let stand_ins = self.stand_in_captions(ui, rect);
-        self.failure_callouts(ui, rect, viewport, pixels_per_point);
+        let mut overlays = self.failure_callouts(ui, rect, viewport, pixels_per_point);
         if captioned
             && let Some(eye) =
                 super::captions::Eye::new(self.camera, rect, viewport, pixels_per_point)
         {
-            let overlays = [self.overlays(ui, rect), stand_ins, steps].concat();
-            self.space_captions(ui, eye, &display, &outlines, &overlays);
+            overlays.boxes.extend(bearings_places(rect));
+            overlays.boxes.extend(steps);
+            self.captions(ui, eye, &display, &outlines, overlays);
         }
-    }
-
-    /// **What is written over the picture as it was last drawn**: the
-    /// bearings' corner and strip and the failures' callouts, which a
-    /// space's caption stands clear of.
-    fn overlays(&self, ui: &egui::Ui, rect: egui::Rect) -> Vec<egui::Rect> {
-        let foot = |size: egui::Vec2| {
-            egui::Rect::from_min_size(egui::pos2(rect.left(), rect.bottom() - size.y), size)
-        };
-        let areas = self
-            .failed_rows
-            .iter()
-            .map(|(node, _)| callout_area(*node))
-            .chain([overflow_area()]);
-        ui.ctx().memory(|memory| {
-            [
-                foot(TRIAD_CORNER),
-                foot(egui::vec2(rect.width(), SCALE_STRIP)),
-            ]
-            .into_iter()
-            .chain(
-                areas
-                    .filter(|&id| {
-                        memory
-                            .areas()
-                            .is_visible(&egui::LayerId::new(egui::Order::Foreground, id))
-                    })
-                    .filter_map(|id| memory.area_rect(id)),
-            )
-            .collect()
-        })
     }
 
     /// **The edited profile's drawing, and the loops it draws**, where
@@ -2631,54 +2610,6 @@ impl ViewerBehavior<'_> {
         written
     }
 
-    /// **What each stand-in is standing in for, said on the picture**:
-    /// "showing Extrude 1 in place of Fillet 1" along the viewport's
-    /// foot, one line per pair, so the tint a stand-in wears is
-    /// explained where it is seen ([`PickIndex::stand_in_pairs`]).
-    /// Answers where they stand.
-    fn stand_in_captions(&self, ui: &mut egui::Ui, rect: egui::Rect) -> Vec<egui::Rect> {
-        let mut places = Vec::new();
-        let Some(index) = self.index else {
-            return places;
-        };
-        let doc = self.session.doc();
-        let pairs = index.stand_in_pairs();
-        let mut foot = rect.bottom() - 64.0;
-        for (row, (stand_in, reader)) in pairs.into_iter().enumerate() {
-            let said = format!(
-                "showing {} in place of {}",
-                crate::tree::name_of(doc, stand_in),
-                crate::tree::name_of(doc, reader)
-            );
-            let frame = egui::Frame::popup(ui.style());
-            let width = rect.width() - 2.0 * CALLOUT_GAP - frame.total_margin().sum().x;
-            let caption = |ui: &mut egui::Ui| {
-                frame.show(ui, |ui| {
-                    ui.set_max_width(width.max(0.0));
-                    let said = egui::RichText::new(&said).italics();
-                    ui.add(egui::Label::new(said).selectable(false));
-                });
-            };
-            let id = ui.id().with(("stand-in caption", row));
-            let size = laid_out_size(ui.ctx(), id, caption);
-            let place = egui::Rect::from_min_size(
-                egui::pos2(
-                    rect.center().x - size.x / 2.0,
-                    (foot - size.y).max(rect.top()),
-                ),
-                size,
-            );
-            // Painted on the picture itself, so every callout and every
-            // window is over it, whichever was drawn first.
-            let mut on = ui.new_child(egui::UiBuilder::new().id_salt(id).max_rect(place));
-            on.set_clip_rect(on.clip_rect().intersect(rect));
-            caption(&mut on);
-            foot = place.top() - CALLOUT_GAP / 2.0;
-            places.push(place);
-        }
-        places
-    }
-
     /// **Each failure drawn at its site** (GUI-DESIGN G6): a callout
     /// with the failure value's title, its headline in the failure's
     /// notation and the row's offers with the bound a lead states, on a
@@ -2696,15 +2627,19 @@ impl ViewerBehavior<'_> {
     /// Each can be put away until its failure changes. Every word is the
     /// failure value's, its offers the frame's failed row's
     /// ([`ViewerBehavior::failed_rows`]).
+    ///
+    /// Answers where it drew them, the leaders and the row, which the
+    /// captions stand clear of ([`super::captions`]).
     fn failure_callouts(
         &mut self,
         ui: &mut egui::Ui,
         rect: egui::Rect,
         viewport: ViewportSize,
         pixels_per_point: f64,
-    ) {
+    ) -> super::captions::Overlays {
+        let mut drawn = super::captions::Overlays::default();
         let Some((doc, _)) = self.session.landed_pair() else {
-            return;
+            return drawn;
         };
         let notation = *self.notation;
         let theme = self.theme;
@@ -2716,7 +2651,7 @@ impl ViewerBehavior<'_> {
         let popup = egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(1.5, ink));
         let frame = popup.shadow(egui::Shadow::NONE);
         let Some(line_place) = overflow_place(rect, frame, ui.style()) else {
-            return;
+            return drawn;
         };
         // The width a callout's words wrap to.
         let room = rect.shrink(CALLOUT_GAP).width();
@@ -2728,8 +2663,7 @@ impl ViewerBehavior<'_> {
         for (node, row) in self.failed_rows {
             // failure-read: admitted — `failure_callouts` draws the failure value's title and
             // headline and the row's offers at the site (GUI-DESIGN G6), never words of its own;
-            // what this count cannot see there is the title's and the caption's words
-            // (`stand_in_captions` reads the pick index, not a failure)
+            // what this count cannot see there is the title's words
             let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
                 continue;
             };
@@ -2792,7 +2726,7 @@ impl ViewerBehavior<'_> {
             shown.push((*node, words, line, id));
         }
         if shown.is_empty() {
-            return;
+            return drawn;
         }
         let names: Vec<String> = shown
             .iter()
@@ -2806,6 +2740,7 @@ impl ViewerBehavior<'_> {
         let line_drawn = (!said.is_empty()).then_some(line_place);
         for place in places.iter().flatten().chain(&line_drawn) {
             painter.add(popup.shadow.as_shape(*place, popup.corner_radius));
+            drawn.boxes.push(*place);
         }
         for ((node, words, line, id), (place, want)) in
             shown.into_iter().zip(places.into_iter().zip(&wanted))
@@ -2819,7 +2754,9 @@ impl ViewerBehavior<'_> {
                 })
             });
             if let Some(on) = want.stands.anchor() {
-                painter.line_segment([on, place.clamp(on)], egui::Stroke::new(1.5, ink));
+                let leader = [on, place.clamp(on)];
+                painter.line_segment(leader, egui::Stroke::new(1.5, ink));
+                drawn.lines.push(leader);
                 painter.circle_filled(on, 4.0, ink);
             }
             if clicked.close {
@@ -2844,6 +2781,7 @@ impl ViewerBehavior<'_> {
                 ));
             }
         }
+        drawn
     }
 
     /// What a callout's offer control answered: an op offered, or a lead
