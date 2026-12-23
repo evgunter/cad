@@ -74,7 +74,7 @@ other arc crossed to the far side within the cell.
 
 Rows:
 - `a_plane_horn_of_two_arcs_is_read_from_its_tie_and_its_bend` and
-  `a_plane_horn_whose_arcs_cross_again_is_not_read`, the reading alone.
+  `a_plane_horn_whose_arcs_cross_again_is_read_only_within_eps`, the reading alone.
 - `a_horn_whose_arcs_cross_again_beside_its_vertex_refuses`, a body.
 - `a_horn_whose_arcs_curve_alike_within_the_band_refuses_typed` was there
   already: tier 3 refuses the body, so no tie reaches this reading.

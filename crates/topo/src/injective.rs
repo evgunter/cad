@@ -74321,21 +74321,25 @@ mod lens_reading_rows {
         }
     }
 
-    /// **Arcs that cross again beside the vertex are read as no horn**,
-    /// tier 3's tie said to hold and put toward the face all the same:
-    /// `O` leaves `V` on `E`'s far side by `lean` and crosses it within the
-    /// cell's reach, `4e-3` across, or past it. The face `E`'s side names
-    /// is not where the boundary has it. Red if the horn is read off the
-    /// tie and the bend without the rate at the vertex.
+    /// **Arcs that cross again beside the vertex are read as a horn only
+    /// where the dip between them is within ε** ([`leaves_curve`],
+    /// `crate::order_two`): tier 3's tie said to hold and put toward the
+    /// face all the same, `O` leaves `V` on `E`'s far side by a lean and
+    /// crosses back, `lean²/(2·(2 − kappa))` deep between. A tenth of ε deep
+    /// it is conceded; from three ε on it is not, for there the face `E`'s
+    /// side names is not where the boundary has it. Red if the horn is read
+    /// off the tie and the bend without the rate at the vertex.
     #[test]
-    fn a_plane_horn_whose_arcs_cross_again_is_not_read() {
-        for kappa in [-1.0, 1.0] {
-            for lean in [1e-3, 1e-6, 1e-9, 1e-12] {
+    fn a_plane_horn_whose_arcs_cross_again_is_read_only_within_eps() {
+        use super::margin_rows::key;
+        for kappa in [-1.0_f64, 1.0] {
+            for (deep, conceded) in [(0.1, true), (3.0, false), (30.0, false), (300.0, false)] {
+                let lean = (2.0 * (2.0 - kappa) * deep * band().zero()).sqrt();
                 for shared in [0, 1] {
                     assert_eq!(
                         horn_of_two_arcs(kappa, lean, 1.0, shared),
-                        None,
-                        "curvature {kappa}, leaning {lean}, edge {shared} shared"
+                        conceded.then(|| key([1, 2][shared])),
+                        "curvature {kappa}, {deep} eps deep, edge {shared} shared"
                     );
                 }
             }
