@@ -78,19 +78,24 @@ page.
   chart moved off its edges can, some go the other way: the error certified
   there is past the band, and the stop was cleared at the band before. The
   review of PR 10153 counted 95 such cells, all on charts 12 to 15 ε off
-  their edges, and none that was decided wrongly on either reading.
-- **The tour** (84 bodies, `ci-tour` profile, ε 1e-9; old and new reading
-  from one binary): the same verdict and counts on each. Its 80 spline
-  faces have 320 edges and 320 vertices, none at the band:
+  their edges, and no cell decided wrongly.
+- **The tour** (`demos/tour/examples/embed_walk.rs`, `ci-tour` profile, ε
+  1e-9, 2026-12-23, at `a971cab78c`, whose kernel is this change's; the old
+  reading, every stop of a spline face at the band, and the new one from one
+  binary with a local switch and a print of each stop, not kept): the same
+  verdict and counts on each of the 84 bodies, 78 of which hold. Its 80
+  spline faces have 320 edges and 320 vertices, none at the band and no edge
+  used twice. Nothing in the tree takes this again.
 
   | stop | count | greatest error |
   |---|---|---|
-  | iso rows | 248 | 2.0e-6 ε |
-  | arc rims | 56 | 2.8e-6 ε |
-  | fitted rows | 16 | 0.059 ε |
+  | edges on chart lines and arc rims | 304 | 2.8e-6 ε |
+  | fitted edges | 16 | 0.059 ε |
   | vertices | 320 | 0.0049 ε |
 
-- **Cost.** Only the teapot asks its spline stops: 32 lifts, 1.3 s of a
-  36 s ask (two walks at once), nearly all of it the fitted rows, 35 to
-  90 ms each. Not memoised.
+- **Cost.** Only the teapot asks its spline stops. An earlier
+  build of this branch (one local run, two walks at once) took 32 lifts and 1.3 s
+  of a 36 s ask, nearly all of it the fitted rows, 35 to 90 ms each. It has
+  not been taken apart again; the vessel's whole ask takes the same time on
+  both readings (46.0 and 46.2 s, one run each).
 - **Left**: `a-spline-faces-door-is-placed-past-a-floor-because-it-reads-at-f64`.
