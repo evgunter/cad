@@ -49,7 +49,7 @@ use crate::body::Body;
 use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, ray_parity_as};
 use crate::entity::{FaceKey, LoopKey};
 use crate::joint::{Deck, Winding};
-use crate::validate::decide;
+use crate::validate::{decide, decide_positive};
 
 /// A point's clearance from an analytic face's outer loop, along the
 /// chart.
@@ -188,13 +188,15 @@ pub enum RingPlacementError {
     /// A shift's point is within the band of the outer loop along the
     /// chart, or its reading ran past its work bounds (a row whose box
     /// does not tighten, module docs), or no window round it has arms
-    /// (a sphere ring stored on the twin sheet, past the pole rows): the
-    /// in-band decision, if one stopped it.
+    /// (a sphere ring stored on the twin sheet, past the pole rows).
     Undecided {
         /// The ring.
         ring: LoopKey,
-        /// The in-band decision.
-        cause: Option<Indeterminate>,
+        /// The undecided reading, on the open frame's log at every
+        /// scalar: the one that stopped the reading, or, where it
+        /// stopped on none, the clearance it showed, zero
+        /// (`RingMiss::logged`).
+        cause: Indeterminate,
     },
     /// The face's chart is a spline and its trim is not read there
     /// ([`SplineTrimGap`]): the outer loop's (`ring` is `None`), or a
@@ -255,7 +257,7 @@ pub enum SplineTrimGap {
 
 /// Why [`place_ring`] placed no ring: the rule's answer, before a ring
 /// key names it, since the spline trim reads the rule with no door to
-/// answer through ([`RingMiss::of`] is the door's).
+/// answer through ([`RingMiss::logged`] is the door's).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum RingMiss {
     /// No shift places it.
@@ -269,13 +271,34 @@ pub(crate) enum RingMiss {
 }
 
 impl RingMiss {
-    /// The door's error for `ring`.
-    pub(crate) fn of(self, ring: LoopKey) -> RingPlacementError {
+    /// The door's error for `ring`. **An undecided reading leaves the
+    /// door on the record**: one that stopped on no margin of its own (a
+    /// work bound, no window with arms, a piece decided Zero apart) has
+    /// shown the ring's point no clearance from the outer loop, and that
+    /// zero is refused under `clear`, the reader's own row, here.
+    pub(crate) fn logged<T: Decide>(
+        self,
+        ring: LoopKey,
+        clear: &'static str,
+        band: Band,
+    ) -> RingPlacementError {
+        let undecided = |cause: Option<Indeterminate>| {
+            cause.unwrap_or_else(|| {
+                let shown = Margin::metered_bound(0.0, InfSpeed::new(T::one()));
+                match decide_positive(clear, shown, band) {
+                    Err(cause) => cause,
+                    Ok(()) => unreachable!("a clearance of zero is not decided positive"),
+                }
+            })
+        };
         match self {
             Self::NoShift => RingPlacementError::NoShift { ring },
             Self::Shifts => RingPlacementError::Shifts { ring },
             Self::Copies => RingPlacementError::Copies { ring },
-            Self::Undecided(cause) => RingPlacementError::Undecided { ring, cause },
+            Self::Undecided(cause) => RingPlacementError::Undecided {
+                ring,
+                cause: undecided(cause),
+            },
         }
     }
 }
@@ -293,7 +316,8 @@ pub(crate) enum Side {
 }
 
 /// One candidate move of a ring: its deck translation, and the chart
-/// offset it is in `f64`, `k·p` per closed channel.
+/// offset it is in `f64`, `k·p` per closed channel at the period's
+/// middle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Shift {
     /// Whole periods per channel.
@@ -303,43 +327,49 @@ pub(crate) struct Shift {
 }
 
 /// **The ring rule**: the one shift that places a ring whose reference
-/// point ([`reference_point`]) is `at`, against an outer loop whose chart hull is `reach`, on a chart
-/// whose closed channels have `periods`. On each closed channel the
-/// candidates are the whole numbers of periods that bring `at` within
-/// `reach`; each candidate is read by `side`, in order, and the first
-/// reading that is neither a first `In` nor an `Out` ends the rule.
+/// point ([`reference_point`]) is in `at`, against an outer loop whose
+/// chart hull is `reach`, on a chart whose closed channels have `periods`:
+/// each a bracket, which is its value at a point scalar. On each closed
+/// channel the candidates are the whole numbers of periods that bring
+/// `at` within `reach` at some member of the brackets; each candidate is
+/// read by `side`, in order, and the first reading that is neither a
+/// first `In` nor an `Out` ends the rule.
 ///
 /// # Errors
 ///
 /// [`RingMiss`]: no candidate reads in, a second one does, one is
-/// undecided, or a channel has more than [`SHIFTS`] candidates or a
-/// count of periods past `i32`.
+/// undecided or a closed channel's bracket has no finite ends, or a
+/// channel has more than [`SHIFTS`] candidates or a count of periods past
+/// `i32`.
 pub(crate) fn place_ring(
-    periods: [Option<f64>; 2],
+    periods: [Option<(f64, f64)>; 2],
     reach: [(f64, f64); 2],
-    at: [f64; 2],
+    at: [(f64, f64); 2],
     mut side: impl FnMut(Shift) -> Side,
 ) -> Result<Shift, RingMiss> {
-    let shifts = |k: usize| -> Option<Vec<(i32, f64)>> {
-        let Some(p) = periods[k].filter(|p| *p > 0.0) else {
-            return Some(vec![(0, 0.0)]);
+    let shifts = |k: usize| -> Result<Vec<(i32, f64)>, RingMiss> {
+        let Some((p0, p1)) = periods[k] else {
+            return Ok(vec![(0, 0.0)]);
         };
-        let (r0, r1) = reach[k];
-        let (lo, hi) = (((r0 - at[k]) / p).floor(), ((r1 - at[k]) / p).ceil());
+        let (least, most) = (reach[k].0 - at[k].1, reach[k].1 - at[k].0);
+        if !(p0 > 0.0 && [p1, least, most].iter().all(|x| x.is_finite())) {
+            return Err(RingMiss::Undecided(None));
+        }
+        let lo = (least / p0).min(least / p1).floor();
+        let hi = (most / p0).max(most / p1).ceil();
+        let p = geom_core::bracket_mid((p0, p1));
         let n = (hi - lo).max(0.0);
         if n > SHIFTS as f64 {
-            return None;
+            return Err(RingMiss::Copies);
         }
         (0..=n as usize)
             .map(|i| {
                 let m = lo + i as f64;
-                Some((whole(m)?, m * p))
+                Ok((whole(m).ok_or(RingMiss::Copies)?, m * p))
             })
             .collect()
     };
-    let (Some(us), Some(vs)) = (shifts(0), shifts(1)) else {
-        return Err(RingMiss::Copies);
-    };
+    let (us, vs) = (shifts(0)?, shifts(1)?);
     let mut found = None;
     for &(ku, du) in &us {
         for &(kv, dv) in &vs {
@@ -438,27 +468,13 @@ pub(crate) fn face_lift_as<T: Decide>(
     {
         let periods = ChartPeriods::of(surface, band);
         let reader = Outer::of(&outer, surface, periods.v());
-        let lengths = [periods.u(), periods.v()].map(|p| p.map(|p| p.length().value_channel()));
         let mut decks = Vec::with_capacity(rings.len());
         for (&ring, lift) in rings.iter().zip(&read) {
             let at = reference_point(lift, &reader, band);
-            let shift = place_ring(
-                lengths,
-                reader.reach,
-                [at.x.value_channel(), at.y.value_channel()],
-                |shift| {
-                    let moved = |k: i32, p: Option<geom_brep::Period<T>>| {
-                        p.map_or_else(T::zero, |p| p.times(k))
-                    };
-                    let q = Point2::new(
-                        at.x + moved(shift.deck.u, periods.u()),
-                        at.y + moved(shift.deck.v, periods.v()),
-                    );
-                    reader.side(q, band)
-                },
-            )
-            .map_err(|miss| miss.of(ring))?;
-            decks.push(shift.deck);
+            let deck = reader
+                .place(at, [periods.u(), periods.v()], band)
+                .map_err(|miss| miss.logged::<T>(ring, RING_PLACE_CLEAR, band))?;
+            decks.push(deck);
         }
         decks
     } else {
@@ -547,15 +563,45 @@ fn pick_reference<'a, T: Decide + 'a>(
 /// within the band, or a run along a pole or apex row).
 #[derive(Clone)]
 enum Piece<'a, T: Real> {
-    Image { pcurve: &'a Pcurve<T>, span: (T, T) },
+    Image {
+        pcurve: &'a Pcurve<T>,
+        span: (T, T),
+        /// The image at the span's two ends, read once: a node the piece
+        /// shares with its neighbour is this value in both.
+        ends: (Point2<T>, Point2<T>),
+    },
     Segment(Point2<T>, Point2<T>),
 }
 
-impl<T: Decide> Piece<'_, T> {
+/// `x`'s bracket, its value at a point scalar; NaN at poison.
+fn bracket<T: Decide>(x: T) -> (f64, f64) {
+    x.structure_bracket().unwrap_or((f64::NAN, f64::NAN))
+}
+
+/// The number `p` is placed at: its bracket's middle in each channel.
+fn place<T: Decide>(p: Point2<T>) -> [f64; 2] {
+    [p.x, p.y].map(|x| geom_core::bracket_mid(bracket(x)))
+}
+
+impl<'a, T: Decide> Piece<'a, T> {
+    /// The image of `span` under `pcurve`, its ends read here.
+    fn image(pcurve: &'a Pcurve<T>, span: (T, T)) -> Self {
+        let ends = (pcurve.eval(span.0), pcurve.eval(span.1));
+        Piece::Image { pcurve, span, ends }
+    }
+
+    /// The piece's two ends, in the order its span runs.
+    fn nodes(&self) -> (Point2<T>, Point2<T>) {
+        match self {
+            Piece::Image { ends, .. } => *ends,
+            Piece::Segment(a, b) => (*a, *b),
+        }
+    }
+
     /// A box holding every point of the piece.
     fn bbox(&self) -> ChartWindow<T> {
         match self {
-            Piece::Image { pcurve, span } => pcurve.chart_box(span.0, span.1),
+            Piece::Image { pcurve, span, .. } => pcurve.chart_box(span.0, span.1),
             Piece::Segment(a, b) => ChartWindow {
                 u_min: a.x.min(b.x),
                 u_max: a.x.max(b.x),
@@ -569,13 +615,12 @@ impl<T: Decide> Piece<'_, T> {
 impl<T: Decide> ChainPiece<T> for Piece<'_, T> {
     type Query = Point2<T>;
 
-    /// A point: its ray leaves from it, and it is a rectangle of size
-    /// zero.
+    /// A point: its rectangle is its bracket, of size zero at a point
+    /// scalar, and its ray leaves from the bracket's middle.
     fn ray(q: Point2<T>) -> RayQuery {
-        let [u, v] = [q.x.value_channel(), q.y.value_channel()];
         RayQuery {
-            centre: [u, v],
-            rect: [(u, u), (v, v)],
+            centre: place(q),
+            rect: [bracket(q.x), bracket(q.y)],
         }
     }
 
@@ -586,50 +631,48 @@ impl<T: Decide> ChainPiece<T> for Piece<'_, T> {
                 Gap::Read((b.u_min - q.x).max(q.x - b.u_max).max(T::zero())),
                 Gap::Read((b.v_min - q.y).max(q.y - b.v_max).max(T::zero())),
             ],
-            extent: [
-                (b.u_min.value_channel(), b.u_max.value_channel()),
-                (b.v_min.value_channel(), b.v_max.value_channel()),
-            ],
+            extent: outer_ends(&b),
         })
     }
 
-    /// A shared end is bit-identical: the halves of an image span share
-    /// the one midpoint parameter and read it off the one image, and a
-    /// joint's segment copies the two row ends [`Outer::of`] evaluated
-    /// at the parameters the rows' own spans end at.
+    /// A shared node is one value: a joint's segment copies the two row
+    /// ends its rows' images hold ([`Outer::of`]), and the halves of a
+    /// piece hold the one midpoint read for both.
     fn ends(&self) -> ([f64; 2], [f64; 2]) {
-        let (s, e) = match self {
-            Piece::Image { pcurve, span } => (pcurve.eval(span.0), pcurve.eval(span.1)),
-            Piece::Segment(a, b) => (*a, *b),
-        };
-        (
-            [s.x.value_channel(), s.y.value_channel()],
-            [e.x.value_channel(), e.y.value_channel()],
-        )
+        let (a, b) = self.nodes();
+        (place(a), place(b))
     }
 
+    /// The parameter and a segment's middle are the convex step
+    /// ([`geom_core::SpanLocate::homogeneous_step`]), whose enclosure
+    /// does not outgrow the ends'.
     fn halves(&self) -> (Self, Self) {
         let half = T::from_f64(0.5);
+        let step = |x: T, y: T| T::homogeneous_step(x, y, half);
         match self {
-            Piece::Image { pcurve, span } => {
-                let mid = span.0 + (span.1 - span.0) * half;
+            Piece::Image { pcurve, span, ends } => {
+                let mid = step(span.0, span.1);
+                let at = pcurve.eval(mid);
+                let part = |span, ends| Piece::Image { pcurve, span, ends };
                 (
-                    Piece::Image {
-                        pcurve,
-                        span: (span.0, mid),
-                    },
-                    Piece::Image {
-                        pcurve,
-                        span: (mid, span.1),
-                    },
+                    part((span.0, mid), (ends.0, at)),
+                    part((mid, span.1), (at, ends.1)),
                 )
             }
             Piece::Segment(a, b) => {
-                let m = Point2::new(a.x + (b.x - a.x) * half, a.y + (b.y - a.y) * half);
+                let m = Point2::new(step(a.x, b.x), step(a.y, b.y));
                 (Piece::Segment(*a, m), Piece::Segment(m, *b))
             }
         }
     }
+}
+
+/// A box's outer ends, `[u, v]`: it holds the box at every member.
+fn outer_ends<T: Decide>(b: &ChartWindow<T>) -> [(f64, f64); 2] {
+    [
+        (bracket(b.u_min).0, bracket(b.u_max).1),
+        (bracket(b.v_min).0, bracket(b.v_max).1),
+    ]
 }
 
 /// **An analytic face's outer loop as the ring rule reads it**: its
@@ -639,7 +682,8 @@ struct Outer<'a, T: Real> {
     surface: &'a Surface<T>,
     /// The second channel's period, where the chart is closed in it.
     v_period: Option<geom_brep::Period<T>>,
-    /// The chain's hull, `[u, v]`.
+    /// The hull of the pieces' boxes at every member, `[u, v]`; the whole
+    /// line in a channel where a box has no bracket.
     reach: [(f64, f64); 2],
 }
 
@@ -650,21 +694,20 @@ impl<'a, T: Decide> Outer<'a, T> {
         v_period: Option<geom_brep::Period<T>>,
     ) -> Self {
         let mut pieces = Vec::with_capacity(2 * lift.rows().len());
-        let ends: Vec<(Point2<T>, Point2<T>)> = lift
+        let images: Vec<Piece<'a, T>> = lift
             .rows()
             .iter()
-            .map(|row| {
-                let (entry, exit) = row.entry_exit();
-                (row.pcurve.eval(entry), row.pcurve.eval(exit))
-            })
+            .map(|row| Piece::image(&row.pcurve, row.params()))
             .collect();
-        for (i, row) in lift.rows().iter().enumerate() {
-            pieces.push(Piece::Image {
-                pcurve: &row.pcurve,
-                span: row.params(),
-            });
-            let next = ends[(i + 1) % ends.len()].0;
-            pieces.push(Piece::Segment(ends[i].1, next));
+        // Each row's ends in the loop's order: its image runs its edge's.
+        let walked = |i: usize| {
+            let (a, b) = images[i].nodes();
+            if lift.rows()[i].plus { (a, b) } else { (b, a) }
+        };
+        for (i, image) in images.iter().enumerate() {
+            pieces.push(image.clone());
+            let next = walked((i + 1) % images.len()).0;
+            pieces.push(Piece::Segment(walked(i).1, next));
         }
         Self::from_pieces(pieces, surface, v_period)
     }
@@ -677,15 +720,13 @@ impl<'a, T: Decide> Outer<'a, T> {
     ) -> Self {
         let mut reach = [(f64::INFINITY, f64::NEG_INFINITY); 2];
         for piece in &pieces {
-            let b = piece.bbox();
-            reach[0] = (
-                reach[0].0.min(b.u_min.value_channel()),
-                reach[0].1.max(b.u_max.value_channel()),
-            );
-            reach[1] = (
-                reach[1].0.min(b.v_min.value_channel()),
-                reach[1].1.max(b.v_max.value_channel()),
-            );
+            for (held, (lo, hi)) in reach.iter_mut().zip(outer_ends(&piece.bbox())) {
+                *held = if lo.is_nan() || hi.is_nan() {
+                    (f64::NEG_INFINITY, f64::INFINITY)
+                } else {
+                    (held.0.min(lo), held.1.max(hi))
+                };
+            }
         }
         Self {
             pieces,
@@ -693,6 +734,33 @@ impl<'a, T: Decide> Outer<'a, T> {
             v_period,
             reach,
         }
+    }
+
+    /// **The deck that puts a ring's point `at` in the chain's region**, by
+    /// the ring rule ([`place_ring`]), each candidate moved at `T` and read
+    /// by [`Self::side`].
+    fn place(
+        &self,
+        at: Point2<T>,
+        periods: [Option<geom_brep::Period<T>>; 2],
+        band: Band,
+    ) -> Result<Deck, RingMiss> {
+        place_ring(
+            periods.map(|p| p.map(|p| bracket(p.length()))),
+            self.reach,
+            [bracket(at.x), bracket(at.y)],
+            |shift| {
+                let moved = |k: i32, p: Option<geom_brep::Period<T>>| {
+                    p.map_or_else(T::zero, |p| p.times(k))
+                };
+                let q = Point2::new(
+                    at.x + moved(shift.deck.u, periods[0]),
+                    at.y + moved(shift.deck.v, periods[1]),
+                );
+                self.side(q, band)
+            },
+        )
+        .map(|shift| shift.deck)
     }
 
     /// **Where `q` lies against the chain, in the cover**: `In` or `Out`
@@ -815,8 +883,24 @@ mod tests {
     use geom_core::{Point2, Point3, Tol, Vec3};
 
     use super::{
-        Outer, Piece, REFERENCE_SAMPLES, RingMiss, Shift, Side, pick_reference, place_ring, whole,
+        Outer, Piece, REFERENCE_SAMPLES, RING_PLACE_CLEAR, RingMiss, Shift, Side, pick_reference,
+        whole,
     };
+    use crate::chain_parity::ChainPiece;
+    use crate::entity::LoopKey;
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Interval, Sym};
+
+    /// The rule on point brackets.
+    fn place_ring(
+        periods: [Option<f64>; 2],
+        reach: [(f64, f64); 2],
+        at: [f64; 2],
+        side: impl FnMut(Shift) -> Side,
+    ) -> Result<Shift, RingMiss> {
+        let point = |x: f64| (x, x);
+        super::place_ring(periods.map(|p| p.map(point)), reach, at.map(point), side)
+    }
 
     /// The rule over a scripted reading: the shifts it tries and what it
     /// answers.
@@ -1170,7 +1254,8 @@ mod tests {
 
     /// **A count of periods with no `i32` answers typed, never
     /// saturated**: past `i32`, NaN and ±∞ have no whole, so the rule
-    /// answers `Copies` for a ring point stored that far, and the reader
+    /// answers `Copies` for a ring point stored that far, undecided for
+    /// one with no finite place, and the reader
     /// answers `Near` for a point whose latitude copy it cannot count.
     #[test]
     fn a_count_past_i32_answers_copies_and_near() {
@@ -1188,10 +1273,14 @@ mod tests {
             "a whole in range, the least i32, one past each end, NaN, ±∞"
         );
         let reach = [(0.0, TAU), (0.0, 1.0)];
-        for at in [1e12, f64::NAN, f64::INFINITY] {
+        for (at, miss) in [
+            (1e12, RingMiss::Copies),
+            (f64::NAN, RingMiss::Undecided(None)),
+            (f64::INFINITY, RingMiss::Undecided(None)),
+        ] {
             assert_eq!(
                 place_ring([Some(TAU), None], reach, [at, 0.5], |_| Side::In).map(|s| s.deck.u),
-                Err(RingMiss::Copies),
+                Err(miss),
                 "a ring point stored at u = {at}"
             );
         }
@@ -1370,5 +1459,326 @@ mod tests {
             (first.x, first.y),
             "the first sample of the first row"
         );
+    }
+
+    // ---- Over a box ----
+
+    /// What a reading answers and what it leaves on the log: the side,
+    /// and how many escalations.
+    fn read_at<T: geom_core::Decide>(outer: &Outer<'_, T>, q: Point2<T>) -> (&'static str, usize) {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let side = outer.side(q, Band::linear(Tol::witness()).unwrap());
+        (word(side), bracket.finish().escalations.len())
+    }
+
+    fn plane_at<T: geom_core::Decide>() -> Surface<T> {
+        let x = |v: f64| T::from_f64(v);
+        Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(x(0.0), x(0.0), x(0.0)),
+                Vec3::new(x(0.0), x(0.0), x(1.0)),
+                Vec3::new(x(1.0), x(0.0), x(0.0)),
+            ),
+        }
+    }
+
+    /// The closed chain of segments through `corners`.
+    fn segments<'a, T: geom_core::Decide>(
+        surface: &'a Surface<T>,
+        corners: &[Point2<T>],
+        v_period: Option<Period<T>>,
+    ) -> Outer<'a, T> {
+        let n = corners.len();
+        let pieces = (0..n)
+            .map(|i| Piece::Segment(corners[i], corners[(i + 1) % n]))
+            .collect();
+        Outer::from_pieces(pieces, surface, v_period)
+    }
+
+    fn at<T: geom_core::Decide>((u, v): (f64, f64)) -> Point2<T> {
+        Point2::new(T::from_f64(u), T::from_f64(v))
+    }
+
+    /// `f` at `Sym<Interval>`, handed the parameter over `[lo, hi]`.
+    fn symbolic<R>((lo, hi): (f64, f64), f: impl FnOnce(Sym<Interval>) -> R) -> R {
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        let h = || {
+            let symbol = ParamSymbol::new(test_utils::symbol_id("h"));
+            Sym::param_over(symbol, Interval::from_bounds(lo, hi), lo, hi)
+        };
+        with_session(budget, || f(h())).0
+    }
+
+    /// What the outline `(0, 0), (10, 0), (10, h), (0, 5)` answers for
+    /// each of `queries`.
+    fn slanted<T: geom_core::Decide>(h: T, queries: &[(f64, f64)]) -> Vec<(&'static str, usize)> {
+        let plane = plane_at::<T>();
+        let corners = [
+            at((0.0, 0.0)),
+            at((10.0, 0.0)),
+            Point2::new(T::from_f64(10.0), h),
+            at((0.0, 5.0)),
+        ];
+        let outer = segments(&plane, &corners, None);
+        queries.iter().map(|&q| read_at(&outer, at(q))).collect()
+    }
+
+    /// **An end with width is read on its own side of the ray.** The
+    /// slanted outline, its corner `h` over a box: a point inside at every
+    /// member reads in, one left of it and one right of it out, with
+    /// nothing undecided, at every scalar. A corner exactly on the ray's
+    /// level reads the same.
+    #[test]
+    fn an_outline_corner_with_width_keeps_every_side_at_every_scalar() {
+        let queries = [(3.0, 2.0), (-1.0, 2.0), (12.0, 2.0)];
+        let want = vec![("in", 0), ("out", 0), ("out", 0)];
+        for (lo, hi) in [(6.0, 7.0), (6.0, 6.0 + 1e-12), (2.0, 2.0)] {
+            for h in [lo, hi] {
+                assert_eq!(slanted::<f64>(h, &queries), want, "f64, h = {h}");
+            }
+            assert_eq!(
+                slanted(Interval::from_bounds(lo, hi), &queries),
+                want,
+                "Interval, h in [{lo}, {hi}]"
+            );
+            assert_eq!(
+                symbolic((lo, hi), |h| slanted(h, &queries)),
+                want,
+                "Sym<Interval>, h in [{lo}, {hi}]"
+            );
+        }
+    }
+
+    /// **An outline that reaches the point at some member reads no side,
+    /// and says so**: the corner `h` over `[0, 7]` sweeps the slanted edge
+    /// across `(9, 2)`.
+    #[test]
+    fn an_outline_swept_across_the_point_is_undecided_on_the_record() {
+        let q = [(9.0, 2.0)];
+        assert_eq!(slanted::<f64>(0.0, &q)[0].0, "out");
+        assert_eq!(slanted::<f64>(7.0, &q)[0].0, "in");
+        for (what, (side, escalations)) in [
+            ("Interval", slanted(Interval::from_bounds(0.0, 7.0), &q)[0]),
+            ("Sym<Interval>", symbolic((0.0, 7.0), |h| slanted(h, &q))[0]),
+        ] {
+            assert_eq!(side, "near", "{what}");
+            assert!(escalations > 0, "{what}: nothing on the record");
+        }
+    }
+
+    /// Every pair of neighbours of the closed chain `pieces` holds its
+    /// shared node at one place, bit for bit, through `depth` halvings.
+    fn assert_nodes_are_placed_once<T: geom_core::Decide>(
+        what: &str,
+        mut pieces: Vec<Piece<'_, T>>,
+        depth: usize,
+    ) {
+        for halving in 0..=depth {
+            let bits = |p: [f64; 2]| p.map(f64::to_bits);
+            for i in 0..pieces.len() {
+                let (_, end) = pieces[i].ends();
+                let (start, _) = pieces[(i + 1) % pieces.len()].ends();
+                assert_eq!(
+                    bits(end),
+                    bits(start),
+                    "{what}, {halving} halvings: piece {i} ends at {end:?}, its neighbour \
+                     starts at {start:?}"
+                );
+            }
+            pieces = pieces
+                .iter()
+                .flat_map(|p| {
+                    let (a, b) = p.halves();
+                    [a, b]
+                })
+                .collect();
+        }
+    }
+
+    /// The chart circle of radius 1 about `(3, 2)` as two half-turn rows,
+    /// closed by the joints between them as [`Outer::of`] makes them. The
+    /// second row is stored a `u` period on: its joint elements move it
+    /// back, by a period with width at a box scalar, and the loop closes
+    /// through it.
+    fn wrapped_circle<T: geom_core::Decide>() -> crate::pcurves::Lift<T> {
+        let x = |v: f64| T::from_f64(v);
+        let row = |c: T, span: (T, T)| {
+            let free = |c: T, a: f64, b: f64| geom_brep::Channel::Free {
+                c,
+                a: x(a),
+                b: x(b),
+                l: x(0.0),
+            };
+            crate::pcurves::LiftedRow::stated_for_tests(
+                geom_brep::Pcurve::Harmonic {
+                    u: free(c, 0.0, 1.0),
+                    v: free(x(2.0), 1.0, 0.0),
+                },
+                span,
+                true,
+            )
+        };
+        let stored = x(3.0) + T::tau();
+        crate::pcurves::Lift::stated_for_tests(
+            vec![
+                row(x(3.0), (T::zero(), T::pi())),
+                row(stored - T::tau(), (T::pi(), T::tau())),
+            ],
+            Some(crate::joint::Winding::of([])),
+        )
+    }
+
+    /// **A node two pieces share is one value, placed once**, the node a
+    /// loop closes on through a period included, down through the
+    /// halving, at every scalar.
+    #[test]
+    fn a_shared_node_is_placed_once_through_the_halving_and_the_wrap() {
+        fn row<T: geom_core::Decide>(what: &str) {
+            let (plane, lift) = (plane_at::<T>(), wrapped_circle::<T>());
+            assert_nodes_are_placed_once(what, Outer::of(&lift, &plane, None).pieces, 6);
+        }
+        row::<f64>("f64");
+        row::<Interval>("Interval");
+        symbolic((0.0, 0.0), |_| row::<Sym<Interval>>("Sym<Interval>"));
+    }
+
+    /// **A ray between a node's two readings counts it once.** The circle
+    /// asked from inside and outside it, at its nodes' levels and at forty
+    /// levels between them. Red at a halving whose two parts read their
+    /// shared middle apart (one off the image, one off its chord): a ray
+    /// that passes between the two places counts a crossing too many.
+    #[test]
+    fn an_outline_asked_at_and_between_its_nodes_levels_keeps_every_side() {
+        fn row<T: geom_core::Decide>(what: &str) {
+            let (plane, lift) = (plane_at::<T>(), wrapped_circle::<T>());
+            let outer = Outer::of(&lift, &plane, None);
+            let read = |q: (f64, f64), want: &str| {
+                assert_eq!(read_at(&outer, at(q)).0, want, "{what} at {q:?}");
+            };
+            for k in 0..40 {
+                let v = 1.025 + 0.05 * f64::from(k);
+                let half = (1.0 - (v - 2.0f64).powi(2)).sqrt();
+                read((3.0 - 0.5 * half, v), "in");
+                read((3.0 - half - 0.1, v), "out");
+            }
+            // The circle's top and bottom, and the rows' quarter points.
+            read((1.0, 1.0), "out");
+            read((1.0, 3.0), "out");
+            read((3.0, 2.0), "in");
+            read((1.0, 2.0), "out");
+        }
+        row::<f64>("f64");
+        row::<Interval>("Interval");
+        symbolic((0.0, 0.0), |_| row::<Sym<Interval>>("Sym<Interval>"));
+    }
+
+    /// The unit sphere's outline `u ∈ [π, 2π]`, `v ∈ [−1.2, 1.2 + h]` at
+    /// `T`, asked where a ring starting at each of `rings` goes, by the
+    /// door's own rule: the `u` shift, or the miss's word.
+    fn ring_shifts<T: geom_core::Decide>(
+        h: T,
+        rings: &[(f64, f64)],
+    ) -> Vec<Result<i32, &'static str>> {
+        let sphere = sphere_at::<T>();
+        let x = |v: f64| T::from_f64(v);
+        let top = x(1.2) + h;
+        let corners = [
+            Point2::new(T::pi(), x(-1.2)),
+            Point2::new(T::tau(), x(-1.2)),
+            Point2::new(T::tau(), top),
+            Point2::new(T::pi(), top),
+        ];
+        let period = Period::new(T::tau());
+        let outer = segments(&sphere, &corners, Some(period));
+        let band = Band::linear(Tol::witness()).unwrap();
+        rings
+            .iter()
+            .map(|&ring| {
+                outer
+                    .place(at(ring), [Some(period), Some(period)], band)
+                    .map(|deck| deck.u)
+                    .map_err(|miss| {
+                        miss.logged::<T>(LoopKey::default(), RING_PLACE_CLEAR, band)
+                            .name()
+                    })
+            })
+            .collect()
+    }
+
+    /// **The rule tries every shift some member needs.** The outline's top
+    /// over a box a tenth wide: a ring inside it stays, one stored a
+    /// period below moves up one, one stored a period above moves down
+    /// one, and one whose every copy lies outside has no place, alike at
+    /// every scalar.
+    #[test]
+    fn a_ring_is_moved_alike_at_every_scalar_over_a_box_of_real_width() {
+        let rings = [
+            (4.5, 0.3),
+            (4.5 - TAU, 0.3),
+            (4.5 + TAU, 0.3),
+            (1.0, 0.3),
+            (4.5, 1.4),
+        ];
+        let want = vec![Ok(0), Ok(1), Ok(-1), Err("no_shift"), Err("no_shift")];
+        for h in [0.0, 0.1] {
+            assert_eq!(ring_shifts::<f64>(h, &rings), want, "f64, h = {h}");
+        }
+        assert_eq!(
+            ring_shifts(Interval::from_bounds(0.0, 0.1), &rings),
+            want,
+            "Interval"
+        );
+        assert_eq!(
+            symbolic((0.0, 0.1), |h| ring_shifts(h, &rings)),
+            want,
+            "Sym<Interval>"
+        );
+    }
+
+    /// **A bracket's candidates are its members' candidates together**: a
+    /// point at `[0.9, 1.1]` against a reach ending at `2`, period 1, needs
+    /// the shift `+2` at its low end alone (one candidate past the edge at
+    /// each side, as a point's has).
+    #[test]
+    fn the_rules_candidates_cover_every_member_of_a_bracket() {
+        let tried = |at: (f64, f64)| {
+            let mut tried = Vec::new();
+            let _ = super::place_ring(
+                [Some((1.0, 1.0)), None],
+                [(0.0, 2.0), (0.0, 1.0)],
+                [at, (0.5, 0.5)],
+                |s| {
+                    tried.push(s.deck.u);
+                    Side::Out
+                },
+            );
+            tried
+        };
+        assert_eq!(tried((0.9, 0.9)), [-1, 0, 1, 2]);
+        assert_eq!(tried((1.1, 1.1)), [-2, -1, 0, 1]);
+        assert_eq!(tried((0.9, 1.1)), [-2, -1, 0, 1, 2]);
+    }
+
+    /// **An undecided ring leaves an escalation at every scalar**, though
+    /// its reading stopped on no margin: the sphere ring on the twin
+    /// sheet, whose window has no arms.
+    #[test]
+    fn an_undecided_ring_is_on_the_record_at_every_scalar() {
+        fn row<T: geom_core::Decide>(what: &str, zero: T) {
+            let bracket = geom_core::k_stats::Bracket::open();
+            assert_eq!(
+                ring_shifts(zero, &[(4.5 - PI, PI - 0.3)]),
+                [Err("undecided")],
+                "{what}"
+            );
+            let log = bracket.finish();
+            assert!(!log.escalations.is_empty(), "{what}: nothing on the record");
+        }
+        row("f64", 0.0);
+        row("Interval", Interval::from_bounds(0.0, 0.0));
+        symbolic((0.0, 0.0), |h| row("Sym<Interval>", h));
     }
 }

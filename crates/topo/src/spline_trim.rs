@@ -579,6 +579,11 @@ impl<S: Decide<Value = S>> Piece<S> {
         (Self::point(self.first()), Self::point(self.last()))
     }
 
+    /// Where the piece starts at every member: its first node's box.
+    pub(crate) fn start_box(&self) -> Option<Rect> {
+        Self::segment(self.first(), self.first()).bbox()
+    }
+
     /// **The hull of the nodes out of homogeneous form**, which holds the
     /// piece (the convex-hull property, every weight positive): each
     /// node's `h/w` at the scalar, read as its bracket. `None` for a
@@ -900,9 +905,12 @@ pub(crate) fn ring_decks<T: Decide>(
             let Some(first) = chain.first() else {
                 unreachable!("a chain read is not empty")
             };
-            trim.ring_shift(&cells, first.ends().0, band)
+            let at = first
+                .start_box()
+                .ok_or_else(|| unread(Some(ring))(SplineTrimGap::NoBox))?;
+            trim.ring_shift(&cells, at, band)
                 .map(|shift| shift.deck)
-                .map_err(|miss| miss.of(ring))
+                .map_err(|miss| miss.logged::<T>(ring, SPLINE_TRIM_CLEAR, band))
         })
         .collect()
 }
@@ -2041,7 +2049,9 @@ impl<S: Decide<Value = S>> Trim<S> {
     ) -> Option<Self> {
         let mut pieces = self.pieces.clone();
         for ring in rings {
-            let shift = self.ring_shift(cells, ring.first()?.ends().0, band).ok()?;
+            let shift = self
+                .ring_shift(cells, ring.first()?.start_box()?, band)
+                .ok()?;
             // The deck's whole periods at the scalar: at `f64` the product
             // `k·p` the ring rule placed the candidate by (`Shift::offset`).
             let whole = |k: i32, p: Option<S>| p.map_or(S::zero(), |p| S::integer(k) * p);
@@ -2061,21 +2071,23 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// **The ring rule over this trim** ([`crate::pcurves::place_ring`]):
     /// the one shift that puts a ring whose chain, held about this trim's
-    /// origin, starts at `at` in this trim's region, each candidate read in
+    /// origin, starts in the box `at` in this trim's region, each candidate read in
     /// the cover by [`Self::place_in_cover`].
     pub(crate) fn ring_shift(
         &self,
         cells: &[Patch<S>],
-        [u, v]: [f64; 2],
+        at: Rect,
         band: Band,
     ) -> Result<Shift, RingMiss> {
         crate::pcurves::place_ring(
-            self.period_values(),
+            // One number each: a period is a knot domain's length, and a
+            // chart of knots wider than a point cuts to no cells.
+            self.period_values().map(|p| p.map(|p| (p, p))),
             [self.reach.u, self.reach.v],
-            [u, v],
+            [at.u, at.v],
             |shift| {
                 let [du, dv] = shift.offset;
-                self.place_in_cover(cells, Rect::point(u + du, v + dv), band)
+                self.place_in_cover(cells, at.shifted(du, dv), band)
             },
         )
     }
@@ -2092,7 +2104,8 @@ impl<S: Decide<Value = S>> Trim<S> {
     }
 
     /// [`Self::place`] of `q`, about the origin, alone, in the cover, with
-    /// no copy.
+    /// no copy. `q` is a point's box, whose width says nothing of how far
+    /// round it to look, so its window is a point's or wider.
     fn place_in_cover(&self, cells: &[Patch<S>], q: Rect, band: Band) -> Side {
         self.read_window(cells, q, band, false)
     }
@@ -2106,10 +2119,16 @@ impl<S: Decide<Value = S>> Trim<S> {
         let q = self.principal(at);
         let (du, dv) = self.domain.size();
         let (su, sv) = q.size();
-        let reach = (
-            if su > 0.0 { su } else { du / WINDOW_SHARE },
-            if sv > 0.0 { sv } else { dv / WINDOW_SHARE },
-        );
+        // A cell's window is of its own size; a point's a share of the
+        // domain, or its box's size where that is more.
+        let room = |s: f64, d: f64| {
+            if copies && s > 0.0 {
+                s
+            } else {
+                s.max(d / WINDOW_SHARE)
+            }
+        };
+        let reach = (room(su, du), room(sv, dv));
         let mut pending = None;
         for halving in 0..HALVINGS {
             let scale = f64::from(1u32 << halving);

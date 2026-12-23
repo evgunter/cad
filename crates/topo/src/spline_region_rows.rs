@@ -794,6 +794,86 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
     );
 }
 
+/// **A ring is placed by its whole first node, not by that node's
+/// middle** ([`Trim::ring_shift`]). Against the square `[0.2, 0.8]²`: a
+/// node a rounding wide inside it stays, and one outside has no place; one
+/// `0.3` wide, its middle inside and its low end out, is undecided. Red
+/// where the box is read at its middle, and where a node's own width is
+/// taken for the window it is read in, which leaves the first undecided.
+#[test]
+fn a_spline_ring_is_placed_by_its_first_nodes_whole_box() {
+    use crate::pcurves::RingMiss;
+    use geom_core::{Interval, Real};
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let p = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]].map(super::Piece::vertex);
+    let square = (0..4)
+        .map(|k| super::Piece::segment(p[k], p[(k + 1) % 4]))
+        .collect();
+    let unit = super::Rect {
+        u: (0.0, 1.0),
+        v: (0.0, 1.0),
+    };
+    let trim =
+        Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
+    let placed = |(lo, hi): (f64, f64)| {
+        let node = [
+            Interval::from_bounds(lo, hi),
+            Interval::from_bounds(0.5, 0.5),
+            Interval::one(),
+        ];
+        let start = super::Piece::segment(node, super::Piece::vertex([0.5, 0.5]));
+        trim.ring_shift(&cells, start.start_box().unwrap(), b)
+            .map(|shift| shift.deck.u)
+    };
+    assert_eq!(placed((0.3, 0.3 + 1e-15)), Ok(0), "inside");
+    assert_eq!(
+        placed((0.1, 0.1 + 1e-15)),
+        Err(RingMiss::NoShift),
+        "outside"
+    );
+    assert!(
+        matches!(placed((0.15, 0.45)), Err(RingMiss::Undecided(_))),
+        "across the edge: {:?}",
+        placed((0.15, 0.45))
+    );
+}
+
+/// **A spline chain's shared node is placed once through the halving**,
+/// as an analytic chain's is (`pcurves_rings`' row): two rational arcs
+/// whose nodes have width, closed on each other.
+#[test]
+fn a_spline_chains_shared_node_is_placed_once_through_the_halving() {
+    use crate::chain_parity::ChainPiece;
+    use geom_core::Interval;
+    let node = |u: f64, v: f64, w: f64| {
+        [u * w, v * w, w].map(|x| Interval::from_bounds(x - 1e-3, x + 1e-3))
+    };
+    let (a, b) = (node(0.2, 0.5, 1.0), node(0.8, 0.5, 1.3));
+    let arc = |from, over, to| super::Piece {
+        net: vec![from, over, to],
+    };
+    let mut chain = vec![
+        arc(a, node(0.5, 0.9, 0.7), b),
+        arc(b, node(0.5, 0.1, 0.7), a),
+    ];
+    for halving in 0..5 {
+        for i in 0..chain.len() {
+            let ends = |k: usize| ChainPiece::<f64>::ends(&chain[k % chain.len()]);
+            let (end, start) = (ends(i).1, ends(i + 1).0);
+            assert_eq!(
+                end.map(f64::to_bits),
+                start.map(f64::to_bits),
+                "{halving} halvings, piece {i}: {end:?} against {start:?}"
+            );
+        }
+        chain = chain
+            .iter()
+            .flat_map(|p| <[_; 2]>::from(p.halves()))
+            .collect();
+    }
+}
+
 /// **A piece no wider than a query it meets stops the parity**
 /// ([`crate::chain_parity::ray_parity_as`]): a query of some size (a
 /// cell's box) meeting a piece whose box is exactly the query's size

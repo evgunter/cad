@@ -342,6 +342,12 @@ fn the_open_loop_refusal_prescribes_no_seam_or_pole() {
 fn each_domain_unread_cause_has_its_own_sentence_and_word() {
     use topo::pcurves::{RingPlacementError as R, SplineTrimGap};
     let (face, ring) = (topo::FaceKey::default(), topo::LoopKey::default());
+    let cause = geom_core::k_stats::decide_positive(
+        "ring_place_clear",
+        geom_core::Margin::of(0.0),
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+    )
+    .unwrap_err();
     let winding = topo::joint::Winding {
         deck: topo::Deck {
             u: 1,
@@ -377,11 +383,7 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
             "copies",
             "more of the chart's periods than",
         ),
-        (
-            R::Undecided { ring, cause: None },
-            "undecided",
-            "is undecided",
-        ),
+        (R::Undecided { ring, cause }, "undecided", "is undecided"),
         (
             R::SplineTrimUnread {
                 ring: None,
