@@ -1865,3 +1865,12 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Where the record is:** the adjudication is on the unit's `analysis/reviewer-compare/` branch, and the fix list is with the lane.
 - **Next:** a MAJOR was raised, so a second review of the whole unit runs on the fix pass's head (reviewer comparison rule 2).
 - **Versions:** sessions dispatched today on the `opus` alias are served by the current Opus release, which is the reviewer comparison's era (`docs/REVIEWER-COMPARE-LOG.md`). Rows record each agent's version as the harness reports it.
+
+## 2026-12-23 02:36Z — 9771's second review adjudicated; 9245's re-read out; no waiting on CI
+
+- **9771** (recorded end), second review on `6fd14e1f000`: NOT-MERGEABLE-AS-IS, 2 MAJOR, 2 MINOR and 4 NOTE, all taken.
+  - The outward bound that the first fix pass wrote stops at a sign change made by rounding, at `f64` on a flat end a kilometre out: 37.86 mm where the root is at 50.90 mm. Base refuses that case.
+  - `past_the_end_reach` still feeds two arms, and at `Interval` one answers with an arc short of its root. Base does the same.
+  - The fix list is with the lane, and the same reviewer re-reads the result.
+- **9245** (an admitted fit is its own arm) is pushed at `54c961ad88e`, with main merged twice. Its fast sets pass 13,979 of 13,979 at each of three ε on the merged tree. Both of its reviewers are re-reading the fix commits and the two merge resolutions.
+- **CI** (the user, in chat): a tool, not a ritual. No unit is held for a hosted run; a concrete question is answered locally. `memories/orchestration-model.md` already says this. 9245's re-read had been waiting on a queued run for no such question.
