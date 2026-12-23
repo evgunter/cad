@@ -231,6 +231,16 @@ impl Frame {
         }
     }
 
+    /// Its enclosures, the origin's then each axis's: all of the frame a
+    /// net written in it reads, for a memo's key.
+    pub(crate) fn numbers(&self) -> [Interval; 12] {
+        let [a, b, c] = self.axes;
+        let [o, a, b, c] = [self.origin, a, b, c].map(Vec3::to_array);
+        [
+            o[0], o[1], o[2], a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2],
+        ]
+    }
+
     fn vector(&self, v: Vec3<Interval>) -> Vec3<Interval> {
         Vec3::new(
             v.dot(self.axes[0]),

@@ -2507,25 +2507,9 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// read, [`crate::scalar_map::Reads::read_brackets`]): at `f64` the
     /// point, which is the inclusion's ([`crate::lift::InclusionTarget::point`]);
     /// at `Interval` the value itself; at the probe its `f64`'s point; at
-    /// `Sym` its numeric channel's own enclosure, the bracket ERROR-DESIGN
-    /// E12 puts through the read door, taken here outside it. A dual has
-    /// none: it is no enclosure (DL1).
+    /// `Sym` the value's ends, the read door's where the value moves over a
+    /// box (ERROR-DESIGN E12). A dual has none: it is no enclosure (DL1).
     fn bracket_read(self) -> crate::Interval;
-
-    /// **This value's bracket through the read door**, where the scalar
-    /// has a door and the value moves over the box it speaks for: the
-    /// value's certified bracket met with its expression's enclosure
-    /// (`sym::read`). `None` everywhere else, where
-    /// [`Self::certified_bracket`] is the read: a point scalar, an
-    /// interval, and a value whose expression holds no parameter of real
-    /// width. Required, as [`crate::sym::LaneBox`] is: a new certifying
-    /// scalar says whether it has a door.
-    fn door_bracket(self) -> Option<(f64, f64)>;
-
-    /// Whether this scalar has a read door at all: `false` where
-    /// [`Self::door_bracket`] is `None` for every value, so a caller can
-    /// skip building the values it would ask it of.
-    const DOOR: bool;
 
     /// `record`, held as this scalar holds a certifying door's record
     /// ([`Real::Carries`]): a constructor of a held record on the trait
@@ -2816,13 +2800,6 @@ pub trait TangentTransport: Real {}
 impl CertifiedEnclosure for f64 {
     fn bracket_read(self) -> crate::Interval {
         <crate::Interval as crate::lift::InclusionTarget>::point(self)
-    }
-
-    const DOOR: bool = false;
-
-    /// A point has no door.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
     }
 
     fn certified_bracket(self) -> Option<crate::Ends> {

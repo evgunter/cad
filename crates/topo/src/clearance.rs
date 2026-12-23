@@ -6615,11 +6615,12 @@ pub(crate) fn window_rims_for_rows<T: geom_core::Certifies + CertifiedBounds>(
 /// its carrier's ends at `t0` and `t1`, each chart coordinate
 /// `(p − origin)·u_ref`, `·v_ref` computed in the body's scalar, so a
 /// parameter the point and the plane's origin both carry enters the
-/// coordinate once, and read through the read door
-/// ([`geom_core::CertifiedEnclosure::door_bracket`]). A coordinate that
-/// does not move over the box reads `None`, and the lifted carrier's
-/// chart image is its read; at a scalar with no door
-/// ([`geom_core::CertifiedEnclosure::DOOR`]) nothing is computed.
+/// coordinate once, and read at its certified ends
+/// ([`geom_core::Bounds::ends`]): over a box, its expression's. `None`
+/// where those do not certify, and for every coordinate at a scalar that
+/// rounds ([`geom_core::Witness`]), whose computed number does not
+/// enclose the coordinate; the lifted carrier's chart image is the read
+/// there.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door,
 // reading a chart coordinate over a box through E12's read door (Ev, PR 8421: a lift at the pair
 // reads the door's bracket); the bracket is an enclosure the lift meets, and decides nothing here
@@ -6628,14 +6629,12 @@ fn pair_chart<T: Decide + CertifiedBounds>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
 ) -> [[Option<Interval>; 2]; 2] {
-    let Some(frame) = plane.filter(|_| T::DOOR && !carrier.is_curved()) else {
+    let encloses = matches!(T::WITNESS, geom_core::Witness::Exact);
+    let Some(frame) = plane.filter(|_| encloses && !carrier.is_curved()) else {
         return Default::default();
     };
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
-    let read = |x: T| {
-        x.door_bracket()
-            .map(|(lo, hi)| Interval::from_bounds(lo, hi))
-    };
+    let read = |x: T| x.ends().map(Interval::from);
     let chart = |t: T| {
         let d = carrier.eval(t) - origin;
         [read(d.dot(u_ref)), read(d.dot(v_ref))]

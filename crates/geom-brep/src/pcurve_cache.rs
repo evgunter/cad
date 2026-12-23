@@ -4941,8 +4941,10 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     // Every reading's memo key starts with the operands, so they are
     // written once; the rounds' key only where a round is first read (a
     // curved closed form whose first reading clears reads none).
-    let operands = std::rc::Rc::new(limb2_memo::operands(carrier, surface, locus));
-    let key = core::cell::LazyCell::new(|| limb2_memo::Key::of(&operands, window, band));
+    let mut operands = limb2_memo::operands(carrier, surface, locus);
+    limb2_memo::derived(&mut operands, twin, frame);
+    let operands = std::rc::Rc::new(operands);
+    let key = core::cell::LazyCell::new(|| limb2_memo::Key::of(&operands, window, band).on(grid));
     // A curved closed form is read first on its dyadic spans, each
     // enclosed alone (`limb2_quick`); a reading that clears is the
     // limb's, and anything else goes to the rounds below. Its parts
@@ -4997,7 +4999,8 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
 /// **What the key holds, and why that is all.** The round reads the
 /// carrier, the operand surface (its orthonormal twin, the frame and the
 /// chart are derived from it, the chart also from the carrier's middle
-/// over the window and from the band), the window, the band and the
+/// over the window and from the band), the window, the band, the breaks
+/// the rounds start from and the
 /// cuts, and nothing else: no decision is taken in a round (the
 /// composite is certification arithmetic; the chart's decisions are
 /// taken outside the memo, every call), so a hit skips no verdict, no
@@ -5008,7 +5011,12 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
 /// the twin is formed in the scalar, and an exact scalar (`Interval`, and
 /// `Sym<Interval>`, whose value channel is `Interval`'s bit for bit)
 /// rounds it outward where an inexact one (`f64`, `Probe`) rounds it to
-/// nearest. The round's output is `f64`
+/// nearest. **What is formed in the scalar is keyed by its own ends**
+/// ([`limb2_memo::derived`], and the starting breaks): at
+/// `Sym<Interval>` over a box a value's ends are its expression's, so
+/// two operands whose numbers have the same ends can have twins whose
+/// ends differ, and a twin's ends are no function of the operand's. The
+/// round's output is `f64`
 /// data with no symbolic node in it, so sharing one between `Interval`
 /// and `Sym<Interval>` hands each the bits it would have computed. The
 /// key is the whole input in words ([`crate::memo::Words`]), compared
@@ -5045,6 +5053,12 @@ mod limb2_memo {
             k.scalars(&[window.0, window.1]);
             k.floats(&[band.zero(), band.escalate()]);
             Self(k)
+        }
+
+        /// The key of rounds that start from the breaks `grid`.
+        pub(super) fn on(mut self, grid: &[f64]) -> Self {
+            self.0.floats(grid);
+            self
         }
 
         /// The key of the round reading each span in `parts`, cut at
@@ -5118,6 +5132,19 @@ mod limb2_memo {
         k.scalars(&numbers(surface));
         k.word(locus.key());
         k
+    }
+
+    /// **What a reading forms of its operands in the scalar**: the
+    /// operand's twin and the frame the net is written in, each number at
+    /// the ends the reading reads it by. [`operands`] does not state them
+    /// (the memo's docs).
+    pub(super) fn derived<T: CertifiedBounds>(
+        k: &mut Words,
+        twin: &Surface<T>,
+        frame: &crate::carrier_net::Frame,
+    ) {
+        k.scalars(&numbers(twin));
+        k.scalars(&frame.numbers());
     }
 
     /// The round of `key`'s inputs in `parts` cut at `cuts`: the memo's,
@@ -5383,8 +5410,8 @@ mod limb2_quick {
     /// [`super::limb2_offset_sup`]'s first reading (module docs): the
     /// parts covering `domain`, every one clearing the band, and the
     /// size of their nets; `None` otherwise. `operands` is the carrier,
-    /// the surface and the locus as the span memo's key
-    /// ([`super::limb2_memo::operands`]).
+    /// the surface, the locus, the twin and the frame as the span memo's
+    /// key ([`super::limb2_memo::operands`], [`super::limb2_memo::derived`]).
     pub(super) fn read<T: CertifiedBounds>(
         carrier: &Curve3<T>,
         domain: (f64, f64),

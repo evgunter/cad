@@ -5688,9 +5688,11 @@ impl<T: Real> Real for Sym<T> {
         Self::place(T::from_place(x), x)
     }
 
-    /// The lane scalar's.
+    /// The reading of the value's ends (`Sym::door_ends`), and the lane
+    /// scalar's where the value's own number is its read.
     fn told_reading(&self) -> crate::told::Reading {
-        self.own_number().told_reading()
+        self.door_ends()
+            .map_or_else(|| self.own_number().told_reading(), |e| e.told_reading())
     }
 
     fn zero() -> Self {
@@ -5734,12 +5736,21 @@ impl<T: Real> Real for Sym<T> {
         Self::of(SymOp::Abs, 0, [self])
     }
 
+    /// Poison only where the value's own number is and its expression is
+    /// not shown defined at every member ([`Sym::door_ends`]): a caller
+    /// that reads `true` refuses the value for having no reading, and a
+    /// value with ends has one.
     fn is_poison(self) -> bool {
-        self.own_number().is_poison()
+        self.own_number().is_poison() && self.door_ends().is_none()
     }
 
+    /// Where the value's own number is not bounded, whether its ends are
+    /// ([`Sym::door_ends`]): a caller that reads `true` may lever by the
+    /// value at every member, which the ends show as the number does. An
+    /// uncertified number with finite ends reads bounded here as it does
+    /// at the lane's scalar: this says nothing of a domain.
     fn is_bounded(self) -> bool {
-        self.own_number().is_bounded()
+        self.own_number().is_bounded() || self.door_ends().is_some_and(Real::is_bounded)
     }
 
     /// **The one scalar that RECORDS** rather than only witnessing —
@@ -5812,38 +5823,61 @@ impl<T: Real> Real for Sym<T> {
     }
 }
 
-/// The bracket is the value channel's, verbatim: the DAG carries no
-/// numbers of its own and is never read here.
-// sole-bounds: impl — the symbolic tier's bracket delegation (ERROR-DESIGN E12): a `Sym<T>` carries
-// `T`'s bracket verbatim because the DAG holds no numbers of its own, and nothing in this impl
-// reads one — the two accessors forward and return
-impl<T: Bounds> Bounds for Sym<T> {
-    fn ends(self) -> Option<crate::Ends> {
-        self.own_number().ends()
+impl<T: Real> Sym<T> {
+    /// **The one view of a moving value's ends** (ERROR-DESIGN E12,
+    /// [`read`]): over a box, a value whose expression reaches a
+    /// parameter bracketed with real width is its expression, and its
+    /// ends are its own number's met with its expression's enclosure over
+    /// the box. Every read of a bracket at `Sym` asks here first:
+    /// [`Bounds::ends`], [`CertifiedEnclosure`]'s, [`SpanLocate`]'s, and
+    /// [`Real::is_poison`], [`Real::is_bounded`] and
+    /// [`Real::told_reading`].
+    ///
+    /// `None` where the value's own number is its read, a refusal
+    /// included: at a lane that speaks for no box, with no session, for a
+    /// value nothing in which moves (every value of a zero-width replay),
+    /// for an expression with no enclosure (an opaque value), and once a
+    /// bracket the session held was moved.
+    ///
+    /// **Not every read of a value is of its ends.** A read that names
+    /// the number the build computed with ([`SpanLocate::point_value`]
+    /// and what stands on it: whether two records hold one value, which
+    /// knot a value is) stays on the number: there it is the `f64`
+    /// build's own, and the door's enclosure of the real, a point where
+    /// the expression cancels, need not be.
+    fn door_ends(self) -> Option<crate::Interval> {
+        read::ends(self.node(), read::LaneBox::over_a_box(self.own_number())?)
     }
 }
 
-/// Certification delegates: whether the computation was defined on the
-/// whole box is a question about the numeric channel, and the symbolic
-/// tier neither widens nor narrows the answer.
+/// The ends of the value over the box ([`Sym::door_ends`]), and its own
+/// number's where that is its read.
+// sole-bounds: impl — the symbolic tier's bracket (ERROR-DESIGN E12): a moving `Sym<T>`'s ends are
+// the read door's and every other value's are `T`'s, and nothing in this impl compares one
+impl<T: Bounds> Bounds for Sym<T> {
+    fn ends(self) -> Option<crate::Ends> {
+        self.door_ends()
+            .map_or_else(|| self.own_number().ends(), Bounds::ends)
+    }
+}
+
+/// Certification reads the ends' own refusal: a value invalid at its own
+/// number certifies where its expression is shown defined at every
+/// member of the box ([`Sym::door_ends`]), and refuses everywhere else
+/// its number does.
 impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
     fn bracket_read(self) -> crate::Interval {
-        // owed(tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it) — the value's
-        //   own enclosure, read outside E12's read door
+        // owed(tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it) — an interim:
+        //   the lane is handed the value's ends, the read door's, and what it computes from them
+        //   is read operation by operation; its final state computes in the scalar
         crate::Interval::from_certified(self)
     }
 
     fn certified_bracket(self) -> Option<crate::Ends> {
-        self.own_number().certified_bracket()
-    }
-
-    const DOOR: bool = true;
-
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        let over = read::LaneBox::over_a_box(self.own_number())?;
-        read::bracket(self.node(), over)?
-            .ends()
-            .map(crate::Ends::pair)
+        self.door_ends().map_or_else(
+            || self.own_number().certified_bracket(),
+            |e| e.certified_bracket(),
+        )
     }
 
     fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
@@ -5866,27 +5900,44 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
     }
 }
 
-/// Span selection is STRUCTURE selection and reads the value channel;
-/// the hull mints a `Hull` node keyed by the two operands' ids (never by
-/// their forms — see [`SymOp::Hull`]).
+/// The spans a value can lie in, its sign over every member and its ends
+/// are read off its ends ([`Sym::door_ends`]); the one number it locates
+/// by is its own ([`SpanLocate::point_value`]). The hull mints a `Hull`
+/// node keyed by the two operands' ids (never by their forms — see
+/// [`SymOp::Hull`]).
 impl<T: SpanLocate> SpanLocate for Sym<T> {
     fn locate_spans<'a>(self, knots: &'a KnotVector) -> Option<SpanSet<'a>> {
-        self.own_number().locate_spans(knots)
+        self.door_ends().map_or_else(
+            || self.own_number().locate_spans(knots),
+            |e| e.locate_spans(knots),
+        )
     }
 
     fn enclosure_hull(self, other: Self) -> Self {
         self.hull(other)
     }
 
+    /// The value's own number, over a box too: a point there is exact
+    /// arithmetic on points, so it is the `f64` build's number, which is
+    /// what a structure read off it (one value held twice, a knot named)
+    /// must be. The door's enclosure is of the real, and where an
+    /// expression cancels (`(x + ½) − x`) is a point the `f64` build's
+    /// rounded number need not be.
     fn point_value(self) -> Option<f64> {
         self.own_number().point_value()
     }
 
     fn structure_positive(self) -> bool {
-        self.own_number().structure_positive()
+        self.door_ends().map_or_else(
+            || self.own_number().structure_positive(),
+            |e| e.structure_positive(),
+        )
     }
 
     fn unasked_ends(self) -> Option<(f64, f64)> {
+        if let Some(e) = self.door_ends() {
+            return e.ends().map(crate::Ends::pair);
+        }
         #[expect(
             clippy::disallowed_methods,
             reason = "home: the value channel's own answer"
@@ -5896,7 +5947,10 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     }
 
     fn structure_ends(self) -> Option<crate::Ends> {
-        self.own_number().structure_ends()
+        self.door_ends().map_or_else(
+            || self.own_number().structure_ends(),
+            |e| e.structure_ends(),
+        )
     }
 
     /// A constant only when this value's node is the literal of its

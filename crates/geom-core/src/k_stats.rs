@@ -3102,13 +3102,6 @@ impl crate::real::CertifiedEnclosure for Probe {
         crate::real::CertifiedEnclosure::bracket_read(self.0)
     }
 
-    const DOOR: bool = false;
-
-    /// No door: the enclosure is its read.
-    fn door_bracket(self) -> Option<(f64, f64)> {
-        None
-    }
-
     fn certified_bracket(self) -> Option<crate::Ends> {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }

@@ -4641,14 +4641,11 @@ pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
     Ok((role, volume))
 }
 
-/// **The value check 7 reads `body`'s sign off over a box, bracketed
-/// through the read door**: the role, and the role walk's own sum
-/// (`Round::own_sum`, the value `Round::certify` reads) as its
-/// expression's enclosure over the box
-/// ([`geom_core::CertifiedEnclosure::door_bracket`]), where
-/// [`volume_role_reading`] answers the sum's value channel. At the
-/// symbolic box scalar, the one with a door; the bracket is `None` where
-/// nothing in the sum moves or the door is shut.
+/// **The value check 7 reads `body`'s sign off over a box, at its
+/// ends**: the role, and the ends ([`Bounds::ends`]) of the role walk's
+/// own sum (`Round::own_sum`, the value `Round::certify` reads), where
+/// [`volume_role_reading`] answers the certificate's outward volume. At
+/// the symbolic box scalar; `None` where the sum does not certify.
 /// Test vocabulary: the rows that hold the certified reading against a
 /// box's members.
 ///
@@ -4670,7 +4667,7 @@ pub fn volume_role_door_reading(
         runs: &certificate.runs,
     };
     let (volume, _, _) = round.own_sum().0.ends();
-    Ok((role, geom_core::CertifiedEnclosure::door_bracket(volume)))
+    Ok((role, volume.ends().map(geom_core::Ends::pair)))
 }
 
 /// Check 7's role walk over `body`, finished or not, through the
