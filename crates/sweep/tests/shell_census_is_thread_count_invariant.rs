@@ -67,7 +67,7 @@ fn voided_rod() -> Body<f64> {
 ///
 /// Each shell's sums are measured once (`props_*`), and its role is read
 /// off rays aimed at its faces through the reader door, which records the
-/// side each shell reads once as a choice (`side_read`: the cavity's
+/// side each shell reads once as a choice (`topo::SideAtInfinityRead::Side`: the cavity's
 /// `Negative`, the outer's `Positive`) and nothing of the rays that read
 /// it or of the volume.
 #[test]
@@ -101,8 +101,8 @@ fn voided_rods_verdicts_as_a_sorted_multiset() {
         ("geom_brep::RimRead::Fit Zero Choice", 4),
         ("geom_brep::RimRead::SpanForward Positive Choice", 4),
         ("geom_brep::RimRead::SpanWinding Positive Choice", 4),
-        ("side_read Negative Choice", 1),
-        ("side_read Positive Choice", 1),
+        ("topo::SideAtInfinityRead::Side Negative Choice", 1),
+        ("topo::SideAtInfinityRead::Side Positive Choice", 1),
     ]
     .into_iter()
     .map(|(k, n)| (k.to_string(), n))
