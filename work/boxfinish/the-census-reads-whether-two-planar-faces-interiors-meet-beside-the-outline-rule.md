@@ -81,3 +81,7 @@ so the rule takes it as a closure. It moves down with the fold.
 
 **What done is.** One rule, asked by all three, with the census's rows for a
 brick in a hole green on it.
+
+**To compare the old reader with a new one** on every pair the suites ask:
+`probe/beside.py` on the branch `boxfinish/probe-outlines-beside-main`
+(never merged; its commit message says how to run it).

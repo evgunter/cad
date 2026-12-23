@@ -61,25 +61,22 @@ does enclose something is not this row's: it stays with the parent.
 
 ## Measured (2026-12-23)
 
-`topo` and `sweep`, each ring run read both ways by a temporary build
-(the old area-then-tie answer beside the new one), on the tree of
-`25d30e264` at opt-level 1.
+`topo` and `sweep`, by a temporary build at opt-level 1 that logged, for
+each ring run, whether `folds_back` says it folds and what its area reads.
+The fast sets, the planted rows left out:
 
 | runs | default ε | `1e-6` | `1e-12` |
 | --- | --- | --- | --- |
-| Zero, with a tie, folds back | 102 | 102 | 102 |
-| Zero, no tie, folds back | 68 | 68 | 68 |
+| Zero, folds back (all on planes, all with a tie) | 18 | 18 | 18 |
 | Zero, does not fold back | 0 | 0 | 0 |
-| definite or refused, folds back | 0 | 0 | 0 |
-| definite, with a tie at its end | 36 | 36 | 36 |
-| new answer differs from the old | 0 | 0 | 0 |
+| **definite, folds back** | **0** | **0** | **0** |
+| definite, does not fold back | 1890 | 1863 | 1855 |
+| the area refuses, does not fold back | 5 | 5 | 5 |
 
-- All 170 are on planes, come down to one straight edge with the chord's
-  two end point keys, and are in four `topo` test files. 33 need step 3.
-  None holds an edge run both ways, so step 2 is held by the planted row
-  alone. The planted rows' own seven folded runs are not counted.
-- No ring run on a wall, a quadric or a carried chord read Zero.
-- The default ε ran both crates' fast and slow sets. The other two ran the
-  fast set, `topo`'s integration tests, and each slow test that winds a
-  planar ring at the default ε. Each test had a time cap, so a test that
-  met it is read only up to the cap: 286, 59 and 78 tests.
+- A drum's wall gives runs that the suites do not hold: over the 972
+  carried runs of a family of two lumps touching along a ruling, 108 fold
+  back, each with a tie, and the area refuses all 108. The other 864 are
+  definite, and none of them folds back.
+- 36 of the 108 pass two arcs that one join minted, which `twins` alone
+  shows to be one segment.
+- A run with a slit and no tie is in the slow set (`topo`'s keel rows).
