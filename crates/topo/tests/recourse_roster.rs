@@ -351,6 +351,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("resolved_as"),
     NameCarrier::Call("ring_outer_contact_about_as"),
     NameCarrier::Call("side_at_closest_as"),
+    NameCarrier::Call("one_side_along"),
     NameCarrier::Call("signed_is_zero_as"),
     NameCarrier::Call("span_clear_as"),
     // The identity data's names ([`IDENTITY`]).
@@ -669,6 +670,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("boolean/reduce.rs: vf: row", NOT_A_NAME),
     ("boolean/reduce.rs: vv: row", NOT_A_NAME),
     ("region.rs: short_of_end: end.row", ROW_FIELD),
+    ("region.rs: clear_of: offset", NOT_FIRST),
+    ("region.rs: one_side_along: row", FORWARDS),
     ("region.rs: side_at_closest_as: cross", FORWARDS),
     ("rim_wedge.rs: touch: a", CARRIER_CALL),
     ("rim_wedge.rs: touch: b", CARRIER_CALL),
