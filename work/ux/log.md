@@ -3680,3 +3680,26 @@ assertion counts, not on an earlier cut; `2 = solids(x)` is heard as
 
 **9836 (a clearance costs what the clearance reads)**: last delta read,
 nothing to change; checks running on the merged tree.
+
+**02:39Z. Five PRs land as one stack, checked once.** 9836, 9819, 9796, 9820
+and 9837 are each read to their last commit with nothing left to change, and
+each is merged onto the one before it. The first three (89d60e2db4) are
+checked on 9796's lane, all five (603cb997c9) here. They then merge in that
+order.
+
+- One seam, 9796 with 9819: both solve a document on scratch. 9796 also
+  refuses one the history could not hold. That check now stands in
+  `DocSession::stood`, which both go through, so "Into" and "Place here"
+  are held to it as well.
+- 9796's row `rv_an_offer_on_a_pattern_member_lands_when_pressed` is
+  dropped: it returned before asserting anything, and the row beside it
+  asserts that no button is drawn there.
+
+**9783 (the group, last P0): its cost is down to main's**, measured frame by
+frame on the die and on 80 boxes. Trying an act moved off the UI thread to a
+service of its own. With its reviewer at 66b614a431 while the lane merges
+main and 9819.
+
+**9153: both fixes read, nothing to change.** It merges main once more, and a
+Boolean tool waiting behind the placement editor joins 9804's list of what
+would be lost.
