@@ -503,6 +503,7 @@ recourse for each decision. This is how the doors apply them.
 | *Make the two one construction* | only where the refused side is a coincidence that a shared construction would decide |
 | *Move the geometry*, in the decision's own lever | always |
 | *Tighten the tolerance* | only where the refused margin is a size the user may intend, and a smaller ε decides it. It is conditional and carries the value: "if this size is intended, tighten the tolerance below m/K". So never where the sign is certain, and never on a decision that passes only at Zero, whose margin is a miss and not a size |
+| *Allow more work* | only where a cap was reached (DESIGN `[failure]`), and then first, beside the decision's own lever, since it changes nothing in the model. Never where refining had stopped narrowing the question |
 | *Loosen the tolerance* | only where nothing else could be offered: a limit of the kernel's approximation. It says that this may be a kernel bug worth reporting |
 
 A decision whose refused side is a coincidence that a construction could
