@@ -91,3 +91,7 @@ not decide. The ends' hull lies in the box, so along each direction the gap
 read is no less, to rounding. A curved piece is read as its box still. The unit-long prism of
 `a-part-past-the-band-beside-a-plane-faces-trim-by-less-than-eps-refuses-when-turned`
 still refuses.
+
+**Mutants**, at ε 1e-9 and 1e-6 (a local build, not committed): the piece
+read as its box, and the plane part read as nothing, each turn both slab
+rows and the extruded one red.
