@@ -37,7 +37,7 @@
 //! and an upstream edit that strands one is a typed refusal on the
 //! node's badge rather than a silent shrink. That is a property of the
 //! COMMITTED node, so the tool's job is to say so before the commit
-//! ([`FREEZE_NOTE`], which the panel shows) and to hand the
+//! ([`FREEZE_NOTE`], in a fold of the panel) and to hand the
 //! canonicalizing constructor a set the user actually chose.
 //!
 //! # What the survival step does, and why it is not a #217 breach
@@ -135,10 +135,25 @@ vocabulary! {
 ///
 /// A size whose figure is not finite in `unit`.
 pub fn default_size(unit: LengthUnit, shortest: Option<f64>) -> Result<Formula, DimensionError> {
+    share_of_edge(crate::sketch::SCALED_SHARE, unit, shortest)
+}
+
+/// `share` of the edge `shortest` (metres), written in `unit` at one
+/// figure rounded down; a millimetre, at its nearest figure, where no
+/// edge is to hand.
+///
+/// # Errors
+///
+/// A size whose figure is not finite in `unit`.
+pub(crate) fn share_of_edge(
+    share: f64,
+    unit: LengthUnit,
+    shortest: Option<f64>,
+) -> Result<Formula, DimensionError> {
     const MILLIMETRE: f64 = 0.001;
     use crate::props::{Rounding, one_figure_length};
     match shortest
-        .map(|edge| crate::sketch::SCALED_SHARE * edge)
+        .map(|edge| share * edge)
         .filter(|size| size.is_finite() && *size > 0.0)
     {
         Some(size) => one_figure_length(size, unit, Rounding::Down),

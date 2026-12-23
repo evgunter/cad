@@ -349,7 +349,9 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     }
     .fixture_at(geom_core::lift::Stated(&point));
     let unit_span = (point(0.0), point(1.0));
-    let on = |_: (Interval, Interval)| super::super::carrier_distance::RunReading::Off;
+    let on = |_: super::super::carrier_distance::Run<Interval>| {
+        super::super::carrier_distance::RunReading::Off
+    };
 
     // Roots apart.
     let carrier = lifted(&segment(3, Point3::origin(), Point3::new(1.0, 0.0, 0.0)));

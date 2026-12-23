@@ -1134,6 +1134,21 @@ impl Driver {
         })
     }
 
+    /// **What the keyboard is on**: the text painted in the focused
+    /// widget, empty for one that paints none, or `None` with nothing
+    /// focused.
+    #[must_use]
+    pub fn focused(&self) -> Option<String> {
+        let id = self.ctx.memory(egui::Memory::focused)?;
+        let held = self.ctx.read_response(id).map(|widget| widget.rect);
+        let painted = held.and_then(|rect| {
+            (self.last.landed.iter())
+                .find(|landed| rect.contains(landed.allocated.center()))
+                .map(|landed| landed.text.clone())
+        });
+        Some(painted.unwrap_or_default())
+    }
+
     /// Whether `text` is painted visibly at all in the last frame.
     #[must_use]
     pub fn shows(&self, text: &str) -> bool {
@@ -1733,6 +1748,8 @@ mod drive_review_unclosed {
         ];
         for (name, steps, draws_at) in starts {
             let mut driver = started(&steps);
+            // Tall enough for thirteen rows and the verdict under them.
+            driver.resize(egui::vec2(1400.0, 1400.0));
             edit(&mut driver, RowEdit::Clear);
             let empty = said(&driver);
             eprintln!("{name}, no rows: {empty:?}");
