@@ -9,7 +9,7 @@ You run in your own cloud session. The UX orchestrator is session `session_013mP
 - Check out the head above, detached. Do not push to the lane's branch. Post nothing to GitHub. Use `gh api` (REST) for reads.
 - Build only what you need, with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`, and a target dir outside the checkout. Split runs that don't depend on each other and run them side by side where the machine has room. Tests in `crates/viewer/tests/*.rs` run through `--test all`; the app's need `--features app`.
 - Launch any job that outlives a 600 s foreground call `setsid`-detached, with its PID recorded, then poll it in the foreground. Never arm background waiters. Kill only PIDs you recorded. Never keep anything in the session scratchpad.
-- CI's queue is over an hour long today. Do not dispatch `probe.yml` or `ci.yml`; run locally what you need.
+- Do not dispatch `probe.yml` or `ci.yml`; run locally what you need.
 - Tests you write go as ONE commit on the head, pushed to the NEW branch named below. Say which fail at head.
 - Drive the real app where the claim is about what a person sees (`crates/viewer/examples/drive.rs`, or the harness in `crates/viewer/src/app/drive.rs`), and look at the pictures.
 - Report in at most 110 lines, beginning with the tag named below:
