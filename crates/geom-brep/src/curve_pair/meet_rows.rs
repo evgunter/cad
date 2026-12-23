@@ -3886,7 +3886,8 @@ fn two_spans_stand_apart_past_a_shared_end() {
         stand_apart(&own, &round, &[(Start, Start)])
     };
     assert!(crosses_back(3e-3, 0.62), "less than the band deep");
-    assert!(!crosses_back(4.2e-3, 1.70), "past the band, seen by no cut");
+    assert!(!crosses_back(3.6e-3, 1.07), "past the band, seen by no cut");
+    assert!(!crosses_back(4.2e-3, 1.70), "past the band, seen by a cut");
 }
 
 /// **A span that stops in band of the other is not apart from it**, though
@@ -3989,24 +3990,28 @@ fn two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart() {
 fn a_return_into_band_from_barely_past_it_is_the_corners() {
     use super::SpanEnd::Start;
     let e = band().escalate();
-    // `k·s(s − ¾)² + m·s` over the `x` axis: `1.03e` at `s = ¼`, `0.15e` at
-    // `s = ¾` and `1.18e` at the end.
-    let (k, m) = (15.68 * e, 0.2 * e);
-    let (a1, a2, a3) = (0.5625 * k + m, -1.5 * k, k);
-    let heights = [0.0, a1 / 3.0, (2.0 * a1 + a2) / 3.0, a1 + a2 + a3];
-    let run = 1e-3;
-    let poles = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|s| s * run);
-    let poles: Vec<_> = poles
-        .into_iter()
-        .zip(heights)
-        .map(|(x, y)| Point3::new(x, y, 0.0))
-        .collect();
-    let knots = geom_core::spline::KnotVector::bezier(3, (0.0, 1.0)).unwrap();
-    let wave = geom::NurbsCurve3::new(knots, poles, vec![1.0; 4]).unwrap();
-    let wave = Curve3::Nurbs(std::sync::Arc::new(wave));
-    let axis = line([0.0; 3], [1.0, 0.0, 0.0]);
-    let (a, b) = (Span::new(&wave, (0.0, 1.0)), Span::new(&axis, (0.0, run)));
-    assert!(past_ends(&a, &b, &[(Start, Start)]));
+    // `k·s(s − ¾)² + m·s` over the `x` axis, `m` and `k/16` in escalations.
+    let returns = |deep: f64, m: f64| {
+        let (k, m) = (16.0 * deep * e, m * e);
+        let (a1, a2, a3) = (0.5625 * k + m, -1.5 * k, k);
+        let heights = [0.0, a1 / 3.0, (2.0 * a1 + a2) / 3.0, a1 + a2 + a3];
+        let run = 1e-3;
+        let poles: Vec<_> = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+            .into_iter()
+            .zip(heights)
+            .map(|(x, y)| Point3::new(x * run, y, 0.0))
+            .collect();
+        let knots = geom_core::spline::KnotVector::bezier(3, (0.0, 1.0)).unwrap();
+        let wave = geom::NurbsCurve3::new(knots, poles, vec![1.0; 4]).unwrap();
+        let wave = Curve3::Nurbs(std::sync::Arc::new(wave));
+        let axis = line([0.0; 3], [1.0, 0.0, 0.0]);
+        let (a, b) = (Span::new(&wave, (0.0, 1.0)), Span::new(&axis, (0.0, run)));
+        past_ends(&a, &b, &[(Start, Start)])
+    };
+    // A crest of `1.03e` at `s = ¼`, then `0.15e`, then `1.18e` at the end.
+    assert!(returns(0.98, 0.2), "from barely past it");
+    // `1.3e`, then `0.3e`, then `1.6e`.
+    assert!(!returns(1.2, 0.4), "from where a cut reads clear");
 }
 
 /// **A shared end is read past however long the spans are**: two circles,
