@@ -155,6 +155,31 @@ fn a_thin_ellipses_foot_reads_the_distance_not_its_unit_image() {
     );
 }
 
+/// **A foot's record holds the admission of the foot that is kept, and of
+/// no other** ([`Curve3::foot_within`]): points beside the seam of an
+/// interval of a whole turn, each searched from its seed and from both
+/// ends. Red where a search that lost leaves its admission.
+#[test]
+fn a_kept_foots_record_holds_one_admission() {
+    let c = ellipse(3.0, 0.5);
+    let mut held = 0;
+    for start in (0..60).map(|i| 0.05 + 0.1 * f64::from(i)) {
+        let span = (start, start + core::f64::consts::TAU);
+        let q = c.eval(start) + normal(&c, start) * (10.0 * ZERO);
+        let (foot, verdicts, escalations) =
+            recorded(|| c.foot_within(q, span, start + 1.0, band()));
+        let admitted = matches!(foot.held, super::Held::Admitted(_));
+        assert_eq!(
+            verdicts.len(),
+            usize::from(admitted),
+            "{start}: {verdicts:?}"
+        );
+        assert!(escalations.is_empty(), "{start}: {escalations:?}");
+        held += usize::from(admitted);
+    }
+    assert!(held > 0, "some foot is admitted by its search");
+}
+
 /// **A closed spline's point across its seam is found from the other end**
 /// ([`Curve3::foot`]): a point on the loop just short of the domain's end,
 /// seeded at its start (the same point), and one just past the start
@@ -847,6 +872,102 @@ fn a_points_distance_within_a_span_is_the_dense_walks_least() {
             "no closed form on {c:?}"
         );
     }
+}
+
+/// **Whether a point's foot is in an arc is read as finely as the arc is
+/// long** ([`Curve3::distance_within`]): arcs from twenty-five zeros to
+/// that much short of a turn, half a turn among them, and points eleven
+/// zeros of arc and more to either side of each end, off the circle and
+/// off its plane, at the arc's middle and across from it too, and arcs of
+/// more than a turn. Which side a foot is on is
+/// known by construction: inside, the distance is the whole circle's, and
+/// past an end the nearer end's. At `f64` it is that; over a box a
+/// hundredth of a zero wide it encloses it, no wider than a tenth of one.
+/// Red where the side is read off the cosine from the arc's middle, whose
+/// slope at an end goes with the arc's length, or its gap's.
+#[test]
+fn an_arcs_distance_is_read_from_its_own_ends_at_every_length() {
+    use core::f64::consts::{PI, TAU};
+    use geom_core::{Bounds as _, Interval};
+    let c = circle();
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let zero = ZERO / 2.0;
+    let mut bad = Vec::new();
+    let mut read = 0;
+    for start in [0.0, 0.7, -2.9] {
+        for long in [
+            25.0 * zero,
+            100.0 * zero,
+            1e-3,
+            1.0,
+            PI - 30.0 * zero,
+            PI,
+            PI + 30.0 * zero,
+            5.0,
+            TAU - 1e-3,
+            TAU - 100.0 * zero,
+            TAU - 25.0 * zero,
+            TAU.next_up() + 1e-12,
+            7.0,
+        ] {
+            let span = (start, start + long);
+            let mut feet = vec![
+                (start + 0.5 * long, true),
+                (start + 0.5 * long + PI, long >= TAU),
+            ];
+            for step in [11.0, 12.0, 40.0, 1e4, 1e7] {
+                let by = step * zero;
+                if by < 0.5 * long {
+                    feet.extend([(start + by, true), (span.1 - by, true)]);
+                }
+                if by < 0.5 * (TAU - long) {
+                    feet.extend([(start - by, false), (span.1 + by, false)]);
+                }
+            }
+            for (at, inside) in feet {
+                for (out, up) in [
+                    (0.0, 0.0),
+                    (11.0 * ZERO, 0.0),
+                    (-0.5, 0.0),
+                    (3.0, 0.0),
+                    (0.0, 11.0 * ZERO),
+                    (0.3, 1.0),
+                ] {
+                    let q =
+                        c.eval(at) + Vec3::new(at.cos(), at.sin(), 0.0) * out + Vec3::unit_z() * up;
+                    let want = if inside {
+                        c.clearance(q).unwrap()
+                    } else {
+                        let ends = [span.0, span.1].map(|t| (q - c.eval(t)).norm());
+                        ends[0].min(ends[1])
+                    };
+                    let got = c.distance_within(q, span).unwrap();
+                    let of = |x: f64| Interval::from_bounds(x, x);
+                    let boxed = ci
+                        .distance_within(boxed(q, 0.01 * ZERO), (of(span.0), of(span.1)))
+                        .unwrap();
+                    read += 1;
+                    if (got - want).abs() > 1e-3 * ZERO
+                        || boxed.lo() > want
+                        || boxed.hi() < want
+                        || boxed.hi() - boxed.lo() > 0.1 * ZERO
+                    {
+                        bad.push(format!(
+                            "{long} from {start}, foot {at}, {out} out, {up} up: \
+                             {got:e}, {boxed:?} for {want:e}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(read > 2000, "{read} points");
+    assert!(
+        bad.is_empty(),
+        "{} of {read}: {:#?}",
+        bad.len(),
+        &bad[..bad.len().min(8)]
+    );
 }
 
 /// **A box about the arc's end ray reads a floor under every point of

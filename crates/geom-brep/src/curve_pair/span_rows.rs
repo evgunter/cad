@@ -35,6 +35,18 @@ fn circle() -> Curve3<f64> {
     )
 }
 
+/// [`super::place_nearest`] on a carrier that is a circle.
+fn nearest<T: geom_core::Decide>(
+    c: &Curve3<T>,
+    params: (T, T),
+    q: Point3<T>,
+) -> Result<Place, geom_core::Indeterminate> {
+    let Curve3::Circle(circle) = c else {
+        panic!("a circle: {c:?}")
+    };
+    super::place_nearest(*circle, params, q, band())
+}
+
 fn ellipse() -> Curve3<f64> {
     Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
@@ -510,10 +522,7 @@ fn an_undecided_place_beside_an_off_carrier_is_off() {
     let speed = geom::carrier_speed::speed_at(&c, 1.4).unwrap();
     let t = 1.4 - 3.0 * ZERO / speed;
     let q = c.eval(t) + Vec3::unit_z() * (30.0 * ZERO);
-    assert!(
-        span.place_nearest(q, band()).is_err(),
-        "the side is in band"
-    );
+    assert!(nearest(&c, (0.2, 1.4), q).is_err(), "the side is in band");
     assert_eq!(read(&span, q, t), "none");
 }
 
@@ -970,7 +979,6 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
         geom_core::Size::fixture(iv(1.0)),
         Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
     );
-    let span = Span::new(&circle, (iv(0.0), iv(TAU - 1e-3)));
     // Raw azimuths about `[-9e-4, 3e-4]` at radius 2: the gap, and past
     // the start into the span.
     let (lo, hi) = (-9e-4f64, 3e-4f64);
@@ -979,7 +987,7 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
         Interval::from_bounds(2.0 * lo.sin(), 2.0 * hi.sin()),
         iv(0.0),
     );
-    let got = span.place_nearest(q, band());
+    let got = nearest(&circle, (iv(0.0), iv(TAU - 1e-3)), q);
     assert!(
         !matches!(got, Ok(Place::Past)),
         "a box with feet inside the span reads past it: {got:?}"
@@ -991,7 +999,7 @@ fn a_box_astride_a_near_full_arcs_gap_is_not_read_past() {
         Interval::from_bounds(2.0 * lo.sin(), 2.0 * hi.sin()),
         iv(0.0),
     );
-    let got = span.place_nearest(q, band());
+    let got = nearest(&circle, (iv(0.0), iv(TAU - 1e-3)), q);
     assert!(matches!(got, Ok(Place::Past)), "a box in the gap: {got:?}");
 }
 
@@ -2009,7 +2017,7 @@ fn a_box_read_as_its_witness_holds_no_member_placed_otherwise() {
         assert_eq!(got, Ok(Place::Past), "about the axis, {x} {y}");
     }
     assert!(
-        boxed.place_nearest(over, band()).is_err(),
+        nearest(&ci, (of(0.0), of(1.0)), over).is_err(),
         "a box with no angle has no nearest point"
     );
     assert!(
@@ -2205,4 +2213,64 @@ fn a_point_undecided_at_an_end_and_off_the_carrier_refuses_on_both() {
     let q = c.eval(1.0 + 3.0 * ZERO / c.deriv(1.0).norm()) + Vec3::unit_z() * (3.0 * ZERO);
     let got = span.read(q, 0.5, band());
     assert!(matches!(got, Err(super::SpanRefusal::Both(_))), "{got:?}");
+}
+
+/// **A point of a circle is placed on an arc by its own distance along,
+/// however short the arc, or the gap it leaves** ([`Span::place`]): points
+/// of a circle of radius 2, twelve to twenty zeros of arc from the nearer
+/// end, inside and past it, on arcs of 40 zeros and arcs 40 zeros short of
+/// a turn. Red both ways where `Curve3::distance_within` compares two
+/// cosines, whose difference is under their rounding there.
+#[test]
+fn a_circles_point_is_placed_on_a_very_short_arc() {
+    let c = circle();
+    let mut wrong = Vec::new();
+    for i in 0..40 {
+        let t0 = 0.15 * f64::from(i);
+        let by = |zeros: f64| zeros * ZERO / 2.0;
+        for (what, t1) in [
+            ("short", t0 + by(40.0)),
+            ("nearly a turn", t0 + TAU - by(40.0)),
+        ] {
+            for along in [12.0, 16.0, 20.0] {
+                for (t, want) in [
+                    (t0 + by(along), Place::Inside),
+                    (t0 - by(along), Place::Past),
+                ] {
+                    let got = Span::new(&c, (t0, t1)).place(c.eval(t), t0, band());
+                    if got != Ok(want) {
+                        wrong.push(format!(
+                            "{what} from {t0}, {along} along: {want:?}, read {got:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{}: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(6)]
+    );
+}
+
+/// **A small box about a point of a circle is placed as the point is**
+/// ([`Span::place`]): a hundredth of a zero either way, thirty zeros
+/// inside and past the start of a millimetre's arc. Red where the box
+/// straddles that comparison, and hulls the arc's distance with its end's.
+#[test]
+fn a_small_box_on_a_circle_is_placed_as_its_point_is() {
+    use geom_core::Interval;
+    let c = circle();
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let of = |x: f64| Interval::from_bounds(x, x);
+    let about = |x: f64| Interval::from_bounds(x - 0.01 * ZERO, x + 0.01 * ZERO);
+    let (t0, t1) = (0.7, 0.7 + 1e6 * ZERO / 2.0);
+    for (along, want) in [(30.0, Place::Inside), (-30.0, Place::Past)] {
+        let q = c.eval(t0 + along * ZERO / 2.0);
+        let over = Point3::new(about(q.x), about(q.y), of(q.z));
+        let got = Span::new(&ci, (of(t0), of(t1))).place(over, of(t0), band());
+        assert_eq!(got, Ok(want), "{along} zeros along");
+    }
 }

@@ -164,3 +164,18 @@ Another PR 9750 slow set (run 51098971175) drew
 `CAD_FUZZ_SEED=0x9226327b9414a0dc CAD_FUZZ_EFFORT=1`: draw 42, an `f64`
 `Recedes` on (-3.0449e-10, -3.0433e-10) of a circle centred about 333 m out.
 The same seed gives the same draw and interval on main `126147c7d6`.
+
+## 2026-12-23: an arc no ring bounds hands on no `Recedes` (BOXFINISH, PR 9931)
+
+Every contradiction this row records is a `Recedes` with `ring None`. PR
+9931 orders that arc's readings anew: a receding piece is `Off` where its
+near end is, and otherwise the span's walk reads it, so the bare claim is
+never made. Measured on that PR: the sweep at 160 fresh seeds is green at
+every one (about 8% were red on main), and so are ten of the seeds above.
+The pin on `0x4071461b4c688a45` is a plain row now
+(`the_seed_that_contradicted_a_receding_reading_holds`).
+
+What is left for this row's owner: the bounds that say a piece recedes
+(`pose::window`, `recedes`) are what they were, so on those draws they may
+still say so where the dense distance does not. A ringed arc still hands
+the claim on, and the sweep has not been seen to contradict one there.

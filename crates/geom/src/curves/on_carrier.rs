@@ -1300,15 +1300,26 @@ impl<T: Decide> Curve3<T> {
     /// On a circle, the arc's nearest point to `q` is `q`'s foot on the
     /// whole circle where that foot lies in the arc, and the nearer end
     /// otherwise; the foot's distance is the whole circle's
-    /// [`Self::clearance`]. The foot lies in the arc where the angle
-    /// between `q`'s offset in the circle's plane, `v`, and the radius to
-    /// the arc's middle, `m`, is at most half the span, held to half a
-    /// turn: `|v|·|m|·cos(half) − v·m ≤ 0`. That test reads no azimuth and
-    /// takes no foot, so it asks nothing ([`select_le_zero`] is no
-    /// decision); a cosine has no cut, so no angle is named a turn away;
-    /// and on the axis, where `v` is zero, it reads the clearance, which is
-    /// every point's distance there. An arc of a turn or more is all
-    /// inside.
+    /// [`Self::clearance`]. Where the foot lies is read from the arc's own
+    /// ends: with `v` `q`'s offset from the centre and `θ` its angle,
+    /// `lo = v·C′(t0)` and `hi = −v·C′(t1)` are the sines of the angles
+    /// from `t0` on to `θ` and from `θ` on to `t1`, times the radius and
+    /// `|v|`. Each is
+    /// of first order in the arc past its own end, whatever the arc's
+    /// length, and moving `q` along its radius does not move it there.
+    /// - On an arc of half a turn or less the foot is inside where neither
+    ///   is negative, and `v` is not turned from the arc's middle: at the
+    ///   antipode of a short arc both sines round to nothing.
+    /// - On a longer one it is inside where either is not negative, or where
+    ///   `v` is turned toward the middle: across from a short gap both
+    ///   sines round to nothing. At half a turn the two forms agree.
+    /// - An arc of a turn or more holds every foot, by its length: the ends
+    ///   say nothing of winding.
+    ///
+    /// The test asks nothing ([`select_le_zero`] is no decision), and a sine
+    /// has no cut, so no angle is named a turn away. On the axis `v`'s part
+    /// in the plane is zero and it reads the clearance, which is every
+    /// point's distance there.
     ///
     /// At `Interval`, a box decided inside reads the clearance, each of its
     /// points' distance, and one decided outside reads the nearer end,
@@ -1326,14 +1337,20 @@ impl<T: Decide> Curve3<T> {
         Some(match self.closed_form()? {
             ClosedForm::Line(line) => line.distance_within(q, (lo, hi)),
             ClosedForm::Circle(c) => {
-                let (o, axis) = (c.frame().origin(), c.axis());
-                let w = q - o;
-                let v = w - axis * w.dot(axis);
-                let m = self.eval(crate::mid_param(lo, hi)) - o;
-                let half = ((hi - lo) * T::from_f64(0.5)).min(T::pi());
-                let outside = v.norm() * m.norm() * half.cos() - v.dot(m);
+                // `C′` lies in the circle's plane, so the height of `q`
+                // above it drops out.
+                let v = q - c.frame().origin();
+                let past_lo = v.dot(self.deriv(lo));
+                let past_hi = -v.dot(self.deriv(hi));
+                let m = self.eval(crate::mid_param(lo, hi)) - c.frame().origin();
+                let toward = v.dot(m);
+                let short = past_lo.min(past_hi).min(toward);
+                let long = past_lo.max(past_hi).max(toward);
+                let inside = (hi - lo - T::pi()).select_le_zero(short, long);
                 let ends = (q - self.eval(lo)).norm().min((q - self.eval(hi)).norm());
-                outside.select_le_zero(self.clearance(q)?, ends)
+                let clear = self.clearance(q)?;
+                let arc = (-inside).select_le_zero(clear, ends);
+                (T::tau() - (hi - lo)).select_le_zero(clear, arc)
             }
         })
     }
