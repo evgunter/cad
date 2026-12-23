@@ -163,9 +163,11 @@
 //! configuration-scoped, and an offset can carry the moved surface out
 //! of the configuration its arm serves, so the door refuses that pose
 //! by the arm's own grounds rather than admitting it on the kind pair's.
-//! A wedge cap through a cone's apex, moved off it, cuts a hyperbola:
-//! a served pose whose arc has no certificate on a cone yet, refused by
-//! the section's verdict (`SectionVerdict::OpenConic`). A served pose
+//! A wedge cap through a cone's apex, moved off it, cuts a hyperbola,
+//! and the edge takes its exact arc (`offset_derive::section_closed`); it
+//! refuses by the section's verdict (`SectionVerdict::OpenConic`) where
+//! the arc does not mint, or where the edge was derived as a line of the
+//! pair through the apex and its own span reads the conic. A served pose
 //! whose section the door does not derive, has no branch near the edge
 //! or is a tangency there refuses by the section's own verdict
 //! ([`ReplaceFaceError::EdgeSection`]), and an edge still scaffolded
@@ -3895,9 +3897,9 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     )?;
     let (carrier, iso, refused) = match section {
         Ok(crate::offset_derive::Sectioned { carrier, iso }) => (carrier, iso, None),
-        // The moved pair meets in an arc no door certifies: a fact about
-        // the pose, not about where the corners land, so no corner solve
-        // could name it better.
+        // The moved pair's arc did not mint: a fact about the pose, not
+        // about where the corners land, so no corner solve could name it
+        // better.
         Err(verdict @ SectionVerdict::OpenConic { .. }) => return Err(refused(verdict)),
         Err(verdict) => (old.clone(), None, Some(refused(verdict))),
     };

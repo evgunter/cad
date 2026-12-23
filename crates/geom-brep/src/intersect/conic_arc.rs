@@ -561,10 +561,10 @@ impl<T: Real> ConicBranch<T> {
 }
 
 impl<T: Decide> ConicBranch<T> {
-    /// **The arc of the branch over `region`**: from the branch's point
-    /// at the least height of the window below to the one at its
-    /// greatest, every point of the branch in the region strictly inside
-    /// it. `None` where the region holds none of the branch.
+    /// **The window of the branch over `region`**: the branch's points at
+    /// the least and the greatest height below, every point of the branch
+    /// in the region strictly between them. `None` where the region holds
+    /// none of the branch.
     ///
     /// The region meets the plane in a disc about its centre's foot
     /// `(x, y)` in the frame `(û, v̂)` at the vertex. A point of the branch
@@ -579,16 +579,11 @@ impl<T: Decide> ConicBranch<T> {
     /// decided under two of them, so a branch dropped stands clear of the
     /// region at every scalar, and one kept at `f64` has a window past the
     /// band.
-    ///
-    /// # Errors
-    ///
-    /// [`Self::arc`]'s: at `f64` a window whose ends the closed form does
-    /// not read to the band, at an enclosure one too wide to decide.
-    pub fn arc_over(
+    pub fn window_over(
         &self,
         region: crate::ExtentBall<T>,
         band: Band,
-    ) -> Option<Result<Curve3<T>, ConicArcError>> {
+    ) -> Option<(Point3<T>, Point3<T>)> {
         let pad = band.escalate();
         let clear = |x: T| {
             matches!(
@@ -618,7 +613,24 @@ impl<T: Decide> ConicBranch<T> {
         if clear(hi - lo) {
             return None;
         }
-        Some(self.arc(self.at_height(lo), self.at_height(hi), band))
+        Some((self.at_height(lo), self.at_height(hi)))
+    }
+
+    /// The branch's arc over `region` ([`Self::arc`] between
+    /// [`Self::window_over`]'s ends), rising in the height; `None` where
+    /// the region holds none of the branch.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::arc`]'s: at `f64` a window whose ends the closed form does
+    /// not read to the band, at an enclosure one too wide to decide.
+    pub fn arc_over(
+        &self,
+        region: crate::ExtentBall<T>,
+        band: Band,
+    ) -> Option<Result<Curve3<T>, ConicArcError>> {
+        self.window_over(region, band)
+            .map(|(from, to)| self.arc(from, to, band))
     }
 
     /// **The arc of the branch from `from` to `to`** (module docs): a

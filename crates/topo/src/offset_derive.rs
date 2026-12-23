@@ -76,9 +76,11 @@ pub enum SectionVerdict {
         /// What the door could not do.
         what: &'static str,
     },
-    /// The moved pair meets in a plane×cone parabola or hyperbola, whose
-    /// arc is a rational-quadratic NURBS carrier (`geom_brep`'s C1) this
-    /// door does not mint.
+    /// The moved pair meets in a plane×cone parabola or hyperbola this
+    /// lane has no arc of: its exact arc (`geom_brep`'s C1) did not mint,
+    /// or the edge was derived as a line of the pair through the apex and
+    /// its own span reads the conic (`replace_face`'s
+    /// `pair_over_its_span`).
     OpenConic {
         /// The conic.
         conic: geom_brep::OpenConic,
@@ -124,7 +126,7 @@ impl SectionVerdict {
             Self::Unsupported { what } => f.write_str(what),
             Self::OpenConic { conic } => write!(
                 f,
-                "the moved surfaces meet in {}, an arc this offset cannot yet carry",
+                "the moved surfaces meet in {}, whose arc along the edge this offset cannot write",
                 conic.named()
             ),
         }
@@ -873,7 +875,8 @@ fn nearest<T: geom::StoresFoot>(
 /// where they agree. A coaxial cone × cylinder's circles are the value's,
 /// its pose read at `region`'s ball from the apex. Plane × cone is read
 /// at `region` from the apex and taken as its closed form states it
-/// ([`plane_cone_carriers`]).
+/// ([`plane_cone_carriers`]), a parabola or a hyperbola as its exact arc
+/// over `region`'s ball ([`open_conic_run`]).
 pub(crate) fn section_closed<T: geom::StoresFoot>(
     new: &Surface<T>,
     held: &Surface<T>,
@@ -883,7 +886,8 @@ pub(crate) fn section_closed<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
     let candidates = match closed_candidates(new, held, old, span, region, extent, band) {
-        Ok(Ok(candidates)) => candidates,
+        Ok(Ok(Candidates::Among(candidates))) => candidates,
+        Ok(Ok(Candidates::Picked(run))) => return Ok(Ok(run)),
         Ok(Err(verdict)) => return Ok(Err(verdict)),
         Err(geom_brep::SectionError::Escalated(source)) => return Err(source),
         Err(geom_brep::SectionError::RoutesToGeneralRung { .. }) => {
@@ -898,6 +902,15 @@ pub(crate) fn section_closed<T: geom::StoresFoot>(
     running_with(chosen, old, span, band)
 }
 
+/// What [`closed_candidates`] hands [`section_closed`].
+enum Candidates<T: Real> {
+    /// The section's carriers, each whole, to pick among.
+    Among(Vec<Curve3<T>>),
+    /// The one carrier, its branch picked at the old edge's middle and
+    /// running with it ([`open_conic_run`]).
+    Picked(Curve3<T>),
+}
+
 /// The closed-form carriers [`section_closed`] picks among, or the
 /// verdict naming why the pair holds none it can carry.
 fn closed_candidates<T: Decide>(
@@ -908,7 +921,7 @@ fn closed_candidates<T: Decide>(
     region: &geom_brep::Reach<T>,
     extent: geom_core::Lever<T>,
     band: Band,
-) -> Result<Result<Vec<Curve3<T>>, SectionVerdict>, geom_brep::SectionError> {
+) -> Result<Result<Candidates<T>, SectionVerdict>, geom_brep::SectionError> {
     use geom_brep::intersect as c5;
     use geom_brep::{ClosedDoor, ClosedSection, SectionRead};
     // `region` is the ball the moved edge can occupy (`replace_face`'s
@@ -921,16 +934,20 @@ fn closed_candidates<T: Decide>(
     };
     // Plane × cone is read at `region` levered from the apex, as
     // `route_pose` reads it, not over the value's ball of it.
-    match (new.kind(), held.kind()) {
-        (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone) => {
-            return c5::plane_cone_section(new, held, region, band)
-                .map(|section| plane_cone_carriers(&section));
-        }
-        (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane) => {
-            return c5::plane_cone_section(held, new, region, band)
-                .map(|section| plane_cone_carriers(&section));
-        }
-        _ => {}
+    let plane_cone = match (new.kind(), held.kind()) {
+        (geom::SurfaceKind::Plane, geom::SurfaceKind::Cone) => Some((new, held)),
+        (geom::SurfaceKind::Cone, geom::SurfaceKind::Plane) => Some((held, new)),
+        _ => None,
+    };
+    if let Some((plane, cone)) = plane_cone {
+        return Ok(match c5::plane_cone_section(plane, cone, region, band)? {
+            geom_brep::PlaneConeSection::OpenConic(section) => {
+                open_conic_run(&section, (old, span), region.ball(), band)
+                    .map_err(geom_brep::SectionError::Escalated)?
+                    .map(Candidates::Picked)
+            }
+            section => plane_cone_carriers(&section).map(Candidates::Among),
+        });
     }
     let door = match geom_brep::pair_section(
         new,
@@ -939,7 +956,7 @@ fn closed_candidates<T: Decide>(
         None::<geom_core::NoLane>,
         band,
     )? {
-        SectionRead::Built(section) => return Ok(listed(&section)),
+        SectionRead::Built(section) => return Ok(listed(&section).map(Candidates::Among)),
         SectionRead::Elsewhere(ClosedDoor::Unclassified { why, .. }) => {
             return Ok(Err(SectionVerdict::Unclassified {
                 kinds: (new.kind(), held.kind()),
@@ -973,14 +990,62 @@ fn closed_candidates<T: Decide>(
                 (_, false) => Err(SectionVerdict::Tangent),
             }
         }
-    })
+    }
+    .map(Candidates::Among))
+}
+
+/// **An open conic's arc over `region`, on the branch the old edge's
+/// middle stands beside and running with the old edge**: minted exactly
+/// ([`geom_brep::ConicBranch::arc`]), its sense read at the middle's own
+/// height on the branch. The middle beside neither of a hyperbola's
+/// branches is [`SectionVerdict::BranchesTied`], a region holding none of
+/// the branch [`SectionVerdict::NoBranch`], and an arc that does not mint
+/// [`SectionVerdict::OpenConic`].
+fn open_conic_run<T: Decide>(
+    section: &geom_brep::OpenConicSection<T>,
+    (old, (t0, t1)): (&Curve3<T>, (T, T)),
+    region: geom_brep::ExtentBall<T>,
+    band: Band,
+) -> Result<Result<Curve3<T>, SectionVerdict>, Indeterminate> {
+    use geom_brep::ConicArcError;
+    let (mid, tangent) = old.ders1(geom::mid_param(t0, t1));
+    let refused = |why| match why {
+        ConicArcError::Escalated(source) => Err(source),
+        ConicArcError::SeedBetweenBranches => Ok(Err(SectionVerdict::BranchesTied)),
+        ConicArcError::WindowOffSection { .. }
+        | ConicArcError::EmptyWindow
+        | ConicArcError::NotFinite
+        | ConicArcError::SpansUnsettled
+        | ConicArcError::Carrier(_) => Ok(Err(SectionVerdict::OpenConic {
+            conic: section.conic(),
+        })),
+    };
+    let branch = match section.branch_at(mid, band) {
+        Ok(branch) => branch,
+        Err(why) => return refused(why),
+    };
+    let Some((lo, hi)) = branch.window_over(region, band) else {
+        return Ok(Err(SectionVerdict::NoBranch));
+    };
+    let along = branch.tangent(branch.height(mid));
+    let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
+    let (from, to) = match decide("offset_section_sense", Margin::of(cosine), band)? {
+        Sign::Positive => (lo, hi),
+        Sign::Negative => (hi, lo),
+        Sign::Zero => {
+            return Ok(Err(SectionVerdict::Unsupported {
+                what: "the section crosses the old edge rather than running along it",
+            }));
+        }
+    };
+    branch.arc(from, to, band).map(Ok).or_else(refused)
 }
 
 /// **The carriers a plane × cone pose's closed form states**: the two
 /// generators through the apex, each once, or the conic loop; a tangent
 /// generator is [`SectionVerdict::Tangent`], the apex alone
-/// [`SectionVerdict::NoBranch`], and a parabola or a hyperbola
-/// [`SectionVerdict::OpenConic`].
+/// [`SectionVerdict::NoBranch`]. A parabola or a hyperbola has no whole
+/// carrier, only arcs ([`open_conic_run`]): [`SectionVerdict::OpenConic`].
 fn plane_cone_carriers<T: Real>(
     section: &geom_brep::PlaneConeSection<T>,
 ) -> Result<Vec<Curve3<T>>, SectionVerdict> {
