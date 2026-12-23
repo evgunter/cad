@@ -856,6 +856,7 @@ class TestStepExport(unittest.TestCase):
         # is `None` rather than absent — a read never raises.
         for absent in ("occurrence", "relationship", "transform", "placement"):
             self.assertIsNone(getattr(instance, absent))
+        self.assertEqual(instance.eps_in, report.eps_in, "one part, one ε_in")
 
     def test_the_report_is_frozen(self):
         """A report is a VALUE: it is restated by importing again,
