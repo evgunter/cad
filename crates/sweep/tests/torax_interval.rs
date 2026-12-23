@@ -116,7 +116,7 @@ fn revolved(lp: ProfileLoop<Interval>, turn: Revolution<Interval>) -> Body<Inter
 /// escalation band — a REAL widening clears `escalate` and reds here)
 /// and the corner claims are stood down BY NAME. MEASURED at this
 /// head: green at ε ∈ {1e-6, 1e-9}; at 1e-12 `EdgeKey(17v1)`,
-/// `tangent_second_order`, enclosure `[0, 1.1625e-12]`.
+/// `geom_brep::WedgeRead::SecondOrder`, enclosure `[0, 1.1625e-12]`.
 #[test]
 fn interval_the_torus_barrel_hollows_and_encloses_its_corners() {
     let tol = Tol::witness();
@@ -152,7 +152,7 @@ fn interval_the_torus_barrel_hollows_and_encloses_its_corners() {
             };
             assert_eq!(
                 cause.predicate,
-                Some("tangent_second_order"),
+                Some(geom_brep::WedgeRead::SecondOrder.key()),
                 "the escalation at {edge:?} is not the dihedral classifier's own"
             );
             assert_eq!(
@@ -247,7 +247,7 @@ fn encloses_corner(body: &Body<Interval>, rho: f64, h: f64, what: &str) {
 /// own law). The direct door is the row's subject for the same reason
 /// it is at f64: `shell`'s closing tier 3 needs a volume the sphere
 /// flux arm cannot yet give the CAVITY's lens face (its rims are the
-/// moved caps' off-centre sections, `props_meridian_great`) — so the
+/// moved caps' off-centre sections, `geom_brep::MeridianRead::Great`) — so the
 /// door is asked directly and the corner enclosures are the claim.
 ///
 /// One hollow executes the meridian-pair arm (`offset_axial_cap_pair`,

@@ -1022,7 +1022,7 @@ pub enum ContactMark {
     Transverse,
     /// Definitely tangent AND jet-determinate: every interior sample
     /// definitely smooth at first order, second-order separation
-    /// (`tangent_second_order`) definitely positive — the surfaces
+    /// (`geom_brep::WedgeRead::SecondOrder`) definitely positive — the surfaces
     /// determine the locus (`TangentIntersection`'s regime).
     Tangent,
     /// Definitely smooth at first order with a zero-side second-order
@@ -1083,7 +1083,7 @@ pub enum ContactMark {
 )]
 pub enum ValidationError {
     /// The body reaches definitely past the session box
-    /// (`session_box_point`, D4 ¶4): a point known to lie on it has a
+    /// (`geom_brep::SessionBoxRead::Point`, D4 ¶4): a point known to lie on it has a
     /// coordinate larger in magnitude than
     /// `geom_core::tolerance::SESSION_BOX_EXTENT`, which no coordinate of
     /// a model may exceed. Reported alone, before any of tier 3's checks
@@ -1095,7 +1095,7 @@ pub enum ValidationError {
         walls: crate::PastWalls,
     },
     /// The body's cover reaches definitely past the session box
-    /// (`session_box_reach`) and no point known to lie on it does: the
+    /// (`geom_brep::SessionBoxRead::Reach`) and no point known to lie on it does: the
     /// kernel's bound on its faces' regions is too loose to show the body
     /// in the box. A limit (`[failure.taxonomy]` row 2: a tighter bound
     /// is not built), not a finding that the body leaves the box. A body
@@ -1467,7 +1467,7 @@ pub enum ValidationError {
     /// Tier 3, the symmetric must-carry (OQ7's two-level shape, level
     /// (ii); M5 PR 9): a **jet-determinate tangency** — every interior
     /// sample definitely Smooth at first order AND the second-order
-    /// separation (`tangent_second_order`, the relative transverse
+    /// separation (`geom_brep::WedgeRead::SecondOrder`, the relative transverse
     /// normal curvature at the folded lever arm) definitely positive
     /// at every sample — carries a conventional description (an
     /// `OnPair`, or a `Chart` that is not a wrap, declared or derived)
@@ -1484,7 +1484,7 @@ pub enum ValidationError {
     /// demanded) fall outside the rule; in-band
     /// second order escalates as
     /// [`ValidationError::SliverDihedral`] with the
-    /// `tangent_second_order` cause (F6 — an osculating pair is a
+    /// `geom_brep::WedgeRead::SecondOrder` cause (F6 — an osculating pair is a
     /// sliver at this ε), which exempts the edge here.
     /// Enforcement is scoped by
     /// [`geom_brep::tangent_certificate_lane`] — the ONE home of the
@@ -1536,7 +1536,7 @@ pub enum ValidationError {
     ///
     /// In-band κ_rel is NOT this: an osculation the run cannot decide
     /// escalates as [`Self::SliverDihedral`] with the
-    /// `tangent_second_order` cause, so the three outcomes of the
+    /// `geom_brep::WedgeRead::SecondOrder` cause, so the three outcomes of the
     /// second-order band are three different answers.
     LaminaWedge {
         /// The edge whose opposed faces osculate.
@@ -1851,7 +1851,7 @@ pub enum ValidationError {
     ///   face whose measurement lane the kernel has not built: today
     ///   the cone's closed form needs an iso-parameter rectangle on a
     ///   rim-and-generator boundary (`geom_brep::props`'
-    ///   `props_rim_level`, S58) and the certified-quadrature lane
+    ///   `geom_brep::RimRead::Level`, S58) and the certified-quadrature lane
     ///   consumes only conic/NURBS trims.
     /// * `RingOnCurvedFace` — **row 2** as well: a ringed curved face
     ///   other than a cone wall, a cylinder wall, a rim-and-ruling
@@ -3143,7 +3143,7 @@ pub enum WedgeCheck {
     /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
     /// a turn between stations; or the contact reader decides another
     /// class over the edge than its stations read
-    /// (`wedge_contact_stations`), the two
+    /// (`geom_brep::WedgeWalkRead::ContactStations`), the two
     /// readings disagreeing. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
@@ -9416,11 +9416,11 @@ pub(crate) fn tier3_local_checks_marked<
     // way the flux lanes read it:
     // `geom_brep::props::boundary_material_sign_holding` reads every
     // loop, per kind: the chart Green form's sign on a cylinder or
-    // torus (`props_chart_area_side`), the axial vector area's on a
-    // cone (`props_cone_area_side`), and on a sphere the side of its
-    // loops with positive area with holes (`props_sphere_face_area`) or,
+    // torus (`geom_brep::FaceRead::AreaSide`), the axial vector area's on a
+    // cone (`geom_brep::ConeFaceRead::AreaSide`), and on a sphere the side of its
+    // loops with positive area with holes (`geom_brep::SphereFaceRead::FaceArea`) or,
     // without, the side of the loop holding the face's own singular
-    // vertices and no other pole (`props_sphere_pole_winding`).
+    // vertices and no other pole (`geom_brep::SphereFaceRead::PoleWinding`).
     // None rests
     // on an iso-rectangle premise. The final comparison is two exact
     // ±1s, genuinely combinatorial.
@@ -15252,7 +15252,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("material_wedge_side"),
+            predicate: Some(geom_brep::WedgeRead::MaterialSide.key()),
             terminal_sliver: false,
         };
         let rows = [
@@ -15865,7 +15865,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some("dihedral_arm"),
+            predicate: Some(geom_brep::WedgeRead::Arm.key()),
             terminal_sliver: false,
         };
         let collapsed = CertifyError::ArmCollapsed {
@@ -15961,7 +15961,7 @@ mod tests {
             Ok(SeamCover::Once),
             Ok(SeamCover::MixedSense),
             Err(PropsError::SphereLoop {
-                what: "props_sphere_region_cover_untiled",
+                what: geom_brep::SphereFaceRead::RegionCoverUntiled.key(),
             }),
         ] {
             assert_eq!(census_finding(face, quiet), None);

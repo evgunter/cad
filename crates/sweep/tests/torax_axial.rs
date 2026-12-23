@@ -25,7 +25,7 @@
 //!   sphere in a circle, always). What still stands between the lune
 //!   and `shell` is the PROPS inventory — the CAVITY's lens face,
 //!   bounded by the moved caps' off-centre sections, has no closed
-//!   form (`props_meridian_great`) — and that wall is pinned with its
+//!   form (`geom_brep::MeridianRead::Great`) — and that wall is pinned with its
 //!   payload below;
 //! - the KLEIN ELBOW (torus wall) mints its rims as well: its corners
 //!   through the carried-datum arm, and its rim EDGES through the

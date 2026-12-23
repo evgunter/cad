@@ -741,7 +741,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-brep/src/ssi/residual.rs", 8, 8, ""),
     ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
     (
-        "crates/geom-brep/src/within_band.rs",
+        "crates/geom-brep/src/geom_brep::WithinBandRead::Within.rs",
         2,
         0,
         "`MissMeter::floor`'s pose anchors (2), the middles of a point's lifted coordinates \

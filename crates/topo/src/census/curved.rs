@@ -1034,7 +1034,7 @@ mod tests {
     /// lie `1.8ε` apart, in the band of each other, and the
     /// carriers cross at the `xz` one's end. Red where the meeting at `v`
     /// is read again from the carriers' ends, which escalates
-    /// `curve_pair_span_end_chord`.
+    /// `geom_brep::SpanRead::EndChord`.
     #[test]
     fn two_arcs_joined_at_a_vertex_meet_only_there() {
         let tol = Tol::witness();
@@ -1583,7 +1583,7 @@ mod tests {
     /// both leaving that one stored point, tie there at higher order
     /// (`tied_vertex::rows::an_ellipse_and_its_osculating_circle_tie_at_higher_order`)
     /// and cross again at `5π/4`; the reading escalates in band
-    /// (`curve_pair_coplanar_sub_side`) at the triple contact, so it reads
+    /// (`geom_brep::EdgePairPose::CoplanarSubSide`) at the triple contact, so it reads
     /// no overlap either. Red if a meeting on both interiors is read as an
     /// overlap whatever the carriers.
     #[test]
@@ -1642,7 +1642,7 @@ mod tests {
                 && matches!(
                     errors.as_slice(),
                     [ValidationError::CensusEscalated { cause }]
-                        if cause.predicate == Some("curve_pair_coplanar_sub_side")
+                        if cause.predicate == Some(geom_brep::EdgePairPose::CoplanarSubSide.key())
                 ),
             "the triple contact escalates: {errors:?}"
         );

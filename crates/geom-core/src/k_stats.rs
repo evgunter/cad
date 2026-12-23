@@ -298,7 +298,7 @@ thread_local! {
 /// The role is the caller's use of the outcome, not the predicate's:
 /// one predicate is a choice where a reader builds from its sign and a
 /// check where a validator reads it off a body already built
-/// (`dihedral_sign` is both).
+/// (`geom_brep::WedgeRead::Sign` is both).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Role {
     /// Another sign can change what the node builds or names. The

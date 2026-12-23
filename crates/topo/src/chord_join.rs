@@ -1565,7 +1565,7 @@ pub(crate) struct SectionConic<T: Real> {
     carrier: geom::Curve3<T>,
     /// Whether the table stood this circle in for the plane's own
     /// section, square to the wall's axis by a Zero of its trilean
-    /// (`pc_rim_alignment`, `pn_axis_normal`, `pt_axis_normal`): the
+    /// (`geom_brep::SectionPoseRead::PlaneCylinderRim`, `geom_brep::SectionPoseRead::PlaneConeNormal`, `geom_brep::SectionPoseRead::PlaneTorusNormal`): the
     /// circle lies in the plane through `center` square to `normal`,
     /// which is the section plane only to within that Zero.
     square: bool,
@@ -6794,7 +6794,7 @@ mod tests {
     /// `(1, 0, h)`, `h < r`, the plane tilted so the axis meets it at
     /// `sin β = k·ε/h`. A tilt moves the section by the tilt times the
     /// AXIAL distance from the base vertex's foot, at most `h`, so
-    /// `pc_axis_plane_parallel` reads `k·ε`: in the band, and the table
+    /// `geom_brep::SectionPoseRead::PlaneCylinderParallel` reads `k·ε`: in the band, and the table
     /// escalates. Floored at the foot's distance from the vertex (the
     /// radius), the lever read `k·ε·r/h`, definite from `k = 6` at
     /// `h = 0.5` and from `k = 3` at `h = 0.2`, and served a tilted
@@ -6838,7 +6838,7 @@ mod tests {
                     matches!(
                         got,
                         Err(JoinError::Escalated { ref diag, .. })
-                            if diag.predicate == Some("pc_axis_plane_parallel")
+                            if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
                     ),
                     "h = {h}, k = {k}: an in-band tilt must escalate, got {:?}",
                     got.map(|w| w.map(|w| match w.case {
@@ -6858,7 +6858,7 @@ mod tests {
     /// touches, its other vertex `(1, 0, 2)` a face extent of 2 away, past
     /// the radius; the plane through the base vertex tilted so the axis
     /// meets it at `sin β = k·ε/2`. Levered at the face extent,
-    /// `pc_axis_plane_parallel` reads `k·ε`, in the band, and the table
+    /// `geom_brep::SectionPoseRead::PlaneCylinderParallel` reads `k·ε`, in the band, and the table
     /// escalates. Levered at a ball of that radius about the base vertex,
     /// the axis's foot stood `r` inside it and the lever read
     /// `r + 2 = 3`: `1.5·k·ε`, a definite tilt for `k ≥ 7`, and a tilted
@@ -6904,7 +6904,7 @@ mod tests {
                 matches!(
                     got,
                     Err(JoinError::Escalated { ref diag, .. })
-                        if diag.predicate == Some("pc_axis_plane_parallel")
+                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
                 ),
                 "k = {k}: an in-band tilt must escalate, got {:?}",
                 got.map(|w| w.map(|w| match w.case {
@@ -6924,7 +6924,7 @@ mod tests {
     /// lowest, and the plane through the vertex tilted so the axis meets
     /// it at `sin β = k·ε/2`. The rim reaches `2·tan |φ| = 2` down or up
     /// the axis from the vertex's foot, at its low crest or its high one, so
-    /// `pc_axis_plane_parallel` reads `k·ε` and escalates at every `k` in
+    /// `geom_brep::SectionPoseRead::PlaneCylinderParallel` reads `k·ε` and escalates at every `k` in
     /// the band. The vertex alone levers nothing and reads Zero (the
     /// tangent ruling); the rim's Euclidean reach from the vertex,
     /// `2/cos φ`, reads `√2·k·ε`, definite from `k = K/√2`, and serves a
@@ -6952,7 +6952,7 @@ mod tests {
                 matches!(
                     got,
                     Err(JoinError::Escalated { ref diag, .. })
-                        if diag.predicate == Some("pc_axis_plane_parallel")
+                        if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
                 ),
                 "φ = {phi}, k = {k}: an in-band tilt over the rim must escalate, got {:?}",
                 got.map(|w| w.map(|w| match w.case {
@@ -7299,7 +7299,7 @@ mod tests {
             matches!(
                 got,
                 Err(JoinError::Escalated { ref diag, .. })
-                    if diag.predicate == Some("pc_axis_plane_parallel")
+                    if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key())
             ),
             "the tilt over the face from the hinge station is in the band, got {:?}",
             got.map(|w| w.map(|w| match w.case {
@@ -8736,14 +8736,14 @@ mod apex_section_standing_rows {
         );
         assert_eq!(
             table(geom_brep::SectionError::ConeAtTheBand {
-                what: "pn_aperture_sin"
+                what: geom_brep::SectionPoseRead::PlaneConeSin.key()
             }),
             Ok(Refusal::InBand),
             "a cone on its convention's edge"
         );
         assert_eq!(
             table(geom_brep::SectionError::DegenerateOperand {
-                what: "pn_aperture_cos"
+                what: geom_brep::SectionPoseRead::PlaneConeCos.key()
             }),
             Err(Aborts),
             "a cone outside its convention"

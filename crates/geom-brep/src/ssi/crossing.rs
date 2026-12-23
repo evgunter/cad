@@ -47,14 +47,17 @@ use super::enclose::{Box3, cone_angle, constv, implicit_enclosure};
 use super::node::{KRAWCZYK_ROUNDS, range};
 use crate::krawczyk::{inverse, midpoint, midpoints};
 
-/// The decision a tangency's partner value is read on Zero on
-/// ([`tangency_in`]): its greatest magnitude over the zero's box.
-pub(crate) const ON_PARTNER: &str = "ssi_crossing_on_partner";
+geom_core::decisions! {
+    /// Whether a tangency's partner value is zero, read by its bounds.
+    pub enum PartnerZeroRead {
+        /// Its greatest magnitude is within the band.
+        On,
+        /// Its least magnitude is past the band.
+        Off,
+    }
+}
 
-/// The decision a tangency's partner value is read off zero on
-/// ([`tangency_in`]): its least magnitude over the zero's box, which is
-/// zero where the enclosure straddles zero.
-pub(crate) const OFF_PARTNER: &str = "ssi_crossing_off_partner";
+
 
 /// **A cone, cylinder or sphere as a quadric** (module docs):
 /// `c|q|² − s(a·q)² + k`, `q = p − o`.
@@ -367,9 +370,9 @@ pub(crate) enum Reading {
 
 /// **The pair's tangencies in `cube`, read** (module docs): the one zero
 /// of the tangency system the Krawczyk operator proves alone there, its
-/// partner value in metres decided zero ([`ON_PARTNER`]) on its greatest
+/// partner value in metres decided zero (`PartnerZeroRead::On`) on its greatest
 /// magnitude over the box the operator contracted to, or decided off zero
-/// ([`OFF_PARTNER`]) on its least, and its kind by the sign of the tangent
+/// (`PartnerZeroRead::Off`) on its least, and its kind by the sign of the tangent
 /// determinant over that box. `s1` and `s2` are each a cone, a cylinder
 /// or a sphere.
 pub(crate) fn tangency_in<T: CertifiedBounds>(
@@ -412,10 +415,10 @@ pub(crate) fn tangency_in<T: CertifiedBounds>(
         (0.0, value.lo().abs().max(value.hi().abs()))
     };
     let decide = |site, margin| crate::dihedral::decide_magnitude(site, Margin::of(margin), band);
-    match decide(ON_PARTNER, most) {
+    match decide(PartnerZeroRead::On, most) {
         Ok(Magnitude::Zero) => {}
         _ => {
-            return Reading::Refused(match decide(OFF_PARTNER, least) {
+            return Reading::Refused(match decide(PartnerZeroRead::Off, least) {
                 Ok(Magnitude::Positive) => R::OffPartner,
                 _ => R::PartnerUndecided,
             });
@@ -585,7 +588,7 @@ mod tests {
     }
 
     /// **A critical point whose partner value straddles zero is not read
-    /// off the partner** ([`tangency_in`], `ssi_crossing_off_partner`):
+    /// off the partner** ([`tangency_in`], `PartnerZeroRead::Off`):
     /// a crossing of the cone and a rod of radius `1.7` tangent to it
     /// from inside, read over a cube `0.05` across half about it, where
     /// the operator proves the zero alone in a box `1.5·10⁻³` wide and

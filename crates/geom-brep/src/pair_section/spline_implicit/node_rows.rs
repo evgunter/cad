@@ -8,6 +8,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::ssi::certify::SectionLimbRead;
+use crate::pair_section::spline_implicit::NurbsSectionRead;
 use geom::{NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
@@ -299,7 +301,7 @@ fn a_node_lists_its_lines_side_and_four_arcs() {
         assert_eq!(s.node_sets()[0].arcs, [0, 1, 2, 3]);
         assert!(
             s.tangency()
-                .is_some_and(|z| z.decision.name() == "spline_critical_value"),
+                .is_some_and(|z| z.decision.name() == NurbsSectionRead::CriticalValue.key()),
             "{:?}",
             s.tangency()
         );
@@ -448,7 +450,7 @@ fn a_touch_beside_an_arc_is_listed_with_it() {
     assert!(s.nodes().is_empty());
     assert!(
         s.tangency()
-            .is_some_and(|z| z.decision.name() == "spline_critical_value"),
+            .is_some_and(|z| z.decision.name() == NurbsSectionRead::CriticalValue.key()),
         "{:?}",
         s.tangency()
     );
@@ -758,7 +760,7 @@ fn a_node_the_reading_cannot_account_for_reads_as_a_tangency() {
         matches!(
             got,
             Err(SectionError::Pinched {
-                predicate: super::CRITICAL_TUBE
+                predicate: SectionLimbRead::TubeTransversality.key()
             })
         ),
         "{:?}",
@@ -1377,7 +1379,7 @@ fn an_ends_ray_is_its_last_boxs_sector_and_its_tangent_agrees() {
     assert_eq!(
         differ,
         Err(SectionError::Pinched {
-            predicate: super::NODE_RAY
+            predicate: SectionRead::NodeRay.key()
         }),
         "a tangent leaving along +y with its tube along +x"
     );

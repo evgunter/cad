@@ -60,7 +60,7 @@ pub(crate) fn sign_change<T: Decide>(side: &impl Fn(T) -> Side, (l, r): (T, T)) 
         let c = geom_core::mid_param(a, b);
         let ahead = |x: T, y: T| {
             matches!(
-                geom_core::k_stats::param_order("piece_sign_change_order", y, x),
+                geom_core::k_stats::param_order(PieceRead::SignChangeOrder, y, x),
                 Ok(Sign::Positive)
             )
         };

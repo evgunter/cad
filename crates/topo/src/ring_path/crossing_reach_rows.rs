@@ -15,8 +15,8 @@
 //! same cubic, bent to the circle (`(1 − v²/2 + s·v + K·v³, v, 0)`), at
 //! `K` from 50 to 500 and sines `5·10⁻³` to `10⁻²` under this band, never
 //! reaches the crossing reading: `meet` escalates on
-//! `curve_pair_walk_pair_gap`, `curve_pair_meet_window` or
-//! `curve_pair_meet_stretch`, or says nothing (`work/oneround/diameter-levers-of-a-datum-read-at-a-point.md`
+//! `geom_brep::PairWalkRead::PairGap`, `geom_brep::MeetRead::Window` or
+//! `geom_brep::MeetRead::Stretch`, or says nothing (`work/oneround/diameter-levers-of-a-datum-read-at-a-point.md`
 //! holds that as open).
 
 use geom::Curve3;

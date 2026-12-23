@@ -5915,7 +5915,7 @@ mod pose_reach_rows {
 
     /// **A near-parabola is not admitted as an ellipse by a loose
     /// lever.** Plane×cone, apex at the origin, half-angle 0.5; the
-    /// plane tilted so `pn_conic_type`'s `D` levered at the edge's
+    /// plane tilted so `geom_brep::SectionPoseRead::PlaneConeType`'s `D` levered at the edge's
     /// EXACT reach is `−k·ε`, in the band. The edge is a line whose
     /// midpoint stands 2 m from the apex, 2 m either side of it at
     /// right angles: its endpoints stand `2√2` from the apex, its ball
@@ -5966,14 +5966,14 @@ mod pose_reach_rows {
     /// the origin, axis `z`) and a cylinder whose stored origin stands on
     /// the cone's axis 1000 m up, its axis tilted `θ` so that the edge
     /// near the apex reads the tilt in the zero band from the apex (lever
-    /// 1.5). Its axis passes `1000·θ` from the apex, which `coc_coaxial`
+    /// 1.5). Its axis passes `1000·θ` from the apex, which `geom_brep::SectionPoseRead::ConeCylinderCoaxial`
     /// reads definite, and the arm refuses the pose. Read at the stored
     /// origin instead, the axes were coaxial, and the arm served a pose
     /// whose axes stand `1000·θ` apart at the edge.
     ///
     /// The refusal is the offset row's: the arm refuses the same way a
     /// cylinder EXACTLY parallel to the cone's axis and as far off the
-    /// apex is refused, which only `coc_coaxial` can do.
+    /// apex is refused, which only `geom_brep::SectionPoseRead::ConeCylinderCoaxial` can do.
     /// **A cylinder × torus pose is served at the neighbour gate, general
     /// or square**: the section value classifies both, the general one
     /// as its march's, so `route_pose` answers the kind's arm
@@ -6769,7 +6769,7 @@ mod pose_reach_rows {
                         matches!(
                             got,
                             Err(geom_brep::SectionError::Escalated(ref d))
-                                if d.predicate == Some("coc_axes_parallel")
+                                if d.predicate == Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key())
                         ),
                         "k = {k} ({label}): the tilt is in band, escalated: {got:?}"
                     );
@@ -6788,7 +6788,7 @@ mod pose_reach_rows {
     /// the same lever, `√2`, and every one escalates an in-band tilt in
     /// both orders. Red against a pivot that moves with the
     /// parametrisation: the control points' mean levered 1.6–1.8 and the
-    /// mid-parameter point 2.2, and `cc_axes_parallel` read the tilt as
+    /// mid-parameter point 2.2, and `geom_brep::CcDecision::Parallel` read the tilt as
     /// definite and served the meeting axes' ellipse pair (from `k = 8`
     /// or `9`).
     #[test]
@@ -6859,7 +6859,7 @@ mod pose_reach_rows {
     /// second through `(2, 0, 0)` tilted `θ = k·ε/√2` in `xz`: tangent
     /// along the ruling `(1, 0, z)`, the edge `(1, 0, −1)..(1, 0, 1)`.
     /// The edge's endpoints stand `√2` from either axis's foot of its
-    /// midpoint, so `cc_axes_parallel` reads `k·ε`, in the band, and the
+    /// midpoint, so `geom_brep::CcDecision::Parallel` reads `k·ε`, in the band, and the
     /// gate escalates in both orders. Levered at the edge's ball
     /// (`r + half = 2`), it read `k·ε·√2`, definitely crossing for
     /// `k ≥ 8`, and the gate served the meeting axes' ellipse pair.
@@ -7642,7 +7642,7 @@ mod spline_corner {
     /// 9200's delta review, against the plane `z = 0`, a quadratic touching
     /// it, one 10ε below a touch (two real roots the band does not part),
     /// and one 5ε off it along its length. The crossing table reads each in
-    /// the band (`spline_composite_past_the_band`): on a derived section it
+    /// the band (`geom_brep::CompositeRead::PastTheBand`): on a derived section it
     /// contributes no root; elsewhere the corner refuses naming its vertex
     /// (`CornerSection`, so the shell door names its face), and the
     /// refusal reads as a margin question.
@@ -7662,7 +7662,7 @@ mod spline_corner {
                 )
             };
             let in_band = |d: &geom_core::Indeterminate| {
-                d.predicate == Some("spline_composite_past_the_band")
+                d.predicate == Some(geom_brep::CompositeRead::PastTheBand.key())
             };
             assert!(
                 matches!(corner(true), Ok(Err(CornerVerdict::Undecided { source })) if in_band(&source)),

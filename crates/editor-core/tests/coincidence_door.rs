@@ -3275,7 +3275,7 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
 ///   `CurvedPierceUnsupported`, or an escalation on the conic–quadric
 ///   reading that comes before it, at the edge and the face where the
 ///   door reads the touch in the band's gap (at `1e-9`,
-///   `conic_quadric_sub_side`; at `1e-12`, `conic_quadric_disc`).
+///   `geom_brep::ConicQuadricRead::SubSide`; at `1e-12`, `geom_brep::ConicQuadricRead::Disc`).
 ///
 /// `shaft_and_bearing_ball` and `shaft_and_bearing_rounded` left this
 /// row when the join's carried lane came to chord a coaxial pair's

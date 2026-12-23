@@ -13,6 +13,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_face::carrier_distance::EndRunRead;
 use geom::{Curve3, Surface};
 use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -509,7 +510,7 @@ fn a_far_roots_run_in_the_gap_beside_a_held_end_refuses() {
                                 super::cross::CrossWhy::Method {
                                     fault: crate::curve_pair::MeetFault::Escalated(diag),
                                     ..
-                                } if diag.predicate == Some("curve_face_end_run_at")
+                                } if diag.predicate == Some(EndRunRead::At.key())
                             )),
                             "{what}: refused, escalated on the run's reading in the gap, got {:?}",
                             refusal.windows

@@ -364,7 +364,7 @@ fn winds_as_the_oracle(
     // a root read about a harmonic's centre the cut side of its crest's
     // angle (`geom::ConicRead::HarmonicCrest`), a root read beside a span's end
     // whether the run's first piece joining it to the end is on the
-    // surface (`curve_face_end_run_at`, one per end-side read: the end
+    // surface (`geom_brep::EndRunRead::At`, one per end-side read: the end
     // rule, PR 7920), and a path's parallel and crest meet
     // the direction they are placed on (`split_ring_path_parallel_seam`,
     // `split_ring_path_crest_radial`), which differ by pose, so the

@@ -11,7 +11,7 @@
 //! are compared (`geom_core::test_support::twins` reads both). A bare
 //! cosine/sine (the audited class
 //! (c) defects fixed in this unit: `bool_join_facing`,
-//! `germ_order`, `plane_eq_orient`, `pm_census_ee_parallel`,
+//! `germ_order`, `geom_brep::PlaneEqRead::Orient`, `pm_census_ee_parallel`,
 //! `point_in_loop_arm`, `split_join_frame_arm`) is scale-INVARIANT
 //! and an area/volume is scale-QUADRATIC/CUBIC — both break the
 //! elementwise ratio this suite asserts.
@@ -74,7 +74,7 @@ use topo::{BooleanResult, subtract};
 const KNOWN_NONLINEAR: &[&str] = &[
     // A length against the fixed session-box extent, not the model's
     // geometry (`docs/predicate-dimension-audit.md` note N10).
-    "session_box_reach",
+    geom_brep::SessionBoxRead::Reach.key(),
     // A known defect, listed until its fix: the cosine of two unit
     // directions (a carrier's normal at a vertex and the face's outward
     // normal), read against the length band unlevered, 1 at both scales

@@ -203,7 +203,7 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// The bound from above: the cover's reach, read on first ask, and
     /// the fold's arm, which bounds the reach whether or not a cover is
     /// read. Where the arm is short of the points' reach
-    /// (`reach_fold_binds`) the arm is the reach and no cover is read.
+    /// (`ReachRead::FoldBinds`) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
     #[must_use]
     #[expect(
@@ -224,7 +224,7 @@ impl<T: Decide> ReachBounds<'_, T> {
         // is not logged as a cause; its verdicts are.
         let (binds, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
-                "reach_fold_binds",
+                ReachRead::FoldBinds,
                 Margin::of(self.points.length() - cap.length()),
                 band,
             )

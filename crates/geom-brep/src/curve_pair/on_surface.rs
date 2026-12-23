@@ -55,6 +55,18 @@ use crate::curve_pair::SpanEnd;
 
 use crate::keys::SurfaceKey;
 
+geom_core::decisions! {
+    /// What two curves on one surface read of it.
+    pub enum OnSurfaceRead {
+        /// A circle has a radius to frame it by.
+        CircleFrame,
+        /// A parallel stands off the apex.
+        ParallelRadius,
+        /// Two points and the centre span a plane.
+        GreatCirclePlane,
+    }
+}
+
 /// How far, relative to a radius of at least 1, [`SurfaceCurve::starting_at`]'s
 /// point may lie off its circle in a debug build.
 const ON_CIRCLE: f64 = 1e-6;
@@ -390,16 +402,16 @@ pub enum FamilyRefusal {
     NoSuchFamily(NoSuchFamily),
     /// The circle through the point is decided a point: the point stands
     /// on the circle's axis (a cone's apex, a sphere's pole on its own
-    /// axis), so it has no seam (`on_surface_circle_frame`, decided zero),
+    /// axis), so it has no seam (`OnSurfaceRead::CircleFrame`, decided zero),
     /// or a spindle sheet's parallel radius `R + r·cos v` is decided zero,
-    /// at the sheet's apex (`on_surface_parallel_radius`).
+    /// at the sheet's apex (`OnSurfaceRead::ParallelRadius`).
     PointCircle {
         /// The family asked for.
         family: &'static str,
     },
     /// Whether the point stands off the circle's axis the band left
-    /// undecided (`on_surface_circle_frame` or
-    /// `on_surface_parallel_radius`, in band).
+    /// undecided (`OnSurfaceRead::CircleFrame` or
+    /// `OnSurfaceRead::ParallelRadius`, in band).
     Escalated {
         /// The family asked for.
         family: &'static str,
@@ -456,7 +468,7 @@ impl<T: Decide> SurfaceCurve<T> {
     /// The circle of the family about `center` in the plane of `normal`,
     /// its seam toward `start`. Its frame is minted decided
     /// ([`RigidMotion::from_axis_and_reference`] at the least band, under
-    /// `on_surface_circle_frame`), the seam read from `start − center`
+    /// `OnSurfaceRead::CircleFrame`), the seam read from `start − center`
     /// itself, so a seam whose squared length the format holds decides,
     /// down to about `1e-154`: shorter, its square underflows and it reads
     /// as a point. Where `start` stands on the axis through `center` (a
@@ -499,7 +511,7 @@ impl<T: Decide> SurfaceCurve<T> {
             center,
             normal,
             start - center,
-            "on_surface_circle_frame",
+            OnSurfaceRead::CircleFrame.key(),
             Band::least(),
         )
         .map_err(|refused| {
@@ -570,14 +582,14 @@ impl<T: Decide> SurfaceCurve<T> {
                 // decided there before the mint, over the larger of the two
                 // terms that formed it, which is `r` (a sheet holds
                 // `|R| ≤ r`) and which no sum overflows
-                // (`on_surface_parallel_radius`, at the rounding a sum
+                // (`OnSurfaceRead::ParallelRadius`, at the rounding a sum
                 // carries): in the band it is the apex's point circle,
                 // unsettled it escalates, and only a radius decided past it
                 // reaches the mint.
                 let rho = major + minor * cos;
                 if matches!(chart.arm(), ChartArm::Spindle { .. }) {
                     match geom_core::k_stats::decide(
-                        "on_surface_parallel_radius",
+                        OnSurfaceRead::ParallelRadius,
                         Margin::over_lever(rho, minor),
                         Band::rounding(),
                     ) {
@@ -588,7 +600,7 @@ impl<T: Decide> SurfaceCurve<T> {
                         Err(diag) => {
                             return Err(FamilyRefusal::Escalated {
                                 family: "parallel",
-                                diag,
+                                diag: diag.erased(),
                             });
                         }
                     }
@@ -847,7 +859,7 @@ impl<T: Decide> SurfaceCurve<T> {
         // `t`, whatever `t`'s tilt off the tangent plane. A `t` along the
         // radius spans no plane: the tangent's sine off the radius,
         // `|ŵ × t| / |t|`, is decided against the rounding a computed
-        // cross product carries (`on_surface_great_circle_plane`), so a
+        // cross product carries (`OnSurfaceRead::GreatCirclePlane`), so a
         // normal of rounding alone refuses as no frame rather than naming
         // a plane of noise.
         let normal = (w.normalize()).cross(t);
@@ -859,7 +871,7 @@ impl<T: Decide> SurfaceCurve<T> {
             },
         };
         match geom_core::k_stats::decide(
-            "on_surface_great_circle_plane",
+            OnSurfaceRead::GreatCirclePlane,
             Margin::of(normal.norm() / t.norm()),
             Band::rounding(),
         ) {
@@ -870,7 +882,7 @@ impl<T: Decide> SurfaceCurve<T> {
             Err(diag) => {
                 return Err(FamilyRefusal::Escalated {
                     family: "great circle",
-                    diag,
+                    diag: diag.erased(),
                 });
             }
         }
@@ -1715,7 +1727,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some("on_surface_circle_frame")),
+            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::CircleFrame.key())),
             other => panic!(
                 "a parallel straddling the apex escalates: {:?}",
                 other.map(|c| c.carrier())
@@ -1833,7 +1845,7 @@ mod tests {
     }
 
     /// **A sheet's parallel at its apex is decided before its mint**
-    /// (`on_surface_parallel_radius`): `R + r·cos v` reads rounding of
+    /// (`OnSurfaceRead::ParallelRadius`): `R + r·cos v` reads rounding of
     /// either sign there, `−2.2e-16` on the spindle `(0.5, 1)` at
     /// `v = acos(−1/2)`, where the mint alone refused it as a negative
     /// size. In the band it is the apex's point circle, on a spindle and
@@ -1865,7 +1877,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some("on_surface_parallel_radius")),
+            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::ParallelRadius.key())),
             _ => panic!(
                 "a lemon's parallel between the band's ends escalates: {}",
                 told(&open)

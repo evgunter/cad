@@ -331,7 +331,7 @@ fn a_foot_held_at_an_end_reads_past_by_its_chord_and_walk() {
 /// parameter straddles zero, and reads past the span by its chord and
 /// walk. Red where only an order decided zero names the end held: the
 /// side is read at `m` within a few ulps of zero, and straddles
-/// (`curve_pair_span_end_straddle`; `sweep`'s cylinder tee refused its
+/// (`SpanRead::EndStraddle`; `sweep`'s cylinder tee refused its
 /// union on that).
 #[test]
 fn a_foot_held_at_an_enclosing_end_reads_past_by_its_chord_and_walk() {
@@ -1169,7 +1169,7 @@ fn a_root_is_an_ends_by_its_chord_or_its_run_and_a_gap_chord_otherwise_refuses()
         geom_core::UnitVec3::squared(Vec3::unit_x()),
     );
     let span = Span::new(&c, (0.0, 1.0));
-    const CHORD: &str = "refused: curve_pair_span_end_chord";
+    const CHORD: &str = "refused: geom_brep::SpanRead::EndChord";
     // The plane through the `x` axis's point at `at`, its unit normal
     // tilted `sin` out of the axis's direction.
     let read = |t: f64, at: f64, sin: f64| {
@@ -1284,7 +1284,7 @@ fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
     let span = Span::new(&c, (0.0, 1.0));
     let speed = c.deriv(1.0).norm();
     for (arc, want) in [
-        (0.3 * k, "refused: curve_pair_span_end_chord"),
+        (0.3 * k, "refused: geom_brep::SpanRead::EndChord"),
         (0.5, "End(Stop)"),
     ] {
         let t = 1.0 + arc * z / speed;
@@ -1416,7 +1416,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
     let got = span.place_root(t1 + 2.5 * z, held, band());
     assert_eq!(
         root_read(got, |x| x),
-        "refused: curve_pair_span_end_side",
+        "refused: geom_brep::SpanRead::EndSide",
         "parting readings escalate on the side"
     );
 }
@@ -1568,7 +1568,7 @@ fn a_foot_at_an_end_gives_the_same_witnesses_in_both_lanes() {
 /// gap `5ζ` in arc, between the band's zero and its escalation, a root
 /// `5ε` in arc (`2.5ζ` in parameter) along from the start with its side
 /// undecided asks whether the span leaves a gap, and the rule escalates
-/// (`curve_pair_span_whole_turn`). The place escalates on it, and the
+/// (`SpanRead::WholeTurn`). The place escalates on it, and the
 /// side's own undecided reading reaches the log beside it. Red where that
 /// return drops the side's record.
 #[test]
@@ -1585,12 +1585,12 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
     });
     assert_eq!(
         root_read(got, |x| x),
-        "refused: curve_pair_span_whole_turn",
+        "refused: geom_brep::SpanRead::WholeTurn",
         "the whole turn undecided: {log:?}"
     );
     assert!(
-        log.iter().any(|l| l == "ESC curve_pair_span_end_side")
-            || log.iter().any(|l| l == "ESC curve_pair_span_end_straddle"),
+        log.iter().any(|l| l == "ESC geom_brep::SpanRead::EndSide")
+            || log.iter().any(|l| l == "ESC geom_brep::SpanRead::EndStraddle"),
         "the undecided side's record is on the log: {log:?}"
     );
 }

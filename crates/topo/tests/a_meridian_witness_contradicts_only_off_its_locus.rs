@@ -110,7 +110,7 @@ fn the_drift_gate_refusal_is_not_on_the_escalation_log() {
     for name in [
         "contact_tangent_off_1",
         "contact_tangent_touch",
-        "tangent_drift_coaxial",
+        geom_brep::TangentRead::DriftCoaxial.key(),
     ] {
         assert!(
             log.verdicts.iter().any(|v| v.predicate == name),

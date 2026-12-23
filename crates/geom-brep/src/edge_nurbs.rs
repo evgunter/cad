@@ -88,6 +88,7 @@
 //! one class of margin decides and nothing about the certificate, and
 //! a bound says that without an impl to write.
 
+use crate::ssi::certify::SectionLimbRead;
 use crate::carrier_image::WallFoot;
 use crate::pcurve_cache::IsoImageRead;
 use crate::pcurve_cache::Pcurve;
@@ -668,7 +669,7 @@ impl PlaneNurbsRefusal {
                 Decision::Check(limb.check(), RefusedArm::SignCertain(Some(*margin)))
             }
             // The tube's margin is a lower bound on the lane's
-            // transversality over the chain (`ssi_tube_transversality`),
+            // transversality over the chain (`SectionLimbRead::TubeTransversality`),
             // and this refusal is its decided verdict.
             Self::TubeStraddles { verdict, .. } => {
                 Decision::Check(CertCheck::TransversalityTube, verdict.arm())
@@ -2603,9 +2604,9 @@ fn limb2_enclosure_as<T: Decide>(
     identity: impl FnOnce(&dyn Fn(T) -> T) -> T,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let (predicate, limb) = if floor > 0.0 {
-        ("ssi_hull_value", Rung3Limb::HullValue)
+        (SectionLimbRead::HullValue.key(), Rung3Limb::HullValue)
     } else {
-        ("ssi_hull_sup", Rung3Limb::HullSup)
+        (SectionLimbRead::HullSup.key(), Rung3Limb::HullSup)
     };
     let enclosure = identity_bracket(floor, upper, identity);
     match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
@@ -2752,7 +2753,7 @@ fn measured_ends(
         let end = geom_core::Margin::over_lever(distance, lever);
         (
             distance,
-            crate::dihedral::decide_reported("ssi_hull_value", end, band),
+            crate::dihedral::decide_reported(SectionLimbRead::HullValue, end, band),
         )
     };
     // An end decided off the plane, and its miss.
@@ -2772,7 +2773,7 @@ fn measured_ends(
         match decided {
             Ok(_) => Rung::Passes,
             Err(cause) if geom_core::Bounds::lo(distance) > 0.0 => {
-                Rung::kept(cause).map_kept(|cause| {
+                Rung::kept(cause.erased()).map_kept(|cause| {
                     Some(AnalyticRung3Refusal::Escalated {
                         operand: Some(operand),
                         limb: Rung3Limb::HullValue,
@@ -2853,7 +2854,7 @@ fn measured_miss<T: Decide>(
     floor: T,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
-    match crate::dihedral::decide_reported("ssi_hull_value", geom_core::Margin::of(floor), band) {
+    match crate::dihedral::decide_reported(SectionLimbRead::HullValue, geom_core::Margin::of(floor), band) {
         Ok(Decided {
             sign: Sign::Zero, ..
         }) => Ok(()),
@@ -2861,7 +2862,7 @@ fn measured_miss<T: Decide>(
         Err(cause) => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb: Rung3Limb::HullValue,
-            cause,
+            cause: cause.erased(),
         }),
     }
 }
@@ -2887,7 +2888,7 @@ fn upper_bound<T: Decide>(
         width: size.width,
         extent: size.extent,
     };
-    match crate::dihedral::decide_reported("ssi_hull_sup", geom_core::Margin::of(bound), band) {
+    match crate::dihedral::decide_reported(SectionLimbRead::HullSup, geom_core::Margin::of(bound), band) {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -4036,7 +4037,7 @@ mod tests {
         use crate::ssi::OneArcRefusal;
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let undecided = geom_core::k_stats::decide_positive(
-            "ssi_tube_one_arc",
+            SectionLimbRead::TubeOneArc,
             geom_core::Margin::of(f64::NAN),
             band,
         )
@@ -4087,7 +4088,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some("ssi_tube_one_arc"),
+                predicate: Some(SectionLimbRead::TubeOneArc.key()),
                 terminal_sliver: false,
             }),
         };
@@ -4660,7 +4661,7 @@ mod tests {
         let verdicts = read
             .verdicts
             .iter()
-            .filter(|v| v.predicate == "ssi_hull_value")
+            .filter(|v| v.predicate == SectionLimbRead::HullValue.key())
             .count();
         assert_eq!(verdicts, 1, "only the answering end is on the log");
     }
@@ -4840,7 +4841,7 @@ mod tests {
     /// 204). Each row reads [`analytic_edge_limbs`] at `Sym<Interval>`
     /// over the box `a ∈ [0.5, 1.5]`, the parameter bracketed in the
     /// session as a drive mints it, and returns the limb's result with
-    /// limb 2's decisions (`ssi_hull_sup` and `ssi_hull_value`) as the
+    /// limb 2's decisions (`SectionLimbRead::HullSup` and `SectionLimbRead::HullValue`) as the
     /// recorder saw them.
     fn over_the_box(
         edge: impl FnOnce(SymI) -> Result<(), AnalyticRung3Refusal>,
@@ -4932,8 +4933,8 @@ mod tests {
                 .map(|d| (d.predicate, d.sign, d.proven))
                 .collect::<Vec<_>>(),
             vec![
-                ("ssi_hull_sup", Some(Sign::Zero), true),
-                ("ssi_hull_sup", Some(Sign::Zero), true),
+                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
+                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
             ],
             "one decision per operand, each a theorem"
         );
@@ -4974,7 +4975,7 @@ mod tests {
         assert!(
             limb2
                 .iter()
-                .any(|d| d.predicate == "ssi_hull_sup" && d.proven),
+                .any(|d| d.predicate == SectionLimbRead::HullSup.key() && d.proven),
             "the cylinder's decision is a theorem: {limb2:?}"
         );
     }

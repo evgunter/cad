@@ -7,7 +7,7 @@
 //! # The symmetry reading
 //!
 //! A sphere is read against the torus axis by its centre's distance from
-//! it (`st_coaxial`); a cylinder's or a torus's axis by its tilt to the
+//! it (`TorusPairRead::SphereCoaxial`); a cylinder's or a torus's axis by its tilt to the
 //! torus axis and its offset, the section certificate's lever and pivot
 //! margins ([`axis_pose`]), and a cylinder not parallel by its tilt from
 //! square ([`super::torus_arms::square_pose`]). The lever is read over
@@ -56,6 +56,74 @@ use super::{
 use crate::ExtentBall;
 use crate::intersect::SectionError;
 use geom_core::k_stats::decide_across_reported;
+
+geom_core::decisions! {
+    /// How a torus's partner stands to it: the axes, and a coaxial pair's
+    /// tubes.
+    pub enum TorusPairRead {
+        /// The two axes are parallel.
+        AxesTilt,
+        /// The two axes are one line.
+        AxesOffset,
+        /// The two axes stand apart, past the swing.
+        AxesOffsetFloor,
+        /// The gap between the wall and the tube closes.
+        CylinderGap,
+        /// A cell of the wall and the tube's gap stands past the
+        /// band.
+        CylinderGapClear,
+        /// A cell of the wall and the tube's gap is monotone.
+        CylinderGapMonotone,
+        /// A cell of the wall and the tube's gap is off the kinks.
+        CylinderGapSmooth,
+        /// The slope of the wall and the tube's gap at a cell's end.
+        CylinderGapTurn,
+        /// A cell of the wall and the tube's gap is at the narrowest.
+        CylinderGapFloor,
+        /// The narrowest cell's two bounds on the wall and the tube's
+        /// gap disagree.
+        CylinderGapStraddle,
+        /// The gap between the two tubes closes.
+        ToriGap,
+        /// A cell of the two tubes's gap stands past the band.
+        ToriGapClear,
+        /// A cell of the two tubes's gap is monotone.
+        ToriGapMonotone,
+        /// A cell of the two tubes's gap is off the kinks.
+        ToriGapSmooth,
+        /// The slope of the two tubes's gap at a cell's end.
+        ToriGapTurn,
+        /// A cell of the two tubes's gap is at the narrowest.
+        ToriGapFloor,
+        /// The narrowest cell's two bounds on the two tubes's gap
+        /// disagree.
+        ToriGapStraddle,
+        /// The sphere touches the tube.
+        SphereGap,
+        /// The sphere stands off a touch, past the rounding.
+        SphereGapFloor,
+        /// The sphere's centre is on the torus's axis.
+        SphereCoaxial,
+        /// A coaxial sphere touches the tube circle.
+        SphereTube,
+        /// A coaxial sphere stands off a touch, past the slack.
+        SphereTubeFloor,
+        /// A coaxial wall touches the tube.
+        CoaxialWall,
+        /// A coaxial wall stands off a touch, past the slack.
+        CoaxialWallFloor,
+        /// Two coaxial tubes reach each other.
+        TubeReach,
+        /// Two coaxial tubes' reach, past the slack.
+        TubeReachFloor,
+        /// Neither of two coaxial tubes holds the other.
+        TubeNest,
+        /// Two coaxial tubes' nesting, past the slack.
+        TubeNestFloor,
+        /// Which torus's ball is the smaller.
+        SmallerBall,
+    }
+}
 
 // ---------------------------------------------------------------------
 // The axis pose
@@ -134,7 +202,7 @@ pub fn axis_pose<T: Decide>(
     let tilt = a.get().cross(d.get()).norm();
     if !matches!(
         geom_core::k_stats::decide(
-            "section_axes_tilt",
+            TorusPairRead::AxesTilt,
             Margin::levered(tilt, lever(at, ball)),
             band
         ),
@@ -149,8 +217,7 @@ pub fn axis_pose<T: Decide>(
             tilt,
             offset: e,
         });
-    const OFFSET: &str = "section_axes_offset";
-    match decide_across_reported([OFFSET, "section_axes_offset_floor"], e, swing, band) {
+    match decide_across_reported([TorusPairRead::AxesOffset.key(), TorusPairRead::AxesOffsetFloor.key()], e, swing, band) {
         Ok((Sign::Zero, margin)) => AxisPose::Coaxial {
             slack: e + swing,
             margin,
@@ -161,7 +228,7 @@ pub fn axis_pose<T: Decide>(
             slack: swing,
         },
         Ok((Sign::Negative, _)) => unreachable!(
-            "`{OFFSET}` read a distance's floor Negative: the offset is a norm, and its floor \
+            "`{"section_axes_offset"}` read a distance's floor Negative: the offset is a norm, and its floor \
              is shrunk toward zero, never past it"
         ),
         Err(diag) => AxisPose::Undecided(diag),
@@ -314,7 +381,7 @@ pub(super) const CT_GAP: GapRows = crate::rows::CT_GAP;
 pub(super) const TT_GAP: GapRows = crate::rows::TT_GAP;
 /// The sphere × torus gap's row: the closed form's, read across its
 /// rounding.
-const ST_GAP: [&str; 2] = ["st_critical_gap", "st_critical_gap_floor"];
+const ST_GAP: [&str; 2] = [TorusPairRead::SphereGap.key(), TorusPairRead::SphereGapFloor.key()];
 
 /// The sweep's verdict as the pose holds it.
 pub(super) fn swept<T: Decide>(
@@ -510,12 +577,12 @@ fn order(torus_first: bool, [torus, partner]: [bool; 2]) -> [bool; 2] {
 /// **How the sphere stands to the torus**, decided.
 #[derive(Clone, Copy, Debug)]
 pub enum StStance {
-    /// The sphere's centre on the torus axis (`st_coaxial` decided
+    /// The sphere's centre on the torus axis (`TorusPairRead::SphereCoaxial` decided
     /// `Zero`): two parallels, a tangent one, or nothing, by the tube row.
     Coaxial {
         /// The coaxiality's margin: a coincidence its consumer records.
         coaxial: MarginDiag,
-        /// `st_coaxial_tube`: the sphere cuts the tube circle.
+        /// `TorusPairRead::SphereTube`: the sphere cuts the tube circle.
         tube: (Sign, MarginDiag),
     },
     /// The centre definitely off the axis.
@@ -540,9 +607,9 @@ pub struct SphereTorusPose<T: Real> {
 impl<T: Decide> SphereTorusPose<T> {
     /// **Decides the pose of `a` and `b`**, a sphere and a torus in either
     /// order. In order:
-    /// `st_coaxial`, the centre's distance from the torus axis; then the
-    /// coaxial tube row (`st_coaxial_tube`) or the closed-form critical
-    /// gap (`st_critical_gap`).
+    /// `TorusPairRead::SphereCoaxial`, the centre's distance from the torus axis; then the
+    /// coaxial tube row (`TorusPairRead::SphereTube`) or the closed-form critical
+    /// gap (`TorusPairRead::SphereGap`).
     ///
     /// # Errors
     ///
@@ -567,7 +634,7 @@ impl<T: Decide> SphereTorusPose<T> {
             let q = center - ring.center;
             let (perp, s) = square_part(q, ring.axis.get());
             let coaxial =
-                decide_reported("st_coaxial", Margin::of(s), band).map_err(undecided_symmetry)?;
+                decide_reported(TorusPairRead::SphereCoaxial, Margin::of(s), band).map_err(|e| undecided_symmetry(e.erased()))?;
             let h = q.dot(ring.axis.get());
             let (stance, gap) = if coaxial.sign == Sign::Zero {
                 // The centre's distance from every core point as the
@@ -579,7 +646,7 @@ impl<T: Decide> SphereTorusPose<T> {
                 let cut = (d + ring.r() - radius.get()).min(radius.get() - (d - ring.r()).abs());
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let tube = decide_across_reported(
-                    ["st_coaxial_tube", "st_coaxial_tube_floor"],
+                    [TorusPairRead::SphereTube.key(), TorusPairRead::SphereTubeFloor.key()],
                     cut,
                     s + rounding_charge(ring.size() + radius.get() + d),
                     band,
@@ -590,7 +657,7 @@ impl<T: Decide> SphereTorusPose<T> {
                         coaxial: coaxial.margin,
                         tube,
                     },
-                    closed_gap("st_coaxial_tube", tube, None),
+                    closed_gap(TorusPairRead::SphereTube.key(), tube, None),
                 )
             } else {
                 (
@@ -808,7 +875,7 @@ pub(super) fn sphere_torus<T: Decide>(
 #[derive(Clone, Copy, Debug)]
 pub enum CtStance<T: Real> {
     /// Coaxial: two parallels, a tangent one, or nothing, by the wall row
-    /// (`section_torus_coaxial_wall`).
+    /// (`TorusPairRead::CoaxialWall`).
     Coaxial {
         /// The coaxiality's margin: a coincidence its consumer records.
         coaxial: MarginDiag,
@@ -874,9 +941,8 @@ impl<T: Decide> CylinderTorusPose<T> {
             let (stance, gap) =
                 match axis_pose(ring_axis, cylinder_axis, |_| T::zero(), ring.ball(), band) {
                     AxisPose::Coaxial { slack, margin } => {
-                        const WALL: &str = "section_torus_coaxial_wall";
                         let wall = decide_across_reported(
-                            [WALL, "section_torus_coaxial_wall_floor"],
+                            [TorusPairRead::CoaxialWall.key(), TorusPairRead::CoaxialWallFloor.key()],
                             ring.r() - (radius.get() - ring.big_r()).abs(),
                             slack,
                             band,
@@ -887,7 +953,7 @@ impl<T: Decide> CylinderTorusPose<T> {
                                 coaxial: margin,
                                 wall,
                             },
-                            closed_gap(WALL, wall, None),
+                            closed_gap(TorusPairRead::CoaxialWall.key(), wall, None),
                         )
                     }
                     AxisPose::Parallel { e, toward, slack } => {
@@ -1123,10 +1189,6 @@ pub struct TorusTorusPose<T: Real> {
     gap: TorusGap<T>,
 }
 
-/// The coaxial tube rows: the tubes reach each other, and neither nests
-/// in the other.
-const TUBE_REACH: &str = "section_torus_coaxial_tube_reach";
-const TUBE_NEST: &str = "section_torus_coaxial_tube_nest";
 
 impl<T: Decide> TorusTorusPose<T> {
     /// **Decides the pose of two tori**: whether
@@ -1154,7 +1216,7 @@ impl<T: Decide> TorusTorusPose<T> {
             // serves.
             let (b1, b2) = (r1.ball(), r2.ball());
             let ball = match geom_core::k_stats::decide(
-                "tt_smaller_ball",
+                TorusPairRead::SmallerBall,
                 Margin::of(b2.radius() - b1.radius()),
                 band,
             ) {
@@ -1181,7 +1243,7 @@ impl<T: Decide> TorusTorusPose<T> {
                         r2.r(),
                     );
                     let mut tube = None;
-                    for (row, m) in [(TUBE_REACH, tubes.reach()), (TUBE_NEST, tubes.internal())] {
+                    for (row, m) in [(TorusPairRead::TubeReach.key(), tubes.reach()), (TorusPairRead::TubeNest.key(), tubes.internal())] {
                         let read = decide_across_reported([row, floor_of(row)], m, slack, band)
                             .map_err(undecided_gap)?;
                         match (read.0, tube) {
@@ -1256,8 +1318,8 @@ impl<T: Decide> TorusTorusPose<T> {
 /// A coaxial tube row's floor row.
 fn floor_of(row: &'static str) -> &'static str {
     match row {
-        TUBE_REACH => "section_torus_coaxial_tube_reach_floor",
-        _ => "section_torus_coaxial_tube_nest_floor",
+        "section_torus_coaxial_tube_reach" => TorusPairRead::TubeReachFloor.key(),
+        _ => TorusPairRead::TubeNestFloor.key(),
     }
 }
 

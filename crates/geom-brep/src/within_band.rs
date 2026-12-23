@@ -137,7 +137,7 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
         }));
     }
     // Two channels see the stages differently. The `k_stats` verdict
-    // log holds the answer only: one `within_band` verdict, Zero within,
+    // log holds the answer only: one `WithinBandRead::Within` verdict, Zero within,
     // Positive off, so it is the same at every scalar that answers alike
     // (the invariant a replay over a box is checked by, verdict for
     // verdict); a refusal splices every stage reading back, escalations
@@ -148,7 +148,7 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
         geom_core::k_stats::detached(|| stages(carrier, params, surface, locus, band));
     match answer {
         Ok(reading) => geom_core::k_stats::answered(
-            "within_band",
+            WithinBandRead::Within,
             match reading {
                 BandReading::Within { .. } => geom_core::Sign::Zero,
                 BandReading::Off { .. } => geom_core::Sign::Positive,
@@ -254,8 +254,8 @@ fn closed_form_lies<T: Decide>(
     let conic = carrier.conic()?;
     match surface {
         geom::Surface::Plane { frame, .. } => match pose::plane_conic_offset_as(
-            "within_band_plane_parallel",
-            "within_band_plane_offset",
+            WithinBandRead::PlaneParallel,
+            WithinBandRead::PlaneOffset,
             &conic,
             (frame.origin(), frame.axis()),
             band,
@@ -271,10 +271,10 @@ fn closed_form_lies<T: Decide>(
             };
             match pose::circle_torus_shape_as(
                 (
-                    "within_band_torus_tilt",
-                    "within_band_torus_offset",
-                    "within_band_torus_constant",
-                    "within_band_meridian",
+                    WithinBandRead::TorusTilt.key(),
+                    WithinBandRead::TorusOffset.key(),
+                    WithinBandRead::TorusConstant.key(),
+                    WithinBandRead::Meridian.key(),
                 ),
                 &circle,
                 surface,
@@ -292,14 +292,14 @@ fn closed_form_lies<T: Decide>(
         // cannot stand in for it on a cylinder: at ε = 1e-12 it refuses
         // circular edges there at the kernel limit that this constant
         // reads Lies (`topo`'s `boxes` rows, `sweep`'s
-        // `session_box_reach`, red without this arm).
+        // `SessionBoxRead::Reach`, red without this arm).
         geom::Surface::Sphere { .. }
         | geom::Surface::Cylinder { .. }
         | geom::Surface::Cone { .. } => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
                 pose::QuadricHarmonics::Lane { h, cone } => {
-                    match pose::lane_first_as("within_band_second_harmonic", &h, band) {
+                    match pose::lane_first_as(WithinBandRead::SecondHarmonic, &h, band) {
                         Ok(Some(first)) => (first, cone),
                         Ok(None) | Err(_) => return None,
                     }
@@ -307,10 +307,10 @@ fn closed_form_lies<T: Decide>(
             };
             match pose::harmonic_constant_as(
                 (
-                    "within_band_noise",
-                    "within_band_coaxial",
-                    "within_band_constant",
-                    "within_band_cone_on_surface",
+                    WithinBandRead::Noise.key(),
+                    WithinBandRead::Coaxial.key(),
+                    WithinBandRead::Constant.key(),
+                    WithinBandRead::ConeOnSurface.key(),
                 ),
                 &first,
                 cone,
@@ -412,7 +412,7 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         band: Band,
     ) -> Option<MarginDiag> {
         points.into_iter().find_map(|p| {
-            match Self::decide("within_band_miss", self.floor(p)?, band) {
+            match Self::decide(WithinBandRead::Miss, self.floor(p)?, band) {
                 Ok(decided) if decided.sign != geom_core::Sign::Zero => Some(decided.margin),
                 Ok(_) | Err(_) => None,
             }

@@ -22,7 +22,7 @@
 //! # What each rung decides
 //!
 //! 1. **Is the corner metered at all?** The arm is positive
-//!    ([`sector_arm`]); an arm whose bounds are not finite numbers is
+//!    ([`SectorRead::Arm`]); an arm whose bounds are not finite numbers is
 //!    refused as such, and a non-positive arm is a degenerate corner,
 //!    refused typed.
 //! 2. **Is the corner convex (< 180°)?** `sin θ = (b̂ × â)·n` metered at
@@ -48,7 +48,7 @@
 //! plane at the vertex. At a cone's apex it has none: the interior is
 //! the fan of rulings between the bounds at every width, not the
 //! positive cone of the bounds, so rungs 2 and 3 answer nothing about
-//! it. A reader of such a corner takes [`sector_arm`] and the
+//! it. A reader of such a corner takes [`SectorRead::Arm`] and the
 //! [`CornerArm`] from here and reads the window itself, and takes a
 //! window of no width at [`CornerBounds::SlitTip`] bounds as the whole
 //! turn by [`reads_slit_tip_turn`].
@@ -109,10 +109,10 @@
 //!
 //! # One K name per rung
 //!
-//! The three rungs emit `sector_arm`, `sector_reflex` and
-//! `sector_straight`, **one name each, spelled here and nowhere else**:
+//! The three rungs emit `SectorRead::Arm`, `SectorRead::Reflex` and
+//! `SectorRead::Straight`, **one name each, spelled here and nowhere else**:
 //! a reader that wants one of these margins calls [`sector_shape`] (or
-//! [`sector_arm`]). The names are private to this module, so no other
+//! [`SectorRead::Arm`]). The names are private to this module, so no other
 //! file can import one; a crate's own guard row reads its sources for
 //! the quoted form (this crate's is `the_rungs_are_decided_in_one_place`
 //! below). The ruling that pooled the per-reader names into these three,
@@ -495,7 +495,7 @@ pub fn sector_shape<T: Decide>(
     // margin is definite whenever the first is not).
     let n = normal.vec();
     let reflex = arm.decide_levered(
-        ("sector_reflex", "sector_reflex_straddle"),
+        (SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()),
         b.cross(a).dot(n),
         band,
     );
@@ -509,7 +509,7 @@ pub fn sector_shape<T: Decide>(
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
                 .decide(
-                    ("sector_straight", "sector_straight_straddle"),
+                    (SectorRead::Straight.key(), SectorRead::StraightStraddle.key()),
                     |l| Margin::levered(a.dot(b), l),
                     band,
                 )
@@ -520,11 +520,11 @@ pub fn sector_shape<T: Decide>(
             // corner; a spike has no interior direction to guess.
             if !full_circle && straight.sign != Sign::Negative {
                 return Err(refused(rung)(gate_rejection(
-                    "sector_straight",
+                    SectorRead::Straight,
                     straight,
                     band,
                     SizedPass::Negative,
-                )));
+                ).erased()));
             }
             // 90° into the interior, valid throughout the band.
             Some(UnitVec3::squared(n.cross(b)))
@@ -552,7 +552,7 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     }
     let decided = arm
         .decide(
-            ("sector_arm", "sector_arm_straddle"),
+            (SectorRead::Arm.key(), SectorRead::ArmStraddle.key()),
             |l| Margin::levered(T::one(), l),
             band,
         )
@@ -561,11 +561,11 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
         Ok(())
     } else {
         Err(refused(SectorRung::Arm)(gate_rejection(
-            "sector_arm",
+            SectorRead::Arm,
             decided,
             band,
             SizedPass::Positive,
-        )))
+        ).erased()))
     }
 }
 
@@ -908,7 +908,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a spike is a rung refusal, not a chord-length one: {e:?}");
         };
-        assert_eq!(e.predicate, Some("sector_straight"));
+        assert_eq!(e.predicate, Some(SectorRead::Straight.key()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -941,7 +941,7 @@ mod tests {
                 ),
                 Some((
                     SectorRung::Arm,
-                    Some("sector_arm"),
+                    Some(SectorRead::Arm.key()),
                     ErrorTextReading::Value(tiny),
                     Some(Sign::Zero)
                 )),
@@ -1030,10 +1030,10 @@ mod tests {
             "a straddle is no convex verdict: {shape:?}"
         );
         assert_eq!(
-            arm.decide_levered(("sector_reflex", "sector_reflex_straddle"), t, band)
+            arm.decide_levered((SectorRead::Reflex.key(), SectorRead::ReflexStraddle.key()), t, band)
                 .expect_err("Zero at 1, Positive at 10")
                 .predicate,
-            Some("sector_reflex_straddle")
+            Some(SectorRead::ReflexStraddle.key())
         );
     }
 
@@ -1211,7 +1211,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a collapsed chord has a finite length: {e:?}");
         };
-        assert_eq!(e.predicate, Some("sector_arm"));
+        assert_eq!(e.predicate, Some(SectorRead::Arm.key()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -1228,12 +1228,12 @@ mod tests {
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 0.0),
-                "sector_arm",
+                SectorRead::Arm.key(),
             ),
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
-                "sector_straight",
+                SectorRead::Straight.key(),
             ),
         ] {
             let bracket = geom_core::k_stats::Bracket::open();

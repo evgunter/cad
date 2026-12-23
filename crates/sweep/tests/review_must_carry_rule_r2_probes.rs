@@ -124,7 +124,7 @@ fn ladder() -> Vec<(f64, Answer)> {
 fn check_payload(source: &geom_core::Indeterminate, margin: f64) {
     assert_eq!(
         source.predicate,
-        Some("tangent_second_order"),
+        Some(geom_brep::WedgeRead::SecondOrder.key()),
         "the refusal names the rule's one metered predicate"
     );
     let b = band();
@@ -339,7 +339,7 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
     };
     assert_eq!(
         (source.rung(), source.diag().predicate),
-        (MustCarryRung::Span, Some("wedge_contact_stations")),
+        (MustCarryRung::Span, Some(geom_brep::WedgeWalkRead::ContactStations.key())),
         "the escalation is the whole edge's, at no station's number: {source:?}"
     );
 }

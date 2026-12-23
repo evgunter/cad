@@ -559,7 +559,7 @@ mod tests {
     /// receives. One row per gate — a collapsed chord at the arm rung,
     /// a spike between distinct edges at the straightness rung.
     /// **The straightness margin's sign is the recourse's polarity.** A
-    /// corner whose bounds are too short to read decides `sector_straight`
+    /// corner whose bounds are too short to read decides `geom_brep::SectorRead::Straight`
     /// in band; the Boolean's ending offers a tighter tolerance exactly
     /// when a tighter one would decide the corner PASSING — a negative
     /// `cos θ`, a straight corner — and nothing on the spike side, where

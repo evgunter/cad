@@ -44,29 +44,17 @@ pub struct TorusData<T: Real> {
     pub ring: geom::RingTorus<T>,
 }
 
-/// **A datum of two tori's coincidence.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TorusDatum {
-    /// The axes' tilt, levered at the larger major radius.
-    AxisTilt,
-    /// The centre separation.
-    Centre,
-    /// The major-radius difference.
-    MajorRadius,
-    /// The minor-radius difference.
-    MinorRadius,
-}
-
-impl TorusDatum {
-    /// The row the datum is decided on.
-    #[must_use]
-    pub const fn row(self) -> &'static str {
-        match self {
-            Self::AxisTilt => "carrier_torus_axis_parallel",
-            Self::Centre => "carrier_torus_center",
-            Self::MajorRadius => "carrier_torus_major_radius",
-            Self::MinorRadius => "carrier_torus_minor_radius",
-        }
+geom_core::decisions! {
+    /// **A datum of two tori's coincidence.**
+    pub enum TorusDatum {
+        /// The axes' tilt, levered at the larger major radius.
+        AxisTilt,
+        /// The centre separation.
+        Centre,
+        /// The major-radius difference.
+        MajorRadius,
+        /// The minor-radius difference.
+        MinorRadius,
     }
 }
 

@@ -120,7 +120,9 @@
 //! held escalation if there is one, without reading the cells left.
 
 pub(crate) use crate::rows::GapRows;
+use crate::pair_section::torus::TorusPairRead;
 use geom::Conic as _;
+use geom_core::decision::Escalation;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::{decide, decide_reported, gate_rejection, straddle};
 use geom_core::{
@@ -131,14 +133,20 @@ use geom_core::{
 use crate::piece::{Side, Taylor, sign_change};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 
+geom_core::decisions! {
+    /// What the critical gap's sweep reads of its derivative.
+    pub enum GapSweepRead {
+        /// The derivative's slope keeps one sign.
+        TurnSlope,
+    }
+}
+
 /// The cells the first cut makes of the turn.
 const GAP_START: usize = 32;
 /// The most cells one sweep reads before it escalates.
 const GAP_CELLS: usize = 1 << 14;
 /// The window sizes a turn is tried at, each half the last.
 const GAP_WINDOWS: u32 = 32;
-/// `D′`'s sign at a halving towards a turn, proved.
-const GAP_TURN_SLOPE: &str = "pair_gap_turn_slope";
 
 /// **A torus's core circle**, swept by its angle, on the torus's own
 /// frame, whose basis is unit and square.
@@ -632,10 +640,10 @@ impl<T: Decide> Sweep<'_, T> {
         let big = self.core.circle.radius();
         let two = T::from_f64(2.0);
         let slope = |phi: T| read(self.core, self.spine, far, phi).g1.value;
-        let side = |phi: T| geom_core::k_stats::prove(GAP_TURN_SLOPE, Margin::sign_of(slope(phi)));
+        let side = |phi: T| geom_core::k_stats::prove(GapSweepRead::TurnSlope, Margin::sign_of(slope(phi)));
         let (a, b) = match side(lo) {
             Ok(start @ (Sign::Positive | Sign::Negative)) => {
-                sign_change(&|phi| Side::of(side(phi), start), (lo, hi))
+                sign_change(&|phi| Side::of(side(phi).map_err(Escalation::erased), start), (lo, hi))
             }
             // The turn is located inside `[lo, hi]` and bounds nothing:
             // an end whose slope is not proved leaves the whole of it.
@@ -864,7 +872,7 @@ mod tests {
         let got = sweep.floor_refusal(r, 1e-12);
         assert_eq!(
             got.predicate,
-            Some("ct_critical_gap_straddle"),
+            Some(TorusPairRead::CylinderGapStraddle.key()),
             "{got:?}: a gap within its rounding of a level refused off the straddle"
         );
     }

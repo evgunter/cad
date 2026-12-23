@@ -126,7 +126,7 @@ fn try_ball_less_a_tilted_slab(x0: f64, theta: f64) -> Result<Body<f64>, topo::B
 /// A ball less a tilted slab for the K corpus, or `None` where the cut
 /// refuses: it refuses only escalated on its section edge's departure
 /// from its partner (`Coincidence(SectorSide, …)` on
-/// `curve_face_departure`), the pose's own band question, and the row
+/// `geom_brep::WallRead::Departure`), the pose's own band question, and the row
 /// stands that body down saying so. Any other refusal is red.
 fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
     match try_ball_less_a_tilted_slab(x0, theta) {
@@ -145,9 +145,9 @@ fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
                 measured
                     && matches!(e, topo::BooleanError::Escalated { .. })
                     && read.contains("SectorSide")
-                    && read.contains("curve_face_departure"),
+                    && read.contains(geom_brep::WallRead::Departure.key()),
                 "the ball less a slab at {x0} turned {theta:e} at ε {}: pinned to refuse only at \
-                 x0 0.3 turned 0.3 at ε 1e-6, escalated on curve_face_departure; got {e:?}",
+                 x0 0.3 turned 0.3 at ε 1e-6, escalated on geom_brep::WallRead::Departure; got {e:?}",
                 Tol::witness().eps()
             );
             test_utils::vacuity::stood_down(
@@ -284,7 +284,7 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// δ 5e-2. The route decides nothing: a plane is the planar lane's and
 /// every other face the chart lane's, read off the surface's kind. A run
 /// records the chart lane's own reads of its faces' vertices against
-/// their charts' singular points (`chart_singularity_at_vertex`, the
+/// their charts' singular points (`geom_brep::ChartSingularityRead::AtVertex`, the
 /// ball's poles and the cone's apex, read by the walk's choice and the
 /// lattice's polygon), and the planar lane's frame of each plane face
 /// (`tess_chart_frame`: its outer loop's width, then its in-plane axis);

@@ -110,7 +110,7 @@ fn in_band_why() -> CrossWhy {
         diag: geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band().zero() + band().escalate()) / 2.0),
             band: band(),
-            predicate: Some("curve_face_pose_disc"),
+            predicate: Some(geom_brep::EdgeFacePose::Disc.key()),
             terminal_sliver: false,
         },
     })

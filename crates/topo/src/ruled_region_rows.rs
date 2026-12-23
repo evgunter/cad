@@ -898,8 +898,8 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// 25, one rim query whose frames split between a span-end refusal and an
 /// answer at the escalation itself; with the plane door's roots posed from
 /// the belly ([`geom::ConicPoly::roots_from`]), 29, each a frame that answers
-/// where another refuses (`curve_face_pose_plane_offset` or
-/// `curve_pair_span_end_chord` on the rim): none answers against another.
+/// where another refuses (`geom_brep::EdgeFacePose::PlaneOffset` or
+/// `geom_brep::SpanRead::EndChord` on the rim): none answers against another.
 /// Holding each leg's plane on its curve's normal (PR 7631) moves none
 /// of them: 25 on main with it, 29 here with both. That 29 was one
 /// machine's: 102 of the 480 queries enter or leave the count on one ulp

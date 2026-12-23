@@ -142,7 +142,7 @@ fn the_tilt_lever_does_not_depend_on_operand_order() {
         match cylinder_cylinder_section(a, b, &reach, band()) {
             Err(geom_brep::SectionError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some("cc_axes_parallel"),
+                Some(geom_brep::CcDecision::Parallel.key()),
                 "({label}): the section escalates on the axis row"
             ),
             other => panic!("({label}): the tilt levered across the reach is in band: {other:?}"),
@@ -150,7 +150,7 @@ fn the_tilt_lever_does_not_depend_on_operand_order() {
         match tangent_locus(a, b, reach, band()) {
             Err(geom_brep::TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some("cc_axes_parallel"),
+                Some(geom_brep::CcDecision::Parallel.key()),
                 "({label}): the witness escalates on the same row"
             ),
             other => panic!("({label}): the witness reads the same lever: {other:?}"),
@@ -202,7 +202,7 @@ fn a_measured_lever_reaches_the_pivots_distance() {
         match cylinder_cylinder_section(a, b, &reach.ball(), band()) {
             Err(geom_brep::SectionError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some("cc_axes_parallel"),
+                Some(geom_brep::CcDecision::Parallel.key()),
                 "({label}): the section escalates on the axis row"
             ),
             other => panic!("({label}): the tilt levered at the pivot is in band: {other:?}"),
@@ -272,7 +272,7 @@ fn wall_cut(
 }
 
 fn escalated(got: &Result<PlaneCylinderSection<f64>, geom_brep::SectionError>) -> bool {
-    matches!(got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some("pc_axis_plane_parallel"))
+    matches!(got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneCylinderParallel.key()))
 }
 
 fn bounded(got: &Result<PlaneCylinderSection<f64>, geom_brep::SectionError>) -> bool {
@@ -384,7 +384,7 @@ fn a_tangent_cut_turns_about_its_rulings_hinge_not_its_foot() {
 /// twice the escalation; the station pose puts the station between the
 /// two bounds. The rows that act on a Positive (the two aperture
 /// guards, the station admission) read the bound from below and refuse;
-/// `coc_axes_parallel`, which acts on its Zero, reads the bound from
+/// `geom_brep::SectionPoseRead::ConeCylinderParallel`, which acts on its Zero, reads the bound from
 /// above and routes the tilt to the general rung. Reading any of them at
 /// the other bound serves or routes otherwise, and the row goes red.
 #[test]
@@ -411,13 +411,13 @@ fn cone_cylinder_rows_each_read_their_side_of_the_extent() {
             Err(SectionError::ConeAtTheBand { what: w }) if w.contains(says) => {}
             other => panic!("{what}: refused at the band ({says}), got {other:?}"),
         };
-    // `coc_aperture_sin`: sin α = q.
+    // `geom_brep::SectionPoseRead::ConeCylinderSin`: sin α = q.
     degenerate(
         "a cone closing on its axis",
         cone_cylinder_section(&cone(q.asin(), Vec3::unit_y()), &coaxial, extent, b),
         "sin α",
     );
-    // `coc_aperture_cos`: cos α = q.
+    // `geom_brep::SectionPoseRead::ConeCylinderCos`: cos α = q.
     degenerate(
         "a cone opening to a plane",
         cone_cylinder_section(
@@ -428,7 +428,7 @@ fn cone_cylinder_rows_each_read_their_side_of_the_extent() {
         ),
         "cot α",
     );
-    // `coc_station_reach`: the station stands between the two bounds.
+    // `geom_brep::SectionPoseRead::ConeCylinderStation`: the station stands between the two bounds.
     let station = 0.25 / 0.5_f64.tan();
     let straddled = LeverBounds::Between {
         below: fixture_lever(0.5 * station),
@@ -438,7 +438,7 @@ fn cone_cylinder_rows_each_read_their_side_of_the_extent() {
         Err(SectionError::BeyondOperandExtent { .. }) => {}
         other => panic!("a station past the bound from below refuses, got {other:?}"),
     }
-    // `coc_axes_parallel`: the cylinder tilts by q about the apex.
+    // `geom_brep::SectionPoseRead::ConeCylinderParallel`: the cylinder tilts by q about the apex.
     let tilted = cyl(Vec3::new((1.0 - q * q).sqrt(), q, 0.0), 0.25);
     match cone_cylinder_section(&cone(0.5, Vec3::unit_y()), &tilted, extent, b) {
         Err(SectionError::RoutesToGeneralRung { why, .. }) if why.contains("tilted") => {}

@@ -1339,7 +1339,7 @@ mod tests {
             matches!(
                 &got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(diag)))
-                    if diag.predicate == Some("curve_face_pose_plane_offset")
+                    if diag.predicate == Some(geom_brep::EdgeFacePose::PlaneOffset.key())
             ),
             "{got:?}"
         );
@@ -1595,7 +1595,7 @@ mod tests {
     /// seams are squared as `a × (u × a)`: the 19 stand, and nine more
     /// queries on the parallel legs `v0` and `v1` (stations 0.02 to 0.95,
     /// eight `1e-8` inside and one outside) have one frame refuse at
-    /// `curve_face_pose_plane_offset` where another answers, the frames'
+    /// `geom_brep::EdgeFacePose::PlaneOffset` where another answers, the frames'
     /// last bits choosing which. The row asserts that no frame answers
     /// against another.
     const KEPT_TORUS: usize = 28;

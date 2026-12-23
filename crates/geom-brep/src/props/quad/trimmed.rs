@@ -2,6 +2,7 @@
 //! theorem on the trim loop's own chart image — its chords, lunes and
 //! pads, and the chord polygon's exact and composite rules.
 
+use crate::props::quad::run::QuadRead;
 use geom_core::Bounds;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
@@ -713,7 +714,7 @@ const TRIM_NC_WINDOW: &str = "trimmed lane's inner Newton–Cotes window — the
                               p_v ≤ 4; the composite arm is the OUTER rule's only";
 
 /// **`sign` of the chart-space monotonicity of one piece over its own
-/// chord**, decided under `props_trim_piece_monotone`.
+/// chord**, decided under `QuadRead::TrimPieceMonotone`.
 ///
 /// The margin is the control polygon's LEAST advance along the unit
 /// chord direction — a chart-space span, a convexity fact on the
@@ -766,7 +767,7 @@ fn piece_monotone<T: Decide>(
     // under-stating it can only fail to certify, never certify a
     // sliver.
     super::run::classify_len_as::<T>(
-        "props_trim_piece_monotone",
+        QuadRead::TrimPieceMonotone,
         Margin::metered(span, InfSpeed::new(rate)),
         band,
         PropsCheck::Inventory,
@@ -2659,7 +2660,7 @@ fn polygon_winding(cells: &[TrimCell]) -> f64 {
 /// Three certified steps, each a widening: the image's CHORDS (its own
 /// knots, then uniform at the round's lever), the LUNES between arc
 /// and chord (`A(B_k)·sup|f|` on the piece box, under the
-/// `props_trim_piece_monotone` row), and the chord polygon by Green's
+/// `QuadRead::TrimPieceMonotone` row), and the chord polygon by Green's
 /// `G_f`: its inner `v` rule exact, its outer `u` rule exact while
 /// `p_u + p_v ≤ 4` and the composite midpoint rule with its certified
 /// remainder past that (both [`chord_polygon_flux`]'s, by
@@ -5128,7 +5129,7 @@ mod tests {
 
     /// **Q13 — an in-band monotone verdict ESCALATES.**
     ///
-    /// Bisection halves the very span `props_trim_piece_monotone`
+    /// Bisection halves the very span `QuadRead::TrimPieceMonotone`
     /// meters, so a margin that sits in the ambiguity band arrives at
     /// the depth limit still in it: refining it is a four-level detour
     /// to a foregone refusal, and the refusal would misreport an
@@ -5160,7 +5161,7 @@ mod tests {
                 assert!(
                     cause
                         .predicate
-                        .is_some_and(|p| p == "props_trim_piece_monotone"),
+                        .is_some_and(|p| p == QuadRead::TrimPieceMonotone.key()),
                     "Q13: the escalation names the row that could not decide: {cause:?}"
                 );
             }

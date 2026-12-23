@@ -4346,7 +4346,7 @@ mod tests {
         let zero = 1e-9;
         let band = Band::new(zero, 1.4 * zero).unwrap();
         let decided = crate::validate::decide_reported(
-            "enters_material",
+            geom_brep::EntersRead::Enters,
             geom_core::Margin::of(1.5 * zero),
             band,
         )
@@ -4357,13 +4357,13 @@ mod tests {
             "the band decides it"
         );
         let moved = crate::validate::decide_reported(
-            "enters_material",
+            geom_brep::EntersRead::Enters,
             geom_core::Margin::of(-0.3 * zero),
             band,
         )
         .unwrap();
         let on = OnReading {
-            predicate: "enters_material",
+            predicate: geom_brep::EntersRead::Enters.key(),
             decided,
             by: crate::bound_side::TiedBy::Slack(crate::bound_side::Hidden::Across {
                 lower: moved,
@@ -6008,7 +6008,7 @@ mod tests {
                 DeclarationRead::Spent(GlueClass::Tangent)
             )
         );
-        assert_eq!(diag.predicate, Some("tangent_sector_order2"));
+        assert_eq!(diag.predicate, Some(geom_brep::EntersRead::SectorOrder2.key()));
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -6026,7 +6026,7 @@ mod tests {
 
     /// **A lever arm gate escalates as its own decision, on a real
     /// raise**: a bound read over a curved edge whose extent lies in the
-    /// band reaches `enters_material`'s arm rung before any side is
+    /// band reaches `geom_brep::EntersRead::Enters`'s arm rung before any side is
     /// read. The refusal names the arm's question and its lever, quotes
     /// the departure from the face the arm meters (the edge at 45°, so
     /// `extent/√2`), offers the tolerance that departure gives, which
@@ -6138,7 +6138,7 @@ mod tests {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
-        assert_eq!(diag.predicate, Some("enters_material_arm"));
+        assert_eq!(diag.predicate, Some(geom_brep::EntersRead::EntersArm.key()));
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -6265,7 +6265,7 @@ mod tests {
 
     // -----------------------------------------------------------------
     // The second-order Tangent lump (M9-3 PR-A item 4): three-outcome
-    // honest on the existing `tangent_sector_order2` rows, driven on
+    // honest on the existing `geom_brep::EntersRead::SectorOrder2` rows, driven on
     // raw carriers through the DEV-1 locus.
     // -----------------------------------------------------------------
 
@@ -6475,7 +6475,7 @@ mod tests {
         let inband_arm = (b.zero() * b.escalate()).sqrt().sqrt();
         match run(inband_arm) {
             Err(BooleanError::Escalated { diag, .. }) => {
-                assert_eq!(diag.predicate, Some("tangent_sector_order2"));
+                assert_eq!(diag.predicate, Some(geom_brep::EntersRead::SectorOrder2.key()));
             }
             other => panic!("an in-band sagitta must escalate: {other:?}"),
         }

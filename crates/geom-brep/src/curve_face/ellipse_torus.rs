@@ -25,6 +25,21 @@ use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::half_angle::SubdivisionRows;
 #[cfg(test)]
 use crate::roots::Unsettled;
+
+geom_core::decisions! {
+    /// What an ellipse's crossings of a torus read of the walk's
+    /// subdivision.
+    pub enum EllipseTorusRead {
+        /// A piece holds no root.
+        SubClear,
+        /// A piece is monotone.
+        SubMonotone,
+        /// The residual's side at a piece's end.
+        SubSide,
+        /// A piece is wider than the band.
+        SubWidth,
+    }
+}
 /// The torus arm's subdivision rows (module docs).
 pub(super) const TORUS_ROWS: SubdivisionRows = crate::rows::ELLIPSE_TORUS;
 

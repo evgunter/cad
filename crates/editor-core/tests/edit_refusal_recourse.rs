@@ -305,7 +305,7 @@ const WORDLESS: &[(&str, &[&str])] = &[
         // (`topo::bound_side`), a declared tangency's lump, a curve
         // against a plane, so no one decision's words are true of them.
         "one parting, several decisions",
-        &["tangent_sector_order2", "tangent_sector_order2_arm"],
+        &[geom_brep::EntersRead::SectorOrder2.key(), geom_brep::EntersRead::SectorOrder2Arm.key()],
     ),
     (
         // Filed: work/doctail/flip-reports-name-no-decision-for-most-predicates.md.
@@ -327,15 +327,15 @@ const WORDLESS: &[(&str, &[&str])] = &[
             geom_brep::CertifyRead::MappedSource.key(),
             geom_brep::CertifyRead::OnSurface1.key(),
             geom_brep::CertifyRead::OnSurface2.key(),
-            "dihedral_arm",
-            "dihedral_sign",
-            "dihedral_wedge",
-            "enters_material",
-            "enters_material_arm",
+            geom_brep::WedgeRead::Arm.key(),
+            geom_brep::WedgeRead::Sign.key(),
+            geom_brep::WedgeRead::Wedge.key(),
+            geom_brep::EntersRead::Enters.key(),
+            geom_brep::EntersRead::EntersArm.key(),
             sweep::ExtrusionRead::NormalComponent.key(),
             geom_brep::IntervalSpan::Forward.key(),
             sweep::CosurfaceRead::SidePlanes.key(),
-            "within_band",
+            geom_brep::WithinBandRead::Within.key(),
             geom_brep::CertifyRead::WitnessAtMid.key(),
             geom_brep::CertifyRead::WitnessOnSurface1.key(),
             geom_brep::CertifyRead::WitnessOnSurface2.key(),

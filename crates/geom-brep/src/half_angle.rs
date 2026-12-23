@@ -84,6 +84,7 @@
 //! division, the rescale, the depression) is left to its band decisions.
 
 pub use crate::rows::{HalfAngleRows, SubdivisionRows, TouchRows};
+use geom_core::decision::Escalation;
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::decide;
 use geom_core::ladder::{Answering, Climb, Rung, climb, decided};
@@ -1059,7 +1060,7 @@ fn subdivision<T: Decide>(
             let close = |l: T, r: T| {
                 let side = |t: T| {
                     geom_core::k_stats::prove(
-                        "half_angle_bisected_side",
+                        HalfAngleRead::BisectedSide,
                         Margin::sign_of(residual(t)),
                     )
                 };
@@ -1067,7 +1068,7 @@ fn subdivision<T: Decide>(
                     Ok(s @ (Sign::Positive | Sign::Negative)) => s,
                     _ => sl,
                 };
-                sign_change(&|t| Side::of(side(t), start), (l, r))
+                sign_change(&|t| Side::of(side(t).map_err(Escalation::erased), start), (l, r))
             };
             let (lo, hi) = close(l, r);
             // A root is reported on the copy of the turn nearest the arc's
@@ -1105,7 +1106,7 @@ fn subdivision<T: Decide>(
                 let reach = meter.f_per_metre_hi * (meter.residual)(root).magnitude();
                 let at_root = taylor(root);
                 let lever = at_root[1]
-                    .divisor("root_slack_slope_room")
+                    .divisor(HalfAngleRead::SlopeRoom)
                     .map_or(least_slope, |_| {
                         // Any width will do: `reach ≤ window · w` below is
                         // what admits the window's slope. The room is the one
@@ -1159,9 +1160,9 @@ fn subdivision<T: Decide>(
                     &|t| {
                         Side::of(
                             geom_core::k_stats::prove(
-                                "half_angle_turn_slope",
+                                HalfAngleRead::TurnSlope,
                                 Margin::sign_of(slope(t)),
-                            ),
+                            ).map_err(Escalation::erased),
                             Sign::Negative,
                         )
                     },

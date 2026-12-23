@@ -1336,7 +1336,7 @@ fn rim_of<T: Real>(carrier: &geom::Curve3<T>) -> Option<Rim<T>> {
 /// `face`'s own body**: the operand's material wedge there below π
 /// ([`geom_brep::Convexity::Convex`], decided at every station of the
 /// edge's own fold, [`crate::edge_wedge()`], under
-/// `dihedral_sign`). The junction's certificate that a face
+/// `geom_brep::WedgeRead::Sign`). The junction's certificate that a face
 /// leaving the rim along this face's backward direction lies outside
 /// this operand's material (`boolean::junction_of`).
 ///
@@ -2095,7 +2095,7 @@ mod arc_end_rows {
     ///   its corner: the boundary reading puts a point at the end only on
     ///   its raw chord, the distance the vertex pass reads to the corner.
     ///   The point beside the end escalates at `contains` on the end's
-    ///   straddle (`curve_pair_span_end_straddle`), and so does the touch
+    ///   straddle (`geom_brep::SpanRead::EndStraddle`), and so does the touch
     ///   piece through `departures`: a line along `x` through the point,
     ///   which crosses the cap's arc just past it, and a block's top in
     ///   the cap's plane whose left edge stands the same distance before
@@ -2122,7 +2122,7 @@ mod arc_end_rows {
         let (body, cap, end) = half_disc_cap(0.0, tol);
         let q = beside_the_arc_end(end, zero);
         let narrow = Band::new(zero, 1.25 * zero).unwrap();
-        let is_straddle = |d: &Indeterminate| d.predicate == Some("curve_pair_span_end_straddle");
+        let is_straddle = |d: &Indeterminate| d.predicate == Some(geom_brep::SpanRead::EndStraddle.key());
         assert!(
             matches!(
                 contains((&body, cap, PairSide::First), q, narrow),

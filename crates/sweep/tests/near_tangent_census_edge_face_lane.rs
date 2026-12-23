@@ -10,7 +10,7 @@
 //!
 //! both of which once escalated, and the boundary edge leaving the
 //! edge's end the other way, nearly collinear, which the crossing
-//! reading of the two segments escalated (`curve_pair_pose_offset`).
+//! reading of the two segments escalated (`geom_brep::EdgePairPose::Offset`).
 //! None of the three can make a cut, a pierce or an overlap there, so
 //! the lane passes them by. What the census still escalates on these
 //! bodies is the edge-edge lane's.

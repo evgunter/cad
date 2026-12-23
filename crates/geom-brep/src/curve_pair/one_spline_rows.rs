@@ -5,6 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_pair::walk::PairWalkRead;
 use std::sync::Arc;
 
 use geom::curves::one_foot::{HeldEnd, Settled};
@@ -131,7 +132,7 @@ fn a_changed_net_is_a_run_an_escalation_or_the_walks() {
     else {
         panic!("a difference in the band's gap escalates")
     };
-    assert_eq!(diag.predicate, Some("curve_pair_walk_one_spline"));
+    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.key()));
     let moved = against(&s_curve(0.5, 1.0)).unwrap();
     assert_eq!(moved.shared, None, "a moved net: no one curve");
     assert_eq!(moved.points.len(), 3, "a moved net: {:?}", moved.points);

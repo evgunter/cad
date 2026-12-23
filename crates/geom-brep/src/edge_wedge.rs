@@ -25,6 +25,10 @@
 //! ([`WedgeVerdict::InBand`]), tagged with the rung that raised it
 //! ([`crate::WedgeRung`]); no verdict is read past one.
 
+use crate::dihedral_side::WedgeChartRead;
+use crate::dihedral_side::SideRead;
+use crate::dihedral::WedgeRead;
+use crate::contact::ContactRead;
 use core::ops::ControlFlow;
 
 use geom_core::NonzeroSign;
@@ -91,7 +95,7 @@ pub enum WedgeVerdict {
         /// The sign every station decided.
         convexity: Convexity,
         /// The margin the first station's sign was decided on
-        /// (`dihedral_sign`).
+        /// (`WedgeRead::Sign`).
         margin: geom_core::MarginDiag,
     },
     /// Tangent at every station with the outward normals aligned: the
@@ -118,7 +122,7 @@ pub enum WedgeVerdict {
         /// [`Seam`](Self::Seam)'s.
         bend: Bend,
         /// The margin the first station's end was decided on
-        /// (`material_cusp_side`).
+        /// (`WedgeRead::CuspSide`).
         margin: geom_core::MarginDiag,
     },
     /// Tangent with the outward normals opposed and the jets osculating
@@ -203,7 +207,7 @@ impl ContactRefusal {
     /// The refusal as the wedge reads it. A contrary class is a
     /// disagreement: the reader and the stations each decide a class, and
     /// not the same one. The stations' fold has no class for that, so it
-    /// is relayed at [`WedgeRung::Span`] under `wedge_contact_stations`,
+    /// is relayed at [`WedgeRung::Span`] under `WedgeWalkRead::ContactStations`,
     /// the name a reader of the escalation tells the disagreement by: no
     /// class is carried, and the edge is not one that nothing reads.
     pub(crate) fn wedge(self, band: Band) -> WedgeRefusal {
@@ -211,7 +215,7 @@ impl ContactRefusal {
             Self::Wedge(refusal) => refusal,
             Self::Contrary => WedgeRefusal::InBand(WedgeEscalation::at(
                 WedgeRung::Span,
-                crate::dihedral_side::unread("wedge_contact_stations", band),
+                crate::dihedral_side::unread(WedgeWalkRead::ContactStations, band),
             )),
         }
     }
@@ -669,8 +673,8 @@ pub fn edge_wedge_over<T: Decide>(
     edge_wedge_over_as(walk, reach, band, Role::Choice)
 }
 
-/// [`edge_wedge_over`], each corner's sign (`dihedral_sign`)
-/// and each tangency's end (`material_cusp_side`) recorded as
+/// [`edge_wedge_over`], each corner's sign (`WedgeRead::Sign`)
+/// and each tangency's end (`WedgeRead::CuspSide`) recorded as
 /// `side`: the two reads that tell a reader which side of the edge its
 /// material lies on. A reader that builds from the side passes
 /// [`Role::Choice`] (the blend, whose ball rolls on it; tier 3, whose
@@ -732,7 +736,7 @@ impl StationStop {
             Self::Normal(diag) => WedgeEscalation::at(WedgeRung::Normal, diag),
             Self::Image => WedgeEscalation::at(
                 WedgeRung::Image,
-                crate::dihedral_side::unread("wedge_chart_image", band),
+                crate::dihedral_side::unread(WedgeChartRead::Image, band),
             ),
         }
     }
@@ -808,7 +812,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 }
                 _ => WedgeVerdict::InBand(WedgeEscalation::at(
                     WedgeRung::Span,
-                    crate::dihedral_side::unread("wedge_contact_stations", band),
+                    crate::dihedral_side::unread(WedgeWalkRead::ContactStations, band),
                 )),
             },
             Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
@@ -882,7 +886,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             band,
         );
         match read {
-            None if tangency => Err(span(crate::dihedral_side::unread("wedge_chart_span", band))),
+            None if tangency => Err(span(crate::dihedral_side::unread(WedgeChartRead::Span, band))),
             None => self
                 .covers(stations, reach, band)
                 .map(|()| None)
@@ -896,7 +900,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             // A crease whose sign jumps at a knot of a face's chart is no
             // one convexity, and no turn the stations' words name.
             Some(Ok(Contact::Crossings { .. })) => {
-                Err(span(crate::dihedral_side::unread("contact_crossing", band)))
+                Err(span(crate::dihedral_side::unread(ContactRead::Crossing, band)))
             }
             Some(Ok(Contact::Touching | Contact::Crossing(_))) => Err(ContactRefusal::Contrary),
         }
@@ -1010,7 +1014,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             let Some(sample) = span.read.iter().flatten().next().copied() else {
                 return Err(WedgeEscalation::at(
                     WedgeRung::Span,
-                    crate::dihedral_side::unread("wedge_chart_span", band),
+                    crate::dihedral_side::unread(WedgeChartRead::Span, band),
                 ));
             };
             self.carry(span.ends, reads, 0, &mut budget, reach, band)
@@ -1032,7 +1036,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
         band: Band,
     ) -> Result<(), WedgeEscalation> {
         use geom_core::ladder::{Answering, Climb, Rung, climb};
-        let unread = || crate::dihedral_side::unread("wedge_chart_span", band);
+        let unread = || crate::dihedral_side::unread(WedgeChartRead::Span, band);
         let [a, b] = ends;
         let (ta, tb) = (a.param(), b.param());
         let length = geom::carrier_speed::length_hi(self.carrier, ta, tb);
@@ -1068,12 +1072,12 @@ impl<T: Decide> WedgeWalk<'_, T> {
                     return Rung::kept(unread());
                 };
                 match crate::dihedral::decide_positive(
-                    "wedge_chart_span",
+                    WedgeChartRead::Span,
                     Margin::levered(carried - turn, arm.below()),
                     band,
                 ) {
                     Ok(()) => Rung::Answers(()),
-                    Err(cause) => Rung::kept(cause),
+                    Err(cause) => Rung::kept(cause.erased()),
                 }
             },
         );
@@ -1098,11 +1102,11 @@ impl<T: Decide> WedgeWalk<'_, T> {
         // The middle must read the crease's sign, the sign its ends read.
         let reference = held[0].x;
         crate::dihedral::decide_positive(
-            "wedge_chart_span",
+            WedgeChartRead::Span,
             Margin::levered(read.x * reference / reference.abs(), read.arm.below()),
             band,
         )
-        .map_err(|cause| WedgeEscalation::at(WedgeRung::Span, cause))?;
+        .map_err(|cause| WedgeEscalation::at(WedgeRung::Span, cause.erased()))?;
         self.carry(
             [a, middle],
             [reads[0], Some(read)],
@@ -1404,7 +1408,7 @@ impl<T: Decide> StationHook<T> for MaterialReads {
         let signed = material_kappa_rel(station.jet.kappa_rel, self.sense_plus);
         let (end, margin) = match recorded_as(self.end, || {
             decide_nonzero_reported(
-                "material_cusp_side",
+                WedgeRead::CuspSide,
                 Margin::sagitta(signed, station.arm),
                 self.band,
             )
@@ -1413,7 +1417,7 @@ impl<T: Decide> StationHook<T> for MaterialReads {
             Ok((NonzeroSign::Negative, margin)) => (WedgeEnd::Slit, margin),
             Err(cause) => {
                 return ControlFlow::Break(
-                    WedgeEscalation::at(WedgeRung::End, cause).at_station(i),
+                    WedgeEscalation::at(WedgeRung::End, cause.erased()).at_station(i),
                 );
             }
         };
@@ -1891,7 +1895,7 @@ mod tests {
             ),
             (
                 WedgeRung::End,
-                Some("material_cusp_side"),
+                Some(WedgeRead::CuspSide.key()),
                 Some(Sign::Zero),
                 false
             )
@@ -1998,7 +2002,7 @@ mod tests {
         match edge_wedge_over(&walk, reach, band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Span);
-                assert_eq!(stop.diag().predicate, Some("wedge_chart_span"));
+                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Span.key()));
                 assert!(stop.diag().margin.is_invalid(), "unread: {stop:?}");
             }
             other => panic!("a spline face's crease certified unbounded: {other:?}"),
@@ -2099,7 +2103,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Image);
-                assert_eq!(stop.diag().predicate, Some("wedge_chart_image"));
+                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Image.key()));
                 assert_eq!(stop.station(), Some(1));
             }
             other => panic!("no image: {other:?}"),
@@ -2137,7 +2141,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(stop.diag().predicate, Some("wedge_chart_conditioning"));
+                assert_eq!(stop.diag().predicate, Some(WedgeChartRead::Conditioning.key()));
             }
             other => panic!("sheared: {other:?}"),
         }
@@ -2169,7 +2173,7 @@ mod tests {
         match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(stop.diag().predicate, Some("dihedral_side_regular"));
+                assert_eq!(stop.diag().predicate, Some(SideRead::Regular.key()));
             }
             other => panic!("irregular: {other:?}"),
         }
@@ -3188,7 +3192,7 @@ mod tests {
                 lazy,
                 WedgeVerdict::InBand(e)
                     if e.rung() == WedgeRung::Span
-                        && e.diag().predicate == Some("contact_touch_straddle")
+                        && e.diag().predicate == Some(ContactRead::TouchStraddle.key())
             ),
             "{lazy:?}"
         );

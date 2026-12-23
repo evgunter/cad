@@ -8,12 +8,12 @@
 //! the bound itself:
 //!
 //! - every **rim**, of every kind, where the rim is classified, as
-//!   `props_rim_span_forward` / `props_rim_span_winding` — the cylinder
+//!   `geom_brep::RimRead::SpanForward` / `geom_brep::RimRead::SpanWinding` — the cylinder
 //!   and torus charts sum rim spans into `Δu`, the cone's sum is
 //!   required consistent and closed, and a rim's span is the face's
 //!   `Δu` candidate on every kind;
 //! - a torus meridian carried by **one** edge, as
-//!   `props_meridian_span_forward` / `props_meridian_span_winding` —
+//!   `geom_brep::MeridianRead::SpanForward` / `geom_brep::MeridianRead::SpanWinding` —
 //!   the sphere doors' names for the same per-edge question, at the
 //!   meridian's own radius (the minor radius).
 //!
@@ -50,9 +50,9 @@ const S1: f64 = 0.009;
 const V0: f64 = -0.2;
 const DV: f64 = 0.7;
 
-const RIM_WINDING: &str = "props_rim_span_winding";
-const MERIDIAN_WINDING: &str = "props_meridian_span_winding";
-const MERIDIAN_FORWARD: &str = "props_meridian_span_forward";
+const RIM_WINDING: &str = geom_brep::RimRead::SpanWinding.key();
+const MERIDIAN_WINDING: &str = geom_brep::MeridianRead::SpanWinding.key();
+const MERIDIAN_FORWARD: &str = geom_brep::MeridianRead::SpanForward.key();
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()

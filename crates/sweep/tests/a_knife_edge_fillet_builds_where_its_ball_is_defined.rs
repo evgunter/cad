@@ -313,7 +313,7 @@ fn a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it() {
 /// **A knife's end is the blend's own building decision**: the end the
 /// fold reads picks the side the ball rests on (a cusp's in the material,
 /// as a convex link's; a slit's in the void, as a concave link's), so the
-/// blend records its `material_cusp_side` as a choice, which the flip lane
+/// blend records its `geom_brep::WedgeRead::CuspSide` as a choice, which the flip lane
 /// reads, and none of it as a check. The link carries that reading as its
 /// convexity margin.
 #[test]
@@ -338,14 +338,14 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
         let link = verdict.chains[0].first();
         assert_eq!(link.convexity, want, "{what} (horn sign {sign})");
         assert_eq!(
-            link.convexity_margin.predicate, "material_cusp_side",
+            link.convexity_margin.predicate, geom_brep::WedgeRead::CuspSide.key(),
             "{what}"
         );
         let named = |role| {
             recorded
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == "material_cusp_side" && v.role == role)
+                .filter(|v| v.predicate == geom_brep::WedgeRead::CuspSide.key() && v.role == role)
                 .count()
         };
         assert!(

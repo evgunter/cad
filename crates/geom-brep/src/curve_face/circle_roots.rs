@@ -20,18 +20,18 @@
 //! `θ = φ ± acos(−c₀/A₁)`. Its class is decided on that range by the
 //! pose (`super::pose`, the zero lane's rungs, all in residual metres):
 //!
-//! - **noise** (`curve_face_pose_noise`) — the larger of the extremes'
+//! - **noise** (`EdgeFacePose::Noise`) — the larger of the extremes'
 //!   error bounds definitely past the escalation threshold, or not
 //!   readable at all, refuses: every decision below reads the extremes,
 //!   and the representation cannot resolve what the band asks of them.
-//! - **coaxial** (`curve_face_pose_coaxial`) — the swing `A₁` in the zero
+//! - **coaxial** (`EdgeFacePose::Coaxial`) — the swing `A₁` in the zero
 //!   band: the residual is `c₀` to within `A₁` plus that error, a
-//!   constant whose ends (`curve_face_pose_constant`) definitely
+//!   constant whose ends (`EdgeFacePose::Constant`) definitely
 //!   one-signed are apart, both in the zero band lie on the surface, and
 //!   otherwise fall through to the extremes. Read at `c₀` alone, an
 //!   in-band spread can cross zero while `c₀` sits past the escalation
 //!   threshold whenever `K` is near 1.
-//! - **extreme** (`curve_face_pose_extreme`), on `lo` and `hi`, each read
+//! - **extreme** (`EdgeFacePose::Extreme`), on `lo` and `hi`, each read
 //!   as the interval its error bound spans — definitely one-signed is
 //!   apart, definitely straddling is two roots, an end in the gap
 //!   escalates, and an extreme in the zero band is a graze, whose
@@ -184,7 +184,7 @@ impl<T: Decide> FirstHarmonic<T> {
         self.lo.magnitude().max(self.hi.magnitude())
     }
 
-    /// The noise the pose's meter reads (`curve_face_pose_noise`): the
+    /// The noise the pose's meter reads (`EdgeFacePose::Noise`): the
     /// larger of the extremes' error bounds, a bound on the residual's
     /// error at every `θ`.
     pub fn noise(&self) -> T {

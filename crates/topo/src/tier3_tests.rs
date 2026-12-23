@@ -2272,7 +2272,7 @@ fn revert_maps_the_legal_cusp_to_the_legal_slit() {
 /// - in-band (κ_rel = 24ε levered at the faces' reach, half the
 ///   seam, so the sagitta margin is 3ε at every CI ε row) — the
 ///   honest escalation, naming
-///   `tangent_second_order`, and NOT a refusal: ε-tightening escalates
+///   `geom_brep::WedgeRead::SecondOrder`, and NOT a refusal: ε-tightening escalates
 ///   an edge, it never flips a valid body to invalid.
 #[test]
 fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
@@ -2300,7 +2300,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::SecondOrder,
                 cause: Indeterminate {
-                    predicate: Some("tangent_second_order"),
+                    predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
                     ..
                 },
                 ..
@@ -2373,12 +2373,12 @@ fn check_4_and_the_rim_read_the_wedge_through_the_one_fold() {
         }
     };
     let reads = [
-        "\"tangent_second_order\"",
-        "tangent_second_order(",
+        "\"geom_brep::WedgeRead::SecondOrder\"",
+        "geom_brep::WedgeRead::SecondOrder(",
         "tangent_jet(",
         "classify_dihedral(",
         ".convexity(",
-        "\"dihedral_sign\"",
+        "\"geom_brep::WedgeRead::Sign\"",
         ".pairing(",
         "gradient_alignment(",
         "normals_alignment(",
@@ -2386,8 +2386,8 @@ fn check_4_and_the_rim_read_the_wedge_through_the_one_fold() {
         "material_kappa_rel(",
     ];
     let material = [
-        "\"material_cusp_side\"",
-        "\"material_wedge_side\"",
+        "\"geom_brep::WedgeRead::CuspSide\"",
+        "\"geom_brep::WedgeRead::MaterialSide\"",
         "folded_lever_arm(",
     ];
     scan(
@@ -2504,7 +2504,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some("tangent_second_order")
+                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.key())
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2516,7 +2516,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                 ValidationError::SliverDihedral {
                     check: crate::validate::WedgeCheck::SecondOrder,
                     cause: Indeterminate {
-                        predicate: Some("tangent_second_order"),
+                        predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
                         ..
                     },
                     ..

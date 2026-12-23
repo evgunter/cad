@@ -8675,7 +8675,7 @@ mod declaration_order_rows {
             BooleanDecision::ArcTorusRoots,
             "the lane's own decision"
         );
-        assert_eq!(diag.predicate, Some("curve_face_pose_torus_plane_height"));
+        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::TorusPlaneHeight.key()));
         let text = got.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.starts_with(
@@ -8816,7 +8816,7 @@ mod wall_root_tests {
             panic!("the lane escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::WallRoots(WallRung::Discriminant));
-        assert_eq!(diag.predicate, Some("curve_face_pose_disc"));
+        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::Disc.key()));
         let text =
             BooleanError::Escalated { decision, diag }.render(geom_brep::recourse::Reading::Build);
         assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
@@ -9769,7 +9769,7 @@ mod arc_end_rows {
         );
         assert!(
             matches!(&got, Err(crate::boolean::BooleanError::Escalated { diag, .. })
-                if diag.predicate == Some("curve_pair_span_end_straddle")),
+                if diag.predicate == Some(geom_brep::SpanRead::EndStraddle.key())),
             "the root's placement escalates on the end's straddle: {got:?}"
         );
     }
@@ -9899,7 +9899,7 @@ mod spline_face_rows {
         let point = Point3::new((u + off).cos(), (u + off).sin(), 0.5);
         let meeting = |along: f64| {
             let (admitted, ()) = decide_admit::<f64, ()>(
-                "spline_face_root_on",
+                geom_brep::SplineFaceRead::RootOn.key(),
                 0.5,
                 &geom_core::test_support::enclosure((0.5, 0.5), along),
                 band(),
@@ -10858,7 +10858,7 @@ mod conic_root_lane_tests {
     //! Each surface arm of the conic × quadric door escalates as its own
     //! decision (`cross`'s refusal through [`super::crossing_mapped`]): a circle
     //! coaxial with the surface, whose residual is a constant the band
-    //! reads in its gap at its extremes (`curve_face_pose_extreme`).
+    //! reads in its gap at its extremes (`geom_brep::EdgeFacePose::Extreme`).
 
     use super::{BooleanDecision, BooleanError, crossing_mapped};
     use geom_core::{Band, Point3, Tol, Vec3};
@@ -10908,7 +10908,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &sphere),
             (
                 BooleanDecision::ArcSphereRoots,
-                Some("curve_face_pose_constant")
+                Some(geom_brep::EdgeFacePose::Constant.key())
             )
         );
     }
@@ -10929,7 +10929,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &wall),
             (
                 BooleanDecision::ArcCylinderRoots,
-                Some("curve_face_pose_constant")
+                Some(geom_brep::EdgeFacePose::Constant.key())
             )
         );
     }
@@ -10952,7 +10952,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &cone),
             (
                 BooleanDecision::ArcConeRoots,
-                Some("curve_face_pose_constant")
+                Some(geom_brep::EdgeFacePose::Constant.key())
             )
         );
     }
@@ -11741,7 +11741,7 @@ mod end_rule_rows {
             let got = read(pole, into(sin), along);
             assert!(
                 matches!(&got, Err(BooleanError::Escalated { diag, .. })
-                    if diag.predicate == Some("curve_pair_span_end_chord")),
+                    if diag.predicate == Some(geom_brep::SpanRead::EndChord.key())),
                 "a root {along}ε along from a start {}ε off: {got:?}",
                 along * sin
             );

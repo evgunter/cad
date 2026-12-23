@@ -176,6 +176,7 @@
 pub use closed_bound::ClosedBoundRead;
 pub use projected::ProjectedRead;
 pub use spline_incidence::SplineChartRead;
+use crate::ssi::certify::SectionLimbRead;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
@@ -18391,7 +18392,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("ssi_hull_sup_chart"),
+            predicate: Some(SectionLimbRead::HullSupChart.key()),
             terminal_sliver: false,
         };
         for margin in [cause.margin, geom_core::MarginDiag::INVALID] {

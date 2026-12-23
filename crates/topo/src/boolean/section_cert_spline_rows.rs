@@ -360,7 +360,7 @@ fn a_graze_is_refused_by_name() {
     let trough = net(&|i, j| g[i] - 0.25 * f64::from(u8::try_from(j).unwrap()));
     let s = read(&level(0.0), &trough);
     assert!(
-        matches!(s, Section::Tangent("ssi_boundary_crossing")),
+        matches!(s, Section::Tangent(geom_brep::BoundaryRead::Crossing.key())),
         "the graze is a tangency: {s:?}"
     );
 }
@@ -602,7 +602,7 @@ fn a_spline_wall_touching_a_sphere_is_read_as_a_touch() {
         panic!("a touch: {s:?}");
     };
     assert!(
-        t.name == "spline_critical_value" && (t.at - p(0.5, 0.5, 0.0)).norm() <= 1e-6,
+        t.name == geom_brep::NurbsSectionRead::CriticalValue.key() && (t.at - p(0.5, 0.5, 0.0)).norm() <= 1e-6,
         "the touch at the dome's top: {t:?}"
     );
 }

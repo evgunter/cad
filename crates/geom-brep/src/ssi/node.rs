@@ -16,6 +16,7 @@
 //! chain's end box by it ([`node_box`]): a chain ending at a node ends
 //! in a box over which the claim is the node's own reading.
 
+use crate::pair_section::spline_implicit::NurbsSectionRead;
 use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
@@ -363,7 +364,7 @@ impl Isolated {
 /// zero proved alone in a cut box (`K` strictly inside it) is `x`'s only
 /// one, and a cut that empties proves `x` holds none. Over the box it
 /// contracts to, `φ` in metres is decided against the band
-/// (`spline_critical_value`), and where it is decided zero the Hessian's
+/// (`NurbsSectionRead::CriticalValue`), and where it is decided zero the Hessian's
 /// determinant decides a touch (positive) or a node (negative).
 pub(crate) fn isolate(jets: &Jets<'_>, phi: &ImplicitForm, x: UvRect, band: Band) -> Isolated {
     isolate_split(jets, phi, x, 1, band)
@@ -430,10 +431,10 @@ fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band)
         return undecided;
     }
     let margin =
-        match decide_magnitude_reported("spline_critical_value", Margin::of(at.ceiling), band) {
+        match decide_magnitude_reported(NurbsSectionRead::CriticalValue, Margin::of(at.ceiling), band) {
             Ok((Magnitude::Zero, margin)) => margin,
             Ok((Magnitude::Positive, _)) => return Isolated::Past,
-            Err(why) => return Isolated::InBand(at_mid, why),
+            Err(why) => return Isolated::InBand(at_mid, why.erased()),
         };
     let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
     let kind = if !det.is_certified() {

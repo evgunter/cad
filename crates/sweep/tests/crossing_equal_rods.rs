@@ -287,7 +287,7 @@ fn offsetting_the_mitred_wall_refuses_typed() {
 /// answers it as lying on that wall, as the curved lane answers an arc
 /// lying on a face's carrier, and `A ∪ B` at spins `(0, 0)` builds. The
 /// row reads the decision the op took: the bisector plane's offset
-/// (`curve_face_pose_plane_offset`).
+/// (`geom_brep::EdgeFacePose::PlaneOffset`).
 #[test]
 fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
     let tol = Tol::witness();
@@ -299,7 +299,7 @@ fn the_mitred_rim_lies_on_the_crossing_wall_through_its_bisector_plane() {
     );
     let decided = |name: &str| rec.recorded().verdicts.iter().any(|v| v.predicate == name);
     assert!(
-        decided("curve_face_pose_plane_offset"),
+        decided(geom_brep::EdgeFacePose::PlaneOffset),
         "the bisector plane's offset is decided"
     );
 }

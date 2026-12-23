@@ -29,7 +29,7 @@
 //! the axis, and its distance from the double cone is critical only at
 //! its feet on the two whole lines of the cone in its meridian plane,
 //! `g± = ρ cos α ∓ h sin α` from it (each line lies on the double cone,
-//! so each foot is on the surface). So `|g±| − R` (`kc_sphere_tangency`)
+//! so each foot is on the surface). So `|g±| − R` (`ConeDecision::SphereTangency`)
 //! decides each tangency. These with the apex margin are every critical
 //! value of the sweep's clearance `R − δ(φ)` (`δ` the ruling's distance
 //! from `c`, critical on the two meridian rulings and where the foot of
@@ -89,83 +89,98 @@ use super::{
 use crate::ExtentBall;
 use crate::intersect::SectionError;
 
-/// **The questions a cone pair's pose decides.**
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConeDecision {
-    /// `kc_cone_aperture_sin`: a cone's `sin α` levered across the
-    /// region, definitely positive.
-    ApertureSin,
-    /// `kc_cone_aperture_cos`: its `cos α`, likewise.
-    ApertureCos,
-    /// `kc_generator_along_axis`: `|d·â| − cos α` levered across the
-    /// region, a generator along the cylinder's axis at `Zero`.
-    GeneratorAlongAxis,
-    /// `kc_apexes_apart`: two cones' apexes' distance.
-    ApexesApart,
-    /// `kc_axes_parallel`: two cones' `‖â₁ × â₂‖` levered across the
-    /// region.
-    AxesParallel,
-    /// `kc_aperture_equality`: parallel axes, `cos²α₁ − cos²α₂` levered.
-    ApertureEquality,
-    /// `kc_apex_on_partner`: the partner's residual at the ruled cone's
-    /// apex, in metres.
-    ApexOnPartner,
-    /// `kc_partner_apex_on_cone`: the ruled cone's residual at the
-    /// partner cone's apex.
-    PartnerApexOnCone,
-    /// `kc_apex_form`: the determinant of the cone's form on the
-    /// partner's tangent plane at the apex, levered.
-    ApexForm,
-    /// `kc_sphere_on_axis`: the sphere's centre's distance from the
-    /// cone's axis, the coaxial pose at `Zero`.
-    SphereOnAxis,
-    /// `kc_sphere_tangency`: `|g±| − R`, the sphere's centre's distance
-    /// from each of the cone's two lines in its meridian plane, less the
-    /// radius.
-    SphereTangency,
-    /// `kc_sphere_between_nappes`: `ρ cos α − |h| sin α`, the sphere's
-    /// centre's elevation off the double cone, positive between the
-    /// nappes.
-    SphereBetweenNappes,
+geom_core::decisions! {
+    /// **The questions a cone pair's pose decides.**
+    pub enum ConeDecision {
+        /// A cone's `sin α` levered across the region, definitely
+        /// positive.
+        ApertureSin,
+        /// [`ConeDecision::ApertureSin`]'s reading across the
+        /// swing, from below.
+        ApertureSinFloor,
+        /// Its `cos α`, likewise.
+        ApertureCos,
+        /// [`ConeDecision::ApertureCos`]'s reading across the
+        /// swing, from below.
+        ApertureCosFloor,
+        /// `|d·â| − cos α` levered across the region, a generator
+        /// along the cylinder's axis at `Zero`.
+        GeneratorAlongAxis,
+        /// [`ConeDecision::GeneratorAlongAxis`]'s reading across
+        /// the swing, from below.
+        GeneratorAlongAxisFloor,
+        /// Two cones' apexes' distance.
+        ApexesApart,
+        /// [`ConeDecision::ApexesApart`]'s reading across the
+        /// swing, from below.
+        ApexesApartFloor,
+        /// Two cones' `‖â₁ × â₂‖` levered across the region.
+        AxesParallel,
+        /// [`ConeDecision::AxesParallel`]'s reading across the
+        /// swing, from below.
+        AxesParallelFloor,
+        /// Parallel axes, `cos²α₁ − cos²α₂` levered.
+        ApertureEquality,
+        /// [`ConeDecision::ApertureEquality`]'s reading across
+        /// the swing, from below.
+        ApertureEqualityFloor,
+        /// The partner's residual at the ruled cone's apex, in
+        /// metres.
+        ApexOnPartner,
+        /// [`ConeDecision::ApexOnPartner`]'s reading across the
+        /// swing, from below.
+        ApexOnPartnerFloor,
+        /// The ruled cone's residual at the partner cone's apex.
+        PartnerApexOnCone,
+        /// [`ConeDecision::PartnerApexOnCone`]'s reading across
+        /// the swing, from below.
+        PartnerApexOnConeFloor,
+        /// The determinant of the cone's form on the partner's
+        /// tangent plane at the apex, levered.
+        ApexForm,
+        /// [`ConeDecision::ApexForm`]'s reading across the swing,
+        /// from below.
+        ApexFormFloor,
+        /// The sphere's centre's distance from the cone's axis,
+        /// the coaxial pose at `Zero`.
+        SphereOnAxis,
+        /// [`ConeDecision::SphereOnAxis`]'s reading across the
+        /// swing, from below.
+        SphereOnAxisFloor,
+        /// `|g±| − R`, the sphere's centre's distance from each
+        /// of the cone's two lines in its meridian plane, less
+        /// the radius.
+        SphereTangency,
+        /// [`ConeDecision::SphereTangency`]'s reading across the
+        /// swing, from below.
+        SphereTangencyFloor,
+        /// `ρ cos α − |h| sin α`, the sphere's centre's elevation
+        /// off the double cone, positive between the nappes.
+        SphereBetweenNappes,
+        /// [`ConeDecision::SphereBetweenNappes`]'s reading across
+        /// the swing, from below.
+        SphereBetweenNappesFloor,
+    }
 }
 
 impl ConeDecision {
-    /// The decision's K-funnel name.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::ApertureSin => "kc_cone_aperture_sin",
-            Self::ApertureCos => "kc_cone_aperture_cos",
-            Self::GeneratorAlongAxis => "kc_generator_along_axis",
-            Self::ApexesApart => "kc_apexes_apart",
-            Self::AxesParallel => "kc_axes_parallel",
-            Self::ApertureEquality => "kc_aperture_equality",
-            Self::ApexOnPartner => "kc_apex_on_partner",
-            Self::PartnerApexOnCone => "kc_partner_apex_on_cone",
-            Self::ApexForm => "kc_apex_form",
-            Self::SphereOnAxis => "kc_sphere_on_axis",
-            Self::SphereTangency => "kc_sphere_tangency",
-            Self::SphereBetweenNappes => "kc_sphere_between_nappes",
-        }
-    }
-
     /// The decision's floor row, where it is read across its rounding
     /// (`decide_across_reported`): its far row's name, `_floor`.
     #[must_use]
-    pub const fn floor(self) -> &'static str {
+    pub const fn floor(self) -> Self {
         match self {
-            Self::ApertureSin => "kc_cone_aperture_sin_floor",
-            Self::ApertureCos => "kc_cone_aperture_cos_floor",
-            Self::GeneratorAlongAxis => "kc_generator_along_axis_floor",
-            Self::ApexesApart => "kc_apexes_apart_floor",
-            Self::AxesParallel => "kc_axes_parallel_floor",
-            Self::ApertureEquality => "kc_aperture_equality_floor",
-            Self::ApexOnPartner => "kc_apex_on_partner_floor",
-            Self::PartnerApexOnCone => "kc_partner_apex_on_cone_floor",
-            Self::ApexForm => "kc_apex_form_floor",
-            Self::SphereOnAxis => "kc_sphere_on_axis_floor",
-            Self::SphereTangency => "kc_sphere_tangency_floor",
-            Self::SphereBetweenNappes => "kc_sphere_between_nappes_floor",
+            Self::ApertureSin => Self::ApertureSinFloor,
+            Self::ApertureCos => Self::ApertureCosFloor,
+            Self::GeneratorAlongAxis => Self::GeneratorAlongAxisFloor,
+            Self::ApexesApart => Self::ApexesApartFloor,
+            Self::AxesParallel => Self::AxesParallelFloor,
+            Self::ApertureEquality => Self::ApertureEqualityFloor,
+            Self::ApexOnPartner => Self::ApexOnPartnerFloor,
+            Self::PartnerApexOnCone => Self::PartnerApexOnConeFloor,
+            Self::ApexForm => Self::ApexFormFloor,
+            Self::SphereOnAxis => Self::SphereOnAxisFloor,
+            Self::SphereTangency => Self::SphereTangencyFloor,
+            Self::SphereBetweenNappes => Self::SphereBetweenNappesFloor,
         }
     }
 }
@@ -783,7 +798,7 @@ impl<T: Decide> ConeRuledPose<T> {
     }
 
     /// **The tangency the pose decided**, if any: a sphere partner's
-    /// closed-form `kc_sphere_tangency` decided `Zero`. A cylinder or cone
+    /// closed-form `ConeDecision::SphereTangency` decided `Zero`. A cylinder or cone
     /// partner's tangency is the sweep's, on the section.
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         let margin = match self.tangent.as_ref()? {

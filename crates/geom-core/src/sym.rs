@@ -271,7 +271,7 @@
 //! | document | M10-9 | M10-10 | over the band at ceiling + δ |
 //! | --- | --- | --- | --- |
 //! | two-hole plate | `7.81e2 · ε` | **0.2368 / 0.2631 / 0.2631 of its REAL study** (the three rows) | `AssertionRead::Bound` — the web assertion, `[−2.1e-9, 2.0e-4]` at `1e-9` |
-//! | R1 annulus | `7.81e2 · ε` | **0.6963 / 0.8416 / 0.8415 of its real study** | `dihedral_wedge` `[1.0e-5, 5.3e-2]` at `1e-6`; `profile::Gate::ArcDiameterClearance` `[−5.6e-8, 8.4e-4]` at the finer rows |
+//! | R1 annulus | `7.81e2 · ε` | **0.6963 / 0.8416 / 0.8415 of its real study** | `geom_brep::WedgeRead::Wedge` `[1.0e-5, 5.3e-2]` at `1e-6`; `profile::Gate::ArcDiameterClearance` `[−5.6e-8, 8.4e-4]` at the finer rows |
 //! | R2 link | `4.93e2 · ε` | unmoved | `geom_brep::CertifyRead::MappedSource` |
 //! | R2 filleted bracket | `3.87e2 · ε` | unmoved | `geom_brep::CertifyRead::MappedSource` |
 //! | R2 rounded pad | `2.08e3 · ε` | `[2.4990e3, 2.5010e3] · ε` | `profile::Gate::LineSpan` (identity-shaped) |
@@ -328,7 +328,7 @@
 //! twenty-seven, rule G the other nine, and rule G's exact quotient the
 //! boss's last value-free residual (`profile::Gate::ArcSpan`), so the boss's ceiling
 //! is `0.5024`, `0.7267` and `0.7271` of its REAL study at ε = 1e-6,
-//! 1e-9 and 1e-12, bounded by a real margin (`dihedral_wedge`). What stands at a parameter bulge is the sign of
+//! 1e-9 and 1e-12, bounded by a real margin (`geom_brep::WedgeRead::Wedge`). What stands at a parameter bulge is the sign of
 //! `b` and of the apothem, and freezes: the ring at `fl(0.4)`, and the
 //! term and degree budgets on the dyadic `0.5` control —
 //! `work/decide/rule-d-reaches-the-unit-bulge-only`.
@@ -434,7 +434,7 @@
 //! degree 27 over 298 at degree 28, and `440² > MAX_TERMS`: with the
 //! rule on that node is built, the predicate goes 24/0/0/1 → 33/0/0/0
 //! — every decision a THEOREM — and the document's refusal moves on to
-//! a `newell_plane_residual` straddle, a wall this rule does not reach
+//! a `geom_brep::NewellRead::PlaneResidual` straddle, a wall this rule does not reach
 //! (`work/sym/the-tilt-u-newell-residual-is-the-next-wall`). Under
 //! `Pinned` the same document certifies at both dials and the rule
 //! moves 122 decisions out of `numeric` into `symbolic_zero`
@@ -451,7 +451,7 @@
 //! under `Guided` at `half = 1e-3` the refused `geom_brep::CertifyRead::EndpointEnd`
 //! (28/0/0/1 on the start cap, 24/0/0/1 on `FlipZ`) is 33/0/0/0, every
 //! decision a theorem, and the refusal moves on to a
-//! `newell_plane_residual` straddle 32/0/0/1 — `FlipZ`'s is the end
+//! `geom_brep::NewellRead::PlaneResidual` straddle 32/0/0/1 — `FlipZ`'s is the end
 //! cap's residual exactly mirrored (the same DAG, enclosure
 //! `[−5.744e-2, 5.744e-2]`), the start cap's is its OWN residual
 //! (`[−3.0416e-2, 3.0464e-2]`) that matches by the predicate's decision
@@ -894,7 +894,7 @@
 //! predicates.
 //!
 //! **IMPLICIT — 3**, and this is the census's load-bearing claim:
-//! `ssi_on_locus` and `ssi_on_locus_foot` (a marched intersection
+//! `geom_brep::SectionLimbRead::OnLocus` and `geom_brep::SectionLimbRead::OnLocusFoot` (a marched intersection
 //! point's residual and the foot of its projection, the plane × NURBS
 //! lane's chart-image foot among them) and `offset_corner_on_surface`
 //! (an offset corner found by a root solve) — EXACTLY the quantities
@@ -935,13 +935,13 @@
 //! Both sweeps filter on WORDS, so a predicate whose name contains none
 //! of them is invisible to the instrument however much it decides. Five
 //! such names appear in the driver's own K CSV:
-//! `newell_plane_residual` (1,584 symbolic decisions),
+//! `geom_brep::NewellRead::PlaneResidual` (1,584 symbolic decisions),
 //! `profile::Gate::SegmentStraightness` (1,650), `geom_brep::CertifyRead::WitnessAtMid` (1,377),
-//! `dihedral_wedge`, and `profile::Gate::ArcDiameterClearance`.
+//! `geom_brep::WedgeRead::Wedge`, and `profile::Gate::ArcDiameterClearance`.
 //!
-//! Two of them are not a footnote. **`dihedral_wedge` is what sets the
+//! Two of them are not a footnote. **`geom_brep::WedgeRead::Wedge` is what sets the
 //! slab's certification ceiling** — it lands in the band over a wide box
-//! — and `newell_plane_residual`'s INVALID arm is what a one-leaf replay
+//! — and `geom_brep::NewellRead::PlaneResidual`'s INVALID arm is what a one-leaf replay
 //! of a still wider box fails on. So the predicate that bounds
 //! certification today is one this census was structurally unable to
 //! name, which says the instrument answers "which identity-shaped
@@ -1886,8 +1886,8 @@ impl SymRules {
     /// | F, the manifest sign (`manifest_sign`, SYM-8) | none: shut alone (every other rule as shipped) it moves no receipt, split or ceiling on the eight measured documents, the five `m10_9` studies or the tilted-frame family. It was measured on Duff's basis, whose `copysign(1, n.z)` it folded (the tilt-`u` frame's `geom_brep::CertifyRead::EndpointEnd` 24/0/0/1 → 33/0/0/0 then); the axis-order basis mints no `copysign`, and on this tree the rule has no measured document consumer (`work/sym/the-negative-arm-lost-its-document-consumer`) | one coefficient-sign scan per `abs`/`copysign` node; the six leaf numbers live once, in the module header's rule-F section | **yes** |
     /// | F's NEGATIVE arm (the same dial, SYM-12) | none, as rule F: the tilt-`u` cube's START cap and its `FlipZ` twin certify as the end cap does with the dial on or off (`m10_derived_frame_tilted_interval`'s `m10_the_start_cap_and_flip_z_certify_as_the_end_cap_does_and_rule_f_is_inert`); its Duff-era reach is in the module header | a negation plus the predicate only on a numerator whose every coefficient is negative; the release leaf instrument's reading is in the header's cost paragraph below the rule-F section, the one place those numbers live | **yes** |
     /// | G, the canonical root (`canonical_root`, DECIDE-3) | the tilted derived boss certifies at both halves and both lifts and the tilt-`u` one outright; the link, the bracket and the pad gain theorems and the plate's ledger loses its `Early/Assertion` and `Door/Decision` freezes | the differential is `without_canonical_root`; the numbers live in the PR that shipped it and in [`root`] | **yes** |
-    /// | G's exact quotient (`root_quotient`, DECIDE-4) | R1's boss at bulge 2 `1.0309e3 · ε` → **0.5024 / 0.7267 / 0.7271 of its REAL study** at ε = 1e-6 / 1e-9 / 1e-12, bounded by `dihedral_wedge` (a real margin), its `profile::Gate::ArcSpan` 5/0/0/1 → 6/0/0/0; no other split moves at the nominal on the plate, bracket, annulus, link, both D-tabs or the two controls; it trades the split spelling `sqrt(N)/sqrt(D)` of a re-keyed root (no measured document moves on it) | one whole-box leaf, release, best of 3, off → on: plate 0.339 → 0.349 s, plate at its real study 0.342 → 0.346, annulus 0.364 → 0.364, bracket 3.81 → 3.82, link 19.4 → 19.3, pad 144.5 → 145.7, boss 0.245 → 0.250; every receipt but the boss's unmoved | **yes**, with the bracket, the pad and the link over the 1.6 s line either way |
-    /// | the decision read (`decision_read`, DECIDE-3) | the frame's conditioning comparisons, which no form settles; it answers at its node, and a zero through its arm is a zero (its differential is [`Self::without_the_reads`]; on the tilted derived-frame family the end cap refuses at `newell_plane_residual` with the read off) | the deep enclosure runs at every `Select` and `min`/`max`; the pin suites' wall time is the cost row `work/decide/decision-read-triples-the-plate-pin-suites-wall-time` | **yes**, with that cost disclosed |
+    /// | G's exact quotient (`root_quotient`, DECIDE-4) | R1's boss at bulge 2 `1.0309e3 · ε` → **0.5024 / 0.7267 / 0.7271 of its REAL study** at ε = 1e-6 / 1e-9 / 1e-12, bounded by `geom_brep::WedgeRead::Wedge` (a real margin), its `profile::Gate::ArcSpan` 5/0/0/1 → 6/0/0/0; no other split moves at the nominal on the plate, bracket, annulus, link, both D-tabs or the two controls; it trades the split spelling `sqrt(N)/sqrt(D)` of a re-keyed root (no measured document moves on it) | one whole-box leaf, release, best of 3, off → on: plate 0.339 → 0.349 s, plate at its real study 0.342 → 0.346, annulus 0.364 → 0.364, bracket 3.81 → 3.82, link 19.4 → 19.3, pad 144.5 → 145.7, boss 0.245 → 0.250; every receipt but the boss's unmoved | **yes**, with the bracket, the pad and the link over the 1.6 s line either way |
+    /// | the decision read (`decision_read`, DECIDE-3) | the frame's conditioning comparisons, which no form settles; it answers at its node, and a zero through its arm is a zero (its differential is [`Self::without_the_reads`]; on the tilted derived-frame family the end cap refuses at `geom_brep::NewellRead::PlaneResidual` with the read off) | the deep enclosure runs at every `Select` and `min`/`max`; the pin suites' wall time is the cost row `work/decide/decision-read-triples-the-plate-pin-suites-wall-time` | **yes**, with that cost disclosed |
     /// | H, angle sums (`angle_sum`, G) | a ring stepped by an exact `turn/N` proves every side seat at the door's 256 terms, `N ∈ {4, 5, 6, 8, 9, 12, 16, 24}`, the members at a rational cosine included (0/12 at `N = 12` shut); at the nominal, `geom_brep::CertifyRead::MappedSource` gains 2 on the bracket (339 → 341), 8 on the link (174 → 182) and 4 on the literal D-tab (188 → 192), every other split on the eight documents unmoved; no ceiling moves | one whole-box leaf, release, best of 3, off → on (`without_angle_sum`), on a faster machine than the other rows' timings: plate 0.104 → 0.110 s, bracket 1.149 → 1.161, annulus 0.089 → 0.097, pad 0.521 → 0.547, link 0.231 → 0.234, boss 0.115 → 0.123; M10-4's stackup hulls certify in one leaf as before | **yes** |
     ///
     /// The pins in `m10_8_pins_interval.rs`, `m10_9_pins_interval.rs`

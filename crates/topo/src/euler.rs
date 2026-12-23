@@ -2156,7 +2156,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("curve_pair_span_end_chord"),
+                predicate: Some(geom_brep::SpanRead::EndChord.key()),
                 terminal_sliver: false,
             },
         },
@@ -2165,7 +2165,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("dihedral_arm"),
+                predicate: Some(geom_brep::WedgeRead::Arm.key()),
                 terminal_sliver: false,
             },
         },
@@ -2174,7 +2174,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("tangent_second_order"),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
                 terminal_sliver: false,
             },
         },
@@ -2183,7 +2183,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(-0.5),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("wedge_chart_span"),
+                predicate: Some(geom_brep::WedgeChartRead::Span.key()),
                 terminal_sliver: false,
             },
         },
@@ -2199,7 +2199,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("tangent_second_order"),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
                 terminal_sliver: false,
             },
         },

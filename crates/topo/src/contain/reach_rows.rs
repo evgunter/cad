@@ -69,7 +69,7 @@ fn placed<T: Scalar>(
     // door admitted it with.
     let candidates = reach.map_or(Candidates::Model, |along| {
         let (admitted, ()) = decide_admit::<T, ()>(
-            "spline_composite_root_on",
+            geom_brep::CompositeRead::RootOn.key(),
             0.5 * x,
             &geom_core::test_support::enclosure((0.5 * x, 0.5 * x), along),
             band(),

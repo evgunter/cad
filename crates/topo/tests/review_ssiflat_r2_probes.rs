@@ -127,7 +127,7 @@ fn the_interval_route_escalates_with_a_legible_enclosure_at_any_process_eps() {
         panic!("the door must refuse through its escalation arm: {err:?}");
     };
     let (what, margin) = (cause.predicate.unwrap_or("<unnamed>"), Some(cause.margin));
-    assert_eq!(what, "ssi_hull_sup");
+    assert_eq!(what, geom_brep::SectionLimbRead::HullSup.key());
     let Some(geom_core::ErrorTextReading::Enclosure { lo, hi }) =
         margin.map(geom_core::MarginDiag::diagnostic_f64_for_error_text)
     else {
@@ -158,7 +158,7 @@ fn the_interval_route_escalates_with_a_legible_enclosure_at_any_process_eps() {
     );
 }
 
-/// PROBE 3 (claim C3): `ssi_hull_sup` bounds the carrier's incidence
+/// PROBE 3 (claim C3): `geom_brep::SectionLimbRead::HullSup` bounds the carrier's incidence
 /// with the sphere, whose true value is exactly zero since the circle
 /// lies on the sphere. Read off the described carrier, every arc from a
 /// half turn (`div = 0.5`) down to 1/64 of a quarter certifies at the
@@ -258,7 +258,7 @@ fn the_interval_escalation_carries_an_enclosure() {
     let SsiError::CertificateEscalated { ref cause, .. } = err else {
         panic!("the door must refuse through its escalation arm: {err:?}");
     };
-    assert_eq!(cause.predicate, Some("ssi_hull_sup"));
+    assert_eq!(cause.predicate, Some(geom_brep::SectionLimbRead::HullSup.key()));
     let ErrorTextReading::Enclosure { lo, hi } =
         MarginDiag::diagnostic_f64_for_error_text(cause.margin)
     else {

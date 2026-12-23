@@ -85,7 +85,7 @@ fn the_pose_reads_two_tori_one_where_the_decision_does() {
                 diag: at_pose,
             }),
         ) => {
-            assert_eq!(diag.predicate, Some("carrier_torus_minor_radius"));
+            assert_eq!(diag.predicate, Some(geom_brep::TorusDatum::MinorRadius.key()));
             assert_eq!(
                 at_pose.predicate, diag.predicate,
                 "the pose quotes the decision"

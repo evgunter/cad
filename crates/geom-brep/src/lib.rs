@@ -393,3 +393,8 @@ pub use tangent::{
 };
 pub use within_band::WithinBandRead;
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
+pub use curve_face::{WindowRead, EndRunRead, WallRead, CircleTorusRead, EllipseTorusRead, CompositeRead, ConicQuadricRead, CrossRead, EndRootRead, LinePatchRead, LineQuadricRead, EdgeFacePose, SpiricOvalRead, SplineFaceRead, LiftRead, StretchRead};
+pub use curve_pair::{MeetRead, OnSurfaceRead, PolishRead, EdgePairPose, PairWindowRead, SpanRead, PairWalkRead};
+pub use pair_section::{SectionRead, ConeTorusRead, GapSweepRead, PlaneTorusRead, NurbsSectionRead, CurvedPartnerRead, CellRead, TorusPairRead, TorusArmRead};
+pub use intersect::{SectionPoseRead, ConicArcRead};
+pub use ssi::{BoundaryRead, MarchRead, SectionLimbRead, PartnerZeroRead};

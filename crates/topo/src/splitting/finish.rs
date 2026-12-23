@@ -1358,7 +1358,7 @@ pub enum SplitFinishError {
     /// ([`super::section_cones`]), escalated. No input is known to reach
     /// it: two sides of different cones within the band of one line at
     /// the pinch refuse earlier, in the boolean that made the pinch
-    /// (`bool_vertex_face_side`, `enters_material`) or in the reduction
+    /// (`bool_vertex_face_side`, `geom_brep::EntersRead::Enters`) or in the reduction
     /// ([`super::SplitReduceError::SectionGermsEscalated`]), or read
     /// decided. Guarded by
     /// `split_through_a_union_pinch::no_tilt_in_the_band_reaches_the_cone_corner_escalation`,
@@ -3498,7 +3498,7 @@ mod smooth_arm_rows {
                 assert_eq!(refused, edge, "the refusal names the edge");
                 assert_eq!(
                     (escalation.rung(), escalation.diag().predicate),
-                    (geom_brep::WedgeRung::Sign, Some("dihedral_sign")),
+                    (geom_brep::WedgeRung::Sign, Some(geom_brep::WedgeRead::Sign.key())),
                     "the corner's sign, read along an edge square to its crease"
                 );
             }
@@ -3828,7 +3828,7 @@ mod edge_on_faces_rows {
                 CertCheck::EndpointEnd,
                 geom_brep::CertifyRead::EndpointEnd.key(),
             ),
-            escalated(CertCheck::Transversality, "dihedral_wedge"),
+            escalated(CertCheck::Transversality, geom_brep::WedgeRead::Wedge.key()),
         ];
         for error in kernels {
             for refusal in keyed_or_minted(error) {

@@ -2482,7 +2482,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    section edge's chart tube reads a transversality enclosure that
     //    holds zero on four of its 28 windows at every rung, and escalates
     //    (`Escalated { check: TransversalityTube }`,
-    //    `ssi_tube_transversality_straddle`): each window is a whole span
+    //    `geom_brep::SectionLimbRead::TubeTransversalityStraddle`): each window is a whole span
     //    of the section's pcurve, which a rung's narrower pad never
     //    narrows
     //    (`work/ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span.md`).

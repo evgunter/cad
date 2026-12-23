@@ -213,7 +213,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("circle_torus_shape_as"),
     // `geom_core::RigidMotion::from_axis_and_reference` hands its site to
     // the unit-vector and residual doors it decides through: the curve
-    // pair's circle frame (`on_surface_circle_frame`) is named at the call.
+    // pair's circle frame (`geom_brep::OnSurfaceRead::CircleFrame`) is named at the call.
     NameCarrier::Call("from_axis_and_reference"),
     NameCarrier::Call("extremes_residual_as"),
     NameCarrier::Call("torus_lift_as"),

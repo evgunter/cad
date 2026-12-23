@@ -156,7 +156,7 @@ pub enum BooleanDecision {
     WallRoots(WallRung),
     /// Whether the axes of a cylinder face of each solid are parallel,
     /// so the walls meet in rulings: the sine between the axes levered
-    /// across the operation's region (`cc_axes_parallel`, the pair's
+    /// across the operation's region (`geom_brep::CcDecision::Parallel`, the pair's
     /// pose on its section value).
     CylinderAxes,
     /// How many times a straight edge crosses a torus: the certified
@@ -177,12 +177,12 @@ pub enum BooleanDecision {
     BoundaryMeeting,
     /// Where a straight edge crosses a sphere: the line × sphere
     /// quadratic's discriminant (`curve_face::line_quadric::line_sphere_roots`,
-    /// `curve_face_pose_disc`).
+    /// `geom_brep::EdgeFacePose::Disc`).
     SphereRoots,
     /// Where an arc crosses a sphere: the conic × quadric door's rows
     /// (`conic_quadric`) — on a circle, or an ellipse whose second
     /// harmonic is in the zero band, its first-harmonic arm's extremes
-    /// (`curve_face_pose_extreme`), read for a constant
+    /// (`geom_brep::EdgeFacePose::Extreme`), read for a constant
     /// residual and for either end of the range; otherwise the
     /// half-angle quartic's rows.
     ArcSphereRoots,
@@ -236,13 +236,13 @@ pub enum BooleanDecision {
     /// is 2 or less, refuses rather than read the wrong side.
     BisectorSide,
     /// Whether the two faces at a seam edge of the result cross there or
-    /// touch tangentially (`dihedral_wedge`, as the result's seam
+    /// touch tangentially (`geom_brep::WedgeRead::Wedge`, as the result's seam
     /// re-description reads it): every definite verdict passes (a crease
     /// on a positive margin, a smooth join on zero). Asked of the result,
     /// after every declaration was spent, so none is read.
     SeamWedge,
     /// Whether the two faces touching along a seam of the result curve
-    /// apart there or share their curvature (`tangent_second_order`, the
+    /// apart there or share their curvature (`geom_brep::WedgeRead::SecondOrder`, the
     /// must-carry rule's second-order reading at a station of a smooth
     /// seam): both definite verdicts pass (the intrinsic tangency on a
     /// positive margin, the conventional description on zero). Asked of
@@ -1090,19 +1090,19 @@ impl SelfCheck {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum LeverArm {
-    /// `enters_material_arm` at a pierce sector's side code: the
+    /// `geom_brep::EntersRead::EntersArm` at a pierce sector's side code: the
     /// reach of the bound it reads (a curved edge's extent, or the
     /// sector's arm), quoted at the departure from the face it meters
     /// over that reach, which is what a smaller tolerance has to decide.
     SectorSide,
-    /// `tangent_sector_order2_arm` at a declared-tangent sector pair:
+    /// `geom_brep::EntersRead::SectorOrder2Arm` at a declared-tangent sector pair:
     /// the sector's arm.
     SectorCurving,
-    /// `dihedral_arm` at a seam edge the result re-describes: the fold
+    /// `geom_brep::WedgeRead::Arm` at a seam edge the result re-describes: the fold
     /// of the edge's extent and its faces' radii of curvature, quoted at
     /// the wedge it meters over that fold (`geom_brep`'s `at_wedge`).
     Seam,
-    /// `gradient_alignment_lever` at a tangency's witness: the extent of
+    /// `geom_brep::WedgeRead::AlignmentLever` at a tangency's witness: the extent of
     /// the line two faces touch along, the lever their outward normals'
     /// alignment is metered over, which reads every pair square where the
     /// line has no length.
@@ -3082,7 +3082,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Coincidence,
-            "plane_eq_offset",
+            geom_brep::PlaneEqRead::Offset.key(),
             "the coincidence of two faces of the first operand is measured on a datum that is \
              not finite",
         );
@@ -3105,7 +3105,7 @@ pub(in crate::boolean) mod tests {
         assert_the_gate_refuses_poison(
             &body,
             PoisonedDatum::Normal,
-            "plane_eq_parallel",
+            geom_brep::PlaneEqRead::Parallel.key(),
             "two faces of the first operand are compared on a plane normal that is not finite",
         );
     }
@@ -3782,7 +3782,7 @@ pub(in crate::boolean) mod tests {
             geom_brep::StoredRootRead::ConicOn.key(),
             geom_brep::StoredRootRead::SplineFaceOn.key(),
             geom_brep::StoredRootRead::ConicBracket.key(),
-            "curve_face_lift_slope",
+            geom_brep::LiftRead::Slope.key(),
             super::super::face_reading::RUN_BOX_APART,
         ] {
             let words = super::super::decision_words(name);

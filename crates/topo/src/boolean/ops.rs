@@ -11079,7 +11079,7 @@ mod tests {
                     diag,
                 })) => assert_eq!(
                     diag.predicate,
-                    Some("tangent_second_order"),
+                    Some(geom_brep::WedgeRead::SecondOrder.key()),
                     "order {order}: the escalation is the station's sagitta"
                 ),
                 other => panic!("order {order}: an in-band bend must refuse typed, got {other:?}"),
@@ -11371,7 +11371,7 @@ mod tests {
         );
         for spelling in [
             "tangent_jet",
-            "tangent_second_order",
+            geom_brep::WedgeRead::SecondOrder.key(),
             "must_carry_over_edge",
             "Margin::sagitta",
             "lever_arm(",
@@ -11458,7 +11458,7 @@ mod tests {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band.zero() * band.escalate()).sqrt()),
             band,
-            predicate: Some("dihedral_arm"),
+            predicate: Some(geom_brep::WedgeRead::Arm.key()),
             terminal_sliver: false,
         };
         let text = BooleanError::from(crate::merge_faces::MergeCoplanarError::of_kept_boundary(
@@ -12431,7 +12431,7 @@ mod spline_seam_rows {
             band(),
         );
         assert!(
-            matches!(analytic, Err(e) if e.diag().predicate == Some("dihedral_arm")),
+            matches!(analytic, Err(e) if e.diag().predicate == Some(geom_brep::WedgeRead::Arm.key())),
             "the carriers' implicit forms: {analytic:?}"
         );
     }

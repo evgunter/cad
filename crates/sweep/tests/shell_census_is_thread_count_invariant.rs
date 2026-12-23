@@ -54,15 +54,15 @@ fn voided_rod() -> Body<f64> {
 /// None of them is anchor-relative. The rod's walls are cylinder
 /// faces, whose flux is the chart Green form `−∮ v du`: it takes the
 /// material side from the loops' own traversal, so the rim-side
-/// reading (`props_rim_side`, the sign of `lo + hi − 2·level` on
+/// reading (`geom_brep::RimRead::Side`, the sign of `lo + hi − 2·level` on
 /// whichever rim the walk from `Cycle::first` meets first) and the
 /// iso-rectangle premises it rests on are not run on this body at all.
 /// What the Green form does run is its closure premise, which makes the
 /// sum anchor-free: every loop closes on the chart at each of its edge
-/// junctions (`props_chart_junction_closed`), and turns about the
+/// junctions (`geom_brep::ChartLoopRead::JunctionClosed`), and turns about the
 /// cylinder a whole number of times, here none
-/// (`props_chart_loop_turns` Positive: short of a half turn, and
-/// `props_chart_loop_whole` Zero: within the slack of none) —
+/// (`geom_brep::ChartLoopRead::LoopTurns` Positive: short of a half turn, and
+/// `geom_brep::ChartLoopRead::LoopWhole` Zero: within the slack of none) —
 /// per-junction and per-loop facts, whichever edge a walk starts at.
 ///
 /// Each shell's sums are measured once (`props_*`), and its role is read
@@ -86,21 +86,21 @@ fn voided_rods_verdicts_as_a_sorted_multiset() {
     }
     got.sort();
     let want: Vec<(String, usize)> = [
-        ("props_chart_axis_inside Positive Choice", 2),
-        ("props_chart_junction_closed Zero Choice", 8),
-        ("props_chart_loop_turns Positive Choice", 2),
-        ("props_chart_loop_whole Zero Choice", 2),
-        ("props_circle_axis_class Positive Choice", 4),
-        ("props_cylinder_circle_off_axis Zero Choice", 4),
-        ("props_cylinder_circle_tilt Zero Choice", 4),
-        ("props_face_extent Positive Choice", 2),
-        ("props_meridian_axial Zero Choice", 4),
-        ("props_meridian_on_surface Zero Choice", 4),
-        ("props_rim_axis_parallel Zero Choice", 4),
-        ("props_rim_center_on_axis Zero Choice", 4),
-        ("props_rim_fit Zero Choice", 4),
-        ("props_rim_span_forward Positive Choice", 4),
-        ("props_rim_span_winding Positive Choice", 4),
+        ("geom_brep::ChartLoopRead::AxisInside Positive Choice", 2),
+        ("geom_brep::ChartLoopRead::JunctionClosed Zero Choice", 8),
+        ("geom_brep::ChartLoopRead::LoopTurns Positive Choice", 2),
+        ("geom_brep::ChartLoopRead::LoopWhole Zero Choice", 2),
+        ("geom_brep::FaceRead::CircleAxisClass Positive Choice", 4),
+        ("geom_brep::CylinderFaceRead::CircleOffAxis Zero Choice", 4),
+        ("geom_brep::CylinderFaceRead::CircleTilt Zero Choice", 4),
+        ("geom_brep::FaceRead::Extent Positive Choice", 2),
+        ("geom_brep::MeridianRead::Axial Zero Choice", 4),
+        ("geom_brep::MeridianRead::OnSurface Zero Choice", 4),
+        ("geom_brep::RimRead::AxisParallel Zero Choice", 4),
+        ("geom_brep::RimRead::CenterOnAxis Zero Choice", 4),
+        ("geom_brep::RimRead::Fit Zero Choice", 4),
+        ("geom_brep::RimRead::SpanForward Positive Choice", 4),
+        ("geom_brep::RimRead::SpanWinding Positive Choice", 4),
         ("side_read Negative Choice", 1),
         ("side_read Positive Choice", 1),
     ]

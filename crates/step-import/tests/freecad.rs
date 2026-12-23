@@ -178,7 +178,7 @@ const SMALLEST_ROUND_FEATURE_M: f64 = 2.5e-4;
 /// | ambient ε | outcome |
 /// |---|---|
 /// | 1e-12 … 1e-6, 1e-5 | all 13 import, all three tiers green |
-/// | 1e-4 | ε is 40% of the smallest round feature: the corpus refuses typed across the attachment gates (`dihedral_arm`/`dihedral_wedge` in-band on edge certification, `geom_brep::IntervalSpan::Forward` on sub-band parameter spans, `tangent_second_order` escalations) — every refusal naming its predicate and band |
+/// | 1e-4 | ε is 40% of the smallest round feature: the corpus refuses typed across the attachment gates (`geom_brep::WedgeRead::Arm`/`geom_brep::WedgeRead::Wedge` in-band on edge certification, `geom_brep::IntervalSpan::Forward` on sub-band parameter spans, `geom_brep::WedgeRead::SecondOrder` escalations) — every refusal naming its predicate and band |
 ///
 /// The ceiling is set at the finest ε measured to hold the whole
 /// corpus (1e-5 m — 4% of the smallest round feature); the true

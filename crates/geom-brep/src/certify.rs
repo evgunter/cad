@@ -58,6 +58,9 @@
 //! never disagree with the vertices by more than ε without failing
 //! loudly.
 
+use crate::ssi::certify::SectionLimbRead;
+use crate::curve_face::composite::walk::CompositeRead;
+use crate::dihedral::WedgeRead;
 use crate::pcurve_cache::EnvelopeRead;
 use geom::Curve3;
 use geom::Surface;
@@ -309,7 +312,7 @@ pub enum CertCheck {
     /// the sample point's enclosure. Named when the margin is undefined
     /// because one is not (a point on a cylinder's axis, a sphere's
     /// centre, or an enclosure reaching one). A cone's apex never reaches
-    /// this check: the arm gate refuses there first (`dihedral_arm`).
+    /// this check: the arm gate refuses there first (`WedgeRead::Arm`).
     TangentPlanes,
     /// TangentIntersection: the normal-parallelism defect at an
     /// interior sample — `sin θ` metered at the lever arm `1/κ_rel`
@@ -551,7 +554,7 @@ impl core::fmt::Display for CertCheck {
 )]
 pub enum CertifyError {
     /// **The edge reaches definitely past the session box**
-    /// (`session_box_point`, D4 ¶4): a point known to lie on it (an end,
+    /// (`SessionBoxRead::Point`, D4 ¶4): a point known to lie on it (an end,
     /// or its carrier's own point over its span) has a coordinate larger
     /// in magnitude than `geom_core::tolerance::SESSION_BOX_EXTENT`. Asked
     /// before any other check ([`crate::session_box::edge_in_box`]), so
@@ -562,7 +565,7 @@ pub enum CertifyError {
         margin: MarginDiag,
     },
     /// **The edge's cover reaches definitely past the session box**
-    /// (`session_box_reach`) and no point known to lie on it does: a
+    /// (`SessionBoxRead::Reach`) and no point known to lie on it does: a
     /// limit (`[failure.taxonomy]` row 2), not a finding that the edge
     /// leaves the box.
     SessionBoxUnshown {
@@ -1406,7 +1409,7 @@ impl CertifyError {
     /// **The decision this refusal is a refused arm of**, one per arm
     /// (D4 ¶1 (i)), or `None` for a refusal that is no certification
     /// check's: among them the session box's, whose decisions
-    /// (`session_box_reach`, `session_box_point`) are the session's, not
+    /// (`SessionBoxRead::Reach`, `SessionBoxRead::Point`) are the session's, not
     /// a [`CertCheck`], and end by the box's one recourse wherever they
     /// are read ([`Self::own_ending`]), as the gate's box findings do; the
     /// exhaustive match a new arm names its decision in before it
@@ -3605,7 +3608,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 if let crate::curve_face::composite::Bracket::Crossing(_, closing) = bracket {
                     changes_sign(StoredRootRead::SplineCompositeBracket, *closing)?;
                 }
-                on_residual("spline_composite_root_on")
+                on_residual(CompositeRead::RootOn.key())
             }
             (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
                 changes_sign(StoredRootRead::ConicBracket, Closing::Proved)?;
@@ -7992,7 +7995,7 @@ mod tests {
             cause: Indeterminate {
                 margin: MarginDiag::INVALID,
                 band: band(),
-                predicate: Some("dihedral_wedge"),
+                predicate: Some(WedgeRead::Wedge.key()),
                 terminal_sliver: false,
             },
         };
@@ -11653,7 +11656,7 @@ mod tests {
         let undecided = OneArcRefusal::Undecided(Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("ssi_tube_one_arc"),
+            predicate: Some(SectionLimbRead::TubeOneArc.key()),
             terminal_sliver: false,
         });
         for cause in [
@@ -12042,7 +12045,7 @@ mod tests {
             let cause = Indeterminate {
                 margin: MarginDiag::value(margin),
                 band,
-                predicate: Some("dihedral_arm"),
+                predicate: Some(WedgeRead::Arm.key()),
                 terminal_sliver: false,
             };
             let render = |check| {

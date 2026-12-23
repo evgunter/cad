@@ -711,7 +711,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  by term — and A = {:.9} m² against their sum, at zero enclosure pad. \
                  The capacity is asked for DIRECTLY: `classify_shells` gives the cavity \
                  the Void role and its signed volume is {:.9} m³, its {litres:.4} litres \
-                 negated by the orientation convention. THE OFFSET SENSE IS THE FINDING. \
+                 negated by the orientation convention. THE OFFSET "curve_pair_pose_sense" IS THE FINDING. \
                  `torax_axial`'s two consumers are both WAISTED — their arcs bulge \
                  toward the axis about a centre outside them, so the material faces the \
                  axis and an inward wall moves the minor radius OUT, to r + t. This \

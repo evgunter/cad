@@ -221,8 +221,8 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // Whether a crossing or meeting a spline edge or face found lies on
     // the face (`boolean::reduce`, SCALAR's `113470b685`), the boolean's
     // own subjects.
-    ("spline_composite_root_on", &BOOLEAN),
-    ("spline_face_root_on", &BOOLEAN),
+    (geom_brep::CompositeRead::RootOn.key(), &BOOLEAN),
+    (geom_brep::SplineFaceRead::RootOn.key(), &BOOLEAN),
     // A point against a spline face's trim (`spline_trim`). Two doors
     // raise them: the boolean's spline arm (`BooleanError`, through
     // `ContainError::Escalated`) and the ring door
@@ -237,9 +237,9 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("vertex_section_sine_straddle", &BOOLEAN),
     // The sector side the boolean's sectors and the split's rules both
     // read; the boolean's is the first door to raise it.
-    ("enters_material", &BOOLEAN),
+    (geom_brep::EntersRead::Enters.key(), &BOOLEAN),
     ("enters_material_rise", &BOOLEAN),
-    ("tangent_sector_order2", &BOOLEAN),
+    (geom_brep::EntersRead::SectorOrder2.key(), &BOOLEAN),
     ("tangent_sector_witness", &BOOLEAN),
     ("tangent_sector_osculation", &SPLIT),
     ("germ_apex", &SPLIT_JOIN),
@@ -260,7 +260,7 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("finish_straddle", &UNIT_TEST),
     ("probe_oracle", &UNIT_TEST),
     // `test_support_samples`' cause named after geom-brep's arm row.
-    ("dihedral_arm", &UNIT_TEST),
+    (geom_brep::WedgeRead::Arm.key(), &UNIT_TEST),
     ("param_span_meter", &UNIT_TEST),
     ("walk_slot_a", &UNIT_TEST),
     ("walk_slot_b", &UNIT_TEST),

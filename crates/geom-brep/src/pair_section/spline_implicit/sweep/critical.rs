@@ -24,7 +24,7 @@
 //! The point found is then decided:
 //!
 //! - **its value**, `φ` over the final box in metres, read on a ceiling
-//!   against the band (`spline_critical_value`): decided zero, the point
+//!   against the band (`NurbsSectionRead::CriticalValue`): decided zero, the point
 //!   is a tangency decided Zero; past the band, it is no section point
 //!   and the sweep reads on; in band, it is not decided and the sweep
 //!   declines;

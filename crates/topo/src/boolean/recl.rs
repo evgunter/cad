@@ -2846,7 +2846,7 @@ mod tests {
     /// reach: at `t = 6e-10`, `6e-9` from below, in band, and the site
     /// refuses; at `t = 1.2e-9` it is decided from below, and the site
     /// reads on to the corner's bound, which this fixture leaves on the
-    /// plane (`enters_material`, in band of zero).
+    /// plane (`geom_brep::EntersRead::Enters`, in band of zero).
     #[test]
     fn a_curved_flanker_is_read_over_its_reach_at_both_bounds() {
         let z = Vec3::new(0.0, 0.0, 1.0);
@@ -2882,7 +2882,7 @@ mod tests {
                 Err(BooleanError::Escalated {
                     decision: crate::boolean::BooleanDecision::Coincidence(Coincide::CornerBound, _),
                     diag,
-                }) if diag.predicate == Some("enters_material")
+                }) if diag.predicate == Some(geom_brep::EntersRead::Enters.key())
             ),
             "1.2e-8 from below: the turn decided, the site reads on to the corner's bound: {past:?}"
         );

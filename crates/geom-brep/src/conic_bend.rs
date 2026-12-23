@@ -7,9 +7,10 @@
 //! [`ConicDeparture::of`] reads an edge's departure tangent, extent and
 //! [`ConicBend`] (the carrier's jet where the edge leaves the vertex
 //! and the bounds its curvature keeps along the carrier);
-//! [`conic_bend_side`] turns them into a side of a plane.
+//! [`ConicBendRead::Side`] turns them into a side of a plane.
 
 use crate::enters::{EntersMaterial, ReferenceNormal};
+use geom_core::decision::Escalation;
 use geom_core::NonzeroSign;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Vec3};
 
@@ -27,7 +28,7 @@ geom_core::decisions! {
 }
 
 /// **How a conic edge bends off its departure tangent** at the vertex
-/// it leaves: what [`conic_bend_side`] reads one order down where the
+/// it leaves: what [`ConicBendRead::Side`] reads one order down where the
 /// tangent lies in a plane.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ConicBend<T: Real> {
@@ -56,7 +57,7 @@ pub enum BendBounds<T: Real> {
         arc: T,
         /// The arc length from the vertex over which the carrier rises
         /// at least `2·sin²(least·s/2)/least` off its tangent line at
-        /// `s` ([`conic_bend_side`]).
+        /// `s` ([`ConicBendRead::Side`]).
         lifts_to: T,
     },
     /// A spiric section or a spline: no least curvature is certified (a
@@ -73,7 +74,7 @@ pub struct ConicDeparture<T: Real> {
     /// The departure's unit tangent.
     pub tangent: geom_core::UnitVec3<T>,
     /// The edge's extent from below ([`crate::edge_extent_inf`]): no
-    /// longer than its arc, which [`conic_bend_side`]'s witness needs.
+    /// longer than its arc, which [`ConicBendRead::Side`]'s witness needs.
     pub extent: geom_core::Lever<T>,
     /// How the edge bends off [`Self::tangent`].
     pub bend: ConicBend<T>,
@@ -242,7 +243,7 @@ pub fn conic_bend_side<T: Decide>(
             lifts_to,
         } => {
             if let Ok(Sign::Zero) = crate::dihedral::decide(
-                "conic_flat",
+                ConicBendRead::Flat,
                 Margin::of(residue(reach).abs() + normal_part.abs() * rise),
                 band,
             ) {
@@ -258,15 +259,15 @@ pub fn conic_bend_side<T: Decide>(
         BendBounds::Unbounded => (T::zero(), extent),
     };
     crate::dihedral::decide_positive(
-        "conic_bend",
+        ConicBendRead::Bend,
         Margin::of(lift.abs() - residue(l).abs()),
         band,
-    )?;
+    ).map_err(Escalation::erased)?;
     // The signed lift is the one that just cleared, so its sign is
     // decided wherever the margin was; the arm refuses rather than
     // trusting that.
     Ok(
-        match crate::dihedral::decide_nonzero("conic_bend_side", Margin::of(lift), band)? {
+        match crate::dihedral::decide_nonzero(ConicBendRead::Side, Margin::of(lift), band).map_err(Escalation::erased)? {
             NonzeroSign::Negative => EntersMaterial::Enters,
             NonzeroSign::Positive => EntersMaterial::Exits,
         },

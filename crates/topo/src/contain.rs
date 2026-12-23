@@ -1943,7 +1943,7 @@ mod tests {
     ///   corner at `K = 1.25` is clear of both, with its foot within the
     ///   zero band of the end along the arc, which the side of the end
     ///   cannot place beside a chord past the band: it escalates on that
-    ///   straddle (`curve_pair_span_end_straddle`). At the run's `K` the
+    ///   straddle (`geom_brep::SpanRead::EndStraddle`). At the run's `K` the
     ///   same point is the vertex reading's escalation.
     #[test]
     fn a_point_at_an_arc_end_clear_of_its_corners_is_a_finding() {
@@ -2001,7 +2001,7 @@ mod tests {
             matches!(
                 contfp(&body, cap, Vec3::unit_z(), q, narrow),
                 Err(ContainError::Escalated { diag, .. })
-                    if diag.predicate == Some("curve_pair_span_end_straddle")
+                    if diag.predicate == Some(geom_brep::SpanRead::EndStraddle.key())
             ),
             "the band's own parting escalates on the end's straddle"
         );

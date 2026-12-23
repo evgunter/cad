@@ -1396,7 +1396,7 @@ sides of a face (`MaterialOnBothSides`).
   description still refuses on it);
   the two faces leaving it on opposite sides (`rim_wedge::departures`);
   and each operand's own edges on the circle convex creases
-  (`rim_wedge::rim_edges_convex`, `dihedral_sign` at each station of
+  (`rim_wedge::rim_edges_convex`, `WedgeRead::Sign` at each station of
   the edge's fold). No touch is claimed along the rim.
 
   A junction's interiors do not meet near the rim: each face leaves it

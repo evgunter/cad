@@ -105,8 +105,8 @@ fn sphere<T: Real>() -> Surface<T> {
 /// which is exactly where the duplication is (`build` + `foreign_cache`
 /// in one row).
 fn branch() -> &'static ssi::SsiBranch {
-    static BRANCH: std::sync::OnceLock<ssi::SsiBranch> = std::sync::OnceLock::new();
-    BRANCH.get_or_init(trace_branch)
+    static geom_brep::EdgePairPose::Branch.key(): std::sync::OnceLock<ssi::SsiBranch> = std::sync::OnceLock::new();
+    geom_brep::EdgePairPose::Branch.key().get_or_init(trace_branch)
 }
 
 /// The trace itself — the full `cylinder_sphere_ssi` exhaustiveness run

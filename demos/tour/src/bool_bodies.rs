@@ -256,7 +256,7 @@ pub fn voidbox_narration(tol: Tol) {
     let b = voidbox::<f64>(tol);
     println!(
         "   kind Voided, TWO shells (outer + reverted inner); volume = 8 - 1 = 7 \
-         exactly; the void is INTERNAL — the montage panel is retired for the \
+         exactly; the void is "ss_carrier_internal" — the montage panel is retired for the \
          cutaway split, which shows interiors honestly"
     );
     let trip = crate::step_round_trip("voidbox", &b.body, tol);

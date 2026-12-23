@@ -779,7 +779,7 @@ fn first_order_as<T: Decide>(
     // The two rows the support picks between, spelled where the census
     // reads them.
     const BOOL_CHORD_SIDE: &str = "bool_chord_side";
-    const BOOL_ENTERS_MATERIAL: &str = "enters_material";
+    const BOOL_ENTERS_MATERIAL: &str = geom_brep::EntersRead::Enters.key();
     let (predicate, d) = match reach {
         BoundSupport::Chord { base, far } => (BOOL_CHORD_SIDE, Distance::of(far, base, n)),
         BoundSupport::Extent(_) | BoundSupport::Conic { .. } | BoundSupport::Bisector { .. } => {
@@ -1063,7 +1063,7 @@ impl<T: Decide> Tie<T> {
                     face,
                     rd,
                     by: TiedBy::Band,
-                    predicate: "enters_material_arm",
+                    predicate: geom_brep::EntersRead::EntersArm.key(),
                     decided: Decided {
                         sign: Sign::Zero,
                         margin: escalation.diag().margin,
@@ -1341,7 +1341,7 @@ impl<T: Decide> Tie<T> {
 }
 
 /// The parting's reading, and a charge tie's jet ([`Tie::descend`]).
-const TANGENT_SECTOR_ORDER2: &str = "tangent_sector_order2";
+const TANGENT_SECTOR_ORDER2: &str = geom_brep::EntersRead::SectorOrder2.key();
 
 /// The witness's reading ([`Tie::witnessed`]).
 const TANGENT_SECTOR_WITNESS: &str = "tangent_sector_witness";

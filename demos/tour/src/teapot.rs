@@ -2933,7 +2933,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              face SPLIT — and that is built too; `tests/verbs_teapot.rs` carries both \
              shapes. THE OPENED POT LEAVES AS STEP as one shell; the sealed one \
              leaves as one BREP_WITH_VOIDS and imports back as one solid with \
-             {sealed_voids} cavity, V = {sealed_volume:.6} m³. THE LID, which is where the CURVED-SUPPORT fillet family \
+             {sealed_voids} cavity, V = {sealed_volume:.6} m³. THE LID, which is where the CURVED-"curve_pair_walk_spline_support" fillet family \
              lives on this tour. It is what a potter turns: a SOLID knob, no vent — \
              the profile closes down the axis, and the revolve mints each wall as one \
              face: 4/7/5 sharp (two discs, the cone, sphere and cylinder, four \
@@ -2947,7 +2947,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              and cross THAT segment's meridians, and their names tell the two apart \
              by the band that made each. Their supports are three \
              DIFFERENT coaxial arms: the flange's rim is cone x plane(perp), the dome's \
-             foot is SPHERE x CONE — the arm no plane-supported scene reaches — and the \
+             foot is SPHERE x "spline_face_line_cone" — the arm no plane-supported scene reaches — and the \
              knob's top is cylinder x plane. Every band is a ring-free TORUS, which is \
              what sharing an axis buys, and each is re-derived here from its OWN two \
              tangency traces rather than read back from the arm that minted it: two \

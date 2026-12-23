@@ -6,9 +6,9 @@
 //! (`MarginSample::reads_sign_only`, a decision at `Band::least()`) has
 //! no scale to keep, so only its verdicts are compared. The wall arm's two rungs are what this
 //! suite exists for — the axis-parallel rung,
-//! `curve_face_pose_axis_parallel` (`|d⊥|` levered by the
+//! `geom_brep::EdgeFacePose::AxisParallel` (`|d⊥|` levered by the
 //! selection's reach), and
-//! `curve_face_pose_disc` (the half-chord's depth) — and both are
+//! `geom_brep::EdgeFacePose::Disc` (the half-chord's depth) — and both are
 //! asserted to FIRE, so the pin cannot go vacuous. A planar-only body
 //! (`topo`'s `rim_dim_boolean_twins`) never reaches either, nor the
 //! germ plane normal a plane × cylinder join reads
@@ -33,7 +33,7 @@ use sweep::{Extrusion, extrude};
 use topo::point_in_solid;
 
 /// The predicates whose firing makes this pin a claim about the wall.
-const WALL_RUNGS: [&str; 2] = ["curve_face_pose_axis_parallel", "curve_face_pose_disc"];
+const WALL_RUNGS: [&str; 2] = [geom_brep::EdgeFacePose::AxisParallel.key(), geom_brep::EdgeFacePose::Disc.key()];
 
 /// A pipe of radius `scale` about `z`, `z ∈ [−2, 2]·scale`, and probes
 /// inside, outside and beyond its caps, all scaled with it: the

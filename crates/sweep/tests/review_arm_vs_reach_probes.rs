@@ -267,10 +267,10 @@ fn review_curved() {
     // the band of the arc from the vertex at −1e-4, its crossing the
     // vertex's), and below at θ = −1e-4 (there beside main's
     // `MayOverlap`), fails tier 3′ on the census's
-    // `curve_pair_span_past_reach_straddle`, its second root past the
+    // `geom_brep::SpanRead::PastReachStraddle`, its second root past the
     // edge on one stretch with the vertex
     // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
-    let straddle = " census=curve_pair_span_past_reach_straddle";
+    let straddle = " census=geom_brep::SpanRead::PastReachStraddle";
     report(bad, |b| {
         let main = b.contains(" c=-")
             && b.contains("∪")
@@ -376,9 +376,9 @@ fn review_curved_plate() {
     }
     // The small disc's hole, its arc crossing the boss's edge at the
     // shared vertex at θ = 1e-4: the union fails tier 3′ on the census's
-    // `curve_pair_span_past_reach_straddle`, as `review_curved` does
+    // `geom_brep::SpanRead::PastReachStraddle`, as `review_curved` does
     // (`work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`).
-    let straddle = " census=curve_pair_span_past_reach_straddle";
+    let straddle = " census=geom_brep::SpanRead::PastReachStraddle";
     report(bad, |b| {
         let vertex = (b.starts_with("plate r=0.05 lb=0.04 θ=0.0001: ")
             || b.starts_with("plate r=0.05 lb=0.04 θ=-0.0001: "))
@@ -418,7 +418,7 @@ fn straddles_at_coarse_band(b: &str, runs: &[(&str, &[&str])]) -> bool {
                 ))
             })
         })
-        && b.ends_with(" census=curve_pair_span_past_reach_straddle")
+        && b.ends_with(" census=geom_brep::SpanRead::PastReachStraddle")
         && at_volume(b)
 }
 
@@ -454,7 +454,7 @@ fn review_tilted() {
     }
     // On main too (at θ = ±1e-3; main refuses the larger θ): turned by
     // −0.05 about `y`, the boss's top holds the slab's short edge, and
-    // the union and `B ∖ A` are no legal operand (`plane_eq_parallel`
+    // the union and `B ∖ A` are no legal operand (`geom_brep::PlaneEqRead::Parallel`
     // in band, margin 1.7e-9, against a far brick though each operand
     // alone unites with it), and `A ∖ B` at θ = −1e-3 fails tier 3′.
     report(bad, |b| {

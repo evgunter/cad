@@ -57,6 +57,12 @@ pub mod pose;
 pub mod span;
 mod walk;
 
+pub use walk::PairWalkRead;
+pub use span::SpanRead;
+pub use pose::window::PairWindowRead;
+pub use pose::EdgePairPose;
+pub use polish::PolishRead;
+pub use on_surface::OnSurfaceRead;
 pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
 pub use span::{
     AtFoot, EndRun, GapMeter, Hit, Joins, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd,
@@ -64,9 +70,27 @@ pub use span::{
 };
 
 use geom::CurveKind;
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Point3};
 
 use crate::roots::{RootRefusal, Unsettled};
+
+geom_core::decisions! {
+    /// How two edges' meetings stand to each other and to the edges'
+    /// spans.
+    pub enum MeetRead {
+        /// Two meetings are one.
+        Same,
+        /// The gap where a window was opened is zero.
+        Window,
+        /// A window at a contact holds it.
+        WindowContact,
+        /// The stretch between two meetings has a length.
+        Stretch,
+        /// One parameter comes before another.
+        Order,
+    }
+}
 
 /// How the table reads a pair of kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -507,7 +531,7 @@ fn candidate<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, m: &Meeting<T>) -> Can
 }
 
 /// **Whether `point` lies nearer a meeting already found than the band's
-/// escalation width** (`curve_pair_meet_same`): it cannot be decided
+/// escalation width** (`MeetRead::Same`): it cannot be decided
 /// distinct from that meeting, so it is not read again (C5). Only a
 /// distance decided past the band reads a new point.
 fn ringed<T: Decide>(found: &[Meeting<T>], point: Point3<T>, band: Band) -> bool {
@@ -522,7 +546,7 @@ fn ringed_by<T: Decide>(
 ) -> bool {
     found.into_iter().any(|m| {
         geom_core::k_stats::decide(
-            "curve_pair_meet_same",
+            MeetRead::Same,
             geom_core::Margin::norm3(m - point),
             band,
         ) != Ok(geom_core::Sign::Positive)
@@ -601,7 +625,7 @@ impl CandidateRead {
 /// **A pair read on both spans**: the gap between the first carrier's
 /// point at `c.ta`, `c.point` ([`Found::read_pair`]), and the second's at
 /// `c.tb`, decided against the band
-/// (`curve_pair_walk_pair_gap`), and each parameter's place on its span,
+/// (`PairWalkRead::PairGap`), and each parameter's place on its span,
 /// read once at the stop (`places`, [`PlaceRead`]). A gap in the band is
 /// a meeting, its side on each span the parameter's place: inside, on the
 /// branch about the span's middle with the gap's margin, or at an end; a
@@ -619,7 +643,7 @@ fn pair_both<T: Decide>(
     band: Band,
 ) -> (Both<T>, GapRead) {
     let gap = geom_core::k_stats::decide_reported(
-        "curve_pair_walk_pair_gap",
+        PairWalkRead::PairGap,
         geom_core::Margin::norm3(b.carrier().eval(c.tb) - c.point),
         band,
     );
@@ -634,7 +658,7 @@ fn pair_both<T: Decide>(
             Ok(_) => Ok(None),
             Err(diag) => Err(diag.into()),
         };
-        return (read, gap);
+        return (read, gap.map_err(Escalation::erased));
     };
     geom_core::k_stats::splice(on_a.record);
     geom_core::k_stats::splice(on_b.record);
@@ -650,7 +674,7 @@ fn pair_both<T: Decide>(
     };
     (
         both(side(a, c.ta, on_a.place), side(b, c.tb, on_b.place)),
-        gap,
+        gap.map_err(Escalation::erased),
     )
 }
 
@@ -701,11 +725,11 @@ impl<T: Decide> Found<T> {
     /// `crates/geom-brep/README.md`): `c` names a parameter on each span,
     /// `c.ta` on `a` with `c.point` its point and `c.tb` on `b`, and is
     /// read by [`pair_both`], with no foot, under its window: no meeting
-    /// where its floor reads past the band (`curve_pair_pose_closest`);
+    /// where its floor reads past the band (`EdgePairPose::Closest`);
     /// otherwise a gap in the band is a meeting, and an Off prunes only
     /// where the window's run lies past a span ([`Span::past_by`], by the
     /// reach and the run arm). Any other Off is a straddle of the floor
-    /// and the gap at the pair (`curve_pair_meet_window`), and escalates.
+    /// and the gap at the pair (`MeetRead::Window`), and escalates.
     fn read_pair(
         &mut self,
         a: &Span<'_, T>,
@@ -774,7 +798,7 @@ impl<T: Decide> Found<T> {
             return;
         }
         let floor = geom_core::k_stats::decide_reported(
-            "curve_pair_pose_closest",
+            EdgePairPose::Closest,
             geom_core::Margin::of(bound.floor),
             band,
         );
@@ -791,7 +815,7 @@ impl<T: Decide> Found<T> {
         self.offer(
             c.point,
             || match on_both(how) {
-                (Ok(None), gap) => window_off(a, b, c, bound, (floor, gap), posed, band),
+                (Ok(None), gap) => window_off(a, b, c, bound, (floor.map_err(Escalation::erased), gap), posed, band),
                 (read, _) => read.map_err(MeetFault::from),
             },
             band,
@@ -919,12 +943,12 @@ fn window_off<T: geom::StoresFoot>(
     });
     Err(MeetFault::Escalated(match (floor, gap, near) {
         (Ok(lower), Ok(upper), _) if upper.sign == geom_core::Sign::Positive => {
-            geom_core::k_stats::straddle("curve_pair_meet_window", lower, upper, band)
+            geom_core::k_stats::straddle(MeetRead::Window, lower, upper, band).erased()
         }
         (_, _, Some(diag)) | (Err(diag), _, None) | (Ok(_), Err(diag), None) => diag,
         (Ok(_), Ok(_), None) => {
             return Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: "curve_pair_meet_window_contact",
+                row: MeetRead::WindowContact.key(),
             }));
         }
     }))
@@ -990,7 +1014,7 @@ fn joined_to_ends<T: Decide>(
 /// there on `b` too, or one the band cannot read, leaves the spans
 /// nowhere definitely apart between the two as far as the reading can
 /// say, so whether they are two crossings or one run is undecided: it
-/// escalates (`curve_pair_meet_stretch`). On a span with no ends the last
+/// escalates (`MeetRead::Stretch`). On a span with no ends the last
 /// meeting is next to the first, across the carrier's seam. A stretch is
 /// one span's, so the answer reads them along each span in turn.
 fn stretches<T: geom::StoresFoot>(
@@ -1042,21 +1066,21 @@ fn stretches<T: geom::StoresFoot>(
                     });
                 };
                 match geom_core::k_stats::decide_reported(
-                    "curve_pair_span_end_chord",
+                    SpanRead::EndChord,
                     geom_core::Margin::norm3(q - end),
                     band,
                 ) {
                     Ok(chord) => chord,
-                    Err(diag) => return Err(MeetFault::Escalated(diag)),
+                    Err(diag) => return Err(MeetFault::Escalated(diag.erased())),
                 }
             }
             Err(refusal) => return Err(refusal.into()),
         };
         let apart = geom_core::k_stats::decide_reported(
-            "curve_pair_meet_same",
+            MeetRead::Same,
             geom_core::Margin::norm3(m.point - n.point),
             band,
-        )?;
+        ).map_err(Escalation::erased)?;
         // Two meetings both stand only apart past the band, and a point
         // read on a span is read in its zero band.
         if on.sign != geom_core::Sign::Zero || apart.sign != geom_core::Sign::Positive {
@@ -1065,11 +1089,11 @@ fn stretches<T: geom::StoresFoot>(
             });
         }
         return Err(MeetFault::Escalated(geom_core::k_stats::straddle(
-            "curve_pair_meet_stretch",
+            MeetRead::Stretch,
             on,
             apart,
             band,
-        )));
+        ).erased()));
     }
     Ok(())
 }
@@ -1077,7 +1101,7 @@ fn stretches<T: geom::StoresFoot>(
 /// Whether the parameter `s` definitely precedes `t`
 /// ([`compare`]).
 fn before<T: Decide>(s: T, t: T) -> bool {
-    compare("curve_pair_meet_order", s, t) == Some(geom_core::Sign::Negative)
+    compare(MeetRead::Order, s, t) == Some(geom_core::Sign::Negative)
 }
 
 /// [`geom_core::k_stats::param_order`], `None` where an enclosure

@@ -113,12 +113,12 @@ fn a_refused_start_holds_the_crossing_inside_the_span() {
 /// **Each of the end's other refusing readings holds the root**, at a
 /// start a fixture of review PR 9249's census reaches it from:
 ///
-/// - `past_the_end`, the end's `ROOT_ON` in the gap: a 1 km cylinder at
+/// - `past_the_end`, the end's `CompositeRead::RootOn` in the gap: a 1 km cylinder at
 ///   the sine `10⁻⁴`, far from the origin, at `2·10⁻¹³`;
 /// - `past_the_end`, a tangency (no continuation crosses, or its reach
 ///   reads past the band): the thin ring at the sine `10⁻³`, at
 ///   `10⁻¹²`;
-/// - `settle`, an end's `ROOT_ON` in the gap: a 1 km cylinder at the sine
+/// - `settle`, an end's `CompositeRead::RootOn` in the gap: a 1 km cylinder at the sine
 ///   `10⁻²`, far from the origin, at `2·10⁻¹³`, the root eleven bands
 ///   inside the span.
 ///

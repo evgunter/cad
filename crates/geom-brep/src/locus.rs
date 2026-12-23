@@ -3,6 +3,8 @@
 //! configurations whose locus is closed-form. Every numeric decision is
 //! a named row through `dihedral::decide`.
 
+use crate::pair_section::cylinders::CcDecision;
+use crate::intersect::SectionPoseRead;
 use geom::Surface;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, UnitVec3, Vec3,
@@ -65,7 +67,7 @@ pub enum TangentLocusError {
     Escalated(Indeterminate),
     /// The pair is definitely NOT tangent: `apart` distinguishes the
     /// definite-clearance side from the definite-crossing side. On
-    /// `tangent_locus_face_clear` ([`tangent_locus_of_faces`]) it is the
+    /// `LocusRead::FaceClear` ([`tangent_locus_of_faces`]) it is the
     /// two faces that are definitely apart, one standing clear of the
     /// other's carrier across an in-band locus; the carriers may touch
     /// elsewhere.
@@ -94,8 +96,8 @@ pub enum TangentLocusError {
 ///
 /// - **plane×cylinder** is [`crate::plane_cylinder_section`]'s
 ///   axis-in-plane lane at `reach`, read at its pivot on the axis
-///   ([`Reach::foot_on`]) and levered from there: `pc_axis_plane_parallel` (a
-///   definite tilt is `Unsupported`) then `pc_parallel_gap`
+///   ([`Reach::foot_on`]) and levered from there: `SectionPoseRead::PlaneCylinderParallel` (a
+///   definite tilt is `Unsupported`) then `SectionPoseRead::PlaneCylinderGap`
 ///   (`TangentLine` mints its ruling, `ParallelLines` crosses, `Empty`
 ///   clears). A tilt moves
 ///   the ruling by its angle times the distance from the foot, so the
@@ -106,12 +108,12 @@ pub enum TangentLocusError {
 ///   table then verifies it sample by sample.
 /// - **parallel cylinders** read [`crate::cylinder_cylinder_section`]'s
 ///   rows at `reach` as it does, in either order:
-///   `cc_axes_parallel`, then `cc_parallel_gap`, the external margin
+///   `CcDecision::Parallel`, then `CcDecision::ParallelGap`, the external margin
 ///   `r1 + r2 − d` with the tilt beside it (Zero mints the ruling,
 ///   Negative clears). Where the walls cross that margin's way,
-///   `tangent_locus_internal_gap` reads `|r1 − r2| − d` the same way —
+///   `LocusRead::InternalGap` reads `|r1 − r2| − d` the same way —
 ///   an internal tangency, which no section classifier holds — and
-///   `tangent_locus_side` places its generator.
+///   `LocusRead::Side` places its generator.
 ///
 /// Either arm's tangency needs both rows Zero, so where the axis row is
 /// in band and the gap row still decides a crossing or a clearance, the
@@ -190,7 +192,7 @@ pub fn tangent_locus_kinds(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
 /// lane asks whether the faces reach the locus at all: a face whose
 /// extent across the locus stands far enough off it lies definitely
 /// clear of the other carrier, and the pair is `NotTangent { apart }`
-/// on `tangent_locus_face_clear`, the escalation superseded
+/// on `LocusRead::FaceClear`, the escalation superseded
 /// ([`Section::faces_clear`]).
 ///
 /// # Errors
@@ -241,7 +243,7 @@ fn locus_of<T: Decide>(
                     geom_core::k_stats::splice_superseded(log);
                     Err(TangentLocusError::NotTangent {
                         apart: true,
-                        predicate: "tangent_locus_face_clear",
+                        predicate: LocusRead::FaceClear.key(),
                         decided,
                     })
                 }
@@ -359,13 +361,13 @@ fn closed_form_locus<T: Decide>(
 #[derive(Clone, Copy, Debug)]
 pub enum Crossed {
     /// A plane and a cylinder whose axis definitely leaves the plane's
-    /// direction space (`pc_axis_plane_parallel` decided nonzero): the
+    /// direction space (`SectionPoseRead::PlaneCylinderParallel` decided nonzero): the
     /// cylinder's normals are all square to its axis and the plane's is
     /// not, so the two are tangent nowhere, and the plane meets every
     /// ruling: the carriers cross.
     Tilted(Decided),
     /// Two cylinders whose axes are definitely not parallel
-    /// (`cc_axes_parallel` decided nonzero). Their normals are parallel
+    /// (`CcDecision::Parallel` decided nonzero). Their normals are parallel
     /// only along the axes' common perpendicular, so they touch, if
     /// anywhere, at one point of it, the axes `r1 + r2` apart there;
     /// at `|r1 − r2|` they are tangent at that point and cross beside it.
@@ -415,7 +417,7 @@ fn plane_cylinder_locus<T: Decide>(
     frame: &RuledFrame<T>,
     band: Band,
 ) -> Result<TangentLocus<T>, TangentLocusError> {
-    let gap = "pc_parallel_gap";
+    let gap = SectionPoseRead::PlaneCylinderGap.key();
     let (parallel, axis_log) = geom_core::k_stats::detached(|| ruled_parallel(frame, band));
     let parallel = match parallel {
         Ok(parallel) => {
@@ -534,7 +536,7 @@ fn cylinders_locus<T: Decide>(
             // LARGER radius from the larger axis. With coaxial axes
             // (dist in the zero band AND radii in the zero band) the
             // locus direction is ill-posed — refuse typed.
-            match decide("tangent_locus_side", Margin::of(dist), band).map_err(escalate)? {
+            match decide(LocusRead::Side, Margin::of(dist), band).map_err(|e| escalate(e.erased()))? {
                 Sign::Positive => {}
                 _ => {
                     return Err(TangentLocusError::Unsupported {
@@ -549,8 +551,8 @@ fn cylinders_locus<T: Decide>(
             // c1 — and P = o1 − ŵ·r1 when r1 < r2, both from
             // collinearity of P, o1, o2 with |P−o1| = r1, |P−o2| = r2).
             // The side is DECIDED, never an evaluation-lane comparison.
-            let Some(side) = decide("tangent_locus_side", Margin::of(r1 - r2), band)
-                .map_err(escalate)?
+            let Some(side) = decide(LocusRead::Side, Margin::of(r1 - r2), band)
+                .map_err(|e| escalate(e.erased()))?
                 .nonzero()
             else {
                 return Err(TangentLocusError::Unsupported {
@@ -654,7 +656,7 @@ impl<T: Decide> Section<T> {
         // `r·|a × n|`: the wall's reach across the locus, a length.
         let across = UnitVec3::new(
             pc.a.get().cross(pc.n) * pc.r.get(),
-            "tangent_locus_across",
+            LocusRead::Across.key(),
             band,
         )
         .ok()?;
@@ -684,7 +686,7 @@ impl<T: Decide> Section<T> {
         band: Band,
     ) -> Option<Self> {
         // `|a1 × d_vec| = |d_vec|`, the axes' offset, a length.
-        let across = UnitVec3::new(a1.cross(axes.d_vec), "tangent_locus_across", band).ok()?;
+        let across = UnitVec3::new(a1.cross(axes.d_vec), LocusRead::Across.key(), band).ok()?;
         let foot2 = axes.foot1 + axes.d_vec;
         let turn = (a1 - a2).norm().min((a1 + a2).norm());
         Some(Self {
@@ -732,7 +734,7 @@ impl<T: Decide> Section<T> {
 
     /// Whether some face's extent across the locus (`extents`, read
     /// along `across`) stands far enough off it to lie definitely clear
-    /// of the other carrier, decided on `tangent_locus_face_clear`: the
+    /// of the other carrier, decided on `LocusRead::FaceClear`: the
     /// first clearance decided positive, `None` where none is.
     fn faces_clear(
         &self,
@@ -746,7 +748,7 @@ impl<T: Decide> Section<T> {
                 let (lo, hi) = extent?;
                 let s = (lo - self.at).max(self.at - hi);
                 decide_reported(
-                    "tangent_locus_face_clear",
+                    LocusRead::FaceClear,
                     Margin::of(self.clearance(i, s)),
                     band,
                 )
@@ -823,7 +825,7 @@ fn parallel_cylinder_gaps<T: Decide>(
         (Sign::Negative, margin) => {
             return Ok(CylinderGap::NotTangent {
                 apart: true,
-                predicate: "cc_parallel_gap",
+                predicate: CcDecision::ParallelGap.key(),
                 decided: Decided {
                     sign: Sign::Negative,
                     margin,
@@ -832,10 +834,10 @@ fn parallel_cylinder_gaps<T: Decide>(
         }
         (Sign::Positive, _) => {}
     }
-    let internal = "tangent_locus_internal_gap";
+    let internal = LocusRead::InternalGap.key();
     Ok(
         match decide_across_reported(
-            [internal, "tangent_locus_internal_gap_floor"],
+            [internal, LocusRead::InternalGapFloor.key()],
             (radii.0 - radii.1).abs() - d,
             swing,
             band,
@@ -876,7 +878,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let gaps = |band: Band| parallel_cylinder_gaps((1.0, 0.5), 1.5 + 6e-9, 2e-9, band);
         let refused = gaps(band).err().expect("the far row in band");
-        assert_eq!(refused.predicate, Some("cc_parallel_gap"));
+        assert_eq!(refused.predicate, Some(CcDecision::ParallelGap.key()));
         let offered = refused.offered_band().expect("a floor with a size");
         assert!(
             matches!(
@@ -889,7 +891,7 @@ mod tests {
         let far_offer = Band::new(8e-10, 8e-9).unwrap();
         assert_eq!(
             gaps(far_offer).err().and_then(|e| e.predicate),
-            Some("cc_parallel_gap_floor"),
+            Some(CcDecision::ParallelGapFloor.key()),
             "at the far reading's own offer"
         );
     }
@@ -969,7 +971,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, ten, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some("pc_axis_plane_parallel"),
+                Some(SectionPoseRead::PlaneCylinderParallel.key()),
                 "the axis row escalates"
             ),
             other => panic!("over 10 m the tilt reads in band and escalates: {other:?}"),
@@ -987,7 +989,7 @@ mod tests {
     /// crosses.** A unit cylinder along `x` whose axis stands
     /// `√(zero·escalate)` above `z = 0`: the plane cuts it along two
     /// rulings a metre from the axis, whichever side the axis lies on,
-    /// so the section's `pc_parallel_gap` decides the crossing. The
+    /// so the section's `SectionPoseRead::PlaneCylinderGap` decides the crossing. The
     /// side of the axis is not a question the tangency asks.
     #[test]
     fn an_axis_in_band_of_the_plane_crosses_rather_than_escalates() {
@@ -1000,7 +1002,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, metre, band) {
             Err(TangentLocusError::NotTangent {
                 apart: false,
-                predicate: "pc_parallel_gap",
+                predicate: SectionPoseRead::PlaneCylinderGap.key(),
                 decided,
             }) => assert_eq!(
                 decided.sign,
@@ -1101,7 +1103,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, off_axis, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some("pc_axis_plane_parallel"),
+                Some(SectionPoseRead::PlaneCylinderParallel.key()),
                 "the axis row escalates"
             ),
             other => panic!("the tilt levered across the extent reads in band: {other:?}"),
@@ -1138,7 +1140,7 @@ mod tests {
                     decided,
                 }) => {
                     assert_eq!(apart, want_apart, "{why}");
-                    assert_eq!(predicate, "pc_parallel_gap", "{why}");
+                    assert_eq!(predicate, SectionPoseRead::PlaneCylinderGap.key(), "{why}");
                     assert_eq!(
                         decided.sign == Sign::Negative,
                         want_apart,
@@ -1151,7 +1153,7 @@ mod tests {
         }
         match tangent_locus(&plane, &cyl(1.0), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(d.predicate, Some("pc_axis_plane_parallel"));
+                assert_eq!(d.predicate, Some(SectionPoseRead::PlaneCylinderParallel.key()));
             }
             other => panic!("at the tangent height the tilt escalates: {other:?}"),
         }
@@ -1175,8 +1177,8 @@ mod tests {
         };
         let ten = ExtentBall::fixture(Point3::new(5.0, 0.0, 0.0), 5.0);
         for (y, want, why) in [
-            (3.0, (true, "cc_parallel_gap"), "clear"),
-            (1.0, (false, "tangent_locus_internal_gap"), "crossing"),
+            (3.0, (true, CcDecision::ParallelGap.key()), "clear"),
+            (1.0, (false, LocusRead::InternalGap.key()), "crossing"),
         ] {
             match tangent_locus(&along(0.0, 0.0), &along(y, theta), ten, band) {
                 Err(TangentLocusError::NotTangent {
@@ -1193,7 +1195,7 @@ mod tests {
         }
         match tangent_locus(&along(0.0, 0.0), &along(2.0, theta), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(d.predicate, Some("cc_axes_parallel"));
+                assert_eq!(d.predicate, Some(CcDecision::Parallel.key()));
             }
             other => panic!("at the tangent distance the tilt escalates: {other:?}"),
         }
@@ -1243,7 +1245,7 @@ mod tests {
                 decided,
             }) => {
                 assert!(apart, "clear");
-                assert_eq!(predicate, "tangent_locus_face_clear");
+                assert_eq!(predicate, LocusRead::FaceClear.key());
                 assert_eq!(decided.sign, Sign::Positive, "the clearance: {decided:?}");
             }
             other => panic!("the face off the ruling is no tangency: {other:?}"),
@@ -1253,7 +1255,7 @@ mod tests {
             [w, p]
         }) {
             Err(TangentLocusError::NotTangent { predicate, .. }) => {
-                assert_eq!(predicate, "tangent_locus_face_clear", "either order");
+                assert_eq!(predicate, LocusRead::FaceClear.key(), "either order");
             }
             other => panic!("the face off the ruling, cylinder first: {other:?}"),
         }
@@ -1269,7 +1271,7 @@ mod tests {
         ] {
             match read {
                 Err(TangentLocusError::Escalated(d)) => {
-                    assert_eq!(d.predicate, Some("pc_parallel_gap"), "{why}");
+                    assert_eq!(d.predicate, Some(SectionPoseRead::PlaneCylinderGap.key()), "{why}");
                 }
                 other => panic!("{why}: the gap row escalates: {other:?}"),
             }
@@ -1303,8 +1305,8 @@ mod tests {
             }
         };
         for (other, gap_row, why) in [
-            (along(2.0 + g, 1.0), "cc_parallel_gap", "outside"),
-            (along(0.8 - g, 0.2), "tangent_locus_internal_gap", "inside"),
+            (along(2.0 + g, 1.0), CcDecision::ParallelGap.key(), "outside"),
+            (along(0.8 - g, 0.2), LocusRead::InternalGap.key(), "inside"),
         ] {
             let first = along(0.0, 1.0);
             match tangent_locus_of_faces(&first, &other, reach, band, across((0.1, 0.2))) {
@@ -1314,7 +1316,7 @@ mod tests {
                     decided,
                 }) => {
                     assert!(apart, "{why}");
-                    assert_eq!(predicate, "tangent_locus_face_clear", "{why}");
+                    assert_eq!(predicate, LocusRead::FaceClear.key(), "{why}");
                     assert_eq!(decided.sign, Sign::Positive, "{why}: {decided:?}");
                 }
                 other => panic!("{why}: the face off the ruling is no tangency: {other:?}"),
@@ -1379,7 +1381,7 @@ mod tests {
             }
             match read(a, b, z_across, which, s_at(25.5 * eps)) {
                 Err(TangentLocusError::NotTangent { predicate, .. }) => {
-                    assert_eq!(predicate, "tangent_locus_face_clear", "{why}");
+                    assert_eq!(predicate, LocusRead::FaceClear.key(), "{why}");
                 }
                 other => panic!("{why}: a face clear of the wall is no tangency: {other:?}"),
             }

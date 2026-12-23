@@ -778,7 +778,7 @@ fn a_flat_cone_on_its_base_holds_in_every_pose() {
 /// **A flat cone thinner than the contact reader reads is refused at
 /// `Interval` turned**: [`flat_cone`] at `k = 25`, turned by `0.3` about
 /// `z`, refuses at its profile as a sliver join, its rim vertex's touch
-/// (`contact_touch`) undecided, though it parts from its disc at about
+/// (`geom_brep::ContactRead::Touch`) undecided, though it parts from its disc at about
 /// `2.5e-8` rad, past the band. At `f64` it builds and holds in every one
 /// of [`FLAT_CONE_TURNS`]. The refusal is
 /// `work/embedsmooth/a-turned-flat-cone-at-interval-is-refused-sliverjoin-by-the-contact-readers-touch.md`'s;
@@ -789,7 +789,7 @@ fn a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turn
     match flat_cone::<Interval>(25.0, Some(FLAT_CONE_TURNS[0])) {
         Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
             escalation.diag().predicate,
-            Some("contact_touch"),
+            Some(geom_brep::ContactRead::Touch.key()),
             "refused under the contact reader's touch"
         ),
         Err(other) => panic!(
@@ -11230,7 +11230,7 @@ const THROUGH_BASE_ON_GRID: SplitCone = ((1.0, 0.5, 1.0), (0.1, 0.6, 0.7), true)
 /// anchor where its height over the base plane crests, so the slope its
 /// roots are posed on straddles zero at `Interval` (ledger row F49). Red
 /// where the roots are read through both sides of that slope's sign at
-/// once: the census then escalates on `curve_pair_pose_root_gap`, a gap
+/// once: the census then escalates on `geom_brep::EdgePairPose::RootGap`, a gap
 /// enclosure of `[0, 2.97]` far from the band. The cap cut's census is
 /// [`a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement`].
 ///
@@ -11293,7 +11293,7 @@ fn census_settles<T: Scalar>(what: &str, body: &Body<T>) {
 /// from the chord crests, so the slope its roots are posed on straddles
 /// zero at `Interval` (ledger row F49). Red where the roots are read
 /// through both sides of that slope's sign at once: the census then
-/// refuses on `curve_pair_pose_level_arc`. Its own row beside
+/// refuses on `geom_brep::EdgePairPose::LevelArc`. Its own row beside
 /// [`a_cone_cut_out_through_its_base_holds_in_every_placement`], which
 /// pins the base cuts' census, so that each cut reds on its own.
 #[test]

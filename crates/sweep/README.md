@@ -590,7 +590,7 @@ is, key for key.
 normals opposed is a cusp (wedge 0) or slit (wedge 2π), and its side is
 the jet's question, not the dihedral's: the same fold reads the
 relative transverse curvature signed into the plus face's outward frame
-(`geom_brep::material_kappa_rel`) under `material_cusp_side` at every
+(`geom_brep::material_kappa_rel`) under `WedgeRead::CuspSide` at every
 station. A cusp's ball rests in the
 material crescent between the supports, the side a convex edge's takes;
 a slit's rests in the void crescent, as a concave edge's does; and the

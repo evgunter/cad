@@ -87,6 +87,14 @@ use geom_core::{Band, Decide, Dual, Interval, Point3, Sym};
 use super::{Door, Place, Proposal};
 use crate::curve_pair::Span;
 
+geom_core::decisions! {
+    /// Whether a stored crossing's tangent can be carried.
+    pub enum LiftRead {
+        /// The residual's slope at the crossing is not zero.
+        Slope,
+    }
+}
+
 /// Why the door stored nothing.
 #[derive(Clone, Copy, Debug)]
 pub enum StoreRefusal {
@@ -400,7 +408,7 @@ where
                 // could be held against, so it is decided as a sign under
                 // the enclosure's own band.
                 match geom_core::k_stats::decide(
-                    "curve_face_lift_slope",
+                    LiftRead::Slope,
                     geom_core::Margin::sign_of(slope),
                     Band::enclosure_sign(),
                 ) {
@@ -409,7 +417,7 @@ where
                         candidates,
                     )),
                     Ok(geom_core::Sign::Zero) => Err(StoreRefusal::FlatSlope(None)),
-                    Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag))),
+                    Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag.erased()))),
                 }
             }
             // Reached only once the base admitted, so a base refusal is the

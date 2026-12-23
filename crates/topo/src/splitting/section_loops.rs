@@ -5,7 +5,7 @@
 //! encloses each hole. Neutral results: each consumer states a fault in
 //! its own vocabulary.
 //!
-//! # The section normal of each side (derived from `enters_material`, F3)
+//! # The section normal of each side (derived from `geom_brep::EntersRead::Enters`, F3)
 //!
 //! A face's outward normal `m` points OUT of material: direction `d`
 //! enters material iff `d·m < 0`. The above body's section face has

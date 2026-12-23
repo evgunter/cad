@@ -307,7 +307,7 @@ fn crescent_raw(far: Point2<f64>) -> ProfileLoop<f64> {
 /// section's end, a corner along it), but the crease closes toward the
 /// cusp end, and over a span there the walls' normals turn farther than
 /// the crease's margin at its stations (a negative margin at
-/// `wedge_chart_span`): it stays unjudged (`geom_brep::WedgeRung::Span`),
+/// `geom_brep::WedgeChartRead::Span`): it stays unjudged (`geom_brep::WedgeRung::Span`),
 /// and this row pins that the pass is that, not a verdict. The cusp
 /// section's cap corner, where the wedge closes, stays a tied vertex.
 #[test]

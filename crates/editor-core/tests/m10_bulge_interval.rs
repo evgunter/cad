@@ -167,7 +167,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// it decides one.
 ///
 /// **The extrude fits no plane**: its caps are its sketch frame and its
-/// line walls the frame turning their segments, so `newell_plane_residual`
+/// line walls the frame turning their segments, so `geom_brep::NewellRead::PlaneResidual`
 /// (30/0/0/0 here, 18/0/0/0 on the boss) and `cap_plane_orientation`
 /// (0/0/0/4 on both), which each cap decided once, leave both tables.
 ///
@@ -253,7 +253,7 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// is not finished again where it is taken. That removes the copy's
 /// share of every row the certificate, the pcurve mint and tier 3 read:
 /// `carrier_on_surface` 162/18 -> 126/18 per slot, `dihedral_*` 0/156 ->
-/// 0/128, the `pcurve_*` rows about four in ten, `ssi_hull_sup` 36/4 ->
+/// 0/128, the `pcurve_*` rows about four in ten, `geom_brep::SectionLimbRead::HullSup` 36/4 ->
 /// 28/4, `geom_brep::CertifyRead::MappedSource` 18 symbolic fewer in both
 /// spellings, and the rest as listed. `geom_brep::ChartClass::RadialMoving` loses
 /// 8/8 to it: main pins it at 18/24 (four of PR 6504's decisions read
@@ -296,7 +296,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     (profile::Gate::CarrierLineCircle.key(), [0, 3]),
     (geom_brep::CertifyRead::OnSurface1.key(), [126, 18]),
     (geom_brep::CertifyRead::OnSurface2.key(), [126, 18]),
-    ("carrier_pose_axes_parallel", [1, 0]),
+    (geom_brep::PoseRead::AxesParallel.key(), [1, 0]),
     (profile::Gate::ChordSide.key(), [2, 12]),
     // Two of the four were theorems through the registered rim; the
     // rim is not registered, and the D-tab's bulge outruns the
@@ -307,9 +307,9 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // The extrude reads each of its 16 edges by its whole wedge, the
     // arm, the wedge and a corner's sign at 7 stations, where it read
     // the class at one witness: [0, 128] -> [0, 224], and the sign new.
-    ("dihedral_arm", [0, 224]),
-    ("dihedral_sign", [0, 112]),
-    ("dihedral_wedge", [0, 224]),
+    (geom_brep::WedgeRead::Arm.key(), [0, 224]),
+    (geom_brep::WedgeRead::Sign.key(), [0, 112]),
+    (geom_brep::WedgeRead::Wedge.key(), [0, 224]),
     (sweep::ExtrusionRead::NormalComponent.key(), [0, 2]),
     (geom_brep::IntervalSpan::Forward.key(), [0, 36]),
     (geom_brep::IntervalSpan::Winding.key(), [0, 12]),
@@ -343,7 +343,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // (`topo::session_box_at`, PR 7088: the door that places a copy asks
     // it, its measure does not), one numeric decision; and each edge's
     // certification asks it of the edge first, 36 more.
-    ("session_box_reach", [0, 37]),
+    (geom_brep::SessionBoxRead::Reach.key(), [0, 37]),
     (sweep::CosurfaceRead::SideCylinders.key(), [2, 0]),
     (sweep::CosurfaceRead::SidePlanes.key(), [0, 2]),
     // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
@@ -358,7 +358,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // are the enclosure's own Zero, their identity not reaching the zero
     // form at the shipped rules. The within-band reader's closed forms
     // answer twelve of them first (below): 28/4 -> 18/2.
-    ("ssi_hull_sup", [18, 2]),
+    (geom_brep::SectionLimbRead::HullSup.key(), [18, 2]),
     // ONEHOME (`mate::solve::admitted` removed: a placement composed as
     // motions decides no rigidity margin): the placement's seven
     // `transform_rigid_*` margins, [1, 0] each at this scalar, log no row.
@@ -369,16 +369,16 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
     // The within-band reader (`[ev]` PR 7898) reads an Intersection
     // carrier's rims before limb 2: its closed forms answer the six
     // plane sections (`within_band_plane_*`) and the six cylinder rims
-    // (`within_band_second_harmonic`, `_coaxial`, `_noise`,
-    // `_constant`), so those twelve read no `ssi_hull_sup`.
-    // The rims' first-harmonic constant (`within_band_constant`, two a
+    // (`geom_brep::WithinBandRead::SecondHarmonic`, `_coaxial`, `_noise`,
+    // `_constant`), so those twelve read no `geom_brep::SectionLimbRead::HullSup`.
+    // The rims' first-harmonic constant (`geom_brep::WithinBandRead::Constant`, two a
     // rim) and its noise are numeric at the shipped rules.
-    ("within_band_coaxial", [6, 0]),
-    ("within_band_constant", [0, 12]),
-    ("within_band_noise", [0, 6]),
-    ("within_band_plane_offset", [12, 0]),
-    ("within_band_plane_parallel", [6, 0]),
-    ("within_band_second_harmonic", [6, 0]),
+    (geom_brep::WithinBandRead::Coaxial.key(), [6, 0]),
+    (geom_brep::WithinBandRead::Constant.key(), [0, 12]),
+    (geom_brep::WithinBandRead::Noise.key(), [0, 6]),
+    (geom_brep::WithinBandRead::PlaneOffset.key(), [12, 0]),
+    (geom_brep::WithinBandRead::PlaneParallel.key(), [6, 0]),
+    (geom_brep::WithinBandRead::SecondHarmonic.key(), [6, 0]),
 ];
 
 /// **The boss at `bulge = 2`, whole.** `geom_brep::CertifyRead::MappedSource`
@@ -522,7 +522,7 @@ const D_TAB_AT_THE_NOMINAL: &[(&str, [u64; 2])] = &[
 /// where it is taken: `carrier_on_surface` 126/0 -> 90/0 per slot,
 /// `dihedral_*` 0/108 -> 0/80, `geom_brep::CertifyRead::MappedSource` 144/0 ->
 /// 126/0, `geom_brep::ChartClass::RadialMoving` 22/20 -> 14/12, the other
-/// `pcurve_*` rows about four in ten, `ssi_hull_sup` 28/0 -> 20/0.
+/// `pcurve_*` rows about four in ten, `geom_brep::SectionLimbRead::HullSup` 28/0 -> 20/0.
 ///
 /// **The decided least-turn mint** (fork 270) reads no exactness off the
 /// nominal: this copy's mated directions agree, and their identity turn
@@ -547,14 +547,14 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             (geom_brep::CertifyRead::MappedSource.key(), [126, 0]),
             (geom_brep::CertifyRead::OnSurface1.key(), [90, 0]),
             (geom_brep::CertifyRead::OnSurface2.key(), [90, 0]),
-            ("carrier_pose_axes_parallel", [1, 0]),
+            (geom_brep::PoseRead::AxesParallel.key(), [1, 0]),
             (profile::Gate::ContactAtSharedVertex.key(), [6, 3]),
             ("pose_unit_norm", [0, 2]),
             // The extrude's 10 edges read whole: [0, 80] -> [0, 140],
             // and the sign new (the d-tab's table says how).
-            ("dihedral_arm", [0, 140]),
-            ("dihedral_sign", [0, 70]),
-            ("dihedral_wedge", [0, 140]),
+            (geom_brep::WedgeRead::Arm.key(), [0, 140]),
+            (geom_brep::WedgeRead::Sign.key(), [0, 70]),
+            (geom_brep::WedgeRead::Wedge.key(), [0, 140]),
             (sweep::ExtrusionRead::NormalComponent.key(), [0, 2]),
             (geom_brep::IntervalSpan::Forward.key(), [0, 24]),
             (geom_brep::IntervalSpan::Winding.key(), [0, 12]),
@@ -587,7 +587,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // places a copy asks it, its measure does not), one numeric
             // decision; and each edge's certification asks it of the
             // edge first, 24 more.
-            ("session_box_reach", [0, 25]),
+            (geom_brep::SessionBoxRead::Reach.key(), [0, 25]),
             (sweep::CosurfaceRead::SideCylinders.key(), [2, 0]),
             // The radius witness's mint (`geom::Radius::of`, GERM's PR 7998):
             // the extrude mints each curved wall's radius through it
@@ -599,7 +599,7 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             // free-parameter residual (fork row 204). The within-band
             // reader's closed forms answer twelve of them first (as on
             // the D-tab): 20/0 -> 8/0.
-            ("ssi_hull_sup", [8, 0]),
+            (geom_brep::SectionLimbRead::HullSup.key(), [8, 0]),
             // ONEHOME (`mate::solve::admitted` removed: a placement composed
             // as motions decides no rigidity margin): the placement's seven
             // `transform_rigid_*` margins, [1, 0] each at this scalar, log no
@@ -609,12 +609,12 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             (geom_brep::CertifyRead::WitnessOnSurface1.key(), [10, 0]),
             (geom_brep::CertifyRead::WitnessOnSurface2.key(), [10, 0]),
             // The within-band reader's closed forms, as on the D-tab.
-            ("within_band_coaxial", [6, 0]),
-            ("within_band_constant", [0, 12]),
-            ("within_band_noise", [0, 6]),
-            ("within_band_plane_offset", [12, 0]),
-            ("within_band_plane_parallel", [6, 0]),
-            ("within_band_second_harmonic", [6, 0]),
+            (geom_brep::WithinBandRead::Coaxial.key(), [6, 0]),
+            (geom_brep::WithinBandRead::Constant.key(), [0, 12]),
+            (geom_brep::WithinBandRead::Noise.key(), [0, 6]),
+            (geom_brep::WithinBandRead::PlaneOffset.key(), [12, 0]),
+            (geom_brep::WithinBandRead::PlaneParallel.key(), [6, 0]),
+            (geom_brep::WithinBandRead::SecondHarmonic.key(), [6, 0]),
         ],
     );
 }

@@ -32,10 +32,35 @@
 //! spans, in the face's walk order, and its lone vertices, so it serves
 //! every face kind alike.
 
+pub use stretch::StretchRead;
+pub use store::LiftRead;
+pub use spline_face::SplineFaceRead;
+pub use spiric_plane::SpiricOvalRead;
+pub use pose::EdgeFacePose;
+pub use line_quadric::LineQuadricRead;
+pub use line_patch::LinePatchRead;
+pub use end_root::EndRootRead;
+pub use cross::CrossRead;
+pub use conic_quadric::ConicQuadricRead;
+pub use composite::walk::CompositeRead;
+pub use ellipse_torus::EllipseTorusRead;
+pub use circle_torus::CircleTorusRead;
+pub use carrier_distance::WallRead;
+pub use carrier_distance::EndRunRead;
 use geom::{CurveKind, SurfaceKind};
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Point3};
 
 use crate::curve_pair::{Hit, MeetFault, MeetKind, Meetings, Span, meet};
+
+geom_core::decisions! {
+    /// How two windows of a meeting, or a window and a span, stand along
+    /// the carrier.
+    pub enum WindowRead {
+        /// The two stand apart.
+        Gap,
+    }
+}
 
 /// The door that reads a span against a face's interior, once its
 /// boundary has left the span undecided.
@@ -427,7 +452,7 @@ impl<T: Decide> Located<T> {
 
 /// **The first window the run `(a, b)` can reach into**: one it does not
 /// definitely end at or before, or start at or after
-/// (`curve_face_window`, the parameters metred at `speed`, the span
+/// (`WindowRead::Gap`, the parameters metred at `speed`, the span
 /// carrier's). A window is the escalation wider than where its meetings
 /// can lie, so a run past it by a zero gap misses them.
 #[must_use]
@@ -444,7 +469,7 @@ pub fn undecided_over<T: Decide, W>(
 }
 
 /// **A gap between windows, or a window and a span, read as the band
-/// reads it** (`curve_face_window`, the parameter metred at `speed`):
+/// reads it** (`WindowRead::Gap`, the parameter metred at `speed`):
 /// the one reading every window comparison takes.
 pub(crate) fn window_gap<T: Decide>(
     gap: T,
@@ -452,10 +477,10 @@ pub(crate) fn window_gap<T: Decide>(
     band: Band,
 ) -> Result<geom_core::Sign, Indeterminate> {
     geom_core::k_stats::decide(
-        "curve_face_window",
+        WindowRead::Gap,
         geom_core::Margin::of(gap * speed),
         band,
-    )
+    ).map_err(Escalation::erased)
 }
 
 /// A gap of zero or more, decided: what stands past it misses what it
@@ -487,7 +512,7 @@ pub(crate) fn escalation_reach<T: Decide>(span: &Span<'_, T>, band: Band) -> T {
 /// span runs, so a window across the seam answers its piece at each end
 /// of a span near a whole turn, and at each turn of a longer one; on any
 /// other carrier, the window as spelled. A copy misses where the span
-/// stands past it by a gap of zero or more (`curve_face_window`, at the
+/// stands past it by a gap of zero or more (`WindowRead::Gap`, at the
 /// span's least speed: the window is the escalation wider than its
 /// meetings); a gap in band keeps it, as that end's escalation on the
 /// span. A window a period or wider is the whole span.

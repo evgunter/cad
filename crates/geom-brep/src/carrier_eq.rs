@@ -12,10 +12,10 @@
 //!
 //! | kind | defining data | margins, each at its named lever arm |
 //! |------|---------------|--------------------------------------|
-//! | plane | origin, outward normal | `plane_eq_parallel` (·arm), `plane_eq_offset` |
+//! | plane | origin, outward normal | `PlaneEqRead::Parallel` (·arm), `PlaneEqRead::Offset` |
 //! | sphere | centre, radius | `CarrierEqRead::SphereCenter`, `CarrierEqRead::SphereRadius` |
 //! | cylinder | axis line, radius | `CarrierEqRead::CylAxisParallel` (·arm), `CarrierEqRead::CylAxisOffset`, `CarrierEqRead::CylRadius` |
-//! | torus | centre, axis line, both radii | the pair's own coincidence ([`crate::tori_coincide`]): `carrier_torus_axis_parallel` (·the larger major radius), `carrier_torus_center`, `carrier_torus_major_radius`, `carrier_torus_minor_radius`, `tt_coincident` |
+//! | torus | centre, axis line, both radii | the pair's own coincidence ([`crate::tori_coincide`]): `TorusDatum::AxisTilt` (·the larger major radius), `TorusDatum::Centre`, `TorusDatum::MajorRadius`, `TorusDatum::MinorRadius`, `tt_coincident` |
 //! | cone | apex, axis line, half-angle | `CarrierEqRead::ConeApex`, `CarrierEqRead::ConeAxisParallel` (·arm), `CarrierEqRead::ConeHalfAngle` (·arm) |
 //!
 //! The lever arms: an ANGULAR margin (two normalized directions

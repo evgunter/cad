@@ -132,12 +132,12 @@ fn the_tangent_predicates_reach_the_k_funnel() {
     for name in [
         geom_brep::CertifyRead::TangentOnSurface1.key(),
         geom_brep::CertifyRead::TangentOnSurface2.key(),
-        "tangent_second_order",
+        geom_brep::WedgeRead::SecondOrder.key(),
         geom_brep::CertifyRead::TangentNormalParallel.key(),
         // The witness between samples is the within-band reader (C2's
         // limb 2 is its last stage), which logs its answer by its name.
-        "within_band",
-        "tangent_tube_margin",
+        geom_brep::WithinBandRead::Within.key(),
+        geom_brep::WedgeRead::TubeMargin.key(),
         geom_brep::CertifyRead::TangentGap.key(),
         geom_brep::CertifyRead::TangentGapOrientation.key(),
         geom_brep::CertifyRead::TangentGapHullSup.key(),
@@ -274,7 +274,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
         panic!("in-band second order escalates (F6): {err}");
     };
     assert_eq!(check, geom_brep::CertCheck::TangentSecondOrder);
-    assert_eq!(cause.predicate, Some("tangent_second_order"));
+    assert_eq!(cause.predicate, Some(geom_brep::WedgeRead::SecondOrder.key()));
 }
 
 #[test]
@@ -942,7 +942,7 @@ fn escalated(recorded: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
 /// refuses `ResidualExceeded { TangentParallel }`. The frame's
 /// escalation log must agree with that error: it carries nothing, so
 /// the driver reads the node as the definite refusal it is rather than
-/// as a `tangent_second_order` sliver. The naming reading's verdict
+/// as a `geom_brep::WedgeRead::SecondOrder` sliver. The naming reading's verdict
 /// stays on the verdict channel.
 #[test]
 fn a_renamed_refusal_leaves_no_second_order_escalation_on_the_log() {
@@ -1030,7 +1030,7 @@ fn a_definite_second_order_refusal_leaves_the_naming_escalation_off_the_log() {
         recorded
             .verdicts
             .iter()
-            .any(|v| v.predicate == "tangent_second_order" && v.sign == geom_core::Sign::Zero),
+            .any(|v| v.predicate == geom_brep::WedgeRead::SecondOrder.key() && v.sign == geom_core::Sign::Zero),
         "the definite second-order verdict left the verdict channel: {:?}",
         recorded.verdicts
     );

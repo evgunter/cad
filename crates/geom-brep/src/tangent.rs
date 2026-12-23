@@ -152,7 +152,7 @@ pub struct TangentSpanBounds<T: Real> {
 impl<T: geom_core::Decide> TangentSpanBounds<T> {
     /// [`Self::kappa_drift`] where it has a soundness argument: every
     /// torus or cone operand coaxial with the carrier, its `dev` decided
-    /// zero at `band` (`tangent_drift_coaxial`). Otherwise the operand
+    /// zero at `band` (`TangentRead::DriftCoaxial`). Otherwise the operand
     /// whose drift is unargued, its defect decided past the band or in
     /// it: neither is a reading of the input, only of where the drift
     /// bound has an argument.
@@ -163,7 +163,7 @@ impl<T: geom_core::Decide> TangentSpanBounds<T> {
     pub fn argued_drift(&self, band: geom_core::Band) -> Result<T, geom::SurfaceKind> {
         for (kind, dev) in self.off_axis.into_iter().flatten() {
             match crate::dihedral::decide_reported(
-                "tangent_drift_coaxial",
+                TangentRead::DriftCoaxial,
                 geom_core::Margin::of(dev),
                 band,
             ) {

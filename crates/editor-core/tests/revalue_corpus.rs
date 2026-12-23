@@ -570,7 +570,7 @@ fn holds_until_parting(
 /// `geom_brep::ChartClass::CylinderAxial` decisions in step, each pairing one
 /// check, at every ε row.
 /// Each edge's certification then asks the session box of the edge
-/// first, one `session_box_reach` per certified edge, each read in the
+/// first, one `geom_brep::SessionBoxRead::Reach` per certified edge, each read in the
 /// stream (choice or check) of the step that certifies it: 78 more
 /// decisions and as many checks come before the parting: measured with
 /// the ask off and on in one binary, `3267 → 3345` compared and
@@ -609,14 +609,14 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// `geom_brep::ChartClass::CylinderAxial` decisions in step, each pairing one
 /// check, at every ε row. Then the within-band reader read a span
 /// against its surface's stored frame only within the frame's reach
-/// (PR 9167): 6 more `curve_face_stored_frame_reach` decisions in step,
+/// (PR 9167): 6 more `geom_brep::EdgeFacePose::StoredFrameReach` decisions in step,
 /// pairing no check, at every ε row.
 /// Each edge's certification then asks the session box of the edge
 /// first: 51 more decisions in step and 42 more checks before the
 /// parting, measured as `plate_param`'s is above (`2575 → 2626`
 /// compared, `4042 → 4084` checks, the ask off and on in one binary; the
 /// ask off reads main's pin). The two counters move apart because each
-/// edge's ask is one `session_box_reach` decision, read in the stream
+/// edge's ask is one `geom_brep::SessionBoxRead::Reach` decision, read in the stream
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
 /// the plate's split 78 and 78.

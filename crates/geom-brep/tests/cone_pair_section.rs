@@ -894,7 +894,7 @@ fn the_coaxial_and_parallel_poses_read_two_loops() {
 /// about both carriers, its carrier the closed form's, so the section
 /// carries with no march. A region about the apex of radius `½`, whose
 /// reach from the apex falls short of the station `1`, admits neither
-/// (the closed form's admission, `coc_station_reach`). A value that
+/// (the closed form's admission, `geom_brep::SectionPoseRead::ConeCylinderStation`). A value that
 /// sweeps the pose (general carriers, which carry only through a march),
 /// or mints a circle past its region's reach: red.
 #[test]
@@ -1002,12 +1002,12 @@ fn a_wall_in_band_of_the_cones_axis_escalates() {
                 Vec3::new(theta.sin(), 0.0, theta.cos()),
                 1.0,
             ),
-            "coc_axes_parallel",
+            geom_brep::SectionPoseRead::ConeCylinderParallel.key(),
         ),
         (
             "offset",
             cylinder(p(3.0 * zero, 0.0, 0.0), Vec3::unit_z(), 1.0),
-            "coc_coaxial",
+            geom_brep::SectionPoseRead::ConeCylinderCoaxial.key(),
         ),
     ];
     for (what, wall, predicate) in &rows {
@@ -1450,7 +1450,7 @@ fn the_degenerate_poses_refuse_typed() {
     assert!(matches!(
         read(&unit_cone(), &along, region()),
         Err(SectionError::Pinched {
-            predicate: "kc_generator_along_axis"
+            predicate: geom_brep::ConeDecision::GeneratorAlongAxis.key()
         })
     ));
 }
@@ -1662,7 +1662,7 @@ fn a_partner_near_the_critical_tilt_carries_or_refuses_its_seed_in_the_node() {
         let section = match read(&unit_cone(), &partner, region()) {
             Ok(SectionRead::Built(section)) => section,
             // At ε 1e-12 the wall's sweep reads a meeting's side of the
-            // region's ball undecided (`ruling_cut_straddle`) before any
+            // region's ball undecided (`geom_brep::RulingRead::CutStraddle`) before any
             // march: the pose's limit, filed at
             // `work/sectcone/a-wall-near-the-critical-tilt-escalates-its-ruling-cut-at-the-finest-band.md`.
             Err(SectionError::Escalated(ref d))
@@ -2471,7 +2471,7 @@ fn a_ball_tangent_beside_a_crossing_refuses_by_its_tangency() {
                 matches!(
                     read(a, b, region()),
                     Err(SectionError::Pinched {
-                        predicate: "kc_sphere_tangency"
+                        predicate: geom_brep::ConeDecision::SphereTangency.key()
                     })
                 ),
                 "{what}: refused by its tangency, got {:?}",
@@ -2577,7 +2577,7 @@ fn both_lines_zero_inside_a_nappe_refuses() {
             matches!(
                 read(a, b, region()),
                 Err(SectionError::Pinched {
-                    predicate: "kc_sphere_tangency"
+                    predicate: geom_brep::ConeDecision::SphereTangency.key()
                 })
             ),
             "refused by its tangency: {:?}",
@@ -2590,7 +2590,7 @@ fn both_lines_zero_inside_a_nappe_refuses() {
 /// from outside and from inside the cone: its centre `0.4` along the
 /// cone's normal from a generator point either way, the oracle's own
 /// construction. Each is one point with no carrier, at that generator
-/// point, decided on `kc_sphere_tangency`, and the door refuses it
+/// point, decided on `geom_brep::ConeDecision::SphereTangency`, and the door refuses it
 /// before any rung; the same ball moved `0.02` farther out reads clear
 /// and inward crosses. A pose that misses the closed form, or places
 /// the touch off the generator: red.
@@ -2604,7 +2604,7 @@ fn a_ball_touching_a_generator_is_decided_tangent() {
             let tangency = section.tangency().expect("decided a tangency");
             assert_eq!(
                 tangency.decision,
-                SectionDecision::Tangency("kc_sphere_tangency")
+                SectionDecision::Tangency(geom_brep::ConeDecision::SphereTangency.key())
             );
             let [point] = section.counted().unwrap() else {
                 panic!("one point: {:?}", section.counted())

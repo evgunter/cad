@@ -156,11 +156,11 @@ fn tangent_door_escalates_and_verifies() {
     let bracket = Bracket::open();
     let out = topo::union(&a, &resting, Tol::witness());
     let v = bracket.finish().verdicts;
-    // A verdict names its row, not its caller: any `pc_parallel_gap` Zero
+    // A verdict names its row, not its caller: any `geom_brep::SectionPoseRead::PlaneCylinderGap` Zero
     // in the bracket satisfies this, the witness lane's among them.
     assert!(
         v.iter()
-            .any(|x| x.predicate == "pc_parallel_gap" && x.sign == Sign::Zero),
+            .any(|x| x.predicate == geom_brep::SectionPoseRead::PlaneCylinderGap.key() && x.sign == Sign::Zero),
         "the witness lane must have derived the ruling from the section's tangent gap"
     );
     match out {

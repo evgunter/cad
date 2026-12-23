@@ -374,80 +374,80 @@ geom_core::row_registry! {
 
     /// The circle × torus walk's subdivision rows (`curve_face::circle_torus`).
     pub const CIRCLE_TORUS: SubdivisionRows = SubdivisionRows {
-        clear: "circle_torus_sub_clear",
-        monotone: "circle_torus_sub_monotone",
-        side: "circle_torus_sub_side",
-        width: "circle_torus_sub_width",
+        clear: CircleTorusRead::SubClear.key(),
+        monotone: CircleTorusRead::SubMonotone.key(),
+        side: CircleTorusRead::SubSide.key(),
+        width: CircleTorusRead::SubWidth.key(),
     };
 
     /// The ellipse × torus arm's subdivision rows (`curve_face::ellipse_torus`).
     pub const ELLIPSE_TORUS: SubdivisionRows = SubdivisionRows {
-        clear: "ellipse_torus_sub_clear",
-        monotone: "ellipse_torus_sub_monotone",
-        side: "ellipse_torus_sub_side",
-        width: "ellipse_torus_sub_width",
+        clear: EllipseTorusRead::SubClear.key(),
+        monotone: EllipseTorusRead::SubMonotone.key(),
+        side: EllipseTorusRead::SubSide.key(),
+        width: EllipseTorusRead::SubWidth.key(),
     };
 
     /// The coplanar conic pair's subdivision rows (`curve_pair::pose`).
     pub const COPLANAR: SubdivisionRows = SubdivisionRows {
-        clear: "curve_pair_coplanar_sub_clear",
-        monotone: "curve_pair_coplanar_sub_monotone",
-        side: "curve_pair_coplanar_sub_side",
-        width: "curve_pair_coplanar_sub_width",
+        clear: EdgePairPose::CoplanarSubClear.key(),
+        monotone: EdgePairPose::CoplanarSubMonotone.key(),
+        side: EdgePairPose::CoplanarSubSide.key(),
+        width: EdgePairPose::CoplanarSubWidth.key(),
     };
 
     /// The coplanar subdivision's touch rows (`curve_pair::pose`, module docs,
     /// "A touch in the subdivision").
     pub const COPLANAR_TOUCH: TouchRows = TouchRows {
-        convex: "curve_pair_coplanar_sub_convex",
-        stretch: "curve_pair_coplanar_sub_touch",
+        convex: EdgePairPose::CoplanarSubConvex.key(),
+        stretch: EdgePairPose::CoplanarSubTouch.key(),
     };
 
     /// The cylinder × torus gap's rows (`pair_section::torus`).
     pub(crate) const CT_GAP: GapRows = GapRows {
-        gap: "ct_critical_gap",
-        clear: "ct_critical_gap_clear",
-        monotone: "ct_critical_gap_monotone",
-        smooth: "ct_critical_gap_smooth",
-        turn: "ct_critical_gap_turn",
-        floor: "ct_critical_gap_floor",
-        straddle: "ct_critical_gap_straddle",
+        gap: TorusPairRead::CylinderGap.key(),
+        clear: TorusPairRead::CylinderGapClear.key(),
+        monotone: TorusPairRead::CylinderGapMonotone.key(),
+        smooth: TorusPairRead::CylinderGapSmooth.key(),
+        turn: TorusPairRead::CylinderGapTurn.key(),
+        floor: TorusPairRead::CylinderGapFloor.key(),
+        straddle: TorusPairRead::CylinderGapStraddle.key(),
     };
 
     /// The torus × torus gap's rows (`pair_section::torus`).
     pub(crate) const TT_GAP: GapRows = GapRows {
-        gap: "tt_critical_gap",
-        clear: "tt_critical_gap_clear",
-        monotone: "tt_critical_gap_monotone",
-        smooth: "tt_critical_gap_smooth",
-        turn: "tt_critical_gap_turn",
-        floor: "tt_critical_gap_floor",
-        straddle: "tt_critical_gap_straddle",
+        gap: TorusPairRead::ToriGap.key(),
+        clear: TorusPairRead::ToriGapClear.key(),
+        monotone: TorusPairRead::ToriGapMonotone.key(),
+        smooth: TorusPairRead::ToriGapSmooth.key(),
+        turn: TorusPairRead::ToriGapTurn.key(),
+        floor: TorusPairRead::ToriGapFloor.key(),
+        straddle: TorusPairRead::ToriGapStraddle.key(),
     };
 
     /// The cone × torus gap's rows (`pair_section::cone_torus`).
     pub(crate) const KT_GAP: GapRows = GapRows {
-        gap: "kt_critical_gap",
-        clear: "kt_critical_gap_clear",
-        monotone: "kt_critical_gap_monotone",
-        smooth: "kt_critical_gap_smooth",
-        turn: "kt_critical_gap_turn",
-        floor: "kt_critical_gap_floor",
-        straddle: "kt_critical_gap_straddle",
+        gap: ConeTorusRead::Gap.key(),
+        clear: ConeTorusRead::GapClear.key(),
+        monotone: ConeTorusRead::GapMonotone.key(),
+        smooth: ConeTorusRead::GapSmooth.key(),
+        turn: ConeTorusRead::GapTurn.key(),
+        floor: ConeTorusRead::GapFloor.key(),
+        straddle: ConeTorusRead::GapStraddle.key(),
     };
 
     /// A span's whole turn, as the end rule reads it (`curve_pair::Span`'s
     /// `place_root`): its extent against its carrier's period, and the
     /// straddle of a bounded channel's two readings.
     pub const CURVE_PAIR_SPAN_WHOLE_TURN: PeriodRows = PeriodRows::bounded(
-        "curve_pair_span_whole_turn",
-        "curve_pair_span_whole_turn_straddle",
+        SpanRead::WholeTurn.key(),
+        SpanRead::WholeTurnStraddle.key(),
     );
 
     /// A cone face's ellipse rim's span winding (`props::curved`).
     pub const PROPS_CONE_ELLIPSE_SPAN_WINDING: PeriodRows = PeriodRows::bounded(
-        "props_cone_ellipse_span_winding",
-        "props_cone_ellipse_span_winding_straddle",
+        ConeFaceRead::EllipseSpanWinding.key(),
+        ConeFaceRead::EllipseSpanWindingStraddle.key(),
     );
 
     // ------------------------------------------------- topo's readers
@@ -456,32 +456,32 @@ geom_core::row_registry! {
     /// (`curve_face::conic_quadric`); its noise row is also the arm
     /// switch's ladder meter there.
     pub const CONIC_QUADRIC_LADDER: HalfAngleRows = HalfAngleRows {
-        pole: "conic_quadric_pole",
-        conditioning: "conic_quadric_pole_conditioning",
-        noise: "conic_quadric_ladder_noise",
+        pole: ConicQuadricRead::Pole.key(),
+        conditioning: ConicQuadricRead::PoleConditioning.key(),
+        noise: ConicQuadricRead::LadderNoise.key(),
         quartic: QuarticRows {
-            disc: "conic_quadric_disc",
-            shape: "conic_quadric_shape",
-            depth: "conic_quadric_depth",
-            odd: "conic_quadric_odd",
-            split: "conic_quadric_split",
-            split_lead: "conic_quadric_split_lead",
+            disc: ConicQuadricRead::Disc.key(),
+            shape: ConicQuadricRead::Shape.key(),
+            depth: ConicQuadricRead::Depth.key(),
+            odd: ConicQuadricRead::Odd.key(),
+            split: ConicQuadricRead::Split.key(),
+            split_lead: ConicQuadricRead::SplitLead.key(),
         },
         verify: SubdivisionRows {
-            clear: "conic_quadric_sub_clear",
-            monotone: "conic_quadric_sub_monotone",
-            side: "conic_quadric_sub_side",
-            width: "conic_quadric_sub_width",
+            clear: ConicQuadricRead::SubClear.key(),
+            monotone: ConicQuadricRead::SubMonotone.key(),
+            side: ConicQuadricRead::SubSide.key(),
+            width: ConicQuadricRead::SubWidth.key(),
         },
     };
 
     /// The line × torus quartic rows (`curve_face::line_quadric`).
     pub const LINE_TORUS: QuarticRows = QuarticRows {
-        disc: "line_quadric_torus_disc",
-        shape: "line_quadric_torus_shape",
-        depth: "line_quadric_torus_depth",
-        odd: "line_quadric_torus_odd",
-        split: "line_quadric_torus_split",
-        split_lead: "line_quadric_torus_split_lead",
+        disc: LineQuadricRead::TorusDisc.key(),
+        shape: LineQuadricRead::TorusShape.key(),
+        depth: LineQuadricRead::TorusDepth.key(),
+        odd: LineQuadricRead::TorusOdd.key(),
+        split: LineQuadricRead::TorusSplit.key(),
+        split_lead: LineQuadricRead::TorusSplitLead.key(),
     };
 }

@@ -145,7 +145,7 @@
 //! mints the null edge, and the join cuts there. A contact with no
 //! material across it never takes the default: a cusp's zero-width
 //! sector is refused by the neighbourhood classifier before either
-//! rule runs (`SliverSector` on `sector_straight`), and a curved wall
+//! rule runs (`SliverSector` on `geom_brep::SectorRead::Straight`), and a curved wall
 //! tangent to the plane is rule (a)'s. The rows are
 //! `sweep/tests/split_tangent_edge_curved.rs` (convex grazes of a
 //! cylinder and a cone answered, concave ones refused).
@@ -215,7 +215,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
         let sliver = |diag| refuse(SectorReading::Escalated(diag));
         let reach = SectorReach::of(body, star, k, band)?;
         let extent = reach.above();
-        // Distinct K name from the shared sector rungs' `sector_arm`
+        // Distinct K name from the shared sector rungs' `geom_brep::SectorRead::Arm`
         // (the shorter-chord arm): this margin is the FACE extent.
         // Still lane-prefixed, and correctly so — the boolean lane has
         // no counterpart to it, so #652's pooling does not reach it.
@@ -1113,7 +1113,7 @@ mod tests {
         else {
             panic!("{label}: {e:?}");
         };
-        assert_eq!(diag.predicate, Some("enters_material"), "{label}");
+        assert_eq!(diag.predicate, Some(geom_brep::EntersRead::Enters.key()), "{label}");
         assert_eq!(
             diag.margin.rejected_sign(),
             Some(Sign::Zero),

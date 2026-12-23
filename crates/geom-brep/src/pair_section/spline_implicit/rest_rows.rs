@@ -7,6 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::ssi::certify::SectionLimbRead;
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::test_support::fixture_lever;

@@ -3,7 +3,7 @@
 //! audit's FIXED predicates actually fire in the twin boolean
 //! configurations (coverage-vacuity check), and the linearity pins
 //! for the sites the twin configs leave silent (flush-face subtract →
-//! `plane_eq_orient`; oblique split → `split_join_frame_arm`,
+//! `geom_brep::PlaneEqRead::Orient`; oblique split → `split_join_frame_arm`,
 //! `split_section_area`). `germ_order` stays SILENT here too —
 //! it is verified by code-read + suites-green only (rare germ-fan
 //! lane), stated in the audit doc's row.
@@ -29,10 +29,10 @@ use geom_core::k_stats::{self, Probe};
 use topo::{BooleanResult, subtract};
 
 const FIXED: &[&str] = &[
-    "props_rim_side",
+    geom_brep::RimRead::Side.key(),
     "bool_join_facing",
     "germ_order",
-    "plane_eq_orient",
+    geom_brep::PlaneEqRead::Orient.key(),
     "pm_census_ee_parallel",
     "point_in_loop_arm",
     "split_join_frame_arm",
@@ -165,7 +165,7 @@ fn silent_fixed_predicates_scale_linearly() {
     // The first three are the sites this probe exists to pin, so a
     // silence there is a red; `germ_order` stays optional (header).
     for (pred, required) in [
-        ("plane_eq_orient", true),
+        (geom_brep::PlaneEqRead::Orient.key(), true),
         ("split_join_frame_arm", true),
         ("split_section_area", true),
         ("germ_order", false),

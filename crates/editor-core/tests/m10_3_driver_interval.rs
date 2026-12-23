@@ -603,7 +603,7 @@ fn the_split_rule_is_relative_width_with_a_lowest_index_tie() {
 /// is undecided), and with bisection everything but the sliver's leaf
 /// certifies. Two mechanisms once ended the one-leaf regime well short of
 /// it — a wall's line carrier with no certified enclosure over the box
-/// (0.094756 at every ε row), and before that `dihedral_wedge` and a
+/// (0.094756 at every ε row), and before that `geom_brep::WedgeRead::Wedge` and a
 /// side wall's Newell normal whose enclosure reached zero — and both
 /// were the stored data's width, not the geometry's.
 #[test]

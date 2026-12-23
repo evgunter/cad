@@ -118,7 +118,9 @@
 //! The reading is a march, so the arm is the march door's
 //! ([`super::SsiLane::marched`], at `f64` alone).
 
+use crate::ssi::certify::SectionLimbRead;
 use geom::{NurbsSurface, Surface};
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::{Band, Bounds, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
@@ -135,6 +137,21 @@ use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{
     BranchEnd, BranchTip, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
 };
+
+geom_core::decisions! {
+    /// How a spline wall's net stands to its partner, and what a critical
+    /// point of the pair reads.
+    pub enum NurbsSectionRead {
+        /// The net stands off the plane.
+        PlaneHull,
+        /// The net stands on the plane.
+        PlaneCoincident,
+        /// A pole of the wall stands off the plane.
+        PlanePole,
+        /// The partner's residual at a critical point.
+        CriticalValue,
+    }
+}
 
 #[cfg(test)]
 mod carry_rows;
@@ -385,11 +402,11 @@ impl<T: Decide> SplineImplicitPose<T> {
         }
         let sides: Vec<_> = heights
             .iter()
-            .map(|&h| decide("section_nurbs_plane_hull", Margin::of(h), band).ok())
+            .map(|&h| decide(NurbsSectionRead::PlaneHull, Margin::of(h), band).ok())
             .collect();
         hull_verdict(&sides, || {
             let reach = heights.iter().fold(T::zero(), |m, &h| m.max(h.abs()));
-            decide_magnitude("section_nurbs_plane_coincident", Margin::of(reach), band)
+            decide_magnitude(NurbsSectionRead::PlaneCoincident, Margin::of(reach), band).map_err(Escalation::erased)
         })
     }
 
@@ -404,7 +421,7 @@ impl<T: Decide> SplineImplicitPose<T> {
     /// [`SectionError::Unaccounted`], naming the side.
     fn door(&self, band: Band) -> Result<(), SectionError> {
         door_on(&self.net, "plane", |p| {
-            decide("section_nurbs_plane_pole", Margin::of(self.height(p)), band).ok()
+            decide(NurbsSectionRead::PlanePole, Margin::of(self.height(p)), band).ok()
         })
     }
 
@@ -867,7 +884,7 @@ pub(super) fn crosses(decided: &[sweep::Critical], reach: ChartReach) -> bool {
 /// # Errors
 ///
 /// [`SectionError::Pinched`]: [`CRITICAL_UNREAD`] where the reading's
-/// accounting does not close, [`CRITICAL_TUBE`] where an arc's tube
+/// accounting does not close, `SectionLimbRead::TubeTransversality` where an arc's tube
 /// enclosure is decided a sliver or left undecided across the band
 /// ([`crate::ssi::SsiError::tube_enclosure_undecided`]); any other
 /// refusal of the reading mapped, its cause
@@ -915,7 +932,7 @@ fn never_empty_in_band(
 
 /// **What a crossing section's whole reading refuses as**
 /// ([`read_crossing`]): [`CRITICAL_UNREAD`] where its accounting does not
-/// close, [`CRITICAL_TUBE`] where an arc's tube enclosure is decided a
+/// close, `SectionLimbRead::TubeTransversality` where an arc's tube enclosure is decided a
 /// sliver or left undecided across the band, and every other refusal,
 /// an in-band clearance's escalation among them, mapped with its cause
 /// carried ([`super::whole_reading_refused`]).
@@ -938,7 +955,7 @@ fn crossing_refused(e: crate::ssi::SsiError) -> SectionError {
             || e.tube_enclosure_undecided() =>
         {
             SectionError::Pinched {
-                predicate: CRITICAL_TUBE,
+                predicate: SectionLimbRead::TubeTransversality.key(),
             }
         }
         other => super::whole_reading_refused(other),
@@ -951,12 +968,6 @@ fn crossing_refused(e: crate::ssi::SsiError) -> SectionError {
 /// it were not all read (`work/sectarms/a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency.md`).
 pub(super) const CRITICAL_UNREAD: &str = "spline_critical_unread";
 
-/// **The pinch a crossing section refuses as where an arc's tube is not
-/// proved transverse** ([`read_crossing`]): limb 3's transversality
-/// decision (`ssi_tube_transversality`), a sliver or an enclosure left
-/// undecided across the band along an arc beside a decided point, where
-/// the surfaces meet within the band.
-pub(super) const CRITICAL_TUBE: &str = "ssi_tube_transversality";
 
 /// The decided points a whole reading was handed, beside its outcome
 /// ([`listed`]): the points in the sweep's order, and each one's witness.
@@ -983,9 +994,6 @@ pub(super) fn witnesses(
         .collect()
 }
 
-/// The decision a critical point decided Zero is named by, a tangency
-/// decided Zero ([`super::SectionDecision::Tangency`]).
-pub(super) const CRITICAL: &str = "spline_critical_value";
 
 /// **The section a loop-free sweep's verdict is** (module docs), the
 /// pass's ends `reach` and the critical points `decided` Zero:
@@ -1028,7 +1036,7 @@ pub(super) fn loop_free(
             cut_ends: None,
         });
         verdicts.push(super::ZeroVerdict {
-            decision: super::SectionDecision::Tangency(CRITICAL),
+            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.key()),
             margin: c.margin,
         });
     }
@@ -1342,7 +1350,7 @@ fn listed(
     let verdicts = decided
         .iter()
         .map(|c| super::ZeroVerdict {
-            decision: super::SectionDecision::Tangency(CRITICAL),
+            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.key()),
             margin: c.margin,
         })
         .collect();
@@ -1527,18 +1535,17 @@ mod tests {
     /// **A crossing section pinches on the tube's failure to read an arc,
     /// and on nothing else of the tube's** ([`super::crossing_refused`]):
     /// a sliver and an enclosure left undecided across the band
-    /// (`TUBE_STRADDLE`,
-    /// `TUBE_STRADDLE_END`) refuse as [`super::CRITICAL_TUBE`]'s pinch,
+    /// (`SectionLimbRead::TubeTransversalityStraddle`,
+    /// `SectionLimbRead::TubeTransversalityStraddleEnd`) refuse as `SectionLimbRead::TubeTransversality`'s pinch,
     /// while an in-band clearance's escalation keeps its cause. Red under
     /// a fold of every tube escalation into the pinch, which every
     /// `pair_section` row leaves green.
     #[test]
     #[allow(clippy::unwrap_used)]
     fn only_the_tubes_failure_to_read_an_arc_pinches_a_crossing() {
-        use super::{CRITICAL_TUBE, crossing_refused};
+        use super::{crossing_refused};
         use crate::intersect::SectionError;
         use crate::recourse::Refused;
-        use crate::ssi::certify::{TUBE_STRADDLE, TUBE_STRADDLE_END};
         use crate::ssi::{SsiError, SsiLimb};
         use geom_core::{Band, Indeterminate, MarginDiag};
         let band = Band::new(1e-9, 1e-8).unwrap();
@@ -1553,7 +1560,7 @@ mod tests {
             cause: cause(predicate),
         };
         let pinched = SectionError::Pinched {
-            predicate: CRITICAL_TUBE,
+            predicate: crate::ssi::certify::SectionLimbRead::TubeTransversality.key(),
         };
         let sliver = SsiError::TubeStraddles {
             verdict: Refused::of(
@@ -1568,14 +1575,14 @@ mod tests {
             stop: None,
         };
         assert_eq!(crossing_refused(sliver), pinched);
-        for predicate in [TUBE_STRADDLE, TUBE_STRADDLE_END] {
+        for predicate in [crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key(), crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key()] {
             assert_eq!(
                 crossing_refused(escalated(predicate)),
                 pinched,
                 "{predicate}"
             );
         }
-        let in_band = "ssi_tube_transversality";
+        let in_band = crate::ssi::certify::SectionLimbRead::TubeTransversality.key();
         assert_eq!(
             crossing_refused(escalated(in_band)),
             SectionError::Escalated(cause(in_band))

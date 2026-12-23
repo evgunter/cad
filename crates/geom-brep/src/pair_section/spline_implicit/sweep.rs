@@ -10,7 +10,7 @@
 //! accounting), to the accounting floor. A cell is:
 //!
 //! - **excluded** where `φ` over it is decided past the band
-//!   (`spline_sweep_excluded`): the partner's form `f` over the cell's
+//!   (`CellRead::Excluded`): the partner's form `f` over the cell's
 //!   box, a floor in metres ([`ImplicitForm::floor_metres`]), the
 //!   plane's `f = z` in its frame among them. So is `φ − c` for every `c`
 //!   within the band, the band read in metres;
@@ -20,7 +20,7 @@
 //!   and `∇f` over the cell's box (the plane's unit normal), its
 //!   numerator met with its readings about the cell's middle
 //!   ([`ChartPhi::partial_closed`]), levered by the feature extent, is decided off
-//!   zero (`spline_sweep_regular`), as the march decides
+//!   zero (`CellRead::Regular`), as the march decides
 //!   transversality;
 //! - **claimed** where a decided critical point's region holds it;
 //! - otherwise read for a critical point at its own width ([`critical`]),
@@ -108,6 +108,16 @@ mod critical;
 
 use critical::Point;
 pub(in crate::pair_section) use critical::{Critical, Kind, NODE_BOX, NodeFrame};
+
+geom_core::decisions! {
+    /// What a cell of the spline sweep is decided on.
+    pub enum CellRead {
+        /// The section is regular in the cell.
+        Regular,
+        /// The cell stands off the partner.
+        Excluded,
+    }
+}
 
 /// **The partner the sweep reads `φ` of**: its form, a plane's read at
 /// its pivot.
@@ -220,7 +230,7 @@ pub(super) fn sweep(
                 }
                 let slope = ChartPhi::partial_closed(boxes, &at, along_u)
                     / (length * Interval::from_certified(speed));
-                off_as("spline_sweep_regular", Margin::levered(slope, extent))
+                off_as(CellRead::Regular, Margin::levered(slope, extent))
             })
         })
     };
@@ -242,7 +252,7 @@ pub(super) fn sweep(
     // The side of the partner a cell is decided on (`true` above), or
     // `None` where it is not excluded.
     let side = |cell: UvRect, metres: Interval| {
-        match decide("spline_sweep_excluded", Margin::of(metres), band) {
+        match decide(CellRead::Excluded, Margin::of(metres), band) {
             Ok(Sign::Positive) => Some(true),
             Ok(Sign::Negative) => Some(false),
             _ => None,
@@ -253,10 +263,10 @@ pub(super) fn sweep(
     // where it reads within the band, decided Zero or in band. A cell
     // decided within zero of the partner is nearer than one in band.
     let in_band =
-        |metres: Interval| match decide_reported("spline_sweep_excluded", Margin::of(metres), band)
+        |metres: Interval| match decide_reported(CellRead::Excluded, Margin::of(metres), band)
         {
             Ok(d) if d.sign == Sign::Zero => Some(gate_rejection(
-                "spline_sweep_excluded",
+                CellRead::Excluded,
                 d,
                 band,
                 SizedPass::NonZero,
@@ -400,7 +410,7 @@ pub(super) fn sweep(
                 // A reading that does not certify is halved as an undecided
                 // one is, down to the floor.
                 let read = metres.is_certified() && slope.is_certified();
-                let along = read && off_as("spline_sweep_regular", Margin::levered(slope, extent));
+                let along = read && off_as(CellRead::Regular, Margin::levered(slope, extent));
                 if let Some(above) = side(piece, metres).filter(|_| read) {
                     excluded.borrow_mut().push(Excluded {
                         cell: piece,

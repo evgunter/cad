@@ -189,7 +189,7 @@ const DEPARTURE_ITEM: &str =
 /// **Each op of `a` and `b` in `ops` refuses its departure**, at the
 /// default band: the small ball's section edge lies within the band of its
 /// partner over its whole span, and the boolean refuses `Escalated` on
-/// `curve_face_departure` ([`DEPARTURE_ITEM`]). Then the meshing the pose
+/// `geom_brep::WallRead::Departure` ([`DEPARTURE_ITEM`]). Then the meshing the pose
 /// would have read stands down, saying so.
 fn refuses_its_departure(pose: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, ops: &[&str]) {
     let tol = Tol::witness();
@@ -204,10 +204,10 @@ fn refuses_its_departure(pose: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, o
             _ => unreachable!("an op of the six"),
         };
         let refused = matches!(&out, Err(BooleanError::Escalated { .. }))
-            && format!("{out:?}").contains("curve_face_departure");
+            && format!("{out:?}").contains(geom_brep::WallRead::Departure.key());
         assert!(
             refused,
-            "{pose}, {op}: pinned to refuse Escalated on curve_face_departure ({DEPARTURE_ITEM}), \
+            "{pose}, {op}: pinned to refuse Escalated on geom_brep::WallRead::Departure ({DEPARTURE_ITEM}), \
              got {:?}",
             out.map(|r| r.body().is_some())
         );

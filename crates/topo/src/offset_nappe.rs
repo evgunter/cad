@@ -23,7 +23,7 @@
 //! **The tree at large reads the nappe in four more places**, none of
 //! them this lane's and none of them this module's to unify:
 //! `geom-brep/src/pcurve_cache.rs` (`geom_brep::ChartClass::ConeNappe`, per
-//! point), `geom-brep/src/props/curved.rs` (`props_cone_nappe`, over a
+//! point), `geom-brep/src/props/curved.rs` (`geom_brep::ConeFaceRead::Nappe`, over a
 //! window) and `topo/src/solid_contain.rs` (three predicates
 //! over a slant window). That class is filed as
 //! `work/honeone/cone-nappe-is-decided-in-five-places.md`.

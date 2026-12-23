@@ -1181,8 +1181,8 @@ fn run_on<T: Decide>(
     };
     let (near, near_raw) = at_end(|x| x.0, -T::one());
     let (far, far_raw) = at_end(|x| x.1, T::one());
-    let near = decide_reported("contact_tangent_shared_run", Margin::of(near), band);
-    let far = decide_reported("contact_tangent_shared_run", Margin::of(far), band);
+    let near = decide_reported(SharedRunRead::Run, Margin::of(near), band);
+    let far = decide_reported(SharedRunRead::Run, Margin::of(far), band);
     let zero_run = |d: &Result<geom_core::Decided, Indeterminate>| matches!(d, Ok(decided) if decided.sign == Sign::Zero);
     let zeros = (zero_run(&near), zero_run(&far));
     match (near, far) {
@@ -1191,7 +1191,7 @@ fn run_on<T: Decide>(
             near: crate::extent::shared_run_lever(near_raw),
             far: crate::extent::shared_run_lever(far_raw),
         })),
-        (Err(_), Err(diag)) => SharedRun::InBand(diag),
+        (Err(_), Err(diag)) => SharedRun::InBand(diag.erased()),
         _ => SharedRun::Straddles,
     }
 }

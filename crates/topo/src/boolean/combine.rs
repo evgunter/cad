@@ -1205,7 +1205,7 @@ mod placed_rows {
                 .finish()
                 .verdicts
                 .iter()
-                .any(|v| v.predicate == "session_box_reach"),
+                .any(|v| v.predicate == geom_brep::SessionBoxRead::Reach.key()),
             "the refusal is logged"
         );
     }

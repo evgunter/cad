@@ -57,6 +57,7 @@
 //! arm's bound from below over the whole edge, a touch at the reach's
 //! bounds as a station's is ([`ContactArms`]).
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
 
 use geom::{Curve3, Surface};
@@ -90,8 +91,8 @@ geom_core::decisions! {
 
 /// A touch's rows at the reach: a touch and a crossing are two actions.
 const CONTACT_TOUCH_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
-    name: "contact_touch",
-    straddle: "contact_touch_straddle",
+    name: ContactRead::Touch.key(),
+    straddle: ContactRead::TouchStraddle.key(),
     acts: crate::EverySign,
 };
 
@@ -623,7 +624,7 @@ fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> Pi
     }
     if let Some(arm) = arms.crossing.get() {
         let crossing = |x: T| {
-            crate::dihedral::decide_positive("contact_crossing", Margin::levered(x, arm), band)
+            crate::dihedral::decide_positive(ContactRead::Crossing, Margin::levered(x, arm), band)
         };
         if crossing(positive).is_ok() {
             return PieceRead::Crossing(NonzeroSign::Positive);
@@ -635,7 +636,7 @@ fn classify<T: Decide>(p: &Piece<T>, arms: ContactArms<'_, T>, band: Band) -> Pi
     match touched {
         Ok(geom_core::k_stats::Magnitude::Zero) => PieceRead::Touching,
         Ok(geom_core::k_stats::Magnitude::Positive) => {
-            PieceRead::Undecided(crate::dihedral_side::unread("contact_crossing", band))
+            PieceRead::Undecided(crate::dihedral_side::unread(ContactRead::Crossing, band))
         }
         Err(cause) => PieceRead::Undecided(cause),
     }
@@ -687,16 +688,16 @@ fn end_read<T: Decide>(
         let (lo, hi) = quotient.hull();
         // The quotient's sign, tried positive (its least bounded off zero)
         // and then negative (its greatest): the reader door's question,
-        // which records its answer once. Every `contact_end_order`
+        // which records its answer once. Every `ContactRead::EndOrder`
         // decision is one of its attempts, so the door's name is the
         // decision's.
         let read = geom_core::k_stats::read_in_turn(
-            "contact_end_order",
+            ContactRead::EndOrder,
             [(Sign::Positive, lo), (Sign::Negative, -hi)],
             |(sign, x)| {
                 Ok::<_, core::convert::Infallible>(
                     crate::dihedral::decide_positive(
-                        "contact_end_order",
+                        ContactRead::EndOrder,
                         Margin::levered(x * least, arm),
                         band,
                     )
@@ -736,7 +737,7 @@ fn record<T: Decide>(p: &Piece<T>, got: PieceRead, arms: ContactArms<'_, T>, ban
             };
             if let Some(arm) = arms.crossing.get() {
                 let _recorded = crate::dihedral::decide_positive(
-                    "contact_crossing",
+                    ContactRead::Crossing,
                     Margin::levered(x, arm),
                     band,
                 );
@@ -771,7 +772,7 @@ pub(crate) fn decide_cover<T: Decide>(
 ) -> Result<Contact<T>, Indeterminate> {
     let origins = first.iter().map(|p| p.origin);
     let (Some(first_origin), Some(last_origin)) = (origins.clone().min(), origins.max()) else {
-        return Err(crate::dihedral_side::unread("contact_touch", band));
+        return Err(crate::dihedral_side::unread(ContactRead::Touch, band));
     };
     // The ends of the edge a piece touches, in the cover's order.
     let ends = |p: &Piece<T>| {
@@ -838,7 +839,7 @@ pub(crate) fn decide_cover<T: Decide>(
         return Err(cause);
     }
     let Some((_, verdict)) = read.first() else {
-        return Err(crate::dihedral_side::unread("contact_touch", band));
+        return Err(crate::dihedral_side::unread(ContactRead::Touch, band));
     };
     if let Some(sign) = verdict.crossing() {
         // Each piece read whole by its own sign's bound: every piece is a
@@ -856,10 +857,10 @@ pub(crate) fn decide_cover<T: Decide>(
             .reduce(T::min);
         if let (Some(least), Some(arm)) = (least, arms.crossing.get()) {
             crate::dihedral::decide_positive(
-                "contact_crossing",
+                ContactRead::Crossing,
                 Margin::levered(least, arm),
                 band,
-            )?;
+            ).map_err(Escalation::erased)?;
         }
         for (p, got) in &read {
             if let PieceRead::Closing(..) = got {
@@ -884,7 +885,7 @@ pub(crate) fn decide_cover<T: Decide>(
             match touch(most, arms, band)? {
                 geom_core::k_stats::Magnitude::Zero => Ok(Contact::Touching),
                 geom_core::k_stats::Magnitude::Positive => {
-                    Err(crate::dihedral_side::unread("contact_touch", band))
+                    Err(crate::dihedral_side::unread(ContactRead::Touch, band))
                 }
             }
         }
@@ -1072,7 +1073,7 @@ fn field<T: Decide>(
     ]
     .into_iter()
     .fold(T::zero(), |m, x| m.max(x.abs()));
-    match crate::dihedral::decide_magnitude("contact_meridian", Margin::of(departure), band)? {
+    match crate::dihedral::decide_magnitude(ContactRead::Meridian, Margin::of(departure), band).map_err(Escalation::erased)? {
         geom_core::k_stats::Magnitude::Zero => Ok(Field::Meridian(centre)),
         geom_core::k_stats::Magnitude::Positive => Ok(signed),
     }
@@ -1126,10 +1127,10 @@ fn along<T: Decide>(
     let side = |k: usize| -> Result<Sign, Indeterminate> {
         let p = geom_core::Point3::new(h.x[0].0[k], h.x[1].0[k], h.x[2].0[k]);
         let decided = crate::dihedral::decide_reported(
-            "contact_ruling_apex",
+            ContactRead::RulingApex,
             Margin::of((p - apex).dot(axis)),
             band,
-        )?;
+        ).map_err(Escalation::erased)?;
         Ok(decided.sign)
     };
     match (side(0)?, side(last)?) {
@@ -1463,7 +1464,7 @@ fn net_pieces<T: Decide>(
     band: Band,
 ) -> Result<Vec<Piece<T>>, Indeterminate> {
     use geom_core::Sign;
-    let way = crate::dihedral::decide_nonzero("contact_row_way", Margin::of(rate), band)?;
+    let way = crate::dihedral::decide_nonzero(ContactRead::RowWay, Margin::of(rate), band).map_err(Escalation::erased)?;
     // The sine is read as `(N₊ × N₋)·C′`: the posed charts' normals
     // turned back to the faces' own, and `C′` along the carrier. A plane
     // that is the plus face swaps the order.
@@ -1498,7 +1499,7 @@ fn net_pieces<T: Decide>(
     let breaks: Vec<(T, usize)> = knots.runs().collect();
     let mut last = 0_usize;
     let mut pieces = Vec::new();
-    let place = |x: T| crate::dihedral::decide("contact_row_span", Margin::of(x), band);
+    let place = |x: T| crate::dihedral::decide(ContactRead::RowSpan, Margin::of(x), band);
     for (j, w) in breaks.windows(2).enumerate() {
         last += w[0].1;
         let ((b0, _), (b1, _)) = (w[0], w[1]);
@@ -1507,16 +1508,16 @@ fn net_pieces<T: Decide>(
         // within the band of its far knot is read by its neighbour, whose
         // piece starts at the edge's end itself, a sliver before its own
         // knot included.
-        if place(b1 - ua)? != Sign::Positive || place(ub - b0)? != Sign::Positive {
+        if place(b1 - ua).map_err(Escalation::erased)? != Sign::Positive || place(ub - b0).map_err(Escalation::erased)? != Sign::Positive {
             continue;
         }
         let span = b1 - b0;
-        let xa = if place(ua - b0)? == Sign::Negative {
+        let xa = if place(ua - b0).map_err(Escalation::erased)? == Sign::Negative {
             T::zero()
         } else {
             (ua - b0) / span
         };
-        let xb = if place(b1 - ub)? == Sign::Negative {
+        let xb = if place(b1 - ub).map_err(Escalation::erased)? == Sign::Negative {
             T::one()
         } else {
             (ub - b0) / span
@@ -1536,7 +1537,7 @@ fn net_pieces<T: Decide>(
                     (values[k], values[k + 1]),
                 )
                 .map(|row| restrict(&Bern(row)))
-                .ok_or_else(|| crate::dihedral_side::unread("contact_crossing", band))
+                .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))
             };
             Ok(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
         };
@@ -1553,10 +1554,10 @@ fn net_pieces<T: Decide>(
             let ((lo, hi), (least, _)) = (off.hull(), w0.hull());
             let gap = lo.abs().max(hi.abs()) / least;
             // question-mark: not-a-search — every span of the row must lie on the plane.
-            if crate::dihedral::decide_magnitude("contact_row_on_plane", Margin::of(gap), band)?
+            if crate::dihedral::decide_magnitude(ContactRead::RowOnPlane, Margin::of(gap), band).map_err(Escalation::erased)?
                 != geom_core::k_stats::Magnitude::Zero
             {
-                return Err(crate::dihedral_side::unread("contact_row_on_plane", band));
+                return Err(crate::dihedral_side::unread(ContactRead::RowOnPlane, band));
             }
         }
         // The span's forms, `None` past the degree a product is exact at.
@@ -1591,7 +1592,7 @@ fn net_pieces<T: Decide>(
             })
         };
         let (raw, up, down) =
-            formed().ok_or_else(|| crate::dihedral_side::unread("contact_crossing", band))?;
+            formed().ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
         let sine = if flip { raw.scaled(-T::one()) } else { raw };
         let (s, e) = (b0 + span * xa, b0 + span * xb);
         pieces.push(Piece::first(

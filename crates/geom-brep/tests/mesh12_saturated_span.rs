@@ -6,12 +6,12 @@
 //! zero set only while the span is at most a period. A span the
 //! certified world cannot produce is not a datum the closed form may
 //! answer, so the sphere parse re-decides the bound per meridian arc
-//! as `props_meridian_span_winding` — the same margin, the same band,
+//! as `geom_brep::MeridianRead::SpanWinding` — the same margin, the same band,
 //! the same lever as certification — and refuses typed, on every
 //! consumer. The doors (the shape and branch doors) refuse under that
 //! name as `SpanUncertified`; the flux lane and the material sign, which
 //! read the sphere's loops and ask the bound of every arc at the arc's
-//! own radius, refuse under `props_sphere_arc_span_winding` as
+//! own radius, refuse under `geom_brep::SphereFaceRead::ArcSpanWinding` as
 //! `SphereLoop` — a meridian's radius is the sphere's, so the margin is
 //! the same number under either name.
 //!
@@ -35,13 +35,13 @@ const TAU: f64 = core::f64::consts::TAU;
 /// The sphere under every row: R = 10 mm about +Z at the origin.
 const RS: f64 = 0.010;
 /// The winding decide the doors refuse under.
-const NAME: &str = "props_meridian_span_winding";
+const NAME: &str = geom_brep::MeridianRead::SpanWinding.key();
 /// The forward decide the doors refuse under.
-const FORWARD: &str = "props_meridian_span_forward";
+const FORWARD: &str = geom_brep::MeridianRead::SpanForward.key();
 /// The winding decide the flux lane and the material sign refuse under.
-const ARC_NAME: &str = "props_sphere_arc_span_winding";
+const ARC_NAME: &str = geom_brep::SphereFaceRead::ArcSpanWinding.key();
 /// The forward decide the flux lane and the material sign refuse under.
-const ARC_FORWARD: &str = "props_sphere_arc_span_forward";
+const ARC_FORWARD: &str = geom_brep::SphereFaceRead::ArcSpanForward.key();
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -111,16 +111,16 @@ fn is_forward_refusal<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
         || matches!(r, Err(PropsError::SphereLoop { what }) if *what == ARC_FORWARD)
 }
 /// **The pair passed every span decide and was refused at its junctions**
-/// (`props_sphere_loop_cusp`): its two arcs are one great circle run
+/// (`geom_brep::SphereFaceRead::LoopCusp`): its two arcs are one great circle run
 /// twice, a census Zero, read after every arc's span. A span the parse
 /// admits reads as this refusal; one it refuses or escalates reads as
 /// that first.
 fn is_admitted_then_one_curve<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
-    matches!(r, Err(PropsError::SphereLoop { what }) if *what == "props_sphere_loop_cusp")
+    matches!(r, Err(PropsError::SphereLoop { what }) if *what == geom_brep::SphereFaceRead::LoopCusp.key())
         || matches!(
             r,
             Err(PropsError::Escalated { cause, .. })
-                if cause.predicate == Some("props_sphere_loop_cusp")
+                if cause.predicate == Some(geom_brep::SphereFaceRead::LoopCusp.key())
         )
 }
 fn is_winding_escalation<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> bool {
@@ -209,7 +209,7 @@ fn every_saturated_span_of_the_review_sweep_refuses() {
 /// `[3π, 0]` has headroom `τ + 3π`, definitely `Positive`, and would
 /// reach the fold with `dt = −3π`, which answers half the hemisphere
 /// pair. The parse decides `Δt` itself, metered at the sphere radius,
-/// under `props_meridian_span_forward`, and every consumer refuses
+/// under `geom_brep::MeridianRead::SpanForward`, and every consumer refuses
 /// under that one name — the multi-wrap reversed span and a short one
 /// (`[π/2, 0]`, within a period in magnitude) alike.
 #[test]

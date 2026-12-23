@@ -4621,7 +4621,7 @@ mod tests {
             class,
             tie: (class == On).then(|| {
                 EntryTie::Tie(super::super::sectors::OnReading {
-                    predicate: "enters_material",
+                    predicate: geom_brep::EntersRead::Enters.key(),
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(on_margin),
@@ -4699,7 +4699,7 @@ mod tests {
     /// The Zero is read, not supplied: a bisector of arm `1` tilted off
     /// the face's plane by `asin(f·ε)` reads `f·ε` through
     /// [`pierce_side`], and the refusal quotes exactly that, on
-    /// the log under `enters_material`, the predicate that decided it.
+    /// the log under `geom_brep::EntersRead::Enters`, the predicate that decided it.
     #[test]
     fn a_bisector_on_between_one_sided_bounds_refuses() {
         use super::super::sectors::{BoundSupport, NO_CURVATURE, pierce_side};
@@ -4739,7 +4739,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some("enters_material"),
+                    Some(geom_brep::EntersRead::Enters.key()),
                     "{what}: logged under the predicate that decided the Zero"
                 );
                 assert_eq!(

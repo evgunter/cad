@@ -2642,10 +2642,10 @@ mod tests {
         let rows = [
             (
                 ValidationError::CensusEscalated {
-                    cause: cause("plane_eq_offset"),
+                    cause: cause(geom_brep::PlaneEqRead::Offset.key()),
                 },
                 CensusDecision::Touch,
-                "plane_eq_offset",
+                geom_brep::PlaneEqRead::Offset.key(),
             ),
             (
                 ValidationError::CensusEscalated {

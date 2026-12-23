@@ -3935,7 +3935,7 @@ mod tests {
         let undecided = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("ssi_tube_one_arc"),
+            predicate: Some(geom_brep::SectionLimbRead::TubeOneArc.key()),
             terminal_sliver: false,
         };
         let straddle = Refused::Negative {
@@ -3998,7 +3998,7 @@ mod tests {
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
                         margin: MarginDiag::enclosure(-1e-3, 1e-3),
-                        predicate: Some(geom_brep::ssi::certify::TUBE_STRADDLE),
+                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversalityStraddle.key()),
                         ..undecided
                     },
                 },
@@ -4010,7 +4010,7 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
-                        predicate: Some(geom_brep::ssi::certify::TUBE_STRADDLE_END),
+                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.key()),
                         ..undecided
                     },
                 },
@@ -4022,7 +4022,7 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
-                        predicate: Some("ssi_tube_transversality"),
+                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversality.key()),
                         ..undecided
                     },
                 },

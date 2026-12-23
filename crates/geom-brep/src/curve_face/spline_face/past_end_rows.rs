@@ -1,20 +1,21 @@
 //! A span whose continuation past its end meets the chart on the chart's
 //! domain edge: an arc in the plane `x = 1`, which holds the edge `u = 1`
 //! of the flat unit patch, crossing that edge transversally at `θ = π/2`.
-//! The walk reads the carrier [`super::END_REACH`] escalation lengths
+//! The walk reads the carrier `CrossRead::EndReach` escalation lengths
 //! past each end, so at a coarse band the crossing sits inside the
 //! window of a span that ends short of it. The offsets scale with the
 //! run's band.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_face::cross::CrossRead;
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::{Cell, END_REACH, NurbsBoxes, Pair, Path, SpanCarrier, SplineFaceRefusal};
+use super::{Cell, NurbsBoxes, Pair, Path, SpanCarrier, SplineFaceRefusal};
 use crate::curve_face::{Boundary, OnBoundary, boundary};
 use crate::curve_pair::{Hit, Span};
 use crate::roots::Unsettled;
@@ -68,7 +69,7 @@ fn short_of_the_crossing(gap: f64, length: f64) -> (f64, f64) {
 /// quarter of the witness's gap (half the reach) at every band, and a
 /// box at the floor round the crossing lies wholly past the end.
 fn short() -> f64 {
-    (END_REACH * END_REACH * band().escalate()).min(R)
+    (CrossRead::EndReach.key() * CrossRead::EndReach.key() * band().escalate()).min(R)
 }
 
 /// **The witness.** The span ends half the walk's reach short of the
@@ -76,7 +77,7 @@ fn short() -> f64 {
 /// the next span's, and this one reads no meeting.
 #[test]
 fn a_crossing_on_the_charts_edge_past_the_spans_end_is_not_the_spans() {
-    let gap = 0.5 * END_REACH * band().escalate();
+    let gap = 0.5 * CrossRead::EndReach.key() * band().escalate();
     let got = crate::NurbsLane::<f64>::certified().chart_meetings(
         &arc(),
         short_of_the_crossing(gap, short()),
@@ -140,7 +141,7 @@ fn regression_a_crossing_within_a_floor_box_of_the_end_still_refuses() {
 /// `θ = π/2`, inside that edge.
 #[test]
 fn the_next_span_meets_the_crossing_on_the_boundary() {
-    let gap = 0.5 * END_REACH * band().escalate();
+    let gap = 0.5 * CrossRead::EndReach.key() * band().escalate();
     let next = (short_of_the_crossing(gap, short()).1, PI);
     let corners =
         [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(x, y)| Point3::new(x, y, 0.0));

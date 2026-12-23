@@ -612,7 +612,7 @@ fn a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order() {
 /// `(cos −0.5, sin −0.5, 0)`: the wall's tangent plane there cuts `K` in
 /// two rulings, a node, as in the rod above. Every run stops before any
 /// pierce, on the section: whether the ruling's branch straddles the
-/// cut is read in band (`ruling_branch_cut_straddle`), so the apex's node
+/// cut is read in band (`geom_brep::RulingRead::BranchStraddle`), so the apex's node
 /// is never reached. A desync, a broken invariant or a misbuilt body is
 /// red; so is a run that gets past that read, which this row then no
 /// longer describes.

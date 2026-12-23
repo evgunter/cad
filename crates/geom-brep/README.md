@@ -474,9 +474,9 @@ the whole enclosure inside the zero band refuses as a sliver
 rung's cover stopped), two branches passing within the band of each
 other, a genuine sliver of the operand pair at this tolerance (F6); and
 anything else escalates (`SsiError::CertificateEscalated` on the tube):
-a near end in the escalation band under `ssi_tube_transversality`, and
+a near end in the escalation band under `SectionLimbRead::TubeTransversality`, and
 an enclosure that holds zero or reaches past the band from inside it
-under `ssi_tube_transversality_straddle` and its ends' row, F6's ladder
+under `SectionLimbRead::TubeTransversalityStraddle` and its ends' row, F6's ladder
 speaking. An enclosure that holds zero proves no bound, so it is never
 read as a margin of zero. A pair that reads two points can straddle
 where the surfaces cross cleanly, since the range of two independent
@@ -542,7 +542,7 @@ tolerance; a try whose end leaves the domain (the wall's rectangle, or
 the caller's ℝ³ slab) has its midpoint, and its last predicted state
 inside the domain, on the locus to the same reach instead. Otherwise
 the step halves and predicts again, down to the band, where
-`ssi_step_progress` refuses. Every try, kept or halved, counts against
+`MarchRead::StepProgress` refuses. Every try, kept or halved, counts against
 `SSI_MAX_STEPS`, and a step whose halving would pass it refuses there.
 The residual test and the restart set how many samples the march gives,
 with the rungs; the certificate decides how many more a carrier gets:
@@ -555,7 +555,7 @@ and certified again (`ssi/refine.rs`). A midpoint that does not settle
 is read by the march's transversality decision at the gap's chord
 midpoint, the state Newton started from: in the band the surfaces are
 near tangent there (`SsiError::TransversalityBand`), undecided the
-decision escalates (`SsiError::Escalated` on `ssi_transversality`), and
+decision escalates (`SsiError::Escalated` on `MarchRead::Transversality`), and
 either is the refusal, with the clearer angle's lever; clear of it, the
 gap is one refinement cannot halve. Where the refused residual stops
 falling over two consecutive rounds (two definite margins, the later no
@@ -656,7 +656,7 @@ march that leaves where no crossing matches refuses as the march's
 limit (`SsiError::CrossingUnmatched`). The march runs on the wall's
 chart, so it ends only at the knot rectangle. The ℝ³ lane still ends an open
 branch at the caller's slab by its boundary search
-(`ssi_branch_open_end`), and the slab is not
+(`MarchRead::BranchOpenEnd`), and the slab is not
 geometry (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`). Neither candidate
 is trusted, its pairing of crossings included: the certificate decides
 each on the chart lane, so limb 3 proves its tube one arc in the knot
@@ -682,7 +682,7 @@ step in the band, the Hermite's refusal on the transversality decision
 at an end stands where it refused there (the march refuses at its own
 first state as the Hermite does at that end, so the Hermite refused at
 the far end, which the march never reaches). Otherwise a branch whose
-ends' distance over five falls in the band (`ssi_short_branch`) is the
+ends' distance over five falls in the band (`MarchRead::ShortBranch`) is the
 sized refusal in that distance, carrying the Hermite's; a longer one
 may be long and the step is the short quantity, and the refusal is the
 step's (`SsiError::MarchStepInBand`), carrying the Hermite's, its
@@ -1452,7 +1452,7 @@ foot, the section's whole, only where every other one is decided
 positive: one point, or two where both lines are `Zero`. A `Zero` line
 beside a crossing (the other line nearer than `R`, or the apex inside)
 is a touch beside other components or a node, which the pose does not
-prove, and refuses by `kc_sphere_tangency`. A sphere on the cone's axis is
+prove, and refuses by `ConeDecision::SphereTangency`. A sphere on the cone's axis is
 `cone_sphere_section`'s closed form, read elsewhere. A cone pair's
 components are the general rung's, marched in ℝ³ from the count's
 witnesses (`ssi::cone_ruled_ssi`), the branches ending at the region
@@ -1495,7 +1495,7 @@ form, so its cube's claim is a Krawczyk proof (`ssi::crossing`): the
 tangency's Lagrange system in the point and the multiplier, `∇G = λ∇F`
 with `F = 0`, holds one zero in the cube widened by the multiplier's
 range there, so the cube holds the pair's only tangency; the partner's
-value there is decided zero at the band (`ssi_crossing_on_partner`), and
+value there is decided zero at the band (`PartnerZeroRead::On`), and
 the sign of the bordered Hessian's determinant decides a node (the
 partner's form indefinite on the tangent plane) from a touch. The march's
 cube about a listed crossing has the apex's reach, centred on the zero's
@@ -1504,7 +1504,7 @@ that reach halved down to the seed floor; a listed crossing no such
 claim reads refuses naming it
 (`SsiError::NodeUnisolated`), and the certificate's cube about a chain's
 end that no apex holds is claimed the same way. A sphere's crossing is
-still refused at the section (`kc_sphere_tangency`).
+still refused at the section (`ConeDecision::SphereTangency`).
 A cone off a torus's axis (`ConeTorusPose`) reads its apex
 against the torus before its gap, the apex's residual there a
 closed-form margin whose Zero is a node or a touch by the cone's form
@@ -1526,7 +1526,7 @@ the inner equator is the closed form's, and the value lists its curves,
 each one loop whose carrier is the whole closed curve (two meridian
 circles, two concentric circles or two spiric ovals), each winding
 about the torus; a plane on the tube's top or bottom is tangent along
-its circle, the tangency's locus with `pt_cap_gap` its verdict, and
+its circle, the tangency's locus with `SectionPoseRead::PlaneTorusCap` its verdict, and
 none is marched. Every other pose has a closed-form gap: the plane touches
 the torus only on the tube circles about the two core points of extreme
 height over it, so the rows `r − |h ∓ s·R|` (`s` the normal's part
@@ -1890,10 +1890,10 @@ never understates on the span. `Kappa` is read only where it decides,
 levered by the carrier's own scale at the touch: a double root past the
 span whose reach at the band's escalation stands clear of it leaves the
 span `Apart`, and one whose reach falls inside it is a window over that
-reach (`curve_face_pose_graze_reach`). On a cone, whose form `F` bounds
+reach (`EdgeFacePose::GrazeReach`). On a cone, whose form `F` bounds
 the residual only through its floor, no class is decided on `F` in its
-zero band alone (`curve_face_pose_cone_on_surface`,
-`curve_face_pose_cone_graze`). `cross` answers an unbuilt arm, a conic
+zero band alone (`EdgeFacePose::ConeOnSurface`,
+`EdgeFacePose::ConeGraze`). `cross` answers an unbuilt arm, a conic
 or a spline span against a spline face among them
 (`PoseRefusal::Unbuilt`), with one window over the whole span. The ring
 composite's windows are its own: a piece it refused, widened by `Kε`,
@@ -2026,7 +2026,7 @@ through the one bound-side reading (`topo::bound_side`), taken by
 `topo::boolean::sectors` and `topo::splitting::neighborhood` alike, over
 one vertex's star (`topo::star`), and so is every divider bound, in
 both verbs. A conic edge against a plane
-descends through `conic_bend_side`, its lift certified from the
+descends through `ConicBendRead::Side`, its lift certified from the
 carrier's curvature bounds less the first-order residue. Any other
 tied bound descends by the parting of its bend past the face's normal
 section along it (a bisector bends as its own sector's face does), on
@@ -2114,7 +2114,7 @@ geometry and never by the class the stations read:
   coefficients bound it;
 - a spline wall's row against a plane: the row is decided within the
   band of the plane over each knot span (its distance's control
-  coefficients against the plane, `contact_row_on_plane`), so the
+  coefficients against the plane, `ContactRead::RowOnPlane`), so the
   plane holds its points within the band; the plane's normal is one vector everywhere,
   so `(N × n)·B′`, `N` the wall's chart normal along the row, is the
   sine at those points, a B-spline bounded as the row of two charts is

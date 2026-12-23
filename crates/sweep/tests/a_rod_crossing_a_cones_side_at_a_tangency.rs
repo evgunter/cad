@@ -962,7 +962,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
                         operand: topo::Operand::A,
                         diag,
                         ..
-                    } if diag.predicate == Some("conic_quadric_sub_side")
+                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key())
                 )
             })
         } else {
@@ -973,7 +973,7 @@ fn rim_runs(name: &str, tol: Tol) -> Want {
                         operand: topo::Operand::B,
                         diag,
                         ..
-                    } if diag.predicate == Some("conic_quadric_sub_side")
+                    } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key())
                 )
             })
         }
@@ -1115,7 +1115,7 @@ fn a_ball_crossing_the_cones_side_refuses_at_its_pose_in_every_order() {
                     e,
                     BooleanError::GermSectionUnbuilt {
                         why: topo::SectionUnbuilt::Refused(geom_brep::SectionError::Pinched {
-                            predicate: "kc_sphere_tangency"
+                            predicate: geom_brep::ConeDecision::SphereTangency.key()
                         }),
                         ..
                     }

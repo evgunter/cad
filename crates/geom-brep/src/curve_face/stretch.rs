@@ -6,7 +6,7 @@
 //! two meetings (`curve_pair`'s `stretches`): a point of the span is off
 //! an edge where the edge's span reads it off ([`Span::contact`], `None`),
 //! and off a vertex where its chord to the vertex is decided past the band
-//! (`curve_face_stretch_chord`). From the meeting each way, the span is
+//! (`StretchRead::Chord`). From the meeting each way, the span is
 //! probed at `escalate/4` along it (at its greatest speed) and at each
 //! doubling of that, toward the end it runs to, and at that end itself,
 //! until a probe reads off; then the last probe read on and that one are
@@ -32,6 +32,16 @@ use geom_core::{Band, Decide, Margin, Point3, Sign};
 
 use super::{BoundaryMeeting, OnBoundary};
 use crate::curve_pair::{Hit, Span};
+
+geom_core::decisions! {
+    /// How a point stands to a vertex along an edge.
+    pub enum StretchRead {
+        /// The point stands off the vertex.
+        Chord,
+        /// Two parameters are one.
+        Order,
+    }
+}
 
 /// **A meeting's stretch on the span** (module docs), each run given
 /// toward the span's start first, as the span's own parameters.
@@ -86,19 +96,19 @@ pub fn stretch<T: geom::StoresFoot>(
 /// A point decided past the band from the vertex at `v`.
 fn chord_off<T: Decide>(q: Point3<T>, v: Point3<T>, band: Band) -> bool {
     matches!(
-        geom_core::k_stats::decide("curve_face_stretch_chord", Margin::norm3(q - v), band),
+        geom_core::k_stats::decide(StretchRead::Chord, Margin::norm3(q - v), band),
         Ok(Sign::Positive)
     )
 }
 
 /// Whether two parameters are one: their difference proved zero.
 fn param_same<T: Decide>(s: T, t: T) -> bool {
-    crate::curve_pair::compare("curve_face_stretch_order", s, t) == Some(Sign::Zero)
+    crate::curve_pair::compare(StretchRead::Order, s, t) == Some(Sign::Zero)
 }
 
 /// Whether `s` is proved below `t`.
 fn below<T: Decide>(s: T, t: T) -> bool {
-    crate::curve_pair::compare("curve_face_stretch_order", s, t) == Some(Sign::Negative)
+    crate::curve_pair::compare(StretchRead::Order, s, t) == Some(Sign::Negative)
 }
 
 /// The most halvings that close a run between a probe read on and one

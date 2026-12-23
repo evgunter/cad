@@ -14,6 +14,7 @@ test_utils::gated_to![
     "crates/geom-brep/src/half_angle.rs",
 ];
 
+use crate::curve_face::WindowRead;
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI, TAU};
 
 use geom::{Curve3, Frame, Surface};
@@ -705,7 +706,7 @@ fn overlapping_windows_merge_and_a_fault_is_never_merged_away() {
     let c = hanging(1.0, -0.5);
     let span = Span::new(&c, (0.0, 1.0));
     let b = band(1e-9);
-    let diag = geom_core::k_stats::decide("curve_face_window", geom_core::Margin::of(5e-9), b)
+    let diag = geom_core::k_stats::decide(WindowRead::Gap, geom_core::Margin::of(5e-9), b)
         .expect_err("a reading in the gap");
     let door = super::Door::PlaneCrossing;
     let window = |lo: f64, hi: f64, fault: MeetFault| super::Undecided {
@@ -892,7 +893,7 @@ fn merged_windows_keep_the_why_of_the_one_starting_first() {
     let c = hanging(1.0, -0.5);
     let span = Span::new(&c, (0.0, 1.0));
     let b = band(1e-9);
-    let diag = geom_core::k_stats::decide("curve_face_window", geom_core::Margin::of(5e-9), b)
+    let diag = geom_core::k_stats::decide(WindowRead::Gap, geom_core::Margin::of(5e-9), b)
         .expect_err("a reading in the gap");
     let read_first = super::Undecided {
         window: (0.4, 0.6),
@@ -924,7 +925,7 @@ fn merged_windows_keep_the_why_of_the_one_starting_first() {
 }
 
 /// **A line × cone root whose slack the meter refuses is a window over
-/// the root ± its slack** (`line_quadric_cone_root_slack`): a line at
+/// the root ± its slack** (`LineQuadricRead::ConeRootSlack`): a line at
 /// height 1 passing `δ = 1e-6` inside the cone of half-angle `0.5`, at
 /// `ε = 1e-12`. Its two shallow roots are each in a local window, which
 /// holds the double-double root `2 ± √(δ(2R − δ))`. Red where the slack's

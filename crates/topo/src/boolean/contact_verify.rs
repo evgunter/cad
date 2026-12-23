@@ -1155,7 +1155,7 @@ mod tests {
     /// equator far under the band: the normals' cosine levered by the
     /// locus's extent reads zero whatever the angle between them, so it is
     /// independence only past an extent decided positive, and the
-    /// collapsed one refuses on that gate (`gradient_alignment_lever`).
+    /// collapsed one refuses on that gate (`geom_brep::WedgeRead::AlignmentLever`).
     /// Red if a collapsed extent rules the pair definitely independent.
     #[test]
     fn perpendicular_normals_over_a_collapsed_locus_refuse() {
@@ -1181,7 +1181,7 @@ mod tests {
         };
         assert_eq!(
             diag.predicate,
-            Some("gradient_alignment_lever"),
+            Some(geom_brep::WedgeRead::AlignmentLever.key()),
             "the lever gate refuses: {diag:?}"
         );
     }

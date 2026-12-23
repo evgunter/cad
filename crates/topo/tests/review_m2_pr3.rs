@@ -975,7 +975,7 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
                 edge,
                 check: topo::WedgeCheck::Sign,
                 cause: geom_core::Indeterminate {
-                    predicate: Some("dihedral_sign"),
+                    predicate: Some(geom_brep::WedgeRead::Sign.key()),
                     ..
                 },
             } if edge == circ.edge

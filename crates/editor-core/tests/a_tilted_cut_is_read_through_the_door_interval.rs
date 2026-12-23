@@ -523,7 +523,7 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
 /// volume check decided.** The cut evaluated once over its whole ± 0.05
 /// box builds every node; the subtract's row holds the decisions of one
 /// face pair more than the witness's (more `bool_vertex_face_side` and
-/// `plane_eq_parallel` choices), which is the parting of 2026-12-13; and
+/// `geom_brep::PlaneEqRead::Parallel` choices), which is the parting of 2026-12-13; and
 /// the subtract's `positive_volume_exact` check is decided over the box
 /// (check 7 reads the walk's own sum at an enclosing scalar). So the
 /// drive compares this leaf with the witness and refuses it `Parted` at
@@ -573,7 +573,7 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
             .filter(|v| format!("{v:?}").contains(name))
             .count()
     };
-    for name in ["bool_vertex_face_side", "plane_eq_parallel"] {
+    for name in ["bool_vertex_face_side", geom_brep::PlaneEqRead::Parallel.key()] {
         assert!(
             count(&leaf, name) > count(&witness, name),
             "{name}: the leaf's subtract decides {} against the witness's {}",

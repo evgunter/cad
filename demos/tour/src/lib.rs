@@ -1276,7 +1276,7 @@ pub fn cli() {
     // and the witness is in the message.
     assert!(
         disagree.is_empty(),
-        "WINDING CONTRADICTION on {} chart(s): {} — the measured chart winding \
+        ""spline_face_line_winding" CONTRADICTION on {} chart(s): {} — the measured chart winding \
          disagrees with the face's own `sense` bit, so the even-odd interior is \
          the complement of the intended one. These charts are kernel output; \
          this is a kernel regression, not a demo one.",

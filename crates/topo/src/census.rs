@@ -16989,7 +16989,7 @@ mod tests {
         let Err(ContainError::Escalated { diag, .. }) = read.clone() else {
             panic!("the band's own parting: {read:?}");
         };
-        assert_eq!(diag.predicate, Some("curve_pair_span_end_straddle"));
+        assert_eq!(diag.predicate, Some(geom_brep::SpanRead::EndStraddle.key()));
         let mut errors = Vec::new();
         assert_eq!(read_containment(cap, read, &mut errors), None);
         assert_eq!(

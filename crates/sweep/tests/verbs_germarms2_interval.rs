@@ -13,7 +13,7 @@
 //! `pair_section_straight` at `Interval` directly and reaches both arms —
 //! meeting axes to `Zero`/the nodes, skew axes to a definite sign/`NoArm`.
 //! That is the certified-scalar statement about the frame's coplanarity
-//! row (`cc_axes_coplanar`, the section table's, which the frame asks);
+//! row (`geom_brep::CcDecision::AxesMeet`, the section table's, which the frame asks);
 //! what this file adds is that the
 //! BODY-level poses behave at `Interval` as they do at `f64`.
 //!
@@ -144,7 +144,7 @@ fn union_err(a: &Body<Interval>, b: &Body<Interval>) -> BooleanError {
 ///   explicitly refuses an
 ///   escalation of either germ-frame predicate, because those are the
 ///   very predicates this unit's rows exist to pin: a substring test
-///   would have greened a `cc_axes_coplanar` escalation,
+///   would have greened a `geom_brep::CcDecision::AxesMeet` escalation,
 ///   i.e. the arm going indeterminate, as if it were noise.
 fn same_door_or_escalated(direct: &BooleanError, reposed: &BooleanError, what: &str) {
     if crate::common::germ_pair::same_door(direct, reposed) {
@@ -157,7 +157,7 @@ fn same_door_or_escalated(direct: &BooleanError, reposed: &BooleanError, what: &
 /// pose's answer `d`, at the narrowest band and of no germ-frame
 /// predicate: an edge certification escalation at the crossing insertion
 /// or the join's edge, or the sector side read one decision on
-/// (`enters_material`), its enclosure inside the band's escalation.
+/// (`geom_brep::EntersRead::Enters`), its enclosure inside the band's escalation.
 fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     let r = format!("{reposed:?}");
     let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
@@ -185,7 +185,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     {
         assert_eq!(
             diag.predicate,
-            Some("enters_material"),
+            Some(geom_brep::EntersRead::Enters.key()),
             "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
         );
         let text = format!("{:?}", diag.margin);
@@ -231,7 +231,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
         !matches!(
             cause.predicate,
             // The frame asks the section table's own rows,
-            // `cc_axes_coplanar` and `cc_axes_parallel`
+            // `geom_brep::CcDecision::AxesMeet` and `geom_brep::CcDecision::Parallel`
             // (`geom_brep::cylinder_axes_coplanar` / `_parallel`).
             Some("cc_axes_coplanar" | "cc_axes_parallel")
         ),
@@ -442,8 +442,8 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
                 "wider than the narrowest band the re-posed Steinmetz pose builds, got {diag:?}"
             );
             assert!(
-                crate::common::frame_cost::escalated(&diag, "dihedral_wedge", (1.05e-12, 1.25e-12)),
-                "the escape admits its seam wedge's dihedral_wedge in (1.05e-12, 1.25e-12] alone; \
+                crate::common::frame_cost::escalated(&diag, geom_brep::WedgeRead::Wedge.key(), (1.05e-12, 1.25e-12)),
+                "the escape admits its seam wedge's geom_brep::WedgeRead::Wedge in (1.05e-12, 1.25e-12] alone; \
                  got {diag:?}"
             );
         }

@@ -42,7 +42,7 @@
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
 //!   transverse there, or, for the tangent arm, definitely determined
-//!   one order up (`tangent_second_order`).
+//!   one order up (`geom_brep::WedgeRead::SecondOrder`).
 //! - **an iso family of one chart**: both faces on one surface key,
 //!   both edges `Chart` images in it on one iso family, and the chart
 //!   regular at the vertex.
@@ -2399,7 +2399,7 @@ mod undecided_text {
         let diag = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("dihedral_arm"),
+            predicate: Some(geom_brep::WedgeRead::Arm.key()),
             terminal_sliver: false,
         };
         let refusal = JoinRefusal::Undecided(JoinUndecided {
@@ -2594,7 +2594,7 @@ mod undecided_text {
     #[test]
     fn the_booleans_undecided_join_ends_once() {
         let regularity =
-            |margin| boolean_text(JoinReading::Regularity(diag("dihedral_arm", margin)));
+            |margin| boolean_text(JoinReading::Regularity(diag(geom_brep::WedgeRead::Arm.key(), margin)));
         let chart_class = |margin| {
             boolean_text(JoinReading::ChartClass(
                 geom_brep::IsoFamilyRefusal::Undecided(diag(

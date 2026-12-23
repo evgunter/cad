@@ -840,7 +840,7 @@ fn certify_errors() -> Vec<CertifyError> {
         CertifyError::Escalated {
             check: CertCheck::TransversalityArm,
             sample: 4,
-            cause: rejected_negative_as("dihedral_arm"),
+            cause: rejected_negative_as(geom_brep::WedgeRead::Arm),
         },
         CertifyError::Escalated {
             check: CertCheck::ParamSpanMeter,
@@ -1144,10 +1144,10 @@ fn props_errors() -> Vec<PropsError> {
         },
         PropsError::NappeSpanning,
         PropsError::SphereLoop {
-            what: "props_loop_closed",
+            what: geom_brep::SphereFaceRead::LoopClosed.key(),
         },
         PropsError::ConeLoop {
-            what: "props_cone_apex_loop_sweep",
+            what: geom_brep::ConeFaceRead::ApexLoopSweep.key(),
         },
         PropsError::HolesExceedFace,
         PropsError::SenseContradicted,
@@ -1167,10 +1167,10 @@ fn props_errors() -> Vec<PropsError> {
             what: "a rim circle that is not on the cylinder",
         },
         PropsError::SpanUncertified {
-            what: "props_rim_span_winding",
+            what: geom_brep::RimRead::SpanWinding.key(),
         },
         PropsError::Defect {
-            what: "props_rim_level",
+            what: geom_brep::RimRead::Level.key(),
         },
         PropsError::Escalated {
             cause: diag(),

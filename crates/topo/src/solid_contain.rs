@@ -88,7 +88,7 @@
 //!   (metres).
 //! - **`bool_point_in_solid_denom`**: the parallel-ray gate, a length:
 //!   `d·n` per planar face, and a wall's `|d⊥|` (the line × quadric
-//!   door's `curve_face_pose_axis_parallel`), each levered by how
+//!   door's `geom_brep::EdgeFacePose::AxisParallel`), each levered by how
 //!   far from `q` the selection's ball reaches (`selection_ball`), so the
 //!   margin is how far the ray rises off the plane, or drifts off its
 //!   distance from the axis, over every length at which it could meet
@@ -123,7 +123,7 @@
 //!   the closest ⇒ graze, retry). The winning crossing's
 //!   already-decided `denom` sign is the In/Out verdict — no second
 //!   decision on the same margin.
-//! - **`curve_face_pose_disc`**: the ray/sphere discriminant, metered
+//! - **`geom_brep::EdgeFacePose::Disc`**: the ray/sphere discriminant, metered
 //!   as a length (`disc / 2r`; `√disc` is the half-chord in metres).
 //!   Zero ⇒ a tangent ray — graze, retry; Negative ⇒ definite miss.
 //!   The outward sign at each root is read off the SAME decided
@@ -143,16 +143,16 @@
 //!   the face, its region read from its edges ([`crate::ruled_region`]).
 //! - **`bool_ray_cone_incidence`**: `d·n̂` at a cone hit, levered by the
 //!   local radius — the cone's analogue of the plane arm's `denom`.
-//! - **`line_quadric_torus_disc`**: the ray×torus QUARTIC's discriminant,
+//! - **`geom_brep::LineQuadricRead::TorusDisc`**: the ray×torus QUARTIC's discriminant,
 //!   metered over `(R + r)¹¹` (a length: for a monic quartic the
 //!   discriminant is the squared product of root gaps), read exactly on
 //!   the coefficients. Zero ⇒ a repeated root — graze, retry. Its two
 //!   companions
-//!   **`line_quadric_torus_shape`** and **`line_quadric_torus_depth`** split the
+//!   **`geom_brep::LineQuadricRead::TorusShape`** and **`geom_brep::LineQuadricRead::TorusDepth`** split the
 //!   positive-discriminant case into four real roots and none; a Zero on
 //!   either leaves the count uncertain, which this door never answers
-//!   on. **`line_quadric_torus_odd`** selects the biquadratic closed form,
-//!   **`line_quadric_torus_split_lead`** and **`line_quadric_torus_split`** are
+//!   on. **`geom_brep::LineQuadricRead::TorusOdd`** selects the biquadratic closed form,
+//!   **`geom_brep::LineQuadricRead::TorusSplitLead`** and **`geom_brep::LineQuadricRead::TorusSplit`** are
 //!   the factorization's own certifications. A constructed root set
 //!   that disagrees with the certified count
 //!   ([`Unsettled::CountDisagrees`]) blocks the ray, carrying both
@@ -3478,7 +3478,7 @@ fn wall_crosses_by_turn<T: Decide>(
     // The image carries a ruling to a segment, and a circle to a circle,
     // exactly where the ruling lies along the axis and the circle is a
     // parallel. Tier 3 admits an edge off that by its band's zero
-    // (`props_cylinder_circle_tilt`, `props_meridian_axial`), so off it by
+    // (`geom_brep::CylinderFaceRead::CircleTilt`, `geom_brep::MeridianRead::Axial`), so off it by
     // up to `√(2εr)` along the axis: where `p` lies nearer the edge than
     // twice how far the edge is off, the image may misplace it, and the
     // face is not read so here. For an edge on its line or parallel the

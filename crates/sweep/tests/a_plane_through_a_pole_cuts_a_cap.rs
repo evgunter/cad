@@ -104,7 +104,7 @@ fn a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap() {
                     matches!(
                         &rest,
                         Err(topo::BooleanError::ResultInvalid { findings })
-                            if format!("{findings:?}").contains("props_sphere_loop_cusp")
+                            if format!("{findings:?}").contains(geom_brep::SphereFaceRead::LoopCusp.key())
                     ),
                     "{what}: the face left with a zero-angle corner at the rim refuses its \
                      measure, got {rest:?}"

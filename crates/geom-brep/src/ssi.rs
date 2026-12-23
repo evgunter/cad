@@ -122,6 +122,10 @@ pub(crate) mod residual;
 pub mod section;
 pub mod system;
 
+pub use crossing::PartnerZeroRead;
+pub use certify::SectionLimbRead;
+pub use march::MarchRead;
+pub use boundary::BoundaryRead;
 use std::rc::Rc;
 
 use geom::cover::Lattice;
@@ -332,7 +336,7 @@ pub enum SsiError {
     /// desingularize — Hoffmann §6.5 is deliberately not adopted.
     ///
     /// The refused arm of the march's transversality decision
-    /// (`ssi_transversality`), which passes on a positive sign; it ends
+    /// (`MarchRead::Transversality`), which passes on a positive sign; it ends
     /// by [`CertCheck::Transversality`], as the edge certifier's
     /// transversality does ([`SsiError::ending`]).
     TransversalityBand {
@@ -642,7 +646,7 @@ pub enum SsiError {
     },
     /// The plane grazes a boundary curve: the plane distance has a
     /// double root along it, the intersection tangent to the wall's
-    /// edge while the surfaces still cross (`ssi_boundary_crossing`,
+    /// edge while the surfaces still cross (`BoundaryRead::Crossing`,
     /// which passes on a positive slope).
     BoundaryGraze {
         /// The wall's side, where the curve is one
@@ -655,7 +659,7 @@ pub enum SsiError {
     },
     /// A side of the wall lies within the band of the plane, and the
     /// wall's certified slope across it over the strip beside it does
-    /// not clear the band (`ssi_boundary_strip`). The surfaces may be
+    /// not clear the band (`BoundaryRead::Strip`). The surfaces may be
     /// tangent along the side, or the bound too loose to tell; either
     /// way it is refused toward the C7 regime, as
     /// [`SsiError::TransversalityBand`] is.
@@ -669,7 +673,7 @@ pub enum SsiError {
     /// A side of the wall is decided Zero against the partner (D4:
     /// within ε, whatever its sign), and the certified upper bound on how
     /// far the zero set beside it lies from it is in band
-    /// (`ssi_boundary_side_coincidence`): a zero within reach of the side
+    /// (`BoundaryRead::SideCoincidence`): a zero within reach of the side
     /// that is neither certified within ε of it nor read past the band.
     /// The side and that zero are read as one in-band coincidence,
     /// refused as one.
@@ -709,9 +713,9 @@ pub enum SsiError {
     },
     /// A branch too short at this tolerance: samples none of whose gaps
     /// halves to the cubic fit's, half of each falling in the band
-    /// (`ssi_refine_halving`), or, between known ends, a march refused
+    /// (`MarchRead::RefineHalving`), or, between known ends, a march refused
     /// for want of step and a Hermite refused on ends whose distance over
-    /// five falls in the band (`ssi_short_branch`).
+    /// five falls in the band (`MarchRead::ShortBranch`).
     ShortBranchUncertified {
         /// The branch's length in metres: along its samples, or between
         /// its ends.
@@ -732,7 +736,7 @@ pub enum SsiError {
     /// short quantity.
     MarchStepInBand {
         /// The verdict on the step the march could not take, in metres
-        /// (`ssi_step_progress`).
+        /// (`MarchRead::StepProgress`).
         verdict: BandVerdict,
         /// The refusal of the Hermite cubic through the branch's two
         /// ends.
@@ -1485,9 +1489,9 @@ impl SsiError {
             BandVerdict::Refused(_) => row,
         };
         match self {
-            Self::TransversalityBand { .. } => Some("ssi_transversality"),
-            Self::BoundaryGraze { verdict, .. } => Some(named(verdict, "ssi_boundary_crossing")),
-            Self::BoundaryTangent { verdict, .. } => Some(named(verdict, "ssi_boundary_strip")),
+            Self::TransversalityBand { .. } => Some(MarchRead::Transversality.key()),
+            Self::BoundaryGraze { verdict, .. } => Some(named(verdict, BoundaryRead::Crossing)),
+            Self::BoundaryTangent { verdict, .. } => Some(named(verdict, BoundaryRead::Strip)),
             Self::PairRowTangent => Some("ssi_pair_row"),
             Self::PairBoundaryUnresolved {
                 cause: PairBoundaryCause::Unresolved,
@@ -2421,7 +2425,7 @@ impl DomainField {
 pub(crate) const TRACE_UNRESOLVED_RECOURSE: &str =
     "Recourse: name a slab that holds the intersection clear of its faces";
 
-/// The graze decision (`ssi_boundary_crossing`): a crossing of a
+/// The graze decision (`BoundaryRead::Crossing`): a crossing of a
 /// boundary curve passes on a slope clear of the band. On a wall's
 /// side, [`graze_recourse`] names the side in its lever.
 const GRAZE: SizedDecision = SizedDecision {
@@ -2816,45 +2820,45 @@ fn branch_chart_tubes(branch: &SsiBranch) -> Vec<UvRect> {
 /// a closed type, so the ending is an exhaustive match (D4 ¶1 (i)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TraceDecision {
-    /// `ssi_transversality_arm`: the lever arm the crossing angle is
+    /// `MarchRead::TransversalityArm`: the lever arm the crossing angle is
     /// levered by (the operands' curvature radius, or the feature
     /// extent) is a positive length — the gate on
     /// [`TraceDecision::Transversality`].
     TransversalityArm,
-    /// `ssi_transversality`: the surfaces cross at a clear angle at a
+    /// `MarchRead::Transversality`: the surfaces cross at a clear angle at a
     /// marched state ([`SsiError::TransversalityBand`] is its verdict).
     Transversality,
-    /// `ssi_step_progress`: the step clears the tolerance band
+    /// `MarchRead::StepProgress`: the step clears the tolerance band
     /// ([`SsiError::StepCollapsed`] is its verdict).
     StepProgress,
-    /// `ssi_branch_open_end`: an ℝ³ branch has left the caller's slab.
+    /// `MarchRead::BranchOpenEnd`: an ℝ³ branch has left the caller's slab.
     /// Every definite sign passes.
     BranchOpenEnd,
-    /// `ssi_closure_return`: the trace has come back to its start.
+    /// `MarchRead::ClosureReturn`: the trace has come back to its start.
     /// Every readable margin passes, one in the band as a return; only a
     /// poisoned one escalates.
     ClosureReturn,
-    /// `ssi_closure_tangent`: it came back running the way it left
+    /// `MarchRead::ClosureTangent`: it came back running the way it left
     /// ([`SsiError::SelfCrossingLocus`] is its verdict).
     ClosureTangent,
-    /// `cs_wall_reach`, `cs_near_reach`, `cs_far_reach`: the cylinder ×
+    /// `CsDecision::WallReach`, `CsDecision::NearReach`, `CsDecision::FarReach`: the cylinder ×
     /// sphere pose's reach past a tangent pose ([`SsiError::PairTangent`]
     /// is its verdict).
     CylinderSphereTangency,
-    /// `st_critical_gap`, `st_coaxial_tube`: the sphere × torus pose's
+    /// `TorusPairRead::SphereGap`, `TorusPairRead::SphereTube`: the sphere × torus pose's
     /// critical gap from a tangent pose ([`SsiError::PairTangent`] is its verdict).
     SphereTorusTangency,
-    /// `ct_critical_gap`, `section_torus_coaxial_wall`: the cylinder ×
+    /// `TorusPairRead::CylinderGap`, `TorusPairRead::CoaxialWall`: the cylinder ×
     /// torus pose's critical gap ([`SsiError::PairTangent`] is its
     /// verdict).
     CylinderTorusTangency,
-    /// `tt_critical_gap` and the coaxial tube rows: the torus × torus
+    /// `TorusPairRead::ToriGap` and the coaxial tube rows: the torus × torus
     /// pose's critical gap ([`SsiError::PairTangent`] is its verdict).
     TorusTorusTangency,
-    /// `kt_critical_gap`: the cone × torus pose's critical gap
+    /// `ConeTorusRead::Gap`: the cone × torus pose's critical gap
     /// ([`SsiError::PairTangent`] is its verdict).
     ConeTorusTangency,
-    /// `pt_near_tube`, `pt_far_tube`, `pt_between_tubes`: the plane ×
+    /// `PlaneTorusRead::NearTube`, `PlaneTorusRead::FarTube`, `PlaneTorusRead::BetweenTubes`: the plane ×
     /// torus pose's critical gap ([`SsiError::PairTangent`] is its
     /// verdict).
     PlaneTorusTangency,
@@ -2864,11 +2868,11 @@ pub enum TraceDecision {
     /// The torus pose's lever and pivot margins: how the cone's axis
     /// stands to the torus's.
     ConeTorusAxis,
-    /// `kt_apex_on_torus` and `kt_apex_form`: whether the cone's apex lies
+    /// `ConeTorusRead::ApexOnTorus` and `ConeTorusRead::ApexForm`: whether the cone's apex lies
     /// on the torus, and how the torus's tangent plane there meets the
     /// cone.
     ConeTorusApex,
-    /// `kt_aperture_sin`, `kt_aperture_cos`: whether the cone's half-angle
+    /// `ConeTorusRead::ApertureSin`, `ConeTorusRead::ApertureCos`: whether the cone's half-angle
     /// lies inside its convention ([`SsiError::DegenerateCone`] is its
     /// verdict).
     ConeAperture,
@@ -2876,13 +2880,13 @@ pub enum TraceDecision {
     /// ([`crate::pair_section::ConeRuledPose`]): the operands' conventions, the axes,
     /// the apex on the partner and its form there.
     ConeRuledPose,
-    /// `kc_sphere_tangency` and the ruling sweep's `ruling_tangency`: a
+    /// `ConeDecision::SphereTangency` and the ruling sweep's `ruling_tangency`: a
     /// cone pair's tangency ([`SsiError::PairTangent`] is its verdict).
     ConeRuledTangency,
-    /// `cs_coaxial`: whether the sphere's centre lies on the cylinder's
+    /// `CsDecision::Coaxial`: whether the sphere's centre lies on the cylinder's
     /// axis.
     PairCoaxial,
-    /// `st_coaxial`: whether the sphere's centre lies on the torus's
+    /// `TorusPairRead::SphereCoaxial`: whether the sphere's centre lies on the torus's
     /// axis.
     SphereTorusCoaxial,
     /// The torus pose's lever and pivot margins and the square reading:
@@ -2891,7 +2895,7 @@ pub enum TraceDecision {
     /// The torus pose's lever and pivot margins and `tt_coincident`: how
     /// the second torus's axis stands to the first's.
     TorusTorusAxis,
-    /// `ssi_boundary_on_partner` and `ssi_boundary_corner`: how far a
+    /// `BoundaryRead::OnPartner` and `BoundaryRead::Corner`: how far a
     /// side or a corner of the wall lies from its partner. Every arm is
     /// reported (a region in the band), so only a poisoned distance
     /// escalates it.
@@ -3084,7 +3088,7 @@ const PARTNER_SCALE: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The ℝ³ open end (`ssi_branch_open_end`), refused only where a
+/// The ℝ³ open end (`MarchRead::BranchOpenEnd`), refused only where a
 /// marched state, or the settled seed, lands within the band of the
 /// caller's slab. Read on its sign-certain arm alone: where a state
 /// lands is the march's own, no size a caller intends.
@@ -3171,7 +3175,7 @@ impl OneArcRefusal {
     }
 }
 
-/// The closure's tangent decision (`ssi_closure_tangent`), refused when
+/// The closure's tangent decision (`MarchRead::ClosureTangent`), refused when
 /// the trace comes back across or against the way it left: the locus
 /// cusps or crosses itself. Read on its sign-certain arm alone, since
 /// the closure angle is the march's own.
@@ -3199,8 +3203,8 @@ const STEP_SCALE: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The cylinder × sphere pose's tangency (`cs_wall_reach`,
-/// `cs_near_reach`, `cs_far_reach`): the reach past a tangent pose,
+/// The cylinder × sphere pose's tangency (`CsDecision::WallReach`,
+/// `CsDecision::NearReach`, `CsDecision::FarReach`): the reach past a tangent pose,
 /// which passes either way decided.
 const CYLINDER_SPHERE_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the sphere and the cylinder, or move one so they are clearly not tangent",
@@ -3210,28 +3214,28 @@ const CYLINDER_SPHERE_TANGENCY: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The sphere × torus tangency decision (`st_critical_gap`), as
+/// The sphere × torus tangency decision (`TorusPairRead::SphereGap`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const SPHERE_TORUS_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the sphere and the torus, or move one so they are clearly not tangent",
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// The cylinder × torus tangency decision (`ct_critical_gap`), as
+/// The cylinder × torus tangency decision (`TorusPairRead::CylinderGap`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const CYLINDER_TORUS_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the cylinder and the torus, or move one so they are clearly not tangent",
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// The torus × torus tangency decision (`tt_critical_gap`), as
+/// The torus × torus tangency decision (`TorusPairRead::ToriGap`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const TORUS_TORUS_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the two tori, or move one so they are clearly not tangent",
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// A cone pair's tangency (`kc_sphere_tangency`, `ruling_tangency`), as
+/// A cone pair's tangency (`ConeDecision::SphereTangency`, `ruling_tangency`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const CONE_RULED_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the cone and the other surface, or move one so they are clearly not \
@@ -3239,21 +3243,21 @@ const CONE_RULED_TANGENCY: SizedDecision = SizedDecision {
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// The cone × torus tangency decision (`kt_critical_gap`), as
+/// The cone × torus tangency decision (`ConeTorusRead::Gap`), as
 /// [`CYLINDER_SPHERE_TANGENCY`].
 const CONE_TORUS_TANGENCY: SizedDecision = SizedDecision {
     lever: "separate the cone and the torus, or move one so they are clearly not tangent",
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// The plane × torus tangency decision (`pt_near_tube`, `pt_far_tube`,
-/// `pt_between_tubes`), as [`CYLINDER_SPHERE_TANGENCY`].
+/// The plane × torus tangency decision (`PlaneTorusRead::NearTube`, `PlaneTorusRead::FarTube`,
+/// `PlaneTorusRead::BetweenTubes`), as [`CYLINDER_SPHERE_TANGENCY`].
 const PLANE_TORUS_TANGENCY: SizedDecision = SizedDecision {
     lever: "move the plane or the torus so they are clearly not tangent",
     ..CYLINDER_SPHERE_TANGENCY
 };
 
-/// The plane × torus axis reading (`pt_axis_in_plane`, `pt_axis_normal`
+/// The plane × torus axis reading (`SectionPoseRead::PlaneTorusAxisIn`, `SectionPoseRead::PlaneTorusNormal`
 /// and their offset rows), as [`PAIR_COAXIAL`].
 const PLANE_TORUS_AXIS: SizedDecision = SizedDecision {
     lever: "turn the plane onto the torus's axis, or clearly off it",
@@ -3292,37 +3296,37 @@ impl TorusPair {
 /// ([`SsiError::PairTangent`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TangentPair {
-    /// Cylinder × sphere (`cs_wall_reach`, `cs_near_reach`,
-    /// `cs_far_reach`, [`crate::CylinderSpherePose`]): externally `|d − r| = R`,
+    /// Cylinder × sphere (`CsDecision::WallReach`, `CsDecision::NearReach`,
+    /// `CsDecision::FarReach`, [`crate::CylinderSpherePose`]): externally `|d − r| = R`,
     /// the sphere against the wall, or internally `d + r = R`, the
     /// cylinder inside the sphere touching it — around a whole circle
     /// when coaxial with `r = R`, at one point off-axis, where the pair
     /// still crosses elsewhere, as Viviani's figure-eight does.
     CylinderSphere,
-    /// Sphere × torus (`st_critical_gap`, [`crate::SphereTorusPose`]):
+    /// Sphere × torus (`TorusPairRead::SphereGap`, [`crate::SphereTorusPose`]):
     /// the sphere's radius is `D + r` or `|D − r|`, `D` a critical
     /// distance of its centre from the torus's core circle. A
     /// common normal at a common point passes through the sphere's
     /// centre and, being the torus's normal, through the core circle in
     /// that point's meridian plane, which then holds the centre.
     SphereTorus,
-    /// Cylinder × torus (`ct_critical_gap`, `section_torus_coaxial_wall`,
+    /// Cylinder × torus (`TorusPairRead::CylinderGap`, `TorusPairRead::CoaxialWall`,
     /// [`crate::CylinderTorusPose`]): a critical distance of the axis from
     /// the torus's core circle is `r_c + r` or `|r_c − r|`.
     CylinderTorus,
-    /// Torus × torus (`tt_critical_gap`, the coaxial tube rows,
+    /// Torus × torus (`TorusPairRead::ToriGap`, the coaxial tube rows,
     /// [`crate::TorusTorusPose`]): a critical distance between the two
     /// core circles is `r₁ + r₂` or `|r₁ − r₂|`.
     TorusTorus,
-    /// Cone × torus (`kt_critical_gap`, [`crate::ConeTorusPose`]): a
+    /// Cone × torus (`ConeTorusRead::Gap`, [`crate::ConeTorusPose`]): a
     /// critical distance of the core circle from the double cone is `r`.
     ConeTorus,
     /// A cone against a cylinder, a cone or a sphere
     /// ([`crate::pair_section::ConeRuledPose`]): a sphere's centre `R` from one of the
-    /// cone's lines in its meridian plane (`kc_sphere_tangency`), or a
+    /// cone's lines in its meridian plane (`ConeDecision::SphereTangency`), or a
     /// double root of the ruling sweep's clearance (`ruling_tangency`).
     ConeRuled,
-    /// Plane × torus (`pt_near_tube`, `pt_far_tube`, `pt_between_tubes`,
+    /// Plane × torus (`PlaneTorusRead::NearTube`, `PlaneTorusRead::FarTube`, `PlaneTorusRead::BetweenTubes`,
     /// [`crate::PlaneTorusPose`]): the tube circle about a core point of
     /// extreme height over the plane stands `r` from it.
     PlaneTorus,
@@ -3381,7 +3385,7 @@ impl TangentPair {
     }
 }
 
-/// The cylinder × sphere coaxiality (`cs_coaxial`): the sphere centre's
+/// The cylinder × sphere coaxiality (`CsDecision::Coaxial`): the sphere centre's
 /// distance from the cylinder's axis, which passes either way decided.
 const PAIR_COAXIAL: SizedDecision = SizedDecision {
     lever: "move the sphere's centre onto the cylinder's axis, or clearly off it",
@@ -3391,7 +3395,7 @@ const PAIR_COAXIAL: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The sphere × torus coaxiality (`st_coaxial`), as [`PAIR_COAXIAL`].
+/// The sphere × torus coaxiality (`TorusPairRead::SphereCoaxial`), as [`PAIR_COAXIAL`].
 const SPHERE_TORUS_COAXIAL: SizedDecision = SizedDecision {
     lever: "move the sphere's centre onto the torus's axis, or clearly off it",
     ..PAIR_COAXIAL
@@ -3421,8 +3425,8 @@ const CONE_TORUS_AXIS: SizedDecision = SizedDecision {
     ..PAIR_COAXIAL
 };
 
-/// The cone's apex against the torus (`kt_apex_on_torus`,
-/// `kt_apex_form`), as [`PAIR_COAXIAL`].
+/// The cone's apex against the torus (`ConeTorusRead::ApexOnTorus`,
+/// `ConeTorusRead::ApexForm`), as [`PAIR_COAXIAL`].
 const CONE_TORUS_APEX: SizedDecision = SizedDecision {
     lever: "move the cone's apex clearly off the torus, or turn the cone so no ruling lies in \
             the torus's tangent plane at its apex",
@@ -3438,8 +3442,8 @@ const CONE_RULED_POSE: SizedDecision = SizedDecision {
     ..PAIR_COAXIAL
 };
 
-/// The cone's convention `0 < α < π/2` (`kt_aperture_sin`,
-/// `kt_aperture_cos`), as [`PAIR_COAXIAL`].
+/// The cone's convention `0 < α < π/2` (`ConeTorusRead::ApertureSin`,
+/// `ConeTorusRead::ApertureCos`), as [`PAIR_COAXIAL`].
 const CONE_APERTURE: SizedDecision = SizedDecision {
     lever: "open or close the cone so its half-angle lies clearly inside 0 < α < π/2",
     size: "half-angle",

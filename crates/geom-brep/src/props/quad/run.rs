@@ -236,14 +236,14 @@ pub(super) fn classify_len_as<T: Decide>(
 /// **The face-extent gate**, asked of the enclosure a lane answers an
 /// accepting caller with: the area must be definitely positive, metered
 /// as the face's mean width `area/perimeter` — a length (the
-/// closed-form lanes' `props_face_extent` lever, quadrature-shaped).
+/// closed-form lanes' `FaceRead::Extent` lever, quadrature-shaped).
 pub(in crate::props) fn face_extent<T: Decide>(
     area: Interval,
     perimeter: f64,
     band: Band,
 ) -> Result<(), PropsError> {
     match classify_len_as::<T>(
-        "props_quad_face_extent",
+        QuadRead::FaceExtent,
         Margin::over_lever(lo_or_refuse(area), perimeter),
         band,
         PropsCheck::Extent,
@@ -577,7 +577,7 @@ pub struct CellsRun {
 }
 
 /// **The extent gate of a rectangle face read through its cells**
-/// (`props_quad_face_extent`, [`face_extent`]): the area its reading
+/// (`QuadRead::FaceExtent`, [`face_extent`]): the area its reading
 /// read, metered over its `perimeter` ([`CellsRun`]). A walk asks it
 /// where a resolution is met, as a whole-face caller asks it of the
 /// round it accepts; a sign walk does not.
@@ -701,7 +701,7 @@ pub fn batch_end(units: &[(f64, usize)], spent: usize, left: usize) -> (usize, u
 
 /// **Whether a later round can decide a ring reading this round left
 /// undecided.** The predicates the ringed lanes' `rings` reach are
-/// `props_chart_area_side` (the face's whole) and `props_ring_winding`
+/// `FaceRead::AreaSide` (the face's whole) and `FaceRead::RingWinding`
 /// (each ring), both the mean width `2·A/P` of a loop through
 /// `curved::require_holes_wound_against` at the interval scalar: `A` is
 /// this round's sound enclosure of the loop's signed chart area,
@@ -750,7 +750,7 @@ pub(super) fn refinable(cause: &geom_core::Indeterminate) -> bool {
 /// non-positive lever rather than a budget stall: `lever ≤ 0` forces
 /// `area.lo() ≤ 0`, i.e. the enclosure does not certify that the face
 /// has positive extent — exactly the verdict the
-/// `props_quad_face_extent` gate reaches from the same `area.lo()` one
+/// `QuadRead::FaceExtent` gate reaches from the same `area.lo()` one
 /// step later, reading the same number: definitely so when the
 /// cancellation is large (an `area.lo()` of −1e20 is nowhere near any
 /// band), and where `area` is exactly `[0, 0]` — the zero-UV-area trim

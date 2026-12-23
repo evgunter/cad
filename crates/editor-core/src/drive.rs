@@ -2965,7 +2965,7 @@ mod tests {
 
     /// The control: where the in-band second-order reading IS the
     /// refusal (`sin θ = 0.3`, a defect in band too), the same cylinder
-    /// is a terminal sliver named by `tangent_second_order`.
+    /// is a terminal sliver named by `geom_brep::WedgeRead::SecondOrder`.
     #[test]
     fn an_in_band_second_order_refusal_is_a_second_order_sliver() {
         let r = sliver_radius();
@@ -2973,7 +2973,7 @@ mod tests {
         assert!(
             matches!(
                 log_read(&log),
-                Some(Undecided::Sliver("tangent_second_order"))
+                Some(Undecided::Sliver(geom_brep::WedgeRead::SecondOrder.key()))
             ),
             "the in-band second-order refusal is a sliver: {log:?}"
         );
@@ -3922,7 +3922,7 @@ mod tests {
     /// rule off so no identity certifies it. Four leaves certify none,
     /// so each refuses on the budget and the mass budget follows, priced
     /// and conservative. The decision count includes the session box's
-    /// ask of each certified edge (`session_box_reach`), 35 of the 482
+    /// ask of each certified edge (`geom_brep::SessionBoxRead::Reach`), 35 of the 482
     /// (447 before certification asked it). Pins the
     /// report's text ([`ParamBoxVerdict::render`] and the
     /// [`crate::report::MassBudget::render`] under it), so a break or a

@@ -1664,7 +1664,7 @@ pub(crate) mod tests {
     /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
     /// `work/pcert/azimuth-period-gate-escalates-between-two-pass-readings.md`);
     /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
-    /// of its partner over its whole span (`curve_face_departure`,
+    /// of its partner over its whole span (`geom_brep::WallRead::Departure`,
     /// `work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).
     fn spun_pair(d: f64, spin: f64) -> Option<Body<f64>> {
         use test_utils::kernel_limit::at_row;
@@ -1692,7 +1692,7 @@ pub(crate) mod tests {
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
             Some(geom_brep::ProjectedRead::AzimuthPeriod.key())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
-            Some("curve_face_departure")
+            Some(geom_brep::WallRead::Departure.key())
         } else {
             None
         };

@@ -249,7 +249,7 @@ pub enum SectionGermReading {
     /// The order of two germs about the plane's normal (`germ_side`,
     /// `germ_sense`, `germ_order`, the star's one order), or of
     /// two along one tangent by how their sections curve off it
-    /// (`tangent_sector_order2`, `tangent_sector_order2_arm`).
+    /// (`geom_brep::EntersRead::SectorOrder2`, `geom_brep::EntersRead::SectorOrder2Arm`).
     Order,
 }
 
@@ -1844,7 +1844,7 @@ mod gate_reads_carried_records {
                 );
                 assert_eq!(
                     (escalation.decision, escalation.cause.predicate),
-                    (crate::CensusDecision::Touch, Some("plane_eq_offset")),
+                    (crate::CensusDecision::Touch, Some(geom_brep::PlaneEqRead::Offset.key())),
                     "the decision and predicate: {err:?}"
                 );
                 let text =

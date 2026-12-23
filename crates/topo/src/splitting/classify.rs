@@ -1094,7 +1094,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some("curve_face_pose_belly_graze"),
+                    Some(geom_brep::EdgeFacePose::BellyGraze.key()),
                     "{label}"
                 );
                 let geom_core::ErrorTextReading::Value(belly) =

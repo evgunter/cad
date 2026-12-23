@@ -329,7 +329,7 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
 /// door had returned a body that fails tier 3.** A cap of
 /// [`apex_wedge`]`(1/4)` moved by `−0.3·ε` cuts the wall in a hyperbola
 /// whose branches start `0.3·ε/sin α ≈ 1.24·ε` from the apex vertex,
-/// inside the band: the offset escalates naming `pn_apex_pair_reach`
+/// inside the band: the offset escalates naming `geom_brep::SectionPoseRead::PlaneConeApexPair`
 /// and leaves the body untouched. The door used to serve the generator
 /// pair there and return a body whose volume tier 3 cannot compute.
 #[test]
@@ -356,7 +356,7 @@ fn a_cap_moved_into_the_band_of_a_wedge_apex_escalates() {
         match topo::replace_face_offset(&mut moved, face, d, tol) {
             Err(topo::ReplaceFaceError::Escalated { source }) => assert_eq!(
                 source.predicate,
-                Some("pn_apex_pair_reach"),
+                Some(geom_brep::SectionPoseRead::PlaneConeApexPair.key()),
                 "{face:?}: escalates on the pair's reach"
             ),
             other => panic!("{face:?}: wanted the pair's escalation, got {other:?}"),
@@ -888,7 +888,7 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
 /// so it stands within ε of the apex while its section's far branch
 /// starts `|δ|/D ≈ 5·ε` from it, in the band: the reading over the
 /// operation's region, which holds the apex, refuses
-/// (`pn_apex_pair_reach`), and that region is what the section value
+/// (`geom_brep::SectionPoseRead::PlaneConeApexPair`), and that region is what the section value
 /// reads.
 /// The frustum stays `≈ 0.55/cos α` clear of the apex, and over that
 /// span the line pair through the apex stands within ε of the section by

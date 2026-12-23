@@ -176,12 +176,12 @@ fn the_degenerate_cylinder_poses_read_as_the_value_decides_them() {
     refuses(
         &cone,
         &cylinder(p(0.0, 0.0, 0.2), Vec3::unit_x(), 0.2),
-        "kc_apex_on_partner",
+        geom_brep::ConeDecision::ApexOnPartner.key(),
     );
     refuses(
         &cone,
         &cylinder(p(0.5, 0.0, 0.0), v(1.0, 0.0, 1.0), 0.3),
-        "kc_generator_along_axis",
+        geom_brep::ConeDecision::GeneratorAlongAxis.key(),
     );
     let rod = cylinder(p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
     for graze in [classify(&cone, &rod), classify(&rod, &cone)] {
@@ -353,7 +353,7 @@ fn the_degenerate_cone_poses_read_as_the_value_decides_them() {
     refuses(
         &cone,
         &cone_about(p(1.0, 0.0, 0.0), Vec3::unit_z(), alpha),
-        "ruling_discriminant",
+        geom_brep::RulingRead::Discriminant.key(),
     );
 }
 

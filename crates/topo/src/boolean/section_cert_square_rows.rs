@@ -297,22 +297,22 @@ fn square_wall_tangencies_refuse() {
         (
             "tangent to the top edge",
             (1.0, 0.3, 0.2),
-            "ct_critical_gap",
+            geom_brep::TorusPairRead::CylinderGap.key(),
         ),
         (
             "tangent to the bottom edge",
             (1.0, -0.3, 0.2),
-            "ct_critical_gap",
+            geom_brep::TorusPairRead::CylinderGap.key(),
         ),
         (
             "touching T₊ from outside",
             (2.7, 0.0, 0.2),
-            "ct_critical_gap",
+            geom_brep::TorusPairRead::CylinderGap.key(),
         ),
         (
             "touching T₊ from inside",
             (2.3, 0.0, 0.2),
-            "ct_critical_gap",
+            geom_brep::TorusPairRead::CylinderGap.key(),
         ),
     ] {
         let w = wall(k);
@@ -380,7 +380,7 @@ fn a_crossing_at_a_tubes_top_refuses_r_order() {
         assert!(
             matches!(
                 sec,
-                Section::Unordered("section_torus_square_wall_fold_half")
+                Section::Unordered(geom_brep::TorusArmRead::SquareFoldHalf.key())
             ),
             "{sec:?}"
         );

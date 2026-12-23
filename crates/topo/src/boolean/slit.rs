@@ -2729,7 +2729,7 @@ mod torus_rows {
                 Err(crate::boolean::BooleanError::Escalated { diag, .. })
                     if geom_core::test_support::escalated(
                         diag,
-                        "ssi_hull_value",
+                        geom_brep::SectionLimbRead::HullValue.key(),
                         (9.0e-9, band().escalate()),
                     )
             ),

@@ -1248,7 +1248,7 @@ impl<T: Decide> Sweep<T> {
     /// and a cusp, which rule (b)'s safety default could otherwise send
     /// across, has a zero-width sector the neighbourhood classifier
     /// refuses first ([`crate::SplitReduceError::SliverSector`] on
-    /// `sector_straight`).
+    /// `geom_brep::SectorRead::Straight`).
     ///
     /// # Errors
     ///

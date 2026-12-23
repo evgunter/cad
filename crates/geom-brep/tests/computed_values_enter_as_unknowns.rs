@@ -55,9 +55,9 @@ fn the_plane_nurbs_lanes_computed_values_are_unknowns() {
         };
         let by_predicate = [
             geom_brep::NurbsTransversality::Plane.key(),
-            "ssi_hull_sup",
-            "ssi_hull_sup_chart",
-            "ssi_tube_transversality",
+            geom_brep::SectionLimbRead::HullSup.key(),
+            geom_brep::SectionLimbRead::HullSupChart.key(),
+            geom_brep::SectionLimbRead::TubeTransversality.key(),
         ]
         .map(|p| (p, revalued(p)));
         let SsiTube::Chart {

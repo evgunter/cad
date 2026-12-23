@@ -1535,7 +1535,7 @@ mod pinch_faces_tessellate;
 mod rest_nested_strut;
 #[path = "rest_zip_admission.rs"]
 mod rest_zip_admission;
-#[path = "session_box_reach.rs"]
+#[path = "geom_brep::SessionBoxRead::Reach.rs"]
 mod session_box_reach;
 
 #[path = "a_grazed_rim_never_pinches.rs"]

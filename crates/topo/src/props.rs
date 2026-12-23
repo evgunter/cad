@@ -481,7 +481,7 @@ impl std::error::Error for MassPropsError {}
 /// moves no geometry and conserves χ, and running it on a body whose
 /// cylindrical walls are authored as rectangular sub-faces produces a
 /// structurally valid body carrying a plus-shaped iso domain, which
-/// the closed forms refuse (`props_rim_level`, S58). A refusal here is
+/// the closed forms refuse (`geom_brep::RimRead::Level`, S58). A refusal here is
 /// D2-addendum row 2 for that arm — valid input, lane not built — not
 /// a claim about the body's integrity. See
 /// [`ValidationError::VolumeUncomputable`](crate::ValidationError)'s
@@ -5250,7 +5250,7 @@ impl<T: Real> FaceRun<T> {
     }
 
     /// **The face's extent gate where a resolution is met**
-    /// (`props_quad_face_extent`, [`geom_brep::props::quad::cell_face_extent`]):
+    /// (`geom_brep::QuadRead::FaceExtent`, [`geom_brep::props::quad::cell_face_extent`]):
     /// a rectangle face's area, read with its reading, metered over its
     /// boundary. A one-cell lane's face asks it of a round it accepts,
     /// which no walk does (`work/quad/no-walk-asks-the-face-extent-gate.md`).
@@ -12031,7 +12031,7 @@ mod lifted_pass_rows {
     ///
     /// Red where the lifted pass runs on the log (`unlogged` taken out
     /// of `lifted_closed_form`): the wall's premises are recorded,
-    /// `props_circle_axis_class` first.
+    /// `geom_brep::FaceRead::CircleAxisClass` first.
     #[test]
     fn the_lifted_pass_records_nothing_on_the_log() {
         let tol = Tol::witness();

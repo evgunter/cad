@@ -7550,7 +7550,7 @@ mod tests {
                 "Margin::",
                 "departure_side_reported(",
                 "parting_side(",
-                "enters_material(",
+                "geom_brep::EntersRead::Enters(",
                 "metric::sign_as(",
             ] {
                 assert!(

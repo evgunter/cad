@@ -20,9 +20,9 @@
 //!   extremes need not be on its boundary (`cover::face_extreme_points`,
 //!   each placed on the face).
 //!
-//! A body is in the box only where its cover is (`session_box_reach`).
+//! A body is in the box only where its cover is (`geom_brep::SessionBoxRead::Reach`).
 //! Where the cover reaches past it, one with a point past it is refused
-//! as past the box (`session_box_point`,
+//! as past the box (`geom_brep::SessionBoxRead::Point`,
 //! [`ValidationError::OutsideSessionBox`]); one whose cover alone
 //! reaches past it is refused as a limit
 //! ([`ValidationError::SessionBoxUnshown`],
@@ -546,7 +546,7 @@ fn points_only<T: Decide>(body: &Body<T>, place: impl Fn(Point3<T>) -> Point3<T>
         .fold(T::zero(), T::max)
 }
 
-/// **`session_box_reach`**: whether `body` lies in the session box
+/// **`geom_brep::SessionBoxRead::Reach`**: whether `body` lies in the session box
 /// ([`reach_of`] unmoved, then [`past_its_carriers`]). Only a definitely
 /// negative margin refuses: geometry within the band of the box's edge
 /// is in it.
@@ -568,7 +568,7 @@ pub(crate) fn in_session_box<T: geom_brep::ScalarLanes>(
     past_its_carriers(body, reads.points, band)
 }
 
-/// **`session_box_reach` of `body` where it stands under `motion`**:
+/// **`geom_brep::SessionBoxRead::Reach` of `body` where it stands under `motion`**:
 /// [`in_session_box`] of its image, read off the body unmoved
 /// ([`reads_at`]) where its carriers and boundaries bound it in the box,
 /// and off the image (`transform::map_isometry`) only where they do not.
@@ -600,11 +600,11 @@ fn within<T: Decide>(
     band: Band,
 ) -> bool {
     cover.as_ref().is_ok_and(|&reach| {
-        geom_brep::session_box::past_the_box_as("session_box_reach", reach, band).is_none()
+        geom_brep::session_box::past_the_box_as(geom_brep::SessionBoxRead::Reach, reach, band).is_none()
     })
 }
 
-/// **`session_box_reach` of points the caller measured**, each reach
+/// **`geom_brep::SessionBoxRead::Reach` of points the caller measured**, each reach
 /// toward a face of the box bounded from above by `slack` past them: the
 /// one decision [`in_session_box`] makes, over geometry that is no body
 /// ([`crate::points_in_session_box`]). A NaN coordinate reads as past
@@ -624,7 +624,7 @@ pub(crate) fn points_reach_in_session_box(
         .into_iter()
         .map(|p| Walls::by(|wall| unread(wall.along(p))))
         .fold(Walls::zero(), Walls::max);
-    match Walls::by(|wall| reach.0[wall.slot()] + slack).past_the_box("session_box_reach", band) {
+    match Walls::by(|wall| reach.0[wall.slot()] + slack).past_the_box(geom_brep::SessionBoxRead::Reach.key(), band) {
         None => Ok(()),
         Some(walls) => Err(ValidationError::OutsideSessionBox { walls }),
     }

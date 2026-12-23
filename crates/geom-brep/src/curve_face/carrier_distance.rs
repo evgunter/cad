@@ -20,6 +20,36 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 
 use crate::curve_pair::MeetFault;
 
+geom_core::decisions! {
+    /// What a wall through an edge is minted as, and how an edge leaves a
+    /// face's carrier.
+    pub enum WallRead {
+        /// The wall's axis has a direction to be framed on.
+        Frame,
+        /// Which of two walls stands the squarer to the face.
+        Kind,
+        /// Which side of the carrier an edge leaves to.
+        Departure,
+    }
+}
+
+geom_core::decisions! {
+    /// Whether a crossing's run reaches its edge's end, read on the
+    /// face's carrier.
+    pub enum EndRunRead {
+        /// The run is certified within its pieces.
+        Budget,
+        /// A point of the run is on the carrier.
+        At,
+        /// The run's points span a plane.
+        Plane,
+        /// The run keeps off the carrier's axis.
+        OffAxis,
+        /// The whole run is on the carrier.
+        Run,
+    }
+}
+
 /// A carrier's reach ρ, the distance from it to its medial axis (module
 /// docs).
 #[derive(Clone, Copy, Debug)]
@@ -160,10 +190,6 @@ pub fn piece_range<T: Real>(dist: T, slope: T, ell: T, curl: Option<T>) -> (T, T
 /// The most pieces [`run_on`] reads before it certifies nothing.
 const RUN_BUDGET: usize = 64;
 
-/// The meter a refusal names where a root's place turns on a run not
-/// certified within [`RUN_BUDGET`] pieces, every point read within the
-/// band's zero ([`RunReading::Uncertified`] with no diagnosis).
-pub(super) const END_RUN_BUDGET: &str = "curve_face_end_run_budget";
 
 /// **Whether every point of `carrier` over the parameters `run`, in
 /// either order, is decided on `surface`**: within the band's zero of it
@@ -249,10 +275,10 @@ pub(super) fn end_reading<T: Decide>(
 
 /// [`end_reading`] of a point at distance `dist` from the surface.
 fn end_at<T: Decide>(dist: T, band: Band) -> RunReading {
-    match decide("curve_face_end_run_at", Margin::of(dist), band) {
+    match decide(EndRunRead::At, Margin::of(dist), band) {
         Ok(Sign::Zero) => RunReading::On,
         Ok(Sign::Positive | Sign::Negative) => RunReading::Off,
-        Err(diag) => RunReading::Uncertified(Some(diag)),
+        Err(diag) => RunReading::Uncertified(Some(diag.erased())),
     }
 }
 
@@ -274,12 +300,6 @@ fn circle_centre<T: Real>(circle: &geom::Circle<T>) -> Point3<T> {
     circle.point_at(T::zero()) - circle.u_ref() * circle.radius()
 }
 
-/// K name: the frame a wall surface is minted on: a plane's
-/// ([`geom_core::RigidMotion::from_axis_and_reference`] in
-/// `plane_through`) and a cylinder's
-/// ([`geom_core::RigidMotion::from_aim_and_reference`] in
-/// `cylinder_over`).
-const WALL_FRAME: &str = "curve_face_wall_frame";
 
 /// The cylinder over a circle: its own frame's axis and seam, its radius.
 /// `None` where the frame or the radius is not decided.
@@ -288,7 +308,7 @@ fn cylinder_over<T: Decide>(circle: &geom::Circle<T>, band: Band) -> Option<geom
         circle_centre(circle),
         circle.axis_unit(),
         circle.u_ref(),
-        WALL_FRAME,
+        WallRead::Frame.key(),
         band,
     )
     .ok()?;
@@ -309,7 +329,7 @@ fn plane_through<T: Decide>(
     band: Band,
 ) -> Option<geom::Surface<T>> {
     let motion = geom_core::RigidMotion::from_axis_and_reference(
-        origin, normal, reference, WALL_FRAME, band,
+        origin, normal, reference, WallRead::Frame.key(), band,
     )
     .ok()?;
     Some(geom::Surface::Plane {
@@ -328,7 +348,7 @@ fn plane_through<T: Decide>(
 ///   cylinder over it (positive outward). Each one's normal at the vertex
 ///   is square to the circle's tangent, so `n` lies between them; the
 ///   wall is the squarer to the face, the one whose normal reads the
-///   smaller cosine against `n` (`curve_face_wall_kind`, the difference
+///   smaller cosine against `n` (`WallRead::Kind`, the difference
 ///   of the two cosines levered at the circle's radius). So a circle in
 ///   a plane face has the cylinder and a rim on a cylinder its own
 ///   plane; a circle of latitude `λ` on a sphere has its own plane below
@@ -356,7 +376,7 @@ pub fn wall<T: Decide>(
     let radial = (at - centre).normalize();
     let arm = crate::curvature_arm::circle_curvature_arm(circle);
     let tilt = axis.dot(n).abs() - radial.dot(n).abs();
-    match decide("curve_face_wall_kind", Margin::levered(tilt, arm), band) {
+    match decide(WallRead::Kind, Margin::levered(tilt, arm), band) {
         Ok(Sign::Positive) => cylinder_over(circle, band),
         _ => plane_through(centre, axis, circle.u_ref(), band),
     }
@@ -443,7 +463,7 @@ pub fn run_on_curve<T: Decide>(
     };
     // A line run parallel to the line names no plane: not certified.
     if !matches!(
-        decide("curve_face_end_run_plane", Margin::of(n.norm()), band),
+        decide(EndRunRead::Plane, Margin::of(n.norm()), band),
         Ok(Sign::Positive)
     ) {
         return false;
@@ -461,7 +481,7 @@ pub fn run_on_curve<T: Decide>(
 /// run), and every point of it is on the surface where the greater end
 /// of `|dist|`'s range over it ([`piece_range`], its second-order bound
 /// taken where the piece is decided clear of the surface's medial axis,
-/// `curve_face_end_run_off_axis`) decides zero (`curve_face_end_run`).
+/// `EndRunRead::OffAxis`) decides zero (`EndRunRead::Run`).
 ///
 /// The speed is [`geom::carrier_speed::speed_between`]'s over the run. On
 /// a rational spline that bound is certified at `Interval`; at `f64` it
@@ -469,7 +489,7 @@ pub fn run_on_curve<T: Decide>(
 /// weights, and the run's certificate is as good as it.
 ///
 /// A piece whose own middle is not decided on the surface
-/// (`curve_face_end_run_at`) answers `false` at once: the run holds a
+/// (`EndRunRead::At`) answers `false` at once: the run holds a
 /// point the band does not read on. A piece neither bound certifies is
 /// halved, and a run not certified within [`RUN_BUDGET`] pieces answers
 /// `false`. So `true` is a certificate and `false` is not one: a run that
@@ -545,20 +565,20 @@ pub fn run_within_reading<T: Decide>(
         let Some((dist, normal)) = dist(carrier.eval(mid)) else {
             return Step::Stop(RunReading::Uncertified(None));
         };
-        match decide("curve_face_end_run_at", Margin::of(dist), band) {
+        match decide(EndRunRead::At, Margin::of(dist), band) {
             Ok(Sign::Zero) => {}
             Ok(Sign::Positive | Sign::Negative) => return Step::Stop(RunReading::Off),
-            Err(diag) => return Step::Stop(RunReading::Uncertified(Some(diag))),
+            Err(diag) => return Step::Stop(RunReading::Uncertified(Some(diag.erased()))),
         }
         let ell = geom_core::bisect::reach(speed, (a, b));
         let curl = piece_curl(rho, bend, dist, ell, |axis_gap| {
             matches!(
-                decide("curve_face_end_run_off_axis", Margin::of(axis_gap), band),
+                decide(EndRunRead::OffAxis, Margin::of(axis_gap), band),
                 Ok(Sign::Positive)
             )
         });
         let (_, bound) = piece_range(dist, slope_along(normal, carrier.deriv(mid)), ell, curl);
-        match decide("curve_face_end_run", Margin::of(bound), band) {
+        match decide(EndRunRead::Run, Margin::of(bound), band) {
             Ok(Sign::Zero) => Step::Settled,
             _ => Step::Halve([(a, mid), (mid, b)]),
         }
@@ -620,7 +640,7 @@ pub enum DepartureRefusal {
 /// the span's from the far end of that run (or the end itself) to the
 /// next meeting along the span (or the other end). No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
-/// by its [`distance`] (`curve_face_departure`): its far end where that
+/// by its [`distance`] (`WallRead::Departure`): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
 /// reads lying on the surface leaves [`Leaves::On`], and so does a
 /// stretch read within the band's zero where the run reading certifies
@@ -711,7 +731,7 @@ pub fn departure<T: crate::ScalarLanes>(
             let near = if forward { w.window.0 } else { w.window.1 }.without_tangent();
             matches!(
                 decide(
-                    "curve_face_departure",
+                    WallRead::Departure,
                     Margin::of((carrier.eval(near) - end_point).norm()),
                     band
                 ),
@@ -756,7 +776,7 @@ pub fn departure<T: crate::ScalarLanes>(
         let Some((dist, _, _)) = distance(&on, carrier.eval(t)) else {
             return Err(DepartureRefusal::Unread);
         };
-        match decide("curve_face_departure", Margin::of(dist), band) {
+        match decide(WallRead::Departure, Margin::of(dist), band) {
             Ok(Sign::Positive) => return Ok(Leaves::Above),
             Ok(Sign::Negative) => return Ok(Leaves::Below),
             Ok(Sign::Zero) => {}

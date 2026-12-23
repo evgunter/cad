@@ -240,7 +240,7 @@ const OPS: [(&str, Op); 3] = [
 /// runs along, and that tilt, levered across the operation's region
 /// (about `2.03·t`), reads in band of the face holding the axis, so the
 /// pair's section, two rulings or a conic, is undecided
-/// (`pc_axis_plane_parallel`) before any end is read on the face read
+/// (`geom_brep::SectionPoseRead::PlaneCylinderParallel`) before any end is read on the face read
 /// square, with the margin each reads. Every other pose and order
 /// refuses as the face read square.
 const WALL_FIRST: [(f64, &str, &str); 6] = [
@@ -432,7 +432,7 @@ fn axial_split(
 /// `f64` stores the stated vectors raw) refuses them at their ends as
 /// the other [`AXIAL`] poses do.
 ///
-/// The result's face then escalates `props_chart_junction_closed` where
+/// The result's face then escalates `geom_brep::ChartLoopRead::JunctionClosed` where
 /// the rim (`v` = 0 or 1) meets the section ellipse. That ellipse's
 /// height channel has amplitude `1/θ ≈ 3333`, so its end's `v` is a
 /// cancellation of terms of `3e3`: an enclosure `7.7e-12` wide that
@@ -513,13 +513,13 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                     ..
                 })) if crate::common::frame_cost::volume_escalates(
                     findings.as_slice(),
-                    "props_chart_junction_closed",
+                    geom_brep::ChartLoopRead::JunctionClosed.key(),
                     margin,
                 )
             );
             if !pinned {
                 wrong.push(format!(
-                    "{pose:?}: pinned to cut, then escalate props_chart_junction_closed in \
+                    "{pose:?}: pinned to cut, then escalate geom_brep::ChartLoopRead::JunctionClosed in \
                      {margin:?} in the result: {:?}",
                     got.as_ref().err()
                 ));

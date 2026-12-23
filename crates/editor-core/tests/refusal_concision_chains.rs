@@ -1986,7 +1986,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "MeasureEscalated",
             NodeErrorKind::MeasureEscalated {
-                source: named("plane_eq_parallel"),
+                source: named(geom_brep::PlaneEqRead::Parallel),
             },
         ),
         row(
@@ -2096,7 +2096,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named("dihedral_wedge"),
+                    named(geom_brep::WedgeRead::Wedge),
                 ),
             },
         ),
@@ -2107,7 +2107,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named("tangent_second_order"),
+                    named(geom_brep::WedgeRead::SecondOrder),
                 ),
             },
         ),
@@ -2118,7 +2118,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named("dihedral_wedge"),
+                    named(geom_brep::WedgeRead::Wedge),
                 ),
             },
         ),
@@ -2137,7 +2137,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named("tangent_second_order"),
+                    named(geom_brep::WedgeRead::SecondOrder),
                 ),
             },
         ),
@@ -2284,7 +2284,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named("dihedral_wedge"),
+                    named(geom_brep::WedgeRead::Wedge),
                 ),
             },
         ),
@@ -2295,7 +2295,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named("tangent_second_order"),
+                    named(geom_brep::WedgeRead::SecondOrder),
                 ),
             },
         ),
@@ -2306,7 +2306,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named("dihedral_wedge"),
+                    named(geom_brep::WedgeRead::Wedge),
                 ),
             },
         ),
@@ -2317,7 +2317,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named("tangent_second_order"),
+                    named(geom_brep::WedgeRead::SecondOrder),
                 ),
             },
         ),
@@ -3324,7 +3324,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
         cause: Indeterminate {
             margin,
             band,
-            predicate: Some("dihedral_wedge"),
+            predicate: Some(geom_brep::WedgeRead::Wedge.key()),
             terminal_sliver: false,
         },
     };
@@ -4138,7 +4138,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "ConvexitySignFlip",
             E::ConvexitySignFlip {
                 edge,
-                margin: decided("dihedral_sign", -1e-3, Sign::Negative),
+                margin: decided(geom_brep::WedgeRead::Sign, -1e-3, Sign::Negative),
                 chain: sweep::blend::Convexity::Convex,
             },
         ),
@@ -4300,7 +4300,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::ContactArm,
-                source: escalated("dihedral_arm"),
+                source: escalated(geom_brep::WedgeRead::Arm.key()),
             },
         ),
         (
@@ -4311,7 +4311,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::ContactWedge,
-                source: escalated("dihedral_wedge"),
+                source: escalated(geom_brep::WedgeRead::Wedge.key()),
             },
         ),
         (
@@ -4322,7 +4322,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::ContactSecondOrder,
-                source: escalated("tangent_second_order"),
+                source: escalated(geom_brep::WedgeRead::SecondOrder.key()),
             },
         ),
         (

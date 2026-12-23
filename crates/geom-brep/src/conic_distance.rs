@@ -170,11 +170,11 @@ fn hypot<T: geom_core::Real>(x: T, y: T) -> T {
 }
 
 /// Whether a cell's least distance from the spine is decided positive
-/// (`conic_distance_off_spine`).
+/// (`ConicDistanceRead::OffSpine`).
 fn off_spine<T: Decide>(least: T) -> bool {
     matches!(
         decide(
-            "conic_distance_off_spine",
+            ConicDistanceRead::OffSpine,
             Margin::sign_of(least),
             Band::enclosure_sign()
         ),

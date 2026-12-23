@@ -68,7 +68,7 @@
 //! Program 15.7 prints `IN = +1` with `s = comp(dot(feq, ref))` — i.e.
 //! positive dot ⇒ IN, coherent only for an INWARD feq. TOG §2/§6.1
 //! fixes outward normals (our ratified convention), so the printed
-//! labeling is the suspect side. We derive from `enters_material`:
+//! labeling is the suspect side. We derive from `geom_brep::EntersRead::Enters`:
 //! `dot(dir, n_outward) < 0 ⇒ Enters ⇒ IN`; positive ⇒ OUT. Mirror
 //! tests pin both directions on brick fixtures.
 
@@ -813,7 +813,7 @@ pub enum Operand {
 }
 
 /// A trilean side code against the *other* solid's boundary — the
-/// boolean analogue of `PlaneSide`, derived from `enters_material`
+/// boolean analogue of `PlaneSide`, derived from `geom_brep::EntersRead::Enters`
 /// (module docs): `Enters ⇒ In`, `Exits ⇒ Out`, `Tangent ⇒ On`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SideCode {
@@ -5033,7 +5033,7 @@ pub enum BooleanError {
     /// it holds no bound that carries the class, a limit of the kernel
     /// which no move of the operands reaches; or the edge's contact reader
     /// decides the faces cross along all of it
-    /// (`wedge_contact_stations`), so the reader
+    /// (`geom_brep::WedgeWalkRead::ContactStations`), so the reader
     /// and the stations disagree, and the kernel has no arm that settles
     /// which stands.
     SeamUnspanned {
@@ -11434,7 +11434,7 @@ mod tests {
             Err(BooleanError::Escalated {
                 decision: BooleanDecision::Coincidence(Coincide::TangentSide, _),
                 diag,
-            }) => assert_eq!(diag.predicate, Some("tangent_sector_order2")),
+            }) => assert_eq!(diag.predicate, Some(geom_brep::EntersRead::SectorOrder2.key())),
             other => panic!("at the shared run the side is in band: {other:?}"),
         }
         let own_reach = sectors::SecondArm::<f64>::OwnReach;
@@ -12959,7 +12959,7 @@ mod tests {
         let Err(BooleanError::PoisonedCarrierDatum { diag, .. }) = &poisoned else {
             panic!("the reading is the poisoned datum: {coincidence:?}");
         };
-        assert_eq!(diag.predicate, Some("plane_eq_offset"), "{diag:?}");
+        assert_eq!(diag.predicate, Some(geom_brep::PlaneEqRead::Offset.key()), "{diag:?}");
         let text = poisoned
             .expect_err("the poisoned datum")
             .render(geom_brep::recourse::Reading::Build);
@@ -13065,7 +13065,7 @@ mod tests {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some("plane_eq_offset"),
+            predicate: Some(geom_brep::PlaneEqRead::Offset.key()),
             terminal_sliver: false,
         };
         let face = FaceKey::default();
@@ -13358,7 +13358,7 @@ mod tests {
                 diag: Indeterminate {
                     margin: geom_core::MarginDiag::value(-0.5),
                     band: Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some("wedge_chart_span"),
+                    predicate: Some(geom_brep::WedgeChartRead::Span.key()),
                     terminal_sliver: false,
                 },
             },
@@ -13632,7 +13632,7 @@ mod tests {
             diag: Indeterminate {
                 margin: geom_core::MarginDiag::value(f64::NAN),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("wedge_contact_stations"),
+                predicate: Some(geom_brep::WedgeWalkRead::ContactStations.key()),
                 terminal_sliver: false,
             },
         }
@@ -13642,7 +13642,7 @@ mod tests {
     /// refuses as a disagreement**, not as a seam nothing reads: the
     /// message says the two readings disagree and ends where the kernel
     /// has no way through, and it says nothing undecided or unreadable.
-    /// Red where it renders as `wedge_chart_span`'s seam does.
+    /// Red where it renders as `geom_brep::WedgeChartRead::Span`'s seam does.
     #[test]
     fn a_contrary_seam_refuses_as_a_disagreement() {
         let message = seam_contrary().render(geom_brep::recourse::Reading::Build);

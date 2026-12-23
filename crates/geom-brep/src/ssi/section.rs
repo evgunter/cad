@@ -35,6 +35,7 @@
 //! the stretch ([`Stretch`]), its distance and its refined sign read as
 //! the whole side's are.
 
+use crate::ssi::boundary::BoundaryRead;
 use geom::NurbsCurve3;
 use geom_core::Bounds;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
@@ -719,14 +720,14 @@ fn read_section(
         })
     };
     match decide(
-        "ssi_boundary_on_partner",
+        BoundaryRead::OnPartner,
         Margin::of(pieces.metres(sup)),
         band,
     ) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) => return on(true),
         Err(cause) if cause.margin.is_invalid() => {
-            return Err(super::TraceDecision::BoundarySection.escalated(cause));
+            return Err(super::TraceDecision::BoundarySection.escalated(cause.erased()));
         }
         // In band: the curve lies within the band's reach of the plane,
         // and the caller reports it as a region, not a crossing.
@@ -829,7 +830,7 @@ fn roots(
 }
 
 /// A root's transversality along its curve: the slope, a sine, levered
-/// by `arm` (`ssi_boundary_crossing`). It passes on a positive sign;
+/// by `arm` (`BoundaryRead::Crossing`). It passes on a positive sign;
 /// zero or in band is a graze.
 ///
 /// # Errors
@@ -848,7 +849,7 @@ pub(crate) fn decide_crossing(root: SectionRoot, arm: f64, band: Band) -> Result
     }
     // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
     let margin = Margin::levered(root.slope, geom_core::Lever::unsourced(arm));
-    let Some(verdict) = band_verdict("ssi_boundary_crossing", margin, band) else {
+    let Some(verdict) = band_verdict(BoundaryRead::Crossing, margin, band) else {
         return Ok(());
     };
     Err(SsiError::BoundaryGraze {
