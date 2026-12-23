@@ -24109,6 +24109,7 @@ fn heading(p: &Presented<'_>, q: Point3<f64>) -> Option<Vec3<f64>> {
     let toward = |x: f64, y: f64| unit(pmid(p.image((x, x), (y, y))) - q);
     let (x, y) = (geom::mid_param(p.x.0, p.x.1), geom::mid_param(p.y.0, p.y.1));
     match &p.zero {
+        &Zero::Curve(s, _) if tlr_head() => unit(vmid(p.leaving(s))),
         &Zero::Curve(s, _) => match s.axis() {
             Axis::U => toward(p.bound(s.far()), y),
             Axis::V => toward(x, p.bound(s.far())),
@@ -25004,8 +25005,10 @@ fn graph_pieces<'a>(
                 | Zero::Point(..)
                 | Zero::Through(..) => return None,
             };
-            ((along.whole || continued) && along.edges == [e.key])
-                .then(|| along.ending(reached, end.as_ref()))?
+            let ending = along.ending(reached, end.as_ref());
+            // SCRATCH: a side whose parameters are the edge's own.
+            let own = tlr_grow() && ending.is_some_and(|(a, b)| span.0 <= a && b <= span.1);
+            ((along.whole || continued || own) && along.edges == [e.key]).then_some(ending)?
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
     let middle = at(geom::mid_param(piece.0, piece.1));
@@ -75925,4 +75928,14 @@ mod carrier_lap_rows {
         let p = zero(&circle).params.expect("params");
         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
     }
+}
+
+fn tlr_grow() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("TLR_GROW").is_some())
+}
+
+fn tlr_head() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("TLR_HEAD").is_some())
 }
