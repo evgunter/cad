@@ -400,7 +400,7 @@ impl NodeRow {
         match (self.requirement(), &self.status) {
             (Some(held), _) => held.judged().word(),
             (None, RowStatus::Unevaluated) => "not evaluated",
-            (None, status) => status.badge(),
+            (None, other) => other.badge(),
         }
     }
 }
