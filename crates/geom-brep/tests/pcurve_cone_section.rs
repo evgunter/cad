@@ -949,9 +949,10 @@ fn a_section_turned_at_interval_certifies_at_its_enclosures_width() {
 /// **Near a parabola the eccentricity is read off its focus**: a cone of
 /// half-angle 0.2 cut 0.995 of the way to its own slope, lifted to
 /// `Interval` and read over a short span on the band `(1e-12, 1e-11)` at
-/// every ε row. The rise's width there is levered by the envelope's
-/// `1/(1 − e)`, and the ceiling goes red where the rise's weight falls no
-/// faster than `(1 − e²)²`: at `1 − e²` the envelope is over the band.
+/// every ε row. The rise's weight must be gone there, its width with it:
+/// the ceiling goes red where the mean enters the weight twice or the
+/// weight falls only as `1 − e²`, and with both the envelope is over the
+/// band.
 #[test]
 fn an_eccentric_section_certifies_at_its_focus_readings_width() {
     let f = <Interval as Real>::from_f64;
@@ -966,7 +967,7 @@ fn an_eccentric_section_certifies_at_its_focus_readings_width() {
         .and_then(|image| PcurveCache::certify(image, t0, t1, &carrier, &surface, band))
         .map(|cache| cache.certificate().envelope.hi());
     assert!(
-        envelope.as_ref().is_ok_and(|&e| e < 0.72 * band.zero()),
+        envelope.as_ref().is_ok_and(|&e| e < 0.69 * band.zero()),
         "the eccentric section's envelope: {envelope:?}"
     );
 }

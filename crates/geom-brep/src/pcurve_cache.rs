@@ -13993,7 +13993,9 @@ fn derive_class_zero<T: Decide>(
                     // a parabola the envelope levers `1 − e`, which the
                     // focus reads at its own size and the rise does not:
                     // the weight falls as `(1 − e²)³` there, and as `cos²α`
-                    // on a flat cone, where `tan α` levers the rise.
+                    // on a flat cone, where `tan α` levers the rise. The
+                    // weight is itself an enclosure, so the mean is met with
+                    // the spelling that enters it once.
                     // Total arithmetic: a carrier that is no section of this
                     // cone yields a `β` the schedule and envelope refuse in
                     // metres.
@@ -14001,7 +14003,9 @@ fn derive_class_zero<T: Decide>(
                     let focus = T::one() - r_v.dot(along) / (major * run.powi(2));
                     let rise = T::zero() - ns * (s_ha / c_ha) * e_u.dot(axis) / run;
                     let weight = c_ha.powi(2) * (T::one() - rise.powi(2)).powi(3);
-                    let ecc = (T::one() - weight) * focus + weight * rise;
+                    let ecc = T::meet_readings((T::one() - weight) * focus + weight * rise, || {
+                        focus + weight * (rise - focus)
+                    });
                     // On a section `√(1 − ecc²)` is the projection's axis
                     // ratio (its axes are square: the major axis lies in the
                     // plane of the cone's axis, `e_v` normal to it), read so
