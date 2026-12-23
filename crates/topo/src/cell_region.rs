@@ -525,7 +525,15 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         };
         for v in [start, end] {
             let held = at_vertex.entry(v).or_insert(errors.at_ends);
-            *held = held.worst(errors.at_ends);
+            *held = if review_mutant() == 7 {
+                match (*held, errors.at_ends) {
+                    (StopError::Certified(a), StopError::Certified(b)) => StopError::Certified(a.min(b)),
+                    (StopError::Certified(a), _) | (_, StopError::Certified(a)) => StopError::Certified(a),
+                    _ => StopError::Band,
+                }
+            } else {
+                held.worst(errors.at_ends)
+            };
         }
         edges.push(Some((arc, errors.along)));
     }
@@ -604,6 +612,11 @@ struct EdgeErrors {
     at_ends: StopError,
 }
 
+/// Reviewer mutant switch (probe branch only).
+fn review_mutant() -> u32 {
+    std::env::var("REVIEW_MUTANT").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
 impl EdgeErrors {
     /// No bound.
     const BAND: Self = Self {
@@ -638,6 +651,9 @@ impl EdgeErrors {
         band: Band,
     ) -> Self {
         let certificate = T::held(curve.certificate());
+        if review_mutant() == 1 && certificate.locus().is_none() {
+            return Self::BAND;
+        }
         // A certified bracket holds no NaN; it may be unbounded.
         let upper = |x: Interval| {
             geom_core::CertifiedEnclosure::certified_bracket(x)
@@ -649,7 +665,10 @@ impl EdgeErrors {
             let [s1, s2] = locus.pair();
             [[surface, s2], [s1, surface]]
                 .into_iter()
-                .any(|pair| locus.reads(curve.stored_carrier(), curve.params(), pair, band))
+                .any(|pair| {
+                    let asked = if review_mutant() == 4 { curve.carrier() } else { curve.stored_carrier() };
+                    locus.reads(asked, curve.params(), pair, band)
+                })
         });
         let (miss, pin) = if let Some(locus) = own {
             (
@@ -658,12 +677,31 @@ impl EdgeErrors {
             )
         } else {
             let (carrier, (t0, t1)) = arc;
+            let lower = |x: Interval| {
+                geom_core::CertifiedEnclosure::certified_bracket(x).map(|(lo, _)| lo.max(0.0))
+            };
             let pin = [*t0, *t1]
                 .into_iter()
                 .zip(ends)
-                .map(|(t, end)| upper((carrier.eval(t) - end?).norm()))
+                .map(|(t, end)| {
+                    let d = (carrier.eval(t) - end?).norm();
+                    if review_mutant() == 9 { lower(d) } else { upper(d) }
+                })
                 .try_fold(0.0_f64, |worst, off| off.map(|off| worst.max(off)));
-            (Self::derived(arc, &lifted, band), pin)
+            let pin = if review_mutant() == 3 { Some(0.0) } else { pin };
+            let before = certificate.locus().and_then(|l| {
+                l.pair().iter().find(|s| s.kind() == surface.kind()).map(|s| {
+                    let s: geom::Surface<Interval> = geom_core::scalar_map::Reads::read_brackets(s);
+                    s
+                })
+            });
+            let against = match (&before, review_mutant()) {
+                (Some(b), 8) => b,
+                _ => &lifted,
+            };
+            let miss = Self::derived(arc, against, band);
+            let miss = if review_mutant() == 5 { miss.map(|m| m / 2.0) } else { miss };
+            (miss, pin)
         };
         let Some(miss) = miss else {
             return Self::BAND;
@@ -691,11 +729,25 @@ impl EdgeErrors {
         surface: &geom::Surface<Interval>,
         band: Band,
     ) -> Option<f64> {
+        if review_mutant() == 6 {
+            let (t0, t1) = *params;
+            let w = (t1 - t0) * Interval::from_bounds(1e-3, 1e-3);
+            let ok = [(t0, t0 + w), (t1 - w, t1)].into_iter().all(|span| {
+                matches!(
+                    geom_core::k_stats::detached(|| geom_brep::edge_operand(carrier, span, surface, band)).0,
+                    Ok(geom_brep::BandReading::Within { .. })
+                )
+            });
+            return if ok { geom_brep::distance_within(surface, band.zero()) } else { None };
+        }
         let (read, _) = geom_core::k_stats::detached(|| {
             geom_brep::edge_operand(carrier, *params, surface, band)
         });
         match read {
             Ok(geom_brep::BandReading::Within { .. }) => {
+                geom_brep::distance_within(surface, band.zero())
+            }
+            Ok(geom_brep::BandReading::Off { .. }) if review_mutant() == 2 => {
                 geom_brep::distance_within(surface, band.zero())
             }
             Ok(geom_brep::BandReading::Off { .. }) | Err(_) => None,
@@ -2338,5 +2390,267 @@ mod margin_rows {
                 "a sheet on the {what}'s trim"
             );
         }
+    }
+}
+
+/// Reviewer probe (PR 9992): the derived error against the sampled true
+/// distance, over curve kinds, surface kinds and small perturbations.
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
+mod review_probe {
+    use geom::{Curve3, Frame, Surface};
+    use geom_core::{Band, Interval, Point3, Tol, Vec3};
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+    fn band() -> Band {
+        Band::linear(tol()).unwrap()
+    }
+    struct Rng(u64);
+    impl Rng {
+        fn unit(&mut self) -> f64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((self.0 >> 11) as f64) / ((1u64 << 53) as f64)
+        }
+        fn sym(&mut self) -> f64 {
+            2.0 * self.unit() - 1.0
+        }
+        fn vec(&mut self) -> Vec3<f64> {
+            Vec3::new(self.sym(), self.sym(), self.sym())
+        }
+    }
+    #[derive(Clone, Copy, Debug)]
+    enum Kind {
+        Plane,
+        Cyl(f64),
+        Sphere(f64),
+        Cone(f64),
+        Torus(f64, f64),
+    }
+    fn build(kind: Kind, o: Point3<f64>, a: Vec3<f64>, u: Vec3<f64>, dr: f64) -> Surface<f64> {
+        let a = a * (1.0 / a.norm());
+        let u = u - a * u.dot(a);
+        let u = u * (1.0 / u.norm());
+        let frame = Frame::new(o, a, u);
+        match kind {
+            Kind::Plane => Surface::Plane { frame },
+            Kind::Cyl(r) => Surface::Cylinder { frame, radius: geom::Radius::fixture(r + dr, tol()) },
+            Kind::Sphere(r) => Surface::Sphere { frame, radius: geom::Radius::fixture(r + dr, tol()) },
+            Kind::Cone(al) => Surface::Cone { frame, half_angle: geom::HalfAngle::fixture(al + dr) },
+            Kind::Torus(big, r) => Surface::Torus { frame, ring: geom::RingTorus::fixture(big, r + dr, tol()) },
+        }
+    }
+    /// A point's distance from the surface (a cone: its `v > 0` nappe if
+    /// `nappe`, else the double cone).
+    fn distance(s: &Surface<f64>, p: Point3<f64>, nappe: bool) -> f64 {
+        match *s {
+            Surface::Plane { frame } => (p - frame.origin()).dot(frame.axis()).abs(),
+            Surface::Cylinder { frame, radius } => ((p - frame.origin()).cross(frame.axis()).norm() - radius.get()).abs(),
+            Surface::Sphere { frame, radius } => ((p - frame.origin()).norm() - radius.get()).abs(),
+            Surface::Cone { frame, half_angle } => {
+                let d = p - frame.origin();
+                let z = d.dot(frame.axis());
+                let rho = d.cross(frame.axis()).norm();
+                let al: f64 = half_angle.get();
+                let z = if nappe { z } else { z.abs() };
+                let along = rho * al.sin() + z * al.cos();
+                if along <= 0.0 { d.norm() } else { (rho * al.cos() - z * al.sin()).abs() }
+            }
+            Surface::Torus { frame, ring } => {
+                let d = p - frame.origin();
+                let z = d.dot(frame.axis());
+                let rho = d.cross(frame.axis()).norm();
+                (((rho - ring.major().get()).powi(2) + z * z).sqrt() - ring.minor().get()).abs()
+            }
+            _ => unreachable!(),
+        }
+    }
+    fn derived(c: &Curve3<f64>, (t0, t1): (f64, f64), s: &Surface<f64>) -> (Option<f64>, f64) {
+        let at = |t: f64| Interval::from_bounds(t, t);
+        let arc = (geom_core::scalar_map::Reads::read_brackets(c), (at(t0), at(t1)));
+        let lifted = geom_core::scalar_map::Reads::read_brackets(s);
+        let t = std::time::Instant::now();
+        let got = super::EdgeErrors::derived(&arc, &lifted, band());
+        (got, t.elapsed().as_secs_f64())
+    }
+    fn sampled(c: &Curve3<f64>, (t0, t1): (f64, f64), s: &Surface<f64>, nappe: bool) -> f64 {
+        (0..=4000_u32)
+            .map(|i| distance(s, c.eval(t0 + (t1 - t0) * f64::from(i) / 4000.0), nappe))
+            .fold(0.0, f64::max)
+    }
+    fn line(a: [f64; 3], b: [f64; 3]) -> (Curve3<f64>, f64) {
+        let (l, len) = geom::Line::chord(Point3::new(a[0], a[1], a[2]), Point3::new(b[0], b[1], b[2]));
+        (Curve3::Line(l), len)
+    }
+    fn spline(n: usize, f: impl Fn(f64) -> Point3<f64>) -> (Curve3<f64>, (f64, f64)) {
+        let pts: Vec<_> = (0..=n).map(|i| f(i as f64 / n as f64)).collect();
+        let net = geom::NurbsCurve3::interpolate(&pts, 3).unwrap();
+        let d = net.domain();
+        (Curve3::Nurbs(std::sync::Arc::new(net)), d)
+    }
+
+    type Case = (&'static str, Curve3<f64>, (f64, f64), Kind, bool);
+
+    fn cases() -> Vec<Case> {
+        let (x, y, z) = (Vec3::<f64>::unit_x(), Vec3::<f64>::unit_y(), Vec3::<f64>::unit_z());
+        let o = Point3::<f64>::origin();
+        let size = |r: f64| geom_core::Size::fixture(r);
+        let circ = |c: Point3<f64>, r: f64| Curve3::circle(c, z, size(r), x);
+        let tau = core::f64::consts::TAU;
+        let mut v: Vec<Case> = Vec::new();
+        let (l, len) = line([0.0; 3], [1.0, 0.0, 0.0]);
+        v.push(("line/plane", l.clone(), (0.0, len), Kind::Plane, false));
+        v.push(("long line/plane", l, (-50.0, 50.0), Kind::Plane, false));
+        let (l, len) = line([1.0, 0.0, 0.0], [1.0, 0.0, 1.0]);
+        v.push(("ruling/cyl", l, (0.0, len), Kind::Cyl(1.0), false));
+        let al = 0.5_f64;
+        let (l, _) = line([0.0; 3], [al.sin(), 0.0, al.cos()]);
+        v.push(("ruling/cone", l.clone(), (0.5, 1.5), Kind::Cone(al), true));
+        v.push(("ruling from apex/cone", l.clone(), (0.0, 1.0), Kind::Cone(al), true));
+        v.push(("ruling near apex/cone", l.clone(), (1e-7, 1e-3), Kind::Cone(al), true));
+        v.push(("ruling through apex/cone", l, (-1.0, 1.0), Kind::Cone(al), false));
+        for (name, span) in [("arc", (0.2, 1.7)), ("wrapping arc", (5.5, 7.5)), ("full", (0.0, tau)), ("short arc", (1.0, 1.001)), ("negative arc", (-7.0, -5.5))] {
+            let _ = name;
+            v.push(("circle/plane", circ(o, 1.0), span, Kind::Plane, false));
+            v.push(("circle/cyl", circ(Point3::new(0.0, 0.0, 0.3), 1.0), span, Kind::Cyl(1.0), false));
+            v.push(("great circle/sphere", circ(o, 1.0), span, Kind::Sphere(1.0), false));
+            v.push(("small circle/sphere", circ(Point3::new(0.0, 0.0, 0.6), 0.8), span, Kind::Sphere(1.0), false));
+            v.push(("polar cap circle/sphere", circ(Point3::new(0.0, 0.0, (1.0f64 - 1e-8).sqrt()), 1e-4), span, Kind::Sphere(1.0), false));
+            v.push(("circle/cone", circ(Point3::new(0.0, 0.0, 1.0), al.tan()), span, Kind::Cone(al), true));
+            v.push(("outer equator/torus", circ(o, 4.0), span, Kind::Torus(3.0, 1.0), false));
+            v.push(("inner equator/torus", circ(o, 2.0), span, Kind::Torus(3.0, 1.0), false));
+            v.push(("top circle/torus", circ(Point3::new(0.0, 0.0, 1.0), 3.0), span, Kind::Torus(3.0, 1.0), false));
+            v.push(("meridian/torus", Curve3::circle(Point3::new(3.0, 0.0, 0.0), y, size(1.0), x), span, Kind::Torus(3.0, 1.0), false));
+            // A meridian great circle through both poles of a sphere.
+            v.push(("meridian/sphere", Curve3::circle(o, y, size(1.0), x), span, Kind::Sphere(1.0), false));
+            let th = 0.4_f64;
+            let e = Curve3::ellipse(o, Vec3::new(-th.sin(), 0.0, th.cos()), size(1.0 / th.cos()), size(1.0), Vec3::new(th.cos(), 0.0, th.sin())).unwrap();
+            v.push(("ellipse/cyl", e.clone(), span, Kind::Cyl(1.0), false));
+            v.push(("ellipse/plane", Curve3::ellipse(o, z, size(2.0), size(1.0), x).unwrap(), span, Kind::Plane, false));
+            let (m, k) = (al.tan(), 0.3_f64);
+            let q = 1.0 - m * m * k * k;
+            let xc = m * m * k / q;
+            let b2 = m * m + q * xc * xc;
+            let nrm = (1.0 + k * k).sqrt();
+            let e = Curve3::ellipse(Point3::new(xc, 0.0, 1.0 + k * xc), Vec3::new(-k, 0.0, 1.0), size((b2 / q).sqrt() * nrm), size(b2.sqrt()), Vec3::new(1.0, 0.0, k)).unwrap();
+            v.push(("ellipse/cone", e, span, Kind::Cone(al), true));
+        }
+        v
+    }
+
+    /// Each case's surface perturbed at scales of ε; a derived error under
+    /// the sampled distance is a violation.
+    #[test]
+    fn derived_error_bounds_the_sampled_distance() {
+        let eps = band().zero();
+        let (x, z) = (Vec3::<f64>::unit_x(), Vec3::<f64>::unit_z());
+        let o = Point3::<f64>::origin();
+        let mut rng = Rng(0x9e3779b97f4a7c15);
+        let mut violations = Vec::new();
+        let mut tally: std::collections::BTreeMap<(&str, u32), (u32, u32, f64, f64)> = Default::default();
+        for (name, curve, span, kind, nappe) in cases() {
+            // The unperturbed pair is on the surface.
+            let s0 = build(kind, o, z, x, 0.0);
+            let d0 = sampled(&curve, span, &s0, nappe);
+            assert!(d0 < 1e-12, "{name} {span:?}: the fixture stands {d0:e} off");
+            for (si, scale) in [0.0, 0.3, 0.8, 0.98, 1.02, 1.3, 2.0, 5.0, 9.5, 12.0].into_iter().enumerate() {
+                for mode in 0..6 {
+                    let s = scale * eps;
+                    let (shift, tilt, dr) = match mode {
+                        0 => (Vec3::new(0.0, 0.0, s), Vec3::new(0.0, 0.0, 0.0), 0.0),
+                        1 => (Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0), s),
+                        2 => (Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 0.0), -s),
+                        3 => (rng.vec() * s, Vec3::new(0.0, 0.0, 0.0), 0.0),
+                        4 => (Vec3::new(0.0, 0.0, 0.0), rng.vec() * s, 0.0),
+                        _ => (rng.vec() * s, rng.vec() * s, rng.sym() * s),
+                    };
+                    let surface = build(kind, o + shift, z + tilt, x, dr);
+                    let d = sampled(&curve, span, &surface, nappe);
+                    let (got, secs) = derived(&curve, span, &surface);
+                    let slot = tally.entry((name, si as u32)).or_insert((0, 0, 0.0, 0.0));
+                    slot.3 = slot.3.max(secs);
+                    match got {
+                        Some(m) => {
+                            slot.0 += 1;
+                            slot.2 = slot.2.max(d / m);
+                            if d > m * (1.0 + 1e-7) {
+                                violations.push(format!("{name} {span:?} scale {scale} mode {mode}: error {m:e} under distance {d:e}"));
+                            }
+                        }
+                        None => slot.1 += 1,
+                    }
+                }
+            }
+        }
+        for ((name, si), (some, none, ratio, secs)) in &tally {
+            eprintln!("TALLY {name} scale#{si}: certified {some} band {none} worst d/m {ratio:.4} slowest {secs:.4}s");
+        }
+        for v in &violations {
+            eprintln!("VIOLATION {v}");
+        }
+        assert!(violations.is_empty(), "{} violations", violations.len());
+    }
+
+    /// A short chord of a curved surface: its ends on it, its middle a
+    /// sag inside. A line edge drawn on a sphere, a cylinder, a torus.
+    #[test]
+    fn a_chord_sagging_inside_a_curved_face() {
+        let eps = band().zero();
+        let (x, z) = (Vec3::<f64>::unit_x(), Vec3::<f64>::unit_z());
+        let o = Point3::<f64>::origin();
+        let mut bad = Vec::new();
+        for (kind, r) in [(Kind::Sphere(1.0), 1.0), (Kind::Cyl(1.0), 1.0), (Kind::Torus(3.0, 1.0), 4.0), (Kind::Cone(0.5), 0.5f64.tan())] {
+            let surface = build(kind, o, z, x, 0.0);
+            let zc = if matches!(kind, Kind::Cone(_)) { 1.0 } else { 0.0 };
+            for sag in [0.3, 0.9, 1.1, 1.5, 3.0, 8.0, 15.0] {
+                for (a, b) in [(1.0, 1.0), (1.0, 0.2), (0.37, 1.0), (0.05, 1.0), (1.0, 0.0)] {
+                    let half = (2.0 * r * sag * eps).sqrt();
+                    let (l, len) = line([r - sag * eps, -a * half, zc], [r - sag * eps, b * half, zc]);
+                    let d = sampled(&l, (0.0, len), &surface, true);
+                    let (got, _) = derived(&l, (0.0, len), &surface);
+                    eprintln!("CHORD {kind:?} sag {sag} ({a},{b}): sampled {:.4}ε derived {:?}", d / eps, got.map(|m| m / eps));
+                    if let Some(m) = got {
+                        if d > m * (1.0 + 1e-7) {
+                            bad.push(format!("{kind:?} sag {sag} ({a},{b}): error {m:e} under {d:e}"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// Fitted splines on curved faces, and what a reading costs.
+    #[test]
+    fn a_fitted_spline_on_a_curved_face() {
+        let eps = band().zero();
+        let (x, z) = (Vec3::<f64>::unit_x(), Vec3::<f64>::unit_z());
+        let o = Point3::<f64>::origin();
+        let mut bad = Vec::new();
+        for n in [24usize, 40, 56, 80, 160] {
+            let rows: Vec<(&str, Kind, Box<dyn Fn(f64) -> Point3<f64>>)> = vec![
+                ("helix/cyl", Kind::Cyl(1.0), Box::new(|t| Point3::new(t.cos(), t.sin(), 0.5 * t))),
+                ("loxodrome/sphere", Kind::Sphere(1.0), Box::new(|t| { let v = 0.2 + 0.6 * t; Point3::new(v.cos() * t.cos(), v.cos() * t.sin(), v.sin()) })),
+                ("to the pole/sphere", Kind::Sphere(1.0), Box::new(|t| { let v = core::f64::consts::FRAC_PI_2 * (0.4 + 0.6 * t); Point3::new(v.cos() * (2.0 * t).cos(), v.cos() * (2.0 * t).sin(), v.sin()) })),
+                ("spiral/cone", Kind::Cone(0.5), Box::new(|t| { let h = 0.5 + t; let r = h * 0.5f64.tan(); Point3::new(r * t.cos(), r * t.sin(), h) })),
+                ("winding/torus", Kind::Torus(3.0, 1.0), Box::new(|t| { let rho = 3.0 + (2.0 * t).cos(); Point3::new(rho * t.cos(), rho * t.sin(), (2.0 * t).sin()) })),
+                ("inner winding/torus", Kind::Torus(3.0, 1.0), Box::new(|t| { let w = 2.6 + t; let rho = 3.0 + w.cos(); Point3::new(rho * t.cos(), rho * t.sin(), w.sin()) })),
+                ("wave/plane", Kind::Plane, Box::new(|t| Point3::new(t, (3.0 * t).sin(), 0.0))),
+            ];
+            for (name, kind, f) in rows {
+                let (c, span) = spline(n, f);
+                let surface = build(kind, o, z, x, 0.0);
+                let d = sampled(&c, span, &surface, true);
+                let (got, secs) = derived(&c, span, &surface);
+                eprintln!("SPLINE {name} n={n}: sampled {:.4}ε derived {:?} in {secs:.3}s", d / eps, got.map(|m| m / eps));
+                if let Some(m) = got {
+                    if d > m * (1.0 + 1e-7) {
+                        bad.push(format!("{name} n={n}: error {m:e} under {d:e}"));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }
