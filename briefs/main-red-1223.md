@@ -4,6 +4,8 @@ The full suite, slow set included, on main at `d35fffba5b` (2026-12-23T05:22Z), 
 
 These four pass on main only after more than 20 minutes, so a 20-minute cap says nothing about them: `a_rod_crossing_a_cones_side_at_a_tangency::{a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order` (1,299 s)`, a_narrow_cone_crossing_the_cones_side_builds_with_k_first` (1,349 s)`, a_rod_turned_in_the_tangent_plane_builds_in_every_order` (1,791 s)`}` and `germ_plane_torus_frame::a_general_pose_builds_to_its_volume` (1,764 s).
 
+**Red on main since that night, so not in the list:** the two slow rows of `a_thin_slabs_end_face_is_read_whole` (a mirrored slab's loose pair spends its run cuts), by PR 9890; PR 10095 is their fix. `work/embed/main-red-a-thin-slabs-loose-faces-spend-the-run-cuts-since-pr-9890.md` has the message.
+
 ## At default
 
 - FAIL `editor-core::all a_faces_loop_reads_each_joint_off_the_body::a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume`
