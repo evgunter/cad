@@ -2057,7 +2057,8 @@ built at, the run's. An edge whose stations read definitely
 transverse at one and definitely smooth at its neighbour, or a convex
 corner at one and a concave one at its neighbour, brackets an
 unsampled in-band point and is refused (`MixedDihedral`, naming the two
-stations; along a tangency, stations whose material pairings or ends
+stations, unless the smooth one lies beside an end toward which the
+faces close, below; along a tangency, stations whose material pairings or ends
 differ are refused the same way, ending as a defect);
 a constructor reads the edge it wrote by the same fold
 (`topo::edge_wedge_description`), `must_carry_over_edge` answers a class
@@ -2080,18 +2081,29 @@ fold, and the first-order readings of the `Intersection` and
 that disagree bracket an in-band point, above); they never establish
 one for the stretch between them. An edge is an open cell: its contact
 class is a fact of its interior, and its ends are vertices. A crease is
-an open condition, the dihedral's sine of one sign and bounded away
-from zero on every stretch of the edge short of its ends, so a bound on
-how far the faces' normals and the carrier's tangent can turn across a
-stretch may carry a sign read at its end across it. Where the sine
-reaches the band at an end of the edge, or its arm closes there (a
-cone's ruling at its apex), that end is read one order
-down, as a side is read at its order of contact: the sine there (times
-the arm's closing factor, where the arm closes) is conceded at the
-band, as a distance within ε of the vertex, and its
-first order not zero there (one or two) is decided with the crease's
-sign; an end still undecided at order two is unread. The faces then
-close at that vertex: flat where the dihedral's cosine there is
+an open condition: its faces part past the band. **Its sign is a claim
+about distance, not about every point: along the edge the faces part
+past the band on the crease's side, and nowhere do they lean the other
+way by more than ε.** Within the band the two sides are not told apart
+([tolerance.epsilon]), so a lean of less than ε against the crease
+contradicts nothing, however far along the edge it lasts; what is
+decided past the band against it does. A bound on how far the faces'
+normals and the carrier's tangent can turn across a stretch may carry a
+sign read at its end across it. Toward an end of the edge the faces may
+close, and an end not decided past the band is read one order down, as
+a side is read at its order of contact ([topology.tiers]): what the
+lower orders there carry against the crease's sign is conceded within
+ε, as a distance between the faces, and the first order not zero there
+is decided with the crease's sign. The end need not be the place where
+the faces are exactly tangent, and how long the faces stay within the
+band is a level set that no decision reads ([topology.census]); a
+station there refutes nothing. Today's means: the lean is the
+dihedral's sine at its arm (times the arm's closing factor, where the
+arm closes: a cone's ruling at its apex), orders one and two are read,
+and an end still undecided at order two is unread. A stretch within the
+band between the ends, which no end reading reaches, is refused as mixed. Where the dihedral's
+sine closes at an end, and not only its arm, the faces close at that
+vertex: flat where the dihedral's cosine there is
 positive, a smooth point of the body (a fillet's mitre at the corner
 where the top face is tangent to both its cylinders); folded otherwise,
 which is the vertex's tie ([topology.tiers]), read at the vertex and

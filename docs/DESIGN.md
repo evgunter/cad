@@ -1490,7 +1490,8 @@ EdgeDescription =
   locus. A locus in the ambiguous band, certifiable as neither, fails
   loudly at construction exactly as at import, and so does an edge read
   definitely transverse at some stations and definitely smooth at
-  others.
+  others, unless the smooth ones lie beside an end toward which its
+  faces close (`crates/geom-brep/README.md`, C7).
 - **What is true by construction is not measured.** A structural
   selector's curve is known in advance (the selector's question, above),
   so it owes no transversality margin.
