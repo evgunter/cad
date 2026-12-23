@@ -169,6 +169,8 @@ const fn reading(
 
 /// [`FACES`]' readings, at home and placed.
 #[rustfmt::skip]
+// A whole turn of a unit slant has an area a rounding off τ.
+#[allow(clippy::approx_constant)]
 const READINGS: [[Reading; 2]; 24] = [
     [reading([0.04114686536259977, 1.0, 0.1585210888073974], [3e-16, 3e-16], [5e-14, 4e-14]),
      reading([179.99601304366718, 1.0000000000000135, 0.15852108880738836], [8e-15, 2e-13], [4e-11, 8e-12])],

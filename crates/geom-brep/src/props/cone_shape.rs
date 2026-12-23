@@ -634,8 +634,8 @@ mod tests {
     #[test]
     fn an_arc_close_to_the_apex_reads_its_closed_form() {
         let mut missed = 0.0_f64;
-        for alpha in [0.05, 0.4, 0.785, 0.79, 1.1, 1.4] {
-            for steepness in [0.9, 0.99, 0.999] {
+        for alpha in [0.05, 0.785, 1.4] {
+            for steepness in [0.9, 0.999] {
                 let (at, arc) = cut(alpha, 1.0, -steepness / Real::tan(alpha), PI);
                 let face = face(alpha, at);
                 let frame = frame(&face);

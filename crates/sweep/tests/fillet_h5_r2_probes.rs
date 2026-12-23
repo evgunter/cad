@@ -783,8 +783,11 @@ fn the_hostless_closed_forms_match_an_independent_derivation() {
         )
         .volume;
         let delta = after - before;
+        // The delta is the difference of two volumes, each rounded at its
+        // own size: an ulp of either is the least it can be held to.
+        let rounding = f64::EPSILON * (before.abs() + after.abs());
         assert!(
-            (delta - want).abs() <= 1e-12 * want.abs(),
+            (delta - want).abs() <= 1e-12 * want.abs() + rounding,
             "{name}: measured {delta} vs independent {want}"
         );
     }
