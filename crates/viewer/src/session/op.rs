@@ -1631,6 +1631,7 @@ impl SessionOp {
             | Self::AssertQuieting { .. }
             | Self::AssertSolids { .. }
             | Self::Place { .. }
+            | Self::PlaceAndSetBundle { .. }
             | Self::AddPattern { .. }
             | Self::AddFusedPattern { .. }
             | Self::AddFillet { .. }
@@ -1641,7 +1642,6 @@ impl SessionOp {
             // A mate is a constraint in a placement's bundle, no node.
             Self::AddMate { .. }
             | Self::SetBundle { .. }
-            | Self::PlaceAndSetBundle { .. }
             | Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -2209,8 +2209,9 @@ impl SessionOp {
     /// gesture commits the node"): the chrome selects
     /// [`OpOutcome::made`] once the op lands, so the node's edit surface
     /// opens on it. Every creation is one ([`Self::creates_a_node`])
-    /// but two: the one that answers a finding, and Place, whose edit
-    /// surface is the placement editor, open on what it made.
+    /// but three: the one that answers a finding; Place, whose edit
+    /// surface is the placement editor, open on what it made; and the
+    /// copy a held mate is given, made for the placement being edited.
     #[must_use]
     pub fn selects_what_it_makes(&self) -> bool {
         match self {
@@ -2220,7 +2221,7 @@ impl SessionOp {
             Self::AssertQuieting { .. } => false,
             // Selected as well, its rows would stand twice in the pane:
             // in the editor, and under it as the selected node's.
-            Self::Place { .. } => false,
+            Self::Place { .. } | Self::PlaceAndSetBundle { .. } => false,
             op => op.creates_a_node(),
         }
     }
