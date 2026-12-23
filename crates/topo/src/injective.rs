@@ -1317,7 +1317,7 @@ impl Boundary {
             ends: [End::Start; 2],
             ray,
             parting,
-            parting_dir: unit_iv(parting).expect("a tie parts"),
+            parting_dir: parting * (at(1.0) / parting.norm()),
             arm: geom_core::test_support::fixture_lever(at(1.0)),
         }
         .at(&self.edges, vertex);
