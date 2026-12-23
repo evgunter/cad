@@ -5,7 +5,8 @@ title: The one-arc proof places an arc's end along the wall's side to within ε,
 status: open
 opened: 2026-12-23
 priority: P3
-cost: D
+cost: H
+design: true
 ---
 
 
