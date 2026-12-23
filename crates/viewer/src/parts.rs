@@ -69,6 +69,7 @@ use pncad::workspace::WorkspaceError;
 
 use crate::docio::DirResolver;
 use crate::frame::Tone;
+use crate::platform::Folders;
 use crate::session::Refusal;
 
 /// One document the catalogue offers, as the chooser shows it: which
@@ -219,8 +220,9 @@ pub struct StoreRead {
 /// refusal again, in the store's own words ([`Unread::refusal`]).
 #[derive(Debug)]
 enum Unread {
-    /// A session with no backing file.
-    NoFolder,
+    /// A session with no backing file, and the folders it could have
+    /// one in.
+    NoFolder(Folders),
     /// The scan's own refusal.
     Refused(Arc<WorkspaceError>),
 }
@@ -229,7 +231,7 @@ impl Unread {
     /// The refusal this stands for, as a door or the chooser says it.
     fn refusal(&self) -> Refusal {
         match self {
-            Self::NoFolder => Refusal::NoDocumentDirectory,
+            Self::NoFolder(folders) => Refusal::NoDocumentDirectory(*folders),
             Self::Refused(error) => Refusal::Workspace(Arc::clone(error)),
         }
     }
@@ -306,8 +308,8 @@ impl StoreRead {
     /// The read of a session with no backing file: no folder to read,
     /// which every question to it refuses ([`Refusal::NoDocumentDirectory`]).
     #[must_use]
-    pub fn unbacked() -> Self {
-        Self::of(None, Err(Unread::NoFolder))
+    pub fn unbacked(folders: Folders) -> Self {
+        Self::of(None, Err(Unread::NoFolder(folders)))
     }
 
     /// The read of `dir` that answered `read`, with its file names.
@@ -320,19 +322,16 @@ impl StoreRead {
     /// where one is about to be referenced: the scan, then the head of
     /// each part `doc` references and, through each head, of each part
     /// that one references in turn, and as far as `reach` says, of each
-    /// document the scan found. With no resolver, the [`Self::unbacked`]
-    /// read.
+    /// document the scan found. A session with no folder has no resolver
+    /// to read, and holds the [`Self::unbacked`] read instead.
     #[must_use]
     pub fn taken(
-        resolver: Option<&DirResolver>,
+        resolver: &DirResolver,
         doc: &ProfileDoc,
         also: Option<DocumentId>,
         reach: Reach,
         tol: Tol,
     ) -> Self {
-        let Some(resolver) = resolver else {
-            return Self::unbacked();
-        };
         let read = resolver
             .listing()
             .map_err(|error| Unread::Refused(Arc::new(error)))
@@ -371,6 +370,17 @@ impl StoreRead {
                 }
             });
         Self::of(Some(resolver.dir().to_path_buf()), read)
+    }
+
+    /// **Why no part can be added**, of a session with no folder to add
+    /// one from: the refusal a pick would answer, for the control that
+    /// is greyed instead.
+    #[must_use]
+    pub fn no_folder(&self) -> Option<Refusal> {
+        match &self.read {
+            Err(none @ Unread::NoFolder(_)) => Some(none.refusal()),
+            _ => None,
+        }
     }
 
     /// The folder that was read; `None` for a session with no file.
@@ -570,7 +580,7 @@ impl StoreRead {
                     .collect(),
                 documents,
             })
-            .ok_or(Unread::NoFolder);
+            .ok_or(Unread::NoFolder(Folders::OnDisk));
         Self::of(dir, read)
     }
 }
@@ -736,7 +746,7 @@ impl PartFiles {
     /// the scan refused.
     fn of(read: &Result<Folder, Unread>) -> Self {
         match read {
-            Err(Unread::NoFolder) => Self::Scanned(BTreeMap::new()),
+            Err(Unread::NoFolder(_)) => Self::Scanned(BTreeMap::new()),
             Ok(folder) => Self::Scanned(
                 folder
                     .documents
@@ -764,6 +774,7 @@ impl PartFiles {
 mod tests {
     use super::{PartFiles, StoreRead};
     use crate::docio::DirResolver;
+    use crate::platform::Folders;
     use pncad::document::{Doc, DocumentId};
     use pncad::geom_core::Tol;
 
@@ -778,7 +789,7 @@ mod tests {
         let tol = Tol::witness();
         let doc = Doc::empty_derived("parts-three-states-open", tol);
         let read = StoreRead::taken(
-            Some(&DirResolver::new(missing)),
+            &DirResolver::new(missing),
             &doc,
             None,
             super::Reach::Referenced,
@@ -790,7 +801,7 @@ mod tests {
             PartFiles::Refused,
             "a directory that cannot be read"
         );
-        let none = StoreRead::unbacked().files().clone();
+        let none = StoreRead::unbacked(Folders::OnDisk).files().clone();
         let named = [
             PartFiles::Unscanned.name(id),
             refused.name(id),

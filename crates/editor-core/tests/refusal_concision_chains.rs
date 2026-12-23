@@ -65,12 +65,12 @@ const OVER_BUDGET: &[(&str, usize)] = &[
 /// here is English the person reads, not a pipeline stage.
 pub(crate) const ALLOWED_LABELS: &[(&str, &str)] = &[
     // A check finding's labels as its own `Display` says them, with no
-    // document at hand (`check connectedness: read 000000000004: …`):
+    // document at hand (`check connectedness: body 000000000004: …`):
     // the check the person ran, named as the menu names it, and the body
     // it found, by its variable's tag.
     ("Check/", "check at-rest"),
     ("Check/", "check connectedness"),
-    ("Check/", "read 000000000004"),
+    ("Check/", "body 000000000004"),
     // The mate solve names the constraint it refused (`constraint #9 of
     // node 7: …`).
     ("Mate/", "constraint #9 of node 000000000007"),
@@ -6993,7 +6993,7 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
         }
         .to_string()
     };
-    let head = "check connectedness: read 000000000004: ";
+    let head = "check connectedness: body 000000000004: ";
     if (tol.eps() - 1e-9).abs() < 1e-15 {
         use geom_core::Dual64;
         use topo::AtRestPolicy as _;
