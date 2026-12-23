@@ -2702,6 +2702,64 @@ pub fn checks_badge(report: Option<&ChecksReport>, refused: Option<&str>) -> Bad
         .detailed(detail)
 }
 
+/// **What the toolbar says of the parts whose file is not what the
+/// assembly draws** ([`crate::parts::PartApart`]): each part once, by its
+/// file's name and how many copies of it stand here, or by its first
+/// copy, a link to it, where it has no file. `None` while every part's
+/// file is what is drawn.
+///
+/// [`Tone::Advisory`], whatever became of the file: the pinned version is
+/// what the document asks for and what is drawn, so nothing is wrong with
+/// the document or the picture. It is said where a person looks who
+/// changed a part and opened the assembly to see it. The accept of
+/// another version is offered beside it.
+#[must_use]
+pub fn parts_badge(parts: &[crate::parts::PartApart], doc: &Doc<ProfileProgram>) -> Option<Badge> {
+    use crate::parts::Standing;
+    let by = Speaker::of(doc);
+    let one = |part: &crate::parts::PartApart| -> Option<Sentence> {
+        let copies = match part.instances.len() {
+            1 => "1 copy".to_owned(),
+            n => format!("{n} copies"),
+        };
+        let became = match part.standing {
+            Standing::Current => return None,
+            Standing::Behind => "holds another version than the one used here",
+            Standing::Gone => "is gone, and the version kept of it is drawn",
+            Standing::GoneOrDamaged => {
+                "is gone or does not open, and the version kept of it is drawn"
+            }
+            Standing::Damaged => "does not open, and the version kept of it is drawn",
+        };
+        let named = match &part.file {
+            Some(file) => Sentence::from(file.as_str()),
+            None => {
+                let first = *part.instances.first()?;
+                sentence!("the file of ", by.node(first))
+            }
+        };
+        Some(sentence!(named, format_args!(" ({copies}) {became}")))
+    };
+    let said: Vec<Sentence> = parts.iter().filter_map(one).collect();
+    if said.is_empty() {
+        return None;
+    }
+    let badge = Badge::read(
+        Subject::Document,
+        sentence!("parts: ", Sentence::joined(said, "; ")),
+        Tone::Advisory,
+    );
+    let why: Vec<&str> = parts
+        .iter()
+        .filter_map(|part| part.why.as_deref())
+        .collect();
+    Some(if why.is_empty() {
+        badge
+    } else {
+        badge.detailed(why.join("\n"))
+    })
+}
+
 /// **The document's product, as the toolbar always says it** (D10
 /// `[operations]`), beside `checks:`: each body the product reads, named
 /// as the document names it — the original body down its copies

@@ -641,6 +641,70 @@ impl Camera {
         Self::new(centre, distance, self.yaw, self.pitch, self.fov_y, radius)
     }
 
+    /// **This camera drawn straight back until every one of `points` is
+    /// in its picture**, or as it is where they all are: its target, angle
+    /// and field of view as they are, and its eye no further off than the
+    /// points ask, with [`FRAMING_MARGIN`] to spare. What was in the
+    /// picture round the target stays in it.
+    ///
+    /// # Errors
+    ///
+    /// [`CameraError::NotFinite`] for an aspect or a point that is no
+    /// number, [`CameraError::UnusableBounds`] for a non-positive aspect,
+    /// and [`CameraError::Unfittable`] where the zoom band's ceiling is
+    /// nearer than the points ask.
+    pub fn drawn_back_to_show(
+        &self,
+        points: &[Point3<f64>],
+        aspect: f64,
+    ) -> Result<Self, CameraError> {
+        finite("aspect", aspect)?;
+        if aspect <= 0.0 {
+            return Err(CameraError::UnusableBounds);
+        }
+        let half_v = pncad::geom_core::Real::tan(self.fov_y * 0.5);
+        let half_h = half_v * aspect;
+        // The least distance that shows every point within `spare` times
+        // the half-angles' tangents, and the furthest point's reach.
+        let asked = |spare: f64| {
+            points.iter().fold((0.0_f64, 0.0_f64), |(far, reach), &p| {
+                let from = p - self.target;
+                let across = from.dot(self.right()).abs() / (half_h * spare);
+                let along = from.dot(self.up()).abs() / (half_v * spare);
+                let toward = from.dot(self.direction_to_eye());
+                let clear = toward / (1.0 - NEAR_FACTOR);
+                (
+                    far.max((toward + across.max(along)).max(clear)),
+                    reach.max(from.dot(from).sqrt()),
+                )
+            })
+        };
+        let (shows_at, _) = asked(1.0);
+        if shows_at <= self.distance {
+            return Ok(*self);
+        }
+        let (distance, reach) = asked(FRAMING_MARGIN.recip());
+        finite("distance", distance)?;
+        let radius = self.scene_radius.max(reach);
+        let max_distance = band_ceiling(radius);
+        if distance > max_distance {
+            return Err(CameraError::Unfittable {
+                required: distance,
+                max_distance,
+                aspect,
+                fov_y: self.fov_y,
+            });
+        }
+        Self::new(
+            self.target,
+            distance,
+            self.yaw,
+            self.pitch,
+            self.fov_y,
+            radius,
+        )
+    }
+
     /// This camera with its target moved by `by`, its angle, distance and
     /// scene as they are: what follows a body the picture draws elsewhere.
     ///

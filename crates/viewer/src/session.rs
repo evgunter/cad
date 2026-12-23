@@ -549,6 +549,9 @@ pub struct DocSession {
     /// What restoring [`DocSession::held_layout`] at a landing dropped
     /// and nobody has taken yet ([`DocSession::take_landed_layout`]).
     landed_layout: Vec<LayoutReport>,
+    /// The space of each part just added whose picture has landed, until
+    /// it is taken ([`DocSession::take_landed_inserts`]).
+    landed_inserts: Vec<VarId>,
     /// **The frames "Add part…" gestures write**, by the history state
     /// each gesture's action made: measured once the evaluation answering
     /// the insert lands, taken back by that state's undo and written
@@ -1427,6 +1430,7 @@ impl DocSession {
             landed_withdrawals: Vec::new(),
             held_layout: None,
             landed_layout: Vec::new(),
+            landed_inserts: Vec::new(),
             inserts: std::collections::BTreeMap::new(),
             presses: std::collections::BTreeMap::new(),
             stepped: None,
@@ -1672,7 +1676,7 @@ impl DocSession {
         let landed = self.landed_pair().map(|(doc, _)| doc);
         HeldNodes::of_nodes(
             self.doc().id(),
-            selection.nodes().into_iter().map(|id| {
+            selection.nodes(self.doc()).into_iter().map(|id| {
                 let shown = self.doc().spoken(id);
                 match landed {
                     Some(landed) if shown.kind().is_none() => landed.spoken(id),
@@ -2403,13 +2407,77 @@ impl DocSession {
             let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
                 continue;
             };
-            row.standing = self.store.standing(doc_ref);
+            row.standing = self.instance_standing(run, row.id, doc_ref);
             if let (Some(current), Some(standing)) = (current, row.standing) {
                 row.offers.extend(crate::recourse::standing_offers(
                     current, doc_ref.id, standing,
                 ));
             }
         }
+    }
+
+    /// **The standing of `run`'s instance `id`** in the session's read of
+    /// its folder ([`parts::StoreRead::standing`]). An instance that
+    /// failed is not drawn from a kept version: its failure says its
+    /// part's file is gone, and its standing says nothing.
+    fn instance_standing(
+        &self,
+        run: &LandedRun,
+        id: RecipeNodeId,
+        doc_ref: &pncad::document::DocRef,
+    ) -> Option<parts::Standing> {
+        let standing = self.store.standing(doc_ref)?;
+        let kept = match standing {
+            parts::Standing::Gone | parts::Standing::GoneOrDamaged | parts::Standing::Damaged => {
+                // failure-read: admitted — asks whether the instance failed, never what it says
+                nodes::own_error(id, &run.evaluation).is_none()
+            }
+            parts::Standing::Current | parts::Standing::Behind => true,
+        };
+        kept.then_some(standing)
+    }
+
+    /// **The parts whose file is not what the landed run draws of them**
+    /// ([`parts::PartApart`]), each once, in the order of their first
+    /// instances. Off the document's own instances: what a part's
+    /// part pins is that part's to accept. Read off any run, as the rows'
+    /// standings are, and offered only off a current one.
+    #[must_use]
+    pub fn parts_apart(&self) -> Vec<parts::PartApart> {
+        let Some(run) = self.derived.landed.as_ref() else {
+            return Vec::new();
+        };
+        let current = self.current();
+        let mut found: Vec<(DocumentId, parts::PartApart)> = Vec::new();
+        for id in run.doc.ids() {
+            let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(id) else {
+                continue;
+            };
+            let Some(standing) = self
+                .instance_standing(run, id, doc_ref)
+                .filter(|&standing| standing != parts::Standing::Current)
+            else {
+                continue;
+            };
+            if let Some((_, part)) = found.iter_mut().find(|(part, _)| *part == doc_ref.id) {
+                part.instances.push(id);
+                continue;
+            }
+            let part = parts::PartApart {
+                standing,
+                instances: vec![id],
+                file: match standing {
+                    parts::Standing::Gone | parts::Standing::GoneOrDamaged => None,
+                    _ => Some(self.store.files().name(doc_ref.id).to_owned()),
+                },
+                why: self.store.why_no_head(doc_ref.id),
+                offers: current.map_or_else(Vec::new, |current| {
+                    crate::recourse::standing_offers(current, doc_ref.id, standing)
+                }),
+            };
+            found.push((doc_ref.id, part));
+        }
+        found.into_iter().map(|(_, part)| part).collect()
     }
 
     /// The property rows for the selected node — the node itself, or a
@@ -2425,7 +2493,7 @@ impl DocSession {
         if !self.standing().live() {
             return Vec::new();
         }
-        match self.derived.selection.node() {
+        match self.derived.selection.node(self.doc()) {
             Some(id) => props::slot_rows(self.doc(), id),
             None => Vec::new(),
         }
@@ -2751,6 +2819,7 @@ impl DocSession {
                     )
                     .unwrap_or(Frame::IDENTITY);
                     insert.frame = Some(frame);
+                    self.landed_inserts.push(insert.space);
                     if !frame.is_identity_bits() {
                         self.display.place_space(insert.space, insert.node, frame);
                     }
@@ -2766,6 +2835,13 @@ impl DocSession {
     /// reports an operation's [`OpOutcome::withdrawn`].
     pub fn take_landed_withdrawals(&mut self) -> Vec<crate::display::PruneReport> {
         core::mem::take(&mut self.landed_withdrawals)
+    }
+
+    /// **The spaces of the parts added since the last call whose picture
+    /// has landed**, each where its frame puts it: what the camera then
+    /// shows whole.
+    pub fn take_landed_inserts(&mut self) -> Vec<VarId> {
+        core::mem::take(&mut self.landed_inserts)
     }
 
     /// **The saved frames a landing could not restore**, and nobody has
@@ -4605,6 +4681,7 @@ impl DocSession {
         self.landed_withdrawals.clear();
         self.held_layout = None;
         self.landed_layout.clear();
+        self.landed_inserts.clear();
         // History ids are arena positions of the outgoing history.
         self.inserts.clear();
         self.presses.clear();
@@ -9050,6 +9127,7 @@ impl core::fmt::Debug for DocSession {
             landed_withdrawals: _,
             held_layout: _,
             landed_layout: _,
+            landed_inserts: _,
             inserts: _,
             presses: _,
             stepped: _,

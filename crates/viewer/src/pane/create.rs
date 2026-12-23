@@ -2418,7 +2418,7 @@ impl ViewerBehavior<'_> {
         let through = crate::relations::Related::named(doc, source);
         let button = self
             .session
-            .repoint_button(source, self.session.selection().node());
+            .repoint_button(source, self.session.selection().node(self.session.doc()));
         let ops = &mut *self.ops;
         super::hold::block(ui, "place copy of", |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -3105,9 +3105,13 @@ impl ViewerBehavior<'_> {
     /// until that evaluation lands, or where it holds no extent, the
     /// button is disabled and says why.
     pub(crate) fn sweep_ui(&mut self, ui: &mut egui::Ui) {
-        let selected_profile = self.session.selection().node().is_some_and(|node| {
-            admits(self.session.committed_doc(), node, NodeKindWanted::Profile)
-        });
+        let selected_profile = self
+            .session
+            .selection()
+            .node(self.session.doc())
+            .is_some_and(|node| {
+                admits(self.session.committed_doc(), node, NodeKindWanted::Profile)
+            });
         if !selected_profile {
             return;
         }
@@ -3123,7 +3127,7 @@ impl ViewerBehavior<'_> {
         let profile = self
             .session
             .selection()
-            .node()
+            .node(doc)
             .filter(|node| admits(doc, *node, NodeKindWanted::Profile))
             .ok_or_else(|| SWEEP_WAITS.to_owned())?;
         // The editor open on the profile governs, asked first: loops

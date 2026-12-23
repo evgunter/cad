@@ -192,7 +192,7 @@ impl ViewerBehavior<'_> {
             // same way a face does. The placement drawn is the one the
             // ray met ([`Selection::seat_node`]), where that is another.
             Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => {
-                if let Some(feature) = selection.node()
+                if let Some(feature) = selection.node(self.session.doc())
                     && standing.live()
                 {
                     let surface = self.edit_surface(feature);
@@ -214,7 +214,7 @@ impl ViewerBehavior<'_> {
                 }
             }
         }
-        if let Some(node) = selection.node() {
+        if let Some(node) = selection.node(self.session.doc()) {
             self.display_fold_ui(ui, node);
         }
     }
@@ -652,7 +652,7 @@ impl ViewerBehavior<'_> {
     fn source_row_ui(&mut self, ui: &mut egui::Ui, row: &crate::props::SourceRow) {
         let button = self
             .session
-            .repoint_button(row.var, self.session.selection().node());
+            .repoint_button(row.var, self.session.selection().node(self.session.doc()));
         let plural = if row.copies == 1 { "y" } else { "ies" };
         ui.horizontal(|ui| {
             if crate::widgets::message_link(
@@ -2526,7 +2526,7 @@ pub(crate) fn entity_header(
     picked: &PickedName<'_>,
     by: pncad::document::Speaker<'_>,
 ) -> (Sentence, RecipeNodeId) {
-    (Said(picked, by).sentence(), picked.feature())
+    (Said(picked, by).sentence(), picked.feature(by))
 }
 
 /// **What the selection's standing has to SAY, drawn**: the state of a
@@ -3942,9 +3942,10 @@ mod tests {
             node: drawn,
             body: 0,
         };
+        let doc = pncad::document::Doc::empty_derived("no doc", pncad::geom_core::Tol::witness());
         let unclassified = face(Vec::new());
         assert_eq!(
-            unclassified.feature(),
+            unclassified.feature(&doc),
             named,
             "the graph's feature is the header's"
         );
@@ -3966,7 +3967,11 @@ mod tests {
                 named
             ),
         );
-        assert_eq!(cap.feature(), named, "the graph's feature is the header's");
+        assert_eq!(
+            cap.feature(&doc),
+            named,
+            "the graph's feature is the header's"
+        );
     }
 
     /// **A click on the body's toggle flips it.**

@@ -1682,7 +1682,7 @@ impl Drafts {
         // on the row later.
         if self
             .slot_focus
-            .is_some_and(|(node, _)| Some(node) != edited.node())
+            .is_some_and(|(node, _)| Some(node) != edited.node(doc))
         {
             self.slot_focus = None;
         }
@@ -1693,7 +1693,7 @@ impl Drafts {
         {
             self.let_go(DropWhy::NodeGone);
         }
-        self.abandon_profile_edit_off(edited);
+        self.abandon_profile_edit_off(doc, edited);
         if let Some(node) = self.profile_edit.as_ref().map(|held| held.node) {
             // A refusal drops the draft (`profile_edit`'s contract) and
             // is said by the pane when it next draws.
@@ -1788,8 +1788,8 @@ impl Drafts {
     /// **Drop the edit draft unless its node is what the pane edits** —
     /// a tool opened, or the selection moving off a profile, abandons
     /// what was typed into it.
-    pub(crate) fn abandon_profile_edit_off(&mut self, edited: &Edited) {
-        let Some(node) = self.left_by(edited.node()).map(|held| held.node) else {
+    pub(crate) fn abandon_profile_edit_off(&mut self, doc: &Doc<ProfileProgram>, edited: &Edited) {
+        let Some(node) = self.left_by(edited.node(doc)).map(|held| held.node) else {
             return;
         };
         self.let_go(match edited {
@@ -3633,9 +3633,9 @@ mod tests {
         assert!(edit.differs_from_base());
         edit.revert();
         assert!(!edit.differs_from_base());
-        drafts.abandon_profile_edit_off(&Edited::Selection(Selection::Node(profile)));
+        drafts.abandon_profile_edit_off(&before, &Edited::Selection(Selection::Node(profile)));
         assert!(drafts.profile_edit.is_some(), "still selected, still held");
-        drafts.abandon_profile_edit_off(&Edited::default());
+        drafts.abandon_profile_edit_off(&before, &Edited::default());
         assert!(drafts.profile_edit.is_none(), "selection left, draft gone");
         // A node the editor cannot hold leaves nothing stale behind.
         assert!(

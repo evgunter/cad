@@ -951,12 +951,15 @@ pub fn node_words(kind: &NodeErrorKind) -> Vec<Unoffered> {
 /// **What an instance's standing offers**: the accept of the head the
 /// session's read of the folder holds for `part`, where the reference is
 /// behind it, whether the instance is drawn from what it pins or
-/// refuses it; nothing where it is current. Read off a [`Current`] run,
+/// refuses it; nothing where it is current or its file holds no version
+/// to accept. Read off a [`Current`] run,
 /// since the accept edits the document that run answers.
 pub fn standing_offers(current: Current<'_>, part: DocumentId, standing: Standing) -> Vec<Offer> {
     match standing {
         Standing::Behind => accept(current, part).into_iter().collect(),
-        Standing::Current => Vec::new(),
+        Standing::Current | Standing::Gone | Standing::GoneOrDamaged | Standing::Damaged => {
+            Vec::new()
+        }
     }
 }
 

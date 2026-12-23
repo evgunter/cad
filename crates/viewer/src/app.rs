@@ -835,6 +835,9 @@ pub struct ViewerApp {
     /// A fit is owed, and will be taken by the viewport pane on the
     /// next frame — the only place that knows the real aspect.
     pending_fit: bool,
+    /// The drawn corners of what was just added, which the viewport pane
+    /// shows whole on the next frame ([`Camera::drawn_back_to_show`]).
+    pending_added: Vec<pncad::geom_core::Point3<f64>>,
     /// The last thing that went wrong, kept so a refused operation is
     /// visible instead of silently dropped — with what it is ABOUT, so
     /// the next event about that subject can retire it
@@ -1502,6 +1505,7 @@ impl ViewerApp {
             split_dragged: false,
             drafts: Drafts::default(),
             pending_fit: true,
+            pending_added: Vec::new(),
             // Whatever the preferences file had to say, in the one
             // place this crate puts a thing that went wrong.
             status: frame::startup_notices(&notices),
@@ -1717,6 +1721,9 @@ impl ViewerApp {
             return;
         }
         let (stands, from) = self.followed_in(index, &view);
+        // The first picture of a part just added: the index is the landed
+        // run's, which holds it where its frame puts it.
+        let added = index.corners_in_spaces(&view, &self.session.take_landed_inserts());
         match index.scene_marked(&view, &focus, &site) {
             Ok(mesh) => {
                 // The key is set ONLY on success: a refused build
@@ -1734,6 +1741,7 @@ impl ViewerApp {
                 self.scene_placing = placing;
                 self.scene = Arc::new(mesh);
                 self.follow_the_edited(stands, from);
+                self.pending_added.extend(added);
                 self.revision = self.revision.wrapping_add(1);
                 // The badge's read, ended by the rebuild it was
                 // waiting for.
@@ -2371,9 +2379,11 @@ impl ViewerApp {
             // refuses (a gesture in flight) is said, never dropped.
             if let Some(next) = &selects
                 && self.tools.open_kind().is_none()
-                && let Some(said) = self.drafts.leaving_loses(next.node())
+                && let Some(said) = self
+                    .drafts
+                    .leaving_loses(next.node(self.session.committed_doc()))
             {
-                notices.extend(next.node().map(|made| {
+                notices.extend(next.node(self.session.committed_doc()).map(|made| {
                     crate::offer::Stayed {
                         made: crate::nodes::name_of(self.session.committed_doc(), made),
                         said: said.to_owned(),
@@ -3204,8 +3214,9 @@ impl ViewerApp {
     /// nodes that failed, the product's verdict and its recourse — then
     /// the evaluation's progress, the standing choices, the at-rest
     /// verdict and the checks, the display budget's δ, the palette
-    /// picker and what it says about the preferences, and the display
-    /// seams' badges. `shown` is how wide the row's window on them is.
+    /// picker and what it says about the preferences, the display
+    /// seams' badges, and the parts whose file is not what is drawn.
+    /// `shown` is how wide the row's window on them is.
     fn reads_row(
         &mut self,
         ui: &mut egui::Ui,
@@ -3462,6 +3473,24 @@ impl ViewerApp {
         ) {
             draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
         }
+        // The parts whose file is not what is drawn of them, and the
+        // accept of each other version. The last of the reads, so that
+        // the accept that ends it moves no control under the pointer.
+        let apart = self.session.parts_apart();
+        if let Some(badge) = self
+            .session
+            .landed_pair()
+            .and_then(|(landed, _)| frame::parts_badge(&apart, landed))
+        {
+            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+            let offers: Vec<_> = apart.into_iter().flat_map(|part| part.offers).collect();
+            let room = shown - (ui.cursor().left() - begun);
+            if let Some(crate::widgets::Taken::Op(op)) =
+                crate::widgets::offer_controls_on_a_line(ui, &offers, &self.theme, room)
+            {
+                self.offered.push(op);
+            }
+        }
         // The door's answer, the certified clearances and a
         // `range?` run's answer are background results too; they
         // change the Checks window, its badge, the graph's boxes and
@@ -3681,6 +3710,7 @@ impl eframe::App for ViewerApp {
                     step_edited: &mut step_edited,
                     step_note: self.step_note,
                     pending_fit: &mut self.pending_fit,
+                    pending_added: &mut self.pending_added,
                     projection_fault: &mut self.projection_fault,
                     viewport_reads: &mut self.viewport_reads,
                     notices: &mut self.notices,
@@ -3945,6 +3975,7 @@ pub(crate) struct ViewerBehavior<'a> {
     /// ([`marks::PanelFocus::note`]), with the step it is about.
     pub(crate) step_note: Option<marks::HeldNote>,
     pub(crate) pending_fit: &'a mut bool,
+    pub(crate) pending_added: &'a mut Vec<pncad::geom_core::Point3<f64>>,
     /// Where the viewport leaves a view matrix it could not form, for
     /// [`frame::projection_badge`] to read: a read of the camera, so
     /// the pane holds it rather than writing a sentence the toolbar
@@ -8893,7 +8924,7 @@ mod properties_pane_tests {
         let mut session = crate::session::DocSession::inline(document, tol);
         session.pump();
         let face = cap_of(pncad::prelude::CapEnd::End);
-        let body = face.feature();
+        let body = face.feature(session.doc());
         session.perform(SessionOp::Select(Selection::Face(face)));
         if stale {
             let deleted = session.perform(SessionOp::DeleteNode { node: body });
@@ -9101,7 +9132,11 @@ mod properties_pane_tests {
             "the insert is one step"
         );
         assert_eq!(
-            driven.app.session.selection().node(),
+            driven
+                .app
+                .session
+                .selection()
+                .node(driven.app.session.doc()),
             Some(profile),
             "the creation selects what it made"
         );

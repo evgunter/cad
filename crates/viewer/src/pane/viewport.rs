@@ -158,6 +158,9 @@ pub(crate) struct CameraFrame<'a> {
     pub(crate) constructions: &'a Constructions,
     /// Whether a fit is owed this frame.
     pub(crate) fit: bool,
+    /// The corners of what was just added, which the frame shows whole;
+    /// empty on every other frame.
+    pub(crate) added: &'a [pncad::geom_core::Point3<f64>],
     /// The bindings the events fold through.
     pub(crate) input: &'a input::InputMap,
     /// The pane, in physical pixels.
@@ -172,7 +175,11 @@ pub(crate) struct CameraFrame<'a> {
 pub(crate) struct FramedCamera {
     /// The fit's fold, when one was owed.
     pub(crate) fit: Option<camera::Folded>,
-    /// The events' fold, started from the fit's camera.
+    /// The camera the events' fold starts from: the fit's, or the
+    /// frame's own, drawn back to show what was just added
+    /// ([`Camera::drawn_back_to_show`]).
+    pub(crate) start: Camera,
+    /// The events' fold, started from [`Self::start`].
     pub(crate) events: camera::Folded,
     /// The committed profiles' segments.
     pub(crate) profiles: Vec<[f32; 3]>,
@@ -210,6 +217,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         edit_in_place,
         constructions,
         fit,
+        added,
         input: map,
         viewport,
         events,
@@ -224,6 +232,12 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         camera::fold_recorded(camera, std::slice::from_ref(&op))
     });
     let start = fit.as_ref().map_or(*camera, |fit| fit.camera);
+    // A camera that cannot show what was added stays: the picture is
+    // still drawn, and a fit frames it.
+    let start = viewport
+        .aspect()
+        .and_then(|aspect| start.drawn_back_to_show(added, aspect).ok())
+        .unwrap_or(start);
     let events = input::fold_events(map, &start, viewport, events);
     // In pixels, read at each vertex's own depth
     // ([`screen::View::screen_metres_at`]). A window this camera has no
@@ -246,6 +260,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     push_lit_points(&mut profiles.lit, &profiles.lit_points, view);
     FramedCamera {
         fit,
+        start,
         events,
         profiles: profiles.profiles.into_segments(),
         stand_ins: profiles.stand_ins.into_segments(),
@@ -2088,6 +2103,7 @@ impl ViewerBehavior<'_> {
             edit_in_place: self.unseen_display.previewed_node().is_some(),
             constructions: self.profile_constructions,
             fit: std::mem::take(self.pending_fit),
+            added: &std::mem::take(self.pending_added),
             input: &self.input,
             viewport,
             events: &events,
@@ -2095,6 +2111,7 @@ impl ViewerBehavior<'_> {
         if let Some(fit) = &framed.fit {
             land(self.camera, self.notices, self.status, fit);
         }
+        *self.camera = framed.start;
         // ONE fold, the same one `map_stream` gives the tests.
         //
         // Landed only when the fold is a camera event — it applied a
@@ -2188,7 +2205,7 @@ impl ViewerBehavior<'_> {
                 // reads a pick of a profile, to open the step clicked
                 if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
                     (action, &op)
-                    && let Some(node) = selection.node()
+                    && let Some(node) = selection.node(self.session.doc())
                     && let Some((drawn, _)) = self.edited_drawing(node)
                     && let Ok(Some(pick)) =
                         index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)

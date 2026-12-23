@@ -121,8 +121,8 @@ use pncad::document::{
 };
 use pncad::prelude::StableName;
 use pncad::select::{
-    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, leaf_role, resolve,
-    role_leaf,
+    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, Spelled, SplitHalf, leaf_role,
+    resolve,
 };
 
 use crate::frame::Tone;
@@ -288,8 +288,9 @@ pub struct NodeRow {
     pub offers: Vec<crate::recourse::Offer>,
     /// **An instance row's standing** in the session's read of its
     /// folder ([`crate::parts::StoreRead::standing`]): `None` on every
-    /// other row, and on an instance whose part the read holds no head
-    /// for.
+    /// other row, on an instance whose part the read did not reach, and
+    /// on one that failed for want of its part's file, whose failure says
+    /// so.
     pub standing: Option<crate::parts::Standing>,
 }
 
@@ -788,9 +789,10 @@ fn cleared(
     // as the body it places ([`crate::world::copy_source`]), the
     // part the author picked.
     let seat = |var: pncad::document::VarId| match doc.selection(var) {
-        Some(selection) if !selection.names.is_empty() => {
-            said_in(doc, &entities_said(&selection.names, None, by))
-        }
+        Some(selection) if !selection.names.is_empty() => said_in(
+            doc,
+            &entities_said(&selection.names, None, by.through(selection.body.read)),
+        ),
         _ => said_in(
             doc,
             &pncad::document::sentence!(
@@ -1295,14 +1297,18 @@ impl core::fmt::Display for DrawnBody {
     }
 }
 
-/// **The feature an entity is**: the node its name's words say made it
-/// ([`role_leaf`]). The one rule for it — what the graph highlights for a
+/// **The feature an entity is**: the node of `doc` its name's words say
+/// made it, read at the drawn node `on`
+/// ([`pncad::select::LeafRole::feature`]). An entity of a part is the
+/// instance's that brought it in, whatever this document holds at the
+/// ids the part spelled it with. The one rule for it — what the graph
+/// highlights for a
 /// pick ([`FaceSelection::feature`]), what the viewport focuses
 /// (`crate::marks::focus`) and what the property header's Delete deletes
 /// — so each is the node the pick's sentence names, a name the
 /// attribution walk cannot classify included (said as its own node's).
-pub fn feature_of(name: &StableName) -> RecipeNodeId {
-    role_leaf(name).node
+pub fn feature_of(name: &StableName, on: RecipeNodeId, doc: &Doc<ProfileProgram>) -> RecipeNodeId {
+    leaf_role(name).feature(Speaker::of(doc).at(on))
 }
 
 /// **The entities of a selection, said**: each as a pick of it on `on`
@@ -1368,15 +1374,16 @@ impl<'a> PickedName<'a> {
         Self::new(name, DrawnBody::new(*node, *body))
     }
 
-    /// The feature this pick is of ([`feature_of`]).
-    pub fn feature(&self) -> RecipeNodeId {
-        feature_of(self.name)
+    /// The feature this pick is of, as `by` says it ([`feature_of`]).
+    pub fn feature(&self, by: Speaker<'_>) -> RecipeNodeId {
+        leaf_role(self.name).feature(by.at(self.on.node()))
     }
 }
 
 impl Say for PickedName<'_> {
     fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         let Self { name, on } = *self;
+        let by = by.at(on.node());
         say!(f, by.name(name))?;
         if on.body != 0 || !leaf_role(name).nodes(by).contains(&on.node) {
             say!(f, ", on ", pncad::document::Said(&on, by))?;
@@ -1909,7 +1916,12 @@ pub fn site_lines(
             // output is said again only where it is another node's.
             let said_by_its_name = match (&entry.on, &entry.cited) {
                 (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
-                    doc.operation_of(at.read) == Some(name.node)
+                    doc.operation_of(at.read).is_some_and(|on| {
+                        match doc.spelled_at(on, name.node) {
+                            Some(Spelled::Part(instance)) => instance == on,
+                            Some(Spelled::Here) | None => name.node == on,
+                        }
+                    })
                 }
                 _ => false,
             };
@@ -1946,7 +1958,13 @@ impl Say for SiteLine<'_> {
         use pncad::document::{NotNamed, SiteName, SiteOn};
         let entry = self.0;
         match &entry.cited {
-            SiteName::Named(name) => say!(f, "at ", by.name(name))?,
+            SiteName::Named(name) => {
+                let by = match entry.on {
+                    SiteOn::Operand(at) => by.through(at.read),
+                    SiteOn::Accumulated { .. } | SiteOn::Built => by,
+                };
+                say!(f, "at ", by.name(name))?;
+            }
             SiteName::NotNamed { key, why } => {
                 let why = match why {
                     NotNamed::Minted => "the operation made, which its input does not hold",
