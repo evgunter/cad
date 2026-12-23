@@ -1584,7 +1584,49 @@ pub fn drive(
     stop: &crate::Stop,
     tol: Tol,
 ) -> Result<ParamBoxVerdict, DriveRefusal> {
-    drive_scheduled(doc, analyzed, config, Schedule::Natural, stop, tol)
+    let started = std::time::Instant::now();
+    let out = drive_scheduled(doc, analyzed, config, Schedule::Natural, stop, tol);
+    if let Some(to) = std::env::var_os("ZZ_DRIVES") {
+        use std::io::Write as _;
+        let took = started.elapsed().as_secs_f64();
+        let read = match &out {
+            Ok(v) => {
+                let r = v.receipt();
+                format!("c{} r{} s{}", r.certified, r.refused, r.splits)
+            }
+            Err(e) => format!(
+                "ERR {}",
+                format!("{e:?}").chars().take(160).collect::<String>()
+            ),
+        };
+        let line = format!(
+            "DRIVE|{}|max {}|{}|{read}|{took:.1}\n",
+            std::thread::current().name().unwrap_or("?"),
+            config.max_leaves,
+            {
+                let b = ParamBox::of(analyzed);
+                let spans: Vec<String> = b
+                    .order()
+                    .iter()
+                    .filter_map(|n| b.get(*n))
+                    .map(|a| format!("[{:e},{:e}]", a.span().0, a.span().1))
+                    .collect();
+                format!(
+                    "{} axes {}",
+                    spans.len(),
+                    spans.iter().take(8).cloned().collect::<Vec<_>>().join(" ")
+                )
+            },
+        );
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(to)
+        {
+            let _ = f.write_all(line.as_bytes());
+        }
+    }
+    out
 }
 
 /// **How a parallel drive's leaves meet the store's claims**: as the
