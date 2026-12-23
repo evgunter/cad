@@ -1302,7 +1302,12 @@ Flagged, NOT fixed here (dispositions):
   distance between cells that do not touch in M (*Self-intersection
   scope*), so a coincidence at the run's tolerance is the violation the
   check exists to find. One name with
-  two readings would put two populations under one K row.
+  two readings would put two populations under one K row. Under
+  `clearance_margin` the bound is also read one-sided (DESIGN
+  `[verdicts.bound]`): where the band leaves `d − c` open, its part
+  past the bound alone (`min(d − c, 0)` for `≥`, `max(d − c, 0)` for
+  `≤`) is decided at the same site, and a Zero there answers as Zero
+  does.
 
   A third compare, `clearance_support_gap` (`separated_by_support`),
   is asked of a pair whose box margin is indeterminate, and by the
@@ -1331,10 +1336,13 @@ Flagged, NOT fixed here (dispositions):
   *Where a verdict is loose*). Either way the comparand is METRES
   against the linear band, and **the site is not flagged**: the parts'
   shortfall is the presentation's, a stated concession at its own sites,
-  and not a misreading of the dimension here. Only `Sign::Positive` is read, and it
-  discharges the pair under either bound: `L` bounds the separation from
-  nowhere above, so a `Zero` or a `Negative` is no coincidence and no
-  violation, and the pair goes on to the box margin's indeterminate arm.
+  and not a misreading of the dimension here. A `Sign::Positive`
+  discharges the pair under either bound, and under a non-strict lower
+  bound so does `min(L − c, 0)` decided Zero, the one-sided reading
+  above: every separation is then at or above `c` within the band's
+  zero. `L` bounds the separation from nowhere above, so nothing else
+  is a coincidence or a violation, and the pair goes on to the box
+  margin's indeterminate arm.
   `n` only chooses which bound is decided; it is a raw `f64` read of the
   cells' centre normals and centres, and the choice among three
   directions decides nothing.
@@ -1346,7 +1354,7 @@ Flagged, NOT fixed here (dispositions):
   (`census::depth_gap::gaps_in_depth`, the comparand of
   `census_backstop_depth_gap`). `G` is METRES and bounds the two faces'
   separation from below, so **the site is not flagged** and it is read
-  as `L` is: only `Sign::Positive`, which discharges the root whole. It
+  as `L` is, discharging the root whole. It
   has its own name because its population is a face pair's depth
   margins, not a cell pair's support margins.
   A fifth compare, `clearance_radial_gap` (`parted_about_loci`), is
@@ -1361,8 +1369,7 @@ Flagged, NOT fixed here (dispositions):
   or a circle is 1-Lipschitz, so `R` bounds the cells' separation from
   below, in METRES, and **the site is not flagged**; read off a part,
   it bounds the faces' separation to within the parts' ε concessions,
-  as `L` does. It is read as `L` is: only `Sign::Positive`, which
-  discharges the pair under either bound. Its own name, so the cells'
+  as `L` does. It is read as `L` is. Its own name, so the cells'
   radial margins and their support margins are two populations.
 
 - **F18** (added by M10-8's fix pass, found by scoping the recorder's
