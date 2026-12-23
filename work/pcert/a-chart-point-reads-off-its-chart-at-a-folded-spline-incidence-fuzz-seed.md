@@ -2,12 +2,13 @@
 id: a-chart-point-reads-off-its-chart-at-a-folded-spline-incidence-fuzz-seed
 kind: issue
 title: spline_incidence's fuzz row reads a chart point off its own chart at a folded case, ε 1e-12
-status: review
+status: closed
 opened: 2026-11-30
 priority: P1
 cost: M
 branch: pcert/folded-chart-incidence
 pr: 9966
+closed: 2026-12-23
 ---
 
 
