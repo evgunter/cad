@@ -351,29 +351,32 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
         profile: p.into(),
         distance: len(1.0),
     });
-    // A taker, as the plate has: a body no node takes is finished off
-    // the node's log at `f64` and never at a leaf, so its mass
-    // properties' decisions reach neither vector (measured: without the
-    // union this row is green with the lifted pass logged too).
-    let tab_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::polygon([(0.75, 0.75), (1.25, 0.75), (1.25, 1.25), (0.75, 1.25)])
-                .expect("finite tab corners"),
-        ],
-        ids: Vec::new(),
-        on: None,
-    }));
-    let tab = r.insert(Node::Extrude {
-        profile: tab_p.into(),
-        distance: len(0.5),
-    });
-    let placed = r.against(
-        block,
-        tab,
-        &editor_core::Frame::translation([0.0, 0.0, 0.25]),
-    );
+    // Two tabs: the first join's result is finished, its checks decided,
+    // before the second join's choices are.
+    let mut members = vec![block.into()];
+    for left in [0.75, -0.25] {
+        let corners = [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (0.0, 0.5)];
+        let tab_p = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![
+                LoopProgram::polygon(corners.map(|(x, y)| (left + x, 0.75 + y)))
+                    .expect("finite tab corners"),
+            ],
+            ids: Vec::new(),
+            on: None,
+        }));
+        let tab = r.insert(Node::Extrude {
+            profile: tab_p.into(),
+            distance: len(0.5),
+        });
+        let placed = r.against(
+            block,
+            tab,
+            &editor_core::Frame::translation([0.0, 0.0, 0.25]),
+        );
+        members.push(placed.into());
+    }
     r.insert(Node::Union {
-        members: editor_core::Bodies::spelled(vec![block.into(), placed.into()]),
+        members: editor_core::Bodies::spelled(members),
     });
     let doc = r.doc;
     let field = RangeField::Param(doc.var_named("height").unwrap());
