@@ -23,14 +23,12 @@ fn knots(rng: &mut Rng) -> KnotVector {
     KnotVector::clamped(k, p).unwrap()
 }
 
-/// A net over a box: each point's middle and how far it moves, all
+/// A net over a box: the chart of its middles and how far each point moves, all
 /// together (`sheared`, by its own height times one number) or each
 /// coordinate by its own.
 struct Moving {
-    knots: [KnotVector; 2],
-    base: Vec<[f64; 3]>,
+    still: NurbsSurface<f64>,
     half: Vec<[f64; 3]>,
-    weights: Vec<f64>,
     sheared: bool,
 }
 
@@ -65,22 +63,18 @@ impl Moving {
             .iter()
             .map(|_| if rational { rng.range(0.4, 2.5) } else { 1.0 })
             .collect();
+        let [ku, kv] = knots;
+        let points = base.iter().map(|&[x, y, z]| Point3::new(x, y, z));
         Self {
-            knots,
-            base,
+            still: NurbsSurface::new(ku, kv, points.collect(), weights).unwrap(),
             half,
-            weights,
             sheared,
         }
     }
 
     /// The chart of the net `at` names, enclosed.
     fn chart(&self, at: Vec<Point3<Interval>>) -> NurbsSurface<Interval> {
-        let [ku, kv] = self.knots.clone();
-        let points = self.base.iter().map(|&[x, y, z]| Point3::new(x, y, z));
-        let shell = NurbsSurface::new(ku, kv, points.collect(), self.weights.clone())
-            .unwrap()
-            .included();
+        let shell = self.still.included();
         NurbsSurface::new(
             shell.knot_values_u().clone(),
             shell.knot_values_v().clone(),
@@ -91,8 +85,9 @@ impl Moving {
     }
 
     fn boxed(&self) -> NurbsSurface<Interval> {
-        let net = self.base.iter().zip(&self.half);
-        let bracket = |(p, h): (&[f64; 3], &[f64; 3])| {
+        let net = self.still.control().iter().zip(&self.half);
+        let bracket = |(p, h): (&Point3<f64>, &[f64; 3])| {
+            let p = p.to_array();
             let [x, y, z] =
                 core::array::from_fn(|k| Interval::from_bounds(p[k] - h[k], p[k] + h[k]));
             Point3::new(x, y, z)
@@ -111,8 +106,9 @@ impl Moving {
             }
         };
         let one = step(rng);
-        let net = self.base.iter().zip(&self.half);
+        let net = self.still.control().iter().zip(&self.half);
         let point = net.map(|(p, h)| {
+            let p = p.to_array();
             let [x, y, z] = core::array::from_fn(|k| {
                 let s = if self.sheared { one } else { step(rng) };
                 Interval::point((p[k] + s * h[k]).clamp(p[k] - h[k], p[k] + h[k]))
