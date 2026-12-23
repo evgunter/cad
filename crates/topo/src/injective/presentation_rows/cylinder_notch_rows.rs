@@ -117,14 +117,20 @@ impl Pose {
         both(PI) || (self.phi == 0.0 && (both(FRAC_PI_2) || both(-FRAC_PI_2)))
     }
 
-    /// Whether the two faces lie apart at order one: wherever the cylinders
-    /// cross and the faces do not meet, and, where they are tangent, where
-    /// the two sectors are apart in the tangent plane.
-    fn apart(self) -> bool {
+    /// **How far the two faces stand apart at order one**, as the narrower
+    /// of the angles open between them in the tangent plane where the
+    /// cylinders are tangent, less than zero where the sectors overlap there.
+    /// Where the cylinders cross, faces that do not meet are apart whatever
+    /// the angle.
+    fn room(self) -> f64 {
         if self.phi != 0.0 {
-            return !self.meet();
+            return if self.meet() { -1.0 } else { 1.0 };
         }
-        self.a.1 != self.b.1 && self.a.0 + self.b.0 < TURN
+        if self.a.1 == self.b.1 {
+            -1.0
+        } else {
+            TURN - self.a.0 - self.b.0
+        }
     }
 
     fn surface(self, on: On) -> Surface<Interval> {
@@ -465,13 +471,15 @@ fn a_cylinders_notch_parts_the_partner_it_leaves_room_for() {
     }
 }
 
-/// **A cylinder's notch is certified exactly where the two faces lie apart at
-/// order one** ([`Pose::apart`]), and so never where they meet: at four
-/// places of `V`, each way along the conic, corners from 185° to 350°,
-/// partners from 5° to 350° on either side, either face asked first, the
-/// rows stored turns off one another.
+/// **A cylinder's notch is certified wherever its partner has room, and
+/// never where the two faces meet or lie over one another**
+/// ([`Pose::room`]): at four places of `V`, each way along the conic, corners
+/// from 185° to 350°, partners from 5° to 350° on either side, either face
+/// asked first, the rows stored turns off one another. Room is 10°: a
+/// quadrant's axis leans about 4° off its edge ([`LEANS`]), so a partner
+/// closer than that may be refused.
 #[test]
-fn a_cylinders_notch_is_certified_exactly_where_its_partner_is_apart() {
+fn a_cylinders_notch_is_certified_wherever_its_partner_has_room() {
     let mut told = [0_usize; 2];
     for (i, phi) in [0.0, 0.3, -0.5, 1.0].into_iter().enumerate() {
         for a in [185.0, 215.0, 250.0, 290.0, 325.0, 350.0] {
@@ -487,15 +495,20 @@ fn a_cylinders_notch_is_certified_exactly_where_its_partner_is_apart() {
                 .into_iter()
                 .enumerate()
                 {
-                    let turns = [[0.0; 3], [1.0, 0.0, -1.0], [0.0, 2.0, 1.0]][(i + k) % 3];
                     let p = Pose {
-                        lifts: turns,
+                        lifts: [[0.0; 3], [1.0, 0.0, -1.0], [0.0, 2.0, 1.0]][(i + k) % 3],
                         ..Pose::of(phi, onward, ra * a, rb * b)
                     };
-                    assert!(!(p.apart() && p.meet()), "the fixture: {p:?}");
+                    let room = p.room();
+                    assert!(!(room > 0.0 && p.meet()), "the fixture: {p:?}");
                     let got = p.certified(0.01, k % 2 == 0);
-                    assert_eq!(got, p.apart(), "{p:?}, meeting: {}", p.meet());
-                    told[usize::from(got)] += 1;
+                    if room >= 10.0_f64.to_radians() {
+                        assert!(got, "{p:?}: there is room, {room}");
+                        told[1] += 1;
+                    } else if room <= 0.0 || p.meet() {
+                        assert!(!got, "{p:?}: they meet or overlap");
+                        told[0] += 1;
+                    }
                 }
             }
         }

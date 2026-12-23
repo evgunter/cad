@@ -42,7 +42,7 @@ fn tee() -> AtRestBody<f64> {
     let branch = spin(&rod(0.0, 2.0, 0.0), Vec3::new(1.0, 0.0, 0.0), -FRAC_PI_2);
     let branch = finished("the branch", branch, tol);
     match topo::union(&through, &branch, tol) {
-        Ok(BooleanResult::Body(b)) => b,
+        Ok(BooleanResult::Body(b)) => b.body,
         other => panic!("the tee builds: {other:?}"),
     }
 }

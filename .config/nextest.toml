@@ -3184,6 +3184,8 @@ not (
   (binary_id(sweep::all) & (test(=join_pierce_runs_sweep::a_cube_less_a_pinched_operand_whose_splits_cross_the_seams_faces_builds) | test(=join_pierce_runs_sweep::a_six_crossing_pair_at_the_notchs_shared_corner_builds_in_both_orders))) |
   (binary_id(topo::all) & (test(=clearance_windows_on_a_spline_chart::the_separation_of_two_trimmed_spline_faces_reads_their_faces_alone) | test(=clearance_windows_on_a_spline_chart::a_lamina_through_the_unused_half_of_a_trimmed_spline_chart_is_embedded) | test(=clearance_windows_on_a_spline_chart::no_cell_of_a_trimmed_spline_face_is_dropped_holding_a_face_point))) |
   (binary_id(topo) & test(=injective::presentation_rows::every_cell_the_rim_passes_beside_is_read_on_the_faces_side)) |
+  (binary_id(topo) & test(=injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room)) |
+  (binary_id(sweep::all) & test(=a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes)) |
   (binary_id(topo) & test(=ruled_region::ruled_region_rows::a_cones_circle_legs_read_no_chart_frame_at_the_escalation)) |
   (binary_id(topo) & test(=injective::presentation_rows::a_corner_at_a_vertex_mid_circle_never_certifies_where_it_crosses_the_wall)) |
   (binary_id(topo) & (test(=boolean::face_reading::face_reading_rows::an_interval_crossing_is_read_against_the_trim_or_refused_as_unread) | test(=boolean::face_reading::face_reading_rows::the_face_reading_never_sets_aside_a_window_a_face_point_stands_in_on_a_cap_or_a_wall) | test(=boolean::face_reading::face_reading_rows::the_tiled_reading_never_sets_aside_a_window_a_face_point_stands_in))) |

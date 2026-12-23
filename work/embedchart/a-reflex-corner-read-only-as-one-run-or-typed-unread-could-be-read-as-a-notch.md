@@ -51,3 +51,22 @@ first piece's rectangle, and a quadrant read over that rectangle.
 ## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
 
 Shape only, not re-measured: a sweep of reader sites. The row traces no census ask to any of them.
+
+## On a cylinder, read (2026-12-23, `embedgate/cylinder-notch`)
+
+EMBEDGATE's reflex-corner lane traced the first body to this row: the tee of
+two unit rods whose branch has its seams at the nodes. Its through rod's wall
+turns round 270° at each node between two section arcs, one shared with the
+branch's wall. `present_notch` now reads a cylinder's corner of two conics'
+arcs at a decided angle (`injective::is_notch`), and the tee's walls certify
+(`sweep`'s `a_tees_walls_are_parted_at_its_nodes`).
+
+Still open, all on `probes/reflex-corners-at-the-gate/` of
+`origin/embedgate/reflex-measure`:
+- a cone: a 262° corner of two section ellipses, one shared
+  (`mesh`'s `a_cone_face_met_on_its_axis_meshes_at_every_delta`), and corners
+  of 281° and 296° of a shared ruling and an unshared ellipse (`sweep`'s
+  `two_cones_through_one_apex_build_across_the_pose_families`);
+- a plane's corner of a shared section ellipse and an unshared line, in the
+  same `mesh` test, which `graph_read`'s straight-edge arm reads as one run;
+- a cylinder's corner with an edge that is no conic, or a straight one.
