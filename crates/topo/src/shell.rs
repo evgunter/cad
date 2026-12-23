@@ -375,7 +375,9 @@
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::{decide, gate_measured};
-use geom_core::ladder::{Answering, Climb, FreeOf, Rung, Undecided, argmin_decided, climb};
+use geom_core::ladder::{
+    Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
+};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
     Sign, Tol,
@@ -2948,17 +2950,15 @@ fn band_seam<T: Decide>(
     // side read in band is kept, refusing only where the other winds.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let unwound = climb(Answering::Any, sides, |side| {
-        match winds_once(body, read, side, band) {
-            Ok(true) => Rung::Passes,
-            Ok(false) => Rung::Answers(()),
-            Err(unread) => unread.rung(),
-        }
+        let unwinds = winds_once(body, read, side, band).map(|winds| !winds);
+        Rung::holds(unwinds, (), |unread: &TurnUnread| Ok(unread.refusal()))
     });
     match unwound {
-        Climb::Answered { .. } => Ok(false),
+        Climb::Answered { answer, .. } => answer.map(|()| false),
         Climb::Passed => Ok(true),
-        Climb::Undecided(unread) => Err(unread.into()),
+        Climb::Undecided(unread) => Err(unread),
     }
+    .map_err(ShellError::from)
 }
 
 /// Why a cycle's turn about its chart's axis was not read
@@ -2972,13 +2972,12 @@ enum TurnUnread {
 }
 
 impl TurnUnread {
-    /// The reading as a ladder keeps it: a margin by its own standing,
-    /// an edge with no image as a limit.
-    fn rung<A>(self) -> Rung<A, Self> {
+    /// What the reading is to a ladder: a margin by its own standing, an
+    /// edge with no image a limit.
+    fn refusal(&self) -> Refusal {
         match self {
-            Self::Undecided(diag) if diag.margin.is_invalid() => Rung::Blocked(self),
-            Self::Undecided(_) => Rung::InBand(self),
-            Self::NoImage(_) => Rung::Blocked(self),
+            Self::Undecided(diag) => Refusal::Margin(*diag),
+            Self::NoImage(_) => Refusal::Limit,
         }
     }
 }
@@ -3016,6 +3015,25 @@ fn edge_turn<T: Decide>(
     Ok(image.eval(t1).x - image.eval(t0).x)
 }
 
+/// The least of `levers`, a cycle's vertices' distances from its chart's
+/// axis; `None` where one of them is on the axis, or there are none.
+///
+/// # Errors
+///
+/// A lever in band, where none is on the axis.
+fn least_lever<T: Decide>(levers: &[T], band: Band) -> Result<Option<T>, Indeterminate> {
+    // Any vertex on the axis answers, whatever another read.
+    // any-climb: pin — a_vertex_on_the_axis_answers_past_one_in_band_of_it
+    let on_axis = climb(Answering::Any, levers, |&lever| {
+        let sign = decide("shell_chart_lever", Margin::of(lever), band);
+        Rung::of_reading(sign.map(|sign| (sign != Sign::Positive).then_some(())))
+    });
+    match on_axis.into_reading()? {
+        Some(()) => Ok(None),
+        None => Ok(levers.iter().copied().reduce(T::min)),
+    }
+}
+
 /// Whether the closed run of half-edges `cycle` winds `chart`'s `u` once.
 /// A cycle with a vertex on the axis (no lever to read an angle by) does
 /// not.
@@ -3035,21 +3053,16 @@ fn winds_once<T: Decide>(
     cycle: &[HeKey],
     band: Band,
 ) -> Result<bool, TurnUnread> {
-    // Every vertex's lever first: an edge ending on the axis may have no
-    // image, and the cycle does not wind whatever it turns.
-    let mut least: Option<T> = None;
-    for &he in cycle {
-        let half = proven(&body.half_edges, he, EntityId::HalfEdge);
-        let start = body.linked_vertex_point(half.start, EntityId::HalfEdge(he), "start");
-        let lever = chart.radial(start);
-        if decide("shell_chart_lever", Margin::of(lever), band).map_err(TurnUnread::Undecided)?
-            != Sign::Positive
-        {
-            return Ok(false);
-        }
-        least = Some(least.map_or(lever, |l| l.min(lever)));
-    }
-    let Some(lever) = least else {
+    // The levers first: an edge ending on the axis may have no image, and
+    // the cycle does not wind whatever it turns.
+    let levers: Vec<T> = cycle
+        .iter()
+        .map(|&he| {
+            let start = proven(&body.half_edges, he, EntityId::HalfEdge).start;
+            chart.radial(body.linked_vertex_point(start, EntityId::HalfEdge(he), "start"))
+        })
+        .collect();
+    let Some(lever) = least_lever(&levers, band).map_err(TurnUnread::Undecided)? else {
         return Ok(false);
     };
     let mut turn = T::zero();
@@ -3137,17 +3150,15 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     // refusing only where no cycle winds.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let wound = climb(Answering::Any, &cycles, |cycle| {
-        match winds_once(body, (surface, &chart), cycle, band) {
-            Ok(true) => Rung::Answers(()),
-            Ok(false) => Rung::Passes,
-            Err(unread) => unread.rung(),
-        }
+        let winds = winds_once(body, (surface, &chart), cycle, band);
+        Rung::holds(winds, (), |unread: &TurnUnread| Ok(unread.refusal()))
     });
     match wound {
-        Climb::Answered { .. } => Ok(true),
+        Climb::Answered { answer, .. } => answer.map(|()| true),
         Climb::Passed => Ok(false),
-        Climb::Undecided(unread) => Err(unread.into()),
+        Climb::Undecided(unread) => Err(unread),
     }
+    .map_err(ShellError::from)
 }
 
 /// The edges both of whose sides bound faces of `faces` — the seams a

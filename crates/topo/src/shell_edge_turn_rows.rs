@@ -1,4 +1,4 @@
-//! Rows for [`super::edge_turn`]: the turn of a closed carrier about its
+//! Rows for [`super::edge_turn`] and [`super::least_lever`]: the turn of a closed carrier about its
 //! chart's axis, where the axis pierces the carrier's plane within a
 //! twelfth of its radius of it. Each carrier is read from every seam, so
 //! some reading has the axis past the chord of any fixed spacing of
@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use super::edge_turn;
+use super::{edge_turn, least_lever};
 use core::f64::consts::{FRAC_1_SQRT_2, TAU};
 use geom::{Curve3, Frame, Surface};
 use geom_core::{Band, Point3, Size, Tol, Vec3};
@@ -128,4 +128,16 @@ fn an_ellipse_on_a_cone_turns_once_however_long_it_is() {
             );
         }
     }
+}
+
+/// **A vertex on the axis answers past one in band of it**: such a cycle
+/// does not wind, whatever its other vertices read. With none on the
+/// axis the one in band refuses, and with neither the least is answered.
+#[test]
+fn a_vertex_on_the_axis_answers_past_one_in_band_of_it() {
+    let band = band();
+    let in_band = 0.5 * (band.zero() + band.escalate());
+    assert!(matches!(least_lever(&[1.0, in_band, 0.0], band), Ok(None)));
+    assert!(least_lever(&[1.0, in_band], band).is_err());
+    assert_eq!(least_lever(&[1.0, 0.5, 2.0], band).ok(), Some(Some(0.5)));
 }
