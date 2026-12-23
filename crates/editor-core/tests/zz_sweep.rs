@@ -381,6 +381,32 @@ fn zz_width() {
             &EvalOptions::default(),
             tol,
         );
+        if std::env::var_os("ZZ_SUBJ").is_some() {
+            for id in &f.order {
+                let assembled = doc
+                    .node(*id)
+                    .is_some_and(|n| format!("{n:?}").starts_with("Assemble"));
+                let Some(v) = f.value(*id).filter(|_| assembled) else {
+                    continue;
+                };
+                let Ok(framed) = v.payload.one_body() else {
+                    continue;
+                };
+                let body = framed.body();
+                let at = |k| {
+                    body.vertex_points()
+                        .find(|(v, _)| *v == k)
+                        .map(|(_, p)| [p.x, p.y, p.z])
+                };
+                for (k, _) in body.edges() {
+                    let ends = body.edge_vertices(k).map(|(a, b)| (a, at(a), b, at(b)));
+                    println!("  EDGE {k:?} {ends:?}");
+                }
+                for (k, _) in body.faces() {
+                    println!("  FACE {k:?} {:?}", topo::query::face_surface_kind(body, k));
+                }
+            }
+        }
         let t = std::time::Instant::now();
         geom_core::sym::with_session_rules(
             DriveConfig::default().symbolic.budget(),

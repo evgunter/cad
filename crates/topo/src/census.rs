@@ -4335,6 +4335,9 @@ impl<T: Decide> EfPair<'_, T> {
                 // layer's interference evidence); the crossing
                 // rung [`ee_cross_backed`] is the in-contact-plane
                 // case and does not reach here.
+                geom_core::k_stats::zz_subject(|| {
+                    format!("pierce edge {:?} face {:?}", e.key, f.key)
+                });
                 let Some(span) = pierce_span(e, f, self.r, self.band, errors) else {
                     return;
                 };
@@ -6275,6 +6278,7 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
     eb: &EdgeGeo<T>,
     errors: &mut Vec<ValidationError>,
 ) {
+    geom_core::k_stats::zz_subject(|| format!("edges {:?} {:?}", ea.key, eb.key));
     let cells = (EntityId::Edge(ea.key), EntityId::Edge(eb.key));
     let sides = [ea.f_plus, ea.f_minus];
     let sides = (&sides[..], &[eb.f_plus, eb.f_minus][..]);
@@ -6507,6 +6511,7 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     (b, sides_b): (EdgeKey, (FaceKey, FaceKey)),
     errors: &mut Vec<ValidationError>,
 ) {
+    geom_core::k_stats::zz_subject(|| format!("curved edges {a:?} {b:?}"));
     let Some(Some(met)) = curved::interiors_meeting(body, a, b, band, errors) else {
         return;
     };

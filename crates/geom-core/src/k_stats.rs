@@ -865,6 +865,17 @@ fn record_verdict(verdict: Verdict) {
     });
 }
 
+thread_local! {
+    static ZZ: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// Harness: names what the next escalations are about.
+pub fn zz_subject(what: impl FnOnce() -> String) {
+    if std::env::var_os("ZZ_SUBJ").is_some() {
+        ZZ.with(|z| *z.borrow_mut() = what());
+    }
+}
+
 /// Pushes one indeterminate outcome onto the innermost open frame and
 /// hands it back — **the only place this channel is MINTED**, so an
 /// escalation that reaches a caller from inside a bracket is on that
@@ -886,6 +897,14 @@ fn record_verdict(verdict: Verdict) {
 /// returned — the same posture every other decision has outside a
 /// bracket (module docs).
 fn record_escalation(source: Indeterminate) -> Indeterminate {
+    if std::env::var_os("ZZ_SUBJ").is_some() {
+        eprintln!(
+            "SUBJ {:?} {:?} | {}",
+            source.predicate,
+            source.margin,
+            ZZ.with(|z| z.borrow().clone())
+        );
+    }
     FRAMES.with(|f| {
         if let Some(top) = f.borrow_mut().last_mut() {
             top.recorded.escalations.push(Escalation { source });
