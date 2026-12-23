@@ -5,7 +5,7 @@ title: a boolean witness yields its own Decision, so a site cannot raise another
 status: open
 opened: 2026-12-11
 priority: P4
-cost: L
+cost: H
 design: true
 refs: [8965, census-offer-rows-snapshot-retires]
 ---
