@@ -399,7 +399,8 @@
 //!   under the surface for 1.7 m, 0.72 ε deep at most, and is read as over it;
 //!   at `−2.5ε·x + ε·x²` it is 1.56 ε deep and is not read. How far the two
 //!   part is not read there: at the vertex it is tier 3's tie, or its side
-//!   of the edge off the face, which the reading is held to
+//!   of the edge off the face (never a cone's, [`outside`]), which the
+//!   reading is held to
 //!   ([`held_to_ties`]); over the rest of the cell the
 //!   bend's one sign keeps the side rising;
 //! - **beside a chart's collapsed side**, where a corner's sine is read one
@@ -22371,8 +22372,13 @@ fn along_of_end<'a>(
 /// rises out of the solid the carrier bounds, as its chart's normal does: the
 /// sign [`geom_brep::implicit_residual`] has, by which tier 3 read the edge's
 /// clear point ([`crate::edge_in_corner`]). The face's sense turns either.
-/// `None` for a cone, whose `ψ` has its nappe's sign, and for a separator
-/// that is no carrier: no edge along such a face is read ([`held_to_ties`]).
+///
+/// **`None` for a cone.** Tier 3 read the clear point by the double cone,
+/// whichever nappe is nearer, and `ψ` is one nappe's: inside the other nappe
+/// the two have opposite signs. The chart's normal also turns over from one
+/// nappe to the other, so the face's sense names a side of its nappe and not
+/// of the carrier. An edge along a cone face is left unread, and its pair
+/// refused. `None` too for a separator that is no face's carrier.
 fn outside(sep: &Piece<'_>, psi: &Psi) -> Option<Sign> {
     let Psi::Carrier(
         Implicit::Plane { .. }
@@ -37838,6 +37844,127 @@ mod presentation_rows {
             };
             assert_eq!(outside(&sep, &through), None, "no face's carrier");
         }
+    }
+
+    /// **The side of a carrier tier 3's fact names is the side `ψ` has**
+    /// ([`outside`]), for a plane, a cylinder, a sphere and a ring torus, one
+    /// whose hole nearly closes among them, each frame tilted off the axes,
+    /// under either sense of the face. Off each surface along its chart's normal, out
+    /// and in, three signs agree: `ψ`'s, the residual's tier 3 read the
+    /// edge's clear point by, and the normal's own, which its bend was read
+    /// against; turned by the sense, they are [`outside`]'s. `ψ` and the
+    /// residual agree at the points far from the surface too: on the axis,
+    /// at the centre of the torus's hole, over it, and beyond. A cone's do
+    /// not, inside the nappe the face is not on, and none is read. Red if a
+    /// kind's sign, or the sense, is turned over, or a cone is read.
+    #[test]
+    fn the_side_a_faces_sense_names_is_the_side_of_its_carrier() {
+        let tol = geom_core::Tol::witness();
+        let unit = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z)).normalize();
+        let axis = unit(1.0, 2.0, 3.0);
+        let c = Point3::new(iv0(0.3), iv0(-0.2), iv0(0.1));
+        let across = unit(2.0, -1.0, 0.0);
+        let frame = geom::Frame::new(c, axis, across);
+        let radius = |r: f64| geom::Radius::fixture(iv0(r), tol);
+        let torus = |major: f64, minor: f64| Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(iv0(major), iv0(minor), tol),
+        };
+        let sign = |x: Interval| match (x.lo() > 0.0, x.hi() < 0.0) {
+            (true, _) => Sign::Positive,
+            (_, true) => Sign::Negative,
+            _ => panic!("a sign: {x:?}"),
+        };
+        let turned = |s: Sign| match s {
+            Sign::Positive => Sign::Negative,
+            Sign::Negative => Sign::Positive,
+            Sign::Zero => Sign::Zero,
+        };
+        let piece = |surface: &Surface<Interval>, sense, read: &dyn Fn(&Piece<'_>)| {
+            let mut b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+            b.sense = sense;
+            read(&about_vertex_1(surface, &b, &two_edges_and_vertex_1(), 0.5));
+        };
+        // Each with how far in along its normal keeps to that side.
+        for (what, surface, depth) in [
+            ("a plane", Surface::Plane { frame }, 0.5),
+            (
+                "a cylinder",
+                Surface::Cylinder {
+                    frame,
+                    radius: radius(1.0),
+                },
+                0.5,
+            ),
+            (
+                "a sphere",
+                Surface::Sphere {
+                    frame,
+                    radius: radius(1.0),
+                },
+                0.5,
+            ),
+            ("a torus", torus(2.0, 0.5), 0.25),
+            ("a torus nearly a horn", torus(1.0, 0.99), 0.25),
+        ] {
+            let sense = geom_brep::FaceSense::ALONG;
+            piece(&surface, sense, &|sep| {
+                let psi = Psi::Carrier(implicit_of(sep, band()).unwrap());
+                let read = |p| sign(psi.value(p).unwrap());
+                let tier3 = |p| sign(geom_brep::implicit_residual(&surface, p));
+                for (u, v) in [(0.3, 0.2), (2.0, 1.2), (4.0, -1.0), (5.5, 0.9)] {
+                    let jet = surface.point_jet(u, v);
+                    let n = jet.du.cross(jet.dv).normalize();
+                    for (step, side) in [
+                        (depth, Sign::Positive),
+                        (-depth, Sign::Negative),
+                        (1e-3, Sign::Positive),
+                        (-1e-3, Sign::Negative),
+                    ] {
+                        let p = jet.point + n * iv0(step);
+                        assert_eq!(read(p), side, "{what}, ψ at ({u}, {v}), {step}");
+                        assert_eq!(tier3(p), side, "{what}, tier 3 at ({u}, {v}), {step}");
+                    }
+                }
+                for (h, rho) in [(0.0, 0.0), (0.3, 0.0), (0.0, 0.005), (3.0, 0.0), (0.0, 9.0)] {
+                    let p = c + axis * iv0(h) + across * iv0(rho);
+                    if !matches!(surface, Surface::Plane { .. }) {
+                        assert_eq!(read(p), tier3(p), "{what}, {h} up and {rho} out");
+                    }
+                }
+            });
+            for (sense, out) in [
+                (geom_brep::FaceSense::ALONG, Sign::Positive),
+                (geom_brep::FaceSense::AGAINST, Sign::Negative),
+            ] {
+                piece(&surface, sense, &|sep| {
+                    let psi = Psi::Carrier(implicit_of(sep, band()).unwrap());
+                    assert_eq!(outside(sep, &psi), Some(out), "{what}, {sense:?}");
+                });
+            }
+        }
+        let (cos, sin) = (iv0(0.8), iv0(0.6));
+        let up = Implicit::Cone {
+            apex: c,
+            axis: frame.axis_unit(),
+            cos,
+            sin,
+            nappe: iv0(1.0),
+        };
+        let cone = Surface::Cone {
+            frame,
+            half_angle: geom::HalfAngle::fixture(iv0(0.6_f64.asin())),
+        };
+        let psi = Psi::Carrier(up);
+        let below = c + axis * iv0(-1.0);
+        assert_eq!(
+            sign(psi.value(below).unwrap()),
+            turned(sign(geom_brep::implicit_residual(&cone, below))),
+            "inside the other nappe"
+        );
+        piece(&cone, geom_brep::FaceSense::ALONG, &|sep| {
+            assert_eq!(outside(sep, &psi), None, "a cone");
+        });
     }
 
     /// **A face with no edge along the other's surface is owed no tie and is
