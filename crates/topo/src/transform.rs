@@ -615,8 +615,12 @@ fn mapped_image<T: Real>(
 /// `−u0 − σμ·atan2(f, d) = u0′ + σμ·atan2(f, −d)` with
 /// `u0′ = −u0 − σμπ`, since `atan2(f, −d) = π − atan2(f, d)` for the
 /// `f > 0` of the two-oval regime; its minor angle, its sense and its
-/// torus are unmoved. Every other image on an analytic chart has its
-/// azimuth negated, and one on a plane or a net is unmoved.
+/// torus are unmoved. A projected image has no restatement: it holds its
+/// carrier in the chart's frame and reads the azimuth off it, with no
+/// sign to reverse, so it is returned as it is, no image of the mapped
+/// carrier until the mirror places it ([`crate::mirror`] step 4). Every
+/// other image on an analytic chart has its azimuth negated, and one on a
+/// plane or a net is unmoved.
 ///
 /// # Errors
 ///
@@ -656,6 +660,7 @@ fn reflected_image<T: Real>(
         });
     }
     match class {
+        OrientationClass::Analytic if matches!(p, Pcurve::Projected(_)) => Ok(p.clone()),
         OrientationClass::Analytic => p
             .map_affine(geom_brep::ChartMap {
                 u: geom_brep::AxisMap::reflect(),
@@ -1008,8 +1013,10 @@ mod tests {
     /// ([`geom_brep::Pcurve::placed_again`], [`crate::mirror`] step 4):
     /// a rim of a cylinder (a shared row's image) and an oblique circle
     /// of a sphere (a projected image), over a quarter turn, reflected
-    /// across a generic plane. The restated image, its azimuth negated,
-    /// is refused at `FidelityU`; the placed one certifies.
+    /// across a generic plane. The rim's restated image, its azimuth
+    /// negated, is refused at `FidelityU`, a whole period off; the
+    /// projected one, which has no restatement, is refused as a miss. Each
+    /// certifies once placed.
     #[test]
     fn a_reflected_image_certifies_once_placed_again() {
         use geom_brep::EnvelopeTerm;
@@ -1030,9 +1037,10 @@ mod tests {
         );
         let rim = geom::Frame::new(Point3::new(0.0, 0.0, 0.7), Vec3::unit_z(), Vec3::unit_x());
         let (t0, t1) = (1.0, 1.0 + core::f64::consts::FRAC_PI_2);
-        for (what, wall, carrier) in [
+        for (what, refused, wall, carrier) in [
             (
                 "a cylinder's rim",
+                PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
                 Surface::Cylinder {
                     frame: upright,
                     radius: geom::Radius::fixture(1.0, tol),
@@ -1041,6 +1049,7 @@ mod tests {
             ),
             (
                 "a sphere's oblique circle",
+                PcurveCheck::MapResidual,
                 Surface::Sphere {
                     frame: upright,
                     radius: geom::Radius::fixture(1.0, tol),
@@ -1057,10 +1066,7 @@ mod tests {
             assert!(
                 matches!(
                     refusal,
-                    Err(PcurveCertifyError::ResidualExceeded {
-                        check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
-                        ..
-                    })
+                    Err(PcurveCertifyError::ResidualExceeded { check, .. }) if check == refused
                 ),
                 "{what}, restated: {refusal:?}"
             );

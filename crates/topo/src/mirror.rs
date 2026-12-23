@@ -41,14 +41,17 @@
 //!    than restated: by the finish that takes the image, or by the
 //!    reflection arm of [`crate::FinishedBody::moved`].
 //! 4. **The images a description states, placed again.** A description
-//!    is not dropped with the rows, and an image it states is read as a
-//!    row is, against the image the mint places (C4), in two of its
-//!    forms: a shared row's on an analytic wall, and a projected image.
-//!    Each is derived again from the mapped carrier on the mapped chart
-//!    ([`geom_brep::Pcurve::placed_again`]), at the caller's band, since
-//!    which period an angle belongs to is placement's to decide. Every
-//!    other stated image is read by its miss in space, which a whole
-//!    period does not move, and stays as step 1 restates it.
+//!    is not dropped with the rows, and two of the forms it states an
+//!    image in are not this body's as step 1 leaves them. A shared
+//!    row's on an analytic wall is read as a row is, against the image
+//!    the mint places (C4), and its negated azimuth stands off that one
+//!    as a row's does. A projected image on an analytic chart holds its
+//!    carrier in the chart's frame and has no restatement. Each is
+//!    derived again from the mapped carrier on the mapped chart
+//!    ([`geom_brep::Pcurve::placed_again`]), at the caller's band,
+//!    since which period an angle belongs to is placement's to decide.
+//!    Every other stated image is read by its miss in space, which a
+//!    whole period does not move, and stays as step 1 restates it.
 //!
 //! The net effect, face by face: a plane's normal is `M·n` and its chart
 //! `v` reversed; an analytic face keeps its `sense` and its chart's
@@ -143,10 +146,10 @@ pub fn mirror_body<T: Decide>(
     Ok(inside_out.reverted())
 }
 
-/// Places again every image an edge's description states and a
-/// certificate reads against the mint's placement (module docs, step 4).
-/// Each certificate is carried as the map carried it: the placed image
-/// names the restated one's points.
+/// Places again every image an edge's description states that the map
+/// does not restate as this body's (module docs, step 4). Each
+/// certificate is carried as the map carried it: it states distances of
+/// the source's locus, and the placed image is that locus's own.
 fn place_stated_images<T: Decide>(body: &mut Body<T>, band: Band) -> Result<(), TransformError> {
     let edges: Vec<(EdgeKey, crate::geometry::CurveKey)> =
         body.edges().map(|(k, e)| (k, e.curve)).collect();
