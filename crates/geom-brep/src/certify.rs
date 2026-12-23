@@ -4949,7 +4949,7 @@ const PLANES_LINE_SINE: f64 = 0.25;
 /// Two readings pass it over. The sine between the normals conditions the
 /// direction as the length conditions the chord's, so below
 /// [`PLANES_LINE_SINE`] the chord is drawn (`planes_line_sine`, metred by
-/// the chord's length: a choice, ledger row F60). And the line has to hold
+/// the chord's length: a choice, ledger row F61). And the line has to hold
 /// the edge ([`line_holds`]): where a vertex stands off the planes by more
 /// than the slack, the chord reaches both and the line does not.
 pub fn planes_segment<T: Decide>(
@@ -4961,7 +4961,7 @@ pub fn planes_segment<T: Decide>(
     let across = planes[0].normal().cross(planes[1].normal());
     let chord = ends.1 - ends.0;
     let conditioned = (across.norm() - T::from_f64(PLANES_LINE_SINE)) * chord.norm();
-    if choose("planes_line_sine", Margin::of(conditioned), "F60") != Pick::Positive {
+    if choose("planes_line_sine", Margin::of(conditioned), "F61") != Pick::Positive {
         return None;
     }
     segment_along(

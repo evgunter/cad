@@ -2644,7 +2644,7 @@ Flagged, NOT fixed here (dispositions):
   `topo` `boolean::edge_join::join_door`'s four on an edge's line, and
   `a_glued_class_is_read_whole::a_bump_under_eps_merges_onto_a_record_that_holds_it`.
 
-- **F60** (added by BOXFINISH's section-line unit) `planes_line_sine` —
+- **F61** (added by BOXFINISH's section-line unit) `planes_line_sine` —
   `geom-brep/src/certify.rs` `planes_segment`: the sine between two
   planes' normals less a quarter, times the length of the chord between a
   section edge's ends, metres: how much further than a quarter of its
@@ -2659,7 +2659,7 @@ Flagged, NOT fixed here (dispositions):
   Logged, a box that straddles the quarter would leave an
   escalation where the chord is certified.
 
-  **Carried as `k_stats::choose(.., "F60")`**, its tie drawing the chord.
+  **Carried as `k_stats::choose(.., "F61")`**, its tie drawing the chord.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `geom-brep` `certify::tests::a_line_is_taken_from_two_planes_where_they_condition_it`;
   `topo` `chord_join::planes_chord_rows`.
