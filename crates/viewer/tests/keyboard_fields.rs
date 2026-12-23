@@ -186,6 +186,71 @@ fn tab_from_one_placement_row_to_the_next_selects_its_text() {
     assert!(d.shows("9 mm") && d.shows("8 mm"), "{}", d.dump());
 }
 
+/// **A placement row that refused its text keeps to the rule**: Enter
+/// leaves it with the text standing, Tab and Shift+Tab go on from it and
+/// come back, an Enter there opens it to be typed over, and one Escape
+/// puts back what the row held, whether the keyboard is in it or on
+/// nothing. Red on the refused text kept, or on `New…` after Tab.
+#[test]
+fn the_rule_holds_over_a_placement_rows_refused_text() {
+    const REFUSED: &str = "nonsense(";
+    let mut d = three_slides("keyboard-refused");
+    let refuse = |d: &mut Driver, was: &str| {
+        tab_to(d, was);
+        press(d, Key::Enter);
+        type_over(d, REFUSED);
+        assert!(d.shows(REFUSED) && !d.shows(was), "{}", d.dump());
+        assert_eq!(d.focused(), None, "Enter leaves it");
+    };
+    refuse(&mut d, "8 mm");
+    assert_eq!(walk(&mut d, &[TAB]), [Some("6 mm".to_owned())]);
+    assert_eq!(walk(&mut d, &[BACK]), [Some(REFUSED.to_owned())]);
+    press(&mut d, Key::Enter);
+    assert_eq!(d.focused().as_deref(), Some(REFUSED), "Enter opens it");
+    type_over(&mut d, "7 mm");
+    assert!(d.shows("7 mm") && !d.shows(REFUSED), "{}", d.dump());
+
+    refuse(&mut d, "7 mm");
+    press(&mut d, Key::Escape);
+    assert!(d.shows("7 mm") && !d.shows(REFUSED), "{}", d.dump());
+    assert_eq!(walk(&mut d, &[TAB]), [Some("6 mm".to_owned())]);
+
+    refuse(&mut d, "7 mm");
+    walk(&mut d, &[TAB, BACK]);
+    press(&mut d, Key::Enter);
+    d.type_text("99").expect("typed");
+    press(&mut d, Key::Escape);
+    assert!(d.shows("7 mm") && !d.shows(REFUSED), "{}", d.dump());
+    assert_eq!(d.focused(), None, "Escape leaves it");
+    assert_eq!(walk(&mut d, &[TAB]), [Some("6 mm".to_owned())]);
+}
+
+/// **A drag of a placement row leaves the keyboard on nothing**, and what
+/// it wrote is a row like any other: Tab reaches it and Enter opens it.
+/// Red on a keyboard that the drag left somewhere.
+#[test]
+fn a_placement_row_that_was_dragged_keeps_to_the_rule() {
+    let mut d = three_slides("keyboard-dragged");
+    let from = d.find("8 mm", 0).expect("the row");
+    d.drag(
+        from,
+        from + Vec2::new(40.0, 0.0),
+        PointerButton::Primary,
+        Modifiers::NONE,
+        8,
+    )
+    .expect("dragged");
+    assert!(!d.shows("8 mm"), "the premise: {}", d.dump());
+    assert_eq!(d.focused(), None);
+    tab_to(&mut d, "6 mm");
+    let back = walk(&mut d, &[BACK]);
+    press(&mut d, Key::Enter);
+    assert_eq!(vec![d.focused()], back, "Enter opens it");
+    type_over(&mut d, "9 mm");
+    assert!(d.shows("9 mm"), "{}", d.dump());
+    assert_eq!(walk(&mut d, &[TAB]), [Some("6 mm".to_owned())]);
+}
+
 /// **A press of the pointer ends the walk**: Tab then starts where egui
 /// starts it, at the window's first control. Red if the field left by
 /// Enter is gone on from after a click elsewhere, which would take the
