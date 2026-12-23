@@ -4325,3 +4325,34 @@ round after the review myself. The report is `reviews/10006.md` on
   moves when it comes or goes.
 - New rows: `a-failure-callout-is-drawn-over-the-axes-and-the-scale-bar`,
   `split-and-mirror-do-not-draw-the-plane-they-take`.
+
+**13:19Z. The menus by keyboard, and a driver that refuses a greyed control**
+(PR 10089; my own read of the diff: every menu goes through one door, and a
+test over the source holds that). `Tab` reaches a menu's first entry,
+`Enter` on it closes the menu, and taking a tool's offer from the keyboard
+puts the keyboard on the commit.
+
+- The script driver's `click` now fails on a greyed control, and says why it
+  is greyed. Three tests had pressed one unnoticed. One of them undid with
+  Ctrl+Z, which the app did not have, so that arm had tested nothing.
+- A menu inside a menu still has the empty stop
+  (`a-menu-in-a-menu-has-an-empty-tab-stop`).
+- The hand to the commit has no test of its own for a pattern's member, nor
+  for a split's half outside the Boolean tool. They use the same door.
+
+**14:10Z. A path's next step is one press** (PR 10080, one full review, and my own
+read of the round after it). Landed on a full local run of the viewer's suite
+merged with main. The report is `reviews/10080.md` on `ux/briefs`.
+
+- **The rule for a button that loses something** now covers the pointer that
+  was there first. Such a button waits until the pointer has left it and come
+  back, whether the button arrived or what covered it closed. The review
+  found that a menu closing under a hand that moves a little let the press
+  through.
+- **What two verbs share has one home** (`Shared`, `crates/viewer/src/sketch.rs`).
+  The first version kept the numbers and lost the way an arc turns, since a
+  second rule knew about sides.
+- **The end that is kept is where the step ended**, since the next row starts
+  there. So `arc, fillet corner, arc` made a line keeps its second arc's end.
+- An end that is kept can be one the new verb refuses. The row then says so,
+  with the typed numbers still in it.

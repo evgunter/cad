@@ -15,7 +15,7 @@
 use crate::fixture::{self, insert, step};
 use editor_core::{
     Bodies, BodyRead, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeValue,
-    FreeVar, MeasurePrimitive, Node, NodeResult, Operand, OwnRecord, ProfileDoc, RecipeNodeId,
+    FreeVar, MeasurePrimitive, Node, NodeStanding, Operand, OwnRecord, ProfileDoc, RecipeNodeId,
     RoleSeg, StableName, UnitSym, VarDecl, VarId, VarName,
 };
 use geom_core::{Interval, Tol};
@@ -119,12 +119,19 @@ fn set(doc: ProfileDoc, name: &str, value: FreeValue) -> ProfileDoc {
     .0
 }
 
+/// A node's whole result, as its `Debug`: what stands for it, and a
+/// failure's own error.
+fn held<T: OwnRecord>(ev: &Evaluation<T>, id: RecipeNodeId) -> String {
+    format!(
+        "{:?} {:?}",
+        ev.stand(id),
+        crate::fixture::own_failure(ev, id)
+    )
+}
+
 /// Every node's whole result, as its `Debug`.
 fn whole<T: OwnRecord>(ev: &Evaluation<T>) -> Vec<(RecipeNodeId, String)> {
-    ev.order
-        .iter()
-        .map(|id| (*id, format!("{:?}", ev.nodes.get(id))))
-        .collect()
+    ev.order.iter().map(|id| (*id, held(ev, *id))).collect()
 }
 
 /// The served evaluation of `after` over `prior` is the fresh one, on
@@ -273,14 +280,14 @@ fn an_index_out_of_range_and_back() {
     let (doc, _, tall) = tall_of(doc, Formula::count(2));
     let (doc, reader) = union(doc, vec![BodyRead::indexed(tall, vec![named_count("n")])]);
     let one = evaluate::<f64>(&doc, None);
-    assert!(one.value(reader).is_some(), "{:?}", one.result(reader));
+    assert!(one.value(reader).is_some(), "{:?}", one.stand(reader));
     let out = set(doc, "n", FreeValue::Count(2));
     served_is_fresh::<f64>(&one, &out, "tall[n], n = 2 over n = 1");
     let refused = evaluate::<f64>(&out, Some(&one));
     assert!(
-        matches!(refused.nodes.get(&reader), Some(NodeResult::Failed(_))),
+        matches!(refused.usable(reader), Err(NodeStanding::Failed { .. })),
         "out of range refuses: {:?}",
-        refused.result(reader)
+        refused.stand(reader)
     );
     let back = set(out, "n", FreeValue::Count(0));
     served_is_fresh::<f64>(&refused, &back, "tall[n], n = 0 over n = 2");
@@ -378,9 +385,9 @@ fn a_top_vertex(doc: &ProfileDoc, tall: RecipeNodeId) -> StableName {
             let [RoleSeg::Member { of, .. }] = name.path.as_slice() else {
                 return None;
             };
-            let editor_core::Entry::Unique(editor_core::EntityRef {
+            let editor_core::names::Entry::Unique(editor_core::names::EntityRef {
                 body: 0,
-                key: editor_core::EntityKey::Vertex(v),
+                key: editor_core::names::EntityKey::Vertex(v),
             }) = entry
             else {
                 return None;
@@ -524,9 +531,9 @@ fn member_faces(doc: &ProfileDoc, tall: RecipeNodeId) -> Vec<StableName> {
             };
             matches!(
                 entry,
-                editor_core::Entry::Unique(editor_core::EntityRef {
+                editor_core::names::Entry::Unique(editor_core::names::EntityRef {
                     body: 0,
-                    key: editor_core::EntityKey::Face(_),
+                    key: editor_core::names::EntityKey::Face(_),
                 })
             )
             .then(|| (**of).clone())
@@ -561,16 +568,13 @@ fn a_mirror_across_another_member_of_its_own_family() {
         assert_eq!(doc.node_reach(reader).chain(), Some(&[k][..]));
         let prior = evaluate::<f64>(&doc, None);
         assert!(
-            matches!(
-                prior.result(reader),
-                Some(editor_core::NodeResult::Members(_))
-            ),
+            matches!(prior.stand(reader), Ok(editor_core::Stand::Family(_))),
             "{face:?}: the mirror builds once per member: {:?}",
-            prior.result(reader)
+            prior.stand(reader)
         );
         let after = set(doc, "p", FreeValue::Continuous(0.5));
         let fresh = evaluate::<f64>(&after, None);
-        let at = |ev: &Evaluation<f64>| format!("{:?}", ev.nodes.get(&reader));
+        let at = |ev: &Evaluation<f64>| held(ev, reader);
         if at(&prior) != at(&fresh) {
             moved += 1;
         }
@@ -603,9 +607,9 @@ fn a_split_by_another_member_of_its_own_family() {
         let (doc, reader) = insert(doc.clone(), node);
         let ev = evaluate::<f64>(&doc, None);
         assert!(
-            matches!(ev.result(reader), Some(editor_core::NodeResult::Members(_))),
+            matches!(ev.stand(reader), Ok(editor_core::Stand::Family(_))),
             "{face:?}: the split builds once per member: {:?}",
-            ev.result(reader)
+            ev.stand(reader)
         );
     }
 }
@@ -638,7 +642,7 @@ fn a_mirror_across_another_members_face() {
         let prior = evaluate::<f64>(&doc, None);
         let after = set(doc, "p", FreeValue::Continuous(0.5));
         let fresh = evaluate::<f64>(&after, None);
-        let at = |ev: &Evaluation<f64>| format!("{:?}", ev.nodes.get(&reader));
+        let at = |ev: &Evaluation<f64>| held(ev, reader);
         if at(&prior) != at(&fresh) {
             moved += 1;
         }
