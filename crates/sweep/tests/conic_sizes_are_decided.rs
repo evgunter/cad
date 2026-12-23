@@ -211,7 +211,7 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
     };
     assert_eq!(spine, 0.0, "the spine on the axis");
     let band = Band::linear(Tol::witness()).unwrap();
-    let got = sweep::blend::battery::spine_regularity(
+    let got = sweep::blend::spine_regularity(
         record.band.spine(),
         tube,
         (sweep::blend::Meet::Edge(topo::EdgeKey::default()), band),

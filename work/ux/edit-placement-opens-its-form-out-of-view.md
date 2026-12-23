@@ -24,6 +24,22 @@ each of the next four frames
   product. In PR 9819's review the button there was `Add to the
   product`.
 
+**The first half does not reproduce on main at 53596a168**, which has
+PR 9782: with a tool open, the pane shows only that tool. The steps, in
+the app's test harness on the startup plate: pick the plate's top face,
+rest the pointer on `edit placement` (y = 423), press, and leave the
+pointer there.
+
+- On each of the next five frames `Place: editing…` is painted at y = 260
+  and `into:` at y = 293, in view. PR 9989's
+  `a_tool_opens_where_the_person_can_see_it` holds this.
+- The second half stands in part. `edit placement` is gone from under the
+  pointer and the label `slide along z =` is there. `Take out of the
+  product` is not, since that row is not drawn while the tool is open.
+  What a double click does there is not measured.
+
+What follows is main before PR 9782.
+
 The form is drawn at the top of the pane (`ViewerBehavior::properties_ui`)
 and the rows below it are scrolled, not left where they were
 (`crates/viewer/src/pane/hold.rs`).
