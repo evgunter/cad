@@ -51,8 +51,8 @@ use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, 
 use geom_brep::recourse::{RefusedArm, RefusedSide, SizedDecision};
 use geom_core::k_stats::{AttemptEnd, Ended, Pick, checking, choose, read_in_turn};
 use geom_core::{
-    Band, Certifies, Decide, Indeterminate, Interval, Margin, NonzeroSign, Point3, Real, Sign,
-    SizedPass, Vec3,
+    Band, Certifies, Decide, Indeterminate, Interval, Lit, Margin, NonzeroSign, Point3, Real, Sign,
+    SizedPass, Vec3, lit,
 };
 
 use super::{ENCLOSURE_PIECES, Traversed, Unwound};
@@ -72,13 +72,17 @@ const CHOICES: &str = "F61";
 /// a point beside it is given up: a piece this short that does not stand
 /// ε off the point puts the edge within a share of ε of that. A means: it
 /// sets how much of the last of the 2ε a curved strip needs is lost.
-const FINEST_PIECE: f64 = 1.0 / 64.0;
+const FINEST_PIECE: Lit = lit!(1.0 / 64.0);
+
+/// The most pieces a curved edge's span is halved into: past it the count
+/// is no longer its `f64`, and a parameter has no more bits to cut.
+const MOST_PIECES: u64 = 1 << 52;
 
 /// Where a point beside an edge is tried, in shares of the distance to the
 /// nearest other edge, on the one side of the edge and on the other: half
 /// way is the middle of a strip, and all the way is past the short end of
 /// a wedge.
-const STEPS: [f64; 4] = [0.5, -0.5, 1.0, -1.0];
+const STEPS: [Lit; 4] = [lit!(0.5), lit!(-0.5), lit!(1.0), lit!(-1.0)];
 
 /// The chords a curved edge is read as while a point beside another edge
 /// is looked for, where its carrier has no closed distance. The point is
@@ -205,8 +209,8 @@ enum Report {
 
 /// One attempt of the reader.
 enum Attempt {
-    /// The points beside side `.0`'s middle.
-    Beside(usize),
+    /// The point beside side `.0`'s middle, at `.1` of [`STEPS`].
+    Beside(usize, Lit),
     Area,
     /// Nothing read: the two edges, for the refusal.
     Refusal,
@@ -278,7 +282,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// normal.
     pub(crate) fn turn(&self, band: Band) -> Result<NonzeroSign, LoopTurnUnread> {
         let attempts = (0..self.sides.len())
-            .map(Attempt::Beside)
+            .flat_map(|side| STEPS.map(|step| Attempt::Beside(side, step)))
             .chain([Attempt::Area, Attempt::Refusal]);
         // Each attempt is a check: every point the loop winds round reads
         // the one turn, so another sign in an attempt can only make it
@@ -286,7 +290,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         let read = read_in_turn(LOOP_TURN, attempts, |attempt| {
             checking(|| {
                 let read = match attempt {
-                    Attempt::Beside(i) => self.turn_beside(i, band),
+                    Attempt::Beside(side, step) => self.turn_beside((side, step), band),
                     Attempt::Area => self.turn_of_area(band),
                     Attempt::Refusal => {
                         let (edges, gap) = self.nearest(band);
@@ -314,9 +318,9 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             sign.nonzero()
                 .unwrap_or_else(|| unreachable!("an attempt answers a turn, never zero"))
         })
-        // reader_door: door — the refusal the last attempt states, where none answered
         .map_err(|unanswered| {
             let (mut crosses, mut near) = (false, None);
+            // reader_door: door — the refusal the last attempt states, where none answered
             for (_, report) in unanswered.into_attempts() {
                 match report {
                     Some(Report::Crosses) => crosses = true,
@@ -341,25 +345,22 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
 
     /// The offset of `p` from `q` in the plane, turned a quarter turn:
     /// `n̂ ×` drops what stands off the plane.
-    fn offset(&self, p: Point3<T>, q: Point3<T>) -> Vec3<T> {
+    fn flat(&self, p: Point3<T>, q: Point3<T>) -> Vec3<T> {
         self.normal.cross(p - q)
     }
 
     /// How far `q` stands from the chord `a → b`, in the plane.
     fn off_chord(&self, q: Point3<T>, a: Point3<T>, b: Point3<T>) -> T {
         let origin = Point3::new(T::zero(), T::zero(), T::zero());
-        let (line, length) = geom::Line::chord(origin, origin + self.offset(b, a));
-        line.distance_within(origin + self.offset(q, a), (T::zero(), length))
+        let (line, length) = geom::Line::chord(origin, origin + self.flat(b, a));
+        line.distance_within(origin + self.flat(q, a), (T::zero(), length))
     }
 
     /// The middle of side `i` and a unit vector across it, in the plane.
     fn middle(&self, i: usize) -> (Point3<T>, Vec3<T>) {
         let side = &self.sides[i];
         let (mid, along) = match side.curve {
-            None => (
-                side.from + (side.to - side.from) * T::from_f64(0.5),
-                side.to - side.from,
-            ),
+            None => (side.from.mid(side.to), side.to - side.from),
             Some(((carrier, span), _)) => {
                 let t = geom::bracket_mid(span);
                 (carrier.eval(t), carrier.deriv(t))
@@ -371,31 +372,27 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// How far `m` stands from `side`, for the choice of a point alone:
     /// closed on a line and a circle, else read off its chords.
     fn scratch_distance(&self, m: Point3<T>, side: &Side<'_, T>) -> T {
-        let Some(((carrier, span), _)) = side.curve else {
+        let Some(((carrier, span), _)) = side.curve.filter(|_| !side.is_chord()) else {
             return self.off_chord(m, side.from, side.to);
         };
-        if matches!(carrier, Curve3::Line(_)) {
-            return self.off_chord(m, side.from, side.to);
-        }
         if let Some(distance) = carrier.distance_within(m, span) {
             return distance;
         }
-        let step = (span.1 - span.0) / T::from_f64(f64::from(SCRATCH_CHORDS));
-        let at = |k: u32| carrier.eval(span.0 + step * T::from_f64(f64::from(k)));
+        let at = |k: u32| carrier.eval(T::station(span.0, span.1, k, SCRATCH_CHORDS));
         (0..SCRATCH_CHORDS)
             .map(|k| self.off_chord(m, at(k), at(k + 1)))
-            .fold(self.offset(side.from, m).norm(), T::min)
+            .fold(self.flat(side.from, m).norm(), T::min)
     }
 
     /// **The turn, off a point beside side `i`'s middle** (module docs):
-    /// at each of [`STEPS`] of the way to the nearest other edge.
-    fn turn_beside(&self, i: usize, band: Band) -> Result<Read, Indeterminate> {
+    /// `step` of the way to the nearest other edge.
+    fn turn_beside(&self, (i, step): (usize, Lit), band: Band) -> Result<Read, Indeterminate> {
         let (mid, across) = self.middle(i);
         let side = &self.sides[i];
         let ends = self
-            .offset(side.from, mid)
+            .flat(side.from, mid)
             .norm()
-            .min(self.offset(side.to, mid).norm());
+            .min(self.flat(side.to, mid).norm());
         let room = self
             .sides
             .iter()
@@ -403,21 +400,20 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             .filter(|&(k, _)| k != i)
             .map(|(_, other)| self.scratch_distance(mid, other))
             .fold(ends, T::min);
-        for share in STEPS {
-            let q = mid + across * (room * T::from_f64(share));
-            let Some(beside) = self.beside(q, band)? else {
-                continue;
-            };
-            if let Some(turn) = beside.wound {
-                let disc = beside.clear.powi(2) * T::from_f64(2.0);
-                return Ok(if self.area_past(turn, disc)? {
-                    Read::Turn(turn)
-                } else {
-                    Read::Crosses
-                });
-            }
-        }
-        Ok(Read::Unread)
+        let q = mid + across * (room * T::lit(step));
+        let Some(Beside {
+            clear,
+            wound: Some(turn),
+        }) = self.beside(q, band)?
+        else {
+            return Ok(Read::Unread);
+        };
+        let disc = clear.powi(2) * T::lit(lit!(2.0));
+        Ok(if self.area_past(turn, disc)? {
+            Read::Turn(turn)
+        } else {
+            Read::Crosses
+        })
     }
 
     /// What `q` reads of the loop, `None` where some edge does not stand
@@ -430,9 +426,10 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// seen under its chord's angle, and stands off `q` by at least half
     /// of what `q`'s two distances have over `L`.
     fn beside(&self, q: Point3<T>, band: Band) -> Result<Option<Beside<T>>, Indeterminate> {
-        let eps = T::from_f64(band.zero());
+        let eps: T = band.zero_width().at();
+        let finest: T = band.zero_width().times(FINEST_PIECE).at();
         let seen = |a: Point3<T>, b: Point3<T>| {
-            let (a, b) = (self.offset(a, q), self.offset(b, q));
+            let (a, b) = (self.flat(a, q), self.flat(b, q));
             // atan2: turn — the angle a chord is seen under from a point off it
             self.normal.dot(a.cross(b)).atan2(a.dot(b))
         };
@@ -451,15 +448,15 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                 unreachable!("a side that is no chord has a curve")
             };
             let mut swept = T::zero();
-            // A cut stands at an exact share of the span, so an enclosure of
-            // its parameter is as wide as the span's ends make it however
-            // often the edge is cut.
-            let at = |share: f64| t0 + (t1 - t0) * T::from_f64(share);
-            let mut pieces = vec![((0.0, carrier.eval(t0)), (1.0, carrier.eval(t1)))];
-            while let Some(((sa, a), (sb, b))) = pieces.pop() {
-                let length = piece_length(carrier, (at(sa), at(sb)));
-                let ends = self.offset(a, q).norm() + self.offset(b, q).norm();
-                let off = (ends - length) * T::from_f64(0.5);
+            // Piece `i` of `n` equal ones. A cut stands at an exact share of
+            // the span, so an enclosure of its parameter is as wide as the
+            // span's ends make it however often the edge is cut.
+            let at = |i: u64, n: u64| T::station(t0, t1, i, n);
+            let mut pieces = vec![((0, 1), carrier.eval(t0), carrier.eval(t1))];
+            while let Some(((i, n), a, b)) = pieces.pop() {
+                let length = piece_length(carrier, (at(i, n), at(i + 1, n)));
+                let ends = self.flat(a, q).norm() + self.flat(b, q).norm();
+                let off = (ends - length) * T::lit(lit!(0.5));
                 // How finely an edge is cut is a choice: every piece kept
                 // is held to ε below, one kept short of it among them.
                 let positive =
@@ -469,13 +466,13 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                     swept = swept + seen(a, b);
                     continue;
                 }
-                let cut = geom::bracket_mid((sa, sb));
-                let m = carrier.eval(at(cut));
-                if positive(self.offset(m, q).norm() - eps)
-                    && positive(length - eps * T::from_f64(FINEST_PIECE))
+                let m = carrier.eval(at(2 * i + 1, 2 * n));
+                if n < MOST_PIECES
+                    && positive(self.flat(m, q).norm() - eps)
+                    && positive(length - finest)
                 {
-                    pieces.push(((sa, a), (cut, m)));
-                    pieces.push(((cut, m), (sb, b)));
+                    pieces.push(((2 * i, 2 * n), a, m));
+                    pieces.push(((2 * i + 1, 2 * n), m, b));
                 } else {
                     nearer(&mut clear, off);
                     break;
@@ -546,10 +543,9 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// the farthest a point of it has the chords not next to it.
     fn breadth(&self, side: &Side<'_, T>) -> T {
         let Some(((carrier, span), _)) = side.curve else {
-            return self.offset(side.from, side.to).norm();
+            return self.flat(side.from, side.to).norm();
         };
-        let step = (span.1 - span.0) / T::from_f64(f64::from(SCRATCH_CHORDS));
-        let at = |k: u32| carrier.eval(span.0 + step * T::from_f64(f64::from(k)));
+        let at = |k: u32| carrier.eval(T::station(span.0, span.1, k, SCRATCH_CHORDS));
         (0..SCRATCH_CHORDS)
             .map(|k| {
                 let p = at(k);
@@ -596,10 +592,8 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         let (i, k, gap) = apart
             .or(meeting)
             .unwrap_or_else(|| (0, 0, self.breadth(&self.sides[0])));
-        (
-            [self.sides[i].name, self.sides[k].name],
-            gap_reading(gap, band),
-        )
+        let Err(gap) = gap_reading(gap, band);
+        ([self.sides[i].name, self.sides[k].name], gap)
     }
 }
 
@@ -615,17 +609,18 @@ fn piece_length<T: AtRestPolicy>(carrier: &Curve3<T>, (a, b): (T, T)) -> T {
 
 /// The distance `gap` between a refusal's two edges, as the reading that
 /// refuses: in band, or decided and rejected.
-fn gap_reading<T: Decide>(gap: T, band: Band) -> Indeterminate {
-    let decided = match geom_core::k_stats::decide_reported("loop_turn_gap", Margin::of(gap), band)
-    {
-        Ok(decided) => decided,
-        Err(source) => return source,
-    };
+fn gap_reading<T: Decide>(gap: T, band: Band) -> Result<core::convert::Infallible, Indeterminate> {
+    let decided = geom_core::k_stats::decide_reported("loop_turn_gap", Margin::of(gap), band)?;
     let passes = match decided.sign {
         Sign::Positive => geom_core::SizedPass::Zero,
         Sign::Zero | Sign::Negative => geom_core::SizedPass::Positive,
     };
-    geom_core::k_stats::gate_rejection("loop_turn_gap", decided, band, passes)
+    Err(geom_core::k_stats::gate_rejection(
+        "loop_turn_gap",
+        decided,
+        band,
+        passes,
+    ))
 }
 
 impl<T: Real> Side<'_, T> {
@@ -760,9 +755,8 @@ impl EnclosedSum {
 /// Twice what lies within ε of a loop of `length` on its inner side at
 /// most (module docs), `dropped` edges left out of the loop.
 fn moved_area<S: Real>(length: S, dropped: usize, band: Band) -> S {
-    let eps = S::from_f64(band.zero());
-    let cycles = S::from_f64(f64::from(u32::try_from(dropped).unwrap_or(u32::MAX)));
-    (length * eps + S::pi() * eps.powi(2) * cycles) * S::from_f64(2.0)
+    let eps: S = band.zero_width().at();
+    (length * eps + S::pi() * eps.powi(2) * S::integer(dropped)) * S::lit(lit!(2.0))
 }
 
 /// A side as its area is summed: its start, its end and its curved term
