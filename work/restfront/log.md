@@ -554,3 +554,11 @@ Their P0: a ring crossing its outer loop on an ellipse side finishes. A
 lane of theirs builds ring against outer loop, and ring against ring, on
 `restfront/loop-crossing`; RESTFRONT's two lanes were both busy. The
 census's silence between the two walls is theirs too.
+
+**The arm's spline half is a P0, and RESTFRONT builds it (2026-12-23).**
+SECTARMS finished a closed solid whose planar face crosses itself on a
+spline side. The row on `restfront/loop-crossing` splits: the planar half
+is P0, the next unit of the lane that wrote the arm, as its own PR
+stacked on 9830. Tier: single FULL review, letter H, drawn at dispatch.
+The at-rest gate will refuse such bodies too once it asks the embedding
+question, which has no date.
