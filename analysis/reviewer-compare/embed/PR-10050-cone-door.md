@@ -27,3 +27,4 @@
 - Spec deviations, reported by the author: none; found by the review: the PR body's claim (the orchestrator wrote it), one claimed red.
 - Implementer figures: missing. The session had two earlier units.
 - Fix pass dispatched after this commit.
+- Merged about 2026-12-23T14:38Z. Fix pass reported 14:13:23Z: in 81, out 58,913, cache write 278,289, cache read 10,665,731. Row on main.
