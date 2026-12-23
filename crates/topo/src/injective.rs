@@ -2122,6 +2122,8 @@ pub(crate) fn certify_pair_in(
 
 /// **[`certify_pair_in`] for two cells of the walk's**, each window's
 /// presentations kept in its store ([`kept::KeptCells`]): the same answer.
+/// `x` and `y` are the walk's own cells, each with its own rectangle's
+/// local boundary, and `kept` their windows' stores.
 pub(crate) fn certify_cells(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -23769,6 +23771,10 @@ fn pencil<'p>(
         else {
             continue;
         };
+        // `poses` may hold no pose here though the cell was presented: a
+        // presentation taken from the walk's store ([`kept::KeptCells`])
+        // finds none. Only a sphere has any ([`poses_of`]).
+        debug_assert!(!matches!(other.surface, Surface::Sphere { .. }));
         let (oe, of) = (
             &other.boundary.edges[edges[0]],
             &other.boundary.edges[edges[1]],
@@ -30149,6 +30155,38 @@ mod presentation_rows {
             .collect();
         let keys: Vec<u64> = (1..).take(2 * sectors.len()).collect();
         pinched_at_vertex_1(PZ, PX, &headings, &keys)
+    }
+
+    /// **A pinched face's sectors are kept whole** ([`kept::KeptCells`]):
+    /// [`WITNESS`]'s two sectors and [`THREE`]'s three, asked twice of one
+    /// store, are presented once and taken once, every piece of every sector
+    /// with it. Red where a store keeps fewer: a sector dropped is a part of
+    /// the face no separator is asked to hold.
+    #[test]
+    fn a_pinched_faces_sectors_are_kept_whole() {
+        use kept::rows::{Tally, taken_by, words};
+        for sectors in [&WITNESS[..], &THREE[..]] {
+            let built = floor_pinched(sectors);
+            let local = its_rims_and_vertex_1(&built);
+            let cell = cell_of(&built, &local, (-0.5, 0.5), (-0.5, 0.5));
+            let (faces, store) = (FacePoses::default(), kept::KeptCells::default());
+            let read = || {
+                let poses = Poses::of(&faces);
+                let got = store.present(&cell, &[], &[], band(), &poses);
+                let pieces = match &got {
+                    Ok(Presentation::Sectors(ps)) => ps.len(),
+                    _ => 0,
+                };
+                (pieces, words(&got))
+            };
+            let (first, presented) = taken_by(read);
+            let (again, taken) = taken_by(read);
+            let none = Tally::default();
+            assert_eq!(presented, Tally { fresh: 1, ..none });
+            assert_eq!(taken, Tally { kept: 1, ..none });
+            assert_eq!(first.0, 2 * sectors.len(), "two pieces a sector");
+            assert_eq!(again, first, "{sectors:?}");
+        }
     }
 
     /// A change of [`pinched_at_vertex_1`]'s walk that moves no point of
@@ -62405,7 +62443,8 @@ mod posed_rows {
     /// edges or the vertices: two asks that differ in that alone are
     /// presented apart. A
     /// piece told to read toward an edge is presented afresh and not kept,
-    /// and so is one of another surface, boundary, extent, poses or band.
+    /// and a store asked of another surface, boundary, extent, poses or band
+    /// says so.
     /// What a level did not read is presented again after the next.
     #[test]
     fn a_kept_presentation_is_told_by_its_cell_and_what_it_is_near() {
@@ -62512,7 +62551,7 @@ mod posed_rows {
         };
         assert_eq!(taken_by(toward).1, none, "toward an edge");
         // A store asked of another surface, boundary, poses, extent or band
-        // than its first answers for none of them.
+        // than its first says so.
         let (t, c, others) = (sphere(), charted(triangle()), FacePoses::default());
         let wide = Band::linear_at(Tol::witness(), 1e-3).expect("a band");
         let ((cell, near), at) = ((cells[0], &nears[0]), band());
@@ -62537,10 +62576,11 @@ mod posed_rows {
                 ball,
             };
             let poses = Poses::of(face_poses);
-            let taken = taken_by(|| {
+            let said = crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| {
                 let _ = store.present(&piece, &near.0, &near.1, at, &poses);
-            });
-            assert_eq!(taken.1.kept, usize::from(what == "nothing"), "{what}");
+            }));
+            let told = said.is_some_and(|said| said.contains("one window's cells"));
+            assert_eq!(told, what != "nothing", "{what}");
         }
     }
 

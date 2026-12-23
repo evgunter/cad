@@ -2855,6 +2855,7 @@ impl Sweep {
                 faces: WindowFaces::of(wa, wb),
                 region: RegionMemo::at(self.band),
                 locals: LocalMemo::default(),
+                one_list: core::ptr::eq(wa, wb),
                 across: BTreeMap::new(),
                 cornered: 0,
                 widths: DischargeWidths::empty(),
@@ -3256,6 +3257,9 @@ struct Bound<'q, W, F> {
     faces: WindowFaces,
     region: RegionMemo,
     locals: LocalMemo,
+    /// Whether the two sides are one list of windows, and no copy of it, so
+    /// a window's cells are kept once ([`LocalMemo::presented`]).
+    one_list: bool,
     across: BTreeMap<(FaceKey, FaceKey), usize>,
     cornered: usize,
     widths: DischargeWidths,
@@ -3657,11 +3661,9 @@ where
                 } else if let Some((near, la, lb, routed)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
                     let faces = (&x.poses, &y.poses);
-                    // Over one body the two sides' windows are the same
-                    // list, so a window's cells are kept once.
                     let kept = [
                         self.locals.presented(false, task.i),
-                        self.locals.presented(!self.injective, task.j),
+                        self.locals.presented(!self.one_list, task.j),
                     ];
                     let kept = [&*kept[0], &*kept[1]];
                     let read = if same {

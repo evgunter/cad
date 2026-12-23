@@ -1,7 +1,9 @@
 //! Rows of the kept presentations ([`super::KeptCells`]). **Every one a
-//! walk of this crate's tests takes from its store is held against the
+//! walk of this crate's unit tests takes from its store is held against the
 //! same one presented afresh** ([`hold`]), so each row here and elsewhere
-//! that asks a body's embedding question holds what the stores key on.
+//! in them that asks a body's embedding question holds what the stores key
+//! on. The crate's integration tests (`tests/`) and other crates' compile
+//! topo without it.
 #![allow(clippy::expect_used)]
 
 use super::super::Presentation;
@@ -21,6 +23,17 @@ pub(crate) struct Tally {
 
 thread_local! {
     static TALLY: Cell<Tally> = const { Cell::new(Tally { fresh: 0, kept: 0, dropped: 0 }) };
+    /// Whether [`hold`] compares.
+    static HOLDS: Cell<bool> = const { Cell::new(true) };
+}
+
+/// `run` with nothing presented for the comparison's sake ([`hold`]): for a
+/// row that counts the work a question does.
+pub(crate) fn uncompared<R>(run: impl FnOnce() -> R) -> R {
+    let held = HOLDS.replace(false);
+    let ran = run();
+    HOLDS.set(held);
+    ran
 }
 
 /// What `run` answers, and what the stores gave while it ran.
@@ -59,7 +72,9 @@ pub(super) fn hold<'h>(
         kept: t.kept + 1,
         ..t
     });
-    assert_eq!(words(got), words(&afresh()), "a kept presentation");
+    if HOLDS.get() {
+        assert_eq!(words(got), words(&afresh()), "a kept presentation");
+    }
 }
 
 /// Every part of a presentation: its form, and each piece's surface (the

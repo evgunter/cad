@@ -17,17 +17,18 @@ use super::{
 ///
 /// **What a presentation is a function of**, each part of [`present`]'s
 /// arguments, and how it is held:
-/// - the rectangle, the near edges and the near vertices, in order: the
-///   key ([`Asked`]);
+/// - the rectangle, the near edges and the near vertices: the key
+///   ([`Asked`]);
 /// - the surface, the boundary, whether the window is the whole patch, the
 ///   face's poses and the band: one for every cell of a window in a
 ///   question, so kept once, with the store ([`Of`]). A piece that is not
-///   of them all is presented afresh and not kept;
+///   of them all is another store's: presented afresh and not kept, and a
+///   fault of the caller's that a debug build stops at;
 /// - the [`super::Local`] and the ball: functions of the rectangle and the
 ///   window (`clearance::piece_of`), as `clearance::LocalMemo` holds the
-///   one by the same key. Only [`super::certify_cells`] hands a store on,
-///   for the walk's own cells, so a grown piece ([`super::strip`]), whose
-///   local boundary is another rectangle's, never meets one;
+///   one by the same key. A piece whose local boundary is another
+///   rectangle's (a grown one, [`super::strip`]) must meet no store: today
+///   [`super::certify_cells`] alone hands one on, for the walk's own cells;
 /// - the edge it is presented toward: a piece with one is read afresh.
 ///
 /// The store lives in one walk ([`crate::clearance`]'s `LocalMemo`), which
@@ -40,7 +41,9 @@ use super::{
 /// and this one ([`KeptCells::age`]). A pair of this level holds a cell its
 /// parent did, on the last one, unless the split made it, so what is
 /// dropped is asked again only where an older cell comes back near another
-/// partner. It is at most a presentation for each cell of two levels' pairs.
+/// partner. A cell is presented once for each set of edges and vertices it
+/// is near, which its partners choose, so what is kept is at most one
+/// presentation for each side of each pair over two levels.
 #[derive(Default)]
 pub(crate) struct KeptCells {
     of: OnceCell<Of>,
@@ -92,7 +95,9 @@ impl KeptCells {
             whole: piece.whole,
             band,
         };
-        if piece.toward.is_some() || *self.of.get_or_init(|| of) != of {
+        let one = *self.of.get_or_init(|| of) == of;
+        debug_assert!(one, "a store holds one window's cells, for one question");
+        if piece.toward.is_some() || !one {
             return afresh();
         }
         let asked = Asked {
