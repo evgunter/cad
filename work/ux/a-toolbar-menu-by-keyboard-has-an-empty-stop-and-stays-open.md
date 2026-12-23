@@ -34,3 +34,14 @@ closes the menu whichever way it is picked, and an offer taken hands the
 keyboard to the commit it leads to. The doors are
 `crates/viewer/src/pane/create.rs`'s `create_bar_ui`, `tool_door` and
 `stands_on_row`.
+
+## Met again in an exploratory drive (2026-12-23)
+
+A block with a rounded edge made by keyboard alone (`drive.rs`, main at `0561d22df`) took 96 key
+presses, and every edge had to be rounded, because no key picks one edge.
+The menu that stays open is worse for an entry that makes something: after
+Enter on `New profile` the menu still stands over the part, and a second
+Enter makes a second profile.
+
+Its other two findings, on Enter in a number field, are
+`enter-on-a-number-field-reached-by-tab-drops-the-keyboard`.
