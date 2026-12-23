@@ -1,0 +1,343 @@
+//! Reviewer's delta-5 probe (PR 9031, fix pass 4): every mint hammered for a
+//! stored frame past the 9u keep, and for bits that move when measured again.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::many_single_char_names, clippy::too_many_lines)]
+
+use geom_core::exact::Expansion;
+use geom_core::test_support::polar_distances;
+use geom_core::{Affine3, Band, Mat3, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+
+const U: f64 = geom_core::UNIT_ROUNDOFF;
+
+struct Rng(u64);
+impl Rng {
+    fn bits(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn next(&mut self) -> f64 {
+        #[allow(clippy::cast_precision_loss)]
+        let x = (self.bits() >> 11) as f64 / (1u64 << 53) as f64;
+        x
+    }
+    fn sym(&mut self) -> f64 {
+        2.0 * self.next() - 1.0
+    }
+    fn vec(&mut self) -> Vec3<f64> {
+        loop {
+            let v = Vec3::new(self.sym(), self.sym(), self.sym());
+            if v.norm() > 0.1 {
+                return v;
+            }
+        }
+    }
+}
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+fn cols(m: &RigidMotion<f64>) -> [Vec3<f64>; 3] {
+    [m.u().get(), m.v().get(), m.w().get()]
+}
+
+fn bits(m: &RigidMotion<f64>) -> [u64; 9] {
+    let c = cols(m);
+    [
+        c[0].x, c[0].y, c[0].z, c[1].x, c[1].y, c[1].z, c[2].x, c[2].y, c[2].z,
+    ]
+    .map(f64::to_bits)
+}
+
+/// The largest exact Gram entry, in units of roundoff.
+fn gram_units(c: [Vec3<f64>; 3]) -> f64 {
+    let mut worst = 0.0_f64;
+    for i in 0..3 {
+        for j in i..3 {
+            let (x, y) = (c[i], c[j]);
+            let mut e = Expansion::product(x.x, y.x);
+            e.add_expansion(&Expansion::product(x.y, y.y));
+            e.add_expansion(&Expansion::product(x.z, y.z));
+            if i == j {
+                e.add(-1.0);
+            }
+            worst = worst.max(e.components().iter().sum::<f64>().abs());
+        }
+    }
+    worst / U
+}
+
+fn units(m: &RigidMotion<f64>) -> f64 {
+    let [a, b, c] = polar_distances(m);
+    a.max(b).max(c) / U
+}
+
+fn affine(c: [Vec3<f64>; 3]) -> Affine3<f64> {
+    Affine3::from_parts(Mat3::from_cols(c[0], c[1], c[2]), Vec3::zero())
+}
+
+
+use geom_core::{Angle, UnitVec2, Vec2};
+
+#[derive(Default, Clone)]
+struct Tally { n: usize, worst: f64, past: usize, moved: usize, moved_within: usize, worst_polar_past: f64, first: String }
+
+fn note(t: &mut Tally, m: RigidMotion<f64>, what: impl Fn() -> String) {
+    let c = cols(&m);
+    if c.iter().any(|c| !(c.x.is_finite() && c.y.is_finite() && c.z.is_finite())) { return; }
+    t.n += 1;
+    let g = gram_units(c);
+    t.worst = t.worst.max(g);
+    let b = bits(&m);
+    let id = RigidMotion::<f64>::world();
+    let same = m.compose(id).map(|x| bits(&x)).ok() == Some(b)
+        && id.compose(m).map(|x| bits(&x)).ok() == Some(b)
+        && RigidMotion::check_rigid(&m.to_affine()).map(|x| bits(&x)).ok() == Some(b);
+    if g > 9.0 { t.past += 1; t.worst_polar_past = t.worst_polar_past.max(units(&m)); }
+    if !same {
+        t.moved += 1;
+        if g <= 9.0 { t.moved_within += 1; }
+        if t.first.is_empty() { t.first = format!("gram {g:.3}u: {}", what()); }
+    }
+}
+
+const NAMES: [&str; 22] = [
+    "point_at", "from_aim_and_reference", "from_axis_and_reference", "gram_schmidt", "gram_schmidt near-parallel",
+    "quarter_turned_renormalized of squared", "quarter_turned_renormalized of gram_schmidt", "quarter_turned_renormalized of a door frame",
+    "squared", "squared_about", "aimed", "rotation", "inverse of a rotation", "compose of two rotations", "inverse of a product",
+    "check_rigid jogged", "inverse of a door frame", "renormalized door frame", "spun_onto", "spun_about", "carried_by", "quarter_turned_renormalized twice",
+];
+
+fn run(seed: u64, n: usize) -> Vec<Tally> {
+    let mut rng = Rng(seed);
+    let mut t = vec![Tally::default(); NAMES.len()];
+    let o = Point3::origin();
+    let tol = Tol::witness();
+    for _ in 0..n {
+        let (a, b) = (rng.vec(), rng.vec());
+        let f = |a: Vec3<f64>, b: Vec3<f64>| move || format!("inputs {:?} {:?}", [a.x, a.y, a.z], [b.x, b.y, b.z]);
+        if let Ok(m) = geom_core::linalg::frame::point_at(o, o + a, b, tol) { note(&mut t[0], m, f(a, b)); }
+        let wa = UnitVec3::squared(a);
+        if let Ok(m) = RigidMotion::from_aim_and_reference(o, wa, b, "d5", band()) { note(&mut t[1], m, f(a, b)); }
+        if let Ok(m) = RigidMotion::from_axis_and_reference(o, a, b, "d5", band()) { note(&mut t[2], m, f(a, b)); }
+        let gs = RigidMotion::gram_schmidt(o, a, b, "d5", band()).ok();
+        if let Some(m) = gs { note(&mut t[3], m, f(a, b)); }
+        let near = a + b * 10f64.powf(-12.0 * rng.next());
+        if let Ok(m) = RigidMotion::gram_schmidt(o, a, near, "d5", band()) { note(&mut t[4], m, f(a, near)); }
+        let sq = RigidMotion::squared(o, a, b);
+        note(&mut t[5], sq.quarter_turned_renormalized(), f(a, b));
+        if let Some(m) = gs { note(&mut t[6], m.quarter_turned_renormalized(), f(a, b)); }
+        note(&mut t[8], sq, f(a, b));
+        note(&mut t[9], RigidMotion::squared_about(o, wa, b), f(a, b));
+        if let Ok(m) = RigidMotion::aimed(o, wa) { note(&mut t[10], m, f(a, b)); }
+        let ang = 7.0 * rng.sym();
+        let turn = RigidMotion::rotation(wa, ang).unwrap();
+        note(&mut t[11], turn, f(a, Vec3::new(ang, 0.0, 0.0)));
+        if let Ok(m) = turn.inverse() { note(&mut t[12], m, f(a, Vec3::new(ang, 0.0, 0.0))); }
+        let ang2 = 7.0 * rng.sym();
+        let other = RigidMotion::rotation(UnitVec3::squared(b), ang2).unwrap();
+        if let Ok(p) = turn.compose(other) {
+            note(&mut t[13], p, f(a, b));
+            if let Ok(m) = p.inverse() { note(&mut t[14], m, f(a, b)); }
+            note(&mut t[20], sq.carried_by(p), f(a, b));
+        }
+        let amp = 36.0 * rng.next();
+        let base = cols(&sq);
+        let mut jog = |c: Vec3<f64>| c + Vec3::new(rng.sym(), rng.sym(), rng.sym()) * (amp * U);
+        let raw = [jog(base[0]), jog(base[1]), jog(base[2])];
+        let g = move || format!("door cols {:?}", raw.map(|x| [x.x, x.y, x.z]));
+        if let Ok(m) = RigidMotion::check_rigid(&affine(raw)) {
+            note(&mut t[15], m, g);
+            if let Ok(i) = m.inverse() { note(&mut t[16], i, g); }
+            if let Ok(r) = m.renormalized("d5", band()) { note(&mut t[17], r, g); }
+            note(&mut t[7], m.quarter_turned_renormalized(), g);
+            let c2 = Vec2::new(rng.sym(), rng.sym());
+            if c2.norm() > 0.1 { note(&mut t[18], m.spun_onto(UnitVec2::normalized(c2)), g); }
+            if let Ok(s) = m.spun_about(UnitVec3::squared(b), Angle::radians(ang2)) { note(&mut t[19], s, g); }
+            note(&mut t[21], m.quarter_turned_renormalized().quarter_turned_renormalized(), g);
+        }
+    }
+    t
+}
+
+#[test]
+fn d5_probe_every_mint_against_the_keep() {
+    let n: usize = std::env::var("D5_DRAWS").ok().and_then(|s| s.parse().ok()).unwrap_or(1_000_000);
+    let hs: Vec<_> = (0..4u64).map(|k| std::thread::spawn(move || run(0x9031_d5d5_0000_0001 + 0x9e37_79b9 * k, n / 4))).collect();
+    let mut all = vec![Tally::default(); NAMES.len()];
+    for h in hs {
+        for (a, t) in all.iter_mut().zip(h.join().unwrap()) {
+            a.n += t.n; a.worst = a.worst.max(t.worst); a.past += t.past; a.moved += t.moved; a.moved_within += t.moved_within;
+            a.worst_polar_past = a.worst_polar_past.max(t.worst_polar_past);
+            if a.first.is_empty() { a.first = t.first; }
+        }
+    }
+    for (name, t) in NAMES.iter().zip(&all) {
+        println!("D5MINT {name}: {} frames, worst gram {:.3}u, past 9u {}, re-measure moved {} (of them within 9u {}), worst polar past {:.3}u; first: {}", t.n, t.worst, t.past, t.moved, t.moved_within, t.worst_polar_past, t.first);
+    }
+}
+
+/// `point_at` by how far the roll reference stands off the aim.
+#[test]
+fn d5_probe_point_at_by_width() {
+    let mut rng = Rng(0x9031_d5d5_0000_0077);
+    let o = Point3::origin();
+    for e in [0, 1, 2, 3, 4, 5, 6, 7, 8] {
+        let width = 10f64.powi(-e);
+        let (mut n, mut refused, mut worst_g, mut worst_p, mut past8, mut moved) = (0usize, 0usize, 0.0_f64, 0.0_f64, 0usize, 0usize);
+        let mut first = String::new();
+        for _ in 0..200_000 {
+            let (a, b) = (rng.vec(), rng.vec());
+            let roll = a + b * width;
+            let Ok(m) = geom_core::linalg::frame::point_at(o, o + a, roll, Tol::witness()) else { refused += 1; continue };
+            n += 1;
+            let g = gram_units(cols(&m));
+            let p = units(&m);
+            worst_g = worst_g.max(g);
+            worst_p = worst_p.max(p);
+            if p > 8.0 {
+                past8 += 1;
+                if first.is_empty() || p >= worst_p { first = format!("polar {p:.1}u gram {g:.1}u eye origin, target {:?}, roll {:?}", [a.x, a.y, a.z], [roll.x, roll.y, roll.z]); }
+            }
+            let bb = bits(&m);
+            if m.compose(RigidMotion::world()).map(|x| bits(&x)).ok() != Some(bb) { moved += 1; }
+        }
+        println!("D5PA width 1e-{e}: {n} frames ({refused} refused), worst gram {worst_g:.1}u, worst polar {worst_p:.1}u, past 8u {past8}, compose(identity) moved {moved}; {first}");
+    }
+}
+
+/// What the f64 door and a composition make of a `point_at` frame.
+#[test]
+fn d5_probe_point_at_through_the_door() {
+    let mut rng = Rng(0x9031_d5d5_0000_0099);
+    let o = Point3::origin();
+    for e in [0, 1, 2, 4, 6] {
+        let width = 10f64.powi(-e);
+        let (mut n, mut door_err, mut comp_err, mut comp_nan, mut past8) = (0usize, 0usize, 0usize, 0usize, 0usize);
+        for _ in 0..100_000 {
+            let (a, b) = (rng.vec(), rng.vec());
+            let Ok(m) = geom_core::linalg::frame::point_at(o, o + a, a + b * width, Tol::witness()) else { continue };
+            n += 1;
+            if units(&m) > 8.0 { past8 += 1; }
+            if RigidMotion::check_rigid(&m.to_affine()).is_err() { door_err += 1; }
+            match m.compose(RigidMotion::world()) {
+                Err(_) => comp_err += 1,
+                Ok(p) => if cols(&p).iter().any(|c| !c.x.is_finite()) { comp_nan += 1; },
+            }
+        }
+        println!("D5DOOR width 1e-{e}: {n} frames, past 8u {past8}, check_rigid refuses {door_err}, compose errs {comp_err}, compose poisoned {comp_nan}");
+    }
+}
+
+// ---- delta 6 additions ----
+
+/// Extreme inputs through the public mints: scaled, near-parallel. Counts
+/// frames stored past 9u, frames that move when measured again, and
+/// panics (a debug build asserts a repaired frame passes the keep).
+#[test]
+fn d6_probe_extreme_inputs() {
+    let n: usize = std::env::var("D6_DRAWS").ok().and_then(|s| s.parse().ok()).unwrap_or(300_000);
+    let mut rng = Rng(0x9031_d6d6_0000_0001);
+    let o = Point3::origin();
+    let names = ["squared", "gram_schmidt", "from_axis_and_reference", "point_at", "from_aim_and_reference", "squared_about", "renormalized of gs", "quarter turn of gs"];
+    let mut t = vec![Tally::default(); names.len()];
+    let mut panics = vec![0usize; names.len()];
+    let mut first_panic = String::new();
+    std::panic::set_hook(Box::new(|_| {}));
+    for _ in 0..n {
+        let (a, b) = (rng.vec(), rng.vec());
+        let sa = 10f64.powf(150.0 * rng.sym());
+        let sb = 10f64.powf(150.0 * rng.sym());
+        let width = 10f64.powf(-14.0 * rng.next());
+        let (x, y) = (a * sa, (a + b * width) * sb);
+        let what = move || format!("inputs {:?} {:?}", [x.x, x.y, x.z], [y.x, y.y, y.z]);
+        let mut go = |k: usize, f: &dyn Fn() -> Option<RigidMotion<f64>>| {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+                Ok(Some(m)) => note(&mut t[k], m, what),
+                Ok(None) => {}
+                Err(e) => {
+                    panics[k] += 1;
+                    if first_panic.is_empty() {
+                        let msg = e.downcast_ref::<String>().cloned().unwrap_or_default();
+                        first_panic = format!("{}: {} :: {}", names[k], what(), msg.chars().take(200).collect::<String>());
+                    }
+                }
+            }
+        };
+        go(0, &|| Some(RigidMotion::squared(o, x, y)));
+        go(1, &|| RigidMotion::gram_schmidt(o, x, y, "d6", band()).ok());
+        go(2, &|| RigidMotion::from_axis_and_reference(o, x, y, "d6", band()).ok());
+        go(3, &|| geom_core::linalg::frame::point_at(o, o + x, y, Tol::witness()).ok());
+        go(4, &|| RigidMotion::from_aim_and_reference(o, UnitVec3::squared(x), y, "d6", band()).ok());
+        go(5, &|| Some(RigidMotion::squared_about(o, UnitVec3::squared(x), y)));
+        go(6, &|| RigidMotion::gram_schmidt(o, x, y, "d6", band()).ok().and_then(|m| m.renormalized("d6", band()).ok()));
+        go(7, &|| RigidMotion::gram_schmidt(o, x, y, "d6", band()).ok().map(RigidMotion::quarter_turned_renormalized));
+    }
+    let _ = std::panic::take_hook();
+    for (k, name) in names.iter().enumerate() {
+        println!("D6X {name}: {} frames, worst gram {:.3}u, past 9u {}, moved {}, panics {}; first: {}", t[k].n, t[k].worst, t[k].past, t[k].moved, panics[k], t[k].first);
+    }
+    println!("D6X first panic: {first_panic}");
+}
+
+/// A mirror through the public doors.
+#[test]
+fn d6_probe_mirror() {
+    let mut rng = Rng(0x9031_d6d6_0000_0002);
+    let o = Point3::origin();
+    let (mut door_ok, mut refl_whole, mut refl_det_neg, mut n) = (0usize, 0usize, 0usize, 0usize);
+    for _ in 0..20_000 {
+        let (a, b) = (rng.vec(), rng.vec());
+        let m = RigidMotion::squared(o, a, b);
+        let c = cols(&m);
+        // a reflection handed to the f64 door
+        if RigidMotion::check_rigid(&affine([c[0], c[1], -c[2]])).is_ok() { door_ok += 1; }
+        // a PROPER map handed to reflected_by with an axis reversed
+        let turn = RigidMotion::rotation(UnitVec3::squared(b), 7.0 * rng.sym()).unwrap();
+        for neg in [geom_core::Negated::U, geom_core::Negated::V, geom_core::Negated::W] {
+            n += 1;
+            let r = m.reflected_by(&turn.to_affine(), neg);
+            let rc = cols(&r);
+            if rc.iter().all(|c| c.x.is_finite() && c.y.is_finite() && c.z.is_finite()) {
+                refl_whole += 1;
+                if rc[0].cross(rc[1]).dot(rc[2]) < 0.0 { refl_det_neg += 1; }
+            }
+        }
+    }
+    println!("D6M check_rigid admitted {door_ok} of 20000 reflections; reflected_by on a proper map: {n} tried, {refl_whole} came back whole (not poison), {refl_det_neg} of them left-handed");
+}
+
+/// The mints at a dual scalar store the f64 mint's bits in the value channel.
+#[test]
+fn d6_probe_dual_values() {
+    use geom_core::Dual;
+    let mut rng = Rng(0x9031_d6d6_0000_0003);
+    let o = Point3::origin();
+    let (mut n, mut differ, mut pv_moved) = (0usize, 0usize, 0usize);
+    for _ in 0..300_000 {
+        let (a, b) = (rng.vec(), rng.vec());
+        let d = |v: Vec3<f64>, k: f64| Vec3::new(Dual::new(v.x, k), Dual::new(v.y, -k), Dual::new(v.z, 0.3 * k));
+        let od = Point3::new(Dual::new(0.0, 0.0), Dual::new(0.0, 0.0), Dual::new(0.0, 0.0));
+        let pairs: [(RigidMotion<f64>, RigidMotion<Dual<f64>>); 2] = [
+            (RigidMotion::squared(o, a, b), RigidMotion::squared(od, d(a, 1.0), d(b, 2.0))),
+            (
+                RigidMotion::squared(o, a, b).quarter_turned_renormalized(),
+                RigidMotion::squared(od, d(a, 1.0), d(b, 2.0)).quarter_turned_renormalized(),
+            ),
+        ];
+        for (f, du) in pairs {
+            n += 1;
+            let vb = [du.u().get(), du.v().get(), du.w().get()].map(|c| [c.x.value, c.y.value, c.z.value]).concat_bits();
+            if vb != bits(&f) { differ += 1; }
+            if let Some(p) = du.point_value() { if bits(&p) != vb { pv_moved += 1; } }
+        }
+    }
+    println!("D6D {n} dual frames: value channel differs from the f64 mint {differ}; point_value moved bits {pv_moved}");
+}
+trait ConcatBits { fn concat_bits(self) -> [u64; 9]; }
+impl ConcatBits for [[f64; 3]; 3] {
+    fn concat_bits(self) -> [u64; 9] { let [a, b, c] = self; [a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]].map(f64::to_bits) }
+}

@@ -1,0 +1,30 @@
+//! Delta 6, second probe: mirrors at the test door and at Interval.
+use geom_core::{Bounds, Interval, Negated, Point3, RigidMotion, UnitVec3, Vec3};
+
+fn show<T: geom_core::Real + core::fmt::Debug>(m: &RigidMotion<T>) -> String {
+    format!("u {:?} v {:?} w {:?}", m.u().get(), m.v().get(), m.w().get())
+}
+
+#[test]
+fn d6b_mirrors() {
+    let id = RigidMotion::<f64>::identity();
+    let neg = id.fixture_at(|x| -x);
+    println!("D6B f64 identity.fixture_at(|x| -x): {}", show(&neg));
+    let turn = RigidMotion::rotation(UnitVec3::squared(Vec3::new(0.3, -0.5, 0.8)), 0.7).unwrap();
+    let neg = turn.fixture_at(|x| -x);
+    let c = [neg.u().get(), neg.v().get(), neg.w().get()];
+    println!("D6B f64 turn.fixture_at(|x| -x): det {:e}, finite {}", c[0].cross(c[1]).dot(c[2]), c[0].x.is_finite());
+    let scaled = turn.fixture_at(|x| 3.0 * x);
+    let c = [scaled.u().get(), scaled.v().get(), scaled.w().get()];
+    println!("D6B f64 turn.fixture_at(|x| 3x): |u| {:e}, same bits as turn {}", c[0].norm(), format!("{:?}", scaled.to_affine()) == format!("{:?}", turn.to_affine()));
+    let boxed = turn.fixture_at(|x| Interval::from_bounds(x, x));
+    let negb = boxed.fixture_at(|x| -x);
+    let u = negb.u().get();
+    println!("D6B Interval box.fixture_at(|x| -x): u.x [{:e},{:e}] against the turn's u.x {:e}", u.x.lo(), u.x.hi(), turn.u().get().x);
+    // a proper map through the reflecting door, at Interval
+    let mi = boxed.to_affine();
+    let r = boxed.reflected_by(&mi, Negated::W);
+    let u = r.u().get();
+    println!("D6B Interval reflected_by(proper map): u.x [{:e},{:e}]", u.x.lo(), u.x.hi());
+    let _ = Point3::<f64>::origin();
+}

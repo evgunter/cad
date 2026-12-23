@@ -1,0 +1,52 @@
+//! Delta 6, third probe: a held unit axis past the keep's nine units,
+//! handed to the mints that keep the caller's axis.
+use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn vec(&mut self) -> Vec3<f64> { Vec3::new(2.0 * self.next() - 1.0, 2.0 * self.next() - 1.0, 2.0 * self.next() - 1.0) }
+}
+fn band() -> Band { Band::linear(Tol::witness()).unwrap() }
+
+#[test]
+fn d6c_a_held_axis_past_nine_units() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let o = Point3::origin();
+    let mut rng = Rng(0x9031_d6c0_0000_0001);
+    let u = geom_core::UNIT_ROUNDOFF;
+    // (a) the topo row's own axis
+    let w = UnitVec3::held(Vec3::new(-0.24380333316658553, -0.8608680642511124, -0.4466162902194755));
+    let r = std::panic::catch_unwind(|| RigidMotion::squared_about(o, w, Vec3::new(1.0, 0.0, 0.0)));
+    println!("D6C the row's axis through squared_about: {}", if r.is_err() { "PANIC" } else { "ok" });
+    // (b) axes that are a held frame's image of a unit direction, and unit axes scaled by 1 + k·u
+    let names = ["squared_about", "from_aim_and_reference", "aimed", "renormalized of squared_about"];
+    let (mut n, mut past) = (0usize, 0usize);
+    let mut panics = [0usize; 4];
+    for i in 0..200_000 {
+        let m = RigidMotion::squared(o, rng.vec(), rng.vec());
+        let m2 = RigidMotion::squared(o, rng.vec(), rng.vec());
+        let d = UnitVec3::squared(rng.vec());
+        let w = if i % 2 == 0 { m.compose(m2).unwrap().turn(d) } else { m.turn(m2.turn(d)) };
+        let g = w.get();
+        let ww = (g.dot(g) - 1.0).abs() / u;
+        n += 1;
+        if ww > 9.5 { past += 1; }
+        let x = rng.vec();
+        let runs: [&dyn Fn() -> bool; 4] = [
+            &|| { let _ = RigidMotion::squared_about(o, w, x); true },
+            &|| RigidMotion::from_aim_and_reference(o, w, x, "d6c", band()).is_ok(),
+            &|| RigidMotion::aimed(o, w).is_ok(),
+            &|| RigidMotion::squared_about(o, UnitVec3::squared(w.get()), x).renormalized("d6c", band()).is_ok(),
+        ];
+        for (k, f) in runs.iter().enumerate() {
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f())).is_err() { panics[k] += 1; }
+        }
+    }
+    let _ = std::panic::take_hook();
+    println!("D6C {n} axes that are a frame's image of a unit direction; |w·w − 1| > 9.5u (f64 read) on {past}");
+    for (k, name) in names.iter().enumerate() { println!("D6C   {name}: {} panics", panics[k]); }
+}
