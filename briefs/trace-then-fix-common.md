@@ -63,18 +63,17 @@ body and your report.
 `sweep`'s and `editor-core`'s `all` test crates were OOM-killed in such
 a container even at `-j1`: use the dev profile (opt-level 1 worked for
 the re-measure lanes), or build only the tests you need; quote timings
-with their profile. Foreground rule, both halves: never end your turn
-while a build, test or CI wait of yours is unfinished; a job over 600 s
-goes `setsid`-detached with its PID recorded and is polled in the
-foreground. Hosted CI is the verification of record: push, mark the PR
-ready, poll its jobs in the foreground until `gate ok` concludes. Run
+with their profile. A job over 600 s goes `setsid`-detached with its PID
+recorded, and you poll it. Verify once, locally or on CI, whichever is
+faster (`docs/prompts/implementer-discipline.md` §2); if you leave it to
+CI, mark the PR ready and wait for `gate ok`. Run
 `python3 scripts/work.py territory --base origin/main` and state
 couplings in the PR body. **No Co-Authored-By trailer in lane commits;
 if one lands in a pushed commit, note it in the PR body and carry on —
-never rewrite history.** PR title `<your branch>: <what it makes
-true>`; end the body with your harness's PR attribution lines. Do not
-merge. Push after every coherent step. File what you find outside your
-fence (§6) in the same PR.
+never rewrite history.** PR title `<your branch>: <what it makes true>`;
+end the body with your harness's PR attribution lines. Do not merge.
+Push after every coherent step. File what you find outside your fence
+(§6) in the same PR.
 
 **Report** (≤150 lines, your final message): PR and head sha; the
 trace table; the fix and why it is sound; the mutants; what moved; the
