@@ -20,3 +20,10 @@ const `MATE_POINT_HELD` (`mate/coset.rs`), not declared a carrier.
 
 **What done is.** The const declared a carrier, or the site listed with its
 reason.
+
+**Another on topo's roster (2026-12-23, seen on PR 10008, which touches
+none of it).** `every_decided_name_has_its_door_and_every_site_is_read`
+is red on a stale entry: `spline_composite_root_on` is listed as
+`topo::boolean::BooleanError`'s and nothing in the crate decides it since
+`93b54b7baf` ("a crossing's trim side is asked of its curve against the
+edge"). Read off the message and the history; not run on main alone.

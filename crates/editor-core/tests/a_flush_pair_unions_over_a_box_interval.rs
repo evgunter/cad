@@ -129,10 +129,14 @@ fn a_dies_pip_subtracts_over_a_box_on_its_slide() {
         .copied()
         .find(|&id| matches!(doc.node(id), Some(Node::Subtract { .. })))
         .expect("the die's pip");
+    // A thousand tolerances, and no wider than a micrometre: past that a
+    // reading second order in the box (`pcurve_closed_bound`) leaves the
+    // zero and the pip refuses there instead.
+    let w = (1e3 * Tol::witness().eps()).min(1e-6);
     builds_over_its_slide(
         &doc,
         &[(pip, "pip")],
         &["curve_carrier_gap", "section_site_foot_along"],
-        1e-6,
+        w,
     );
 }
