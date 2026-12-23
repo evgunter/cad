@@ -467,6 +467,52 @@ pub struct Band {
 /// read at its projection against the same band.
 impl crate::scalar_map::HoldsNoScalar for Band {}
 
+/// **What a margin is classified against** ([`Decide::sign_within`]): a
+/// band, and whether both its sides are read.
+///
+/// A [`Band`] converts to one that reads both, which is what every
+/// decision hands the classifier. The other is a claim that the margin
+/// is not negative (DESIGN `[verdicts.bound]`): it holds where no member
+/// is more than `zero` below zero and fails where every member is
+/// `escalate` or more below it, so the band stands on the failing side
+/// alone, and where it leaves a two-sided reading open on the allowed
+/// side the classifier answers [`Sign::Zero`]: *not past the bound*, and
+/// not *within `zero` of it*. Nothing outside this crate builds that one
+/// (the constructor is this crate's, and
+/// [`decide_bound`](crate::k_stats::decide_bound)'s body is its one
+/// caller), so no such reading reaches a door whose Zero means a
+/// coincidence. The refusal it ends in carries the plain [`Band`].
+#[derive(Debug, Clone, Copy)]
+pub struct Against {
+    band: Band,
+    /// Whether the band stands on the failing side alone.
+    claim: bool,
+}
+
+impl From<Band> for Against {
+    fn from(band: Band) -> Self {
+        Self { band, claim: false }
+    }
+}
+
+impl Against {
+    /// A claim that the margin is not negative, read against `band`.
+    pub(crate) const fn a_claim(band: Band) -> Self {
+        Self { band, claim: true }
+    }
+
+    /// The band.
+    pub(crate) const fn band(self) -> Band {
+        self.band
+    }
+
+    /// Whether a margin whose least member is `lo` holds the claim this
+    /// reads, where it reads one.
+    pub(crate) fn holds_from(self, lo: f64) -> bool {
+        self.claim && lo >= -self.band.zero
+    }
+}
+
 /// **A width the run's tolerance fixes**: a band's zero or its
 /// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the
 /// run's ε ([`BandWidth::of_eps`]), or a combination of those with
@@ -1151,22 +1197,31 @@ impl Allowance {
 }
 
 mod sealed {
-    use super::{Allowance, Band, Decide, Decided, Indeterminate};
+    use super::{Against, Allowance, Decide, Decided, Indeterminate};
 
     /// The decision of a reading under its terms, private to this module.
     pub trait Sealed: Copy {
-        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate>;
+        fn sign_of<T: Decide>(self, reading: T, against: Against)
+        -> Result<Decided, Indeterminate>;
     }
 
     impl Sealed for () {
-        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
-            reading.sign_within(band)
+        fn sign_of<T: Decide>(
+            self,
+            reading: T,
+            against: Against,
+        ) -> Result<Decided, Indeterminate> {
+            reading.sign_within(against)
         }
     }
 
     impl Sealed for Allowance {
-        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
-            self.apply(reading).sign_within(band)
+        fn sign_of<T: Decide>(
+            self,
+            reading: T,
+            against: Against,
+        ) -> Result<Decided, Indeterminate> {
+            self.apply(reading).sign_within(against)
         }
     }
 }
@@ -1181,19 +1236,9 @@ impl MarginTerms for Allowance {}
 
 impl<T: Decide, A: MarginTerms> Margin<T, A> {
     /// The classify seam's one read of a margin: its sign against
-    /// `band`, the bound (if any) applied.
-    pub(crate) fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.allowance.sign_of(self.reading, band)
-    }
-}
-
-impl<T: crate::real::Real> Margin<T> {
-    /// The part of the margin past zero, `min(margin, 0)`: what a claim
-    /// that the margin is not negative is broken by, and nothing where it
-    /// is kept. Poison stays poison. Read by the one-sided doors alone
-    /// ([`crate::k_stats::decide_bound`]).
-    pub(crate) fn past_zero(self) -> Self {
-        Self::plain(self.reading.min(T::zero()))
+    /// the band, the bound (if any) applied.
+    pub(crate) fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.allowance.sign_of(self.reading, against.into())
     }
 }
 
@@ -3939,8 +3984,10 @@ impl std::error::Error for Indeterminate {}
 /// `SpanLocate` grants structure *selection* (span indices), never value
 /// comparison or bound extraction.
 pub trait Decide: SpanLocate {
-    /// Classifies this value's sign against `band`, per the boundary
-    /// semantics in the [module docs](self). Every outcome carries the
+    /// Classifies this value's sign against a [`Band`], per the boundary
+    /// semantics in the [module docs](self); against a claim's one-sided
+    /// reading of a band, which only this crate can build, as
+    /// [`Against`] says. Every outcome carries the
     /// reporting margin the classifier saw ([`Decided::margin`],
     /// [`Indeterminate::margin`]), minted here and nowhere else.
     ///
@@ -3951,7 +3998,7 @@ pub trait Decide: SpanLocate {
     /// empty enclosure). The error carries the margin diagnostic and the
     /// band; callers attach their predicate name via
     /// [`Indeterminate::with_predicate`].
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate>;
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate>;
 
     /// **The certified enclosure this value would be classified on**,
     /// for the shape report's use only ([`crate::sym::report`]'s
@@ -4016,7 +4063,8 @@ pub trait Decide: SpanLocate {
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the
 /// sign of m; strictly between ⇒ [`Indeterminate`]; NaN ⇒
-/// [`Indeterminate`] with an invalid [`MarginDiag`]. Every outcome
+/// [`Indeterminate`] with an invalid [`MarginDiag`]. A claim's reading
+/// ([`Against`]) answers `Zero` for the positive in-between too. Every outcome
 /// reports the margin as submitted ([`MarginDiag::value`]).
 ///
 /// Deterministic per D9: built from IEEE comparisons and `abs` (exact,
@@ -4025,7 +4073,9 @@ pub trait Decide: SpanLocate {
 /// code that must not branch on values (Q1); this impl is precisely the
 /// place where comparisons are turned into certified decisions.
 impl Decide for f64 {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        let against = against.into();
+        let band = against.band;
         if self.is_nan() {
             return Err(Indeterminate {
                 margin: MarginDiag::INVALID,
@@ -4048,6 +4098,8 @@ impl Decide for f64 {
             } else {
                 Sign::Negative
             }
+        } else if against.holds_from(self) {
+            Sign::Zero
         } else {
             // A point margin says nothing about a box.
             return Err(Indeterminate {

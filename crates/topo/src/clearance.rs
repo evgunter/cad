@@ -141,7 +141,9 @@
 //!
 //! Every decision goes through the one `k_stats` funnel at a named
 //! predicate with a [`Margin`] door. The distance test decides at
-//! five: [`CLEARANCE_MARGIN`] (`d − c`, metres minus metres) and
+//! five: [`CLEARANCE_MARGIN`] (how far `d` stands on the allowed side
+//! of the bound, `d − c` for `≥` and `c − d` for `≤`, read one-sided:
+//! [`Ask::reading_at`]) and
 //! [`SELF_INTERSECTION_GAP`] (`d`, the separation a cell pair that does
 //! not touch in M must classify strictly positive) on the cells' boxes,
 //! and, where the box margin is indeterminate, three on lower bounds of
@@ -882,9 +884,12 @@ impl ClearanceBound {
         }
     }
 
-    /// Whether a definite `Zero` against the lower bound discharges
-    /// (see the two site docs).
-    pub fn zero_discharges(self) -> bool {
+    /// Whether this is a claim on a bound, read with the band past the
+    /// bound alone (DESIGN `[verdicts.bound]`): the separation is on the
+    /// allowed side of it, or within the band's zero past it. The strict
+    /// question is the one that is not, and there a separation within the
+    /// band's zero answers it (see the two site docs).
+    pub fn reads_one_sided(self) -> bool {
         !matches!(self, Self::StrictlyPositive)
     }
 }
@@ -3479,7 +3484,7 @@ impl<W, F> Bound<'_, W, F> {
                 .bound
                 .lower()
                 .unwrap_or_else(|| unreachable!("read only where a lower bound is examined")),
-            strict: !self.sweep.bound.zero_discharges(),
+            strict: !self.sweep.bound.reads_one_sided(),
         }
     }
 
@@ -9555,7 +9560,7 @@ pub fn with_material<W>(
     let lower = bound.lower().map(|lo| {
         Ask::Below {
             bound: lo,
-            strict: !bound.zero_discharges(),
+            strict: !bound.reads_one_sided(),
         }
         .reading(zero, band)
     });
@@ -14063,6 +14068,8 @@ mod claim_rows {
     };
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z};
     use crate::{Body, FaceKey};
+    use geom_core::k_stats::Kept;
+    use geom_core::test_support::claim_on_a_bound;
     use geom_core::{Band, Interval, Point3, Real, Tol};
 
     /// What a claim answers.
@@ -14074,14 +14081,13 @@ mod claim_rows {
     }
 
     /// The rule for one bound, over the ends of how far past it the
-    /// separation is, in ε at K = 10.
+    /// separation is, in ε.
     fn one_sided((lo, hi): (f64, f64)) -> Says {
-        if hi <= 1.0 {
-            Says::Holds
-        } else if lo >= 10.0 {
-            Says::Fails
-        } else {
-            Says::Open
+        let eps = band().zero();
+        match claim_on_a_bound((-hi * eps, -lo * eps), band()) {
+            Some(Kept::Holds) => Says::Holds,
+            Some(Kept::Fails) => Says::Fails,
+            None => Says::Open,
         }
     }
 
@@ -14321,9 +14327,11 @@ mod claim_rows {
                 Reading::Undecided(_) => None,
             };
             let answers = |says: Says, yes: Says| (says != Says::Open).then_some(says == yes);
-            let strict = if lo >= 10.0 {
+            let (zero, past) = (band().zero(), band().escalate());
+            let (near, far) = (lo * zero, hi * zero);
+            let strict = if near >= past {
                 Some(false)
-            } else if hi <= -10.0 || (-1.0 <= lo && hi <= 1.0) {
+            } else if far <= -past || (-zero <= near && far <= zero) {
                 Some(true)
             } else {
                 None

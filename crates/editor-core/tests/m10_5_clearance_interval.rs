@@ -1632,7 +1632,7 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
 
 /// **A band is one subdivision** (the fused sweep). The tube's walls
 /// are 0.5 apart, and the walk's radial reading (`topo::clearance`'s
-/// depths about a curved carrier's locus, PR 8948) reads two coaxial
+/// depths about a curved carrier's locus) reads two coaxial
 /// walls' gap exactly at the root, so a bound the gap keeps is answered
 /// there. The two bounds here are each passed by less than the
 /// escalation band: `≤ 0.5 − escalate/4`, and `≥` a bound that varies

@@ -139,7 +139,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use interval_transcendentals::{DInterval, Decoration};
 
 use crate::dual::{Kink, KinkJacobian, Scale};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, MarginDiag, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
 
@@ -1534,7 +1534,9 @@ impl Decide for Interval {
         self.certified_bracket().map(crate::Ends::pair)
     }
 
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        let against = against.into();
+        let band = against.band();
         if !self.is_certified() {
             return Err(Indeterminate {
                 margin: MarginDiag::INVALID,
@@ -1551,6 +1553,8 @@ impl Decide for Interval {
             Sign::Positive
         } else if hi <= -band.escalate() {
             Sign::Negative
+        } else if against.holds_from(lo) {
+            Sign::Zero
         } else {
             // The curability verdict: wholly inside one open sliver
             // band, no subdivision decides it.
@@ -1874,6 +1878,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::predicate::Band;
     use crate::real::powi_by_squaring;
 
     // Global-state discipline (see `crate::tolerance`'s test module): all

@@ -61,7 +61,10 @@ pub fn with_deferred_session<R>(
 /// The hook `Sym::sign_within` calls with the numeric channel's answer
 /// and the margin's enclosure: `None` outside a deferring session, where
 /// the decision goes on to the tier; inside one, that answer, a `Zero`'s
-/// margin stamped with its place on the list.
+/// margin stamped with its place on the list. A claim's `Zero`
+/// ([`Against`](crate::predicate::Against)) is listed as any other and
+/// asked for by no one: its door answers without the margin, so there is
+/// nothing to ask by.
 pub(super) fn defer(
     node: SymId,
     numeric: Result<Decided, Indeterminate>,

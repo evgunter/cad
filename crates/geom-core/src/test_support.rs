@@ -1,5 +1,6 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
+use crate::k_stats::Kept;
 use crate::{
     Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
     Told,
@@ -127,6 +128,22 @@ pub fn default_k_band(eps: f64) -> Band {
     match Band::new(eps, crate::tolerance::DEFAULT_K * eps) {
         Ok(band) => band,
         Err(e) => panic!("the default-K band at {eps:e}: {e:?}"),
+    }
+}
+
+/// **What a claim on a bound answers** (DESIGN `[verdicts.bound]`),
+/// written out over the two ends of how far inside its bound the value
+/// is, in metres and negative past it; `None` where it is undecided. The
+/// rule the rows of [`decide_bound`](crate::k_stats::decide_bound) and of
+/// its readers are held to.
+#[must_use]
+pub fn claim_on_a_bound((lo, hi): (f64, f64), band: Band) -> Option<Kept> {
+    if lo >= -band.zero() {
+        Some(Kept::Holds)
+    } else if hi <= -band.escalate() {
+        Some(Kept::Fails)
+    } else {
+        None
     }
 }
 

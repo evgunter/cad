@@ -215,7 +215,7 @@ fn verify<T: Scalar>(
             band(),
         ) {
             Ok(Sign::Negative) => true,
-            Ok(Sign::Zero) => !bound.zero_discharges(),
+            Ok(Sign::Zero) => !bound.reads_one_sided(),
             _ => false,
         };
         if definite {

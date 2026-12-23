@@ -22,7 +22,7 @@
 //! entries, which no expression walk reads.
 
 use super::{Session, SymId, SymNode, SymOp, intern, mint};
-use crate::predicate::{Band, Decide, Decided, Indeterminate};
+use crate::predicate::{Against, Decide, Decided, Indeterminate};
 use crate::real::{Real, StoredHarmonic};
 use crate::spline::SpanLocate;
 
@@ -643,10 +643,10 @@ impl<T: Real> Sym<T> {
 ///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         #[cfg(feature = "sym-revalue-testing")]
         let noted = super::revalue::note(self.node(), self.own_number());
-        let decided = self.decide_sign(band);
+        let decided = self.decide_sign(against.into());
         #[cfg(feature = "sym-revalue-testing")]
         super::revalue::settle(noted, &decided);
         decided

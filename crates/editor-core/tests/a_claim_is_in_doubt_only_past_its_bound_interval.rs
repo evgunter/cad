@@ -3,12 +3,13 @@
 //! assertion's verdict at the nominal and over a parameter box, and a
 //! clearance between two blocks over the same boxes.
 //!
-//! The rule is written out here over the two ends of how far the value
-//! stands above its bound, in ε: `≤` holds where the far end is no more
-//! than ε past it, fails where the near end is K·ε past, and has no
-//! verdict between; `≥` is the mirror and `=` is both. The engines' own
-//! rows are `geom_core::k_stats`' (every enclosure of a margin) and
-//! `topo::clearance`'s `claim_rows` (every arm of the sweep).
+//! The rule is `geom_core::test_support::claim_on_a_bound`, read here
+//! over the two ends of how far the value stands above its bound, in ε:
+//! `≤` holds where the far end is no more than ε past it, fails where the
+//! near end is K·ε past, and has no verdict between; `≥` is the mirror and
+//! `=` is both. The engines' own rows are `geom_core::k_stats`' (every
+//! enclosure of a margin) and `topo::clearance`'s `claim_rows` (every arm
+//! of the sweep).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use crate::fixture::{Recorder, len};
 use crate::m10_6_clearance_assertion_interval as clr;
@@ -17,7 +18,9 @@ use editor_core::clearance::{
     Budgets, ClearanceBound, ClearanceConfig, ClearanceQuery, ClearanceReport, clearance_at_dials,
 };
 use editor_core::{AssertionRelation, Node, RecipeNodeId, ValuePayload};
-use geom_core::{Interval, Real, Sym, Tol};
+use geom_core::k_stats::Kept;
+use geom_core::test_support::claim_on_a_bound;
+use geom_core::{Band, Interval, Real, Sym, Tol};
 
 /// Half the box `gap` ranges over, in metres: the blocks stand
 /// `0.4 ± 0.05` apart, and the length is `1.4 ± 0.05`.
@@ -26,13 +29,9 @@ const SPREAD: f64 = 0.05;
 /// The rule for `≤`, `None` for no verdict: `(lo, hi)` is how far past
 /// the bound the value stands, in ε.
 fn at_most((lo, hi): (f64, f64)) -> Option<bool> {
-    if hi <= 1.0 {
-        Some(true)
-    } else if lo >= 10.0 {
-        Some(false)
-    } else {
-        None
-    }
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    claim_on_a_bound((-hi * eps, -lo * eps), band).map(|kept| kept == Kept::Holds)
 }
 
 /// The rule for each relation over how far the value stands above its
