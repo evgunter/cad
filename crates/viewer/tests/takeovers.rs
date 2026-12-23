@@ -25,9 +25,9 @@ use common::{along_x, displayed_face_at, len, plate_index};
 use pncad::document::{Doc, DocEdit, Node, Operand, ProfileProgram, RecipeNodeId};
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
+use viewer::nodes::RowStatus;
 use viewer::session::{DocSession, FaceSelection, Selection, SessionOp};
 use viewer::tools::{ToolKind, Tools};
-use viewer::tree::RowStatus;
 
 /// The block: 40 × 20 × 10 mm, centred on its sketch origin and
 /// extruded up.
@@ -344,7 +344,7 @@ fn stays_seated_through(at: usize) {
         seated_at,
         "{name}: the small block stands where it stood"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{name}: {row:?}");
     }
 
@@ -507,7 +507,7 @@ fn a_face_of_a_union_of_the_copy_is_rebound() {
         seated_at,
         "the small block stands where it stood"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
 }
@@ -593,7 +593,7 @@ fn a_gesture_on_a_held_pick_before_the_landing_reads_it_moved() {
     let drawn = session.perform(draw_on(held));
     assert!(drawn.refusal.is_none(), "{:?}", drawn.refusal);
     session.pump();
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
 }
@@ -636,8 +636,13 @@ fn undoing_a_later_edit_keeps_the_held_pick_followed() {
         "the still-committed fillet's move holds"
     );
     let eval = session.evaluation().expect("landed");
-    let verdict =
-        viewer::tree::pick_resolution(session.committed_doc(), eval, now.node, now.body, &now.name);
+    let verdict = viewer::nodes::pick_resolution(
+        session.committed_doc(),
+        eval,
+        now.node,
+        now.body,
+        &now.name,
+    );
     assert!(
         matches!(verdict, pncad::select::Resolution::Resolved(_)),
         "{verdict:?}"
@@ -752,8 +757,13 @@ fn rv2_a_pick_made_after_undo_through_a_redo() {
         panic!("held")
     };
     let eval = session.evaluation().expect("landed");
-    let verdict =
-        viewer::tree::pick_resolution(session.committed_doc(), eval, now.node, now.body, &now.name);
+    let verdict = viewer::nodes::pick_resolution(
+        session.committed_doc(),
+        eval,
+        now.node,
+        now.body,
+        &now.name,
+    );
     assert!(
         !matches!(verdict, pncad::select::Resolution::Resolved(_)),
         "resolved: {verdict:?}"
@@ -786,7 +796,7 @@ fn rv2_a_fresh_pick_off_the_older_picture() {
     let drawn = session.perform(draw_on(fresh));
     session.pump();
     let bad: Vec<_> = session
-        .tree_rows()
+        .node_rows()
         .into_iter()
         .filter(|r| r.status != RowStatus::Ok)
         .map(|r| format!("{r:?}"))
@@ -827,7 +837,7 @@ fn rv3_a_fresh_pick_after_undoing_an_unlanded_takeover() {
     }
     assert!(session.busy(), "the undo's run is owed");
     let fresh = top(&session);
-    let shown = viewer::tree::pick_resolution(
+    let shown = viewer::nodes::pick_resolution(
         session.committed_doc(),
         &pncad::document::evaluate::<f64>(
             session.committed_doc(),
@@ -987,7 +997,7 @@ fn a_split_picked_on_a_copy_leaves_its_mate_seated() {
         seated_at,
         "the small block stands where it stood"
     );
-    for row in session.tree_rows() {
+    for row in session.node_rows() {
         assert_eq!(row.status, RowStatus::Ok, "{row:?}");
     }
 }
@@ -1241,11 +1251,11 @@ fn a_split_of_the_body_the_product_reads_re_points_the_slot() {
     );
 }
 
-/// **A split of a body a `⊔` reads re-points the operand**: a `⊔` in
-/// the block's space reading the block, its world copy drawn, then the
-/// block split. The operand reads `above ⊔ below`, the copy is the one
-/// body drawn and stands where it stood. Goes red if the operand is
-/// handed the split rather than the `⊔`, or not re-pointed.
+/// **A split of a body a `⊔` reads lists both halves in its place**: a
+/// `⊔` in the block's space reading the block, its world copy drawn, then
+/// the block split. The list reads `above` and `below`, the copy is the
+/// one body drawn and stands where it stood. Goes red if a `⊔` is written
+/// inside the `⊔`, or the operand is not re-pointed.
 #[test]
 fn a_split_of_a_body_a_union_operand_reads_re_points_the_operand() {
     let tol = Tol::witness();
@@ -1273,10 +1283,12 @@ fn a_split_of_a_body_a_union_operand_reads_re_points_the_operand() {
     let Some(Node::Assemble { members }) = doc.node(assemble) else {
         panic!("the `⊔` stays")
     };
-    let [(_, operand)] = members.rows()[..] else {
-        panic!("one operand: {members:?}")
-    };
-    assert_reads_the_halves(doc, operand.read, split, "the operand");
+    let read: Vec<_> = members.reads().map(|read| read.read).collect();
+    assert_eq!(
+        read,
+        doc.outputs(split),
+        "both halves, in the block's place"
+    );
     assert_eq!(
         viewer::world::drawn_nodes(doc, &session.run_standing()),
         [copy],

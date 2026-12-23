@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-01
 priority: P1
 cost: M
-blocked_on: [a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges]
+blocked_on: [a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray]
 ---
 
 

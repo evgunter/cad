@@ -120,11 +120,11 @@ first decision the box leaves open.
 
 | document · test | stop (node, predicate) | wide margin | margin at the members | verdict | row filed |
 |---|---|---|---|---|---|
-| die's composed selection · `lib_sel1_geoselect` (2 builds) | `Subtract`, `curve_carrier_gap` | `[0, 5.66e-6]` | `NumericZero`, ≤ 4.4e-15 at every member; every node builds | wide | `conic/a-placed-copys-on-carrier-gap-reads-a-millionth-wide-where-every-member-reads-zero` |
+| die's composed selection · `lib_sel1_geoselect` (2 builds) | `Subtract`, `curve_carrier_gap` | `[0, 5.66e-6]` | `NumericZero`, ≤ 4.4e-15 at every member; every node builds | wide | `boxfinish/a-placed-copys-on-carrier-gap-reads-a-millionth-wide-where-every-member-reads-zero` |
 | slot across a sunk boss · `emit_union_borders` (2 builds) | `Subtract`, `ssi_hull_sup` | `[0, 8.0e-6]` | `NumericZero` / `Symbolic`, ≤ 6.3e-14 at every member; every node builds | wide | `isotail/a-slot-subtracts-ssi-hull-sup-reads-a-millionth-wide-where-every-member-reads-zero` |
-| covered pair · `emit_boolean_vertex_keys` (1 build each) | `Union`, `Intersect`, `curve_carrier_gap` (`HoldingsUnread`) | `[0, 4.0e-6]`, `[0, 2.0e-6]` | `NumericZero`, ≤ 1.9e-14 at every member; every node builds | wide | the `conic` row above |
+| covered pair · `emit_boolean_vertex_keys` (1 build each) | `Union`, `Intersect`, `curve_carrier_gap` (`HoldingsUnread`) | `[0, 4.0e-6]`, `[0, 2.0e-6]` | `NumericZero`, ≤ 1.9e-14 at every member; every node builds | wide | the placed-copy row above |
 | covered pair · `emit_boolean_vertex_keys` (2 builds) | `Union`, `Intersect` (2 each), `bool_contact_vertex` (`Containment(Loop(Boundary))`, first `plane_eq_parallel`) | `[0, 1.0e-6]` | `|m|`: 0 at the nominal (builds), `1e-9` and `1e-8` at `±1e-9`, `±1e-8` (the node fails at the member itself, in the band), `5e-7` and `1e-6` decided positive (builds). `plane_eq_parallel` reads `0.707·|m|` | straddle | none |
-| member inside two others · `emit_shared_rim_several` (6 builds) | `Union`, `curve_carrier_gap` (`HoldingsUnread`; first escalation `curve_pair_pose_parallel` in 4) | `[0, 1.1e-5]`, one `[0, 4.67e-6]` | `NumericZero`, ≤ 2.8e-14 at every member; every node builds | wide | the `conic` row above |
+| member inside two others · `emit_shared_rim_several` (6 builds) | `Union`, `curve_carrier_gap` (`HoldingsUnread`; first escalation `curve_pair_pose_parallel` in 4) | `[0, 1.1e-5]`, one `[0, 4.67e-6]` | `NumericZero`, ≤ 2.8e-14 at every member; every node builds | wide | the placed-copy row above |
 
 **The straddle.** The covered pair's contact vertex is as far from the
 boundary as the offset moves it: zero at the nominal, inside the band
@@ -144,4 +144,4 @@ and the hull bound). Only reading the members tells them apart.
 The `curve_carrier_gap` stops read `NumericZero`, not `Symbolic`, even
 at a point. The identity test does not see the gap's zero, so the loss
 sits before the gap's own form, likely where the point and its foot
-are enclosed apart. Not traced further (the `conic` row).
+are enclosed apart. Not traced further (the placed-copy row).

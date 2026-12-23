@@ -2,10 +2,11 @@
 id: a-values-validity-and-a-selections-arm-are-not-read-through-the-door
 kind: issue
 title: E12's read door reads a margin's sign; a value's validity and a selection's arm are still read on the value alone
-status: open
+status: dispatched
 priority: P1
 cost: M
 opened: 2026-12-13
+branch: readreach/one-view-of-ends
 ---
 
 ERROR-DESIGN E12 names five reads that go through the read door over a

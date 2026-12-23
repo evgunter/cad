@@ -237,7 +237,8 @@ impl<T: SpanLocate> Pcurve<T> {
                 ends,
                 ..
             } => iso_arc_rate_box(*line, *gd, *start, *angle, breaks, ends, (t0, t1)),
-            Pcurve::General(image) | Pcurve::Fitted(image) => net2_rate_box(image, t0, t1, side),
+            Pcurve::General(image) => net2_rate_box(image, t0, t1, side),
+            Pcurve::Fitted(held) => net2_rate_box(super::held_net::<T>(held), t0, t1, side),
             Pcurve::Spiric {
                 major,
                 minor,
@@ -392,8 +393,12 @@ fn spiric_rate_box<T: SpanLocate>(
     if !regime {
         return Err(NoSpeedBound::OffRegime);
     }
-    let geom::SpiricWindow { f: (fa, fb), sin } =
-        geom::spiric_window(major, minor, offset, (t0, t1));
+    let geom::SpiricWindow { f: (fa, fb), sin } = geom::spiric_window(
+        major,
+        minor,
+        offset,
+        &geom::curves::boxes::ArcWindow::new(t0, t1),
+    );
     let f = (fa.min(fb), fa.max(fb));
     let cos = trig_range(T::one(), T::zero(), t0, t1);
     let rho = (major + minor * cos.0, major + minor * cos.1);
@@ -560,11 +565,16 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
 
 impl<T: Real> Pcurve<T> {
     /// **A test's fixture row built at `U`**, every number through
-    /// `lift` ([`Self::walk`]): test builds only.
+    /// `lift` ([`Self::walk`]): test builds only. A fixture states a closed
+    /// form or a stated net; a fit is the lane's, earned at the target.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
+    #[allow(clippy::panic)] // a fixture that states a fit is the test's own fault
     pub fn fixture_at<U: Real>(&self, lift: impl geom_core::lift::Lift<T, U>) -> Pcurve<U> {
-        self.walk(&geom_core::lift::Stated(|x| lift.of(x)))
+        match self.walk_or_held(&geom_core::lift::Stated(|x| lift.of(x))) {
+            Ok(image) => image,
+            Err(_) => panic!("a fixture row is a closed form or a stated net, never a fit"),
+        }
     }
 
     /// **The same image at another scalar**, by a record map's walk:
@@ -572,7 +582,25 @@ impl<T: Real> Pcurve<T> {
     /// winding, a held line's axis, a NURBS image's or a projected
     /// image's knots and branch centres, a wall's torus, a cone's nappe)
     /// kept. Poison travels.
-    fn walk<W: geom_core::lift::Walk<T>>(&self, w: &W) -> Pcurve<W::To> {
+    ///
+    /// `None` for a fit: nothing maps an admitted value (DL5.3,
+    /// `geom-core` README), so a row holding one has no total record map
+    /// (`Pcurve` is no `MapScalar`). A fit crosses as no image and is
+    /// earned at the target ([`super::RowImage::earned`]), and a reader
+    /// that needs it there walks its held net as a reading held in no
+    /// `Admits` ([`Pcurve::chart_box_read`]).
+    #[must_use]
+    pub fn walk<W: geom_core::lift::Walk<T>>(&self, w: &W) -> Option<Pcurve<W::To>> {
+        self.walk_or_held(w).ok()
+    }
+
+    /// [`Pcurve::walk`], a fit handed back as what its door admitted: the
+    /// one arm no walk crosses, refused by type.
+    #[allow(clippy::type_complexity)]
+    fn walk_or_held<W: geom_core::lift::Walk<T>>(
+        &self,
+        w: &W,
+    ) -> Result<Pcurve<W::To>, &T::Admits<std::sync::Arc<geom::NurbsCurve2<T>>>> {
         use geom_core::scalar_map::MapScalar;
         let f = |x: T| w.of(x);
         let p2 = |p: Point2<T>| Point2::new(f(p.x), f(p.y));
@@ -594,12 +622,12 @@ impl<T: Real> Pcurve<T> {
             axis: l.axis,
             value: f(l.value),
         };
-        match self {
+        Ok(match self {
             Pcurve::Harmonic { u, v } => Pcurve::Harmonic {
                 u: channel(*u),
                 v: channel(*v),
             },
-            Pcurve::Fitted(n) => Pcurve::Fitted(n.walked(w)),
+            Pcurve::Fitted(held) => return Err(held),
             Pcurve::General(n) => Pcurve::General(n.walked(w)),
             Pcurve::IsoLine { line: l, at0, rate } => Pcurve::IsoLine {
                 line: line(*l),
@@ -659,18 +687,47 @@ impl<T: Real> Pcurve<T> {
                 sense: f(i.sense),
             }),
             Pcurve::Projected(image) => Pcurve::Projected(Box::new(image.walk(w))),
+        })
+    }
+
+    /// **This image's chart box over `[t0, t1]`, read by the walk `w`**:
+    /// [`Pcurve::chart_box`] of the image walked. A fit is read, not
+    /// crossed: its held net is walked as a bare net, boxed, and dropped,
+    /// so the reading is held in no `Admits` and stored nowhere (DL5.3).
+    /// Its reader takes the row's band as its allowance; the walk's
+    /// rounding is the box's own.
+    #[must_use]
+    pub fn chart_box_read<W: geom_core::lift::Walk<T>>(
+        &self,
+        w: &W,
+        t0: W::To,
+        t1: W::To,
+    ) -> super::ChartWindow<W::To>
+    where
+        W::To: SpanLocate,
+    {
+        use geom_core::scalar_map::MapScalar;
+        match self.walk_or_held(w) {
+            Ok(image) => image.chart_box(t0, t1),
+            Err(held) => super::net_box(&super::held_net::<T>(held).walked(w), t0, t1),
         }
     }
 }
 
-/// **A row in a record map** ([`geom_core::scalar_map`]): its own walk.
+/// **A row in a record map** ([`geom_core::scalar_map`]): its own walk
+/// ([`Pcurve::walk`]), `None` for a fit. Nothing maps an admitted value
+/// (DL5.3), so a row that can hold one does not cross as itself: a fit
+/// crosses as no image and is earned at the target, and a reader that
+/// needs its reading there walks its held net, a reading held in no
+/// `Admits` and never stored.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Pcurve<T> {
-    type At<U: Real> = Pcurve<U>;
-    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> Pcurve<W::To> {
+    type At<U: Real> = Option<Pcurve<U>>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> Option<Pcurve<W::To>> {
         self.walk(lift)
     }
 }
 
 /// **A row's image read by name** ([`geom_core::scalar_map::Reads`]):
-/// geometry, which holds no certificate (the row's sits on its cache).
+/// geometry, which holds no certificate (the row's sits on its cache),
+/// and `None` for a fit, whose reading is its held net's.
 impl<T: Real> geom_core::scalar_map::Reads<T> for Pcurve<T> {}

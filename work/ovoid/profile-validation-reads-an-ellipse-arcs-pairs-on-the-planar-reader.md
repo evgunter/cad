@@ -4,7 +4,7 @@ kind: unit
 title: Profile validation reads line x ellipse, circle x ellipse and ellipse x ellipse pairs on the planar meeting reader
 status: parked
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: M
 parent: an-ovoid-cannot-be-authored
 blocked_on: [a-profile-segment-is-an-ellipse-arc, profile-validation-reads-its-pairs-through-the-plane-instance]
@@ -83,3 +83,5 @@ defects).
   fails, and then it stops.
 - Review: **single (FULL)**: the rows are the substance. Difficulty
   **M**.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

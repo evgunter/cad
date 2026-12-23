@@ -278,16 +278,13 @@ mod driven {
         enter(&mut d);
         click(&mut d, "edit gap");
         d.type_text("44").expect("typed");
-        assert!(d.dump().contains("44"), "the premise: {}", d.dump());
+        let typed = |d: &Driver| d.screen().iter().any(|landed| landed.text.contains("44"));
+        assert!(typed(&d), "the premise: {}", d.dump());
         d.key(egui::Key::Escape, egui::Modifiers::NONE)
             .expect("escaped");
         d.settle().expect("settles");
         click(&mut d, "edit gap");
-        assert!(
-            !d.dump().contains("44"),
-            "the abandoned text is back: {}",
-            d.dump()
-        );
+        assert!(!typed(&d), "the abandoned text is back: {}", d.dump());
     }
 
     /// **A part added leaves an unfinished outline where it was**: the
@@ -424,10 +421,9 @@ mod driven {
         assert_eq!(selected_noun(&d), Some("Place"), "the second press");
     }
 
-    /// **A redone Place selects no more than the Place did**: its editor
-    /// is where its values are.
+    /// **A redone Place selects the placement, as the Place did.**
     #[test]
-    fn a_redone_place_does_not_select_the_placement() {
+    fn a_redone_place_selects_the_placement() {
         let mut d = Driver::start(
             common::tempdir("one-reader-review-place-redo").join("prefs.toml"),
             pncad::tolerance::witness(),
@@ -452,14 +448,15 @@ mod driven {
         click(&mut d, "Assemble");
         click(&mut d, "Place…");
         pick(&mut d, body);
-        assert_eq!(selected_noun(&d), Some("Extrude"), "Place keeps the pick");
+        assert_eq!(selected_noun(&d), Some("Place"), "Place selects it");
         click(&mut d, "Close");
         a_face_of(&mut d, "Place").expect("the premise: the copy is clicked");
         click(&mut d, "Undo");
         click(&mut d, "Redo");
         assert!(
-            !matches!(d.session().selection(), Selection::Node(_)),
-            "the placement is selected, which no press did: {:?}",
+            matches!(d.session().selection(), Selection::Node(_))
+                && selected_noun(&d) == Some("Place"),
+            "{:?}",
             d.session().selection()
         );
     }
