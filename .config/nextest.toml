@@ -2420,8 +2420,20 @@ failure-output = "immediate-final"
 #    0.244 s topo boolean::section_cert::section_cert_cone_pair_rows::a_rod_through_the_cone_cuts_two_loops_round_the_rod
 #    0.244 s topo boolean::section_cert::section_cert_cone_pair_rows::a_rod_biting_the_side_cuts_one_null_loop
 #    1.233 s topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
+# Rows of the files PR 10061 edits, over the bar for an edited file's row.
+# The PR renames the decisions the rows read and changes no margin or
+# answer, so each costs on main what it costs here (PR 10061's shards,
+# fastest alone, scaled to the median runner):
+#    0.249 s geom-brep curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set
+#    0.258 s sweep::all section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation
+#    0.247 s sweep::all torus_touch_off_faces::a_touch_along_a_parallel_refuses_off_its_face
+#    0.245 s sweep::all split_section_rings::a_flat_cut_answers_whatever_the_gap_between_crossings_on_different_faces
+#    0.255 s topo link::dir_fuzz::a_cone_reads_alike_in_both_pictures
 default-filter = """
 not (
+  (binary_id(geom-brep) & test(=curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set)) |
+  (binary_id(sweep::all) & (test(=section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation) | test(=torus_touch_off_faces::a_touch_along_a_parallel_refuses_off_its_face) | test(=split_section_rings::a_flat_cut_answers_whatever_the_gap_between_crossings_on_different_faces))) |
+  (binary_id(topo) & test(=link::dir_fuzz::a_cone_reads_alike_in_both_pictures)) |
   (binary_id(geom-brep) & test(=extent::tests::a_station_in_a_splines_plane_reads_its_distance_from_the_whole_curve)) |
   (binary_id(geom-brep) & test(=pair_section::spline_implicit::cells::rows::each_reader_lays_a_certificate_laid_per_span_per_span)) |
   (binary_id(geom-brep) & test(=pair_section::spline_implicit::side_rows::a_side_or_corner_approach_within_the_band_escalates)) |
