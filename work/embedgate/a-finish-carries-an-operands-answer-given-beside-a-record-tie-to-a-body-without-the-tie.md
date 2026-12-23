@@ -2,8 +2,9 @@
 id: a-finish-carries-an-operands-answer-given-beside-a-record-tie-to-a-body-without-the-tie
 kind: issue
 title: A finish carries an operand's embedding answer given beside a record tie to a body without the tie, so a body the gate refuses alone finishes beside its operand
-status: review
+status: closed
 opened: 2026-12-22
+closed: 2026-12-23
 priority: P1
 cost: E
 refs: [the-carrys-face-comparison-is-a-second-list-of-what-the-embedding-question-reads, a-finish-handed-fewer-records-than-its-contacts-owe-passes-the-subset, a-finish-carries-the-embedding-facts-of-unchanged-face-pairs]

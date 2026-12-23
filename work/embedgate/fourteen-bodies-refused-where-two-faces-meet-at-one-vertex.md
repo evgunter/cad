@@ -157,10 +157,53 @@ cause 1 reads the same there.
 `no_body_at_the_crossing_rims_is_told_it_crosses` asserts that `A ∪ B` and
 `B − A` are refused at the vertex. It has to be re-pinned when they certify.
 
+## PR 9885 keeps the facts of cause 8
+
+Measured at `7f4c442707` with the gate's refusal passed. Tier 3 refuses none
+of the three tests and keeps the edge, on its right side (behind the face),
+for each pair owed one:
+
+- the cusp test: 4 facts for its 4 refused pairs, a line along a cylinder;
+- the kiss: 4 for 4, a circle along a plane;
+- the crossing rims: 9, one per tilt, a cap's rim along the other rod's wall.
+
+These are real bodies on which it keeps a fact.
+
+## Compared with JUNCTION-C
+
+The census's three tests of
+`embedchart/a-hole-cut-tangent-to-its-rim-at-a-vertex-pinches-its-cap-and-wall-there-and-neither-is-read`,
+asked with the same probes on the order-two merge at `3726d170e0`. They hold
+two different refusals.
+
+**The pinch: its own cause, shared with none of the 14.** The cap and the
+wall share the rim, and each passes the vertex twice. Both corners are
+`Structural`: neither face is read there. 52 pairs in the two `…tangent_to_a_holes_rim…`
+tests, and 36 over the file's three strut-vertex tests, of which the census
+counts one. No switch here moved any of them.
+
+**At the vertex alone: the two-arc hole's, causes 1 to 3.** 36 pairs in the
+two `…tangent_to_a_holes_rim…` tests, a plane's straight edge against the
+wall's rim, bending off at 0.40. The order-two branch as it stood certified
+none. With every fact assumed, 26 certify. Two of the other 10 are two faces
+of one plane (cause 3). The last 8 show a cause the 14 did not:
+
+15. **A rounding's sign stops the order-two reading** (order-two branch). At
+    these poses the plane edge's sine off the wall is enclosed in
+    `[6·10⁻¹⁷, 2·10⁻⁶]`. That has a strict sign, so `sign_at` reads the edge
+    at order one, finds the rate too small to part the pair, and never asks
+    order two, which holds. Measured: with order two asked wherever the
+    order-one sine is a rounding's size, all 8 certify. The code is the same
+    at `489c12dc60`. It is fail-closed: a valid body is refused, and which
+    one depends on the last bit of its pose.
+
+The kiss shares nothing with these three. Its edge leaves inside the other
+face's corner, and theirs leaves along its rim.
+
 ## Local, or a fork
 
 **Local**, since each only reads what DESIGN already allows: 1, 2, 4, 5, 6,
-7, 8, 12, 13, 14.
+7, 8, 12, 13, 14, 15.
 
 - 4 is the smallest: ask `tied_apart` before the stuck refusal. It is a proof
   on its own, so nothing certifies that it does not prove.

@@ -2,12 +2,14 @@
 id: the-carrys-face-comparison-is-a-second-list-of-what-the-embedding-question-reads
 kind: issue
 title: The carry's face comparison (carry::same_face) is a hand-kept second list of what the embedding question reads, and carry::boundary_of a third walk of a face's boundary; a new input to the question makes the carry unsound with nothing red
-status: review
+status: closed
 opened: 2026-12-06
+closed: 2026-12-23
 priority: P1
 cost: M
 refs: [a-finish-carries-the-embedding-facts-of-unchanged-face-pairs]
 branch: embedgate/carry-one-source
+pr: 9851
 ---
 
 
