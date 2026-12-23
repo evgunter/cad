@@ -68,3 +68,10 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 - **The lesson: test an outage before planning around it.** I carried a reset time from other tracks' logs for a day and never made the one call that checks it.
 - The PR's head is d967795981, which adds only tracker text to the frozen one. The review stays on ae2d3b0f44.
 - Noted on BOXFINISH's and EMBEDSMOOTH's logs, which plan around the outage.
+
+## 2026-12-23 21:20Z: PR 9973 merges; PR 9980's lane has tried to break a certified leaf (READREACH orchestrator)
+
+- **PR 9973 (plain spellings) merged at 2aea531bc4**, on the lane's runs, my read of the final diff and a compile of the merged tree. **No spelling is removed.** What lands: why each stays, the class of values that the door does not narrow (on `Real::meet_readings`), two rows on boxed bodies that hold an opaque value, and `spline_trim`'s one read. No comparison row (Fable's outage).
+- **The premise of the unit was wrong, and worth keeping as a lesson**: "the door encloses the expression" is not true of a boxed body whose crossings are found by iteration. Three BOXFINISH rows stay open for it.
+- **PR 9980: one review is in and its findings are held** until the other reports, so that the second is not steered. The PR and this log say nothing of them till then.
+- **The lane's answer on certified leaves, PR 9980**: in the pocket's `[0, 0.2]` one face pair drops, the block's floor against the tool's wall, and the two are 0.22 to 0.35 apart at every member. 290 random planar cuts gave 2,619 certified leaves, 18 across a route change, none across a change of topology. Not covered: curved cuts, more than one parameter.
