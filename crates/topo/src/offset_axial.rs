@@ -2120,6 +2120,7 @@ fn solve_corner<T: Decide>(
 }
 
 /// Where two moved meridian caps meet a wall ([`cap_pair_corner`]).
+#[derive(Debug)]
 enum CapsMeet<T: Real> {
     /// Off the axis: the corner.
     Off(Point3<T>),

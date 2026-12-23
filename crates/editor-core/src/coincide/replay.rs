@@ -500,11 +500,11 @@ impl<'a> Standing<'a> {
 
 /// **The two variables every open Zero of `rests` is the difference
 /// of**: where each one's form is a constant times the difference of one
-/// pair of symbols ([`deferred::difference_of_two_symbols`]), each a free variable of
-/// `doc` ([`crate::analysis::symbol_in`]), the two of one kind. Their
-/// values are equal: each binds its value plus its symbol
-/// ([`crate::analysis::var_env_symbolic`]), so the two values cancelled
-/// in the form. `None` for any other set.
+/// pair of symbols ([`deferred::difference_of_two_symbols`]), each a
+/// free variable of `doc` ([`crate::analysis::symbol_in`]), the two of
+/// one kind. Their values are equal: each binds its value plus its
+/// symbol ([`crate::analysis::var_env_symbolic`]), so the two values
+/// cancelled in the form. `None` for any other set.
 fn gap(doc: &crate::doc::Doc<ProfileProgram>, rests: Rests) -> Option<[crate::VarId; 2]> {
     let [a, b] = deferred::difference_of_two_symbols(rests)?;
     let scope = crate::analysis::symbol_scope(doc.id(), None);
@@ -540,8 +540,8 @@ fn pose_kinds(ev: &Evaluation<Lane>, row: &NamedCoincidence) -> [Option<crate::V
 /// decided Zero under ([`swept_along`]).
 const SWEPT_ALONG: &str = "replay_swept_along_the_traced_axis";
 
-/// **The Zeros that show a traced sweep runs along the face its piece leaves**, the
-/// heading the trace statement leaves to the replay
+/// **The Zeros that show a traced sweep runs along the face its piece
+/// leaves**, the heading the trace statement leaves to the replay
 /// ([`super::Traced::HeadingUnread`]): the face, read as the profile
 /// reads it through its decided frame (`crate::eval::traced_faces_of`), on a cylinder whose axis,
 /// carried into the sketch's coordinates, has no component across the
