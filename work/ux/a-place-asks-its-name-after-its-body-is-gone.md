@@ -2,10 +2,12 @@
 id: a-place-asks-its-name-after-its-body-is-gone
 kind: issue
 title: Place's name question stays open after an undo takes its body away
-status: open
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
+closed: 2026-12-23
+pr: 10194
 ---
 
 
@@ -21,8 +23,8 @@ tool clears it.
 question over the document it was asked of, and nothing reconciles it with
 the document an undo lands.
 
-## Fix
+## Outcome
 
-Drop the question where the source it names, or the body that source
-reads, is no longer in the document, as the tool drops a seat whose node
-is gone.
+The question is dropped where Place would no longer ask it of the
+committed document: the body or a source it names is gone, or no
+placement shares the source any more.

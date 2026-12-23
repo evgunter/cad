@@ -243,6 +243,112 @@ fn a_body_shown_again_and_picked_is_placed_a_second_time() {
     );
 }
 
+/// **The name question goes with what it is about**: Place on a body
+/// placed already asks for the shared source's name; an edit elsewhere
+/// keeps the question and the name typed so far; and an undo of the
+/// first placement takes the source away, and the question with it, as a
+/// further undo takes the body.
+///
+/// *Breaks if* the question outlives the source it names: it then asks
+/// for a name for "an unnamed variable".
+#[test]
+fn the_name_question_goes_with_the_source_it_is_about() {
+    let tol = Tol::witness();
+    let mut session = session("place-live-asked-undone", tol);
+    let _wide = common::xy_box_in(&mut session, WIDE);
+    let body = common::xy_box_in(&mut session, SMALL);
+    session.pump();
+    let place = SessionOp::place_where_it_stands(session.committed_doc(), body.into())
+        .expect("a body in a space");
+    assert!(session.perform(place).refusal.is_none());
+    let elsewhere = session.perform(SessionOp::DeclareVar {
+        name: pncad::document::VarName::from_static("w"),
+        value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, 0.01),
+    });
+    assert!(elsewhere.refusal.is_none(), "{:?}", elsewhere.refusal);
+    assert!(session.perform(SessionOp::Undo).refusal.is_none());
+    session.pump();
+
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Place);
+    assert_eq!(fed(&session, &mut tools, Selection::Node(body)), None);
+    let asked = |tools: &Tools| match tools.placement().and_then(PlacementEditor::asking) {
+        Some(viewer::placement::PlaceAsk::Name { text, .. }) => Some(text.clone()),
+        None => None,
+        other => panic!("another question: {other:?}"),
+    };
+    *tools
+        .placement_mut()
+        .and_then(PlacementEditor::name_text_mut)
+        .expect("the name is asked") = "brac".to_owned();
+    let mut step = |session: &mut DocSession, op: SessionOp| {
+        let out = session.perform(op);
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        session.pump();
+        let said = tools.reconcile(session.committed_doc(), session.landed_pair());
+        assert!(said.is_empty(), "{said:?}");
+        asked(&tools)
+    };
+    assert_eq!(
+        step(&mut session, SessionOp::Redo).as_deref(),
+        Some("brac"),
+        "the edit elsewhere keeps it"
+    );
+    assert_eq!(
+        step(&mut session, SessionOp::Undo).as_deref(),
+        Some("brac"),
+        "and its undo"
+    );
+    assert_eq!(
+        step(&mut session, SessionOp::Undo),
+        None,
+        "the first placement undone, its source is gone"
+    );
+}
+
+/// **The question which source to place goes with the body**: asked over
+/// two sources of one body, it closes when the body is deleted.
+///
+/// *Breaks if* the tool still offers a source whose body is gone.
+#[test]
+fn the_source_question_goes_with_the_body_it_is_about() {
+    use viewer::placement::PlaceAsk;
+    let tol = Tol::witness();
+    let mut session = session("place-live-sources-deleted", tol);
+    let body = common::xy_box_in(&mut session, SMALL);
+    let mut doc = session.committed_doc().clone();
+    let space = doc.node_space(body).expect("its space");
+    for name in ["left", "right"] {
+        let define = pncad::document::DocEdit::DeclareVar {
+            name: pncad::document::VarName::from_static(name),
+            def: pncad::document::VarDecl::source(pncad::document::Operand::Node(body)),
+        };
+        doc = pncad::document::apply(&doc, &define, tol)
+            .expect("declares")
+            .doc;
+    }
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let mut tools = Tools::new();
+    tools.open(ToolKind::Place);
+    assert_eq!(fed(&session, &mut tools, Selection::Node(body)), None);
+    let asking = |tools: &Tools| tools.placement().and_then(|tool| tool.asking().cloned());
+    assert!(
+        matches!(
+            asking(&tools),
+            Some(PlaceAsk::Source { space: at, sources }) if at == space && sources.len() == 2
+        ),
+        "{:?}",
+        asking(&tools)
+    );
+    let out = session.perform(SessionOp::DeleteNode { node: body });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    session.pump();
+    let said = tools.reconcile(session.committed_doc(), session.landed_pair());
+    assert!(said.is_empty(), "{said:?}");
+    assert_eq!(asking(&tools), None);
+}
+
 /// The small box placed and the editor open on its copy, the wide box
 /// beside it in a space of its own: the session, the editor and the
 /// copy's placement.

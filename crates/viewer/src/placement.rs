@@ -5718,11 +5718,25 @@ impl PlacementEditor {
         {
             self.awaiting_half = None;
         }
-        // A placement gone is no longer one to choose; with one left there
-        // is nothing to ask.
-        if let Some(PlaceAsk::Placement(placements)) = &self.asking
-            && placements.iter().any(|&at| committed.node(at).is_none())
-        {
+        // A question goes with what it is about: the body or a source to
+        // place, or a placement to choose, gone. With one left there is
+        // nothing to ask, and an anonymous source no placement reads any
+        // more needs no name.
+        let moot = match &self.asking {
+            None => false,
+            Some(PlaceAsk::Name { body, source, .. }) => {
+                committed.unresolved_read(*source).is_some()
+                    || crate::world::place_asks(committed, body)
+                        != crate::world::PlaceAsks::Name(*source)
+            }
+            Some(PlaceAsk::Source { sources, .. }) => sources
+                .iter()
+                .any(|&source| committed.unresolved_read(source).is_some()),
+            Some(PlaceAsk::Placement(placements)) => {
+                placements.iter().any(|&at| committed.node(at).is_none())
+            }
+        };
+        if moot {
             self.asking = None;
         }
         let mut events = Vec::new();
