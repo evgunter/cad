@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are twenty-three — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are twenty-five — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -37,9 +37,11 @@
 //! [`doors_width`], which measures the `…` a row leaves room for;
 //! `doors_hover`, which says what a `…` offers; [`hold_working_notation`]
 //! with `working_notation`, which leave the frame's working notation in
-//! the context's memory and read it back where a sentence is drawn; and
+//! the context's memory and read it back where a sentence is drawn;
 //! [`slot_field_key`], which names the id a slot's value field is drawn
-//! under.
+//! under; and [`text_in_the_field`], which answers what is typed in the
+//! focused value field and nowhere else, with `untaken_slot`, which names
+//! where that text is kept.
 //! Every read of Escape is [`escape`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
@@ -2887,6 +2889,8 @@ mod roster_tests {
             "hold_working_notation",
             "working_notation",
             "slot_field_key",
+            "text_in_the_field",
+            "untaken_slot",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
