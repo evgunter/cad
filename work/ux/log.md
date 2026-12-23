@@ -4371,3 +4371,10 @@ with main. The report is `reviews/10093.md` on `ux/briefs`.
 - A layout saved before today marks no frame as an insert's, so its frames count
   as a person's and are still said.
 - New row: `a-placement-drag-is-not-drawn-until-it-is-let-go`.
+
+**15:39Z. A test over the limit on main, from PR 10093.** The gate's time check read
+`one_mate::rv_the_sense_named_is_one_that_agrees` at 2.36 s against 1.0 s, on
+every PR that runs the viewer's tests. It is in the slow set now. **Class:** a
+landing on a local run never has its new tests' hosted times read, since that
+check is a step of the hosted run alone. From now on I read the local times of a
+landing's new tests too, at about a sixth of what they cost here.

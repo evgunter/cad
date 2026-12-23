@@ -31,9 +31,10 @@ code, three readings of the same kind are left, none timed:
   for each reader of the lap: two restrictions an ask. `HeldRow` keeps
   the pieces' boxes, not the span's ends.
 
-A fourth, a plane face's image of a curved edge, is the dear one and has
-its own row,
-`a-plane-faces-image-of-a-curved-edge-is-derived-again-at-every-presentation`.
+A fourth, a plane face's image of a curved edge, was the dear one and is
+kept since
+`a-plane-faces-image-of-a-curved-edge-is-derived-again-at-every-presentation`
+closed.
 
 ## What would close it
 
