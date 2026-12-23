@@ -333,7 +333,7 @@ fn the_filleted_bud_removes_material_and_stays_closed_form() {
         topo::mass_properties(&source, tol(), topo::test_support::pinned_resolution(tol()))
             .expect("the bud's mass properties");
     let after = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+        &out.body,
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )

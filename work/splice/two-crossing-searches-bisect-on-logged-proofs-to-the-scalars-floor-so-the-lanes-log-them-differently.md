@@ -35,3 +35,23 @@ readers are written for an enclosure's bracket being a stretch
 records nothing, which
 `work/attempts/a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past.md`
 plans for the searches it lists.
+
+- 2026-12-23: **the rule that governs both** is ERROR-DESIGN E6's, a
+  search's probes are not questions of the body. In `Pivot::window` the
+  spread rests on the proof at its last `hi` alone, and the proof at the
+  window's own end is recorded before the bisection starts. In
+  `Walk::closed` each region kept rests on the signs that kept it, so it is
+  only the asking whether to go on that is no question of the body. Taking
+  either off the record moves what a leaf certifies on, so each owes its
+  own argument and its own rows.
+
+- 2026-12-23, found by the review of PR 10148, **read off the code, not
+  measured**: `curve_face/composite/walk.rs`, `closed`, is a search of the
+  same shape. On its shallow arm each end that is not decided past the band
+  steps outward up to `WIDENINGS` times, each step a `decide` under
+  `spline_composite_bracket_band` (`BRACKET_BAND`). The bracket rests on
+  the last ends alone, so the undecided steps before them stay on the node
+  under an answer. The bisection after it, and a joined bracket's halving
+  toward the span's end, do the same. The arm is taken only at rounded
+  scalars, so it is the witness's record that carries them, and not an
+  `Interval` leaf's.
