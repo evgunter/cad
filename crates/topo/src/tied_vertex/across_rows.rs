@@ -207,7 +207,7 @@ fn two_rims_crossing_at_a_recorded_pair_are_not_tied() {
 /// not asked.
 #[test]
 fn two_arcs_tied_at_both_ends_keep_no_tie() {
-    const BEND: f64 = 1e-3;
+    const BEND: f64 = 1e-2;
     let arc = |kappa: f64, back: f64| {
         let r = 1.0 / kappa;
         let from = -core::f64::consts::FRAC_PI_2 - back;
