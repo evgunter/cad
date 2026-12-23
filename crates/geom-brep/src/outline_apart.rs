@@ -481,23 +481,11 @@ mod tests {
         const CLEAR: Interiors = Interiors::Disjoint { touching: false };
         const TOUCHING: Interiors = Interiors::Disjoint { touching: true };
         type Outline = &'static [(f64, f64)];
-        let cases: [(&str, Outline, Outline, Interiors); 16] = [
+        let cases: [(&str, Outline, Outline, Interiors); 14] = [
             (
                 "clear of each other",
                 &SQUARE,
                 &[(5.0, 0.0), (6.0, 0.0), (6.0, 1.0)],
-                CLEAR,
-            ),
-            (
-                "a corner on an edge's line, before its start",
-                &SQUARE,
-                &[(5.0, 4.0), (6.0, 5.0), (5.0, 6.0)],
-                CLEAR,
-            ),
-            (
-                "a corner on an edge's line, past its end",
-                &SQUARE,
-                &[(4.0, 5.0), (6.0, 5.0), (6.0, 6.0)],
                 CLEAR,
             ),
             (
@@ -682,6 +670,22 @@ mod tests {
                 let said = interiors((x, z), middle, |d| d, band);
                 assert_eq!(said, Ok(Interiors::Disjoint { touching: true }), "{k}");
             }
+        }
+    }
+
+    /// **An end in line with an edge and past it is no touch**: two long
+    /// slabs half a length apart, the second leaning off the first's line by
+    /// less than the band where they come nearest and by more at its far
+    /// end, so neither is wholly on one side of the other.
+    #[test]
+    fn an_end_past_the_edge_it_is_in_line_with_is_no_touch() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let lean = 12.0 * band.zero();
+        let first = points(&[(-200.0, 0.0), (1.0, 0.0), (1.0, 1.0), (-200.0, 1.0)]);
+        let second = points(&[(1.5, 0.0), (101.5, lean), (101.5, 1.0 + lean), (1.5, 1.0)]);
+        for (x, y) in [(&first, &second), (&second, &first)] {
+            let said = interiors((x, y), middle, |d| d, band);
+            assert_eq!(said, Ok(Interiors::Disjoint { touching: false }));
         }
     }
 }
