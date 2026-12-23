@@ -5,7 +5,8 @@ title: On a face micrometres wide the planes' line of a section edge is worse th
 status: open
 opened: 2026-12-23
 priority: P3
-cost: D
+cost: M
+design: true
 refs: [a-section-edge-takes-the-line-its-planes-determine]
 ---
 
@@ -19,9 +20,11 @@ that width.
 
 **Measured** at `Sym<Interval>`, against the same splits with a section edge
 drawn as its ends' chord, on random boxes with sides from 3e-8 to 100 m,
-half the boxes near the band's own jitter: of 74 splits, 4 that chords
-certify are lost (9 are gained). All four bodies are 0.2 to 6 µm thick. Two
-were traced, both on parameter boxes a few 1e-14 m wide:
+some with corners
+jittered up to the band. In two runs of 73 and 74 splits, four distinct
+ones that chords certify are lost (8 and 9 are gained). Their bodies are
+0.19, 0.31, 0.53 and 2.0 µm thick, the last three 30 to 300 m out. Two were
+traced, both on parameter boxes a few 1e-14 m wide:
 
 | thickness | edge | distance out | what is undecided |
 |---|---|---|---|
