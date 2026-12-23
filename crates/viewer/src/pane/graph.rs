@@ -2596,3 +2596,133 @@ mod tests {
         );
     }
 }
+
+/// Review of PR 10171: an arrow against the drawing it replaced.
+#[cfg(test)]
+#[allow(clippy::panic)]
+mod review_10171 {
+    use super::{Line, arrow_shapes};
+    use crate::graph::ArrowClass;
+    use crate::seatclass::SeatClass;
+    use test_utils::fuzz::Rng;
+
+    /// The line as it was drawn whole, by `epaint`, without its head.
+    fn whole(points: &[egui::Pos2], class: ArrowClass, zoom: f32, width: f32) -> Vec<egui::Shape> {
+        let stroke = egui::Stroke::new(width, egui::Color32::WHITE);
+        match Line::of(class) {
+            Line::Solid => vec![egui::Shape::line(points.to_vec(), stroke)],
+            Line::Dashed => egui::Shape::dashed_line(points, stroke, 6.0 * zoom, 4.0 * zoom),
+            Line::Dotted => egui::Shape::dotted_line(points, stroke.color, 5.0 * zoom, width),
+        }
+    }
+
+    fn ends(shapes: &[egui::Shape]) -> Vec<[egui::Pos2; 2]> {
+        shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::LineSegment { points, .. } => Some(*points),
+                egui::Shape::Circle(dot) => Some([dot.center; 2]),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// **Every mark the canvas shows is where it was**, over random
+    /// arrows: vertical, horizontal, slanted, bent, a stretch shorter
+    /// than a gap, at the pane's zooms, on canvases that cut them. Within
+    /// a tenth of a point: `epaint` adds up thousands of dashes in `f32`,
+    /// and this counts them, so the two part by a rounding.
+    #[test]
+    fn review_an_arrow_shows_what_the_whole_line_shows() {
+        let mut rng = Rng::from_seed(10_171);
+        let mut in_range = |lo: f64, hi: f64| {
+            #[allow(clippy::cast_possible_truncation, reason = "a test's coordinate")]
+            let at = rng.range(lo, hi) as f32;
+            at
+        };
+        let (mut checked, mut worst) = (0, 0.0_f32);
+        for case in 0..800 {
+            let zoom = in_range(0.1, 4.0);
+            let width = 1.2 * zoom.max(0.5) * if case % 3 == 0 { 1.6 } else { 1.0 };
+            let mut at = egui::pos2(in_range(-900.0, 900.0), in_range(-900.0, 900.0));
+            let mut points = vec![at];
+            for _ in 0..1 + case % 4 {
+                let reach = f64::from(case % 7) * 300.0 + 2.0;
+                let (x, y) = (in_range(-reach, reach), in_range(-reach, reach));
+                at += match case % 5 {
+                    0 => egui::vec2(0.0, y),
+                    1 => egui::vec2(x, 0.0),
+                    2 => egui::vec2(x / 200.0, y / 200.0),
+                    _ => egui::vec2(x, y),
+                };
+                points.push(at);
+            }
+            let canvas = egui::Rect::from_min_size(
+                egui::pos2(in_range(-400.0, 200.0), in_range(-400.0, 200.0)),
+                egui::vec2(in_range(1.0, 700.0), in_range(1.0, 500.0)),
+            );
+            for class in [ArrowClass::Seat(SeatClass::Reference), ArrowClass::Observed] {
+                let stroke = egui::Stroke::new(width, egui::Color32::WHITE);
+                let drawn = ends(&arrow_shapes(&points, class, stroke, zoom, canvas));
+                let was = ends(&whole(&points, class, zoom, width));
+                let off = |a: &[egui::Pos2; 2], b: &[egui::Pos2; 2]| {
+                    a[0].distance(b[0]).max(a[1].distance(b[1]))
+                };
+                let nearest = |mark, of: &[[egui::Pos2; 2]]| {
+                    of.iter()
+                        .map(|o| off(o, mark))
+                        .fold(f32::INFINITY, f32::min)
+                };
+                for mark in &was {
+                    let shown = egui::Rect::from_two_pos(mark[0], mark[1]).expand(width);
+                    // A sliver a rounding error long shows nothing.
+                    let sliver = mark[0] != mark[1] && mark[0].distance(mark[1]) < 0.02;
+                    if shown.intersects(canvas) && !sliver {
+                        let off = nearest(mark, &drawn);
+                        assert!(off < 0.1, "case {case} {class:?}: {mark:?} is off by {off}");
+                        worst = worst.max(off);
+                        checked += 1;
+                    }
+                }
+                for mark in &drawn {
+                    let sliver = mark[0] != mark[1] && mark[0].distance(mark[1]) < 0.02;
+                    if !sliver {
+                        let off = nearest(mark, &was);
+                        assert!(off < 0.1, "case {case} {class:?}: {mark:?} is new, {off}");
+                    }
+                }
+            }
+        }
+        println!("{checked} marks, the furthest off {worst}");
+        assert!(checked > 4_000, "{checked}");
+    }
+
+    /// **The dashes stay still on their arrow while the strip pans.**
+    #[test]
+    fn review_dashes_stay_on_their_arrow_as_the_strip_pans() {
+        let path = [
+            egui::pos2(40.0, -3_000.0),
+            egui::pos2(40.0, 200.0),
+            egui::pos2(260.0, 330.0),
+            egui::pos2(260.0, 5_000.0),
+        ];
+        let canvas = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, 400.0));
+        let stroke = egui::Stroke::new(1.2, egui::Color32::WHITE);
+        let class = ArrowClass::Seat(SeatClass::Reference);
+        let still = ends(&arrow_shapes(&path, class, stroke, 1.0, canvas));
+        for step in 1..200_u8 {
+            let pan = egui::vec2(0.37 * f32::from(step), -1.13 * f32::from(step));
+            let panned = path.map(|at| at + pan);
+            let drawn = ends(&arrow_shapes(&panned, class, stroke, 1.0, canvas));
+            for mark in &still {
+                let moved = mark.map(|at| at + pan);
+                if egui::Rect::from_two_pos(moved[0], moved[1]).intersects(canvas) {
+                    let there = drawn
+                        .iter()
+                        .any(|d| d[0].distance(moved[0]) < 0.01 && d[1].distance(moved[1]) < 0.01);
+                    assert!(there, "panned by {pan:?}: {moved:?} moved");
+                }
+            }
+        }
+    }
+}
