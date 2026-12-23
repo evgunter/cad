@@ -11941,7 +11941,7 @@ fn held_ways<T: geom::StoresFoot>(
     };
     let [up, down] = ways;
     let bound = crate::link::Bound {
-        edge: half.edge,
+        edge: half.edge.into(),
         line: matches!(tangent, curved::EdgeTangent::Straight(_)),
         circle: on_circle(body, half.edge),
         bend: tangent.bend(),

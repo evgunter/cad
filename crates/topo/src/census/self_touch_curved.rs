@@ -563,7 +563,7 @@ fn pinched_lamina() -> (Body<f64>, [FaceKey; 2], [EdgeKey; 2]) {
 /// the other edge, or a horn takes both its bounds from one edge.
 #[test]
 fn a_face_pinched_between_a_line_and_an_arc_is_two_horns() {
-    use crate::link::TangentPiece;
+    use crate::link::{Along, TangentPiece};
     let (body, faces, [line, arc]) = pinched_lamina();
     let geo = snapshot(&body);
     let p = Point3::origin();
@@ -577,7 +577,8 @@ fn a_face_pinched_between_a_line_and_an_arc_is_two_horns() {
             };
             let [(out, from), (back, to)] = horn.ends;
             assert!(
-                [from.edge, to.edge] == [line, arc] || [from.edge, to.edge] == [arc, line],
+                [from.edge, to.edge] == [line, arc].map(Along::Edge)
+                    || [from.edge, to.edge] == [arc, line].map(Along::Edge),
                 "{f:?}: from one edge to the other"
             );
             let (out, back) = (out.unit().get(), back.unit().get());
