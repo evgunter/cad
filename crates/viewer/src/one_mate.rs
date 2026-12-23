@@ -237,10 +237,7 @@ fn spin_now(
     let spin = rows
         .iter()
         .find(|row| row.coord.dimension() == Dimension::Angle)?;
-    if spin.by.is_zero() {
-        return Some(0.0);
-    }
-    spin.by.literal_value().or_else(|| {
+    spin.by.literal_or_zero().or_else(|| {
         // A number the bundle holds is a variable of its own.
         match doc.var(spin.by.as_var()?)?.def().free()? {
             FreeVar::Continuous { value, .. } => Some(*value),

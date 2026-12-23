@@ -4300,3 +4300,13 @@ notes for whoever moves it again:
 - What the pane fits by itself has to be one kind of fit. For a while the
   "Around the selection" toggle fitted the whole graph and the next selection
   fitted readably, and boxes moved under a resting pointer.
+
+**12:34Z. A zero is a number to the profile editor** (PR 10058; my own read of the
+diff, since each change is one predicate asked where a hand-written one stood).
+A constant `0` that a document held was taken for an expression, so a dragged
+zero snapped back unsaid, and a side with one could not be re-aimed.
+`Formula::literal_or_zero` is the one question now, for four callers.
+
+`a-verb-picked-on-a-new-path-row-may-not-take` was the script's doing: it
+clicked an entry that was greyed out. A person sees that it is greyed. The
+driver says so once `ux/keyboard-menu` lands.
