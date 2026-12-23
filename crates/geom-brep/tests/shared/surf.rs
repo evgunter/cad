@@ -32,7 +32,7 @@ use crate::shared::point::{p3, v3};
 pub(crate) fn unminted(radius: f64) -> Result<geom_core::Sign, geom_core::Indeterminate> {
     match geom::Radius::given(radius, crate::shared::tol::band()) {
         Err(geom::NotARadius::NotPositive(geom::RadiusNotPositive { site, verdict })) => {
-            assert_eq!(site, "surface_radius_positive", "radius {radius:e}");
+            assert_eq!(site, geom::RadiusMint::Convention, "radius {radius:e}");
             verdict.map(|d| d.sign)
         }
         got => panic!("radius {radius:e} is refused as not positive: {got:?}"),

@@ -56,6 +56,7 @@
 //! circle is strictly inside the outer in the sketch — and revolution
 //! about the shared axis maps that to 3-D verbatim.
 
+use geom_core::decision::Escalation;
 use geom_core::k_stats::decide;
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
 use geom_core::predicate::BandError;
@@ -131,7 +132,7 @@ pub enum TubeError {
     /// circles would be stored as one. Deciding `wall` and the bore
     /// separately cannot see it — only the difference of the two
     /// STORED radii can, which is what this arm meters
-    /// (`tube_wall_gap`). It is also what the full period's cavity
+    /// (`TubeDecision::WallGap`). It is also what the full period's cavity
     /// evidence rests on: without it `Carried { Positive }` would be
     /// carried for a pair of coincident circles.
     ///
@@ -143,8 +144,8 @@ pub enum TubeError {
         eps: f64,
     },
     /// A window or wall classification escalated. The door builds it
-    /// only where it meters `decision` under its own name, so `source`
-    /// carries `decision.predicate()`.
+    /// only from the escalation of `decision`'s own decide, so `source`
+    /// carries `decision.key()`.
     Escalated {
         /// The classification that escalated.
         decision: TubeDecision,
@@ -158,46 +159,26 @@ pub enum TubeError {
     Revolve(RevolveError),
 }
 
-/// The classifications a tube door takes before it builds, each a
-/// [`TubeError::Escalated`] when it escalates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TubeDecision {
-    /// The wall is thicker than the run's threshold.
-    Wall,
-    /// The minor radius less the wall leaves a bore.
-    WallBore,
-    /// The two radii the walls store stay distinct.
-    WallGap,
-    /// The arc window ends after it starts, metered at the outer
-    /// equator.
-    WindowSpan,
-    /// The arc window stays short of a full turn, metered at the outer
-    /// equator.
-    WindowHeadroom,
+geom_core::decisions! {
+    /// The classifications a tube door takes before it builds, each a
+    /// [`TubeError::Escalated`] when it escalates.
+    pub enum TubeDecision {
+        /// The wall is thicker than the run's threshold.
+        Wall,
+        /// The minor radius less the wall leaves a bore.
+        WallBore,
+        /// The two radii the walls store stay distinct.
+        WallGap,
+        /// The arc window ends after it starts, metered at the outer
+        /// equator.
+        WindowSpan,
+        /// The arc window stays short of a full turn, metered at the outer
+        /// equator.
+        WindowHeadroom,
+    }
 }
 
 impl TubeDecision {
-    /// Every tube decision.
-    pub const ALL: [Self; 5] = [
-        Self::Wall,
-        Self::WallBore,
-        Self::WallGap,
-        Self::WindowSpan,
-        Self::WindowHeadroom,
-    ];
-
-    /// The `k_stats` name the decision is metered under.
-    #[must_use]
-    pub const fn predicate(self) -> &'static str {
-        match self {
-            Self::Wall => "tube_wall",
-            Self::WallBore => "tube_wall_bore",
-            Self::WallGap => "tube_wall_gap",
-            Self::WindowSpan => "tube_window_span",
-            Self::WindowHeadroom => "tube_window_headroom",
-        }
-    }
-
     /// Whether only the hollow door takes the decision. The window is
     /// both doors', so its refusal names "the tube".
     #[must_use]
@@ -311,31 +292,29 @@ geom_brep::ended_by_write!(TubeError);
 
 impl std::error::Error for TubeError {}
 
+/// `escalation` as the door's refusal, named by the decision that asked.
+fn escalated(escalation: Escalation<TubeDecision>) -> TubeError {
+    TubeError::Escalated {
+        decision: escalation.decision(),
+        source: escalation.erased(),
+    }
+}
+
 /// **An arc window `[t0, t1]`, classified** at the outer equator `arm`
-/// (D4 ¶1): its span definitely forward (`tube_window_span`) and
-/// definitely short of a full turn (`tube_window_headroom`, the turn
+/// (D4 ¶1): its span definitely forward (`TubeDecision::WindowSpan`) and
+/// definitely short of a full turn (`TubeDecision::WindowHeadroom`, the turn
 /// rule). Returns the span.
 pub(super) fn arc_window<T: Decide>(t0: T, t1: T, arm: T, band: Band) -> Result<T, TubeError> {
-    let escalated = |decision: TubeDecision, source: Indeterminate| {
-        debug_assert_eq!(
-            source.predicate,
-            Some(decision.predicate()),
-            "the escalation names its decision"
-        );
-        TubeError::Escalated { decision, source }
-    };
-    let span_name = TubeDecision::WindowSpan.predicate();
-    let span = Extent::forward(span_name, t0, t1, InfSpeed::new(arm), band).map_err(|refused| {
-        match refused {
-            NotForward::Undecided(source) => escalated(TubeDecision::WindowSpan, source),
+    let span = Extent::forward(TubeDecision::WindowSpan, t0, t1, InfSpeed::new(arm), band)
+        .map_err(|refused| match refused {
+            NotForward::Undecided(source) => escalated(source),
             NotForward::Zero(_) | NotForward::Reversed(_) => TubeError::DegenerateWindow,
-        }
-    })?;
-    let rows = TurnRows::exact(TubeDecision::WindowHeadroom.predicate());
+        })?;
+    let rows = TurnRows::exact(TubeDecision::WindowHeadroom);
     match Period::angle().strictly_partial(rows, span, Exact::new(arm), band) {
         Ok(true) => Ok(span.get()),
         Ok(false) => Err(TubeError::FullRangeWindow),
-        Err(undecided) => Err(escalated(TubeDecision::WindowHeadroom, undecided.diag)),
+        Err(undecided) => Err(escalated(undecided.diag)),
     }
 }
 
@@ -429,15 +408,7 @@ fn build<T: Decide + topo::AtRestPolicy>(
     // The angle lever arm: the outer equator (D4 ¶1).
     let arm = major_radius + minor_radius;
     let classify = |decision: TubeDecision, margin: Margin<T>| {
-        let name = decision.predicate();
-        decide(name, margin, band).map_err(|source| {
-            debug_assert_eq!(
-                source.predicate,
-                Some(name),
-                "the escalation names its decision"
-            );
-            TubeError::Escalated { decision, source }
-        })
+        decide(decision, margin, band).map_err(escalated)
     };
 
     // ---- The wall, decided FIRST: nothing is minted behind it, and
@@ -447,7 +418,7 @@ fn build<T: Decide + topo::AtRestPolicy>(
     // door's angular window and frame margins.
     //
     // Metered rather than bracket-read: the door already meters its
-    // caller-supplied WINDOW the same way (`tube_window_span`), and a
+    // caller-supplied WINDOW the same way (`TubeDecision::WindowSpan`), and a
     // thickness is not a mere request flag — `minor_radius - wall` is
     // the inner wall's stored radius, a geometric quantity of the
     // body, and "is the inner circle strictly inside the outer" is
@@ -455,7 +426,7 @@ fn build<T: Decide + topo::AtRestPolicy>(
     //
     // THREE decides, not two, and the third is not redundant: `wall`
     // and the bore are facts about the numbers the caller supplied,
-    // while `tube_wall_gap` is a fact about the two radii the body
+    // while `TubeDecision::WallGap` is a fact about the two radii the body
     // would STORE. They come apart — at a large outer radius a
     // thickness well above ε still falls under that radius's own ulp,
     // both of the first two decide Positive, and the subtraction
@@ -668,9 +639,9 @@ mod tests {
                 LEVER,
             ),
         ];
-        assert_eq!(cases.map(|(d, ..)| d), TubeDecision::ALL);
+        assert_eq!(cases.map(|(d, ..)| d).as_slice(), TubeDecision::ALL);
         for (decision, subject, endings) in cases {
-            for (source, text) in readings(decision.predicate())
+            for (source, text) in readings(decision.key())
                 .into_iter()
                 .zip(expected(subject, endings))
             {
