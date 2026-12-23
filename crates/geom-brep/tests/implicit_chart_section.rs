@@ -391,12 +391,17 @@ fn pair_section_components(
 /// **A plane across the far folded strip certifies at every door, read
 /// about the pair's own point.** The plane `z = 0.35` across the strip,
 /// both moved by `(300.1, −520.7, 700.3)`, at each admitted ε
-/// (`crate::shared::tol::ADMITTED_EPS`): `plane_nurbs_ssi`, the section read whole and `pair_section`
-/// read whole each certify the two lines, and each branch lies on both
-/// moved surfaces. Read in world coordinates every door refuses its tube
-/// (`TubeNotOneArc`, or `pair_section`'s accounting short of it), after
-/// about 4.5 s: red under `SSI_MARCH_MUTANT=world-coordinates`. At 5e-12
-/// both readings certify.
+/// (`crate::shared::tol::ADMITTED_EPS`): `plane_nurbs_ssi` and
+/// `pair_section` read whole each certify the two lines, the reading at a
+/// seed on each line ([`ImplicitSection::read_about`]) certifies that
+/// line, and each branch lies on both moved surfaces. Read in world
+/// coordinates every door refuses its tube (`TubeNotOneArc`, or
+/// `pair_section`'s accounting short of it), after about 4.5 s: red under
+/// `SSI_MARCH_MUTANT=world-coordinates`. The section read whole on the
+/// world operands is no door of these: only its march is read about the
+/// anchor, and its one-arc walk refuses here
+/// (`work/ssiarith/the-implicit-section-read-whole-certifies-a-far-pair-in-world-coordinates.md`).
+/// At 5e-12 both readings certify.
 #[test]
 fn a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point() {
     let o = far();
@@ -406,24 +411,36 @@ fn a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point() {
     for eps in crate::shared::tol::ADMITTED_EPS {
         let band = geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
         let what = format!("ε {eps:e}");
+        let on_both = |b: &geom_brep::SsiBranch, which: &str| {
+            for t in [0.1, 0.5, 0.9] {
+                let q = b.carrier.eval(b.params.0 + (b.params.1 - b.params.0) * t);
+                let on_plane = geom_brep::implicit_residual(&plane, q).abs();
+                let on_wall = wall.project(q).best.expect("the foot").distance;
+                assert!(
+                    on_plane <= 2.0 * eps && on_wall <= 2.0 * eps,
+                    "{what}: {which} at {t}: {on_plane:e} off the plane, {on_wall:e} off the wall"
+                );
+            }
+        };
         let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band)
             .unwrap_or_else(|e| panic!("{what}: plane_nurbs_ssi: {e:?}"));
         assert_eq!(door.branches.len(), 2, "{what}: plane_nurbs_ssi");
-        let read = ImplicitSection::of(&plane, &wall, d, band)
-            .and_then(|s| s.all())
-            .unwrap_or_else(|e| panic!("{what}: the section read whole: {e:?}"));
-        assert_eq!(read.branches.len(), 2, "{what}: the section read whole");
-        for out in [&door, &read] {
-            for (k, b) in out.branches.iter().enumerate() {
-                for t in [0.1, 0.5, 0.9] {
-                    let q = b.carrier.eval(b.params.0 + (b.params.1 - b.params.0) * t);
-                    let on_plane = geom_brep::implicit_residual(&plane, q).abs();
-                    let on_wall = wall.project(q).best.expect("the foot").distance;
-                    assert!(
-                        on_plane <= 2.0 * eps && on_wall <= 2.0 * eps,
-                        "{what}: branch {k} at {t}: {on_plane:e} off the plane, {on_wall:e} off the wall"
-                    );
+        for (k, b) in door.branches.iter().enumerate() {
+            on_both(b, &format!("plane_nurbs_ssi's branch {k}"));
+        }
+        for x in [-1.0, 1.0] {
+            let seed = Point3::new(x, 0.0, 0.35) + o;
+            match ImplicitSection::read_about(
+                &plane,
+                (&wall, geom_brep::ChartedNurbs::mint),
+                d,
+                band,
+                seed,
+            ) {
+                Ok(Ok(geom_brep::SectionAt::Branch(b))) => {
+                    on_both(&b, &format!("the reading at x = {x}"));
                 }
+                other => panic!("{what}: the reading at x = {x}: {other:?}"),
             }
         }
         assert_eq!(
@@ -438,9 +455,10 @@ fn a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point() {
 /// plane `z = 0.35` across the far strip, its frame standing on
 /// `x = −400.3`, 700 m across zero from the wall: each door reads the
 /// pair about the anchor of the wall's net and the plane's origin, so
-/// `x` is read about zero, and certifies the two lines at the run's ε,
-/// through `plane_nurbs_ssi`, the section read whole, the reading at a
-/// seed ([`ImplicitSection::read_about`]) and `pair_section`. Read about
+/// `x` is read about zero, and certifies the two lines: at the run's ε
+/// through `plane_nurbs_ssi`, the reading at a seed
+/// ([`ImplicitSection::read_about`]) and `pair_section`, and at 1e-9
+/// through the section read whole. Read about
 /// the wall's net alone, `x` would be read about 298.1, and the origin's
 /// subtraction rounds (checked below), which the re-posing refuses as a
 /// kernel bug: red under a door that hands the anchor no partner.
@@ -464,6 +482,10 @@ fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
     let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band())
         .unwrap_or_else(|e| panic!("plane_nurbs_ssi: {e:?}"));
     assert_eq!(door.branches.len(), 2, "plane_nurbs_ssi");
+    // The section read whole re-poses its march alone and certifies on
+    // the world operands, which refuse the one-arc walk at the least ε
+    // (`work/ssiarith/the-implicit-section-read-whole-certifies-a-far-pair-in-world-coordinates.md`);
+    // its re-posing reads the origin at any ε, so it is read at 1e-9.
     let read = whole_at(&plane, &wall, d);
     assert_eq!(read.branches.len(), 2, "the section read whole");
     let seed = Point3::new(1.0, 0.0, 0.35) + o;
@@ -490,9 +512,10 @@ fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
     );
 }
 
-/// The section of `partner` and `wall` over `d`, read whole.
+/// The section of `partner` and `wall` over `d`, read whole at ε 1e-9.
 fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiDomain) -> SsiOutcome {
-    ImplicitSection::of(partner, wall, d, band())
+    let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
+    ImplicitSection::of(partner, wall, d, band)
         .and_then(|s| s.all())
         .unwrap_or_else(|e| panic!("the section read whole: {e:?}"))
 }
