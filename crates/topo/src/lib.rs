@@ -854,6 +854,8 @@ pub mod test_support {
     /// As [`crate::mass_properties`].
     pub use crate::props::raw_door::measure_body as measure_unvalidated;
 
+    pub use crate::props::raw_door::question_work;
+
     /// **The raw classification door**: [`crate::classify_shells`] over a
     /// body that has not passed tier 3, as [`measure_unvalidated`] is to
     /// the measurement.

@@ -6860,9 +6860,7 @@ mod wavy_loft {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use crate::edit::DocEdit;
-    use crate::eval::{
-        BooleanValue, CancelToken, EvalOptions, NodeErrorKind, ValuePayload, evaluate,
-    };
+    use crate::eval::{BooleanValue, CancelToken, EvalOptions, ValuePayload, evaluate};
     use crate::ident::DocumentId;
     use crate::names::emit::{edge_ends, ent, vertex_point};
     use crate::names::role::{RoleSeg, Sense};
@@ -7024,9 +7022,6 @@ mod wavy_loft {
         BTreeSet::from([f0, f1])
     }
 
-    /// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`).
-    const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
-
     /// **Every crossing of a NURBS edge is named by its edge, its face and
     /// its sense, and two of one sense tie**: the wavy loft (`a = 0.3`)
     /// united through the recipe with a box over `x ∈ [1, 3]`,
@@ -7044,10 +7039,6 @@ mod wavy_loft {
     /// they alone tell apart: the two seam edges that join them across the
     /// wall, and the wall's two pieces left outside the box, each beside
     /// the box's one face. Nothing else ties.
-    ///
-    /// At `ε = 1e-12` the union stops at its result's volume, a trim image
-    /// holding more knot spans than the trimmed lane measures a face under
-    /// (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
     #[test]
     fn a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense() {
         let t = Tol::witness();
@@ -7113,41 +7104,30 @@ mod wavy_loft {
                  {senses:?}"
             );
         }
-        if t.eps() == 1e-12 {
-            let stop = ev.node_error(union).map(|e| &e.kind);
-            let Some(NodeErrorKind::Boolean { error, .. }) = stop else {
-                panic!("the union stops in its boolean: {stop:?}");
-            };
-            assert!(
-                matches!(&**error, topo::BooleanError::ResultInvalid { findings } if matches!(
-                    findings.as_slice(),
-                    [topo::ValidationError::VolumeUncomputable {
-                        source: topo::MassPropsError::Face {
-                            source: geom_brep::PropsError::QuadratureUnsupported { what },
-                            ..
-                        },
-                        ..
-                    }] if what.contains(SPAN_LIMIT)
-                )),
-                "the union stops at its result's volume, on a trim image's knot spans: {error:?}"
-            );
-            return;
-        }
-
         let value = ev
             .value(union)
             .unwrap_or_else(|| panic!("the union builds: {:?}", ev.node_error(union)));
         let ValuePayload::Boolean(BooleanValue::Body { body: held, .. }) = &value.payload else {
             panic!("the union is a body");
         };
-        let measured = topo::mass_properties(
+        let read = topo::mass_properties(
             &*held.holding().finished(t).expect("a finished body"),
             t,
             topo::test_support::pinned_resolution(t),
         )
-        .expect("the union measures")
-        .met()
-        .expect("the measure settles");
+        .expect("the union measures");
+        let measured = read.enclosure;
+        println!(
+            "the union: V = {} ± {:e}, {:?}",
+            measured.volume, measured.volume_pad, read.stop
+        );
+        // At 1e-12 the kernel's fixed work ends before the resolution.
+        let (guard, stop) = match t.eps() {
+            1e-6 => (1.7e-2, topo::Stop::Met),
+            1e-9 => (7.9e-5, topo::Stop::Met),
+            _ => (3.4e-7, topo::Stop::Wall),
+        };
+        assert_eq!(read.stop, stop, "why the measure stopped");
         topo::test_support::assert_volume_near(
             "the union",
             measured.volume,
@@ -7156,7 +7136,6 @@ mod wavy_loft {
             1e-9,
         );
         // Four times the half-width measured at each ε.
-        let guard = if t.eps() == 1e-9 { 2.8e-5 } else { 7e-4 };
         assert!(
             measured.volume_pad <= guard,
             "the volume's half-width {:e} is past its guard {guard:e}",

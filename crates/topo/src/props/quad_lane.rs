@@ -1949,8 +1949,8 @@ fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCac
 ///
 /// This function assembles; the certification is
 /// [`quad::trimmed_patch_face_rounds`]'s. The traversal's own
-/// direction is carried per chord and the S10 winding is the chord
-/// polygon's shoelace sign, read inside the engine — winding-derived
+/// direction is carried per chord and the S10 winding is proved of the
+/// images inside the engine, their lunes counted — winding-derived
 /// end to end, exactly as the rectangle certificate and the cylinder
 /// lane are.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached

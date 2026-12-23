@@ -42,6 +42,13 @@ pub(super) fn hi_or_refuse(x: Interval) -> f64 {
     certified_hi(x)
 }
 
+/// **Both ends of a certified bracket**, `(lo, hi)`, or `None`: the one
+/// read a window over a bracket is clamped from.
+pub(super) fn ends(x: Interval) -> Option<(f64, f64)> {
+    let (lo, hi) = (lo_or_refuse(x), hi_or_refuse(x));
+    (lo <= hi).then_some((lo, hi))
+}
+
 /// **A bracket read as an exact `f64`**: `Some` only for a point bracket
 /// that certifies — the exact structure (a parameter, a coefficient, a
 /// sign) the lanes read off their inputs, and refuse without.
@@ -71,5 +78,20 @@ impl AbsEnclosure for Interval {
             Some(e) if e.hi() <= 0.0 => -self,
             Some(e) => Interval::from_bounds(0.0, e.mag()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **A bracket that does not certify has no ends to read**, whatever
+    /// numbers it holds: `sqrt([-1, 4])` holds `[0, 2]`.
+    #[test]
+    fn an_uncertified_bracket_has_no_ends() {
+        let refused = Interval::from_bounds(-1.0, 4.0).sqrt();
+        assert!(!refused.is_certified() && refused.lo() == 0.0 && refused.hi() >= 2.0);
+        assert_eq!(ends(refused), None);
+        assert_eq!(ends(Interval::from_bounds(0.0, 2.0)), Some((0.0, 2.0)));
     }
 }

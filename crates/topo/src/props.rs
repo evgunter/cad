@@ -568,6 +568,27 @@ pub(crate) mod raw_door {
         certificate.answer(deciding, stop)
     }
 
+    /// **What `question` spends on `body`**: the work of reading its
+    /// surface once, and the work of refining past that reading
+    /// (`topo::test_support::question_work`), in
+    /// `geom_brep::props::quad::KERNEL_QUESTION_WORK`'s unit.
+    ///
+    /// # Errors
+    ///
+    /// As [`mass_properties`].
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn question_work(
+        body: &Body<f64>,
+        tol: Tol,
+        question: Question<f64>,
+    ) -> Result<(usize, usize), MassPropsError> {
+        let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
+        let faces = crate::query::all_faces(body);
+        let (_, certificate) = measure_to(body, &faces, band, tol, question)?;
+        let reading = certificate.reading();
+        Ok((reading, certificate.spend.spent - reading))
+    }
+
     /// [`mass_properties_structural`]'s closed-form walk over any body
     /// (`topo::test_support::measure_unvalidated_structural`).
     ///
@@ -825,8 +846,8 @@ fn round_hook<T: AtRestPolicy>(
 /// **The measurement door** (`[tolerance.measure]`): `faces` measured
 /// through the scalar's own lane until the question's predicate resolves over their
 /// enclosure, until refinement stops paying on every face it could
-/// refine, or until its budget runs out. It reads every face's round 0
-/// (the reading its budget is a multiple of, and counts), then refines
+/// refine, or until its budget runs out. It reads every face's round 0,
+/// whatever that costs ([`Budget`]), then refines
 /// widest first across the faces ([`walk_set`]), and answers the
 /// narrowest enclosure each face reached, why the measurement stopped,
 /// and the certificate the walk holds.
@@ -1095,8 +1116,8 @@ pub struct CellWalk {
 /// **The resolution walk over faces given as their rectangle lanes'
 /// cell readers** (each `faces[i]` reads its knot-span cells at the
 /// rounds asked, [`geom_brep::props::quad::nurbs_patch_face_cells`]),
-/// read about the origin, to a resolution of `len` within `budget`:
-/// the reading, then [`refine_batch`] until the surface as a whole meets
+/// read about the origin, to a resolution of `len` within `budget` past
+/// the reading: the reading, then [`refine_batch`] until the surface as a whole meets
 /// `len` or no batch fits. The walk [`resolution_walk`] runs, on faces a
 /// finished body cannot hold (a multi-span C⁰ face).
 ///
@@ -1125,10 +1146,11 @@ pub fn walk_cell_faces(
         .iter()
         .map(|face| face(CellRounds::Every(0)).map(run_of))
         .collect::<Result<_, _>>()?;
-    let mut spend = Spend {
-        budget,
-        spent: runs.iter().map(FaceRun::reading).sum(),
-    };
+    let mut spend = Spend::reading(
+        Budget::work(budget),
+        runs.iter().map(FaceRun::reading).sum(),
+    )
+    .unwrap_or_else(|k| unreachable!("a fixed budget is no multiple of a reading: {k}"));
     let met = loop {
         if whole_width_len(&runs).is_ok_and(|width| width <= len) {
             break true;
@@ -1167,13 +1189,24 @@ pub fn walk_cell_faces(
 /// (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Spend {
-    /// What the question may spend, its reading included.
+    /// What the question may spend, its reading included where it reads
+    /// the surface itself.
     budget: usize,
-    /// What it has spent.
+    /// What it has spent, that reading included.
     spent: usize,
 }
 
 impl Spend {
+    /// **A question that has read the surface itself**, for `reading`,
+    /// under `budget` ([`Budget::with_reading`]), or the multiple the
+    /// door refuses.
+    fn reading(budget: Budget, reading: usize) -> Result<Self, f64> {
+        Ok(Self {
+            budget: budget.with_reading(reading)?,
+            spent: reading,
+        })
+    }
+
     /// What is left of the budget.
     fn left(self) -> usize {
         self.budget.saturating_sub(self.spent)
@@ -1368,8 +1401,9 @@ pub struct SignCertificate<'b, T: AtRestPolicy> {
 impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     /// `faces` at round 0, in the caller's order: the reading of a
     /// question that may spend `budget`, its faces decided as `walk`
-    /// says. The reading is spent; the budget is a multiple of it, or the
-    /// kernel's own constant. The faces' seam regions are read here,
+    /// says. The reading runs whatever it costs: the budget is a multiple
+    /// of it, or the kernel's own constant past it ([`Budget`]). The
+    /// faces' seam regions are read here,
     /// once.
     ///
     /// # Errors
@@ -1408,8 +1442,8 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             FaceWalk::Serial => decide_faces_serially(faces, run),
         }?;
         let mut certificate = Self::of_runs(body, band, tol, quad, runs);
-        certificate.ask(budget)?;
-        certificate.spend.spent = certificate.reading();
+        certificate.spend = Spend::reading(budget, certificate.reading())
+            .map_err(|readings| MassPropsError::Budget { readings })?;
         Ok(certificate)
     }
 
