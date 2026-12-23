@@ -1220,23 +1220,7 @@ impl Driver {
     /// smallest widget there, in the layer a press there reaches.
     #[must_use]
     pub fn disabled_at(&self, at: egui::Pos2) -> bool {
-        let Some(layer) = self.ctx.layer_id_at(at) else {
-            return false;
-        };
-        self.ctx.viewport(|viewport| {
-            // The pass that painted the last frame: egui swaps the two as
-            // one ends, so `this_pass` holds the one before it.
-            let widgets = &viewport.prev_pass.widgets;
-            let mut smallest: Option<&egui::WidgetRect> = None;
-            for widget in widgets.get_layer(layer) {
-                if widget.interact_rect.contains(at)
-                    && smallest.is_none_or(|held| widget.rect.area() <= held.rect.area())
-                {
-                    smallest = Some(widget);
-                }
-            }
-            smallest.is_some_and(|widget| !widget.enabled)
-        })
+        crate::widgets::under(&self.ctx, at).is_some_and(|widget| !widget.enabled)
     }
 
     /// **`text`, painted at `at`, can be pressed**.

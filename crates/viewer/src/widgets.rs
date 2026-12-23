@@ -56,6 +56,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 pub(crate) mod escape;
+pub(crate) mod typing;
 
 use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
@@ -83,7 +84,7 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const CLOSE: &str = "Close";
 
 /// **The door to a form or a tool**: the one button that opens what
-/// `label` names, drawn while it is closed. Every door in the chrome is
+/// `label` names, drawn while it is closed. Every door in the panes is
 /// drawn here, so a door looks one way wherever it stands; what a click
 /// opens is the caller's, which is why this answers the response.
 pub(crate) fn door(ui: &mut egui::Ui, label: impl Into<egui::WidgetText>) -> egui::Response {
@@ -2054,6 +2055,31 @@ pub(crate) fn type_over(ctx: &egui::Context, field: egui::Id) {
     ctx.memory_mut(|memory| memory.request_focus(field));
     ctx.data_mut(|data| data.insert_temp(field, OpenEdit::default()));
     select_all(ctx, field);
+}
+
+/// **The widget under `at`**, as the last frame drew the window: the
+/// smallest one there, in the layer that a press there reaches.
+pub(crate) fn under(ctx: &egui::Context, at: egui::Pos2) -> Option<egui::WidgetRect> {
+    let layer = ctx.layer_id_at(at)?;
+    ctx.viewport(|viewport| {
+        // The pass that painted the last frame: egui swaps the two as
+        // one ends, so `this_pass` holds the one before it.
+        let widgets = viewport.prev_pass.widgets.get_layer(layer);
+        let mut smallest: Option<egui::WidgetRect> = None;
+        for widget in widgets.filter(|widget| widget.interact_rect.contains(at)) {
+            if smallest.is_none_or(|held| widget.rect.area() <= held.rect.area()) {
+                smallest = Some(*widget);
+            }
+        }
+        smallest
+    })
+}
+
+/// **When the frame `input` begins**, asked between it and the last.
+pub(crate) fn begins_at(ctx: &egui::Context, input: &egui::RawInput) -> f64 {
+    input
+        .time
+        .unwrap_or_else(|| ctx.input(|last| last.time) + f64::from(input.predicted_dt))
 }
 
 /// The whole text of the edit `field` selected: `egui::DragValue`'s own
