@@ -2,9 +2,11 @@
 id: a-landed-datums-editor-has-no-door
 kind: issue
 title: a datum has no 'edit placement', so a mate cannot be added to one after its editor closes
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
+branch: ux/easy-picks
+cost: E
 ---
 
 ## Finding
