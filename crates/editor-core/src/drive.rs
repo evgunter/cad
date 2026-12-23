@@ -74,7 +74,7 @@
 //! answered with the other definite sign it refuses
 //! [`RefusalReason::FlipCrossing`], the decision NAMED by
 //! `resolve::vdiff`'s comparison of the two records (no-flips v1: no
-//! branch enumeration, no analysis of the far side); [`FlipEvidence`]
+//! branch enumeration, no analysis of the far side); [`crate::drive::FlipEvidence`]
 //! carries the argument. Where the records differ and no decision
 //! turned it refuses [`RefusalReason::Parted`], at once.
 //!

@@ -4,7 +4,7 @@
 //! Two doors, both analysis-lane services on the one evaluation
 //! service (no parallel path):
 //!
-//! - [`sensitivities`] — the n-pass forward driver: one `Dual64`
+//! - [`crate::stackup::sensitivities`] — the n-pass forward driver: one `Dual64`
 //!   evaluation per continuous document parameter with that parameter
 //!   seeded ([`crate::eval::EvalOptions::seeding`]), ∂m/∂pᵢ read off the
 //!   measure payload's PUBLIC tangent field — never off `Bounds` (E9).
@@ -22,7 +22,7 @@
 //!
 //! 1. **The build identity.** The report takes the `f64` evaluation and
 //!    the seeded `Dual64` passes and refuses typed
-//!    ([`BindingViolation`]) unless every pass, and the unseeded dual
+//!    ([`crate::stackup::BindingViolation`]) unless every pass, and the unseeded dual
 //!    run the passes reuse, read exactly the inputs the `f64`
 //!    evaluation read: the same document
 //!    ([`crate::DocumentId`]) at the same revision
