@@ -8501,7 +8501,7 @@ mod tests {
             assert!(dir.x > 0.9, "it runs from the start to the end");
             let off = |to: Vec3<f64>| dir.cross(to).norm();
             (
-                off(Vec3::unit_x()) < 1e-15 / sine,
+                off(Vec3::unit_x()) < 1e-15 / sine.max(1e-3),
                 off((end - start).normalize()) < 1e-15,
             )
         };
