@@ -3243,3 +3243,12 @@ scene of their own, since what remained was the coincidence door's replay,
 which the lane filed on `coincide`. The review reports now sit on
 `ux/briefs` under `reviews/`, because a lane asked for a finding my ruling
 only named by its number.
+
+**2026-12-23, 00:08Z. PR 9789 (`mate-marks`) approved on my read of its
+delta** (a365bbf89e to 3b18afd79e): dashes in place of rails, so the first
+role is told along a silhouette, held by a test that reads pixels; a seat
+whose entity isn't drawn says `gone from` or `hidden`; a rim's joints are no
+corners. It merges on its lane's gate. 9272, 9791, 9796 and 9804 were asked
+to push what they had committed, since their fixes were only in their
+containers and the reviewers can read while the gates run. Lanes may leave
+`every_creation_labelled…` out of their local slow set until PR 9836 lands.
