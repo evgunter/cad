@@ -290,28 +290,51 @@ fn a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
     }
 }
 
-/// **At a sine of `10⁻⁴` the cubic refuses, and blames no operand**: the run
-/// from a fragment's start to its root, five thousand zero bands long, is not
-/// read against the trim (`face_reading::RUN_ACROSS_THE_TRIM`). Both solids
-/// are sound, so the refusal is the typed frontier.
+/// **Where the run from a cubic fragment's start to its root is not read
+/// against the trim, the refusal says why, and blames no operand**: both
+/// solids are sound.
 ///
-/// Mutant: the unread run mapped to `InvalidInput`, red.
+/// - At a sine of `5·10⁻³`, the root eight to ten zero bands along from the
+///   trim, the run's foot stands within the band's gap of it: that decision's
+///   escalation, with its margin.
+/// - At `10⁻⁴` the root's bracket leaves the zero band of the face beside
+///   the trim, and the walk of the run ends at its floor: unsettled.
+///
+/// Mutants, each red: a held run, and a run no piece of which places, read
+/// as a pose with no reading.
 #[test]
-fn a_cubic_prism_whose_run_the_trim_reading_does_not_read_blames_no_operand() {
+fn a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand() {
     use crate::boolean::BooleanError;
-    let [a, b] = prism_over_a_trim_edge(1e-4, 0.5, true);
-    for (what, got) in [
-        ("union", crate::union(&a, &b, Tol::witness())),
-        ("subtract", crate::subtract(&a, &b, Tol::witness())),
-        ("intersect", crate::intersect(&a, &b, Tol::witness())),
-    ] {
-        let got = got.map(|_| ());
+    let read = |sine, over| {
+        let [a, b] = prism_over_a_trim_edge(sine, over, true);
+        [
+            crate::union(&a, &b, Tol::witness()),
+            crate::subtract(&a, &b, Tol::witness()),
+            crate::intersect(&a, &b, Tol::witness()),
+        ]
+        .map(|got| got.map(|_| ()))
+    };
+    // Rounding decides which of these poses the placement reads in band.
+    let near: Vec<_> = [8.0, 8.5, 9.0, 9.5, 10.0]
+        .into_iter()
+        .flat_map(|along| read(5e-3, 5e-3 * along))
+        .collect();
+    let in_band = |got: &Result<(), _>| matches!(got, Err(BooleanError::Escalated { .. }));
+    assert!(near.iter().any(in_band), "{near:?}");
+    assert!(
+        near.iter().all(|got| got.is_ok() || in_band(got)),
+        "{near:?}"
+    );
+    for got in read(1e-4, 0.5) {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::CurvedPierceUnsupported { trim: None, .. })
+                Err(BooleanError::SplineCrossingUnsettled {
+                    why: geom_brep::roots::Unsettled::Floor,
+                    ..
+                })
             ),
-            "{what}: {got:?}"
+            "at the floor: {got:?}"
         );
     }
 }

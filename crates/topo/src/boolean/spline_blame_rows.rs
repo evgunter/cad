@@ -9,7 +9,7 @@ use geom_core::{Band, Point3, Tol, Vec3};
 use crate::Body;
 use crate::boolean::{BooleanError, EdgeCarrierSite, Operand};
 use crate::entity::{EdgeKey, FaceKey};
-use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, face_facing};
+use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, face_facing, set_sheet_sense};
 
 /// The straight Bézier of degree `degree` from `a` to `b`.
 fn straight(a: Point3<f64>, b: Point3<f64>, degree: u32) -> geom::NurbsCurve3<f64> {
@@ -99,6 +99,7 @@ fn a_face_whose_frame_does_not_read_is_its_operands_invalid_input() {
         (0.0, 2.0),
         Tol::witness(),
     );
+    set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, Tol::witness());
     let degenerate = geom::Surface::Cylinder {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_z()),
         radius: geom::Radius::fixture(1.0, Tol::witness()),
