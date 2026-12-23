@@ -162,7 +162,8 @@ direction would read the world's axes.
   planar path the frame turns only about the plane's normal. On a helix
   of angle α the section rolls by `2π·sin α` a turn, like a rod bent
   without twist. A spring whose wire keeps a face to the axis is held to
-  something other than its path, and is not this law.
+  something other than its path: it is a screw (`[sweep.screw]`), and
+  not this law.
 - **The step is double reflection** (Wang, Jüttler, Zheng and Liu, ACM
   TOG 2008), fourth order in the step.
 - **The roll is chosen at `f64`, and the frame is claimed at every
@@ -183,6 +184,37 @@ direction would read the world's axes.
 - **A section sits at its station's path parameter**, which on a
   rational path is not arc length. The skin's fit pays for that a
   little.
+
+## The screw, and threads `[sweep.screw]`
+
+*Not yet* (`work/newverbs/a-thread-cannot-be-authored.md`).
+
+**A section that turns as it goes is carried by one rigid motion about
+an axis**: a turn, and a climb in proportion to it. What is written is
+the axis, the climb for each turn (its sign is the hand), how many turns,
+and how the section stands to the axis. No path is written and no rule
+for rolling about one, so a path sweep keeps its one frame law. A
+straight extrude and a revolve are the two ends of the same family.
+
+**A screw's wall says what it is.** Its surface is a fit that carries the
+motion and the curve it moves, certified within ε of them, so it cannot
+stray from its helix and say nothing.
+
+**A thread is always geometry.** No statement marks a plain cylinder as
+threaded.
+
+**A thread is a solid, and a part is threaded by subtracting it.** It is
+placed as any body is, and its spin is part of the placement. A hole
+takes away the thread itself, a tap; a shank takes away a die, the ring
+outside the thread as far out as the thread's own major diameter, with a
+margin that the thread's form sets. The call that threads a face writes
+the tap or the die, its mates, and an assertion that the face suits the
+thread.
+
+**What was written is kept.** "M6" is a row of the standard's table, so
+its pitch follows when it becomes M8. "M6 × 1" is a diameter and a pitch.
+The clearance between two threads is a letter of the standard or a
+written length.
 
 ## Blend vocabulary (BLEND-VOCAB-DESIGN V1–V4)
 

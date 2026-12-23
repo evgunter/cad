@@ -1323,8 +1323,9 @@ suits the slot. How variables are stored is
   - A **`Profile`** is 2-D shape whose numbers are read only against
     each other. A sweep reads it with a heading and a tilt in its own
     axes (an extrude's signed depth and slant), a line in its plane (a
-    revolve's axis, the sign of whose angle is the way it turns), or a
-    path and a heading. Drawn on a `Frame` it may read traces in its
+    revolve's axis, the sign of whose angle is the way it turns), a path
+    and a heading, or an axis and a climb for each turn (a screw,
+    `crates/sweep/README.md` `[sweep.screw]`). Drawn on a `Frame` it may read traces in its
     plane ("Constructing a coincidence"). Drawn on a face's chart it may
     also hold that face's boundary loops as its own: such a loop stores
     names and no number, and is the boundary as it is at each
