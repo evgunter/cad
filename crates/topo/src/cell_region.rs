@@ -658,6 +658,12 @@ impl StopError {
     /// that it is as wide as the band's zero, nothing is decided and the
     /// stop keeps the band.
     ///
+    /// `None` where it is not decided so: past the band, in its gap, a
+    /// carrier or a surface the reading does not take, a bracket that does
+    /// not certify. The stop is then [`StopError::Band`], the widest a stop
+    /// is read at, and what stands within the band of it is undecided. No
+    /// refusal is ever read as no error.
+    ///
     /// The reading is of this edge and this face, whatever map brought
     /// them here: one that carried the face away from its edge leaves
     /// nothing to read. It is taken off the verdict log, as every read of
@@ -1635,8 +1641,13 @@ mod margin_rows {
     /// re-charted, after its edges were certified, on a copy of its plane
     /// lifted by `h` (the unvouched swap, which strands nothing), so its
     /// edges' loci are facts about the old plane.
-    /// - `h = 0.3ε`: the edges stand within ε of the new plane, its stops
-    ///   carry ε, and a cell `3ε` off its front edge is `Outside`;
+    /// - `h = 0.3ε`: `Outside`. Each point `(x, 0, 1)` of the front edge
+    ///   stands `0.3ε` from the plane `z = 1 + 0.3ε`, square to it, and so
+    ///   do the other three edges' points: each edge is within ε of the
+    ///   face's carrier, which is all its stops' ε says. The front edge's
+    ///   foot on that plane is the line `y = 0`, so the plane's points at
+    ///   `y = −3ε` lie `3ε` off the trim, three times that error, on the
+    ///   side away from the face;
     /// - `h = 1.5ε`: they stand in the band's gap. The stops read the
     ///   band, and the cell is not decided;
     /// - `h = 30ε`: past the band. The stops read the band, and the cell,
