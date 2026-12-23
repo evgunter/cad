@@ -1,28 +1,28 @@
 //! **Leaving the open document**: what every operation that replaces
 //! the document ([`SessionOp::replaces_the_document`]) and closing the
 //! window have in common. Each takes the document away, so each comes
-//! through [`ViewerApp::settle_leaving`], which asks first exactly where
-//! something would be lost ([`crate::loss`]).
+//! through one state ([`Leaving`]), which asks first exactly where
+//! something would be lost ([`crate::loss`]): a document's going is
+//! settled at the end of a frame ([`ViewerApp::settle_leaving`]), the
+//! window's in [`eframe::App::logic`] ([`ViewerApp::answer_close`]), the
+//! one call eframe makes whether the window is on screen or not.
 //!
 //! Module kind: **driver** — part of the app driver: it reads and
 //! moves the [`ViewerApp`]'s state and draws its question.
 
-use std::path::PathBuf;
-
 use eframe::egui;
 
 use super::{Floating, ViewerApp, document_name};
-use crate::docio::HandedDocument;
+use crate::docio::{ReadDocument, ReadFrom};
 use crate::loss::{Goes, Loss};
-use crate::session::SessionOp;
+use crate::session::{FileStands, SessionOp};
 
 /// **What takes the open document away.**
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Leave {
-    /// A file a browser handed over, read already.
-    OpenHanded(HandedDocument),
-    /// A file at a path.
-    Open(PathBuf),
+    /// Another document, read from its file already, so that what opens
+    /// is what was asked about.
+    Open(ReadDocument),
     /// A new document of this name.
     New(String),
     /// The window, closed. A browser's tab asks in the browser's own
@@ -30,24 +30,30 @@ pub(super) enum Leave {
     Close,
 }
 
-impl Leave {
-    /// The leaving `op` is, and `None` where it leaves the document open.
-    fn of(op: &SessionOp) -> Option<Self> {
-        match op {
-            SessionOp::OpenHanded(file) => Some(Self::OpenHanded(file.clone())),
-            SessionOp::Open(path) => Some(Self::Open(path.clone())),
-            SessionOp::NewDocument { name } => Some(Self::New(name.clone())),
-            op => {
-                debug_assert!(!op.replaces_the_document(), "asked about: {op:?}");
-                None
-            }
-        }
-    }
+/// **How far a leaving has come**: one at a time, the last one asked
+/// for.
+#[derive(Debug, Default)]
+pub(super) enum Leaving {
+    /// Nothing takes the document away.
+    #[default]
+    No,
+    /// Asked for this frame, and settled once the frame's ops have
+    /// landed ([`ViewerApp::settle_leaving`]).
+    Pressed(Leave),
+    /// It would lose work ([`ViewerApp::losses`]): held until the person
+    /// answers ([`Floating::Leave`]).
+    Asked(Leave),
+    /// The person said yes, this frame.
+    Agreed(Leave),
+    /// The window is closing, with nothing left to ask.
+    Closing,
+}
 
+impl Leave {
     /// What goes with it.
     fn goes(&self) -> Goes {
         match self {
-            Self::OpenHanded(_) | Self::Open(_) | Self::New(_) => Goes::Document,
+            Self::Open(_) | Self::New(_) => Goes::Document,
             Self::Close => Goes::Everything,
         }
     }
@@ -55,11 +61,7 @@ impl Leave {
     /// What it does to the document called `here`.
     fn said(&self, here: &str) -> String {
         match self {
-            Self::OpenHanded(file) => format!("Opening {} closes {here}.", file.name),
-            Self::Open(path) => {
-                let file = path.file_name().unwrap_or(path.as_os_str());
-                format!("Opening {} closes {here}.", file.to_string_lossy())
-            }
+            Self::Open(file) => format!("Opening {} closes {here}.", file.from.name()),
             Self::New(name) => format!("Creating {name} closes {here}."),
             Self::Close => format!("Closing the window closes {here}."),
         }
@@ -68,7 +70,7 @@ impl Leave {
     /// The button that goes ahead.
     fn yes(&self) -> &'static str {
         match self {
-            Self::OpenHanded(_) | Self::Open(_) => "Open it",
+            Self::Open(_) => "Open it",
             Self::New(_) => "Create it",
             Self::Close => "Close the window",
         }
@@ -77,7 +79,8 @@ impl Leave {
 
 impl ViewerApp {
     /// **What would be lost if `goes` went away now**
-    /// ([`crate::loss::losses`]).
+    /// ([`crate::loss::losses`]), of the file and its folder as they were
+    /// last looked at.
     pub(super) fn losses(&self, ctx: &egui::Context, goes: Goes) -> Vec<Loss> {
         crate::loss::losses(
             goes,
@@ -89,73 +92,138 @@ impl ViewerApp {
         )
     }
 
+    /// **Whether `goes` going away now loses nothing**: the file and its
+    /// folder looked at first, since another writer can have changed them.
+    fn loses_nothing(&mut self, ctx: &egui::Context, goes: Goes) -> bool {
+        self.session.look_at_the_file();
+        self.losses(ctx, goes).is_empty()
+    }
+
     /// The words for how the document's changes are kept, for the
-    /// question that says they would be lost.
-    fn keeping(&self) -> String {
+    /// question that says they would be lost; `None` where no control
+    /// does.
+    fn keeping(&self) -> Option<String> {
         let here = document_name(self.session.backing());
         if self.page.is_some() {
-            format!("Save As… downloads {here} first.")
-        } else if self.session.path().is_some() {
-            "Save keeps them.".to_owned()
-        } else {
-            "Save As… keeps them in a file.".to_owned()
+            return Some(format!("Save As… downloads {here} first."));
+        }
+        match self.session.file_stands() {
+            Some(FileStands::AsRead) => Some("Save keeps them.".to_owned()),
+            Some(FileStands::Moved(choice)) => Some(choice.keeping()),
+            None | Some(FileStands::Unread) => self
+                .chooser
+                .unusable()
+                .is_none()
+                .then(|| "Save As… keeps them in a file.".to_owned()),
         }
     }
 
     /// `ops`, without those that leave the document, and the frame's
     /// offers without theirs (**Reopen <file>**): the last of them is
-    /// settled once the rest have landed ([`Self::settle_leaving`]).
-    pub(super) fn hold_leaving(&mut self, mut ops: Vec<SessionOp>) -> Vec<SessionOp> {
-        for held in [&mut ops, &mut self.offered] {
-            held.retain(|op| match Leave::of(op) {
-                Some(leave) => {
-                    self.leave = Some(leave);
-                    false
+    /// settled once the rest have landed ([`Self::settle_leaving`]). A
+    /// file is read here, so one that does not open is refused and
+    /// nothing is asked.
+    pub(super) fn hold_leaving(&mut self, ops: Vec<SessionOp>) -> Vec<SessionOp> {
+        let offered = core::mem::take(&mut self.offered);
+        self.offered = self.without_leaving(offered);
+        self.without_leaving(ops)
+    }
+
+    fn without_leaving(&mut self, ops: Vec<SessionOp>) -> Vec<SessionOp> {
+        let mut stay = Vec::with_capacity(ops.len());
+        for op in ops {
+            let leave = match op {
+                SessionOp::Open(path) => match self.session.read_file(&path) {
+                    Ok(read) => Leave::Open(read),
+                    Err(refusal) => {
+                        self.file_refused(&ReadFrom::Path(path).name(), &refusal);
+                        continue;
+                    }
+                },
+                SessionOp::OpenRead(read) => Leave::Open(read),
+                SessionOp::NewDocument { name } => Leave::New(name),
+                op => {
+                    debug_assert!(!op.replaces_the_document(), "asked about: {op:?}");
+                    stay.push(op);
+                    continue;
                 }
-                None => true,
-            });
+            };
+            self.leaving = Leaving::Pressed(leave);
         }
-        ops
+        stay
     }
 
     /// **Leave the document, or ask first**: after this frame's ops have
     /// landed, so that a change the same click committed is counted. What
     /// the person agreed to goes ahead; what was asked for this frame
     /// goes ahead where nothing would be lost, and is asked about
-    /// ([`Floating::Leave`]) where something would. The last thing asked
-    /// for is the one the question is about.
+    /// ([`Floating::Leave`]) where something would.
     pub(super) fn settle_leaving(&mut self, ctx: &egui::Context) {
-        if let Some(leave) = self.agreed.take() {
-            self.go(ctx, leave);
-        }
-        if ctx.input(|input| input.viewport().close_requested()) && !self.closing {
-            if self.losses(ctx, Leave::Close.goes()).is_empty() {
+        match core::mem::take(&mut self.leaving) {
+            Leaving::Agreed(leave) => self.go(ctx, leave),
+            Leaving::Pressed(leave) if self.loses_nothing(ctx, leave.goes()) => {
+                self.go(ctx, leave);
+            }
+            Leaving::Pressed(leave) => self.leaving = Leaving::Asked(leave),
+            rest @ (Leaving::No | Leaving::Asked(_) | Leaving::Closing) => {
+                self.leaving = rest;
                 return;
             }
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.leave = Some(Leave::Close);
-        }
-        let Some(leave) = self.leave.take() else {
-            return;
-        };
-        if self.losses(ctx, leave.goes()).is_empty() {
-            self.asked = None;
-            self.go(ctx, leave);
-        } else {
-            self.asked = Some(leave);
         }
         // The question, or the document that came, is the next frame's.
         ctx.request_repaint();
     }
 
+    /// **Answer a request to close the window**: let it close where
+    /// nothing would be lost, and otherwise take the close back and ask
+    /// ([`Floating::Leave`]). A window that is hidden draws no question,
+    /// so it is brought up; where the system lets no program do that, it
+    /// asks for the person's attention.
+    pub(super) fn answer_close(&mut self, ctx: &egui::Context) {
+        let (asked, away) = ctx.input(|input| {
+            let window = input.viewport();
+            let away = window.visible() == Some(false)
+                || window.minimized == Some(true)
+                || window.focused == Some(false);
+            (window.close_requested(), away)
+        });
+        if !asked
+            || matches!(self.leaving, Leaving::Closing)
+            || self.loses_nothing(ctx, Goes::Everything)
+        {
+            return;
+        }
+        self.leaving = Leaving::Asked(Leave::Close);
+        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        if away {
+            for bring_up in [
+                egui::ViewportCommand::Minimized(false),
+                egui::ViewportCommand::Focus,
+                egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational),
+            ] {
+                ctx.send_viewport_cmd(bring_up);
+            }
+        }
+        ctx.request_repaint();
+    }
+
+    /// Answer the question no where this frame's `input` holds an Escape
+    /// for it ([`crate::widgets::escape::take_for_the_question`]).
+    pub(super) fn escape_the_question(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        if matches!(self.leaving, Leaving::Asked(_))
+            && crate::widgets::escape::take_for_the_question(ctx, input)
+        {
+            self.leaving = Leaving::No;
+        }
+    }
+
     /// `leave`, done.
     fn go(&mut self, ctx: &egui::Context, leave: Leave) {
         let op = match leave {
-            Leave::OpenHanded(file) => SessionOp::OpenHanded(file),
-            Leave::Open(path) => SessionOp::Open(path),
+            Leave::Open(file) => SessionOp::OpenRead(file),
             Leave::New(name) => SessionOp::NewDocument { name },
             Leave::Close => {
-                self.closing = true;
+                self.leaving = Leaving::Closing;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 return;
             }
@@ -166,7 +234,7 @@ impl ViewerApp {
     /// **Whether the document may go**, asked in a window that closing,
     /// Cancel and Escape all answer no.
     pub(super) fn leave_window(&mut self, ctx: &egui::Context, room: egui::Rect) {
-        let Some(leave) = &self.asked else {
+        let Leaving::Asked(leave) = &self.leaving else {
             return;
         };
         let here = document_name(self.session.backing());
@@ -174,6 +242,7 @@ impl ViewerApp {
         // question does.
         let losses = self.losses(ctx, leave.goes());
         let (asked, yes) = (leave.said(&here), leave.yes());
+        let leave = leave.clone();
         let keeping = self.keeping();
         let file = self.download_name();
         let mut open = true;
@@ -190,7 +259,7 @@ impl ViewerApp {
                 crate::widgets::message(ui, asked);
                 let height = held_room(ui, held, |ui| {
                     for loss in &losses {
-                        crate::widgets::message(ui, loss.said(&here, &file, &keeping));
+                        crate::widgets::message(ui, loss.said(&here, &file, keeping.as_deref()));
                     }
                 });
                 closing = crate::widgets::commit_row(ui, yes, None, |_| {});
@@ -209,12 +278,10 @@ impl ViewerApp {
             }
             None => data.remove::<f32>(kept),
         });
-        if closing.commit
-            && let Some(leave) = self.asked.take()
-        {
-            self.agreed = Some(leave);
+        if closing.commit {
+            self.leaving = Leaving::Agreed(leave);
         } else if closing.cancel || !open {
-            self.asked = None;
+            self.leaving = Leaving::No;
         }
     }
 }

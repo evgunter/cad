@@ -65,6 +65,8 @@ fn a_folder_keeps_the_changes_a_reopened_file_reaches() {
             let outcome = session.perform(op);
             assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
         }
+        assert_eq!(session.kept(), kept, "from memory");
+        session.look_at_the_file();
         assert_eq!(session.kept(), kept);
         assert_eq!(
             comes_back(&session, &path),
@@ -119,9 +121,43 @@ fn a_change_the_folder_did_not_take_is_not_kept() {
     std::fs::remove_file(&dir).expect("removes");
 }
 
-/// **A change to a file another writer saved since is nobody's**, once a
-/// save has found that out: opening the file reads the other writer's
-/// document. The file read again, or written over, holds the session's.
+/// **What the disk no longer holds is not kept**, though the session
+/// wrote it: the folder's history lost, the file lost, or another
+/// document or nothing readable in its place. Put back, it is kept again.
+#[test]
+fn what_was_lost_from_the_disk_is_not_kept() {
+    let dir = common::tempdir("leaving-lost");
+    let (mut session, path, edit) = saved(&dir);
+    let file = std::fs::read(&path).expect("reads");
+    session.perform(edit(0.02));
+    let mut looked = |kept, said: &str| {
+        session.look_at_the_file();
+        assert_eq!(session.kept(), kept, "{said}");
+    };
+    looked(Kept::Folder, "as written");
+    let away = dir.with_extension("away");
+    std::fs::rename(&dir, &away).expect("renames");
+    looked(Kept::Nowhere, "no folder");
+    std::fs::rename(&away, &dir).expect("renames");
+    looked(Kept::Folder, "the folder again");
+    std::fs::remove_file(&path).expect("removes");
+    looked(Kept::Nowhere, "no file");
+    std::fs::write(&path, b"no").expect("writes");
+    looked(Kept::Nowhere, "not a document");
+    let other = common::tempdir("leaving-lost-other");
+    let mut fork = DocSession::inline(common::parametric_plate(Tol::witness()).0, Tol::witness());
+    let beside = other.join("fork.pncad");
+    fork.perform(SessionOp::SaveAsNewDocument(beside.clone()));
+    std::fs::copy(&beside, &path).expect("copies");
+    looked(Kept::Nowhere, "another document");
+    std::fs::write(&path, file).expect("writes");
+    looked(Kept::Folder, "the file again");
+}
+
+/// **A change to a file another writer saved since is nobody's**, once
+/// the file is looked at, or a save has found that out: opening the file
+/// reads the other writer's document. The file read again, or written
+/// over, holds the session's.
 #[test]
 fn a_change_to_a_file_another_writer_saved_is_not_kept() {
     let dir = common::tempdir("leaving-moved");
@@ -135,7 +171,9 @@ fn a_change_to_a_file_another_writer_saved_is_not_kept() {
         assert!(other.perform(op).refusal.is_none());
     }
     session.perform(edit(0.02));
-    assert_eq!(session.kept(), Kept::Folder, "nothing says otherwise yet");
+    assert_eq!(session.kept(), Kept::Folder, "not looked at yet");
+    session.look_at_the_file();
+    assert_eq!(session.kept(), Kept::Nowhere);
     assert!(
         session
             .perform(SessionOp::Save(path.clone()))
@@ -144,10 +182,11 @@ fn a_change_to_a_file_another_writer_saved_is_not_kept() {
     );
     assert_eq!(session.kept(), Kept::Nowhere);
     assert!(!comes_back(&session, &path));
-    // Nor is the version the session read there, which the file no
-    // longer holds.
+    // The version the session read there is one Undo from the other
+    // writer's.
     session.perform(SessionOp::Undo);
-    assert_eq!(session.kept(), Kept::Nowhere);
+    assert_eq!(session.kept(), Kept::Folder);
+    assert!(comes_back(&session, &path));
     session.perform(SessionOp::Redo);
     session.perform(SessionOp::Overwrite(path));
     assert_eq!(session.kept(), Kept::File);
@@ -219,8 +258,11 @@ mod driven {
         shown(&driver, LOST);
         shown(&driver, "Save As… keeps them in a file.");
         assert_eq!(driver.session().committed_doc(), &work, "asked, not done");
-        click(&mut driver, "Cancel");
+        // The form that asked stands too, its own Cancel above.
+        driver.click("Cancel", 1).expect("clicked");
+        driver.settle().expect("settles");
         quiet(&driver);
+        click(&mut driver, "Cancel");
 
         driver.choose_to_open(path.clone()).expect("settles");
         shown(&driver, "Opening plate.pncad closes first.");
@@ -317,6 +359,78 @@ mod driven {
         assert!(driver.closed());
     }
 
+    /// **A minimized window asks too**: it takes the close back, comes
+    /// up, and asks once. With nothing to lose it closes as it is.
+    #[test]
+    fn closing_a_minimized_window_brings_it_up_to_ask() {
+        let dir = common::tempdir("leaving-minimized");
+        let mut untouched = start(&dir);
+        assert!(!untouched.close_minimized().expect("settles"));
+        assert!(untouched.closed(), "nothing to lose");
+
+        let mut driver = start(&dir);
+        draw(&mut driver);
+        assert!(driver.close_minimized().expect("settles"), "brought up");
+        assert!(!driver.closed());
+        shown(&driver, "Closing the window closes untitled.");
+        click(&mut driver, "Cancel");
+        quiet(&driver);
+        assert!(!driver.closed());
+        assert!(driver.close_minimized().expect("settles"), "asked again");
+        click(&mut driver, "Close the window");
+        driver.settle().expect("settles");
+        assert!(driver.closed());
+    }
+
+    /// **What opens is what was read when it was asked about**, though
+    /// the file is another by then.
+    #[test]
+    fn yes_opens_the_file_as_it_was_read() {
+        let dir = common::tempdir("leaving-read-once");
+        let (session, path, _) = saved(&dir);
+        let mut driver = start(&dir);
+        draw(&mut driver);
+        driver.choose_to_open(path.clone()).expect("settles");
+        shown(&driver, "Opening plate.pncad closes untitled.");
+        std::fs::write(&path, b"no").expect("writes");
+        click(&mut driver, "Open it");
+        assert_eq!(driver.session().committed_doc(), session.committed_doc());
+        assert_eq!(driver.session().path(), Some(path.as_path()));
+    }
+
+    /// **Where Save As… can put up no dialog, the question names no way
+    /// to keep the work.**
+    #[test]
+    fn the_question_offers_no_save_the_machine_cannot_make() {
+        let mut driver = start(&common::tempdir("leaving-no-dialog"));
+        driver.without_dialogs();
+        draw(&mut driver);
+        create(&mut driver, "fresh");
+        shown(&driver, LOST);
+        assert!(
+            !driver.dump().contains("Save As… keeps"),
+            "{}",
+            driver.dump()
+        );
+    }
+
+    /// **Escape at the question leaves the field with the keyboard, and
+    /// its text.**
+    #[test]
+    fn escape_at_the_question_keeps_a_fields_text() {
+        let mut driver = start(&common::tempdir("leaving-escape-field"));
+        click(&mut driver, "New variable…");
+        driver.type_text("wall_gap").expect("typed");
+        driver.close_window().expect("settles");
+        shown(&driver, "“wall_gap”, typed in a field");
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("pressed");
+        quiet(&driver);
+        driver.type_text("s").expect("typed");
+        shown(&driver, "wall_gaps");
+    }
+
     /// **The window takes a create form's text with it**, which New…
     /// keeps for the next document: only closing asks.
     #[test]
@@ -384,6 +498,17 @@ mod driven {
         click(&mut driver, "Reopen plate.pncad");
         shown(&driver, "Opening plate.pncad closes plate.");
         shown(&driver, LOST);
+        let ways = "Another writer has saved plate.pncad since: Save, then “Overwrite \
+                    plate.pncad” or “Save as a new document, plate-new.pncad”, keeps them.";
+        assert!(
+            driver.dump().replace('⏎', " ").contains(ways),
+            "{}",
+            driver.dump()
+        );
+        assert!(
+            driver.shows("Reopen plate.pncad"),
+            "the choice still stands"
+        );
         assert_eq!(driver.session().committed_doc(), &work, "asked, not done");
         click(&mut driver, "Open it");
         assert_eq!(driver.session().committed_doc(), other.committed_doc());
@@ -400,7 +525,14 @@ mod driven {
         click(&mut driver, "Add part…");
         click(&mut driver, "Open part.pncad");
         shown(&driver, "Opening part.pncad closes plate.");
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("pressed");
+        quiet(&driver);
+        // The chooser is as it was.
+        click(&mut driver, "Open part.pncad");
         click(&mut driver, "Open it");
+        assert!(!driver.shows("Rescan"), "{}", driver.dump());
         assert_eq!(
             driver.session().path(),
             Some(dir.join("part.pncad").as_path())

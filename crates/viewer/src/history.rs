@@ -193,6 +193,9 @@ pub struct History {
     /// written in arena order and never unwritten, so the rest are
     /// the ones [`Self::keep`] owes.
     kept: usize,
+    /// **The nodes the store holds of the document**, by name, as last
+    /// read there ([`Self::look`]) or written.
+    held: BTreeMap<NodeId, HistoryNode>,
     tol: Tol,
 }
 
@@ -257,6 +260,7 @@ impl History {
         let mut history = Self::empty(id, store, tol);
         history.read_tree(&attached.nodes);
         history.kept = history.entries.len();
+        history.held = attached.nodes;
         history.current = match attached.at {
             Some(at) => {
                 let current = history.by_name[&at];
@@ -284,6 +288,7 @@ impl History {
             id,
             store,
             kept: 0,
+            held: BTreeMap::new(),
             tol,
         }
     }
@@ -478,7 +483,9 @@ impl History {
                 Some(version) if at == self.current.0 => version.clone(),
                 _ => self.state_of(HistoryId(at))?,
             };
-            self.store.write(&self.entries[at].node, &state)?;
+            let node = self.entries[at].node;
+            let name = self.store.write(&node, &state)?;
+            self.held.insert(name, node);
             self.kept = at + 1;
         }
         Ok(())
@@ -546,6 +553,7 @@ impl History {
         );
         let forked = id != self.id;
         self.by_name.clear();
+        self.held = nodes.iter().map(|&(node, name)| (name, node)).collect();
         for (at, (entry, (node, name))) in self.entries.iter_mut().zip(nodes).enumerate() {
             entry.node = node;
             entry.name = name;
@@ -615,37 +623,57 @@ impl History {
         Ok(Some(child))
     }
 
+    /// **Read again which nodes the folder holds**, which another
+    /// session on the same file writes too, and files can be lost from:
+    /// what [`Self::reopen_reaches`] answers by. A folder that cannot be
+    /// read holds none. A store in memory is this history's alone.
+    pub fn look(&mut self) {
+        if self.folder().is_some() {
+            self.held = self
+                .store
+                .nodes(self.id)
+                .map(|nodes| nodes.held)
+                .unwrap_or_default();
+        }
+    }
+
     /// **Whether opening the file again brings the cursor's state
-    /// back**, the file being version `head`: the folder holds every
-    /// action, and from the head's node Undo or Redo reaches the
-    /// cursor. Redo does not choose between branches after a reopen
-    /// ([`Self::read_tree`]), so a state past a fork is not reached.
+    /// back**, the file being version `head`: over the nodes the folder
+    /// holds ([`Self::look`]), Undo or Redo from the head's node reaches
+    /// the cursor's. Redo does not choose between branches after a
+    /// reopen ([`Self::read_tree`]), so a state past a fork is not
+    /// reached.
     ///
     /// Several nodes can be that version, and which one a reopen
     /// attaches to is the store's to say, so each must reach it.
     pub fn reopen_reaches(&self, head: ContentPin) -> bool {
-        let mut heads = (0..self.entries.len())
-            .map(HistoryId)
-            .filter(|&at| self.entry(at).pin() == head)
+        let mut heads = self
+            .held
+            .iter()
+            .filter(|(_, node)| node.pin == head)
+            .map(|(&name, _)| name)
             .peekable();
+        let here = self.entry(self.current).name;
+        // Each node's only child, and `None` where it has several.
+        let mut only: BTreeMap<NodeId, Option<NodeId>> = BTreeMap::new();
+        for (&name, node) in &self.held {
+            if let Some(parent) = node.parent {
+                only.entry(parent)
+                    .and_modify(|child| *child = None)
+                    .or_insert(Some(name));
+            }
+        }
+        let undone = |&at: &NodeId| {
+            let parent = self.held.get(&at)?.parent?;
+            self.held.contains_key(&parent).then_some(parent)
+        };
+        let redone = |at: &NodeId| only.get(at).copied().flatten();
         self.folder().is_some()
-            && self.kept == self.entries.len()
             && heads.peek().is_some()
-            && heads.all(|at| self.undo_reaches(at) || self.redo_reaches(at))
-    }
-
-    /// Whether the cursor is `from` or before it.
-    fn undo_reaches(&self, from: HistoryId) -> bool {
-        core::iter::successors(Some(from), |&at| self.entry(at).parent).any(|at| at == self.current)
-    }
-
-    /// Whether the cursor is past `from`, no fork between them.
-    fn redo_reaches(&self, from: HistoryId) -> bool {
-        core::iter::successors(Some(from), |&at| match self.entry(at).children[..] {
-            [only] => Some(only),
-            _ => None,
-        })
-        .any(|at| at == self.current)
+            && heads.all(|at| {
+                core::iter::successors(Some(at), undone).any(|at| at == here)
+                    || core::iter::successors(Some(at), redone).any(|at| at == here)
+            })
     }
 
     /// The states from the root to the cursor, root first.

@@ -60,8 +60,9 @@ use pncad::document::{
     CheckId, ChecksConfig, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc,
     DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue,
     FreeVar, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
-    PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
-    Subject, VarId, VarName, apply, parse_formula, product_recorded, run_checks_at_rest_on,
+    PartResolver, ProductError, ProfileDoc, ProfileProgram, RecipeNodeId, Recorded, Recording,
+    SlotId, StepId, Subject, VarId, VarName, apply, parse_formula, product_recorded,
+    run_checks_at_rest_on,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -73,7 +74,7 @@ use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 use crate::blend::BlendKindChoice;
 use crate::combine::{self, PatternOutputChoice, StepClearFault};
 use crate::display::{DisplayFault, DisplayState, DisplayView};
-use crate::docio::{self, DirResolver, HandedDocument, NoFile};
+use crate::docio::{self, DirResolver, NoFile, ReadDocument, ReadFrom};
 use crate::evalseam::{
     CertifyDone, CertifyRequest, CertifyService, DoorDone, DoorRequest, DoorService, EvalRequest,
     EvalService, InlineCertifier, InlineEvaluator, InlineProver, InlineRanger, RangeReport,
@@ -102,9 +103,9 @@ pub mod select;
 pub use author::{BooleanSpec, EachMember, PartSelectSpec, PatternDirection, PatternRuleSpec};
 pub use delete::DeleteAffordance;
 pub use op::{
-    AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FreeMoveName, GestureName, Kept,
-    OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp, ToolPlane, Unnamed,
-    ValueGestureName,
+    AssertedClaim, AssertedSeat, CancelDoor, Creation, DatumSeat, FileStands, FreeMoveName,
+    GestureName, Kept, OpOutcome, PlaceTarget, PlacementBase, Repicked, SaveAct, SessionOp,
+    ToolPlane, Unnamed, ValueGestureName,
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
@@ -587,11 +588,11 @@ pub struct DocSession {
     /// the folder ([`Self::store`]), which leaves the session's
     /// document as it was.
     read_head: Option<ContentPin>,
-    /// **Whether a save found that another writer saved the file since**
-    /// ([`Self::read_head`]): opening it again then reads that writer's
-    /// document, from which nothing says this session's changes are
-    /// reached. Until the file is read or written again.
-    head_moved: bool,
+    /// **The version the file holds**, as it was last looked at
+    /// ([`Self::look_at_the_file`]), read or written: [`Self::read_head`]
+    /// until another writer saves the document. `None` where no version
+    /// of the document can be read there.
+    file_head: Option<ContentPin>,
     /// **The version last handed to the browser as a download**
     /// ([`DocSession::handed_over`]).
     handed: Option<ContentPin>,
@@ -1398,7 +1399,7 @@ impl DocSession {
             store: Arc::new(parts::StoreRead::unbacked(folders)),
             folders,
             read_head: None,
-            head_moved: false,
+            file_head: None,
             handed: None,
             notation: Notation::DEFAULT,
             offers: crate::generation::GenerationMemo::default(),
@@ -2989,7 +2990,7 @@ impl DocSession {
             SessionOp::RemoveConstraint { mate } => self.remove_constraint(mate),
             SessionOp::IntoOwnSpace { placement } => self.own_space(placement),
             SessionOp::NewDocument { name } => self.new_document(&name),
-            SessionOp::OpenHanded(file) => self.open_handed(file),
+            SessionOp::OpenRead(file) => self.open_read(file),
             SessionOp::EditProfile {
                 node,
                 base,
@@ -4032,7 +4033,36 @@ impl DocSession {
     /// a gesture silently dissolved under the pointer is the kind of
     /// half-acted state that refusal exists to prevent.
     fn open(&mut self, path: &Path) -> OpOutcome {
-        match docio::open(path, self.tol) {
+        match self.read_file(path) {
+            Ok(read) => self.open_read(read),
+            Err(refusal) => OpOutcome::refused(refusal),
+        }
+    }
+
+    /// **The document in the file at `path`** ([`docio::read_file`]),
+    /// for [`SessionOp::OpenRead`].
+    ///
+    /// # Errors
+    ///
+    /// As [`docio::read_file`], as the refusal **Open…** answers with.
+    pub fn read_file(&self, path: &Path) -> Result<ReadDocument, Refusal> {
+        docio::read_file(path, self.tol).map_err(|error| Refusal::Io(Box::new(error)))
+    }
+
+    /// [`Self::open`] for a document read already
+    /// ([`SessionOp::OpenRead`]).
+    fn open_read(&mut self, file: ReadDocument) -> OpOutcome {
+        let doc = Arc::unwrap_or_clone(file.doc);
+        match file.from {
+            ReadFrom::Path(path) => self.open_file(&path, doc),
+            ReadFrom::Handed(name) => self.open_handed(name, doc),
+        }
+    }
+
+    /// The document `doc`, read from the file at `path`, opened as that
+    /// file's.
+    fn open_file(&mut self, path: &Path, doc: ProfileDoc) -> OpOutcome {
+        match docio::open_read(path, doc, self.tol) {
             Ok((history, notice)) => {
                 // The directory rule: the resolver is the opened
                 // file's own directory, consulted lazily at each
@@ -4041,7 +4071,7 @@ impl DocSession {
                 self.history = history;
                 self.backing = Backing::File(path.to_path_buf());
                 self.read_head = Some(self.committed_pin());
-                self.head_moved = false;
+                self.file_head = self.read_head;
                 self.clear_for_new_document();
                 self.reread_store(None);
                 let layout = self.restore_layout(path);
@@ -4057,21 +4087,20 @@ impl DocSession {
     }
 
     /// **The document in a file a browser handed over**
-    /// ([`docio::read_handed`]), for [`SessionOp::OpenHanded`].
+    /// ([`docio::read_handed`]), for [`SessionOp::OpenRead`].
     ///
     /// # Errors
     ///
     /// As [`docio::read_handed`], as the refusal **Open…** answers with.
-    pub fn read_handed(&self, file: &HandedFile) -> Result<HandedDocument, Refusal> {
+    pub fn read_handed(&self, file: &HandedFile) -> Result<ReadDocument, Refusal> {
         docio::read_handed(file, self.tol).map_err(|error| Refusal::Io(Box::new(error)))
     }
 
-    /// [`Self::open`] for a document read from a file a browser handed
-    /// over ([`SessionOp::OpenHanded`]): no path, so no resolver, no store
-    /// and no layout, as [`Self::new_document`] leaves them.
-    fn open_handed(&mut self, file: HandedDocument) -> OpOutcome {
-        let HandedDocument { name, doc } = file;
-        let history = match History::new(Arc::unwrap_or_clone(doc), self.tol) {
+    /// The document `doc`, read from a file a browser handed over: no
+    /// path, so no resolver, no store and no layout, as
+    /// [`Self::new_document`] leaves them.
+    fn open_handed(&mut self, name: String, doc: ProfileDoc) -> OpOutcome {
+        let history = match History::new(doc, self.tol) {
             Ok(history) => history,
             Err(error) => {
                 return OpOutcome::refused(Refusal::Io(Box::new(docio::DocIoError::History(
@@ -4094,7 +4123,7 @@ impl DocSession {
         self.history = history;
         self.backing = backing;
         self.read_head = Some(self.committed_pin());
-        self.head_moved = false;
+        self.file_head = self.read_head;
         self.clear_for_new_document();
         self.request_eval();
         OpOutcome {
@@ -4122,9 +4151,35 @@ impl DocSession {
         self.handed = Some(self.committed_pin());
     }
 
-    /// **Who holds the committed document as it stands**: the version
-    /// last read from or written to a file, that file's folder, whose
-    /// history reaches it, the version last handed to the browser, nobody.
+    /// **Look at the file and its folder's history as they are on disk
+    /// now**, which [`Self::kept`] answers by: another writer, or another
+    /// window on the same file, can have saved or edited since. Taken
+    /// before what the answer decides, never while a pane draws.
+    pub fn look_at_the_file(&mut self) {
+        if let Backing::File(path) = &self.backing {
+            self.file_head = docio::version_at(path, self.history.id(), self.tol);
+            self.history.look();
+        }
+    }
+
+    /// **What the file holds, against what this session last read or
+    /// wrote there** ([`Self::look_at_the_file`]): what a save at it
+    /// meets. `None` for a document with no file.
+    #[must_use]
+    pub fn file_stands(&self) -> Option<FileStands> {
+        let path = self.path()?;
+        Some(match self.file_head {
+            None => FileStands::Unread,
+            now if now == self.read_head => FileStands::AsRead,
+            Some(_) => FileStands::Moved(HeadChoice::new(path.to_path_buf())),
+        })
+    }
+
+    /// **Who holds the committed document as it stands**: the file, that
+    /// file's folder, where opening the file again would bring it back,
+    /// the version last handed to the browser, nobody. Of the file and
+    /// the folder as they were last looked at
+    /// ([`Self::look_at_the_file`]).
     ///
     /// The committed document alone: work undone and not redone is not
     /// counted, though **Redo** reaches it and replacing the document
@@ -4132,7 +4187,7 @@ impl DocSession {
     #[must_use]
     pub fn kept(&self) -> Kept {
         let now = self.committed_pin();
-        if let Some(head) = self.read_head.filter(|_| !self.head_moved) {
+        if let Some(head) = self.file_head {
             if head == now {
                 return Kept::File;
             }
@@ -4288,7 +4343,7 @@ impl DocSession {
                     self.history.rehomed(rehome);
                 }
                 self.read_head = Some(self.committed_pin());
-                self.head_moved = false;
+                self.file_head = self.read_head;
                 self.bind_file(path);
                 self.reread_store(None);
                 OpOutcome {
@@ -4297,8 +4352,8 @@ impl DocSession {
                 }
             }
             Err(error) => {
-                self.head_moved |=
-                    matches!(error, pncad::workspace::WorkspaceError::HeadMoved { .. });
+                // What refused it may be the file, changed since.
+                self.look_at_the_file();
                 OpOutcome::refused(save_refusal(error, source, &held, act, path, self.tol))
             }
         }
@@ -4329,7 +4384,7 @@ impl DocSession {
                     self.history.rehomed(rehome);
                 }
                 self.read_head = Some(self.committed_pin());
-                self.head_moved = false;
+                self.file_head = self.read_head;
                 // Every state's document changed under its id.
                 self.forget_priced_delete();
                 // The landed run is of the old identity, so a run is
@@ -4398,7 +4453,7 @@ impl DocSession {
         self.resolver = None;
         self.store = Arc::new(parts::StoreRead::unbacked(self.folders));
         self.read_head = None;
-        self.head_moved = false;
+        self.file_head = None;
         self.clear_for_new_document();
         self.request_eval();
         OpOutcome::default()
@@ -8569,7 +8624,7 @@ impl core::fmt::Debug for DocSession {
             resolver,
             store,
             read_head,
-            head_moved,
+            file_head,
             handed,
             folders,
             notation,
@@ -8598,7 +8653,7 @@ impl core::fmt::Debug for DocSession {
             )
             .field("store", &format_args!("{}", store.summary()))
             .field("read_head", read_head)
-            .field("head_moved", head_moved)
+            .field("file_head", file_head)
             .field("handed", handed)
             .field("folders", folders)
             .field("derived", derived)

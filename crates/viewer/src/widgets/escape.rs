@@ -19,10 +19,15 @@
 //!   it claims nothing.
 //! - **the floating windows**, last in the frame: they close on an
 //!   Escape none of the above took ([`unclaimed`]).
+//! - **the question whether the document may go**, ahead of all of them
+//!   but an open popup, a drag and a label's selection
+//!   ([`take_for_the_question`]): it is answered no, and nothing else
+//!   closes. It takes the key out of the input between frames, before
+//!   any reader, a field with the keyboard included.
 //!
-//! No reader removes the key from the input: a consumed key is gone for
-//! every reader drawn later in the frame, egui's included, and an
-//! abandoned edit would then be written. A taker records a CLAIM for
+//! No reader in a frame removes the key from the input: a consumed key is
+//! gone for every reader drawn later in the frame, egui's included, and
+//! an abandoned edit would then be written. A taker records a CLAIM for
 //! the frame instead. A frame's Escape is one, however many presses it
 //! holds: any claim takes it.
 //!
@@ -103,6 +108,31 @@ pub(crate) fn between_frames(ctx: &egui::Context) {
             .unwrap_or(false),
     };
     ctx.data_mut(|data| data.insert_temp(home(), now));
+}
+
+/// **Take an Escape for the question on screen**, before the frame
+/// `input` begins: answers whether one was pressed, and takes every key
+/// event of it out, so that a field keeps the keyboard and its text,
+/// and nothing else acts on it. Not where a popup, a drag or a label's
+/// selection stands ([`between_frames`], called before this): the
+/// Escape ends that.
+pub(crate) fn take_for_the_question(ctx: &egui::Context, input: &mut egui::RawInput) -> bool {
+    if before(ctx).holds_beside_typing() {
+        return false;
+    }
+    let mut pressed = false;
+    input.events.retain(|event| match event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            pressed: down,
+            ..
+        } => {
+            pressed |= down;
+            false
+        }
+        _ => true,
+    });
+    pressed
 }
 
 /// **Whether Escape ended a drag this frame**: the one reader that acts

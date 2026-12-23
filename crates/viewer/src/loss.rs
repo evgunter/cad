@@ -109,11 +109,16 @@ pub(crate) fn losses(
 impl Loss {
     /// **The loss as a question says it**, one sentence or two, of the
     /// document called `here` whose file is `file`; `keeping` says how
-    /// its changes are kept instead.
-    pub(crate) fn said(&self, here: &str, file: &str, keeping: &str) -> String {
+    /// its changes are kept instead, where there is a way.
+    pub(crate) fn said(&self, here: &str, file: &str, keeping: Option<&str>) -> String {
         match self {
             Self::Changes => {
-                format!("{here} has changes that no file holds, and they are lost. {keeping}")
+                let lost = format!("{here} has changes that no file holds, and they are lost.");
+                [Some(lost.as_str()), keeping]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" ")
             }
             Self::Download => {
                 format!("{file} was handed to the browser. Check that it is in your downloads.")

@@ -1244,7 +1244,8 @@ mod document_name_and_checks_window {
         );
     }
 
-    /// **Escape closes every floating window** (`app::Floating`).
+    /// **Escape closes every floating window** (`app::Floating`), the
+    /// question first and alone.
     #[test]
     fn escape_closes_every_floating_window() {
         use viewer::app::Floating;
@@ -1296,17 +1297,21 @@ mod document_name_and_checks_window {
             .iter()
             .map(|window| painted(&driver, window.title()))
             .collect();
-        driver
-            .key(egui::Key::Escape, egui::Modifiers::NONE)
-            .expect("Escape");
-        driver.settle().expect("settles");
-        for (window, open) in Floating::ALL.iter().zip(closed) {
-            assert_eq!(
-                painted(&driver, window.title()),
-                open - 1,
-                "{window:?} closed: {}",
-                driver.dump()
-            );
+        // The question first, and nothing with it; then the rest.
+        for left in [true, false] {
+            driver
+                .key(egui::Key::Escape, egui::Modifiers::NONE)
+                .expect("Escape");
+            driver.settle().expect("settles");
+            for (window, open) in Floating::ALL.iter().zip(&closed) {
+                let stays = left && *window != Floating::Leave;
+                assert_eq!(
+                    painted(&driver, window.title()),
+                    open - usize::from(!stays),
+                    "{window:?}: {}",
+                    driver.dump()
+                );
+            }
         }
     }
 

@@ -839,7 +839,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::StopRange
         | SessionOp::Reevaluate
         | SessionOp::Open(_)
-        | SessionOp::OpenHanded(_)
+        | SessionOp::OpenRead(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)

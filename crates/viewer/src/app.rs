@@ -839,16 +839,13 @@ pub struct ViewerApp {
     /// What this frame's controls asked of the page, done once the
     /// frame's ops have landed ([`ViewerApp::perform_page_acts`]).
     page_acts: Vec<page::PageAct>,
-    /// What this frame asked to take the document away, settled once
-    /// the frame's ops have landed ([`ViewerApp::settle_leaving`]).
-    leave: Option<leave::Leave>,
-    /// **What would lose work** ([`ViewerApp::losses`]), held until the
-    /// person answers ([`Floating::Leave`]).
-    asked: Option<leave::Leave>,
-    /// What the person answered yes to, this frame.
-    agreed: Option<leave::Leave>,
-    /// Whether the window is closing with nothing left to ask.
-    closing: bool,
+    /// How far what takes the open document away has come.
+    leaving: leave::Leaving,
+    /// **What the system's file dialogs answer**, the next one first,
+    /// where the app is driven with no system to put one up: with none
+    /// left, a dialog is cancelled. `None` asks the system.
+    #[cfg(any(test, feature = "test-support"))]
+    dialog_answers: Option<std::collections::VecDeque<std::path::PathBuf>>,
     /// **The refused save whose choice stands** — the event its two
     /// saves are read off ([`crate::recourse::offers`]), held here and
     /// only here: drawn on the toolbar until the person picks one of
@@ -1450,10 +1447,9 @@ impl ViewerApp {
             chooser: platform::chooser_backend(),
             page: None,
             page_acts: Vec::new(),
-            leave: None,
-            asked: None,
-            agreed: None,
-            closing: false,
+            leaving: leave::Leaving::default(),
+            #[cfg(any(test, feature = "test-support"))]
+            dialog_answers: None,
             standing_save: None,
             standing_offer: None,
             offered: Vec::new(),
@@ -2046,6 +2042,8 @@ impl ViewerApp {
         self.graph = crate::pane::graph::GraphView::default();
         self.drafts.document_replaced();
         self.tools.document_replaced();
+        // It lists the folder of the document that went.
+        self.part_chooser = None;
     }
 
     /// **Undo takes back the placement editor's held draft first**
@@ -2252,7 +2250,12 @@ impl ViewerApp {
                     let over = self.document_key();
                     keep_refusal(&mut refusal, &mut refused_over, next, over);
                 }
-                None if replaced => self.document_replaced(),
+                None if replaced => {
+                    self.document_replaced();
+                    if matches!(accepted_op, SessionOp::NewDocument { .. }) {
+                        self.drafts.new_doc_name = None;
+                    }
+                }
                 // A modal tool closes when its edit actually
                 // COMMITS, not when its button is clicked — a refusal
                 // leaves the tool open with its picks held, to be
@@ -2492,6 +2495,10 @@ impl ViewerApp {
     /// Save As… go through the page ([`crate::page`]).
     #[cfg(not(target_family = "wasm"))]
     fn file_dialog(&mut self, kind: FileDialog) -> Option<std::path::PathBuf> {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(answers) = &mut self.dialog_answers {
+            return answers.pop_front();
+        }
         let mut dialog =
             rfd::FileDialog::new().add_filter("document", &[pncad::workspace::DOC_EXTENSION]);
         if let Some(dir) = frame::dialog_dir(
@@ -2541,7 +2548,9 @@ impl ViewerApp {
                 Floating::Checks => self.checks_shown = false,
                 Floating::Controls => self.controls_shown = false,
                 Floating::AddPart => self.part_chooser = None,
-                Floating::Leave => self.asked = None,
+                // Its Escape is taken before the frame
+                // (`escape::take_for_the_question`).
+                Floating::Leave => {}
             }
         }
     }
@@ -2947,7 +2956,9 @@ impl ViewerApp {
         {
             ops.push(SessionOp::NewDocument { name });
         }
-        if closing.commit || closing.cancel {
+        // The commit's name stays until its document arrives
+        // (`Self::perform_batch`).
+        if closing.cancel {
             self.drafts.new_doc_name = None;
         }
     }
@@ -3325,9 +3336,18 @@ impl ViewerApp {
 
 impl eframe::App for ViewerApp {
     /// Between one frame and the next: what egui holds that takes an
-    /// Escape ([`crate::widgets::escape::between_frames`]).
-    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
+    /// Escape ([`crate::widgets::escape::between_frames`]), and the
+    /// Escape that answers the question on screen.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         crate::widgets::escape::between_frames(ctx);
+        self.escape_the_question(ctx, raw_input);
+    }
+
+    /// Runs before each [`Self::ui`], and alone while the window is
+    /// minimized or covered: the one place a request to close the window
+    /// is answered.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.answer_close(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

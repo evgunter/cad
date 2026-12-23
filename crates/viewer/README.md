@@ -463,8 +463,7 @@ exactly where the controls are the browser's.
   `page::LARGEST_FILE`, through the loader a file on disk goes through
   (`docio::read_handed`), so a damaged one is refused in the same words
   and the open document stands, with any question about an earlier
-  choice. A file that loads is read once and held while its question is
-  up. One whose name no document may have (`CON.pncad`) opens untitled
+  choice. One whose name no document may have (`CON.pncad`) opens untitled
   and says why.
 
 The acts run after the frame's operations, so a field the click
@@ -475,13 +474,25 @@ says what would be lost if the document went away, and everything that
 takes it away reads that. Every operation that replaces the document
 (`SessionOp::replaces_the_document`: **Open…**, **New…**, the part
 chooser's button that opens a listed document, **Reopen <file>** after a
-refused save), and closing the window, goes through
-`ViewerApp::settle_leaving` (`app::leave`), which goes ahead where
-nothing would be lost and asks in a window that names each loss where
-something would. Closing or reloading a browser's tab asks through
-`beforeunload` while there is any. The browser words that question
-itself, and asks it only once the person has clicked or typed in the
-page. The window and the tab take more with them than another document
+refused save), and closing the window, goes through one state
+(`app::leave::Leaving`), which goes ahead where nothing would be lost
+and asks in a window that names each loss where something would. A file
+is read before anything is asked, on both builds: one that does not open
+is refused with no question, and what opens after yes is what was read.
+Cancel, Escape and the window's × leave everything as it was: the form
+or the chooser that asked closes when the new document arrives, and the
+question takes the Escape before the frame, so that nothing else closes
+on it.
+
+A request to close the window is answered in `eframe::App::logic` alone,
+because eframe runs that and draws nothing while the window is minimized
+or covered. Where something would be lost the close is taken back, and a
+window that is away is brought up to ask.
+
+Closing or reloading a browser's tab asks through `beforeunload` while
+there is anything to lose. The browser words that question itself, and
+asks it only once the person has clicked or typed in the page. The
+window and the tab take more with them than another document
 does (`loss::Goes`): what a create form's fields hold stays for the next
 document. The View pane's line on a document with no file reads the same
 answer. Text typed in a field counts wherever it was typed:
@@ -489,18 +500,24 @@ answer. Text typed in a field counts wherever it was typed:
 does not compile until it is sorted, and `widgets::text_in_the_field`
 answers for every value field, whose text is the field's own.
 
-A document with a file loses no committed change on the desktop: its
-folder's history holds each one as it is made. So the question counts a
-change as lost only where opening the file again would not bring it back
-by Undo or Redo (`History::reopen_reaches`): the folder refused to keep
-it, it lies past a fork, where a reopened Redo does not choose a
-branch, or a save found that another writer saved the file since, so
-opening it reads their document.
+On the desktop a committed change counts as kept only if opening the file
+now would bring it back, by Undo or Redo alone. That is asked of the
+disk, since another writer or another window can have changed it: where
+something is about to take the document away, the session looks at the
+version the file holds and at the nodes of its folder's history
+(`DocSession::look_at_the_file`), and `DocSession::kept` answers from
+what it found, for the question and the View pane alike. Nothing is read
+while a pane draws. A file or a folder that cannot be read keeps nothing.
+A write that lands between the question and its answer is not looked for.
 
-While the pointer is on the question's
-window the room for its sentences keeps its height, so a press that
-commits a field, and so rewords the question, does not move the button
-from under it.
+The question says how to keep the changes only by a control that works
+as things stand (`ViewerApp::keeping`): after another writer's save, by
+the choice the refused save offers (`HeadChoice`), and nothing where
+Save As… can put up no dialog.
+
+While the pointer is on the question's window the room for its sentences
+keeps its height, so a press that commits a field, and so rewords the
+question, does not move the button from under it.
 
 What is deliberately not asked about: work undone and not redone; the
 picks and numbers of a tool that has made nothing yet; and display state,

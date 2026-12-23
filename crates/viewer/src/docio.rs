@@ -34,12 +34,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use pncad::document::{
-    DocRef, DocumentId, PartResolver, PersistError, ProfileDoc, Recourse, ResolveFailure, Staged,
-    load,
+    ContentPin, DocRef, DocumentId, PartResolver, PersistError, ProfileDoc, Recourse,
+    ResolveFailure, Staged, load,
 };
 use pncad::geom_core::Tol;
 use pncad::workspace::{
-    HistoryArea, Missing, Replaces, Scan, VersionSource, Workspace, WorkspaceError,
+    HistoryArea, Missing, Replaces, Scan, Version, VersionSource, Workspace, WorkspaceError,
 };
 
 use crate::history::{History, HistoryNotice};
@@ -222,11 +222,38 @@ impl core::error::Error for DocIoError {}
 /// for a file the document layer refuses, [`DocIoError::History`] for
 /// a head the shared validator refuses.
 pub fn open(path: &Path, tol: Tol) -> Result<(History, Option<HistoryNotice>), DocIoError> {
+    open_read(path, document_at(path, tol)?, tol)
+}
+
+/// [`open`] for `doc`, read already from the file at `path`.
+///
+/// # Errors
+///
+/// [`DocIoError::History`], as [`open`].
+pub fn open_read(
+    path: &Path,
+    doc: ProfileDoc,
+    tol: Tol,
+) -> Result<(History, Option<HistoryNotice>), DocIoError> {
+    History::open(HistoryArea::open(file_dir(path)), doc, tol)
+        .map_err(|e| DocIoError::History(Box::new(e)))
+}
+
+/// The document the file at `path` holds.
+fn document_at(path: &Path, tol: Tol) -> Result<ProfileDoc, DocIoError> {
     let text = std::fs::read_to_string(path).map_err(|e| DocIoError::Read {
         message: e.to_string(),
     })?;
-    History::open(HistoryArea::open(file_dir(path)), loaded(&text, tol)?, tol)
-        .map_err(|e| DocIoError::History(Box::new(e)))
+    loaded(&text, tol)
+}
+
+/// **The version of document `id` the file at `path` holds**, and
+/// `None` where no version of it can be read there.
+pub fn version_at(path: &Path, id: DocumentId, tol: Tol) -> Option<ContentPin> {
+    let doc = document_at(path, tol).ok()?;
+    (doc.id() == id)
+        .then(|| Version::of(&doc, tol).ok())?
+        .map(|version| version.pin())
 }
 
 /// The document `text` spells.
@@ -237,15 +264,49 @@ fn loaded(text: &str, tol: Tol) -> Result<ProfileDoc, DocIoError> {
     })
 }
 
-/// **A document read from a file a browser handed over**
-/// ([`read_handed`]): read once, and held while a question about it
-/// stands.
+/// **A document read from a file, not opened yet**: read once, and
+/// held while a question about it stands.
 #[derive(Clone, Debug, PartialEq)]
-pub struct HandedDocument {
-    /// The file's name.
-    pub name: String,
+pub struct ReadDocument {
+    /// The file.
+    pub from: ReadFrom,
     /// What it holds.
     pub doc: Arc<ProfileDoc>,
+}
+
+/// The file a [`ReadDocument`] was read from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReadFrom {
+    /// A file at a path ([`read_file`]).
+    Path(PathBuf),
+    /// A file of this name a browser handed over ([`read_handed`]).
+    Handed(String),
+}
+
+impl ReadFrom {
+    /// The file's name.
+    #[must_use]
+    pub fn name(&self) -> String {
+        match self {
+            Self::Path(path) => {
+                let name = path.file_name().unwrap_or(path.as_os_str());
+                name.to_string_lossy().into_owned()
+            }
+            Self::Handed(name) => name.clone(),
+        }
+    }
+}
+
+/// The document in the file at `path`.
+///
+/// # Errors
+///
+/// As [`open`], the history aside.
+pub fn read_file(path: &Path, tol: Tol) -> Result<ReadDocument, DocIoError> {
+    Ok(ReadDocument {
+        doc: Arc::new(document_at(path, tol)?),
+        from: ReadFrom::Path(path.to_path_buf()),
+    })
 }
 
 /// The document in a file a browser handed over.
@@ -255,14 +316,14 @@ pub struct HandedDocument {
 /// As [`open`], in its words: [`DocIoError::Read`] for bytes the
 /// browser could not read or that are not text, [`DocIoError::Persist`]
 /// for text the document layer refuses.
-pub fn read_handed(file: &HandedFile, tol: Tol) -> Result<HandedDocument, DocIoError> {
+pub fn read_handed(file: &HandedFile, tol: Tol) -> Result<ReadDocument, DocIoError> {
     let read = |message| DocIoError::Read { message };
     let bytes = file.bytes.as_ref().map_err(|said| read(said.clone()))?;
     // The reader `open` reads a file through, so bytes that are not
     // text are refused in one sentence.
     let text = std::io::read_to_string(&**bytes).map_err(|e| read(e.to_string()))?;
-    Ok(HandedDocument {
-        name: file.name.clone(),
+    Ok(ReadDocument {
+        from: ReadFrom::Handed(file.name.clone()),
         doc: Arc::new(loaded(&text, tol)?),
     })
 }

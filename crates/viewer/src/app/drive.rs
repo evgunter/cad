@@ -256,9 +256,10 @@ pub async fn picture_device() -> Result<(wgpu::Device, wgpu::Queue), DriveError>
         .map_err(|error| DriveError::Picture(format!("the adapter yields no device: {error}")))
 }
 
-/// **The window's close button**, as eframe's own loop runs it: a frame
-/// is told that the window is asked to close, and the window closes
-/// after it unless that frame took the close back.
+/// **The close button of a window on screen**, as eframe's own loop
+/// runs it: a frame is told that the window is asked to close, and the
+/// window closes after it unless that frame took the close back. A
+/// hidden window's is [`Driver::close_minimized`].
 #[derive(Clone, Copy, Debug, Default)]
 struct WindowClose {
     /// Whether the next frame is told.
@@ -292,6 +293,7 @@ fn painted(
     eframe::App::raw_input_hook(app, ctx, &mut input);
     let mut plain = PlainView::default();
     let output = ctx.run_ui(input, |ui| {
+        eframe::App::logic(app, ui.ctx(), frame);
         eframe::App::ui(app, ui, frame);
         plain = PlainView::of(ui.ctx());
     });
@@ -721,7 +723,8 @@ impl Driver {
         let ctx = egui::Context::default();
         let mut app = ViewerApp::assemble_with(&ctx, tol, FileStore::at(prefs), document)
             .map_err(|error| DriveError::Startup(Box::new(error)))?;
-        app.chooser = ChooserBackend::Absent;
+        app.chooser = ChooserBackend::ZenityPresent;
+        app.dialog_answers = Some(std::collections::VecDeque::new());
         let mut driver = Self {
             ctx,
             app,
@@ -746,6 +749,42 @@ impl Driver {
         page
     }
 
+    /// **The app on a machine that can show no file dialog, from the
+    /// next frame on.**
+    pub fn without_dialogs(&mut self) {
+        self.app.chooser = ChooserBackend::Absent;
+    }
+
+    /// **The window closed from outside while it is minimized**, as a
+    /// taskbar's Close does: eframe runs [`eframe::App::logic`] and draws
+    /// nothing, and the window closes unless that took the close back.
+    /// Answers whether the app asked for the window up again, whose
+    /// frames then follow; settled where it did.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn close_minimized(&mut self) -> Result<bool, DriveError> {
+        let mut input = egui::RawInput::default();
+        let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+        root.minimized = Some(true);
+        root.events.push(egui::ViewportEvent::Close);
+        eframe::App::raw_input_hook(&mut self.app, &self.ctx, &mut input);
+        let output = self.ctx.run_logic(&input, |ctx| {
+            eframe::App::logic(&mut self.app, ctx, &mut self.frame);
+        });
+        let told = |command: &egui::ViewportCommand| {
+            let root = output.viewport_commands.get(&egui::ViewportId::ROOT);
+            root.is_some_and(|commands| commands.contains(command))
+        };
+        self.close.closed |= !told(&egui::ViewportCommand::CancelClose);
+        let up = told(&egui::ViewportCommand::Minimized(false));
+        if up {
+            self.settle()?;
+        }
+        Ok(up)
+    }
+
     /// **Press the window's close button**, then settle.
     ///
     /// # Errors
@@ -762,14 +801,15 @@ impl Driver {
         self.close.closed
     }
 
-    /// **Choose `path` in the Open… dialog**, which is the system's and
-    /// not on this screen, then settle.
+    /// **Press Open… and choose `path` in its dialog**, which is the
+    /// system's and not on this screen, then settle.
     ///
     /// # Errors
     ///
-    /// [`DriveError::Unsettled`].
+    /// [`DriveError::NotOnScreen`], [`DriveError::Unsettled`].
     pub fn choose_to_open(&mut self, path: PathBuf) -> Result<(), DriveError> {
-        self.app.leave = Some(super::leave::Leave::Open(path));
+        self.app.dialog_answers = Some([path].into());
+        self.click(super::Control::Open.label(), 0)?;
         self.settle()
     }
 

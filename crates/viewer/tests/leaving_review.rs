@@ -69,6 +69,7 @@ fn a_file_another_writer_saved_keeps_nothing_before_a_save_finds_out() {
     let op = edit(&mine, 0.02);
     run(&mut mine, op);
     assert!(!comes_back(&mine, &path), "the premise");
+    mine.look_at_the_file();
     assert_eq!(mine.kept(), Kept::Nowhere);
 }
 
@@ -83,6 +84,7 @@ fn a_fork_another_window_made_keeps_nothing() {
     let op = edit(&mine, 0.02);
     run(&mut mine, op);
     assert!(!comes_back(&mine, &path), "the premise");
+    mine.look_at_the_file();
     assert_eq!(mine.kept(), Kept::Nowhere);
 }
 
@@ -113,6 +115,7 @@ fn a_change_after_each_kind_of_save_comes_back() {
         for thickness in [0.03, 0.04] {
             let op = edit(&mine, thickness);
             run(&mut mine, op);
+            mine.look_at_the_file();
             assert_eq!(mine.kept(), Kept::Folder, "{at:?}");
             assert!(comes_back(&mine, &at), "{at:?}");
         }
@@ -191,7 +194,10 @@ mod driven {
         driver.type_text("bracket_mk2").expect("typed");
         click(&mut driver, "Create document");
         assert!(driver.shows("Unsaved work"), "{}", driver.dump());
-        click(&mut driver, "Cancel");
+        // The form's own Cancel is above the question's.
+        driver.click("Cancel", 1).expect("clicked");
+        driver.settle().expect("settles");
+        assert!(!driver.shows("Unsaved work"), "{}", driver.dump());
         assert!(driver.dump().contains("bracket_mk2"), "{}", driver.dump());
     }
 

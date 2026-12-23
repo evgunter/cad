@@ -430,16 +430,17 @@ pub enum SessionOp {
     /// of the layout does not restore is the outcome's
     /// [`OpOutcome::layout`], and refuses nothing.
     Open(PathBuf),
-    /// **Replace the session's document with a file handed over by a
-    /// browser** ([`crate::page`]): [`SessionOp::Open`] with no path
-    /// behind it, so no folder's history and no saved layout is read,
-    /// the document's parts have no folder to resolve in, and it is
-    /// named after the file ([`crate::session::Backing::Named`]) where
-    /// that is a name a document may have. What the file holds is
-    /// checked exactly as [`SessionOp::Open`]'s is, and refused in the
-    /// same words where it is read, before this operation
-    /// ([`crate::docio::read_handed`]), the session left as it was.
-    OpenHanded(crate::docio::HandedDocument),
+    /// **Replace the session's document with one read from a file
+    /// already** ([`crate::docio::ReadDocument`]): what the file held
+    /// then is what opens, and a file that does not read was refused
+    /// there, before this operation. Of a file at a path, it is
+    /// [`SessionOp::Open`] from there on. A file handed over by a
+    /// browser ([`crate::page`]) has no path behind it, so no folder's
+    /// history and no saved layout is read, the document's parts have no
+    /// folder to resolve in, and it is named after the file
+    /// ([`crate::session::Backing::Named`]) where that is a name a
+    /// document may have.
+    OpenRead(crate::docio::ReadDocument),
     /// Write the committed document at a path, identity kept (DI4):
     /// through the store of the folder the file lands in, as the
     /// document's state (GQ3). Save and Save As… both push this. The committed
@@ -1686,7 +1687,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
-            | Self::OpenHanded(_)
+            | Self::OpenRead(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -1768,7 +1769,7 @@ impl SessionOp {
             | Self::Reevaluate
             | Self::ReadFolder
             | Self::Open(_)
-            | Self::OpenHanded(_)
+            | Self::OpenRead(_)
             | Self::Save(_)
             | Self::Overwrite(_)
             | Self::SaveAsNewDocument(_)
@@ -2023,7 +2024,7 @@ impl SessionOp {
             | Self::Undo
             | Self::Redo
             | Self::Open(_)
-            | Self::OpenHanded(_)
+            | Self::OpenRead(_)
             | Self::SaveAsNewDocument(_)
             | Self::SaveAnyway(SaveAct::NewDocument, _)
             | Self::NewDocument { .. }
@@ -2088,8 +2089,8 @@ impl SessionOp {
     /// nothing.
     ///
     /// So this table refuses exactly the doors a prune cannot answer
-    /// for: [`SessionOp::Open`] (from a path or handed over,
-    /// [`SessionOp::OpenHanded`]) and [`SessionOp::NewDocument`]
+    /// for: [`SessionOp::Open`] (or its file read already,
+    /// [`SessionOp::OpenRead`]) and [`SessionOp::NewDocument`]
     /// **replace** the document rather than moving it, and
     /// `DocSession::clear_for_new_document` then drops the whole
     /// display state — the in-flight drag with it, under the pointer
@@ -2137,7 +2138,7 @@ impl SessionOp {
     #[must_use]
     pub fn permitted_during_free_move(&self) -> bool {
         match self {
-            Self::Open(_) | Self::OpenHanded(_) | Self::NewDocument { .. } => false,
+            Self::Open(_) | Self::OpenRead(_) | Self::NewDocument { .. } => false,
             Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -2253,7 +2254,7 @@ impl SessionOp {
     #[must_use]
     pub fn replaces_the_document(&self) -> bool {
         match self {
-            Self::Open(_) | Self::OpenHanded(_) | Self::NewDocument { .. } => true,
+            Self::Open(_) | Self::OpenRead(_) | Self::NewDocument { .. } => true,
             Self::Select(_)
             | Self::Follow(_)
             | Self::Hover(_)
@@ -2540,7 +2541,7 @@ pub struct OpOutcome {
     /// nothing else (GUI-DESIGN GQ3).
     pub history: Option<crate::history::HistoryNotice>,
     /// **A handed-over file's name the document could not take**
-    /// ([`SessionOp::OpenHanded`]): it opened untitled.
+    /// ([`SessionOp::OpenRead`]): it opened untitled.
     pub unnamed: Option<Unnamed>,
 }
 
@@ -2581,6 +2582,18 @@ pub enum Kept {
     Handed,
     /// Nobody: it holds changes no file does.
     Nowhere,
+}
+
+/// **What a save at the document's own file meets there**
+/// ([`super::DocSession::file_stands`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileStands {
+    /// The version this session last read or wrote: the save replaces it.
+    AsRead,
+    /// Another writer's version: the save is refused, with this choice.
+    Moved(super::HeadChoice),
+    /// No version of the document that can be read.
+    Unread,
 }
 
 impl OpOutcome {

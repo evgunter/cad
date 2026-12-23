@@ -8,7 +8,7 @@
 //! and bytes when a person chooses one. [`PageFiles`] is those three
 //! acts, and the question a browser asks before it lets the page go; what a download holds and what an open does
 //! are the session's ([`crate::docio::text`],
-//! [`crate::session::SessionOp::OpenHanded`]), which every build has.
+//! [`crate::session::SessionOp::OpenRead`]), which every build has.
 //! The browser's implementation is `crate::app`'s.
 //!
 //! # The answers come later

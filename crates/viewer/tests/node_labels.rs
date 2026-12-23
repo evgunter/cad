@@ -447,7 +447,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::Reevaluate
         | SessionOp::ReadFolder
         | SessionOp::Open(_)
-        | SessionOp::OpenHanded(_)
+        | SessionOp::OpenRead(_)
         | SessionOp::Save(_)
         | SessionOp::Overwrite(_)
         | SessionOp::SaveAsNewDocument(_)
