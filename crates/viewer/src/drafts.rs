@@ -16,8 +16,8 @@ use std::sync::{Arc, Weak};
 
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopProgram, Node,
-    ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, SpokenNode,
-    StepArg, StepId, VarId, VarName, slot_admits,
+    ProfileProgram, RecipeNodeId, RecordedProgramError, SlotId, Speaker, StepArg, StepId, VarId,
+    VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
@@ -26,11 +26,12 @@ use pncad::quantity::UnitDef;
 use crate::blend::BlendKindChoice;
 use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
+use crate::offer::{DropWhy, Dropped, Editor};
+use crate::onface::OnFaceTool;
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
 use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
 use crate::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
-use crate::tools::FormKind;
 use crate::tree::HeldPick;
 
 /// Transient text a panel is mid-edit on.
@@ -127,45 +128,10 @@ pub(crate) struct Drafts {
     /// open, `None` while it is not. The op is not emitted until
     /// its commit — a name in flight is a draft, not a document.
     pub(crate) new_doc_name: Option<String>,
-    /// **Whether the profile-on-a-face form is open** — its
-    /// `New profile on a face…` door clicked. Whether it is on screen is a
-    /// different read, the frame's (`ProfileDoors::create`): a section
-    /// folded over an open form hides it too, and what the viewport
-    /// shows of the form follows that read ([`Self::marked_face`],
-    /// [`Self::trace_wanted`]).
-    pub(crate) on_face_open: bool,
-    /// The face the profile is drawn on, on its chart.
-    ///
-    /// A LATCH of the viewport's face pick rather than a read of the
-    /// live selection: a face is not a node a combo can list, so the
-    /// selection IS this form's picker, and an author who picks a face
-    /// and then clicks the recipe graph to check something must not
-    /// lose it.
-    ///
-    /// Held as every face pick is ([`HeldPick`]), its nodes spoken again
-    /// from each later document ([`Self::respeak`]).
-    pub(crate) on_face: Option<HeldPick>,
-    /// **The datum the profile is drawn on**, in place of a face: a
-    /// datum selected or picked while the form is open
-    /// ([`Self::latch_on_datum`]), the node as the document last spoke
-    /// it. At most one of it and [`Self::on_face`] is held.
-    pub(crate) on_datum: Option<SpokenNode>,
-    /// The face the profile traces, latched the same way: the form's
-    /// optional pick, without which the profile traces nothing.
-    pub(crate) trace_face: Option<HeldPick>,
-    /// The last face selected while the form was open that it did not
-    /// latch, being curved ([`Self::selection_landed`]): what the form
-    /// says while that face stays the selection.
-    pub(crate) on_face_curved: Option<FaceSelection>,
-    /// What the `on` latch held before the last selection re-pointed it
-    /// ([`Self::selection_landed`]): selecting a face to latch it as the
-    /// face to trace re-points `on` first, and the trace's button puts
-    /// it back ([`Self::latch_trace`]).
-    on_face_before: Option<Option<HeldPick>>,
     /// The trace's branches: which crossing, and which sense.
     pub(crate) trace_gesture: sketch::TraceGesture,
-    /// The trace the two latches show, as last read against the landed
-    /// evaluation ([`Self::trace_wanted`], [`Self::show_trace`]).
+    /// The trace the profile-on-a-face tool's two faces show, as last
+    /// read against the landed evaluation ([`Self::trace_wanted`], [`Self::show_trace`]).
     pub(crate) trace_shown: Option<TraceShown>,
     /// The pattern tool's rule choice.
     pub(crate) pattern_kind: PatternLayoutChoice,
@@ -391,82 +357,6 @@ pub(crate) enum Change {
 /// is a [`Change`], a held draft says a [`Pending`], and a landed op
 /// wrote a program.
 type Offer = crate::offer::Offer<Pending, Change, ProfileProgram<Formula>>;
-
-/// **A pending draft the profile editor let go of**, and why — said
-/// on the status line, so no path drops one silently
-/// ([`Drafts::take_dropped`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Dropped {
-    /// The node the draft edited, as the document the draft was made
-    /// over spoke it.
-    pub(crate) said: String,
-    /// Why it went.
-    pub(crate) why: DropWhy,
-    /// Which editor held it.
-    pub(crate) editor: Editor,
-}
-
-/// **The live editor a dropped draft was held in**: both drop a draft
-/// alike, and the notice names which.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Editor {
-    /// The profile editor.
-    Profile,
-    /// The placement editor (`crate::placement::PlacementEditor`).
-    Placement,
-}
-
-/// Why a pending draft was let go of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DropWhy {
-    /// Undo took it back before stepping the history.
-    Undo,
-    /// The selection left the profile.
-    SelectionLeft,
-    /// The profile's program moved under it — an undo or redo, an
-    /// edit made elsewhere — or another document replaced this one.
-    DocumentMoved,
-    /// The profile it was a draft of is no longer in the document.
-    NodeGone,
-    /// It was made over a change that did not land, or over a program
-    /// that moved before it could be made.
-    NotLanded,
-}
-
-impl Dropped {
-    /// **As the line carries it**: the changes it held are gone from
-    /// the editor, and the person is told which and why.
-    /// [`crate::frame::Retold::Never`]: the draft is gone, and nothing
-    /// will drop it again.
-    pub(crate) fn notice(&self) -> crate::frame::Message {
-        crate::frame::Message::new(
-            crate::frame::Subject::Document,
-            self.to_string(),
-            crate::frame::Retold::Never,
-        )
-    }
-}
-
-impl std::fmt::Display for Dropped {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let why = match self.why {
-            DropWhy::Undo => "undo took them back first; undo again to step the history",
-            DropWhy::SelectionLeft => "the selection left the profile",
-            DropWhy::DocumentMoved => "the document changed under them",
-            DropWhy::NodeGone => "the profile is no longer in the document",
-            DropWhy::NotLanded => "the change they were made over did not land",
-        };
-        let editor = match self.editor {
-            Editor::Profile => "profile editor",
-            Editor::Placement => "placement editor",
-        };
-        write!(
-            f,
-            "{}: the changes pending in the {editor} were discarded — {why}",
-            self.said
-        )
-    }
-}
 
 impl ProfileEdit {
     /// The draft of `program`, every step held as written
@@ -1464,12 +1354,6 @@ impl Default for Drafts {
             mate_offset_edits: Vec::new(),
             placement_value_door: None,
             new_doc_name: None,
-            on_face_open: false,
-            on_face: None,
-            on_datum: None,
-            trace_face: None,
-            on_face_curved: None,
-            on_face_before: None,
             trace_gesture: sketch::TraceGesture::default(),
             trace_shown: None,
             pattern_kind: PatternLayoutChoice::Linear,
@@ -1503,12 +1387,7 @@ impl Drafts {
     /// **A form whose op the document ACCEPTED comes to rest** — called
     /// once per op a batch performed without a refusal.
     ///
-    /// The profile-on-a-face form closes with its one committed edit, as
-    /// a tool does, and lets its face to trace go ([`Self::close_on_face`]):
-    /// tracing is the form's option, so the next profile traces only what
-    /// it is given. The face it was drawn on stays latched, so a second
-    /// profile starts on the same face. The add-variable form closes on
-    /// its own declaration.
+    /// The add-variable form closes on its own declaration.
     ///
     /// A REFUSED add leaves the drafts alone, so correcting what was
     /// refused does not cost what was typed.
@@ -1525,12 +1404,6 @@ impl Drafts {
             SessionOp::CreateLabelled { creation, .. } => creation.op(),
             op => op,
         };
-        if matches!(
-            op,
-            SessionOp::DrawOnFace { .. } | SessionOp::DrawOnDatum { .. }
-        ) {
-            self.close_on_face();
-        }
         // A reshaped program renumbers its slots, so text held for a
         // profile slot would show on whichever argument takes that
         // number: an editor change landing on its node, or an undo or redo,
@@ -1783,16 +1656,28 @@ impl Drafts {
             .map(|edit| edit.node)
     }
 
+    /// The edit draft, where selecting `selected` leaves its profile.
+    fn left_by(&self, selected: Option<RecipeNodeId>) -> Option<&ProfileEdit> {
+        self.profile_edit
+            .as_ref()
+            .filter(|held| Some(held.node) != selected)
+    }
+
+    /// **The profile whose changes, which the document does not hold,
+    /// selecting `selected` would drop** — what
+    /// [`Self::abandon_profile_edit_off`] would say was discarded — as
+    /// the viewer names it.
+    pub(crate) fn leaving_loses(&self, selected: Option<RecipeNodeId>) -> Option<&str> {
+        self.left_by(selected)
+            .filter(|held| held.holds_changes())
+            .map(|held| held.said.as_str())
+    }
+
     /// **Drop the edit draft unless `selected` is its node** — the
     /// selection moving off a profile abandons what was typed into it,
     /// as every draft here is abandoned by selecting elsewhere.
     pub(crate) fn abandon_profile_edit_off(&mut self, selected: Option<RecipeNodeId>) {
-        let Some(node) = self
-            .profile_edit
-            .as_ref()
-            .map(|held| held.node)
-            .filter(|node| Some(*node) != selected)
-        else {
+        let Some(node) = self.left_by(selected).map(|held| held.node) else {
             return;
         };
         self.let_go(DropWhy::SelectionLeft);
@@ -1824,17 +1709,6 @@ impl Drafts {
             said,
             why,
             editor: Editor::Profile,
-        });
-    }
-
-    /// **Undo took back the placement editor's held draft first**
-    /// (`crate::tools::Tools::undo_pending`), on the placement `said`:
-    /// said with the profile editor's drops, on the same channel.
-    pub(crate) fn placement_undone(&mut self, said: String) {
-        self.dropped.push(Dropped {
-            said,
-            why: DropWhy::Undo,
-            editor: Editor::Placement,
         });
     }
 
@@ -1994,8 +1868,8 @@ impl Drafts {
     /// **Another document replaced the one these drafts were made
     /// over** (an open, a new document): everything held about that
     /// document goes, and only the chrome stays — text typed into a
-    /// form that names nothing in either document, which form is open,
-    /// the choices a form offers. The profile editor's draft is said as
+    /// form that names nothing in either document, the choices a form
+    /// offers. The profile editor's draft is said as
     /// it goes.
     ///
     /// A value naming a node, slot, variable, face or placement of the
@@ -2013,7 +1887,6 @@ impl Drafts {
             new_variable_name,
             new_variable_dimension,
             new_doc_name,
-            on_face_open,
             trace_gesture,
             pattern_kind,
             pattern_output,
@@ -2035,11 +1908,6 @@ impl Drafts {
             placement_value_edits: _,
             mate_offset_edits: _,
             placement_value_door: _,
-            on_face: _,
-            on_datum: _,
-            trace_face: _,
-            on_face_curved: _,
-            on_face_before: _,
             trace_shown: _,
             profile_edit: _,
             label_text: _,
@@ -2050,7 +1918,6 @@ impl Drafts {
             new_variable_name,
             new_variable_dimension,
             new_doc_name,
-            on_face_open,
             trace_gesture,
             pattern_kind,
             pattern_output,
@@ -2061,41 +1928,6 @@ impl Drafts {
             dropped,
             ..Self::default()
         };
-    }
-
-    /// **The faces the forms latch**, the one list of them: what a
-    /// takeover moves ([`Self::held`]) and an operation speaks again
-    /// ([`Self::respeak`]). The datum the profile-on-a-face form draws on
-    /// is a node, not a pick, so it is not on it: no takeover moves a
-    /// node; [`Self::respeak`] speaks it again beside these, and
-    /// [`Self::survive`] lets it go once the document holds no such
-    /// datum, which a face, a name judged where the form reads it, never
-    /// needs.
-    fn latches(&mut self) -> [&mut Option<HeldPick>; 2] {
-        [&mut self.on_face, &mut self.trace_face]
-    }
-
-    /// **The picks the forms hold** ([`crate::session::Holds`]): the
-    /// latched faces, the one list ([`Self::latches`]).
-    pub(crate) fn held(&mut self) -> Vec<crate::session::select::Held<'_>> {
-        self.latches()
-            .into_iter()
-            .flatten()
-            .map(|held| crate::session::select::Held::One(held))
-            .collect()
-    }
-
-    /// **The held picks' nodes, spoken again from `doc`**, the session's
-    /// shown document after an operation (`SpokenNode::respoken`'s
-    /// rule): a node `doc` holds takes its label now, and one it no
-    /// longer holds keeps the last it had.
-    pub(crate) fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
-        for held in self.latches().into_iter().flatten() {
-            *held = held.respoken(doc);
-        }
-        if let Some(datum) = &mut self.on_datum {
-            *datum = datum.respoken(doc);
-        }
     }
 
     /// **Keep the placement editor's value and offset edits to its
@@ -2133,34 +1965,18 @@ impl Drafts {
             .retain(|(coord, _)| coords.contains(coord));
     }
 
-    /// **The face the viewport marks as held** (`crate::marks::Held`):
-    /// the face the profile is drawn on, while the profile-on-a-face
-    /// form was `drawn` on the last frame
-    /// (`ProfileDoors::create`), the one read of whether the form is on
-    /// screen — a form behind its door, in a folded section or in a
-    /// pane not drawn holds nothing a reader can see.
-    pub(crate) fn marked_face(&self, drawn: bool) -> Option<&FaceSelection> {
-        self.on_face
-            .as_ref()
-            .filter(|_| drawn && self.on_face_open)
-            .map(HeldPick::face)
-    }
-
-    /// **The latches a trace is to be read for** — when the form was
-    /// `drawn` on the last frame (the read [`Self::marked_face`] takes),
-    /// both the face drawn on and the face to trace are held, and the trace shown was
-    /// not read for them against `landed`. Drops the trace shown
-    /// otherwise.
+    /// **The faces a trace is to be read for** — while the
+    /// profile-on-a-face tool `open` holds both a face to draw on and a
+    /// face to trace, and the trace shown was not read for them against
+    /// `landed`. Drops the trace shown while it holds no such pair.
     pub(crate) fn trace_wanted(
         &mut self,
-        drawn: bool,
+        open: Option<&OnFaceTool>,
         landed: Option<&Arc<Evaluation<f64>>>,
     ) -> Option<(FaceSelection, FaceSelection)> {
-        let (true, Some(plane), Some(face)) = (
-            drawn && self.traces(),
-            self.on_face.as_ref().map(HeldPick::face),
-            self.trace_face.as_ref().map(HeldPick::face),
-        ) else {
+        let Some((plane, face)) =
+            open.and_then(|tool| Some((tool.face()?.face(), tool.trace()?.face())))
+        else {
             self.trace_shown = None;
             return None;
         };
@@ -2189,156 +2005,7 @@ impl Drafts {
         });
     }
 
-    /// **A pick landed while the profile-on-a-face form is open**: a
-    /// flat face picked is the face drawn on, latched over whatever the
-    /// form held, as a tool takes its picks from the viewport; a curved
-    /// face is not latched, and the form says so while it stays selected
-    /// ([`Self::on_face_curved`]). Only a `Select` is a pick: a link
-    /// followed to a face moves the selection and no latch, as it seats
-    /// nothing in an open tool. Read where the pick lands, not where the
-    /// form paints, so each new pick re-points the latch once; the
-    /// form's door latches the face selected when it opens
-    /// (`CreatePanel::profile_on_face_ui`).
-    #[must_use = "a datum latched over a face says what it let go"]
-    pub(crate) fn selection_landed(
-        &mut self,
-        op: &SessionOp,
-        doc: &Doc<ProfileProgram>,
-        evaluation: Option<&Evaluation<f64>>,
-    ) -> Option<Sentence> {
-        if !self.on_face_open {
-            return None;
-        }
-        // select-pick: admitted — `Drafts::selection_landed` reads a picked face, or datum, into
-        // the open profile-on-a-face form, as `Tools::feed` reads picks
-        let SessionOp::Select(selection) = op else {
-            return None;
-        };
-        let face = match selection {
-            crate::session::Selection::Face(face) => face,
-            crate::session::Selection::Node(node) => {
-                let let_go: Vec<HeldPick> = [&self.on_face, &self.trace_face]
-                    .into_iter()
-                    .flatten()
-                    .cloned()
-                    .collect();
-                if !self.latch_on_datum(*node, doc) || let_go.is_empty() {
-                    return None;
-                }
-                return Some(let_go_said(&let_go, Speaker::of(doc)));
-            }
-            _ => return None,
-        };
-        let before = self.on_face.clone();
-        if self.latch_on_face(face, doc, evaluation) {
-            self.on_face_before = Some(before);
-        }
-        None
-    }
-
-    /// **`face` latched as the face to trace**, by its button: the face
-    /// selected to latch it re-pointed `on` as it landed
-    /// ([`Self::selection_landed`]), so `on` gets back what it held; a
-    /// curved face selected to latch it was refused as the face drawn on
-    /// ([`Self::on_face_curved`]), and latched here it is a refusal no
-    /// longer.
-    pub(crate) fn latch_trace(&mut self, face: &FaceSelection, doc: &Doc<ProfileProgram>) {
-        if self
-            .on_face
-            .as_ref()
-            .is_some_and(|held| held.face() == face)
-            && let Some(before) = self.on_face_before.take()
-        {
-            self.on_face = before;
-        }
-        if self.on_face_curved.as_ref() == Some(face) {
-            self.on_face_curved = None;
-        }
-        latch(&mut self.trace_face, doc, face);
-    }
-
-    /// **`face` latched as the face drawn on**, where it is flat; a
-    /// curved face is remembered instead ([`Self::on_face_curved`]).
-    /// A face whose carrier does not read is latched: the form's own
-    /// read of it says why. Whether it latched.
-    pub(crate) fn latch_on_face(
-        &mut self,
-        face: &FaceSelection,
-        doc: &Doc<ProfileProgram>,
-        evaluation: Option<&Evaluation<f64>>,
-    ) -> bool {
-        let flat = evaluation.is_none_or(|evaluation| {
-            // standing-read: admitted — asks only whether a picked face is flat, to latch it; one
-            // that does not read is latched, and the form's own read of it says why
-            pncad::select::face_carrier_kind(evaluation, face.node, &face.name)
-                .map_or(true, |kind| kind == pncad::prelude::SurfaceKind::Plane)
-        });
-        if flat {
-            latch(&mut self.on_face, doc, face);
-            self.on_datum = None;
-            self.on_face_curved = None;
-            self.on_face_before = None;
-        } else {
-            self.on_face_curved = Some(face.clone());
-        }
-        flat
-    }
-
-    /// **The form's survival step** for the datum it draws on: a datum the
-    /// document `doc` no longer holds as a datum (a delete, an undo of its
-    /// insert) is let go, and the sentence saying so answered, by the
-    /// label it last had. A latched face is a name, judged where the form reads it; a
-    /// datum is a node, so it is judged here, once per frame as the open
-    /// tool's picks are (`ViewerApp::survive_tools`).
-    pub(crate) fn survive(&mut self, doc: &Doc<ProfileProgram>) -> Option<Sentence> {
-        let datum = self
-            .on_datum
-            .take_if(|datum| !doc.node(datum.id()).is_some_and(Node::is_datum))?;
-        Some(pncad::document::sentence!(
-            format_args!(
-                "{}: the {} (",
-                FormKind::ProfileOnFace.label(),
-                FaceRole::DrawnOn.name()
-            ),
-            // As it was last spoken: the document holds it no longer.
-            Speaker::of(doc).mention(&datum),
-            ") is no longer in the document as a datum; the form let it go"
-        ))
-    }
-
-    /// **`node` latched as the datum drawn on**, where it is one, in
-    /// place of a face; the form draws on a datum tracing nothing, so a
-    /// face to trace goes. Whether it latched.
-    pub(crate) fn latch_on_datum(&mut self, node: RecipeNodeId, doc: &Doc<ProfileProgram>) -> bool {
-        if !doc.node(node).is_some_and(Node::is_datum) {
-            return false;
-        }
-        self.on_datum = Some(doc.spoken(node));
-        self.on_face = None;
-        self.on_face_curved = None;
-        self.on_face_before = None;
-        self.trace_face = None;
-        self.trace_shown = None;
-        true
-    }
-
-    /// **The profile-on-a-face form closes**, by its commit or its
-    /// Cancel, and lets its face to trace go, with the trace it showed.
-    pub(crate) fn close_on_face(&mut self) {
-        self.on_face_open = false;
-        self.trace_face = None;
-        self.trace_shown = None;
-        self.on_face_curved = None;
-        self.on_face_before = None;
-    }
-
-    /// **Whether the profile-on-a-face form is open**, and so reads a
-    /// trace where it holds a face to trace.
-    pub(crate) fn traces(&self) -> bool {
-        self.on_face_open
-    }
-
-    /// **The profile-on-a-face form's op**: an empty profile drawn on the
+    /// **The profile-on-a-face tool's op**, off its picks: an empty profile drawn on the
     /// latched datum ([`SessionOp::DrawOnDatum`]), or a profile drawn on
     /// the latched face's chart. Where a face to trace is latched too, it
     /// traces that face, its one chain the traced template
@@ -2350,14 +2017,18 @@ impl Drafts {
     /// [`SeatError::NoFace`] naming [`FaceRole::DrawnOn`] while no face
     /// or datum is latched to draw on, and the template's chain refused at the
     /// lift.
-    pub(crate) fn on_face_op(&self, notation: Notation) -> Result<SessionOp, CommitFault> {
-        if let Some(datum) = &self.on_datum {
+    pub(crate) fn on_face_op(
+        &self,
+        tool: &OnFaceTool,
+        notation: Notation,
+    ) -> Result<SessionOp, CommitFault> {
+        if let Some(datum) = tool.datum() {
             return Ok(SessionOp::DrawOnDatum { datum: datum.id() });
         }
-        let on = self.on_face.as_ref().ok_or(SeatError::NoFace {
+        let on = tool.face().ok_or(SeatError::NoFace {
             role: FaceRole::DrawnOn,
         })?;
-        let (traced, chains) = match &self.trace_face {
+        let (traced, chains) = match tool.trace() {
             Some(face) => {
                 let (steps, after) = traced_template();
                 let chain = sketch::traced_loop(&steps, after, &self.trace_gesture, 0, notation)
@@ -2746,31 +2417,6 @@ impl std::fmt::Display for CommitFault {
 /// Each fault's words; a refusal's through [`crate::tree::said`].
 impl crate::tree::Plain for CommitFault {}
 
-/// **A form's face latch takes `face`**: held as a pick is
-/// ([`HeldPick::new`]), its nodes as `doc` speaks them now. The face it already holds is kept as held, so its labels
-/// stay the ones it kept while the selection stays on it (a later edit
-/// may have taken a node `doc` no longer speaks).
-pub(crate) fn latch(slot: &mut Option<HeldPick>, doc: &Doc<ProfileProgram>, face: &FaceSelection) {
-    if slot.as_ref().is_some_and(|held| held.face() == face) {
-        return;
-    }
-    *slot = Some(HeldPick::new(doc, face.clone()));
-}
-
-/// **What a datum latched over the form's faces says**: that it draws on
-/// the datum now, and which faces it let go, each as it was said.
-fn let_go_said(let_go: &[HeldPick], by: Speaker<'_>) -> Sentence {
-    let faces: Vec<String> = let_go
-        .iter()
-        .map(|held| crate::tree::said(&pncad::document::Said(held, by).sentence()))
-        .collect();
-    Sentence::from(format!(
-        "{}: drawing on the selected datum; let go: {}",
-        FormKind::ProfileOnFace.label(),
-        faces.join(", ")
-    ))
-}
-
 /// **A form's latch row, said**: the held pick by `by` ([`HeldPick`]), a
 /// node `by` no longer holds as the latch kept it; the empty pick's one
 /// spelling ([`crate::seats::NONE_PICKED`]) while nothing is held.
@@ -2858,7 +2504,6 @@ mod tests {
             new_variable_name: "zz".to_owned(),
             new_variable_dimension: Some(Dimension::Length),
             new_doc_name: Some("next".to_owned()),
-            on_face_open: true,
             trace_gesture: gesture,
             pattern_kind: PatternLayoutChoice::Circular,
             pattern_output: PatternOutputChoice::Fused,
@@ -2924,7 +2569,6 @@ mod tests {
             "the add-variable form"
         );
         assert_eq!(drafts.new_doc_name.as_deref(), Some("next"), "New…");
-        assert!(drafts.on_face_open, "the profile-on-a-face form stays open");
         assert_eq!(drafts.trace_gesture, gesture, "the trace's branches");
         assert_eq!(
             (
@@ -2969,17 +2613,13 @@ mod tests {
         assert_eq!(drafts.label_text, None, "the rename");
     }
 
-    /// A labelled creation settles its form as the bare creation does,
-    /// and spends the label draft of the kind it minted — only once it
-    /// has landed, and only that kind's.
+    /// A landed creation spends the label draft of the kind it minted,
+    /// and only that kind's.
     #[test]
-    fn a_landed_creation_spends_its_kinds_label_draft_and_settles_its_form() {
+    fn a_landed_creation_spends_its_kinds_label_draft() {
         let tol = Tol::witness();
         let doc: Doc<ProfileProgram> = Doc::empty_derived("drafts-creation-landed", tol);
-        let mut drafts = Drafts {
-            on_face_open: true,
-            ..Drafts::default()
-        };
+        let mut drafts = Drafts::default();
         drafts
             .creation_labels
             .insert("Profile", "sketch".to_owned());
@@ -2992,29 +2632,6 @@ mod tests {
                 on: None,
             }),
             tol,
-        );
-        let face = FaceSelection {
-            name: StableName {
-                kind: EntityKind::Face,
-                node: profile,
-                path: vec![RoleSeg::Cap(CapEnd::Start)],
-            },
-            node: profile,
-            body: 0,
-        };
-        let creation = crate::session::Creation::of(SessionOp::DrawOnFace {
-            face: face.clone(),
-            traced: vec![face],
-            chains: Vec::new(),
-        })
-        .expect("a profile on a face creates a node");
-        drafts.accepted(&SessionOp::CreateLabelled {
-            creation,
-            label: pncad::document::Label::new("sketch").expect("a label"),
-        });
-        assert!(
-            !drafts.on_face_open,
-            "the labelled add settles the form as the bare one does"
         );
         drafts.creation_landed(&doc, Some(profile));
         assert_eq!(
