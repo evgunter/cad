@@ -1143,18 +1143,6 @@ impl HeldBound {
     }
 }
 
-impl Term {
-    /// This term at a bound of zero.
-    const fn at_zero(self) -> Self {
-        match self {
-            Self::Less(_) => Self::Less(0.0),
-            Self::LessFloored(_) => Self::LessFloored(0.0),
-            Self::Scale(_) => Self::Scale(0.0),
-            Self::Bound(_) => Self::Bound(0.0),
-        }
-    }
-}
-
 impl Allowance {
     /// **The margin, formed in `T`**: the reading with the bound entered
     /// through [`crate::Real::from_bound`] and combined as its term
@@ -1181,23 +1169,27 @@ impl Allowance {
     }
 
     /// **Whether a margin in band at this bound is in band at every bound
-    /// from zero to it**, on the same side: `at` its escalation. A bound
+    /// from zero to it**, on the same side: `at` its enclosure. A bound
     /// read off an enclosure shrinks with the box, so a margin in band at
     /// it can decide on a smaller box; only where no smaller bound takes
-    /// it out of the band is the sliver final. The margin runs one way in
-    /// the bound, so its two ends hold what lies between.
-    fn in_band_at_every_smaller_bound<T: Decide>(
-        self,
-        reading: T,
-        at: &Indeterminate,
-        band: Band,
-    ) -> bool {
-        let below =
-            |e: &Indeterminate| matches!(e.margin.0, Reading::Enclosure { hi, .. } if hi < 0.0);
-        Self(self.0.at_zero())
-            .apply(reading)
-            .sign_within(band)
-            .is_err_and(|zero| zero.terminal_sliver && below(&zero) == below(at))
+    /// it out of the band is the sliver final.
+    ///
+    /// The margin runs one way in the bound, so its two ends hold what
+    /// lies between. At a bound of zero a difference is its reading, which
+    /// is the margin with the bound put back, rounded outward; a scaled
+    /// margin and a bound alone are zero there, in no band.
+    fn in_band_at_every_smaller_bound(self, at: MarginDiag, band: Band) -> bool {
+        let (Reading::Enclosure { lo, hi, .. }, Term::Less(b) | Term::LessFloored(b)) =
+            (at.0, self.0)
+        else {
+            return false;
+        };
+        let (lo0, hi0) = ((lo + b).next_down(), (hi + b).next_up());
+        if lo > 0.0 {
+            band.zero() < lo0 && hi0 < band.escalate()
+        } else {
+            -band.escalate() < lo0 && hi0 < -band.zero()
+        }
     }
 }
 
@@ -1218,8 +1210,7 @@ mod sealed {
     impl Sealed for Allowance {
         fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
             self.apply(reading).sign_within(band).map_err(|e| {
-                let last =
-                    e.terminal_sliver && self.in_band_at_every_smaller_bound(reading, &e, band);
+                let last = e.terminal_sliver && self.in_band_at_every_smaller_bound(e.margin, band);
                 Indeterminate {
                     terminal_sliver: last,
                     ..e
