@@ -2,10 +2,12 @@
 id: a-spline-crossing-on-a-trim-edge-within-its-reach-refuses
 kind: issue
 title: A spline edge's crossing whose reach holds a trim edge refuses, where an edge-edge meeting over the reach would place it
-status: dispatched
+status: closed
 opened: 2026-11-24
 priority: P1
 branch: scalar/a-crossings-trim-side-is-asked-of-the-curve-against-the-edge
+closed: 2026-12-23
+pr: 9799
 ---
 
 
@@ -171,3 +173,13 @@ The trim-side unit's brief asks that its premises hold before anything is built.
 - `placed_within_reach` and `meeting_on_rim` had no reader left and are deleted. `spline_interior` stands behind a boundary pass that already read the whole edge clear, so it reads each meeting at its own point.
 - `face_reading::joined_on_face` is not changed; it is `work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`'s.
 - The counts, the cost and the exact oracle's readings are in the PR.
+
+## Closed by PR 9799 (2026-12-23)
+
+A strict crossing's side is asked of its curve against the trim edge. A place where the curve meets the trim is the crossing's own only where the curve is certified to stay on the surface between the two. The certificate is `curve_face::Stored::until`, and it replaces the use of `Stored::near` described above, which only says which part of the curve to read. Through the public Boolean at ε 1e-9, against main: of 504 solids that cross a brick's face beside its edge, none that main builds is lost, and 168 that it refuses now build.
+
+What is left has rows of its own:
+
+- `a-sound-operand-reads-as-invalid-where-a-spline-edges-joined-run-crosses-the-trim`: 60 of those solids still refuse, and the refusal blames a sound operand.
+- `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual-over-interval` (P1): the split parameter's lost tangent, where the face is a spline.
+- `a-crossing-of-a-spline-face-refuses-where-its-edge-meets-the-trim-again`, and `a-rational-splines-speed-bound-prunes-a-crossings-trim-members-uncertified`.

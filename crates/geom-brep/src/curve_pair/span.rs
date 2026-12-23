@@ -173,6 +173,8 @@ use geom_core::k_stats::{self, decide_reported, straddle};
 use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, MarginDiag, Point3, Real, Sign};
 use geom_core::{Decided, SupSpeed};
 
+use crate::curve_face::carrier_distance::Run;
+
 /// **Whether [`Span::window_near`]'s walk halves a piece it did not
 /// clear**: its reach chosen past `reach`, the member's ball's radius
 /// and the escalation. A heuristic's choice ([`k_stats::choose`], ledger
@@ -1121,7 +1123,7 @@ impl<'a, T: Decide> Span<'a, T> {
     pub fn place_root(
         &self,
         t: T,
-        mut joined: impl FnMut(SpanEnd, (T, T)) -> bool,
+        mut joined: impl FnMut(SpanEnd, Run<T>) -> bool,
         band: Band,
     ) -> Result<RootPlace<T>, Indeterminate> {
         if !self.ended {
@@ -1255,7 +1257,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 _ => a,
             };
             let to = self.end(end).0;
-            let got = joined(end, (at, to)).then(|| EndRun {
+            let got = joined(end, Run { root: at, end: to }).then(|| EndRun {
                 at,
                 run: (at.min(to), at.max(to)),
             });
