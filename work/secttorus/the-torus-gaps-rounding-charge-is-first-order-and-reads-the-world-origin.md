@@ -72,6 +72,9 @@ fits the charge being read from the world origin.
 
 ## 2026-10-31 (SECT, lane `sect-onesix`): a wrong verdict at 1e-6
 
+**The verdict is right and the reference was wrong (2026-12-23); see the
+last section.**
+
 `geom-brep::all`
 `torus_gap::no_tube_circle_pose_at_scale_reads_the_wrong_verdict`
 (`crates/geom-brep/tests/torus_gap.rs`) fails at ε 1e-6 with seed
@@ -115,3 +118,27 @@ CAD_TOLERANCE_EPS=1e-12 CAD_FUZZ_SEED=0xa2d68d303582ae5e cargo nextest run -p to
 ## 2026-11-23: a third seed of the 1e-6 wrong verdict (ONEROUND, PR 7221's implementer)
 
 `torus_gap::no_tube_circle_pose_at_scale_reads_the_wrong_verdict` at ε 1e-6, `CAD_FUZZ_SEED=0xee4fd632c70c5a14 CAD_FUZZ_EFFORT=1`: "pose 22 (kind 2, scale 5.4, gap 2.0398185727406032e-6) … read tangent". The lane reports it fails identically on main `0471f62dc0` and on PR 7221's head `6862af6efe`; ONEROUND's orchestrator did not re-run it. Unlike the first seed, this pose is at scale 5.4, not tens of metres out. The same row at the default ε and at 1e-12 passed on that head's draws.
+
+## The wrong verdicts at 1e-6 are right (SECTARMS, 2026-12-23)
+
+Worked at 50 digits, both poses are tangent. The distance between the two
+cores has a maximum between two minima close together. At seed
+`0xb8c56b2ac7806cae`, pose 30, it stands `2.898e-7` from a level, and at
+`0xee4fd632c70c5a14`, pose 22, `7.083e-7`, each inside the 1e-6 zero band.
+The test's own search for the critical values (`circle_values`, Newton's
+method in `f64` over both angles) missed that maximum and reported the next
+nearest value. Missing one could as easily hide a wrong transverse.
+
+`crates/geom-brep/tests/shared/spine_gap.rs` finds the values in 32 digits
+between consecutive turns of the slope, so it does not miss one, and every
+verdict in `torus_gap.rs` is judged by it. The two draws, and a third of
+the same kind (`0x5d7a5685124eff83`), are pinned in
+`the_searchs_hard_draws_read_no_wrong_verdict`.
+
+What this row still holds is the undecided poses, all at tight ε:
+
+- a pipe along the core's tangent at ε 1e-12 is left undecided at true gaps
+  of 164 ε to 5,464 ε (99 of the 126 poses of
+  `the_recorded_pipes_along_the_tangent_read_transverse`);
+- the verdict turns on `u_ref`, which
+  `a_tube_circle_tangency_refuses_at_each_door` reads at four seams.

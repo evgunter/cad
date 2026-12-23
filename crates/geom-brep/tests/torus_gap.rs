@@ -9,6 +9,8 @@
 //! extremum refined by golden section; two tori's core circles are read
 //! as the two-angle squared distance, whose critical points Newton's
 //! method finds from a grid of starts.
+//! Off a sphere it reads [`Truth`] beside them, which does make that
+//! reduction, in 32 digits, and misses no extremum they can miss.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -177,6 +179,9 @@ fn line_values(a: Core, o: Point3<f64>, d: Vec3<f64>) -> Vec<f64> {
 /// a grid of starts, and its least value over every iterate, the global
 /// minimum (always a critical value), which Newton reaches only linearly
 /// where two cores run side by side and its step then never settles.
+///
+/// It can miss a maximum between two minima close together, so what judges
+/// a verdict is [`gap_between`], which reads [`Truth`] as well.
 fn circle_values(a: Core, b: Core) -> Vec<f64> {
     const N: usize = 48;
     let mut out: Vec<f64> = Vec::new();
@@ -224,6 +229,19 @@ fn oracle_gap(values: &[f64], [ra, rb]: [f64; 2]) -> f64 {
         .iter()
         .flat_map(|&c| [(c - (ra + rb)).abs(), (c - (ra - rb).abs()).abs()])
         .fold(f64::INFINITY, f64::min)
+}
+
+/// **How far a pose stands from tangency**, the torus `t` first: the least
+/// gap of the critical values found over both angles and, off a sphere, of
+/// [`Truth`]'s, which misses none on the partner's nearest or farthest
+/// foot. Each value either finds is a critical value, so the least of the
+/// two is never too small.
+fn gap_between(t: &Surface<f64>, partner: &Surface<f64>, levels: [f64; 2]) -> f64 {
+    let found = oracle_gap(&values_of(t, partner), levels);
+    match partner {
+        Surface::Sphere { .. } => found,
+        _ => found.min(Truth::of(t, partner).gap(0.0)),
+    }
 }
 
 /// The oracle's reading of a pose's spine distance, the torus `t` first.
@@ -396,7 +414,7 @@ fn a_generic_frame_pipe_joint_reads_no_definite_verdict_in_band() {
     let center2 = q + axis2.cross(along) * big2;
     let b = |r2| torus(center2, axis2, big2, r2);
     for d in [3.0 * z, 5.0 * z] {
-        let gap = oracle_gap(&values_of(&a, &b(r1 - d)), [r1, r1 - d]);
+        let gap = gap_between(&a, &b(r1 - d), [r1, r1 - d]);
         assert!((gap - d).abs() < 1e-11, "the joint's gap is δ: {gap:e}");
         assert_ne!(gap_of(&a, &b(r1 - d)), Some(false), "in band at δ = {d:e}");
         assert_ne!(gap_of(&b(r1 - d), &a), Some(false), "swapped, δ = {d:e}");
@@ -419,7 +437,7 @@ fn a_generic_frame_pipe_joint_reads_no_definite_verdict_in_band() {
         600.0,
         150.0 - 2.0 * band().escalate(),
     );
-    let gap = oracle_gap(&values_of(&a, &b), [150.0, 150.0 - 2.0 * band().escalate()]);
+    let gap = gap_between(&a, &b, [150.0, 150.0 - 2.0 * band().escalate()]);
     assert!(
         gap >= band().escalate(),
         "the far joint is transverse: {gap:e}"
@@ -623,7 +641,7 @@ fn no_tangent_pose_reads_transverse_and_no_transverse_pose_reads_tangent() {
             continue;
         }
         let partner = shell(rho);
-        let gap = oracle_gap(&values, [r, rho]);
+        let gap = gap_between(&t, &partner, [r, rho]);
         for (x, y) in [(&t, &partner), (&partner, &t)] {
             let read = gap_of(x, y);
             match read {
@@ -783,7 +801,7 @@ fn tube_circles_at_scale(g: &mut fuzz::Rng, b: geom_core::Band, poses: usize) {
         // core never crowd; a line's and a circle's do where the pose is
         // laid, so those are read to double-double.
         let (gap, slack) = if kind == 0 {
-            let gap = oracle_gap(&values_of(&t, &partner), [r, rho]);
+            let gap = gap_between(&t, &partner, [r, rho]);
             (gap, 1e-11 + 1e-14 * (scale + far))
         } else {
             (Truth::of(&t, &partner).gap(phi), 0.0)
@@ -1031,7 +1049,7 @@ fn two_tori_read_alike_in_either_order() {
         let (Surface::Torus { ring: r1, .. }, Surface::Torus { ring: r2, .. }) = (x, y) else {
             unreachable!()
         };
-        let gap = oracle_gap(&values_of(x, y), [r1.minor_radius(), r2.minor_radius()]);
+        let gap = gap_between(x, y, [r1.minor_radius(), r2.minor_radius()]);
         match read {
             Some(true) => assert!(gap <= z + 1e-11, "pose {i}: tangent at {gap:e}"),
             Some(false) => assert!(
