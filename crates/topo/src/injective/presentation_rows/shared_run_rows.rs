@@ -937,6 +937,7 @@ fn a_conic_at_a_straight_angle_is_read_alone_only_within_the_depth() {
                     (vertex(3), point(LONG)),
                 ]),
                 extent: None,
+                walk: None,
                 facts: None,
             }
             .with_runs()
