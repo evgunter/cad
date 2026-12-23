@@ -4,7 +4,7 @@ kind: issue
 title: The direction of two planes' line is their normals' cross divided by a length that moves with it, so where the planes open with a parameter a box reads it up to 84 times wider than the chord on a long edge
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P3
 cost: M
 refs: [a-section-edge-takes-the-line-its-planes-determine]
 ---
@@ -18,7 +18,8 @@ number's.
 **Measured** over a symbolic box, on plain interval widths, before any
 reader uses the expression: a floor and a wall whose normal is
 `(t, s, √(1 − s²))`, `t` fixed at a tenth of `s`, `s` moving by `± 1e-4` and
-`± 1e-6`, sines 0.9 to 1e-3.
+`± 1e-6`, sines 0.9 to 1e-3. (`planes_segment` has since come to draw the
+chord at a sine of 1e-2 and under.)
 
 - On an edge of 1 m the planes' direction is 4 to 24 times wider than the
   chord's, and of 10 m 14 to 84 times. On one of 1 mm it is 34 to 200
@@ -41,4 +42,9 @@ its length moves wants a spelling in which the length cancels, or an
 enclosure read off the expression where the direction is minted. A pick
 between the two lines by their widths would read the answer off the box.
 
-No document is known to lose a certificate to it.
+**What it costs is not known to be a certificate.** PR 10183's second
+review lost 21 of 141 first splits of full-mantissa boxes that chords
+certify, and that was not this width: a certificate's identity passed the
+symbolic tier's coefficient cap
+(`work/sym/a-plane-poses-normal-read-off-a-face-is-opaque-to-the-unit-relation-at-sym.md`).
+With that read in two parts none of them is lost.

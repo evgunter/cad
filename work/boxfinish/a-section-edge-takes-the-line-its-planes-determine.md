@@ -26,8 +26,12 @@ along the axis where a plane cuts a cylinder in a ruling
 (`geom_brep::ruling_segment`), and takes it where it holds the edge
 (`geom_brep::edge_line`). Otherwise it is the chord.
 
-**The sine between the normals is not asked.** A direction that is poor
-because the planes are nearly parallel misses the end vertex by its error
-times the length, which `edge_line` reads. A threshold on the sine was
-built and measured: it bought nothing at `f64`, and left undecided every
-box that straddled it.
+**The sine between the normals is asked first** (`chord_planes_sine`), and
+at a hundredth or under the edge is the chord. The direction is divided by
+that sine, and at a box of no width its enclosure passes what `edge_line`
+allows from about 3e-4 down, where no narrower box answers.
+
+**The certificate reads a line's height over a plane in two parts** where
+its one identity stalls (`geom_brep`'s within-band reader): the height at
+the start, and the rise over the span. Along `n₁ × n₂` the two together
+pass the symbolic tier's coefficient cap where neither does alone.
