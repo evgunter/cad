@@ -136,7 +136,7 @@ pub use plane_cone::PlaneConePose;
 pub use plane_torus::{
     PlaneTorusMeridian, PlaneTorusPose, PtCut, PtPinch, PtStance, plane_torus_closed_form,
 };
-pub use spline_implicit::{FaceEnds, FacesDeclined, FacesRead, SplineImplicitPose};
+pub use spline_implicit::{FaceEnds, FacesDeclined, FacesRead, RingAngles, SplineImplicitPose};
 pub use spline_pair::{KnownPair, KnownRow, SplinePairPose};
 pub use torus::{
     AxisPose, CtStance, CylinderTorusPose, Ring, SphereTorusPose, StStance, TorusGap,

@@ -35,9 +35,9 @@ impl<T: Real> RowAllowance<T> {
         self.0
     }
 
-    /// No allowance: the rows' hull as it stands, for a reader that holds
-    /// how far the rows may sit off beside it, and for a row that reads the
-    /// hull the slack is added to.
+    /// No allowance: the rows' hull as it stands, where the edges' images
+    /// are and no superset of the face. A reader takes the widened window
+    /// beside it for that.
     pub(crate) fn none() -> Self {
         Self(T::zero())
     }

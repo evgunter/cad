@@ -2331,6 +2331,52 @@ pub(crate) fn bounded_chart_window<T: Decide>(
     periodic_chart_window(&bounded_side_loops(body, face)?, channels, allowance)
 }
 
+/// **Where `face`, `cover` its cover, ends along its surface's own
+/// coordinates** ([`geom_brep::FaceEnds`]): a torus's by its chart window
+/// ([`bounded_chart_window`]), as its edges' images span it and widened by
+/// how far they may sit off, and the whole of both angles where the face
+/// has none; any other's by its cover. `None` where the face has no cover
+/// and on a surface with no implicit form.
+pub(crate) fn face_ends<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    cover: &FaceCovered<T>,
+    band: Band,
+) -> Option<geom_brep::FaceEnds<T>> {
+    use geom_brep::{FaceEnds, RingAngles};
+    let along = |frame: &geom::Frame<T>, dir| {
+        let cover = cover.as_ref().ok()?;
+        Some(geom_brep::extent::cover_range_from(
+            cover,
+            frame.origin(),
+            dir,
+        ))
+    };
+    match body.proven_face(face).surface().ok()? {
+        Surface::Plane { frame } => Some(FaceEnds::Plane([
+            along(frame, frame.u_ref())?,
+            along(frame, frame.v_ref())?,
+        ])),
+        Surface::Cylinder { frame, .. }
+        | Surface::Cone { frame, .. }
+        | Surface::Sphere { frame, .. } => Some(FaceEnds::Axial(along(frame, frame.axis())?)),
+        Surface::Torus { .. } => {
+            let angles = |allowance| {
+                let whole = (T::zero(), T::tau());
+                let (turn, tube) = bounded_chart_window(body, face, allowance)
+                    .and_then(ChartWindow::both)
+                    .map_or((whole, whole), |(u, v)| ((u.lo, u.hi), (v.lo, v.hi)));
+                RingAngles { turn, tube }
+            };
+            Some(FaceEnds::Ring {
+                edges: angles(RowAllowance::none()),
+                holds: angles(band_allowance(band)),
+            })
+        }
+        _ => None,
+    }
+}
+
 /// **The periodic chart window, folded** over a face's loops
 /// ([`WindowLoop`]) and finished on `channels` at `allowance` — see
 /// [`PeriodicChartWindow`]. It reads the loops' stored lift and decides

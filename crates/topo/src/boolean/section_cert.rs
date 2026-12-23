@@ -276,7 +276,8 @@
 //!   the `2ε` a point touch needs.
 //! - **S′, at the end of an implicit face against a spline one** (F1): an
 //!   edge of the implicit face that a closed loop of the section inside
-//!   both faces stays within the band of is recorded or refused. The rim's
+//!   both faces stays within the band of is recorded or refused, and so is
+//!   one with a touch or a tangency of the surfaces within ε of it. The rim's
 //!   read against the wall finds it within the band all along the loop, and
 //!   refuses to the band's far edge, where F1 leaves a loop to the rim to
 //!   ε alone (`geom_brep`'s `faces/rows.rs` holds the two side by side).

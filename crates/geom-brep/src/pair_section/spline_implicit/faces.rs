@@ -26,8 +26,10 @@
 //! A **patch** is a class of the cells at an end and the *live* ones (the
 //! regular cells, neither excluded nor set aside), two joined where they
 //! meet along a border decided neither past an end nor off the partner. A
-//! patch with no live cell is set aside whole. In one with a live cell
-//! every cell at an end is live, and one that is not regular declines.
+//! patch with no live cell is set aside whole, and all the section does in
+//! it with it: a loop, a touch, a tangency along a stretch of the end. In
+//! one with a live cell every cell at an end is live, and one that is not
+//! regular declines.
 //!
 //! # What a clear proves
 //!
@@ -44,8 +46,9 @@
 //! - **No piece's patch holds a live cell**: `γ` lies whole within the band
 //!   of an end that is an edge of the partner's face, and so *on* that
 //!   edge. This is the premise **S′** (`topo`'s `section_cert`), and the
-//!   stage leans on it: it says nothing of such a loop, and the reading of
-//!   that edge against the wall answers for it. That reading refuses such a
+//!   stage leans on it, of a touch or a tangency there as of a loop: it
+//!   says nothing of any, and the reading of that edge against the wall
+//!   answers for it. That reading refuses such a
 //!   loop at every depth to the band's far edge, where the stage stops
 //!   setting it aside at ε (`faces/rows.rs` puts the two side by side).
 //! - **Some piece's patch holds a live cell**: every cell that piece meets
@@ -70,7 +73,9 @@
 //! the whole wall is set aside.
 //!
 //! A critical point decided Zero, a touch or a node, declines: it is a
-//! contact and no loop, and the classification lists it.
+//! contact and no loop, and the classification lists it. One whose point is
+//! past an end of the partner's face is no contact of the faces, and the
+//! wall about it is split until it is set aside.
 //!
 //! # The budget
 //!
@@ -80,10 +85,11 @@
 //! high degree costs a hundred times one of a bilinear patch.
 
 use core::cell::Cell;
+use core::convert::Infallible;
 
 use geom::{NurbsSurface, Surface};
 use geom_core::interval::certification::Certification;
-use geom_core::k_stats::decide;
+use geom_core::k_stats::{AttemptEnd, Ended, decide, read_in_turn};
 use geom_core::{Band, Bounds, Interval, Margin, Point3, Sign, Vec3};
 
 use super::super::ChartReach;
@@ -97,7 +103,7 @@ use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{ChartAxis, ChartSide};
 
 mod ends;
-pub use ends::FaceEnds;
+pub use ends::{FaceEnds, RingAngles};
 
 /// **What the two faces say of a loop inside both** (module docs).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -151,6 +157,9 @@ const AT_MOST: [f64; 3] = [1.0, 1.0 / 8.0, 1.0 / 64.0];
 /// past the end the wall over the cell stands at least, in metres.
 const PAST_AN_END: &str = "spline_sweep_past_an_end";
 
+/// The decision each attempt of [`PAST_AN_END`] takes: how far past one end.
+const PAST_AN_END_BY: &str = "spline_sweep_past_an_end_by";
+
 /// **A half-space a face lies out of**, as a reading of one coordinate.
 #[derive(Clone, Copy, Debug)]
 struct Beyond {
@@ -163,9 +172,9 @@ struct Beyond {
     /// How far past `at` the face may still reach.
     slack: f64,
     /// Metres along the partner's coordinate to a metre along the
-    /// direction, at the end; `None` where the face has no edge there, or
-    /// its slack is past the band, so that a point of it past `at` may
-    /// stand off the edge.
+    /// direction, at the end; `None` where the face has no edge there. An
+    /// edge stands within the band's zero of `at` all along it, so a point
+    /// of the face past `at` is as near the edge as one at `at`.
     edge: Option<f64>,
 }
 
@@ -179,25 +188,37 @@ struct Ends {
 }
 
 impl Ends {
-    /// The ends of `face` on `partner`; no end on a partner the face is not
-    /// stated for.
-    fn of(partner: &Surface<f64>, face: &FaceEnds<f64>, band: Band) -> Option<Self> {
+    /// The ends of `face` on `partner`. It declines where a range stated is
+    /// not two finite ends in order ([`FaceEnds::reads`]), since a fold over
+    /// the ends drops what is no number, on a partner the face is not stated
+    /// for, and where it is not decided whether the face has an edge at an
+    /// end.
+    fn of(partner: &Surface<f64>, face: &FaceEnds<f64>, band: Band) -> Result<Self, FacesDeclined> {
+        if !face.reads() {
+            return Err(FacesDeclined::Unread);
+        }
         let zero = Vec3::new(0.0, 0.0, 0.0);
-        let positive =
-            |m: f64| matches!(decide(PAST_AN_END, Margin::of(m), band), Ok(Sign::Positive));
+        // Whether `m` metres are past the band: an end `m` short of a pole, a
+        // crown or an apex is at an edge.
+        let positive = |m: f64| {
+            decide(PAST_AN_END, Margin::of(m), band)
+                .map(|sign| sign == Sign::Positive)
+                .map_err(|_| FacesDeclined::Undecided)
+        };
         // The two ends of a range along one direction, each with its edge.
-        let both =
-            |dir: usize, (lo, hi): (f64, f64), slack: f64, edge: &dyn Fn(f64) -> Option<f64>| {
-                [(false, lo), (true, hi)].map(|(above, at)| {
-                    vec![Beyond {
-                        dir,
-                        above,
-                        at,
-                        slack,
-                        edge: edge(at).filter(|_| !positive(slack)),
-                    }]
-                })
+        type Edge<'a> = &'a dyn Fn(f64) -> Result<Option<f64>, FacesDeclined>;
+        let both = |dir: usize, (lo, hi): (f64, f64), slack: f64, edge: Edge<'_>| {
+            let end = |above, at| {
+                Ok(vec![Beyond {
+                    dir,
+                    above,
+                    at,
+                    slack,
+                    edge: edge(at)?,
+                }])
             };
+            Ok([end(false, lo)?, end(true, hi)?])
+        };
         // On a circle of radius `r` about height zero, as a sphere's meridian
         // and a torus's tube are: a point `d` below the height `h` stands
         // `d·r/√(r² − h²)` along the circle from it, and past the top there
@@ -205,22 +226,24 @@ impl Ends {
         // toward the top the circle flattens, so a face that holds the top
         // reaches farther for the same `d`. An end is read as an edge only
         // where it is past the band from the top, where the circle at `h` is
-        // far wider than the band and the slope hardly turns over it.
-        let on_circle =
-            |r: f64| move |h: f64| positive(r - h.abs()).then(|| r / ((r - h) * (r + h)).sqrt());
-        Some(match (partner, *face) {
+        // far wider than the band and the slope hardly turns over it. A
+        // cover's end may round past the top, where there is no slope.
+        let on_circle = |r: f64| {
+            move |h: f64| Ok(positive(r - h.abs())?.then(|| r / ((r - h) * (r + h)).sqrt()))
+        };
+        Ok(match (partner, *face) {
             (Surface::Plane { frame }, FaceEnds::Plane([x, y])) => Self {
                 origin: frame.origin(),
                 dirs: [frame.u_ref(), frame.v_ref(), zero],
-                ends: both(0, x, 0.0, &|_| Some(1.0))
+                ends: both(0, x, 0.0, &|_| Ok(Some(1.0)))?
                     .into_iter()
-                    .chain(both(1, y, 0.0, &|_| Some(1.0)))
+                    .chain(both(1, y, 0.0, &|_| Ok(Some(1.0)))?)
                     .collect(),
             },
             (Surface::Cylinder { frame, .. }, FaceEnds::Axial(z)) => Self {
                 origin: frame.origin(),
                 dirs: [frame.axis(), zero, zero],
-                ends: both(0, z, 0.0, &|_| Some(1.0)).into(),
+                ends: both(0, z, 0.0, &|_| Ok(Some(1.0)))?.into(),
             },
             // Along a ruling, away from the apex or toward it, a face ends
             // at an edge unless it ends at the apex.
@@ -228,67 +251,69 @@ impl Ends {
                 origin: frame.origin(),
                 dirs: [frame.axis(), zero, zero],
                 ends: both(0, z, 0.0, &|h| {
-                    positive(h.abs()).then(|| 1.0 / half_angle.cos())
-                })
+                    Ok(positive(h.abs())?.then(|| 1.0 / half_angle.cos()))
+                })?
                 .into(),
             },
             (Surface::Sphere { frame, radius }, FaceEnds::Axial(z)) => Self {
                 origin: frame.origin(),
                 dirs: [frame.axis(), zero, zero],
-                ends: both(0, z, 0.0, &on_circle(radius.get())).into(),
+                ends: both(0, z, 0.0, &on_circle(radius.get()))?.into(),
             },
-            (
-                Surface::Torus { frame, ring },
-                FaceEnds::Ring {
-                    turn,
-                    tube,
-                    allowance,
-                },
-            ) => {
-                let (major, minor) = (ring.major_radius(), ring.minor_radius());
+            (Surface::Torus { frame, ring }, FaceEnds::Ring { edges, holds }) => {
+                let minor = ring.minor_radius();
+                let Some((_, Some(period))) = partner.angle_periods() else {
+                    return Err(FacesDeclined::Unread);
+                };
+                // Both angles have it.
+                let whole = period.length();
                 let mut dirs = [frame.axis(), zero, zero];
                 let mut ends = Vec::new();
+                // How far the face may reach past an edge's image at an angle
+                // `a`, held only to `b`: the chord between the two, no less
+                // than a height or a distance off the image's half-plane
+                // over the turn between them.
+                let apart = |[a, b]: [(f64, f64); 2]| {
+                    (partner.eval(a.0, a.1) - partner.eval(b.0, b.1)).norm()
+                };
                 // Round the tube, by the height over the ring's plane: the
                 // face's highest point is at an edge unless it holds the
                 // tube's crown.
-                // cover-reader: refuses — the slack a torus face's ends are read with: a larger one sets less of the wall aside and declines, to the pair's own reading
-                let slack = crate::chord_slack(allowance, minor)? * minor;
-                // period: angle — a full turn by construction, of the tube and
-                // about the axis alike.
-                let whole = core::f64::consts::TAU;
+                let at = edges.turn.0;
+                let slack = apart([(at, edges.tube.0), (at, holds.tube.0)])
+                    .max(apart([(at, edges.tube.1), (at, holds.tube.1)]));
                 let turns_to = |v: f64| {
-                    let k = ((tube.0 - v) / whole).ceil();
-                    v + k * whole <= tube.1
+                    let k = ((holds.tube.0 - v) / whole).ceil();
+                    v + k * whole <= holds.tube.1
                 };
                 let quarter = core::f64::consts::FRAC_PI_2;
-                let height = |v: f64| (partner.eval(turn.0, v) - frame.origin()).dot(frame.axis());
-                let (a, b) = (height(tube.0), height(tube.1));
+                let height = |v: f64| (partner.eval(at, v) - frame.origin()).dot(frame.axis());
+                let (a, b) = (height(edges.tube.0), height(edges.tube.1));
                 let z = (
                     if turns_to(-quarter) { -minor } else { a.min(b) },
                     if turns_to(quarter) { minor } else { a.max(b) },
                 );
-                ends.extend(both(0, z, slack, &on_circle(minor)));
+                ends.extend(both(0, z, slack, &on_circle(minor))?);
                 // About the axis: at each end the half-plane through the
                 // axis there, past which a point turns out of the face. A
                 // face no wider than a half turn lies on one side of each; a
-                // wider one leaves the wedge that is past both.
-                // cover-reader: refuses — the slack a torus face's ends are read with: a larger one sets less of the wall aside and declines, to the pair's own reading
-                let angle = crate::chord_slack(allowance, major - minor)?;
-                let width = turn.1 - turn.0;
-                if width + 2.0 * angle < whole {
-                    dirs[1] = frame.tangential(turn.0);
-                    dirs[2] = frame.tangential(turn.1);
-                    let slack = angle * (major + minor);
+                // wider one leaves the wedge that is past both. The face
+                // reaches farthest past an image on the ring's outside.
+                if holds.turn.1 - holds.turn.0 < whole {
+                    dirs[1] = frame.tangential(edges.turn.0);
+                    dirs[2] = frame.tangential(edges.turn.1);
+                    let slack = apart([(edges.turn.0, 0.0), (holds.turn.0, 0.0)])
+                        .max(apart([(edges.turn.1, 0.0), (holds.turn.1, 0.0)]));
                     let [mut low, mut high] = [(1, false), (2, true)].map(|(dir, above)| {
                         vec![Beyond {
                             dir,
                             above,
                             at: 0.0,
                             slack,
-                            edge: (!positive(slack)).then_some(1.0),
+                            edge: Some(1.0),
                         }]
                     });
-                    if width <= core::f64::consts::PI {
+                    if edges.turn.1 - edges.turn.0 <= core::f64::consts::PI {
                         ends.extend([low, high]);
                     } else {
                         low.append(&mut high);
@@ -301,7 +326,7 @@ impl Ends {
                     ends,
                 }
             }
-            _ => return None,
+            _ => return Err(FacesDeclined::Unread),
         })
     }
 
@@ -331,7 +356,6 @@ impl Ends {
     /// How the wall over `cell` stands against the face, `at` its box in
     /// the ends' directions ([`Self::coordinates`]).
     fn stands(&self, at: Vec3<Interval>, pad: f64, band: Band) -> Stands {
-        let sign = |m: f64| decide(PAST_AN_END, Margin::of(m), band).ok();
         let at = [at.x, at.y, at.z];
         if !at.iter().all(|x| x.is_certified()) {
             return Stands::On;
@@ -348,24 +372,36 @@ impl Ends {
         let least = |end: &[Beyond], read: &dyn Fn(&Beyond) -> f64| {
             end.iter().map(read).fold(f64::INFINITY, f64::min)
         };
-        let mut out = Stands::On;
-        for end in &self.ends {
-            if sign(least(end, &|b| past(b) - b.slack)) == Some(Sign::Positive) {
-                return Stands::Past;
-            }
-            // A point of the face `d` short of the end along the direction is
-            // `edge·d` short of it along the coordinate.
-            let short = least(end, &|b| {
-                b.edge.map_or(f64::NEG_INFINITY, |edge| {
-                    let past = past(b);
-                    past.min(past * edge)
-                })
-            });
-            if short.is_finite() && matches!(sign(short), Some(Sign::Zero | Sign::Positive)) {
-                out = Stands::AtEnd;
-            }
+        // A point of the face `d` short of the end along the direction is
+        // `edge·d` short of it along the coordinate.
+        let short = |b: &Beyond| {
+            b.edge.map_or(f64::NEG_INFINITY, |edge| {
+                let past = past(b);
+                past.min(past * edge)
+            })
+        };
+        // Past some end first, and then at one.
+        let past_one = self.ends.iter().map(|end| (end, true));
+        let at_one = self.ends.iter().map(|end| (end, false));
+        let read = read_in_turn(PAST_AN_END, past_one.chain(at_one), |(end, wholly)| {
+            let metres = if wholly {
+                least(end, &|b| past(b) - b.slack)
+            } else {
+                least(end, &short)
+            };
+            let sign = match decide(PAST_AN_END_BY, Margin::of(metres), band) {
+                Ok(Sign::Positive) if wholly => Ok(Sign::Positive),
+                Ok(Sign::Zero | Sign::Positive) if !wholly => Ok(Sign::Zero),
+                Ok(_) => Err(AttemptEnd::Unread),
+                Err(why) => Err(why.into()),
+            };
+            Ok::<_, Infallible>(sign.map_err(|ending| Ended { ending, report: () }))
+        });
+        match read {
+            Ok(Ok(Sign::Positive)) => Stands::Past,
+            Ok(Ok(_)) => Stands::AtEnd,
+            _ => Stands::On,
         }
-        out
     }
 }
 
@@ -415,7 +451,7 @@ fn over(
     face: &FaceEnds<f64>,
     band: Band,
 ) -> Result<FacesRead, FacesDeclined> {
-    let ends = Ends::of(pose.partner(), face, band).ok_or(FacesDeclined::Unread)?;
+    let ends = Ends::of(pose.partner(), face, band)?;
     let (net, pad) = ends.coordinates(pose.net()).ok_or(FacesDeclined::Unread)?;
     let coordinates = NurbsBoxes::new(&net);
     let boxes = reading.boxes();

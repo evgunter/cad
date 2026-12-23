@@ -12,7 +12,7 @@ use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::super::super::{SsiLane, SsiLaneOf};
 use super::super::SplineImplicitPose;
-use super::{FaceEnds, FacesDeclined, FacesRead};
+use super::{FaceEnds, FacesDeclined, FacesRead, RingAngles};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -353,9 +353,8 @@ fn a_loop_past_the_end_about_a_wall_under_it_clears() {
 
 /// **A loop on the edge is parted from a branch of the section by the wall
 /// off the partner between them**, and clears, the branch ending on the
-/// wall's sides. One branch stands beside the end; red with every border
-/// joining two cells. The other runs on from the end under it, in the widest
-/// cell with the loop; red with one width of cell at an end.
+/// wall's sides. One branch stands beside the end, and the other runs on
+/// from the end under it. Red with every border joining two cells.
 #[test]
 fn a_loop_on_the_edge_beside_a_branch_clears() {
     use crate::ssi::ChartAxis;
@@ -392,6 +391,35 @@ fn a_loop_on_the_edge_beside_a_branch_clears() {
             "off along {off:?}: {reach:?}"
         );
     }
+}
+
+/// **A loop on the edge clears where the wall past the end parts it from the
+/// wall in the face**, though one wide cell at the end holds the loop and
+/// meets the live wall. The wall is half an ε under the end about the loop,
+/// goes off past it and comes back to it at `v = ½`, a border of the widest
+/// cells, and on into the face, where the section has a branch. Red with one
+/// width of cell at an end.
+#[test]
+fn a_loop_on_the_edge_clears_by_a_narrower_cell_at_the_end() {
+    let (u, v) = (Along::new(2, &[]), Along::new(2, &[0.2, 0.3]));
+    let sum = |a: Vec<f64>, b: Vec<f64>| a.iter().zip(b).map(|(a, b)| a + b).collect::<Vec<_>>();
+    // The loop `(u − ½)² + (v − 0.1)² = 0.08²`, and past `v = 0.3` down again
+    // to a branch from the side `u = 0` to `u = 1`.
+    let along = sum(
+        v.poly(&[0.01 - 0.0064, -0.2, 1.0]),
+        times(-3.0, v.past(0.3)),
+    );
+    let phi = vec![(u.poly(&[0.25, -1.0, 1.0]), one(&v)), (one(&u), along)];
+    let off = sum(v.past(0.2), times(-2.25, v.past(0.3)));
+    let h = vec![(one(&u), v.poly(&[-0.5 * band().zero()])), (one(&u), off)];
+    let read = placed_on_plane(&frames()[0], &Graph { u, v, h, phi }, -1.0);
+    let FacesRead::Clear(reach) = read else {
+        panic!("{read:?}")
+    };
+    assert!(
+        reach.sides().count() == 2 && reach.sides().all(|s| s.fixed == crate::ssi::ChartAxis::U),
+        "{reach:?}"
+    );
 }
 
 /// [`a_loop_partly_at_the_end_declines`], of a waist.
@@ -563,11 +591,16 @@ fn a_loop_past_an_end_of_the_partners_face_clears() {
     );
 }
 
-fn ring(turn: (f64, f64), tube: (f64, f64), allowance: f64) -> FaceEnds<f64> {
+/// The ends of a torus's face whose edges' images span `turn` and `tube`,
+/// held only to `slack` radians past each.
+fn ring(turn: (f64, f64), tube: (f64, f64), slack: f64) -> FaceEnds<f64> {
+    let wide = |(lo, hi): (f64, f64)| (lo - slack, hi + slack);
     FaceEnds::Ring {
-        turn,
-        tube,
-        allowance,
+        edges: RingAngles { turn, tube },
+        holds: RingAngles {
+            turn: wide(turn),
+            tube: wide(tube),
+        },
     }
 }
 
@@ -606,32 +639,68 @@ fn a_torus_face_is_read_by_its_angles() {
     ends_of(torus, under, ring(wide, (-2.5, -0.3), 0.0), &[]);
 }
 
-/// **A torus's face reaches past its edges' images by the allowance**, and
-/// a wall within it is not past the end. Red with the allowance dropped.
+/// **A torus's face reaches past its edges' images to the angles that hold
+/// it**: a loop that crosses an image within them is not cut off there. Red
+/// with the images read as the face's ends.
 #[test]
-fn a_torus_face_reaches_past_its_images_by_the_allowance() {
+fn a_torus_face_reaches_to_the_angles_that_hold_it() {
     let [frame, _] = frames();
     let wall = over([1.3, 0.0, 0.0], X, [Y, Z], 0.01, &frame);
     let partner = torus(frame);
     let wide = (-1.0, 1.0);
     for (short, past) in [
         (
-            ring(wide, (-1.0, -0.04), 0.0),
-            ring(wide, (-1.0, -0.04), 0.01),
+            ring(wide, (-1.0, -0.007), 0.0),
+            ring(wide, (-1.0, -0.007), 0.1),
         ),
         (
-            ring((-1.0, -0.01), wide, 0.0),
-            ring((-1.0, -0.01), wide, 0.01),
+            ring((-1.0, -0.0015), wide, 0.0),
+            ring((-1.0, -0.0015), wide, 0.1),
         ),
     ] {
-        assert!(clears(read(&partner, &wall, &short)), "{short:?}");
+        let cut = read(&partner, &wall, &short);
+        assert!(matches!(cut, FacesRead::Clear(_)), "{short:?}: {cut:?}");
         assert!(declines(read(&partner, &wall, &past)), "{past:?}");
+    }
+}
+
+/// **A face's range that is not two finite ends in order declines**, on a
+/// wall that meets the partner in a loop. Red with the ranges not checked: a
+/// fold drops the end that is no number and sets the wall aside, for a
+/// torus's wedge by its other half-plane, and a crossed range has all the
+/// wall past one end or the other.
+#[test]
+fn a_range_that_does_not_read_declines() {
+    let [frame, _] = frames();
+    let (nan, tau) = (f64::NAN, core::f64::consts::TAU);
+    let wide = (-1.0, 1.0);
+    let cylinder = Surface::Cylinder {
+        frame,
+        radius: sized(1.0),
+    };
+    let on_cylinder = over(X, X, [Y, Z], 0.1, &frame);
+    for ends in [(nan, 1.0), (-1.0, nan), (0.5, -0.5)] {
+        let read = read(&cylinder, &on_cylinder, &FaceEnds::Axial(ends));
+        assert!(declines(read), "{ends:?}: {read:?}");
+    }
+    let on_torus = over([1.3, 0.0, 0.0], X, [Y, Z], 0.1, &frame);
+    for face in [
+        ring((0.2, nan), wide, 0.0),
+        ring((nan, tau - 0.2), wide, 0.0),
+        ring(wide, (nan, 1.0), 0.0),
+        ring(wide, (-1.0, nan), 0.0),
+        ring(wide, (1.0, -1.0), 0.0),
+    ] {
+        let read = read(&torus(frame), &on_torus, &face);
+        assert!(declines(read), "{face:?}: {read:?}");
     }
 }
 
 /// **A sphere's pole, a torus's crown and a cone's apex are no edge**: a loop
 /// within ε of one, all inside the face, is not on an edge of it. Red with
-/// every end of a range read as an edge: they clear.
+/// every end of a range read as an edge: they clear. A cover's end may round
+/// past the pole, where a slope read off it is no number: red there with the
+/// slope kept and the pole read as an edge.
 #[test]
 fn a_loop_at_a_pole_a_crown_or_an_apex_declines() {
     let e = band().zero();
@@ -654,12 +723,14 @@ fn a_loop_at_a_pole_a_crown_or_an_apex_declines() {
         frame,
         radius: sized(1.0),
     };
-    let on_sphere = read(
-        &sphere,
-        &wall([0.0, 0.0, 1.0], 1.0),
-        &FaceEnds::Axial((0.5, 1.0)),
-    );
-    assert!(declines(on_sphere), "{on_sphere:?}");
+    for pole in [1.0, 1.0_f64.next_up()] {
+        let on_sphere = read(
+            &sphere,
+            &wall([0.0, 0.0, 1.0], 1.0),
+            &FaceEnds::Axial((0.5, pole)),
+        );
+        assert!(declines(on_sphere), "{pole}: {on_sphere:?}");
+    }
     let on_torus = read(
         &torus(frame),
         &wall([1.0, 0.0, 0.3], 1.0),
@@ -679,7 +750,9 @@ fn a_loop_at_a_pole_a_crown_or_an_apex_declines() {
 }
 
 /// **A touch inside the partner's face declines as a touch**, and one off it
-/// is the face's to clear. Red with the touch's region taken as settled.
+/// is the face's to clear, on a wall that lies off the face whole and on one
+/// that runs on over it. Red with the touch's region taken as settled, and
+/// the last with a touch declined wherever it stands.
 #[test]
 fn a_touch_in_the_face_declines_and_one_past_its_end_clears() {
     let touch = |h: f64| {
@@ -694,6 +767,20 @@ fn a_touch_in_the_face_declines_and_one_past_its_end_clears() {
         "{inside:?}"
     );
     let past = touch(0.5);
+    assert!(clears(past), "{past:?}");
+    // The wall runs on into the face past the touch, or short of it.
+    let across = |h: f64| {
+        let (u, v) = (Along::new(2, &[]), Along::new(2, &[]));
+        let phi = bowl(&u, &v, (1.0, 1.0), (0.5, 0.5), 0.0);
+        let h = vec![(one(&u), v.poly(&[h + 0.5, -1.0]))];
+        on_plane(&Graph { u, v, h, phi }, -1.0)
+    };
+    let inside = across(-0.2);
+    assert!(
+        matches!(inside, FacesRead::Declined(FacesDeclined::Touch)),
+        "{inside:?}"
+    );
+    let past = across(0.2);
     assert!(clears(past), "{past:?}");
 }
 

@@ -2477,19 +2477,18 @@ pub(crate) struct FaceRow<T: Real> {
 }
 
 impl<T: Real> FaceRow<T> {
-    /// The face's key.
-    pub(super) fn face(&self) -> FaceKey {
-        self.face
-    }
-
     /// Its surface.
     pub(super) fn surface(&self) -> &geom::Surface<T> {
         &self.surface
     }
 
-    /// Its cover.
-    pub(super) fn cover(&self) -> &crate::cover::FaceCovered<T> {
-        &self.cover
+    /// Where the face, `body`'s, ends along its surface's own coordinates.
+    pub(super) fn ends(&self, body: &Body<T>, band: Band) -> Option<geom_brep::FaceEnds<T>>
+    where
+        T: Decide,
+    {
+        // cover-reader: refuses — the faces-first stage's ends of the partner's face: a looser range sets less of the wall aside and declines, to the pair's own reading
+        crate::cover::face_ends(body, self.face, &self.cover, band)
     }
 }
 

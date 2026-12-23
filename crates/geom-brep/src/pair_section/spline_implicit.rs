@@ -157,7 +157,7 @@ mod sides;
 mod sweep;
 
 pub(super) use faces::read as faces_read;
-pub use faces::{FaceEnds, FacesDeclined, FacesRead};
+pub use faces::{FaceEnds, FacesDeclined, FacesRead, RingAngles};
 
 /// **A spline wall and an implicit partner**, in the order the section
 /// was asked of.

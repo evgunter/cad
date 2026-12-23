@@ -350,8 +350,19 @@ pub(super) fn sweep_for(
             v: ((cell.v.0 - hv).max(sub.v.0), (cell.v.1 + hv).min(sub.v.1)),
         };
         let read = critical::decide(boxes, phi, (x, sub), band, &decided.borrow());
+        // A critical point past the end of the partner's face is no point of
+        // it: the cell that holds it is split until its parts are past the
+        // end too or read otherwise.
+        let past = |(u, v): (f64, f64)| {
+            stands(UvRect {
+                u: (u, u),
+                v: (v, v),
+            }) == Stands::Past
+        };
         match read {
             Point::Open => false,
+            Point::Undecided(at) | Point::InBand(at, _) if past(at) => false,
+            Point::Decided(c) if past(c.at) => false,
             Point::Undecided(at) => {
                 stopped.set(Some(Declined::Floor(at, cell_in_band(cell))));
                 false

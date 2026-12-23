@@ -5,13 +5,11 @@
 //! are `geom_brep`'s ([`geom_brep::FacesRead`]); this is the door that
 //! hands it the implicit face's ends and reads the sides it answers with.
 
-use geom::Surface;
 use geom_brep::{FaceEnds, FacesRead, SplineImplicitPose, SsiLaneOf};
 use geom_core::{Band, Decide};
 
 use super::ops::FaceRow;
 use crate::body::Body;
-use crate::cover::{ChartWindow, RowAllowance};
 
 /// **Whether no component of the pair's section lies inside both faces**,
 /// by the two faces' own reading: `false` where it says nothing, a pair
@@ -35,7 +33,9 @@ pub(super) fn clears<T: Decide + crate::props::AtRestPolicy>(
         (a, fa)
     };
     let (cleared, log) = geom_core::k_stats::detached(|| {
-        ends(body, partner, band).is_some_and(|ends| loop_free(&pose, &ends, band))
+        partner
+            .ends(body, band)
+            .is_some_and(|ends| loop_free(&pose, &ends, band))
     });
     if cleared {
         geom_core::k_stats::splice(log);
@@ -59,31 +59,6 @@ fn loop_free<T: Decide + crate::props::AtRestPolicy>(
         return false;
     };
     super::section_cert::bounding(reach, pose.wall(), band).all(core::convert::identity)
-}
-
-/// Where `row`'s face ends along its surface's own coordinates: a torus's
-/// by its edges' images, their hull as it stands with the rows' allowance
-/// beside it, and a whole turn in both angles where the face does not read
-/// as its loop's bounded side; any other's by its cover.
-fn ends<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    row: &FaceRow<T>,
-    band: Band,
-) -> Option<FaceEnds<T>> {
-    let Surface::Torus { .. } = row.surface() else {
-        // A loose cover sets less of the wall aside, and declines.
-        return FaceEnds::of_cover(row.surface(), row.cover().as_ref().ok()?);
-    };
-    let whole = (T::zero(), T::tau());
-    // cover-reader: refuses — the torus face's ends for the faces-first stage: a loose window sets less of the wall aside and declines, to the pair's own reading
-    let (turn, tube) = crate::cover::bounded_chart_window(body, row.face(), RowAllowance::none())
-        .and_then(ChartWindow::both)
-        .map_or((whole, whole), |(u, v)| ((u.lo, u.hi), (v.lo, v.hi)));
-    Some(FaceEnds::Ring {
-        turn,
-        tube,
-        allowance: band.zero_width().at(),
-    })
 }
 
 #[cfg(test)]

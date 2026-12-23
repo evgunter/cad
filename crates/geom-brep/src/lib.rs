@@ -294,7 +294,7 @@ pub use pair_section::{
     KnownPair, KnownRow, KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds,
     NodeLine, NodeSet, PadBox, PadsStop, PairPose, PairSection, PairSide, PlaneConePose,
     PlaneTorusMeridian, PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached,
-    RegionPlacement, Ring, SectionComponent, SectionDecision, SectionNode, SectionPick,
+    RegionPlacement, Ring, RingAngles, SectionComponent, SectionDecision, SectionNode, SectionPick,
     SectionRead, SiteFoot, SiteReading, SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose,
     SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance, TT_COINCIDENT, TT_COINCIDENT_FLOOR,
     TorusCoincidence, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,

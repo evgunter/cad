@@ -7,6 +7,7 @@
 use super::super::section_cert::search_kit::band;
 use super::super::section_cert::section_cert_spline_rows::tube;
 use super::*;
+use geom::Surface;
 
 /// **A loop across a seam is not cleared by crossing it.** The level plane
 /// cuts the tube in one curve from one `u` side of its chart to the other,
