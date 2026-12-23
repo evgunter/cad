@@ -2488,10 +2488,10 @@ pub(crate) fn chart_tube<T: geom_core::CertifiedBounds>(
     nodes: NodeHalves,
     layout: ChartLayout,
 ) -> Option<Vec<ChartWindow>> {
-    chart_tube_over(pcurve, &span_hulls(pcurve)?, pad, nodes, layout)
+    chart_tube_over(pcurve, &chain_hulls(pcurve, nodes)?, pad, nodes, layout)
 }
 
-/// [`chart_tube`] over the pcurve's span hulls `hulls`, read once by a
+/// [`chart_tube`] over the pcurve's chain hulls `hulls`, read once by a
 /// caller that reads them again ([`probe_tube_chart`]).
 fn chart_tube_over<T: geom_core::CertifiedBounds>(
     pcurve: &NurbsCurve2<T>,
@@ -2658,6 +2658,110 @@ fn span_hulls<T: geom_core::CertifiedBounds>(pcurve: &NurbsCurve2<T>) -> Option<
     Some(out)
 }
 
+/// The most a chain's end span is halved toward a node ([`chain_hulls`]): an `f64` parameter has no more bits to halve.
+const NODE_END_HALVINGS: usize = 64;
+
+/// `span`'s two halves at its parameter's midpoint, the one nearer the
+/// pcurve's end `end` first: each the control hull of the pcurve over
+/// it, its span's rows restricted to it, so the curve is not touched.
+/// `None` where the midpoint is not strictly inside it or a row does not
+/// read.
+fn halved_toward<T: geom_core::CertifiedBounds>(
+    pcurve: &NurbsCurve2<T>,
+    span: &SpanHull,
+    end: usize,
+) -> Option<[SpanHull; 2]> {
+    use geom_core::interval::certification::Certification as _;
+    let (lo, hi) = span.ends;
+    let mid = geom::mid_param(lo, hi);
+    if !(lo < mid && mid < hi) {
+        return None;
+    }
+    let kv = pcurve.knots_f64_interim();
+    let index = (kv.first_span()..=kv.last_span())
+        .find(|&i| kv.knots()[i] <= lo && hi <= kv.knots()[i + 1])?;
+    let coords = pcurve.certified_coords();
+    let weights: Vec<Interval> = pcurve
+        .weights()
+        .iter()
+        .map(|&w| Interval::from_certified(w))
+        .collect();
+    let part = |(a, b): (f64, f64)| -> Option<SpanHull> {
+        let row = |channel: &[Interval]| {
+            kv.with_coeffs(channel)?
+                .span(index)?
+                .restrict((Interval::point(a), Interval::point(b)))
+                .ok()
+        };
+        let w = row(&weights)?;
+        let hull = |channel: &[Interval]| -> Option<(f64, f64)> {
+            let homogeneous: Vec<Interval> =
+                channel.iter().zip(&weights).map(|(&c, &w)| c * w).collect();
+            let h = dehomogenize(&row(&homogeneous)?, &w)?
+                .into_iter()
+                .reduce(Interval::hull)?;
+            h.is_certified().then_some((h.lo(), h.hi()))
+        };
+        Some(SpanHull {
+            hull: UvRect {
+                u: hull(&coords[0])?,
+                v: hull(&coords[1])?,
+            },
+            mid: geom::mid_param(a, b),
+            ends: (a, b),
+        })
+    };
+    let (low, high) = (part((lo, mid))?, part((mid, hi))?);
+    Some(if end == 0 { [low, high] } else { [high, low] })
+}
+
+/// Whether the box of half-widths `half` about `at` holds `hull`
+/// strictly.
+fn node_holds(hull: UvRect, at: (f64, f64), half: (f64, f64)) -> bool {
+    let holds = |(lo, hi): (f64, f64), c: f64, h: f64| c - h < lo && hi < c + h;
+    holds(hull.u, at.0, half.0) && holds(hull.v, at.1, half.1)
+}
+
+/// **The chain a chart tube is laid on**: the pcurve's spans
+/// ([`span_hulls`]), and at an end that is a node, with the half-widths
+/// `nodes` records, the end span halved toward the end until its last
+/// part lies strictly in the node's box. The parts between are the
+/// chain's own spans, each as long as it is far from the node, so the
+/// tube is proved over them as over any other. A function of the pcurve
+/// and `nodes` alone, so every reader of a certificate's tube lays the
+/// chain limb 3 proved. `None` where a hull does not read, or no part
+/// lies in the box.
+fn chain_hulls<T: geom_core::CertifiedBounds>(
+    pcurve: &NurbsCurve2<T>,
+    nodes: NodeHalves,
+) -> Option<Vec<SpanHull>> {
+    let mut hulls = span_hulls(pcurve)?;
+    for (end, half) in nodes.into_iter().enumerate() {
+        let Some(half) = half else { continue };
+        let at = pcurve_end(pcurve, &hulls, end)?;
+        let mut halvings = 0;
+        loop {
+            let k = if end == 0 {
+                0
+            } else {
+                hulls.len().checked_sub(1)?
+            };
+            let last = *hulls.get(k)?;
+            if node_holds(last.hull, at, half) {
+                break;
+            }
+            if halvings == NODE_END_HALVINGS {
+                return None;
+            }
+            halvings += 1;
+            let [near, far] = halved_toward(pcurve, &last, end)?;
+            let pair = if end == 0 { [near, far] } else { [far, near] };
+            hulls.splice(k..=k, pair);
+        }
+    }
+    Some(hulls)
+}
+
 /// The pcurve's chart point at its start (`end` 0) or its end (`end`
 /// 1), its enclosure's middle, its spans read once ([`span_hulls`]);
 /// `None` where it does not read.
@@ -2758,7 +2862,7 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     #[cfg(test)]
     tests::CHART_PROBES.with(|n| n.set(n.get() + 1));
     let phi = phi.into();
-    let Some(spans) = span_hulls(pcurve) else {
+    let Some(spans) = chain_hulls(pcurve, nodes) else {
         return Ok(None);
     };
     let Some(windows) = chart_tube_over(pcurve, &spans, pad, nodes, layout) else {
@@ -4349,10 +4453,14 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// **Which ends of a chart chain are nodes** (C2's node end), with
 /// each one's box ([`SsiTube::Chart`]'s `nodes`): an end is a node where
-/// the node's own reading places the node within the band of it and
-/// gives the node's box ([`super::node::node_box`], in the chart
-/// speeds' units), and that box holds the end span's hull strictly, so
-/// the chain's last window, the box, covers the carrier's last span. A
+/// the node's own reading places the node within the band of it
+/// ([`super::node::node_end`]) and gives the node's box
+/// ([`super::node::node_box`], in the chart speeds' units). The box is
+/// measured by the end span's reach, so it holds the span and covers the
+/// carrier's last span; a span that reaches past what the box may be
+/// measured by has the box at that most, and the chain is cut to it
+/// ([`chain_hulls`]). A box the reading does not claim is halved while it
+/// is wider than the seed the node is found by. A
 /// trace reads it so, and the edge certificate at rest reads it again
 /// about the edge's end vertex: nothing of it is stored but the
 /// half-widths. Every other end is read as an arc's, which a node near
@@ -4369,20 +4477,37 @@ fn node_ends<T: CertifiedBounds>(
     let domain = wall.boxes().domain();
     let unit = wall.speeds().pad(1.0);
     let jets = wall.boxes();
+    let least = super::node::NODE_END_SEED * band.escalate();
     core::array::from_fn(|end| {
         let at = pcurve_end(pcurve, &spans, end)?;
-        let SpanHull { hull, .. } = if end == 0 {
-            *spans.first()?
+        let node = super::node::node_end(jets, form, (at, unit, domain), band)?;
+        let span = if end == 0 {
+            spans.first()?
         } else {
-            *spans.last()?
+            spans.last()?
         };
         // The end span's reach from the end, in metres through each
         // axis's chart units per metre.
         let far = |(lo, hi): (f64, f64), c: f64| (c - lo).abs().max((hi - c).abs());
-        let reach = (far(hull.u, at.0) / unit.0).max(far(hull.v, at.1) / unit.1);
-        let half = super::node::node_box(jets, form, (at, unit, domain, reach), band)?;
-        let holds = |(lo, hi): (f64, f64), c: f64, h: f64| c - h < lo && hi < c + h;
-        (holds(hull.u, at.0, half.0) && holds(hull.v, at.1, half.1)).then_some(half)
+        let reach = (far(span.hull.u, at.0) / unit.0).max(far(span.hull.v, at.1) / unit.1);
+        // A reach that is no number has no box ([`super::node::node_box`]).
+        let mut reach = if reach > node.reach_cap {
+            node.reach_cap
+        } else {
+            reach
+        };
+        loop {
+            let half = super::node::node_box(jets, form, (&node, domain, reach), band);
+            if half.is_some() {
+                return half;
+            }
+            reach *= 0.5;
+            // The negation takes a reach that is no number.
+            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            if !(reach > least) {
+                return None;
+            }
+        }
     })
 }
 

@@ -144,6 +144,8 @@ mod curved;
 mod node_rows;
 #[cfg(test)]
 mod rest_rows;
+#[cfg(test)]
+mod rim_rows;
 mod sweep;
 
 /// **A spline wall and an implicit partner**, in the order the section

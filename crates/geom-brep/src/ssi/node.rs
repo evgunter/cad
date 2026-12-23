@@ -34,11 +34,19 @@ pub(crate) const KRAWCZYK_ROUNDS: u32 = 12;
 pub(crate) trait JetSource {
     /// [`NurbsBoxes::jet`].
     fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>>;
+
+    /// Whether the wall's first partials are continuous inside `w`
+    /// ([`NurbsBoxes::first_order_continuous_in`]).
+    fn smooth_in(&self, w: UvWindow) -> bool;
 }
 
 impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
     fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>> {
         NurbsBoxes::jet(self, w, order)
+    }
+
+    fn smooth_in(&self, w: UvWindow) -> bool {
+        self.first_order_continuous_in(w)
     }
 }
 
@@ -468,16 +476,177 @@ pub(crate) const NODE_END_SEED: f64 = 4.0;
 /// `work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`.
 pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 
-/// **The node box at a chain's end** (C2's node end), as its half-widths
-/// along `u` and `v` about `end`, the chain's end on the wall's chart:
-/// `unit` is each axis's chart units per metre, `domain` the wall's knot
-/// rectangle, and `reach` how far the chain's end span reaches from
-/// `end`, in metres.
+/// How many of the band's escalations the Newton step to the node may
+/// be from a chain's end that lies too near a side of the wall for the
+/// box about it to be read ([`end_at_side`]): half of [`NODE_END_SEED`],
+/// since the node stands at most twice the step off ([`alone_in`]).
+const NODE_SIDE_STEP: f64 = 0.5 * NODE_END_SEED;
+
+/// The most a node box's Hessians may differ from the end's, as a share
+/// of it ([`alone_in`]).
+const NODE_SIDE_TURN: f64 = 0.5;
+
+/// **The node at a chain's end**, and what its box is read by.
+pub(crate) struct NodeEnd {
+    /// The end on the wall's chart.
+    end: (f64, f64),
+    /// Each axis's chart units per metre.
+    unit: (f64, f64),
+    /// The most the end span may reach from the end, in metres:
+    /// [`NODE_BOX_REACH`](super::certify::NODE_BOX_REACH) times the
+    /// node's settle reach ([`settle_reach`]).
+    pub(crate) reach_cap: f64,
+    /// `φ`'s Hessian at the end, its middle.
+    hessian: [[f64; 2]; 2],
+}
+
+/// **The node a chain ends at** (C2's node end), `end` the chain's end on
+/// the wall's chart, `unit` each axis's chart units per metre and
+/// `domain` the wall's knot rectangle; `None` where the end is not proved
+/// to be at one.
 ///
-/// - **The end is at the node:** the one zero of `∇φ` in the box of
-///   [`NODE_END_SEED`] escalations about `end` is decided a node
-///   ([`decide`]). A chain whose end stands farther than that from the
-///   node, or at no node, has no node end.
+/// - Where the box of [`NODE_END_SEED`] escalations about `end` lies
+///   strictly inside `domain`, the one zero of `∇φ` in it is decided a
+///   node ([`decide`]).
+/// - Where it does not, the end is on a side or a corner of the wall, or
+///   nearer one than the box, and the zero may lie past it, where there
+///   is no wall: the end is read one order down, at the end itself
+///   ([`end_at_side`]).
+///
+/// A chain whose end stands farther than that from the node, or at no
+/// node, has no node end.
+pub(crate) fn node_end(
+    jets: &Jets<'_>,
+    phi: &ImplicitForm,
+    (end, unit, domain): ((f64, f64), (f64, f64), UvRect),
+    band: Band,
+) -> Option<NodeEnd> {
+    let seed = NODE_END_SEED * band.escalate();
+    let seeded = about(end, (seed * unit.0, seed * unit.1));
+    let at = if strictly_inside(seeded, domain) {
+        decide(jets, phi, seeded, band).filter(|d| d.kind == Kind::Node)?
+    } else {
+        end_at_side(jets, phi, (end, domain), band)?
+    };
+    let reach_cap = super::certify::NODE_BOX_REACH * settle_reach(jets, phi, &at, unit, band)?;
+    Some(NodeEnd {
+        end,
+        unit,
+        reach_cap,
+        hessian: at.hessian.map(|row| row.map(mid)),
+    })
+}
+
+/// The rectangle of half-widths `half` about `c`.
+fn about(c: (f64, f64), half: (f64, f64)) -> UvRect {
+    UvRect {
+        u: (c.0 - half.0, c.0 + half.0),
+        v: (c.1 - half.1, c.1 + half.1),
+    }
+}
+
+fn strictly_inside(r: UvRect, domain: UvRect) -> bool {
+    domain.u.0 < r.u.0 && r.u.1 < domain.u.1 && domain.v.0 < r.v.0 && r.v.1 < domain.v.1
+}
+
+/// **A node read at a chain's end alone**, for an end on a side or a
+/// corner of the wall or within a node seed of one: everything is read
+/// at the point `end`, so nothing past the wall is.
+///
+/// `φ` there is decided Zero and its Hessian `H` indefinite
+/// ([`read_point`]), and `∇φ`, the sine of the surfaces' angle there, is
+/// conceded as a distance: the Newton step `δ = H⁻¹·∇φ`, how far off
+/// `∇φ`'s zero stands to first order, moves the wall's point at most
+/// [`NODE_SIDE_STEP`] escalations, `‖S_u·δu + S_v·δv‖` in space. No
+/// reading here is over a box, so a rigid map of the pair moves the
+/// step by its rounding alone.
+fn end_at_side(
+    jets: &Jets<'_>,
+    phi: &ImplicitForm,
+    (end, domain): ((f64, f64), UvRect),
+    band: Band,
+) -> Option<Decided> {
+    let within = |x: f64, (lo, hi): (f64, f64)| lo <= x && x <= hi;
+    if !(within(end.0, domain.u) && within(end.1, domain.v)) {
+        return None;
+    }
+    let b = [Interval::point(end.0), Interval::point(end.1)];
+    let at = read_point(jets, phi, b, band)
+        .decided()
+        .filter(|d| d.kind == Kind::Node)?;
+    let step = newton_step(jets, phi, end, &at)?;
+    (step.hi() <= NODE_SIDE_STEP * band.escalate()).then_some(at)
+}
+
+/// How far in space the Newton step from `end` to `∇φ`'s zero moves the
+/// wall's point, in metres, `at` the reading of `φ` at `end`
+/// ([`end_at_side`]). `None` where it does not read.
+fn newton_step(
+    jets: &Jets<'_>,
+    phi: &ImplicitForm,
+    end: (f64, f64),
+    at: &Decided,
+) -> Option<Interval> {
+    use geom_core::interval::certification::Certification;
+    let b = (Interval::point(end.0), Interval::point(end.1));
+    let g = read(jets, phi, b, JetOrder::First).gradient;
+    let y = inverse2(at.hessian.map(|row| row.map(mid)))?;
+    let step = |i: usize| Interval::point(y[i][0]) * g[0] + Interval::point(y[i][1]) * g[1];
+    let (du, dv) = (step(0), step(1));
+    let wall = jet(jets, b.0, b.1, JetOrder::First);
+    let squares = [
+        wall.du.x * du + wall.dv.x * dv,
+        wall.du.y * du + wall.dv.y * dv,
+        wall.du.z * du + wall.dv.z * dv,
+    ]
+    .map(|c| Certification::powi(c, 2));
+    let moved = Certification::sqrt(squares[0] + squares[1] + squares[2]);
+    moved.is_certified().then_some(moved)
+}
+
+/// **Whether the box `x` of the wall holds no critical point of `φ` but
+/// the node at its end**, for a box a side of the wall cuts: `x` lies in
+/// the knot rectangle, no crease crosses it, and over it `φ`'s Hessian is
+/// within [`NODE_SIDE_TURN`] of the end's `H`, `‖I − H⁻¹·∇²φ(x)‖ ≤ ½`
+/// with each axis in the chart speeds' metres.
+///
+/// Every matrix of `∇²φ(x)` is then invertible, so `∇φ` is one-to-one on
+/// `x` and has at most one zero there; none is definite, `H` being
+/// indefinite; and a zero in `x` stands from the end at most twice the
+/// Newton step the end was decided by ([`end_at_side`]).
+fn alone_in(jets: &Jets<'_>, phi: &ImplicitForm, node: &NodeEnd, x: UvRect) -> bool {
+    let window = UvWindow::new(x.u.0, x.u.1, x.v.0, x.v.1);
+    if !window.is_some_and(|w| jets.smooth_in(w)) {
+        return false;
+    }
+    let (Some(bu), Some(bv), Some(y)) = (range(x.u), range(x.v), inverse2(node.hessian)) else {
+        return false;
+    };
+    let over = hessian_over(jets, phi, [bu, bv], NODE_BOX_SPLITS).hessian;
+    let unit = [node.unit.0, node.unit.1];
+    (0..2).all(|i| {
+        let mut row = Interval::point(0.0);
+        for j in 0..2 {
+            let mut c = Interval::point(if i == j { 1.0 } else { 0.0 });
+            for (l, h) in over.iter().enumerate() {
+                c = c - Interval::point(y[i][l]) * h[j];
+            }
+            // Entry `(i, j)` carries axis `j`'s chart units to axis `i`'s.
+            let c = c * Interval::point(unit[j]) / Interval::point(unit[i]);
+            row = row + Interval::from_bounds(0.0, c.lo().abs().max(c.hi().abs()));
+            if !c.is_certified() {
+                return false;
+            }
+        }
+        row.is_certified() && row.hi() <= NODE_SIDE_TURN
+    })
+}
+
+/// **The node box at a chain's end** (C2's node end), as its half-widths
+/// along `u` and `v` about the chain's end on the wall's chart, `node`
+/// the end's node and `reach` metres the box's measure: how far the
+/// chain's end span reaches from the end, or less where the span is long.
+///
 /// - **The box is the node's:** [`NODE_BOX_REACH`] times `reach`, where
 ///   `reach` is at most [`NODE_BOX_REACH`] times the node's settle reach
 ///   `√(NODE_SETTLE_FLOOR·ε′/σ)` metres, `ε′` the band's escalation and
@@ -486,12 +655,14 @@ pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 ///   so `√(ε′/σ)` is C2's `√(εR)`. A march's settled samples stop where
 ///   `|∇φ|·d` reaches [`NODE_SETTLE_FLOOR`] of its tolerance
 ///   (`super::ends::Ends::enter`), within the settle reach of the node,
-///   or at the box the march entered, whichever is farther; an end span
-///   reaching past that is no node's, and the box is never wider than
-///   [`NODE_BOX_REACH`]² settle reaches.
-/// - **It holds the node alone:** read again over the whole box, its
-///   one zero of `∇φ` is the node, and the box lies strictly inside
-///   `domain`.
+///   or at the box the march entered, whichever is farther. The box is
+///   never wider than [`NODE_BOX_REACH`]² settle reaches, however far
+///   the end span reaches.
+/// - **It holds the node alone:** where the box lies strictly inside
+///   `domain`, read again over the whole box, its one zero of `∇φ` is
+///   the node; where a side of the wall cuts it, the part of it on the
+///   wall holds no other critical point ([`alone_in`]), and the part
+///   past the side is no part of the wall and is not read.
 ///
 /// `None` wherever any of that is not proved.
 ///
@@ -500,34 +671,23 @@ pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 pub(crate) fn node_box(
     jets: &Jets<'_>,
     phi: &ImplicitForm,
-    (end, unit, domain, reach): ((f64, f64), (f64, f64), UvRect, f64),
+    (node, domain, reach): (&NodeEnd, UvRect, f64),
     band: Band,
 ) -> Option<(f64, f64)> {
-    let about = |(hu, hv): (f64, f64)| UvRect {
-        u: (end.0 - hu, end.0 + hu),
-        v: (end.1 - hv, end.1 + hv),
-    };
-    let inside = |r: UvRect| {
-        domain.u.0 < r.u.0 && r.u.1 < domain.u.1 && domain.v.0 < r.v.0 && r.v.1 < domain.v.1
-    };
-    let seed = NODE_END_SEED * band.escalate();
-    let seeded = about((seed * unit.0, seed * unit.1));
-    if !inside(seeded) {
-        return None;
-    }
-    let at = decide(jets, phi, seeded, band).filter(|d| d.kind == Kind::Node)?;
-    let reach_cap = super::certify::NODE_BOX_REACH * settle_reach(jets, phi, &at, unit, band)?;
-    if !(reach > 0.0 && reach <= reach_cap) {
+    if !(reach > 0.0 && reach <= node.reach_cap) {
         return None;
     }
     let metres = super::certify::NODE_BOX_REACH * reach;
-    let half = (metres * unit.0, metres * unit.1);
-    let held = about(half);
-    (inside(held)
-        && isolate_split(jets, phi, held, NODE_BOX_SPLITS, band)
+    let half = (metres * node.unit.0, metres * node.unit.1);
+    let held = about(node.end, half);
+    let alone = if strictly_inside(held, domain) {
+        isolate_split(jets, phi, held, NODE_BOX_SPLITS, band)
             .decided()
-            .is_some_and(|d| d.kind == Kind::Node))
-    .then_some(half)
+            .is_some_and(|d| d.kind == Kind::Node)
+    } else {
+        super::one_arc::meet(held, domain).is_some_and(|x| alone_in(jets, phi, node, x))
+    };
+    alone.then_some(half)
 }
 
 /// **How far from a node a march's settled samples stop**, in metres
@@ -561,6 +721,22 @@ fn settle_reach(
     let sigma = (mean - spread).abs().min((mean + spread).abs());
     let reach = (super::ends::NODE_SETTLE_FLOOR * band.escalate() / sigma).sqrt();
     (reach.is_finite() && reach > 0.0).then_some(reach)
+}
+
+/// [`newton_step`] at `end`, read on its own; `None` where `φ` reads no
+/// node there.
+#[cfg(test)]
+pub(crate) fn step_at(
+    jets: &Jets<'_>,
+    phi: &ImplicitForm,
+    end: (f64, f64),
+    band: Band,
+) -> Option<Interval> {
+    let b = [Interval::point(end.0), Interval::point(end.1)];
+    let at = read_point(jets, phi, b, band)
+        .decided()
+        .filter(|d| d.kind == Kind::Node)?;
+    newton_step(jets, phi, end, &at)
 }
 
 #[cfg(test)]
