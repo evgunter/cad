@@ -862,13 +862,16 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
 /// bending up, onto the face. It may stand across the first continued by
 /// the bracket's half-width squared over twice its bend, the depth. A tenth
 /// of ε: the shared conic is read alone, continued past the vertex, its
-/// zero on the shared cell. Five ε: the two are read as one run, past it.
-/// Bending down, away from the face, or leaving at a slope decided down:
-/// the run at any depth. A cone's focal row has no second derivative read
+/// zero on the shared cell. So it is where the slope is decided down, off
+/// the face, and the bend brings it back within the depth
+/// ([`crate::order_two::bends_past`] reads a rate by its size). Five ε: the
+/// two are read as one run, past it. Bending down, away from the face: the
+/// run at any depth. A cone's focal row has no second derivative read
 /// (`geom_brep::NoSecondRate`), so there the first is the run too.
 ///
 /// Red in the first where a periodic chart reads a straight angle only as
-/// the run, and in the second where the depth is not held within ε.
+/// the run, in the next where a rate decided against the bend is not read by
+/// its depth, and in the third where the depth is not held within ε.
 ///
 /// **The next conic's own start** is a tenth of ε past the vertex in a cell
 /// that ends there, whose run is read from it
@@ -967,7 +970,7 @@ fn a_conic_at_a_straight_angle_is_read_alone_only_within_the_depth() {
                 BEND,
                 0.0,
                 0.02,
-                alone,
+                alone.clone(),
                 "within the depth",
             ),
             (
@@ -991,8 +994,8 @@ fn a_conic_at_a_straight_angle_is_read_alone_only_within_the_depth() {
                 BEND,
                 0.0,
                 0.02,
-                run.clone(),
-                "leaving off the face",
+                alone,
+                "leaving off the face and back within the depth",
             ),
             (
                 (-within, within),

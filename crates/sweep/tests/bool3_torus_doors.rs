@@ -668,15 +668,14 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 ///   tube and then this half, so a restored one classifies it.
 ///
 /// Readings of the half's value as the inner equator's parallel are
-/// named, per run. Tier 3 reads two, where the brick cuts the tube: the
-/// inner equator's belly past the cut (`curve_face_pose_belly_graze`) and
-/// which side of the axis a crossing on it lies
-/// (`bool_torus_region_component`). The boolean reads those and more, a
-/// parallel leg's frame (`on_surface_circle_frame`) among them, from the
-/// at-rest ask's walk of the torus face from a station on the
-/// inner equator: its leg's reach past a profile meridian's plane
-/// (`curve_face_pose_belly_graze`) and its swing across the brick
-/// side's oval plane (`curve_face_pose_plane_parallel`). Each count is
+/// named, per run. Tier 3 reads one, where the brick cuts the tube: the
+/// inner equator's belly past the cut (`curve_face_pose_belly_graze`). The
+/// boolean reads that and more, from the at-rest ask's walk of the torus
+/// face from a station on the inner equator: its leg's frame
+/// (`on_surface_circle_frame`), its reach past a profile meridian's plane
+/// (`curve_face_pose_belly_graze`), its nearer extreme's distance from an
+/// edge's plane (`on_surface_leg_clear_of_plane`) and its swing across the
+/// brick side's oval plane (`curve_face_pose_plane_parallel`). Each count is
 /// pinned exactly ([`READINGS`]), so a new reading of the value, or one
 /// moved to another row, is red. The station itself is off the axis by
 /// the ring's decision and read at its own coordinates, so the region's
@@ -788,24 +787,16 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // chart is off its axis by the ring's decision and read at its own
         // coordinates (`TorusFaceRegion::contains_at_chart`).
         //
-        // Tier 3 reads two, both where the brick cuts the tube. One is the
-        // inner equator's belly past a section plane through its centre,
-        // which is its radius, read as the circle's own
-        // (`curve_face_pose_belly_graze`, a plane–circle pose). The other
-        // is of a leg along the inner equator, which crosses a meridian's
-        // plane `R − r` from the axis: which of that plane's two circles it
-        // lies on is read by that distance (`bool_torus_region_component`,
-        // `geom_brep::curve_pair::on_surface`).
+        // Tier 3 reads one, where the brick cuts the tube: the inner
+        // equator's belly past a section plane through its centre, which is
+        // its radius, read as the circle's own
+        // (`curve_face_pose_belly_graze`, a plane–circle pose).
         let count = |hits: &[margin_watch::Hit], predicate: &str| {
             hits.iter().filter(|h| h.predicate == predicate).count()
         };
         let tier3_others: Vec<_> = tier3_values
             .iter()
-            .filter(|h| {
-                !(crossing
-                    && ["curve_face_pose_belly_graze", "bool_torus_region_component"]
-                        .contains(&h.predicate))
-            })
+            .filter(|h| !(crossing && h.predicate == "curve_face_pose_belly_graze"))
             .collect();
         assert!(
             tier3_others.is_empty(),
@@ -815,7 +806,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // question, whose region walk reads the torus face from stations
         // of its chart, the inner equator's among them (`cell_region`).
         // Its legs from there run round the inner equator's parallel, and
-        // two readings of that leg against an edge's plane are its radius
+        // three readings of that leg against an edge's plane are its radius
         // `R − r` exactly:
         // - `curve_face_pose_belly_graze`: the leg's reach past the plane
         //   of a profile meridian (`R − r − |d₀|`, the plane holding the
@@ -823,10 +814,11 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // - `curve_face_pose_plane_parallel`: the leg's swing across the
         //   brick side's spiric's plane (`(R − r)·|sin θ|`, the plane
         //   parallel to the axis, so the sine is one);
-        // and a third is its frame's (`on_surface_circle_frame`): the seam
+        // - `on_surface_leg_clear_of_plane`: how far the leg's nearer
+        //   extreme stands from the plane of an edge that holds the axis;
+        // and a fourth is its frame's (`on_surface_circle_frame`): the seam
         // length of the parallel, a circle of radius `R − r`, minted where
-        // its point door walks (`root_held`). It reads a crossing's side of
-        // the axis too, as tier 3 does. Each
+        // its point door walks (`root_held`). Each of the three
         // reads the leg against an edge's plane: in band it sets that path
         // aside as a graze, and the walk reads another, where the axis
         // guard refused the query. Their counts beyond tier 3's are exact,
@@ -836,7 +828,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             "on_surface_circle_frame",
             "curve_face_pose_belly_graze",
             "curve_face_pose_plane_parallel",
-            "bool_torus_region_component",
+            "on_surface_leg_clear_of_plane",
         ];
         let others: Vec<_> = during_values
             .iter()
@@ -867,15 +859,16 @@ fn a_boolean_on_a_torus_decides_no_ring() {
 /// [`a_boolean_on_a_torus_decides_no_ring`], (the boolean, tier 3), per
 /// brick (clear of the donut, then through its tube), in the order
 /// `on_surface_circle_frame`, `curve_face_pose_belly_graze`,
-/// `curve_face_pose_plane_parallel`, `bool_torus_region_component`: what
+/// `curve_face_pose_plane_parallel`, `on_surface_leg_clear_of_plane`: what
 /// the boolean reads beyond tier 3 is its at-rest walk's. Re-pinned on each merge of main into the gate
 /// that moves the walk's readings: `(53, 0), (41, 1), (4, 0)` until main
 /// `2c4601fa37`, whose merge reads four more legs of each of the first two
 /// at every ε and leaves tier 3's alone; `(57, 0), (45, 1), (4, 0)` until
 /// main `1f6c5958fc`, whose merge (PR 9689) reads two fewer frames and ten
 /// fewer grazes and two more parallels at every ε, tier 3's again alone.
-/// The fourth is main `7f0c81b154`'s own reading, first counted at its merge.
-const READINGS: [[(usize, usize); 4]; 2] = [[(0, 0); 4], [(55, 0), (35, 1), (6, 0), (44, 1)]];
+/// The fourth was `bool_torus_region_component`, `(44, 1)`, until main
+/// `49b271874d`, which reads the leg's nearer extreme from the plane instead.
+const READINGS: [[(usize, usize); 4]; 2] = [[(0, 0); 4], [(55, 0), (35, 1), (6, 0), (29, 0)]];
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the
