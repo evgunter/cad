@@ -95,7 +95,7 @@ if len(widths) < floor:
 
 flow = open(workflow).read()
 for need in ("--lib --bins --message-format=json -- --force-warn clippy::disallowed_methods",
-             "--lib --bins --all-features --message-format=json -- --force-warn clippy::disallowed_methods",
+             "--lib --bins --examples --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods",
              f'python3 {census} --check --scope "$SCOPE"'):
     if need not in flow:
         bad.append(f"{workflow}: the lint job does not run `{need}`")
@@ -165,7 +165,7 @@ gate_plant_clean() {
   printf '# census\n' > "$1/$CENSUS"
   {
     printf '          cargo clippy $SCOPE --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods > "$LIBRARIES"\n'
-    printf '          cargo clippy $SCOPE --lib --bins --all-features --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES"\n'
+    printf '          cargo clippy $SCOPE --lib --bins --examples --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods >> "$LIBRARIES"\n'
     printf '          python3 %s --check --scope "$SCOPE" --tests "$DIAGNOSTICS" < "$LIBRARIES" || status=1\n' "$CENSUS"
   } > "$1/$WORKFLOW"
   printf '#[allow(clippy::disallowed_methods, reason = "r")]\nfn f() {}\n' >> "$1/crates/clean/src/lib.rs"
