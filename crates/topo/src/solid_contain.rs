@@ -390,9 +390,10 @@ pub enum PointInSolidError {
     },
     /// A `Cone` face whose region cannot be read
     /// ([`crate::ruled_region::ruled_face_region`]'s `None`): a boundary
-    /// edge that is not a line, a circle or an ellipse — a spline, or the
-    /// parabola or hyperbola a plane parallel to a generator leaves — or
-    /// one with no certified carrier between two points.
+    /// edge that is not a line, a circle, an ellipse or a spline, a
+    /// spline not decided to lie whole on one side of the apex (one that
+    /// ends at the apex, crosses its level or comes within the band of
+    /// it), or one with no certified carrier between two points.
     ///
     /// The point-in-solid door refuses it only where such a face could
     /// decide the answer: the point on that cone within reach of the
@@ -464,8 +465,8 @@ pub enum PointInSolidError {
     /// A ray's hit on a `Cylinder` wall face could land inside it, and
     /// the face's region cannot be read
     /// ([`crate::ruled_region::ruled_face_region`]'s `None`): a boundary
-    /// edge that is not a line, a circle or an ellipse, or one with no
-    /// certified carrier between two points.
+    /// edge that is not a line, a circle, an ellipse or a spline, or one
+    /// with no certified carrier between two points.
     ///
     /// Confined the way [`Self::PartialConeFace`] is: a hit definitely
     /// outside a ball holding the face is a miss ([`FaceGeo::PartialWall`]),
@@ -799,9 +800,7 @@ impl PointInSolidError {
                 f,
                 "cannot tell what is inside the solid: one of its cone faces has an \
                  outline the inside/outside test cannot read. The solid itself is fine. \
-                 Recourse: bound the cone face with straight lines through its apex, \
-                 circles about its axis, or flat cuts that cross it in an ellipse, \
-                 rather than a spline"
+                 Recourse: keep every spline edge of the cone face clear of its apex"
             ),
             Self::PartialTorusFace { .. } => write!(
                 f,

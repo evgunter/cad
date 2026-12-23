@@ -4,8 +4,8 @@
 //! pierce arm's landing test
 //! ([`crate::contain::curved_face_containment`]). It is
 //! [`crate::torus_region`]'s method on the two ruled quadrics, and their
-//! easy case: every edge of such a face is a line, a circle or a planar
-//! section, so it lies in a plane.
+//! easy case: an edge of such a face is a line, a circle, a planar
+//! section or a spline, and a leg's own curve is cut by one plane.
 //!
 //! # Method: the closest crossing along a path of rulings and parallels
 //!

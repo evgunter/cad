@@ -304,9 +304,7 @@ const CUBE_ON_THE_NARROWING_WALL: f64 = 0.029_738_0;
 /// their overlap, it passes tier 3, and `point_in_solid` agrees with
 /// both operands' closed-form membership over a grid. The tilted rod
 /// across the narrowing wall, a cone × oblique cylinder pair the join
-/// reads on its carried section, holds the same truth, its membership
-/// read wherever `point_in_solid` reads the trimmed cone face
-/// ([`membership_off_the_cone_face`]).
+/// reads on its carried section, holds the same truth.
 #[test]
 fn every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed() {
     let tol = Tol::witness();
@@ -497,68 +495,8 @@ fn every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed() {
                 other.as_ref().map(|_| "Empty")
             ),
         };
-        let got_v = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", Body::clone(body), tol),
-            tol,
-        )
-        .volume;
-        assert!(
-            (got_v - v).abs() <= 1e-5,
-            "{label}: volume {got_v} against {v}"
-        );
-        topo::validate_geometric(body, tol).unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
-        let read = membership_off_the_cone_face(&label, body, &truth, &points);
-        eprintln!("{label}: membership {read:?} (agreed, refused)");
+        solid_truth::assert_body_is(&label, body, (v, 1e-5), &truth, &[], &points);
     }
-}
-
-/// [`solid_truth::assert_body_is`]'s membership check, less the points
-/// `point_in_solid` refuses at for a face the marched section's spline
-/// edge bounds, which has no region reading (`PartialConeFace` on the
-/// cone, `WallOutlineUnsupported` on the rod's wall)
-/// (`work/inside/point-in-solid-refuses-a-ruled-face-a-spline-bounds.md`).
-/// Every point it answers agrees with `truth`, and at least one is
-/// answered. Returns the points agreed and refused.
-fn membership_off_the_cone_face(
-    label: &str,
-    body: &Body<f64>,
-    truth: &dyn Fn(Point3<f64>) -> f64,
-    points: &[Point3<f64>],
-) -> (usize, usize) {
-    let tol = Tol::witness();
-    let band = geom_core::Band::linear(tol).unwrap();
-    let (mut agreed, mut refused) = (0, 0);
-    for &q in points {
-        let d = truth(q);
-        if d.abs() <= solid_truth::MARGIN {
-            continue;
-        }
-        match topo::point_in_solid(body, q, band, tol) {
-            Ok(got) => {
-                let ok = match got {
-                    topo::SolidContainment::In => d > 0.0,
-                    topo::SolidContainment::Out => d < 0.0,
-                    topo::SolidContainment::OnBoundary => false,
-                };
-                assert!(
-                    ok,
-                    "{label}: at {q:?} (depth {d:e}) point_in_solid says {got:?}"
-                );
-                agreed += 1;
-            }
-            Err(
-                topo::PointInSolidError::PartialConeFace { .. }
-                | topo::PointInSolidError::WallOutlineUnsupported { .. },
-            ) => refused += 1,
-            Err(e) => panic!("{label}: point_in_solid at {q:?} refused {e:?}"),
-        }
-    }
-    assert!(
-        agreed > 0 && refused == 0,
-        "{label}: {agreed} answered, {refused} refused"
-    );
-    (agreed, refused)
 }
 
 /// The overlap of the tilted rod (`r = 0.12`, `h = 0.5`, its axis `y`
