@@ -8,3 +8,4 @@
 - 13:37Z: A `session_013mPGJ5E1kBKrScntW4JzmZ`, B `session_013mPGJ37HPFhrsUBq1ZZTv3`. Each a cloud session of its own, read-only.
 - Exposure: the row lists two candidate answers. It is not on main, and the statement neither gives them nor names the row.
 - 13:46Z: A's first report, `scalar-a-volume-against-a-bound/round-1/A.md`.
+- A at its first report: served `claude-opus-5-6`; 25,680 output tokens, 2,566,670 cache read, 184,754 cache write.
