@@ -54,6 +54,21 @@ const ZOOM: (f32, f32) = (0.1, 4.0);
 /// points tall there.
 const READABLE: f32 = 0.75;
 
+/// **The narrowest pane whose tools stand in one line**, in points: a
+/// narrower one lays them in as many as they take, the count last.
+/// Decided by the pane's width alone, so nothing said among the tools
+/// moves the canvas under them.
+const TOOLS_IN_A_LINE: f32 = 370.0;
+
+/// How wide the find field is where the tools stand in one line, and in a
+/// narrower pane, in points.
+const FIND_WIDE: f32 = 140.0;
+/// [`FIND_WIDE`]'s, in a narrower pane.
+const FIND_NARROW: f32 = 120.0;
+
+/// The place kept in a narrow pane for the count, or for [`NO_MATCH`].
+const COUNT_WIDTH: f32 = 100.0;
+
 /// The margin a fit leaves around the graph, in points.
 const FIT_MARGIN: f32 = 16.0;
 
@@ -512,31 +527,52 @@ pub(crate) fn draw_graph(
         missed,
         fitted_for,
     } = view;
-    let (asked, toggled, submitted) = ui
-        .horizontal(|ui| {
-            ui.label(match graph.boxes().len() {
-                1 => "1 node".to_owned(),
-                n => format!("{n} nodes"),
+    let counted = match graph.boxes().len() {
+        1 => "1 node".to_owned(),
+        n => format!("{n} nodes"),
+    };
+    let mut tools = |ui: &mut egui::Ui, field: f32| {
+        let fit = ui.button(FIT).clicked();
+        let toggled = ui.toggle_value(&mut *only_around, AROUND).changed();
+        let field = ui.add(
+            egui::TextEdit::singleline(&mut *find)
+                .hint_text(FIND_HINT)
+                .desired_width(field),
+        );
+        if field.changed() {
+            *missed = false;
+        }
+        let submitted = field.lost_focus()
+            && ui.input(|i| i.key_pressed(egui::Key::Enter))
+            && !find.trim().is_empty();
+        (fit, toggled, submitted, *missed)
+    };
+    let (asked, toggled, submitted) = if ui.available_width() < TOOLS_IN_A_LINE {
+        crate::widgets::row(ui, |ui| {
+            let field = FIND_NARROW.min(ui.available_width() - 2.0 * ui.spacing().button_padding.x);
+            let (fit, toggled, submitted, missed) = tools(ui, field);
+            // A place of one width, so no word in it moves the canvas.
+            let place = egui::vec2(COUNT_WIDTH, ui.spacing().interact_size.y);
+            let beside = egui::Layout::left_to_right(egui::Align::Center);
+            ui.allocate_ui_with_layout(place, beside, |ui| {
+                ui.set_width(COUNT_WIDTH);
+                let said = if missed { NO_MATCH } else { &counted };
+                ui.add(egui::Label::new(said).truncate());
             });
-            let fit = ui.button(FIT).clicked();
-            let toggled = ui.toggle_value(&mut *only_around, AROUND).changed();
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut *find)
-                    .hint_text(FIND_HINT)
-                    .desired_width(140.0),
-            );
-            if field.changed() {
-                *missed = false;
-            }
-            let submitted = field.lost_focus()
-                && ui.input(|i| i.key_pressed(egui::Key::Enter))
-                && !find.trim().is_empty();
-            if *missed {
+            (fit, toggled, submitted)
+        })
+        .inner
+    } else {
+        ui.horizontal(|ui| {
+            ui.label(&counted);
+            let (fit, toggled, submitted, missed) = tools(ui, FIND_WIDE);
+            if missed {
                 ui.weak(NO_MATCH);
             }
             (fit, toggled, submitted)
         })
-        .inner;
+        .inner
+    };
     let input = graph.layout_input();
     if laid.as_ref().is_some_and(|(held, _)| *held != input) {
         *laid = None;

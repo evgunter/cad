@@ -175,7 +175,7 @@ impl ViewerApp {
         }
     }
 
-    /// **A chosen file**: read once, then opened
+    /// **A chosen file, or a dropped one**: read once, then opened
     /// ([`ViewerApp::settle_leaving`]). One that does not read as a
     /// document is refused and replaces nothing, a question about an
     /// earlier one included.
@@ -205,6 +205,9 @@ fn page_refusal(fault: &PageFault) -> frame::Message {
     )
 }
 
+#[cfg(target_family = "wasm")]
+pub(super) use browser::handed;
+
 /// **The browser's side**: the page's document, its clipboard and its
 /// file chooser.
 #[cfg(target_family = "wasm")]
@@ -218,7 +221,7 @@ mod browser {
     use eframe::wasm_bindgen::{JsCast as _, JsValue};
     use web_sys::js_sys;
 
-    use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles};
+    use crate::page::{HandedFile, PageAnswer, PageFault, PageFiles, Reading};
 
     /// The answers that have arrived, and the wake that has them read.
     #[derive(Clone)]
@@ -286,23 +289,28 @@ mod browser {
             .map_err(|_| format!("the page's <{tag}> is not one"))
     }
 
-    /// Read `file` into the inbox.
-    fn read(file: web_sys::File, inbox: Inbox) {
+    /// `file`, read.
+    pub(in crate::app) async fn handed(file: web_sys::File) -> HandedFile {
+        // A size is a whole number of bytes a `f64` holds exactly.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let size = file.size() as u64;
+        let bytes = match HandedFile::too_large(size) {
+            Some(why) => Err(why),
+            None => wasm_bindgen_futures::JsFuture::from(file.array_buffer())
+                .await
+                .map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec().into())
+                .map_err(|e| said(&e)),
+        };
+        HandedFile {
+            name: file.name(),
+            bytes,
+        }
+    }
+
+    /// Put what `file` reads as into the inbox.
+    fn read(file: impl Future<Output = HandedFile> + 'static, inbox: Inbox) {
         wasm_bindgen_futures::spawn_local(async move {
-            // A size is a whole number of bytes a `f64` holds exactly.
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let size = file.size() as u64;
-            let bytes = match HandedFile::too_large(size) {
-                Some(why) => Err(why),
-                None => wasm_bindgen_futures::JsFuture::from(file.array_buffer())
-                    .await
-                    .map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec().into())
-                    .map_err(|e| said(&e)),
-            };
-            inbox.put(PageAnswer::Chosen(HandedFile {
-                name: file.name(),
-                bytes,
-            }));
+            inbox.put(PageAnswer::Chosen(file.await));
         });
     }
 
@@ -347,7 +355,7 @@ mod browser {
             let (heard, inbox) = (input.clone(), self.inbox.clone());
             let changed = Closure::<dyn FnMut()>::new(move || {
                 if let Some(file) = heard.files().and_then(|files| files.get(0)) {
-                    read(file, inbox.clone());
+                    read(handed(file), inbox.clone());
                 }
                 // Emptied, so choosing the same file again is a change.
                 heard.set_value("");
@@ -420,6 +428,10 @@ mod browser {
             chooser.input.click();
             *held = Some(chooser);
             Ok(())
+        }
+
+        fn read(&self, dropped: Reading) {
+            read(dropped, self.inbox.clone());
         }
 
         fn ask_before_leaving(&self, ask: bool) {

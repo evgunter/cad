@@ -5,8 +5,8 @@
 //!
 //! A page has no paths. It hands the browser a name and a text to
 //! download, puts a text on the clipboard, and is handed a file's name
-//! and bytes when a person chooses one. [`PageFiles`] is those three
-//! acts, and the question a browser asks before it lets the page go; what a download holds and what an open does
+//! and bytes when a person chooses one or drops one on it. [`PageFiles`]
+//! is those acts, and the question a browser asks before it lets the page go; what a download holds and what an open does
 //! are the session's ([`crate::docio::text`],
 //! [`crate::session::SessionOp::OpenHanded`]), which every build has.
 //! The browser's implementation is `crate::app`'s.
@@ -20,6 +20,8 @@
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
+use core::future::Future;
+use core::pin::Pin;
 use std::sync::Arc;
 
 /// **The largest file a page reads**, in bytes. A document is text of
@@ -93,11 +95,14 @@ impl core::error::Error for PageFault {}
 /// What a page answers after the frame that asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PageAnswer {
-    /// A person chose a file.
+    /// A person chose a file, or dropped one.
     Chosen(HandedFile),
     /// The clipboard took the text, or the browser's refusal.
     Copied(Result<(), PageFault>),
 }
+
+/// A dropped file on its way in.
+pub type Reading = Pin<Box<dyn Future<Output = HandedFile>>>;
 
 /// **The file acts a page has, and its leaving** (the module docs).
 pub trait PageFiles {
@@ -124,6 +129,11 @@ pub trait PageFiles {
     ///
     /// [`PageFault::Choose`].
     fn choose(&self) -> Result<(), PageFault>;
+
+    /// Read a file dropped on the page, answered as
+    /// [`PageAnswer::Chosen`]: a drop is the chooser's answer by another
+    /// door.
+    fn read(&self, dropped: Reading);
 
     /// **Whether closing or reloading the page asks the person first**,
     /// from now on. The browser asks in its own words, and only once the
@@ -238,6 +248,15 @@ impl PageFiles for RecordedPage {
         }
         record.choosers += 1;
         Ok(())
+    }
+
+    /// The file is on the disk here, so it is read by the first poll.
+    fn read(&self, mut dropped: Reading) {
+        let mut cx = core::task::Context::from_waker(core::task::Waker::noop());
+        let core::task::Poll::Ready(file) = dropped.as_mut().poll(&mut cx) else {
+            unreachable!("a file on the disk is read at once");
+        };
+        self.answer(PageAnswer::Chosen(file));
     }
 
     fn ask_before_leaving(&self, ask: bool) {

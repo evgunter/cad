@@ -268,8 +268,33 @@ struct WindowClose {
     closed: bool,
 }
 
+/// **A file on this machine, dropped on the window** as the desktop
+/// hands it over.
+#[derive(Debug)]
+struct OnDisk(PathBuf);
+
+impl egui::DroppedFile for OnDisk {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|error| error.to_string())
+    }
+}
+
+/// The files over the window, and those let go over it that the next
+/// frame is told of.
+#[derive(Debug, Default)]
+struct Dragged {
+    held: Vec<egui::HoveredFile>,
+    dropped: Vec<PathBuf>,
+}
+
 /// One frame of the real app, in a `window`-sized window, with `time`
-/// and `events` as its input, and `close` asked of the window.
+/// and `events` as its input, `dragged` over it, and `close` asked of
+/// the window.
+#[allow(clippy::too_many_arguments)]
 fn painted(
     ctx: &egui::Context,
     app: &mut ViewerApp,
@@ -277,12 +302,18 @@ fn painted(
     window: egui::Vec2,
     time: Option<f64>,
     events: Vec<egui::Event>,
+    dragged: &mut Dragged,
     close: &mut WindowClose,
 ) -> Painted {
     let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window)),
         time,
         events,
+        hovered_files: dragged.held.clone(),
+        dropped_files: std::mem::take(&mut dragged.dropped)
+            .into_iter()
+            .map(|path| -> egui::DroppedFileHandle { std::sync::Arc::new(OnDisk(path)) })
+            .collect(),
         ..Default::default()
     };
     if close.asked {
@@ -525,6 +556,7 @@ pub(crate) fn app_frame(
         window,
         time,
         events,
+        &mut Dragged::default(),
         &mut WindowClose::default(),
     );
     // Nothing here paints, so the frame's texture delta is dropped
@@ -705,6 +737,7 @@ pub struct Driver {
     pointer: egui::Pos2,
     last: Painted,
     textures: Textures,
+    dragged: Dragged,
     close: WindowClose,
 }
 
@@ -749,6 +782,7 @@ impl Driver {
             pointer: egui::Pos2::ZERO,
             last: Painted::nothing(),
             textures: Textures::default(),
+            dragged: Dragged::default(),
             close: WindowClose::default(),
         };
         driver.settle()?;
@@ -821,6 +855,35 @@ impl Driver {
     #[must_use]
     pub fn closed(&self) -> bool {
         self.close.closed
+    }
+
+    /// **Hold `files` over the window**, as a drag from another program
+    /// does, each with its path where the system tells it (a browser
+    /// tells none), then settle. An empty list takes them away again.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn hold_files(&mut self, files: &[Option<&Path>]) -> Result<(), DriveError> {
+        self.dragged.held = files
+            .iter()
+            .map(|path| egui::HoveredFile {
+                path: path.map(Path::to_path_buf),
+                ..Default::default()
+            })
+            .collect();
+        self.settle()
+    }
+
+    /// **Let `files` go over the window**, then settle.
+    ///
+    /// # Errors
+    ///
+    /// [`DriveError::Unsettled`].
+    pub fn drop_files(&mut self, files: &[&Path]) -> Result<(), DriveError> {
+        self.dragged.held.clear();
+        self.dragged.dropped = files.iter().map(|path| path.to_path_buf()).collect();
+        self.settle()
     }
 
     /// **Press Open… and choose `path` in its dialog**, which is the
@@ -898,6 +961,7 @@ impl Driver {
             self.window,
             Some(self.time),
             events,
+            &mut self.dragged,
             &mut self.close,
         );
         self.textures.fold(std::mem::take(&mut last.textures));
@@ -1096,12 +1160,22 @@ impl Driver {
             window,
             time,
             textures,
+            dragged,
             close,
             ..
         } = self;
         let last = settled(app, at_rest, |app| {
             *time += FRAME_SECONDS;
-            let mut painted = painted(ctx, app, frame, *window, Some(*time), Vec::new(), close);
+            let mut painted = painted(
+                ctx,
+                app,
+                frame,
+                *window,
+                Some(*time),
+                Vec::new(),
+                dragged,
+                close,
+            );
             textures.fold(std::mem::take(&mut painted.textures));
             painted
         })

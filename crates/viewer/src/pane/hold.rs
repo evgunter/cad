@@ -239,7 +239,8 @@ fn in_ids_of_its_own<R>(
     key: egui::Id,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    let mut child = ui.new_child(egui::UiBuilder::new().id(key));
+    let column = crate::widgets::column_left(ui);
+    let mut child = ui.new_child(egui::UiBuilder::new().id(key).max_rect(column));
     let top = child.cursor().top();
     let answer = add(&mut child);
     let bottom = child.cursor().top();

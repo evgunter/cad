@@ -108,6 +108,8 @@ mod door_at_rest;
 mod drawn_on_face;
 #[path = "drive.rs"]
 mod drive;
+#[path = "dropped_files.rs"]
+mod dropped_files;
 #[path = "each_member.rs"]
 mod each_member;
 #[path = "edge_pick.rs"]
@@ -162,6 +164,8 @@ mod mirror_authoring;
 mod named_press;
 #[path = "named_source.rs"]
 mod named_source;
+#[path = "narrow_window.rs"]
+mod narrow_window;
 #[path = "one_mate.rs"]
 mod one_mate;
 #[path = "placement_editor.rs"]

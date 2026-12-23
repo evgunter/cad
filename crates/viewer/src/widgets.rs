@@ -15,12 +15,13 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are thirty — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are thirty-two — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
 //! which lays a sentence out without drawing it; [`message_floor`] and
-//! [`widest_number`], which measure the width it is laid out at;
+//! [`widest_number`], which measure the width it is laid out at, with
+//! `overrun` and [`column_left`], which measure what its column leaves it;
 //! [`number_text`], [`number_field`] and [`count_field`], which render
 //! and build rather than draw;
 //! [`unit_choices`], which reads the unit table for a chooser;
@@ -198,7 +199,7 @@ pub(crate) fn commit_row_as(
     commit: Commit<'_>,
     between: impl FnOnce(&mut egui::Ui),
 ) -> Closing {
-    ui.horizontal_wrapped(|ui| {
+    row(ui, |ui| {
         let commit = match commit {
             Commit::Drawn(words, blocked) => {
                 Some(gated(ui, egui::Button::new(words), blocked, None))
@@ -559,9 +560,64 @@ fn wrapped_in_region(
     text.into().into_galley(
         ui,
         Some(mode),
-        ui.available_width().max(message_floor(ui)),
+        (ui.available_width() - overrun(ui)).max(message_floor(ui)),
         egui::FontSelection::Default,
     )
+}
+
+/// The tag a [`column`] is found by.
+const COLUMN: &str = "a pane's column";
+
+/// **A pane's column**: `add`, in a region whose right-hand edge its rows
+/// and its sentences keep to, whatever is drawn past it.
+///
+/// A control drawn past the edge of an `egui::Ui` widens it, and all that
+/// is drawn in it after wraps at the wider edge, so without this one long
+/// row carries every row under it out of view. A region that is widened
+/// so that it scrolls sideways (the toolbar, `crate::app`'s `sideways`)
+/// is no column.
+pub(crate) fn column<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let tagged = egui::UiStackInfo::default().with_tag(COLUMN);
+    ui.scope_builder(egui::UiBuilder::new().ui_stack_info(tagged), add)
+        .inner
+}
+
+/// **How far past its [`column`]'s right-hand edge `ui` has been
+/// widened**, in points: nothing outside a column. The edge is the
+/// narrowest that `ui` and the regions between it and the column began
+/// with.
+fn overrun(ui: &egui::Ui) -> f32 {
+    let widened = ui.max_rect().right();
+    let mut edge = widened;
+    for region in ui.stack().iter() {
+        edge = edge.min(region.max_rect.right());
+        if region.info.tags.contains(COLUMN) {
+            return widened - edge;
+        }
+    }
+    0.0
+}
+
+/// **What is left of `ui` inside its column**: its room, less what it has
+/// been widened by ([`overrun`]).
+pub(crate) fn column_left(ui: &egui::Ui) -> egui::Rect {
+    let mut rect = ui.available_rect_before_wrap();
+    rect.max.x = (rect.right() - overrun(ui)).max(rect.left());
+    rect
+}
+
+/// **A row of controls, whole in a pane of any width**: one that does not
+/// fit beside the last starts a line of its own, at the edge the column
+/// began with ([`column_left`]). Every row of a pane that ends in a button
+/// or a choice is drawn by this: a value past the edge can be scrolled to,
+/// and a button past it says half of what it does.
+pub(crate) fn row<R>(
+    ui: &mut egui::Ui,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let room = egui::vec2(column_left(ui).width(), ui.spacing().interact_size.y);
+    let layout = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true);
+    ui.allocate_ui_with_layout(room, layout, add)
 }
 
 /// **The narrowest width a [`message`] is laid out at**: the widest
@@ -3142,7 +3198,9 @@ pub(crate) const WAITS_FOR_THE_POINTER: &str =
 ///   it. Why is said on its hover, and at the pointer from the first press
 ///   ([`WAITS_FOR_THE_POINTER`]). The keyboard's presses still reach it.
 ///
-/// Not for a line that wraps, which it would not wrap with.
+/// In a line that wraps it starts a new one where it does not fit. It is
+/// drawn in a region of its own, which egui does not wrap, so its width is
+/// kept from the pass before, and the first pass is drawn again.
 pub(crate) fn losing(
     ui: &mut egui::Ui,
     what: &'static str,
@@ -3150,8 +3208,23 @@ pub(crate) fn losing(
     add: impl FnOnce(&mut egui::Ui) -> egui::Response,
 ) -> bool {
     let id = egui::Id::new(("a control that loses something", what)).with(of);
+    let wide = id.with("wide");
+    let left = ui.available_size_before_wrap().x;
+    let fits = |ui: &egui::Ui| {
+        let held = ui.data(|data| data.get_temp::<f32>(wide));
+        held.is_none_or(|wide| wide <= left)
+    };
+    let fitted = fits(ui);
+    if !fitted && ui.layout().is_horizontal() && ui.layout().main_wrap() {
+        ui.end_row();
+    }
     ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
         let button = add(ui);
+        ui.data_mut(|data| data.insert_temp(wide, button.rect.width()));
+        if fits(ui) != fitted {
+            ui.ctx()
+                .request_discard("a control starts a line of its own");
+        }
         let told = id.with("told why it waits");
         if arrival::waits(ui, id, button.rect) && button.enabled() {
             let faded = ui.visuals().panel_fill.gamma_multiply(0.6);
@@ -3297,6 +3370,8 @@ mod roster_tests {
             "wrapped_in_region",
             "message_floor",
             "widest_number",
+            "overrun",
+            "column_left",
             "number_text",
             "number_field",
             "count_field",
@@ -6955,10 +7030,34 @@ fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
     held.unwrap_or(pncad::geom_core::Notation::CANONICAL)
 }
 
-/// An offer's button, its label whole: one too long for what is left of
-/// the row starts a row of its own, and wraps where it is wider than a
-/// row.
-fn offer_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+/// **A row whose words stay inside the region, whatever its `lead`
+/// takes**: `lead`'s controls, tops aligned, then `said` (a
+/// [`message`] or a [`sentence`]) beside them while it has half the row
+/// there, and on a line of its own, at the whole width, where it has not.
+/// A sentence beside controls is laid out in what they leave it, and
+/// never under its floor, so without the second line a long control pushes
+/// it past the edge.
+pub(crate) fn led<R>(
+    ui: &mut egui::Ui,
+    lead: impl FnOnce(&mut egui::Ui),
+    said: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let row = egui::vec2(column_left(ui).width(), ui.spacing().interact_size.y);
+    let beside = egui::Layout::left_to_right(egui::Align::TOP).with_main_wrap(true);
+    ui.allocate_ui_with_layout(row, beside, |ui| {
+        lead(ui);
+        if ui.available_size_before_wrap().x < row.x / 2.0 {
+            ui.end_row();
+        }
+        said(ui)
+    })
+    .inner
+}
+
+/// A button in a wrapping row, its label whole: one too long for what is
+/// left of the row starts a row of its own, and wraps where it is wider
+/// than a row.
+pub(crate) fn whole_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
     let font = egui::TextStyle::Button.resolve(ui.style());
     let wide = ui
         .painter()
@@ -6996,8 +7095,8 @@ fn offer_labelled(
     let button = |ui: &mut egui::Ui| {
         let label = offer.label()?;
         Some(match act {
-            Some(act) => offer_button(ui, act).on_hover_text(label),
-            None => offer_button(ui, label),
+            Some(act) => whole_button(ui, act).on_hover_text(label),
+            None => whole_button(ui, label),
         })
     };
     match offer {

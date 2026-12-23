@@ -85,6 +85,7 @@ pub use crate::forms::FieldWriting;
 #[cfg(all(any(test, feature = "test-support"), not(target_family = "wasm")))]
 #[doc(hidden)]
 pub mod drive;
+mod dropped;
 mod leave;
 mod page;
 
@@ -180,6 +181,10 @@ fn container_kind_title(kind: ContainerKind) -> &'static str {
 /// edited. It is the same whatever the graph holds, so a node made moves
 /// nothing under the pointer. The graph pans and zooms in it.
 const GRAPH_SHARE: f32 = 0.28;
+
+/// The side panel's share of the window's width, where that is room for a
+/// sentence ([`side_share`]).
+const SIDE_SHARE: f32 = 0.34;
 
 /// **The most of the model stack the Variables pane is auto-given**:
 /// sized to its rows up to this; past it the pane scrolls its own rows.
@@ -2747,16 +2752,17 @@ impl ViewerApp {
             .show(ctx, |ui| {
                 let listed = frame::requirement_rows(requirements, self.session.notation());
                 for row in &listed {
-                    ui.horizontal_top(|ui| {
+                    let lead = |ui: &mut egui::Ui| {
                         ui.label(toned(row.judged.word(), &self.theme, row.judged.tone()));
-                        if ui
-                            .button(&row.button)
+                        if crate::widgets::whole_button(ui, &row.button)
                             .on_hover_text("select this requirement")
                             .clicked()
                         {
                             let select = crate::session::Selection::Node(row.node);
                             ops.push(SessionOp::Follow(select));
                         }
+                    };
+                    crate::widgets::led(ui, lead, |ui| {
                         crate::widgets::message(ui, &row.said);
                     });
                     if let Some(why) = &row.why {
@@ -2797,23 +2803,25 @@ impl ViewerApp {
                         // is the committed document's.
                         let current = self.session.current();
                         for row in frame::check_rows(report, landed, current) {
-                            ui.horizontal_top(|ui| {
+                            let mut selected = false;
+                            let lead = |ui: &mut egui::Ui| {
                                 ui.weak(row.severity.word());
-                                if ui
-                                    .button(row.button)
+                                selected = crate::widgets::whole_button(ui, &row.button)
                                     .on_hover_text("select what this finding is about")
-                                    .clicked()
-                                {
-                                    ops.push(SessionOp::Follow(row.select));
-                                }
-                                let said = crate::widgets::sentence(
+                                    .clicked();
+                            };
+                            let said = crate::widgets::led(ui, lead, |ui| {
+                                crate::widgets::sentence(
                                     ui,
                                     &row.headline,
                                     self.session.doc(),
                                     None,
-                                );
-                                ops.extend(said.map(SessionOp::Follow));
+                                )
                             });
+                            ops.extend(said.map(SessionOp::Follow));
+                            if selected {
+                                ops.push(SessionOp::Follow(row.select));
+                            }
                             if let Some(offer) =
                                 crate::widgets::row_offers(ui, &row.offers, &self.theme, &loses)
                             {
@@ -3602,6 +3610,7 @@ impl eframe::App for ViewerApp {
         }
         self.sync_scene();
         let mut ops: Vec<SessionOp> = Vec::new();
+        self.take_dropped(ui.ctx(), &mut ops);
         self.take_page_answers(&mut ops);
         // The palette the chrome may switch to this frame. Collected
         // like `ops` and applied after the closures rather than
@@ -3800,6 +3809,10 @@ impl eframe::App for ViewerApp {
                 if behavior.tools.take_asked() {
                     self.tree
                         .make_active(|_, tile| matches!(tile, Tile::Pane(Pane::Properties)));
+                }
+                if !(self.split_dragged || *behavior.split_dragged) {
+                    let floor = crate::widgets::message_floor(ui);
+                    fit_side_panel(&mut self.tree, ui.available_width(), floor);
                 }
                 self.tree.ui(&mut behavior, ui);
             });
@@ -4132,7 +4145,9 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         // available size and paints into it, so a scroll container
         // around it would have nothing true to say.
         if *pane == Pane::Viewport {
+            let picture = ui.max_rect();
             self.viewport_ui(ui);
+            dropped::held_over(ui.ctx(), picture);
             return UiResponse::None;
         }
         // So is the graph: it pans and zooms its own canvas.
@@ -4146,7 +4161,9 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             let shown = egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .id_salt(tile_id)
-                .show(ui, |ui| self.variables_pane_ui(ui));
+                .show(ui, |ui| {
+                    crate::widgets::column(ui, |ui| self.variables_pane_ui(ui));
+                });
             let margin = ui.spacing().item_spacing.y * 2.0;
             *self.variables_wanted = Some(shown.content_size.y + margin);
             return UiResponse::None;
@@ -4172,11 +4189,13 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             .auto_shrink([false, false])
             .id_salt(tile_id)
             .animated(!matches!(pane, Pane::Properties))
-            .show(ui, |ui| match pane {
-                // Handled above; this arm cannot be reached.
-                Pane::Viewport | Pane::Graph | Pane::Variables => {}
-                Pane::Properties => self.properties_ui(ui),
-                Pane::View => self.view_ui(ui),
+            .show(ui, |ui| {
+                crate::widgets::column(ui, |ui| match pane {
+                    // Handled above; this arm cannot be reached.
+                    Pane::Viewport | Pane::Graph | Pane::Variables => {}
+                    Pane::Properties => self.properties_ui(ui),
+                    Pane::View => self.view_ui(ui),
+                });
             });
         UiResponse::None
     }
@@ -4367,6 +4386,43 @@ fn floating_window_room(content: egui::Rect, toolbar: egui::Rect) -> egui::Rect 
     egui::Rect::from_min_max(egui::pos2(content.left(), toolbar.bottom()), content.max)
 }
 
+/// **The side panel's share of a window `width` points wide**:
+/// [`SIDE_SHARE`], or in a narrower window as much as gives it `floor`
+/// points and the divider's, up to half. A sentence is laid out no
+/// narrower than its floor, so a panel under it cuts every one.
+fn side_share(width: f32, floor: f32) -> f32 {
+    const DIVIDER: f32 = 2.0;
+    if width > 0.0 {
+        ((floor + DIVIDER) / width).clamp(SIDE_SHARE, 0.5)
+    } else {
+        SIDE_SHARE
+    }
+}
+
+/// **Fit the side panel's width to the window's** ([`side_share`]),
+/// `width` points of it, while the panel stands beside the picture as
+/// [`initial_layout`] has it. `floor` is the least a sentence is laid out
+/// in ([`crate::widgets::message_floor`]). The caller owns the check that
+/// the user has not taken a divider over.
+fn fit_side_panel(tree: &mut Tree<Pane>, width: f32, floor: f32) {
+    let tiles = &mut tree.tiles;
+    let Some(viewport) = tiles.find_pane(&Pane::Viewport) else {
+        return;
+    };
+    let Some(row) = tiles.parent_of(viewport) else {
+        return;
+    };
+    if let Some(Tile::Container(egui_tiles::Container::Linear(linear))) = tiles.get_mut(row)
+        && linear.dir == egui_tiles::LinearDir::Horizontal
+        && let [first, side] = linear.children[..]
+        && first == viewport
+    {
+        let share = side_share(width, floor);
+        linear.shares.set_share(viewport, 1.0 - share);
+        linear.shares.set_share(side, share);
+    }
+}
+
 /// The starting layout: the viewport with a tabbed side panel, in a
 /// horizontal split with the viewport taking the larger share.
 pub fn initial_layout() -> Tree<Pane> {
@@ -4392,8 +4448,11 @@ pub fn initial_layout() -> Tree<Pane> {
     let side = tiles.insert_tab_tile(vec![stacked, view]);
     // Two thirds of the width to the viewport: the panels are this
     // unit's subject and need room to read.
-    let linear =
-        egui_tiles::Linear::new_binary(egui_tiles::LinearDir::Horizontal, [viewport, side], 0.66);
+    let linear = egui_tiles::Linear::new_binary(
+        egui_tiles::LinearDir::Horizontal,
+        [viewport, side],
+        1.0 - SIDE_SHARE,
+    );
     let root = tiles.insert_container(egui_tiles::Container::Linear(linear));
     Tree::new("viewer_tree", root, tiles)
 }

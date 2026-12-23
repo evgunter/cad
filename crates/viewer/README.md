@@ -65,6 +65,10 @@ it does not move when the selection changes.
   was open already included, and the field that a failure's button
   opens. The **View** tab can be put over it again, and stays there: a
   pick, an undo and a redo ask for nothing.
+- **A file dropped on the window is opened**, as **Open…** opens one:
+  asked about where work would be lost, and refused in the same words.
+  While it is held there, the picture says so. Of several dropped at
+  once none is opened, and the line under the toolbar says why.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made, and brings it into view in the graph once the pointer is off
   it. What an editor holds that the document does not is let go when the
@@ -333,7 +337,7 @@ does this is one value, `ViewerApp::page`.
   page only. It does not count as a save.
 - **Open…** reads the file that you choose, by the loader that a file on
   disk goes through. One that is damaged is refused, and the open
-  document stands.
+  document stands. So does a file dropped on the page.
 
 ### What serving it exposes
 
@@ -417,6 +421,7 @@ changes the rule above.
 | `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
+| `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
 | `app::page` | the file controls of a build that runs in a page |
 | `pane` | the pane bodies' parent |
@@ -828,6 +833,15 @@ the widest number fits, and never inside a number. `app.rs`,
 test holds that list. A kernel sentence is drawn by `widgets::sentence`,
 which makes each node in it a link. The toolbar does not wrap: controls
 that do not fit fold into a menu, and below the floor it scrolls.
+
+**What a press does is read whole at any width.** A row of buttons or of
+choices takes as many lines as it needs (`widgets::row`), at the width
+that its pane has (`widgets::column`), so a long row does not carry the
+ones under it out of view. A sentence that has no room beside its
+controls has a line of its own (`widgets::led`). A value may be scrolled
+to, and so may a sentence in a pane narrower than its floor. The side
+panel starts no narrower than that, up to half the window (`side_share`),
+and is the user's once a divider is dragged.
 
 ### A button that answers a fault clears it
 

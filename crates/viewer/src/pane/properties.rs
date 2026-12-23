@@ -624,7 +624,7 @@ impl ViewerBehavior<'_> {
             }),
         };
         let mut commit = None;
-        ui.horizontal(|ui| {
+        crate::widgets::row(ui, |ui| {
             let field = ui.add(egui::TextEdit::singleline(&mut draft.text).desired_width(120.0));
             let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let name = VarName::new(draft.text.trim());
@@ -764,7 +764,7 @@ impl ViewerBehavior<'_> {
                 self.drafts.new_variable_offer = None;
             }
         }
-        ui.horizontal(|ui| {
+        crate::widgets::row(ui, |ui| {
             crate::widgets::door_field(
                 ui,
                 egui::TextEdit::singleline(&mut self.drafts.new_variable_name)
@@ -1539,7 +1539,7 @@ impl ViewerBehavior<'_> {
                     .iter()
                     .map(|(row, name)| (row, name.as_str()))
                     .collect();
-                ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
+                crate::widgets::row(ui, |ui| self.offer_doors(ui, node, &tagged));
             }
         });
         // The refused text is said by the held row, once, under its
@@ -1954,7 +1954,7 @@ impl ViewerBehavior<'_> {
         }
         let mut commit = None;
         let mut cancel = false;
-        ui.horizontal(|ui| {
+        crate::widgets::row(ui, |ui| {
             let Some(draft) = self.drafts.name_draft.as_mut() else {
                 return;
             };
@@ -2208,7 +2208,7 @@ impl ViewerBehavior<'_> {
 pub(crate) fn bound_shape_row(ui: &mut egui::Ui, claim: &Claim) -> Option<BoundShape> {
     let held = claim.shape();
     let mut chosen = held;
-    ui.horizontal(|ui| {
+    crate::widgets::row(ui, |ui| {
         ui.label("must be");
         for &(shape, label) in crate::combine::shape_choices(claim) {
             ui.radio_value(&mut chosen, shape, label);
@@ -2403,7 +2403,7 @@ pub(crate) fn placement_controls(
         return clicks;
     }
     for mate in constraints.iter().filter(|held| held.is_mate) {
-        ui.horizontal(|ui| {
+        crate::widgets::row(ui, |ui| {
             ui.label(&mate.said);
             let removes = crate::widgets::losing(ui, "remove mate", mate.mate, |ui| {
                 ui.small_button(REMOVE_CONSTRAINT)
@@ -2441,7 +2441,7 @@ pub(crate) fn relation_rows(
     let mut opened = None;
     ui.weak(direction.heading());
     for row in rows {
-        ui.horizontal_wrapped(|ui| {
+        crate::widgets::row(ui, |ui| {
             ui.label(direction.seat(row.seat));
             for entry in &row.entries {
                 related_entry(ui, on_screen, entry, ops);
@@ -2502,7 +2502,7 @@ fn drawn_on_ui(
         return None;
     };
     let mut opened = None;
-    ui.horizontal_wrapped(|ui| {
+    crate::widgets::row(ui, |ui| {
         if profile.on.is_none() {
             ui.label("drawn free, in its own coordinates");
         }
@@ -3019,7 +3019,7 @@ fn edit_doors<'r>(
         return None;
     }
     let mut clicked = None;
-    ui.horizontal_wrapped(|ui| {
+    crate::widgets::row(ui, |ui| {
         for (i, var) in variables.iter().enumerate() {
             if i > 0 {
                 ui.weak(EDIT_DOOR_SEPARATOR);
