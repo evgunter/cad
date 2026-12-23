@@ -308,8 +308,9 @@ impl<T: Copy> Banked<T> {
     /// end: one some later branch's tube turns out to hold was a wasted
     /// march, not the operation's refusal. An arc refused at its tube
     /// ([`at_the_tube`]) is refused once: a later seed on its traced
-    /// states ([`on_the_trace`]) waits for the end, where that refusal answers for it if its own seed is still
-    /// held by no tube, and where the seed is traced itself if it is.
+    /// states ([`on_the_trace`]) waits for the end, where that refusal
+    /// answers for it if its own seed is still held by no tube, and where
+    /// the seed is traced itself if it is.
     pub(crate) fn closed_loops<const M: usize, const N: usize, S>(
         &mut self,
         ends: &Ends<'_, S, M, N>,

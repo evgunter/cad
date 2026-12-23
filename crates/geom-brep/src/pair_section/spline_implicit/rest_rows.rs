@@ -898,12 +898,14 @@ fn rim_rests(s: f64, rise: f64, lean: [f64; 3], held: Held) -> bool {
     .is_ok()
 }
 
-/// Whether `f64` places the end of a rim of size `s` whose wall leans by
-/// `least` there: it is placed by `φ`'s sign within ε of it, where `φ`'s
-/// value is about `ε·least`, and its rounding grows with `s`. Under this, a
-/// pose whose coordinates `f64` holds exactly is placed and the same pose
-/// turned is not.
-fn placed(s: f64, least: f64) -> bool {
+/// Whether `f64` covers a rim of size `s` whose wall leans by `least` at
+/// its shallowest. The rim runs along a side of the wall, and is read as
+/// that side's piece where every zero beside it lies within ε of it: within
+/// `|φ|`'s bound along the side over the slope across it
+/// (`crate::ssi::boundary`'s `side_cover`). The bound is `φ`'s rounding,
+/// which grows with `s`. Under this, a pose whose coordinates `f64` holds
+/// exactly is covered and the same pose turned is not.
+fn covered(s: f64, least: f64) -> bool {
     geom_core::Tol::witness().eps() * least >= 1e-14 * s
 }
 
@@ -945,7 +947,7 @@ fn a_rim_leaning_least_at_an_end_certifies_however_it_is_held() {
         [0.03, 1.0, 0.03],
         [1e-3, 0.5, 1.0],
     ] {
-        if !placed(1.0, f64::min(lean[0], lean[2])) {
+        if !covered(1.0, f64::min(lean[0], lean[2])) {
             continue;
         }
         for held in HELD {
@@ -960,7 +962,7 @@ fn a_rim_leaning_least_at_an_end_certifies_however_it_is_held() {
 /// or a refusal, and at ε 1e-6 and 1e-9 no fewer certify than the counts
 /// below.
 ///
-/// A pose is asked where its end is [`placed`].
+/// A pose is asked where `f64` covers its rim ([`covered`]).
 #[test]
 fn a_leaning_rims_answer_does_not_turn() {
     let eps = geom_core::Tol::witness().eps();
@@ -968,7 +970,7 @@ fn a_leaning_rims_answer_does_not_turn() {
     for s in [0.01, 1.0, 100.0] {
         for rise in [0.0, 0.1, 0.5, 1.2] {
             for t in [0.3, 0.03, 1e-3] {
-                if !placed(s, t) {
+                if !covered(s, t) {
                     continue;
                 }
                 for lean in [[t, 0.5, 1.0], [1.0, 0.5, t], [t, 1.0, t], [t, t, t]] {
