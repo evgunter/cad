@@ -2464,7 +2464,12 @@ fn circles_on_one_sphere_meet_at_the_certified_scalar() {
             v(conic_k.frame().u_ref()),
         )
     };
-    let mid = |x: Interval| geom::bracket_mid((geom_core::Bounds::lo(x), geom_core::Bounds::hi(x)));
+    let mid = |x: Interval| {
+        geom::bracket_mid((
+            geom_core::test_support::RawEnds::lo(x),
+            geom_core::test_support::RawEnds::hi(x),
+        ))
+    };
     for tilt in [1e-2, 1e-3, 3e-4] {
         let (a, b) = circles_on_one_sphere(tilt);
         let span = (0.05, TAU - 0.05);
@@ -3628,5 +3633,128 @@ fn a_segment_across_both_branches_of_an_ellipse_is_never_read_as_one_meeting() {
                 );
             }
         }
+    }
+}
+
+/// The ellipse `(2, 1)`'s arc about `0.4`, and one of the ellipse
+/// `(0.7, 0.3)` about its point at `0.2`, stood `gap` zeros off the first
+/// along its outward normal there, tangent to it but for the turns
+/// `tilt` about the tangent and `10⁻⁴` about the normal, on the first's
+/// side (`same`) or across from it.
+fn beside(gap: f64, same: bool, tilt: f64) -> (Curve3<f64>, Curve3<f64>) {
+    let turn = |v: Vec3<f64>, k: Vec3<f64>, t: f64| {
+        v * t.cos() + k.cross(v) * t.sin() + k * (k.dot(v) * (1.0 - t.cos()))
+    };
+    let a = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 2.0, 1.0);
+    let along = a.deriv(0.4).normalize();
+    let out = along.cross(Vec3::unit_z());
+    let own = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 0.7, 0.3);
+    let (d, side) = (own.deriv(0.2).normalize(), if same { 1.0 } else { -1.0 });
+    let dn = d.cross(Vec3::unit_z());
+    let to = |v: Vec3<f64>| {
+        let flat = along * v.dot(d) + out * (side * v.dot(dn)) + Vec3::unit_z() * (side * v.z);
+        turn(turn(flat, along, tilt), out, 1e-4)
+    };
+    let centre = a.eval(0.4) + out * (gap * ZERO) - to(own.eval(0.2) - Point3::origin());
+    let (axis, u) = (to(Vec3::unit_z()), to(Vec3::unit_x()));
+    let b = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(centre, axis.normalize(), u.normalize()),
+        geom_core::Size::fixture(0.7),
+        geom_core::Size::fixture(0.3),
+    ));
+    (a, b)
+}
+
+/// **Two ellipse arcs that pass by each other past the band have no
+/// meeting** (`pose::window`, an arc no ring bounds): twelve and thirty
+/// zeros apart back to back, either way round. The
+/// carrier's second-order reading clears the pass; the span's walk alone
+/// needs pieces shorter than the gap and runs out of them. Red where a
+/// point beside the span has the span read in the carrier's place.
+#[test]
+fn ellipse_arcs_back_to_back_past_the_band_do_not_meet() {
+    for gap in [12.0, 30.0] {
+        let (a, b) = beside(gap, false, 0.0);
+        let (sa, sb) = ((-0.1, 1.0), (-0.4, 0.9));
+        for (x, y) in [((&a, sa), (&b, sb)), ((&b, sb), (&a, sa))] {
+            let got = meets(x, y);
+            assert!(
+                matches!(&got, Ok(m) if m.points.is_empty()),
+                "{gap} zeros apart: {got:?}"
+            );
+        }
+    }
+}
+
+/// **A crossing just before a span's end is met though the carriers cross
+/// again just past it** (`curve_pair::meet`): a circle crosses an ellipse by its tip
+/// at under a hundredth of a milliradian, tilted a millionth, and crosses
+/// it again within a tenth of a millimetre, the two under a zero apart
+/// between; the ellipse's span ends between the crossings. One meeting.
+/// A piece past the end straddles the zero of the carrier and is off the
+/// span. Red where a piece is not read off the span (`Read::OffSpan`).
+#[test]
+fn a_crossing_before_an_end_is_met_though_the_carriers_cross_again() {
+    let b = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Size::fixture(3.0),
+        geom_core::Size::fixture(0.5),
+    ));
+    let mut lost = Vec::new();
+    let mut read = 0;
+    for i in 0..200 {
+        let t = 0.05 + 0.001 * f64::from(i);
+        for peak in [0.3, 0.8] {
+            for frac in [0.0, 0.02, 0.2] {
+                let k: f64 = 0.3;
+                let d1 = b.deriv(t);
+                let speed = d1.norm();
+                let bend = d1.cross(b.deriv2(t)).norm() / speed.powi(3);
+                let ra = 1.0 / (bend + k);
+                let turn = (2.0 * k * peak * ZERO).sqrt();
+                let (tan, tilt) = (d1 / speed, 1e-6_f64);
+                let inward = Vec3::unit_z().cross(tan);
+                let dir = tan * turn.cos() - inward * turn.sin();
+                let to = Vec3::unit_z().cross(dir) * tilt.cos() + Vec3::unit_z() * tilt.sin();
+                let a = Curve3::circle(
+                    b.eval(t) + to * ra,
+                    dir.cross(to),
+                    geom_core::Size::fixture(ra),
+                    Vec3::zero() - to,
+                );
+                let on = (12.0 * ZERO + frac * 2.0 * turn / k) / speed;
+                let sb = Span::new(&b, (t - 1.0, t + on));
+                let sa = Span::new(&a, (-0.01, 0.8));
+                read += 1;
+                match crate::curve_pair::meet(&sa, &sb, band()) {
+                    Ok(met) if met.points.len() == 1 => {}
+                    got => lost.push(format!(
+                        "t {t} peak {peak} on {frac}: {:?}",
+                        got.map(|m| m.points.len()).map_err(|e| e.fault)
+                    )),
+                }
+            }
+        }
+    }
+    assert!(
+        lost.is_empty(),
+        "{} of {read}: {:#?}",
+        lost.len(),
+        &lost[..lost.len().min(4)]
+    );
+}
+
+/// **An arc passing just past another's end is off it**
+/// (`pose::window`, "Off there is off `b`'s span"): two ellipse arcs
+/// thirty zeros apart where they come nearest, the second starting thirty
+/// zeros of arc past there, so its carrier runs on beside the first and
+/// its span does not. Red where the span's walk is not read.
+#[test]
+fn an_ellipse_arc_ending_just_short_of_a_pass_does_not_meet() {
+    let (a, b) = beside(30.0, true, 0.05);
+    let (sa, sb) = ((-0.1, 1.0), (0.2 + 30.0 * ZERO / b.deriv(0.2).norm(), 1.0));
+    for (x, y) in [((&a, sa), (&b, sb)), ((&b, sb), (&a, sa))] {
+        let got = meets(x, y);
+        assert!(matches!(&got, Ok(m) if m.points.is_empty()), "{got:?}");
     }
 }
