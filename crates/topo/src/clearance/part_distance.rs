@@ -641,6 +641,37 @@ fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 
     if least.is_finite() { least } else { 0.0 }
 }
 
+/// PROTOTYPE: the gap between a piece and a spline cell along the cell's
+/// middle normal, each read by its mean value, from below.
+fn across_a_normal(
+    carrier: &geom::Curve3<Interval>,
+    (t0, t1): (f64, f64),
+    surface: &geom::Surface<Interval>,
+    cell: Cell,
+) -> f64 {
+    let geom::Surface::Nurbs(net) = surface else {
+        return 0.0;
+    };
+    let Some((su, sv, _)) = net.rect_jet(cell.u, cell.v) else {
+        return 0.0;
+    };
+    let mid = |v: geom_core::Vec3<Interval>| v.map(place_mid);
+    let n = mid(su).cross(mid(sv));
+    let Ok((n, _)) = n.checked_direction() else {
+        return 0.0;
+    };
+    let n = n.map(Interval::from_f64);
+    let from = |(a, b): (f64, f64)| {
+        let m = Interval::from_f64(geom::mid_param(a, b));
+        (m, Interval::from_bounds(a, b) - m)
+    };
+    let ((tm, dt), (um, du), (vm, dv)) = (from((t0, t1)), from(cell.u), from(cell.v));
+    let rate = carrier.deriv(Interval::from_bounds(t0, t1));
+    let on = surface.point_jet(place_mid(um), place_mid(vm)).point;
+    let gap = (carrier.eval(tm) - on).dot(n) + rate.dot(n) * dt - su.dot(n) * du - sv.dot(n) * dv;
+    lo(gap.abs() / n.norm())
+}
+
 /// `h` kept where it is the least distance found yet.
 fn keep_least(h: Interval, high: &mut Option<Interval>) {
     if high.is_none_or(|best| hi(h) < hi(best)) {
@@ -722,7 +753,7 @@ pub(super) fn distance_to_face(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Read {
-    read_to_face(at, w, boundary, region, band, STALL_CUTS)
+    read_to_face(at, w, boundary, region, band, std::env::var("CAD_STALL").ok().and_then(|s| s.parse().ok()).unwrap_or(STALL_CUTS))
 }
 
 /// [`distance_to_face`], stopped at the band after `stall` idle cuts in a
@@ -846,6 +877,12 @@ pub(super) fn read_to_face(
         let mut low = lo(separation(&piece.enc, &cell.enc))
             .max(piece.floor)
             .max(floor);
+        if !past_the_band(low, band)
+            && std::env::var_os("CAD_NORMAL").is_some()
+            && let (PartAt::Edge(carrier, _), Some(t)) = (at, piece.t)
+        {
+            low = low.max(across_a_normal(carrier, t, w.surface, cell));
+        }
         // An undecided cell of a plane face is read as the face's part of
         // it where the box does not part the pair ([`Regions::part`]):
         // every point of the face in the cell lies in that part, so the
@@ -885,6 +922,7 @@ pub(super) fn read_to_face(
             });
         let low = least.map_or(high_at, |(_, l)| l.min(high_at));
         if past_the_band(low, band) {
+            if std::env::var_os("CAD_CUTS").is_some() { eprintln!("CUTS clear {cuts}"); }
             return Read::Clear;
         }
         // With no pair live the low is `high_at`: unbounded where no
