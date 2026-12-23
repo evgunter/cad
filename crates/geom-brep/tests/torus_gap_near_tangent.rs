@@ -824,7 +824,7 @@ fn read_at<T: geom_brep::ScalarLanes>(
 
 /// **No other scalar reads the opposite side.** Each pose beside a
 /// tangency, read over its own point (a dual, a box of no width, a symbol,
-/// a dual over the box) and over a box about every number it stores: a
+/// a dual over the box, and a probe where that feature is on) and over a box about every number it stores: a
 /// definite answer is never the other side from the pose's true gap, and
 /// `f64`'s own is the dual's.
 #[test]
@@ -857,6 +857,8 @@ fn no_other_scalar_reads_the_side_the_gap_contradicts() {
                 read_at(&pose, band, |x| Dual::variable(point(x))),
             ),
             ("a box of 0.1 ε", read_at(&pose, band, wide)),
+            #[cfg(feature = "probe")]
+            ("a probe", read_at(&pose, band, geom_core::Probe)),
         ] {
             let counts = definite.entry(name).or_default();
             let Some(tangent) = got else { continue };
