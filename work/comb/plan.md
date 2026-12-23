@@ -123,9 +123,8 @@ S-DUP's, numbers kept, moved here when S-DUP closed on 2026-09-28
 - **Rows are cheap and many; batch them.** One lane takes several rows in
   one crate, and a batch lands as one PR (Ev, 2026-09-26: combine units to
   spare CI).
-- **Hosted CI gates.** The local-CI-while-hosted-queues arrangement
-  (Ev, 2026-09-26) ended when hosted CI recovered: no `[skip ci]` on a
-  code change.
+- **No `[skip ci]` on a code change.** Verification is
+  `docs/prompts/implementer-discipline.md` §2.
 
 No exit criteria are set: the program closes when its slate is empty.
 

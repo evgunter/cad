@@ -2,12 +2,13 @@
 id: a-spline-walls-crossing-arm-is-read-only-where-the-reach-is-an-exact-number-so-a-lofts-finish-parts-the-lanes
 kind: issue
 title: A spline wall's crossing arm is read only where the reach and the edge's middle are exact numbers, so an unmoved loft's finish parts the box lane from the witness
-status: review
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: E
 branch: boxfinish/contact-crossing-splits-the-lanes
 pr: 9839
+closed: 2026-12-23
 ---
 
 Found by the switch's deletion (`delete-the-box-scalar-sweep-leaf-switch`), which it blocks. Measured at
@@ -44,7 +45,9 @@ through it. One number's bracket is that number, so `f64` reads what it read.
   answered only where every member is. PR 9839's review found the lanes parting where the box answered
   such a crease and the witness, its reach past it, did not. The other way round stays as main has it:
   where the witness's reach ends short of the crease and the box's takes it in, the witness logs the
-  crossing and the box the touch, with no escalation, and the leaf does not certify.
+  crossing and the box the touch, with no escalation, and the leaf does not certify. The touch logged
+  for an edge nobody decided is its own row, filed and scheduled by PR 9843:
+  `an-undecided-contact-piece-is-logged-as-a-decided-touch-so-an-unread-crease-passes-in-silence`.
 - **It also closes** ENCL's
   `an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point`, whose text had the
   direction the other way (the reach's upper end): a flat chart's arm is its reach, so the upper end
@@ -53,3 +56,10 @@ through it. One number's bracket is that number, so `f64` reads what it read.
   (`a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided`). What the
   arm owes `lever-arms-read-as-f64-bounds-still-enter-lever-t` is unchanged: it still enters `T` as an
   `f64` bound.
+
+## Closed
+
+2026-12-23, PR 9839. One review and a delta on the merged head, no MAJOR. On the switch deletion's
+tree all three straight lofts (`loft_placed`, `loft_other`, `loft_other_union`) certify in one leaf.
+Three rows the delta asks for (an infinite upper end with a crease, a reach whose lower end is not
+positive, a crease exactly on the upper end) ride on PR 9843, which stacks on this one.

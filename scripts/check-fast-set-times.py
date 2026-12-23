@@ -529,7 +529,8 @@ def report_selftest(root: Path, tokens: set[str]) -> None:
             rc = f()
         return rc, out.getvalue()
 
-    old_cwd, old_target = os.getcwd(), os.environ.pop("CARGO_TARGET_DIR", None)
+    old_cwd, old_target = os.getcwd(), os.environ.get("CARGO_TARGET_DIR")
+    os.environ["CARGO_TARGET_DIR"] = str(root / "built-elsewhere")  # no report is read there
     old_runner_temp = os.environ.pop("RUNNER_TEMP", None)
     old_summary = os.environ.pop("GITHUB_STEP_SUMMARY", None)
     os.chdir(root)
@@ -628,7 +629,9 @@ def report_selftest(root: Path, tokens: set[str]) -> None:
         os.chdir(old_cwd)
         for k, v in (("CARGO_TARGET_DIR", old_target), ("RUNNER_TEMP", old_runner_temp),
                      ("GITHUB_STEP_SUMMARY", old_summary)):  # fmt: skip
-            if v is not None:
+            if v is None:
+                os.environ.pop(k, None)
+            else:
                 os.environ[k] = v
 
 
