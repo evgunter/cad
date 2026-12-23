@@ -986,3 +986,75 @@ fn zz_interior_carrier_far_from_its_arc() {
         }
     }
 }
+
+/// `z = f(x, y)` on `[x0, x1] × [y0, y1]`, linear in `x`, C0 quadratic in
+/// `y`: `f`'s Bernstein heights at the two sides.
+fn two_sided(x: (f64, f64), y: (f64, f64), lo: &[f64], hi: &[f64]) -> NurbsSurface<f64> {
+    let n = lo.len();
+    let m = (n - 1) / 2;
+    let mut kv = vec![0.0, 0.0, 0.0];
+    for i in 1..m {
+        let t = i as f64 / m as f64;
+        kv.extend([t, t]);
+    }
+    kv.extend([1.0, 1.0, 1.0]);
+    let mut c = Vec::new();
+    for (x, hs) in [(x.0, lo), (x.1, hi)] {
+        for (j, h) in hs.iter().enumerate() {
+            c.push(Point3::new(x, y.0 + (y.1 - y.0) * j as f64 / (n - 1) as f64, *h));
+        }
+    }
+    NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        KnotVector::clamped(kv, 2).unwrap(),
+        c,
+        vec![1.0; 2 * n],
+    )
+    .unwrap()
+}
+
+/// Round two's attacks.
+#[test]
+fn zz_round2() {
+    let e = eps();
+    let show = |what: String, wall: &NurbsSurface<f64>, span: (f64, f64)| {
+        let g = format!("{:?}", declared(wall, span));
+        let g = if g.starts_with("Ok") { "OK".to_owned() } else { g[..g.len().min(110)].to_owned() };
+        println!("R2 {e:e} {what}: {g}");
+    };
+    for s in [0.1, 1e-3] {
+        for c in [0.14, -0.14, 0.45, -0.45] {
+            let (l, h) = ([c * e; 3], [s + c * e; 3]);
+            show(format!("nonode slope {s} c {c}"), &two_sided((0.0, 1.0), (0.0, 1.0), &l, &h), (0.0, 1.0));
+        }
+    }
+    // The exact section the diagonal from the corner to `0.9/k` m in.
+    for k in [15.0, 20.0, 100.0, 1000.0] {
+        for (x0, w) in [(0.0, "side"), (-1.0, "interior")] {
+            let row = |x: f64| [k * e * x, k * e * x - 0.45 * e, k * e * x - 0.9 * e];
+            show(format!("diagonal {:.4} m deep, {w}", 0.9 / k), &two_sided((x0, 1.0), (0.0, 1.0), &row(x0), &row(1.0)), (0.0, 1.0));
+        }
+    }
+    // The fold with its row on the side: two dips, or two lifts, of 0.45 ε.
+    for (sg, w) in [(-1.0, "two arcs, each off the row and back"), (1.0, "a zero at the ends and middle alone")] {
+        for k in [20.0, 800.0] {
+            let d = [0.0, sg * 0.9 * e, 0.0, sg * 0.9 * e, 0.0];
+            let far = d.map(|h| k * e + h);
+            show(format!("row fold slope {k} eps, {:.5} m deep, {w}", 0.45 / k), &two_sided((0.0, 1.0), (0.0, 1.0), &d, &far), (0.0, 1.0));
+        }
+    }
+    // A node at the corner, z = kappa x y + rho + dips growing as y.
+    let kap = 0.05;
+    for rho in [0.0, 0.9, -0.9] {
+        for dip in [0.0, 0.5, 5.0, 50.0] {
+            for (y0, y1) in [(0.0, 1.0), (-1.0, 0.0)] {
+                let m = 4;
+                let ys: Vec<f64> = (0..=2 * m).map(|j| y0 + (y1 - y0) * j as f64 / (2 * m) as f64).collect();
+                let lo: Vec<f64> = ys.iter().enumerate().map(|(j, y)| rho * e - if j % 2 == 1 { 2.0 * dip * e * kap * y } else { 0.0 }).collect();
+                if lo.iter().any(|h| h.abs() > e) { continue; }
+                let hi: Vec<f64> = lo.iter().zip(&ys).map(|(l, y)| l + kap * y).collect();
+                show(format!("node rho {rho} dips {dip} eps deep, y [{y0},{y1}]"), &two_sided((0.0, 1.0), (y0, y1), &lo, &hi), (y0, y1));
+            }
+        }
+    }
+}

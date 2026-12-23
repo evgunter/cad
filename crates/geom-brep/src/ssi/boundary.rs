@@ -1505,6 +1505,36 @@ pub(crate) fn side_stretch<T: CertifiedBounds>(
     covered() || stretch_clear(across, reader, (side, r), SIDE_SIGN_HALVINGS)
 }
 
+/// Prototype: designers A's and B's rule for a carrier that is the row: the
+/// row decided Zero and the slope across one-signed, with A's closed cover
+/// where `closes`.
+pub(crate) fn side_stretch_monotone<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    across: Across<'_>,
+    reader: &super::section::SectionReader,
+    (side, domain): (ChartSide, UvRect),
+    r: UvRect,
+    band: Band,
+    closes: bool,
+) -> bool {
+    let Reading::Within(sup) = read_stretch_by(reader, (side, r), band.zero()) else {
+        return false;
+    };
+    let along_u = side.fixed == ChartAxis::U;
+    if closes {
+        !matches!(
+            side_cover(boxes, &|w, u| across(Some(w), u), (side, domain), r, sup, band),
+            SideCover::Spills
+        )
+    } else {
+        let count = 1u32 << STRIP_PIECES_LOG2;
+        let signs: Vec<_> = (0..count)
+            .map(|k| sign(across(cut_along(side, r, nth_piece(along(side, r), count, k)).window(), along_u)))
+            .collect();
+        signs[0].is_some() && signs.iter().all(|s| *s == signs[0])
+    }
+}
+
 /// Prototype: [`side_stretch`] with the pair read by the node's value, `c`
 /// the node's place along the side.
 pub(crate) fn side_stretch_about<T: CertifiedBounds>(

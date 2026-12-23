@@ -87,7 +87,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point2};
 
 use super::ChartAxis;
 use super::boundary::{
-    ChartEnd, ChartSide, Reading, SIDES, cut_along, read_stretch_by, side_stretch, side_stretch_about,
+    ChartEnd, ChartSide, Reading, SIDES, cut_along, read_stretch_by, side_stretch, side_stretch_about, side_stretch_monotone,
 };
 use super::certify::ChartWindow;
 use super::enclose::{
@@ -419,6 +419,12 @@ enum Piece {
     /// transverse enclosure and the count of the piece in it are not
     /// read, the node's four arcs meeting in it.
     Node,
+}
+
+/// Prototype switch: `Some(true)` for A's rule, `Some(false)` for B's.
+fn proto_m() -> Option<bool> {
+    static B: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    *B.get_or_init(|| std::env::var("PROTO_M").ok().map(|v| v == "A"))
 }
 
 /// Prototype switch.
@@ -911,6 +917,41 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
     let piece_at = |k: usize| {
         if windows[k].0.node {
             return Ok(Piece::Node);
+        }
+        if let Some(mode) = proto_m() {
+            let r = clipped[k];
+            let (t0, t1) = windows[k].0.ends;
+            let held = SIDES.into_iter().find(|&side| {
+                // The carrier is the side: nine points of its image, within
+                // ε of it in metres.
+                let tied = r.window().is_some_and(|w| {
+                    let speed = boxes.speed_sup(w, side.fixed == ChartAxis::U);
+                    (0..=8).all(|i| {
+                        let q = at(t0 + (t1 - t0) * f64::from(i) / 8.0);
+                        (split(q, side).0 - edge_at(side, domain)).abs() * speed <= band.zero()
+                    })
+                });
+                tied && on_side(r, domain, side)
+                    && reader_of(&readers, side).is_some_and(|reader| {
+                        side_stretch_monotone(
+                            boxes,
+                            &|w, along_u| partner.partial(boxes, w, along_u),
+                            reader,
+                            (side, domain),
+                            r,
+                            band,
+                            mode,
+                        )
+                    })
+            });
+            if let Some(side) = held {
+                return Ok(Piece::Side(side));
+            }
+            return match boundary_zeros(boxes, partner, r) {
+                Some(2) => Ok(Piece::Crossing),
+                Some(n) => Err(Shortfall::Count(n)),
+                None => Err(Shortfall::Undecided),
+            };
         }
         let at_node = [
             first.0.node.then(|| (k, at(first.0.ends.0))),
