@@ -166,7 +166,7 @@ fn at_run<T: Decide>(
     let name = DIHEDRAL_WEDGE_ROWS.name;
     let lever = lever_over(sin, bend, run);
     let unread = sin.is_poison() || bend.is_poison() || run.length().is_poison();
-    if unread || !lever.length().is_poison() {
+    if unread || lever.length().is_bounded() {
         return Ok((
             decide_reported(name, Margin::levered(sin, lever), band)?,
             lever,
@@ -190,10 +190,10 @@ fn at_run<T: Decide>(
 /// the parting is never past.
 fn lever_above<T: Real>(sin: T, bend: AcrossBend<T>, above: Lever<T>) -> Lever<T> {
     let lever = lever_over(sin, bend.below, above);
-    if lever.length().is_poison() {
-        above
-    } else {
+    if lever.length().is_bounded() {
         lever
+    } else {
+        above
     }
 }
 
@@ -218,9 +218,9 @@ pub(crate) fn levers<T: Decide>(
 /// crease, Zero a tangency, with the levers the sine was metered over from
 /// below and from above, the crease's below in both. The run at the
 /// station itself is read only where the run every station has does not
-/// settle a crease ([`crate::ReadAcross::run_at`]). At a point that is no station of the
-/// edge (a vertex, where a run across one edge is the face's extent off
-/// no other) the run is the faces' reach.
+/// settle a crease ([`crate::ReadAcross::run_at`]). At a point that is no
+/// station of the edge (a vertex, where a run across one edge is the
+/// face's extent off no other) the run is the faces' reach.
 ///
 /// # Errors
 ///

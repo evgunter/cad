@@ -3584,7 +3584,9 @@ mod smooth_arm_rows {
                 }
                 other => panic!("{label}: expected the pairing's refusal, got {other:?}"),
             }
-            // The offer is true: just below it, the same pose describes.
+            // The offer is true: just below it, the same edge describes. It
+            // is the face's first, and the walls beside it stand half a unit
+            // tall, inside a band this coarse, so the next may refuse.
             let (k, below) = (escalate / zero, 0.99 * quoted);
             let mut body = section_edge().body;
             *body.surface_mut(s_other).unwrap() = Surface::Cylinder {
@@ -3592,11 +3594,13 @@ mod smooth_arm_rows {
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             };
             let tighter = Band::new(below, k * below).unwrap();
-            if let Err(other) = super::describe_section_boundary(&mut body, face, tighter, tol()) {
-                panic!(
+            match super::describe_section_boundary(&mut body, face, tighter, tol()) {
+                Ok(()) => {}
+                Err(SplitFinishError::WedgeEscalated { edge: refused, .. }) if refused != edge => {}
+                Err(other) => panic!(
                     "{label}: refuses again below the offer: {other_at}",
                     other_at = other.render(geom_brep::recourse::Reading::Build)
-                );
+                ),
             }
         }
     }
