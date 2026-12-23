@@ -1913,15 +1913,12 @@ fn bevelled_plate<T: Scalar>(width: f64, phi: f64) -> Result<Body<T>, String> {
 ///   turn in band);
 /// - three times the band: built, and embedded.
 ///
-/// This is not the body that would feel which face's run the lever is
-/// read at. A bevel meets the top at a wedge near `π`, which the plane
-/// through their edge certifies by the two faces' sines summed, at
-/// about twice the bevel's width whatever the lever (the unit row
-/// `a_wide_wedge_reads_its_chord_under_the_plane_arm`). The body that
-/// would feel it is a knife edge, two faces closing at a small angle
-/// with the closing face in band at its far side. This row builds none:
-/// such bodies are built by Euler operators and not through the profile
-/// door, and unit `embed/near-run` takes them as its negatives.
+/// The certificate signs the bevel against the top by its side, at any
+/// width (the unit row
+/// `a_strip_inside_the_band_is_certified_by_its_side_at_a_wide_wedge`).
+/// A face in the band at its far side is a knife edge's, which no
+/// profile door builds: `topo`'s `near_run_bodies` builds them by Euler
+/// operators, and the asks beside what two faces share refuse them.
 ///
 /// Red if a bevel inside the band builds, or if the built one is not
 /// embedded.

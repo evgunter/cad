@@ -16510,6 +16510,17 @@ mod one_chart_rows {
         )
     }
 
+    /// The two faces' cells at the south pole, `[1.8, 2.0]` and
+    /// `[1.85, 2.0]` from the window's south end: both hold the pole and
+    /// the meridian `u = 1.9` into it, so no plane parts them and the
+    /// departure splits them.
+    fn pole_cells(x: &Window<'_, f64>, y: &Window<'_, f64>) -> (Cell, Cell) {
+        (
+            Cell::on(x, (1.8, 2.0), (south_end(), -1.4)),
+            Cell::on(y, (1.85, 2.0), (south_end(), -1.45)),
+        )
+    }
+
     /// Whether every datum of the sphere `surface` is one point.
     fn is_one_point(surface: &Surface<Interval>) -> bool {
         let Surface::Sphere { frame, radius } = surface else {
@@ -16521,9 +16532,9 @@ mod one_chart_rows {
             .all(|x| x.lo() == x.hi())
     }
 
-    /// The walk on the meridian pair, each window given empty tier-3
-    /// facts where `facts`.
-    fn walk_meridian(facts: bool) -> (bool, CellReceipt) {
+    /// The walk on the pair at the shared pole ([`pole_cells`]), each
+    /// window given empty tier-3 facts where `facts`.
+    fn walk_at_the_pole(facts: bool) -> (bool, CellReceipt) {
         let (body, face, other) = lune();
         let (mut w, (i, j)) = sides(&body, (face, other));
         if facts {
@@ -16531,7 +16542,7 @@ mod one_chart_rows {
                 window.boundary.facts = Some(crate::injective::Facts::default());
             }
         }
-        let cells = meridian_cells(&w.of[i], &w.of[j]);
+        let cells = pole_cells(&w.of[i], &w.of[j]);
         let (went_on, r, _) = walk_one(&w, (i, j), cells);
         (went_on, r)
     }
@@ -16540,9 +16551,8 @@ mod one_chart_rows {
     /// the pole they share.**
     /// - The meridian cells ([`meridian_cells`]): each column beside the
     ///   meridian holds one face only.
-    /// - The two faces' cells at the south pole, `[1.8, 2.0]` and
-    ///   `[1.85, 2.0]` from the window's south end, both hold the pole
-    ///   and the meridian into it.
+    /// - The two faces' cells at the south pole ([`pole_cells`]) both
+    ///   hold the pole and the meridian into it.
     ///
     /// *Breaks if* two faces on one sphere record across a shared
     /// meridian, or at a shared pole, are not read through their one chart.
@@ -16556,12 +16566,8 @@ mod one_chart_rows {
             read(&x, &y, meridian_cells(&x, &y), &mut place),
             "the meridian pair"
         );
-        let pole = (
-            Cell::on(&x, (1.8, 2.0), (south_end(), -1.4)),
-            Cell::on(&y, (1.85, 2.0), (south_end(), -1.45)),
-        );
         assert!(
-            read(&x, &y, pole, &mut place),
+            read(&x, &y, pole_cells(&x, &y), &mut place),
             "the pair at the shared pole"
         );
     }
@@ -16615,10 +16621,12 @@ mod one_chart_rows {
         assert!(!asked(Some(&slide), Some(&slide)), "both placed");
     }
 
-    /// **The walk certifies the meridian pair unsplit, on the touching
-    /// path.** The meridian cells asked of the injectivity walk as one
-    /// task: the departure splits them, and the one-chart reading
-    /// certifies them, nothing split.
+    /// **The walk certifies the pair at the shared pole unsplit, on the
+    /// touching path.** The pole cells ([`pole_cells`]) asked of the
+    /// injectivity walk as one task: the departure splits them, and the
+    /// one-chart reading certifies them, nothing split. That the
+    /// departure splits them is
+    /// [`two_records_of_equal_values_are_not_read`]'s to show.
     ///
     /// The walk runs with empty tier-3 facts (`Facts::default()`) on each
     /// window: the departure refuses a face with none read
@@ -16629,8 +16637,8 @@ mod one_chart_rows {
     /// *Breaks if* the touching path does not read a pair the departure
     /// splits through the one chart.
     #[test]
-    fn the_walk_certifies_the_meridian_pair_unsplit() {
-        let (went_on, r) = walk_meridian(true);
+    fn the_walk_certifies_the_pair_at_the_shared_pole_unsplit() {
+        let (went_on, r) = walk_at_the_pole(true);
         assert!(went_on, "the walk goes on");
         assert!(
             r.splits == 0 && r.certified == 1,
@@ -16638,7 +16646,7 @@ mod one_chart_rows {
         );
     }
 
-    /// **The departure's refusal stands.** The meridian pair with no
+    /// **The departure's refusal stands.** The pair at the pole with no
     /// tier-3 facts on its windows: the departure refuses it
     /// (`Unsupported`), and the one-chart reading, which would read it,
     /// is not asked.
@@ -16647,7 +16655,7 @@ mod one_chart_rows {
     /// a split.
     #[test]
     fn the_departures_refusal_stands() {
-        let (_, r) = walk_meridian(false);
+        let (_, r) = walk_at_the_pole(false);
         assert!(
             r.refused == 1 && r.certified == 0,
             "refused, not certified: {r:?}"
@@ -16929,10 +16937,10 @@ mod one_chart_rows {
     /// **Two faces on two records are not read, whatever their values**,
     /// on the meridian pair: the rest of the sphere re-charted onto a
     /// second record of the lune's own stored sphere, its rows, edges and
-    /// cells as they were. Asked of the walk as one task the pair is
-    /// split, neither certified nor refused, where the lune sheet's one
-    /// record is certified unsplit
-    /// ([`the_walk_certifies_the_meridian_pair_unsplit`]). Back on the one
+    /// cells as they were. Asked of the walk as one task the pair at the
+    /// shared pole is split, neither certified nor refused, where the lune
+    /// sheet's one record is certified unsplit
+    /// ([`the_walk_certifies_the_pair_at_the_shared_pole_unsplit`]). Back on the one
     /// record the same two faces are read. A clone of the body holds the
     /// same keys and is another body, so a face of it is not read either.
     ///
@@ -16958,7 +16966,7 @@ mod one_chart_rows {
         for window in &mut w.of {
             window.boundary.facts = Some(crate::injective::Facts::default());
         }
-        let cells = meridian_cells(&w.of[i], &w.of[j]);
+        let cells = pole_cells(&w.of[i], &w.of[j]);
         let (went_on, r, queued_none) = walk_one(&w, (i, j), cells);
         assert!(
             went_on && !queued_none && r.splits == 1,

@@ -30066,10 +30066,10 @@ mod presentation_rows {
     /// certified: no length gates a cell's certificate
     /// (`docs/DESIGN.md` `[topology.tiers]`), and the rate across the rim
     /// is signed. A part of one face within the band of the other is
-    /// read by the asks (`clearance::part_distance`), and the whole body
-    /// holding this contact is rejected by the walk's crossing in the band
-    /// that outranks the held part:
-    /// `near_run_bodies::no_lever::a_rim_lying_a_rounding_off_another_face_reads_the_walks_crossing_in_the_band`.
+    /// read by the asks (`clearance::part_distance`), whose refusal is held
+    /// whatever the walk certifies, so the whole body holding this contact
+    /// is refused by name:
+    /// `near_run_bodies::no_lever::a_rim_lying_a_rounding_off_another_face_is_refused_by_the_asks_by_name`.
     /// Red where a length gates the cell's certificate again.
     #[test]
     fn pinched_faces_meeting_a_rounding_apart_are_the_asks() {
@@ -64171,28 +64171,20 @@ mod margin_reach_rows {
         );
     }
 
-    /// **A wide wedge reads its chord under the plane arm**
-    /// ([`parts`]). A strip narrower than the band, folded up from the
-    /// floor about their edge:
-    /// - `0.8` of the band wide at a right angle: undecided where the
-    ///   carrier arm alone reads it (`sin θ = 1`), certified once a
-    ///   plane through the edge does (the two sines summed, `√2`);
-    /// - `0.6` of the band wide at 2.6 rad: certified, where no point
-    ///   of the strip is more than `0.6` of the band from the floor's
-    ///   plane.
+    /// **A strip narrower than the band is certified by its side at a wide
+    /// wedge.** Folded up from the floor about their edge:
+    /// - `0.8` of the band wide at a right angle: not where its cell is
+    ///   presented off the edge, read by its height over the floor, a
+    ///   distance inside the band; certified where the edge is near, the
+    ///   strip leaving a separator through it to one side;
+    /// - `0.6` of the band wide at 2.6 rad: certified the same way.
     ///
-    /// Pinned as it reads: the sum is the chord between the two faces'
-    /// far sides over the run, and a face that narrow at that open an
-    /// angle is not turned through the other by an ε move.
-    ///
-    /// The reading pinned is the one this unit was built to: each face's
-    /// run the farthest it stands from what the pair shares, the two
-    /// faces' rates summed. `docs/DESIGN.md` `[topology.tiers]`, as since
-    /// ruled, reads the narrower face's run to where it first ends, times
-    /// the sine of the angle between the faces; unit `embed/near-run`
-    /// turns this row over.
+    /// No length gates the certificate (`docs/DESIGN.md`
+    /// `[topology.tiers]`); that the strip stands within the band of the
+    /// floor is the asks' (`clearance::part_distance`). Red if a length
+    /// gates it again.
     #[test]
-    fn a_wide_wedge_reads_its_chord_under_the_plane_arm() {
+    fn a_strip_inside_the_band_is_certified_by_its_side_at_a_wide_wedge() {
         let o = [0.0; 3];
         let class = crate::EdgeClass::Crease(geom_brep::Convexity::Concave);
         let read = |phi: f64, times: f64, folded_near: bool| {
@@ -64244,8 +64236,8 @@ mod margin_reach_rows {
             )
         };
         let right = core::f64::consts::FRAC_PI_2;
-        assert!(!read(right, 0.8, false), "the carrier arm alone");
-        assert!(read(right, 0.8, true), "a plane through the edge");
+        assert!(!read(right, 0.8, false), "presented off the edge");
+        assert!(read(right, 0.8, true), "presented on the edge");
         assert!(read(2.6, 0.6, true), "0.6 of the band wide at 2.6 rad");
     }
 

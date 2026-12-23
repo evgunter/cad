@@ -7,9 +7,8 @@
 //! scalar this file is compiled under (`at_f64`, `at_interval`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::EdgeKey;
 use crate::FaceKey;
-use crate::clearance::{Budgets, Crossing, Embedding, EngineRefusal};
+use crate::clearance::{Budgets, Crossing, Embedding};
 use crate::polyhedron_by_euler_ops::P;
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use geom_core::{Band, Point3, Real as _, Tol};
@@ -143,20 +142,6 @@ fn the_tongue_in(h: f64, y0: f64, w: f64, xt: f64, pose: Pose, mirrored: bool) -
         if mirrored { &reversed } else { faces },
         pose,
     )
-}
-
-/// The edge the faces `a` and `b` share.
-fn shared_edge(built: &Built, a: &str, b: &str) -> EdgeKey {
-    let (fa, fb) = (built.faces[a], built.faces[b]);
-    built
-        .body
-        .edges()
-        .map(|(k, _)| k)
-        .find(|&k| {
-            let [f, g] = crate::edge_faces(&built.body, k);
-            (f, g) == (fa, fb) || (f, g) == (fb, fa)
-        })
-        .unwrap_or_else(|| panic!("{a} and {b} share an edge"))
 }
 
 /// **The control tongue is `Embedded`** (`T` five bands over `A`,
