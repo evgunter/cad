@@ -59,6 +59,11 @@ fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
 /// What a pose's gap read: `Some(true)` tangent, `Some(false)`
 /// transverse, `None` escalated.
 fn gap_of(a: &Surface<f64>, b: &Surface<f64>) -> Option<bool> {
+    gap_at(a, b, band())
+}
+
+/// [`gap_of`] at a band of the caller's.
+fn gap_at(a: &Surface<f64>, b: &Surface<f64>, band: geom_core::Band) -> Option<bool> {
     let read = |gap: TorusGap<f64>| Some(matches!(gap, TorusGap::Tangent { .. }));
     let refused = |e: TorusPoseRefusal| match e {
         TorusPoseRefusal::Undecided {
@@ -68,15 +73,15 @@ fn gap_of(a: &Surface<f64>, b: &Surface<f64>) -> Option<bool> {
         other => panic!("refused before the gap: {other:?}"),
     };
     match (a, b) {
-        (Surface::Torus { .. }, Surface::Torus { .. }) => TorusTorusPose::decide(a, b, band())
+        (Surface::Torus { .. }, Surface::Torus { .. }) => TorusTorusPose::decide(a, b, band)
             .expect("two tori")
             .map_or_else(refused, |pose| read(pose.gap())),
         (Surface::Cylinder { .. }, _) | (_, Surface::Cylinder { .. }) => {
-            CylinderTorusPose::decide(a, b, band())
+            CylinderTorusPose::decide(a, b, band)
                 .expect("a cylinder and a torus")
                 .map_or_else(refused, |pose| read(pose.gap()))
         }
-        _ => SphereTorusPose::decide(a, b, band())
+        _ => SphereTorusPose::decide(a, b, band)
             .expect("a sphere and a torus")
             .map_or_else(refused, |pose| read(pose.gap())),
     }
@@ -670,17 +675,44 @@ fn square_to(g: &mut fuzz::Rng, n: Vec3<f64>) -> Vec3<f64> {
 /// its rounding (a joint in the band reads transverse).
 #[test]
 fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
-    let mut g = fuzz::start("torus_gap::tube_circles_at_scale");
-    let b = band();
+    let mut g = fuzz::start(AT_SCALE);
+    tube_circles_at_scale(&mut g, band(), fuzz::scaled(120));
+}
+
+/// The search at scale's stream.
+const AT_SCALE: &str = "torus_gap::tube_circles_at_scale";
+
+/// **The draws of the search at scale that a form of the gap has got
+/// wrong**, each the 120 poses of one seed at one ε. Plain `f64` with no
+/// account of its rounding read a 49 ε gap tangent on the first and a
+/// 9.33 ε gap transverse on the second. On the rest an `f64` search for the
+/// critical values missed a maximum between two minima, and called a right
+/// tangent wrong.
+#[test]
+fn the_searchs_hard_draws_read_no_wrong_verdict() {
+    for (seed, eps) in [
+        (0x07fd_b146_8eb6_fe55, 1e-12),
+        (0xadbc_b394_5753_342f, 1e-6),
+        (0xb8c5_6b2a_c780_6cae, 1e-6),
+        (0xee4f_d632_c70c_5a14, 1e-6),
+        (0x5d7a_5685_124e_ff83, 1e-6),
+    ] {
+        let mut g = fuzz::pinned_sweep(AT_SCALE, seed);
+        let band = geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+        tube_circles_at_scale(&mut g, band, 120);
+    }
+}
+
+fn tube_circles_at_scale(g: &mut fuzz::Rng, b: geom_core::Band, poses: usize) {
     let mut tally = [0usize; 3];
-    for k in 0..fuzz::scaled(120) {
+    for k in 0..poses {
         let scale = (g.range(0.0, 1.0) * 500f64.ln()).exp();
         let big = scale * g.range(1.0, 2.0);
         let r = big * g.range(0.1, 0.6);
         let far = scale * g.range(0.0, 2.0);
-        let axis = unit_vector(&mut g);
-        let u_ref = square_to(&mut g, axis);
-        let center = p(0.0, 0.0, 0.0) + unit_vector(&mut g) * far;
+        let axis = unit_vector(g);
+        let u_ref = square_to(g, axis);
+        let center = p(0.0, 0.0, 0.0) + unit_vector(g) * far;
         let t = Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
             ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
@@ -700,7 +732,7 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
             1 => g.range(0.0, 3.0) * b.zero(),
             _ => g.range(0.0, 3.0) * b.escalate(),
         };
-        let q = q + unit_vector(&mut g) * off;
+        let q = q + unit_vector(g) * off;
         let delta = match g.below(5) {
             0 => g.range(-0.5, 0.5) * b.zero(),
             1 => g.range(1.0, 10.0) * b.zero(),
@@ -711,28 +743,28 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
         let kind = k % 4;
         let partner = match kind {
             0 => sphere(q, r + delta),
-            1 => cylinder(q, unit_vector(&mut g), r + delta),
+            1 => cylinder(q, unit_vector(g), r + delta),
             _ => {
                 let big2 = scale * g.range(0.8, 2.0);
                 // A joint runs along the core (one tangent), a crossing
                 // meets it at a generic angle.
                 let along = kind == 2;
                 let axis2 = if along {
-                    square_to(&mut g, tangent)
+                    square_to(g, tangent)
                 } else {
-                    unit_vector(&mut g)
+                    unit_vector(g)
                 };
                 let radial = if along {
                     axis2.cross(tangent)
                 } else {
-                    square_to(&mut g, axis2)
+                    square_to(g, axis2)
                 };
                 let rho = r - delta;
                 if !(rho > 0.02 * big2 && rho < 0.9 * big2) {
                     continue;
                 }
                 Surface::Torus {
-                    frame: geom::Frame::new(q + radial * big2, axis2, square_to(&mut g, axis2)),
+                    frame: geom::Frame::new(q + radial * big2, axis2, square_to(g, axis2)),
                     ring: geom::RingTorus::fixture(big2, rho, geom_core::Tol::witness()),
                 }
             }
@@ -758,7 +790,7 @@ fn no_tube_circle_pose_at_scale_reads_the_wrong_verdict() {
         };
         let mut reads = Vec::new();
         for (x, y) in [(&t, &partner), (&partner, &t)] {
-            let read = gap_of(x, y);
+            let read = gap_at(x, y, b);
             let what = format!(
                 "pose {k} (kind {kind}, scale {scale:.1}, gap {gap:e}): {t:?}, {partner:?}"
             );
