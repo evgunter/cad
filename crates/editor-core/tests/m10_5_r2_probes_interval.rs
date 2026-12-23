@@ -687,17 +687,39 @@ fn self_intersection_over_a_sound_body_examines_every_face_pair() {
     assert_ne!(r, CellReceipt::default());
 }
 
-/// **The door's self-intersection question ends at its first
-/// finding.** The comb asked with no depth to split in: the first
-/// touching pair that would split refuses, naming its two faces, and
-/// the question ends there, one cell pair refused and the rest
-/// abandoned. Red where the walk reads on past a refusal: every
-/// touching pair refuses in its turn and nothing is abandoned.
-#[test]
-fn self_intersection_ends_at_its_first_refusal() {
-    let (doc, minted, _placed) = comb();
+/// A round pin of radius 1, a unit high, placed by a document parameter:
+/// its cylinder walls meet each cap in an arc, and no first cell certifies
+/// such a pair.
+fn pin() -> (ProfileDoc, RecipeNodeId) {
+    let mut r = Recorder::new();
+    declare(&mut r, "place", 0.0);
+    let p = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Circle {
+            centre: [len(0.0), len(0.0)],
+            radius: len(1.0),
+        }],
+        ids: Vec::new(),
+        on: None,
+    }));
+    let solid = r.insert(Node::Extrude {
+        profile: p.into(),
+        distance: len(1.0),
+    });
+    translated(
+        &mut r,
+        solid,
+        solid,
+        Formula::named(name("place"), Dimension::Length),
+        Formula::zero(Dimension::Length),
+        Formula::zero(Dimension::Length),
+    );
+    (r.doc, solid)
+}
+
+/// The door's self-intersection question of `of`, with no depth to split
+/// in.
+fn asked_with_no_depth(doc: &ProfileDoc, of: &Selection) -> ClearanceReport {
     let stop = editor_core::Stop::default();
-    let of = Selection::body_of(minted);
     let shipped = ClearanceConfig::default();
     let query = ClearanceQuery {
         config: ClearanceConfig {
@@ -709,18 +731,64 @@ fn self_intersection_ends_at_its_first_refusal() {
         },
         ..ClearanceQuery::strictly_positive(&stop, Tol::witness())
     };
-    let report = clearance_at_dials(&doc, &box_of(&doc, "place"), &of, &of, &query);
-    match report.verdict() {
+    clearance_at_dials(doc, &box_of(doc, "place"), of, of, &query)
+}
+
+/// Whether `report` refuses a pair of two faces the certificate could not
+/// part without splitting.
+fn refuses_to_split(report: &ClearanceReport) -> bool {
+    matches!(
+        report.verdict(),
         ClearanceVerdict::Refused(ClearanceRefusal::Engine {
             refusal: EngineRefusal::Uncertified { a, b, .. },
             ..
-        }) => assert_ne!(a, b, "two faces"),
-        other => panic!("the first touching pair refuses, got {other:?}"),
+        }) if a != b
+    )
+}
+
+/// **The door's self-intersection question ends at its first
+/// finding.** The pin asked with no depth to split in: the first
+/// touching pair that would split refuses, naming its two faces, and
+/// the question ends there, one cell pair refused and the rest
+/// abandoned. A wall against either cap, asked alone, refuses too, so more
+/// than one pair of the pin would. Red where the walk reads on past a
+/// refusal: every such pair refuses in its turn.
+#[test]
+fn self_intersection_ends_at_its_first_refusal() {
+    let (doc, minted) = pin();
+    let wall = wall_name(&doc, minted, 0);
+    for end in [CapEnd::Start, CapEnd::End] {
+        let pair = named(
+            minted,
+            vec![fixture::fname(minted, RoleSeg::Cap(end)), wall.clone()],
+        );
+        let alone = asked_with_no_depth(&doc, &pair);
+        assert!(refuses_to_split(&alone), "{end:?}: {}", alone.serialize());
     }
+    let report = asked_with_no_depth(&doc, &Selection::body_of(minted));
+    assert!(refuses_to_split(&report), "{}", report.serialize());
     let r = report.receipt();
     assert!(r.holds(), "{r:?}");
     assert_eq!(r.refused, 1, "one finding: {r:?}");
     assert!(r.abandoned > 0, "the rest unread: {r:?}");
+}
+
+/// **The comb holds with no depth to split in.** Its outline is a simple
+/// polygon of square corners, so its extrusion is embedded, and no two of
+/// its parts that do not touch stand closer than 0.5 (each slot, tooth and
+/// gap between tops is 0.5 or wider, and the slot floors stand 0.5 over the
+/// base). Each wall is convex, so it is read off the one edge it shares
+/// with its partner in the first cell. Red where such a pair has to split.
+#[test]
+fn the_comb_holds_with_no_depth() {
+    let (doc, minted, _placed) = comb();
+    let report = asked_with_no_depth(&doc, &Selection::body_of(minted));
+    assert_eq!(
+        report.verdict(),
+        &ClearanceVerdict::Holds,
+        "{}",
+        report.serialize()
+    );
 }
 
 // ------------------------------ 3. D3: a witness outside the trimmed face

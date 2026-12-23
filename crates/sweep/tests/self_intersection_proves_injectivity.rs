@@ -9208,7 +9208,8 @@ fn the_plate_built_far_off_the_origin_is_told_a_finding_at_interval() {
 /// each read alike at both scalars:
 ///
 /// - no depth, the rod: the first touching pair that would split refuses
-///   `Uncertified` across the edge its two faces share;
+///   `Uncertified` at the departure arm, across the edge its two faces
+///   share;
 /// - no depth, the plate: its faces are convex planes, each pair across an
 ///   edge certified in the first cell, so the first to split shares nothing
 ///   (the void's wall under the top) and refuses for its depth;
@@ -9234,7 +9235,7 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
             a,
             b,
             shared: SharedCell::Edge(_),
-            ..
+            arm: CertificateArm::Departure,
         }) = no_depth.verdict
         else {
             panic!("no depth refuses a touching pair: {:?}", no_depth.verdict)
