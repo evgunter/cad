@@ -1073,6 +1073,11 @@ impl<T: Decide> SurfaceCurve<T> {
     ///   the parallel. There the parallel's own plane stands for both,
     ///   `m·|sin v|` from them.
     ///
+    /// The sphere alone would not serve both: towards an equator its radius
+    /// passes the session box the crossing reading is posed in, on a torus
+    /// of some tens of metres already, and a plane that took over sooner
+    /// would leave a share of `m` the band can read.
+    ///
     /// Neither remainder is a length the band can read: each is `m` times
     /// at most a few bands over `ρ`. The sphere cuts the tube in two
     /// parallels, mirrored in the line from the tube's centre to its own,
