@@ -350,7 +350,7 @@ impl Slab {
         Self {
             caps,
             front,
-            apart: slab.1.in_bands() * edge,
+            apart: slab.1.in_bands(AT_F64.edge) * edge,
             slant,
             links,
         }
