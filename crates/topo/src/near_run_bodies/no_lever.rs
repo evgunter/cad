@@ -8,7 +8,6 @@
 //! module that compiles them.
 
 use super::*;
-use crate::clearance::Crossing;
 
 /// A fixture of [`super`], built at a width in a pose.
 type Build = fn(f64, Pose) -> Built;
@@ -129,47 +128,37 @@ fn wall_over_a_rim(pose: Pose) -> Built {
     )
 }
 
-/// **A rim lying a rounding off another face, met at a vertex alone,
-/// reads the walk's crossing in the band.** [`wall_over_a_rim`], as
-/// built and in every pose of [`poses`]: the asks find the part `Q2` or
-/// an edge out of it within the band of `A` and hold that refusal, and
-/// the walk, which outranks a held part with a crossing it verifies,
-/// reads the pair `A`, `B` `Crosses`, two stations about `1.1e-10` apart;
-/// the whole body reads a crossing of `A` under the band too, with `B`
-/// or, mirrored, with the face beside `A` across its edge from `O`
-/// (`1.8e-15` apart), whichever pair the walk reaches first. That
-/// separation is under ε,
-/// a coincidence by the band, so the body is rejected whichever reading
-/// answers (Ev, PR 7319): never `Embedded`. Pinned to the crossing
-/// between `A` and `B`, under the band, so a move of the precedence is
-/// seen. Red where the asks or the walk are not asked: the pair is then
-/// `Embedded`.
+/// **A rim lying a rounding off another face, met at a vertex alone, is
+/// refused by the asks, naming it.** [`wall_over_a_rim`], as built and in
+/// every pose of [`poses`]: the certificate signs the pair `A`, `B` on
+/// its sides wherever a rounding leaves one, and the walk shows no
+/// crossing, since the two faces come no deeper into each other than the
+/// band (`docs/DESIGN.md` `[topology.tiers]`). So what rejects the body is
+/// the asks' refusal, held while the pair is walked: an edge or a vertex
+/// of the one face off `O` within the band of the other. Asked of the
+/// pair and of the whole body; the walk is given a short budget, since
+/// nothing it certifies lifts a held refusal and only a crossing outranks
+/// one. Red where the asks are not asked, or a certificate lifts one.
 #[test]
-fn a_rim_lying_a_rounding_off_another_face_reads_the_walks_crossing_in_the_band() {
+fn a_rim_lying_a_rounding_off_another_face_is_refused_by_the_asks_by_name() {
+    let short = Budgets {
+        max_cell_pairs: 1024,
+        ..budgets()
+    };
+    let band = Band::linear(tol()).unwrap();
     for pose in poses() {
-        let what = format!("the wall over a rim, {}, at {SCALAR}", pose.name);
         let built = wall_over_a_rim(pose);
-        let (a, b) = (built.faces["A"], built.faces["B"]);
-        let crosses_a_b = |verdict: &Embedding| match verdict {
-            Embedding::Crosses(Crossing::Coincidence {
-                faces, distance, ..
-            }) => (*faces == (a, b) || *faces == (b, a)) && *distance < band(),
-            _ => false,
-        };
-        let crosses_a = |verdict: &Embedding| match verdict {
-            Embedding::Crosses(Crossing::Coincidence {
-                faces, distance, ..
-            }) => (faces.0 == a || faces.1 == a) && *distance < band(),
-            _ => false,
-        };
-        let (pair, whole) = read_pair(&what, &built, ["A", "B"]);
-        assert!(
-            crosses_a_b(&pair),
-            "{what}: A, B read Crosses under the band: {pair:?}"
-        );
-        assert!(
-            crosses_a(&whole),
-            "{what}: the body reads a crossing of A under the band: {whole:?}"
-        );
+        let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the wall");
+        let pair = ["A", "B"].map(|name| built.faces[name]).to_vec();
+        let all = built.body.faces().map(|(k, _)| k).collect();
+        for (what, faces) in [("A, B", pair), ("the body", all)] {
+            let verdict = crate::clearance::embedded(&geometric, faces, band, short).verdict;
+            assert!(
+                names_a_part(&verdict),
+                "the wall over a rim, {}, {what} at {SCALAR}: refused by its part in the band: \
+                 {verdict:?}",
+                pose.name
+            );
+        }
     }
 }

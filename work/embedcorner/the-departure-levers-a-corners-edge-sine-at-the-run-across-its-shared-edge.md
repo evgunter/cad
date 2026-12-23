@@ -2,8 +2,9 @@
 id: the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge
 kind: issue
 title: The departure levers a cone's edge sine at the pair's least run across a shared edge, so a corner that opens past the band along its own edge is refused
-status: open
+status: closed
 opened: 2026-12-17
+closed: 2026-12-23
 priority: P2
 cost: M
 design: true
@@ -48,3 +49,15 @@ plane separator through the edge's line signs a convex sector by its
 distance from that line). Either changes what the departure certifies
 and moves the tongue's pinned refusals to `Embedded`, so it is a ruling,
 with its own soundness argument for the lever it concedes.
+
+## Closed (2026-12-23, `embed/no-run-gate`, PR 8537)
+
+No run levers a departure any more (Ev on PR 8452, `docs/DESIGN.md`
+`[topology.tiers]`), so neither of the two ways above is needed: each
+face of a cell pair is read by the side it leaves the separator to. The
+control tongue is `Embedded`, whole and pair by pair, at both scalars,
+in about 91 splits, in every pose that builds
+(`topo` `tongue_rows::*::the_control_tongue_is_embedded` and
+`..._in_each_pose_that_builds`). `EngineRefusal::OpensWithinBand` goes
+with the lever: step 5 of its argument was the lever, and on this branch
+it refused at `Interval` the pair `A`, `F` that `f64` certified.
