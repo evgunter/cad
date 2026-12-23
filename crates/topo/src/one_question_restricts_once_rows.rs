@@ -27,6 +27,7 @@ fn a_cube_with_a_spline_edge_is_asked_off_one_reading_of_it() {
         max_cell_pairs: 65_536,
     };
     let (taken, report) = restrictions::taken_by(|| embedded(&of, faces, band, budgets));
+    println!("RW cube {taken}");
     assert_eq!(report.verdict, Embedding::Embedded);
     assert!(taken <= 34_000, "{taken} restrictions");
 }

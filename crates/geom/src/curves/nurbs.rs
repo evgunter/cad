@@ -2239,13 +2239,16 @@ impl NurbsCurve3<Interval> {
         read: impl FnOnce() -> Pieced<Interval>,
     ) -> Arc<Pieced<Interval>> {
         static OFF: OnceLock<bool> = OnceLock::new();
-        if *OFF.get_or_init(|| std::env::var_os("RW_FRESH").is_some()) {
+        if *OFF
+            .get_or_init(|| std::env::var_os("RW_FRESH").is_some_and(|v| v == "1" || v == "cover"))
+        {
             return Arc::new(read());
         }
         let ends = [window.lo, window.hi];
         // Two ends with one pair of bounds are one key only where both are
         // certified: an uncertified one refuses what a certified one reads.
-        if !ends.iter().all(|x| x.is_certified()) {
+        let mutant = std::env::var("RW_KEY").unwrap_or_default();
+        if mutant != "cert" && !ends.iter().all(|x| x.is_certified()) {
             return Arc::new(read());
         }
         use geom_core::real::Bounds as _;
@@ -2253,7 +2256,12 @@ impl NurbsCurve3<Interval> {
         kept(
             self.spans.as_deref(),
             |m| &m.covers,
-            [lo.lo(), lo.hi(), hi.lo(), hi.hi()].map(f64::to_bits),
+            match mutant.as_str() {
+                "nolow" => [0.0, 0.0, hi.lo(), hi.hi()],
+                "lower" => [lo.lo(), 0.0, hi.lo(), 0.0],
+                _ => [lo.lo(), lo.hi(), hi.lo(), hi.hi()],
+            }
+            .map(f64::to_bits),
             || Arc::new(read()),
         )
     }

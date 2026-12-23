@@ -530,7 +530,14 @@ pub(crate) fn lift_boundary<T: Decide + CertifiedBounds>(
         let (t0, t1) = curve.params();
         stops.push(BoundaryStop::Arc(
             Box::new((
-                geom_core::scalar_map::Reads::read_brackets(curve.carrier()).with_span_memo(),
+                {
+                    let c = geom_core::scalar_map::Reads::read_brackets(curve.carrier());
+                    if std::env::var_os("RW_FRESH").is_some_and(|v| v == "memo") {
+                        c
+                    } else {
+                        c.with_span_memo()
+                    }
+                },
                 (Interval::from_certified(t0), Interval::from_certified(t1)),
             )),
             error,
