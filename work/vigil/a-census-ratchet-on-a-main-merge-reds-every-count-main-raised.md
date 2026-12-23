@@ -2,7 +2,7 @@
 id: a-census-ratchet-on-a-main-merge-reds-every-count-main-raised
 kind: issue
 title: A gate's base ratchet compares only with the PR's base, so a merge of main into an integration branch reds every count main raised
-status: dispatched
+status: review
 opened: 2026-12-20
 priority: P1
 cost: M
@@ -35,16 +35,28 @@ base ratchets have no such list.
 
 ## Fix
 
-Give `gate_base_census_compare`, or `GATE_BASE`, the same carried refs
-that `ci.yml`'s filter already passes to the fast-set check. Then a count
-is red only where it is above the base and above each carried ref. Pin
-the rule with a selftest on a fixture branch that merges a main commit,
-as `merge_selftest` does.
+`gate_ratchet` in `scripts/gates/lib.sh` holds a count to the base and to
+each commit named by `GATE_CARRIED`, the main a change merges into a base
+that lacks it. A count is a rise only where it is above all of them, and the
+raise is measured from the highest. The seven gates that compare with
+`GATE_BASE` all go through it: the five censuses
+(`gate_base_census_compare`) and the two pin files
+(`gate_base_pins_compare`). `scripts/gates/census_ratchet.py`'s table and
+`gate_selftest_main_merge`, which each of the seven runs, pin the rule.
 
-Until then, a main-merge PR carries this red as main's. It reads the
-ratchet against main by hand:
+`ci.yml`'s filter job names those commits as `merged_main`: HEAD's merge
+bases with main, less the base's own ancestors. That is narrower than the
+`carried` list the fast-set check takes, which also holds main's tip. A rise
+main took after the merge is not in the tree, so excusing it would hide this
+change's own rise. A PR to main has an empty list and one comparison.
 
-```
-GATE_BASE=origin/main scripts/gates/reader-door-catches.sh
-```
+Replayed on PR 9689's merge (base `c4175e1de3`, main `1f6c5958fc`), the nine
+files `reader-door-catches` reds on clear, and the other gates stay green.
 
+Two answers the rule gives on purpose:
+
+- The branch and main each raised one file: the merged sum is above both and
+  reds, since the branch then holds more than main there and its landing on
+  main reds by at least as much.
+- The branch cleared a site main still has and the merge brings it back: it
+  passes, since main already holds that count.
