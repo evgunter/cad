@@ -4416,12 +4416,12 @@ fn cone_arm<T: Real>(rims: &[Rim<T, LengthLevel<T>>], sin_a: T) -> T {
 /// its holes, is positive (`props_sphere_face_area`, decided once, by
 /// [`sphere_loop_side`], for a face with holes — a one-loop face's is
 /// its region's). Each is read as the region's width
-/// ([`region_width_side`]), a length of its own size. Those see degeneracy only: a loop read under the wrong
-/// bit measures a complement, which is in range too. What reads the bit
-/// against the boundary is [`sphere_loop_side`], first; a bit it
-/// contradicts refuses, because the area reads the bit. Every solid
-/// angle is read by [`solid_angle`], which keeps a small region's
-/// digits.
+/// ([`region_width_side`]), a length of its own size. Those see
+/// degeneracy only: a loop read under the wrong bit measures a
+/// complement, which is in range too. What reads the bit against the
+/// boundary is [`sphere_loop_side`], first; a bit it contradicts
+/// refuses, because the area reads the bit. Every solid angle is read
+/// by [`solid_angle`], which keeps a small region's digits.
 ///
 /// # Errors
 ///
