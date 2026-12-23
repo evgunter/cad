@@ -1422,8 +1422,8 @@ pub struct PickIndex {
     outside: BTreeSet<(RecipeNodeId, u32)>,
     /// The drawn bodies that are stand-ins
     /// ([`crate::world::Picture::stands_in_for`]), by node and body,
-    /// each with the reader with no value it stands in for.
-    stand_ins: BTreeMap<(RecipeNodeId, u32), RecipeNodeId>,
+    /// each with the readers with no value it stands in for.
+    stand_ins: BTreeMap<(RecipeNodeId, u32), Vec<RecipeNodeId>>,
     /// The standing of the run this index was built from, which its
     /// picture reads.
     run_standing: crate::world::RunStanding,
@@ -1538,8 +1538,9 @@ impl PickIndex {
                         if picture.is_outside(node, body) {
                             outside.insert((node, body));
                         }
-                        if let Some(reader) = picture.stands_in_for(node, body) {
-                            stand_ins.insert((node, body), reader);
+                        let readers = picture.stands_in_for(node, body);
+                        if !readers.is_empty() {
+                            stand_ins.insert((node, body), readers);
                         }
                         parts.push(part);
                     }
@@ -1754,20 +1755,20 @@ impl PickIndex {
         shown.first()?.first().copied()
     }
 
-    /// **The reader with no value the drawn body `body` of `node`
-    /// stands in for**, if it is a stand-in, which the picture marks.
-    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
-        self.stand_ins.get(&(node, body)).copied()
+    /// **What the drawn body `body` of `node` stands in for**, if it is
+    /// a stand-in, which the picture marks.
+    pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<InPlace<'_>> {
+        let readers = self.stand_ins.get(&(node, body))?;
+        Some(InPlace { node, readers })
     }
 
-    /// **Each node a drawn body stands in for, beside the node that
-    /// body is**, once per pair, in node order: of the bodies `display`
-    /// shows.
-    pub fn stand_in_pairs(&self, display: &DisplayView) -> BTreeSet<StandInPair> {
+    /// **The stand-ins `display` shows**, in node order: the bodies of a
+    /// node that stand in for the same readers are one.
+    pub fn shown_in_place(&self, display: &DisplayView) -> BTreeSet<InPlace<'_>> {
         self.stand_ins
             .iter()
             .filter(|&(&(node, body), _)| !display.hides(node, body))
-            .map(|(&(node, _), &reader)| StandInPair { node, reader })
+            .map(|(&(node, _), readers)| InPlace { node, readers })
             .collect()
     }
 
@@ -1989,7 +1990,7 @@ impl PickIndex {
     /// where the picture draws them: what a label over the picture stands
     /// clear of. The boxes are measured off the meshes once per index,
     /// when first asked for.
-    pub fn drawn_boxes(&self, display: &DisplayView) -> Vec<DrawnBoxes> {
+    pub fn drawn_boxes(&self, display: &DisplayView) -> Vec<DrawnBoxes<'_>> {
         let boxes = self
             .face_boxes
             .get_or_init(|| self.parts.iter().enumerate().map(face_boxes).collect());
@@ -2001,12 +2002,7 @@ impl PickIndex {
                 let map = drawn(display, part);
                 DrawnBoxes {
                     space: self.spaces.get(&part.node()).copied(),
-                    stands_in: self.stands_in_for(part.node(), part.body()).map(|reader| {
-                        StandInPair {
-                            node: part.node(),
-                            reader,
-                        }
-                    }),
+                    stands_in: self.stands_in_for(part.node(), part.body()),
                     faces: faces
                         .iter()
                         .map(|face| FaceBox {
@@ -3649,40 +3645,45 @@ fn drawn_target<'a>(display: &DisplayView, part: &'a NodePick) -> PickTarget<'a>
     part.target().drawn(display.display_map(part.node()))
 }
 
-/// **A node drawn in place of one that reads it and has no value**
+/// **A node drawn in place of those that read it and have no value**
 /// ([`PickIndex::stands_in_for`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct StandInPair {
+pub struct InPlace<'a> {
     /// The node whose body is drawn.
     pub node: RecipeNodeId,
-    /// The reader with no value.
-    pub reader: RecipeNodeId,
+    /// The readers with no value, in document order; never empty.
+    pub readers: &'a [RecipeNodeId],
 }
 
-impl StandInPair {
-    /// **The pair, said**: what the picture shows, and in place of what.
-    /// `None` where `doc` holds one of the two no longer.
+impl InPlace<'_> {
+    /// **The stand-in, said**: what the picture shows, and in place of
+    /// what. `None` where `doc` holds the node, or all it stands in for,
+    /// no longer.
     #[must_use]
     pub fn said(self, doc: &Doc<ProfileProgram>) -> Option<Sentence> {
-        doc.node(self.node).and(doc.node(self.reader))?;
+        doc.node(self.node)?;
         let by = Speaker::of(doc);
-        Some(pncad::document::sentence!(
-            "showing ",
-            by.node(self.node),
-            " in place of ",
-            by.node(self.reader)
-        ))
+        let readers: Vec<Sentence> = (self.readers.iter())
+            .filter(|&&reader| doc.node(reader).is_some())
+            .map(|&reader| pncad::document::sentence!(by.node(reader)))
+            .collect();
+        if readers.is_empty() {
+            return None;
+        }
+        let mut said = pncad::document::sentence!("showing ", by.node(self.node), " in place of ");
+        said.append(crate::nodes::listed_sentences(readers));
+        Some(said)
     }
 }
 
 /// **One drawn body as the boxes about its faces**
 /// ([`PickIndex::drawn_boxes`]).
 #[derive(Debug, Clone)]
-pub struct DrawnBoxes {
+pub struct DrawnBoxes<'a> {
     /// The space it stands in, `None` where it is in none.
     pub space: Option<VarId>,
     /// What it stands in for, where it is a stand-in.
-    pub stands_in: Option<StandInPair>,
+    pub stands_in: Option<InPlace<'a>>,
     /// Per face, a box holding it, where the picture draws it.
     pub faces: Vec<FaceBox>,
 }

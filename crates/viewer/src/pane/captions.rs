@@ -6,7 +6,7 @@
 //!   as if it stood among the world's. It is said in the words every
 //!   pane says it in ([`crate::spaces::Stands`]);
 //! - **a stand-in** (GUI-DESIGN GQ2): a body drawn because the node that
-//!   reads it has no value, and which that is ([`StandInPair::said`]).
+//!   reads it has no value, and which that is ([`InPlace::said`]).
 //!
 //! **Only where a picture can be misread**: with no stand-in, one body
 //! stands beside nothing, and bodies that are all in the world stand
@@ -14,10 +14,11 @@
 //! reads a mesh.
 //!
 //! **A caption has one place, under what it captions, or it is not
-//! drawn** ([`place`]), read off this frame alone: the selected body's
-//! Properties say the same words whether the picture does or not. Under
-//! a body it is not about it would be read as that body's, so it is not
-//! drawn there either.
+//! drawn** ([`place`]), read off this frame alone. Under a body it is
+//! not about it would be read as that body's, so it is not drawn there
+//! either. A stand-in with no caption is said in the stand-ins' line, in
+//! the viewport's corner (`super::viewport`); the selected body's
+//! Properties say either kind's words whether the picture does or not.
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, Module
 //! boundaries).
@@ -32,7 +33,7 @@ use pncad::geom_core::Point3;
 use crate::camera::{Camera, Projector};
 use crate::display::DisplayView;
 use crate::input::ViewportSize;
-use crate::pickindex::{DrawnFace, PickIndex, StandInPair};
+use crate::pickindex::{DrawnFace, InPlace, PickIndex};
 use crate::spaces::Stands;
 
 /// The gap a caption keeps from everything it stands clear of and from
@@ -41,44 +42,44 @@ const GAP: f32 = 8.0;
 
 /// The widest a caption runs before it wraps: a label is as long as its
 /// author made it.
-const WIDTH: f32 = 260.0;
+pub(super) const WIDTH: f32 = 260.0;
 
 /// **What a caption is about**, in the order captions are placed: a
 /// space first, since nothing else on the picture says it, where a
-/// stand-in also wears a tint and has a hover.
+/// stand-in's words go to its line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum About {
+enum About<'a> {
     /// The bodies of a space other than the world.
     Space(VarId),
     /// The bodies of a stand-in.
-    StandIn(StandInPair),
+    StandIn(InPlace<'a>),
 }
 
 /// **A drawn face as the viewport sees it**: the space its body stands
 /// in, what that stands in for, and a box about the face, in points.
 #[derive(Clone, Copy)]
-struct Face {
+struct Face<'a> {
     space: Option<VarId>,
-    stands_in: Option<StandInPair>,
+    stands_in: Option<InPlace<'a>>,
     held: egui::Rect,
     of: DrawnFace,
 }
 
-impl Face {
+impl Face<'_> {
     /// Whether a caption about `about` is about this face's body.
-    fn is(&self, about: About) -> bool {
+    fn is(&self, about: About<'_>) -> bool {
         match about {
             About::Space(space) => self.space == Some(space),
-            About::StandIn(pair) => self.stands_in == Some(pair),
+            About::StandIn(stand_in) => self.stands_in == Some(stand_in),
         }
     }
 }
 
 /// **What is drawn, as the viewport sees it**: its faces, and what there
 /// is to caption, each with its bodies.
-struct Seen {
-    faces: Vec<Face>,
-    captioned: BTreeMap<About, Bodies>,
+struct Seen<'a> {
+    faces: Vec<Face<'a>>,
+    captioned: BTreeMap<About<'a>, Bodies>,
 }
 
 /// The bodies a caption is about, by their place among those drawn, and
@@ -91,9 +92,9 @@ struct Bodies {
 /// **A caption to place**: its size, what it is about, the box about
 /// those bodies, and the last caption before it about the same ones.
 #[derive(Clone, Copy, Debug)]
-struct Wanted {
+struct Wanted<'a> {
     size: egui::Vec2,
-    about: About,
+    about: About<'a>,
     held: egui::Rect,
     under: Option<usize>,
 }
@@ -212,12 +213,12 @@ impl Eye {
 
 /// Whether anything `index` draws under `display` is captioned.
 pub(super) fn any(index: &PickIndex, display: &DisplayView) -> bool {
-    index.mixes_spaces(display) || !index.stand_in_pairs(display).is_empty()
+    index.mixes_spaces(display) || !index.shown_in_place(display).is_empty()
 }
 
 /// What the picture shows of `index` under `display`, `None` where
 /// nothing needs saying.
-fn seen(index: &PickIndex, display: &DisplayView, eye: Eye) -> Option<Seen> {
+fn seen<'a>(index: &'a PickIndex, display: &DisplayView, eye: Eye) -> Option<Seen<'a>> {
     if !any(index, display) {
         return None;
     }
@@ -281,13 +282,13 @@ pub(super) struct Overlays {
 /// else is written over the picture, and legs (the drawn profiles and
 /// datums, which a person clicks, and a callout's leader), in points.
 #[derive(Default)]
-struct Taken {
-    faces: Vec<Face>,
+struct Taken<'a> {
+    faces: Vec<Face<'a>>,
     boxes: Vec<egui::Rect>,
     legs: Vec<[egui::Pos2; 2]>,
 }
 
-impl Taken {
+impl Taken<'_> {
     /// Whether `at` is a gap clear of all of it.
     fn clears(&self, at: egui::Rect) -> bool {
         // A hair inside, so a box exactly a gap away is clear.
@@ -312,7 +313,7 @@ impl Taken {
     /// so a face is read only where its box leaves the answer open, and
     /// only until it is known: its own faces first, until one is clear of
     /// every other's box, then the others that could still be as low.
-    fn under(&self, at: egui::Rect, about: About, outlines: Outlines<'_>) -> bool {
+    fn under(&self, at: egui::Rect, about: About<'_>, outlines: Outlines<'_>) -> bool {
         let over = |own: bool, width: egui::Rangef| {
             self.faces.iter().filter(move |face| {
                 face.is(about) == own
@@ -361,7 +362,7 @@ impl Taken {
 
 /// **The drawn triangles of a face**, each as the points it is the hull
 /// of on the window, handed over until one is answered `false`.
-type Outlines<'a> = &'a dyn Fn(&Face, &mut dyn FnMut(&[egui::Pos2]) -> bool);
+type Outlines<'a> = &'a dyn Fn(&Face<'_>, &mut dyn FnMut(&[egui::Pos2]) -> bool);
 
 /// The lowest point over `width` of the hull of `ends`, which is on a
 /// line between two of them; minus infinity where it is not over it.
@@ -427,8 +428,8 @@ fn crosses(held: egui::Rect, [from, to]: [egui::Pos2; 2]) -> bool {
 /// not its caption is drawn, so none comes, goes or moves for another.
 fn place(
     rect: egui::Rect,
-    wanted: &[Wanted],
-    taken: &Taken,
+    wanted: &[Wanted<'_>],
+    taken: &Taken<'_>,
     outlines: Outlines<'_>,
 ) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(GAP);
@@ -466,25 +467,28 @@ impl crate::app::ViewerBehavior<'_> {
     /// other labels and clear of every drawn body, of `outlines`, the
     /// ends of each drawn leg of a profile or a datum, and of `overlays`,
     /// what else is written over the picture. Painted, not laid out: it
-    /// takes no pointer, so a pick passes through it.
-    pub(super) fn captions(
+    /// takes no pointer, so a pick passes through it. Answers the
+    /// stand-ins whose captions are drawn.
+    pub(super) fn captions<'i>(
         &self,
         ui: &egui::Ui,
         eye: Eye,
+        index: &'i PickIndex,
         display: &DisplayView,
         outlines: &[[f32; 3]],
         overlays: Overlays,
-    ) {
-        let (Some(index), Some((doc, _))) = (self.index, self.session.landed_pair()) else {
-            return;
+    ) -> BTreeSet<InPlace<'i>> {
+        let mut said_there = BTreeSet::new();
+        let Some((doc, _)) = self.session.landed_pair() else {
+            return said_there;
         };
         let Some(seen) = seen(index, display, eye) else {
-            return;
+            return said_there;
         };
         let rect = eye.rect;
         let painter = ui.painter_at(rect);
         let ink = ui.visuals().text_color();
-        let mut captions: Vec<(Arc<egui::Galley>, Wanted, BTreeSet<usize>)> = Vec::new();
+        let mut captions: Vec<(Arc<egui::Galley>, Wanted<'i>, BTreeSet<usize>)> = Vec::new();
         for (about, bodies) in seen.captioned {
             // The picture may be an older document's than the one landed.
             let said = match about {
@@ -492,7 +496,7 @@ impl crate::app::ViewerBehavior<'_> {
                     .var(space)
                     .is_some()
                     .then(|| Stands::at(doc, space).within()),
-                About::StandIn(pair) => pair.said(doc),
+                About::StandIn(stand_in) => stand_in.said(doc),
             };
             let Some(said) = said else {
                 continue;
@@ -513,7 +517,7 @@ impl crate::app::ViewerBehavior<'_> {
             };
             captions.push((galley, wanted, bodies.drawn));
         }
-        let wanted: Vec<Wanted> = captions.iter().map(|&(_, wanted, _)| wanted).collect();
+        let wanted: Vec<Wanted<'_>> = captions.iter().map(|&(_, wanted, _)| wanted).collect();
         let point = |p: [f32; 3]| Point3::from_array(p.map(f64::from));
         let taken = Taken {
             faces: seen.faces,
@@ -527,11 +531,15 @@ impl crate::app::ViewerBehavior<'_> {
         let placed = place(rect, &wanted, &taken, &|face, each| {
             eye.outlines(index, display, face, each);
         });
-        for ((galley, ..), at) in captions.into_iter().zip(placed) {
+        for ((galley, wanted, _), at) in captions.into_iter().zip(placed) {
             if let Some(at) = at {
                 painter.galley(at.min, galley, ink);
+                if let About::StandIn(stand_in) = wanted.about {
+                    said_there.insert(stand_in);
+                }
             }
         }
+        said_there
     }
 }
 
@@ -539,7 +547,7 @@ impl crate::app::ViewerBehavior<'_> {
 #[allow(clippy::expect_used)]
 mod tests {
     use super::{About, Eye, Face, GAP, Taken, Wanted};
-    use crate::pickindex::StandInPair;
+    use crate::pickindex::InPlace;
     use eframe::egui::{Rect, Vec2, pos2, vec2};
     use pncad::document::{RecipeNodeId, VarId};
 
@@ -557,10 +565,10 @@ mod tests {
     const SPACE: VarId = VarId(pncad::document::MintId::new(1, 7));
 
     /// A caption of [`SPACE`].
-    const OWN: About = About::Space(SPACE);
+    const OWN: About<'_> = About::Space(SPACE);
 
     /// Bodies of [`SPACE`], drawn.
-    fn boxes(bodies: &[Rect]) -> Taken {
+    fn boxes(bodies: &[Rect]) -> Taken<'static> {
         Taken {
             faces: bodies.iter().map(|&body| drawn(SPACE, body)).collect(),
             ..Taken::default()
@@ -568,7 +576,7 @@ mod tests {
     }
 
     /// A body of `space` drawn as the whole of its box.
-    fn drawn(space: VarId, held: Rect) -> Face {
+    fn drawn(space: VarId, held: Rect) -> Face<'static> {
         Face {
             space: Some(space),
             stands_in: None,
@@ -578,7 +586,7 @@ mod tests {
     }
 
     /// Captions of these sizes, each about bodies of its own.
-    fn apart(wanted: &[(Vec2, About, Rect)]) -> Vec<Wanted> {
+    fn apart<'a>(wanted: &[(Vec2, About<'a>, Rect)]) -> Vec<Wanted<'a>> {
         let each = wanted.iter().map(|&(size, about, held)| Wanted {
             size,
             about,
@@ -589,12 +597,16 @@ mod tests {
     }
 
     /// [`super::place`] in [`view`], every body the whole of its box.
-    fn place(view: Rect, wanted: &[(Vec2, About, Rect)], taken: &Taken) -> Vec<Option<Rect>> {
+    fn place(
+        view: Rect,
+        wanted: &[(Vec2, About<'_>, Rect)],
+        taken: &Taken<'_>,
+    ) -> Vec<Option<Rect>> {
         whole(view, &apart(wanted), taken)
     }
 
     /// [`place`] of captions some of which are about the same bodies.
-    fn whole(view: Rect, wanted: &[Wanted], taken: &Taken) -> Vec<Option<Rect>> {
+    fn whole(view: Rect, wanted: &[Wanted<'_>], taken: &Taken<'_>) -> Vec<Option<Rect>> {
         super::place(view, wanted, taken, &|face, each| {
             let Rect { min, max } = face.held;
             each(&[min, pos2(max.x, min.y), max, pos2(min.x, max.y)]);
@@ -652,19 +664,21 @@ mod tests {
     /// body of its space.
     #[test]
     fn captions_of_the_same_bodies_stand_one_under_the_other() {
-        let pair = StandInPair {
-            node: RecipeNodeId(pncad::document::MintId::new(1, 9)),
-            reader: RecipeNodeId(pncad::document::MintId::new(1, 10)),
+        let id = |n| RecipeNodeId(pncad::document::MintId::new(1, n));
+        let readers = [id(10)];
+        let stand_in = InPlace {
+            node: id(9),
+            readers: &readers,
         };
         let own = body(300.0, 150.0, 60.0, 60.0);
         let both = {
-            let mut both = apart(&[(SIZE, OWN, own), (SIZE, About::StandIn(pair), own)]);
+            let mut both = apart(&[(SIZE, OWN, own), (SIZE, About::StandIn(stand_in), own)]);
             both[1].under = Some(0);
             both
         };
-        let placed = |others: &[Face], boxes: &[Rect]| {
+        let placed = |others: &[Face<'_>], boxes: &[Rect]| {
             let mut faces = vec![Face {
-                stands_in: Some(pair),
+                stands_in: Some(stand_in),
                 ..drawn(SPACE, own)
             }];
             faces.extend(others);

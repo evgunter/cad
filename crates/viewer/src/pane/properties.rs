@@ -102,9 +102,9 @@ impl ViewerBehavior<'_> {
         super::hold::settle(ui, &edited, self.tools.edited_node());
     }
 
-    /// **The selected node's failure under an open tool**: its name and
-    /// its status, with the offers it carries, and nothing that edits
-    /// it. Nothing where the node did not fail. This pane is the one
+    /// **The selected node's failure under an open tool**: its name, what
+    /// is shown in its place, and its status, with the offers it carries,
+    /// and nothing that edits it. Nothing where the node did not fail. This pane is the one
     /// place a failure is read whole (GUI-DESIGN G6).
     fn failure_under_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Standing::Node {
@@ -122,6 +122,7 @@ impl ViewerBehavior<'_> {
             ui.separator();
             ui.strong(name);
         });
+        self.stand_in_ui(ui);
         self.node_status_ui(ui, node);
     }
 
@@ -262,10 +263,9 @@ impl ViewerBehavior<'_> {
     }
 
     /// **What the picture shows of the selection in place of what**
-    /// ([`crate::pickindex::StandInPair`]), where the selection is a
-    /// stand-in or a node one stands in for: the words of the picture's
-    /// caption, which is not drawn where it has no clear place
-    /// ([`super::captions`]). Each node named is a link to it.
+    /// ([`crate::pickindex::InPlace`]), where the selection is a stand-in
+    /// or a node one stands in for: the picture's own words, each node
+    /// named a link to it.
     fn stand_in_ui(&mut self, ui: &mut egui::Ui) {
         let doc = self.session.doc();
         let node = self.session.selection().seat_node();
@@ -274,17 +274,17 @@ impl ViewerBehavior<'_> {
             .zip(node)
             .map(|(index, node)| {
                 index
-                    .stand_in_pairs(self.unseen_display)
+                    .shown_in_place(self.unseen_display)
                     .into_iter()
-                    .filter(|pair| pair.node == node || pair.reader == node)
-                    .filter_map(|pair| Some((pair, pair.said(doc)?)))
+                    .filter(|one| one.node == node || one.readers.contains(&node))
+                    .filter_map(|one| one.said(doc))
                     .collect()
             })
             .unwrap_or_default();
-        for (pair, said) in said {
-            let key = ("stand-in", pair.node, pair.reader);
-            let followed =
-                super::hold::block(ui, key, |ui| crate::widgets::sentence(ui, &said, doc, None));
+        for (k, said) in said.iter().enumerate() {
+            let followed = super::hold::block(ui, ("stand-in", k), |ui| {
+                crate::widgets::sentence(ui, said, doc, None)
+            });
             self.ops.extend(followed.map(SessionOp::Follow));
         }
     }
