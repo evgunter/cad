@@ -145,5 +145,7 @@ sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam
 sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged	SPLINE-CUSP	still refused	4v1/5v1		Budget/Pairs	same stop		17.8
 mesh::all a_thin_lemons_poles_are_its_rows::a_thin_lemon_meshes_at_its_poles	STALL	passes						53.5
 sweep::all a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		14.2
+sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		13.0
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip	STRIP2	still refused	3v1/4v1		Budget/Pairs	same stop		14.1
 topo boolean::holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies	TIE-edgeface-end	still refused			not printed	same stop		0.3
 topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	CUBIC-NET	still refused	1v1/3v1	Edge 7v1	Departure at Edge	another stop		7.2

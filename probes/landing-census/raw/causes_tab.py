@@ -121,9 +121,10 @@ LANE.update({'STALL':'accepted into the merge as red; the RUNCUTS prototype may 
 LANE.update({c:'embedgate/plane-vertex-many-edges, diagnosis first' for c in ('SLIT-END','FLUSH','REFLEX-THREE','V-CORNER3','V-CORNER4')})
 LANE['LUNES']='PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started'
 LANE['LUNES-SIDECUT']='none; reread once PRs 9479 and 9774 are in the gate'
-LANE.update({'CONE-APEX':'cone lane, diagnosis first','SLIT-CONE':'cone lane, diagnosis first','HOLLOW-CONE':'cone lane, diagnosis first','TORUS-MERIDIAN':'torus-meridian lane, diagnosis first','TORUS-CUT-SMALL':'torus-meridian lane, diagnosis first','JUNCTION-A':'PR 9967','V-THROUGH':'PR 10025, in the gate since; the rest waits for the ties unit','NODE':'none: PR 9903 is in the trial and its tests still refuse'})
+LANE.update({'CONE-APEX':'cone lane, diagnosis first','SLIT-CONE':'cone lane, diagnosis first','HOLLOW-CONE':'cone lane, diagnosis first','TORUS-MERIDIAN':'torus-meridian lane, diagnosis first','TORUS-CUT-SMALL':'torus-meridian lane, diagnosis first','JUNCTION-A':'PR 9967; what is left: embedgate/edge-on-its-surfaces (2), cost lane (1)','V-THROUGH':'PR 10025, in the gate since; the rest waits for the ties unit','NODE':'lens-node lane (second order, 4); cost lane (decision budget, 3)'})
 SAY['CUBIC-NET']='two planes that share a straight edge stored as a cubic net'; m.ROW['CUBIC-NET']=('',None)
-LANE['BALL-WALL']='none: PR 9880 is in the trial and its tests still refuse'
+LANE['BALL-WALL']='cost lane (decision budget, 3); diagnosis lane with SPLINE-CUSP (departure, 1)'; LANE['SPLINE-CUSP']='diagnosis lane, started 2026-12-23'
+LANE['REFLEX-CURVES']='reflex-corner lane, started 2026-12-23'; LANE['KISS-VOID']='none: a lane once main says whether the ruling is recorded'
 C=collections.defaultdict(list)
 for r in R:
     if r[0] not in 'bt': continue
