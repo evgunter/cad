@@ -34,3 +34,9 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 
 - APPROVE-WITH-FIXES, 0 MAJOR, 4 MINOR, 3 NOTE. Its differential tests found no false zero after a move. All four MINOR taken. **`unbracketed` goes, and a changed bracket forgets everything**: keeping caches at a first bracket lost a refutation main finds, and none of 14,405 logged first brackets had anything to keep.
 - Argued down: a private module for `params` and its caches (half the rule enforced, in code PR 9980 is moving).
+
+## 2026-12-23: PR 9976 merges (READREACH orchestrator)
+
+- Fix pass read at a920667b98; every finding taken but the private module. The code came out simpler than the head the review read (a changed bracket forgets everything), so no second review. Verified locally: geom-core's suite at three eps, editor-core's `ci` profile, sixteen mutants. The gate had not run.
+- Left over: a value made before a move still reads over the new box, on SYM's `a-parameter-symbol-can-be-bound-at-two-values-in-one-run`.
+- **PR 9980's question to Ev is on the PR** (`[ev]`): two Opus reviewers, or wait for Fable. PR 9698's yes was BOXFINISH's, so it is not borrowed.
