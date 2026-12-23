@@ -1375,3 +1375,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 22:11Z **PR 10230 (a self-touch's running sheet is cut at its partner's end; into main) is up** at 3784583a4e. **Letter, before any byte: M, one review.** Closes a CENSUSREAD row and an ATREST row, noted in their logs. The lane is running the flush-rim crescent with PR 10175 merged in.
 
 2026-12-23 22:12Z PR 10230's review is out. **PR 10100**: 748 of 780 slow rows read, no red of its own. It now waits for eight of the 32 left, on its lane's advice, because they ask the embedding question directly: the seven of `self_intersection_proves_injectivity` and the slanted rims. The other 24 and the poked crowns finish behind the merge.
+
+2026-12-23 22:13Z Torus line: the last two pairs of the donut at placement 3 are one case, a cell diagonally outside a convex corner of a face that spans the turn, left unread because the face's extent runs 2.7e-5 rad past its end parallel. Ruled local (M): tighten the row's own enclosure if that frees both; otherwise the argument comes to me first.
