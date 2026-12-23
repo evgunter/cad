@@ -6388,9 +6388,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
         // Each half-edge's start vertex: the joint the chain enters it at.
         let mut starts: BTreeMap<HalfEdgeKey, Point3<Interval>> = BTreeMap::new();
-        // The outer loop's half-edges in the walk's order; `None` once a
-        // ring has edges.
-        let mut outer: Option<Vec<HalfEdgeKey>> = Some(Vec::new());
+        // Each loop's half-edges in the walk's order, the outer loop's and
+        // then each ring's that has edges.
+        let mut outer: Vec<HalfEdgeKey> = Vec::new();
+        let mut rings: Vec<Vec<HalfEdgeKey>> = Vec::new();
         // The face's chart: its periodic axes and how its corners are met.
         let chart = f.surface().ok().map(|surface| {
             let meet = if surface.spline_chart().is_some() {
@@ -6408,6 +6409,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
         for (lk, members, role) in f.boundary_by_loop() {
             let mut cycle = false;
+            let mut walk = Vec::new();
             for member in &members {
                 let p = point(&body.member_point(member));
                 out.vertices.insert(member.vertex(), p);
@@ -6417,14 +6419,13 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     let ek = edge.key();
                     halves.entry(ek).or_default().push(he);
                     cycle = true;
-                    if role.is_outer() {
-                        if let Some(o) = outer.as_mut() {
-                            o.push(he);
-                        }
-                    } else {
-                        outer = None;
-                    }
+                    walk.push(he);
                 }
+            }
+            if role.is_outer() {
+                outer = walk;
+            } else if cycle {
+                rings.push(walk);
             }
             let rows = if cycle {
                 crate::pcurves::Lift::read(body, lk).ok()
@@ -6524,8 +6525,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 uses,
             });
         }
-        out.outer = outer.filter(|o| !o.is_empty()).and_then(|o| {
-            o.iter()
+        let rows = |walk: &Vec<HalfEdgeKey>| -> Option<Vec<(usize, bool)>> {
+            walk.iter()
                 .map(|&he| {
                     let ek = *edge_of.get(&he)?;
                     let i = out.edges.iter().position(|r| r.key == ek)?;
@@ -6533,7 +6534,14 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     Some((i, e.he_plus == he))
                 })
                 .collect()
-        });
+        };
+        out.outer = (|| {
+            Some(injective::Walk {
+                outer: rows(&outer)?,
+                rings: rings.iter().map(rows).collect::<Option<_>>()?,
+            })
+        })()
+        .filter(|w| !(w.outer.is_empty() && w.rings.is_empty()));
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
         Some((region, out))
     })
