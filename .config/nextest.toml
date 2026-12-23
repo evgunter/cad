@@ -2270,6 +2270,8 @@ failure-output = "immediate-final"
 # A moving chart's cells read against a search over its members (hosted,
 # alone, scaled to the median runner):
 #    6.35 s  geom-brep patch_bound::moving_rows::what_a_moving_chart_reads_holds_every_members
+# Prisms 10 to 15 ε thin under every Boolean (a cloud box, beside others):
+#    8.0 s   sweep::all a_loop_a_few_eps_thin_is_extruded_and_cut::a_loop_a_few_eps_thin_is_extruded_and_cut
 # The twisted loft's re-attach threshold, measured per sign by bisecting
 # the kernel's certifier (hosted, alone, the fastest of three):
 #    3.95 s  sweep::all offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured
@@ -3107,6 +3109,7 @@ not (
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume)) |
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::the_filed_turn_builds_at_its_sliced_volume_at_the_default_band)) |
   (binary_id(sweep::all) & test(=a_near_right_angle_drum_pair::the_unions_solid_is_embedded_where_a_seam_pierces_its_wall)) |
+  (binary_id(sweep::all) & test(=a_loop_a_few_eps_thin_is_extruded_and_cut::a_loop_a_few_eps_thin_is_extruded_and_cut)) |
   (binary_id(sweep::all) & test(=a_mirrored_body_is_its_image::a_spline_loft_mirrors_to_its_image)) |
   (binary_id(sweep::all) & test(=a_moved_body_keeps_its_verdict::every_surface_class_keeps_its_verdict_under_a_move)) |
   (binary_id(sweep::all) & test(=a_moved_body_keeps_its_verdict::an_offset_cap_keeps_its_verdict_under_a_move)) |

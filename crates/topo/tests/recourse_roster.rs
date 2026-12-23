@@ -138,6 +138,11 @@ const RING_PLACE: Door = Door {
     prefixes: &["ring_place_"],
     error: std::any::type_name::<topo::pcurves::RingPlacementError>,
 };
+/// Which way a planar loop turns, refused naming two of its edges.
+const LOOP_TURN: Door = Door {
+    prefixes: &["loop_turn"],
+    error: std::any::type_name::<topo::LoopTurnUnread>,
+};
 /// A unit test's own fixture, decided in `#[cfg(test)]` code under
 /// `src`; no door reports it.
 const UNIT_TEST: Door = Door {
@@ -161,6 +166,7 @@ const DOORS: &[&Door] = &[
     &SHELL,
     &PCURVES,
     &RING_PLACE,
+    &LOOP_TURN,
     &UNIT_TEST,
 ];
 
