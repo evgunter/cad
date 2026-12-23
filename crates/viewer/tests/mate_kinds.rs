@@ -772,7 +772,7 @@ fn striking_a_point_or_a_direction_drops_nothing_silently() {
 /// **A landed frame mate stands through reconcile and its
 /// line says each seat as itself, and each side's copy apart**: the
 /// frame of `a_frame_mated_on_a_frame_coincides`, landed, loaded,
-/// reconciled, then read by `PlacementEditor::line`.
+/// reconciled, then read by `PlacementEditor::seats`.
 #[test]
 fn a_landed_frame_mate_says_each_seat_and_each_side() {
     use viewer::placement::PlacementEditor;
@@ -997,7 +997,7 @@ fn a_struck_first_mate_renumbers_the_second_as_written() {
         point_row.side(MateSide::To),
         "mate 1's to is the point mate's"
     );
-    assert!(!tool.differs_from_base() && tool.pending().is_none());
+    assert!(tool.closing_loses().is_none() && tool.pending().is_none());
     assert_eq!(line, point_line, "mate 1 reads as the point mate read");
 }
 

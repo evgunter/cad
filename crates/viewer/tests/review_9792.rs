@@ -245,7 +245,7 @@ fn a_mate_on_a_datums_x_axis_does_not_come_back_on_its_z_axis() {
     let (mut session, copy, _) = coaxial("r9792-datum");
     let datum = {
         let space = session.committed_doc().node_space(copy).expect("a space");
-        let outcome = session.perform(SessionOp::AddDatum { space });
+        let outcome = session.perform(SessionOp::AddDatum { space, seat: None });
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
         outcome.made.expect("a datum")
     };

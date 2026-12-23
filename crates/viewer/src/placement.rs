@@ -1750,6 +1750,16 @@ impl WrittenReads {
 }
 
 impl MateSideDraft {
+    /// Whether the side was given nothing, or nothing it was given is
+    /// left.
+    fn holds_nothing(&self) -> bool {
+        match self {
+            Self::Empty => true,
+            Self::Given(holds) => holds.is_empty(),
+            Self::Written { .. } | Self::Datum(..) => false,
+        }
+    }
+
     /// Every pick given, whether the row's kind reads it or not.
     fn picks(&self) -> impl Iterator<Item = &HeldPick<MatePick>> {
         let holds: &[SeatHold] = match self {
@@ -2068,6 +2078,15 @@ impl MateRow {
                     })
                 })
             })
+    }
+
+    /// **Whether the row is new and holds nothing**: given no entity, read
+    /// by its kind or not, and no offset, or removed before it was
+    /// finished.
+    fn untouched(&self) -> bool {
+        self.loaded.is_none()
+            && (self.struck
+                || (self.offset.is_none() && self.on.holds_nothing() && self.to.holds_nothing()))
     }
 
     /// **The space the row's `to` reads**, or `None` while it was given
@@ -3467,6 +3486,23 @@ impl PlacementEditor {
         Ok(Self::loaded(doc, placement))
     }
 
+    /// **[`Self::edit`] with picks going to its first mate row**, whose
+    /// `kind` a row added next takes too.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::edit`]'s.
+    pub fn edit_first_mate(
+        doc: &Doc<ProfileProgram>,
+        placement: RecipeNodeId,
+        kind: VarKind,
+    ) -> Result<Self, PlacementError> {
+        let mut tool = Self::edit(doc, placement)?;
+        tool.kind = kind;
+        tool.focus(0);
+        Ok(tool)
+    }
+
     /// The editor on `placement`, a node [`Self::edit`] has checked is
     /// one.
     fn loaded(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Self {
@@ -3671,8 +3707,8 @@ impl PlacementEditor {
     /// focused row stays focused where the bundle still holds its mate,
     /// so the next pick goes where it would have gone; else none is.
     /// Each mate still there keeps what it was given beside the bundle
-    /// ([`MateRow::given_beside`]). Answers whether `placement` is one; the editor holds nothing when
-    /// it is not.
+    /// ([`MateRow::given_beside`]). Answers whether `placement` is one;
+    /// the editor holds nothing when it is not.
     fn reload(&mut self, doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> bool {
         let kind = self.kind;
         let focused = self
@@ -4387,28 +4423,36 @@ impl PlacementEditor {
         Ok(self)
     }
 
-    /// **Whether the draft differs from what it was loaded from**: its
-    /// rows, a number typed, a value struck, its target, or what a target
-    /// change of its own set aside — what letting go of it would lose
-    /// ([`crate::offer::Offer::holds_changes`]).
+    /// **The placement whose changes closing the editor loses**, as it
+    /// was last spoken; `None` where closing loses nothing. The one
+    /// answer to whether the draft holds anything: what **Discard**
+    /// drops and what an undo takes back first (`Tools::undo_pending`,
+    /// which asks for a change landing beside it).
+    ///
+    /// A change landing lands with the editor closed, a mate started
+    /// (a seat picked) is lost though the draft around it landed, and a
+    /// row nothing was picked for holds nothing.
     #[must_use]
-    pub fn differs_from_base(&self) -> bool {
-        self.draft.as_ref().is_some_and(|draft| {
-            draft.differs_in_rows()
+    pub fn closing_loses(&self) -> Option<&SpokenNode> {
+        let draft = self.draft.as_ref()?;
+        let holds = |row: &&MateRow| !row.untouched();
+        let started = || draft.rows.iter().filter(holds).any(|row| row.incomplete());
+        let changed = || {
+            !draft.rows.iter().filter(holds).eq(&draft.loaded_rows)
+                || !draft.typed.is_empty()
+                || !draft.struck_values.is_empty()
                 || draft.target != draft.loaded_target
-                || draft.held_back.is_some()
-        })
-    }
-
-    /// **Whether letting the draft go loses anything** the document does
-    /// not hold: a change still landing, changes waiting on it, or a
-    /// draft that differs from its bundle — what an undo takes back first
-    /// (`Tools::undo_pending`), as the profile editor's does.
-    #[must_use]
-    pub fn holds_changes(&self) -> bool {
-        self.draft
-            .as_ref()
-            .is_some_and(|draft| draft.offer.holds_changes(self.differs_from_base()))
+        };
+        let loses = draft.held_back.is_some()
+            || match &draft.offer {
+                Offer::Quiet => started(),
+                Offer::Landing { deferred, .. } | Offer::Landed { deferred, .. } => {
+                    started() || !deferred.is_empty()
+                }
+                Offer::Deferred(deferred) => !deferred.is_empty() || changed(),
+                Offer::Unsettled(_) | Offer::Pending(_) => changed(),
+            };
+        loses.then_some(&draft.said)
     }
 
     /// **Offer the draft to the document**, once a change was made since
@@ -4519,7 +4563,7 @@ impl PlacementEditor {
         self.draft
             .as_ref()
             .and_then(|draft| draft.offer.refused())
-            .filter(|_| self.differs_from_base())
+            .filter(|_| self.closing_loses().is_some())
             .map(|held| &*held.0)
     }
 
@@ -4545,10 +4589,10 @@ impl PlacementEditor {
             .as_ref()
             .and_then(|draft| draft.offer.refused())
             .filter(|held| !matches!(*held.0, Refusal::Draft(_)));
-        if let Some(held) = refused.filter(|_| self.differs_from_base()) {
+        if let Some(held) = refused.filter(|_| self.closing_loses().is_some()) {
             return HeldDraft::Refused(Arc::clone(&held.0));
         }
-        if !(busy && self.differs_from_base()) {
+        if !(busy && self.closing_loses().is_some()) {
             return HeldDraft::Quiet;
         }
         let Some(op) =
