@@ -109,6 +109,8 @@ mod interval_band;
 mod interval_exact_fuzz;
 #[path = "interval_type_default_build.rs"]
 mod interval_type_default_build;
+#[path = "a_claim_reads_alike_at_every_scalar.rs"]
+mod a_claim_reads_alike_at_every_scalar;
 #[path = "k_stats_doors.rs"]
 mod k_stats_doors;
 #[path = "k_stats_roles.rs"]
