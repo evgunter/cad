@@ -2552,7 +2552,7 @@ const WINDING_ROWS: TurnRows<&str> = crate::rows::INTERVAL_SPAN_WINDING.rows();
 /// scalar), or from such a value
 /// by a map that carries what it carries
 /// ([`EdgeCurve::with_remapped_surfaces`],
-/// [`EdgeCurve::with_chart_v_mirrored`], [`EdgeCurve::carried`]) — fields are private, so an
+/// [`EdgeCurve::with_charts_v_mirrored`], [`EdgeCurve::carried`]) — fields are private, so an
 /// uncertified value at a certifying scalar is unrepresentable (D4 ¶2
 /// made structural).
 #[derive(Clone)]
@@ -4291,9 +4291,9 @@ impl<T: Real> EdgeCurve<T> {
     /// — is therefore still the certificate of exactly this geometry,
     /// and travels verbatim.
     ///
-    /// One of two doors that mint an `EdgeCurve` without a run of the
-    /// schedule (the other is [`EdgeCurve::with_chart_v_mirrored`]),
-    /// and it is narrow on purpose: nothing but the keys may differ,
+    /// It mints an `EdgeCurve` without a run of the schedule, as
+    /// [`EdgeCurve::with_charts_v_mirrored`] and [`EdgeCurve::carried`]
+    /// do, and it is narrow on purpose: nothing but the keys may differ,
     /// so it cannot express a geometry change. Its
     /// existence is what lets a transplant carry descriptions whose
     /// surfaces the certification lanes cannot re-certify at all (a
@@ -4363,50 +4363,51 @@ impl<T: Real> EdgeCurve<T> {
         })
     }
 
-    /// The same certified carrier with its **chart image mirrored in
-    /// `v`** ([`crate::Pcurve::mirror_v`]), for a chart whose second
-    /// frame axis was negated — the certificate travels verbatim, the
-    /// carrier, interval, authority and wrap flag untouched. A
-    /// description that carries no chart image (the two intrinsic
-    /// arms and the scaffolding door) states nothing in chart
-    /// coordinates, so the map is the identity on it and the curve
-    /// comes back as it is.
+    /// The same certified carrier with every image its description
+    /// states in a chart `turned` answers for **mirrored in `v`**
+    /// ([`crate::Pcurve::mirror_v`]), for charts whose second frame axis
+    /// was negated. The certificate travels verbatim; the carrier,
+    /// interval, authority and wrap flag are untouched. An image in any
+    /// other chart, and a description that states no image
+    /// ([`EdgeDescription::stated_images`]), come back as they are.
     ///
-    /// The second of the two doors that mint an `EdgeCurve` without a
-    /// run of the schedule, and narrow for the same reason as
+    /// It mints an `EdgeCurve` without a run of the schedule, and is
+    /// narrow for the same reason as
     /// [`EdgeCurve::with_remapped_surfaces`]: it cannot express a
     /// geometry change. Why the certificate of the source is the
     /// certificate of the result is stated once, on
-    /// [`crate::Pcurve::mirror_v`] — the mirrored image on the
-    /// mirrored chart evaluates to the same 3-D points, so
-    /// `|C(t) − S(P(t))|` at every sample is the number the run
-    /// produced, and a bound over the span bounds the same miss (its
-    /// rounding is the source's patch's, not the mirrored one's).
-    /// Whoever negates a chart's frame owes this re-statement to every
-    /// image on it, which is what makes an orientation reversal a
-    /// certification-preserving map rather than a geometry change with
-    /// a stale certificate beside it.
+    /// [`crate::Pcurve::mirror_v`]: the mirrored image on the mirrored
+    /// chart evaluates to the same 3-D points, so `|C(t) − S(P(t))|` at
+    /// every sample is the number the run produced, and a bound over the
+    /// span bounds the same miss (its rounding is the source's patch's,
+    /// not the mirrored one's). Whoever negates a chart's frame owes this
+    /// re-statement to every image on it, which is what makes an
+    /// orientation reversal a certification-preserving map rather than a
+    /// geometry change with a stale certificate beside it.
     ///
     /// # Errors
     ///
-    /// `None` exactly when [`crate::Pcurve::mirror_v`] answers `None`
-    /// — a spiric WALL image, which has no reflected locus. That door
-    /// carries the derivation and the reason no caller reaches it: a
-    /// wall image lives on a torus chart, and the one producer of this
-    /// call (`topo::revert`) mirrors plane charts only.
+    /// `None` where [`crate::Pcurve::mirror_v`] answers `None` for an
+    /// image in a turned chart: that door names each, and why none lies on
+    /// a plane, the one chart its producer (`topo::revert`) turns.
     #[must_use]
-    pub fn with_chart_v_mirrored(&self) -> Option<Self> {
-        let description = match self.description {
-            EdgeDescription::Chart(ref c) => EdgeDescription::Chart(ChartCurve {
-                surface: c.surface,
-                pcurve: c.pcurve.mirror_v()?,
-                wrap: c.wrap,
-            }),
-            ref other @ (EdgeDescription::Intersection { .. }
-            | EdgeDescription::TangentIntersection { .. }
-            | EdgeDescription::OnPair { .. }
-            | EdgeDescription::Scaffold(_)) => other.clone(),
-        };
+    pub fn with_charts_v_mirrored(
+        &self,
+        turned: impl Fn(crate::keys::SurfaceKey) -> bool,
+    ) -> Option<Self> {
+        let description = self
+            .description
+            .try_map_stated_images(
+                |surface, image| {
+                    if turned(surface) {
+                        image.mirror_v().ok_or(())
+                    } else {
+                        Ok(image.clone())
+                    }
+                },
+                || (),
+            )
+            .ok()?;
         Some(Self {
             description,
             authority: self.authority,
@@ -4445,8 +4446,21 @@ impl<T: Real> EdgeCurve<T> {
     /// isometry, or under the family of isometries a boxed motion
     /// encloses: then the data encloses the edge's image under each
     /// member, every member keeps the distance and the turn, and the
-    /// carried certificate is each image's. Keeping that is the caller's,
-    /// and `topo`'s data map (`map_isometry`) is the one caller.
+    /// carried certificate is each image's.
+    ///
+    /// Or `description` alone may differ, stating each image as the mint
+    /// places it on this edge's own carrier and surfaces
+    /// ([`crate::Pcurve::placed_again`]). The certificate bounds a
+    /// distance in space, from the carrier to the surface point the image
+    /// names. The mint derives an image from its carrier and surface
+    /// alone, and an isometry moves both, so a placed image names the
+    /// points the source's own minted image did, up to rounding and to
+    /// whole periods, which move no surface point: the number is still
+    /// its bound. An image the mint did not derive is replaced by the
+    /// mint's, which a finish's edge certification reads again.
+    ///
+    /// Keeping either is the caller's: `topo`'s data map (`map_isometry`)
+    /// passes the first, and its mirror's placing the second.
     #[must_use]
     pub fn carried(
         &self,

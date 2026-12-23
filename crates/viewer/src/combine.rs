@@ -253,7 +253,7 @@ impl BooleanTool {
     /// [`Self::line`] while the next click may still settle which pick is
     /// which ([`crate::tools::Tools::click_turns`]): what is held, and no
     /// role.
-    pub(crate) fn line_without_roles(&self, by: Speaker<'_>) -> Sentence {
+    pub fn line_without_roles(&self, by: Speaker<'_>) -> Sentence {
         let held = self.seated(by).into_iter().filter_map(|(_, held)| held);
         let mut line = Sentence::from("picked: ");
         line.append(Sentence::joined(held, " and "));
@@ -281,7 +281,7 @@ impl BooleanTool {
     /// line names each body by its role, and a glance at it reads as a
     /// confirmation, whichever way round the two are. `None` for a member
     /// list, and until a body is held on each side.
-    pub(crate) fn cut_said(&self, by: Speaker<'_>) -> Option<Sentence> {
+    pub fn cut_said(&self, by: Speaker<'_>) -> Option<Sentence> {
         if !matches!(self.held, BooleanPicks::Cut { .. }) {
             return None;
         }
