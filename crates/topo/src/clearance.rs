@@ -17426,7 +17426,11 @@ pub(crate) fn tlr_measure(at: &crate::AtRestBody<f64>, tol: geom_core::Tol) {
         for f in &faces { v = v.replace(&format!("{f:?}"), &format!("{f:?}={}", kind(*f))); }
         v.truncate(260);
         write(format!("{what}\tlift={lift}\t{:.1}s\t{} decisions\t{} splits {} certified {} discharged\tby depth {:?}\t{v}\n", t0.elapsed().as_secs_f64(), TLR_DECISIONS.load(Relaxed), r.receipt.splits, r.receipt.certified, r.receipt.discharged, TLR_FRONTIER.lock().map(|f| f.clone()).unwrap_or_default()));
-        matches!(r.verdict, Embedding::Embedded)
+        let ok = matches!(r.verdict, Embedding::Embedded);
+        for (k, (at, n)) in crate::injective::osr::take() {
+            if !ok && what.starts_with("PAIR") { write(format!("  x{n} {k} @ {at}\n")); }
+        }
+        ok
     };
     for (solid, _) in at.solids() {
         let faces = at.faces_of_solid(solid).unwrap_or_default();

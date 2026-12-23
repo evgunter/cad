@@ -22296,6 +22296,7 @@ pub(crate) mod osr {
         static STATE: RefCell<String> = const { RefCell::new(String::new()) };
         static LAST: RefCell<std::collections::BTreeMap<String, (String, usize)>> = const { RefCell::new(std::collections::BTreeMap::new()) };
     }
+    pub(super) fn note(s: String) { LAST.with(|l| { l.borrow_mut().entry(s).or_insert((String::new(), 0)).1 += 1; }); }
     pub(crate) fn on(k: &str) -> bool {
         static ON: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
         let c = ON.get_or_init(|| (std::env::var_os("OSR_LIFT").is_some(), std::env::var_os("OSR_ANYLEAN").is_some()));
@@ -22456,6 +22457,19 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    for (p, q) in [(&px, x), (&py, y)] {
+        if matches!(p, Err(Unpresented::Local(_))) && q.u.1 - q.u.0 < 1e-3 {
+            for v in &near.vertices {
+                let at: Vec<String> = q.boundary.edges.iter().filter(|r| r.ends.contains(v)).map(|r| {
+                    let u = r.uses.first();
+                    let iso = u.and_then(|u| u.iso).map_or("none", |i| if i.held == Axis::V { "parallel" } else { "meridian" });
+                    let row = u.and_then(|u| u.curve.as_ref()).map_or(String::new(), |c| { let mut s = format!("{:?}", c.row()); s.truncate(9); s });
+                    format!("{:?}:{iso}:{row}:uses{}", r.key, r.uses.len())
+                }).collect();
+                osr::note(format!("CORNER {:?} at {v:?} holds edges {:?} verts {:?} of [{}]", q.face, q.local.edges.iter().filter_map(|&i| q.boundary.edges.get(i)).map(|r| r.key).collect::<Vec<_>>(), q.local.vertices, at.join(" ")));
+            }
+        }
+    }
     osr::state(&px, &py);
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
