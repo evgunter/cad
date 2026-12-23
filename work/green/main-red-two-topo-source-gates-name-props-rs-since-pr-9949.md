@@ -28,3 +28,5 @@ text and are in the slow set, so a PR's gate does not run them.
 **What done is.** `props.rs` reads the surface and the curve through their
 views, or the reader is listed with its reason, and `run_edges` leaves the
 list.
+
+**More sites (BOXES, 2026-12-23, PR 10081's gate, run 51448088853; its diff touches none of them).** The surface-door gate also names `topo/src/lib.rs`, which reads `body.face_surface(face)` since `2abbdb08f7`. The edge-view gate also names `topo/src/mirror.rs:164` and `:195`, `place_stated_images`.
