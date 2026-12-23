@@ -132,7 +132,9 @@ fn a_join_the_profile_reads_tangent_is_swept_tangent() {
 /// At `φ = 19ε` the walls part by `0.95ε` over the narrow face, at the
 /// band's edge: the extrusions and the partial revolution are proved
 /// tangent and stand at rest, and the full turn, whose touch is not
-/// proved, is refused at the join.
+/// proved, is refused at the join. Which refusal is not pinned: a decided
+/// crossing there is read past the narrower face's run
+/// (`work/restfront/the-contact-reader-decides-a-crossing-at-the-folded-arm-where-the-stations-read-the-parting.md`).
 #[test]
 fn a_join_at_the_bands_edge_is_a_tangency_or_refused() {
     let tol = Tol::witness();
