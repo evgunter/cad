@@ -8848,7 +8848,8 @@ fn whole_span<T: geom_core::Real>(
             Ok(())
         }
     }
-    Ok(T::certified(Made(certificate))?)
+    let made = T::certified(Made(certificate))?;
+    Ok(made)
 }
 
 /// **Tier 3's check 3 on one face**: the vertex's point read on the face's
