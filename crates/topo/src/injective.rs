@@ -10851,7 +10851,9 @@ impl Curved {
                 .into_iter()
                 .all(|t| n.form.psi(psi, t).is_some_and(|v| is_zero(v, band)))
         };
-        self.psi(psi).is_some_and(|v| is_zero(v, band))
+        let by_fact = std::env::var_os("PROBE_FACT").is_some()
+            && matches!(self.form, Form::Row(_));
+        (by_fact || self.psi(psi).is_some_and(|v| is_zero(v, band)))
             && (self.run.is_none() || self.next.as_deref().is_some_and(zero))
     }
 
@@ -11930,6 +11932,14 @@ fn present_curved_as<'a>(
     if notch && (through.is_none() || !zeroed) {
         return Err(Unpresented::Local(None));
     }
+    if std::env::var_os("PROBE_FRAME").is_some()
+        && let Some(th) = through.as_ref()
+        && th.stops
+        && th.corner.on == OnShared::Read
+        && let Some(p) = probe_frame(piece, ei, u, &form, th, (t0, t1), band)
+    {
+        return Ok(p);
+    }
     let read = |through: Option<Through>| -> Result<Presentation<'a>, Unpresented> {
         // Why no axis so far gave a graph: the first's answer, then the two
         // together. Stuck only where both are, at the common part of their
@@ -12105,6 +12115,69 @@ fn present_curved_as<'a>(
         }
         (one, _) => one,
     }
+}
+
+fn probe_frame<'a>(
+    piece: &Piece<'a>, ei: usize, u: &Use, form: &Form, th: &Through, (t0, t1): (f64, f64), band: Band,
+) -> Option<Presentation<'a>> {
+    let (surface, b) = (piece.surface, piece.boundary);
+    let e = b.edges.get(ei)?;
+    let o = b.edges.get(th.corner.other)?;
+    let (d, _) = straight(surface, o, th.corner.vertex)?;
+    let chart = form.chart();
+    let tv = at(th.t);
+    let periodic = periodic_axes(surface);
+    let mid2 = [at(geom::mid_param(piece.u.0, piece.u.1)), at(geom::mid_param(piece.v.0, piece.v.1))];
+    let raw = chart.at(tv);
+    let k = turns_to(periodic, raw, mid2);
+    let vc = shifted(raw, k);
+    let a = tangent_away(chart, th.end, tv);
+    let bv = [d[0], d[1]];
+    // The face is the sector from E to O, under a straight angle.
+    let traversed = if u.plus == (th.end == End::Start) { 1.0 } else { -1.0 };
+    let side = b.orientation().to_interior(traversed);
+    let det = a[0] * bv[1] - a[1] * bv[0];
+    if enclosure_sign_as(det * at(side), SELF_INTERSECTION_CORNER) != Some(Sign::Positive) {
+        return None;
+    }
+    let lin = move |w: [Interval; 2]| [(w[0] * bv[1] - w[1] * bv[0]) / det, (a[0] * w[1] - a[1] * w[0]) / det];
+    let cell = lin([iv(piece.u) - vc[0], iv(piece.v) - vc[1]]);
+    if !(cell[0].is_certified() && cell[1].is_certified()) { return None; }
+    let x = past_line(cell[0].lo().min(0.0), cell[0].hi().max(0.0));
+    let affine = Map::Affine { o: vc, a, b: bv };
+    let curve = chart.in_frame(shifted(vc, k.map(|k| -k)), lin);
+    // E's parameters up to the far column, E strictly advancing over them.
+    let away = th.end.away();
+    let far = if th.end == End::Start { t1 } else { t0 };
+    let (mut p, mut q) = (th.t, far);
+    if !(curve.at(at(far))[0].lo() >= x.1) { return None; }
+    for _ in 0..60 {
+        let m = geom::mid_param(p, q);
+        if curve.at(at(m))[0].lo() >= x.1 { q = m } else { p = m }
+    }
+    let t = (th.t.min(q), th.t.max(q));
+    let ts = Interval::from_bounds(t.0, t.1);
+    if !((curve.rate(Axis::U, ts) * at(away)).lo() > 0.0) { return None; }
+    let g = curve.at(ts)[1];
+    let y = (cell[1].lo().min(g.lo()).min(0.0), cell[1].hi().max(g.hi()).max(0.0));
+    if !(y.0.is_finite() && y.1.is_finite() && y.1 > y.0 && x.1 > 0.0) { return None; }
+    let reach = Presented::corner_rect(surface, affine, (x, y));
+    let (fu, fv) = reach.chart(iv(x), iv(y));
+    if wraps(periodic, [(fu.lo(), fu.hi()), (fv.lo(), fv.hi())]) { return None; }
+    let mut ends = vec![th.corner.vertex];
+    ends.extend(far_end(o, th.corner.vertex));
+    if !reach_holds_only(piece, &reach, &[ei, th.corner.other], &ends, band) { return None; }
+    Some(Presentation::Of(Box::new(Presented {
+        surface, map: affine, x: (0.0, x.1), y,
+        zero: Zero::Curve(Side::YLo, Box::new(Curved {
+            form: form.clone(), t,
+            along: Along { edges: vec![e.key], vertex: None, whole: false,
+                params: Some(Params { t, periodic: false, lap_width: None }),
+                on_edges: false, stops: Vec::new(), open: false },
+            past: None, run: None, next: None,
+        })),
+        corner: true, cache: Cache::default(), origin: None,
+    })))
 }
 
 /// **A run's next edge's own image** ([`Curved::next`]): its form on
@@ -15375,6 +15448,9 @@ fn leaves_graph(
 fn stays_behind(l: &Leaving, column: Axis, onward: bool) -> bool {
     let step = column.of((l.d[0], l.d[1]));
     if step.is_certified() && step.lo() == 0.0 && step.hi() == 0.0 {
+        return true;
+    }
+    if std::env::var_os("PROBE_FOLD").is_some() && step.lo().abs().max(step.hi().abs()) < 1e-13 {
         return true;
     }
     line_advances(l, column, toward(!onward))
@@ -22552,6 +22628,22 @@ fn first_order(
                 arm: CertificateArm::SecondOrder,
             }),
         };
+    }
+    if std::env::var_os("PROBE_TRACE").is_some() && (x.u.1 - x.u.0 < 1e-5) && !near.vertices.is_empty() {
+        let kind = |p: &Result<Presentation<'_>, Unpresented>| match p {
+            Err(Unpresented::Local(_)) => "Local".to_string(),
+            Err(_) => "Structural".to_string(),
+            Ok(q) => q.pieces().iter().map(|q| match &q.zero {
+                Zero::Curve(_, c) => format!("curve run={} past={} row={}", c.run.is_some(), c.past.is_some(), matches!(c.form, Form::Row(_))),
+                Zero::Side(..) => "side".into(), Zero::Point(..) => "point".into(), _ => "other".into() }).collect::<Vec<_>>().join("+"),
+        };
+        let at_v = |b: &Boundary, v: &VertexKey| b.edges.iter().filter(|e| e.ends.contains(v)).filter_map(|e| {
+            let (c, (t0, t1)) = e.arc.as_ref()?;
+            let (t, s) = if e.ends[0] == *v { (*t0, 1.0) } else { (*t1, -1.0) };
+            let d = vmid(c.deriv(t)) * s; let d = d * (1.0 / d.norm());
+            Some(format!("{:?} {}({:.4},{:.4},{:.4})", e.key, if c.is_curved() {"c"} else {"l"}, d.x, d.y, d.z)) }).collect::<Vec<_>>().join(" ");
+        eprintln!("TR {}:{} | {}:{} | {:?} | {}", if plane(x) {"P"} else {"T"}, kind(&px), if plane(y) {"P"} else {"T"}, kind(&py),
+            near.vertices, near.vertices.iter().map(|v| format!("x[{}] y[{}]", at_v(x.boundary, v), at_v(y.boundary, v))).collect::<Vec<_>>().join(";"));
     }
     let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
