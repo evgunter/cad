@@ -4409,6 +4409,25 @@ mod measure_door_rows {
         row::<geom_core::Dual64>();
     }
 
+    /// **The area a move sweeps is read at its upper end**, and the least
+    /// a later round could read at its lower one; an area that is not
+    /// certified bounds nothing.
+    ///
+    /// Red where either is read at the other's end.
+    #[test]
+    fn a_moves_change_is_read_at_both_ends_of_the_area() {
+        let change = super::BoundaryChange {
+            eps: 0.5,
+            rest: 1.0,
+        };
+        let near = |read: f64, of: f64| read >= of && read <= of * (1.0 + 1e-12);
+        let (at, least) = change
+            .at(Interval::from_bounds(2.0, 4.0))
+            .expect("certified");
+        assert!(near(at, 3.0) && near(least, 2.0), "{at} and {least}");
+        assert_eq!(change.at(Interval::from_f64(f64::NAN)), None);
+    }
+
     /// **A plate held to a volume, within a tolerance and with none**: a
     /// plate 100 × 100 × 10 mm against its own 100 cm³ (all in the run's
     /// ε, whose default makes the tolerance 0.1 cm³ and the two

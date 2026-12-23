@@ -370,6 +370,21 @@ mod tests {
         NurbsSurface::new(kv.clone(), kv, control, weights).expect("an octant")
     }
 
+    /// A quarter of a cylinder wall of radius `r` and height `h`.
+    fn quarter(r: f64, h: f64) -> NurbsSurface<f64> {
+        let kv = |knots: Vec<f64>, degree| KnotVector::clamped(knots, degree).expect("knots");
+        let s = core::f64::consts::FRAC_1_SQRT_2;
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for (x, y, w) in [(1.0, 0.0, 1.0), (1.0, 1.0, s), (0.0, 1.0, 1.0)] {
+            for z in [0.0, h] {
+                control.push(Point3::new(r * x, r * y, z));
+                weights.push(w);
+            }
+        }
+        let (u, v) = (vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]);
+        NurbsSurface::new(kv(u, 2), kv(v, 1), control, weights).expect("a wall")
+    }
+
     /// A waved rational patch over `[0, r]²`, its knots interior.
     fn waved(r: f64) -> NurbsSurface<f64> {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.3, 1.0, 1.0, 1.0], 2).expect("knots");
@@ -385,13 +400,131 @@ mod tests {
         NurbsSurface::new(kv.clone(), kv, control, weights).expect("a patch")
     }
 
+    /// **A curved face's own terms hold the shell over it**, with no edge
+    /// to help them: per analytic kind, the points within ε of the face on
+    /// its bulging side, less `ε·A`, at a size of a few ε. Exact but for
+    /// the two rings, whose bound is the whole tube's.
+    ///
+    /// Red where any one kind's terms are dropped.
+    #[test]
+    fn each_kinds_own_terms_hold_the_shell_over_it() {
+        use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, PI, TAU};
+        let tol = geom_core::Tol::witness();
+        let axes = [
+            geom_core::Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+        ];
+        let frame = || geom::Frame::new(Point3::new(0.0, 0.0, 0.0), axes[0], axes[1]);
+        let radius = |r| geom::Radius::fixture(r, tol);
+        // The outward half of a ring's tube, `|θ| ≤ π/2`: its area, and
+        // the shell over it less `A`.
+        let half_ring = |big: f64, r: f64| {
+            let cubed = ((r + 1.0).powi(3) - r.powi(3)) / 3.0;
+            let area = TAU * r * (PI * big + 2.0 * r);
+            (area, TAU * (PI * big * (r + 0.5) + 2.0 * cubed) - area)
+        };
+        let (torus_area, torus_shell) = half_ring(5.0, 3.0);
+        let (spindle_area, spindle_shell) = half_ring(3.0, 5.0);
+        // A cone of slant 7 about its apex, bounded by its one rim.
+        let rim = geom::Curve3::Circle(geom::Circle::new(
+            frame().with_origin(Point3::new(0.0, 0.0, 7.0 * FRAC_1_SQRT_2)),
+            geom_core::Size::fixture(7.0 * FRAC_1_SQRT_2),
+        ));
+        let rim = rim.included::<Interval>();
+        let rim = LoopEdge::hand_built(rim, Interval::zero(), Interval::tau(), true, 0, 0);
+        let rows = [
+            (
+                Surface::Cylinder {
+                    frame: frame(),
+                    radius: radius(3.0),
+                },
+                vec![],
+                (TAU * 3.0 * 7.0, TAU * 7.0 / 2.0),
+                1.0,
+            ),
+            (
+                Surface::Sphere {
+                    frame: frame(),
+                    radius: radius(3.0),
+                },
+                vec![],
+                (2.0 * TAU * 9.0, 2.0 * TAU * (3.0 + 1.0 / 3.0)),
+                1.0,
+            ),
+            (
+                Surface::Cone {
+                    frame: frame(),
+                    half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+                },
+                vec![vec![rim]],
+                (PI * 49.0 * FRAC_1_SQRT_2, PI * FRAC_1_SQRT_2 * 7.0),
+                1.0,
+            ),
+            (
+                Surface::Torus {
+                    frame: frame(),
+                    ring: geom::RingTorus::fixture(5.0, 3.0, tol),
+                },
+                vec![],
+                (torus_area, torus_shell),
+                1.5,
+            ),
+            (
+                Surface::Spindle {
+                    frame: frame(),
+                    sheet: geom::SpindleSheet::fixture(3.0, 5.0, tol),
+                },
+                vec![],
+                (spindle_area, spindle_shell),
+                1.5,
+            ),
+        ];
+        for (surface, loops, (area, shell), loose) in rows {
+            let lifted = surface.included::<Interval>();
+            let excess =
+                face_excess(&lifted, &loops, Interval::from_f64(area), 1.0).expect("bounded");
+            let what = surface.kind();
+            println!("{what:?}: shell {shell}, excess {excess}");
+            assert!(
+                excess >= shell * (1.0 - 1e-12),
+                "{what:?}: {excess} is short of {shell}"
+            );
+            assert!(
+                excess <= loose * shell * (1.0 + 1e-9),
+                "{what:?}: {excess} is far past {shell}"
+            );
+        }
+    }
+
+    /// **What leans past a spline part's border is charged**: over a
+    /// quarter of a cylinder wall 4ε in radius, whose shell is an eighth
+    /// more than `ε·A`, past the 4% that its parts' tilt is allowed.
+    ///
+    /// Red where the parts' borders are not charged.
+    #[test]
+    fn a_tight_wall_of_parts_holds_the_shell_over_it() {
+        let (r, h) = (4.0, 40.0);
+        let chart = Surface::Nurbs(std::sync::Arc::new(quarter(r, h).included::<Interval>()));
+        let quarter_turn = core::f64::consts::FRAC_PI_2;
+        let (area, shell) = (quarter_turn * r * h, quarter_turn * h / 2.0);
+        let excess = face_excess(&chart, &[], Interval::from_f64(area), 1.0).expect("bounded");
+        println!("shell {shell}, excess {excess}");
+        assert!(excess >= shell, "{excess} is short of {shell}");
+        assert!(
+            area + excess <= 2.0 * (area + shell),
+            "{excess} is far past {shell}"
+        );
+    }
+
     /// **A spline that touches a pole is bounded, and no more loosely than
     /// its size leaves it**: over an octant of a ball, `ε·A` and the excess
     /// hold the shell ε thick over it, at a radius of 40ε, where what the
-    /// parts add past `ε·A` is as much again, and at 4000ε, where it is the 5% of the parts' own tilt.
+    /// parts add past `ε·A` is as much again, and at 4000ε, where it is the
+    /// 5% of the parts' own tilt. At 2ε the whole octant is a few balls,
+    /// each a part's own with ε round it.
     #[test]
     fn a_patch_with_a_pole_holds_the_shell_over_it() {
-        for (r, loose) in [(40.0f64, 2.0), (4000.0, 1.06)] {
+        for (r, loose) in [(2.0f64, 40.0), (40.0, 2.0), (4000.0, 1.06)] {
             let chart = Surface::Nurbs(std::sync::Arc::new(octant(r).included::<Interval>()));
             let area = core::f64::consts::PI * r * r / 2.0;
             let excess = face_excess(&chart, &[], Interval::from_f64(area), 1.0).expect("bounded");

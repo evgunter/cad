@@ -102,7 +102,11 @@ pyo3::create_exception!(
      `mass_properties` shape when the gate passed and the \
      measurement could not be made. That second refusal carries \
      `measure_refusal` beside `reason`: which arm of the measurement \
-     refused."
+     refused. A claim on the volume that the model does not determine \
+     (`\"undetermined\"`) carries the `volume` it read, the least \
+     `tolerance` it would hold with (for `Settle.contains` the `range` \
+     it would hold with), and `eps`, a smaller ε that decides it as \
+     stated, where one is known."
 );
 pyo3::create_exception!(
     pncad,
