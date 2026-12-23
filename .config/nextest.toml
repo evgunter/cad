@@ -2156,24 +2156,16 @@ failure-output = "immediate-final"
 #   0.609 s  sweep::all split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole
 #   0.604 s  sweep::all split_tangent_edge_curved::a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from
 #   0.452 s  sweep::all fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides
-#   0.452 s  editor-core::all intent_literals_d_constants::two_typed_values_in_formulas_are_two_variables
 #   0.436 s  sweep::all m5_pr5_tilted_cut::even_crossing_belly_cut_at_interval
 #   0.361 s  sweep::all tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean
-#   0.345 s  editor-core::all intent_literals_d_constants::a_constant_is_its_exact_value
 #   0.342 s  sweep::all band_mixed_corner::a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows
-#   0.342 s  editor-core::all intent_literals_a_definitions::a_reader_of_a_definition_lowers_as_the_definition
 #   0.341 s  sweep::all split_tangent_edge_curved::a_concave_graze_of_a_revolved_hole_refuses
-#   0.334 s  editor-core::all intent_literals_a_definitions::a_respelled_definition_reruns_its_flow_bearing_reader
 #   0.331 s  sweep::all near_circular_sections::a_near_square_split_of_a_rod_validates_its_halves
 #   0.328 s  sweep::all band_planar_cut_off_interval::the_box_rows_carve_at_the_certified_scalar_and_bracket_their_closed_forms
 #   0.327 s  sweep::all m5_s12_curved_ops_interval::certified::interval_sphere_subtract_decides_definitely_after_the_recut
-#   0.321 s  sweep::all snowman::a_slab_cutting_a_cap_off_a_banded_ball_builds
 #   0.317 s  sweep::all ring_carry_through_by_piece::a_ring_refuses_at_its_least_margin_in_either_subtraction_order
 #   0.316 s  sweep::all m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form
-#   0.304 s  editor-core::all intent_s3_d_placements::a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run
 #   0.296 s  sweep::all split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half
-#   0.296 s  editor-core::all gap_reads_a_cell_against_a_round_face::a_tilted_pin_and_bore_read_a_slanted_edge_and_a_vertex
-#   0.290 s  sweep::all snowman::a_bar_through_a_ball_builds_under_every_boolean
 #   0.282 s  sweep::all a_closed_conic_in_the_partners_face::a_plug_in_an_annulus_bore
 #   0.282 s  sweep::all band_ruled_cap_ring::a_bore_on_the_arc_just_past_a_foot_carves_at_the_closed_form
 #   0.278 s  sweep::all split_tangent_edge_curved::a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step
@@ -2181,15 +2173,12 @@ failure-output = "immediate-final"
 #   0.273 s  sweep::all band_planar_consume::a_tilted_bore_leaving_the_chamfers_prism_refuses
 #   0.273 s  sweep::all split_section_rings::a_plane_through_a_seam_corner_is_one_section_face_per_half
 #   0.272 s  sweep::all band_concave_bar::a_bar_run_out_through_the_outer_faces_is_absorbed_between_the_walls
-#   0.272 s  editor-core::all review_m5_pr9_doc_probe::the_boss_union_document_row_interval_bit_replay
 #   0.271 s  geom-brep pair_section::ruling::tests::the_coverage_reads_a_cones_rulings
 #   0.267 s  sweep::all fillet_h4_concave_rim_interval::the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill
 #   0.266 s  sweep::all split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole
-#   0.265 s  editor-core::all intent_s3_d_placements::a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes
 #   0.259 s  sweep::all band_turn_overrun_fillet::the_witnesses_build_at_the_oracles_volumes
 #   0.256 s  sweep::all a_lofts_chart_ends_read_as_placed::a_split_rims_cut_is_never_read_as_a_chart_end
 #   0.253 s  sweep::all band_ruled_cap_ring::a_one_edge_bore_inside_the_sliver_goes_with_it_at_any_seam_azimuth
-#   0.256 s  editor-core::all p2_gauge_offsets_and_spaces::a_touch_between_copies_in_a_new_space_reaches_the_coincidence_check
 #   0.251 s  geom-brep::all pcurve_conic::cylinder_chart_pcurve_fits_and_replays_deterministically
 #   0.253 s  sweep::all split_section_rings::a_flat_cut_answers_whatever_the_gap_between_crossings_on_different_faces
 #   0.256 s  sweep::all band_mixed_corner::a_bore_behind_a_pair_edges_line_is_read_against_the_other_pair_strip
@@ -2229,7 +2218,6 @@ failure-output = "immediate-final"
 #   1.24 s  topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
 default-filter = """
 not (
-  (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::curved::cone_rows::a_wall_just_off_the_apex_meets_the_cone_in_a_small_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_across_the_axis_meets_either_nappe_in_a_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_saddle_on_the_flank_lists_its_node_and_arcs) | test(=pair_section::spline_implicit::curved::cone_rows::a_node_within_the_band_of_the_apex_refuses) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_within_the_band_of_the_apex_is_never_misread) | test(=pair_section::spline_implicit::curved::cone_rows::a_classification_agrees_with_the_sampled_form))) |
   (binary_id(topo) & test(=boolean::section_cert::section_cert_rows::a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis)) |
   (binary_id(sweep::all) & (test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_whose_far_nappe_alone_meets_a_wall_is_nested) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_mirror_nappe_across_a_flat_wall_builds_every_operation) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_opening_nappe_across_a_flat_wall_builds_every_operation) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation))) |
@@ -2296,22 +2284,12 @@ not (
   (binary_id(sweep::all) & test(=band_turn_overrun_fillet::the_witnesses_build_at_the_oracles_volumes)) |
   (binary_id(sweep::all) & test(=fillet_h4_concave_rim_interval::the_waist_carves_at_the_certified_scalar_and_brackets_the_pappus_fill)) |
   (binary_id(sweep::all) & test(=fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides)) |
-  (binary_id(editor-core::all) & test(=gap_reads_a_cell_against_a_round_face::a_tilted_pin_and_bore_read_a_slanted_edge_and_a_vertex)) |
-  (binary_id(editor-core::all) & test(=intent_literals_a_definitions::a_reader_of_a_definition_lowers_as_the_definition)) |
-  (binary_id(editor-core::all) & test(=intent_literals_a_definitions::a_respelled_definition_reruns_its_flow_bearing_reader)) |
-  (binary_id(editor-core::all) & test(=intent_literals_d_constants::a_constant_is_its_exact_value)) |
-  (binary_id(editor-core::all) & test(=intent_literals_d_constants::two_typed_values_in_formulas_are_two_variables)) |
-  (binary_id(editor-core::all) & test(=intent_s3_d_placements::a_block_placed_upright_by_a_written_quarter_turn_stands_on_the_worlds_planes)) |
-  (binary_id(editor-core::all) & test(=intent_s3_d_placements::a_retyped_form_moves_the_key_and_the_memo_serves_the_fresh_run)) |
   (binary_id(sweep::all) & test(=m5_pr11_quad_interval::interval_lane_quadrature_brackets_the_closed_form)) |
   (binary_id(sweep::all) & test(=m5_pr5_tilted_cut::even_crossing_belly_cut_at_interval)) |
   (binary_id(sweep::all) & test(=m5_s12_curved_ops_interval::certified::interval_sphere_subtract_decides_definitely_after_the_recut)) |
   (binary_id(sweep::all) & test(=near_circular_sections::a_near_square_split_of_a_rod_validates_its_halves)) |
   (binary_id(geom-brep) & test(=pair_section::ruling::tests::the_coverage_reads_a_cones_rulings)) |
-  (binary_id(editor-core::all) & test(=review_m5_pr9_doc_probe::the_boss_union_document_row_interval_bit_replay)) |
   (binary_id(sweep::all) & test(=ring_carry_through_by_piece::a_ring_refuses_at_its_least_margin_in_either_subtraction_order)) |
-  (binary_id(sweep::all) & test(=snowman::a_bar_through_a_ball_builds_under_every_boolean)) |
-  (binary_id(sweep::all) & test(=snowman::a_slab_cutting_a_cap_off_a_banded_ball_builds)) |
   (binary_id(sweep::all) & test(=split_section_rings::a_plane_through_a_seam_corner_is_one_section_face_per_half)) |
   (binary_id(sweep::all) & test(=split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half)) |
   (binary_id(sweep::all) & test(=split_section_rings::a_split_through_a_ringed_cap_chords_it_beside_its_hole)) |
@@ -2321,7 +2299,6 @@ not (
   (binary_id(sweep::all) & test(=split_tangent_edge_curved::a_convex_graze_of_a_cone_lands_it_whole)) |
   (binary_id(sweep::all) & test(=tilted_sphere_pair::a_pierce_off_the_seam_plane_builds_under_every_boolean)) |
   (binary_id(sweep::all) & test(=verbs_tubewall_r2_probes::certified::r2_interval_rows_over_varied_radii)) |
-  (binary_id(editor-core::all) & test(=p2_gauge_offsets_and_spaces::a_touch_between_copies_in_a_new_space_reaches_the_coincidence_check)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_turned_flush_union_holds)) |
   (binary_id(geom-brep::all) & test(=pcurve_conic::cylinder_chart_pcurve_fits_and_replays_deterministically)) |
   (binary_id(sweep::all) & test(=snowman::a_closed_join_through_the_door_leaves_a_conventional_vertex)) |
