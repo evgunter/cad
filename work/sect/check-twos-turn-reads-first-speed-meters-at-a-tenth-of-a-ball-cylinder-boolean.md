@@ -2,7 +2,8 @@
 id: check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean
 kind: issue
 title: The edge door's check 2 (decide_turn) spends about a tenth of a ball × cylinder boolean, mostly first speed-meter computes, beyond the clone recomputes NURBS owns
-status: open
+status: closed
+closed: 2026-12-23
 opened: 2026-11-21
 priority: P1
 cost: M
@@ -31,3 +32,12 @@ projected certificate's parameter rate and the foot search; the upper
 bounds and the acceleration are as much again and more. Numbers and
 method: the 2026-12-23 section of
 `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build`.
+
+## Closed (2026-12-23): the stage it names is gone
+
+The turn costs under 1 ms. What is left of the row is the meters' own
+first computes, 7.2 × 10⁹ of the 36.6 × 10⁹ instructions of ball ∪ rod
+with PRs 9957 and 9707 in, inside the stages that ask first. The part of
+them that is a value computed again is
+`work/nurbs/a-curve-cloned-before-its-speed-meters-first-read-computes-them-again.md`'s, and that row takes this one's place among what
+`a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build` waits on. (SECT orchestrator)

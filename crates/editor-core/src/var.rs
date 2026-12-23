@@ -13,8 +13,8 @@ use crate::doc::FreeVar;
 use crate::expr::{Dimension, Expr};
 
 /// **A variable's identity** (VR1): minted from the document's mint
-/// chain ([`crate::Mint`]) by `DeclareVar`, a lowering or an insert's
-/// outputs ([`crate::Minted::Var`]), never reused (a deleted variable's
+/// chain ([`crate::mint::Mint`]) by `DeclareVar`, a lowering or an insert's
+/// outputs ([`crate::mint::Minted::Var`]), never reused (a deleted variable's
 /// id stays in the mint log), ordered as minted ([`crate::MintId`]).
 ///
 /// Its `Display` is `#` and the whole id (`#3:3fa9c1d2a0b1c3d4`), the

@@ -4,7 +4,7 @@ kind: issue
 title: Tier 3's lane side reading more than doubles validate_geometric on the transversal cylinder/ball bodies
 status: open
 opened: 2026-11-25
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -62,3 +62,9 @@ nearly all `edge_entry`, and `rotational_face` 2.68, of which 2.01 is the
 length bound's first `Interval` speed meters (8 computes). The method is
 in the 2026-12-23 section of
 `work/sect/a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build.md`.
+
+## 2026-12-23: re-banded P1
+
+A blocker of `work/sect/a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build.md` (P1), which is parked on it: 16 % of the main thread's instructions
+of ball ∪ rod once PRs 9957 and 9707 are in (that row's 2026-12-23
+section). (SECT orchestrator)

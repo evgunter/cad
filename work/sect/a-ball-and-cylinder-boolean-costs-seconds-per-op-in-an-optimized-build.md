@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-02
 priority: P1
 cost: H
-blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean, check-twos-turn-reads-first-speed-meters-at-a-tenth-of-a-ball-cylinder-boolean]
+blocked_on: [a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span, a-fitted-rows-first-projected-certificate-costs-a-quarter-of-a-ball-cylinder-boolean, a-curve-cloned-before-its-speed-meters-first-read-computes-them-again, tier3-lane-side-reading-costs-a-second-per-transversal-body, the-one-arc-walk-costs-a-cone-bites-section-twice-what-it-did, a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube, 9707]
 ---
 
 
@@ -421,3 +421,12 @@ No other stage over a tenth of the fixed build is without a row.
   **the premise no longer holds as written.** The turn takes under 1 ms,
   because its carriers' speed meters are already held when it asks. The
   first computes still happen, in the stages that now ask first.
+
+## 2026-12-23: what it waits on now
+
+The target is ~0.5 s and the fixed build takes 6 to 8 s, so no one stage
+reaches it. The row waits on every stage over a tenth of that build that
+has a row, and on PR 9707. Check 2's turn leaves the list (closed) and
+the repeated meter computes take its place. After those land the
+operation is measured again, and what is then left decides whether the
+target needs a design and not another lever. (SECT orchestrator)
