@@ -1,0 +1,551 @@
+//! Review of the arc's gap (never merged).
+#![allow(warnings, clippy::all, clippy::pedantic)]
+
+use core::f64::consts::{PI, TAU};
+use std::io::Write;
+
+use geom::{Curve3, NurbsCurve3};
+use geom_core::spline::{KnotVector, Knots};
+use geom_core::{Band, Point3, Size, UnitVec3, Vec3};
+use test_utils::fuzz::Rng;
+
+use geom_brep::curve_pair::{Hit, MeetFault, Meeting, Span, SpanEnd, meet};
+
+const E: f64 = 1e-9;
+const K: f64 = 10.0;
+
+fn band() -> Band {
+    Band::new(E, K * E).unwrap()
+}
+
+fn ellipse(c: Point3<f64>, n: Vec3<f64>, a: f64, b: f64, u: Vec3<f64>) -> Curve3<f64> {
+    if a == b {
+        return Curve3::circle(c, n, Size::fixture(a), u);
+    }
+    Curve3::ellipse(c, n, Size::fixture(a), Size::fixture(b), u).unwrap()
+}
+
+/// The distance from `q` to the span, by sampling and golden section about
+/// `near` guesses, apart from the kernel.
+struct Arc {
+    c: Curve3<f64>,
+    span: (f64, f64),
+    /// 0 line, 1 conic, 2 sampled.
+    kind: u8,
+    dat: (Point3<f64>, Vec3<f64>, Vec3<f64>, f64, f64),
+}
+
+impl Arc {
+    fn dist(&self, q: Point3<f64>) -> f64 {
+        let (o, u, v, a, b) = self.dat;
+        let at = |t: f64| (self.c.eval(t) - q).norm();
+        let (t0, t1) = self.span;
+        let ends = at(t0).min(at(t1));
+        if self.kind == 0 {
+            let t = (q - o).dot(u);
+            return if t > t0 && t < t1 { at(t) } else { ends };
+        }
+        if self.kind == 1 {
+            let (x, y) = ((q - o).dot(u), (q - o).dot(v));
+            let mut best = ends;
+            let turns = |t: f64| {
+                let k = ((t0 - t) / TAU).ceil();
+                t + k * TAU
+            };
+            if a == b {
+                let t = turns(y.atan2(x));
+                if t < t1 { best = best.min(at(t)); }
+                return best;
+            }
+            // Every critical point, by Newton from many starts.
+            for i in 0..12 {
+                let mut t = (y / b).atan2(x / a) + if i == 0 { 0.0 } else { i as f64 * TAU / 12.0 };
+                for _ in 0..40 {
+                    let (s, c) = t.sin_cos();
+                    let (dx, dy) = (a * c - x, b * s - y);
+                    let f = -dx * a * s + dy * b * c;
+                    let g = a * a * s * s - dx * a * c + b * b * c * c - dy * b * s;
+                    if g <= 0.0 { break; }
+                    let d = f / g;
+                    t -= d.clamp(-0.3, 0.3);
+                    if d.abs() < 1e-17 { break; }
+                }
+                let t = turns(t);
+                if t < t1 { best = best.min(at(t)); }
+            }
+            return best;
+        }
+        // A sampled least, polished.
+        let n = 400;
+        let p = |i: usize| t0 + (t1 - t0) * i as f64 / n as f64;
+        let ds: Vec<f64> = (0..=n).map(|i| at(p(i))).collect();
+        let mut best = ends;
+        for i in 0..=n {
+            let (l, r) = (i.saturating_sub(1), (i + 1).min(n));
+            if ds[i] <= ds[l] && ds[i] <= ds[r] {
+                let (mut lo, mut hi) = (p(l), p(r));
+                for _ in 0..90 {
+                    let (x, y) = (lo + (hi - lo) * 0.382, lo + (hi - lo) * 0.618);
+                    if at(x) < at(y) { hi = y } else { lo = x }
+                }
+                best = best.min(at(0.5 * (lo + hi)));
+            }
+        }
+        best
+    }
+
+    /// The stretches of `self` near `other`, about the parameters `about`:
+    /// each its points, and whether one is well in the zero.
+    fn stretches(&self, other: &Arc, about: &[f64]) -> Vec<(Vec<Point3<f64>>, bool)> {
+        let (t0, t1) = self.span;
+        let mut ts = vec![t0, t1];
+        let speed = {
+            let m = 0.5 * (t0 + t1);
+            (self.c.eval(m + 1e-6) - self.c.eval(m - 1e-6)).norm() / 2e-6
+        };
+        let mut about = about.to_vec();
+        about.extend([t0, t1]);
+        // Every least of the distance on a grid, by golden section.
+        let n = if self.kind == 2 || other.kind == 2 { 60 } else { 240 };
+        let d = |t: f64| other.dist(self.c.eval(t));
+        let at = |i: usize| t0 + (t1 - t0) * i as f64 / n as f64;
+        let ds: Vec<f64> = (0..=n).map(|i| d(at(i))).collect();
+        for i in 0..=n {
+            let (l, r) = (i.saturating_sub(1), (i + 1).min(n));
+            if ds[i] <= ds[l] && ds[i] <= ds[r] {
+                let (mut lo, mut hi) = (at(l), at(r));
+                for _ in 0..70 {
+                    let (x, y) = (lo + (hi - lo) * 0.382, lo + (hi - lo) * 0.618);
+                    if d(x) < d(y) { hi = y } else { lo = x }
+                }
+                about.push(0.5 * (lo + hi));
+            }
+        }
+        for &t in &about {
+            if !(t >= t0 - 1.0 && t <= t1 + 1.0) { continue; }
+            for i in 0..=230 {
+                let s = E * 10f64.powf(-0.5 + i as f64 / 230.0 * 8.0) / speed;
+                ts.push(t + s);
+                ts.push(t - s);
+            }
+            ts.push(t);
+        }
+        ts.extend((0..=n).map(at));
+        ts.retain(|&t| t >= t0 && t <= t1);
+        ts.sort_by(|a, b| a.total_cmp(b));
+        let mut out: Vec<(Vec<Point3<f64>>, bool)> = Vec::new();
+        let mut on = false;
+        for t in ts {
+            let q = self.c.eval(t);
+            let d = other.dist(q);
+            if d < 1.03 * K * E {
+                if !on { out.push((Vec::new(), false)); }
+                on = true;
+                let last = out.last_mut().unwrap();
+                last.0.push(q);
+                last.1 |= d < 0.85 * E;
+            } else {
+                on = false;
+            }
+        }
+        out
+    }
+}
+
+/// The stretches of both, those near each other taken as one: how many hold
+/// a point in the zero.
+fn clusters(all: &[(Vec<Point3<f64>>, bool)]) -> (Vec<usize>, Vec<usize>) {
+    let mut of: Vec<usize> = (0..all.len()).collect();
+    for i in 0..all.len() {
+        for j in 0..i {
+            let ends = |x: &[Point3<f64>]| [x[0], x[x.len() - 1]];
+            let near = |p: &[Point3<f64>], q: &[Point3<f64>]| p.iter().any(|a| q.iter().any(|b| (*a - *b).norm() < 1.03 * K * E));
+            if near(&ends(&all[i].0), &all[j].0) || near(&ends(&all[j].0), &all[i].0) {
+                let (x, y) = (of[i], of[j]);
+                of.iter_mut().for_each(|o| if *o == x { *o = y });
+            }
+        }
+    }
+    let mut good: Vec<usize> = (0..all.len()).filter(|&i| all[i].1).map(|i| of[i]).collect();
+    good.sort();
+    good.dedup();
+    (of, good)
+}
+
+fn pick(r: &mut Rng, xs: &[f64]) -> f64 { xs[r.below(xs.len())] }
+fn sgn(r: &mut Rng) -> f64 { if r.below(2) == 0 { 1.0 } else { -1.0 } }
+
+/// A conic's radius data through the origin, leaving along `u`, bent to `n`:
+/// centre, principal frame, and the parameter at the origin.
+fn conic(r: &mut Rng, u: Vec3<f64>, n: Vec3<f64>, a: f64, b: f64) -> (Arc, f64) {
+    let th = if a == b { 0.0 } else { r.range(0.0, TAU) };
+    let k = u.cross(n);
+    // Tangent in the principal frame at th.
+    let (s, c) = th.sin_cos();
+    let (tx, ty) = (-a * s, b * c);
+    let l = tx.hypot(ty);
+    let (tx, ty) = (tx / l, ty / l);
+    // p*tx + q*ty = u with q = k x p.
+    let p = u * tx - k.cross(u) * ty;
+    let q = k.cross(p);
+    let o = Point3::origin() - p * (a * c) - q * (b * s);
+    let car = ellipse(o, k, a, b, p);
+    (Arc { c: car, span: (0.0, 1.0), kind: 1, dat: (o, p, q, a, b) }, th)
+}
+
+fn spline(ps: &[Point3<f64>], ws: Vec<f64>) -> Curve3<f64> {
+    let d = ps.len() - 1;
+    let mut ks = vec![0.0; d + 1];
+    ks.extend(vec![1.0; d + 1]);
+    Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(Knots::from(KnotVector::clamped(ks, d).unwrap()), ps.to_vec(), ws).unwrap(),
+    ))
+}
+
+fn why(f: &MeetFault) -> String {
+    match f {
+        MeetFault::Escalated(d) => format!("E:{:?}", d.predicate),
+        MeetFault::Touch(d) => format!("T:{:?}", d.predicate),
+        o => format!("{o:?}").chars().take(60).collect(),
+    }
+}
+
+fn side(h: Hit<f64>) -> char {
+    match h { Hit::End(SpanEnd::Start) => 'S', Hit::End(SpanEnd::Stop) => 'T', Hit::On { .. } => 'o' }
+}
+
+pub fn fuzz_dump() {
+    if let Ok(w) = std::env::var("AG_DBG") { let seed: u64 = std::env::var("AG_SEED").unwrap().parse().unwrap(); for i in w.split(',') { print!("{}", draw(seed, i.parse().unwrap())); } return; }
+    let n: u64 = std::env::var("AG_N").ok().and_then(|s| s.parse().ok()).unwrap_or(2000);
+    let seed: u64 = std::env::var("AG_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let out = std::env::var("AG_OUT").unwrap_or("/tmp/ag.txt".into());
+    let workers = 4u64;
+    let parts: Vec<String> = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..workers).map(|w| {
+            std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(sc, move || {
+                let mut s = String::new();
+                for i in (w..n).step_by(workers as usize) { s += &draw(seed, i); }
+                s
+            }).unwrap()
+        }).collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut f = std::fs::File::create(out).unwrap();
+    for p in parts { f.write_all(p.as_bytes()).unwrap(); }
+}
+
+fn draw(seed: u64, i: u64) -> String {
+    let mut g = Rng::from_seed(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ i.wrapping_mul(0xd134_2543_de82_ef95));
+    let r = &mut g;
+    for _ in 0..4 { r.next_u64(); }
+    // World frame.
+    let (al, be) = (r.range(0.0, TAU), r.range(0.0, TAU));
+    let u = Vec3::new(al.cos() * be.cos(), al.sin() * be.cos(), be.sin());
+    let h = Vec3::new(-al.sin(), al.cos(), 0.0);
+    let ga = r.range(0.0, TAU);
+    let n = h * ga.cos() + u.cross(h) * ga.sin();
+    let m = u.cross(n);
+    // The arc that has the gap: its start or its stop at the origin.
+    let ra = r.log_uniform(0.05, 5.0);
+    let rb = if r.below(3) < 2 { ra } else { ra * r.log_uniform(0.05, 1.0) };
+    let (mut arc, th) = conic(r, u, n, ra, rb);
+    let (s, c) = th.sin_cos();
+    let sp = (ra * s).hypot(rb * c);
+    let gap = r.log_uniform(0.1, 1e6);
+    let shape = r.below(8);
+    let sweep = match shape {
+        0..=4 => TAU - gap * E / sp,
+        5 => gap * E / sp,
+        6 => PI + sgn(r) * gap * E / sp,
+        _ => r.range(0.3, 6.0),
+    };
+    let flip = r.below(2) == 1;
+    arc.span = if flip { (th - sweep, th) } else { (th, th + sweep) };
+    // The runner passes the origin, going along `u`; it runs mostly to the
+    // gap's side, which is -u when the arc starts here and +u when it stops.
+    let back = if flip { 1.0 } else { -1.0 };
+    let turn = match r.below(4) { 0 | 1 => 0.0, 2 => sgn(r) * r.log_uniform(1e-7, 1e-3), _ => sgn(r) * r.log_uniform(1e-4, 0.3) };
+    let tilt = if r.below(3) == 0 { sgn(r) * r.log_uniform(1e-7, 1e-2) } else { 0.0 };
+    let w = ((u * turn.cos() + n * turn.sin()) * tilt.cos() + m * tilt.sin()) * back;
+    let nn = { let x = n - w * n.dot(w); x * (1.0 / x.norm()) };
+    let off = if r.below(3) == 0 { nn * (r.range(-1.5, 1.5) * E) } else { Vec3::new(0.0, 0.0, 0.0) };
+    // `into`: how far the runner's end is inside the arc past the origin.
+    let into = match r.below(6) {
+        0 | 1 => 0.0,
+        2 => r.range(-25.0, 25.0),
+        3 => r.log_uniform(0.1, 1e6),
+        4 => r.log_uniform(5.0, 1e5),
+        _ => 1e8,
+    };
+    let past = match r.below(6) { 0 => gap * r.unit(), 1 => gap, 2 => gap + r.log_uniform(0.1, 1e4), _ => 0.2 / E };
+    let kind = if std::env::var("AG_SPLINE").is_ok() { 5 } else { r.below(5) };
+    let (run, k0) = match kind {
+        0 | 1 => {
+            let o = Point3::origin() + off;
+            let c = Curve3::line(o, UnitVec3::squared(w));
+            (Arc { c, span: (-into * E, past * E), kind: 0, dat: (o, w, nn, 0.0, 0.0) }, kind)
+        }
+        2 | 3 | 4 => {
+            let near = r.below(3);
+            let q1 = match near { 0 => ra * (1.0 + sgn(r) * r.log_uniform(1e-7, 0.3)), _ => ra * r.log_uniform(0.2, 20.0) };
+            let q2 = if kind == 4 { q1 * r.log_uniform(0.1, 1.0) } else { q1 };
+            let side = if r.below(4) == 0 { -1.0 } else { 1.0 };
+            let (mut x, t) = conic(r, w, nn * side, q1, q2);
+            let (s, c) = t.sin_cos();
+            let sp = (q1 * s).hypot(q2 * c);
+            let lo = (into * E / sp).min(1.0);
+            // Long: up to nearly a whole turn, with its own gap.
+            let hi = if past > 1e7 { match r.below(3) { 0 => TAU - lo - r.log_uniform(0.5, 1e5) * E / sp, _ => r.range(0.1, 5.0) } } else { past * E / sp };
+            let hi = hi.min(TAU - lo);
+            x.span = (t - lo, t + hi);
+            x.dat.0 = x.dat.0 + off;
+            let (o, p, q, a, b) = x.dat;
+            x.c = ellipse(o, p.cross(q), a, b, p);
+            (x, kind)
+        }
+        _ => {
+            // A cubic that leaves along w and bends away, from `into` inside.
+            let o = Point3::origin() + off - w * (into * E).min(0.1);
+            let l = 0.3;
+            let ps = [o, o + w * l, o + w * (2.0 * l) + nn * (sgn(r) * r.range(0.0, 0.3)), o + w * (3.0 * l) + nn * r.range(-0.5, 0.5)];
+            (Arc { c: spline(&ps, vec![1.0; 4]), span: (0.0, 1.0), kind: 2, dat: (o, w, nn, 0.0, 0.0) }, kind)
+        }
+    };
+    // Where each is about the origin and the other's ends.
+    let foot = |x: &Arc, q: Point3<f64>| -> f64 {
+        let (o, u, v, a, b) = x.dat;
+        match x.kind {
+            0 => (q - o).dot(u),
+            1 => {
+                let t = ((q - o).dot(v) / b).atan2((q - o).dot(u) / a);
+                t + ((x.span.0 - 1e-3 - t) / TAU).ceil() * TAU
+            }
+            _ => ((q - o).dot(u) / 0.9).clamp(0.0, 1.0),
+        }
+    };
+    let ab: Vec<f64> = [run.c.eval(run.span.0), run.c.eval(run.span.1), Point3::origin()].iter().map(|&q| foot(&arc, q)).collect();
+    let ba: Vec<f64> = [arc.c.eval(arc.span.0), arc.c.eval(arc.span.1), Point3::origin()].iter().map(|&q| foot(&run, q)).collect();
+    // Swap the ends' names now and then by reversing nothing: the kernel
+    // sees rising parameters only.
+    let (a, b) = (Span::new(&arc.c, arc.span), Span::new(&run.c, run.span));
+    let mut res = Vec::new();
+    let mut seeds: Vec<Point3<f64>> = Vec::new();
+    let mut kept: Vec<Vec<Point3<f64>>> = Vec::new();
+    for (x, y, sw) in [(&a, &b, false), (&b, &a, true)] {
+        let got = meet(x, y, band());
+        seeds.extend(match &got { Ok(m) => &m.points, Err(e) => &e.found }.iter().map(|m| m.point));
+        kept.push(match &got { Ok(m) => &m.points, Err(e) => &e.found }.iter().map(|m| m.point).collect());
+        let show = |ps: &[Meeting<f64>]| {
+            let mut v: Vec<String> = ps.iter().map(|m| {
+                let (p, q) = if sw { (m.on_b, m.on_a) } else { (m.on_a, m.on_b) };
+                format!("{}{}@{:.1}", side(p), side(q), (m.point - Point3::origin()).norm() / E)
+            }).collect();
+            v.sort();
+            v.join(",")
+        };
+        res.push(match &got {
+            Ok(m) => {
+                let bad = m.points.iter().any(|p| arc.dist(p.point) > 1.05 * E || run.dist(p.point) > 1.05 * E);
+                format!("OK {}{} {} [{}]", m.points.len(), if m.shared.is_some() { "s" } else { "" }, if bad { "OFF" } else { "-" }, show(&m.points))
+            }
+            Err(e) => format!("NO {} - [{}]", why(&e.fault).replace(' ', "_"), show(&e.found)),
+        });
+    }
+    let ab: Vec<f64> = ab.into_iter().chain(seeds.iter().map(|&q| foot(&arc, q))).collect();
+    let ba: Vec<f64> = ba.into_iter().chain(seeds.iter().map(|&q| foot(&run, q))).collect();
+    let (one, two) = (arc.stretches(&run, &ab), run.stretches(&arc, &ba));
+    let (n1, n2) = (one.len(), two.len());
+    let all = one.into_iter().chain(two).collect::<Vec<_>>();
+    let (of, good) = clusters(&all);
+    if std::env::var("AG_DBG").is_ok() {
+        println!("draw {i} arc span {:?} dat {:?} run span {:?} dat a {} b {}", arc.span, (arc.dat.3, arc.dat.4), run.span, run.dat.3, run.dat.4);
+        for (k, (ps, on)) in all.iter().enumerate() {
+            let f = |q: Point3<f64>| (q - Point3::origin()).norm() / E;
+            println!("  comp {k} of {} ends {:.1} {:.1} n {} on {on}", if k < n1 { "arc" } else { "run" }, f(ps[0]), f(ps[ps.len() - 1]), ps.len());
+        }
+    }
+    let (s1, s2) = (good.len(), good.len());
+    let reach = |g: usize, q: Point3<f64>| all.iter().zip(&of).filter(|(_, o)| **o == g).map(|((ps, _), _)| {
+        let mut best = (ps[0] - q).norm();
+        for w in ps.windows(2) {
+            let d = w[1] - w[0];
+            let l = d.dot(d);
+            let t = if l > 0.0 { ((q - w[0]).dot(d) / l).clamp(0.0, 1.0) } else { 0.0 };
+            best = best.min((w[0] + d * t - q).norm());
+        }
+        best
+    }).fold(f64::INFINITY, f64::min);
+    let ends = [arc.c.eval(arc.span.0), arc.c.eval(arc.span.1), run.c.eval(run.span.0), run.c.eval(run.span.1)];
+    for (n, ps) in kept.iter().enumerate() {
+        if !res[n].starts_with("OK") { continue; }
+        for &g in &good {
+            if !ps.iter().any(|&p| reach(g, p) < 1.2 * K * E) {
+                let e = ends.iter().any(|&q| reach(g, q) < E);
+                res[n] += if e { " MISS-END" } else { " MISS-FAR" };
+            }
+        }
+    }
+    format!(
+        "{i}|kind={k0} shape={shape} ell={} gap={gap:.2} into={into:.2} past={past:.2} turn={turn:.1e} tilt={tilt:.1e} off={} flip={flip} ra={ra:.3} rs={:?}|{s1} {n1} {s2} {n2}|{}|{}\n",
+        ra != rb, off.norm() > 0.0, run.span, res[0], res[1]
+    )
+}
+
+/// A runner back round the angle `g` of the circle in two equal arcs with
+/// knots `k1`, `k2`, then straight out.
+fn round_then_out(r: f64, g: f64, k1: f64, k2: f64) -> Curve3<f64> {
+    let w = (g / 4.0).cos();
+    let p = |m: f64, t: f64| Point3::new(m * r * t.cos(), -m * r * t.sin(), 0.0);
+    let ks = vec![0.0, 0.0, 0.0, k1, k1, k2, k2, 1.0, 1.0, 1.0];
+    let ps = vec![p(1.0, 0.0), p(1.0 / w, g / 4.0), p(1.0, g / 2.0), p(1.0 / w, 0.75 * g), p(1.0, g), p(1.3, g), p(1.6, g)];
+    Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(Knots::from(KnotVector::clamped(ks, 2).unwrap()), ps, vec![1.0, w, 1.0, w, 1.0, 1.0, 1.0]).unwrap(),
+    ))
+}
+
+pub fn spline_over_half() {
+    let mut t = std::collections::BTreeMap::<String, usize>::new();
+    for r in [1.2e-8, 1.6e-8, 2.2e-8, 3e-8, 5e-8, 8e-8, 1.3e-7] {
+        let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), Size::fixture(r), Vec3::unit_x());
+        for g in [0.5, 1.0, 2.0, 2.6, 2.9, PI, 3.4, 4.0, 5.0] {
+            for k1 in [0.45, 0.2, 0.1, 0.02, 0.7, 0.8] {
+                let s = round_then_out(r, g, k1, 0.9);
+                for (name, arc, want) in [("over", (0.0, TAU - g), 2), ("along", (-g, 0.0), 1)] {
+                    let (a, b) = (Span::new(&c, arc), Span::new(&s, (0.0, 1.0)));
+                    let got: Vec<String> = [(&a, &b), (&b, &a)].iter().map(|(x, y)| match meet(x, y, band()) {
+                        Ok(m) if m.points.len() == want => "right".to_string(),
+                        Ok(m) => format!("WRONG {}", m.points.len()),
+                        Err(e) => why(&e.fault),
+                    }).collect();
+                    if got.iter().any(|g| g.starts_with("WRONG")) { println!("r {r:e} g {g:.2} k1 {k1} {name}: {got:?}"); }
+                    for (x, y) in [(&a, &b), (&b, &a)] {
+                        let br = geom_core::k_stats::Bracket::open();
+                        let _ = meet(x, y, band());
+                        for v in br.finish().verdicts { if v.predicate.starts_with("curve_pair_meet_over") || v.predicate == "curve_face_end_run" || v.predicate == "curve_face_end_run_off" { *t.entry(format!("   {name} asked {} {:?}", v.predicate, v.sign)).or_default() += 1; } }
+                    }
+                    for x in got { *t.entry(format!("{name} {x}")).or_default() += 1; }
+                }
+            }
+        }
+    }
+    for (k, v) in t { println!("{v:6} {k}"); }
+}
+
+pub fn low_k() {
+    let r = 0.5;
+    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), Size::fixture(r), Vec3::unit_x());
+    for k in [1.2, 1.5, 1.7, 2.0, 2.5, 10.0] {
+        let b = Band::new(1e-9, k * 1e-9).unwrap();
+        let (x, y) = (Span::new(&c, (0.0, TAU)), Span::new(&c, (-0.9e-9 / r, 0.9e-9 / r)));
+        for (p, q) in [(&x, &y), (&y, &x)] {
+            let got = meet(p, q, b);
+            println!("K {k}: {}", match got { Ok(m) => format!("OK {}", m.points.len()), Err(e) => format!("NO {}", why(&e.fault)) });
+        }
+    }
+}
+
+pub mod boxed {
+    use super::*;
+    use geom::StoresFoot;
+    use geom_core::k_stats::Bracket;
+    use geom_core::sym::with_session_rules;
+    use geom_core::{Interval, ParamSymbol, Real, Sign, Sym, SymBudget, SymRules};
+    type Boxed = Sym<Interval>;
+
+    fn over<R>(c: f64, h: f64, f: impl FnOnce(Boxed) -> R) -> R {
+        let budget = SymBudget { max_terms: 4096, max_degree: 128 };
+        let (lo, hi) = (c - h, c + h);
+        with_session_rules(budget, SymRules::shipped(), || {
+            f(Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi))
+        }).0
+    }
+
+    type Out = (Option<Vec<String>>, Vec<(&'static str, Sign)>, Vec<&'static str>);
+
+    /// `which` is the quantity that is `p`: 0 the gap, 1 how far in the line
+    /// ends, 2 the radius, 3 the turn, 4 how far past; the rest `at`.
+    fn read<T: StoresFoot>(p: T, which: usize, at: [f64; 5], swap: bool, gap_shape: bool) -> Out {
+        let k = T::from_f64;
+        let q = |i: usize| if i == which { p } else { k(at[i]) };
+        let r = q(2);
+        let c = Curve3::circle(Point3::new(k(0.0), k(0.0), k(0.0)), Vec3::unit_z(), Size::fixture(r), Vec3::unit_x());
+        let d = Vec3::new(q(3), k(1.0), k(0.0));
+        let l = Curve3::line(Point3::new(r, k(0.0), k(0.0)), UnitVec3::squared(d));
+        let turn = q(0) / r;
+        let arc = if gap_shape { (k(0.0), T::pi() + T::pi() - turn) } else { (k(0.0) - turn, k(0.0)) };
+        let (a, b) = (Span::new(&c, arc), Span::new(&l, (k(0.0) - q(4), q(1))));
+        let br = Bracket::open();
+        let met = if swap { meet(&b, &a, Band::new(E, K * E).unwrap()) } else { meet(&a, &b, Band::new(E, K * E).unwrap()) };
+        let log = br.finish();
+        let side = |h: Hit<T>| match h { Hit::End(SpanEnd::Start) => 'S', Hit::End(SpanEnd::Stop) => 'T', Hit::On { .. } => 'o' };
+        let hits = met.ok().map(|m| {
+            let mut v: Vec<String> = m.points.iter().map(|m| { let (x, y) = if swap { (m.on_b, m.on_a) } else { (m.on_a, m.on_b) }; format!("{}{}", side(x), side(y)) }).collect();
+            v.sort(); v
+        });
+        (hits, log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(), log.escalations.iter().map(|e| e.predicate()).collect())
+    }
+
+        pub fn boxes() {
+        let n: usize = std::env::var("AG_N").ok().and_then(|s| s.parse().ok()).unwrap_or(400);
+        let mut r = Rng::from_seed(77);
+        let row = "curve_pair_meet_over_gap";
+        let mut t = std::collections::BTreeMap::<String, usize>::new();
+        for i in 0..n {
+            let into = match r.below(4) { 0 => 0.0, 1 => r.range(-25.0, 25.0), _ => r.log_uniform(12.0, 1e5) };
+            let gap = r.log_uniform(1.0, 1e4);
+            let at = [gap * E, into * E, r.log_uniform(0.1, 3.0), if r.below(2) == 0 { 0.0 } else { sgn(&mut r) * r.log_uniform(1e-7, 1e-3) }, if r.below(3) == 0 { gap * E * r.range(0.5, 3.0) } else { 0.05 }];
+            let which = r.below(5);
+            let sliver = std::env::var("AG_SLIVER").is_ok();
+            let mut at = at;
+            if sliver { at[0] = r.log_uniform(11.0, 200.0) * E; at[1] = if r.below(2) == 0 { r.range(-0.8, 0.8) * E } else { r.log_uniform(12.0, 1e3) * E }; }
+            let which = if sliver { [0, 0, 1, 4][r.below(4)] } else { which };
+            if sliver && which == 4 { at[4] = at[0] * r.range(0.9, 1.5); }
+            let h = if sliver { at[0] * r.range(0.02, 1.0) } else { r.log_uniform(1e-13, 1e-5).min(at[which].abs().max(1e-6) * 0.4) };
+            let h = if which == 1 || which == 4 { h.min(at[0]) } else { h.min(0.9 * at[which]) };
+            let (swap, shape) = (r.below(2) == 0, if sliver { r.below(3) == 0 } else { r.below(3) > 0 });
+            let plain = i % 2 == 0;
+            let bx = if plain && sliver { read(Interval::from_bounds(at[which] - h, at[which] + h), which, at, swap, shape) } else { over(at[which], h, |p| read(p, which, at, swap, shape)) };
+            if bx.2.contains(&row) && bx.0.is_some() { println!("OPEN {i} {which} {h:e} {at:?} {:?}", bx.0); }
+            let label = format!("draw {i} which {which} h {h:.2e} swap {swap} gap {shape} gap/E {gap:.1} into {into:.1} at {at:?}");
+            let mid = read(at[which], which, at, swap, shape);
+            let pt = read(Interval::from_bounds(at[which], at[which]), which, at, swap, shape);
+            let has = |o: &Out| o.1.iter().any(|v| v.0 == row) || o.2.contains(&row);
+            *t.entry(format!("box asks {} open {} answers {}", has(&bx), bx.2.contains(&row), bx.0.is_some())).or_default() += 1;
+            if has(&bx) != has(&mid) && bx.0.is_some() { println!("ASKED {label}: box {:?} mid {:?}", bx.0, mid.0); }
+            if pt.0 != mid.0 { *t.entry("point interval differs from f64".into()).or_default() += 1; if pt.0.is_some() && mid.0.is_some() { println!("PT {label} {:?} {:?}", pt.0, mid.0); } }
+            if let Some(hits) = &bx.0 {
+                if !bx.2.is_empty() { *t.entry(format!("answered with open {:?}", bx.2)).or_default() += 1; }
+                else if bx.1 != mid.1 { *t.entry("answered, record differs".into()).or_default() += 1; }
+                else { *t.entry("answered, record same".into()).or_default() += 1; }
+                for j in 0..=16 {
+                    let x = at[which] - h + 2.0 * h * j as f64 / 16.0;
+                    let one = read(x, which, at, swap, shape);
+                    match one.0 {
+                        None => { *t.entry("box answers, a member refuses".into()).or_default() += 1; }
+                        Some(o) if &o != hits => { println!("MEMBER {label}: box {hits:?} open {:?} member {j} {o:?}", bx.2); }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        for (k, v) in t { println!("{v:7} {k}"); }
+    }
+}
+
+
+/// Two circles that touch from inside, each an arc that nearly closes.
+pub fn two_gaps() {
+    for (into, stop, gap) in [(30.0, 800.0, 300.0), (30.0, 100.0, 300.0), (100.0, 1000.0, 1000.0), (30.0, 5000.0, 30.0), (300.0, 400.0, 300.0), (0.0, 800.0, 300.0)] {
+        for r2 in [2.0, 0.5] {
+            let a = Curve3::circle(Point3::origin(), Vec3::unit_z(), Size::fixture(1.0), Vec3::unit_x());
+            let b = Curve3::circle(Point3::new(1.0 - r2, 0.0, 0.0), Vec3::new(0.0, 0.0, -1.0), Size::fixture(r2), Vec3::unit_x());
+            let x = Span::new(&a, (0.0, TAU - gap * E));
+            let y = Span::new(&b, (-into * E / r2, TAU - stop * E / r2));
+            let got: Vec<String> = [(&x, &y), (&y, &x)].iter().map(|(p, q)| match meet(p, q, band()) {
+                Ok(m) => format!("OK {:?}", m.points.iter().map(|m| (m.point.y / E).round()).collect::<Vec<_>>()),
+                Err(e) => format!("NO {} {:?}", why(&e.fault), e.found.iter().map(|m| (m.point.y / E).round()).collect::<Vec<_>>()),
+            }).collect();
+            println!("runner r {r2} from {into} in, to {stop}, gap {gap}: {got:?}");
+        }
+    }
+}

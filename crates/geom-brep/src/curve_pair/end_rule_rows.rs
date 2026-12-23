@@ -151,3 +151,104 @@ fn a_run_over_the_other_spans_gap_joins_nothing() {
     assert_eq!(count((0.0, turn - narrow)), [None; 2], "a narrow gap");
     assert_eq!(count((-narrow, 0.0)), [Some(1); 2], "along a sliver");
 }
+
+/// **Two arcs that nearly close, each over the other's gap, meet three
+/// times.** Two circles touch from inside where one arc starts. The other
+/// starts `into` inside it, runs back over its gap, and comes round to stop
+/// `stop` inside it: a stretch about the first arc's start, its stop, and the
+/// second's stop. Red at 18755dab8 in both orders, each `Ok` with two, and not
+/// the same two: the first span's pass puts its own end's meeting out for the
+/// one at the second's end, so the second's pass steps over the first's gap
+/// from a meeting that is not at the gap's edge, and nothing asks.
+#[test]
+fn two_arcs_over_each_others_gaps_meet_three_times() {
+    let turn = core::f64::consts::TAU;
+    let about = |x: f64, axis: Vec3<f64>, r: f64| {
+        let size = geom_core::Size::fixture(r);
+        Curve3::circle(Point3::new(x, 0.0, 0.0), axis, size, Vec3::unit_x())
+    };
+    let one = about(0.0, Vec3::unit_z(), 1.0);
+    let k = k() * eps();
+    for (into, stop, gap) in [(3.0, 80.0, 30.0), (10.0, 100.0, 100.0), (30.0, 40.0, 30.0)] {
+        for r in [2.0, 0.5] {
+            let two = about(1.0 - r, -Vec3::unit_z(), r);
+            let a = Span::new(&one, (0.0, turn - gap * k));
+            let b = Span::new(&two, (-into * k / r, turn - stop * k / r));
+            for met in [meet(&a, &b, band()), meet(&b, &a, band())] {
+                // A refusal is no wrong answer.
+                let read = met.map_or(3, |m| m.points.len());
+                assert_eq!(read, 3, "from {into}, to {stop}, gap {gap}, radius {r}");
+            }
+        }
+    }
+}
+
+/// **The question is asked from either end of the runner.** The row above
+/// with the line's start at the arc, where that row has its stop. Red where
+/// it is asked from the stop alone, which no other row was at 18755dab8.
+#[test]
+fn a_run_from_the_runners_start_over_a_gap_joins_nothing() {
+    let r = 0.875;
+    let size = geom_core::Size::fixture(r);
+    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
+    let l = Curve3::line(
+        Point3::new(r, 0.0, 0.0),
+        UnitVec3::squared(Vec3::new(0.0, -1.0, 0.0)),
+    );
+    let gap = 30.0 * k() * eps() / r;
+    let arc = Span::new(&c, (0.0, core::f64::consts::TAU - gap));
+    for past in [0.0, 100.0 * k()] {
+        let back = Span::new(&l, (-past * eps(), 0.5));
+        for met in [meet(&arc, &back, band()), meet(&back, &arc, band())] {
+            assert_eq!(met.unwrap().points.len(), 2, "from {past} inside the arc");
+        }
+    }
+}
+
+/// **At `K` under 2 two ends in one meeting's zero can read apart, and that
+/// is the band's and no kernel fault.** The run admits such a `K`
+/// (`work/onecopy/ks-admitted-floor-rises-above-2.md`). A closed circle's seam
+/// stands inside a short arc of it, `0.9 ε` from each end. Red at 18755dab8,
+/// where it is `MeetFault::Contradiction`, which aborts a ladder; main
+/// escalates.
+#[test]
+fn two_ends_in_one_zero_are_no_contradiction_at_a_low_k() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(0.5),
+        Vec3::unit_x(),
+    );
+    let low = Band::new(eps(), 1.5 * eps()).unwrap();
+    let half = 0.9 * eps() / 0.5;
+    let whole = Span::new(&c, (0.0, core::f64::consts::TAU));
+    let short = Span::new(&c, (-half, half));
+    for met in [meet(&whole, &short, low), meet(&short, &whole, low)] {
+        let fault = met.unwrap_err().fault;
+        assert!(matches!(fault, MeetFault::Escalated(_)), "{fault:?}");
+    }
+}
+
+/// **Two ends apart in one ring are refused on whichever of them read in the
+/// gap.** The seam of a closed circle inside a short arc of it, `0.98 K·ε`
+/// from one end and `0.9 ε` from the other. Red where only the later end's
+/// reading is carried: that end read zero, and the pair would be a kernel
+/// fault. No other row was red for it at 18755dab8.
+#[test]
+fn two_ends_apart_in_one_ring_refuse_on_the_one_in_the_gap() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(0.5),
+        Vec3::unit_x(),
+    );
+    let whole = Span::new(&c, (0.0, core::f64::consts::TAU));
+    let (near, far) = (0.9 * eps() / 0.5, 0.98 * k() * eps() / 0.5);
+    for short in [(-far, near), (-near, far)] {
+        let short = Span::new(&c, short);
+        for met in [meet(&whole, &short, band()), meet(&short, &whole, band())] {
+            let fault = met.unwrap_err().fault;
+            assert!(matches!(fault, MeetFault::Escalated(_)), "{fault:?}");
+        }
+    }
+}
