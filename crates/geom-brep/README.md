@@ -82,8 +82,8 @@ kernel measures is. A shared row also reads its contact class over the
 whole row, never at sampled feet alone (today's means: C7's contact
 reader, through `row_contact`). Two walls must cross along all of it,
 or touch along all of it where the reader reads a touch: two analytic
-walls, or two spline walls whose charts hold the same net along the
-row, as a blend's section between two bands does (a touching row whose
+walls, or two spline walls whose charts' rows along it are decided one,
+as a blend's section between two bands is (a touching row whose
 two charts hold different nets is not read, and refuses); a row that
 does neither refuses, and so does a row that reaches its chart's singular point (a
 cone's apex). A spline wall's row on an implicit partner (a side of the
@@ -2108,10 +2108,13 @@ geometry and never by the class the stations read:
   cone's ruling and a spindle's meridian), is a trigonometric polynomial of known degree in the carrier's
   angle, decided over the edge on the half-angle ladder, which also
   gives a mixed edge its exact bracket;
-- an edge that is a row of both faces' spline charts, the two charts
-  holding the same net along it: `det(B′, D₊, D₋)`, `B` the row and `D`
-  each chart's derivative across it, is a B-spline whose control
-  coefficients bound it;
+- an edge that is a row of both faces' spline charts, the two charts'
+  rows along it decided one within the band (one knot structure and one
+  set of weights, and the greatest distance between matching control
+  points, `contact::one_row`): `det(B′, D₊, D₋)`, `B` the row and `D`
+  each chart's own derivative across it, is a B-spline whose control
+  coefficients bound it, and what the two rows' tangents differ by is
+  paid into the sine;
 - a spline wall's row against a plane: the row is decided within the
   band of the plane over each knot span (its distance's control
   coefficients against the plane, `contact_row_on_plane`), so the

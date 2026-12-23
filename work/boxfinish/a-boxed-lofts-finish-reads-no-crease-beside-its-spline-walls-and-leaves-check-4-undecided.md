@@ -42,5 +42,12 @@ on main the same row is red already, at the loft's build
 how it refuses: main's one leaf ends `flip_crossing` in 0.3 s, and here the finish's undecided
 reading makes the drive bisect to its budget.
 
-**Fix, not designed:** bound a moving net's normal turn over its box (the cells' quotients read on
-the coordinates' brackets).
+**Traced.** Each strut's turn bound read a net with NaN control points, as above. The struts reached that
+bound only because the net identity compares value for value too (`contact::Posed::same_row`): with
+the rows decided one, no edge of this loft needs the turn bound. The rims' crossing arm read the net
+as points as well.
+
+**Fix.** The rows as on
+`main-red-a-boxed-lofts-build-parts-from-its-witness-at-pcurve-iso-boundary`, and a chart's cells read on
+its net's brackets (`geom-brep`'s `patch_bound::cells`): the arithmetic is inclusion isotone, so the turn
+and the arm bound every member's.

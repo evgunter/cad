@@ -24,8 +24,19 @@ certified leaf for a straight loft of a `w × 1` m section, `w = 2 ± ε/16`. Th
   first difference `pcurve_interval_meter` against `session_box_reach`: the same two routes. That
   the two rows have one cause is inferred, not traced.
 
-Not measured: the merge that turned it red, and which reading of `pcurve_iso_boundary`
-(`geom-brep/src/pcurve_cache.rs`) takes the other sign.
+**Turned red by PR 9677** (`f243c72b6`, 2026-12-20). Measured: on its first parent `f2a51e8cb` the drive
+certifies its leaf and `loft_prism`'s lanes agree. The merge itself was not built.
+
+**Cause (traced).** That PR states a strut as the row of both its walls only where `loft::one_row` found
+the two nets equal value for value (`SpanLocate::same_structure`), which no value wider than a point is. `f64`
+stated 4 of the 4 struts so and the box 2; the others went to one wall's image. `f64` then reads the
+second wall's column against its chart's low end (`Positive`) where the box reads the one wall's at
+`u = 0` (`Zero`). `loft_prism` has the same cause: rounding gives its columns width at the nominal. So does a
+loft whose height is boxed, which refused `Parted`.
+
+**Fix.** Two rows are one where the distance between them is decided within the band
+(`geom_brep::contact::one_row`), asked by the loft and by the contact reader; a distance in band
+escalates.
 
 `a-boxed-lofts-finish-reads-no-crease-beside-its-spline-walls-and-leaves-check-4-undecided` stands behind
 this one: with this fixed, a boxed loft still does not certify.
