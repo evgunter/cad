@@ -41,5 +41,5 @@ Reproduce: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=m
 
 In six of the last seven `sym instrument` jobs of pull requests, the two rows
 take 630 to 1,060 and 820 to 1,330 seconds; in the seventh, whose branch was
-older, 10 and 8. The job's build is cut to 650 seconds there (PR 9964), so these two
+older, 10 and 8. PR 9964 cuts the job's build to 650 to 950 seconds, so these two
 rows are now most of the job, and it is the longest job of any run that has it.

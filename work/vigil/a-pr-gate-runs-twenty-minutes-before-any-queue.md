@@ -79,28 +79,29 @@ cancelled. 9985 also builds topo's unit-test harness at opt-level 0.
 
 ## Read on hosted runners
 
-Three runs of a diff that selects the whole workspace: one of PR 9985
-(51296611728), which has none of the six, and two of 9964 (51294426274 and
-51325647628). `gates` is the same work in all three, so 9964's runners were the
-faster, by 27% and 20%; the last column takes that out.
+Four runs of a diff that selects the whole workspace: one of PR 9985
+(51296611728), which has none of the six, and three of 9964 (51294426274,
+51325647628 and 51333680533). `gates` is the same work in all four, so 9964's
+runners were the faster, by 27%, 20% and 17%; the last column takes that out.
 
-| step | 9985 | 9964 | 9964, later | at equal runners |
-|---|---|---|---|---|
-| `change filter`: checkout | 71 s | 16 s | 18 s | (the network's) |
-| `change filter`: classify | 28 s | 14 s | 11 s | |
-| lint: gates (the yardstick) | 276 s | 201 s | 222 s | |
-| lint: rustfmt | 54 s | 30 s | 37 s | -24%, -15% |
-| lint: clippy | 568 s | 257 s | 223 s | -38%, -51% |
-| lint: rustdoc | 289 s | 174 s | 177 s | -17%, -24% |
-| the lint job | 1,277 s | 723 s | 724 s | -22%, -30% |
+| step | 9985 | 9964, three runs | at equal runners |
+|---|---|---|---|
+| `change filter`: checkout | 71 s | 16, 18, 20 s | (the network's) |
+| `change filter`: classify | 28 s | 14, 11, 17 s | |
+| lint: gates (the yardstick) | 276 s | 201, 222, 230 s | |
+| lint: rustfmt | 54 s | 30, 37, 39 s | -24%, -15%, -13% |
+| lint: clippy | 568 s | 257, 223, 245 s | -38%, -51%, -48% |
+| lint: rustdoc | 289 s | 174, 177, 201 s | -17%, -24%, -17% |
+| the lint job | 1,277 s | 723, 724, 780 s | -22%, -30%, -27% |
 
 The local pairs said -49% for clippy, -40% for rustdoc and -63% for rustfmt.
 
-`sym instrument`'s build takes 648 seconds with main's cache restored and 946
-and 951 without one, against 1,070 to 1,510 in seven earlier jobs. The job is
-25.6 minutes in the first case, 14 of them its two long rows.
+`sym instrument`'s build takes 648 and 931 seconds with main's cache restored
+and 946 and 951 without one, against 1,070 to 1,510 in seven earlier jobs. The
+runner decides more than the cache does: the 931 is on one whose tests took 1.6
+times as long. Its two long rows are 855 to 1,358 seconds on top.
 
-The kernel build is 455 seconds in the later run, with main's cache. That is
+The kernel build is 455 and 549 seconds in the runs with main's cache. That is
 9985's and 10037's work and not this row's PR's. No run of 9964 has a slow-set
 job, since its diff edits no test.
 
