@@ -188,7 +188,7 @@ fn decided_zero(row: &Row) -> Option<bool> {
         };
         Some(matches!(
             geom_core::k_stats::decide_magnitude_reported(
-                topo::ContactVerifyRead::Touch,
+                "contact_tangent_touch",
                 geom_core::Margin::of(margin),
                 band(),
             ),
@@ -295,7 +295,7 @@ fn a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius() {
             "the premise: the enclosure carries the box: {width:e}"
         );
         geom_core::k_stats::decide_magnitude_reported(
-            topo::ContactVerifyRead::Touch,
+            "contact_tangent_touch",
             geom_core::Margin::of(margin),
             band(),
         )

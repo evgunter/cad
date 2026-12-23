@@ -389,7 +389,8 @@ fn same_door_matches_a_rejection_by_its_reading() {
                 },
                 band,
                 passes,
-            ),
+            )
+            .erased(),
         }
     };
     let (pos, zero) = (geom_core::Sign::Positive, geom_core::Sign::Zero);
@@ -422,7 +423,8 @@ fn same_door_matches_a_rejection_by_its_reading() {
             },
             band,
             passes,
-        ),
+        )
+        .erased(),
     };
     assert!(
         !same_door(&passing(SizedPass::NonZero), &passing(SizedPass::Positive)),

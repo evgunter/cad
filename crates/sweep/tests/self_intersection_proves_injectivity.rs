@@ -1082,7 +1082,7 @@ fn clearance_between_scopes_sharing_an_edge_is_violated_at_zero() {
         "named on the shared edge: {met:?}"
     );
     assert_eq!(
-        topo::ClearanceRead::Margin.key(),
+        topo::ClearanceRead::Margin,
         ClearanceBound::at_least(0.1).predicate()
     );
     let side = |f| Side {
@@ -8452,7 +8452,7 @@ fn the_apex_window(refused: &SplitConeRefusal) -> bool {
                 ..
             }),
             ..
-        })) if read == topo::ApexSectorRead::Window.key())
+        })) if *read == topo::ApexSectorRead::Window.key())
 }
 
 /// **A cone cut through its apex past a graze is embedded where its
