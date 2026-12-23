@@ -22,3 +22,10 @@ The designers' mapping (PR 6464 body, "likely; check the schema's `v` convention
 
 The import reads both entities onto the kind they state, pinned by a file of each.
 
+## Third-party files (2026-12-23)
+
+Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused. Three state a torus that meets itself, one as a `DEGENERATE_TOROIDAL_SURFACE` and two as a `TOROIDAL_SURFACE` with its minor radius at least its major:
+
+- `isl-org/OpenBot` @ `75e7f8323c3b`, `body/diy/cad/glue_body/glue_connector_top_A.step` ($; MIT; sha256 `3c02307cdbc6`)
+- `tscircuit/stepts` @ `66301dc95a77`, `tests/roundtrip/kicadoutput01/kicadoutput01-roundtrip.step` (; MIT; sha256 `4d21cecb5961`)
+- `Open-Cascade-SAS/OCCT` @ `e9852726ce12`, `data/step/screw.step` (EUCLID; LGPL-2.1; sha256 `4b3649a4f5c4`)
