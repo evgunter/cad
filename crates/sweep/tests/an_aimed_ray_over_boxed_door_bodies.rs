@@ -460,14 +460,17 @@ fn a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box() {
 }
 
 /// **A ray whose own crossing is as wide as the box reads no pair.**
-/// With the read door shut, at depth `1 ± 0.45` the top cap's ray
-/// reaches its count with its own crossing enclosed half a depth either
-/// side of its aim, across its exit through the bottom cap: how far apart
-/// the two lie along the ray is an enclosure from below zero to past the
-/// slab, which is no reading that the caps lie in band of each other.
-/// The ray is set aside; the bottom cap's reads `Out`. At `1 ± 0.5` no
-/// ray reads, and the reader's rays are unread, so the volume is asked:
-/// they do not refuse on a pair.
+/// With the read door shut, on a slab ten across and of depth `1 ± 0.45`
+/// or `1 ± 0.5`, the top cap's ray reaches its count with its own
+/// crossing enclosed half a depth either side of its aim, across its exit
+/// through the bottom cap: how far apart the two lie along the ray is an
+/// enclosure from below zero to past the slab, which is no reading that
+/// the caps lie in band of each other. The ray is set aside; the bottom
+/// cap's reads `Out`. The slab is broad so that the turn about the
+/// crossing, whose arms carry the cap's height with the door shut, still
+/// decides. On the unit slab at `1 ± 0.5` no ray reads, and
+/// the reader's rays are unread, so the volume is asked: they do not
+/// refuse.
 ///
 /// With the door open (the shipped session) the top cap's advance to its
 /// own plane is read on its expression, where the box's height cancels,
@@ -476,14 +479,25 @@ fn a_door_slab_reads_its_side_by_every_faces_own_ray_over_a_wide_box() {
 ///
 /// **Red where `side_reader::aimed_ray` takes a pair on any undecided
 /// gap** (the `in_band` test on the gap `RayHit::pair_as` hands back
-/// removed): with the door shut the top cap's ray reads `Pair` at
-/// `± 0.45`, and at `± 0.5` the reader refuses `InBand` on caps half a
-/// depth apart. Red with the door shut in the shipped session
+/// removed): with the door shut the broad slab's top cap's ray reads
+/// `Pair` at both widths. Red with the door shut in the shipped session
 /// (`read_door` off in `SymRules::shipped`): the reader's rays read
 /// unread at `± 0.5`.
 #[test]
 fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
     let slab = &shapes()[0];
+    let broad = &Shape {
+        name: "broad slab",
+        middle: 1.0,
+        build: |h, tol| {
+            boxed_prism(
+                straight(&[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]),
+                h,
+                tol,
+            )
+        },
+        moving: |p, u| [10.0 * u, 0.0, p],
+    };
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     for depth in [0.5, 1.0, 1.5] {
@@ -503,14 +517,17 @@ fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
     }
     let mut shut = SymRules::shipped();
     shut.read_door = false;
-    // (door, rules, half, the top cap's ray, the reader's rays)
-    for (door, rules, half, top, read) in [
-        ("open", SymRules::shipped(), 0.45, "out", "Ok(Side(Out))"),
-        ("open", SymRules::shipped(), 0.5, "out", "Ok(Side(Out))"),
-        ("shut", shut, 0.45, "aside:crossing", "Ok(Side(Out))"),
-        ("shut", shut, 0.5, "aside:crossing", "Ok(Unread {"),
+    let open = SymRules::shipped();
+    // (door, rules, body, half, the top cap's ray, the reader's rays)
+    for (door, rules, shape, half, top, read) in [
+        ("open", open, slab, 0.45, "out", "Ok(Side(Out))"),
+        ("open", open, slab, 0.5, "out", "Ok(Side(Out))"),
+        ("shut", shut, broad, 0.45, "aside:crossing", "Ok(Side(Out))"),
+        ("shut", shut, broad, 0.5, "aside:crossing", "Ok(Side(Out))"),
+        ("shut", shut, slab, 0.5, "aside:crossing", "Ok(Unread {"),
     ] {
-        let (each, rays) = over_rules(rules, slab, 1.0 - half, 1.0 + half, |body, band| {
+        let name = shape.name;
+        let (each, rays) = over_rules(rules, shape, 1.0 - half, 1.0 + half, |body, band| {
             (
                 topo::test_support::each_aim(body, band),
                 topo::test_support::aimed_rays(body, band),
@@ -520,18 +537,18 @@ fn a_ray_whose_own_crossing_is_as_wide_as_the_box_reads_no_pair() {
         for r in &each {
             assert!(
                 kind(r) != "pair" && kind(r) != "IN",
-                "door {door}, depth 1 ± {half}: a pair, or a wrong side: {r}"
+                "{name}, door {door}, depth 1 ± {half}: a pair, or a wrong side: {r}"
             );
         }
         assert_eq!(
             kind(&each[0]),
             top,
-            "door {door}, depth 1 ± {half}: the top cap's ray reads {}",
+            "{name}, door {door}, depth 1 ± {half}: the top cap's ray reads {}",
             each[0]
         );
         assert!(
             rays.len() == 1 && rays[0].starts_with(read),
-            "door {door}, depth 1 ± {half}: the reader's rays read {rays:?}"
+            "{name}, door {door}, depth 1 ± {half}: the reader's rays read {rays:?}"
         );
     }
 }
