@@ -23,7 +23,8 @@ use editor_core::{
 };
 use fixture::resolver::with_resolver;
 use fixture::{ang, head, insert, len, run, solve, step};
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol};
 use topo::Body;
 
 fn lift() -> VarName {

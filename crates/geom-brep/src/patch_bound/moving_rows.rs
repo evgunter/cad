@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::cast_precision_loss)]
 
 use super::*;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Point3, Vec3};
 use test_utils::fuzz::{self, Rng};
 

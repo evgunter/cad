@@ -1067,6 +1067,10 @@ BOUND_AS = {
     # exclusions — ellipse, helix, open arcs — each land here when
     # their follow-up does.
     "PromotedCurveKind": "CurvePromotion.kind",
+    # `ReadbackError::NoCanonicalFrame`'s payload, at the same rule: the
+    # kind of the carrier that stores no frame, as text ("nurbs
+    # surface") at the exception's `carrier`, `None` on every other arm.
+    "CarrierKind": "ReadbackError.carrier",
     # THE OP FAMILIES' REFUSALS, at the same spelling and under the
     # same rule, applied at the carrier that holds the most of them.
     # `EvaluationError.kind` says WHICH DOOR refused (`revolve`,

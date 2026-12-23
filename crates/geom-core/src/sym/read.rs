@@ -84,9 +84,10 @@
 //!   is the intersection's, never `as_proven`.
 
 use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
-use crate::interval::Interval;
+use crate::interval::{Interval, certified_hi, certified_lo, max_bound};
 use crate::predicate::{Band, Decide, Decided, Indeterminate, Sign};
 use crate::real::{Bounds, Real};
+use crate::{Ends, SpanLocate as _};
 use std::sync::Arc;
 
 /// **What a margin of `Sym<Self>` speaks for at a decision**: the lane's
@@ -415,7 +416,7 @@ fn settled(sess: &Session, x: Interval, e: Interval, band: Band) -> Option<Decid
 
 /// **`a ∩ b`**, the door's one intersection: of the value's enclosure
 /// and a method's, and of an operation's natural enclosure and its
-/// first-order range ([`make`]). `None` where they miss.
+/// first-order range ([`make`]). `None` where they miss or one is refused.
 ///
 /// Two enclosures of one real over one box cannot miss. They can over
 /// two boxes: a value made before its bracket moved ([`Sym::param_over`]
@@ -431,6 +432,7 @@ fn settled(sess: &Session, x: Interval, e: Interval, band: Band) -> Option<Decid
 ///
 /// [`Sym::param_over`]: super::Sym::param_over
 fn meet(a: Interval, b: Interval) -> Option<Interval> {
+    let (a, b) = (a.ends()?, b.ends()?);
     let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
     (lo <= hi).then(|| Interval::from_bounds(lo, hi))
 }
@@ -470,7 +472,14 @@ pub(super) struct Affine {
     c: f64,
     k: Box<[f64]>,
     r: f64,
-    v: Interval,
+    v: Ends,
+}
+
+impl Affine {
+    /// The range `v`, as an enclosure.
+    fn range(&self) -> Interval {
+        self.v.into()
+    }
 }
 
 /// The moving parameters (brackets of non-zero width), by indeterminate,
@@ -506,31 +515,32 @@ fn first_order(sess: &mut Session, node: SymId, domain: Domain) -> Option<Interv
         Domain::Held => &mut sess.reads.held,
         Domain::Checked => &mut sess.reads.checked,
     } = memo;
-    out.map(|a| a.v)
+    out.map(|a| a.range())
 }
 
 fn iv(x: f64) -> Interval {
     Interval::from_bounds(x, x)
 }
 
-/// The larger magnitude of `x`'s ends.
+/// The larger magnitude of `x`'s ends, NaN where it does not certify.
 fn mag(x: Interval) -> f64 {
-    x.lo().abs().max(x.hi().abs())
+    x.ends().map_or(f64::NAN, Ends::mag)
 }
 
 /// The midpoint of `x` and an upper bound on its distance to either end.
 /// Spelled `lo + ½(hi − lo)`, which a point at `f64::MAX` keeps finite
 /// (`½(lo + hi)` overflows there, and a `min(·, f64::MAX)` cap would
 /// decline every read above it).
-fn mid(x: Interval) -> (f64, f64) {
-    let m = crate::bracket_mid((x.lo(), x.hi()));
-    let d = (iv(x.hi()) - iv(m)).hi().max((iv(m) - iv(x.lo())).hi());
-    (m, d.max(0.0))
+fn mid(x: Ends) -> (f64, f64) {
+    let m = crate::bracket_mid(x.pair());
+    let above = certified_hi(iv(x.hi()) - iv(m));
+    let below = certified_hi(iv(m) - iv(x.lo()));
+    (m, max_bound(max_bound(above, below), 0.0))
 }
 
-/// The hull of two enclosures.
-fn hull(a: Interval, b: Interval) -> Interval {
-    Interval::from_bounds(a.lo().min(b.lo()), a.hi().max(b.hi()))
+/// The hull of a range and an enclosure, refused where the second is.
+fn hull(a: Ends, b: Interval) -> Interval {
+    Interval::from(a).enclosure_hull(b)
 }
 
 /// An outward bound on `r + Σ|k|`.
@@ -539,7 +549,12 @@ fn radius(k: &[f64], r: f64) -> f64 {
     for x in k {
         rad = rad + iv(x.abs());
     }
-    rad.hi()
+    certified_hi(rad)
+}
+
+/// `[c − r, c + r]`, outward.
+fn band(c: f64, r: f64) -> Interval {
+    (iv(c) - iv(r)).enclosure_hull(iv(c) + iv(r))
 }
 
 /// **An affine form from interval-valued parts**: centre `c`,
@@ -552,28 +567,26 @@ fn radius(k: &[f64], r: f64) -> f64 {
 /// on the meet's midpoint ([`Affine`]). `None` where a part is no
 /// certified finite value or the two enclosures miss each other.
 fn make(c: Interval, k: &[Interval], r: Interval, nat: Interval) -> Option<Affine> {
-    if !c.is_certified() || !r.is_certified() || k.iter().any(|x| !x.is_certified()) {
-        return None;
-    }
-    let (cm, cd) = mid(c);
-    let mut rr = iv(mag(r)) + iv(cd);
+    let (cm, cd) = mid(c.ends()?);
+    let mut rr = iv(r.ends()?.mag()) + iv(cd);
     let mut ks = Vec::with_capacity(k.len());
     for x in k {
-        let (m, d) = mid(*x);
+        let (m, d) = mid(x.ends()?);
         ks.push(m);
         rr = rr + iv(d);
     }
-    let r = rr.hi();
+    let r = certified_hi(rr);
     if !(cm.is_finite() && r.is_finite() && ks.iter().all(|x| x.is_finite())) {
         return None;
     }
     let rad = radius(&ks, r);
-    let range = Interval::from_bounds((iv(cm) - iv(rad)).lo(), (iv(cm) + iv(rad)).hi());
+    let range = band(cm, rad);
     let v = if nat.is_certified() {
         meet(nat, range)?
     } else {
         range
-    };
+    }
+    .ends()?;
     let (c, r) = remainder_band(cm, r, &ks, v);
     Some(Affine {
         c,
@@ -588,18 +601,17 @@ fn make(c: Interval, k: &[Interval], r: Interval, nat: Interval) -> Option<Affin
 /// on the meet's midpoint, where that gives a smaller remainder; else
 /// `(cm, r)`. Where `mid(v)` or the range's band is not finite (a range
 /// too wide to halve) the parts' band stands.
-fn remainder_band(cm: f64, r: f64, ks: &[f64], v: Interval) -> (f64, f64) {
+fn remainder_band(cm: f64, r: f64, ks: &[f64], v: Ends) -> (f64, f64) {
     let (vm, vd) = mid(v);
-    let alt = (iv(vd) + iv(radius(ks, 0.0))).hi();
-    // The bands are built only from finite parts, which the endpoint
-    // census's note for this file relies on. Without this line the outcome
-    // would hold only because `f64::max` and `min` drop a NaN end.
+    let alt = certified_hi(iv(vd) + iv(radius(ks, 0.0)));
+    // The bands are built only from finite parts.
     if !(vm.is_finite() && alt.is_finite()) {
         return (cm, r);
     }
-    let own = Interval::from_bounds((iv(cm) - iv(r)).lo(), (iv(cm) + iv(r)).hi());
-    let by_range = Interval::from_bounds((iv(vm) - iv(alt)).lo(), (iv(vm) + iv(alt)).hi());
-    match meet(own, by_range).map(mid) {
+    match meet(band(cm, r), band(vm, alt))
+        .and_then(Bounds::ends)
+        .map(mid)
+    {
         Some((m, d)) if d < r && m.is_finite() => (m, d),
         _ => (cm, r),
     }
@@ -639,7 +651,7 @@ fn unary(
     f: &dyn Fn(Interval) -> Interval,
     df: &dyn Fn(Interval) -> Interval,
 ) -> Option<Affine> {
-    let fx = f(x.v);
+    let fx = f(x.range());
     if !fx.is_certified() {
         return None;
     }
@@ -648,7 +660,7 @@ fn unary(
     if !(f(around).is_certified() && d.is_certified() && f0.is_certified()) {
         return fresh(fx, axes);
     }
-    let alpha = iv(mid(d).0);
+    let alpha = iv(mid(d.ends()?).0);
     let e = (d - alpha) * (around - iv(x.c));
     lin(&[(alpha, x)], f0 - alpha * iv(x.c) + e, fx, axes)
 }
@@ -657,7 +669,12 @@ fn unary(
 fn product(a: &Affine, b: &Affine, axes: usize) -> Option<Affine> {
     let cross = Interval::from_bounds(-1.0, 1.0) * iv(radius(&a.k, a.r)) * iv(radius(&b.k, b.r));
     let (ac, bc) = (iv(a.c), iv(b.c));
-    lin(&[(bc, a), (ac, b)], cross - ac * bc, a.v * b.v, axes)
+    lin(
+        &[(bc, a), (ac, b)],
+        cross - ac * bc,
+        a.range() * b.range(),
+        axes,
+    )
 }
 
 /// `1/a`, none where `a`'s enclosure holds zero.
@@ -675,11 +692,11 @@ fn between(a: &Affine, b: &Affine, nat: Interval, axes: usize) -> Option<Affine>
     let d = lin(
         &[(iv(1.0), a), (iv(-1.0), b)],
         Interval::zero(),
-        a.v - b.v,
+        a.range() - b.range(),
         axes,
     )?;
     let half = iv(0.5);
-    let spread = Interval::from_bounds(-1.0, 1.0) * iv(mag(d.v)) * half;
+    let spread = Interval::from_bounds(-1.0, 1.0) * iv(d.v.mag()) * half;
     lin(&[(half, a), (half, b)], spread, nat, axes)
 }
 
@@ -793,13 +810,13 @@ fn node(
             lin(
                 &[(one, &a), (iv(s), &b)],
                 Interval::zero(),
-                a.v + iv(s) * b.v,
+                a.range() + iv(s) * b.range(),
                 np,
             )
         }
         SymOp::Neg => {
             let a = kid(0)?;
-            lin(&[(-one, &a)], Interval::zero(), -a.v, np)
+            lin(&[(-one, &a)], Interval::zero(), -a.range(), np)
         }
         SymOp::Mul => product(&*kid(0)?, &*kid(1)?, np),
         // `a / b` as `a·b⁻¹`, the form's reading of it; no reciprocal
@@ -836,7 +853,7 @@ fn node(
                     Real::sqrt(Interval::from_bounds(a.v.lo().max(0.0), a.v.hi())),
                     np,
                 ),
-                Domain::Checked if a.v.lo() >= 0.0 => fresh(Real::sqrt(a.v), np),
+                Domain::Checked if a.v.lo() >= 0.0 => fresh(Real::sqrt(a.range()), np),
                 _ => None,
             }
         }
@@ -845,11 +862,11 @@ fn node(
             if a.v.lo() >= 0.0 {
                 Some(Affine::clone_of(&a))
             } else if a.v.hi() <= 0.0 {
-                lin(&[(-one, &a)], Interval::zero(), -a.v, np)
+                lin(&[(-one, &a)], Interval::zero(), -a.range(), np)
             } else {
                 // |x| lies between x and −x.
-                let neg = lin(&[(-one, &a)], Interval::zero(), -a.v, np)?;
-                between(&a, &neg, Real::abs(a.v), np)
+                let neg = lin(&[(-one, &a)], Interval::zero(), -a.range(), np)?;
+                between(&a, &neg, Real::abs(a.range()), np)
             }
         }
         SymOp::Sin => unary(&*kid(0)?, np, &|x| Real::sin_cos(x).0, &|x| {
@@ -874,36 +891,34 @@ fn node(
             one - Real::sin_cos(x).1
         }),
         // A step: its image over the argument's range, whole.
-        SymOp::Floor => fresh(Real::floor(kid(0)?.v), np),
+        SymOp::Floor => fresh(Real::floor(kid(0)?.range()), np),
         SymOp::Copysign => {
             let (a, b) = (kid(0)?, kid(1)?);
-            let m = Real::abs(a.v);
+            let m = Real::abs(a.range());
             let v = if b.v.lo() > 0.0 {
                 m
             } else if b.v.hi() < 0.0 {
                 -m
             } else {
-                hull(m, -m)
+                m.enclosure_hull(-m)
             };
             fresh(v, np)
         }
         SymOp::Atan2 => {
             let (y, x) = (kid(0)?, kid(1)?);
-            let image = Real::atan2(y.v, x.v);
+            let image = Real::atan2(y.range(), x.range());
             if !image.is_certified() {
                 return None;
             }
             let (yr, xr) = (hull(y.v, iv(y.c)), hull(x.v, iv(x.c)));
             let den = Real::powi(xr, 2) + Real::powi(yr, 2);
             let f0 = Real::atan2(iv(y.c), iv(x.c));
-            if (xr.lo() <= 0.0 && yr.lo() <= 0.0 && yr.hi() >= 0.0)
-                || den.lo() <= 0.0
-                || !f0.is_certified()
-            {
+            let off_the_cut = xr.ends()?.lo() > 0.0 || yr.ends()?.mig() > 0.0;
+            if !(off_the_cut && certified_lo(den) > 0.0 && f0.is_certified()) {
                 return fresh(image, np);
             }
             let (dy, dx) = (xr / den, -(yr / den));
-            let (ay, ax) = (iv(mid(dy).0), iv(mid(dx).0));
+            let (ay, ax) = (iv(mid(dy.ends()?).0), iv(mid(dx.ends()?).0));
             let e = (dy - ay) * (yr - iv(y.c)) + (dx - ax) * (xr - iv(x.c));
             lin(
                 &[(ay, &y), (ax, &x)],
@@ -922,12 +937,17 @@ fn node(
             } else {
                 // (a + b)/2 ∓ |a − b|/2
                 let nat = if min {
-                    Real::min(a.v, b.v)
+                    Real::min(a.range(), b.range())
                 } else {
-                    Real::max(a.v, b.v)
+                    Real::max(a.range(), b.range())
                 };
-                let d = lin(&[(one, &a), (-one, &b)], Interval::zero(), a.v - b.v, np)?;
-                let s = Interval::from_bounds(0.0, mag(d.v)) * iv(0.5);
+                let d = lin(
+                    &[(one, &a), (-one, &b)],
+                    Interval::zero(),
+                    a.range() - b.range(),
+                    np,
+                )?;
+                let s = Interval::from_bounds(0.0, d.v.mag()) * iv(0.5);
                 let half = iv(0.5);
                 lin(&[(half, &a), (half, &b)], if min { -s } else { s }, nat, np)
             }
@@ -937,7 +957,7 @@ fn node(
         // and nothing ties it to the parameters.
         SymOp::Hull => {
             let (a, b) = (kid(0)?, kid(1)?);
-            fresh(hull(a.v, b.v), np)
+            fresh(hull(a.v, b.range()), np)
         }
         SymOp::Select => {
             let c = kid(0)?;
@@ -947,7 +967,7 @@ fn node(
                 kid(2).map(|a| Affine::clone_of(&a))
             } else {
                 let (a, b) = (kid(1)?, kid(2)?);
-                between(&a, &b, hull(a.v, b.v), np)
+                between(&a, &b, hull(a.v, b.range()), np)
             }
         }
     }
@@ -981,6 +1001,7 @@ mod tests {
     use super::super::{ParamSymbol, Sym, SymBudget, SymCounts, SymRules, with_session_rules};
     use super::*;
     use crate::predicate::Sign;
+    use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
 
     type S = Sym<Interval>;
@@ -1603,7 +1624,7 @@ mod tests {
     #[test]
     fn mid_bounds_its_half_width_outward_to_the_last_bit() {
         for (lo, hi) in [(-3e-20, 1.0), (-1.0, 3e-20), (0.1, 0.7), (-1e300, 1e-300)] {
-            let (m, d) = mid(Interval::from_bounds(lo, hi));
+            let (m, d) = mid(Interval::from_bounds(lo, hi).ends().unwrap());
             let (up, up_e) = two_sum(m, d);
             let (down, down_e) = two_sum(m, -d);
             assert!(

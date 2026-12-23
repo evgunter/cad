@@ -345,6 +345,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("classify_as"),
     NameCarrier::Call("decided_sense"),
     NameCarrier::Call("definite_as"),
+    NameCarrier::Call("far_edge"),
     NameCarrier::Call("gap_as"),
     NameCarrier::Call("incidence_at"),
     NameCarrier::Call("near_as"),
