@@ -6,3 +6,5 @@
 | split-wall | 113 | two | 197, odd | Fable | Opus |
 
 Exact versions are added when the reports arrive.
+
+Corners B, first report: 251769 tokens, 330 s (2026-12-23).
