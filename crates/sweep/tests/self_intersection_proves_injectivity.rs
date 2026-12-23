@@ -761,36 +761,36 @@ fn the_two_lunes_of_a_large_ball_hold() {
 }
 
 /// **The one-chart reading takes its concession at the ball's own
-/// radius.** The two lunes of a ball of radius 460, turned about their
-/// axis so that the two rows of one meridian are stored several floats
-/// apart: at ε = 1e-12 that is wider than the band, so the pair is split
-/// and holds on its halves, and at a wider ε it is read whole.
+/// radius.** Three large balls, each turned about its axis and then cut
+/// into its two lunes, so that the two rows of the cut's meridian are
+/// stored a few floats apart. All hold. At ε = 1e-12 such a gap can be
+/// wider than the band at these radii, so some pair is split and holds on
+/// its halves; at a wider ε each is read whole. Whether one ball splits is
+/// its rows' rounding, so the row asks that one of the three does.
 ///
-/// *Breaks if* the reading is given the radius 1, or none: at 1e-12 the
+/// *Breaks if* the reading is given the radius 1, or none: at 1e-12 every
 /// pair is then read whole too.
 #[test]
-fn a_large_turned_balls_rows_are_read_at_its_radius() {
+fn large_turned_balls_are_read_at_their_own_radius() {
     use geom_core::{Affine3, Vec3};
-    let r = 460.133_862_604_475_5;
-    let p = |y: f64, b: f64| (Point2::new(0.0, y), b);
-    let mut lunes: Body<f64> =
-        revolved_about_y_at(vec![p(-r, 1.0), p(r, 0.0)], Revolution::Full, tol());
-    crate::seam_region_common::two_lunes(&mut lunes, tol());
-    let turn = Affine3::rotation_about_axis(
-        Point3::origin(),
-        Vec3::new(0.0, 1.0, 0.0),
-        -2.545_685_692_760_056_6,
-    );
-    let turned =
-        topo::transform_rigid(&lunes, &geom_core::test_support::rigid(&turn, tol())).unwrap();
-    let report = injective(&turned, None, BUDGET);
-    assert_holds("the two lunes of a large turned ball", &report, &turned);
-    assert_eq!(
-        report.receipt.splits > 0,
-        tol().eps() <= 1e-12,
-        "{:?}",
-        report.receipt
-    );
+    let mut splits = 0;
+    for (r, turn) in [
+        (460.133_862_604_475_5, -2.545_685_692_760_056_6),
+        (600.0, 0.4259),
+        (600.0, 2.4407),
+    ] {
+        let p = |y: f64, b: f64| (Point2::new(0.0, y), b);
+        let ball: Body<f64> =
+            revolved_about_y_at(vec![p(-r, 1.0), p(r, 0.0)], Revolution::Full, tol());
+        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), turn);
+        let turn = geom_core::test_support::rigid(&turn, tol());
+        let mut lunes = topo::transform_rigid(&ball, &turn).unwrap();
+        crate::seam_region_common::two_lunes(&mut lunes, tol());
+        let report = injective(&lunes, None, BUDGET);
+        assert_holds("the two lunes of a large turned ball", &report, &lunes);
+        splits += report.receipt.splits;
+    }
+    assert_eq!(splits > 0, tol().eps() <= 1e-12, "{splits} splits");
 }
 
 /// **The flat cone**: the triangle `(0,0) (1,0) (0,k·ε)` revolved a full
