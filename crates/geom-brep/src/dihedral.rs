@@ -4749,7 +4749,10 @@ mod seam_rows {
 
     /// The seam's point on its line, the x axis.
     fn seam_station() -> Station<f64> {
-        Station::on(&geom::Curve3::line(ORIGIN, geom_core::UnitVec3::x()), 0.0)
+        Station::on(
+            &geom::Curve3::line(ORIGIN, geom_core::UnitVec3::exact_x()),
+            0.0,
+        )
     }
 
     fn seam(a: SeamFace<'_, f64>, b: SeamFace<'_, f64>) -> Result<DihedralClass, SeamEscalation> {
