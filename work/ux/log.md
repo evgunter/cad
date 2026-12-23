@@ -3881,3 +3881,14 @@ change and land it.
 
 9783's last fixes (4c5dda1107, main merged) are read, nothing to change; its
 reviewer runs the neighbours of `held_together` next, then one full gate.
+
+**04:25Z. PR 9893 is merged: the fast-test bar's script reads
+nextest's report where nextest writes it.** With `CARGO_TARGET_DIR` set, as
+every lane sets it, the script looked in the wrong place, and answered "no
+report" or read an old one. 9887's lane found it. So a bar result a lane
+reported before this from a build directory of its own is weak evidence; the
+nightly's drift check is the one to go by for what has landed. Lanes are told
+at their next merge of main.
+
+9887's own gate was green on 7c6e84e862, before the review's six rulings,
+which the lane now builds.
