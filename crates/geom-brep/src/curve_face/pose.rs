@@ -2740,7 +2740,7 @@ fn torus_parallel<T: Decide>(
         let res = crate::implicit_residual(surface, circle.point_at(theta));
         let (below, above) =
             crate::roots::spread_readings(EdgeFacePose::ContourResidual, res, c.charge, band)
-                .map_err(|e| (&in_band)(e.erased()))?;
+                .map_err(|e| in_band(e.erased()))?;
         match (below.sign, above.sign) {
             (_, Sign::Negative) => return Ok(Band3::Tube),
             (Sign::Positive, _) => {}
@@ -2758,7 +2758,7 @@ fn torus_parallel<T: Decide>(
             Margin::of(rho - major_radius),
             band,
         )
-        .map_err(|e| (&in_band)(e.erased()))?;
+        .map_err(|e| in_band(e.erased()))?;
         match read.sign {
             Sign::Positive => Ok(Band3::Beyond),
             Sign::Negative => Ok(Band3::Hole),

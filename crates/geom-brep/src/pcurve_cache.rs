@@ -11618,7 +11618,7 @@ fn run_iso_arc_checks<T: Decide>(
         Margin::metered_sup(knot_dev, stretch_u),
         band,
     )
-    .map_err(|e| (&esc)(e.erased()))?
+    .map_err(|e| esc(e.erased()))?
     {
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => {
@@ -11698,7 +11698,7 @@ fn run_iso_arc_checks<T: Decide>(
             Margin::metered(margin, InfSpeed::new(radius)),
             band,
         )
-        .map_err(|e| (&esc)(e.erased()))?
+        .map_err(|e| esc(e.erased()))?
         {
             Sign::Zero => {}
             Sign::Positive | Sign::Negative => {
