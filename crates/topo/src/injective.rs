@@ -58384,6 +58384,59 @@ mod presentation_rows {
         assert!(j.onward > 0.0, "s grows past the edge's end: {}", j.onward);
     }
 
+    /// **A run's next edge is read over what the rectangle holds of it,
+    /// whatever its image misses** ([`graph_run`]'s `held`): the unit
+    /// circle's arc up from vertex 1 at `(1, 0)`, and an image a tenth of ε
+    /// off its plane, as a face's is off a section edge fitted within the
+    /// tolerance. The image meets none of the arc, so alone it reads no run.
+    /// Over the first `0.3` rad, which the rectangle holds, the graph's
+    /// slope is hulled to the arc's at `0.3`, `−tan 0.3`: red if the arc is
+    /// read at the vertex alone. Over two rad the arc is over its top and
+    /// back, and no graph: red if what the rectangle holds is not read.
+    #[test]
+    fn a_runs_next_edge_is_read_over_what_the_rectangle_holds_of_it() {
+        let z = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
+        let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
+        let y = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let b = Boundary {
+            edges: vec![Rim {
+                stated: None,
+                key: edge(10),
+                arc: Some((
+                    Curve3::circle(origin(), z, geom_core::Size::fixture(iv0(1.0)), x),
+                    (iv0(0.0), iv0(2.5)),
+                )),
+                ends: [vertex(1), vertex(2)],
+                uses: Vec::new(),
+                ..Rim::bare()
+            }],
+            ..Boundary::default()
+        };
+        let end = RunEnd {
+            edge: edge(10),
+            vertex: vertex(1),
+            at: 1.0,
+            end: End::Finish,
+        };
+        let off = 0.1 * geom_core::Tol::witness().eps();
+        let image = Point3::new(iv((0.9, 1.0)), iv((0.0, 0.3)), iv0(off));
+        let run = |held| graph_run((0.5, 1.0), &b, end, image, held);
+        assert!(run(None).is_none(), "the image meets none of the arc");
+        let slope = run(Some((0.0, 0.3)))
+            .and_then(|r| r.slope((y, x)))
+            .expect("a graph over the first of the arc");
+        assert!(
+            slope.lo() <= -(0.3f64.tan()) && slope.hi() >= 0.0,
+            "the slopes from the vertex to 0.3 rad: {slope:?}"
+        );
+        assert!(
+            run(Some((0.0, 2.0)))
+                .and_then(|r| r.slope((y, x)))
+                .is_none(),
+            "over the top and back"
+        );
+    }
+
     /// **A run's other edge is no graph where it turns back or leaves
     /// square** ([`graph_run`], [`graph_slope`]), the graph over the
     /// line `x = 1` up to `(1, 0)`: an arc over the top of the unit circle

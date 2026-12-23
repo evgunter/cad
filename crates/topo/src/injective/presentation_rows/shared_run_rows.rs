@@ -664,6 +664,11 @@ fn a_run_presents_the_faces_part_of_the_cell_on_random_edges() {
 /// branch. About the vertex each is presented by the run through it. In
 /// cells clear of the lower branch the pair is certified; in cells that
 /// hold it, it is not.
+///
+/// The same with the rod cut along the ruling below the vertex, so that its
+/// face shares one half alone: the ball runs on past the vertex along the
+/// other, the rod is read by the shared half up to it, and the cells'
+/// columns end there.
 #[test]
 fn a_second_crossing_beside_the_junction_is_not_parted() {
     const R: f64 = 0.5;
@@ -736,14 +741,53 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
         b.with_runs().with_vertex_runs(&[vertex(1)])
     };
     let (on_ball, on_rod) = (boundary(&ball), boundary(&rod));
-    let near = Near {
-        edges: vec![(0, 0), (1, 1)],
-        vertices: vec![vertex(1)],
+    // The rod's face past `u = 0`: the second half's place taken by the
+    // ruling down from the vertex.
+    let foot = Point3::new(iv0(c + R), iv0(0.0), iv0(-1.0));
+    let mut on_half = boundary(&rod);
+    on_half.edges[1] = Rim {
+        stated: None,
+        key: edge(12),
+        arc: Some((
+            Curve3::line(foot, geom_core::UnitVec3::exact_z()),
+            (iv0(0.0), iv0(1.0 + G)),
+        )),
+        ends: [vertex(4), vertex(1)],
+        uses: vec![Use {
+            plus: false,
+            image: Some([
+                Point2::new(iv0(0.0), iv0(-1.0)),
+                Point2::new(iv0(0.0), iv0(G)),
+            ]),
+            iso: Some(Iso {
+                held: Axis::U,
+                at: iv0(0.0),
+                full: false,
+            }),
+            curve: None,
+        }],
+        ..Rim::bare()
     };
+    on_half.vertices.remove(&vertex(3));
+    on_half.vertices.insert(vertex(4), foot);
+    let on_half = on_half.with_runs().with_vertex_runs(&[vertex(1)]);
     // The two faces in cells `h` about the vertex, reaching `down` below it.
-    let pair = |h: f64, down: f64| {
+    let pair = |on: OnShared, h: f64, down: f64| {
+        let both = on == OnShared::Both;
+        let on_rod = if both { &on_rod } else { &on_half };
+        let near = Near {
+            edges: if both {
+                vec![(0, 0), (1, 1)]
+            } else {
+                vec![(0, 0)]
+            },
+            vertices: vec![vertex(1)],
+        };
         let cell = |wide: f64, v: f64| ((-wide * h, 0.9 * wide * h), (v - down, v + 0.8 * h));
-        let (at_ball, at_rod) = (cell(1.0, G.asin()), cell(2.0, G));
+        let (at_ball, mut at_rod) = (cell(1.0, G.asin()), cell(2.0, G));
+        if !both {
+            at_rod.0.0 = 0.0;
+        }
         let local = |s: &Surface<Interval>, b: &Boundary, (u, v): Cell| {
             let reach = Local::of(b, chart_ball(s, u, v), band());
             assert_eq!(reach.vertices, [vertex(1)], "the far ends are out of reach");
@@ -752,32 +796,32 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
                 ..reach
             }
         };
-        let (l, m) = (
-            local(&ball, &on_ball, at_ball),
-            local(&rod, &on_rod, at_rod),
-        );
+        let (l, m) = (local(&ball, &on_ball, at_ball), local(&rod, on_rod, at_rod));
         let a = about_the_seam(&ball, &on_ball, &l, 1, at_ball);
-        let b = about_the_seam(&rod, &on_rod, &m, 2, at_rod);
-        for (piece, what) in [(&a, "the ball"), (&b, "the rod")] {
-            let got = seam_read(piece);
+        let b = about_the_seam(&rod, on_rod, &m, 2, at_rod);
+        for (piece, runs, what) in [(&a, true, "the ball"), (&b, both, "the rod")] {
+            let got = seam_read_on(piece, &near.side(false));
+            let run = runs.then(|| edge(11));
             assert!(
                 got.as_ref()
-                    .is_ok_and(|g| g.run == Some(edge(11)) && g.side == Side::YHi),
-                "{what}, {down} down: below the run: {got:?}"
+                    .is_ok_and(|g| g.run == run && g.side == Side::YHi),
+                "{on:?}, {what}, {down} down: below the run: {got:?}"
             );
         }
         certify_pair(&a, &b, &near, band())
     };
-    let clear = pair(0.03 * G, 0.03 * G);
-    assert!(
-        matches!(clear, Outcome::Certified { .. }),
-        "clear of the lower branch: {clear:?}"
-    );
-    let crossed = pair(0.4 * G, 2.24 * G);
-    assert!(
-        !matches!(crossed, Outcome::Certified { .. }),
-        "across the lower branch: {crossed:?}"
-    );
+    for on in SHARED {
+        let clear = pair(on, 0.03 * G, 0.03 * G);
+        assert!(
+            matches!(clear, Outcome::Certified { .. }),
+            "{on:?}, clear of the lower branch: {clear:?}"
+        );
+        let crossed = pair(on, 0.4 * G, 2.24 * G);
+        assert!(
+            !matches!(crossed, Outcome::Certified { .. }),
+            "{on:?}, across the lower branch: {crossed:?}"
+        );
+    }
 }
 
 /// **At a straight angle a conic is read alone where the next edge bends
@@ -786,9 +830,9 @@ fn a_second_crossing_beside_the_junction_is_not_parted() {
 /// shared conic row along `v = ½`, the face above it, and an unshared conic
 /// leaving it at a slope known to a bracket about zero and bending up, onto
 /// the face. It may stand across the first continued by the bracket's
-/// half-width squared over twice its bend, the depth. A tenth of ε: the shared conic is read alone,
-/// continued past the vertex, its zero on the shared cell. Five ε: the two
-/// are read as one run, past it. Bending down, away from the face, or
+/// half-width squared over twice its bend, the depth. A tenth of ε: the
+/// shared conic is read alone, continued past the vertex, its zero on the
+/// shared cell. Five ε: the two are read as one run, past it. Bending down, away from the face, or
 /// leaving at a slope decided down: the run at any depth.
 ///
 /// Red in the first where a periodic chart reads a straight angle only as
