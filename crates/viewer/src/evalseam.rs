@@ -779,7 +779,8 @@ pub struct CertifyRequest {
     pub generation: Generation,
     /// The landing's document, shared.
     pub doc: Arc<Doc<ProfileProgram>>,
-    /// The resolver the landing's run resolved through.
+    /// The parts as the landing's run read them
+    /// ([`Evaluation::parts_as_read`]).
     pub resolver: Option<Arc<dyn PartResolver>>,
     /// The ε the run decides at.
     pub tol: Tol,
@@ -842,6 +843,10 @@ pub trait CertifyService {
     /// Take a finished job, if one is ready. Never blocks.
     fn poll(&mut self) -> Option<CertifyDone>;
 
+    /// Drop the memo: the document states no clearance, so nothing is
+    /// left to start from.
+    fn forget(&mut self);
+
     /// Whether a job is in flight or waiting.
     fn busy(&self) -> bool;
 }
@@ -873,6 +878,10 @@ impl CertifyService for InlineCertifier {
     fn poll(&mut self) -> Option<CertifyDone> {
         let request = self.pending.take()?;
         Some(run_certify(&mut self.memo, request, &CancelToken::new()))
+    }
+
+    fn forget(&mut self) {
+        self.memo = ClearanceMemo::new();
     }
 
     fn busy(&self) -> bool {
@@ -1944,7 +1953,11 @@ mod threaded {
     /// and the coincidence door that answer the same landing.
     #[derive(Debug)]
     pub struct ThreadCertifier {
-        inner: Cancelling<CertifyRequest, CertifyDone>,
+        /// A request, or `None` to drop the worker's memo.
+        inner: Cancelling<Option<CertifyRequest>, Option<CertifyDone>>,
+        /// Whether the worker was asked anything since its memo was
+        /// last dropped.
+        asked: bool,
     }
 
     impl ThreadCertifier {
@@ -1961,15 +1974,22 @@ mod threaded {
                     Worker::Certify,
                     "viewer-certify",
                     ClearanceMemo::new(),
-                    run_certify,
+                    |memo, request: Option<CertifyRequest>, cancel| {
+                        if request.is_none() {
+                            *memo = ClearanceMemo::new();
+                        }
+                        request.map(|request| run_certify(memo, request, cancel))
+                    },
                 )?,
+                asked: false,
             })
         }
     }
 
     impl CertifyService for ThreadCertifier {
         fn submit(&mut self, request: CertifyRequest) {
-            self.inner.submit(request);
+            self.asked = true;
+            self.inner.submit(Some(request));
         }
 
         fn cancel(&mut self) {
@@ -1977,7 +1997,13 @@ mod threaded {
         }
 
         fn poll(&mut self) -> Option<CertifyDone> {
-            self.inner.poll()
+            self.inner.poll().flatten()
+        }
+
+        fn forget(&mut self) {
+            if core::mem::take(&mut self.asked) {
+                self.inner.submit(None);
+            }
         }
 
         fn busy(&self) -> bool {

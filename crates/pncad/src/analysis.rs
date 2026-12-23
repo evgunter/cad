@@ -181,7 +181,11 @@ pub use editor_core::clearance::{
 /// expression table, and then the node's keys, which hash its evaluated
 /// inputs, everything it reads and the tolerance. A part is kept under
 /// the version its pin names, whatever the resolver now finds in its
-/// file, as an ordinary run keeps it; a clearance's verdict is kept only
+/// file, as an ordinary run keeps it. So once a part's file has moved, a
+/// kept part answers where a resolver of the files refuses: a caller
+/// whose answer stands beside a run hands that run's parts
+/// ([`crate::document::Evaluation::parts_as_read`]), and then what the
+/// memo holds changes only the cost. A clearance's verdict is kept only
 /// where the `f64` rebuild it was verified on reads the same.
 ///
 /// **Only a run that finished is kept.** One that was stopped answered

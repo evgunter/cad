@@ -110,6 +110,8 @@ impl CertifyService for Recording {
         self.ready.borrow_mut().pop()
     }
 
+    fn forget(&mut self) {}
+
     fn busy(&self) -> bool {
         !self.ready.borrow().is_empty()
     }

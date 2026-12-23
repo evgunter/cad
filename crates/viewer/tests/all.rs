@@ -78,6 +78,8 @@ mod camera_ops;
 mod cascade_delete;
 #[path = "certify_reads.rs"]
 mod certify_reads;
+#[path = "certify_reads_review.rs"]
+mod certify_reads_review;
 #[path = "chrome_labels.rs"]
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
@@ -169,12 +171,18 @@ mod msolve5_unplaced_read_badge;
 mod node_labels;
 #[path = "offers.rs"]
 mod offers;
+#[path = "one_reader_review.rs"]
+mod one_reader_review;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
 mod panel_edits;
+#[path = "part_product.rs"]
+mod part_product;
 #[path = "part_product_carried.rs"]
 mod part_product_carried;
+#[path = "part_product_review.rs"]
+mod part_product_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "pattern_member_pick.rs"]
