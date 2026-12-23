@@ -437,9 +437,11 @@ curve pairs.
   [determinism]); last-ulp accuracy is the price.
 - **Interval scalar**: the *decoration as the poison channel*
   (`decoration < Def ⇒ Indeterminate(Invalid)` — silent domain clamps
-  never decide); `Bounds` means only "carries a bracket" and
-  `CertifiedEnclosure` is the certification half, which `Dual` does not
-  implement (DUAL-DESIGN: a dual may not certify — it carries a bracket
+  never decide); reading a value's ends asks whether it was defined on
+  its whole box: `Bounds` answers the ends or a refusal, at every
+  scalar, and a clamped value's ends are read only where the site says
+  why ([unrepresentable]). `CertifiedEnclosure` says which scalars may
+  certify, which `Dual` may not (DUAL-DESIGN: a dual carries a bracket
   in its value channel, but tangent transport is not enclosure),
   so nothing at a dual is finished: a finish there copies the body's
   base values out as a body at the base scalar and gates that
