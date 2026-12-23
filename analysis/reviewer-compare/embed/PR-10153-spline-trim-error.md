@@ -24,4 +24,4 @@
 | style, nine items | TAKEN but two: `StopError`'s two meanings and the two dispatches, which it agrees to leave |
 
 - Raised by the second and not by the first: all of the above. M1 is the first review's MAJOR in a class that the fix did not cover, and both MAJORs are in code of the fix pass.
-- The mend goes to the fix pass's session, dispatched 2026-12-23T22:13Z.
+- The mend goes to the fix pass's session, dispatched 2026-12-23T22:10Z.
