@@ -11,9 +11,10 @@
 //! before it says the surfaces are apart.
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
-use geom_core::k_stats::{check_unlogged, decide_nonzero};
-use geom_core::{Band, Interval, Margin, Sign};
+use geom_core::k_stats::check_unlogged;
+use geom_core::{Band, Interval, Sign};
 
+use super::sweep::{EXCLUDED, floor_metres, in_band};
 use crate::intersect::SectionError;
 use crate::ssi::boundary::{ChartEnd, SIDES};
 use crate::ssi::enclose::{NurbsBoxes, UvWindow, refused_box};
@@ -22,118 +23,116 @@ use crate::ssi::one_arc::side_readers;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{ChartAxis, SsiError};
 
-/// The name a side's distance from the partner is decided under.
-const SIDE: &str = "spline_side_excluded";
-
-/// **How near a wall's sides come to its partner** ([`Sides::of`]).
-pub(super) enum Sides {
-    /// Every side is decided past the band along its whole length.
-    Clear,
-    /// A point of a side is not: its distance in metres, signed.
-    Near(Interval),
+/// **The wall's four sides are past the band of the partner's `form`**,
+/// or the section is no certified empty. A side is cut into stretches
+/// ([`stretches`]) and each is decided on the log as the sweep decides a
+/// cell ([`in_band`]), so the empty rests on logged decisions alone.
+///
+/// # Errors
+///
+/// [`SectionError::Escalated`] at a point of a side within the band,
+/// decided Zero or in band; and [`stretches`]'s, mapped
+/// ([`super::super::whole_reading_refused`]).
+pub(super) fn past_the_band(
+    boxes: &NurbsBoxes<'_, f64>,
+    form: &ImplicitForm,
+    band: Band,
+) -> Result<(), SectionError> {
+    let read = stretches(boxes, form, band).map_err(super::super::whole_reading_refused)?;
+    read.into_iter()
+        .find_map(|metres| in_band(metres, band))
+        .map_or(Ok(()), |why| Err(SectionError::Escalated(why)))
 }
 
-impl Sides {
-    /// **The wall's four sides read against the partner's `form` at
-    /// `band`.** `φ` over a stretch of a side is read on the row's
-    /// composite with the form (`ssi::section::SectionReader`, the pass's
-    /// arithmetic), a floor in metres on the distance over the wall's box
-    /// there. A stretch decided past the band is settled; one that is not
-    /// is asked at its middle point, whose reading within the band is the
-    /// answer, and halved otherwise. So a side is near on a point of the
-    /// wall, never on a wide stretch's hull.
-    ///
-    /// # Errors
-    ///
-    /// [`SsiError::UnsupportedCertificate`] where a side's composite does
-    /// not certify, and [`SsiError::CellBudget`] past [`SSI_MAX_CELLS`]
-    /// stretches.
-    pub(super) fn of(
-        boxes: &NurbsBoxes<'_, f64>,
-        form: &ImplicitForm,
-        band: Band,
-    ) -> Result<Self, SsiError> {
-        let wall = boxes.surface();
-        let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
-        let mut budget = Budget::new(SSI_MAX_CELLS);
-        for (side, reader) in SIDES.into_iter().zip(side_readers(boxes, form)) {
-            let reader = reader.ok_or(SsiError::UnsupportedCertificate {
-                what: SIDE_ENCLOSURE_REFUSED,
-            })?;
-            let (fixed, along) = match side.fixed {
-                ChartAxis::U => (ud, vd),
-                ChartAxis::V => (vd, ud),
+/// **What decides the sides**, each a floor in metres on the distance
+/// ([`floor_metres`]): the stretches that cover all four, each reading
+/// past the band; or, where one comes within the band, the reading at a
+/// point of it alone.
+///
+/// `φ` over a stretch is read on the side's composite with the form
+/// (`ssi::section::SectionReader`, the boundary pass's arithmetic). A
+/// stretch that reads past the band is kept; one that does not is read at
+/// its middle point, which is the answer where it too is not past, and
+/// halved otherwise. So a side is within the band on a point of the wall,
+/// never on a wide stretch's hull.
+///
+/// # Errors
+///
+/// [`SsiError::UnsupportedCertificate`] where a side's composite or a
+/// reading of it does not certify, and [`SsiError::CellBudget`] past
+/// [`SSI_MAX_CELLS`] stretches.
+fn stretches(
+    boxes: &NurbsBoxes<'_, f64>,
+    form: &ImplicitForm,
+    band: Band,
+) -> Result<Vec<Interval>, SsiError> {
+    let wall = boxes.surface();
+    let (ud, vd) = (wall.knot_values_u().domain(), wall.knot_values_v().domain());
+    let mut budget = Budget::new(SSI_MAX_CELLS);
+    let mut kept = Vec::new();
+    for (side, reader) in SIDES.into_iter().zip(side_readers(boxes, form)) {
+        let reader = reader.ok_or(SsiError::UnsupportedCertificate {
+            what: SIDE_ENCLOSURE_REFUSED,
+        })?;
+        let (fixed, along) = match side.fixed {
+            ChartAxis::U => (ud, vd),
+            ChartAxis::V => (vd, ud),
+        };
+        let at = match side.end {
+            ChartEnd::Low => fixed.0,
+            ChartEnd::High => fixed.1,
+        };
+        let metres = |(a, b): (f64, f64)| {
+            let window = match side.fixed {
+                ChartAxis::U => UvWindow::new(at, at, a, b),
+                ChartAxis::V => UvWindow::new(a, b, at, at),
             };
-            let at = match side.end {
-                ChartEnd::Low => fixed.0,
-                ChartEnd::High => fixed.1,
+            let q = form.framed(window.map_or_else(refused_box, |w| boxes.rect_box(w)));
+            floor_metres(form, reader.over((a, b)), q)
+        };
+        let walked = bisect_within([along], &mut budget, |(a, b)| {
+            let whole = match metres((a, b)) {
+                Ok(whole) => whole,
+                Err(refused) => return Step::Stop(Err(refused)),
             };
-            let metres = |(a, b): (f64, f64)| {
-                let window = match side.fixed {
-                    ChartAxis::U => UvWindow::new(at, at, a, b),
-                    ChartAxis::V => UvWindow::new(a, b, at, at),
-                };
-                let q = form.framed(window.map_or_else(refused_box, |w| boxes.rect_box(w)));
-                form.floor_metres(reader.over((a, b)), q)
-            };
-            let walked = bisect_within([along], &mut budget, |(a, b)| {
-                let whole = metres((a, b));
-                if past(whole, band) {
-                    return Step::Settled;
-                }
-                let m = geom::mid_param(a, b);
-                if m <= a || m >= b {
-                    return Step::Stop(whole);
-                }
-                let middle = metres((m, m));
-                if past(middle, band) {
-                    Step::Halve([(a, m), (m, b)])
-                } else {
-                    Step::Stop(middle)
-                }
-            });
-            match walked {
-                Ok(None) => {}
-                Ok(Some(near)) => return Ok(Self::Near(near)),
-                Err(Exhausted) => {
-                    return Err(SsiError::CellBudget {
-                        budget: SSI_MAX_CELLS,
-                    });
-                }
+            if steers_past(whole, band) {
+                kept.push(whole);
+                return Step::Settled;
+            }
+            let m = geom::mid_param(a, b);
+            if m <= a || m >= b {
+                return Step::Stop(Ok(whole));
+            }
+            match metres((m, m)) {
+                Ok(middle) if steers_past(middle, band) => Step::Halve([(a, m), (m, b)]),
+                middle => Step::Stop(middle),
+            }
+        });
+        match walked {
+            Ok(None) => {}
+            Ok(Some(near)) => return near.map(|near| vec![near]),
+            Err(Exhausted) => {
+                return Err(SsiError::CellBudget {
+                    budget: SSI_MAX_CELLS,
+                });
             }
         }
-        Ok(Self::Clear)
     }
-
-    /// **The sides hold the certified empty**, or the near point's
-    /// decision refuses it: the one reading of the sides the log keeps.
-    ///
-    /// # Errors
-    ///
-    /// [`SectionError::Escalated`] at a point within the band, decided Zero
-    /// or in band.
-    pub(super) fn decide_empty(&self, band: Band) -> Result<(), SectionError> {
-        match *self {
-            Self::Clear => Ok(()),
-            Self::Near(metres) => decide_nonzero(SIDE, Margin::of(metres), band)
-                .map(|_| ())
-                .map_err(SectionError::Escalated),
-        }
-    }
+    Ok(kept)
 }
 
-/// Whether a distance in metres is decided past the band. It steers the
-/// walk ([`Sides::of`]) off the log (ledger row F58,
-/// `docs/predicate-dimension-audit.md`): a stretch it leaves undecided is
-/// halved, and the point the walk stops at is decided on the log
-/// ([`Sides::decide_empty`]).
+/// Whether a reading is past the band, as the cut of a side asks it
+/// ([`stretches`]), off the log (ledger row F58,
+/// `docs/predicate-dimension-audit.md`): it only chooses where a side is
+/// cut. Every reading the cut ends on is decided again on the log
+/// ([`past_the_band`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F58): a stretch left undecided is halved, and the point the walk stops at is decided on the log"
+    reason = "reader door, dropped (ledger row F58): it chooses where a side is cut, and every reading the cut ends on is decided on the log"
 )]
-fn past(metres: Interval, band: Band) -> bool {
+fn steers_past(metres: Interval, band: Band) -> bool {
     matches!(
-        check_unlogged(SIDE, metres, band, "F58"),
+        check_unlogged(EXCLUDED, metres, band, "F58"),
         Ok(Sign::Positive | Sign::Negative)
     )
 }

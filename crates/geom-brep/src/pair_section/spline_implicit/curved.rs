@@ -30,7 +30,7 @@
 //!   component listed (`super::listed`), its witness bracketed against
 //!   the form. A section left with no component is the certified empty
 //!   only where every side of the wall is decided past the band too
-//!   (`super::never_empty_in_band`).
+//!   (`super::sides`).
 
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification;
@@ -87,8 +87,10 @@ pub(super) fn whole(
 /// [`SectionError::Escalated`]; the door's
 /// [`SectionError::Unaccounted`]; the pass's refusals, mapped
 /// ([`super::super::whole_reading_refused`]); the sweep's
-/// [`SectionError::Escalated`] at a critical point in band; and, where
-/// the sweep declines otherwise, the whole reading's ([`whole`]).
+/// [`SectionError::Escalated`] at a critical point in band; where the
+/// sweep declines otherwise, the whole reading's ([`whole`]); and, where
+/// the section would have no component,
+/// [`super::sides::past_the_band`]'s and [`super::never_empty_in_band`]'s.
 pub(super) fn section(
     pose: SplineImplicitPose<f64>,
     band: Band,
@@ -113,7 +115,6 @@ pub(super) fn section(
             .chain(pass.contacts.iter().map(contact_reach))
             .fold(ChartReach::default(), ChartReach::or)
     };
-    let sides = super::sides_of(&reading, reach, band);
     match sweep::sweep(
         reading.boxes(),
         &form,
@@ -126,17 +127,12 @@ pub(super) fn section(
             let out = super::Whole::read(reading, |r| {
                 r.all().map_err(super::super::whole_reading_refused)
             })?;
-            let section = listed(
-                pose,
-                Bracketed {
-                    surface: &partner,
-                    form: &form,
-                },
-                out,
-                None,
-                band,
-            )?;
-            super::never_empty_in_band(section, Some(declined), sides, band)
+            super::never_empty_in_band(&out, declined, (pose.net(), &form), band)?;
+            let partner = Bracketed {
+                surface: &partner,
+                form: &form,
+            };
+            listed(pose, partner, out, None, band)
         }
         Sweep::Enclosing { decided } => {
             let (out, listing) = super::read_listing(reading, &decided)?;
@@ -155,10 +151,12 @@ pub(super) fn section(
             listed(pose, partner, out, Some(&listing.of(&decided)), band)
         }
         Sweep::LoopFree(decided) => {
+            if decided.is_empty() && !reach.any() {
+                super::sides::past_the_band(reading.boxes(), &form, band)?;
+            }
             let witnesses = super::witnesses(reading.boxes(), &decided);
             drop(reading);
-            let section = super::loop_free(pose, reach, &decided, &witnesses);
-            super::never_empty_in_band(section, None, sides, band)
+            Ok(super::loop_free(pose, reach, &decided, &witnesses))
         }
     }
 }

@@ -270,9 +270,22 @@ fn drawn(rng: &mut fuzz::Rng) -> Approach {
     }
 }
 
-/// **No approach at a side or corner within the band answers the
-/// certified empty**, over drawn walls, partners and gaps, and none past
-/// the band is held in it. Red against the sides not asked.
+/// Whether the reading stopped on the shared recursion's cell budget
+/// ([`crate::ssi::SsiError::CellBudget`]).
+fn budget_spent(got: &Result<Components<f64>, SectionError>) -> bool {
+    let spent = super::super::whole_reading_refused(crate::ssi::SsiError::CellBudget {
+        budget: crate::ssi::exhaust::SSI_MAX_CELLS,
+    });
+    matches!(got, Err(e) if format!("{e:?}") == format!("{spent:?}"))
+}
+
+/// **An approach at a side or corner within the band escalates**, over
+/// drawn walls, partners and gaps, and none past the band is held in it.
+/// Two other answers are taken within the band: a region at the side or
+/// corner ([`Components::Reaching`]), where the pass reads the approach
+/// decided Zero as a contact, and the cell budget spent, which some drawn
+/// tori and cylinders do whatever the gap. Red against the sides not
+/// asked, where the answer is the certified empty.
 #[test]
 fn no_drawn_side_approach_within_the_band_is_the_certified_empty() {
     let b = band();
@@ -282,16 +295,55 @@ fn no_drawn_side_approach_within_the_band_is_the_certified_empty() {
         let within = rng.range(0.0, 0.98) * b.escalate();
         let got = pose.read(within);
         assert!(
-            !empty(&got),
-            "{pose:?}, {within:e} off, answers the certified empty; {}",
+            escalated(&got) || matches!(got, Ok(Components::Reaching(_))) || budget_spent(&got),
+            "{pose:?}, {within:e} off, reads {got:?}; {}",
             fuzz::replay()
         );
         let past = rng.log_uniform(1.02, 100.0) * b.escalate();
         let got = pose.read(past);
         assert!(
-            !escalated(&got),
+            empty(&got) || budget_spent(&got),
             "{pose:?}, {past:e} off, reads {got:?}; {}",
             fuzz::replay()
         );
     }
+}
+
+/// **The certified empty rests on logged decisions, and the cut of a side
+/// leaves none.** The dome's side approached obliquely: past the band,
+/// every logged reading of the sides is decided off zero and nothing
+/// escalates, though the sides are cut where a wide stretch reads within
+/// the band; within it, the log holds the one escalation the answer is.
+#[test]
+fn the_sides_are_decided_on_the_log_and_cut_off_it() {
+    let b = band();
+    let pose = Approach {
+        wall: DOME,
+        at: (0.5, 0.0),
+        inward: (0.0, -4.0),
+        partner: Shape::Sphere(0.5),
+    };
+    let sides = |gap: f64| {
+        let n = DOME.direction(pose.at, pose.inward);
+        let q = DOME.at(pose.at.0, pose.at.1) + n * gap;
+        let form = crate::ssi::residual::ImplicitForm::of(&pose.partner.touching(q, n)).unwrap();
+        let Surface::Nurbs(net) = DOME.surface() else {
+            unreachable!("the dome is a spline")
+        };
+        let boxes = crate::ssi::enclose::NurbsBoxes::new(&net);
+        let (got, log) =
+            geom_core::k_stats::detached(|| super::sides::past_the_band(&boxes, &form, b));
+        let log = log.recorded();
+        (got, log.verdicts.len(), log.escalations.len())
+    };
+    let (got, verdicts, escalations) = sides(1.05 * b.escalate());
+    assert!(got.is_ok(), "past the band: {got:?}");
+    assert!(verdicts > 4, "the sides are cut: {verdicts} decisions");
+    assert_eq!(escalations, 0, "the cut leaves nothing on the log");
+    let (got, verdicts, escalations) = sides(0.5 * b.escalate());
+    assert!(
+        matches!(got, Err(SectionError::Escalated(_))),
+        "within the band: {got:?}"
+    );
+    assert_eq!((verdicts, escalations), (0, 1), "the answer's own reading");
 }

@@ -26,8 +26,12 @@
 //! 3. **the regularity sweep** ([`sweep`]): where `∇φ` is bounded off
 //!    zero, past the band's exclusions, no component closes in the
 //!    wall's chart outside the critical points it decides Zero. That
-//!    verdict is the section: no component where the pass found no end
-//!    and no point was decided, [`Components::Reaching`] on the sides the
+//!    verdict and the pass's ends are the section: no component where the
+//!    pass found no end, no point was decided and the wall's four sides
+//!    are decided past the band ([`sides`]: the sweep answers for the
+//!    rectangle's inside, and a side within the band, which the pass
+//!    reports nothing of where the section does not meet it, escalates),
+//!    [`Components::Reaching`] on the sides the
 //!    pass found ends on, and the touches as point components where they
 //!    are all the section has; the interior-loop guard's loop-free stage
 //!    is it. Where a node, or a touch beside components with ends, meets
@@ -38,7 +42,8 @@
 //!    ([`SectionError::Escalated`]). Where
 //!    the sweep declines otherwise, the pose is read whole on the same pass, on the
 //!    1×2 trace ([`crate::ImplicitSection`]), a plane's pass carried on
-//!    the pose.
+//!    the pose; a whole reading with no component is held to the sides
+//!    too, and to the cell the sweep declined at.
 //!
 //! The order is the proof's: the sweep's loop-free verdict says nothing
 //! of a wall within the band of the partner everywhere, which the hull
@@ -135,7 +140,6 @@ use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{
     BranchEnd, BranchTip, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
 };
-use sides::Sides;
 
 #[cfg(test)]
 mod carry_rows;
@@ -741,8 +745,9 @@ pub(super) fn classified<T: Decide>(
 /// partner, stages 1 to 3 ([`curved`]); for a plane past its door, stage
 /// 2, the boundary pass ([`crate::ImplicitSection`]'s, run once), whose
 /// grazes and side tangencies refuse by name, then stage 3, the
-/// regularity sweep ([`sweep`]). Its loop-free verdict is the section:
-/// no component where the pass found no end, else
+/// regularity sweep ([`sweep`]). Its loop-free verdict and the pass's ends
+/// are the section: no component where the pass found no end and the
+/// wall's sides are past the band ([`sides::past_the_band`]), else
 /// [`Components::Reaching`] on the sides the pass's crossings and
 /// regions lie on, the pass carried on the pose. A critical point in
 /// band escalates; where the sweep declines otherwise, the plane's
@@ -751,8 +756,12 @@ pub(super) fn classified<T: Decide>(
 /// # Errors
 ///
 /// The pass's refusal and the whole reading's, mapped (module docs);
-/// [`SectionError::Escalated`] at a critical point in band; and
-/// [`curved::section`]'s.
+/// [`SectionError::Escalated`] at a critical point in band, and, where the
+/// section would have no component, at a point of a side or a cell the
+/// sweep declined at within the band ([`never_empty_in_band`]); the
+/// sides' reading's refusal there, its cell budget spent
+/// ([`crate::ssi::SsiError::CellBudget`]) or a stretch that does not
+/// certify, mapped; and [`curved::section`]'s.
 pub(super) fn section(
     mut pose: SplineImplicitPose<f64>,
     band: Band,
@@ -775,7 +784,6 @@ pub(super) fn section(
             std::sync::Arc::new((reading.pass_key(), pass.clone())),
         )
     };
-    let sides = sides_of(&reading, reach, read_band);
     let form = reading.form().clone();
     let decided = match sweep::sweep(
         reading.boxes(),
@@ -789,17 +797,12 @@ pub(super) fn section(
         }
         sweep::Sweep::Declined(declined) => {
             let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
-            let section = listed(
-                pose,
-                Bracketed {
-                    surface: &pivot.plane,
-                    form: &form,
-                },
-                out,
-                None,
-                band,
-            )?;
-            return never_empty_in_band(section, Some(declined), sides, read_band);
+            never_empty_in_band(&out, declined, (pose.net(), &form), read_band)?;
+            let partner = Bracketed {
+                surface: &pivot.plane,
+                form: &form,
+            };
+            return listed(pose, partner, out, None, band);
         }
         sweep::Sweep::Enclosing { decided } => {
             let (out, listing) = read_listing(reading, &decided)?;
@@ -819,15 +822,13 @@ pub(super) fn section(
         };
         return listed(pose, partner, out, Some(&listing.of(&decided)), band);
     }
+    if decided.is_empty() && !reach.any() {
+        sides::past_the_band(reading.boxes(), &form, read_band)?;
+    }
     let witnesses = witnesses(reading.boxes(), &decided);
     drop(reading);
     pose.pass = Some(pass);
-    never_empty_in_band(
-        loop_free(pose, reach, &decided, &witnesses),
-        None,
-        sides,
-        read_band,
-    )
+    Ok(loop_free(pose, reach, &decided, &witnesses))
 }
 
 /// **A crossing section read whole with its decided points handed in**
@@ -898,54 +899,32 @@ pub(super) fn read_crossing(
         .map_err(crossing_refused)
 }
 
-/// **The wall's sides read against the band, where the boundary pass
-/// found no end** (`reach` none): what [`never_empty_in_band`] holds the
-/// certified empty to. Where the pass found an end the section has a
-/// component, and nothing is asked. A side that is not read refuses only
-/// the empty it would have cleared.
-///
-/// # Errors
-///
-/// [`Sides::of`]'s, mapped.
-fn sides_of(
-    reading: &crate::ImplicitSection<'_>,
-    reach: ChartReach,
-    band: Band,
-) -> Result<Sides, SectionError> {
-    if reach.any() {
-        return Ok(Sides::Clear);
-    }
-    Sides::of(reading.boxes(), reading.form(), band).map_err(super::whole_reading_refused)
-}
-
 /// **A point of the wall within the band never lets the certified empty
-/// stand** (`crates/geom-brep/README.md`: anything in band escalates):
-/// `section`, listing no component and deciding no tangency, escalates in
-/// its place where the sweep `declined` at a floor cell whose `φ` in
-/// metres reads within the band (decided Zero, or in band), or where a
-/// side of the wall comes within it (`sides`, [`sides_of`], read at
-/// `band`). Any other answer stands.
+/// stand** (`crates/geom-brep/README.md`: anything in band escalates), on
+/// the path where the sweep `declined` and the wall was read `whole`
+/// against `form`. A whole reading with no branch and no region is the
+/// empty, which stands only where the sweep's floor cell does not read
+/// within the band and the wall's sides are past it
+/// ([`sides::past_the_band`]). With either, nothing is asked.
 ///
 /// # Errors
 ///
-/// [`SectionError::Escalated`] with the floor cell's escalation, or the
-/// side's; and the sides' reading's refusal.
+/// [`SectionError::Escalated`] with the floor cell's escalation, where its
+/// `φ` in metres reads within the band (decided Zero, or in band); and
+/// [`sides::past_the_band`]'s.
 fn never_empty_in_band(
-    section: PairSection<f64>,
-    declined: Option<sweep::Declined>,
-    sides: Result<Sides, SectionError>,
+    whole: &Whole,
+    declined: sweep::Declined,
+    (net, form): (&geom::NurbsSurface<f64>, &ImplicitForm),
     band: Band,
-) -> Result<PairSection<f64>, SectionError> {
-    let empty = section.tangency().is_none()
-        && matches!(section.components(), Components::Counted(c) if c.is_empty());
-    if !empty {
-        return Ok(section);
+) -> Result<(), SectionError> {
+    if !(whole.out.branches.is_empty() && whole.regions.is_empty()) {
+        return Ok(());
     }
-    if let Some(sweep::Declined::Floor(_, Some(why))) = declined {
+    if let sweep::Declined::Floor(_, Some(why)) = declined {
         return Err(SectionError::Escalated(why));
     }
-    sides?.decide_empty(band)?;
-    Ok(section)
+    sides::past_the_band(&NurbsBoxes::new(net), form, band)
 }
 
 /// **What a crossing section's whole reading refuses as**
