@@ -439,6 +439,11 @@ fn a_foot_at_a_boxed_rails_end_is_that_end() {
 /// one that searches the rail for a point the edge's closed form puts off it
 /// 2433, each search one more bracket widened to no proof over the box. Red
 /// under each of the three.
+///
+/// The rail's far end has its foot on the edge past the edge's own end, and
+/// halfway to it is the edge's point at `0.5`, the shared vertex at one
+/// member and off the rail at the rest. Red too where a witness is taken
+/// from that foot as it lies: the box refuses.
 #[test]
 fn a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set() {
     let coarse = Band::new(1e-6, 1e-5).unwrap();
