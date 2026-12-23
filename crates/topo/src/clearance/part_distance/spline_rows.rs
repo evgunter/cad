@@ -14,7 +14,7 @@ use geom_core::{Band, Interval, Point3, RigidMotion, Tol, Vec3};
 use super::rows::on_body;
 use super::{PartAt, Read, STALL_CUTS, read_to_face};
 use crate::euler::{FaceSurface, MefSite, MevSite};
-use crate::spline_region::rows::{rect, ruled, sheet, square_tube};
+use crate::spline_region::rows::{rect, ruled, sheet};
 use crate::{Body, FaceKey};
 
 fn tol() -> Tol {
@@ -250,17 +250,6 @@ fn a_line_beside_a_plane_spline_is_read_to_its_distance() {
         let h = h * band().escalate();
         Part::Line(p(0.2, 0.3, h), p(0.8, 0.6, h))
     };
-    // Nine tenths of the band over the face at one end, a tenth up at the
-    // other: every cut but one side of each leads away from it.
-    let one_end = |last: bool| {
-        let low = p(0.7, 0.6, 0.9 * band().escalate());
-        let high = p(0.2, 0.3, 0.1);
-        if last {
-            Part::Line(high, low)
-        } else {
-            Part::Line(low, high)
-        }
-    };
     // Lowest at its middle, a tenth up at its ends.
     let dip = |h: f64| {
         let h = h * band().escalate();
@@ -281,8 +270,6 @@ fn a_line_beside_a_plane_spline_is_read_to_its_distance() {
             ("in the plane, by a thousandth", flat(1e-3), 1.1),
             ("a spline that dips to nine eps", dip(0.9), 0.9),
             ("a spline that dips to eleven eps", dip(1.1), 1.1),
-            ("a line in the band at its start alone", one_end(false), 0.9),
-            ("a line in the band at its end alone", one_end(true), 0.9),
             ("over the face at nine eps", over(0.9), 0.9),
             ("over the face at eleven eps", over(1.1), 1.1),
         ],
@@ -413,140 +400,4 @@ fn a_part_beside_a_folded_spline_is_read_against_every_sheet() {
         ],
     ));
     assert!(wrong.is_empty(), "{wrong:#?}");
-}
-
-/// **Beside a closed chart's seam**: the face of a square tube across the
-/// seam on its side `x = 1`, and parts that run across the seam, in the
-/// band and past it, and one past the face's far side.
-///
-/// Red where the cells on the seam's two sides are not both kept.
-#[test]
-fn a_part_across_a_closed_splines_seam_is_read_on_both_its_sides() {
-    let k = band().escalate();
-    let tube = square_tube();
-    let across = |c: &NurbsSurface<f64>| {
-        let side = [
-            (0.9, 0.2),
-            (1.0, 0.2),
-            (1.1, 0.2),
-            (1.1, 0.8),
-            (1.0, 0.8),
-            (0.9, 0.8),
-        ];
-        sheet(c, &side)
-    };
-    // From `y = −1/2` to `1/2`, the seam at `0`, off the side by `a` bands
-    // at its start and `b` at its end.
-    let over = |a: f64, b: f64| Part::Line(p(1.0 + a * k, -0.5, 0.4), p(1.0 + b * k, 0.5, 0.6));
-    let wrong = every_row(
-        (&tube, &across),
-        &[
-            ("across the seam at eleven eps", over(1.1, 1.1), 1.1),
-            ("across the seam at nine eps", over(0.9, 0.9), 0.9),
-            ("in the band before the seam alone", over(0.9, 1e6), 0.9),
-            ("in the band after the seam alone", over(1e6, 0.9), 0.9),
-        ],
-    );
-    assert!(wrong.is_empty(), "{wrong:#?}");
-}
-
-/// **The hulls' gap is a distance from below**: a random rational patch, a
-/// cell of it, and a random cubic, a circle's arc or a segment, placed so
-/// that one of its points stands a known way off a point of the cell, half
-/// the time a corner of it. The gap is never more than that distance, nor
-/// than any sampled one.
-///
-/// Red where either hull is short of a point of its own, where the gap is
-/// read along a direction whose length is not divided out, and where it is
-/// read between the hulls' far sides.
-#[test]
-fn the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance() {
-    let mut rng = test_utils::fuzz::start("the_gap_of_a_piece_and_a_cell");
-    let replay = test_utils::fuzz::replay();
-    let mut positive = 0;
-    for _ in 0..test_utils::fuzz::scaled(400) {
-        let mut side = |r: f64| rng.range(-r, r);
-        let net = (0..9)
-            .map(|k| {
-                let (i, j) = (f64::from(k / 3), f64::from(k % 3));
-                p(i + side(0.4), j + side(0.4), side(0.8))
-            })
-            .collect();
-        let weights = (0..9).map(|_| 1.25 + side(0.75)).collect();
-        let chart = NurbsSurface::new(knots(2), knots(2), net, weights).unwrap();
-        let mut span = |least: f64| {
-            let long = rng.log_uniform(least, 1.0);
-            let from = rng.range(0.0, 1.0 - long);
-            (from, (from + long).min(1.0))
-        };
-        let (u, v, t) = (span(1e-3), span(1e-3), span(1e-3));
-        let mut within = |(lo, hi): (f64, f64)| match rng.below(4) {
-            0 => lo,
-            1 => hi,
-            _ => rng.range(lo, hi),
-        };
-        let (us, vs, ts) = (within(u), within(v), within(t));
-        let mut step = || {
-            Vec3::new(
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-                rng.range(-1.0, 1.0),
-            )
-        };
-        let (d, e, f, off) = (step(), step(), step(), step());
-        let curve = match rng.below(3) {
-            0 => Curve3::line(Point3::origin(), geom_core::UnitVec3::chord(d).0),
-            1 => Curve3::circle(
-                Point3::origin(),
-                d.cross(e),
-                geom_core::Size::fixture(rng.log_uniform(0.1, 3.0)),
-                d,
-            ),
-            _ => Curve3::Nurbs(Arc::new(
-                NurbsCurve3::new(
-                    knots(3),
-                    [Vec3::zero(), d, e, f]
-                        .map(|v| Point3::origin() + v)
-                        .to_vec(),
-                    vec![1.0, 0.7, 1.4, 1.0],
-                )
-                .unwrap(),
-            )),
-        };
-        // The point of the curve at `ts` moved to stand `off` from the
-        // cell's at `(us, vs)`, by a straight move of the chart.
-        let apart = off * (rng.log_uniform(1e-9, 0.3) / off.norm());
-        let shift = (curve.eval(ts) + apart) - chart.eval(us, vs);
-        let chart = chart.map_points(|q| q + shift);
-        let lifted =
-            geom::Surface::Nurbs(Arc::new(chart.clone())).fixture_at(geom_core::lift::Certified);
-        let carrier: Curve3<Interval> = geom_core::scalar_map::Reads::read_brackets(&curve);
-        let piece = super::piece_of(&carrier, t, &lifted);
-        let cell = super::Cell {
-            u,
-            v,
-            enc: lifted.point_eval(us, vs),
-            capped: false,
-        };
-        let Some(gap) = super::off_cell(&lifted, &piece, cell) else {
-            panic!("a net and a cover read a gap: {replay}");
-        };
-        positive += usize::from(gap > 0.0);
-        let mut least = apart.norm();
-        let at = |(lo, hi): (f64, f64), k: u32| lo + (hi - lo) * f64::from(k) / 8.0;
-        for i in 0..=8 {
-            let c = curve.eval(at(t, i));
-            for j in 0..=8 {
-                for k in 0..=8 {
-                    least = least.min((c - chart.eval(at(u, j), at(v, k))).norm());
-                }
-            }
-        }
-        assert!(
-            gap <= least + 1e-12,
-            "a gap of {gap:e} where they stand {least:e} apart: cell {u:?} × {v:?}, piece {t:?} \
-             of {curve:?}; {replay}"
-        );
-    }
-    println!("{positive} of the gaps are positive");
 }

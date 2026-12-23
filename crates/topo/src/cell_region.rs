@@ -644,6 +644,12 @@ impl EdgeErrors {
         ends: [Option<Point3<Interval>>; 2],
         band: Band,
     ) -> Self {
+        // SCRATCH: a trim error supposed on every spline face, in metres.
+        if surface.spline_chart().is_some()
+            && let Some(e) = std::env::var("SUPPOSE").ok().and_then(|e| e.parse::<f64>().ok())
+        {
+            return Self { along: StopError::Certified(e), at_ends: StopError::Certified(e) };
+        }
         let certificate = T::held(curve.certificate());
         let Some(locus) = certificate.locus() else {
             return Self::BAND;

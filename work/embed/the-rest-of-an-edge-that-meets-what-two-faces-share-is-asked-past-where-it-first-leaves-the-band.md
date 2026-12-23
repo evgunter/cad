@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-14
 priority: P0
 branch: embed/rest-ask-wired
-blocked_on: [a-rests-head-stops-at-the-vertex-where-it-leaves-the-face-beside-an-ellipse-or-spline-edge, a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
+blocked_on: [a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe]
 ---
 
 
@@ -125,3 +125,121 @@ The fourth group's row updates (the whole turned slab, the band-thin face) ride 
 `embed/rest-ask-wired`, stacked on PR 9718 (brief `briefs/build-rest-ask-wired.md` on `embed/w3-briefs`). The trim's group is settled by PR 9713 and the short head's by PR 9718. The ask stands down at box scalars.
 
 **Review tier: single, FULL, letter M**, logged before any draw: the ask can only add refusals, so a mistake costs a valid body and cannot admit a bad one; the reading it calls had two reviews. (EMBED orchestrator)
+
+## Wired (2026-12-22, `embed/rest-ask-wired`), held for the readings under it
+
+**Review tier: single, FULL, letter M** (EMBED orchestrator, 2026-12-22, before any draw): the ask can only add refusals, so a mistake costs a valid body and cannot admit a bad one; the reading it calls had two reviews.
+
+`part_distance::ask` asks each pair's rests after its parts and before
+the wholeness ask, which is asked only of a face with neither.
+- An edge its heads hold whole refuses as a `Sliver` naming it
+  (`StrangerPart::WholeEdge`).
+- A rest read in the band refuses naming the rest, unless a head stopped
+  short: at a point still within the band, read from above. Then it
+  refuses as a budget naming the edge and how far the head reached
+  (`CellBudget::HeadCuts`, `HeadFloor`).
+- `part_distance::RestAsk::at` decides the stand-down from the scalar
+  (`ScalarLanes::ROUNDED`), in one place: `Interval`, and `Sym` and a dual
+  over it. A point body at `Interval` stands down with the families,
+  since no width tells them apart but by a length chosen for it.
+- The census exception of `[topology.tiers]` (an edge with no rest that
+  the census reads lying in the face) is not built here: the question is
+  handed no records. A crossing the walk proves still outranks the ask.
+
+**It cannot merge as measured**: valid curved bodies refuse at `f64`.
+Measured with `embed/rest-head-edge-any-carrier` @ `7f389498c` merged in,
+opt level 1, over the 295 slow `f64` rows of the 37 `sweep::all` suites
+that ask the question. 63 rows hold a rest that does not clear, and 25
+more met the 300 s cap with their asks unfinished. Every row that pins a
+crossing stays green. Sweep's whole fast set is green, and the lens wall,
+the fin crown and the vertex-alone pyramid are too.
+
+The causes, all in the reading and none in the ask:
+1. **The head on a boundary edge that is no line or circle**: mended by
+   PR 9856. The lens wall was this.
+2. **The head on a face whose chart has a singular point.**
+   `cell_region::near_region_lifted` answers `Undecided` at once there
+   (`chart_singular`: every torus, sphere, spindle and cone), so the
+   surface never decides a piece and the head stops at the vertex's reach.
+   By closed form on `the_coaxial_seam_is_embedded_at_f64`: the edge
+   leaves the torus at chord 2.2e-8 and its head stops at 1.1e-8.
+3. **The rest from below on a curved face, or for a curved edge**: the
+   head stops at the true leave, the rest truly clears, and the reading
+   spends its cuts, reaches the floor, or stalls at the band. The trim's
+   distance is read in place of the cells' for a straight part over a plane
+   alone (`part_distance::by_projection`).
+4. The circle against the cone (`…two_tipped_cones…`) is cause 3, ending
+   at the stall.
+5. **The head beside a stop with no certified error.** A stop the trim
+   gives no error for is cleared at the whole band
+   (`cell_region::StopError::Band`), so a foot within a band of it is not
+   placed inside, and a straight edge over a plane face stops short: at
+   chord 1.1e-8 of a leave at 1.6e-8
+   (`the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone`).
+   Row: `placement-reads-no-trim-error-on-a-moved-body-or-at-sym-or-probe`.
+6. **The head against a spline face**: its carrier has no signed form
+   (`farthest_from_carrier` is `None`), so only the vertex, the edges and
+   the middle decide. Seen on
+   `a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64`.
+
+Two bodies are neither the head's nor these causes, each its own row:
+`an-edge-on-a-revolved-faces-own-axis-stalls-at-the-band-where-its-distance-grows-at-once`
+(the cone wedge) and
+`a-circle-edge-on-the-lofted-leafs-spline-face-stalls-with-its-low-end-at-zero`
+(the tour's `lily_leaf_a`).
+
+**The rows red at `f64` with the ask on and green with it off** (43
+`sweep::all` rows, by the refusal each body meets; the measuring build
+above, before PR 9856's last pass). A lower bound: a row stops at its
+first refusal.
+- **A head stopped at the cutter's floor (`HeadFloor`), 20.** Sorted when
+  the refusal was still told by a reading from below, which also named by
+  it a rest that stalled after a head at its leave: the torus corners and
+  bars, the one-face torus cut and the pinned corner's wall are that, and
+  now refuse naming the rest. `a_reflex_corner_on_a_cells_side`:
+  `the_coaxial_seam_is_embedded_at_f64`, `the_coaxial_seam_off_the_grid…`.
+  `a_torus_wall_corner_against_its_cutting_plane`: the narrow notch, the
+  wide bar, the pierced ring, the tie bar turned.
+  `germ_plane_torus_frame::the_tie_bars_every_op…`,
+  `germ_plane_torus_spiric::the_fat_torus_less…`,
+  `a_split_through_a_wrap_edges_vertex::the_strut_unions…`,
+  `a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall…`,
+  `pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall…`,
+  `split_section_rings::a_seam_corners_section_faces…`,
+  `wedge_end_doors::a_box_over_the_cusp_line…`.
+  `self_intersection_proves_injectivity`: the cone cut a thousandth past a
+  graze, through its apex, and out through its base (two rows), the cone
+  top against a box edge, the split cone, the one-face torus cut.
+- **A rest that spends its cuts (`RunCuts`), 12.** The lens cell wide past
+  its ball, the vertex on the box face, the bore rim's cap and wall, the
+  cone below a steep cut, the lens cell whose plane side is undecided, a
+  sphere face's poses, and the two-arc lunes' hollow (five rows); and
+  `the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs`,
+  a refusal that changed its cause and not a body lost.
+- **A rest at the cutter's floor (`RunFloor`), 8.** The fat one-face ring's
+  corner bars, the needle's fillet, the band across a rod's seam, the cut
+  rod and its stub, the node's lens, the pencil's cut, the wall and cap
+  sharing two arcs of one ellipse, and
+  `sheets_part_on_slanted_rims::no_body_at_the_crossing_rims…`.
+- **At the band (`BandGap`), 1.** The cone wedge past a half turn.
+- **A budget, against `Interval`'s `Holds`, 2.** The ball clear of the
+  lune's cavity, and the torus cut off its axis: the two scalars are held
+  to one verdict class, and the rests stand down at `Interval`.
+
+Not finished under a cap of 400 to 600 s with the ask on: the curved pair
+beside a shared arc and the crossing rods' booleans (both green with it
+off, and both hold rests that refuse), the notched rod (green with it
+off), and three that did not finish with it off either.
+
+**The cost.** The rests that clear are most of it, on curved faces read by
+their cells.
+- The tour (`embed_walk`, release): over the first 48 of its 84 bodies the
+  question takes 32 s without the ask and 986 s with it, 837 s in 4018
+  rests and 103 s in their heads; the slowest rest is 11.9 s. The rocker
+  goes from 0.6 s to 156 s. Two of the 48 lose their verdict:
+  `lily_leaf_a` (`BandGap`) and `twisted_loft` (`HeadFloor`). The run was
+  killed for memory at the 49th, beside a build.
+- The 50 slow sweep rows that stay green (598 questions, opt level 1): 547 s
+  without, 1319 s with, 684 s in rests and 165 s in heads.
+- Circle and line edges against cylinder faces are nearly all of the
+  tour's; circle edges against cylinders and tori, of sweep's.
