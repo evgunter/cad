@@ -81,7 +81,7 @@ fn a_head_on_a_washer_has_no_gap_over_a_box_of_tilts() {
     }
     let iv = Interval::from_f64;
     let g = gap(
-        iv,
+        &covers(iv),
         Vec3::new(Interval::from_bounds(-a, a), iv(-1.0), iv(0.0)),
     );
     assert!(
