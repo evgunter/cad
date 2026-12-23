@@ -544,7 +544,7 @@ fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> (f64, b
             })
     };
     let ((u0, u1), (v0, v1)) = (range(&|p| p.0), range(&|p| p.1));
-    let step = 1e-2;
+    let step = 2e-2;
     let (mut far, mut leans) = (0.0_f64, false);
     const GRID: u32 = 6;
     for i in 0..=GRID {

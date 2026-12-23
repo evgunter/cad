@@ -233,9 +233,9 @@ class TestFaceLean(unittest.TestCase):
             )
         )
         ev = evaluate(doc)
-        wall = [
+        wall = next(
             f for f in ev.all_faces(rod) if ev.face_carrier_kind(rod, f) == SurfaceKind.Cylinder
-        ][0]
+        )
         with self.assertRaises(SelectRefusal) as caught:
             ev.select_where(rod, self.FACES, [GeomPred.face_lean(wall, Lean.With)])
         self.assertEqual(caught.exception.reason, "not_a_plane")
