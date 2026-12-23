@@ -5821,6 +5821,11 @@ impl<T: Real> Real for Sym<T> {
         self.sin_cos_pair()
     }
 
+    /// Opaque: a remainder is no function of its bound.
+    fn left_out(self) -> Self {
+        Self::opaque(self.own_number().left_out())
+    }
+
     fn less_sin(self) -> Self {
         Self::of(SymOp::LessSin, 0, [self])
     }

@@ -3094,6 +3094,10 @@ impl Real for Probe {
         (Self(s), Self(c))
     }
 
+    fn left_out(self) -> Self {
+        Self(Real::left_out(self.0))
+    }
+
     fn less_sin(self) -> Self {
         Self(Real::less_sin(self.0))
     }

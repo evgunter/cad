@@ -37,10 +37,10 @@
 //! reads `w·(rᵣ + ½ sin α·w)`, `w = v − vᵣ` a slant within the face and
 //! `rᵣ = vᵣ·sin α`, the size of the face and not of its distance from the
 //! apex. A face whose closure holds the apex takes `vᵣ = 0`: the apex is
-//! then no lever, being a point of the face. No division is by a
-//! quantity that vanishes with the half angle: `w` is a height over
-//! `cos α` on a steep cone and a radius over `sin α` on a flat one, the
-//! larger of the two at least `1/√2`.
+//! then no lever, being a point of the face. `w` is a height over `cos α`
+//! on a steep cone and a radius over `sin α` on a flat one, whichever
+//! divisor is at least `1/√2`, so nothing is divided by a sine that
+//! vanishes with the half angle but an ellipse's closed form, below.
 //!
 //! - **A generator** has no `du` and adds nothing.
 //! - **A rim** holds one slant, so it adds `w·(rᵣ + ½ sin α·w)` times its
@@ -54,10 +54,12 @@
 //!   edge is small against its distance from the apex it is read by a
 //!   fixed quadrature with a proved bound ([`ellipse_far`]), and nearer
 //!   the apex by the closed form ([`ellipse_near`]), which then loses no
-//!   more than a digit.
+//!   more than a digit to the apex. It divides the fan's axial part by
+//!   `sin α`, which on a needle magnifies the points' rounding by what
+//!   their own azimuths about the axis already carry.
 
 use geom::Curve3;
-use geom_core::{Decide, Point3, Real, Vec3};
+use geom_core::{Decide, Lit, Point3, Real, Vec3, lit};
 
 use super::closure::turn_arms;
 use super::{FaceAnchor, LoopEdge, loop_vector_area};
@@ -235,7 +237,7 @@ pub(super) fn shape_and_area<T: Decide>(face: &ConeFace<'_, T>) -> Option<ShapeA
         .find(|(e, _)| e.carrier.is_curved())
         .map(|(e, _)| e.p0() - face.apex)?;
     let along = pick(rho, first - k * first.dot(k), radial);
-    let e = along / along.norm();
+    let e = along.normalize();
     let zero = T::zero();
     let mut frame = Frame {
         k,
@@ -366,12 +368,24 @@ struct Far<T> {
 
 /// The positive nodes and their weights of the ten-point Gauss–Legendre
 /// rule on `[−1, 1]`, each the nearest `f64`.
-const RULE: [(f64, f64); 5] = [
-    (0.973_906_528_517_171_7, 0.066_671_344_308_688_14),
-    (0.865_063_366_688_984_5, 0.149_451_349_150_580_6),
-    (0.679_409_568_299_024_4, 0.219_086_362_515_982_04),
-    (0.433_395_394_129_247_2, 0.269_266_719_309_996_35),
-    (0.148_874_338_981_631_22, 0.295_524_224_714_752_87),
+const RULE: [(Lit, Lit); 5] = [
+    (
+        lit!(0.973_906_528_517_171_7),
+        lit!(0.066_671_344_308_688_14),
+    ),
+    (lit!(0.865_063_366_688_984_5), lit!(0.149_451_349_150_580_6)),
+    (
+        lit!(0.679_409_568_299_024_4),
+        lit!(0.219_086_362_515_982_04),
+    ),
+    (
+        lit!(0.433_395_394_129_247_2),
+        lit!(0.269_266_719_309_996_35),
+    ),
+    (
+        lit!(0.148_874_338_981_631_22),
+        lit!(0.295_524_224_714_752_87),
+    ),
 ];
 
 /// The equal pieces of its parameter an arc is read in.
@@ -424,8 +438,7 @@ const LEFT_OUT: f64 = 4.440_892_098_500_626e-16;
 /// from the apex varies by as much as itself, and there the closed form
 /// cancels nothing.
 ///
-/// At an enclosure the bound widens each sum; a value scalar's sums are
-/// the rule's, as each is rounded.
+/// The bound widens each sum at an enclosure ([`Real::left_out`]).
 fn ellipse_far<T: Decide>(frame: &Frame<T>, edge: &LoopEdge<T>) -> Far<T> {
     let (k, half) = (frame.k, T::from_f64(0.5));
     let across = |v: Vec3<T>| v - k * v.dot(k);
@@ -450,14 +463,15 @@ fn ellipse_far<T: Decide>(frame: &Frame<T>, edge: &LoopEdge<T>) -> Far<T> {
     for i in 0..PIECES {
         let mid = edge.t0 + step * (T::integer(i) + half);
         for (node, weight) in RULE {
+            let (node, weight) = (T::lit(node), T::lit(weight));
             for node in [-node, node] {
-                let t = mid + h * T::from_f64(node);
+                let t = mid + h * node;
                 let (x, q, rho, w) = at(t);
                 let rate = q.cross(edge.carrier.deriv(t)).dot(k) / rho.powi(2);
                 let (xi, eta) = (q.dot(frame.e), x.dot(frame.t));
                 let less_cos =
                     xi.select_le_zero(T::one() - xi / rho, eta.powi(2) / (rho * (rho + xi)));
-                let term = frame.half_square(w) * rate * T::from_f64(weight);
+                let term = frame.half_square(w) * rate * weight;
                 area = area + term;
                 bend = bend + term * less_cos;
             }
@@ -488,13 +502,10 @@ fn ellipse_far<T: Decide>(frame: &Frame<T>, edge: &LoopEdge<T>) -> Far<T> {
         area_left = area_left + most;
         bend_left = bend_left + most * (T::one() + far_side / least.abs().sqrt());
     }
-    // `[−1, 1]` at an enclosure and nothing at a value scalar
-    // ([`Real::unit_sign`] of an exact zero).
-    let either = (T::zero().unit_sign() - T::zero().unit_sign()) * half;
-    let left = h * T::from_f64(LEFT_OUT) * either;
+    let left = h * T::from_f64(LEFT_OUT);
     Far {
-        area: area * h + left * area_left,
-        bend: (bend * h + left * bend_left) * frame.cos_a,
+        area: area * h + (left * area_left).left_out(),
+        bend: (bend * h + (left * bend_left).left_out()) * frame.cos_a,
         proved,
     }
 }
@@ -510,7 +521,7 @@ mod tests {
     /// a plane leaning by `slope` cuts from it there, over `span` of its
     /// parameter either way from the anchor.
     fn cut(alpha: f64, v: f64, slope: f64, span: f64) -> (Vec3<f64>, LoopEdge<f64>) {
-        let (s, c) = alpha.sin_cos();
+        let (s, c) = Real::sin_cos(alpha);
         let (r, z, tan) = (v * s, v * c, s / c);
         let flat = 1.0 - (tan * slope).powi(2);
         let radius = r * (1.0 - tan * slope);
@@ -548,7 +559,7 @@ mod tests {
     }
 
     fn frame(face: &ConeFace<'_, f64>) -> Frame<f64> {
-        let (sin_a, cos_a) = face.half_angle.sin_cos();
+        let (sin_a, cos_a) = Real::sin_cos(face.half_angle);
         let at = face.anchor.lever - face.apex;
         Frame {
             k: Vec3::unit_z(),
@@ -566,38 +577,42 @@ mod tests {
         }
     }
 
+    /// The turn of an arc of [`cut`] about the axis.
+    fn turn(arc: &LoopEdge<f64>, span: f64) -> f64 {
+        let at = |t: f64| {
+            let p = arc.carrier.eval(t);
+            Real::atan2(p.y, p.x)
+        };
+        if span < PI {
+            at(span) - at(-span)
+        } else {
+            2.0 * PI
+        }
+    }
+
     /// **An ellipse arc's quadrature is its closed form** wherever its
     /// bound is proved and the apex near enough for the closed form to
     /// keep its digits: within a few ulps of the arc's own terms, over
     /// short arcs and whole turns, on steep cones and flat ones. And the
-    /// bound is proved for a plane that leans little against its cone, and
-    /// not for one that takes the arc most of the way to the apex.
+    /// bound is proved for a plane that leans little against its cone.
     #[test]
     fn an_ellipse_arcs_two_readings_agree() {
-        let mut read = [0, 0];
+        let mut read = 0;
         for alpha in [0.05, 0.4, 0.785, 0.79, 1.1, 1.4] {
             for steepness in [0.01, 0.05, 0.12, 0.6, 0.9] {
                 for span in [0.01, 0.4, 1.5, PI] {
-                    let slope = steepness / f64::tan(alpha);
-                    let (at, arc) = cut(alpha, 1.0, slope, span);
+                    let (at, arc) = cut(alpha, 1.0, steepness / Real::tan(alpha), span);
                     let face = face(alpha, at);
                     let frame = frame(&face);
                     let far = ellipse_far(&frame, &arc);
                     let what = format!("α {alpha}, steepness {steepness}, span {span}");
                     if far.proved <= 0.0 {
-                        read[0] += 1;
                         assert!(steepness > 0.1, "{what}: the bound is not proved");
                         continue;
                     }
-                    read[1] += 1;
-                    let turn = |t: f64| {
-                        let p = arc.carrier.eval(t);
-                        p.y.atan2(p.x)
-                    };
-                    let du = turn(span) - turn(-span);
-                    let near =
-                        ellipse_near(&frame, &face, &arc, if span == PI { 2.0 * PI } else { du });
-                    let size = alpha.sin() * span;
+                    read += 1;
+                    let near = ellipse_near(&frame, &face, &arc, turn(&arc, span));
+                    let size = Real::sin(alpha) * span;
                     for (name, near, far) in
                         [("area", near.0, far.area), ("bend", near.1, far.bend)]
                     {
@@ -609,6 +624,43 @@ mod tests {
                 }
             }
         }
-        assert!(read[0] > 10 && read[1] > 40, "both sides read: {read:?}");
+        assert!(read > 40, "the quadrature reads {read} arcs");
+    }
+
+    /// **An arc that runs most of the way to the apex is read by its
+    /// closed form**, where eight pieces miss: each agrees with the
+    /// quadrature of its five hundred parts, and one read by eight does
+    /// not.
+    #[test]
+    fn an_arc_close_to_the_apex_reads_its_closed_form() {
+        let mut missed = 0.0_f64;
+        for alpha in [0.05, 0.4, 0.785, 0.79, 1.1, 1.4] {
+            for steepness in [0.9, 0.99, 0.999] {
+                let (at, arc) = cut(alpha, 1.0, -steepness / Real::tan(alpha), PI);
+                let face = face(alpha, at);
+                let frame = frame(&face);
+                let what = format!("α {alpha}, steepness {steepness}");
+                let whole = ellipse_far(&frame, &arc);
+                assert!(whole.proved <= 0.0, "{what}: the bound is proved");
+                let (mut area, mut bend) = (0.0, 0.0);
+                let step = 2.0 * PI / 500.0;
+                for i in 0..500 {
+                    let t0 = -PI + step * f64::from(i);
+                    let part = LoopEdge::hand_built(arc.carrier.clone(), t0, t0 + step, true, 0, 1);
+                    let part = ellipse_far(&frame, &part);
+                    (area, bend) = (area + part.area, bend + part.bend);
+                }
+                let read = ellipse(&frame, &face, &arc, 2.0 * PI);
+                let size = area.abs();
+                for (name, read, parts) in [("area", read.0, area), ("bend", read.1, bend)] {
+                    assert!(
+                        (read - parts).abs() <= 256.0 * f64::EPSILON * size,
+                        "{what}: {name} {read:e} against its parts' {parts:e}"
+                    );
+                }
+                missed = missed.max((whole.area - area).abs() / size);
+            }
+        }
+        assert!(missed > 1e-8, "eight pieces miss by {missed:e}");
     }
 }

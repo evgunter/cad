@@ -1257,6 +1257,10 @@ impl Real for Interval {
         (Self(self.0.sin()), Self(self.0.cos()))
     }
 
+    fn left_out(self) -> Self {
+        self * Self::from_bounds(-1.0, 1.0)
+    }
+
     /// An enclosure at every `self`. An enclosure wholly within the
     /// series' reach is the series with its dropped tail enclosed (each
     /// dropped term is smaller than the one before and of the other

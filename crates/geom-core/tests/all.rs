@@ -65,6 +65,8 @@ mod a_plane_direction_crosses_a_records_map_as_lifted_does;
 mod a_point_reads_its_foot_on_a_cone_to_its_own_digits;
 #[path = "a_point_reads_its_foot_on_an_axis_to_its_own_digits.rs"]
 mod a_point_reads_its_foot_on_an_axis_to_its_own_digits;
+#[path = "a_remainder_is_known_only_to_its_bound.rs"]
+mod a_remainder_is_known_only_to_its_bound;
 #[path = "a_value_with_no_expression_is_named_where_it_was_minted.rs"]
 mod a_value_with_no_expression_is_named_where_it_was_minted;
 #[path = "ambiguity_k_env.rs"]

@@ -1181,6 +1181,14 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         )
     }
 
+    /// The bound's value through `T`'s door, and the rule's own tangent.
+    fn left_out(self) -> Self {
+        Self {
+            value: self.value.left_out(),
+            deriv: self.deriv.map(|_| T::zero()),
+        }
+    }
+
     /// `(a − sin a, 2·sin²(a/2)·a')`: the value is `T`'s door verbatim,
     /// and the derivative `1 − cos a` is read as the half-angle square,
     /// which cancels nowhere.

@@ -685,6 +685,7 @@ pub(crate) fn cone_foot<S: crate::Real>(
     let radial = radial.map(|e| lift(&e) / k2);
     let height = lift(&along) / k2.sqrt();
     let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
+    // from_f64: concrete — `S` is `f64`, or `Interval` at the stated point `alpha`, exactly
     let (sin_a, cos_a) = S::from_f64(alpha).sin_cos();
     let numer = lift(&stand) - (sine_s + sine_s + rest) * rest * lift(&both);
     Some(crate::ConeFoot {
