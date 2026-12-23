@@ -82,8 +82,16 @@ a swept wall. It was picked by construction, so nothing about finding it
 needs proof. What is certified is that it lies on each surface, by its
 image there, and that along its whole length the two walls either cross
 or touch. A row that does neither refuses, and so does one that reaches
-a cone's apex. Where another branch near a spline wall's row cannot be
-told apart from it, that escalates, as a coincidence in the band.
+a cone's apex.
+
+A spline wall's row that is within ε of the partner is the edge there,
+whichever side of the partner it is on. The wall has to leave it with a
+slope of one sign, except at an end where the two surfaces touch. Any
+curve beside it in which the stored surfaces exactly meet is then joined
+to it through wall that is itself within ε of the partner. That strip is
+a coincidence ([tolerance.epsilon]), so the curve is no second branch.
+The certificate does not ask how wide the strip is. A search that finds
+another branch beside a row, and cannot tell the two apart, escalates.
 
 *Named by a witness.* The curve is the branch through a given point, so
 the proof has to show that there is one branch there, and that this is
@@ -104,6 +112,14 @@ two things: how steeply the surfaces cross along the edge, and how far
 off the next branch is. Where a pair's closed form already gives both,
 no tube is needed (`intersect::tube_bounds`).
 
+- **An edge is placed by its distance from the surfaces, and not from
+  the curve where they exactly meet.** It lies within ε of both, and it
+  stands for the one piece of their intersection in its tube. The exact
+  curve of the stored surfaces lies within about ε over the sine of
+  their angle of it, and where they touch there is no such bound: a
+  change below ε in the surfaces moves that curve as far. The figure
+  describes the pair and says nothing against the edge, so it is stated
+  and nothing refuses on it.
 - **Only a measured value shows a miss.** The bound of limb 2 is an
   upper bound. When it will not come down far enough, that says nothing
   about the input. So it refuses as a limit of the kernel, and never as
@@ -299,7 +315,7 @@ kinds its rung, and the pose then says whether a closed form serves.
 `Surface::Approx` (O2) is met through its fit. Its distance from what it
 approximates is the face's claim (O3, O5), and is not added to the
 edge's. So such an edge lies within `2ε/sin θ` of the curve described,
-for a crossing angle `θ`. Nothing enforces that figure.
+for a crossing angle `θ`. That figure is stated and not enforced (C2).
 
 *When two surfaces are tangent.* A sphere, a cylinder and a torus are
 the points at a fixed distance from a point, a line or a circle, their
