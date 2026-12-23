@@ -52,3 +52,18 @@ Options, not weighed here: ask the tier once, of the whole edge's form (an ident
 Done when `spine` and `box` are back near 1 GB, and `lanes` and `zero-width` near 6 GB, each finishing in the minutes it took at `48ce8e0285`.
 
 Reproduce, with an eye on the process's memory: `cargo nextest run -p editor-core --ignore-default-filter -E 'test(=a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair)'` at `48ce8e0285` and at `cee484d9fd` (default ε; the quickest of the four).
+
+## Repaired at these rows' widths by PR 10178
+
+Timed per decision on `box`, the numbers read every touch Zero, and the tier was then asked whether the Zero is an identity, which only marks it proven. It answered no, at about 110 s and 690 MB for each of the eight first-cut pieces; none was halved. The form is the hull bound's nested maximum over a piece's coefficients. A contact margin is now decided as a bound (`Margin::hull_bound`): on its number, then on its expression's first-order enclosure, and by the identity test only where neither decides.
+
+CPU time and peak resident memory on one box, at `48ce8e0285` and at the PR's head before its review (`8b08e9b682`):
+
+| row | before | after |
+|---|---|---|
+| `box` | 676 s, 1.25 GB | 713 s, 1.26 GB |
+| `spine` | 1577 s, 1.35 GB | 1729 s, 1.22 GB |
+
+`lanes` and `zero-width` ran together on one hosted runner (probe 51407662455): `zero-width` passed in 697 s, and `lanes` finished in 357 s, red at `curve_face_stretch_order`, main's red that PR 10097 repairs.
+
+**Left before this closes:** `lanes` green, and the peak memory of `lanes` and `zero-width` read. A wider parameter than these rows hold is `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes`.

@@ -10,10 +10,17 @@ cost: M
 
 Filed by PR 10178, from its sweep for siblings.
 
-A margin that bounds a form over a stretch is a maximum over many coefficients, and its expression can cost the symbolic tier minutes. Where the numbers already read it Zero, the tier is asked only to mark the Zero proven. The contact reader's bounds no longer ask (`Margin::hull_bound`). Two things remain.
+A margin that bounds a form over a stretch is a maximum over many coefficients, and its expression can cost the symbolic tier minutes. Where the numbers already read it Zero, the tier is asked only to mark the Zero proven. The contact reader's bounds no longer ask (`Margin::hull_bound`).
 
-**The other hull bounds are decided as values.** `ssi_hull_sup` is one (`crates/geom-brep/src/edge_nurbs.rs`, `crates/geom-brep/src/ssi/certify.rs`). They were left because some of their readers use the mark: `Recorded::of` (`crates/geom-brep/src/recorded.rs`) counts a proven residual as nothing, and `edge_nurbs.rs`'s tests hold a proven `ssi_hull_sup`. Each has to be read before it moves. None was measured as dear.
+**The other hull bounds are decided as values:**
 
-**A touch over a wide box still asks the tier piece by piece**, because there the numbers straddle the band and only the tier can prove the touch. That is needed for the verdict. No row was measured where it is dear.
+- `ssi_hull_sup` (`crates/geom-brep/src/edge_nurbs.rs`, `crates/geom-brep/src/ssi/certify.rs`), and `ssi_hull_sup_chart` beside it
+- `tangent_gap_hull_sup` (`crates/geom-brep/src/certify.rs`)
+- `section_nurbs_plane_hull` (`crates/geom-brep/src/pair_section/spline_implicit.rs`)
+- `wedge_chart_span` (`crates/geom-brep/src/edge_wedge.rs`)
 
-Closes when a dear one is measured and repaired, or when each hull bound is read and its site says why it asks.
+They were left because some of their readers use the mark: `Recorded::of` (`crates/geom-brep/src/recorded.rs`) counts a proven residual as nothing, and `edge_nurbs.rs`'s tests hold a proven `ssi_hull_sup`. Each has to be read before it moves. None was timed.
+
+The contact reader's own touch over a wide parameter is `a-touch-over-a-box-wider-than-its-first-order-read-still-costs-gigabytes`.
+
+Closes when each of these is read, and is decided as a bound or says at its site why it asks.
