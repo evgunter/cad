@@ -2,10 +2,11 @@
 id: a-bernstein-product-allocates-ten-vectors-and-recomputes-its-binomials
 kind: issue
 title: A Bernstein product of two short rows allocates about ten vectors and recomputes its binomials, and the whole-edge contact reader made it a third to half of validate and revolve
-status: open
+status: closed
 opened: 2026-12-22
 priority: P1
 cost: E
+closed: 2026-12-22
 ---
 
 
@@ -51,3 +52,20 @@ may move.
 
 Measured with `tools/scn/count.sh` on the branch `analysis/speed/daily`,
 which holds the numbers above and the profiles' reading.
+
+## Closed
+
+The product is stated once over borrowed coefficients and allocates its
+answer alone; its binomials are rows of one table built at compile time,
+which `compose` reads too; `Bern::zip` borrows a side already at the degree.
+No bit of any product moves. Instructions per iteration at `f80a820d87`,
+before and after:
+
+| row | before | after | change |
+|---|---|---|---|
+| validate | 16,976,663 | 13,283,820 | -21.8% |
+| extrude | 10,996,628 | 8,848,168 | -19.5% |
+| union (two bricks) | 27,675,400 | 24,456,637 | -11.6% |
+| revolve (washer) | 25,722,404 | 18,320,599 | -28.8% |
+
+What is left of the rise is the reader reading, not allocating.
