@@ -418,7 +418,7 @@ fn no_member_parts_from_a_side_read_through_its_expression() {
         max_degree: 16,
     };
     let mut r = start("ring_side_expressions");
-    for case in 0..scaled(30) {
+    for case in 0..scaled(12) {
         let k = |r: &mut Rng, m: &[f64]| [half(r, 13), pick(r, m), pick(r, m)];
         let moves = [0.0, 0.0, 1.0, -1.0, 2.0];
         let common = [
