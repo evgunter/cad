@@ -11113,7 +11113,8 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
     /// it. At two places, ordered by the tie read here
     /// ([`crate::tied_vertex::read_tie`]), or along one curve where their
     /// edges overlap on it. Otherwise unread, and so read at first order:
-    /// two straight sides, a coincidence at one vertex, two vertices on one
+    /// two straight sides that do not overlap, a coincidence at one vertex,
+    /// two vertices on one
     /// point key
     /// (`work/restfront/the-corner-slice-arm-is-silent-on-cones-nurbs-faces-and-first-order-ties.md`),
     /// a side with no carrier.
@@ -11146,8 +11147,10 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
         };
         let vertex = match (x.from, y.from) {
             (SideFrom::Vertex(vx), SideFrom::Vertex(vy)) if vx == vy => vx,
-            _ if tie::both_straight(&lx, &ly) || self.one_point_key(x, y) => {
-                return Ok(RayPair::Unread);
+            _ if self.one_point_key(x, y) => return Ok(RayPair::Unread),
+            _ if tie::both_straight(&lx, &ly) => {
+                let one = crate::census::line_overlap(self.body, x.edge, y.edge, band);
+                return Ok(if one { RayPair::Along } else { RayPair::Unread });
             }
             _ => {
                 return match tie::read_tie(&lx, &ly, None, band) {

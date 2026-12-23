@@ -76,8 +76,9 @@ fn probe_boolean_coincidence_pair_e2e() {
 
 /// Pair 3 e2e: census gap — a notch apex touching (delta = 0) and
 /// in-band above (delta inside the band) the bottom edge, validated
-/// with no declared contacts. Both arms unified, recourse once, and
-/// the CensusEscalated arm must NOT show `{:?}` Debug leakage (the S6
+/// with no declared contacts. In band, tier 3's self-meeting arm refuses
+/// first, on each cap. Both arms unified, recourse once, and a
+/// CensusEscalated arm must NOT show `{:?}` Debug leakage (the S6
 /// census bug).
 #[test]
 fn probe_census_pair_e2e() {
@@ -127,10 +128,24 @@ fn probe_census_pair_e2e() {
                         "margin payload must survive in Debug: {e:?}"
                     );
                 }
+                // Each cap's own boundary, the apex in band of its bottom
+                // edge: tier 3 is undecided before the census runs.
+                ValidationError::LoopSelfMeetingUndecided {
+                    why: topo::SelfMeetingUnread::Escalated(_),
+                    ..
+                } => {
+                    saw_escalated = true;
+                    eprintln!("[probe] self-meeting escalated (delta={delta}):\n  {msg}\n");
+                    assert_unified(&msg, "Recourse: ");
+                    assert!(
+                        msg.contains("whether a face's boundary crosses itself is undecided"),
+                        "{msg}"
+                    );
+                }
                 other => panic!("unexpected error class: {other:?}"),
             }
         }
     }
     assert!(saw_contact, "fixtures never hit UnrecordedContact");
-    assert!(saw_escalated, "fixtures never hit CensusEscalated");
+    assert!(saw_escalated, "fixtures never hit an escalation");
 }

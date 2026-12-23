@@ -123,11 +123,14 @@ fn arm(body: &Body<f64>) -> (Vec<ValidationError>, Vec<CensusContact>) {
     )
 }
 
-/// Each of `body`'s two faces refuses once, naming two parts of `among`.
+/// Each of `body`'s two faces refuses once, and one of them names two
+/// parts of `among` (each names the first crossing its own walk meets, and
+/// the two walk the boundary opposite ways).
 #[track_caller]
 fn crosses(label: &str, body: &Body<f64>, among: &[Cell]) {
     let (words, _) = arm(body);
     assert_eq!(words.len(), 2, "{label}: one refusal per face: {words:?}");
+    let mut named = false;
     for word in &words {
         let ValidationError::LoopCrossesItself {
             face,
@@ -138,11 +141,9 @@ fn crosses(label: &str, body: &Body<f64>, among: &[Cell]) {
             panic!("{label}: a crossing: {word:?}");
         };
         assert_eq!(body.get_loop(*r#loop).unwrap().face, *face, "{label}");
-        assert!(
-            parts.iter().all(|part| among.contains(part)),
-            "{label}: two of {among:?}: {parts:?}"
-        );
+        named |= parts.iter().all(|part| among.contains(part));
     }
+    assert!(named, "{label}: two of {among:?}: {words:?}");
 }
 
 /// Tier 3 passes both faces and hands on exactly `expected`.
@@ -185,7 +186,7 @@ const THROUGH: [(f64, f64); 7] = [
     (6.0, 0.0),
     (6.0, 4.0),
     (4.0, 0.0),
-    (3.0, -2.0),
+    (3.0, -1.0),
     (2.0, 0.0),
     (0.0, 4.0),
 ];
