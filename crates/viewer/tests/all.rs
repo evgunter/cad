@@ -195,6 +195,8 @@ mod one_editor_review;
 mod one_reader_review;
 #[path = "open_on_selection.rs"]
 mod open_on_selection;
+#[path = "open_on_selection_review.rs"]
+mod open_on_selection_review;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]
