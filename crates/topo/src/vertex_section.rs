@@ -166,7 +166,8 @@ pub(crate) enum VertexRefusal {
 /// The offset is decided first, under the door's own `name`, as it
 /// always was: an in-band offset escalates and a definite one is the
 /// verdict. A Zero offset is then read against the sections the plane
-/// ends at the vertex ([`read_sections`]). `plane` is read only for a
+/// ends at the vertex ([`read_sections`]), with no face claimed in the
+/// plane. `plane` is read only for a
 /// vertex whose offset reads Zero and that bounds a read face; `far` is
 /// a far vertex's side, for the walk's line edges.
 ///
@@ -194,6 +195,7 @@ pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
         (vertex, at),
         plane,
         (offset, on_plane, far),
+        |_| false,
         band,
     )
 }
@@ -209,6 +211,10 @@ pub(crate) fn decide_vertex_on_plane<T: geom_brep::ScalarLanes>(
 /// table's or its negation), and an in-band one escalates with the
 /// door's lever.
 ///
+/// `in_plane` answers for a face every point of which is proved within the
+/// band of the plane: each of its curved edges is On by that claim, and
+/// its bend is not read (a line edge's side is its far vertex's).
+///
 /// # Errors
 ///
 /// [`VertexRefusal`].
@@ -221,6 +227,7 @@ pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
         Decided,
         impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal>,
     ),
+    in_plane: impl FnMut(FaceKey) -> bool,
     band: Band,
 ) -> Result<Decided, VertexRefusal> {
     let orbit = body.vertex_orbit_linked(vertex);
@@ -232,7 +239,7 @@ pub(crate) fn read_sections<T: geom_brep::ScalarLanes>(
         return Ok(on_plane);
     }
     let plane = plane()?;
-    let entered = entered_faces((body, tips), (vertex, at), plane, &far, band)?;
+    let entered = entered_faces((body, tips), (vertex, at), plane, (&far, in_plane), band)?;
     let mut read = Vec::new();
     for face in entered {
         if let Some(sine) = section_sine(body, (vertex, at), face, plane, band) {
@@ -441,7 +448,10 @@ fn entered_faces<T: Decide>(
     (body, tips): (&Body<T>, &SlitTips),
     (vertex, at): (VertexKey, Point3<T>),
     plane: SectionPlane<T>,
-    far: &impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal>,
+    (far, mut in_plane): (
+        &impl Fn(VertexKey) -> Result<PlaneSide, VertexRefusal>,
+        impl FnMut(FaceKey) -> bool,
+    ),
     band: Band,
 ) -> Result<Vec<FaceKey>, VertexRefusal> {
     let orbit = Orbit::of(body, vertex).map_err(VertexRefusal::Star)?;
@@ -454,7 +464,15 @@ fn entered_faces<T: Decide>(
         })
     };
     let edges = (0..n)
-        .map(|i| side(&orbit.edges[i], face_of(i)))
+        .map(|i| {
+            // An edge lies between its own corner's face and the one before.
+            let edge = &orbit.edges[i];
+            let beside = [face_of(i), face_of((i + n - 1) % n)];
+            if !edge.is_chord() && beside.into_iter().any(&mut in_plane) {
+                return Ok(PlaneSide::On);
+            }
+            side(edge, face_of(i))
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let mut entered = Vec::new();
     for i in 0..n {
@@ -661,6 +679,7 @@ mod tests {
             (vertex, at),
             || Ok(plane),
             (offset, on_plane, far),
+            |_| false,
             band,
         )
     }

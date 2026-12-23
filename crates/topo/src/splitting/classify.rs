@@ -10,6 +10,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Tol};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
+use super::parallel_face::FaceClaims;
 use super::{PlaneSide, SplitPlane, SplitReduceError};
 use crate::body::Body;
 use crate::entity::{EdgeKey, VertexKey};
@@ -225,7 +226,8 @@ pub(super) fn classify_vertices<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RecordedSides, SplitReduceError> {
     let tips = crate::sector_shape::SlitTips::of(body);
-    classify_vertices_margined(body, plane, &tips, band)
+    let mut claims = FaceClaims::new(plane, band);
+    classify_vertices_margined(body, plane, (&tips, &mut claims), band)
         .map(|(sides, on, _, on_plane)| (sides, on, on_plane))
 }
 
@@ -251,11 +253,11 @@ pub(super) type MarginedSides = (
 /// [`classify_vertices`], with the margin each ON vertex was decided
 /// Zero on: the coincidence a pinch records ([`crate::coincidence`]) —
 /// its section reading where one was read, else its offset. `tips` are
-/// `body`'s slit tips.
+/// `body`'s slit tips and `claims` its faces against `plane`.
 pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
-    tips: &crate::sector_shape::SlitTips,
+    (tips, claims): (&crate::sector_shape::SlitTips, &mut FaceClaims<T>),
     band: Band,
 ) -> Result<MarginedSides, SplitReduceError> {
     let side_of = PlaneSide::of_sign;
@@ -307,6 +309,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                 on_plane,
                 far,
             ),
+            |face| claims.in_plane(body, face),
             band,
         )
         .map_err(|refusal| match refusal {

@@ -26,10 +26,11 @@
 use geom_core::{Band, Decide, Indeterminate};
 use slotmap::SecondaryMap;
 
+use super::parallel_face::FaceClaims;
 use super::rules;
 use super::{PlaneSide, SectorReading, SplitPlane, SplitReduceError};
 use crate::body::Body;
-use crate::bound_side::{BoundSide, BoundSupport, Descent, Side};
+use crate::bound_side::{BoundSide, Descent, Side};
 use crate::entity::{HalfEdgeKey, VertexKey};
 use crate::sector_face::{SectorCarrier, SectorFaceError};
 use crate::sector_shape::SlitTips;
@@ -166,7 +167,7 @@ fn bound_reading<T: Decide, E>(
     far: impl FnOnce(VertexKey) -> Result<PlaneSide, E>,
     band: Band,
 ) -> Result<(PlaneSide, bool), EntryFault<E>> {
-    if let BoundSupport::Chord { .. } = bound.support() {
+    if bound.is_chord() {
         return far(body.proven_half_edge_end(bound.he))
             .map(|side| (side, false))
             .map_err(EntryFault::Far);
@@ -209,7 +210,9 @@ pub struct BoundClass {
 
 /// Builds and fully classifies ON vertex `vertex`'s neighbourhood: its
 /// star against the plane, each bound's side ([`bound_side`]), then rule
-/// (a) and rule (b) ([`rules`]). Public so tests and the joining step
+/// (a) and rule (b) ([`rules`]). A bound beside a face proved in the plane
+/// is On by that claim (`FaceClaims`), a line edge apart, which goes by
+/// its far vertex. Public so tests and the joining step
 /// can inspect classification independently of insertion.
 ///
 /// # Errors
@@ -226,7 +229,9 @@ pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
     vertex: VertexKey,
     band: Band,
 ) -> Result<Vec<BoundClass>, SplitReduceError> {
-    let hood = classify(body, plane, sides, vertex, &SlitTips::of(body), band)?;
+    let mut claims = FaceClaims::new(plane, band);
+    let tips = SlitTips::of(body);
+    let hood = classify(body, plane, sides, vertex, (&tips, &mut claims), band)?;
     Ok(hood
         .star
         .bounds
@@ -241,13 +246,13 @@ pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
 }
 
 /// [`classify_neighborhood`], keeping the star, `tips` the body's slit
-/// tips.
+/// tips and `claims` its faces against `plane`.
 pub(super) fn classify<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
     vertex: VertexKey,
-    tips: &SlitTips,
+    (tips, claims): (&SlitTips, &mut FaceClaims<T>),
     band: Band,
 ) -> Result<Classified<T>, SplitReduceError> {
     if body.get_vertex(vertex).is_none() {
@@ -259,6 +264,13 @@ pub(super) fn classify<T: geom_brep::ScalarLanes>(
     let mut classes = Vec::with_capacity(n);
     let mut unresolved = Vec::with_capacity(n);
     for (k, bound) in star.bounds.iter().enumerate() {
+        // The bound lies between sector `k` and the one before it.
+        let beside = [k, (k + n - 1) % n].map(|j| star.sectors[j].face);
+        if !bound.is_chord() && beside.into_iter().any(|f| claims.in_plane(body, f)) {
+            classes.push(PlaneSide::On);
+            unresolved.push(false);
+            continue;
+        }
         let far = |far| {
             sides
                 .get(far)
@@ -278,7 +290,7 @@ pub(super) fn classify<T: geom_brep::ScalarLanes>(
         unresolved.push(tie);
     }
     let in_plane: Vec<bool> = classes.iter().map(|&c| c == PlaneSide::On).collect();
-    let readings = rules::apply_rule_a(body, plane, &star, &mut classes, band)?;
+    let readings = rules::apply_rule_a(body, plane, &star, (&mut classes, claims), band)?;
     rules::apply_rule_b(body, &star, (&mut classes, &unresolved), &readings, band)?;
     Ok(Classified {
         star,

@@ -1212,8 +1212,9 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
 
     classify::carrier_gate(&body, plane, band)?;
     let tips = crate::sector_shape::SlitTips::of(&body);
+    let mut claims = parallel_face::FaceClaims::new(plane, band);
     let (mut sides, mut on_vertices, on_margins, on_plane) =
-        classify::classify_vertices_margined(&body, plane, &tips, band)?;
+        classify::classify_vertices_margined(&body, plane, (&tips, &mut claims), band)?;
     let (edge_pieces, lies) = classify::insert_crossings(
         &mut body,
         plane,
@@ -1226,7 +1227,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let mut coincidences = Vec::new();
     let mut one_run = Vec::new();
     for &v in &on_vertices {
-        let hood = neighborhood::classify(&body, plane, &sides, v, &tips, band)?;
+        let hood = neighborhood::classify(&body, plane, &sides, v, (&tips, &mut claims), band)?;
         let members = hood.star.moved(|k| hood.classes[k] == PlaneSide::Above);
         let runs = crate::star::runs(&members);
         // An operand vertex decided ON whose neighbourhood leaves two or
