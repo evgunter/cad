@@ -503,6 +503,65 @@ fn a_run_off_past_a_stretch_in_the_gap_reads_alike_from_either_end() {
     assert_eq!(there, back, "the same run, its carrier turned");
 }
 
+/// **A span that leaves the surface between two of its points reads so
+/// from either point** (`carrier_distance::between`), the level walk's
+/// answer and not the order its pieces are met in. A circle near a
+/// Villarceau circle of the torus R 2.90 / r 1.01, ε 1e-9: both ends of
+/// the run within ε, its middle in the gap, and its far stretch 34ε off
+/// on a dense sample. A depth-first walk read it leaving from one end
+/// and undecided from the other.
+#[test]
+fn a_span_leaving_past_a_stretch_in_the_gap_leaves_from_either_point() {
+    use super::carrier_distance::{Between, between, distance};
+    let band = band();
+    let surface = torus(2.898_661_985_419_954_2, 1.007_148_398_540_184_6);
+    let circle = |turn: f64| {
+        Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(
+                    7.613_150_953_685_19e-9,
+                    1.007_148_392_464_656_5,
+                    -8.118_614_451_508_048e-9,
+                ),
+                Vec3::new(
+                    0.347_452_853_866_303_76,
+                    -8.148_784_138_271_647e-9,
+                    0.937_697_453_521_209_6,
+                ) * turn,
+                Vec3::new(
+                    0.937_697_453_521_209_6,
+                    -4.462_670_279_281_467e-9,
+                    -0.347_452_853_866_303_87,
+                ),
+            ),
+            geom_core::Size::fixture(2.898_661_991_996_392),
+        ))
+    };
+    let (a, b) = (1.876_830_340_537_840_8, 7.762_361_845_090_937);
+    let off = |t: f64| {
+        distance(&surface, circle(1.0).eval(t)).map_or(f64::INFINITY, |(dist, ..)| dist.abs())
+    };
+    assert!(
+        off(a) <= band.zero() && off(b) <= band.zero(),
+        "both ends within the zero"
+    );
+    let middle = off(geom::mid_param(a, b));
+    assert!(
+        middle > band.zero() && middle < band.escalate(),
+        "the middle in the gap, {middle:e}"
+    );
+    let peak = (0..=1000)
+        .map(|i| off(a + (b - a) * f64::from(i) / 1000.0))
+        .fold(0.0, f64::max);
+    assert!(peak > band.escalate(), "the run passes Kε, {peak:e}");
+    let there = between(&surface, &circle(1.0), (a, b), band);
+    let back = between(&surface, &circle(-1.0), (-b, -a), band);
+    assert!(
+        matches!((there, back), (Between::Leaves, Between::Leaves)),
+        "leaves from either point, got {there:?} and {back:?}"
+    );
+}
+
 /// **A run whose first middle stands in the band's gap but which leaves
 /// the surface reads off** (`carrier_distance::run_reading`): a point
 /// decided off answers the run, wherever the walk meets it. The circle of

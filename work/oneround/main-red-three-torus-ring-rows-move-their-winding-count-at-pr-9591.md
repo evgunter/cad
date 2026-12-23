@@ -57,3 +57,5 @@ cargo nextest run --profile ci -p topo --ignore-default-filter \
 ```
 
 (`CAD_TOLERANCE_EPS=1e-12` for the 1e-12 row; the numbers are the same.)
+
+- 2026-12-23 — **green on main by PR 9953**, whose end rule asks the span's end first as one question (`curve_face_end_run_off`): the three counts are back at 13,549, 13,879 and 13,455, the numbers before PR 9591. The level walk of PR 9825 leaves them there. (ONEROUND main-reds)
