@@ -240,7 +240,7 @@ pub struct CornerArm<T: Real> {
     /// Either reach's chord underflowed the format.
     underflowed: bool,
     /// The gap between the two reaches' rays
-    /// ([`EdgeReach::placed_at`]): none where both leave the vertex.
+    /// ([`EdgeReach::placed_at`]): none where one reach is both bounds.
     gap: Option<T>,
 }
 
@@ -1096,8 +1096,83 @@ mod tests {
         assert_eq!(read(2.0, 2.0), read(boxed(1e-12), boxed(2e-12)));
     }
 
-    /// **Two rays out of one point, placed together, carry no gap between
-    /// them; two out of two points carry the distance between those
+    /// **A corner logs alike at `f64`, `Interval` and `Sym<Interval>`
+    /// where its two rays' points differ only in how they were computed**:
+    /// `x` and `(x + x) − x` are one double at `f64` and two enclosures
+    /// over a box. Read as two sides and as a corner's arm, at a definite
+    /// sign and at a Zero. Red where the gap's reading sets how many
+    /// decisions are logged.
+    #[test]
+    fn a_corner_of_two_computed_points_logs_alike_over_a_box() {
+        use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+        use geom_core::{Interval, Sym, k_stats::Bracket};
+        fn read<T: geom_core::Decide>(x: T) -> (bool, Vec<String>) {
+            let on = |x: T| geom_core::Point3::new(x, T::zero(), T::zero());
+            let (p, q) = (on(x), on((x + x) - x));
+            let ray = |from: geom_core::Point3<T>, d: Vec3<T>| {
+                EdgeReach::of_chord(from, from + d).placed_at(p)
+            };
+            let (a, b) = (
+                ray(p, Vec3::new(T::one(), T::zero(), T::zero())),
+                ray(q, Vec3::new(T::zero(), T::one(), T::zero())),
+            );
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            let names = ("computed_row", "computed_row_straddle");
+            let bracket = Bracket::open();
+            for (sine, sign) in [(T::one(), Sign::Positive), (T::zero(), Sign::Zero)] {
+                let sides = SideLength::from(b).decide_levered(a.into(), names, sine, band);
+                assert_eq!(sides, Ok(sign), "two sides");
+                let arm = CornerArm::of(a, b).decide_levered(names, sine, band);
+                assert_eq!(arm, Ok(sign), "an arm");
+            }
+            let log = bracket.finish();
+            assert!(log.escalations.is_empty(), "each question is answered");
+            let log = log.verdicts.iter().map(|v| format!("{v:?}")).collect();
+            (crate::extent::same_point(p, q), log)
+        }
+        let (lo, hi) = (2.0 - 1e-12, 2.0 + 1e-12);
+        let boxed = Interval::from_bounds(lo, hi);
+        let (one, at_f64) = read(2.0);
+        let (one_boxed, at_interval) = read(boxed);
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        let ((one_sym, at_sym), _) = with_session(budget, || {
+            read(Sym::param_over(ParamSymbol::new(0xb7), boxed, lo, hi))
+        });
+        assert!(
+            one && !one_boxed && !one_sym,
+            "the two points read as one at `f64` alone: {one}, {one_boxed}, {one_sym}"
+        );
+        // Two questions at two signs, each at both bounds of a placed reach.
+        assert_eq!(at_f64.len(), 8);
+        assert_eq!(at_f64, at_interval);
+        assert_eq!(at_f64, at_sym);
+    }
+
+    /// **Two enclosures that read equal are not one point**: two rays out
+    /// of points each known only to within `±5e-9` carry the `1e-8` the
+    /// two may stand apart, so a reading of `1.25e-8`, past a band
+    /// escalating at `1e-8`, stands in band.
+    #[test]
+    fn two_points_read_as_one_enclosure_carry_their_gap() {
+        use geom_core::Interval;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let names = ("enclosed_row", "enclosed_row_straddle");
+        let zero = Interval::from_f64(0.0);
+        let p = geom_core::Point3::new(Interval::from_bounds(-5e-9, 5e-9), zero, zero);
+        let ray = |y: f64| {
+            let to = p + Vec3::new(zero, Interval::from_f64(y), zero);
+            SideLength::from(EdgeReach::of_chord(p, to))
+        };
+        let x = Interval::from_f64(1.25e-8);
+        let got = ray(1.0).decide_levered(ray(-1.0), names, x, band);
+        assert!(got.is_err(), "the points may stand apart: {got:?}");
+    }
+
+    /// **Two rays out of one point, placed together, carry a gap of zero
+    /// between them; two out of two points carry the distance between those
     /// points.** Two halves of one edge, both minted at its foot `f` and
     /// placed at `q`, `2e-9` off: their mutual turn, exactly zero, reads
     /// Zero at the arm, as unplaced. Two reaches minted `2e-9` either side

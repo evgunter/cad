@@ -1289,14 +1289,16 @@ impl<T: Real> Origin<T> {
 
     /// **The gap between two sides' rays, read at one point**: how far
     /// apart the two rays leave. A side stated by its length alone leaves
-    /// the point the pair is read at. Two sides whose rays leave one point
-    /// (two halves of one edge from one foot, placed together) have none,
-    /// whatever either was placed by: a common shift moves neither against
-    /// the other. `None` where the two leave one point.
+    /// the point the pair is read at. Two halves of one edge from one foot,
+    /// placed together, read a gap of zero, whatever either was placed by:
+    /// a common shift moves neither against the other. It is carried
+    /// whatever the two points read, never dropped where they read equal:
+    /// two enclosures that read equal are not one point. `None` only where
+    /// neither side says where it is read.
     fn gap_to(self, other: Self) -> Option<T> {
         let read = self.read_at().or(other.read_at())?;
         let (a, b) = (self.ray().unwrap_or(read), other.ray().unwrap_or(read));
-        (!same_point(a, b)).then(|| points_lever_from(a, [b]).length())
+        Some(points_lever_from(a, [b]).length())
     }
 }
 
@@ -1532,12 +1534,11 @@ pub fn decide_at_lever<T: geom_core::Decide>(
 }
 
 /// **[`decide_at_lever`] of a reading taken off the point it stands
-/// for** by up to `gap` ([`EdgeReach::placed_at`]): each reading `m` at
-/// a bound of the lever is decided as `m − gap` and as `m + gap`, the
-/// two ends of what the datum reads, and stands only where the two
-/// agree: a definite sign past the band by more than the gap, a Zero
-/// within it by more; else their straddle under `names.1`. With no gap
-/// it is [`decide_at_lever`].
+/// for** by up to `gap` ([`EdgeReach::placed_at`]): each reading at a
+/// bound of the lever is one question
+/// ([`geom_core::k_stats::decide_off_point`]), a definite sign only past
+/// the band by more than the gap, a Zero only within it by more, recorded
+/// once whatever the gap reads. With no gap it is [`decide_at_lever`].
 ///
 /// # Errors
 ///
@@ -1565,9 +1566,9 @@ pub fn decide_at_lever_off<T: geom_core::Decide>(
 /// two that differ refused as their straddle under `straddle_name`
 /// (`geom_core::k_stats::straddle`). The door of one lever read at both
 /// bounds under a caller's rule ([`decide_at_lever_off`] with the gap
-/// rule, `topo::link::metric` with the link's slack rule); it, the two
-/// levers read together ([`decide_at_levers`]) and a reading off its
-/// point by a gap (`read_off`) agree through one private `agreed`.
+/// rule, `topo::link::metric` with the link's slack rule); it and the two
+/// levers read together ([`decide_at_levers`]) agree through one private
+/// `agreed`.
 ///
 /// # Errors
 ///
@@ -1750,28 +1751,18 @@ pub fn settle_at_sides<B: Bounded, E: From<geom_core::Indeterminate>>(
     )?)
 }
 
-/// One reading `m` taken off the point it stands for by up to `gap`:
-/// `m − gap` and `m + gap` agreed ([`decide_at_lever_off`]), `m` alone
-/// with no gap.
+/// One reading `m`, off the point it stands for by up to `gap` where the
+/// caller carries one ([`geom_core::k_stats::decide_off_point`]).
 fn read_off<T: geom_core::Decide>(
     names: (&'static str, &'static str),
     m: geom_core::Margin<T>,
     gap: Option<T>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    use geom_core::Margin;
-    use geom_core::k_stats::decide_reported;
+    use geom_core::k_stats::{decide_off_point, decide_reported};
     match gap {
         None => decide_reported(names.0, m, band),
-        Some(g) => {
-            let m = m.value();
-            agreed(
-                names.1,
-                decide_reported(names.0, Margin::of(m - g), band)?,
-                decide_reported(names.0, Margin::of(m + g), band)?,
-                band,
-            )
-        }
+        Some(gap) => decide_off_point([names.0, names.1], m, gap, band),
     }
 }
 
@@ -1828,8 +1819,7 @@ pub fn decide_between<T: geom_core::Decide>(
 }
 
 /// Two readings of one datum, `lower` at the lesser end of what it may
-/// be (a length's bound from below, or the datum less its gap) and
-/// `upper` at the greater: the agreed verdict, a definite sign's reading
+/// be (a length's bound from below) and `upper` at the greater: the agreed verdict, a definite sign's reading
 /// the one from below and a Zero's the one from above, or their
 /// straddle under `straddle_name`.
 fn agreed(
