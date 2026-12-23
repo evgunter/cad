@@ -509,7 +509,7 @@ mod driven {
             ("another tool was opened", &|tools| {
                 tools.open(ToolKind::Shell)
             }),
-            ("the document changed under them", &|tools| {
+            ("another document took this one's place", &|tools| {
                 tools.document_replaced()
             }),
             ("the tool was closed", &|tools| tools.leave()),
@@ -593,10 +593,10 @@ mod driven {
         );
         let warns = |driver: &mut Driver, over: &str| {
             driver.hover(over, 0).expect("drawn");
-            driver
-                .dump()
-                .replace('⏎', " ")
-                .contains("will be discarded")
+            let said = driver.dump().replace('⏎', " ");
+            let changes = "Place 2: the changes pending in the placement editor will be discarded";
+            assert!(said.contains(changes), "the held target: {said}");
+            said.contains("(Place 2) will be discarded")
         };
         assert!(!warns(&mut driver, "Close"), "{}", driver.dump());
         driver.click("Combine", 0).expect("the menu");
