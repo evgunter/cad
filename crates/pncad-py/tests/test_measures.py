@@ -58,6 +58,7 @@ from pncad import (
     Selector,
     SurfaceKind,
     circle,
+    deg,
     evaluate,
     load,
     m,

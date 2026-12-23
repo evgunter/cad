@@ -2778,7 +2778,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             measured: Dimension::Length,
             bound: Dimension::Angle,
         },
-        &["node", "expected", "found"],
+        &["node", "slot", "expected", "found"],
     );
 
     // `expected`/`found` are the slot's kind and the offered DIMENSION,
