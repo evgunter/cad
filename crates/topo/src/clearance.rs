@@ -2989,7 +2989,7 @@ impl Sweep {
                         .zip(&shared)
                         .map(|(&(i, j), sh)| match (wa.get(i), wb.get(j)) {
                             (Some(x), Some(y)) => format!(
-                                "{}#{i}x{}#{j}[{}] {}.{}",
+                                "{}#{i}x{}#{j}[{}:{}] {}.{}",
                                 kind(x),
                                 kind(y),
                                 if x.face == y.face {
@@ -3001,6 +3001,7 @@ impl Sweep {
                                 } else {
                                     "vertex"
                                 },
+                                sh.probe_edges(),
                                 crate::walk_trace::face_print(x.body, x.face, &x.surface),
                                 crate::walk_trace::face_print(y.body, y.face, &y.surface),
                             ),

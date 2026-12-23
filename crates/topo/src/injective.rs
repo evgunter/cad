@@ -1654,6 +1654,11 @@ impl Shared {
         !self.edges.is_empty()
     }
 
+    /// Probe: the shared edges, how many.
+    pub(crate) fn probe_edges(&self) -> usize {
+        self.edges.len()
+    }
+
     /// Whether the two faces share nothing.
     pub(crate) fn is_empty(&self) -> bool {
         self.edges.is_empty() && self.vertices.is_empty()
