@@ -2077,9 +2077,8 @@ pub fn lanes_at_the_nominal(
 /// this thread: builds one of the tables a document keeps, or binds an
 /// environment of its variables, whole or at one member of a family. A
 /// question of one node that does either makes a reader of every node
-/// cost the square of the document, and this count then grows with the
-/// document where it would be the same at any size. A plain loop over the
-/// nodes or the variables is not counted.
+/// cost the square of the document. A plain loop over the nodes or the
+/// variables is not counted.
 pub fn derivations(ask: impl FnOnce()) -> usize {
     let before = crate::kept::derivations();
     ask();

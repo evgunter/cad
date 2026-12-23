@@ -674,10 +674,10 @@ Three things are not in it, since each is about something else:
 The panes ask their questions again on every frame, so **a question of
 one node is one the document answers without walking itself**: it keeps
 the table (`editor-core`'s `src/kept.rs`), and no pane keeps one of its
-own to be cleared. `tests/frame_steps.rs` counts, at two sizes of
-document, the tables a frame builds and the environments of the
-variables that it binds. It does not see a plain loop over the nodes or
-the variables for each row.
+own to be cleared. `tests/frame_steps.rs` holds that a frame of a
+document already drawn builds none of those tables and binds no
+environment of the variables. It does not see a plain loop over the
+nodes or the variables for each row.
 
 ### Work outstanding
 

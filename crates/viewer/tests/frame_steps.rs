@@ -1,10 +1,11 @@
 //! **What a frame derives of the whole document, counted**: how many of
 //! the tables a document keeps a frame builds, and how many environments
-//! of its variables it binds, over documents of two sizes. A row whose
-//! own question does either is paid for by the square of the document,
-//! and a document of a few hundred nodes is then a tenth of a second a
-//! frame. Only those two are counted: a plain loop over the nodes or the
-//! variables for each row goes unseen here.
+//! of its variables it binds. A document drawn once has all of them, so
+//! the frames after it derive none. A row whose own question does either
+//! is paid for by the square of the document, and a document of a few
+//! hundred nodes is then a tenth of a second a frame. Only those two are
+//! counted: a plain loop over the nodes or the variables for each row
+//! goes unseen here.
 
 #![cfg(feature = "app")]
 #![allow(clippy::expect_used, clippy::panic)]
@@ -114,11 +115,12 @@ fn variables(n: u8, tol: Tol) -> Doc<ProfileProgram> {
 
 /// The frames counted, in the order [`derived`] counts them: a
 /// still one, one the pointer moves over the picture in, one the picture
-/// turns in, and a still one with a body selected.
-const FRAMES: [&str; 4] = ["still", "hovered", "turned", "selected"];
+/// turns in, a still one with a body selected, and one with the split tool
+/// open on that body and a plane held.
+const FRAMES: [&str; 5] = ["still", "hovered", "turned", "selected", "splitting"];
 
 /// How many tables and environments of `doc` each of [`FRAMES`] derives.
-fn derived(label: &str, doc: Doc<ProfileProgram>, tol: Tol) -> [usize; 4] {
+fn derived(label: &str, doc: Doc<ProfileProgram>, tol: Tol) -> [usize; 5] {
     let prefs = common::tempdir(label).join("prefs.toml");
     let mut d = Driver::start_on(prefs, tol, Some(doc)).expect("starts");
     d.settle().expect("settles");
@@ -142,41 +144,53 @@ fn derived(label: &str, doc: Doc<ProfileProgram>, tol: Tol) -> [usize; 4] {
         .expect("entered");
     assert!(d.shows("distance"), "a body is selected:\n{}", d.dump());
     let selected = frame(&mut d, vec![]);
-    [still, hovered, turned, selected]
+    d.click("Combine", 0).expect("the menu");
+    d.click("Split tool…", 0).expect("the tool");
+    d.settle().expect("settles");
+    // A body stands wherever the document puts it: the first the picture
+    // shows a face of gives its plane.
+    let held = (0_u8..=40).any(|down| {
+        (0_u8..=20).any(|across| {
+            let part = |n: u8, of: f32| 0.3 + 0.4 * f32::from(n) / of;
+            let at = d.in_viewport(part(across, 20.0), part(down, 40.0));
+            let at = at.expect("the viewport");
+            d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                .expect("clicked");
+            d.settle().expect("settles");
+            !d.shows("split plane: none picked")
+        })
+    });
+    assert!(held, "a plane is held:\n{}", d.dump());
+    let splitting = frame(&mut d, vec![]);
+    [still, hovered, turned, selected, splitting]
 }
 
-/// **A frame derives no more of the document at three times the size.**
-/// Red where a row's own question builds a table or binds an environment:
-/// there is then one more for each row more.
-fn derives_no_more_often(name: &str, shape: fn(u8, Tol) -> Doc<ProfileProgram>) {
+/// **A frame of a document already drawn derives nothing of it whole.**
+/// Red where a row's own question builds a table or binds an environment.
+fn derives_nothing(name: &str, shape: fn(u8, Tol) -> Doc<ProfileProgram>) {
     let tol = pncad::tolerance::witness();
-    let small = derived(&format!("frame-steps-{name}-4"), shape(4, tol), tol);
-    let large = derived(&format!("frame-steps-{name}-12"), shape(12, tol), tol);
-    for (at, frame) in FRAMES.into_iter().enumerate() {
-        let (small, large) = (small[at], large[at]);
-        assert!(
-            large <= small,
-            "{name}, {frame}: {small} derived of the document at 4, {large} at 12"
-        );
+    let counts = derived(&format!("frame-steps-{name}"), shape(8, tol), tol);
+    for (frame, count) in FRAMES.into_iter().zip(counts) {
+        assert_eq!(count, 0, "{name}, {frame}: derived of the whole document");
     }
 }
 
 #[test]
-fn a_frame_derives_no_more_often_over_many_bodies() {
-    derives_no_more_often("bodies", bodies);
+fn a_frame_derives_nothing_over_many_bodies() {
+    derives_nothing("bodies", bodies);
 }
 
 #[test]
-fn a_frame_derives_no_more_often_over_many_copies() {
-    derives_no_more_often("copies", copies);
+fn a_frame_derives_nothing_over_many_copies() {
+    derives_nothing("copies", copies);
 }
 
 #[test]
-fn a_frame_derives_no_more_often_over_many_variables() {
-    derives_no_more_often("variables", variables);
+fn a_frame_derives_nothing_over_many_variables() {
+    derives_nothing("variables", variables);
 }
 
 #[test]
-fn a_frame_derives_no_more_often_over_many_members() {
-    derives_no_more_often("members", members);
+fn a_frame_derives_nothing_over_many_members() {
+    derives_nothing("members", members);
 }
