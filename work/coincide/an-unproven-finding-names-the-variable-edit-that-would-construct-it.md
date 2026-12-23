@@ -59,3 +59,14 @@ that would prove each is one variable for its two corners' coordinate
 `one_variable` does not see it. Whether `y1 - y0` divides the margin's
 form was not measured. It is an everyday case: any polygon drawn by
 points.
+
+## Evidence (2026-12-23): a named edit is checked first
+
+`coincide::edit` makes an edit on a copy of the document before a
+finding names it, and `Recourse::Mate` joins `Recourse::OneVariable`.
+Three statements above moved with it. `OneVariable` now names only a
+`from` one slot alone reads, so neither of the two shapes ("read by
+several slots", "read only through a definition") is offered an edit;
+each is still a wider edit nothing names. A row at rest is now read for
+the pair too. And the search has a home for further cases: a candidate
+is made through the edit door and the row is asked again.

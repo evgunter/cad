@@ -78,7 +78,11 @@
 //! then the deciding margin's identity
 //! ([`Rung::MarginIdentity`]). A row no rung proves is
 //! [`Proof::Unproven`]: it holds at the current values, and the door
-//! has not shown that it holds across the family.
+//! has not shown that it holds across the family. What would prove it
+//! ([`Recourse`]) is a particular edit only where the document with that
+//! edit made establishes what is missing ([`edit`]): a mate where one of
+//! two placed copies can still carry it, and otherwise one variable read
+//! for two.
 //!
 //! **A row at rest the first rung leaves** is read off the replay's
 //! copies: the replay folds each bundle at `Sym` like any other
