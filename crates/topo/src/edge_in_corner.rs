@@ -337,17 +337,20 @@ fn bends<T: Decide>(
     }
 }
 
-/// How many points of the edge [`clears`] reads, evenly along the arm.
-const POINTS: i32 = 8;
+/// The steps [`clears`] reads the arm in, as powers of two: eighths first,
+/// each next pass halving the last, to 1024 points.
+const HALVINGS: core::ops::RangeInclusive<u32> = 3..=10;
 
 /// **Whether a point of the edge on the arm is decided past the band off
 /// the face, on the side `outward` names**: the edge read at even steps of
 /// the parameter its speed at the vertex takes over the arm, each point no
 /// farther from the vertex than the arm, against the face's carrier. Such a
-/// point is a certificate that the edge gets to that side; where it is the
-/// arm's far end alone, an arch that comes back to the face would be
-/// refused. It bounds nothing between the points, nor how near the vertex
-/// the edge leaves the band.
+/// point is a certificate that the edge gets to that side. The steps are
+/// halved until one is found ([`HALVINGS`]), the far end first, so an edge
+/// that is clear along most of its arm is read at one point; one whose only
+/// clear stretch is under a thousandth of the arm is not found clear, and is
+/// refused for it. It bounds nothing between the points, nor how near the
+/// vertex the edge leaves the band.
 fn clears<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     side: &Leaving<T>,
@@ -368,8 +371,16 @@ fn clears<T: geom_brep::ScalarLanes>(
     } else {
         Sign::Negative
     };
-    (1..=POINTS).rev().any(|k| {
-        let step = run * T::from_f64(f64::from(k) / f64::from(POINTS));
+    let points = HALVINGS.flat_map(|h| {
+        let n = 1u32 << h;
+        // The even points are the pass before's.
+        (1..=n)
+            .rev()
+            .filter(move |k| h == *HALVINGS.start() || k % 2 == 1)
+            .map(move |k| f64::from(k) / f64::from(n))
+    });
+    points.into_iter().any(|share| {
+        let step = run * T::from_f64(share);
         let p = curve
             .carrier()
             .eval(if from_start { t0 + step } else { t1 - step });
@@ -449,7 +460,20 @@ mod rows {
         x: f64,
         dir: [f64; 3],
         bend: [f64; 3],
+        reaches: (f64, f64),
+    ) -> Option<Result<EdgeAlongFace, AlongRefused>> {
+        read_beside::<T>(x, dir, bend, reaches, |_| Vec::new())
+    }
+
+    /// [`read_reaching`], with the pairs of edges `one_line` picks of the
+    /// corner's leaving edge, its arriving one and the side's found along one
+    /// carrier.
+    fn read_beside<T: crate::props::AtRestPolicy>(
+        x: f64,
+        dir: [f64; 3],
+        bend: [f64; 3],
         (extent, reach): (f64, f64),
+        one_line: impl Fn([crate::EdgeKey; 3]) -> Vec<[crate::EdgeKey; 2]>,
     ) -> Option<Result<EdgeAlongFace, AlongRefused>> {
         fn built<T: crate::props::AtRestPolicy>(x: f64) -> Body<T> {
             crate::test_support_fixtures::brick::<T>(
@@ -504,10 +528,18 @@ mod rows {
                 facts.keep_tie(origin, tie);
             }
         }
+        let mut handed = Coincidences::default();
+        let edge = |he| body.get_half_edge(he).unwrap().edge;
+        for edges in one_line([edge(out), edge(back), side.edge]) {
+            handed.hand_on(crate::rest_facts::Coincident {
+                vertex: origin,
+                edges,
+            });
+        }
         let read = at_vertex(
             &body,
             &TieReads::new(&body, &facts, &[]),
-            &Coincidences::default(),
+            &handed,
             (origin, (face, out, back)),
             &side,
             band(),
@@ -630,6 +662,27 @@ mod rows {
         let dir = [1.0, 5.0 * band().zero(), 0.0];
         let got = read::<f64>(1.0, dir, [0.0; 3], 1.0);
         assert!(matches!(got, Some(Err(AlongRefused::Flat))), "{got:?}");
+    }
+
+    /// **A slit's end has the face all round it.** The corner's two sides
+    /// found along one line: an edge along the floor is read whichever way it
+    /// leaves, between the two sides or past them. One that lies along the
+    /// slit is a coincidence with it, whichever of the two sides it is found
+    /// along, and is not read against the face. Red if a slit's corner is
+    /// read as outside, or an edge on it is read twice.
+    #[test]
+    fn an_edge_at_a_slits_end_is_read_all_round_it_and_not_along_it() {
+        let along = |dir, one_line: &dyn Fn([crate::EdgeKey; 3]) -> Vec<[crate::EdgeKey; 2]>| {
+            read_beside::<f64>(1.0, dir, [0.0, 0.0, 2.0], (1.0, 1.0), one_line)
+        };
+        for dir in [INSIDE, [-1.0, -1.0, 0.0], [1.0, -1.0, 0.0]] {
+            let got = along(dir, &|[out, back, _]| vec![[out, back]]);
+            assert!(matches!(got, Some(Ok(_))), "{dir:?}: {got:?}");
+        }
+        for side in [0, 1] {
+            let got = along([1.0, 0.0, 0.0], &|e| vec![[e[0], e[1]], [e[side], e[2]]]);
+            assert!(got.is_none(), "along the slit, side {side}: {got:?}");
+        }
     }
 
     /// **A point past the band on the side asked is what clears**: a unit

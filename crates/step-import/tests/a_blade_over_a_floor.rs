@@ -129,8 +129,8 @@ fn f(x: f64) -> String {
 const RISE: f64 = 0.5;
 
 /// A spline edge from the origin to `x = 4` in the plane `y = 0`, clamped
-/// over `[0, 1]`, its interior knots one value repeated and `x` linear in the
-/// parameter: the heights of its control points.
+/// over `[0, 1]`, its interior knots in order, each as often as it repeats,
+/// and `x` linear in the parameter: the heights of its control points.
 struct Edge {
     degree: usize,
     interior: Vec<f64>,
@@ -154,17 +154,18 @@ impl Edge {
         let placed = self.placed(y);
         [placed[0], placed[placed.len() - 1]]
     }
+    /// Each interior knot once, with how often it repeats.
+    fn inner(&self) -> impl Iterator<Item = &[f64]> {
+        self.interior.chunk_by(|a, b| a.total_cmp(b).is_eq())
+    }
     fn mults(&self) -> String {
         let end = self.degree + 1;
-        let inner = match self.interior.len() {
-            0 => String::new(),
-            n => format!(", {n}"),
-        };
+        let inner: String = self.inner().map(|k| format!(", {}", k.len())).collect();
         format!("({end}{inner}, {end})")
     }
     fn breaks(&self) -> String {
-        let inner = self.interior.first().map(|k| format!(", {}", f(*k)));
-        format!("(0.0{}, 1.0)", inner.unwrap_or_default())
+        let inner: String = self.inner().map(|k| format!(", {}", f(k[0]))).collect();
+        format!("(0.0{inner}, 1.0)")
     }
     fn knots(&self) -> String {
         format!("{}, {}", self.mults(), self.breaks())
@@ -304,6 +305,17 @@ fn never_clear(h: f64) -> Edge {
 /// The arch `4h·u(1 − u)` from the origin to `x = 4`, `h` high.
 fn arch(h: f64) -> Edge {
     polynomial([4.0 * h, -4.0 * h, 0.0, 0.0])
+}
+
+/// An edge at most `h` high from the origin to `x = 4` but for one rise,
+/// near 0.4 m high and 6 cm wide, just past its middle.
+fn one_narrow_rise(h: f64) -> Edge {
+    let at = 0.533;
+    Edge {
+        degree: 2,
+        interior: [0.0, 1.0, 2.0, 3.0].map(|k| at + 0.005 * k).to_vec(),
+        heights: vec![0.0, h, h, 0.5, h, h, 0.0],
+    }
 }
 
 /// A file's faces, each a loop of named points run counterclockwise from
@@ -646,6 +658,23 @@ fn a_lune_between_an_edge_and_a_face_within_the_band_is_refused_by_tier_3() {
         )
     });
     assert_eq!((lunes.count(), errors.len()), (2, 2), "{errors:?}");
+}
+
+/// **An edge whose only clear stretch is short is no lune.** It runs 4 ε
+/// over the floor between two vertices of it but for a rise 6 cm wide,
+/// which no sixteenth of its 4 m falls in. The rise parts it from the floor,
+/// so tier 3 passes it, and what it does within the band is the question's.
+/// Red if the edge is read at a few fixed points.
+#[test]
+fn an_edge_that_clears_the_floor_over_a_short_stretch_is_no_lune() {
+    let errors = findings(&closed(one_narrow_rise(4.0 * Tol::witness().eps())));
+    assert!(
+        !errors.is_empty()
+            && !errors
+                .iter()
+                .any(|e| matches!(e, topo::ValidationError::EdgeAlongFaceUnread { .. })),
+        "{errors:?}"
+    );
 }
 
 /// **An edge lying on the floor is refused by name where no record states
