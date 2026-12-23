@@ -887,6 +887,8 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
+        | SessionOp::ProductIntoWorld
+        | SessionOp::TakeFromProduct { .. }
         | SessionOp::RepointPlacements { .. } => true,
         SessionOp::CreateLabelled { creation, .. } => acts(creation.op()),
     }
@@ -1621,15 +1623,13 @@ pub fn maintenance_notices(rows: &[Maintenance]) -> impl Iterator<Item = Message
         Maintenance::values_dropped(rows).map(|said| {
             Message::new(
                 Subject::Document,
-                crate::tree::said(
-                    // docless-speaker: admitted — `refusal_message_untargeted` and
-                    // `frame_status_untargeted` for a refusal no document on screen raised; two
-                    // maintenance notices whose mentions were spoken by the document that raised
-                    // them; `landed_speaker` with nothing landed, for a value built from no run;
-                    // and a value spelled in another document than the landed one, whose nodes this
-                    // document does not hold
-                    &pncad::document::Said(&said, pncad::document::Speaker::TAG).sentence(),
-                ),
+                // docless-speaker: admitted — `refusal_message_untargeted` and
+                // `frame_status_untargeted` for a refusal no document on screen raised; two
+                // maintenance notices whose mentions were spoken by the document that raised
+                // them; `landed_speaker` with nothing landed, for a value built from no run;
+                // and a value spelled in another document than the landed one, whose nodes this
+                // document does not hold
+                pncad::document::Said(&said, pncad::document::Speaker::TAG).sentence(),
                 Retold::Never,
             )
         }),
@@ -2733,9 +2733,7 @@ pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
     if doc.product().is_none() {
         return Some(
             Badge::read(Subject::Document, sentence!(PRODUCT_NONE), Tone::Advisory).detailed(
-                format!(
-                    "{PRODUCT_MEANS}. It reads none: select a body and press Add to the product"
-                ),
+                format!("{PRODUCT_MEANS}. It reads none: select a body and add it to the product"),
             ),
         );
     }
@@ -2788,7 +2786,7 @@ pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
         ),
         _ => sentence!("product: ", Sentence::joined(shown, ", ")),
     };
-    let all = crate::tree::said(&Sentence::joined(bodies.iter().map(named), ", "));
+    let all = crate::tree::said_in(doc, &Sentence::joined(bodies.iter().map(named), ", "));
     let detail = format!("{PRODUCT_MEANS}. It reads {all}");
     Some(Badge::read(Subject::Document, said, Tone::Advisory).detailed(detail))
 }
@@ -2869,7 +2867,7 @@ fn coincidence_cells(
             .iter()
             .filter_map(|cell| match cell {
                 NamedCell::Entity { name, .. } => Some((
-                    crate::tree::said(&pncad::document::sentence!(by.name(name))),
+                    crate::tree::said_in(landed, &pncad::document::sentence!(by.name(name))),
                     Selection::Node(instance),
                 )),
                 NamedCell::Tool { .. } | NamedCell::Piece { .. } => None,
@@ -2899,11 +2897,12 @@ fn coincidence_cells(
                 let Some(on) = on else {
                     let node = landed.operation_of(*input)?;
                     return Some((
-                        crate::tree::said(&pncad::document::sentence!(by.name(name))),
+                        crate::tree::said_in(landed, &pncad::document::sentence!(by.name(name))),
                         Selection::Node(node),
                     ));
                 };
-                let label = crate::tree::said(
+                let label = crate::tree::said_in(
+                    landed,
                     &Said(&crate::tree::PickedName::new(name, on), by).sentence(),
                 );
                 let (node, body, name) = (on.node(), on.body(), name.clone());
@@ -2917,12 +2916,12 @@ fn coincidence_cells(
             NamedCell::Tool { input, .. } => {
                 let node = landed.operation_of(*input)?;
                 Some((
-                    crate::tree::said(&pncad::document::sentence!(by.node(node))),
+                    crate::tree::said_in(landed, &pncad::document::sentence!(by.node(node))),
                     Selection::Node(node),
                 ))
             }
             NamedCell::Piece { profile, .. } => Some((
-                crate::tree::said(&pncad::document::sentence!(by.node(*profile))),
+                crate::tree::said_in(landed, &pncad::document::sentence!(by.node(*profile))),
                 Selection::Node(*profile),
             )),
         })
@@ -3003,13 +3002,16 @@ pub fn check_rows(
             let (select, button) = match finding_node(finding, landed) {
                 Some(node) => (
                     Selection::Node(node),
-                    crate::tree::said(&pncad::document::sentence!(by.node(node))),
+                    crate::tree::said_in(landed, &pncad::document::sentence!(by.node(node))),
                 ),
                 None => {
                     let FindingSubject::Var(var) = finding.subject else {
                         unreachable!("only a variable's finding is about no node")
                     };
-                    (Selection::Variable(var), crate::tree::said(&by.read(var)))
+                    (
+                        Selection::Variable(var),
+                        crate::tree::said_in(landed, &by.read(var)),
+                    )
                 }
             };
             CheckRow {
@@ -3064,23 +3066,39 @@ pub fn placement_offers(
         None => return Vec::new(),
         Some(crate::world::PlacementReading::Offer(offer)) => offer,
         Some(crate::world::PlacementReading::OnCopy { copy, original }) => {
-            let said = if copy == node {
+            // A copy with no label is said as the copy it is, its source
+            // included; a label says neither.
+            let unlabelled = crate::tree::named_as_copy(doc, copy).filter(|_| copy != node);
+            let said = if let Some(of) = unlabelled {
+                format!(
+                    "on {}: it belongs to that {} alone",
+                    crate::tree::name_of(doc, copy),
+                    if of.pattern { "pattern" } else { "copy" }
+                )
+            } else if let Some(of) = crate::tree::named_as_copy(doc, node).filter(|_| copy == node)
+            {
+                format!(
+                    "{}: a feature on it belongs to this {} alone",
+                    crate::tree::name_of(doc, node),
+                    if of.pattern { "pattern" } else { "copy" }
+                )
+            } else if copy == node {
                 format!(
                     "a placed copy of {}: a feature on it belongs to this copy alone",
-                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
+                    crate::tree::said_in(doc, &pncad::document::sentence!(by.node(original)))
                 )
             } else {
                 format!(
                     "on the placed copy {} of {}: it belongs to that copy alone",
-                    crate::tree::said(&pncad::document::sentence!(by.node(copy))),
-                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
+                    crate::tree::said_in(doc, &pncad::document::sentence!(by.node(copy))),
+                    crate::tree::said_in(doc, &pncad::document::sentence!(by.node(original)))
                 )
             };
             return vec![PlacementOffer {
                 said,
                 label: format!(
                     "Go to the original body, {}",
-                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
+                    crate::tree::said_in(doc, &pncad::document::sentence!(by.node(original)))
                 ),
                 op: SessionOp::Follow(crate::session::Selection::Node(original)),
             }];
@@ -3092,14 +3110,18 @@ pub fn placement_offers(
         .map(|row| {
             let said = repointed(by, doc, row.source, &row.placements);
             PlacementOffer {
-                said: format!(
-                    "{} copies {}, which this body is built on",
-                    said.counted,
-                    crate::tree::said(&pncad::document::sentence!(by.read(row.body)))
-                ),
+                said: if said.says_its_source {
+                    format!("{} copies a body this one is built on", said.counted)
+                } else {
+                    format!(
+                        "{} copies {}, which this body is built on",
+                        said.counted,
+                        crate::tree::said_in(doc, &pncad::document::sentence!(by.read(row.body)))
+                    )
+                },
                 label: repoint_label(
                     &said.named,
-                    &crate::tree::said(&pncad::document::sentence!(by.node(node))),
+                    &crate::tree::said_in(doc, &pncad::document::sentence!(by.node(node))),
                 ),
                 op: SessionOp::RepointPlacements {
                     source: row.source,
@@ -3113,11 +3135,14 @@ pub fn placement_offers(
 /// **The source a re-point redefines, as the offer's sentence and a
 /// re-point button say it** ([`repointed`]).
 struct Repointed {
-    /// In the sentence: `bracket (2 copies)`, or `the copy C1` for an
-    /// anonymous source.
+    /// In the sentence: `bracket (2 copies)`, or, for an anonymous
+    /// source, `the copy C1`, or `the copy of B` where the copy has no
+    /// label.
     counted: String,
-    /// On the button: `bracket`, or `the copy C1`.
+    /// On the button: `bracket`, `the copy C1` or `the copy of B`.
     named: String,
+    /// Whether the words name the body copied already.
+    says_its_source: bool,
 }
 
 /// [`Repointed`] of `source`, which `placements` read.
@@ -3134,16 +3159,28 @@ fn repointed(
             Repointed {
                 counted: format!("{name} ({count} cop{plural})"),
                 named: name.to_string(),
+                says_its_source: false,
             }
         }
         None => {
+            let unlabelled = placements
+                .first()
+                .is_some_and(|&copy| crate::tree::named_as_copy(doc, copy).is_some());
             let copy = placements
                 .first()
                 .map_or_else(|| by.read(source), |&copy| sentence!(by.node(copy)));
-            let named = crate::tree::said(&sentence!("the copy ", copy));
+            let named = crate::tree::said_in(
+                doc,
+                &if unlabelled {
+                    copy
+                } else {
+                    sentence!("the copy ", copy)
+                },
+            );
             Repointed {
                 counted: named.clone(),
                 named,
+                says_its_source: unlabelled,
             }
         }
     }
@@ -3154,43 +3191,53 @@ fn repoint_label(what: &str, onto: &str) -> String {
     format!("Re-point {what} onto {onto}")
 }
 
-/// What a re-point button with no body selected says it waits for.
-pub const SELECT_A_BODY_TO_RE_POINT_ONTO: &str = "select the body to re-point onto";
+/// What a re-point button with no body to re-point onto says it waits for.
+pub const SELECT_A_BODY_TO_RE_POINT_ONTO: &str = "select the body it should copy";
 
 /// **A re-point button of a named source's row or a placement's "copy
 /// of" row** ([`repoint_button`]): its label, and what it does or why it
 /// is disabled.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RepointButton {
-    /// "Re-point bracket onto G", in the offer's verb.
+    /// "Re-point bracket onto G", in the offer's verb; "Re-point
+    /// bracket…" while no body is selected to re-point onto.
     pub label: String,
     /// The re-point, or why it is disabled: the refusal's own words, or
-    /// [`SELECT_A_BODY_TO_RE_POINT_ONTO`] with no body selected.
+    /// [`SELECT_A_BODY_TO_RE_POINT_ONTO`] with no body selected, or a
+    /// copy this source makes.
     pub op: Result<SessionOp, String>,
 }
 
 /// **The button that re-points `source` onto the selected body `onto`**
 /// ([`SessionOp::RepointPlacements`]), asking the check the offer's rows
 /// ask ([`crate::world::repoint_check`]), so a re-point the offer withholds
-/// is a disabled button here, saying why.
+/// is a disabled button here, saying why. `None` where `source` reads
+/// that body already: the re-point would change nothing.
 pub fn repoint_button(
     doc: &Doc<ProfileProgram>,
     source: pncad::document::VarId,
     onto: Option<RecipeNodeId>,
     tol: pncad::geom_core::Tol,
-) -> RepointButton {
+) -> Option<RepointButton> {
     let by = Speaker::of(doc);
-    let said = repointed(by, doc, source, &doc.placements_of_var(source));
-    let Some(node) = onto else {
-        return RepointButton {
-            label: repoint_label(&said.named, "the selected body"),
+    let placements = doc.placements_of_var(source);
+    let said = repointed(by, doc, source, &placements);
+    // The copy itself is selected as its editor opens: it is what would
+    // be re-pointed, and no answer to what onto.
+    let Some(node) = onto.filter(|node| !placements.contains(node)) else {
+        return Some(RepointButton {
+            label: format!("Re-point {}…", said.named),
             op: Err(SELECT_A_BODY_TO_RE_POINT_ONTO.to_owned()),
-        };
+        });
     };
-    RepointButton {
+    let read = doc.through_sources(source);
+    if read.at.is_empty() && crate::world::read_var(doc, &node.into()) == Some(read.read) {
+        return None;
+    }
+    Some(RepointButton {
         label: repoint_label(
             &said.named,
-            &crate::tree::said(&pncad::document::sentence!(by.node(node))),
+            &crate::tree::said_in(doc, &pncad::document::sentence!(by.node(node))),
         ),
         op: crate::world::repoint_check(doc, source, node, tol)
             .map(|()| SessionOp::RepointPlacements {
@@ -3198,7 +3245,7 @@ pub fn repoint_button(
                 onto: node.into(),
             })
             .map_err(|refusal| crate::shown(&refusal)),
-    }
+    })
 }
 
 /// **What the chrome badges about the δ the display budget chose**,
@@ -3501,7 +3548,7 @@ pub fn index_badge(
     };
     let detail = unreported
         .iter()
-        .map(crate::tree::said)
+        .map(|said| crate::tree::said_landed(landed.map(|(doc, _)| doc), said))
         .collect::<Vec<_>>()
         .join("\n");
     Some(Badge::read(UndrawnBody::SUBJECT, label, Tone::Actionable).detailed(detail))
@@ -4288,7 +4335,7 @@ mod tests {
         assert_eq!(none.tone(), Tone::Advisory, "an empty product is no fault");
         assert!(
             none.detail()
-                .is_some_and(|detail| detail.contains("select a body and press Add to the product")),
+                .is_some_and(|detail| detail.contains("select a body and add it to the product")),
             "its hover says where the act is: {:?}",
             none.detail()
         );
@@ -4511,7 +4558,8 @@ mod tests {
                 node: crate::test_support::spoken(
                     RecipeNodeId::new(0, test_utils::refusal::tagged(instance)),
                     Some("Instance"),
-                ),
+                )
+                .into(),
             },
         }
     }
@@ -4566,7 +4614,8 @@ mod tests {
             node: crate::test_support::spoken(
                 RecipeNodeId::new(0, test_utils::refusal::tagged(3)),
                 Some("Instance"),
-            ),
+            )
+            .into(),
         };
         let notice = superseded_text(&[pinned(3)]).expect("news");
         assert!(
@@ -4584,7 +4633,8 @@ mod tests {
         let gone = superseded_text(&[Withdrawn {
             held: Held::Node(RecipeNodeId::new(0, test_utils::refusal::tagged(4))),
             cause: AdmissionFault::NoSuchNode {
-                node: SpokenNode::absent(RecipeNodeId::new(0, test_utils::refusal::tagged(4))),
+                node: SpokenNode::absent(RecipeNodeId::new(0, test_utils::refusal::tagged(4)))
+                    .into(),
             },
         }])
         .expect("news");
@@ -4599,7 +4649,8 @@ mod tests {
         Withdrawn {
             held: Held::Node(RecipeNodeId::new(0, test_utils::refusal::tagged(tag))),
             cause: AdmissionFault::NoSuchNode {
-                node: SpokenNode::absent(RecipeNodeId::new(0, test_utils::refusal::tagged(tag))),
+                node: SpokenNode::absent(RecipeNodeId::new(0, test_utils::refusal::tagged(tag)))
+                    .into(),
             },
         }
     }
@@ -4673,7 +4724,7 @@ mod tests {
         assert_eq!(
             one,
             "free move: a committed placement was discarded — \
-             Instance is in the world, the product's space, so the \
+             Instance is in the world, so the \
              free-move probe refuses. Free-move moves another shown space"
         );
 

@@ -2,10 +2,11 @@
 id: a-stand-in-caption-keeps-the-width-it-was-last-drawn-at
 kind: issue
 title: a stand-in's caption wraps to several rows in a wide viewport, because it is laid out in the width it was last drawn at
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P3
 cost: E
+branch: ux/foot-captions
 ---
 
 ## Finding

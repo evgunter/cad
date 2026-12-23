@@ -53,6 +53,11 @@ it does not move when the selection changes.
 - With a tool open the pane shows only that tool. If the selected node
   failed, its name and its failure are under the tool as well, because
   no other place says a failure in full.
+- What the menu bar opens or makes is shown: it brings the pane to the
+  front of its tabs. So do a tool opened from anywhere else, one that
+  was open already included, and the field that a failure's button
+  opens. The **View** tab can be put over it again, and stays there: a
+  pick, an undo and a redo ask for nothing.
 - Closing a tool leaves the selection alone, and a commit selects what
   it made. An editor that is left while it holds an unfinished draft
   lets the draft go, and says so.
@@ -128,6 +133,29 @@ instance of that part, as one undo step. Until then the pinned version
 is drawn. The folder is read again on open, save, **Add part…**,
 **Rescan**, **Re-evaluate**, an insert and an accept, and wherever an
 evaluation finds a file that disagrees.
+
+**Unsaved work is not lost without asking.** Whatever takes the document
+away (**Open…**, **New…**, the part chooser's **Open**, **Reopen** after
+a refused save, and closing the window or a browser's tab) goes ahead
+where nothing would be lost. Where something would, it asks first, in a
+window that names each loss. Cancel, Escape and the × leave everything as
+it was. A file that does not open is refused with no question.
+
+- **On the desktop a change counts as kept only if opening the file now
+  would bring it back**, by Undo or Redo alone. So the disk is looked at
+  each time, since another window can have written there. What cannot be
+  read keeps nothing.
+- **Yes asks again** where something has come to be lost that the
+  question did not name.
+- **The question says how to keep the changes** only by a control that
+  works now.
+- Text typed into any field counts. Not counted: an undo that was not
+  redone, the picks of a tool that has made nothing, and how things are
+  displayed.
+- A browser words the question about its tab itself, and asks it only
+  once someone has clicked or typed in the page. *Not yet*: Quit from
+  the macOS menu is believed to close without asking
+  (`work/ux/quit-on-a-mac-may-close-the-window-without-asking.md`).
 
 ## Troubleshooting
 
@@ -237,7 +265,8 @@ local-scripts/serve-wasm.sh          # prints the URL to open on the phone
 ```
 
 This is the single-threaded build. The pinned stable toolchain makes it
-as it is. *Not yet*: a threaded one (GUI-5).
+as it is. *Not yet*: a threaded one (GUI-5;
+`work/offer/the-web-build-has-one-thread.md`).
 
 **It is published once a day** from main to
 <https://evgunter.github.io/cad/> (`.github/workflows/pages.yml`), once
@@ -250,8 +279,10 @@ so a change that breaks its link shows there first.
 - **A folder.** So it has no parts of other documents, no undo history
   after a reload, and no saved view positions.
 - **Orbit and pan by touch.** Every drag in the table names a mouse
-  button. A pinch zooms. *Not yet*: touch drags.
-- **A layout for a phone.** Four panes do not fit 390 pixels.
+  button. A pinch zooms. *Not yet*: touch drags
+  (`work/ux/orbit-and-pan-have-no-touch-gesture.md`).
+- **A layout for a phone.** Four panes do not fit 390 pixels
+  (`work/chrome/the-viewer-has-no-layout-for-a-phone.md`).
 - **The GPU's check of a pick.** It waits on the device, which a browser
   forbids. Picks are the ray's, so only the check is gone
   (`gpu::ID_PASS_ASKED`).
@@ -274,16 +305,6 @@ does this is one value, `ViewerApp::page`.
 - **Open…** reads the file that you choose, by the loader that a file on
   disk goes through. One that is damaged is refused, and the open
   document stands.
-
-**Work is not lost without asking.** `loss::losses` says what would be
-lost if the document went away, and everything that asks reads it:
-**Open…** in a window that names each loss, and closing or reloading the
-tab, where a browser asks only once someone has clicked or typed in the
-page. Text typed into any field counts. Not counted: an undo that was
-not redone, the picks of a tool that has made nothing, and how things
-are displayed. *Not yet* asked: **New…**, and on the desktop **Open…**,
-the part chooser's **Open** and **Reopen** after a refused save
-(`work/ux/an-open-or-a-new-document-replaces-unsaved-work-without-asking.md`).
 
 ### What serving it exposes
 
@@ -313,10 +334,11 @@ A file may be under more than one decision.
 | Decision | Modules |
 |---|---|
 | G1 layer 2: the document as a value, edits, evaluation, hit tests | `crates/editor-core` |
-| G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
+| G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
 | G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
-| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn) |
+| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/tree.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
+| Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
 | Picking (GQ7) | `src/pickindex.rs` (the index and its queries), `src/pickcache.rs` (when one is built), `src/marks.rs` (what a frame marks), `src/idpass.rs`, `crates/bvh` |
@@ -356,16 +378,17 @@ two tables below.
 
 ### The drivers
 
-This table is the roster, and not a summary of one. The app driver is
-several modules only because it is large: a piece of a driver is a
-driver. A new piece is a row here and its own header. A third *driver*
+This table is the roster, and not a summary of one. A driver is several
+modules only because it is large: a piece of a driver is a driver. A new piece is a row here and its own header. A third *driver*
 changes the rule above.
 
 | Module | Is |
 |---|---|
 | `session` | the session driver: owns `DocSession`, dispatches `SessionOp` |
+| `session::product` | every act that brings a body into the product or takes one out, and whether an act answers the fault that it is offered for |
 | `app` | the app driver: owns `ViewerApp`, drives the frame |
 | `app::drive` | the scripted driver: the whole app with no window, driven by label (behind `test-support`) |
+| `app::leave` | the one way in which anything takes the document away, and the question before it loses work |
 | `app::page` | the file controls of a build that runs in a page |
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
@@ -375,6 +398,7 @@ changes the rule above.
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section: the one place where a failure is said in words |
 | `pane::view` | the view pane |
+| `pane::captions` | the captions under the bodies of a space that is not the world |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the helpers over `egui::Ui` that the panes share |
 | `widgets::escape` | every read of the Escape key |
@@ -400,6 +424,7 @@ changes the rule above.
 |---|---|
 | `forms` | what the panels offer for authoring, and how a typed field behaves |
 | `drafts` | what the forms hold before it lands, and its lowering to expressions, programs and operations |
+| `spaces` | where a body stands, in words |
 | `loss` | what would be lost if the document went away |
 | `frame` | the rules of one frame, as values: what the chrome says, on which channel, and which news wins. A rule that reads the machine is `platform`'s, and one that remembers across frames is `idpass`'s |
 | `recourse` | what a failure offers: the acts that its recourse names and this viewer can take, over every kind of failure |
@@ -427,7 +452,8 @@ those before it:
 
     generation  ←  pickindex  ←  evalseam  ←  pickcache
 
-- `generation` is the counter that says which request an answer is for;
+- `generation` is the counter that says which request an answer is for,
+  and the memos kept by it;
 - `pickindex` is the index and every query over it;
 - `evalseam` has every worker, so one file owns every thread in the
   crate;
@@ -728,11 +754,32 @@ for the same reason.
 answers it, `widgets::message` with `widgets::message_link` and
 `widgets::message_toned`: at the region's width, down to a floor that
 the widest number fits, and never inside a number. `app.rs`,
-`app/page.rs`, `pane/create.rs`, `pane/profile.rs`,
+`app/leave.rs`, `pane/create.rs`, `pane/profile.rs`,
 `pane/properties.rs`, `pane/status.rs` and `pane/view.rs` call it, and a
 test holds that list. A kernel sentence is drawn by `widgets::sentence`,
 which makes each node in it a link. The toolbar does not wrap: controls
 that do not fit fold into a menu, and below the floor it scrolls.
+
+### A button that answers a fault clears it
+
+**It is drawn only where one press lands, clears that fault and raises no
+other.** Where no single press does, there is no button, and the fault
+says the steps in words. Today's means: the act is run on a scratch copy
+of the document, that is evaluated, and the faults of the two are
+compared, once for each landed document (`DocSession::clears`). The
+press stages the act again before it is recorded.
+
+- **No frame waits for a trial**, since it has a worker of its own. A
+  browser has no threads, so there it runs in the frame. A control that
+  has no answer yet is greyed, and says that it is being checked.
+- **The faults compared** are a node's own failure, the product's, and a
+  body that nothing uses. An at-rest finding between bodies that the
+  product did not hold together before is not among them.
+- **Three acts are asked only whether they land**, because trying them
+  out costs too much: an assertion that the kernel made for that very
+  finding, the number that it gives for a count that fails, and a part's
+  updated version. The last reads the part's file again at the press, so
+  it is the one button that may still refuse.
 
 ## Gestures
 
@@ -968,7 +1015,43 @@ is selected, and cannot be picked.
 drawn, so a small part and a large one look alike. So a triad shows the
 axes, and a bar shows a round length at the target's depth.
 
+**A space that is not the world is captioned where the picture can be
+misread**: "in the space of Extrude 1, not in the world", under its
+bodies. A body in a space of its own is drawn where it was written, so
+without the words it looks as if it stands among the world's. A picture
+of one body, or with all its bodies in the world, has no caption.
+
+- **A caption has one place, or is not drawn.** The place is clear of
+  everything drawn, of what else is written there, and of the other
+  captions' places. It is under a body that it is about, and no
+  body of another space reaches nearly as low there.
+- **Only the camera and the picture move it**: no caption comes, goes or
+  moves for another. It takes no pointer. Where it is not drawn, the
+  Properties pane still says the space.
+
 ## Placing
+
+### Where a body stands is said one way
+
+Everything that names a space reads `spaces::Stands`. The Properties
+pane says it under the selection's name: "in the world", "in its own
+space, not in the world", or "in the space of Extrude 1, not in the
+world, with Extrude 2". A pick is said of the copy that was picked.
+Under it, each copy of the body has a line that says where it stands,
+and links to it.
+
+**A placement with no label is named by what it copies** (G4): "the copy
+of Extrude 1", "copy 2 of Extrude 1", "the pattern of Extrude 1".
+
+- The number is a position in the document's order, and no name:
+  deleting a copy renumbers those after it. Copies with a label are
+  counted too, so giving one a label renumbers no other. A label is there
+  for a name that lasts.
+- The document answers what a placement copies (`Doc::copy_index`), and
+  the words are the viewer's, put on where it speaks a node over a
+  document (`tree::called`, `tree::said_in`, `widgets::sentence`). *Not
+  yet*: a sentence with no document at hand says the placement's kind
+  (`work/ux/a-node-said-as-plain-text-still-spells-its-tag.md`).
 
 ### The placement editor commits a placement's whole bundle
 
@@ -1008,10 +1091,12 @@ decisions are:
 **A placement's target is its own property, and no mate changes it**
 (Ev, 2026-11-01). It is the editor's first row. A mate whose `to` is in
 another space holds the draft, and the ways to bring the two together
-are offered beside it, each saying what it would strand. Changing the
-target keeps every number and every mate as written, so changing it back
-restores the document. A mate that reads the old space has to be picked
-again or removed first.
+are offered beside it, each saying what it would strand. Its row says
+why the draft is held, and no line under the rows says it again. A way
+that was tried and refused is said with what refused it, once under the
+last of the rows that read that space, and is advised nowhere. Changing the target keeps every number and every mate as
+written, so changing it back restores the document. A mate that reads
+the old space has to be picked again or removed first.
 
 **A constraint is no node.** So the graph has no box for it, the
 placement's row only counts them, and the Properties pane lists them.
@@ -1036,7 +1121,8 @@ world on someone's behalf. An inserted part gets a new space of its own.
   it is true. Not pressing it is declining it. A source for which it
   would refuse is not offered.
 - **A split takes over by `above ⊔ below`**, so its halves stand where
-  the body stood.
+  the body stood. In a `⊔`'s own list each half is an entry, as each new
+  body is, so no gesture writes a `⊔` inside a `⊔`.
 
 **A relation between two spaces is written only by a press that names
 it** (Ev, PRs 6269 and 6600). A tool writes no placement, and changes no
@@ -1056,9 +1142,36 @@ button says what goes and which names it strands.
 
 **A body reaches the product through one door**, **Add to the product**,
 and nothing joins unasked, a document's first body included. A copy in
-the world is added. A copy elsewhere that nothing there reads is moved
-into the world, and any other body is placed there. Where its own
-constraints read the space it would leave, the editor opens on it.
+the world is added. A copy elsewhere is moved into the world where
+nothing there reads it, and it reads nothing there. Bodies that are
+mated together are added together. Any other body is placed in the
+world. A press that puts a body into the world says so on its button, in
+the words of a combine's commit ("Place Extrude 1 into the world and add
+to the product"), wherever the button is drawn. It names the bodies that
+the press puts there and no other: a body that stands there already is
+said to be added, and alone it has the short label.
+
+**Bodies mated together in one space enter another together, as one body
+placed once.** Their mates already say how they stand against each
+other, so taking them into the world adds only where the lot of them
+stands. Today's means is one action: a `⊔` of them in their own space,
+and one placement of it in the world. No mate, value or target of a
+member is touched. The button names every member.
+
+- **The mates propose the members once, and then the `⊔`'s own list is
+  the group.** A body mated on later joins it by another press. A click
+  on a member's piece in the picture offers to take it out.
+- **Two bodies are mated together where a mate of one reads the other.**
+  Two that are mated only to one datum are not.
+- **A member is the body that it has become**: the filleted elbow, and
+  not the elbow. A group holds each body once, so a press puts the new
+  version in the place of the old one, and says which replaces which.
+- **A press changes only the placements that its label names**, and takes
+  only the body clicked and what is mated to it. Where a click does not
+  say which of several is meant, and the choice changes the group, there
+  is no button, and the words say what to click.
+
+The cases are in `src/group.rs`.
 
 **Whether a document is a part is said before it matters.** It can be
 added as a part exactly when its product reads a body. So its own
