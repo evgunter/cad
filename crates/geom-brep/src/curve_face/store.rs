@@ -389,7 +389,9 @@ impl<T: Decide> Stored<T> {
     /// one that [`Self::until`] drops, since the end is a point off on the
     /// way to it: the part leaves out only what its reader would. The
     /// readings are therefore a choice, off the log under ledger row F60, and
-    /// one left undecided ends nothing.
+    /// one left undecided ends nothing. Nor are they samples of the K
+    /// statistics: how near the band one falls is set by the doubling, not by
+    /// the model.
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped (ledger row F60): how far a crossing's part of its span reaches, sound at every point decided off"
@@ -406,7 +408,9 @@ impl<T: Decide> Stored<T> {
                 .find(|&s| super::carrier_distance::off(surface, span.carrier().eval(s), band))
                 .unwrap_or(end)
         };
-        geom_core::k_stats::unlogged("F60", || (toward(t0), toward(t1)))
+        let (part, asked) = geom_core::k_stats::detached(|| (toward(t0), toward(t1)));
+        drop(asked);
+        part
     }
 }
 

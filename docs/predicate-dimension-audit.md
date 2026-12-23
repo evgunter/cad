@@ -2641,8 +2641,13 @@ Flagged, NOT fixed here (dispositions):
     would leave an escalation at a step that parts them, where every member
     reads the same side of the trim.
 
-  **Carried as `k_stats::unlogged("F60", ..)`**; its K samples still
-  reach the sink. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES`
+  - Nor are they samples of the K statistics, which want the margins that
+    the model drives toward zero. The doubling sets how near the band its
+    last points fall and, by the model's size over the band, how many it
+    asks.
+
+  **Carried as `k_stats::detached`, its record dropped**, samples with
+  it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES`
   does not move. Rows: `topo` `boolean::face_reading::face_reading_rows`
   `a_crossing_clear_of_the_trim_over_a_box_leaves_nothing_undecided` and
   `an_edge_in_band_at_a_curves_second_crossing_does_not_refuse_its_first`.
