@@ -12,17 +12,17 @@ use test_utils::fuzz;
 use super::{EdgeRun, EdgeSide, EdgeSideRefusal, Unread, edge_side};
 use crate::curve_pair::SpanEnd;
 
-const ZERO: f64 = 1e-9;
+pub(in crate::claim) const ZERO: f64 = 1e-9;
 
-fn band() -> Band {
+pub(in crate::claim) fn band() -> Band {
     Band::new(ZERO, 10.0 * ZERO).unwrap()
 }
 
 /// Each edge below leaves the origin in the plane `z = 0` along the
 /// direction `tilt` off the x axis, bending down with curvature `k` there.
-type Edge = EdgeRun<f64>;
+pub(in crate::claim) type Edge = EdgeRun<f64>;
 
-fn edge(carrier: Curve3<f64>, end: f64) -> Edge {
+pub(in crate::claim) fn edge(carrier: Curve3<f64>, end: f64) -> Edge {
     EdgeRun {
         carrier,
         params: (0.0, end),
@@ -30,12 +30,12 @@ fn edge(carrier: Curve3<f64>, end: f64) -> Edge {
     }
 }
 
-fn line(tilt: f64, length: f64) -> Edge {
+pub(in crate::claim) fn line(tilt: f64, length: f64) -> Edge {
     let dir = geom_core::UnitVec3::squared(Vec3::new(tilt.cos(), tilt.sin(), 0.0));
     edge(Curve3::line(Point3::origin(), dir), length)
 }
 
-fn arc(tilt: f64, k: f64, length: f64) -> Edge {
+pub(in crate::claim) fn arc(tilt: f64, k: f64, length: f64) -> Edge {
     let r = 1.0 / k;
     let to_origin = Vec3::new(-tilt.sin(), tilt.cos(), 0.0);
     let axis = Vec3::new(0.0, 0.0, -1.0);
@@ -50,7 +50,7 @@ fn arc(tilt: f64, k: f64, length: f64) -> Edge {
 
 /// The ellipse of semi-axes `along` the tangent and `down` it, whose
 /// curvature at the origin is `down / along²`.
-fn ellipse(tilt: f64, (along, down): (f64, f64), turn: f64) -> Edge {
+pub(in crate::claim) fn ellipse(tilt: f64, (along, down): (f64, f64), turn: f64) -> Edge {
     let up = Vec3::new(-tilt.sin(), tilt.cos(), 0.0);
     let frame = geom::Frame::new(Point3::origin() - up * down, Vec3::new(0.0, 0.0, -1.0), up);
     let conic = geom::Ellipse::new(frame, Size::fixture(down), Size::fixture(along));
@@ -79,7 +79,7 @@ fn net(knots: Vec<f64>, control: Vec<Point3<f64>>) -> Edge {
 }
 
 /// The parabola `y = −k·x²/2` over `length`, turned by `tilt`.
-fn parabola(tilt: f64, k: f64, length: f64) -> Edge {
+pub(in crate::claim) fn parabola(tilt: f64, k: f64, length: f64) -> Edge {
     let drop = -k * length * length / 2.0;
     spline(tilt, &[(0.0, 0.0), (length / 2.0, 0.0), (length, drop)])
 }

@@ -46,7 +46,8 @@ use geom::{Curve3, StoresFoot};
 use geom_core::bisect::PIECE_BUDGET;
 use geom_core::k_stats::{decide, decide_reported};
 use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Sign, Vec3,
+    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Sign, UnitVec3,
+    Vec3,
 };
 
 use super::{AllOnSideOrZero, SomeNonzero, at_least};
@@ -74,8 +75,32 @@ pub struct EdgeRun<T: Real> {
 const SHARES: u64 = 1 << 40;
 
 impl<T: Decide> EdgeRun<T> {
+    /// **A direction with no edge behind it**, as an edge: the straight
+    /// run out of `at` along `dir`, `length` long.
+    #[must_use]
+    pub fn along(at: Point3<T>, dir: UnitVec3<T>, length: T) -> Self {
+        Self {
+            carrier: Curve3::line(at, dir),
+            params: (T::zero(), length),
+            from: SpanEnd::Start,
+        }
+    }
+
+    /// **The edge's two halves at the parameter `t`** inside its span:
+    /// each as it leaves there, toward the span's stop, then toward its
+    /// start.
+    #[must_use]
+    pub fn halves(carrier: &Curve3<T>, t: T, (t0, t1): (T, T)) -> [Self; 2] {
+        let half = |params, from| Self {
+            carrier: carrier.clone(),
+            params,
+            from,
+        };
+        [half((t, t1), SpanEnd::Start), half((t0, t), SpanEnd::Stop)]
+    }
+
     /// The span's parameters from the point outward.
-    fn outward(&self) -> (T, T) {
+    pub(super) fn outward(&self) -> (T, T) {
         match self.from {
             SpanEnd::Start => self.params,
             SpanEnd::Stop => (self.params.1, self.params.0),
@@ -103,12 +128,12 @@ impl<T: Decide> EdgeRun<T> {
     }
 
     /// The point the edge leaves, where it stands.
-    fn start(&self) -> Point3<T> {
+    pub(super) fn start(&self) -> Point3<T> {
         self.carrier.eval(self.outward().0)
     }
 
     /// The unit tangent at `t`, pointing away from the point.
-    fn heading(&self, t: T) -> Vec3<T> {
+    pub(super) fn heading(&self, t: T) -> Vec3<T> {
         let along = self.carrier.deriv(t).normalize();
         match self.from {
             SpanEnd::Start => along,
@@ -122,7 +147,7 @@ impl<T: Decide> EdgeRun<T> {
     }
 
     /// The edge on the value channel.
-    fn value(&self) -> EdgeRun<T::Value> {
+    pub(super) fn value(&self) -> EdgeRun<T::Value> {
         EdgeRun {
             carrier: Curve3::clone(&self.carrier.value_view()),
             params: (
@@ -868,4 +893,4 @@ fn clear<V: StoresFoot<Value = V>>(
 }
 
 #[cfg(test)]
-mod rows;
+pub(super) mod rows;
