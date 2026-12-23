@@ -5,7 +5,7 @@
 //! module doc draws it) and the rests' (`rest_rows::lens`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::{Affine3, Band, Point3, Real, RigidMotion, Tol, UnitVec3, Vec3};
 
 use crate::{AtRestPolicy, Body, FinishedBody as _, Reflection};
 
@@ -78,7 +78,7 @@ pub fn every_pose<T: AtRestPolicy>(scalar: &str) -> Vec<Posed<T>> {
     let built = || crate::test_support::seamless_drum::<T>(RADIUS, HEIGHT, tol());
     let (origin, normal) = (
         point::<T>([RADIUS, 0.0, HEIGHT]),
-        vec::<T>([-LEAN.sin(), 0.0, LEAN.cos()]),
+        vec::<T>([-Real::sin(LEAN), 0.0, Real::cos(LEAN)]),
     );
     let mut posed: Vec<Posed<T>> = motions
         .into_iter()
