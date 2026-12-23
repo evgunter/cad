@@ -39,6 +39,7 @@ use pncad::document::{
 };
 use pncad::workspace::WorkspaceError;
 
+use crate::generation::{Settled, Waits};
 use crate::parts::Standing;
 use crate::session::{AnywayChoice, Current, HeadChoice, Refusal, SaveChoice, SessionOp};
 
@@ -53,6 +54,9 @@ pub enum Offer {
     Checking(String),
     /// An act the failure names that this viewer has no door for.
     Unoffered(Unoffered),
+    /// What the last run's trial left in words, while this run's has not
+    /// answered: greyed, as a button is.
+    LastSaid(Unoffered),
 }
 
 /// **An act taken in one click**: the op, and the label of its control.
@@ -221,7 +225,15 @@ impl Offer {
                 | Lead::Slot { label, .. },
             ) => Some(label),
             Self::Checking(label) => Some(label),
-            Self::Unoffered(_) => None,
+            Self::Unoffered(_) | Self::LastSaid(_) => None,
+        }
+    }
+
+    /// Its words, where it is no control.
+    pub fn words(&self) -> Option<&str> {
+        match self {
+            Self::Unoffered(act) | Self::LastSaid(act) => Some(act.words()),
+            Self::Commit(_) | Self::Lead(_) | Self::Checking(_) => None,
         }
     }
 }
@@ -375,13 +387,8 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
                 crate::world::has_a_body_to_add(doc, current.run_standing(), node, None)
             })
             .and_then(|node| {
-                let label = current.product_act(node)?.label;
-                cleared(
-                    current,
-                    Answers::Unused(node),
-                    label,
-                    SessionOp::AddToProduct { node, body: None },
-                )
+                let Settled { answer, waits } = current.product_act(node);
+                added(current, Answers::Unused(node), (answer?.label, waits), node)
             }),
         // Each names an edit no one door makes (the geometry, the
         // expectation, a kernel capability), is answered in a part's
@@ -472,6 +479,8 @@ pub enum Found {
     Does,
     /// No press of it does.
     DoesNot,
+    /// No press of it did on the last run, and not known of this one yet.
+    DidNot,
     /// Not known yet.
     Checking,
 }
@@ -499,11 +508,32 @@ fn landing(current: Current<'_>, label: impl Into<String>, op: SessionOp) -> Opt
     found(current.lands(&op), label, op)
 }
 
+/// `found` of an act whose label waits for `waits`: no press is live
+/// under a label the last run gave.
+fn settled(found: Found, waits: Option<Waits>) -> Found {
+    match (found, waits) {
+        (Found::Does, Some(_)) => Found::Checking,
+        (found, _) => found,
+    }
+}
+
+/// **The product door on `node`'s body as the answer to `answers`**
+/// ([`cleared`]), under the door's label and what that waits for.
+fn added(
+    current: Current<'_>,
+    answers: Answers,
+    (label, waits): (String, Option<Waits>),
+    node: RecipeNodeId,
+) -> Option<Offer> {
+    let op = SessionOp::AddToProduct { node, body: None };
+    found(settled(current.clears(answers, &op), waits), label, op)
+}
+
 /// `op` as an offer, `found` what its trial says.
 fn found(found: Found, label: impl Into<String>, op: SessionOp) -> Option<Offer> {
     match found {
         Found::Does => Some(Offer::commit(label, op)),
-        Found::DoesNot => None,
+        Found::DoesNot | Found::DidNot => None,
         Found::Checking => Some(Offer::Checking(label.into())),
     }
 }
@@ -526,19 +556,15 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                 {
                     continue;
                 }
-                let Some(label) = current.product_act(node).map(|act| act.named) else {
+                let Settled { answer, waits } = current.product_act(node);
+                let Some(label) = answer.map(|act| act.named) else {
                     continue;
                 };
                 // Any member of a group brings the whole of it.
                 if offers.iter().any(|held| held.label() == Some(&label)) {
                     continue;
                 }
-                offers.extend(cleared(
-                    current,
-                    Answers::Product,
-                    label,
-                    SessionOp::AddToProduct { node, body: None },
-                ));
+                offers.extend(added(current, Answers::Product, (label, waits), node));
             }
             offers
         }
@@ -569,16 +595,19 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
 /// ([`SessionOp::ProductIntoWorld`]), or, where no one press does, the
 /// steps in words.
 fn into_the_world(current: Current<'_>) -> Offer {
-    match current.into_world_label() {
-        None => Offer::Checking(BRING_INTO_THE_WORLD.to_owned()),
-        Some(Ok(label)) => cleared(
-            current,
-            Answers::Product,
-            label,
-            SessionOp::ProductIntoWorld,
-        )
-        .unwrap_or(Offer::Unoffered(Unoffered::NoPressIntoTheWorld)),
-        Some(Err(steps)) => Offer::Unoffered(Unoffered::Steps(steps)),
+    let Settled { answer, waits } = current.into_world_label();
+    let label = match answer {
+        None => return Offer::Checking(BRING_INTO_THE_WORLD.to_owned()),
+        Some(Err(steps)) if waits.is_some() => return Offer::LastSaid(Unoffered::Steps(steps)),
+        Some(Err(steps)) => return Offer::Unoffered(Unoffered::Steps(steps)),
+        Some(Ok(label)) => label,
+    };
+    let op = SessionOp::ProductIntoWorld;
+    match settled(current.clears(Answers::Product, &op), waits) {
+        Found::Does => Offer::commit(label, op),
+        Found::Checking => Offer::Checking(label),
+        Found::DoesNot => Offer::Unoffered(Unoffered::NoPressIntoTheWorld),
+        Found::DidNot => Offer::LastSaid(Unoffered::NoPressIntoTheWorld),
     }
 }
 
@@ -1353,7 +1382,10 @@ mod tests {
                 made.iter()
                     .filter_map(|offer| match offer {
                         Offer::Unoffered(act) => Some(act.clone()),
-                        Offer::Commit(_) | Offer::Lead(_) | Offer::Checking(_) => None,
+                        Offer::Commit(_)
+                        | Offer::Lead(_)
+                        | Offer::Checking(_)
+                        | Offer::LastSaid(_) => None,
                     })
                     .collect::<Vec<_>>(),
                 "{class:?}: the words are the offers' words"

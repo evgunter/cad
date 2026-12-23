@@ -27561,7 +27561,10 @@ mod lead_tests {
             .flatten()
             .filter_map(|offer| match offer {
                 Offer::Lead(lead) => Some(lead),
-                Offer::Commit(_) | Offer::Checking(_) | Offer::Unoffered(_) => None,
+                Offer::Commit(_)
+                | Offer::Checking(_)
+                | Offer::Unoffered(_)
+                | Offer::LastSaid(_) => None,
             })
             .collect();
         let [lead @ Lead::AssertGap { pair, .. }] = &leads[..] else {

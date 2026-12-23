@@ -984,7 +984,7 @@ impl ViewerBehavior<'_> {
                             }
                         }
                         Some(steps) => {
-                            crate::widgets::message_toned(ui, steps, &self.theme, Tone::Advisory);
+                            crate::widgets::trial_words(ui, steps, held.waits, &self.theme);
                         }
                     }
                 }

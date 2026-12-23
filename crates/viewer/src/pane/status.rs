@@ -258,10 +258,11 @@ fn labelled_at(
 
 /// What an offer is told apart by: its button's label, or its words.
 fn offer_words(offer: &crate::recourse::Offer) -> String {
-    match offer {
-        crate::recourse::Offer::Unoffered(act) => act.words().to_string(),
-        other => other.label().unwrap_or_default().to_string(),
-    }
+    offer
+        .label()
+        .or(offer.words())
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// **The pieces of a status section**, each drawn as a block of its own

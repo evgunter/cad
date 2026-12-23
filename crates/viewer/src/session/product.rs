@@ -1100,8 +1100,8 @@ impl DocSession {
         match self.trial_of(&self.asked, &asked, question, false) {
             Settled {
                 answer: Some(false),
-                ..
-            } => Found::DoesNot,
+                waits,
+            } => waits.map_or(Found::DoesNot, |_| Found::DidNot),
             Settled { waits: Some(_), .. } => Found::Checking,
             Settled { waits: None, .. } => Found::Does,
         }
@@ -1133,18 +1133,17 @@ impl Current<'_> {
 
     /// [`DocSession::product_act`] on this run's document, as a finding's
     /// offer asks it.
-    pub(crate) fn product_act(self, node: RecipeNodeId) -> Option<ProductAct> {
-        self.session.door_said((node, None), false).answer
+    pub(crate) fn product_act(self, node: RecipeNodeId) -> Settled<Option<ProductAct>> {
+        self.session.door_said((node, None), false)
     }
 
     /// The control that brings the product into the world, or the steps in
-    /// words where a body has no way there; `None` until its trial has
-    /// answered once.
-    pub(crate) fn into_world_label(self) -> Option<Result<String, String>> {
+    /// words where a body has no way there; no answer until its trial has
+    /// given one.
+    pub(crate) fn into_world_label(self) -> Settled<Option<Result<String, String>>> {
         let memo = &self.session.into_world;
         self.session
             .trial_of(memo, &(), || Question::IntoWorld, false)
-            .answer
     }
 }
 

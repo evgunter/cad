@@ -125,7 +125,9 @@ fn a_coincidences_commit_is_the_kernels_assertion_one_undo_and_quiets_it() {
             .iter()
             .filter_map(|offer| match offer {
                 Offer::Commit(commit) => Some(commit.op.clone()),
-                Offer::Lead(_) | Offer::Checking(_) | Offer::Unoffered(_) => None,
+                Offer::Lead(_) | Offer::Checking(_) | Offer::Unoffered(_) | Offer::LastSaid(_) => {
+                    None
+                }
             })
             .collect();
         let Some(carried) = quieting.as_ref().filter(|_| finding.quiet.is_none()) else {
@@ -253,7 +255,7 @@ fn a_stale_run_offers_no_document_editing_op() {
         .into_iter()
         .find_map(|(_, offers)| match offers.into_iter().next()? {
             Offer::Commit(commit) => Some(commit.op),
-            Offer::Lead(_) | Offer::Checking(_) | Offer::Unoffered(_) => None,
+            Offer::Lead(_) | Offer::Checking(_) | Offer::Unoffered(_) | Offer::LastSaid(_) => None,
         })
         .expect("a Commit");
     let outcome = session.perform(commit);
@@ -398,7 +400,7 @@ fn the_same_commit_taken_twice_authors_one_assertion() {
         .into_iter()
         .find_map(|(_, offers)| match offers.into_iter().next()? {
             Offer::Commit(commit) => Some(commit.op),
-            Offer::Lead(_) | Offer::Checking(_) | Offer::Unoffered(_) => None,
+            Offer::Lead(_) | Offer::Checking(_) | Offer::Unoffered(_) | Offer::LastSaid(_) => None,
         })
         .expect("the walls' contact commits its claim");
     let steps = session.history().len();

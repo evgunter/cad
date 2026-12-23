@@ -2430,10 +2430,7 @@ impl ViewerBehavior<'_> {
                 row.offers
                     .iter()
                     .map(|offer| {
-                        let said = match offer {
-                            crate::recourse::Offer::Unoffered(act) => Some(act.words()),
-                            _ => offer.label(),
-                        };
+                        let said = offer.label().or(offer.words());
                         (said.map(str::to_owned), offer.bound(notation))
                     })
                     .collect::<Vec<_>>(),

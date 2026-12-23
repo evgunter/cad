@@ -1194,6 +1194,12 @@ fn the_group_stands_in_place_of_the_copy_clicked_alone() {
             ),
             "the one clicked is the group"
         );
+        let doc = session.committed_doc();
+        assert!(
+            viewer::group::bodies_of(doc, doc.output(clicked, 0).expect("a copy"))
+                .contains(&doc.output(bolt, 0).expect("the bolt's body")),
+            "the bolt arrives in it"
+        );
         untouched(&before, session.committed_doc(), &[clicked]);
         one_undo(&mut session, &before);
         did(&mut session, SessionOp::Undo);
@@ -1754,6 +1760,9 @@ fn a_space_of_its_own_is_offered_only_where_it_lands() {
 /// **No button where no one press answers the fault**: the stray is
 /// mated to a body the world already holds apart, so the fault says the
 /// steps instead.
+///
+/// Red if the last document's steps are said as this one's while its
+/// trial is out.
 #[test]
 fn a_fault_no_press_answers_says_the_steps() {
     let (mut session, plate, bolt) = plate_and_bolt("group-no-press");
@@ -1769,16 +1778,24 @@ fn a_fault_no_press_answers_says_the_steps() {
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
     assert!(session.product_fault().is_some(), "the premise");
-    let offers = session.tried_out(|session| {
+    let ask = |session: &DocSession| {
         let ran = session
             .current()
             .and_then(viewer::session::Current::gather_refusal)
             .expect("a fault");
         viewer::recourse::offers(viewer::recourse::Failure::Run(ran)).drawn
-    });
-    assert!(
-        matches!(&offers[..], [viewer::recourse::Offer::Unoffered(words)]
-            if words.words().contains("apart")),
-        "{offers:?}"
-    );
+    };
+    let offers = session.tried_out(ask);
+    let [viewer::recourse::Offer::Unoffered(steps)] = &offers[..] else {
+        panic!("{offers:?}")
+    };
+    assert!(steps.words().contains("apart"), "{steps:?}");
+
+    // The next document's fault is asked again, and the steps of the last
+    // one are not said as its own.
+    distance(&mut session, bolt, 0.012);
+    session.pump();
+    let last = viewer::recourse::Offer::LastSaid(steps.clone());
+    assert_eq!(ask(&session), [last]);
+    assert_eq!(session.tried_out(ask), offers);
 }

@@ -3679,28 +3679,34 @@ the `⊔`'s own list says which once it holds one).
 **A button that answers a fault clears it.** It asks its own act's check
 first, as the re-point offer does, and is drawn only where one press
 lands, clears that fault and raises no other. Where no single press
-does, there is no button, and the fault says the steps in words.
+does, there is no button, and the fault says the steps in words. One
+button may still refuse: the accept of a part's updated version reads
+the part's file again at the press, and says so where that read does not
+serve.
 
 Today's means: the act is run on a scratch copy of the document, that is
 evaluated, and the faults of the two are compared, once per landed
 document (`DocSession::clears`). The trial runs on a worker of its own
-(`evalseam::TrialService`), so no frame waits for one: a control not yet
-answered is drawn greyed with "checking what this would do", what the
-selected body asks is answered before what the findings do, and the press
-stages the act again before it is recorded. The one act tried where it is
-asked is the repeat of a creation once per member, once, as the refusal
-that carries it is made (`DocSession::each_member_lands`). Nothing is asked while a
-gesture or an edit has no run of its own; its controls are drawn greyed
-with the last answer. Every answer is kept under the document and the run
-it was asked of (`generation::RunMemo`). The faults compared are a node's own
-failure, the product's, and a body nothing uses, one list for every act
-tried before it is offered (`session::product::Faults`), the placement
-editor's `DocSession::relating` among them; an at-rest finding
-between bodies the product did not hold before is not among them. Two
-acts are asked only whether they land (`DocSession::lands`), since their
-outcome costs a gather of the product for each finding or an evaluation
-of the part: an assertion the kernel minted for the very finding it
-quiets, and the accept of a part's updated version.
+(`evalseam::TrialService`), so no frame waits for one, except in the
+browser build, which has no threads and runs it in the frame. A control
+not yet answered is drawn greyed with "checking what this would do", and
+so are the steps the last trial left in words (`widgets::trial_words`).
+What the selected body asks is answered before what the findings do, and
+the press stages the act again before it is recorded. The one act tried
+where it is asked is the repeat of a creation once per member, once, as
+the refusal that carries it is made (`DocSession::each_member_lands`).
+Nothing is asked while a gesture or an edit has no run of its own; its
+controls are drawn greyed with the last answer. Every answer is kept
+under the document and the run it was asked of (`generation::RunMemo`).
+The faults compared are a node's own failure, the product's, and a body
+nothing uses, one list for every act tried before it is offered
+(`session::product::Faults`), the placement editor's
+`DocSession::relating` among them; an at-rest finding between bodies the
+product did not hold before is not among them. Two acts are asked only
+whether they land (`DocSession::lands`), since their outcome costs a
+gather of the product for each finding or an evaluation of the part: an
+assertion the kernel minted for the very finding it quiets, and the
+accept of a part's updated version.
 
 **Whether a document is a part is said before it matters.** A saved
 document can be added as a part exactly when its product slot reads a

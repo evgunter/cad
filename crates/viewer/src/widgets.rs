@@ -2739,6 +2739,25 @@ pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPi
     picked
 }
 
+/// **The words a trial leaves where no one press does an act**: greyed,
+/// as [`gated_button`] is, while they are the last run's and this one's
+/// answer `waits`, which their hover says.
+pub(crate) fn trial_words(
+    ui: &mut egui::Ui,
+    words: &str,
+    waits: Option<crate::generation::Waits>,
+    theme: &Theme,
+) {
+    let said = ui
+        .add_enabled_ui(waits.is_none(), |ui| {
+            message_toned(ui, words, theme, crate::frame::Tone::Advisory)
+        })
+        .inner;
+    if let Some(waits) = waits {
+        said.on_disabled_hover_text(waits.words());
+    }
+}
+
 /// **A button gated on a reason**: disabled while `blocked` holds one,
 /// which it says on the hover a disabled button still shows; `live` is
 /// the hover it shows while enabled. Whether it was clicked.
@@ -6258,7 +6277,7 @@ pub(crate) fn offer_controls_on_a_line(
     let mut taken = None;
     for offer in offers {
         let took = match offer {
-            Offer::Unoffered(_) => {
+            Offer::Unoffered(_) | Offer::LastSaid(_) => {
                 offer_control(ui, offer, theme);
                 continue;
             }
@@ -6376,9 +6395,69 @@ pub(crate) fn offer_control(
             None
         }
         Offer::Unoffered(act) => {
-            message_toned(ui, act.words(), theme, crate::frame::Tone::Advisory);
+            trial_words(ui, act.words(), None, theme);
             None
         }
+        Offer::LastSaid(act) => {
+            trial_words(
+                ui,
+                act.words(),
+                Some(crate::generation::Waits::Trial),
+                theme,
+            );
+            None
+        }
+    }
+}
+
+/// **The last run's steps are not drawn as this one's.**
+#[cfg(test)]
+mod trial_words_tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::panic)]
+
+    use eframe::egui;
+
+    use crate::recourse::{Offer, Unoffered};
+
+    /// The alpha `offer`'s words are painted in, out of 255.
+    fn alpha(offer: &Offer) -> u8 {
+        let ctx = egui::Context::default();
+        let theme = crate::theme::Theme::DEFAULT;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            super::offer_control(ui, offer, &theme);
+        });
+        output.textures_delta.clear();
+        let words: Vec<u8> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => text
+                    .galley
+                    .rows
+                    .iter()
+                    .flat_map(|row| &row.visuals.mesh.vertices)
+                    .map(|vertex| vertex.color.a())
+                    .max(),
+                _ => None,
+            })
+            .collect();
+        let [alpha] = words[..] else {
+            panic!("one line of words: {words:?}")
+        };
+        alpha
+    }
+
+    /// Red if a pane says the last document's steps in the look it says
+    /// this one's in.
+    #[test]
+    fn the_last_trials_words_are_dimmed_while_the_next_is_out() {
+        let steps = || Unoffered::Steps("place it there".to_owned());
+        let (last, now) = (
+            alpha(&Offer::LastSaid(steps())),
+            alpha(&Offer::Unoffered(steps())),
+        );
+        assert!(last < now, "{last} against {now}");
     }
 }
 
