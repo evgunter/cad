@@ -354,7 +354,7 @@ pub enum ReplaceFaceError<T: Real> {
     /// offset.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
-    PlaceholderSurface {
+    PendingSurface {
         /// The pending face.
         face: FaceKey,
     },
@@ -1039,7 +1039,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::SharedSurfaceKey { .. }
             | Self::EmptyGroup
             | Self::GroupChartsDiffer { .. }
-            | Self::PlaceholderSurface { .. }
+            | Self::PendingSurface { .. }
             | Self::ApexWindow { .. }
             | Self::NappeStraddles { .. }
             | Self::ApexWindowUnknown { .. }
@@ -1130,7 +1130,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 "the faces named to offset together lie on different surfaces, and one offset \
                  moves one surface. Recourse: name only faces that share a surface"
             ),
-            Self::PlaceholderSurface { .. } => write!(
+            Self::PendingSurface { .. } => write!(
                 f,
                 "the face has no surface described yet, so there is nothing to offset. \
                  {KERNEL_OR_FILE_DEFECT_ENDING}"
@@ -2345,7 +2345,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         }
         let old_surface = view
             .surface()
-            .map_err(|_| ReplaceFaceError::PlaceholderSurface { face })?
+            .map_err(|_| ReplaceFaceError::PendingSurface { face })?
             .clone();
         // **The cone's mirror nappe is a consumer obligation, and this is
         // where this door discharges it.** `geom_brep::ConeOffset`'s
@@ -3557,7 +3557,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     })
 }
 
-/// The surface a face beside a moved edge wears: [`ReplaceFaceError::PlaceholderSurface`]
+/// The surface a face beside a moved edge wears: [`ReplaceFaceError::PendingSurface`]
 /// naming that face where it is still pending, which has no locus to
 /// hold or section.
 fn held_surface<T: Real>(
@@ -3577,7 +3577,7 @@ fn held_surface<T: Real>(
             } else {
                 b
             };
-            Err(ReplaceFaceError::PlaceholderSurface { face })
+            Err(ReplaceFaceError::PendingSurface { face })
         }
     }
 }
@@ -4004,7 +4004,7 @@ fn shift_chart_v<T: Real>(pcurve: &geom_brep::Pcurve<T>, shift: T) -> Option<geo
     use geom_brep::Pcurve;
     Some(match *pcurve {
         Pcurve::Harmonic { .. } | Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
-            pcurve.translate(T::zero(), shift)
+            return pcurve.translate(T::zero(), shift);
         }
         // Both spiric images are affine in the chart's SECOND channel
         // — the cap's `v` coordinate is its constant term's, the
@@ -8725,7 +8725,7 @@ mod iso_row_span_rows {
                 // domain's ends as points (at `f64` they may round onto
                 // them, on this span they do).
                 let bottom = row::<$t>(0.0, (lo, hi));
-                let stored = bottom.pcurve.clone();
+                let stored = bottom.image.stored_form().clone();
                 let (t0, t1) = span::<$t>();
                 let own = [stored.eval(t0).x, stored.eval(t1).x].map(|x| (x.lo(), x.hi()));
                 if $map_has_width {
@@ -8758,9 +8758,11 @@ mod iso_row_span_rows {
                         v: 0,
                         twin: false,
                     };
-                    let image = deck.apply(&r.pcurve, &surface, periods).unwrap();
+                    let image = deck
+                        .apply(r.image.stored_form(), &surface, periods)
+                        .unwrap();
                     let mut out = r.moved_for_tests(deck);
-                    out.pcurve = image;
+                    out.image = geom_brep::LiftedImage::from(image);
                     out
                 };
                 let lifted = Lift::stated_for_tests(

@@ -111,7 +111,7 @@ pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
     let outer = collapse_runs(&loops[0], &classes[0], 0, band)?;
     let runs = super::axis::analyze_contact(&outer.segs, &outer.cls, 0)?;
     let (mut out, pockets) = match runs[..] {
-        [] if profile::is_full_turn(&outer.segs) => {
+        [] if profile::validate::is_full_turn(&outer.segs) => {
             (build_turn_lamina(frame, &outer, theta, tol)?, Vec::new())
         }
         [] => (
@@ -138,7 +138,7 @@ pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
             return Err(RevolveError::HoleTouchesAxis { loop_index: li });
         }
         let col = collapse_runs(segs, cls, li, band)?;
-        let hole = if profile::is_full_turn(&col.segs) {
+        let hole = if profile::validate::is_full_turn(&col.segs) {
             build_turn_lamina(frame, &col, theta, tol)
         } else {
             build_lamina(frame, li, &col, theta, band, tol)

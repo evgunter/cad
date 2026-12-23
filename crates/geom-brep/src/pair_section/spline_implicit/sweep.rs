@@ -2,7 +2,7 @@
 //! pair's classification (C5), for `φ = f∘S`. Against a plane `φ` is
 //! the height of the wall's point over it, `φ = n·(S − o)`, and
 //! `∇φ = n·[S_u S_v]`, so `∇φ` bounded off zero is the wall's normal
-//! bounded off `±n`; against a cylinder, sphere or torus `φ` is its
+//! bounded off `±n`; against a cylinder, cone, sphere or torus `φ` is its
 //! canonical form along the wall ([`ImplicitForm`]), and `∇φ = ∇f(S)·[S_u S_v]`.
 //!
 //! The wall's knot rectangle is swept by the chart lane's one
@@ -147,9 +147,16 @@ pub(super) enum Declined {
     /// there, decided Zero or in band.
     Floor((f64, f64), Option<geom_core::Indeterminate>),
     /// A critical point proved alone, its value in band but not decided
-    /// zero, at the point: the band's escalation, which the pose answers
+    /// zero, or a node whose distance from a cone's apex is, at the point:
+    /// the band's escalation, which the pose answers
     /// (`crates/geom-brep/README.md`, anything in band escalates).
     InBand((f64, f64), geom_core::Indeterminate),
+    /// A node within the band of a cone's apex ([`AT_APEX`]): the wall
+    /// crosses itself where the cone has no tangent plane, so the node has
+    /// no side to be listed with and the pose refuses.
+    ///
+    /// [`AT_APEX`]: crate::ssi::residual::AT_APEX
+    Apex,
     /// The shared recursion's cell budget ran out.
     Budget,
     /// A cell that is not regular, excluded on one side, and joined to
@@ -270,6 +277,10 @@ pub(super) fn sweep(
             }
             Point::InBand(at, why) => {
                 stopped.set(Some(Declined::InBand(at, why)));
+                false
+            }
+            Point::Apex => {
+                stopped.set(Some(Declined::Apex));
                 false
             }
             Point::Decided(c) => {

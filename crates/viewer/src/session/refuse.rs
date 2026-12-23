@@ -837,6 +837,59 @@ pub enum Refusal {
         /// The copy's placement.
         copy: SpokenNode,
     },
+    /// **Take out of the product** was asked of a body the product does
+    /// not hold ([`super::SessionOp::TakeFromProduct`]).
+    NotInTheProduct {
+        /// The body's node.
+        node: SpokenNode,
+    },
+    /// A member of a group was to be taken out of it, or replaced by what
+    /// it has become, while a pick names a piece of the group's copy that
+    /// is it: the pick would name a piece the copy no longer holds.
+    PieceRead {
+        /// The member.
+        node: SpokenNode,
+        /// The pick.
+        pick: SpokenVar,
+    },
+    /// **Add to the product** was asked of bodies mated together that the
+    /// world holds apart ([`crate::group::NoOnePress::Apart`]): no one
+    /// placement can take them all.
+    GroupApart {
+        /// The world's placements, each of a part of them.
+        copies: Vec<SpokenNode>,
+    },
+    /// **Add to the product** was asked of bodies mated together, one of
+    /// which the world holds twice, and the click was on neither copy
+    /// ([`crate::group::NoOnePress::OfOneMemberTwice`]).
+    WhichCopy {
+        /// The world's placements of that one.
+        copies: Vec<SpokenNode>,
+    },
+    /// **Add to the product** was asked of bodies mated to one that has
+    /// become several, and the click was on none of them
+    /// ([`crate::group::NoOnePress::Several`]).
+    WhichBody {
+        /// The body mated to.
+        was: VarId,
+        /// What it has become.
+        now: Vec<VarId>,
+    },
+    /// **Add to the product** was asked of bodies mated together, one of
+    /// which the world holds as it was before a feature
+    /// ([`crate::group::NoOnePress::OfAnEarlierBody`]).
+    CopiesAnEarlierBody {
+        /// The world's placement.
+        copy: SpokenNode,
+        /// The member as it is now.
+        now: SpokenNode,
+    },
+    /// **Add to the product** was asked of a body whose press, tried,
+    /// leaves it outside the world or listed twice.
+    NotBroughtIn {
+        /// The body.
+        body: VarId,
+    },
     /// **Add to the product** was asked of a node the landed run gave
     /// no value ([`super::SessionOp::AddToProduct`]): a node that failed
     /// to evaluate has no body to add.
@@ -942,6 +995,23 @@ impl Refusal {
             Self::Draft(error) => Self::Draft(Box::new(error.respoken(doc))),
             Self::PlacementFails { fault } => Self::PlacementFails { fault },
             Self::InTheProduct { copy } => Self::InTheProduct { copy: again(copy) },
+            Self::NotInTheProduct { node } => Self::NotInTheProduct { node: again(node) },
+            Self::PieceRead { node, pick } => Self::PieceRead {
+                node: again(node),
+                pick: pick.respoken(doc),
+            },
+            Self::GroupApart { copies } => Self::GroupApart {
+                copies: copies.into_iter().map(again).collect(),
+            },
+            Self::WhichCopy { copies } => Self::WhichCopy {
+                copies: copies.into_iter().map(again).collect(),
+            },
+            Self::WhichBody { was, now } => Self::WhichBody { was, now },
+            Self::CopiesAnEarlierBody { copy, now } => Self::CopiesAnEarlierBody {
+                copy: again(copy),
+                now: again(now),
+            },
+            Self::NotBroughtIn { body } => Self::NotBroughtIn { body },
             Self::NoValue { node } => Self::NoValue { node: again(node) },
             Self::ClaimHeld { assertion } => Self::ClaimHeld {
                 assertion: again(assertion),
@@ -1046,6 +1116,13 @@ impl Refusal {
             | Self::PlacementFails { .. }
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::NotInTheProduct { .. }
+            | Self::PieceRead { .. }
+            | Self::GroupApart { .. }
+            | Self::WhichCopy { .. }
+            | Self::WhichBody { .. }
+            | Self::CopiesAnEarlierBody { .. }
+            | Self::NotBroughtIn { .. }
             | Self::NoValue { .. }
             | Self::ClaimHeld { .. } => None,
         }
@@ -1106,6 +1183,13 @@ impl Refusal {
             | Self::PlacementFails { .. }
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::NotInTheProduct { .. }
+            | Self::PieceRead { .. }
+            | Self::GroupApart { .. }
+            | Self::WhichCopy { .. }
+            | Self::WhichBody { .. }
+            | Self::CopiesAnEarlierBody { .. }
+            | Self::NotBroughtIn { .. }
             | Self::NoValue { .. }
             | Self::ClaimHeld { .. }
             | Self::Io(_) => 1,
@@ -1192,7 +1276,8 @@ impl Refusal {
     ///
     /// Those two buttons are the only hand that pushes
     /// [`super::SessionOp::Undo`] or [`super::SessionOp::Redo`], and
-    /// they are disabled exactly while this is `Some` — so the
+    /// they are disabled while this is `Some`, unless an open editor
+    /// takes the undo first (`ViewerApp::nothing_to_step`) — so the
     /// tooltip is the only place that sentence is ever read, and the
     /// status line is not a second surface for it.
     pub fn nothing_to_step(history: &History, direction: Step) -> Option<Self> {
@@ -1341,7 +1426,7 @@ impl Refusal {
         // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
         // which has no sentence of its own yet
         // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
-        crate::tree::said(&Self::undeclared_said(var, Speaker::TAG))
+        crate::nodes::said(&Self::undeclared_said(var, Speaker::TAG))
     }
 
     /// [`Refusal::undeclared_wording`] as a sentence, the variable a
@@ -1383,6 +1468,12 @@ impl Refusal {
         out
     }
 
+    /// `edit`'s own words, in this layer's frame: an edit's refusal, or
+    /// what a surface leaves of it.
+    pub(crate) fn edit_said(edit: &impl pncad::document::Say, by: Speaker<'_>) -> Sentence {
+        pncad::document::sentence!("the edit was refused: ", Said(edit, by))
+    }
+
     /// This refusal's text ended at the door `at` reads it
     /// (`recourse::Ended`); its `Display` is the payload alone.
     #[must_use]
@@ -1392,7 +1483,7 @@ impl Refusal {
         // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
         // which has no sentence of its own yet
         // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
-        crate::tree::said(&self.said(Speaker::TAG, Some(at.into())))
+        crate::nodes::said(&self.said(Speaker::TAG, Some(at.into())))
     }
 
     /// Writes each arm through its payload's OWN words wherever the
@@ -1418,6 +1509,14 @@ impl Refusal {
     ) {
         let node = |node: &SpokenNode| by.mention(node);
         let var = |var: &SpokenVar| by.var(var);
+        let each = |nodes: &[SpokenNode]| {
+            Sentence::joined(
+                nodes
+                    .iter()
+                    .map(|at| pncad::document::sentence!(by.mention(at))),
+                " and ",
+            )
+        };
         let space = |space: &SpokenSpace| Said(space, by).sentence();
         let _ = match self {
             Self::DrivenByExpression {
@@ -1513,7 +1612,7 @@ impl Refusal {
                 let text = fault.to_string();
                 say!(out, text)
             }
-            Self::Edit(error) => say!(out, "the edit was refused: ", Said(&**error, by)),
+            Self::Edit(error) => say!(out, Self::edit_said(&**error, by)),
             Self::Dimension(error) => {
                 let text = error.to_string();
                 say!(out, text)
@@ -1795,6 +1894,52 @@ impl Refusal {
                  leave it naming a piece its copy no longer holds"
             ),
             Self::InTheProduct { copy } => say!(out, node(copy), " is in the product already"),
+            Self::NotInTheProduct { node: held } => {
+                say!(out, node(held), " is not in the product")
+            }
+            Self::PieceRead { node: held, pick } => say!(
+                out,
+                var(pick),
+                " picks ",
+                node(held),
+                " in the product's copy of it: re-pick or delete what reads that first, then \
+                 try again"
+            ),
+            Self::GroupApart { copies } => say!(
+                out,
+                "these bodies are mated together, and the world holds ",
+                each(copies),
+                " apart: delete all but one of those placements, then add them again"
+            ),
+            Self::WhichCopy { copies } => say!(
+                out,
+                "these bodies are mated together, and the world holds one of them more than \
+                 once, as ",
+                each(copies),
+                ": click the one they are to join, once it is in the product"
+            ),
+            Self::WhichBody { was, now } => say!(
+                out,
+                by.read(*was),
+                " is now ",
+                Sentence::joined(now.iter().map(|&now| by.read(now)), " and ",),
+                ": click the one the bodies mated to it go with"
+            ),
+            Self::CopiesAnEarlierBody { copy, now } => say!(
+                out,
+                node(copy),
+                " places the body ",
+                node(now),
+                " was made from: re-point it onto ",
+                node(now),
+                " in that body's Properties first"
+            ),
+            Self::NotBroughtIn { body } => say!(
+                out,
+                "no one press brings ",
+                by.read(*body),
+                " into the world: place it there with \"Place\", then add that copy"
+            ),
             Self::NoValue { node: failed } => {
                 say!(
                     out,
@@ -1817,7 +1962,7 @@ impl core::fmt::Display for Refusal {
         // whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence,
         // which has no sentence of its own yet
         // (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)
-        f.write_str(&crate::tree::said(&self.said(Speaker::TAG, None)))
+        f.write_str(&crate::nodes::said(&self.said(Speaker::TAG, None)))
     }
 }
 
@@ -1919,6 +2064,18 @@ impl HeadChoice {
     /// The label of the control that reopens the file.
     pub fn reopen_label(&self) -> String {
         format!("Reopen {}", file_name(&self.path))
+    }
+
+    /// **What keeps the session's changes**, as a question that says
+    /// they would be lost says it: the save that is refused, and the
+    /// controls it then offers.
+    pub fn keeping(&self) -> String {
+        format!(
+            "Another writer has saved {} since: Save, then “{}” or “{}”, keeps them.",
+            file_name(&self.path),
+            self.overwrite_label(),
+            self.fork_label(),
+        )
     }
 
     /// Writing over whatever the file holds.

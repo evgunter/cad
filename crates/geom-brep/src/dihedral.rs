@@ -1072,6 +1072,14 @@ pub enum SeamFace<'a, T: Real> {
         chart: &'a geom::NurbsSurface<T>,
         /// The point's parameters on it.
         uv: (T, T),
+        /// What `uv` carries where it was read off a fit
+        /// ([`crate::FitAllowance::of_image`] of the image it was read
+        /// off): `None` for a stated image. At a fit the seam decides only
+        /// what every admitted fit would: transverse past the escalation
+        /// plus the allowance ([`crate::FitAllowance::positive_band`]),
+        /// and no smooth verdict, which refuses as
+        /// [`SeamEscalation::SmoothAtAFit`].
+        allowance: Option<crate::FitAllowance>,
     },
 }
 
@@ -1081,6 +1089,10 @@ pub enum SeamEscalation {
     /// The arm gate or the wedge's own reading escalated, as
     /// [`classify_dihedral`]'s.
     Lever(LeverEscalation),
+    /// A face's point was read off a fit and the wedge reads smooth there:
+    /// another admitted fit's point may read otherwise, so no smooth
+    /// verdict is every admitted fit's ([`crate::FitAllowance::admits_zero`]).
+    SmoothAtAFit,
     /// A spline face's chart has no one normal at the point: it lies
     /// within the band of an irregular point of the chart or of a line
     /// its normal is not continuous across ([`crate::chart_normal_at`]).
@@ -1123,6 +1135,27 @@ pub fn classify_seam<T: Decide>(
     lane: Option<impl crate::NurbsLaneOf<T>>,
     band: Band,
 ) -> Result<DihedralClass, SeamEscalation> {
+    // The wedge is between the two faces' normals, each read at its own
+    // face's point, so a fit on either side moves it by its own.
+    let each = faces.map(|f| match f {
+        SeamFace::Spline { allowance, .. } => allowance,
+        SeamFace::Analytic(_) => None,
+    });
+    let allowance = crate::FitAllowance::together(each);
+    #[cfg(test)]
+    let allowance = if crate::pcurve_cache::mutants::seam_two_fits_as_one() {
+        each.into_iter().flatten().next()
+    } else {
+        allowance
+    };
+    #[cfg(test)]
+    let allowance = allowance.filter(|_| !crate::pcurve_cache::mutants::seam_fit_unpadded());
+    let band = match allowance {
+        #[cfg(test)]
+        Some(a) if crate::pcurve_cache::mutants::seam_fit_symmetric_pad() => a.clearance_band(band),
+        Some(a) => a.positive_band(band),
+        None => band,
+    };
     let [a, b] = [
         seam_face_reading(faces[0], p, reach.below(), lane, band)?,
         seam_face_reading(faces[1], p, reach.below(), lane, band)?,
@@ -1134,6 +1167,12 @@ pub fn classify_seam<T: Decide>(
     let class = wedge_of(a.normal, b.normal, arm, band)
         .map(|(class, _)| class)
         .map_err(|e| SeamEscalation::Lever(e.into_lever()))?;
+    if class == DihedralClass::Smooth
+        && allowance.is_some_and(|a| !a.admits_zero())
+        && !seam_smooth_at_a_fit_mutant()
+    {
+        return Err(SeamEscalation::SmoothAtAFit);
+    }
     if class == DihedralClass::Smooth || !(a.bracketed || b.bracketed) {
         return Ok(class);
     }
@@ -1145,6 +1184,19 @@ pub fn classify_seam<T: Decide>(
     })
     .map(|()| DihedralClass::Transverse)
     .map_err(|diag| SeamEscalation::Lever(LeverEscalation::arm(diag)))
+}
+
+/// The symmetric-pad mutant reads a smooth verdict at a fit as it reads
+/// one at a stated point (`seam-fit-symmetric-pad`).
+fn seam_smooth_at_a_fit_mutant() -> bool {
+    #[cfg(test)]
+    {
+        crate::pcurve_cache::mutants::seam_fit_symmetric_pad()
+    }
+    #[cfg(not(test))]
+    {
+        false
+    }
 }
 
 /// A seam face as [`classify_seam`] reads it: its normal at the seam's
@@ -1180,7 +1232,7 @@ fn seam_face_reading<T: Decide>(
                 bracketed: false,
             });
         }
-        SeamFace::Spline { chart, uv } => (chart, uv),
+        SeamFace::Spline { chart, uv, .. } => (chart, uv),
     };
     // Where the chart's normal is defined is the chart's own question,
     // read over its control net's reach as the sector walk reads it; the
@@ -1995,6 +2047,7 @@ pub(crate) fn pair_contact_class<T: Decide>(
     };
     crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1)
         .contact_class(tangency, &stations, reach, band)
+        .map(|crossed| crossed.map(|c| c.sign))
 }
 
 /// **What a settled reading of an edge stores**: the one map from a
@@ -4617,10 +4670,152 @@ mod seam_rows {
         SeamFace::Spline {
             chart,
             uv: (0.5, v),
+            allowance: None,
         }
     }
 
     const ORIGIN: Point3<f64> = Point3::new(0.0, 0.0, 0.0);
+
+    /// **A seam read at a fit's point decides what every admitted fit
+    /// would** (DL5.2): a floor and a wall at a wedge just past the band read
+    /// transverse at a point the boundary states, and escalate at one a fit
+    /// placed, whose check bounded it within the band's zero of the model's
+    /// point. Built with `PCERT_RADIAL_PAIR_MUTANT=seam-fit-unpadded`, the
+    /// fitted read is transverse too.
+    #[test]
+    fn a_seam_read_at_a_fits_point_carries_its_allowance() {
+        let b = band();
+        let sin = b.escalate() + 0.5 * b.zero();
+        let cos = (1.0 - sin * sin).sqrt();
+        let floor = floor();
+        let wall = integral(linear(), &[(0.0, 0.0), (cos, sin)]);
+        let fitted = |chart| SeamFace::Spline {
+            chart,
+            uv: (0.5, 0.0),
+            allowance: Some(crate::FitAllowance::of(b)),
+        };
+        let exact = seam(at(&floor, 0.0), at(&wall, 0.0));
+        assert_eq!(
+            exact,
+            Ok(DihedralClass::Transverse),
+            "the stated read decides: {exact:?}"
+        );
+        let read = seam(fitted(&floor), fitted(&wall));
+        assert!(
+            matches!(read, Err(SeamEscalation::Lever(_))),
+            "a fit's read is within its allowance of the band: {read:?}"
+        );
+    }
+
+    /// **Two fits on one seam are charged as two** (DL5.2): each face's
+    /// normal is read at its own fit's point, so either fit moves the
+    /// wedge. A wedge past the escalation by one and a half allowances
+    /// reads transverse where one face's point is a fit's, on either
+    /// side, and escalates where both are. Built with
+    /// `PCERT_RADIAL_PAIR_MUTANT=seam-two-fits-as-one`, both read
+    /// transverse.
+    #[test]
+    fn a_seam_between_two_fits_carries_both_allowances() {
+        let b = band();
+        let sin = b.escalate() + 1.5 * b.zero();
+        let cos = (1.0 - sin * sin).sqrt();
+        let floor = floor();
+        let wall = integral(linear(), &[(0.0, 0.0), (cos, sin)]);
+        let fitted = |chart| SeamFace::Spline {
+            chart,
+            uv: (0.5, 0.0),
+            allowance: Some(crate::FitAllowance::of(b)),
+        };
+        for (side, one) in [
+            ("the floor", seam(fitted(&floor), at(&wall, 0.0))),
+            ("the wall", seam(at(&floor, 0.0), fitted(&wall))),
+        ] {
+            assert_eq!(
+                one,
+                Ok(DihedralClass::Transverse),
+                "past one fit's allowance, {side}'s: {one:?}"
+            );
+        }
+        let both = seam(fitted(&floor), fitted(&wall));
+        assert!(
+            matches!(both, Err(SeamEscalation::Lever(_))),
+            "within the two fits' allowances: {both:?}"
+        );
+    }
+
+    /// **A fit's read is never smooth where the stated read refuses**
+    /// (review R1, probe A1): a wedge whose margin is 1.5 of the band's
+    /// zero refuses as stated, and a fit's point, within the band's zero of
+    /// the model's, could be on either side of smooth, so it refuses too.
+    /// Built with `PCERT_RADIAL_PAIR_MUTANT=seam-fit-symmetric-pad`, the
+    /// fitted read is smooth.
+    #[test]
+    fn a_fit_reads_no_smooth_where_the_stated_read_refuses() {
+        let b = band();
+        let sin = 1.5 * b.zero();
+        let cos = (1.0 - sin * sin).sqrt();
+        let floor = floor();
+        let wall = integral(linear(), &[(0.0, 0.0), (cos, sin)]);
+        let fitted = |chart| SeamFace::Spline {
+            chart,
+            uv: (0.5, 0.0),
+            allowance: Some(crate::FitAllowance::of(b)),
+        };
+        let exact = seam(at(&floor, 0.0), at(&wall, 0.0));
+        assert!(exact.is_err(), "the stated read refuses: {exact:?}");
+        let read = seam(fitted(&floor), fitted(&wall));
+        assert!(
+            matches!(
+                read,
+                Err(SeamEscalation::SmoothAtAFit | SeamEscalation::Lever(_))
+            ),
+            "a fit's read refuses too: {read:?}"
+        );
+    }
+
+    /// **Two points a fit could place read no two answers** (review R1,
+    /// probe A2): on a tight quarter cylinder leaving the floor
+    /// tangentially, two chart points within 0.9 of the band's zero of each
+    /// other in model space are each a point some admitted fit places, so
+    /// neither may read smooth and no two answers they give differ. Built
+    /// with `PCERT_RADIAL_PAIR_MUTANT=seam-fit-symmetric-pad`, the tangent
+    /// point reads smooth.
+    #[test]
+    fn two_points_a_fit_could_place_read_no_two_answers() {
+        let b = band();
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        for r in [1e-2, 1e-3, 1e-4] {
+            let quarter = ruled(quadratic(), &[(0.0, 0.0), (r, 0.0), (r, r)], &[1.0, h, 1.0]);
+            let floor = floor();
+            let dist = |v: f64| (quarter.eval(0.5, v) - quarter.eval(0.5, 0.0)).norm();
+            let (mut lo, mut hi) = (0.0_f64, 0.5_f64);
+            for _ in 0..200 {
+                let mid = 0.5 * (lo + hi);
+                if dist(mid) < 0.9 * b.zero() {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let fit = |chart, v| SeamFace::Spline {
+                chart,
+                uv: (0.5, v),
+                allowance: Some(crate::FitAllowance::of(b)),
+            };
+            let here = seam(fit(&quarter, 0.0), fit(&floor, 0.0));
+            let there = seam(fit(&quarter, lo), fit(&floor, 0.0));
+            for read in [&here, &there] {
+                assert_ne!(
+                    read,
+                    &Ok(DihedralClass::Smooth),
+                    "r = {r:e}: {here:?} {there:?}"
+                );
+            }
+            if let (Ok(a), Ok(c)) = (&here, &there) {
+                assert_eq!(a, c, "r = {r:e}: two answers");
+            }
+        }
+    }
 
     fn seam(a: SeamFace<'_, f64>, b: SeamFace<'_, f64>) -> Result<DihedralClass, SeamEscalation> {
         seam_over(a, b, 1.0)

@@ -1,9 +1,10 @@
 //! **A finding names a particular edit only once it is checked**
 //! (`[intent.checked]`): the document with that edit made establishes
-//! what the finding says is missing. Between two placed copies the
-//! edit is a mate where a copy can still carry one (`[placement]`), and
-//! otherwise one variable read for two. Each row here makes the edit it
-//! is offered through the public edit door and asks the check again.
+//! what the finding says is missing, leaves every copy where it stands
+//! and unproves nothing. Between two placed copies the edit is a mate
+//! where a copy can still carry one (`[placement]`), and otherwise one
+//! variable read for two. Each row here makes the edit it is offered
+//! through the public edit door and asks the check again.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::blocks::run;
@@ -97,23 +98,20 @@ fn made(doc: &ProfileDoc, recourse: &Recourse) -> Option<ProfileDoc> {
     let step = |doc, edit| crate::fixture::step(doc, edit).0;
     let edited = match recourse {
         Recourse::Mate(edit) => {
-            let mated = |sense: MateSense| {
-                let mut run = Recording::start(doc, Tol::witness());
-                run.constrain(
-                    edit.placement,
-                    edit.mating(sense),
-                    &EvalOptions::default(),
-                    &CancelToken::new(),
-                )
-                .unwrap_or_else(|e| panic!("the editor refuses {edit:?}: {e}"));
-                run.doc().clone()
-            };
-            // Two axes the row decided one may run opposed.
-            [MateSense::Same, MateSense::Opposed]
-                .into_iter()
-                .map(mated)
-                .find(|mated| stands(doc, mated, edit.placement))
-                .unwrap_or_else(|| panic!("{edit:?} moves the copy"))
+            let mut run = Recording::start(doc, Tol::witness());
+            run.constrain(
+                edit.placement,
+                edit.mating(),
+                &EvalOptions::default(),
+                &CancelToken::new(),
+            )
+            .unwrap_or_else(|e| panic!("the editor refuses {edit:?}: {e}"));
+            let mated = run.doc().clone();
+            assert!(
+                stands(doc, &mated, edit.placement),
+                "{edit:?} moves the copy"
+            );
+            mated
         }
         &Recourse::OneVariable { from, to, to_named } => {
             let mut doc = doc.clone();
@@ -126,7 +124,9 @@ fn made(doc: &ProfileDoc, recourse: &Recourse) -> Option<ProfileDoc> {
                     },
                 );
             }
-            let (node, slot) = the_slot_reading(&doc, from);
+            let (node, slot) = doc
+                .the_slot_reading(from)
+                .unwrap_or_else(|| panic!("one slot reads {from:?}"));
             let dimension = doc.var(to).unwrap().kind().dimension().unwrap();
             step(
                 doc,
@@ -143,23 +143,6 @@ fn made(doc: &ProfileDoc, recourse: &Recourse) -> Option<ProfileDoc> {
     Some(edited)
 }
 
-/// The one slot of `doc` reading `var`.
-fn the_slot_reading(doc: &ProfileDoc, var: VarId) -> (RecipeNodeId, SlotId) {
-    let slots: Vec<(RecipeNodeId, SlotId)> = doc
-        .ids()
-        .into_iter()
-        .flat_map(|node| {
-            let slots = doc.node(node).map(Node::slots).unwrap_or_default();
-            slots.into_iter().map(move |slot| (node, slot))
-        })
-        .filter(|&(node, slot)| doc.slot(node, slot) == Some(var))
-        .collect();
-    let [slot] = slots[..] else {
-        panic!("one slot reads {var:?}: {slots:?}")
-    };
-    slot
-}
-
 /// Whether `finding` is settled where the check answers `after`: the row
 /// is no finding there, or, where the finding is that two axes are two,
 /// none says so of it.
@@ -171,11 +154,22 @@ fn settles(finding: &CheckFinding, after: &[CheckFinding]) -> bool {
     })
 }
 
+/// The findings of `after` that state a coincidence `before` has none of:
+/// what an edit unproved.
+fn lost<'f>(before: &[CheckFinding], after: &'f [CheckFinding]) -> Vec<&'f CheckFinding> {
+    after
+        .iter()
+        .filter(|f| !before.iter().any(|b| alike(found(b).0, found(f).0)))
+        .collect()
+}
+
 /// **Whether the edit `finding` names, made, establishes what it says is
-/// missing** ([`settles`]); `None` where it names no particular edit.
+/// missing** ([`settles`]) and unproves nothing ([`lost`]); `None` where
+/// it names no particular edit.
 fn settled(doc: &ProfileDoc, finding: &CheckFinding) -> Option<bool> {
     let edited = made(doc, found(finding).1)?;
-    Some(settles(finding, &unproven(&edited)))
+    let after = unproven(&edited);
+    Some(settles(finding, &after) && lost(&unproven(doc), &after).is_empty())
 }
 
 /// The finding's mate, if that is what it names.
@@ -398,7 +392,7 @@ fn a_copy_placed_by_values_is_offered_the_mate_that_proves_the_row() {
         let mate = mate_of(rest).unwrap_or_else(|| panic!("union {union}: names a mate: {rest}"));
         assert_eq!(
             (mate.placement, mate.kind, mate.sense),
-            (copy, VarKind::Plane, Some(MateSense::Opposed)),
+            (copy, VarKind::Plane, MateSense::Opposed),
             "union {union}: the placed copy's base against the floor"
         );
         assert_eq!(settled(&r.doc, rest), Some(true), "union {union}: {rest}");
@@ -432,7 +426,7 @@ fn a_copy_placed_by_values_is_offered_the_mate_that_proves_the_row() {
         .iter()
         .filter(|f| {
             mate_of(f).is_some_and(|m| {
-                m.sense == Some(MateSense::Same) && format!("{:?}", m.on).contains("Cap")
+                m.sense == MateSense::Same && format!("{:?}", m.on).contains("Cap")
             })
         })
         .collect();
@@ -490,7 +484,7 @@ fn a_copy_placed_by_values_is_offered_the_axis_mate_that_makes_one_axis() {
             panic!("{scene}: the shaft's wall and the collar's: {findings:?}")
         };
         let mate = mate_of(f).unwrap_or_else(|| panic!("{scene}: names a mate: {f}"));
-        assert_eq!((mate.kind, mate.sense), (VarKind::Axis, None), "{scene}");
+        assert_eq!(mate.kind, VarKind::Axis, "{scene}");
         assert!(
             copy.is_none_or(|copy| copy == mate.placement),
             "{scene}: the copy placed later: {mate:?}"
@@ -655,17 +649,50 @@ const NAMED: [(&str, [usize; 2]); 5] = [
 
 /// Corpus documents this law does not read: `cone_on_sphere`'s checks do
 /// not run at `f64`, and the door's replay of the two dice costs minutes
-/// each.
+/// each, of which `die` is offered five variable edits.
 const NOT_READ: [&str; 3] = ["cone_on_sphere", "die", "die_composed_tour"];
 
 /// How many tests the corpus is dealt over.
 const PARTS: usize = 6;
 
-/// **Every edit a finding of the corpus names, made, establishes what
-/// the finding says is missing**, over the documents at an index
+/// **Every edit a finding of `doc` names, made, settles it, moves no
+/// copy and unproves nothing**; and `want` findings name a variable edit,
+/// and a mate.
+fn the_edits_settle(name: &str, doc: &ProfileDoc, want: [usize; 2]) {
+    let mut named = [0usize; 2];
+    let findings = unproven(doc);
+    // One edit is made once, however many rows it settles.
+    let mut made_once: Vec<(&Recourse, Vec<CheckFinding>)> = Vec::new();
+    for f in &findings {
+        let said = || editor_core::Said(f, Speaker::of(doc)).sentence();
+        let recourse = found(f).1;
+        let at = match made_once.iter().position(|(r, _)| *r == recourse) {
+            Some(at) => at,
+            None => {
+                let Some(edited) = made(doc, recourse) else {
+                    continue;
+                };
+                let after = unproven(&edited);
+                let lost = lost(&findings, &after);
+                assert!(lost.is_empty(), "{name}: {} unproves {lost:?}", said());
+                made_once.push((recourse, after));
+                made_once.len() - 1
+            }
+        };
+        named[usize::from(mate_of(f).is_some())] += 1;
+        assert!(settles(f, &made_once[at].1), "{name}: {}", said());
+    }
+    assert_eq!(
+        named, want,
+        "{name}: the findings naming a variable edit, and a mate"
+    );
+}
+
+/// **[`the_edits_settle`] over the corpus**, its documents at an index
 /// congruent to `part` mod [`PARTS`]: the corpus's checks cost minutes.
 /// The scenes are not chosen for the edits, so a check that asks less
-/// than the editor or the door does shows here.
+/// than the editor or the door does shows here. Every value of theirs an
+/// edit reaches is typed: [`driven_scenes`] holds the named ones.
 fn the_corpus_edits_settle(part: usize) {
     let documents = crate::corpus::documents()
         .into_iter()
@@ -674,39 +701,11 @@ fn the_corpus_edits_settle(part: usize) {
         if NOT_READ.contains(&cd.name) {
             continue;
         }
-        let mut named = [0usize; 2];
-        let findings = unproven(&cd.doc);
-        // One edit is made once, however many rows it settles.
-        let mut made_once: Vec<(&Recourse, Vec<CheckFinding>)> = Vec::new();
-        for f in &findings {
-            let recourse = found(f).1;
-            let at = match made_once.iter().position(|(r, _)| *r == recourse) {
-                Some(at) => at,
-                None => {
-                    let Some(edited) = made(&cd.doc, recourse) else {
-                        continue;
-                    };
-                    made_once.push((recourse, unproven(&edited)));
-                    made_once.len() - 1
-                }
-            };
-            named[usize::from(mate_of(f).is_some())] += 1;
-            assert!(
-                settles(f, &made_once[at].1),
-                "{}: {}",
-                cd.name,
-                editor_core::Said(f, Speaker::of(&cd.doc)).sentence()
-            );
-        }
         let want = NAMED
             .iter()
             .find(|(name, _)| *name == cd.name)
             .map_or([0; 2], |(_, want)| *want);
-        assert_eq!(
-            named, want,
-            "{}: the findings naming a variable edit, and a mate",
-            cd.name
-        );
+        the_edits_settle(cd.name, &cd.doc, want);
     }
 }
 
@@ -747,4 +746,328 @@ fn every_edit_the_corpus_is_offered_settles_its_finding_part_4() {
 #[test]
 fn every_edit_the_corpus_is_offered_settles_its_finding_part_5() {
     the_corpus_edits_settle(5);
+}
+
+/// A free variable named `name`, of value `at`, read as a value.
+fn driven(r: &mut Recorder, name: &'static str, dim: Dimension, at: f64) -> Formula {
+    r.push(DocEdit::DeclareVar {
+        name: VarName::from_static(name),
+        def: editor_core::VarDecl::Free(editor_core::FreeVar::continuous(dim, at)),
+    });
+    Formula::var(r.doc.var_named(name).expect("declared"), dim)
+}
+
+/// A wedge of slope 3 in 4 and a block standing on it by values, its
+/// slides `along` and `up` named variables at `at`.
+fn on_a_slope(at: [f64; 2]) -> ProfileDoc {
+    let mut r = Recorder::new();
+    let p = r.insert(Node::Profile(desc(vec![vec![
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 3.0),
+    ]])));
+    let wedge = r.insert(Node::Extrude {
+        profile: p.into(),
+        distance: len(1.0),
+    });
+    let block = slab(&mut r, (0.0, 1.0), 0.5);
+    let mut placed = by_values([0.0, 0.0, 0.25], Formula::zero(Dimension::Angle));
+    placed.values[0].1 = driven(&mut r, "along", Dimension::Length, at[0]);
+    placed.values[1].1 = driven(&mut r, "up", Dimension::Length, at[1]);
+    placed.values[5].1 = ang(3f64.atan2(4.0));
+    let copy = placed_in(&mut r, &wedge.into(), block.into(), placed);
+    assembled(&mut r, &[wedge, copy]);
+    r.doc
+}
+
+/// **A named mate leaves a copy driven by name where it stands**: a
+/// block on a slope, its slides named, which the gesture keeps as
+/// written; beside the slope's mate they run along the slope, so the
+/// same numbers stand it elsewhere.
+///
+/// Red if the finding names a mate whose making moves the copy.
+#[test]
+fn a_named_mate_leaves_a_copy_driven_by_name_where_it_stands() {
+    for at in [[0.8, 0.6], [1.6, 1.2]] {
+        let doc = on_a_slope(at);
+        let findings = unproven(&doc);
+        assert!(!findings.is_empty(), "the block's base on the slope");
+        for f in &findings {
+            // `made` holds the pose.
+            assert_ne!(settled(&doc, f), Some(false), "{at:?}: {f}");
+            assert!(mate_of(f).is_none(), "{at:?}: each mate moves it: {f}");
+        }
+    }
+}
+
+/// A shaft and a collar in a housing, each placed by values: the collar
+/// stood upside down.
+fn collar_turned_over() -> ProfileDoc {
+    let mut r = Recorder::new();
+    let housing = ring(&mut r, (0.5, 1.0), (0.0, 1.0));
+    let shaft = ring(&mut r, (0.0, 0.5), (-2.0, 1.5));
+    let collar = ring(&mut r, (0.5, 0.75), (0.0, 0.5));
+    let turned = by_values([0.0; 3], Formula::turn_over(4).unwrap());
+    let shaft = placed_in(&mut r, &housing.body(), shaft.body(), turned);
+    let mut over = by_values([0.0, -0.5, 0.0], Formula::zero(Dimension::Angle));
+    over.values[3].1 = Formula::turn_over(2).unwrap();
+    let collar = placed_in(&mut r, &housing.body(), collar.body(), over);
+    unioned(&mut r, vec![shaft.into(), collar.into()]);
+    r.doc
+}
+
+/// **An axis mate names the sense the copy stands in**: the collar's
+/// axis runs against the shaft's, and mated the same way it would turn
+/// end for end. The headline and the whole say which.
+///
+/// Red if the finding names the other sense, or says none.
+#[test]
+fn an_axis_mate_names_the_sense_the_copy_stands_in() {
+    let doc = collar_turned_over();
+    let findings = two_axes(&doc);
+    let f = findings
+        .iter()
+        .find(|f| mate_of(f).is_some())
+        .expect("an axis mate");
+    assert_eq!(mate_of(f).map(|m| m.sense), Some(MateSense::Opposed), "{f}");
+    let headline = f.headline(Speaker::of(&doc)).to_string();
+    for said in [headline, f.to_string()] {
+        assert!(said.contains(", opposed"), "{said}");
+    }
+    assert_eq!(settled(&doc, f), Some(true), "{f}");
+}
+
+/// Two slabs of equal typed height side by side, both resting on the
+/// world's floor by their profiles, the second placed by values at zero,
+/// and a third block on top of both.
+fn two_slabs_under_a_third() -> ProfileDoc {
+    let mut r = Recorder::new();
+    let (first, second) = (slab(&mut r, (0.0, 1.0), 0.5), slab(&mut r, (1.0, 2.0), 0.5));
+    let top = slab(&mut r, (0.0, 2.0), 0.25);
+    let mut at_zero = by_values([0.0; 3], Formula::zero(Dimension::Angle));
+    for slide in &mut at_zero.values[..3] {
+        slide.1 = Formula::zero(Dimension::Length);
+    }
+    let beside = placed_in(&mut r, &first.into(), second.into(), at_zero);
+    let over = placed_in(
+        &mut r,
+        &first.into(),
+        top.into(),
+        resting(
+            cap(top, top, CapEnd::Start),
+            cap(first, first, CapEnd::End),
+            0.0,
+        ),
+    );
+    unioned(&mut r, vec![first.into(), beside.into(), over.into()]);
+    r.doc
+}
+
+/// Two blocks of heights 1 and 0.75 on a floor by one named `level`.
+fn two_copies_at_one_level() -> ProfileDoc {
+    let mut r = Recorder::new();
+    let floor = slab(&mut r, (-1.0, 5.0), 0.5);
+    let level = driven(&mut r, "level", Dimension::Length, 0.5);
+    let mut members = vec![floor];
+    for (x, h) in [(0.0, 1.0), (1.0, 0.75)] {
+        let block = slab(&mut r, (0.0, 1.0), h);
+        let mut placed = by_values([x, 0.0, 0.0], Formula::zero(Dimension::Angle));
+        placed.values[2].1 = level.clone();
+        members.push(placed_in(&mut r, &floor.into(), block.into(), placed));
+    }
+    unioned(&mut r, members.into_iter().map(Into::into).collect());
+    r.doc
+}
+
+/// What a finding says of a copy one proven row reads.
+const NOT_TRIED: &str = "was not tried, because one coincidence already proven rests on it";
+
+/// The copies `finding` says no mate was tried on.
+fn untried(finding: &CheckFinding) -> &[editor_core::coincide::Untried] {
+    match &finding.evidence {
+        CheckEvidence::UnprovenCoincidence { residual, .. } => &residual.untried,
+        _ => &[],
+    }
+}
+
+/// **A mate that would unprove a coincidence is not named**: of two slabs
+/// of equal typed height, the second placed by values at zero, a mate of
+/// their tops leaves their bottoms, one by the zeros, on two heights; of
+/// two blocks on one named `level`, a mate of either's base to the floor
+/// leaves the two bases on two. Neither is tried, since a proven row
+/// reads the copy, and the finding says so whole and not in its headline.
+/// Both rows are sent to one variable, which settles them and unproves
+/// nothing.
+///
+/// The other side of the bound: no proven row reads the copy of
+/// [`lifted`], so each finding there names its mate and says nothing of
+/// one not tried.
+///
+/// Red if such a mate is named, or is left out in silence.
+#[test]
+fn a_mate_that_would_unprove_a_row_is_not_named() {
+    for (scene, doc, relation) in [
+        ("slabs", two_slabs_under_a_third(), Relation::SameOriented),
+        ("level", two_copies_at_one_level(), Relation::SameOpposite),
+    ] {
+        let findings = unproven(&doc);
+        let caps: Vec<&CheckFinding> = findings
+            .iter()
+            .filter(|f| {
+                let (row, _, _) = found(f);
+                row.relation == relation
+                    && row.cells.iter().all(|c| format!("{c:?}").contains("Cap("))
+            })
+            .collect();
+        assert!(!caps.is_empty(), "{scene}: {findings:?}");
+        for f in &caps {
+            assert!(
+                matches!(found(f).1, Recourse::OneVariable { .. }),
+                "{scene}: {f}"
+            );
+            let [copy] = untried(f) else {
+                panic!("{scene}: one copy no mate was tried on: {f}")
+            };
+            assert_eq!(copy.proven, 1, "{scene}: {f}");
+            assert!(f.to_string().contains(NOT_TRIED), "{scene}: {f}");
+            let headline = f.headline(Speaker::of(&doc)).to_string();
+            assert!(!headline.contains("not tried"), "{scene}: {headline}");
+        }
+        let after = unproven(&made(&doc, found(caps[0]).1).expect("the edit is made"));
+        assert!(settles(caps[0], &after), "{scene}: {}", caps[0]);
+        let lost = lost(&findings, &after);
+        assert!(lost.is_empty(), "{scene}: {lost:?}");
+    }
+    let mut mates = 0;
+    for f in &unproven(&lifted()) {
+        assert!(
+            untried(f).is_empty() && !f.to_string().contains("not tried"),
+            "{f}"
+        );
+        mates += usize::from(mate_of(f).is_some());
+    }
+    assert!(mates > 0, "a copy no proven row reads is offered its mate");
+}
+
+/// A block standing on a floor by its named `lift`, at a named `along`.
+fn lifted() -> ProfileDoc {
+    let mut r = Recorder::new();
+    let floor = slab(&mut r, (-1.0, 3.0), 0.5);
+    let block = slab(&mut r, (0.0, 1.0), 1.0);
+    let mut placed = by_values([0.0, 0.0, 0.0], Formula::zero(Dimension::Angle));
+    placed.values[0].1 = driven(&mut r, "along", Dimension::Length, 0.25);
+    placed.values[2].1 = driven(&mut r, "lift", Dimension::Length, 0.5);
+    let copy = placed_in(&mut r, &floor.into(), block.into(), placed);
+    assembled(&mut r, &[floor, copy]);
+    r.doc
+}
+
+/// **The finding says which named variables its mate takes the place
+/// of**: the block's rest drops `lift`, which nothing else reads, and
+/// keeps `along`.
+///
+/// Red if a named drive goes unsaid, or one kept is said to go.
+#[test]
+fn a_mate_says_the_named_values_it_drops() {
+    let doc = lifted();
+    let findings = unproven(&doc);
+    let f = findings
+        .iter()
+        .find(|f| found(f).0.relation == Relation::SameOpposite)
+        .expect("the block's base on the floor");
+    let mate = mate_of(f).unwrap_or_else(|| panic!("names a mate: {f}"));
+    assert_eq!(mate.drops, [doc.var_named("lift").unwrap()]);
+    for said in [
+        f.headline(Speaker::of(&doc)).to_string(),
+        editor_core::Said(f, Speaker::of(&doc))
+            .sentence()
+            .to_string(),
+    ] {
+        assert!(said.contains("lift") && !said.contains("along"), "{said}");
+    }
+    assert_eq!(settled(&doc, f), Some(true), "{f}");
+}
+
+/// **A variable that carries a tolerance is never the one to leave**:
+/// with a band on the pillar's height the finding names the block's; with
+/// one on each it names no variable edit.
+///
+/// Red if the edit named deletes a declared tolerance.
+#[test]
+fn a_variable_with_a_tolerance_is_not_the_one_to_leave() {
+    let (doc, block, pillar) = bridge();
+    let (block, pillar) = (height(&doc, block), height(&doc, pillar));
+    let banded = |doc: ProfileDoc, var: VarId| {
+        crate::fixture::step(
+            doc,
+            DocEdit::SetVarDistribution {
+                var: var.into(),
+                distribution: Some(editor_core::Distribution::Band {
+                    lo: -0.25,
+                    hi: 0.25,
+                }),
+            },
+        )
+        .0
+    };
+    let doc = banded(doc, pillar);
+    let f = &underside(&doc);
+    assert!(
+        matches!(found(f).1, &Recourse::OneVariable { from, to, .. } if (from, to) == (block, pillar)),
+        "{f}"
+    );
+    assert_eq!(settled(&doc, f), Some(true), "{f}");
+    let doc = banded(doc, block);
+    assert_eq!(*found(&underside(&doc)).1, Recourse::OneConstruction);
+}
+
+/// The scenes whose copies read named variables, and what each is
+/// offered ([`NAMED`]). The two of
+/// [`a_mate_that_would_unprove_a_row_is_not_named`] are not here: with a
+/// mate made, a check of either costs up to two minutes.
+fn driven_scenes() -> [(&'static str, ProfileDoc, [usize; 2]); 2] {
+    [
+        ("a slope", on_a_slope([0.8, 0.6]), [0, 0]),
+        ("a lift", lifted(), [0, 3]),
+    ]
+}
+
+/// **The corpus's law over copies driven by name** ([`the_edits_settle`]).
+///
+/// Red as [`every_edit_the_corpus_is_offered_settles_its_finding_part_0`].
+#[test]
+fn every_edit_a_driven_scene_is_offered_settles_its_finding() {
+    for (name, doc, want) in driven_scenes() {
+        the_edits_settle(name, &doc, want);
+    }
+}
+
+/// **An edit is offered where it closes the Zero a wall was read on.**
+/// The housing's bore is one cylinder only while its two ends are one
+/// number, and the shaft reads the variable of one of them. The bore's
+/// row is offered the other end reading that variable too, whichever end
+/// it is, and the edited document proves the row.
+///
+/// Red if the row asked again answers for the Zero of the document
+/// before the edit, where it is open still.
+#[test]
+fn a_wall_read_on_its_two_ends_is_offered_the_edit_that_makes_them_one() {
+    use crate::corpus::shaft_and_bearing::{BORE, BORE2, split_bore};
+    for bore2_at_top in [true, false] {
+        let doc = split_bore(bore2_at_top).doc;
+        let var = |name| doc.var_named(name).expect("declared");
+        let want = Recourse::OneVariable {
+            from: var(BORE2),
+            to: var(BORE),
+            to_named: true,
+        };
+        let findings = unproven(&doc);
+        let offered: Vec<_> = findings.iter().filter(|f| *found(f).1 == want).collect();
+        assert_eq!(
+            offered.len(),
+            1,
+            "bore2 at top {bore2_at_top}: {findings:?}"
+        );
+        assert_eq!(settled(&doc, offered[0]), Some(true));
+    }
 }

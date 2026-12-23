@@ -370,7 +370,7 @@ pub enum CheckEvidence {
         /// ([`at_rest::quieting`]): some measure says what it decided,
         /// and that measure over its two cells reads zero. A row with
         /// none never refuses ([`Self::never_refuses`]), and its
-        /// recourse names the construction alone.
+        /// recourse offers no assertion.
         quieting: Option<quieting::Quieting>,
     },
     /// An overlap of two arrivals' material at rest, quiet or loud
@@ -529,15 +529,70 @@ impl FindingSubject {
     }
 }
 
-/// A copy as a finding says it ([`crate::spoken::Speaker::copy`]), and its member
-/// where the placement defines several.
+/// A copy as a finding's whole says it ([`crate::spoken::Speaker::read`]),
+/// and its member where the placement defines several.
 fn copy_said(
     copy: crate::checks::at_rest::CopyRef,
     by: crate::spoken::Speaker<'_>,
 ) -> crate::Sentence {
     match copy.member {
-        0 => by.copy(copy.var),
-        member => sentence!(by.copy(copy.var), format_args!(" member {member}")),
+        0 => by.read(copy.var),
+        member => sentence!(by.read(copy.var), format_args!(" member {member}")),
+    }
+}
+
+/// **Two copies as a headline says them, told apart as they are shown**
+/// ([`crate::names::words::beside`]): by their names, a placement with neither a
+/// name nor a label as a copy of its body; as two pieces of the instance
+/// they entered through, as two members of one family, and, where they
+/// would read alike, as two copies of the one body, or one body and
+/// another.
+fn copies_apart(
+    a: at_rest::CopyRef,
+    b: at_rest::CopyRef,
+    by: crate::spoken::Speaker<'_>,
+) -> crate::Sentence {
+    if let Some(instance) = at_rest::CopyRef::pair_through(a, b) {
+        return sentence!("two pieces of ", by.node(instance));
+    }
+    if a.var == b.var && a.member != b.member {
+        return sentence!(
+            format_args!("members {} and {} of ", a.member, b.member),
+            copy_apart(a.var, "", by)
+        );
+    }
+    let said = |copy: at_rest::CopyRef, which: &'static str| match copy.member {
+        0 => copy_apart(copy.var, which, by),
+        member => sentence!(
+            format_args!("member {member} of "),
+            copy_apart(copy.var, which, by)
+        ),
+    };
+    let (one, other) = (said(a, ""), said(b, ""));
+    if one.shown() != other.shown() {
+        return sentence!(one, " and ", other);
+    }
+    match (by.copied(a.var), by.copied(b.var)) {
+        (Some(body), Some(theirs)) if body == theirs => {
+            let of = by.read(if by.tells(a.var) { a.var } else { body });
+            sentence!("two copies of ", of)
+        }
+        _ => sentence!(said(a, "one "), " and ", said(b, "another ")),
+    }
+}
+
+/// The body `read` holds, as a headline says it: a placement with neither
+/// a name nor a label as a copy of the body it copies, any other as
+/// [`crate::spoken::Speaker::read`] says it, `which` before the body's
+/// name.
+fn copy_apart(
+    read: crate::var::VarId,
+    which: &'static str,
+    by: crate::spoken::Speaker<'_>,
+) -> crate::Sentence {
+    match by.copied(read).filter(|_| !by.tells(read)) {
+        Some(body) => sentence!("a copy of ", which, by.read(body)),
+        None => sentence!(which, by.read(read)),
     }
 }
 
@@ -595,11 +650,11 @@ impl crate::finding::Finding for SaidFinding<'_> {
 /// **What to do about an overlap of two arrivals**, in the document
 /// whose arrivals they are, rendered from the pair an assertion would
 /// quiet it over ([`quieting::OpposedPair`]): the assertion is offered
-/// only where the finding carries them, the whole naming the two faces.
+/// only where the finding carries them, its two faces said by `faces`,
+/// or left out where that is `None`.
 fn interference_recourse(
     pair: Option<&quieting::OpposedPair>,
-    by: crate::spoken::Speaker<'_>,
-    depth: Depth,
+    faces: Option<crate::spoken::Speaker<'_>>,
 ) -> crate::Sentence {
     match pair {
         Some(pair) => {
@@ -607,10 +662,9 @@ fn interference_recourse(
                 "Recourse: move the two apart, combine them with a boolean if they are one body, \
                  or, for a fit meant to interfere, assert a negative Gap",
             );
-            if depth.whole() {
-                sentence!(edit, " between ", pair.said(by))
-            } else {
-                edit
+            match faces {
+                Some(by) => sentence!(edit, " between ", pair.said(by)),
+                None => edit,
             }
         }
         None => crate::Sentence::from(
@@ -626,6 +680,7 @@ fn pieces_recourse(
     expected: u32,
     answer: &PiecesAnswer,
     by: crate::spoken::Speaker<'_>,
+    depth: Depth,
 ) -> crate::Sentence {
     let whole = match expected {
         1 => crate::Sentence::from("one piece"),
@@ -646,7 +701,11 @@ fn pieces_recourse(
         PiecesAnswer::Each(assertion) => sentence!(
             "count each member by itself in place of ",
             by.node_as(*assertion, "assertion"),
-            ", since they come out in different numbers"
+            if depth.whole() {
+                ", since they come out in different numbers"
+            } else {
+                ""
+            }
         ),
         PiecesAnswer::None => return edit,
     };
@@ -664,9 +723,10 @@ impl<'a> SaidFinding<'a> {
         }
     }
 
-    /// Whether the story names what the finding is about: the cells of a
-    /// coincidence, the two copies of an overlap, the instance a part's
-    /// finding came through.
+    /// Whether the headline's story says what the finding is about, so
+    /// that no subject opens it: a coincidence says its cells, and whether
+    /// two bodies hold them; an overlap its two copies, and that they are
+    /// two; a part's finding the instance it came through.
     fn names_its_subject(&self) -> bool {
         match self.finding.evidence {
             CheckEvidence::UnprovenCoincidence { .. }
@@ -692,7 +752,7 @@ impl<'a> SaidFinding<'a> {
                 say!(f, by.read(read))
             }
             FindingSubject::Copies { a, b } => {
-                say!(f, "copies ", copy_said(a, by), " and ", copy_said(b, by))
+                say!(f, copy_said(a, by), " and ", copy_said(b, by))
             }
         }
     }
@@ -744,9 +804,14 @@ impl<'a> SaidFinding<'a> {
                 restated,
                 ..
             } => {
+                let statement = if whole {
+                    crate::coincide::statement_words(row, by)
+                } else {
+                    crate::coincide::headline_words(row, finding.subject.through_a_part(), by)
+                };
                 say!(
                     f,
-                    crate::coincide::statement_words(row, by),
+                    statement,
                     " at the current values; not proven for others"
                 )?;
                 if !whole {
@@ -764,6 +829,9 @@ impl<'a> SaidFinding<'a> {
                 if let Some(axes) = &residual.axes {
                     axes_words(f, (axes, recourse), by)?;
                 }
+                for untried in &residual.untried {
+                    say!(f, "; ", untried.words(by))?;
+                }
                 match restated.len() {
                     0 => Ok(()),
                     1 => f.write_str("; a fold step's row at its cells is reported with it"),
@@ -774,7 +842,7 @@ impl<'a> SaidFinding<'a> {
                 }
             }
             CheckEvidence::Interference { finding } => {
-                interference_words(f, finding, by, self.depth)
+                interference_words(f, finding, by, self.depth, self.beside)
             }
             CheckEvidence::CarriedInterference { finding } => {
                 finding.route.say_at(f, by, self.depth)?;
@@ -783,7 +851,13 @@ impl<'a> SaidFinding<'a> {
                 } else {
                     IN_ITS_PART
                 })?;
-                interference_words(f, &finding.finding, crate::spoken::Speaker::TAG, self.depth)
+                interference_words(
+                    f,
+                    &finding.finding,
+                    crate::spoken::Speaker::of(&**finding.doc.get()),
+                    self.depth,
+                    false,
+                )
             }
             CheckEvidence::CarriedCoincidence { finding } => {
                 let part = self.of_the_part(finding);
@@ -797,7 +871,20 @@ impl<'a> SaidFinding<'a> {
                 }
                 part.evidence_story(f)
             }
-            CheckEvidence::AtRest { evidence } => evidence.say_at(f, by, self.depth),
+            CheckEvidence::AtRest { evidence } => {
+                if whole {
+                    return say!(
+                        f,
+                        "the census could not look: ",
+                        crate::spoken::Said(evidence, by)
+                    );
+                }
+                if let at_rest::AtRestEvidence::Carried(row) = evidence {
+                    row.route.say_at(f, by, self.depth)?;
+                    f.write_str(": ")?;
+                }
+                f.write_str(evidence.unread())
+            }
             CheckEvidence::Unused { named } => {
                 f.write_str("used by nothing")?;
                 if !whole {
@@ -866,32 +953,40 @@ impl<'a> SaidFinding<'a> {
                 } else {
                     answer
                 };
-                pieces_recourse(*expected, answer, by)
+                pieces_recourse(*expected, answer, by, self.depth)
             }
             CheckEvidence::Interference { finding } => {
-                let pair = finding.quieting.as_ref().filter(|_| !self.beside);
-                interference_recourse(pair, by, self.depth)
+                let whole = self.depth.whole();
+                let pair = finding.quieting.as_ref().filter(|_| whole || !self.beside);
+                interference_recourse(pair, (whole && !self.beside).then_some(by))
             }
             CheckEvidence::Unused { .. } => crate::Sentence::from("Recourse: use it, or delete it"),
             CheckEvidence::UnprovenCoincidence {
-                recourse, quieting, ..
+                row,
+                recourse,
+                quieting,
+                ..
             } => {
                 let claim = match quieting {
                     None => crate::coincide::Claim::None,
                     Some(_) if self.beside => crate::coincide::Claim::Beside,
                     Some(quieting) => crate::coincide::Claim::Said(quieting),
                 };
-                recourse.words_at(claim, by, self.depth)
+                recourse.words_at(
+                    (row, finding.subject.through_a_part()),
+                    claim,
+                    by,
+                    self.depth,
+                )
             }
-            // A part's finding is acted on in the part. A carried overlap
-            // holds no part document to speak its faces by, so they are
-            // said by their tags.
+            // A part's finding is acted on in the part.
             CheckEvidence::CarriedInterference { finding } => self.act_in_the_part(
                 &finding.route,
                 interference_recourse(
                     finding.finding.quieting.as_ref(),
-                    crate::spoken::Speaker::TAG,
-                    self.depth,
+                    self.depth
+                        .whole()
+                        .then(|| crate::spoken::Speaker::of(&**finding.doc.get())),
                 ),
             ),
             CheckEvidence::CarriedCoincidence { finding } => {
@@ -905,9 +1000,15 @@ impl<'a> SaidFinding<'a> {
                 // A band's refusal states its own.
                 None => self.forwarded_recourse(|| sentence!(format_args!("{}", source.payload()))),
             },
-            CheckEvidence::Unsupported { source } => {
-                self.forwarded_recourse(|| crate::Sentence::from(unsupported(source).as_str()))
-            }
+            // reads-at: build — the shell door's refusal, read at the build the check ran
+            CheckEvidence::Unsupported { source } => match source
+                .recourse(geom_brep::recourse::Reading::Build)
+            {
+                Some(recourse) if !self.depth.whole() => crate::Sentence::from(recourse.as_str()),
+                _ => {
+                    self.forwarded_recourse(|| crate::Sentence::from(unsupported(source).as_str()))
+                }
+            },
             CheckEvidence::NotAtRest { errors } => self.forwarded_recourse(|| {
                 errors.first().map_or_else(crate::Sentence::new, |first| {
                     crate::Sentence::from(not_at_rest(first).as_str())
@@ -998,16 +1099,20 @@ fn interference_words(
     finding: &at_rest::InterferenceFinding,
     by: crate::spoken::Speaker<'_>,
     depth: Depth,
+    beside: bool,
 ) -> fmt::Result {
+    if !depth.whole() {
+        return say!(f, copies_apart(finding.a, finding.b, by), " overlap");
+    }
     say!(
         f,
         copy_said(finding.a, by),
-        sentence!(" and ", copy_said(finding.b, by), " overlap")
+        " and ",
+        copy_said(finding.b, by),
+        " overlap"
     )?;
-    if !depth.whole() {
-        return Ok(());
-    }
     match &finding.overlap {
+        at_rest::Overlap::Bounded { .. } if beside => f.write_str(", bounded by the faces below"),
         at_rest::Overlap::Bounded { faces } => {
             let names =
                 crate::Sentence::joined(faces.iter().map(|s| sentence!(by.name(&s.face))), ", ");
@@ -1039,8 +1144,10 @@ struct SaidFinding<'a> {
     finding: &'a CheckFinding,
     by: crate::spoken::Speaker<'a>,
     depth: Depth,
-    /// Whether a control beside the words authors the assertion the
-    /// finding carries, so that its recourse leaves that act out.
+    /// Whether controls stand beside the words: one that authors the
+    /// assertion the finding carries, so that the headline's recourse
+    /// leaves that act out, and one for each face that bounds an overlap,
+    /// so that the whole does not name them.
     beside: bool,
 }
 
@@ -1110,7 +1217,7 @@ impl CheckFinding {
     /// says: both are one writer's, at two depths.
     #[must_use]
     pub fn headline(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
-        self.headline_of(by, false)
+        self.said_at(by, Depth::Headline, false)
     }
 
     /// **The headline beside a control that authors the assertion the
@@ -1119,14 +1226,28 @@ impl CheckFinding {
     /// carries none has the one headline.
     #[must_use]
     pub fn headline_beside_its_assertion(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
-        self.headline_of(by, self.carried_assertion().is_some())
+        self.said_at(by, Depth::Headline, self.carried_assertion().is_some())
     }
 
-    fn headline_of(&self, by: crate::spoken::Speaker<'_>, beside: bool) -> crate::Sentence {
+    /// **The whole finding above controls that name an overlap's bounding
+    /// faces**: what its [`crate::spoken::Say`] says, those faces left to
+    /// the controls. Any other finding has the one whole.
+    #[must_use]
+    pub fn whole_above_its_faces(&self, by: crate::spoken::Speaker<'_>) -> crate::Sentence {
+        let beside = matches!(self.evidence, CheckEvidence::Interference { .. });
+        self.said_at(by, Depth::Whole, beside)
+    }
+
+    fn said_at(
+        &self,
+        by: crate::spoken::Speaker<'_>,
+        depth: Depth,
+        beside: bool,
+    ) -> crate::Sentence {
         let said = SaidFinding {
             finding: self,
             by,
-            depth: Depth::Headline,
+            depth,
             beside,
         };
         crate::Sentence::written(|f| crate::finding::compose(f, &said))
@@ -1245,7 +1366,7 @@ impl ChecksReport {
     ///
     /// When `doc` is not the document the checks were run over.
     #[must_use]
-    pub fn speaker<'a, P: crate::ProfilePayload>(
+    pub fn speaker<'a, P: crate::program::ProfilePayload>(
         &self,
         doc: &'a Doc<P>,
     ) -> crate::spoken::Speaker<'a> {
@@ -1260,7 +1381,7 @@ impl ChecksReport {
     ///
     /// When `doc` is not the document the checks were run over.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::Said(self, self.speaker(doc)).sentence()
     }
 }
@@ -1371,7 +1492,10 @@ impl ChecksError {
     /// it**: each node, a placement's or the gather's, as `doc` holds it now
     /// ([`crate::Doc::spoken`]).
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -1416,7 +1540,7 @@ impl CheckRefusal {
     ///
     /// When `doc` is not the document the refused report was run over.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> crate::Sentence {
         crate::spoken::Said(self, self.speaker(doc)).sentence()
     }
 
@@ -1427,7 +1551,7 @@ impl CheckRefusal {
     ///
     /// When `doc` is not the document the refused report was run over.
     #[must_use]
-    pub fn speaker<'a, P: crate::ProfilePayload>(
+    pub fn speaker<'a, P: crate::program::ProfilePayload>(
         &self,
         doc: &'a Doc<P>,
     ) -> crate::spoken::Speaker<'a> {
@@ -1548,7 +1672,7 @@ impl<T: topo::AtRestPolicy + Decide> Subject<'_, T> {
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks<
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
 >(
     doc: &Doc<P>,
@@ -1604,7 +1728,7 @@ pub fn run_checks<
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks_on<
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
 >(
     doc: &Doc<P>,
@@ -1637,7 +1761,7 @@ pub fn run_checks_on<
 // bounds: checks — 2026-08-29, the advisory-check registry: one registry body at one bound, its
 // doors reading at_rest::LocalizeLane
 pub fn run_checks_at_rest_on<
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: at_rest::LocalizeLane + CertifiedBounds + topo::CertifiedPolicy,
 >(
     doc: &Doc<P>,
@@ -1690,7 +1814,7 @@ pub fn run_checks_at_rest_on<
                 document: doc.id(),
                 rows,
                 carried,
-                resolver: ev.resolver().cloned(),
+                resolver: ev.parts_as_read(),
                 tol,
                 at: report.findings.len(),
             });
@@ -1723,8 +1847,9 @@ pub struct DoorJob {
     /// The rows its parts owe their own doors, each once per part row,
     /// in its part's ids.
     carried: Vec<at_rest::CarriedCoincidenceRows>,
-    /// The resolver the report's evaluation crossed the seam with, so
-    /// the replay builds the same parts.
+    /// The parts the report's evaluation read
+    /// ([`Evaluation::parts_as_read`]), so the replay builds the same
+    /// ones whatever has become of their files.
     resolver: Option<std::sync::Arc<dyn crate::part::PartResolver>>,
     tol: Tol,
     /// Where its findings go among the report's.
@@ -1746,7 +1871,7 @@ impl DoorJob {
     /// # Panics
     ///
     /// When `doc` is not the document the report was taken of.
-    pub fn run<P: crate::ProfilePayload>(
+    pub fn run<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         stop: &crate::Stop,
@@ -1825,7 +1950,10 @@ pub(crate) struct DoorRow {
 /// ([`FindingSubject::through_a_part`]) is spelled in the part's document, where no
 /// assertion of this one reads its cells: nothing quiets it, and no
 /// assertion is offered.
-pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + AtRestPolicy>(
+pub(crate) fn door_rows<
+    P: crate::program::ProfilePayload,
+    T: crate::mate::SolveScalar + AtRestPolicy,
+>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     subject: &Subject<'_, T>,
@@ -1865,8 +1993,9 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
     ev.order
         .iter()
         .filter_map(|&node| {
-            ev.result(node)
-                .and_then(crate::eval::NodeResult::coincidences)
+            ev.stand(node)
+                .ok()
+                .map(crate::eval::Stand::coincidences)
                 .map(|coincidences| {
                     (
                         node,
@@ -1913,6 +2042,7 @@ fn left_in_a_part(
                 .collect(),
             replay: crate::coincide::Unreplayed::ThroughAPart,
             axes: None,
+            untried: Vec::new(),
         },
         recourse: crate::coincide::Recourse::Assert,
     }
@@ -1929,7 +2059,7 @@ pub(crate) fn carried_coincidences<T: topo::AtRestPolicy + Decide>(
     for carry in ev
         .order
         .iter()
-        .filter_map(|&node| ev.result(node).and_then(crate::eval::NodeResult::carry))
+        .filter_map(|&node| ev.stand(node).ok().map(crate::eval::Stand::carry))
     {
         at_rest::once_per_part_row(&mut rows, carry.findings.coincidences.iter().cloned());
     }
@@ -1938,7 +2068,7 @@ pub(crate) fn carried_coincidences<T: topo::AtRestPolicy + Decide>(
 
 /// The `unproven-coincidence` resident's findings: each row the door
 /// leaves unproven, reported against its row set's subject.
-fn door_findings<P: crate::ProfilePayload>(
+fn door_findings<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     rows: &[DoorRows],
     resolver: Option<&std::sync::Arc<dyn crate::part::PartResolver>>,
@@ -2052,7 +2182,7 @@ fn door_findings<P: crate::ProfilePayload>(
 /// variables, each operation with the outputs the person named, which
 /// its finding speaks for. A part's are the part's, and none is
 /// carried here.
-fn unused<P: crate::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksReport) {
+fn unused<P: crate::program::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksReport) {
     let tips = doc.unused();
     let operations = tips.operations.into_iter().map(|node| {
         let named = doc
@@ -2084,7 +2214,7 @@ fn unused<P: crate::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksReport) {
 ///
 /// It runs no census and no predicate of its own: the census ran once,
 /// in the gather, and this reads it.
-fn at_rest<P: crate::ProfilePayload, T: at_rest::LocalizeLane>(
+fn at_rest<P: crate::program::ProfilePayload, T: at_rest::LocalizeLane>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     subject: &Subject<'_, T>,
@@ -2200,10 +2330,10 @@ pub fn subject_body<P, T: topo::AtRestPolicy + Decide>(
     member: &[u32],
 ) -> Option<(crate::eval::Framed<T>, Arc<ContactRecords>)> {
     let (node, port) = doc.defined_by(read)?;
-    let result = ev.result(node)?;
-    let value = match result.members() {
-        Some(family) => family.at(member)?,
-        None => result.value().filter(|_| member.is_empty())?,
+    let value = match ev.stand(node).ok()? {
+        crate::eval::Stand::Family(family) => family.members.at(member)?,
+        crate::eval::Stand::Value(value) if member.is_empty() => value,
+        crate::eval::Stand::Value(_) => return None,
     };
     product::sources_of(value)?
         .into_iter()

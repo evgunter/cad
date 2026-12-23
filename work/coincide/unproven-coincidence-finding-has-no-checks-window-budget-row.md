@@ -38,4 +38,7 @@ payload a test constructor exposes.
 `every_check_evidence_arm_has_a_row` holds `check_findings` to a roster
 of `CheckEvidence`, `AtRestEvidence` and `coincide::Recourse`, and
 `every_check_finding_has_a_headline_within_its_budget` holds each row's
-headline to `test_utils::refusal::HEADLINE_BUDGET`, 45 words.
+headline to `test_utils::refusal::HEADLINE_BUDGET`, its own words with
+each entity counted as one. `check_headlines_over_the_corpus` holds
+every finding of the corpus's documents to the same, and each entity to
+`ENTITY_BUDGET`.

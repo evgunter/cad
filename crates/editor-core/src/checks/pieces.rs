@@ -46,13 +46,15 @@ use topo::{ShellClassifyError, ShellRole, classify_shells};
 
 use crate::VarId;
 use crate::doc::Doc;
-use crate::eval::{Evaluation, Framed, NodeResult, NodeValue, Piece, SplitSide, ValuePayload};
+use crate::eval::{
+    Evaluation, Framed, NodeStanding, NodeValue, Piece, SplitSide, Stand, ValuePayload,
+};
 use crate::measure::{AssertionVerdict, MeasurePrimitive};
 use crate::node::{Node, RecipeNodeId};
 use crate::operand::BodyRead;
 use crate::repetition::Binders;
 
-use super::at_rest::{Related, counted, related};
+use super::at_rest::{Related, counted, counted_since, related};
 use super::quieting::{CountedBody, Quieting, Recount};
 use super::{CheckEvidence, CheckFinding, CheckId, ChecksError, FindingSubject, PiecesAnswer};
 
@@ -181,19 +183,19 @@ fn solids<T: topo::AtRestPolicy + Decide>(body: Option<&Framed<T>>) -> usize {
 /// A member's indices, each at the value it stands at.
 type Member = Vec<(VarId, u32)>;
 
-/// `result`'s values, each at its member's indices: one, at none, for an
+/// `stand`'s values, each at its member's indices: one, at none, for an
 /// operation no index reaches.
 pub(super) fn members<T: topo::AtRestPolicy + Decide>(
-    result: &NodeResult<T>,
+    stand: Stand<'_, T>,
 ) -> Vec<(Member, &NodeValue<T>)> {
-    match (result.members(), result.value()) {
-        (Some(family), _) => family
+    match stand {
+        Stand::Family(family) => family
+            .members
             .members
             .iter()
-            .map(|(values, value)| (family.member_at(values), value))
+            .map(|(values, value)| (family.members.member_at(values), value))
             .collect(),
-        (None, Some(value)) => vec![(Vec::new(), value)],
-        (None, None) => Vec::new(),
+        Stand::Value(value) => vec![(Vec::new(), value)],
     }
 }
 
@@ -208,7 +210,7 @@ struct Walk<'a, P, T: topo::AtRestPolicy + Decide> {
     counted: BTreeMap<At, Counted>,
 }
 
-impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T> {
+impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T> {
     /// Every body of the evaluation counted, each after the bodies it is
     /// made from.
     fn of(doc: &'a Doc<P>, ev: &'a Evaluation<T>) -> Self {
@@ -221,10 +223,10 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
         };
         walk.said = walk.assertions();
         for &node in &ev.order {
-            let Some(result) = ev.result(node) else {
+            let Ok(stand) = ev.stand(node) else {
                 continue;
             };
-            for (at, value) in members(result) {
+            for (at, value) in members(stand) {
                 let member: Vec<u32> = at.iter().map(|&(_, value)| value).collect();
                 let reader = Reader::at(at);
                 for port in 0..2 {
@@ -253,16 +255,44 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
     /// **The assertions that count a body**, by the body: each `solids(x)`
     /// related to a number that fails, whatever the relation, and each
     /// holding `solids(x) = n`. A holding one of another relation says no
-    /// one count.
+    /// one count. An equality with no verdict, its number one that cannot
+    /// be worked out, is a count that does not hold. Where the body itself
+    /// has no value there is nothing to count.
     fn assertions(&self) -> BTreeMap<At, Vec<Said>> {
         let mut out: BTreeMap<At, Vec<Said>> = BTreeMap::new();
         for held in related(self.doc) {
-            let (MeasurePrimitive::Solids { of }, Some(result)) =
-                (held.primitive, self.ev.result(held.id))
-            else {
+            let MeasurePrimitive::Solids { of } = held.primitive else {
                 continue;
             };
-            for (at, value) in members(result) {
+            let mut say = |at: &At, holds: bool| {
+                let said = out.entry(self.copied(at)).or_default();
+                // One assertion over a family of copies of one body counts
+                // it once, and holds where it does at each.
+                match said.iter_mut().find(|said| said.id == held.id) {
+                    Some(said) => said.holds &= holds,
+                    None => said.push(Said { id: held.id, holds }),
+                }
+            };
+            let of = BodyRead::plain(*of);
+            let stand = match self.ev.stand(held.id) {
+                Ok(stand) => stand,
+                Err(NodeStanding::Failed { .. } | NodeStanding::Poisoned { .. }) => {
+                    if held.relation == Quieting::RELATION {
+                        for read in self.read(&of, &Reader::at(Vec::new())) {
+                            if let Read::Body(at) = read {
+                                say(&at, false);
+                            }
+                        }
+                    }
+                    continue;
+                }
+                Err(
+                    NodeStanding::NotEvaluated { .. }
+                    | NodeStanding::NotInDocument { .. }
+                    | NodeStanding::Members { .. },
+                ) => continue,
+            };
+            for (at, value) in members(stand) {
                 let ValuePayload::Assertion(verdict) = &value.payload else {
                     continue;
                 };
@@ -270,15 +300,8 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
                 if holds && held.relation != Quieting::RELATION {
                     continue;
                 }
-                let reads = self.read(&BodyRead::plain(*of), &Reader::at(at));
-                if let [Read::Body(at)] = reads.as_slice() {
-                    let said = out.entry(self.copied(at)).or_default();
-                    // One assertion over a family of copies of one body
-                    // counts it once, and holds where it does at each.
-                    match said.iter_mut().find(|said| said.id == held.id) {
-                        Some(said) => said.holds &= holds,
-                        None => said.push(Said { id: held.id, holds }),
-                    }
+                if let [Read::Body(at)] = self.read(&of, &Reader::at(at)).as_slice() {
+                    say(at, holds);
                 }
             }
         }
@@ -386,16 +409,13 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
         let Some((node, port)) = self.doc.defined_by(var) else {
             return Vec::new();
         };
-        let Some(result) = self.ev.result(node) else {
+        let Ok(stand) = self.ev.stand(node) else {
             return Vec::new();
         };
         let body = |member| Read::Body(At { node, port, member });
-        let Some(family) = result.members() else {
-            return result
-                .value()
-                .map(|_| body(Vec::new()))
-                .into_iter()
-                .collect();
+        let family = match stand {
+            Stand::Value(_) => return vec![body(Vec::new())],
+            Stand::Family(family) => &family.members,
         };
         if !at.is_empty() {
             let env = reader.env.get_or_init(|| {
@@ -498,16 +518,15 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
 
     /// The reader an operation is at the member `at` names.
     fn reader(&self, at: &At) -> Reader<T> {
-        let family = self.ev.result(at.node).and_then(NodeResult::members);
-        Reader::at(family.map_or_else(Vec::new, |family| family.member_at(&at.member)))
+        let family = self.ev.stand(at.node).ok().and_then(Stand::family);
+        Reader::at(family.map_or_else(Vec::new, |family| family.members.member_at(&at.member)))
     }
 
     /// The value `at` is an output of.
     fn value(&self, at: &At) -> Option<&'a NodeValue<T>> {
-        let result = self.ev.result(at.node)?;
-        match result.members() {
-            Some(family) => family.at(&at.member),
-            None => result.value(),
+        match self.ev.stand(at.node).ok()? {
+            Stand::Family(family) => family.members.at(&at.member),
+            Stand::Value(value) => Some(value),
         }
     }
 
@@ -532,7 +551,7 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
             for arrival in &arrivals {
                 built(arrival.read)?;
             }
-            for (at, _) in self.ev.result(id).map(members).unwrap_or_default() {
+            for (at, _) in self.ev.stand(id).map(members).unwrap_or_default() {
                 let reader = Reader::at(at);
                 for arrival in &arrivals {
                     out.extend(self.read(arrival, &reader));
@@ -649,23 +668,31 @@ impl<'a, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk<'a, P, T
         let whole = (self.counted.iter())
             .filter(|(held, _)| (held.node, held.port) == (at.node, at.port))
             .all(|(member, held)| held.actual == actual && self.said(member).is_empty());
-        let member = if whole {
-            Vec::new()
-        } else if self.indexable(at, read) {
-            at.member.clone()
-        } else {
+        let claim = |member| Quieting::pieces(CountedBody { read, member }, actual);
+        // What the claim's own edit refuses it beside, a count of a member
+        // the family lacks say, is never left for the press to find.
+        let beside = |claim: &Quieting| counted_since(self.doc, claim);
+        let family = claim(Vec::new());
+        if whole && beside(&family).is_none() {
+            return PiecesAnswer::Assert(family);
+        }
+        if !at.member.is_empty() && !self.indexable(at, read) {
             return PiecesAnswer::None;
-        };
-        PiecesAnswer::Assert(Quieting::pieces(CountedBody { read, member }, actual))
+        }
+        let own = claim(at.member.clone());
+        match beside(&own) {
+            Some(assertion) => PiecesAnswer::Failing(assertion),
+            None => PiecesAnswer::Assert(own),
+        }
     }
 
     /// Whether the document can read the one member `at` names of the
     /// family `read` holds, `xs[1]`: a binder yields it, and it reaches
     /// that binder's indices exactly.
     fn indexable(&self, at: &At, read: VarId) -> bool {
-        let family = self.ev.result(at.node).and_then(NodeResult::members);
+        let family = self.ev.stand(at.node).ok().and_then(Stand::family);
         match (family, self.binders.yielding(read)) {
-            (Some(family), Some(binder)) => *family.over == *self.binders.indices(binder),
+            (Some(family), Some(binder)) => *family.members.over == *self.binders.indices(binder),
             _ => false,
         }
     }
@@ -771,7 +798,7 @@ fn piece_solids<T: topo::AtRestPolicy + Decide>(piece: &Piece<T>) -> u32 {
 // bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the registry's
 // doors run
 pub(super) fn connectedness<
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: Decide + CertifiedBounds + topo::CertifiedPolicy,
 >(
     doc: &Doc<P>,
@@ -812,7 +839,10 @@ pub(super) fn connectedness<
 /// they can: every shell's role reads.
 // bounds: checks — 2026-08-29, the advisory-check registry: connectedness, the check the registry's
 // doors run
-fn uncountable<P: crate::ProfilePayload, T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
+fn uncountable<
+    P: crate::program::ProfilePayload,
+    T: Decide + CertifiedBounds + topo::CertifiedPolicy,
+>(
     walk: &Walk<'_, P, T>,
     at: &At,
     tol: Tol,

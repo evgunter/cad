@@ -147,9 +147,8 @@ impl<B: crate::spoken::Say> PartRow<B> {
 
 impl<B> PartRow<B> {
     /// `of`'s own row whose body names no node a sentence says when it
-    /// is made: an interference finding, whose copies are `of`'s
-    /// variables and its faces `of`'s names, or door rows, said from
-    /// the pinned document they carry once judged.
+    /// is made: an interference finding or door rows, each said from the
+    /// pinned document it carries.
     pub(crate) fn unspoken(of: crate::ident::DocumentId, body: B) -> Self {
         Self {
             of,
@@ -323,6 +322,17 @@ pub struct CarriedInterference {
     pub pin: crate::ident::ContentPin,
     /// The part's own finding, in `route.of`'s ids.
     pub finding: InterferenceFinding,
+    /// `route.of` at `pin`: the document the finding's ids are spelled
+    /// in, and the one it is said from.
+    pub doc: PinnedDoc,
+}
+
+/// A part's own overlap with the document it is said from, as its row
+/// carries them.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DocInterference {
+    pub(crate) doc: PinnedDoc,
+    pub(crate) finding: InterferenceFinding,
 }
 
 /// **One pair a document BELOW this one could not look at** (a touch
@@ -346,25 +356,12 @@ pub struct CarriedAtRestFinding {
 // its census found, as the part says it.
 impl crate::spoken::Say for CarriedAtRestFinding {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
-        self.say_at(f, by, Depth::Whole)
-    }
-}
-
-impl CarriedAtRestFinding {
-    /// The carried finding at `depth`.
-    pub(super) fn say_at(
-        &self,
-        f: &mut crate::Sentence,
-        by: crate::spoken::Speaker<'_>,
-        depth: Depth,
-    ) -> core::fmt::Result {
-        self.route.say_at(f, by, depth)?;
-        if depth.whole() {
-            f.write_str(" reports what its own census could not look at")?;
-        }
-        f.write_str(": ")?;
-        self.finding
-            .say_at(f, crate::spoken::Speaker::held(&self.held), depth)
+        say!(
+            f,
+            crate::spoken::Said(&self.route, by),
+            " reports what its own census could not look at: ",
+            crate::spoken::Said(&self.finding, crate::spoken::Speaker::held(&self.held))
+        )
     }
 }
 

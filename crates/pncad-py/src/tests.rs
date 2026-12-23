@@ -1140,8 +1140,8 @@ fn every_door_keeps_its_word_for_each_standing() {
 ///
 /// Every other pin in this file builds its subject by naming a variant
 /// and filling its fields. That is unavailable here: `Resolved` is
-/// decided absent from the façade (`crates/pncad/tests/all.rs`'s
-/// `NOT_CARRIED`, and its field is an arena key), and the two failure
+/// decided absent from the façade (interior to `editor_core::resolve`,
+/// and its field is an arena key), and the two failure
 /// arms that can be spelled cannot be FILLED — `Vanished` needs a
 /// `Diagnosis`, `Ambiguous` a `TieWitness`, `NodeGone` a
 /// `RecipeEditRef`, all three of them interior. So a `Resolution`
@@ -3836,6 +3836,7 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
             ],
             replay: pncad::document::coincide::Unreplayed::NotReplayed,
             axes: None,
+            untried: Vec::new(),
         }),
         recourse: pncad::document::coincide::Recourse::OneConstruction,
         restated: Vec::new(),

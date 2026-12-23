@@ -13,12 +13,13 @@
 //!     upstream rights for redistributed CAx-IF models) and this tool
 //!     does not read them AT ALL — `sg1-c5-214.stp` imports fine and
 //!     is still excluded, by license rather than by capability;
+//!   * ten fixtures the audit clears as test files only are not read
+//!     here either;
 //!   * every render-OK file is attempted. The ones that import AND
 //!     tessellate become cells ([`WILD_CELLS`], pinned); the ones that
-//!     refuse import ([`WILD_REFUSALS`]: `b123d_nema17_bracket`,
-//!     `SURFACE_CURVE` edge geometry, and `nist_ftc_09_asme1_rd`, a
-//!     fillet whose tangency its file's band leaves undecided) are pinned as typed
-//!     failures.
+//!     refuse import ([`WILD_REFUSALS`]: `nist_ftc_09_asme1_rd`, a
+//!     fillet whose tangency its file's band leaves undecided) are pinned
+//!     as typed failures.
 //!     **Drift in any direction fails this tool loudly**: a montage
 //!     whose cell set moved silently would detach the sheet from the
 //!     audit's attribution block (`demos/README.md` carries it). If a
@@ -68,15 +69,15 @@ struct Cell {
 }
 
 /// **The pinned cell set.** Derivation (audit table + `wild.rs` + the
-/// tessellation record in the module docs): 13 wild fixtures − 4
-/// stepcode (license-EXCLUDED, D2) = 9 render-OK, − the typed import
-/// refusals ([`WILD_REFUSALS`]).
+/// tessellation record in the module docs): 23 wild fixtures − 10
+/// cleared as test files only − 4 stepcode (license-EXCLUDED, D2) = 9
+/// render-OK, − the typed import refusals ([`WILD_REFUSALS`]).
 ///
 /// The derivation's answer is stated once, as this array's own length:
 /// a cell added or dropped without re-deriving is a type error here,
 /// and every other drift fails loudly below. No count is written in
 /// prose a second time, because the second copy is the one that rots.
-const WILD_CELLS: [Cell; 7] = [
+const WILD_CELLS: [Cell; 8] = [
     Cell {
         fixture: "adafruit/64_Halfsize_Breadboard.step",
         name: "64_Halfsize_Breadboard",
@@ -133,6 +134,14 @@ const WILD_CELLS: [Cell; 7] = [
         view: (28.0, -55.0, 'z'),
         delta_frac: 1.2e-3,
     },
+    Cell {
+        fixture: "occ-oss/b123d_nema17_bracket.step",
+        name: "b123d_nema17_bracket",
+        caption: "occ-oss/b123d_nema17_bracket.step (Apache-2.0)",
+        color: [0.78, 0.58, 0.34],
+        view: (28.0, -55.0, 'z'),
+        delta_frac: 1.2e-3,
+    },
 ];
 
 /// Render-OK fixtures pinned as typed IMPORT refusals (fixture,
@@ -145,13 +154,10 @@ const WILD_CELLS: [Cell; 7] = [
 /// and `#5144` by 56.8 µm, in the band of the file's ε_in ≈ 34 µm: whether
 /// it is tangent is the file's ambiguity, refused at the snap at every ε.
 /// Its cell and its attribution return with it.
-const WILD_REFUSALS: [(&str, &str); 2] = [
-    ("occ-oss/b123d_nema17_bracket.step", "SURFACE_CURVE"),
-    (
-        "nist/nist_ftc_09_asme1_rd.stp",
-        "(step_import::Reading::SnapRelation) lies in the band",
-    ),
-];
+const WILD_REFUSALS: [(&str, &str); 1] = [(
+    "nist/nist_ftc_09_asme1_rd.stp",
+    "(step_import::Reading::SnapRelation) lies in the band",
+)];
 
 fn fixture_text(rel: &str) -> String {
     let path = format!(

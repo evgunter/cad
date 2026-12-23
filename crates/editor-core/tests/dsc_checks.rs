@@ -108,17 +108,17 @@ fn checks(doc: &editor_core::ProfileDoc, cfg: &ChecksConfig) -> ChecksReport {
         .expect("checks run over a completed evaluation")
 }
 
-/// The one finding of `report`, a count of pieces: where it sits, what it
-/// counted against what is stated, and the assertion it carries.
-fn pieces<'r>(
-    doc: &ProfileDoc,
-    report: &'r ChecksReport,
-) -> (
+/// A count of pieces, as [`pieces`] reads it.
+type Pieces<'r> = (
     &'r CheckFinding,
     (RecipeNodeId, Vec<u32>),
     (u32, u32),
     Option<&'r Quieting>,
-) {
+);
+
+/// The one finding of `report`, a count of pieces: where it sits, what it
+/// counted against what is stated, and the assertion it carries.
+fn pieces<'r>(doc: &ProfileDoc, report: &'r ChecksReport) -> Pieces<'r> {
     let [finding] = report.findings.as_slice() else {
         panic!("one finding: {report}")
     };

@@ -203,7 +203,10 @@ impl InterrogateError {
     /// each node as `doc` holds it now ([`crate::Doc::spoken`]). The door
     /// reads an evaluation alone, so the refusal holds ids, never a label.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(&self, doc: &crate::doc::Doc<P>) -> crate::Sentence {
+    pub fn spoken<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &crate::doc::Doc<P>,
+    ) -> crate::Sentence {
         crate::spoken::spoken_by(self, doc)
     }
 }
@@ -302,6 +305,46 @@ pub fn edge_frame<T: topo::AtRestPolicy + Decide>(
     name: &StableName,
 ) -> Result<Pose<T>, InterrogateError> {
     read(ev, at.into(), name, readback::edge_pose)
+}
+
+/// **Which plane, axis, point or direction does the entity I selected
+/// give?** — what a pose definition reading it alone
+/// ([`crate::pose::PoseDef::Plane`], [`crate::pose::PoseDef::Axis`],
+/// [`crate::pose::PoseDef::Point`]) evaluates to, by the evaluator's own
+/// read, in the space of the variable `at` names; a direction is a flat
+/// face's normal, or any other entity's axis's direction. `Ok(None)`
+/// where the entity has no such pose: a face on a curved carrier has no
+/// plane, a plane no axis.
+///
+/// What an authoring surface shows of a pick before it is written: the
+/// pose drawn is the pose the written definition has.
+///
+/// # Errors
+///
+/// The outer refusal is the name's, as [`face_frame`]'s, for a name of any
+/// kind but a whole body's. The inner one is the evaluator's, unaltered:
+/// what a definition reading the entity would fail with though its
+/// carrier has the pose — a read-back fault
+/// ([`crate::pose::PoseReadFault::Readback`]), or a direction too close
+/// to call.
+#[allow(clippy::type_complexity)]
+pub fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    ev: &Evaluation<T>,
+    at: impl Into<crate::At>,
+    name: &StableName,
+    kind: crate::VarKind,
+    tol: geom_core::Tol,
+) -> Result<Result<Option<crate::pose::PoseValue<T>>, crate::NodeErrorKind>, InterrogateError> {
+    let (var, table) = table_at(ev, at)?;
+    let keyed = match name.kind {
+        EntityKind::Face => key_in::<topo::FaceKey>(table, name).map(|(i, k)| (i, k.entity())),
+        EntityKind::Edge => key_in::<topo::EdgeKey>(table, name).map(|(i, k)| (i, k.entity())),
+        EntityKind::Vertex => key_in::<topo::VertexKey>(table, name).map(|(i, k)| (i, k.entity())),
+        EntityKind::Body => return Err(InterrogateError::WholeBody),
+    };
+    let (index, key) = keyed.map_err(|refusal| refusal.at(name.kind))?;
+    let body = ev.read_body(var, index)??;
+    Ok(crate::eval::entity_pose(body, key, kind, tol))
 }
 
 /// **What kind of carrier is the edge I selected?** — the named
@@ -605,7 +648,7 @@ pub(crate) fn member_value<'e, T: topo::AtRestPolicy + Decide>(
     member: &[u32],
 ) -> Option<(crate::VarId, u32, &'e crate::eval::NodeValue<T>)> {
     let (var, _) = table_at(ev, at).ok()?;
-    let members = &ev.result(ev.read_port(var)?.0)?.family()?.members;
+    let members = &ev.stand(ev.read_port(var)?.0).ok()?.family()?.members;
     let place = members.position(member)?;
     Some((var, u32::try_from(place).ok()?, &members.members[place].1))
 }
@@ -627,7 +670,8 @@ pub fn member_entity<T: topo::AtRestPolicy + Decide>(
     };
     let (node, port) = ev.read_port(var)?;
     let (values, own) = ev
-        .result(node)?
+        .stand(node)
+        .ok()?
         .family()?
         .members
         .members
@@ -834,9 +878,9 @@ pub(crate) fn node_output_body<T: topo::AtRestPolicy + Decide>(
 ) -> Result<Result<&crate::eval::Framed<T>, InterrogateError>, NodeStanding> {
     match ev.usable(at) {
         Ok(value) => Ok(output_body(&value.payload, index)),
-        Err(NodeStanding::Members { node }) => match ev.result(node) {
-            Some(crate::eval::NodeResult::Members(family)) => Ok(family_output_body(family, index)),
-            _ => unreachable!("a `Members` standing is a `Members` result"),
+        Err(NodeStanding::Members { node }) => match ev.stand(node) {
+            Ok(crate::eval::Stand::Family(family)) => Ok(family_output_body(family, index)),
+            _ => unreachable!("a `Members` standing stands as a family"),
         },
         Err(standing) => Err(standing),
     }

@@ -43,11 +43,14 @@ impl Depth {
 
 /// **A forwarded refusal's own ending**, read off its sentence: from its
 /// last `Recourse: ` on, or from the kernel's statement that there is
-/// none. `None` for a refusal that ends in neither.
+/// none. `None` for a refusal that ends in neither. For a refusal that
+/// holds its recourse nowhere but its words; one that answers it as a
+/// value is asked for it.
 pub(crate) fn ending(refusal: &crate::Sentence) -> Option<crate::Sentence> {
     ["Recourse: ", "There is no way through"]
         .into_iter()
-        .find_map(|opening| refusal.from_last(opening))
+        .find_map(|opening| refusal.split_last(opening))
+        .map(|(_, ending)| ending)
 }
 
 /// One user-facing finding: a subject, one story, and at most one
