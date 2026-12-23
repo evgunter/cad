@@ -2989,7 +2989,7 @@ impl Sweep {
                         .zip(&shared)
                         .map(|(&(i, j), sh)| match (wa.get(i), wb.get(j)) {
                             (Some(x), Some(y)) => format!(
-                                "{}#{i}x{}#{j}[{}]",
+                                "{}#{i}x{}#{j}[{}] {}.{}",
                                 kind(x),
                                 kind(y),
                                 if x.face == y.face {
@@ -3000,7 +3000,9 @@ impl Sweep {
                                     "none"
                                 } else {
                                     "vertex"
-                                }
+                                },
+                                crate::walk_trace::face_print(x.body, x.face, &x.surface),
+                                crate::walk_trace::face_print(y.body, y.face, &y.surface),
                             ),
                             _ => String::new(),
                         })
@@ -3147,14 +3149,14 @@ impl Sweep {
                             )),
                         }
                     };
-                    let probe_at = std::time::Instant::now();
+                    let probe_at = (std::time::Instant::now(), crate::walk_trace::cuts());
                     let asked = part_distance::ask(
                         (&x.face_read(false), &y.face_read(true)),
                         sh,
                         &mut Regions { read: &mut read },
                         self.band,
                     );
-                    crate::walk_trace::before(k, probe_at);
+                    crate::walk_trace::before(k, probe_at.0, probe_at.1);
                     #[cfg(test)]
                     let asked = ask_stand_in::read(asked, x.face, y.face);
                     // **A proved crossing outranks what an ask refuses**: a
@@ -3444,10 +3446,11 @@ fn walk<T: Real, Q: Question<T>>(
                     (r.outside, r.certified, r.discharged, r.splits, r.refused),
                     task.k,
                     task.pair.depth,
+                    crate::walk_trace::cuts(),
                 )
             });
             let went = q.pair(&mut w, task, x, y);
-            if let Some((at, dec, was, k, depth)) = probe {
+            if let Some((at, dec, was, k, depth, cuts)) = probe {
                 let r = &w.receipt;
                 let end = if r.outside > was.0 {
                     "outside"
@@ -3462,7 +3465,14 @@ fn walk<T: Real, Q: Question<T>>(
                 } else {
                     "other"
                 };
-                crate::walk_trace::task(k, depth, at, scope::decisions().saturating_sub(dec), end);
+                crate::walk_trace::task(
+                    k,
+                    depth,
+                    at,
+                    scope::decisions().saturating_sub(dec),
+                    cuts,
+                    end,
+                );
             }
             if went.is_break() {
                 w.receipt.abandoned += w.left + w.next.len();

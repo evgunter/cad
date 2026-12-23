@@ -44,8 +44,10 @@ struct Pair {
     what: String,
     ns: u128,
     before_ns: u128,
+    before_cuts: u64,
     tasks: u64,
     decisions: u64,
+    cuts: u64,
     deepest: u32,
     ends: BTreeMap<&'static str, (u64, u128)>,
     levels: Vec<u32>,
@@ -62,6 +64,37 @@ struct Ask {
 
 thread_local! {
     static OPEN: RefCell<Vec<Ask>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Spline cuts taken so far on this thread; `0` where nothing counts.
+pub(crate) fn cuts() -> u64 {
+    #[cfg(any(test, feature = "test-support"))]
+    return geom_core::spline::restrictions::total();
+    #[cfg(not(any(test, feature = "test-support")))]
+    0
+}
+
+/// A face as an ask reads it: its carrier and its boundary's points, so
+/// one face asked in two questions shows as one.
+pub(crate) fn face_print<T: geom_core::Real>(
+    body: &crate::Body<T>,
+    face: crate::FaceKey,
+    surface: &geom::Surface<geom_core::Interval>,
+) -> String {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    format!("{surface:?}").hash(&mut h);
+    let mut points: Vec<String> = body
+        .face(face)
+        .map(|f| {
+            f.boundary()
+                .map(|m| format!("{:?}", body.member_point(&m)))
+                .collect()
+        })
+        .unwrap_or_default();
+    points.sort();
+    points.hash(&mut h);
+    format!("{:08x}", h.finish() as u32)
 }
 
 /// An ask starts; asks nest.
@@ -98,15 +131,20 @@ fn table(tag: &str, ask: &Ask, verdict: &str) {
     ));
     let mut by: Vec<(usize, &Pair)> = ask.pairs.iter().enumerate().collect();
     by.sort_by_key(|(_, p)| core::cmp::Reverse(p.ns + p.before_ns));
-    for (k, p) in by.into_iter().take(12) {
+    for (k, p) in by
+        .into_iter()
+        .take(if tag == "END" { usize::MAX } else { 6 })
+    {
         put(&format!(
-            "  PAIR\t{}\t{k}\t{}\twalk {:.3}s before {:.3}s\ttasks {}\tdec {}\tdeep {}\tends {}\tlevels {:?}",
+            "  PAIR\t{}\t{k}\t{}\twalk {:.3}s before {:.3}s\ttasks {}\tdec {}\tcuts {}+{}\tdeep {}\tends {}\tlevels {:?}",
             ask.id,
             p.what,
             p.ns as f64 / 1e9,
             p.before_ns as f64 / 1e9,
             p.tasks,
             p.decisions,
+            p.before_cuts,
+            p.cuts,
             p.deepest,
             p.ends
                 .iter()
@@ -147,16 +185,24 @@ pub(crate) fn pairs(of: Vec<String>) {
 }
 
 /// Candidate `k`'s two asks before the walk took `at`.
-pub(crate) fn before(k: usize, at: Instant) {
+pub(crate) fn before(k: usize, at: Instant, cuts_were: u64) {
     OPEN.with(|o| {
         if let Some(p) = o.borrow_mut().last_mut().and_then(|a| a.pairs.get_mut(k)) {
             p.before_ns += at.elapsed().as_nanos();
+            p.before_cuts += cuts() - cuts_were;
         }
     });
 }
 
 /// One cell pair of candidate `k` is classified.
-pub(crate) fn task(k: usize, depth: u32, at: Instant, decisions: u64, end: &'static str) {
+pub(crate) fn task(
+    k: usize,
+    depth: u32,
+    at: Instant,
+    decisions: u64,
+    cuts_were: u64,
+    end: &'static str,
+) {
     OPEN.with(|o| {
         let mut o = o.borrow_mut();
         let Some(ask) = o.last_mut() else { return };
@@ -165,6 +211,7 @@ pub(crate) fn task(k: usize, depth: u32, at: Instant, decisions: u64, end: &'sta
             p.ns += ns;
             p.tasks += 1;
             p.decisions += decisions;
+            p.cuts += cuts() - cuts_were;
             p.deepest = p.deepest.max(depth);
             let e = p.ends.entry(end).or_default();
             e.0 += 1;
