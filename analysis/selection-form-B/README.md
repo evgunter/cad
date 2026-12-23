@@ -1,0 +1,55 @@
+# Designer B's probe: a well-posed f64 form of the torus gap
+
+A throwaway probe for the rounding-selection design fork, not kernel
+code. It is Python on IEEE doubles (the same arithmetic as `f64`; libm's
+sine and cosine may differ from Rust's by an ulp). Needs `mpmath`.
+
+- `gapform.py`: the form. `sweep(pose)` returns `('T'|'Z'|'U', info)`:
+  transverse, tangent, undecided. `sweep(pose, MA)` runs the same sweep
+  at 60 digits. `minimize(pose)` is a branch and bound on the banded
+  reading, used only for diagnosis. `load(paths)` reads pose lines.
+- `ref.py`: the reference. Critical points are located in `f64` on a
+  4,096-point grid with refinements (kinks, close pairs, the seam at
+  angle 0), and their values are taken at 60 digits. `reference(pose)`
+  returns `gap`, the least distance of a critical value from a level.
+  It still misses three roots closer than the grid.
+- `breakers.py`, `folds.py`: poses made to break the form. `folds.py`
+  solves `G' = G'' = 0` for a real fold. The family `merging critical
+  points` in `breakers.py` is mis-built (a noisy root count) and is
+  skipped by `summary.py` and `fam.py`.
+- `run.py <tag> <pose files>`, `runb.py <eps>`, `folds.py <eps>`: run a
+  set, judge it against the reference, pickle the rows. `regap.py`
+  re-judges pickles after a change to `ref.py`. `summary.py`, `fam.py`:
+  the tables in the report. `cond.py`: rounding of each decided length,
+  `f64` against 60 digits. `mpcheck.py`: `f64` verdicts against 60-digit
+  verdicts. `exhibit.py`: an early fold exhibit, superseded by `folds.py`.
+- `poses/*.txt.gz`: the poses today's sweep was asked, with today's
+  verdict, one `GAPDUMP` line each. `e12_def` and its like come from
+  `torus_gap` and `cone_torus_pose` in `geom-brep`'s tests at the named
+  eps and seed (`_A` are Designer A's two seeds); `sq_*` come from
+  `the_square_wall_arm_agrees_with_the_traced_section` in `topo`.
+
+A pose line's fields: core frame `c`, `a`, `u` and radius `R`; the
+spine kind with its axis line `o`, `d` and `r2` (circle) or `cos`, `sin`
+(cone); the radii `ra`, `rb`; the band `zero`, `esc`; today's verdict
+(`T`, `Z`, `U:<row>`).
+
+Example: `python3 run.py fz12 poses/e12_def.txt.gz poses/sq_1e-12_2.txt.gz`
+
+The lines were printed by this wrapper around `critical_gap` in
+`crates/geom-brep/src/pair_section/gap.rs` (not committed anywhere):
+
+```rust
+let res = critical_gap_inner(core, spine, [ra, rb], rows, band);
+if std::env::var_os("GAP_DUMP").is_some() && std::any::type_name::<T>() == "f64" {
+    let f = core.circle.frame();
+    let sp = match spine {
+        Spine::Line(l) => format!("LINE o={:?} d={:?}", l.origin, l.dir.get()),
+        Spine::Circle { axis, radius } => format!("CIRCLE o={:?} d={:?} r2={:?}", axis.origin, axis.dir.get(), radius),
+        Spine::Cone { axis, cos, sin } => format!("CONE o={:?} d={:?} cos={:?} sin={:?}", axis.origin, axis.dir.get(), cos, sin),
+    };
+    let v = match &res { Ok(Gap::Transverse) => "T".to_string(), Ok(Gap::Tangent { .. }) => "Z".to_string(), Err(e) => format!("U:{:?}", e.predicate) };
+    eprintln!("GAPDUMP c={:?} a={:?} u={:?} R={:?} {} ra={:?} rb={:?} zero={:?} esc={:?} verdict={}", f.origin(), f.axis(), f.u_ref(), core.circle.radius(), sp, ra, rb, band.zero(), band.escalate(), v);
+}
+res
+```
