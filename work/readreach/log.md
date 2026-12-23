@@ -84,3 +84,7 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 - **Argued down, with a doc fix: the door's ends leave out f64 members at a step.** A member is a real value (E12), and where an argument cancels exactly the door reads the real's side. The lane checks that no reader takes a structural choice from it that builds another body.
 - **Agreed:** `an-invalid-value-the-door-reads-defined-and-straddling-…` closes without Ev. E12 already puts validity through the door.
 - The pocket's door-shut pin reads (18, 31, 15) against (18, 33, 13) with PR 10148 applied, now merged. To be checked on main alone.
+
+## 2026-12-23 22:25Z: PR 9946 has merged; PR 9980 targets main (READREACH orchestrator)
+
+PR 9980 is retargeted, and its lane merges main in (two conflicts: the gather's row and `topo/src/props.rs`). Nothing outside the unit blocks it now: what is left is the fix pass and its checks.

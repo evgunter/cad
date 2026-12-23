@@ -10,7 +10,7 @@ Every read ERROR-DESIGN E12 names (a margin's sign, a value's validity, a select
 
 ## In flight (2026-12-23)
 
-1. **One view of a moving value's ends** (`readreach/one-view-of-ends`, on top of PR 9946). At `Sym`, a value that moves has its ends, its certified bracket, its validity and the lanes' bracket read all answered by the read door, computed once per node per leaf. It carries `bracket-reads-…`, `door-bracket-and-bracket-read-…`, and the validity and off-log halves of `a-validity-check-…` and `a-values-validity-…`; the P2 rows on a reported range and on chart windows are re-read when it lands.
+1. **One view of a moving value's ends** (`readreach/one-view-of-ends`, PR 9980). At `Sym`, a value that moves has its ends, its certified bracket, its validity and the lanes' bracket read all answered by the read door, computed once per node per leaf. It carries `bracket-reads-…`, `door-bracket-and-bracket-read-…`, and the validity and off-log halves of `a-validity-check-…` and `a-values-validity-…`; the P2 rows on a reported range and on chart windows are re-read when it lands.
 2. **Plain spellings**: landed (PR 9973). No spelling was removed: each serves a value that the door does not narrow (`Real::meet_readings` states the class).
 3. **Early forms**: landed (PR 9976).
 
