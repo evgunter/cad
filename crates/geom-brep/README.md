@@ -1701,7 +1701,13 @@ once by the face's placement, at a point decided clear of every boundary
 curve. A root joined to a span end by a run everywhere decided on the
 other object is that end's meeting, whatever its chord to the end; a
 root near an end with no such run, its chord to the end in the band's
-gap, escalates. A root's run to an end is the arc of the carrier
+gap, escalates. An end the band reads in its gap, neither on the
+other object nor decided off it, owns no meeting: it is owed a meeting
+that holds it or lies within the band's escalation width of it, and
+otherwise escalates on its own reading. A run with a point in the gap,
+an end included, or whose certificate did not finish, joins neither
+way, and a root whose place turns on such a run escalates over it.
+A root's run to an end is the arc of the carrier
 between them that passes no other end, the same arc however the root's
 parameter is named, so no answer rests on which copy names it: on an
 open carrier a root past an end has one run, to that end; on a closed
@@ -2078,9 +2084,11 @@ an open condition, the dihedral's sine of one sign and bounded away
 from zero on every stretch of the edge short of its ends, so a bound on
 how far the faces' normals and the carrier's tangent can turn across a
 stretch may carry a sign read at its end across it. Where the sine
-reaches the band at an end of the edge, that end is read one order
-down, as a side is read at its order of contact: the sine there is
-conceded at the band, as a distance within ε of the vertex, and its
+reaches the band at an end of the edge, or its arm closes there (a
+cone's ruling at its apex), that end is read one order
+down, as a side is read at its order of contact: the sine there (times
+the arm's closing factor, where the arm closes) is conceded at the
+band, as a distance within ε of the vertex, and its
 first order not zero there (one or two) is decided with the crease's
 sign; an end still undecided at order two is unread. The faces then
 close at that vertex: flat where the dihedral's cosine there is

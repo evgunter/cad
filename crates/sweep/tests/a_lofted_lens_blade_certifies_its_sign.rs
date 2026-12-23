@@ -140,6 +140,12 @@ const TUBE: f64 = 4.096e12;
 /// as an independent quadrature of its two walls measures it (its own
 /// rational de Boor and Gauss–Legendre per knot span, about a point on
 /// both caps' planes), `0.0346059453481`.
+///
+/// The bits at the default ε are pinned. Since PR 9719 (BOXFINISH, its
+/// item 1: `quad_lane::mid_pad` rounds the quadrature pad outward, and
+/// `carried` adds a face's carry pad with `add_up`) the pad reads
+/// `9.929642551531614e-7`, `1.85e-17` above (about 2.7 of the volume's ulps) the
+/// `9.92964255134658e-7` it read before; the volume did not move.
 #[test]
 fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
     let tol = Tol::witness();
@@ -175,7 +181,7 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
                     ),
                     (
                         0.034_605_955_568_629_22_f64.to_bits(),
-                        9.929_642_551_346_58e-7_f64.to_bits()
+                        9.929_642_551_531_614e-7_f64.to_bits()
                     ),
                     "the blade's bits at the default ε: {measured:?}"
                 );

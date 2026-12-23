@@ -35,7 +35,6 @@
 use pncad::document::Dimension;
 use pncad::profile::{ArcMode, TargetKind};
 use pncad::quantity::UnitDef;
-use pncad::topo::BooleanOp;
 
 use crate::props;
 use crate::vocab::vocabulary;
@@ -58,32 +57,7 @@ vocabulary! {
     pub(crate) const ALL;
 }
 
-/// The button a boolean operation is offered under — the KERNEL's enum
-/// and its own words, so what a user reads and what the node carries
-/// cannot drift into two vocabularies.
-///
-/// **A match, not a table**, and that is the whole of what holds this
-/// form to the kernel: [`BooleanOp`] is declared in `topo`, so no list
-/// written here can be projected from the declaration the way every
-/// [`crate::vocab::vocabulary`] list on this page is — but the
-/// declaration publishes `BooleanOp::ALL`, and the form draws one
-/// button per entry of it. A fourth operation therefore arrives in
-/// this form with no MEMBERSHIP edit here — it gets its button from
-/// the kernel's list, and its word from this match.
-///
-/// **The order is `ALL`'s**, which is the kernel's declaration order,
-/// and the type's own doc says that order carries no meaning. The form
-/// claims none for it either: it is the one order that cannot fall out
-/// of step with the vocabulary, which is worth more here than an
-/// arrangement a reader would have to maintain by hand.
-pub(crate) fn boolean_op_label(op: BooleanOp) -> &'static str {
-    match op {
-        BooleanOp::Union => "union",
-        BooleanOp::Intersect => "intersect",
-        BooleanOp::Subtract => "subtract",
-    }
-}
-
+pub(crate) use crate::combine::boolean_op_label;
 pub(crate) use crate::tree::split_half_label;
 
 vocabulary! {

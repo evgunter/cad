@@ -537,3 +537,23 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Ev:** closing an end on a collapsing arm extends the 9374 Q4 ruling, so it gets a one-line `[ev]` question on 9695 before merge.
 - 2026-12-21: PR 9707 (unread refusal) came back with 11 rows red, all caused by the refusal.
   - **Split:** the readings land now. The refusal waits as a patch, and its row reopens, blocked on the residue rows filed there.
+- 2026-12-23 — (GREEN, lane B, PR 9849) Filed two P2 rows from PR 9677's merge: `a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677` (sweep's arc wall and sheath read an arc rim's iso checks more often; both pinned red on it) and `split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677` (the split-edge row's fixtures hold no iso-image edge; pinned red). Re-blessed the two `a_swept_cusp_is_legal_at_rest` seam rows at PR 9514's whole-edge reader.
+- 2026-12-22: PR 9695 (cone arm) finished its fix round at e77abbad29 and is now `[ev]`.
+  - **Question to Ev:** may an edge's end at a cone's apex, where the arm closes and not the angle, be read by the 9374 Q4 end rule? On yes, merge as it stands.
+  - **CI:** the slow set is red on four rows only. I checked the log against the rows open on main: three `torus_ring_rows` at the filed counts, and `offer_rows`. They don't hold the merge.
+- 2026-12-23: PR 9707 (reader readings, without the refusal) is split and green at 858c94c341. It is in full review by two Opus reviewers.
+  - **Census:** the tour walk exits 0 and the skinned loft builds.
+  - **Merge order:** it conflicts with PR 9695 in `contact.rs` and `curvature_arm.rs`. Whichever lands second takes the merge.
+  - **Lapse, reported by the lane:** it pushed three temporary probe branches with `-f`. The lane says each push was a fast-forward, and the PR branch was not among them.
+  - **To delete by hand:** `embedsmooth/unread-refusal-dbg`, `-dbg2`, `-slow`, `-e12`, `-e6` and `-base`. The proxy refuses branch deletion.
+- 2026-12-23: merged PR 9695 (cone arm) and closed `the-reader-and-d1-read-a-cones-ruling-with-different-arms`.
+  - **Ev's answer to question 1:** "sounds good!". An edge's end at a cone's apex is read by the 9374 Q4 end rule.
+  - **CI at 3511428a2f:** red only on the four slow-set rows already open on main. I compiled the branch merged with current main before landing.
+  - **Demos:** not rerun after the review round. The walk on 9707, once it has merged main, covers both.
+  - **Unblocked:** `a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`, the P1 design row that waited on this. It is next for two designers.
+- 2026-12-23: PR 9707, review A: fix first. BLOCKER: `sine_bounds` reads a sine of 0/0 as a touch where a wall's normal vanishes along the row. MAJOR: `flat_net` reads equal wide intervals as one point. Review B is still out.
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.

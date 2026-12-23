@@ -1311,7 +1311,7 @@ impl<R> Unanswered<R> {
 ///
 /// The fault an attempt stopped the door with.
 pub fn read_in_turn<I, R, F>(
-    name: &'static str,
+    name: impl Names,
     attempts: impl IntoIterator<Item = I>,
     mut attempt: impl FnMut(I) -> Result<Result<Sign, Ended<R>>, F>,
 ) -> Result<Result<Sign, Unanswered<R>>, F> {
@@ -1368,10 +1368,11 @@ impl<R> Earlier<'_, R> {
     reason = "reader door, home: the reader door's own attempts, each run under a frame of its own"
 )]
 pub fn read_in_turn_after<I, R, F>(
-    name: &'static str,
+    name: impl Names,
     attempts: impl IntoIterator<Item = I>,
     mut attempt: impl FnMut(I, Earlier<'_, R>) -> Result<Result<Sign, Ended<R>>, F>,
 ) -> Result<Result<Sign, Unanswered<R>>, F> {
+    let name = name.predicate().name();
     let mut ended: Vec<(AttemptEnd, R)> = Vec::new();
     // Whether every ending so far is terminal: an undecided one on its
     // margin's flag, one declared unsettled never, an unread one that
@@ -1940,12 +1941,12 @@ pub fn decide_magnitude_reported<T: Decide, A: MarginTerms, N: Names>(
 /// The [`Indeterminate`] of the row left undecided, naming it: the far
 /// row in its band, quoting the floor, or a floor decided Zero beside a
 /// definite far row.
-pub fn decide_across<T: Decide>(
-    names: [&'static str; 2],
+pub fn decide_across<T: Decide, N: Names>(
+    names: [N; 2],
     datum: T,
     swing: T,
     band: Band,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, N::Escalation> {
     decide_across_reported(names, datum, swing, band).map(|(sign, _)| sign)
 }
 
@@ -1956,17 +1957,19 @@ pub fn decide_across<T: Decide>(
 /// # Errors
 ///
 /// As [`decide_across`].
-pub fn decide_across_reported<T: Decide>(
-    [far, floor]: [&'static str; 2],
+pub fn decide_across_reported<T: Decide, N: Names>(
+    [far, floor]: [N; 2],
     datum: T,
     swing: T,
     band: Band,
-) -> Result<(Sign, MarginDiag), Indeterminate> {
+) -> Result<(Sign, MarginDiag), N::Escalation> {
     let swing = swing.abs();
+    let far_key = far.predicate().name();
     let Decided { sign, margin } =
-        classify_quoting(far, Margin::of(datum.abs() + swing), band, |source| {
+        classify_quoting(far_key, Margin::of(datum.abs() + swing), band, |source| {
             quoting_floor(source, (datum.abs() - swing).max(T::zero()), band)
-        })?;
+        })
+        .map_err(|e| far.escalation(e, Mint(())))?;
     match sign {
         Sign::Zero => Ok((Sign::Zero, margin)),
         Sign::Positive => {
@@ -1977,7 +1980,7 @@ pub fn decide_across_reported<T: Decide>(
             })
         }
         Sign::Negative => unreachable!(
-            "`{far}` decided a far row Negative (margin {margin:e}, band ({:e}, {:e})): a \
+            "`{far_key}` decided a far row Negative (margin {margin:e}, band ({:e}, {:e})): a \
              magnitude plus a swing's magnitude is nonnegative by construction",
             band.zero(),
             band.escalate()
@@ -2025,16 +2028,12 @@ fn quoting_floor<T: Decide>(source: Indeterminate, floor: T, band: Band) -> Inde
 /// An [`Indeterminate`] carrying [`MarginKind::Invalid`](crate::MarginKind::Invalid) under `name`
 /// when `value` is poison: the same payload the classifier produces for
 /// a poisoned margin, because it is the same fact.
-pub fn gate_measured<T: Real>(
-    name: &'static str,
-    value: T,
-    band: Band,
-) -> Result<T, Indeterminate> {
+pub fn gate_measured<T: Real>(name: impl Names, value: T, band: Band) -> Result<T, Indeterminate> {
     if value.is_poison() {
         return Err(record_escalation(Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: Some(name),
+            predicate: Some(name.predicate().name()),
             terminal_sliver: false,
         }));
     }
@@ -3085,6 +3084,10 @@ impl Real for Probe {
 /// profile fillet constructor) runs at the recording scalar.
 #[cfg(feature = "probe")]
 impl Bounds for Probe {
+    fn ends(self) -> Option<crate::Ends> {
+        Bounds::ends(self.0)
+    }
+
     fn lo(self) -> f64 {
         self.0
     }

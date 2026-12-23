@@ -21,7 +21,7 @@
 //! no Q1 predicate, nothing semantic, is decided in this crate (crate
 //! docs; D9's "results a function of exact tests only").
 
-use geom_core::{Bounds, Point3, Vec3};
+use geom_core::{Bounds, Ends, Point3, Vec3};
 
 /// A coordinate axis — named, total, no index arithmetic (the linalg
 /// charter's no-indexing rule).
@@ -82,8 +82,10 @@ impl Aabb {
     /// vertex-extent constructor (planar faces and `Line` edges build
     /// their boxes from exactly this plus [`Aabb::padded`]).
     ///
-    /// `None` for an empty iterator (there is no empty-set box). Any
-    /// poisoned coordinate poisons the whole box (module docs).
+    /// `None` for an empty iterator (there is no empty-set box). A
+    /// coordinate that does not certify, poison among them, poisons the
+    /// whole box (module docs), which is never pruned: a clamped enclosure
+    /// does not say where the point is.
     ///
     /// Fold order is the iterator's order with a fixed left fold —
     /// min/max folds are order-insensitive in value, but the
@@ -91,25 +93,23 @@ impl Aabb {
     // sole-bounds: payload — the vertex-extent box constructor: every `geom` box funnels into it
     // and the endpoints go into an f64 `Aabb` and stop
     pub fn from_points<T: Bounds>(points: impl IntoIterator<Item = Point3<T>>) -> Option<Self> {
-        let mut it = points.into_iter();
-        let first = it.next()?;
-        let mut b = Self {
-            min_x: first.x.lo(),
-            min_y: first.y.lo(),
-            min_z: first.z.lo(),
-            max_x: first.x.hi(),
-            max_y: first.y.hi(),
-            max_z: first.z.hi(),
-        };
-        for p in it {
-            b.min_x = pmin(b.min_x, p.x.lo());
-            b.min_y = pmin(b.min_y, p.y.lo());
-            b.min_z = pmin(b.min_z, p.z.lo());
-            b.max_x = pmax(b.max_x, p.x.hi());
-            b.max_y = pmax(b.max_y, p.y.hi());
-            b.max_z = pmax(b.max_z, p.z.hi());
-        }
-        Some(b.whole_poison())
+        let ends = |x: T| x.ends().map_or((f64::NAN, f64::NAN), Ends::pair);
+        points
+            .into_iter()
+            .map(|p| {
+                let ((min_x, max_x), (min_y, max_y), (min_z, max_z)) =
+                    (ends(p.x), ends(p.y), ends(p.z));
+                Self {
+                    min_x,
+                    min_y,
+                    min_z,
+                    max_x,
+                    max_y,
+                    max_z,
+                }
+                .whole_poison()
+            })
+            .reduce(|b, p| b.hull(&p))
     }
 
     /// The hull of two boxes (used for internal-node boxes; poison
