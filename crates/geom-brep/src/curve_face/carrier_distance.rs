@@ -224,9 +224,8 @@ pub enum RunReading {
     /// with the diagnosis [`Between::Undecided`] carries.
     Uncertified(Option<geom_core::Indeterminate>),
     /// The surface has no distance here (a spline, and a cone but for a
-    /// line's run): no run is
-    /// read, and an end rule reads its chords alone, as it always has
-    /// there.
+    /// line's run): no run is read, and an end rule reads its chords alone,
+    /// as it always has there.
     Unread,
 }
 
