@@ -25,3 +25,7 @@ The direction is safe: no side is named. The rest is `Undecided Cuts`, and it ne
 So it is neither the station's box nor a far origin. It is no part of the near-stops question either: every stop of this face carries an error, and the station is placed at it.
 
 **What would mend it.** Two distinct rulings of one cone meet at the apex and nowhere else. An edge along a ruling, decided off the leg's ruling at the station, has no crossing with the leg short of the apex, and a leg toward the apex ends there open. `region::landings` could answer *no landing* for that pair from the kinds alone, with no search.
+
+**What the argument has to hold for (EMBED orchestrator, 2026-12-23).** The edge as stored is a line within its error of a ruling, not a ruling. At 1e-8 rad an error of 1e-9 moves its crossing with the station's ruling by up to 0.1 along it, so on the leg toward the apex the kinds alone do not say there is none. On the leg away from the apex the edge lies wholly behind the station. The unit is `embed/cone-door-two-rulings`.
+
+**Review tier: dual, letter M** (EMBED orchestrator, 2026-12-23, before any draw): a mistake is a silent wrong side, in the door every curved placement on a cone asks, on a short argument.
