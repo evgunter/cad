@@ -2315,6 +2315,113 @@ impl DocSession {
             .collect()
     }
 
+    /// **Each requirement's row that has an answer or is owed one**
+    /// ([`NodeRow::requirement`]), in document order, by the door every
+    /// row is built through ([`Self::node_rows`]): what the toolbar's
+    /// `checks:` badge counts, the Checks window lists and the picture
+    /// marks. Empty before a run lands.
+    pub fn requirement_rows(&self) -> Vec<(RecipeNodeId, NodeRow)> {
+        let Some(run) = &self.derived.landed else {
+            return Vec::new();
+        };
+        let mut held = run
+            .doc
+            .ids()
+            .into_iter()
+            .filter_map(|id| Some((id, run.doc.node(id)?)))
+            .filter(|(_, node)| matches!(node, Node::Assertion(_)))
+            .peekable();
+        if held.peek().is_none() {
+            return Vec::new();
+        }
+        let index = run.doc.read_index();
+        let mut rows: Vec<(RecipeNodeId, NodeRow)> = held
+            .map(|(id, node)| {
+                let row = nodes::row(
+                    &run.doc,
+                    &index,
+                    id,
+                    node,
+                    Some(&run.evaluation),
+                    self.part_files(),
+                );
+                (id, row)
+            })
+            .collect();
+        self.dress(Some(run), rows.iter_mut().map(|(_, row)| row));
+        rows.retain(|(_, row)| row.requirement().is_some());
+        rows
+    }
+
+    /// **What each broken requirement among `rows` is about, for the
+    /// picture to mark** ([`crate::marks::site`]): the faces its answer
+    /// names (the pair too close together, the two faces that cross),
+    /// and the faces, edges and vertices it was asked of. One asked of
+    /// whole bodies whose answer names no face, as a count of solids,
+    /// names the body.
+    pub fn broken_sites(&self, rows: &[(RecipeNodeId, NodeRow)]) -> Vec<crate::marks::BrokenSite> {
+        use crate::marks::{BrokenSite, SiteEntity};
+        use editor_core::names::{EntityKey, EntityRef};
+        let Some(run) = &self.derived.landed else {
+            return Vec::new();
+        };
+        let eval = &*run.evaluation;
+        let named = |((node, body), key): ((RecipeNodeId, u32), pncad::topo::FaceKey)| {
+            let (read, entity) = eval.entity_read(
+                node,
+                EntityRef {
+                    body,
+                    key: EntityKey::Face(key),
+                },
+            )?;
+            Some(SiteEntity {
+                output: eval.read_port(read),
+                name: Some(eval.table(read)?.name_of(&entity)?.clone()),
+            })
+        };
+        let asked = |var: VarId| match run.doc.selection(var) {
+            Some(select) => select
+                .names
+                .iter()
+                .map(|name| SiteEntity {
+                    output: eval.read_port(select.body.read),
+                    name: Some(name.clone()),
+                })
+                .collect(),
+            None => vec![SiteEntity {
+                output: eval.read_port(var),
+                name: None,
+            }],
+        };
+        rows.iter()
+            .filter(|(_, row)| {
+                row.requirement()
+                    .is_some_and(|held| held.judged() == nodes::Judged::Broken)
+            })
+            .map(|(id, row)| {
+                let mut entities: Vec<SiteEntity> = match &row.readout {
+                    Some(nodes::Readout::Clearance(cleared)) => {
+                        cleared.faces().into_iter().filter_map(named).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                for entity in nodes::asked_of(&run.doc, *id).into_iter().flat_map(asked) {
+                    if !entities.contains(&entity) {
+                        entities.push(entity);
+                    }
+                }
+                // A body is named only where no part of one is.
+                if entities.iter().any(|entity| entity.name.is_some()) {
+                    entities.retain(|entity| entity.name.is_some());
+                }
+                BrokenSite {
+                    requirement: *id,
+                    entities,
+                }
+            })
+            .collect()
+    }
+
     /// **The recipe graph of the shown document** ([`RecipeGraph`]),
     /// each box wearing its node's row ([`Self::node_rows`]).
     pub fn recipe_graph(&self) -> RecipeGraph {

@@ -641,8 +641,10 @@ fn draw_placed<R>(
 
 /// What a callout says, and what it is drawn with.
 struct CalloutWords<'a> {
-    title: &'a pncad::document::Sentence,
+    title: pncad::document::Sentence,
     headline: pncad::document::Sentence,
+    /// What the hover of the control that puts it away says.
+    put_away: &'static str,
     offers: &'a [crate::recourse::Offer],
     doc: &'a pncad::document::Doc<pncad::document::ProfileProgram>,
     notation: crate::props::Notation,
@@ -688,7 +690,7 @@ fn callout_contents(
                             ui.set_max_width(title);
                             crate::widgets::sentence(
                                 ui,
-                                words.title,
+                                &words.title,
                                 words.doc,
                                 Some((words.theme, crate::frame::Tone::Actionable)),
                             )
@@ -696,7 +698,7 @@ fn callout_contents(
                         .inner;
                     let close = ui
                         .small_button(PUT_AWAY)
-                        .on_hover_text("put this callout away until the failure changes")
+                        .on_hover_text(words.put_away)
                         .clicked();
                     (followed, close)
                 })
@@ -733,6 +735,29 @@ fn callout_contents(
         .inner
 }
 
+/// **What the overflow line counts**, by which callouts found no place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Uncalled {
+    /// Failures alone.
+    Failures,
+    /// Broken requirements alone.
+    Requirements,
+    /// Some of each.
+    Both,
+}
+
+impl Uncalled {
+    /// `count` of them, as the line leads with it.
+    fn counted(self, count: usize) -> String {
+        let plural = if count == 1 { "" } else { "s" };
+        match self {
+            Self::Failures => format!("and {count} more failure{plural}:"),
+            Self::Requirements => format!("and {count} more broken:"),
+            Self::Both => format!("and {count} more:"),
+        }
+    }
+}
+
 /// The height of the overflow line inside its frame: one row, whatever
 /// its names are written in.
 fn overflow_row(style: &egui::Style) -> f32 {
@@ -741,23 +766,20 @@ fn overflow_row(style: &egui::Style) -> f32 {
 }
 
 /// **The overflow line's contents: one row of `size` in `frame`**. It
-/// leads with how many failures have no callout, then a link to each as
+/// leads with how many have no callout, the `what` of them, then a link to each as
 /// far as they fit, the first that does not cut with "…". Its hover
 /// names them all. Answers the link clicked, by its place in `names`.
 fn overflow_contents(
     ui: &mut egui::Ui,
     frame: egui::Frame,
     size: egui::Vec2,
+    what: Uncalled,
     names: &[&String],
 ) -> Option<usize> {
     frame
         .show(ui, |ui| {
             let (row, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-            let count = format!(
-                "and {} more failure{}:",
-                names.len(),
-                if names.len() == 1 { "" } else { "s" }
-            );
+            let count = what.counted(names.len());
             let every = names
                 .iter()
                 .map(|name| name.as_str())
@@ -832,7 +854,8 @@ fn overflow_contents(
         .inner
 }
 
-/// The area the callout of `node`'s failure is drawn in.
+/// The area the callout of `node`, a failure or a broken requirement,
+/// is drawn in.
 pub(crate) fn callout_area(node: RecipeNodeId) -> egui::Id {
     egui::Id::new(("failure callout", node))
 }
@@ -2475,6 +2498,7 @@ impl ViewerBehavior<'_> {
         let areas = self
             .failed_rows
             .iter()
+            .chain(self.requirements)
             .map(|(node, _)| callout_area(*node))
             .chain([overflow_area()]);
         ui.ctx().memory(|memory| {
@@ -2696,6 +2720,10 @@ impl ViewerBehavior<'_> {
     /// Each can be put away until its failure changes. Every word is the
     /// failure value's, its offers the frame's failed row's
     /// ([`ViewerBehavior::failed_rows`]).
+    ///
+    /// **A broken requirement has a callout of the same kind**, after the
+    /// failures': its name and "is broken", what was asked and what was
+    /// found ([`crate::nodes::Requirement::said`]), and no offer.
     fn failure_callouts(
         &mut self,
         ui: &mut egui::Ui,
@@ -2723,8 +2751,7 @@ impl ViewerBehavior<'_> {
         let width = (room - frame.total_margin().sum().x).clamp(0.0, CALLOUT_WIDTH);
         // Gather: each failure not put away, its words, its anchor on
         // the picture, and its size.
-        let mut shown: Vec<(RecipeNodeId, CalloutWords<'_>, String, egui::Id)> = Vec::new();
-        let mut wanted: Vec<CalloutWanted> = Vec::new();
+        let mut called: Vec<(RecipeNodeId, CalloutWords<'_>, String)> = Vec::new();
         for (node, row) in self.failed_rows {
             // failure-read: admitted — `failure_callouts` draws the failure value's title and
             // headline and the row's offers at the site (GUI-DESIGN G6), never words of its own;
@@ -2739,11 +2766,47 @@ impl ViewerBehavior<'_> {
             let line = failure
                 .line(pncad::geom_core::Notation::CANONICAL)
                 .to_string();
-            let put_away = egui::Id::new(("failure callout put away", *node));
+            let words = CalloutWords {
+                title: failure.title.clone(),
+                headline: failure.headline(notation),
+                put_away: "put this callout away until the failure changes",
+                offers: &row.offers,
+                doc,
+                notation,
+                theme: &theme,
+            };
+            called.push((*node, words, line));
+        }
+        let by = pncad::document::Speaker::of(doc);
+        for (node, row) in self.requirements {
+            let Some(held) = row
+                .requirement()
+                .filter(|held| held.judged() == crate::nodes::Judged::Broken)
+            else {
+                continue;
+            };
+            let words = CalloutWords {
+                title: pncad::document::sentence!(
+                    by.node(*node),
+                    format_args!(" is {}", held.judged().word())
+                ),
+                headline: held.said(notation).into(),
+                put_away: "put this callout away until the requirement's answer changes",
+                offers: &[],
+                doc,
+                notation,
+                theme: &theme,
+            };
+            called.push((*node, words, held.said(crate::props::Notation::CANONICAL)));
+        }
+        let mut shown: Vec<(RecipeNodeId, CalloutWords<'_>, String, egui::Id)> = Vec::new();
+        let mut wanted: Vec<CalloutWanted> = Vec::new();
+        for (node, words, line) in called {
+            let put_away = egui::Id::new(("failure callout put away", node));
             if ctx.data(|data| data.get_temp::<String>(put_away)) == Some(line.clone()) {
                 continue;
             }
-            let anchor = match self.site.anchors.get(node) {
+            let anchor = match self.site.anchors.get(&node) {
                 Some(&[x, y, z]) => match viewport.aspect().map(|aspect| {
                     self.camera
                         .project(pncad::geom_core::Point3::new(x, y, z), aspect)
@@ -2773,23 +2836,15 @@ impl ViewerBehavior<'_> {
                 },
                 None => None,
             };
-            let id = callout_area(*node);
-            let words = CalloutWords {
-                title: &failure.title,
-                headline: failure.headline(notation),
-                offers: &row.offers,
-                doc,
-                notation,
-                theme: &theme,
-            };
+            let id = callout_area(node);
             wanted.push(CalloutWanted {
                 size: laid_out_size(&ctx, id, |ui| {
                     callout_contents(ui, frame, width, &words, &|_| None);
                 }),
                 stands: anchor.map_or(Stands::Docked, Stands::Over),
-                sited: self.site.anchors.contains_key(node),
+                sited: self.site.anchors.contains_key(&node),
             });
-            shown.push((*node, words, line, id));
+            shown.push((node, words, line, id));
         }
         if shown.is_empty() {
             return;
@@ -2835,8 +2890,17 @@ impl ViewerBehavior<'_> {
         if !said.is_empty() {
             let named: Vec<&String> = said.iter().map(|&i| &names[i]).collect();
             let size = line_place.size() - frame.total_margin().sum();
+            let broken = said
+                .iter()
+                .filter(|&&i| self.site.broken.contains(&nodes[i]))
+                .count();
+            let what = match broken {
+                0 => Uncalled::Failures,
+                all if all == said.len() => Uncalled::Requirements,
+                _ => Uncalled::Both,
+            };
             let followed = draw_placed(&ctx, overflow_area(), line_place, rect, |ui| {
-                overflow_contents(ui, frame, size, &named)
+                overflow_contents(ui, frame, size, what, &named)
             });
             if let Some(k) = followed {
                 self.ops.push(crate::session::SessionOp::Follow(
