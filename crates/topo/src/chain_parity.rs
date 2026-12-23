@@ -130,6 +130,7 @@ pub(crate) fn read_side(question: &'static str, read: impl FnOnce() -> Side) -> 
         Ok(_) => Side::Out,
         // reader_door: door — the question's own escalation, handed on as the side undecided
         Err(Unanswered::Escalated { escalation, .. }) => Side::Near(Some(escalation)),
+        // reader_door: door — no margin to record: the side undecided, the caller's to refuse
         Err(Unanswered::Unrecorded { .. }) => Side::Near(None),
     }
 }
