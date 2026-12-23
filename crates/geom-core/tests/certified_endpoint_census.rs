@@ -953,13 +953,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        469,
+        470,
         193,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
          that row's to say; the eleven are inside this count). \
-         the reads that ask are each read behind their own `is_certified()`: the side \
+         the reads that ask are each read behind their own `is_certified()`: a strip's \
+         width (`Strips::of`), the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
          read behind its rise, decided at the funnel, and the cell's far side beside it, \

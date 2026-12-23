@@ -2,10 +2,12 @@
 id: the-sheets-overlap-and-the-touch-concede-a-chart-length-so-on-a-large-curved-face-they-pass-epsilon
 kind: issue
 title: The sheet's overlap, the touch, the cover and the reach drop a strip of a curved face in one cell that only the neighbouring cell reads back, and past K epsilon in metres the neighbour's pair need not be asked
-status: open
+status: closed
 opened: 2026-12-23
 priority: P2
 cost: M
+branch: embedgate/chart-slack
+closed: 2026-12-23
 ---
 
 
@@ -80,3 +82,38 @@ name the strip and drop nothing.
 `the-reach-and-the-cover-grant-few-ulps-at-the-cells-scale-on-a-periodic-axis-where-the-sheet-reads-a-turns`
 and `the-touch-rounds-its-own-slack-and-admits-a-cell-past-chart-slack`
 are on the same slacks' sizes in the chart, not in metres.
+
+## Closed
+
+By `embedgate/chart-slack`. A strip is dropped only to a quarter of the
+band's escalation in metres, by the chart's greatest speed over the cell
+(`Strips`): at one point at most four lie together, one on each axis on
+each of the two faces. The argument and its limit are in `injective.rs`'s
+module docs ("A dropped strip is the neighbouring cell's."), and each
+reader has rows for the pairing, certificate included, and for the limit
+(`presentation_rows`).
+
+**No line in the neighbour's reach** does not arise within the limit: an
+edge is left out of a cell's reach only where it is decided clear of the
+cell's ball by the same escalation, and the strip is narrower.
+
+**A cell narrower than a strip** was a second gap, met in writing the
+argument, and is closed with it: such a cell was not widened over the
+strip, `covered` read any span that its strips use up as covered, and
+`sheets` read it as missing the face anywhere on a periodic axis. The walk
+stops at `2^-40` of a window's area, so a face a few millimetres across on
+a radius past about 1e5 has such cells. None was found on a body.
+
+**On a body** (one bounded try, with the limit in and out): a closed block
+whose top is an L-shaped cylinder patch at the chart angle 6.28, and whose
+raised part has a tooth dipping 1e-6 through it, 8e-9 beside the notch's
+line, at the default ε. No wrong certificate:
+
+- up to `R = 5e5` it builds. At 5e5 tier 3 passes it and the verdict door
+  refuses it either way (`Sliver`: the tooth's edge is within the band's
+  escalation of the face beside what they share);
+- from `R = 7e5` its arcs on the cylinder are not certified within ε
+  (`DescriptionUncertified`), short of the 9e5 where one strip passes `Kε`.
+
+Two strips together pass it from about 4.5e5, so this is a reading of one
+body and not a proof that none exists.

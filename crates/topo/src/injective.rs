@@ -97,13 +97,13 @@
 //! and the extent alike, and an extent wraps where it spans a whole turn
 //! ([`whole_turn`]):
 //!
-//! - **the sheet's overlap** ([`sheets`]): a cell overlapping a copy of
-//!   the face's extent on a periodic axis by no more than
+//! - **the sheet's overlap** ([`sheets`]): a cell over the end of a copy
+//!   of the face's extent on a periodic axis by no more than
 //!   [`chart_slack`], or than a strip ([`Strips`], below), meets none of
-//!   it. A whole-turn window is a turn's
-//!   enclosure wide, so a cell at its end holds a sliver of the next copy
-//!   that is the window's start again. On an axis with no period the
-//!   overlap is read exactly. A span of boxes lies on a sphere's or a
+//!   it. A whole-turn window is a turn's enclosure wide, so a cell at its
+//!   end holds a sliver of the next copy that is the window's start again.
+//!   On an axis with no period the overlap is read exactly. A span of
+//!   boxes lies on a sphere's or a
 //!   spindle's canonical sheet ([`on_canonical_sheet`]) to [`chart_slack`]
 //!   of its singular latitudes, as a box of a row reaching a pole runs
 //!   past it by its own width. [`vacuous`] reads the cell clipped to the
@@ -258,9 +258,10 @@
 //! So a reader that finds a cell vacuous on a line a rounding inside it
 //! has to take its slack from [`Strips`], and rests on the cell beside it
 //! being widened to that line. The sheet's extent past a pole
-//! ([`on_canonical_sheet`]) is held to the same share: what it passes is
-//! read by the face's own cell at the pole, which runs out to the
-//! extent's end.
+//! ([`on_canonical_sheet`]) is held to the same share, and drops nothing:
+//! the cells and the extent run out to the rows' own end. (Where the face
+//! holds the pole as a vertex, its extent is first moved to the pole, by
+//! the band.)
 //!
 //! What a pole or a cluster of one row's copies concedes to the one-chart
 //! reading, below, no other cell reads back, so that is held to the band
@@ -28720,26 +28721,37 @@ mod presentation_rows {
         }
     }
 
-    /// **An extent past a pole is on the sheet only to the same share.** A
-    /// sphere face whose rows pass the pole's latitude by nine tenths of
-    /// the sheet's slack: on the canonical sheet where that is just within
-    /// a quarter of the band's escalation, and not where it is just past.
+    /// **An extent past a pole is on the sheet only to the same share, and
+    /// the cell at its end holds what is past.** A sphere cap whose rows
+    /// pass the pole's latitude by nine tenths of the sheet's slack: read
+    /// on the canonical sheet, out to the rows' own end, where that is just
+    /// within a quarter of the band's escalation, and with no bound in `v`
+    /// where it is just past.
     ///
-    /// *Breaks if* the sheet is read by its angle alone.
+    /// *Breaks if* the sheet is read by its angle alone, or the extent is
+    /// cut at the pole.
     #[test]
     fn an_extent_past_a_pole_is_on_the_sheet_only_to_its_share() {
         let past = 0.9 * chart_slack(&[]);
-        let over = [(0.0, 1.0), (0.0, core::f64::consts::FRAC_PI_2 + past)];
+        let top = core::f64::consts::FRAC_PI_2 + past;
         let share = band().escalate() / 4.0;
-        for (part, on) in [(0.9, true), (1.1, false)] {
-            let Surface::Sphere { frame, .. } = sphere_at(0.0) else {
+        for (part, on) in [(0.9, Sheet::Within(CAP_V, top)), (1.1, Sheet::Free)] {
+            let Surface::Sphere { frame, .. } = unit_sphere() else {
                 unreachable!("a sphere")
             };
             let s = Surface::Sphere {
                 frame,
                 radius: geom::Radius::fixture(iv0(part * share / past), geom_core::Tol::witness()),
             };
-            assert_eq!(on_canonical_sheet(&s, over, band()), on, "{part} of it");
+            assert_eq!(
+                sheet_of(
+                    &s,
+                    &polar_cap((CAP_V, top), true),
+                    ((0.0, 3.0e-3), (1.5, top))
+                ),
+                Ok(Some([Sheet::Free, on])),
+                "{part} of it"
+            );
         }
     }
 
