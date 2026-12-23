@@ -6421,7 +6421,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
             face,
             error: Box::new(ReplaceFaceError::ReanchorPastCarrierEnd {
                 edge: topo::EdgeKey::default(),
-                gap: 0.25,
+                gap: topo::EndGap::Measured(0.25),
             }),
         },
     ));
@@ -6773,7 +6773,10 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
             ),
             (
                 "ReanchorPastCarrierEnd",
-                R::ReanchorPastCarrierEnd { edge, gap: 0.25 },
+                R::ReanchorPastCarrierEnd {
+                    edge,
+                    gap: topo::EndGap::Measured(0.25),
+                },
             ),
             (
                 "ReanchorCollapse",
