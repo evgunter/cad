@@ -653,8 +653,9 @@ fn a_path_across_a_spline_bounded_cylinder_island_reads_the_membership_parity() 
 /// crossings on the surface only for an arc on it, and an arc fifty bands
 /// off a cylinder reads hundreds of wrong parities in a few thousand
 /// paths (the dual review of PR 5894). So a closed-form arc's door makes
-/// none, and a section's arc is refused where its component holds no
-/// certificate.
+/// none, and a section's arc is refused where its component is a fitted
+/// one, its cells read, stripped of its certificate. A closed form holds
+/// neither, and lies on the surface by its form: its arc is made.
 #[test]
 fn a_spline_arc_is_made_only_on_its_evidence() {
     let net = geom::NurbsCurve3::new(
@@ -668,7 +669,7 @@ fn a_spline_arc_is_made_only_on_its_evidence() {
         LoopArc::of(&curve, (0.0, 1.0)).is_none(),
         "the closed-form door makes no spline arc"
     );
-    let uncertified = geom_brep::CarriedComponent {
+    let closed_form = geom_brep::CarriedComponent {
         carrier: curve.clone(),
         span: (0.0, 1.0),
         shape: geom_brep::ComponentShape::Open {
@@ -683,8 +684,21 @@ fn a_spline_arc_is_made_only_on_its_evidence() {
         runs: Vec::new(),
     };
     assert!(
-        SplineArc::of_section(&uncertified, &curve, (0.0, 1.0)).is_none(),
-        "a component with no certificate gives no spline arc"
+        SplineArc::of_section(&closed_form, &curve, (0.0, 1.0)).is_some(),
+        "a closed form's arc is made"
+    );
+    let stripped = geom_brep::CarriedComponent {
+        boxes: vec![geom_brep::PadBox {
+            lo: [0.0; 3],
+            hi: [0.5, 0.5, 0.0],
+            pad: 0.0,
+            node: None,
+        }],
+        ..closed_form
+    };
+    assert!(
+        SplineArc::of_section(&stripped, &curve, (0.0, 1.0)).is_none(),
+        "a fitted component with no certificate gives no spline arc"
     );
 }
 

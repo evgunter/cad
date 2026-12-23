@@ -54,13 +54,25 @@
 //! `h = (t₁ − t₀)/2`, `cosh h = (E₁/E₀ + E₀/E₁)/2`, and the span is the
 //! rational quadratic Bézier on the two ends and that shoulder with
 //! weights `(1, cosh h, 1)`: the weight that puts its mid-parameter
-//! point on the section's point at `(t₀ + t₁)/2`. **A window is cut
-//! into `2^k` spans equal in `t`, for the least `k` that brings each
-//! span's weight to at most [`SPAN_WEIGHT_MAX`]** (`√2`, the reciprocal
-//! of a quarter circle's weight), each break's `E` the geometric mean of
-//! its neighbours'. The spans carry one weight, and the hyperbola's
-//! boosts map each to the next, so with unit knot spacing the arc is
-//! `C¹` across its double interior knots.
+//! point on the section's point at `(t₀ + t₁)/2`. **One span is the arc
+//! at any length**, and is what an edge needs: a break between two spans
+//! is a double knot, which an edge's carrier may not hold inside it (its
+//! `C¹` is read off its knots, `docs/DESIGN.md` `[topology]`), though the
+//! arc is smooth there.
+//!
+//! What a heavy span costs is its parameter's resolution. Its weights
+//! are positive, so its points round as a convex combination does, to a
+//! few ulps of the control points at any weight. But it leaves an end at
+//! `2·cosh h` times the end tangent's length a unit of parameter, so an
+//! ulp of the parameter moves a point near an end by that many ulps. So
+//! **a window is cut into `2^k` spans equal in `t`, for the least `k`
+//! that brings each span's weight to at most [`SPAN_WEIGHT_MAX`]**, each
+//! break's `E` the geometric mean of its neighbours'. The spans carry
+//! one weight, and the hyperbola's boosts map each to the next, so with
+//! unit knot spacing the arc's first derivative is continuous across its
+//! breaks. A window that is cut runs past about a thousand times its
+//! vertex's own distance `b`: a plane a millimetre off the apex of a cone
+//! a metre long.
 
 //! # The window
 //!
@@ -89,8 +101,11 @@ use geom_core::{
 use crate::dihedral::{decide, decide_reported};
 use geom_core::Decide;
 
-/// The largest weight a hyperbolic span is minted with (module docs).
-pub const SPAN_WEIGHT_MAX: f64 = core::f64::consts::SQRT_2;
+/// The largest weight a hyperbolic span is minted with (module docs):
+/// at `2¹⁰` an ulp of the parameter moves a point near a span's end by
+/// at most `2⁻⁴²` of its end tangent's length, under a picometre on an
+/// arc of metres.
+pub const SPAN_WEIGHT_MAX: f64 = 1024.0;
 
 /// Which open conic a plane×cone section is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -709,13 +724,13 @@ impl<T: Decide> ConicBranch<T> {
 
 /// The most halvings a hyperbolic window takes: a window whose ends'
 /// `E = e^{t/2}` are finite has `|t₁ − t₀| < 1420`, and `2¹⁶` spans of
-/// weight `√2` cover `2¹⁶·2·acosh √2 > 10⁵` of `t`. A weight still not
-/// read at or under `√2` past them is not a finite window's
+/// weight [`SPAN_WEIGHT_MAX`] cover `2¹⁶·2·acosh 2¹⁰ > 9·10⁵` of `t`. A
+/// weight still not read at or under it past them is not a finite window's
 /// ([`ConicArcError::SpansUnsettled`]).
 const MAX_HALVINGS: u32 = 16;
 
-/// **The least `k` whose `2^k` equal spans each weigh at most `√2`**, for
-/// a whole span of weight `weight`: `cosh(h/2) = √((cosh h + 1)/2)` per
+/// **The least `k` whose `2^k` equal spans each weigh at most
+/// [`SPAN_WEIGHT_MAX`]**, for a whole span of weight `weight`: `cosh(h/2) = √((cosh h + 1)/2)` per
 /// halving. A count is structure, a heuristic's choice on the sign alone
 /// (ledger row F36). **At a tie the span halves once more**, an exact
 /// zero included: sound, since a halving doubles the span count and
@@ -786,19 +801,19 @@ mod tests {
 
     use super::{SPAN_WEIGHT_MAX, halvings_to_settle};
 
-    /// **F36's tie halves once more.** A span weighing exactly `√2` at
-    /// `f64` is a decided zero against [`SPAN_WEIGHT_MAX`], and an
-    /// enclosure astride `√2` is undecided: each halves once, doubling
-    /// the span count, where the float below `√2` settles at once. None
+    /// **F36's tie halves once more.** A span weighing exactly the
+    /// maximum at `f64` is a decided zero against [`SPAN_WEIGHT_MAX`], and
+    /// an enclosure astride it is undecided: each halves once, doubling
+    /// the span count, where the float below it settles at once. None
     /// of it reaches the verdict log. Red where the tie reads settled.
     #[test]
-    fn a_span_weighing_root_two_or_astride_it_halves_once_more() {
+    fn a_span_weighing_the_maximum_or_astride_it_halves_once_more() {
         let bracket = Bracket::open();
         let below = f64::from_bits(SPAN_WEIGHT_MAX.to_bits() - 1);
         assert_eq!(halvings_to_settle(below).unwrap(), 0);
-        assert_eq!(halvings_to_settle(SPAN_WEIGHT_MAX).unwrap(), 1, "exact √2");
+        assert_eq!(halvings_to_settle(SPAN_WEIGHT_MAX).unwrap(), 1, "exact");
         let astride = Interval::from_bounds(below, f64::from_bits(SPAN_WEIGHT_MAX.to_bits() + 1));
-        assert_eq!(halvings_to_settle(astride).unwrap(), 1, "astride √2");
+        assert_eq!(halvings_to_settle(astride).unwrap(), 1, "astride");
         assert_eq!(
             halvings_to_settle(Interval::from_bounds(below, below)).unwrap(),
             0

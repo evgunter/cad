@@ -214,10 +214,11 @@ fn a_seed_names_its_own_nappes_branch_on_either_lean() {
 }
 
 /// **Each span's weight is the closed form's, `cosh` of half its
-/// hyperbolic span, and the arc is halved until it is at most `√2`.**
+/// hyperbolic span, and the arc is one span to the weight
+/// [`SPAN_WEIGHT_MAX`] and halved past it.**
 /// On the plane `x = d` the hyperbola is `y = d·sinh t`, so a window's
 /// hyperbolic span is `asinh(y₁/d) − asinh(y₀/d)`; halving it `k` times
-/// for the least `k` that brings `cosh(span/2^(k+1))` to `√2` or under
+/// for the least `k` that brings `cosh(span/2^(k+1))` to it or under
 /// gives `2^k` spans of that weight. `NurbsCurve3::new` takes the
 /// weights above 1. Each span's mid-parameter point, the one point the
 /// weight places, is on the cone.
@@ -229,7 +230,13 @@ fn the_weight_is_the_closed_forms() {
     let branch = section
         .branch_at(Point3::new(d, 0.0, 2.0), band())
         .expect("a branch");
-    for (y0, y1) in [(0.1, 0.2), (-0.5, 0.8), (-0.01, 6.0), (-40.0, 30.0)] {
+    for (y0, y1) in [
+        (0.1, 0.2),
+        (-0.5, 0.8),
+        (-0.01, 6.0),
+        (-40.0, 30.0),
+        (-400.0, 700.0),
+    ] {
         let arc = branch
             .arc(
                 vertical_point(alpha, d, y0, 1.0),

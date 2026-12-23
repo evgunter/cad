@@ -46,7 +46,7 @@ the zero band, because a reading of something else decided it:
   the divided face;
 - `boolean/fate.rs`, the ring-vertex ladder: a vertex of the face, on its
   carrier as closely as tier 3 reads one;
-- `chord_join.rs` `strut_in_run`: the strut ring's stored vertex
+- `chord_join.rs` `ring_in_run`: the strut ring's stored vertex
   (`ring_representative`), held on the face it is re-homed against.
 
 `Held::decided` has the same edge at three. `reduce`'s planar arm, which
