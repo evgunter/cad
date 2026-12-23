@@ -292,8 +292,8 @@ pub(crate) fn hull_of_covers<T: Real>(
 /// - **Spline**: its control net (the fit's, for an approximation).
 ///
 /// **A constraint the reading does not prove adds nothing**: a window
-/// the walk gives up on, a pole it does not place `Out`. No arm then tries a second construction. A
-/// face whose meet is still the whole carrier refuses.
+/// the walk gives up on. No arm then tries a second construction. A face
+/// whose meet is still the whole carrier refuses.
 ///
 /// # Errors
 ///
@@ -427,8 +427,7 @@ fn band_allowance<T: Real>(band: Band) -> RowAllowance<T> {
     RowAllowance::decided_within(band.zero_width())
 }
 
-/// [`face_cover`] with the allowance its chart window widens
-/// by handed in ([`RowAllowance`]), for a reader whose `band` is not the
+/// [`face_cover`] with the allowance its chart window widens by handed in ([`RowAllowance`]), for a reader whose `band` is not the
 /// band the face's rows were certified on and which holds a bound of
 /// its own on them.
 ///
@@ -1941,11 +1940,10 @@ impl<T: Decide> SignedArea<T> {
 /// the area the loops bound where each closes. `None` for a loop with no
 /// step, no lift, or an image that is neither straight nor harmonic.
 ///
-/// `v` is read about the loops' first corner where every loop closes: the
-/// integral is the same about any `v`, and its terms then scale with the
-/// loops, not with their distance from the chart's origin. Where one
-/// winds, it is read about `v = 0`, the middle of the sheet
-/// ([`poles_held`]).
+/// `v` is read about the loops' first corner: over loops whose turns sum
+/// to none, the one kind read here, the integral is the same about any
+/// `v`, and its terms then scale with the loops, not with their distance
+/// from the chart's origin.
 fn signed_area<T: Decide>(loops: &[WindowLoop<T>]) -> Option<SignedArea<T>> {
     let mut read = Vec::with_capacity(loops.len());
     let mut slack = T::zero();
@@ -1972,11 +1970,7 @@ fn signed_area<T: Decide>(loops: &[WindowLoop<T>]) -> Option<SignedArea<T>> {
         ));
         read.push(corners);
     }
-    let about = if loops.iter().all(WindowLoop::closes) {
-        read.first()?.first()?.y
-    } else {
-        T::zero()
-    };
+    let about = read.first()?.first()?.y;
     let twice = read
         .iter()
         .flat_map(|corners| corners.windows(2))
@@ -2333,9 +2327,8 @@ fn latitude_window<T: Decide>(
 /// north less south: `1` holds the north alone, `−1` the south alone,
 /// and `0` both or neither.
 ///
-/// Where they sum to `0`, the loops' signed area ([`signed_area`], read
-/// about the middle of the sheet) is the face's own chart area, so
-/// positive, where it holds neither, and that less the whole sheet's, so
+/// Where they sum to `0`, the loops' signed area ([`signed_area`]) is the
+/// face's own chart area, so positive, where it holds neither, and that less the whole sheet's, so
 /// negative, where it holds both. Only the first is a window: a face that
 /// holds both poles spans every latitude.
 fn poles_held<T: Decide>(
