@@ -1,6 +1,7 @@
 //! **Review of PR 10166**: a narrow window past the forms' first frame,
 //! the side panel after an inner divider is dragged, and a drop that
-//! comes while something else is going on.
+//! comes while something else is going on. Then the second look: a value's
+//! range reading and its offer, and a number pressed twice or left open.
 
 #![cfg(feature = "app")]
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -10,8 +11,9 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui;
+use eframe::egui::accesskit::Role;
 use pncad::tolerance::witness;
-use viewer::app::drive::{Driver, Landed};
+use viewer::app::drive::{Control, Driver, Landed};
 use viewer::session::{DocSession, SessionOp};
 
 use crate::common;
@@ -342,4 +344,213 @@ fn a_second_press_on_a_width_does_not_write_the_height() {
         })
         .map(|run| run.text.clone());
     assert_eq!(height.as_deref(), Some("0.01 m"), "{}", driver.dump());
+}
+
+/// A new ring tube selected, its fields closed.
+fn on_a_tube(label: &str) -> Driver {
+    let (one, _) = long_named(&common::tempdir(label));
+    let mut driver = opened(&one);
+    click(&mut driver, "Add");
+    click(&mut driver, "New ring tube");
+    escape(&mut driver);
+    driver
+}
+
+fn escape(driver: &mut Driver) {
+    driver
+        .key(egui::Key::Escape, egui::Modifiers::NONE)
+        .expect("closes");
+    driver.settle().expect("settles");
+}
+
+/// The numbers a pane draws, open or closed.
+fn numbers(driver: &mut Driver) -> Vec<Control> {
+    let mut controls = driver.controls();
+    controls.retain(|control| control.role == Role::SpinButton);
+    controls
+}
+
+/// Types `text` over the `nth` number and enters it.
+fn write(driver: &mut Driver, nth: usize, text: &str) {
+    let at = numbers(driver)[nth].shown.center();
+    driver
+        .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+        .expect("clicked");
+    driver
+        .key(egui::Key::A, egui::Modifiers::COMMAND)
+        .expect("all");
+    driver.type_text(text).expect("typed");
+    driver
+        .key(egui::Key::Enter, egui::Modifiers::NONE)
+        .expect("entered");
+    driver.settle().expect("settles");
+}
+
+/// A value's `range…` reading stands in its row for as long as it is
+/// wanted, and the form it stands in keeps its left edge: no row's first
+/// words go off the pane on that side.
+#[test]
+fn a_range_reading_does_not_push_the_form_off_its_left_edge() {
+    let mut driver = on_a_tube("rv2-range");
+    click(&mut driver, "…");
+    click(&mut driver, "range…");
+    let mut bad = Vec::new();
+    for width in [360.0, 480.0, 560.0, 760.0] {
+        driver.resize(egui::vec2(width, 1700.0));
+        driver.settle().expect("settles");
+        let pane = driver.find("Variables", 0).expect("the pane under it").x;
+        let mut seen = 0;
+        for control in driver.controls() {
+            if !["Display", "tube minor radius"].contains(&&*control.name) {
+                continue;
+            }
+            seen += 1;
+            let off = control.shown.left() - control.rect.left();
+            if off > 1.0 {
+                bad.push(format!(
+                    "{width}: {:?} starts {off} points off, by {pane}",
+                    control.name
+                ));
+            }
+        }
+        assert_eq!(seen, 2, "{width}: {}", driver.dump());
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// The offer a typed value earns stands beside the value, and not over
+/// it, where a press would open the one for the other.
+#[test]
+fn an_offer_covers_no_number() {
+    let mut driver = on_a_tube("rv2-offer");
+    write(&mut driver, 0, "0.02");
+    write(&mut driver, 1, "0.02");
+    let mut bad = Vec::new();
+    for width in [320.0, 360.0, 480.0, 560.0, 700.0, 760.0, 800.0] {
+        driver.resize(egui::vec2(width, 1700.0));
+        driver.settle().expect("settles");
+        let numbers = numbers(&mut driver);
+        let offers: Vec<Control> = (driver.controls().into_iter())
+            .filter(|control| control.role == Role::Button && control.name == "same value as")
+            .collect();
+        assert_eq!(offers.len(), 1, "{width}: {}", driver.dump());
+        for number in &numbers {
+            let over = offers[0].shown.intersect(number.shown);
+            if over.width() > 1.0 && over.height() > 1.0 {
+                bad.push(format!("{width}: over {:?} by {over:?}", number.name));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// A number open to type in stays on screen when the window narrows round
+/// it, as a phone's does when it is turned.
+#[test]
+fn an_open_number_is_on_screen_after_the_window_narrows() {
+    let (one, _) = long_named(&common::tempdir("rv2-turned"));
+    let mut driver = opened(&one);
+    for label in [
+        "Add",
+        "New profile",
+        "Add path loop",
+        "pick a verb",
+        "start at",
+        "Add step",
+    ] {
+        click(&mut driver, label);
+    }
+    escape(&mut driver);
+    let wide = numbers(&mut driver);
+    let x = wide
+        .iter()
+        .find(|number| number.name.contains("0.01 m"))
+        .unwrap_or_else(|| panic!("the step's x: {wide:?}"));
+    driver
+        .click_at(
+            x.shown.center(),
+            egui::PointerButton::Primary,
+            egui::Modifiers::NONE,
+            1,
+        )
+        .expect("clicked");
+    let mut bad = Vec::new();
+    for width in [760.0, 560.0, 480.0, 360.0] {
+        driver.resize(egui::vec2(width, 1700.0));
+        driver.settle().expect("settles");
+        let open: Vec<Control> = (numbers(&mut driver).into_iter())
+            .filter(|number| number.name == "0.01 m")
+            .collect();
+        assert_eq!(open.len(), 1, "{width}: {}", driver.dump());
+        let (rect, shown) = (open[0].rect, open[0].shown);
+        if rect.right() - shown.right() > 1.0 {
+            bad.push(format!("{width}: {rect:?}, of which {shown:?} shows"));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// Typing after two presses writes the number pressed, wherever in it the
+/// presses fall, at each width where the rows of a profile and of a
+/// placement break differently.
+#[test]
+fn two_presses_write_the_number_they_are_on() {
+    let (one, five) = long_named(&common::tempdir("rv2-twice"));
+    let profile: &[&str] = &[
+        "Add",
+        "New profile",
+        "Add rectangle loop",
+        "Add circle loop",
+    ];
+    let placement: &[&str] = &["Assemble", "Place…"];
+    let (mut bad, mut wrote) = (Vec::new(), 0);
+    for (doc, copy, labels) in [(&one, false, profile), (&five, true, placement)] {
+        let mut driver = opened(doc);
+        if copy {
+            click_starting(&mut driver, "the copy of Bracket 4");
+        }
+        for label in labels {
+            click(&mut driver, label);
+        }
+        escape(&mut driver);
+        for width in [360.0, 420.0, 480.0, 760.0] {
+            driver.resize(egui::vec2(width, 2400.0));
+            driver.settle().expect("settles");
+            for nth in 0..numbers(&mut driver).len() {
+                let before = numbers(&mut driver);
+                let shown = before[nth].shown;
+                let part = if wrote % 2 == 0 { 0.1 } else { 0.75 };
+                let at = shown.lerp_inside(egui::vec2(part, 0.5));
+                driver
+                    .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                    .expect("clicked");
+                wrote += 1;
+                write_here(&mut driver, at, &format!("0.0{}", 11 + wrote));
+                let after = numbers(&mut driver);
+                let changed: Vec<usize> = (0..before.len())
+                    .filter(|&i| after.get(i).map(|number| &number.name) != Some(&before[i].name))
+                    .collect();
+                if changed != [nth] {
+                    bad.push(format!("{width}: {:?} wrote {changed:?}", before[nth].name));
+                }
+            }
+        }
+    }
+    assert!(wrote > 30, "{wrote}");
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// The second press at `at`, then `text` over what is there.
+fn write_here(driver: &mut Driver, at: egui::Pos2, text: &str) {
+    driver
+        .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+        .expect("clicked");
+    driver
+        .key(egui::Key::A, egui::Modifiers::COMMAND)
+        .expect("all");
+    driver.type_text(text).expect("typed");
+    driver
+        .key(egui::Key::Enter, egui::Modifiers::NONE)
+        .expect("entered");
+    driver.settle().expect("settles");
 }
