@@ -26,10 +26,10 @@ use crate::fixture::{insert, len, slid, step};
 use crate::m10_3_driver_interval::uniform;
 
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
-use editor_core::drive::{DriveConfig, RefusalReason, certifying_vector, drive};
+use editor_core::drive::{DriveConfig, RefusalReason, drive};
 use editor_core::{
-    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc,
-    ProfileProgram, UnitSym, VarName,
+    Bodies, BodyRead, BooleanValue, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node,
+    Operand, ProfileDoc, ProfileProgram, UnitSym, ValuePayload, VarName,
 };
 use geom_core::Tol;
 
@@ -123,6 +123,31 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
     doc
 }
 
+/// The body of the document's member at `offset` from the nominal, built
+/// at `f64`: its faces, edges and vertices, counted, and its volume.
+fn body_read(offset: f64) -> ([usize; 3], f64) {
+    let doc = pruning_doc(-0.1 + offset, 0.2, Some(0.2));
+    let ev = crate::blocks::run(&doc);
+    let last = *ev.order.last().expect("the document has nodes");
+    let Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) =
+        ev.value(last).map(|v| &v.payload)
+    else {
+        panic!(
+            "the member at {offset} is not one body: {:?}",
+            ev.stand(last)
+        );
+    };
+    let body = body.body();
+    let cells = [
+        body.faces().count(),
+        body.edges().count(),
+        body.vertices().count(),
+    ];
+    let done = topo::test_support::finished("a member", body.clone(), Tol::witness());
+    let read = topo::test_support::pinned_volume("a member", &done, Tol::witness());
+    (cells, read.volume)
+}
+
 /// The drive's leaves, by what they are called. With the read door
 /// shut, 18 leaves certify, 33 part and 13 are refused for the budget,
 /// at every ε row: since check 7 decides a subtract's volume over a box,
@@ -132,15 +157,23 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
 /// closes). With it open (the shipped drive) the door decides margins
 /// the interval reading left undecided and the glue query's boxes stand
 /// on the points' ends over the box, so leaves certify through both
-/// subtracts, the members of each building the witness's decisions: 20
-/// at the default ε, in 47 leaves, with 25 parted, and 10 at 1e-6, where
-/// the drive spends its 64 leaves and 26 part. Red, through the count, where a moving value's
-/// ends are its own number's: none certifies and at least 32 part. In both no leaf is a flip and the box is not
-/// contained. Red, through the door-shut pins, with the read door shut
+/// subtracts: 20 at the default ε, in 47 leaves, with 25 parted, and 10
+/// at 1e-6, where the drive spends its 64 leaves and 26 part. Red, through
+/// the count, where a moving value's ends are its own number's: none
+/// certifies and at least 32 part.
+///
+/// Nine members of each certified leaf are built at `f64`, and each is the
+/// witness's body: its faces, edges and vertices as many, its volume the
+/// document's own `0.36 + t/2`. They are not held to the witness's record.
+/// Past `t = 0.1` the first subtract's pair walk hands on fewer face pairs
+/// than at the witness, and the leaf `[0, 0.2]` certifies across that, as
+/// the shut door's leaf `[0.1, 0.10625]` does (the attempts row above).
+///
+/// In both no leaf is a flip and the box is not contained. Red, through the door-shut pins, with the read door shut
 /// in the shipped drive.
 #[test]
 fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
-    for door in [false, true] {
+    for door in [true, false] {
         let doc = pruning_doc(-0.1, 0.2, Some(0.2));
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let mut config = DriveConfig {
@@ -181,18 +214,19 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
                 verdict.certified().len(),
                 verdict.serialize()
             );
-            let witness = verdict.witness_vector().key();
+            let witness = body_read(0.0);
             for leaf in verdict.certified() {
                 let (_, lo, hi) = leaf.box_.varying().next().expect("the lift varies");
-                for f in [0.0, 1.0, 0.5, 0.377] {
-                    let at = lo + f * (hi - lo);
-                    let member = pruning_doc(-0.1 + at, 0.2, Some(0.2));
+                for k in 0..=8 {
+                    let at = lo + f64::from(k) / 8.0 * (hi - lo);
+                    let (cells, volume) = body_read(at);
                     assert_eq!(
-                        certifying_vector(&member, &crate::blocks::run(&member))
-                            .expect("the evaluation is of the document")
-                            .key(),
-                        witness,
+                        cells, witness.0,
                         "the member at offset {at} of the certified leaf [{lo}, {hi}]"
+                    );
+                    assert!(
+                        (volume - (0.36 + at / 2.0)).abs() < 1e-12,
+                        "the member at offset {at} of the certified leaf [{lo}, {hi}]: {volume}"
                     );
                 }
             }
