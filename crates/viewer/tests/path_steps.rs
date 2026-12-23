@@ -310,4 +310,41 @@ mod driven {
         d.settle().expect("settles");
         assert_eq!(nodes(&d), 2, "{}", d.dump());
     }
+
+    /// **A changed verb keeps what was typed**: a circle's radius as its
+    /// split circle's, and a side's end as the end of the straight that
+    /// runs on.
+    ///
+    /// Red where the new step is placed as if its row were empty.
+    #[test]
+    fn a_changed_verb_keeps_what_was_typed() {
+        let window = Vec2::new(1400.0, 1000.0);
+        let mut d = profile("steps-verb-circle", window, &[ADD_CIRCLE]);
+        click(&mut d, "radius = ");
+        typed(&mut d, "5 mm");
+        click(&mut d, "circle");
+        click(&mut d, "split circle");
+        assert_eq!(
+            (count(&d, "split circle"), count(&d, "5 mm")),
+            (1, 1),
+            "{}",
+            d.dump()
+        );
+
+        let mut d = profile("steps-verb-line", window, &["Add path loop"]);
+        for press in ["pick a verb", "start at", "Add step"] {
+            click(&mut d, press);
+        }
+        typed(&mut d, "13 mm");
+        typed(&mut d, "0 mm");
+        click(&mut d, "Add step");
+        typed(&mut d, "4 mm");
+        typed(&mut d, "15 mm");
+        d.click("line to", 1).expect("the second leg's verb");
+        click(&mut d, "continue straight to");
+        assert_eq!(count(&d, "continue straight to"), 1, "{}", d.dump());
+        for number in ["4 mm", "15 mm"] {
+            assert_eq!(count(&d, number), 1, "{number}: {}", d.dump());
+        }
+    }
 }

@@ -1741,7 +1741,8 @@ pub(crate) fn step_rows_ui(
                 .flatten()
                 .map(|(verb, tip)| {
                     let around = (viewed.as_slice(), [].as_slice());
-                    sketch::placed_step(verb, Some(tip), around, within, args.notation(), tol)
+                    let picked = (verb, Some(tip));
+                    sketch::placed_step(picked, None, around, within, args.notation(), tol)
                 });
             Some(match step {
                 Some(step) => {
@@ -1775,7 +1776,8 @@ fn next_step(steps: &[Step<f64>], tip: Option<TipState>) -> Option<(Verb, TipSta
 /// **The step a verb picked in row `index`'s menu makes**: a fresh
 /// step of `verb` at `state`, its numbers placed between the steps
 /// either side of the row's own ([`sketch::placed_step`]) — a blank
-/// row's step goes in between `viewed`'s, a step row's is replaced.
+/// row's step goes in between `viewed`'s, a step row's is replaced and
+/// keeps the numbers both verbs have.
 fn reverb(
     (index, verb, state): (usize, Verb, Option<TipState>),
     (viewed, place, blank): (&[Step<f64>], usize, bool),
@@ -1788,8 +1790,8 @@ fn reverb(
     RowEdit::Replace {
         index,
         step: sketch::placed_step(
-            verb,
-            state,
+            (verb, state),
+            viewed[place..after].first(),
             (&viewed[..place], &viewed[after..]),
             within,
             notation,
@@ -2045,7 +2047,7 @@ struct RowDrag {
 }
 
 /// The button that adds a chain's next step, under its last row.
-pub(crate) const ADD_STEP: &str = "Add step";
+pub(crate) use sketch::ADD_STEP;
 
 /// Why [`ADD_STEP`] is not live under a row with no verb.
 const STEP_WAITS_FOR_A_VERB: &str = "pick the last row's verb first";
@@ -2138,7 +2140,7 @@ mod tests {
             let mut focus = super::RowsFocus::default();
             let _ = super::step_rows_ui(
                 ui,
-                ("held", None),
+                ("held", egui::Id::new("held"), None),
                 (pncad::geom_core::Tol::witness(), super::WholeBuilds::All),
                 &mut crate::widgets::WrittenIn(crate::props::Notation::CANONICAL),
                 &mut rows,
@@ -2412,7 +2414,7 @@ mod tests {
         let written = painted_while_hovering("line to as written", 0, |ui| {
             let _hovered_only = super::step_rows_ui(
                 ui,
-                ("probe", None),
+                ("probe", egui::Id::new("probe"), None),
                 (Tol::witness(), super::WholeBuilds::All),
                 &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                 &mut rows,
@@ -2564,7 +2566,7 @@ mod tests {
             |ui| {
                 edits.extend(super::step_rows_ui(
                     ui,
-                    ("probe", None),
+                    ("probe", egui::Id::new("probe"), None),
                     (Tol::witness(), super::WholeBuilds::All),
                     &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                     &mut rows,
@@ -3964,6 +3966,45 @@ mod tests {
             assert!(out.refusal.is_none(), "{:?}", out.refusal);
         }
         (session, profile, driven)
+    }
+
+    /// **A verb changed on a row keeps the variable that a number both
+    /// verbs have reads**: the hole's first side, whose end reads `w`,
+    /// made an arc, ends where it did and still reads `w`.
+    ///
+    /// Red where the new step is written fresh, its end at `w`'s number.
+    #[test]
+    fn a_changed_verb_keeps_the_variable_a_shared_number_reads() {
+        use pncad::document::StepArg;
+        let tol = Tol::witness();
+        let (session, profile, _) = three_loop_plate();
+        let mut drafts = Drafts::default();
+        let edit = drafts
+            .profile_edit(session.committed_doc(), profile)
+            .expect("held");
+        let end = |edit: &crate::drafts::ProfileEdit| -> Vec<_> {
+            (edit.loops()[2][1].args().into_iter())
+                .filter(|(arg, _)| matches!(arg, StepArg::TargetX | StepArg::TargetY))
+                .collect()
+        };
+        let was = end(edit);
+        assert!(was[0].1.literal_value().is_none(), "the end reads `w`");
+        let steps = edit
+            .shapes(session.committed_doc(), tol)
+            .expect("every step has a view")
+            .remove(2);
+        let state = sketch::tip_state_at(&steps, 1, tol);
+        let picked = super::reverb(
+            (1, Verb::ArcTo, state),
+            (&steps, 1, false),
+            None,
+            Notation::CANONICAL,
+            tol,
+        );
+        edit.edit_row(2, picked, Notation::CANONICAL)
+            .expect("finite");
+        assert_eq!(edit.loops()[2][1].verb(), Some(Verb::ArcTo));
+        assert_eq!(end(edit), was, "as it was written");
     }
 
     /// The step ids of `profile`'s loops, as `session` holds them.
@@ -5691,7 +5732,7 @@ mod tests {
             painted_while_hovering_opened_nth((GLYPH_HANDLE, nth), target, 0, |ui| {
                 let _hovered_only = super::step_rows_ui(
                     ui,
-                    ("probe", None),
+                    ("probe", egui::Id::new("probe"), None),
                     (Tol::witness(), super::WholeBuilds::All),
                     &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                     &mut rows,

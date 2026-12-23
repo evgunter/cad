@@ -536,7 +536,9 @@ impl HeldStep {
     /// typed into its field writes over one), and so is a literal `step`
     /// did not move; every other argument is a literal of `step`'s
     /// number, in the unit the literal it replaces is written in, else
-    /// the one `noted` names for its role, else `notation`'s.
+    /// the one `noted` names for its role, else `notation`'s. A `step` of
+    /// another verb is written over it at the parts both verbs have
+    /// ([`shared_role`]).
     ///
     /// # Errors
     ///
@@ -548,19 +550,25 @@ impl HeldStep {
         noted: &dyn Fn(StepArg) -> Option<UnitDef>,
     ) -> Result<Self, RecordedProgramError> {
         let was = self.node();
-        let shown = |arg| {
+        let over = |arg| {
             was.expr(SlotId::Profile {
                 loop_: 0,
                 step: 0,
-                arg,
+                arg: shared_role(self.shape().verb(), step.verb(), arg)?,
             })
-            .filter(|old| old.literal_value().is_some())
-            .and_then(Formula::display_unit)
-            .or_else(|| noted(arg))
+        };
+        let shown = |arg| {
+            over(arg)
+                .filter(|old| old.literal_value().is_some())
+                .and_then(Formula::display_unit)
+                .or_else(|| noted(arg))
         };
         let mut now = Self::fresh(step, notation, &shown)?.node();
         for slot in now.slots() {
-            let (SlotId::Profile { .. }, Some(old)) = (slot, was.expr(slot)) else {
+            let SlotId::Profile { arg, .. } = slot else {
+                continue;
+            };
+            let Some(old) = over(arg) else {
                 continue;
             };
             let Some(new) = now.expr_mut(slot) else {
@@ -574,6 +582,26 @@ impl HeldStep {
             }
         }
         Ok(Self::of_node(now))
+    }
+
+    /// **`now` with every number that `self` has too** as `self` has it:
+    /// each argument at the part both verbs have ([`shared_role`]).
+    fn shared_with(&self, now: &Self) -> Self {
+        let (was, mut now) = (self.node(), now.clone());
+        let verbs = (self.shape().verb(), now.shape().verb());
+        for (arg, _) in now.args() {
+            let held = shared_role(verbs.0, verbs.1, arg).and_then(|arg| {
+                was.expr(SlotId::Profile {
+                    loop_: 0,
+                    step: 0,
+                    arg,
+                })
+            });
+            if let Some(written) = held.and_then(|held| now.with_arg(arg, held.clone())) {
+                now = written;
+            }
+        }
+        now
     }
 
     /// **The step in words, as it is written** — what the editor shows
@@ -1440,7 +1468,8 @@ impl Tell for PreviewHold<'_> {
 /// ([`RowClose::at`]). The one sentence for it, whether the preview drew
 /// the chain or could not. Where a row there cannot close the loop yet
 /// it names both ways a last row does, and a loop that has no rows yet
-/// is told to get them.
+/// is told to get them. Last it names the button that writes a row
+/// ([`ADD_STEP`]), which the profile's editor has under the loop's rows.
 fn not_closed(
     f: &mut core::fmt::Formatter<'_>,
     loop_: usize,
@@ -1450,6 +1479,13 @@ fn not_closed(
     if state == TipState::Entry {
         write!(f, "it has no rows yet, and ")?;
     }
+    close_words(f, state)?;
+    write!(f, " ({ADD_STEP:?}, under its rows, writes the next one)")
+}
+
+/// The way a last row closes a chain whose tip is in `state`
+/// ([`not_closed`]).
+fn close_words(f: &mut core::fmt::Formatter<'_>, state: TipState) -> core::fmt::Result {
     let offers =
         |close| (Verb::ALL.iter()).filter(move |&&v| RowClose::at(v, state) == Some(close));
     if offers(RowClose::EndsAtStart).next().is_some() {
@@ -1466,6 +1502,9 @@ fn not_closed(
     write!(f, "its last row can be {first:?}")?;
     closers.try_for_each(|verb| write!(f, " or {verb:?}"))
 }
+
+/// The profile editor's button that writes an open chain's next row.
+pub const ADD_STEP: &str = "Add step";
 
 /// **How one more row closes a chain.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3231,6 +3270,162 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
     step
 }
 
+/// **The role at which a step of `was` writes the part that a step of
+/// `now` writes at `arg`**: a centre, a radius, an end point. It is the
+/// same role, but that `fillet corner onto arc` writes its one leg at the
+/// arrival's roles, where every other one-leg verb writes it at the
+/// first's.
+///
+/// `None` between a whole loop and a path's step: a circle's radius is
+/// not a corner's, nor its centre an arc's.
+fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
+    if was.is_loop_form() != now.is_loop_form() {
+        return None;
+    }
+    let second = |verb| verb == Verb::FilletArc;
+    // A verb of two arcs writes each at its own roles, as a one-leg verb
+    // writes its one.
+    let two = was == Verb::ArcFilletArc || now == Verb::ArcFilletArc;
+    if two || second(was) == second(now) {
+        return Some(arg);
+    }
+    const TWINS: [(StepArg, StepArg); 10] = [
+        (StepArg::TargetX, StepArg::Target2X),
+        (StepArg::TargetY, StepArg::Target2Y),
+        (StepArg::ViaX, StepArg::Via2X),
+        (StepArg::ViaY, StepArg::Via2Y),
+        (StepArg::CenterX, StepArg::Center2X),
+        (StepArg::CenterY, StepArg::Center2Y),
+        (StepArg::CarrierRadius, StepArg::CarrierRadius2),
+        (StepArg::SweepVal, StepArg::SweepVal2),
+        (StepArg::ArcLenVal, StepArg::ArcLenVal2),
+        (StepArg::Bulge, StepArg::Bulge2),
+    ];
+    Some(
+        TWINS
+            .iter()
+            .find_map(|&(first, arrival)| match arg {
+                _ if arg == first => Some(arrival),
+                _ if arg == arrival => Some(first),
+                _ => None,
+            })
+            .unwrap_or(arg),
+    )
+}
+
+/// **What a step's leg is written as**: a target alone, or an arc spec.
+#[derive(Clone, Copy, Debug)]
+enum Leg {
+    To(Target<f64>),
+    Arc(ArcData<f64>),
+}
+
+impl Leg {
+    fn end(self) -> Option<Target<f64>> {
+        match self {
+            Self::To(at) => Some(at),
+            Self::Arc(spec) => spec.target().copied(),
+        }
+    }
+}
+
+/// The legs a step draws to an end it writes, in its own order.
+fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
+    match *step {
+        Step::LineTo(at) | Step::ContinueTo(at) | Step::TangentArcTo(at) | Step::ArcOnto(at) => {
+            [Some(Leg::To(at)), None]
+        }
+        Step::ArcTo(arc)
+        | Step::FilletArc { spec: arc, .. }
+        | Step::ArcFillet { spec: arc, .. } => [Some(Leg::Arc(arc)), None],
+        Step::ArcFilletArc { spec, spec2, .. } => [Some(Leg::Arc(spec)), Some(Leg::Arc(spec2))],
+        Step::At(_)
+        | Step::Angle(_)
+        | Step::Toward { .. }
+        | Step::Tangent
+        | Step::Cusp
+        | Step::Turn(_)
+        | Step::Line(_)
+        | Step::FarEndTo(_)
+        | Step::Fillet { .. }
+        | Step::CloseTo
+        | Step::Circle { .. }
+        | Step::CircleSplit { .. }
+        | Step::Rectangle { .. } => [None, None],
+    }
+}
+
+/// **The legs of `was` that a step of `now` draws too**, in `now`'s
+/// order ([`shared_role`]).
+fn shared_legs(was: &Step<f64>, now: Verb) -> [Option<Leg>; 2] {
+    let [first, second] = legs(was);
+    match (was.verb(), now) {
+        // Its one leg is the arrival's.
+        (Verb::FilletArc, Verb::ArcFilletArc) => [None, first],
+        (Verb::ArcFilletArc, Verb::FilletArc) => [second, None],
+        _ => [first, second],
+    }
+}
+
+/// **[`fresh_step_at`]'s step in `was`'s forms**, where `state` takes
+/// them: a target of the form `was`'s leg has, and an arc of `was`'s mode,
+/// else of a mode that ends on a target of that form.
+fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step<f64> {
+    let mut step = fresh_step_at(verb, state);
+    let shared = shared_legs(was, verb);
+    let forms = state.map_or(&[][..], |state| arc_specs_at(verb, state));
+    let to = |at: &mut Target<f64>| {
+        if let Some(end) = shared[0].and_then(Leg::end) {
+            *at = fresh_target(end.kind());
+        }
+    };
+    let arc = |nth: usize, spec: &mut ArcData<f64>| {
+        let (Some(leg), Some(forms)) = (shared[nth], forms.get(nth)) else {
+            return;
+        };
+        let end = leg.end().map(|end| end.kind());
+        let mode = match leg {
+            Leg::Arc(was) => was.mode(),
+            Leg::To(_) => spec.mode(),
+        };
+        let taken = (forms.admits(mode, end).then_some((mode, end)))
+            .or_else(|| forms.forms().iter().copied().find(|&(_, at)| at == end));
+        if let Some((mode, end)) = taken {
+            *spec = fresh_arc(mode);
+            if let (Some(at), Some(kind)) = (spec.target_mut(), end) {
+                *at = fresh_target(kind);
+            }
+        }
+    };
+    match &mut step {
+        Step::LineTo(at) | Step::ContinueTo(at) | Step::TangentArcTo(at) | Step::ArcOnto(at) => {
+            to(at);
+        }
+        Step::ArcTo(spec) | Step::FilletArc { spec, .. } | Step::ArcFillet { spec, .. } => {
+            arc(0, spec);
+        }
+        Step::ArcFilletArc { spec, spec2, .. } => {
+            arc(0, spec);
+            arc(1, spec2);
+        }
+        // No leg to a target.
+        Step::At(_)
+        | Step::Angle(_)
+        | Step::Toward { .. }
+        | Step::Tangent
+        | Step::Cusp
+        | Step::Turn(_)
+        | Step::Line(_)
+        | Step::Fillet { .. }
+        | Step::FarEndTo(_)
+        | Step::CloseTo
+        | Step::Circle { .. }
+        | Step::CircleSplit { .. }
+        | Step::Rectangle { .. } => {}
+    }
+    step
+}
+
 /// **The size a step is placed at where nothing is drawn**: a round
 /// centimetre, a fifth of the frame an empty viewport shows.
 pub const NOTHING_DRAWN: f64 = 0.01;
@@ -3259,23 +3454,31 @@ pub fn longer_side([lo, hi]: [[f64; 2]; 2]) -> Option<f64> {
 
 /// **A step of `verb` placed where its row stands**, between the steps
 /// `before` and `after` it in its loop: [`fresh_step_at`]'s step, its
-/// numbers set by what is drawn around it ([`placed`]).
+/// numbers set by what is drawn around it ([`placed`]). A step that takes
+/// the place of `was`, whose verb the person changed, keeps each number
+/// that both verbs have as it was written.
 #[must_use]
 pub fn placed_step(
-    verb: Verb,
-    state: Option<TipState>,
+    (verb, state): (Verb, Option<TipState>),
+    was: Option<&Step<f64>>,
     around: (&[Step<f64>], &[Step<f64>]),
     within: Option<[[f64; 2]; 2]>,
     notation: Notation,
     tol: Tol,
 ) -> Step<f64> {
-    placed(fresh_step_at(verb, state), around, within, notation, tol)
+    let shape = was.map_or_else(
+        || fresh_step_at(verb, state),
+        |was| fresh_step_from(verb, state, was),
+    );
+    placed(shape, was, around, within, notation, tol)
 }
 
 /// **`shape` with its numbers placed where its row stands**, between
 /// the steps `before` and `after` it in its loop — its verb, arc modes
 /// and target forms kept, every number set by what is drawn around it
-/// rather than a fixed number that may double back:
+/// rather than a fixed number that may double back. A number that `was`,
+/// the step it takes the place of, has too ([`shared_role`]) stays as it
+/// is there, and the others are placed around it:
 ///
 /// - A point it runs to: off the middle of the leg it splits, bent out
 ///   of the loop by a quarter of that leg, where a step follows it; at
@@ -3314,6 +3517,7 @@ pub fn placed_step(
 #[must_use]
 pub fn placed(
     shape: Step<f64>,
+    was: Option<&Step<f64>>,
     (before, after): (&[Step<f64>], &[Step<f64>]),
     within: Option<[[f64; 2]; 2]>,
     notation: Notation,
@@ -3331,7 +3535,20 @@ pub fn placed(
             .collect();
         Standing::of(&steps, tol, chord)
     };
-    let first = site.place(shape, Placing::FIRST, grids[0]);
+    let ends = was.map_or([None, None], |was| {
+        shared_legs(was, shape.verb()).map(|leg| leg.and_then(Leg::end))
+    });
+    let held = was.and_then(|was| HeldStep::fresh(*was, Notation::CANONICAL, &|_| None).ok());
+    let place = |placing, grid| {
+        let step = site.place(shape, ends, placing, grid);
+        held.as_ref()
+            .and_then(|held| {
+                let step = HeldStep::fresh(step, Notation::CANONICAL, &|_| None).ok()?;
+                held.shared_with(&step).step(&|_| None, tol).ok()
+            })
+            .unwrap_or(step)
+    };
+    let first = place(Placing::FIRST, grids[0]);
     // A step that leaves the tip where the step after it has no row —
     // a fillet's open arrival before a leg, say — is refused by its
     // verb, which no number moves: it is written as first placed.
@@ -3345,7 +3562,7 @@ pub fn placed(
     }
     let without = standing(None);
     Placing::all()
-        .flat_map(|placing| grids.map(|grid| site.place(shape, placing, grid)))
+        .flat_map(|placing| grids.map(|grid| place(placing, grid)))
         .find(|&step| {
             let with = standing(Some(step));
             with == Standing::Clean || with <= without
@@ -3355,8 +3572,9 @@ pub fn placed(
 
 /// **`now` re-placed where its form moved from `was`'s** — a target
 /// switched from the start to a point, an arc switched to another mode
-/// — at [`placed`]'s numbers for the parts whose form moved, every
-/// other number kept as it was written. `None` where no form moved.
+/// — at [`placed`]'s numbers for what the new form has and the old did
+/// not, every other number kept as it was written. `None` where no form
+/// moved.
 #[must_use]
 pub fn replaced(
     was: &Step<f64>,
@@ -3399,29 +3617,15 @@ pub fn replaced(
     if from == to {
         return None;
     }
-    let mut placed = placed(*now, around, within, notation, tol);
-    // The parts whose form held keep what was written in them.
+    let mut placed = placed(*now, Some(was), around, within, notation, tol);
+    // An arc whose form held keeps its side too.
     match (&mut placed, now) {
-        (Step::FilletArc { radius, spec }, Step::FilletArc { radius: r, spec: s })
-        | (Step::ArcFillet { spec, radius }, Step::ArcFillet { spec: s, radius: r }) => {
-            *radius = *r;
-            if from[1] == to[1] {
-                *spec = *s;
-            }
-        }
         (
+            Step::ArcFilletArc { spec, spec2, .. },
             Step::ArcFilletArc {
-                spec,
-                radius,
-                spec2,
-            },
-            Step::ArcFilletArc {
-                spec: s,
-                radius: r,
-                spec2: s2,
+                spec: s, spec2: s2, ..
             },
         ) => {
-            *radius = *r;
             if from[1] == to[1] {
                 *spec = *s;
             }
@@ -3705,15 +3909,31 @@ impl Site {
         }))
     }
 
-    /// `shape`, its numbers set by `placing` and written on `grid`.
-    fn place(&self, shape: Step<f64>, placing: Placing, grid: Grid) -> Step<f64> {
+    /// `shape`, its numbers set by `placing` and written on `grid`. A leg
+    /// whose end is among `ends`, in the same form, runs to that end.
+    fn place(
+        &self,
+        shape: Step<f64>,
+        ends: [Option<Target<f64>>; 2],
+        placing: Placing,
+        grid: Grid,
+    ) -> Step<f64> {
         let mut step = shape;
         let size = grid.size(placing.share * self.size());
         let left = placing.side > 0.0;
         let side = if left { ArcSide::Left } else { ArcSide::Right };
         let ahead = matches!(step, Step::ContinueTo(_));
         let target = self.target(placing, ahead);
-        let point = |at: &mut Target<f64>| {
+        // The end's coordinates, for what is placed against it.
+        let point = |nth: usize, at: &mut Target<f64>| {
+            let kept = ends[nth].filter(|end| end.kind() == at.kind());
+            if let Some(end) = kept {
+                *at = end;
+                return match end {
+                    Target::Point(p) => [p.x, p.y],
+                    Target::Start | Target::StartArriving => self.start.unwrap_or(target),
+                };
+            }
             if let Target::Point(p) = at {
                 *at = match self.start {
                     Some(start)
@@ -3729,8 +3949,9 @@ impl Site {
                     }
                 };
             }
+            target
         };
-        let spec = |spec: &mut ArcData<f64>| match spec {
+        let spec = |nth: usize, spec: &mut ArcData<f64>| match spec {
             ArcData::Radius { r, side: s } => {
                 *r = size;
                 *s = side;
@@ -3745,11 +3966,11 @@ impl Site {
                 *s = side;
             }
             ArcData::Bulge { target: at, b } => {
-                point(at);
+                point(nth, at);
                 *b = placing.side * b.abs();
             }
             ArcData::Via { q, target: at } => {
-                point(at);
+                let target = point(nth, at);
                 *q = self.landing(grid, self.bulge(target, placing.side));
             }
             ArcData::Center {
@@ -3757,7 +3978,7 @@ impl Site {
                 target: at,
                 winding,
             } => {
-                point(at);
+                let target = point(nth, at);
                 let [x, y] = self.pen();
                 let middle = [
                     pncad::geom::mid_param(x, target[0]),
@@ -3798,14 +4019,14 @@ impl Site {
             | Step::ContinueTo(at)
             | Step::TangentArcTo(at)
             | Step::ArcOnto(at) => {
-                point(at);
+                point(0, at);
             }
             Step::FarEndTo(at) => *at = self.landing(grid, target),
-            Step::ArcTo(arc) => spec(arc),
+            Step::ArcTo(arc) => spec(0, arc),
             Step::Fillet { radius } => *radius = corner,
             Step::FilletArc { radius, spec: arc } | Step::ArcFillet { spec: arc, radius } => {
                 *radius = corner;
-                spec(arc);
+                spec(0, arc);
             }
             Step::ArcFilletArc {
                 spec: arc,
@@ -3813,8 +4034,8 @@ impl Site {
                 spec2,
             } => {
                 *radius = corner;
-                spec(arc);
-                spec(spec2);
+                spec(0, arc);
+                spec(1, spec2);
             }
             Step::Circle { centre, radius } | Step::CircleSplit { centre, radius, .. } => {
                 *centre = grid.point(self.centre);
@@ -4737,7 +4958,14 @@ mod tests {
             }),
         ];
         for notation in [Notation::CANONICAL, Notation::DEFAULT] {
-            let step = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, notation, tol);
+            let step = super::placed_step(
+                (Verb::LineTo, None),
+                None,
+                (&steps, &[]),
+                None,
+                notation,
+                tol,
+            );
             let Step::LineTo(Target::Point(at)) = step else {
                 panic!("a line_to to a point: {step:?}")
             };
@@ -4757,7 +4985,7 @@ mod tests {
     fn line_to_rows_picked_at_the_open_end_draw_a_square() {
         let tol = Tol::witness();
         let mut steps = vec![super::placed_step(
-            Verb::At,
+            (Verb::At, None),
             None,
             (&[], &[]),
             None,
@@ -4767,7 +4995,7 @@ mod tests {
         let s = super::NOTHING_DRAWN;
         for want in [[s, 0.0], [s, s], [0.0, s]] {
             let step = super::placed_step(
-                Verb::LineTo,
+                (Verb::LineTo, None),
                 None,
                 (&steps, &[]),
                 None,
@@ -4787,7 +5015,7 @@ mod tests {
             steps.push(step);
         }
         let last = super::placed_step(
-            Verb::LineTo,
+            (Verb::LineTo, None),
             None,
             (&steps, &[]),
             None,
@@ -4806,6 +5034,97 @@ mod tests {
             "whole and valid: {:?}",
             drawn.hold().map(|h| h.to_string())
         );
+    }
+
+    /// **A step whose verb is changed keeps every number both verbs
+    /// have**, whatever is drawn around it: a whole loop's centre and
+    /// radius, a leg's end, an arc's centre, a corner's radius.
+    ///
+    /// Red where the new verb's step is placed as if its row were empty,
+    /// where a leg's end is dropped for an arc form that writes none, and
+    /// where `fillet corner onto arc`, whose leg is written at the
+    /// arrival's roles, is read at the first's.
+    #[test]
+    fn a_changed_verb_keeps_the_numbers_both_verbs_have() {
+        let tol = Tol::witness();
+        let p = |x, y| Target::Point(Point2::new(x, y));
+        let end = p(0.0, 0.015);
+        let centre = Point2::new(0.003, -0.002);
+        let bend = |target| ArcData::Center {
+            c: Point2::new(0.004, 0.009),
+            winding: pncad::profile::ArcSweep::Cw,
+            target,
+        };
+        let circle = Step::Circle {
+            centre,
+            radius: 0.005,
+        };
+        let chain = [Step::At(Point2::new(0.0, 0.0)), line_to(0.013, 0.0)];
+        let picked = |was: Step<f64>, verb, before: &[Step<f64>]| {
+            let state = super::tip_state_at(before, before.len(), tol);
+            super::placed_step(
+                (verb, state),
+                Some(&was),
+                (before, &[]),
+                None,
+                Notation::DEFAULT,
+                tol,
+            )
+        };
+        let split = picked(circle, Verb::CircleSplit, &[]);
+        assert!(
+            matches!(split, Step::CircleSplit { centre: c, radius, .. }
+                if c.equals_exactly(centre) && radius == 0.005),
+            "{split:?}"
+        );
+        let whole = picked(circle, Verb::Rectangle, &[]);
+        assert!(
+            matches!(whole, Step::Rectangle { centre: c, .. } if c.equals_exactly(centre)),
+            "{whole:?}"
+        );
+        let ends = |step: &Step<f64>| super::legs(step).map(|leg| leg.and_then(super::Leg::end));
+        for (was, verb) in [
+            (Step::LineTo(end), Verb::ContinueTo),
+            (Step::LineTo(end), Verb::TangentArcTo),
+            (Step::LineTo(end), Verb::ArcTo),
+            (Step::LineTo(end), Verb::ArcFillet),
+            (Step::LineTo(end), Verb::FilletArc),
+            (Step::LineTo(Target::Start), Verb::ArcTo),
+            (Step::LineTo(Target::Start), Verb::ContinueTo),
+            (Step::ArcTo(bend(end)), Verb::LineTo),
+            (Step::ArcTo(bend(end)), Verb::FilletArc),
+        ] {
+            let now = picked(was, verb, &chain);
+            assert_eq!(now.verb(), verb);
+            assert_eq!(
+                format!("{:?}", ends(&now)),
+                format!("{:?}", ends(&was)),
+                "{was:?} as {now:?}"
+            );
+        }
+        let onto = picked(Step::ArcTo(bend(end)), Verb::FilletArc, &chain);
+        assert!(
+            matches!(onto, Step::FilletArc { spec: ArcData::Center { c, .. }, .. }
+                if c.equals_exactly(Point2::new(0.004, 0.009))),
+            "{onto:?}"
+        );
+        let filleted = picked(Step::Fillet { radius: 0.0007 }, Verb::FilletArc, &chain);
+        assert!(
+            matches!(filleted, Step::FilletArc { radius, .. } if radius == 0.0007),
+            "{filleted:?}"
+        );
+        // A circle's radius is not a corner's.
+        let corner = picked(circle, Verb::Fillet, &chain);
+        assert!(
+            matches!(corner, Step::Fillet { radius } if radius != 0.005),
+            "{corner:?}"
+        );
+        // An arc switched to another mode keeps its end, by the same rule.
+        let was = Step::ArcTo(bend(end));
+        let now = Step::ArcTo(super::fresh_arc(pncad::profile::ArcMode::Via));
+        let moded = super::replaced(&was, &now, (&chain, &[]), None, Notation::DEFAULT, tol)
+            .expect("the form moved");
+        assert_eq!(format!("{:?}", ends(&moded)), format!("{:?}", ends(&was)));
     }
 
     /// **Every verb the lattice admits at a row is placed so the loop
@@ -4857,8 +5176,8 @@ mod tests {
                     continue;
                 }
                 let step = super::placed_step(
-                    verb,
-                    state,
+                    (verb, state),
+                    None,
                     (before, after),
                     None,
                     Notation::CANONICAL,
@@ -5736,7 +6055,12 @@ mod tests {
                 state,
                 verb: None,
             };
-            assert_eq!(said.to_string(), format!("loop 0 is not closed: {says}"));
+            assert_eq!(
+                said.to_string(),
+                format!(
+                    "loop 0 is not closed: {says} (\"Add step\", under its rows, writes the next one)"
+                )
+            );
             for &verb in Verb::ALL {
                 if super::admits_at(Some(state), verb).is_err() || verb.is_loop_form() {
                     continue;

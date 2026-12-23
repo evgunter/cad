@@ -831,7 +831,10 @@ impl ProfileEdit {
     /// The edit names rows as the editor draws them, blank rows
     /// included ([`Self::rows`]). A blank row is the editor's alone:
     /// adding, moving or removing one changes no held step, and
-    /// replacing one inserts its step where the row stands.
+    /// replacing one inserts its step where the row stands. A step that
+    /// replaces another is written over it ([`HeldStep::written`]), so
+    /// what both verbs have keeps its formula: its unit, or the variable
+    /// it reads.
     ///
     /// # Errors
     ///
@@ -844,6 +847,12 @@ impl ProfileEdit {
         notation: Notation,
     ) -> Result<(), RecordedProgramError> {
         let made = match &edit {
+            RowEdit::Replace { index, step }
+                if self.rows[loop_].get(*index) == Some(&Row::Step) =>
+            {
+                let was = &self.loops[loop_][steps_before(&self.rows[loop_], *index)];
+                Some(was.written(*step, notation, &|_| None)?)
+            }
             RowEdit::Replace { step, .. } | RowEdit::Insert { step, .. } => {
                 Some(HeldStep::fresh(*step, notation, &|_| None)?)
             }
@@ -1307,7 +1316,7 @@ fn program_index(i: usize) -> u32 {
 #[derive(Clone, Debug)]
 pub(crate) enum RowEdit {
     /// Row `index` becomes `step`: a fresh step of the verb the row's
-    /// picker chose, with no number carried across.
+    /// picker chose, written over the step it replaces.
     Replace {
         /// The row.
         index: usize,
@@ -3700,7 +3709,7 @@ mod tests {
             assert!(edit.discardable(), "row {at}: a blank row is discarded");
             let steps = drawn_steps(edit, &doc);
             let placed = sketch::placed_step(
-                Verb::LineTo,
+                (Verb::LineTo, None),
                 None,
                 (&steps[..at], &steps[at..]),
                 None,
@@ -3786,7 +3795,7 @@ mod tests {
         );
         let steps = drawn_steps(edit, &before);
         let placed = sketch::placed_step(
-            Verb::LineTo,
+            (Verb::LineTo, None),
             None,
             (&steps[..4], &steps[4..]),
             None,
