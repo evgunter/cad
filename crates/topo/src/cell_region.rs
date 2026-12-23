@@ -956,9 +956,6 @@ impl Reach {
 ///   the axis, which a spindle's does. A cut may then go round the tube or
 ///   the whole sphere: it is one piece all the same, and one that meets no
 ///   stop lies in one part of the carrier less the trim, whatever its shape.
-///   Asked of a carrier with a reach above zero
-///   (`geom_brep::curve_face::carrier_distance::reach`): a radius not shown
-///   to be one is not read.
 /// - **A cone**, which has no reach at its apex: the piece is decided
 ///   farther than `within`, past the band, from the plane through the
 ///   apex square to the axis. No ball then meets that plane, so each lies
@@ -980,17 +977,9 @@ pub(crate) fn cuts_in_one_piece(
     band: Band,
 ) -> bool {
     use geom::SurfaceKind;
-    use geom_brep::curve_face::carrier_distance::{MedialDistance, reach};
     match surface.kind() {
         SurfaceKind::Plane | SurfaceKind::Cylinder | SurfaceKind::Sphere | SurfaceKind::Torus => {
-            match reach(surface) {
-                Some(MedialDistance::Unbounded) => true,
-                Some(MedialDistance::Bounded(r)) => {
-                    geom_core::CertifiedEnclosure::certified_bracket(r)
-                        .is_some_and(|(low, _)| low > 0.0)
-                }
-                None => false,
-            }
+            true
         }
         SurfaceKind::Cone => {
             let radius = Interval::from_bounds(within, within);

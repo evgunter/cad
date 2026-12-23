@@ -301,8 +301,8 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     assert_eq!(
         beside.to_string(),
         "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
-         FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
-         the first face to the other face lies in [5e-9, 5e-2] m, its lower end inside \
+         FaceKey(null) of the second side, the least distance of the edge EdgeKey(null) of the \
+         first face, which does not meet the shared cell, to the other face lies in [5e-9, 5e-2] m, its lower end inside \
          self_intersection_gap's ambiguity band when its refinement stalled, so the band \
          decided nothing of it",
         "a part's stall beside what two faces share names the part, not the two faces' distance"
@@ -349,8 +349,8 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
     assert_eq!(
         spent.to_string(),
         "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
-         FaceKey(null) of the second side, the least distance of the part Edge(EdgeKey(null)) of \
-         the first face to the other face lies in [0e0, inf] m, which self_intersection_gap's \
+         FaceKey(null) of the second side, the least distance of the edge EdgeKey(null) of the \
+         first face, which does not meet the shared cell, to the other face lies in [0e0, inf] m, which self_intersection_gap's \
          ambiguity band does not decide, after 4096 cuts, its budget",
         "a part's spent budget names the part and its bracket"
     );
@@ -362,9 +362,10 @@ fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
 }
 
 /// **An edge that meets what two faces share says how it refused**: one
-/// with no rest says every point of it was decided within the level, and
-/// one whose head stopped short says how far it was followed, by which
-/// bound, and never a distance found.
+/// with no rest says every point of it was decided within the level; one
+/// whose head stopped short says how far it was followed, by which bound,
+/// and never a distance found; and one whose rest did, that the distance is
+/// the rest's and that the edge meets what they share.
 #[test]
 fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
     let k = FaceKey::default();
@@ -406,9 +407,42 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
             reached: 5e-5,
         }),
         format!(
-            "{followed}to a piece that does not halve, so the f64 grid itself is the bound, and \
-             where it leaves the band is not decided"
+            "{followed}until it no longer went on, its next piece undecided at the least length \
+             the reading cuts to, and where it leaves the band is not decided"
         )
+    );
+    let rest = "the rest of the edge EdgeKey(null) of the second face, which meets the shared \
+                cell, past where it is within the band beside that cell,";
+    let stranger = StrangerPart::Rest(e);
+    assert_eq!(
+        head(CellBudget::RunFloor {
+            of: Which::Second,
+            stranger,
+        }),
+        format!(
+            "beside a cell shared by face FaceKey(null) of the first side and face \
+             FaceKey(null) of the second side, the distance of {rest} to the other face reached \
+             a piece and a cell neither of which halves, so the f64 grid itself is the bound, \
+             and is still neither past the band nor within it"
+        )
+    );
+    let stalled = EngineRefusal::BandGap {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        separation: (5e-9, 0.05),
+        near: Some(Box::new(NearPart {
+            shared: SharedCell::Face(k),
+            of: Which::Second,
+            stranger,
+            length: (5e-9, 0.05),
+        })),
+    };
+    assert!(
+        stalled.to_string().contains(&format!(
+            "the least distance of {rest} to the other face lies in"
+        )),
+        "{stalled}"
     );
 }
 

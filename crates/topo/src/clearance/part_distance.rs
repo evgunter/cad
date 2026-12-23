@@ -97,8 +97,8 @@ use geom_brep::{NearRun, RunFrom, RunPart};
 use geom_core::{CertifiedEnclosure as _, Real as _, Vec3};
 
 use super::{
-    Band, Cell, CellBudget, CellRegion, EngineRefusal, Extent, FaceContainment, FaceRead, Hull,
-    Interval, Margin, NearPart, PartGap, Parting, PieceHull, Point3, Regions,
+    Band, Cell, CellBudget, CellRegion, EngineRefusal, Extent, FaceContainment, FaceKey, FaceRead,
+    Hull, Interval, Margin, NearPart, PartGap, Parting, PieceHull, Point3, Regions,
     SELF_INTERSECTION_GAP, Shared, SharedCell, Sign, StrangerPart, Which, separation,
 };
 use crate::cell_region::{FacePath, Near, NearPiece, Reach, centre, spline_domain};
@@ -980,7 +980,9 @@ fn foot_station(
     let foot = surface.chart_point(p, band).ok()?;
     let v = place_mid(foot.uv.y);
     let Some(frame) = surface.frame().filter(|_| is_sphere(surface)) else {
-        return (!foot.singular).then(|| (place_mid(foot.uv.x), v));
+        // A foot past a spindle's apex is the apex.
+        let singular = foot.singular || on_the_sheet(surface, v) != v;
+        return (!singular).then(|| (place_mid(foot.uv.x), v));
     };
     let (x, y, _) = frame.local(p);
     let (x, y) = (place_mid(x), place_mid(y));
@@ -2580,9 +2582,27 @@ fn chart_place(
             place_mid(period.map_or(x, |p| p.near(x, near)))
         };
         let near = near.unwrap_or((place_mid(uv.x), place_mid(uv.y)));
-        (lift(uv.x, u_period, near.0), lift(uv.y, v_period, near.1))
+        let v = lift(uv.y, v_period, near.1);
+        (lift(uv.x, u_period, near.0), on_the_sheet(surface, v))
     };
     (at.0.is_finite() && at.1.is_finite()).then_some(at)
+}
+
+/// **A tube angle held to a spindle's sheet**; any other carrier's `v`, and
+/// one on the sheet, as it is. The sheet is the arc of its meridian circle
+/// on the half-plane's side of the axis, `R + r cos v ≥ 0`, and the chart
+/// runs on past the apex over the circle's other arc, which sweeps the
+/// other sheet. A point beside the axis may stand under that arc: its
+/// nearest point of the sheet is the apex, at `cos v = −R/r`.
+fn on_the_sheet(surface: &geom::Surface<Interval>, v: f64) -> f64 {
+    let geom::Surface::Spindle { sheet, .. } = surface else {
+        return v;
+    };
+    let (major, minor) = sheet.radii();
+    let apex = (-place_mid(major) / place_mid(minor))
+        .clamp(-1.0, 1.0)
+        .acos();
+    v.clamp(-apex, apex)
 }
 
 /// The middle of a parameter range, as a place.
@@ -3134,7 +3154,7 @@ pub(crate) fn piece_off_plane(
 /// **A part lying on the other face is not sure to stall**, since its pairs
 /// go on halving their overlaps: such a reading ends at the first level of
 /// more pairs than this, or at [`RUN_CUTS`], whichever comes first
-/// (`rows::an_arc_on_a_wall_is_read_at_the_band_or_at_its_budget`).
+/// (`rows::an_arc_on_a_wall_is_read_at_the_band_at_any_size`).
 ///
 /// It is not `geom_brep::descent`'s stop rule: that one tracks one
 /// bound over rounds that each rebuild the whole object, at a patience
@@ -3671,8 +3691,8 @@ impl RestAsk {
 ///   its bracket;
 /// - a part's or a rest's reading undecided at its budget: an
 ///   [`EngineRefusal::BracketBudget`] naming the part and its bracket;
-/// - one undecided at the cutter's floor ([`CellBudget::RunFloor`]), on
-///   the two faces, which names no part;
+/// - one undecided at the cutter's floor: [`CellBudget::RunFloor`], naming
+///   the part;
 /// - a face with neither whose search for a point clear of the other
 ///   spent its budget ([`CellBudget::WitnessCells`]) or met a cell it
 ///   cannot halve ([`CellBudget::WitnessFloor`]).
@@ -3683,57 +3703,15 @@ pub(super) fn ask(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Option<EngineRefusal> {
-    // A shared cell no rule names (an edge index that does not resolve)
-    // is named by the face, as the walk names it; the asks are asked all
-    // the same.
-    let shared = sh.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
+    let pair = AskedPair {
+        // A shared cell no rule names (an edge index that does not resolve)
+        // is named by the face, as the walk names it; the asks are asked all
+        // the same.
+        shared: sh.cell(x.boundary).unwrap_or(SharedCell::Face(x.face)),
+        a: x.face,
+        b: y.face,
+    };
     let (kx, ky) = (Keyed::of(x.boundary), Keyed::of(y.boundary));
-    let budget = |stop| EngineRefusal::Budget {
-        stop,
-        a: x.face,
-        b: y.face,
-    };
-    let sliver = |of, stranger, length| EngineRefusal::Sliver {
-        predicate: SELF_INTERSECTION_GAP,
-        a: x.face,
-        b: y.face,
-        near: Some(Box::new(NearPart {
-            shared,
-            of,
-            stranger,
-            length,
-        })),
-    };
-    let refused = |read, of, stranger| match read {
-        Read::Clear => None,
-        Read::InBand(length) => Some(sliver(of, stranger, (lo(length), hi(length)))),
-        Read::Undecided(RunStop::Cuts, separation) => Some(EngineRefusal::BracketBudget {
-            predicate: SELF_INTERSECTION_GAP,
-            a: x.face,
-            b: y.face,
-            max_bracket_pairs: RUN_CUTS as usize,
-            separation,
-            near: Some(Box::new(NearPart {
-                shared,
-                of,
-                stranger,
-                length: separation,
-            })),
-        }),
-        Read::Undecided(RunStop::Floor, _) => Some(budget(CellBudget::RunFloor)),
-        Read::AtBand(separation) => Some(EngineRefusal::BandGap {
-            predicate: SELF_INTERSECTION_GAP,
-            a: x.face,
-            b: y.face,
-            separation,
-            near: Some(Box::new(NearPart {
-                shared,
-                of,
-                stranger,
-                length: separation,
-            })),
-        }),
-    };
     let sides = [
         (&kx, x, y, &ky, Which::First),
         (&ky, y, x, &kx, Which::Second),
@@ -3752,79 +3730,162 @@ pub(super) fn ask(
             RestAsk::Asked => mine.rests_beside(theirs),
             RestAsk::StoodDown => Vec::new(),
         };
-        // A part or a rest that clears is a point of the face more than
-        // the band from the other.
-        let searched = parts.is_empty() && rests.is_empty();
-        for (stranger, at) in parts {
-            let read = ask_times::timed(ask_times::Kind::Part, || {
-                distance_to_face(&at, face, theirs, region, band)
-            });
-            if let Some(refusal) = refused(read, of, stranger) {
-                return Some(refusal);
-            }
-        }
-        for rest in rests {
-            let span = (place(rest.span.0).0, place(rest.span.1).1);
-            let (cut, _) = ask_times::timed(ask_times::Kind::Head, || {
-                split(rest.carrier, span, rest.on, face, theirs, region, band)
-            });
-            let Split::Rest {
-                span: (a, b),
-                stops,
-            } = cut
-            else {
-                return Some(sliver(
-                    of,
-                    StrangerPart::WholeEdge(rest.key),
-                    (0.0, head_level(band)),
-                ));
-            };
-            // from_f64: concrete — the hand-overs' parameters, exact f64 places
-            let at = PartAt::Edge(rest.carrier, (Interval::from_f64(a), Interval::from_f64(b)));
-            let read = ask_times::timed(ask_times::Kind::Rest, || {
-                distance_to_face(&at, face, theirs, region, band)
-            });
-            if matches!(read, Read::InBand(_) | Read::AtBand(_))
-                && let Some(stop) = short_head(
-                    &rest,
-                    [(span.0, a, stops[0]), (span.1, b, stops[1])],
-                    face,
-                    theirs,
-                    region,
-                    band,
-                )
-            {
-                return Some(budget(stop));
-            }
-            if let Some(refusal) = refused(read, of, StrangerPart::Edge(rest.key)) {
-                return Some(refusal);
-            }
-        }
-        if !searched {
-            continue;
-        }
-        let at: Vec<Point3<Interval>> = mine
-            .vertices
-            .iter()
-            .filter(|(v, _)| theirs.vertices.contains_key(v))
-            .map(|(_, &p)| p)
-            .collect();
-        match ask_times::timed(ask_times::Kind::Whole, || {
-            a_point_clear_of((mine, w), &at, face, theirs, region, band)
-        }) {
-            Whole::Found => {}
-            Whole::WithinBand(length) => {
-                return Some(sliver(of, StrangerPart::Face(w.face), length));
-            }
-            Whole::Floor => return Some(budget(CellBudget::WitnessFloor)),
-            Whole::Spent => {
-                return Some(budget(CellBudget::WitnessCells {
-                    max_witness_cells: WITNESS_CELLS,
-                }));
-            }
+        let other = (face, theirs);
+        let refusal = if parts.is_empty() && rests.is_empty() {
+            ask_whole(pair, of, (mine, w), other, region, band)
+        } else {
+            // One that clears is a point of the face more than the band
+            // from the other, so the face is not searched for one.
+            parts
+                .into_iter()
+                .find_map(|(stranger, at)| {
+                    let read = ask_times::timed(ask_times::Kind::Part, || {
+                        distance_to_face(&at, face, theirs, region, band)
+                    });
+                    pair.refused(read, of, stranger)
+                })
+                .or_else(|| {
+                    rests
+                        .iter()
+                        .find_map(|rest| ask_rest(pair, of, rest, other, region, band))
+                })
+        };
+        if refusal.is_some() {
+            return refusal;
         }
     }
     None
+}
+
+/// The two faces an ask is of, and the cell they share: what its refusals
+/// name.
+#[derive(Clone, Copy)]
+struct AskedPair {
+    shared: SharedCell,
+    a: FaceKey,
+    b: FaceKey,
+}
+
+impl AskedPair {
+    fn budget(self, stop: CellBudget) -> EngineRefusal {
+        EngineRefusal::Budget {
+            stop,
+            a: self.a,
+            b: self.b,
+        }
+    }
+
+    fn near(self, of: Which, stranger: StrangerPart, length: (f64, f64)) -> Option<Box<NearPart>> {
+        Some(Box::new(NearPart {
+            shared: self.shared,
+            of,
+            stranger,
+            length,
+        }))
+    }
+
+    fn sliver(self, of: Which, stranger: StrangerPart, length: (f64, f64)) -> EngineRefusal {
+        EngineRefusal::Sliver {
+            predicate: SELF_INTERSECTION_GAP,
+            a: self.a,
+            b: self.b,
+            near: self.near(of, stranger, length),
+        }
+    }
+
+    /// What the reading of `stranger`'s distance refuses by; `None` where
+    /// it clears.
+    fn refused(self, read: Read, of: Which, stranger: StrangerPart) -> Option<EngineRefusal> {
+        Some(match read {
+            Read::Clear => return None,
+            Read::InBand(length) => self.sliver(of, stranger, (lo(length), hi(length))),
+            Read::Undecided(RunStop::Cuts, separation) => EngineRefusal::BracketBudget {
+                predicate: SELF_INTERSECTION_GAP,
+                a: self.a,
+                b: self.b,
+                max_bracket_pairs: RUN_CUTS as usize,
+                separation,
+                near: self.near(of, stranger, separation),
+            },
+            Read::Undecided(RunStop::Floor, _) => {
+                self.budget(CellBudget::RunFloor { of, stranger })
+            }
+            Read::AtBand(separation) => EngineRefusal::BandGap {
+                predicate: SELF_INTERSECTION_GAP,
+                a: self.a,
+                b: self.b,
+                separation,
+                near: self.near(of, stranger, separation),
+            },
+        })
+    }
+}
+
+/// One rest's ask: its heads split off, and what is left asked its distance
+/// as a part is.
+fn ask_rest(
+    pair: AskedPair,
+    of: Which,
+    rest: &Rest<'_, Interval>,
+    (face, theirs): (&FaceRead<'_>, &Keyed<Interval>),
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Option<EngineRefusal> {
+    let span = (place(rest.span.0).0, place(rest.span.1).1);
+    let (cut, _) = ask_times::timed(ask_times::Kind::Head, || {
+        split(rest.carrier, span, rest.on, face, theirs, region, band)
+    });
+    let Split::Rest {
+        span: (a, b),
+        stops,
+    } = cut
+    else {
+        let whole = StrangerPart::WholeEdge(rest.key);
+        return Some(pair.sliver(of, whole, (0.0, head_level(band))));
+    };
+    // from_f64: concrete — the hand-overs' parameters, exact f64 places
+    let at = PartAt::Edge(rest.carrier, (Interval::from_f64(a), Interval::from_f64(b)));
+    let read = ask_times::timed(ask_times::Kind::Rest, || {
+        distance_to_face(&at, face, theirs, region, band)
+    });
+    let short = matches!(read, Read::InBand(_) | Read::AtBand(_))
+        .then(|| {
+            let heads = [(span.0, a, stops[0]), (span.1, b, stops[1])];
+            short_head(rest, heads, face, theirs, region, band)
+        })
+        .flatten();
+    short.map_or_else(
+        || pair.refused(read, of, StrangerPart::Rest(rest.key)),
+        |stop| Some(pair.budget(stop)),
+    )
+}
+
+/// The wholeness ask of the face of `w`, which has no part and no rest: a
+/// point of it more than the band from the other.
+fn ask_whole(
+    pair: AskedPair,
+    of: Which,
+    (mine, w): (&Keyed<Interval>, &FaceRead<'_>),
+    (face, theirs): (&FaceRead<'_>, &Keyed<Interval>),
+    region: &mut Regions<'_>,
+    band: Band,
+) -> Option<EngineRefusal> {
+    let at: Vec<Point3<Interval>> = mine
+        .vertices
+        .iter()
+        .filter(|(v, _)| theirs.vertices.contains_key(v))
+        .map(|(_, &p)| p)
+        .collect();
+    match ask_times::timed(ask_times::Kind::Whole, || {
+        a_point_clear_of((mine, w), &at, face, theirs, region, band)
+    }) {
+        Whole::Found => None,
+        Whole::WithinBand(length) => Some(pair.sliver(of, StrangerPart::Face(w.face), length)),
+        Whole::Floor => Some(pair.budget(CellBudget::WitnessFloor)),
+        Whole::Spent => Some(pair.budget(CellBudget::WitnessCells {
+            max_witness_cells: WITNESS_CELLS,
+        })),
+    }
 }
 
 /// **The head that stopped short of where its edge leaves the band**, as
@@ -3833,18 +3894,12 @@ pub(super) fn ask(
 /// it is a stop of the reading and not a distance found.
 ///
 /// A head stopped short where its last point is still within the band, read
-/// from above by the strata it was followed by ([`piece_within`]). Every
-/// point a head reached is within the level it is followed to
-/// ([`head_level`]), which is above the band's top, so one that ran out to
-/// its edge's leave ends past the top: what its rest reads in the band is
-/// then the rest's own, the edge come back or a reading from below that
-/// stalled, and the refusal names the rest. The head's own word for where it
-/// ended ([`HeadStop`]) is one of plain values, so it does not say whether
-/// the head was short: a point it calls past the band may be decided inside
-/// it here. It says which budget names the head, its cuts where it stopped
-/// on them and the cutter's floor otherwise. Each of `heads` is the end it
-/// was read from, where it reached and its stop, `None` where no head was
-/// read from that end ([`Split::Rest`]).
+/// from above by the strata it was followed by ([`piece_within`]). One that
+/// ran out to its edge's leave ends past the band's top, so what its rest
+/// reads in the band is the rest's own. [`HeadStop`] is read by plain values
+/// and does not say whether the head was short; it says which budget names
+/// it. Each of `heads` is the end it was read from, where it reached and its
+/// stop, `None` where no head was read from that end ([`Split::Rest`]).
 fn short_head(
     rest: &Rest<'_, Interval>,
     heads: [(f64, f64, Option<HeadStop>); 2],
@@ -5634,30 +5689,24 @@ pub(super) mod rows {
         }
     }
 
-    /// **An arc on a wall whose region decides nothing is read at the band
-    /// or at its budget, its bracket kept either way** ([`STALL_CUTS`]):
-    /// no point of the wall is placed, so the bracket is all a refusal has
-    /// to show. On a unit cylinder it stalls. On one of radius `1e-3`, whose
-    /// cells are halved across their turn long after they are longer along
-    /// the axis, a cut goes on paying to [`super::RUN_CUTS`]
-    /// (`work/embed/a-part-readings-cells-are-halved-on-the-longer-parameter-radians-against-metres.md`).
-    /// The low end is a distance, never below zero. Red at a share of 0.9
-    /// or 1 ([`super::BELOW_ZERO_SHARE`]), and where an overlap is handed out
-    /// as the low end.
+    /// **An arc on a wall whose region decides nothing is read at the band,
+    /// its bracket kept, at any size** ([`STALL_CUTS`]): no point of the wall
+    /// is placed, so the bracket is all a refusal has to show. The low end is
+    /// a distance, never below zero. Red at a share of 0.9 or 1
+    /// ([`super::BELOW_ZERO_SHARE`]), where an overlap is handed out as the low
+    /// end, and where a cell is cut across the wider of its chart's spans: the
+    /// small wall's are then halved across their turn long after they are
+    /// longer along the axis, and run to the budget.
     #[test]
-    fn an_arc_on_a_wall_is_read_at_the_band_or_at_its_budget() {
-        use super::{Read, RunStop};
-        let on_the_wall = |r| beside_a_quarter_wall(r, false, 0.0, false);
-        let got = on_the_wall(1.0);
-        assert!(
-            matches!(got, Read::AtBand((0.0, h)) if h == f64::INFINITY),
-            "a unit cylinder: {got:?}"
-        );
-        let got = on_the_wall(1.0e-3);
-        assert!(
-            matches!(got, Read::Undecided(RunStop::Cuts, (0.0, h)) if h == f64::INFINITY),
-            "a small one: {got:?}"
-        );
+    fn an_arc_on_a_wall_is_read_at_the_band_at_any_size() {
+        use super::Read;
+        for r in [1.0, 1.0e-3] {
+            let got = beside_a_quarter_wall(r, false, 0.0, false);
+            assert!(
+                matches!(got, Read::AtBand((0.0, h)) if h == f64::INFINITY),
+                "a cylinder of radius {r}: {got:?}"
+            );
+        }
     }
 
     /// **A frontier of more pairs than the stall tied at the least low,

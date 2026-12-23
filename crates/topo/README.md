@@ -694,7 +694,9 @@ still do:
   decided. A head has no greatest length, and how low it runs is not
   asked: the pair's proof shows that the edge does not meet the face
   there, and the rest shows that it gets clear. An edge that is all head
-  refuses. If the census reads it as lying in the other face, it is a
+  refuses. A head has to end with room for its rest to be shown clear, so
+  today an edge whose farthest point stands between 10 ε, the band's top,
+  and about 10.97 ε is all head. If the census reads it as lying in the other face, it is a
   contact, and needs a record. *Not yet at the box scalars* (`Interval`,
   `Sym` over it): the rest is not asked there
   (`work/embed/the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier.md`).

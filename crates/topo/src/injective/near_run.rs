@@ -1,8 +1,8 @@
-//! **Which parts of a face's boundary do not meet what it shares with
-//! another, and a bracket of their distance** (`docs/DESIGN.md`
-//! `[topology.tiers]`): beside what two faces share, each part of either
-//! face's boundary that does not meet it (an edge with no vertex on a
-//! shared cell, a vertex off it) is asked its distance to the other face.
+//! **What of a face's boundary is asked its distance to another face it
+//! shares a cell with** (`docs/DESIGN.md` `[topology.tiers]`), by key:
+//! each part that does not meet what they share (an edge with no vertex on
+//! a shared cell, a vertex off it; [`Keyed::parts_beside`]), and each
+//! unshared edge that does, whose rest is asked ([`Keyed::rests_beside`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 

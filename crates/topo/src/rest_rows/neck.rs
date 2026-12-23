@@ -19,6 +19,7 @@ use crate::EdgeKey;
 use crate::construction::FaceSurface;
 pub(crate) use crate::polyhedron_by_euler_ops::Built;
 use crate::polyhedron_by_euler_ops::{Faces, P, topology};
+use crate::poses::{POSES, Pose};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -28,81 +29,9 @@ fn pt<T: geom_core::Decide>(p: P) -> Point3<T> {
     Point3::new(T::from_f64(p[0]), T::from_f64(p[1]), T::from_f64(p[2]))
 }
 
-/// **Where the neck is built**: each point stated at `place` and each
-/// direction turned by `turn`, its linear part, so a pose is a body
-/// stated at its own coordinates.
-#[derive(Clone, Copy)]
-pub(crate) struct Place {
-    pub(crate) name: &'static str,
-    place: fn(P) -> P,
-    turn: fn(P) -> P,
-    /// A reflection: every face's cycle is run the other way, and every
-    /// circle's normal turned about, so its parameter still runs along the
-    /// stated arc.
-    mirrored: bool,
-}
-
-/// 0.7 rad about `(1, 2, 3)`.
-fn turn(w: P) -> P {
-    let n = 14.0_f64.sqrt();
-    let k = [1.0 / n, 2.0 / n, 3.0 / n];
-    let (sin, cos) = geom_core::Real::sin_cos(0.7_f64);
-    let dot = k[0] * w[0] + k[1] * w[1] + k[2] * w[2];
-    let cross = [
-        k[1] * w[2] - k[2] * w[1],
-        k[2] * w[0] - k[0] * w[2],
-        k[0] * w[1] - k[1] * w[0],
-    ];
-    core::array::from_fn(|i| w[i] * cos + cross[i] * sin + k[i] * dot * (1.0 - cos))
-}
-
-/// Across the plane through the origin with normal `(1, 2, 3)`.
-fn mirror(w: P) -> P {
-    let n = [1.0, 2.0, 3.0];
-    let d = (0..3).map(|i| w[i] * n[i]).sum::<f64>() / 14.0;
-    core::array::from_fn(|i| w[i] - 2.0 * d * n[i])
-}
-
-/// The five poses, the first as built.
-pub(crate) const PLACES: [Place; 5] = [
-    Place {
-        name: "as built",
-        place: |p| p,
-        turn: |v| v,
-        mirrored: false,
-    },
-    Place {
-        name: "turned about a generic axis",
-        place: |p| {
-            let w = turn([p[0] - 0.3, p[1] + 0.2, p[2] - 0.1]);
-            [w[0] + 0.3, w[1] - 0.2, w[2] + 0.1]
-        },
-        turn,
-        mirrored: false,
-    },
-    Place {
-        name: "a hundred units out",
-        place: |p| [p[0] + 100.0, p[1] - 100.0, p[2] + 100.0],
-        turn: |v| v,
-        mirrored: false,
-    },
-    Place {
-        name: "mirrored across a generic plane",
-        place: mirror,
-        turn: mirror,
-        mirrored: true,
-    },
-    Place {
-        name: "at non-dyadic coordinates",
-        place: |p| [p[0] + 1.0 / 3.0, p[1] + 0.13, p[2] - 0.7],
-        turn: |v| v,
-        mirrored: false,
-    },
-];
-
 /// [`neck_in`], as built.
 pub(crate) fn neck<T: geom_core::Decide + crate::props::AtRestPolicy>(d: f64) -> Built<T> {
-    neck_in(d, PLACES[0])
+    neck_in(d, POSES[0])
 }
 
 /// **The neck prism at `d`**, placed by `at`, its faces by name: `X` the
@@ -110,7 +39,7 @@ pub(crate) fn neck<T: geom_core::Decide + crate::props::AtRestPolicy>(d: f64) ->
 /// over the arc, `W` over `BC`, `V` over `CP`.
 pub(crate) fn neck_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     d: f64,
-    at: Place,
+    at: Pose,
 ) -> Built<T> {
     let vec = |v: P| -> Vec3<T> {
         let v = (at.turn)(v);
