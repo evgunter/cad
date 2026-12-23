@@ -216,7 +216,7 @@ fn a_parts_unproven_rest_is_reported_through_its_instance() {
         );
         assert!(
             said.to_string().ends_with(&format!(
-                "the row is the part's, so act in document {}: {}",
+                "act in the part, document {}: {}",
                 part.id(),
                 editor_core::spoken_by(&own[0], &part_in_world)
                     .to_string()
@@ -343,7 +343,7 @@ fn a_carried_contact_is_quiet_by_the_parts_assertion_alone() {
         );
         let said = editor_core::spoken_by(f, &doc);
         assert!(
-            said.to_string().contains(", at copies ")
+            said.to_string().contains(" of its own unproven, at ")
                 && said.to_string().contains("quiet: the part's Assertion"),
             "at the part's copies, quiet by the part's assertion, said from the part: {said}"
         );
