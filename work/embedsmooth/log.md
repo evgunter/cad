@@ -537,3 +537,55 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Ev:** closing an end on a collapsing arm extends the 9374 Q4 ruling, so it gets a one-line `[ev]` question on 9695 before merge.
 - 2026-12-21: PR 9707 (unread refusal) came back with 11 rows red, all caused by the refusal.
   - **Split:** the readings land now. The refusal waits as a patch, and its row reopens, blocked on the residue rows filed there.
+- 2026-12-23 — (GREEN, lane B, PR 9849) Filed two P2 rows from PR 9677's merge: `a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677` (sweep's arc wall and sheath read an arc rim's iso checks more often; both pinned red on it) and `split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677` (the split-edge row's fixtures hold no iso-image edge; pinned red). Re-blessed the two `a_swept_cusp_is_legal_at_rest` seam rows at PR 9514's whole-edge reader.
+- 2026-12-22: PR 9695 (cone arm) finished its fix round at e77abbad29 and is now `[ev]`.
+  - **Question to Ev:** may an edge's end at a cone's apex, where the arm closes and not the angle, be read by the 9374 Q4 end rule? On yes, merge as it stands.
+  - **CI:** the slow set is red on four rows only. I checked the log against the rows open on main: three `torus_ring_rows` at the filed counts, and `offer_rows`. They don't hold the merge.
+- 2026-12-23: PR 9707 (reader readings, without the refusal) is split and green at 858c94c341. It is in full review by two Opus reviewers.
+  - **Census:** the tour walk exits 0 and the skinned loft builds.
+  - **Merge order:** it conflicts with PR 9695 in `contact.rs` and `curvature_arm.rs`. Whichever lands second takes the merge.
+  - **Lapse, reported by the lane:** it pushed three temporary probe branches with `-f`. The lane says each push was a fast-forward, and the PR branch was not among them.
+  - **To delete by hand:** `embedsmooth/unread-refusal-dbg`, `-dbg2`, `-slow`, `-e12`, `-e6` and `-base`. The proxy refuses branch deletion.
+- 2026-12-23: merged PR 9695 (cone arm) and closed `the-reader-and-d1-read-a-cones-ruling-with-different-arms`.
+  - **Ev's answer to question 1:** "sounds good!". An edge's end at a cone's apex is read by the 9374 Q4 end rule.
+  - **CI at 3511428a2f:** red only on the four slow-set rows already open on main. I compiled the branch merged with current main before landing.
+  - **Demos:** not rerun after the review round. The walk on 9707, once it has merged main, covers both.
+  - **Unblocked:** `a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`, the P1 design row that waited on this. It is next for two designers.
+- 2026-12-23: PR 9707, review A: fix first. BLOCKER: `sine_bounds` reads a sine of 0/0 as a touch where a wall's normal vanishes along the row. MAJOR: `flat_net` reads equal wide intervals as one point. Review B is still out.
+- 2026-12-23: dispatched `a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`, a design fork, to two Opus designers. The problem statement is at /root/.local/share/cad-work/end-fork/problem.md. There is no fork-log row while Fable is out.
+- 2026-12-23: PR 9707, review B: fix first. No wrong geometry, and the split is clean. Two MAJORs:
+  - nine of the ten new means have no test that goes red without them;
+  - a loft with a collapsed side builds and validates 4 to 9 times slower (2.75 s against 0.31 s on a 24-section probe).
+  - **Sent back** with both reviews' findings and the semantic merge with 9695. Its demo walk also stands for 9695.
+- 2026-12-23: end-concession fork, designer B: put no bound on the in-band stretch, and apply the end rule at every end. Designer A is still out.
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+- 2026-12-23: end-concession fork, round 1 is in. Neither designer has seen the other's report until now.
+  - **Agreed:** no length bounds the in-band stretch, and a station inside it refutes nothing.
+  - **Open:** which ends may be conceded. A: only an end where the faces close within ε of that vertex. B: any end, conceding only the part of the value adverse to the crease's sign.
+  - **A's finding on main:** two unit cylinders with axes 1e-6 rad apart, from 0.9 mm before their tangent point, are certified as one convex crease, though the sine has the other sign over that 0.9 mm.
+  - **Round 2** is dispatched to both. It also asks them to weigh PR 9727 (check 4's new meter, decided by Ev on 2026-12-22, code not built).
+  - **For whoever builds 9727's meter (RESTFRONT):** the contact reader still decides sine × arm, so the edge reader and tier 3 measure different lengths until both move.
+- 2026-12-23: read the busy-mode rules and passed them to the PR 9707 lane. It stays in draft until its delta review is in.
+- 2026-12-23: end-concession fork reconciled after two rounds. Both designers recommend one rule, and it went to Ev as `[ev]` PR 9884.
+  - **Rule:** a crease's sign is a claim about distance. Toward any end, a lean against the sign of at most ε is conceded, and the first nonzero order decides. No length and no closing place is read, and a station in that stretch refutes nothing.
+  - **What moved A:** its own rule told −0.9ε from +0.9ε, a sign inside the band.
+  - **What moved B:** its rule leaves A's 0.9 mm wrong-signed stretch a crease, which it had not said. The PR says it.
+  - **Decided here, not asked:** the lever the lean is read at. B wants sin θ·min(R, 1/|κ_rel|), as PR 9727 question 2 reads parallelism. Today's arm serves until RESTFRONT's `check4-meter` lands; the implementing unit then moves to it.
+  - **Not run:** the rule on A's cylinders, and any whole body holding that edge. Stations refuting nothing is not prototyped.
+  - **Reports:** `analysis/end-concession/` on the branch `embedsmooth/end-concession-analysis`, which never merges.
+- 2026-12-23: Ev answered PR 9884: "yes this sounds good!". A crease's sign is a claim about distance.
+  - **Next:** the build, on the same row, once PR 9707's rework is in, since both rewrite `contact.rs`.
+  - **Filed:** `a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease` (P3).
+- 2026-12-23 — (GREEN, lane B, PR 9919) Filed `a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677` (P2, M): since PR 9677, editor-core's `m10_4` drive over a loft section's width refuses its one leaf with a `pcurve_iso_boundary` flip; the row is pinned red on it. Re-blessed `m10_2`'s cusp loft document twin at PR 9514's reader.
+- 2026-12-23: merged PR 9884 (a crease's sign is a claim about distance) as bc89d34da1.
+  - **Reworded after Ev's yes:** main rewrote the geom-brep README, so C7's edit was restated in the new form. The rule did not change, and the PR says so.
+  - **CI:** the first head was green. The merged head's run was still queued; it is text only.
+  - **Next:** the build row is parked on PR 9707, which rewrites the same reader.
+
+- 2026-12-23 — (SECT orchestrator) **PR 9707 is one of the two fixes that take an everyday boolean back**: ball ∪ rod costs about 21 s on main and about 6 s with PRs 9707 and 9957 (counts and times on `the-whole-edge-contact-readers-turn-bound-runs-curved-cuts-three-times-slower`). If its remaining parts would hold it, SECT would gain from the reader's half landing first.
+- 2026-12-23 (BOXFINISH orchestrator): filed `the-contact-reader-drops-a-knot-span-short-in-the-parameter` (P1), a wrong answer of the contact reader on a hand-written chart, found by PR 9843's review and on main too.
+- 2026-12-23 (BOXFINISH orchestrator): filed two rows from the designers on PR 9843's question about C7: `a-lofts-junction-is-described-by-what-its-certificate-answers` (P1) and `a-ripple-within-eps-across-a-short-first-span-reads-as-a-lean` (P2).

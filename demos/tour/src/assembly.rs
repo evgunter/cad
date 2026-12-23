@@ -105,10 +105,10 @@ use pncad::document::{
     Advisory, BodyRead, CancelToken, CheckEvidence, CheckId, ChecksConfig, Constraint, Coord,
     Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
     FreeVar, LoopProgram, Mate, MateFault, MateRef, MateSense, Node, OVERCONSTRAINED_RECOURSE,
-    Operand, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, Severity,
-    SitedFace, SolvedPoses, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply,
-    content_pin, evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named,
-    product_recorded, run_checks, run_checks_on, save, split, stand,
+    Operand, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SitedFace,
+    SolvedPoses, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin,
+    evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named, product_recorded,
+    run_checks, run_checks_on, save, split, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -1492,7 +1492,7 @@ fn at_rest(doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> AtRest {
     let product = product_recorded(doc, ev, tol)
         .unwrap_or_else(|e| panic!("the stand gathers: {}", e.spoken(doc)));
     let at_rest_only = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         unproven_coincidence: Advisory::Off,
         ..ChecksConfig::default()
     };

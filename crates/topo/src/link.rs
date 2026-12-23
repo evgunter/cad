@@ -46,14 +46,14 @@
 //! The one bound-side reading decides its signs at the same door, on the
 //! [`metric::Reading`] its caller passes ([`crate::bound_side`]): the
 //! boolean hands its cones each face's side of the bound a probe stands
-//! for from that reading, on the cone's own reading
-//! ([`Cone::reading`]) — on the band alone for the face a vertex
-//! touches, which stands at the vertex's own point — and the cone reads
-//! crossing parity over it ([`Cone::reads_given`]). Its own reading of a
-//! plane is a point probe's. Directions — face normals, ray
-//! directions, their bisectors — only PROPOSE planes. One other sign
-//! stays, named where it is made: [`pairing`], of unit normals of
-//! magnitude about 1. Beside the signs, [`Link::lowest_on`] and
+//! for from that reading, over the distance between the two vertices as
+//! the cone reads it ([`Cone::given_reading`]) — on the band alone for
+//! the face a vertex touches, which stands at the vertex's own point —
+//! and the cone reads crossing parity over it ([`Cone::reads_given`]).
+//! Its own reading of a plane is a point probe's. Directions — face
+//! normals, ray directions, their bisectors — only PROPOSE planes. One
+//! other sign stays, named where it is made: [`pairing`], of unit normals
+//! of magnitude about 1. Beside the signs, [`Link::lowest_on`] and
 //! [`Round::lowest_on`] branch on structure alone: a candidate that is
 //! not a bounded number is skipped (or, for a round carrier's enclosure,
 //! the whole segment stands in for it). `Round::reach_from_axis` reads a
@@ -479,6 +479,40 @@ pub(crate) mod metric {
         pub(crate) own: bool,
     }
 
+    /// **What a cone of directions is read on** ([`super::Dir`]): one
+    /// reading for every decision, or, for a gathered cone
+    /// ([`super::Cone::gathered`]), the distance between the two points
+    /// each decision compares. Nothing is decided on it: it becomes a
+    /// [`Reading`] only once a decision's distance is given
+    /// ([`ConeReading::over`]). A cone of real points is read on a
+    /// [`Reading`] itself: a real point names no point it leaves.
+    #[derive(Clone, Copy, Debug)]
+    pub(crate) enum ConeReading<T> {
+        /// Every decision on this reading, wherever its operands leave.
+        Every(Reading<T>),
+        /// Every decision [`Reading::apart`] on this band, over the
+        /// distance between the points its two operands leave: nothing
+        /// where they leave one point known exactly, and up to the point's
+        /// own width where it is known to a box, which over-charges.
+        ByApexes(Band),
+    }
+
+    impl<T: Real> ConeReading<T> {
+        /// The reading of two operands that leave points `gap` apart.
+        pub(super) fn over(self, gap: T) -> Reading<T> {
+            match self {
+                Self::Every(rd) => rd,
+                Self::ByApexes(band) => Reading::apart(band, gap),
+            }
+        }
+    }
+
+    impl<T> From<Reading<T>> for ConeReading<T> {
+        fn from(rd: Reading<T>) -> ConeReading<T> {
+            ConeReading::Every(rd)
+        }
+    }
+
     impl<T: Real> Reading<T> {
         /// **The reading about a point some sectors stand off by up to
         /// `tie`**: the one spelling of the slack a tie needs, twice the
@@ -492,6 +526,11 @@ pub(crate) mod metric {
         /// line turns with the ray, by as much. Readings across two sets
         /// of sectors, each off by its own tie, are taken over the sum of
         /// the ties ([`super::rest::judge`]).
+        ///
+        /// It stands for the touch analysis alone ([`super::rest::judge`],
+        /// [`super::rest::by_round`]), whose links' rays do not carry the
+        /// point they leave: a gathered cone's do, and it is read by
+        /// apexes ([`ConeReading::ByApexes`]).
         ///
         /// The slack decides only where a tie is not small against the
         /// band's gap: a sign is decided past the escalation threshold
@@ -508,12 +547,35 @@ pub(crate) mod metric {
             }
         }
 
+        /// **The reading of two things that leave points `gap` apart**, as
+        /// if they left one: a ray moved by the gap stands off a plane or a
+        /// line by at most `gap` more or less at every length, so a sign
+        /// that holds with the distance moved by it is the ray's sign where
+        /// both run, each from its own point. That is a straight edge's
+        /// side of a plane face. A curved edge is not its tangent ray nor a
+        /// curved face its tangent plane, and what they part by is not
+        /// charged here ([`crate::bound_side::read`]).
+        pub(crate) fn apart(band: Band, gap: T) -> Reading<T> {
+            Reading {
+                slack: Some(gap),
+                ..Reading::plain(band)
+            }
+        }
+
         /// **The reading on the run band alone**: no slack, drawn in.
         pub(crate) fn plain(band: Band) -> Reading<T> {
             Reading {
                 band,
                 slack: None,
                 own: false,
+            }
+        }
+
+        /// **[`Reading::plain`], a point read at its own distance** (`own`).
+        pub(crate) fn carried_out(band: Band) -> Reading<T> {
+            Reading {
+                own: true,
+                ..Reading::plain(band)
             }
         }
 
@@ -780,7 +842,7 @@ pub(crate) mod metric {
     }
 }
 
-use metric::{Distance, Reading};
+use metric::{ConeReading, Distance, Reading};
 use picture::Picture;
 
 impl<T> From<metric::Refusal> for Unsettled<T> {
@@ -1191,8 +1253,6 @@ pub(crate) struct Fan<T: Real> {
     pub(crate) rays: Vec<Dir<T>>,
 }
 
-impl<T: Real> Fan<T> {}
-
 /// **A row's ray from `apex` to the point `q`**, a line edge's departure
 /// at its exact reach: how a row hand-states a gathered cone's ray or
 /// probe ([`Dir::row_line`]).
@@ -1259,7 +1319,7 @@ pub(crate) enum Unsettled<T> {
     /// reading ([`Unread::escalation_as`]). In band (row 1(b)): a tighter
     /// band may part the distance from zero.
     Zero(&'static str, Distance<T>),
-    /// The band decides it, and the tie's slack reads it another way
+    /// The band decides it, and the reading's slack reads it another way
     /// ([`metric::settle_as`]): no escalation. In band (row 1(b)): a tighter
     /// band shrinks the slack.
     Slack,
@@ -1530,11 +1590,7 @@ pub(crate) fn face_piece<T: Decide>(
     use core::cmp::Ordering::{Equal, Greater, Less};
     use metric::sign_as;
     // The fan is built about its own apex: no slack.
-    let rd = Reading {
-        band,
-        slack: None,
-        own: false,
-    };
+    let rd = Reading::plain(band);
     // Which side of the ray from `p` through the point `r` a point is
     // on ([`wedge_side`], read no further out than `r`).
     let side = |r: Point3<T>, q: Point3<T>| wedge_side(p, m, r, q, rd);
@@ -2013,7 +2069,7 @@ fn ray_meets<T: Real>(p: Point3<T>, m: Vec3<T>, r: Point3<T>, (a, b): Segment<T>
 /// plane and of the ray's line in it, and ahead of `c`, each read no
 /// further out than `q` ([`Cone::closes`]'s reading of a bound on a
 /// bound).
-fn on_ray<T: Decide, R: Picture<T>>(c: Point3<T>, m: Vec3<T>, q: R, x: R, rd: Reading<T>) -> bool {
+fn on_ray<T: Decide, R: Picture<T>>(c: Point3<T>, m: Vec3<T>, q: R, x: R, rd: R::On) -> bool {
     q.side_along(c, m, x, rd) == Some(Sign::Zero)
         && q.turn(c, m, x, rd).ok() == Some(Sign::Zero)
         && q.ahead(c, x, rd).ok() == Some(Sign::Positive)
@@ -2178,7 +2234,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
     /// rays (a wedge is under half a turn, so strictly left of `a` and
     /// right of `b` is strictly inside). Unsettled where a reading the
     /// answer needs is in band: the kept reading the ladder ranks first.
-    fn place(&self, p: Point3<T>, x: R, rd: Reading<T>) -> Result<Place, Unsettled<T>> {
+    fn place(&self, p: Point3<T>, x: R, rd: R::On) -> Result<Place, Unsettled<T>> {
         if self.whole() {
             return Ok(Place::Inside);
         }
@@ -2242,7 +2298,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
     /// misses the sector: for every wedge both ends lie strictly beyond
     /// one of its rays, a half-space through `p` that then holds the
     /// whole arc.
-    fn misses(&self, p: Point3<T>, (x0, x1): (R, R), rd: Reading<T>) -> bool {
+    fn misses(&self, p: Point3<T>, (x0, x1): (R, R), rd: R::On) -> bool {
         if self.whole() {
             return false;
         }
@@ -2270,18 +2326,24 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// of their extents, a direction's side of a sector's plane at the
     /// direction's own extent, and no reading at the extent of a ray it
     /// does not compare. Nothing is decided here: a corner on another key
-    /// of the point keeps its own apex, which the cone's
-    /// [`tie`](Cone::tie) measures. Such a cone closes by construction,
-    /// so [`Cone::reads_tied`] does not hold it to close.
+    /// of the point keeps its own apex, and each of its rays leaves it
+    /// ([`Dir::leaving`]), so a decision charges the distance between the
+    /// two points it compares ([`metric::ConeReading::ByApexes`]). Such a
+    /// cone closes by construction, so [`Cone::reads_tied`] does not hold
+    /// it to close.
     pub(crate) fn gathered(
         p: Point3<T>,
         corners: impl IntoIterator<Item = Fan<T>>,
         inside: impl IntoIterator<Item = Vec3<T>>,
     ) -> Result<Self, TouchUnread> {
-        let fans = corners.into_iter().map(|f| Sector {
+        let fans = corners.into_iter().enumerate().map(|(k, f)| Sector {
             outward: f.outward,
             apex: f.apex,
-            wedges: f.rays.windows(2).map(|w| (w[0], w[1])).collect(),
+            wedges: f
+                .rays
+                .windows(2)
+                .map(|w| (w[0].leaving(k, f.apex - p), w[1].leaving(k, f.apex - p)))
+                .collect(),
             closed: false,
         });
         let discs = inside.into_iter().map(|m| Sector {
@@ -2296,6 +2358,59 @@ impl<T: Decide> Cone<T, Dir<T>> {
             inside: first,
             ..cone
         })
+    }
+
+    /// **The reading a side of sector `k`'s face is given on**
+    /// ([`Cone::reads_given`]), read for a bound leaving the cone's point:
+    /// the run band, over the distance between that point and the sector's
+    /// apex ([`metric::Reading::apart`]), as the cone reads the bound
+    /// against the sector's plane. A whole plane ([`Cone::inside`]) stands
+    /// at the point, so its distance is nothing, but for the width of a
+    /// point known to a box, which over-charges.
+    pub(crate) fn given_reading(&self, k: usize, band: Band) -> Reading<T> {
+        Reading::apart(band, (self.sectors[k].apex - self.p).norm())
+    }
+
+    /// **Where the direction to `q` lies against a gathered cone's
+    /// material** ([`Cone::gathered`]): [`Cone::reads_given`], every
+    /// reading taken over the distance between the points it compares
+    /// ([`metric::ConeReading::ByApexes`]): a corner on another key of the
+    /// point stands up to the tie off `p`. [`Unread`] where a reading the
+    /// answer needs is in band.
+    ///
+    /// The cone is not held to close ([`Cone::held_closed`]): its
+    /// corners are whole orbits of vertices, each edge the bound of the
+    /// corners either side of it at one point, the same point each side,
+    /// and a whole plane has no bound, so it closes by construction. A
+    /// reading of it in band (two bounds of one orbit a hair apart) would
+    /// refuse a cone the parity reads. A debug build checks it: a cone
+    /// [`Cone::closes`] decides open panics there.
+    pub(crate) fn reads_tied(
+        &self,
+        q: Dir<T>,
+        given: &[(usize, Sign)],
+        band: Band,
+    ) -> Result<Material, Unread<T>> {
+        self.reads_tied_departed(q, given, (&[], &[]), band)
+    }
+
+    /// [`Cone::reads_tied`], the sides of the sectors `departed` given
+    /// by their bounds' departures ([`Cone::reads_given`]), and the
+    /// sectors `unreferenced` no parity arc's reference sector.
+    pub(crate) fn reads_tied_departed(
+        &self,
+        q: Dir<T>,
+        given: &[(usize, Sign)],
+        (departed, unreferenced): (&[usize], &[usize]),
+        band: Band,
+    ) -> Result<Material, Unread<T>> {
+        let rd = ConeReading::ByApexes(band);
+        debug_assert_ne!(
+            self.closes(rd),
+            Some(false),
+            "a gathered cone closes by construction"
+        );
+        self.reads_given_departed(q, given, (departed, unreferenced), rd)
     }
 }
 
@@ -2326,18 +2441,11 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         (at < self.sectors.len()).then_some(at)
     }
 
-    /// **The reading every reading of a gathered cone is taken on**: the
-    /// run band, over the cone's tie ([`metric::Reading::tied`]). A side
-    /// given to [`Cone::reads_tied`] is read on it too.
-    pub(crate) fn reading(&self, band: Band) -> Reading<T> {
-        Reading::tied(band, self.tie)
-    }
-
     /// The cone where it closes ([`Cone::closes`]): its sectors bound a
     /// region of directions, so the parity reading reads it.
     /// `Unanalysed` where they do not pair up at their bounds, `InBand`
     /// where a bound's reading is in band.
-    pub(crate) fn held_closed(&self, rd: Reading<T>) -> Result<(), TouchUnread> {
+    pub(crate) fn held_closed(&self, rd: R::On) -> Result<(), TouchUnread> {
         match self.closes(rd) {
             Some(true) => Ok(()),
             Some(false) => Err(TouchUnread::Unanalysed),
@@ -2346,12 +2454,12 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     }
 
     /// `q`'s side of sector `s`'s plane through `p`.
-    fn side(&self, s: &Sector<T, R>, q: R, rd: Reading<T>) -> Option<Sign> {
+    fn side(&self, s: &Sector<T, R>, q: R, rd: R::On) -> Option<Sign> {
         self.settle_side(s, q, rd).ok()
     }
 
     /// [`Cone::side`], keeping why it read nothing ([`metric::settle_as`]).
-    fn settle_side(&self, s: &Sector<T, R>, q: R, rd: Reading<T>) -> Result<Sign, Unsettled<T>> {
+    fn settle_side(&self, s: &Sector<T, R>, q: R, rd: R::On) -> Result<Sign, Unsettled<T>> {
         q.side(self.p, s, rd)
     }
 
@@ -2363,7 +2471,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// faces, a face tie is a closed disc — and this holds that a body
     /// whose faces at the point do not pair up is refused, not read.
     /// `None` where a bound's reading is in band.
-    fn closes(&self, rd: Reading<T>) -> Option<bool> {
+    fn closes(&self, rd: R::On) -> Option<bool> {
         let p = self.p;
         let bounds: Vec<(Vec3<T>, R)> = self
             .sectors
@@ -2418,7 +2526,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// `q` is in band of the plane and not decidedly outside the sector
     /// ([`Unread::Side`]), or its place on the plane does not read
     /// ([`Unread::Place`]): the sector index `k` names it.
-    fn against(&self, k: usize, q: R, rd: Reading<T>) -> Result<Against<T>, Unread<T>> {
+    fn against(&self, k: usize, q: R, rd: R::On) -> Result<Against<T>, Unread<T>> {
         self.against_on(k, q, self.settle_side(&self.sectors[k], q, rd), rd)
     }
 
@@ -2429,7 +2537,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         k: usize,
         q: R,
         side: Result<Sign, Unsettled<T>>,
-        rd: Reading<T>,
+        rd: R::On,
     ) -> Result<Against<T>, Unread<T>> {
         let (p, s) = (self.p, &self.sectors[k]);
         match side {
@@ -2445,7 +2553,11 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             ),
             Ok(sign) => Ok(Against::Side(sign)),
             Err(why) => match s.place(p, q, rd) {
-                Ok(Place::Outside) => Ok(Against::Off(Some(q.off_reach(p, s.outward, rd.slack())))),
+                Ok(Place::Outside) => Ok(Against::Off(Some(q.off_reach(
+                    p,
+                    s.outward,
+                    q.against_plane(p, s, rd).slack(),
+                )))),
                 _ => Err(Unread::Side { sector: k, why }),
             },
         }
@@ -2479,66 +2591,19 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// passed over for the next; `None` where none reads, or where `q`
     /// itself is in band of a plane it is not decidedly outside the
     /// sector of, or its place on a plane is in band.
-    pub(crate) fn reads_over(&self, q: R, rd: Reading<T>) -> Option<Material> {
+    pub(crate) fn reads_over(&self, q: R, rd: R::On) -> Option<Material> {
         self.reads_given(q, &[], rd).ok()
     }
 
     /// **The material round `q`** where a thorn, a needle, a lens or a
     /// nappe of the link's other sheets lies ([`Cone::reads_over`]): a cone
     /// of no sector has its material nowhere, so `q` is outside it.
-    pub(crate) fn material_round(&self, q: R, rd: Reading<T>) -> Option<Material> {
+    pub(crate) fn material_round(&self, q: R, rd: R::On) -> Option<Material> {
         if self.sectors.is_empty() {
             Some(Material::Out)
         } else {
             self.reads_over(q, rd)
         }
-    }
-
-    /// **Where the direction to `q` lies against a gathered cone's
-    /// material** ([`Cone::gathered`]): [`Cone::reads_given`], every
-    /// reading taken over the cone's tie ([`metric::Reading::tied`]): a
-    /// corner on another key of the point stands up to the tie off `p`.
-    /// [`Unread`] where a reading the answer needs is in band.
-    ///
-    /// The cone is not held to close ([`Cone::held_closed`]): its
-    /// corners are whole orbits of vertices, each edge the bound of the
-    /// corners either side of it at one point, the same point each side,
-    /// and a whole plane has no bound, so it closes by construction. A
-    /// reading of it in band (two bounds of one orbit a hair apart) would
-    /// refuse a cone the parity reads. A debug build checks it: a cone
-    /// [`Cone::closes`] decides open panics there.
-    pub(crate) fn reads_tied(
-        &self,
-        q: R,
-        given: &[(usize, Sign)],
-        band: Band,
-    ) -> Result<Material, Unread<T>> {
-        let rd = self.reading(band);
-        debug_assert_ne!(
-            self.closes(rd),
-            Some(false),
-            "a gathered cone closes by construction"
-        );
-        self.reads_given(q, given, rd)
-    }
-
-    /// [`Cone::reads_tied`], the sides of the sectors `departed` given
-    /// by their bounds' departures ([`Cone::reads_given`]), and the
-    /// sectors `unreferenced` no parity arc's reference sector.
-    pub(crate) fn reads_tied_departed(
-        &self,
-        q: R,
-        given: &[(usize, Sign)],
-        (departed, unreferenced): (&[usize], &[usize]),
-        band: Band,
-    ) -> Result<Material, Unread<T>> {
-        let rd = self.reading(band);
-        debug_assert_ne!(
-            self.closes(rd),
-            Some(false),
-            "a gathered cone closes by construction"
-        );
-        self.reads_given_departed(q, given, (departed, unreferenced), rd)
     }
 
     /// **[`Cone::reads_over`], `q`'s side of some sectors' faces given**:
@@ -2577,7 +2642,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         &self,
         q: R,
         given: &[(usize, Sign)],
-        rd: Reading<T>,
+        rd: R::On,
     ) -> Result<Material, Unread<T>> {
         self.reads_given_departed(q, given, (&[], &[]), rd)
     }
@@ -2592,7 +2657,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         q: R,
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
-        rd: Reading<T>,
+        rd: R::On,
     ) -> Result<Material, Unread<T>> {
         let p = self.p;
         // Every sector is read before any answer is taken, so the answer
@@ -2765,10 +2830,11 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// on opposite sides, crossed
     /// iff the arc's point on the plane lies inside the sector. An end
     /// read Zero lies within `zero` of the plane on either side (the
-    /// band's zero, the slack added, or `reach` where [`Cone::reads_over`]
-    /// read `q` in band of the plane outside the sector), so a crossing, if any, lies on the
-    /// stretch of the arc where the plane can then be met: not crossed
-    /// only where that whole stretch misses the sector
+    /// band's zero, the slack that end's reading charges added
+    /// ([`Picture::against_plane`]), or `reach` where [`Cone::reads_over`]
+    /// read `q` in band of the plane outside the sector), so a crossing,
+    /// if any, lies on the stretch of the arc where the plane can then be
+    /// met: not crossed only where that whole stretch misses the sector
     /// ([`Sector::misses`]). Unsettled where that does not decide.
     fn crossing(
         &self,
@@ -2777,7 +2843,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         q: R,
         w: R,
         reach: Option<T>,
-        rd: Reading<T>,
+        rd: R::On,
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
         let at_w = self.settle_side(s, w, rd)?;
@@ -2787,16 +2853,21 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             Some(Sign::Negative) => -oq.abs(),
             _ => oq,
         };
-        let zero = reach.unwrap_or_else(|| rd.band.zero_width().at::<T>() + rd.slack());
+        let zero = |end: R| {
+            let rd = end.against_plane(p, s, rd);
+            rd.band.zero_width().at::<T>() + rd.slack()
+        };
         let at = |t: T| q.between(w, t).ok_or(Unsettled::Unplaced);
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {
             (None, Sign::Zero) => Err(Unsettled::Unplaced),
             (None, sw) => {
                 let ow = if sw == Sign::Positive { ow } else { -ow };
+                let zero = reach.unwrap_or_else(|| zero(q));
                 missed(s.misses(p, (q, at(zero / (zero + ow))?), rd))
             }
             (Some(sq), Sign::Zero) => {
+                let zero = zero(w);
                 let z = if sq == Sign::Positive { zero } else { -zero };
                 missed(s.misses(p, (at(oq / (oq + z))?, w), rd))
             }
@@ -2829,7 +2900,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// third plane `q` lies in band of, decidedly outside its sector, is
     /// read as [`Cone::reads_over`] reads it ([`Cone::against`]): the
     /// crossing it adds is [`Cone::crossing`]'s on the widened stretch.
-    fn winds(&self, (on, q): (usize, R), (from, w): (usize, R), rd: Reading<T>) -> Option<i32> {
+    fn winds(&self, (on, q): (usize, R), (from, w): (usize, R), rd: R::On) -> Option<i32> {
         if on == from {
             return None;
         }
@@ -2842,12 +2913,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     }
 
     /// [`Cone::winds`] along the arc to `w` where it is read.
-    fn winds_from(
-        &self,
-        (on, q): (usize, R),
-        (from, w): (usize, R),
-        rd: Reading<T>,
-    ) -> Option<i32> {
+    fn winds_from(&self, (on, q): (usize, R), (from, w): (usize, R), rd: R::On) -> Option<i32> {
         let behind = |sign: Sign| match sign {
             Sign::Negative => Some(1),
             Sign::Positive => Some(0),
@@ -2911,9 +2977,12 @@ impl<T: Decide, R: Picture<T>> Link<T, R> {
         for &(a, b) in &s.wedges {
             let mut cuts: Vec<R> = Vec::new();
             for &r in rays {
-                let sides = (a.turn(p, m, r, rd).ok(), b.turn(p, m, r, rd).ok());
+                let sides = (
+                    a.turn(p, m, r, rd.into()).ok(),
+                    b.turn(p, m, r, rd.into()).ok(),
+                );
                 let outside = matches!(sides, (Some(Negative), _) | (_, Some(Positive)));
-                let inside = match self.cone.side(s, r, rd) {
+                let inside = match self.cone.side(s, r, rd.into()) {
                     Some(Zero) => match sides {
                         (Some(Positive), Some(Negative)) => true,
                         (Some(Zero), Some(Negative)) | (Some(Positive), Some(Zero)) => false,
@@ -2933,7 +3002,7 @@ impl<T: Decide, R: Picture<T>> Link<T, R> {
                 // In turn from `a`: after every cut it is left of.
                 let mut slot = cuts.len();
                 while slot > 0 {
-                    match cuts[slot - 1].turn(p, m, c, rd).ok() {
+                    match cuts[slot - 1].turn(p, m, c, rd.into()).ok() {
                         Some(Positive) => break,
                         Some(Negative) => slot -= 1,
                         Some(Zero) => {
@@ -3417,11 +3486,7 @@ fn corner_fan<T: Decide>(
     spur: bool,
     band: Band,
 ) -> Result<CornerTurn<T>, TouchUnread> {
-    let rd = Reading {
-        band,
-        slack: None,
-        own: false,
-    };
+    let rd = Reading::plain(band);
     let u = d0.unit();
     let quarter = Dir::corner_turned(UnitVec3::squared(m.cross(u.get())), d0, d1);
     let back = Dir::corner_turned(u.reversed(), d0, d1);
@@ -3432,16 +3497,16 @@ fn corner_fan<T: Decide>(
         rays.extend([quarter, back, three, d0]);
         return Ok(fan(rays));
     }
-    match Picture::turn(d0, apex, m, d1, rd).ok() {
+    match Picture::turn(d0, apex, m, d1, rd.into()).ok() {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => {
             rays.push(quarter);
             rays.push(back);
-            if Picture::turn(three, apex, m, d1, rd).ok() == Some(Sign::Positive) {
+            if Picture::turn(three, apex, m, d1, rd.into()).ok() == Some(Sign::Positive) {
                 rays.push(three);
             }
         }
-        Some(Sign::Zero) => match Picture::ahead(d0, apex, d1, rd).ok() {
+        Some(Sign::Zero) => match Picture::ahead(d0, apex, d1, rd.into()).ok() {
             Some(Sign::Negative) => rays.push(quarter),
             Some(Sign::Positive) => {
                 return match second_order::cusp(m, (d0, d1), bends, band)? {
@@ -3874,11 +3939,7 @@ impl<T: Decide> Link<T> {
 
     /// The link where its cone closes ([`Cone::held_closed`]).
     fn closed(self, band: Band) -> Result<Self, TouchUnread> {
-        self.cone.held_closed(Reading {
-            band,
-            slack: None,
-            own: false,
-        })?;
+        self.cone.held_closed(Reading::plain(band))?;
         Ok(self)
     }
 
@@ -3891,14 +3952,7 @@ impl<T: Decide> Link<T> {
     /// ([`Cone::reads_over`] on `band` alone); `None` where a reading it
     /// needs is in band.
     pub fn reads(&self, q: Point3<T>, band: Band) -> Option<Material> {
-        self.cone.reads_over(
-            q,
-            Reading {
-                band,
-                slack: None,
-                own: false,
-            },
-        )
+        self.cone.reads_over(q, Reading::plain(band))
     }
 
     /// **`q`'s signed distance from the cone's boundary**, in metres:
@@ -3923,11 +3977,7 @@ impl<T: Decide> Link<T> {
     /// [`LinkRefusal::Undecided`] with the reading that was in band, or
     /// [`LinkRefusal::Unread`] where none of `q`'s own readings was.
     pub fn offset(&self, q: Point3<T>, band: Band) -> Result<T, LinkRefusal> {
-        let rd = Reading {
-            band,
-            slack: None,
-            own: true,
-        };
+        let rd = Reading::carried_out(band);
         match self.reading(q, rd)? {
             (d, Some(true)) => Ok(-d),
             (d, _) => Ok(d),
@@ -4052,13 +4102,9 @@ impl<T: Decide> Link<T> {
     ) -> Result<T, LinkRefusal> {
         let e = x1 - x0;
         let two = T::from_f64(2.0);
-        let rd = Reading {
-            band,
-            slack: None,
-            own: true,
-        };
+        let rd = Reading::carried_out(band);
         // A ray's real points read against one another drawn in.
-        let drawn = Reading { own: false, ..rd };
+        let drawn = Reading::plain(band);
         // Whether a reading joins two points: decided within the band's
         // zero, or, for a segment of points, in band (rounding cannot part
         // what the band does not). An enclosure read in band stands for
@@ -5217,8 +5263,8 @@ pub(crate) mod rest {
             return false;
         };
         tags.into_iter().zip(rays).any(|(tag, b)| {
-            Picture::turn(b, p, t.outward, r, rd).ok() == Some(Sign::Zero)
-                && Picture::ahead(b, p, r, rd).ok() == Some(Sign::Positive)
+            Picture::turn(b, p, t.outward, r, rd.into()).ok() == Some(Sign::Zero)
+                && Picture::ahead(b, p, r, rd.into()).ok() == Some(Sign::Positive)
                 && (tag.kept_with(bound)
                     || super::second_order::one_circle((b, tag), (r, bound), t.outward, rd))
         })
@@ -5246,7 +5292,7 @@ pub(crate) mod rest {
             return false;
         };
         let along = Dir::carried_to(frame.axis_unit(), r.arm());
-        Picture::turn(along, p, m, r, rd).ok() == Some(Sign::Zero)
+        Picture::turn(along, p, m, r, rd.into()).ok() == Some(Sign::Zero)
             && Round::of(&face.surface, face.sense)
                 .and_then(|round| Distance::off(&round, (far, far)))
                 .is_some_and(|d| metric::sign_as(LINK_ROUND, d, rd.band) == Some(Sign::Zero))
@@ -5293,12 +5339,12 @@ pub(crate) mod rest {
                     if line && other.is_none_or(|o| o.plane_exact) {
                         continue;
                     }
-                    match link.cone.side(t, r, rd) {
+                    match link.cone.side(t, r, rd.into()) {
                         Some(Sign::Positive | Sign::Negative) => continue,
                         Some(Sign::Zero) => {}
                         None => return Some(TouchUnread::InBand),
                     }
-                    let kept = match t.place(p, r, rd) {
+                    let kept = match t.place(p, r, rd.into()) {
                         Ok(Place::Outside) => true,
                         Ok(Place::Bound) => kept_bound(link, j, bound, r, rd),
                         Ok(Place::Inside) => {
@@ -5333,8 +5379,9 @@ pub(crate) mod rest {
                 let (Some(rk), Some(rj)) = (rays(k), rays(j)) else {
                     return Some(TouchUnread::Corrupt);
                 };
-                let read =
-                    |d: [Dir<T>; 2], on: usize| d.map(|d| link.cone.side(&sectors[on], d, rd));
+                let read = |d: [Dir<T>; 2], on: usize| {
+                    d.map(|d| link.cone.side(&sectors[on], d, rd.into()))
+                };
                 let reads = [read(rk, j), read(rj, k)];
                 let off = |r: &[Option<Sign>; 2]| {
                     r.iter()
@@ -5492,7 +5539,7 @@ pub(crate) mod rest {
                 };
                 for &j in &others {
                     let t = &link.cone.sectors[j];
-                    if link.cone.side(t, probe, rd) != Some(Sign::Zero) {
+                    if link.cone.side(t, probe, rd.into()) != Some(Sign::Zero) {
                         continue;
                     }
                     match on_sector(&link.cone, t, probe, rd) {
@@ -5530,13 +5577,13 @@ pub(crate) mod rest {
             let mut through = 0usize;
             let mut confirmed = 0usize;
             for t in &link.cone.sectors {
-                if link.cone.side(t, r, rd) != Some(Sign::Zero) {
+                if link.cone.side(t, r, rd.into()) != Some(Sign::Zero) {
                     continue;
                 }
                 match (
-                    t.place(link.cone.p, r, rd).ok(),
-                    near(r).map_or(t.place(link.cone.p, r, rd).ok(), |n| {
-                        t.place(link.cone.p, n, rd).ok()
+                    t.place(link.cone.p, r, rd.into()).ok(),
+                    near(r).map_or(t.place(link.cone.p, r, rd.into()).ok(), |n| {
+                        t.place(link.cone.p, n, rd.into()).ok()
                     }),
                 ) {
                     (Some(Place::Inside), near_place) => {
@@ -5586,7 +5633,7 @@ pub(crate) mod rest {
                     let read = ladder.iter().find_map(|&tj| {
                         ladder.iter().find_map(|&ti| {
                             let (q, w) = (at(probes[j], tj)?, at(probes[i], ti)?);
-                            link.cone.winds(q, w, rd).map(|d| (d, q, w))
+                            link.cone.winds(q, w, rd.into()).map(|d| (d, q, w))
                         })
                     });
                     match read {
@@ -5598,7 +5645,7 @@ pub(crate) mod rest {
                         Some((d, (on, q), (from, w))) => {
                             let confirmed = match (near(q), near(w)) {
                                 (Some(nq), Some(nw)) => {
-                                    link.cone.winds((on, nq), (from, nw), rd) == Some(d)
+                                    link.cone.winds((on, nq), (from, nw), rd.into()) == Some(d)
                                 }
                                 _ => true,
                             };
@@ -5642,7 +5689,7 @@ pub(crate) mod rest {
         link.cone.sectors[k].wedges.iter().all(|&(a, b)| {
             [a, b]
                 .into_iter()
-                .all(|q| link.cone.side(t, q, rd) == Some(Sign::Zero))
+                .all(|q| link.cone.side(t, q, rd.into()) == Some(Sign::Zero))
         })
     }
 
@@ -5655,9 +5702,9 @@ pub(crate) mod rest {
         q: R,
         rd: Reading<T>,
     ) -> Option<bool> {
-        match cone.side(t, q, rd)? {
+        match cone.side(t, q, rd.into())? {
             Sign::Positive | Sign::Negative => Some(false),
-            Sign::Zero => Some(t.place(cone.p, q, rd).ok()? != Place::Outside),
+            Sign::Zero => Some(t.place(cone.p, q, rd.into()).ok()? != Place::Outside),
         }
     }
 
@@ -5701,7 +5748,7 @@ pub(crate) mod rest {
             (0..sectors.len())
                 .filter(|&j| j != k && planar(link, j) && in_plane_of(link, k, j, rd))
                 .any(|j| {
-                    let inside = |q| sectors[j].place(p, q, rd).ok() == Some(Place::Inside);
+                    let inside = |q| sectors[j].place(p, q, rd.into()).ok() == Some(Place::Inside);
                     sectors[k]
                         .wedges
                         .iter()
@@ -5816,7 +5863,7 @@ pub(crate) mod rest {
             let probe = Picture::mid(a, b);
             let around = match &remainder {
                 // A remainder of horns alone is thorns of material.
-                Some(r) => probe.and_then(|probe| r.cone.material_round(probe, rd)),
+                Some(r) => probe.and_then(|probe| r.cone.material_round(probe, rd.into())),
                 None => Some(match lenses[0].kind {
                     Lens::Void => Material::In,
                     Lens::Sliver => Material::Out,
@@ -5850,9 +5897,12 @@ pub(crate) mod rest {
         links: &[&Link<T, R>],
         rd: Reading<T>,
     ) -> Option<TouchVerdict> {
-        links
-            .iter()
-            .find_map(|link| link.cone.held_closed(rd).err().map(TouchVerdict::Unread))
+        links.iter().find_map(|link| {
+            link.cone
+                .held_closed(rd.into())
+                .err()
+                .map(TouchVerdict::Unread)
+        })
     }
 
     /// Where along a piece a reading is taken: its middle, then its
@@ -5897,7 +5947,7 @@ pub(crate) mod rest {
         let p = other.p;
         for &k in cut {
             let t = &other.sectors[k];
-            let sides = (other.side(t, c0, rd), other.side(t, c1, rd));
+            let sides = (other.side(t, c0, rd.into()), other.side(t, c1, rd.into()));
             let (s0, s1) = match sides {
                 (Some(s0 @ (Positive | Negative)), Some(s1 @ (Positive | Negative)))
                     if s0 != s1 =>
@@ -5913,19 +5963,20 @@ pub(crate) mod rest {
             // Undecided, the base's extrapolated point only clears the
             // in-band note (`Picture::meet_to_clear`).
             let place = match x {
-                Some(x) => t.place(p, x, rd).ok(),
+                Some(x) => t.place(p, x, rd.into()).ok(),
                 None => c0
                     .meet_to_clear(c1, o0, o1)
-                    .and_then(|x| t.place(p, x, rd).ok()),
+                    .and_then(|x| t.place(p, x, rd.into()).ok()),
             };
             if decided && place == Some(Place::Inside) {
                 // On a cut: a ray lying on the face, the point on it.
                 let mut on_cut = Some(false);
                 for &r in rays {
-                    let on = match other.side(t, r, rd) {
-                        Some(Zero) => match x.and_then(|x| r.turn(p, t.outward, x, rd).ok()) {
+                    let on = match other.side(t, r, rd.into()) {
+                        Some(Zero) => match x.and_then(|x| r.turn(p, t.outward, x, rd.into()).ok())
+                        {
                             Some(Zero) => x
-                                .and_then(|x| r.ahead(p, x, rd).ok())
+                                .and_then(|x| r.ahead(p, x, rd.into()).ok())
                                 .map(|a| a == Positive),
                             Some(_) => Some(false),
                             None => None,
@@ -6538,7 +6589,7 @@ mod tests {
             Vec::new(),
         )
         .expect("a cone");
-        let rd = metric::Reading::tied(band, cone.tie);
+        let rd = ConeReading::ByApexes(band);
         let q = p(1.2 * band.escalate(), 0.0, 0.0);
         assert_eq!(
             cone.winds(
@@ -6629,7 +6680,8 @@ mod tests {
             Vec::new(),
         )
         .expect("a cone");
-        let read = |q, given: &[(usize, Sign)]| cone.reads_given(q, given, Reading::plain(band));
+        let read =
+            |q, given: &[(usize, Sign)]| cone.reads_given(q, given, Reading::plain(band).into());
         for h in [0.0, 0.3 * band.zero(), -0.3 * band.zero()] {
             let q = p(-1.0, 0.3, h);
             for (given, want) in [
@@ -6697,10 +6749,10 @@ mod tests {
             [v(0.0, 0.0, 1.0)],
         )
         .expect("a cone");
-        assert_eq!(cone.closes(rd), Some(true));
+        assert_eq!(cone.closes(rd.into()), Some(true));
         let q = p(1.0, 0.0, 0.0);
         assert!(
-            cone.reads_given(point_ray(O, q), &[], rd).is_err(),
+            cone.reads_given(point_ray(O, q), &[], rd.into()).is_err(),
             "the cone's own reading is in band"
         );
         let got = cone.reads_given(
@@ -6710,7 +6762,7 @@ mod tests {
                 (1, Sign::Negative),
                 (2, Sign::Negative),
             ],
-            rd,
+            rd.into(),
         );
         assert!(
             !matches!(got, Ok(Material::In)),
@@ -6747,7 +6799,7 @@ mod tests {
         let got = cone.reads_given(
             point_ray(O, p(-1.0, 0.3, 0.0)),
             &[(0, Sign::Negative), (1, Sign::Positive)],
-            Reading::tied(band, 0.9 * zero),
+            Reading::tied(band, 0.9 * zero).into(),
         );
         assert!(
             got.is_err(),
@@ -6800,7 +6852,7 @@ mod tests {
                 .reads_given(
                     point_ray(O, edge),
                     &[(1, Sign::Negative), (2, Sign::Negative)],
-                    rd
+                    rd.into()
                 )
                 .ok(),
             Some(Material::In),
@@ -6815,7 +6867,7 @@ mod tests {
         .expect("a cone");
         let both = p(1.0, 1.0, 0.0);
         assert_eq!(
-            disc.reads_given(point_ray(O, both), &[(1, Sign::Negative)], rd)
+            disc.reads_given(point_ray(O, both), &[(1, Sign::Negative)], rd.into())
                 .ok(),
             Some(Material::On(0)),
             "the fan, given nothing, holds q"
@@ -6823,14 +6875,15 @@ mod tests {
         let got = disc.reads_given(
             point_ray(O, both),
             &[(0, Sign::Positive), (1, Sign::Negative)],
-            rd,
+            rd.into(),
         );
         assert!(
             matches!(got, Err(Unread::ReferenceInBand)),
             "both given: not read off either: {got:?}"
         );
         assert_eq!(
-            disc.reads_given(point_ray(O, p(r, sm, 0.0)), &[], rd).ok(),
+            disc.reads_given(point_ray(O, p(r, sm, 0.0)), &[], rd.into())
+                .ok(),
             Some(Material::Boundary),
             "on the fan's ray"
         );
@@ -6923,7 +6976,7 @@ mod tests {
         .expect("a cone");
         let plain = Reading::plain(band);
         let read = |h: f64, given: Sign, rd: Reading<f64>| {
-            cone.reads_given(point_ray(O, p(-1.0, 0.3, h)), &[(0, given)], rd)
+            cone.reads_given(point_ray(O, p(-1.0, 0.3, h)), &[(0, given)], rd.into())
         };
         let contradicted = |got: Result<Material, Unread<f64>>| {
             matches!(
@@ -6935,7 +6988,7 @@ mod tests {
             )
         };
         assert_eq!(
-            cone.reads_given(point_ray(O, p(-1.0, 0.3, 0.5)), &[], plain)
+            cone.reads_given(point_ray(O, p(-1.0, 0.3, 0.5)), &[], plain.into())
                 .ok(),
             Some(Material::Out),
             "above the floor"
@@ -6959,7 +7012,7 @@ mod tests {
                 point_ray(O, p(-1.0, 0.3, 0.5)),
                 &[(0, given)],
                 (&[0], &[]),
-                plain,
+                plain.into(),
             )
             .ok()
         };
@@ -6975,7 +7028,7 @@ mod tests {
         );
         let in_band = 0.3 * band.zero();
         assert_eq!(
-            cone.reads_given(point_ray(O, p(-1.0, 0.3, in_band)), &[], plain)
+            cone.reads_given(point_ray(O, p(-1.0, 0.3, in_band)), &[], plain.into())
                 .ok(),
             Some(Material::On(0)),
             "on the floor, to the band"
@@ -7003,7 +7056,7 @@ mod tests {
             );
         }
         assert!(
-            cone.reads_given(point_ray(O, p(-1.0, 0.3, slack_refused)), &[], tied)
+            cone.reads_given(point_ray(O, p(-1.0, 0.3, slack_refused)), &[], tied.into())
                 .is_err(),
             "over the slack, ungiven: the floor's side is not read"
         );
@@ -7015,7 +7068,7 @@ mod tests {
     /// the reference. At `q`'s distance it clears the apex by about
     /// `0.9·Kε`, in band; out at the reference's reach by about
     /// `1.2·Kε`, and it reads. With the cone's corners off the point by a
-    /// tie whose slack is `0.3·Kε`, `q`'s side still clears its plane,
+    /// tie of `0.3·Kε`, `q`'s side still clears its plane,
     /// but the arc's clearance does not: a move of the apex by the slack
     /// could pass the segment across it.
     #[test]
@@ -7032,21 +7085,28 @@ mod tests {
         let untied = Cone::gathered(O, [half(O)], Vec::new()).expect("a cone");
         assert_eq!(
             untied
-                .reads_given(point_ray(O, q), &[], metric::Reading::tied(band, 0.0))
+                .reads_given(
+                    point_ray(O, q),
+                    &[],
+                    metric::Reading::tied(band, 0.0).into()
+                )
                 .ok(),
             Some(Material::Out),
             "clear of the apex at the reference's reach"
         );
-        let tie = 0.15 * k_eps;
+        let tie = 0.3 * k_eps;
         let tied = Cone::gathered(O, [half(p(0.0, tie, 0.0))], Vec::new()).expect("a cone");
-        let rd = metric::Reading::tied(band, tied.tie);
         assert!(
-            metric::sign_over(LINK_PLANE, Distance::of(q, O, v(0.0, 0.0, 1.0)), rd)
-                == Some(Sign::Positive),
+            metric::sign_over(
+                LINK_PLANE,
+                Distance::of(q, O, v(0.0, 0.0, 1.0)),
+                Reading::apart(band, tie)
+            ) == Some(Sign::Positive),
             "q's side clears its plane over the tie"
         );
         assert!(
-            tied.reads_given(point_ray(O, q), &[], rd).is_err(),
+            tied.reads_given(point_ray(O, q), &[], ConeReading::ByApexes(band))
+                .is_err(),
             "the arc does not clear the apex over the tie"
         );
     }
@@ -7057,9 +7117,10 @@ mod tests {
     /// under the corner's own floor plane, in band of it, stands
     /// `1.6·zero` under the same plane through the point, past the
     /// escalation threshold: read about the point alone it decides
-    /// `Out`, a reading a band-sized move flips. Over twice the tie
-    /// ([`metric::Reading::tied`]) it reads nothing; `4·zero` under the
-    /// point it still decides `Out`.
+    /// `Out`, a reading a band-sized move flips. Over the corner's own
+    /// distance ([`ConeReading::ByApexes`]) it reads nothing; `2.6·zero`
+    /// under the point it decides `Out`, where over twice the distance it
+    /// would not.
     #[test]
     fn a_corner_off_the_point_by_its_tie_reads_nothing_in_band() {
         let zero = 1e-9;
@@ -7101,7 +7162,7 @@ mod tests {
             "a slack escalates nothing"
         );
         assert_eq!(
-            cone.reads_tied(point_ray(p, Point3::new(0.5, 0.5, -4.0 * zero)), &[], band)
+            cone.reads_tied(point_ray(p, Point3::new(0.5, 0.5, -2.6 * zero)), &[], band)
                 .ok(),
             Some(Material::Out),
             "clear of it"
@@ -7813,7 +7874,8 @@ mod no_reference_rows {
                 Sign::Negative
             };
             for given in [vec![], vec![(0, side)]] {
-                let got = cone.reads_given(super::point_ray(o, q), &given, Reading::plain(band));
+                let got =
+                    cone.reads_given(super::point_ray(o, q), &given, Reading::plain(band).into());
                 assert!(
                     matches!(got, Err(Unread::NoReference)),
                     "at {q:?}, given {given:?}: {got:?}"
@@ -7923,11 +7985,7 @@ mod turn_unread_rows {
         use core::cmp::Ordering;
         use geom_core::{Point3, Vec3};
         let band = Band::new(1e-9, 1e-8).expect("a valid band");
-        let rd = Reading {
-            band,
-            slack: None,
-            own: false,
-        };
+        let rd = Reading::plain(band);
         let (p, m) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
         let left = |x: f64, y: f64| (Turn::Left, Point3::new(x, y, 0.0));
         assert_eq!(
@@ -7945,6 +8003,8 @@ mod turn_unread_rows {
     }
 }
 
+#[cfg(test)]
+mod apart_rows;
 #[cfg(test)]
 mod dir_rows;
 

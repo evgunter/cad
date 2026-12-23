@@ -18,10 +18,10 @@ use pncad::document::{
     Bodies, BodyRead, Doc, Frame, Node, NodeErrorKind, Operand, ProfileProgram, RecipeNodeId,
 };
 use pncad::geom_core::Tol;
+use viewer::nodes::RowStatus;
 use viewer::pickindex::PickIndex;
 use viewer::scene::SceneMesh;
 use viewer::session::{DocSession, FaceSelection, Hovered, SessionOp};
-use viewer::tree::RowStatus;
 
 /// A `w` × `h` block `depth` tall with its corner at `at`, placed into
 /// the world: the document and its copy.
@@ -69,6 +69,13 @@ fn landed(doc: Doc<ProfileProgram>, tol: Tol) -> DocSession {
     let mut session = common::inline_without_door(doc, tol);
     session.pump();
     session
+}
+
+/// The readers with no value `node`'s drawn body stands in for.
+fn readers(index: &PickIndex, node: RecipeNodeId) -> &[RecipeNodeId] {
+    index
+        .stands_in_for(node, 0)
+        .map_or(&[], |stand_in| stand_in.readers)
 }
 
 /// The patches `index` draws of `node`'s body, as a set.
@@ -125,7 +132,7 @@ fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
     let index = common::plate_index(&session);
     let mark = site(&session, &index);
     let (block_ids, pocketed_ids) = (patches(&index, block), patches(&index, pocketed));
-    assert_eq!(index.stands_in_for(block, 0), Some(cut), "the premise");
+    assert_eq!(readers(&index, block), [cut], "the premise");
     assert_eq!(
         mark.faces, block_ids,
         "exactly the block's patches are lit: its six faces"
@@ -163,13 +170,13 @@ fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
         viewer::marks::site_said(&mark, doc, Some(&hover)),
         Some(format!(
             "where {} failed",
-            viewer::tree::spelled(&doc.spoken(cut))
+            viewer::nodes::spelled(&doc.spoken(cut))
         )),
         "a hover on a lit face says where a failure stands, never what: its words are \
          its node's status"
     );
 
-    let rows = viewer::tree::rows(doc, Some(run), &viewer::parts::PartFiles::default());
+    let rows = viewer::nodes::rows(doc, Some(run), &viewer::parts::PartFiles::default());
     let RowStatus::Failed { site, .. } = &common::row_of(&rows, cut).status else {
         panic!("the cut's row is failed");
     };
@@ -208,7 +215,7 @@ fn a_poisoned_readers_stand_in_lights_nothing_and_the_failure_stays_lit() {
     );
     let session = landed(doc, tol);
     let index = common::plate_index(&session);
-    assert_eq!(index.stands_in_for(beside, 0), Some(union), "the premise");
+    assert_eq!(readers(&index, beside), [union], "the premise");
     let mark = site(&session, &index);
     assert!(
         mark.faces.is_disjoint(&patches(&index, beside)),
@@ -219,7 +226,7 @@ fn a_poisoned_readers_stand_in_lights_nothing_and_the_failure_stays_lit() {
         patches(&index, block),
         "the cut's site stays lit"
     );
-    let rows = viewer::tree::rows(
+    let rows = viewer::nodes::rows(
         session.committed_doc(),
         session.evaluation(),
         &viewer::parts::PartFiles::default(),
@@ -329,7 +336,7 @@ fn a_site_entry_nothing_lights_is_said_with_why() {
         &pncad::document::EvalOptions::default(),
         tol,
     );
-    let lines: Vec<String> = viewer::tree::site_lines(&doc, &evaluation, &kind)
+    let lines: Vec<String> = viewer::nodes::site_lines(&doc, &evaluation, &kind)
         .iter()
         .map(ToString::to_string)
         .collect();
@@ -454,15 +461,15 @@ fn union_of(
     )
 }
 
-/// **A failure's operand is lit though its stand-in answers an earlier
-/// reader.** The cut fails; a union of the cut and one block half is
+/// **A failure's operand is lit though its stand-in answers another
+/// reader first.** The cut fails; a union of the cut and one block half is
 /// poisoned through it, and reads that half first in document order;
 /// the fold of the two halves and the pocketed block then refuses at
 /// its third member. The half answers the poisoned union
-/// (`PickIndex::stands_in_for`), and the fold's site is lit on both
+/// first (`PickIndex::stands_in_for`), and the fold's site is lit on both
 /// halves all the same, five faces each, beside the cut's six.
 ///
-/// *Breaks if* the site is read off the reader a stand-in answers
+/// *Breaks if* the site is read off the first reader a stand-in answers
 /// rather than off every failed node (review of PR 7997, M1).
 #[test]
 fn a_failures_operand_is_lit_where_its_stand_in_answers_another_reader() {
@@ -480,7 +487,7 @@ fn a_failures_operand_is_lit_where_its_stand_in_answers_another_reader() {
         "the premise: the fold refuses"
     );
     let index = common::plate_index(&session);
-    assert_eq!(index.stands_in_for(p, 0), Some(poisoned), "the premise");
+    assert_eq!(readers(&index, p), [poisoned, fold], "the premise");
     let mark = site(&session, &index);
     for half in [p, q] {
         let lit = mark.faces.intersection(&patches(&index, half)).count();
@@ -614,7 +621,7 @@ fn a_named_entry_on_a_hidden_body_is_said_hidden() {
         why.iter().all(|&why| why == viewer::marks::Unlit::Hidden),
         "{why:?}"
     );
-    let mut rows = viewer::tree::rows(
+    let mut rows = viewer::nodes::rows(
         session.committed_doc(),
         session.evaluation(),
         &viewer::parts::PartFiles::default(),
@@ -799,7 +806,7 @@ fn a_selected_site_edge_is_in_the_site_band_and_the_selected_mark_both() {
 /// product (the app starts on a product) and, beside it, the crossed
 /// profile (an 80 × 50 mm outline and a circle across its right side),
 /// which stands in with the crossing lit. Rendered on the window, the
-/// site's colour is on screen; the profile's tree row clicked (selecting
+/// site's colour is on screen; the profile's node row clicked (selecting
 /// it marks its whole outline), the re-rendered window still shows the
 /// site's colour, and the selected mark's colour right beside it (the
 /// band either side of the pick). Red if the site lane is drawn over
@@ -903,14 +910,14 @@ fn driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
     // The recipe graph's node for it: rows may share a label (every
     // profile's is "Profile"), so the painting is the one in its row's
     // place among the rows spelled alike.
-    let rows = driver.session().tree_rows();
+    let rows = driver.session().node_rows();
     let label = (rows.iter())
         .find(|row| row.id == profile)
-        .map(|row| viewer::tree::spelled(&row.spoken))
+        .map(|row| viewer::nodes::spelled(&row.spoken))
         .expect("the profile has a row");
     let nth = (rows.iter())
         .take_while(|row| row.id != profile)
-        .filter(|row| viewer::tree::spelled(&row.spoken) == label)
+        .filter(|row| viewer::nodes::spelled(&row.spoken) == label)
         .count();
     driver
         .click(&label, nth)

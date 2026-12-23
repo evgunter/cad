@@ -1100,7 +1100,8 @@ fn the_reach_is_the_sides_the_pass_ends_the_section_on() {
 /// from it: the side is not decided clear of the plane, so the door
 /// refuses it, named. A side whose two row points stand half a zero band
 /// apart is a regular side (DESIGN `[extensibility]`: no band decides a
-/// collapse), so the door does not read it.
+/// collapse), so the door does not read it: that pose is the side's own
+/// approach within the band, which escalates.
 #[test]
 fn a_collapsed_side_the_band_cannot_clear_refuses() {
     let b = band();
@@ -1127,8 +1128,8 @@ fn a_collapsed_side_the_band_cannot_clear_refuses() {
     );
     let got = section(0.5 * z);
     assert!(
-        got.is_ok(),
-        "a side half a band wide is no collapsed side: {got:?}"
+        matches!(&got, Err(crate::intersect::SectionError::Escalated(_))),
+        "a side half a band wide is no collapsed side, and stands within the band: {got:?}"
     );
 }
 

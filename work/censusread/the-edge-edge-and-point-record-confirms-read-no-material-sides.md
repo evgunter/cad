@@ -119,3 +119,10 @@ Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACT
   unread at tier 3; that is
   `work/embedcorner/tier-3-hands-a-coincident-tie-to-the-gate.md` and
   the shared-bounds exemption's retirement.
+
+## 2026-12-23: the edge–face lane is being built (REACHHOLD)
+
+REACHHOLD's `reachhold/line-in-a-curved-wall` builds the edge–face curve
+touch's confirm, sides included, for a line in a plane as for the other
+carriers. The point lane, a recorded crossing and the vertex confirms stay
+here.

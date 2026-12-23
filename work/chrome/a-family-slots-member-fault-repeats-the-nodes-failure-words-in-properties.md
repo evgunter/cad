@@ -20,7 +20,7 @@ Where the same refusal is what the evaluation records against the node,
 the node's status section at the top of the same pane
 (`pane::status::status_ui`) says it too, so one failure is put into
 words twice in one pane. The census
-`tree_badges::a_failures_words_have_one_drawer` cannot see this: the
+`node_badges::a_failures_words_have_one_drawer` cannot see this: the
 words reach the slot as an already-spoken `String`, computed from the
 document by `props`, not read off the run.
 

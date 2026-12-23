@@ -324,9 +324,8 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 // arms carry were not.
 //
 // The reach is worse here than for a payload at `topo`'s root, which
-// `pncad::topo::` names; `sweep` re-exports NOTHING from `blend`, so before this line the
-// only spelling was `pncad::sweep::blend::CornerConfig` (since retired) — and
-// `pncad::sweep::blend::battery::Convexity`, three submodules deep.
+// `pncad::topo::` names; `sweep` re-exports NOTHING from `blend`, so without this line the
+// only spelling is a longer one, `pncad::sweep::blend::Convexity`.
 // Contract clause 1 was met (one crate, a longer path); what was not
 // met is that a caller holding a prelude-curated `BlendError` could
 // not branch on what its arms say.
@@ -393,10 +392,9 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 // here to split and none to pin. That the blend door is unprojected
 // is #1479's census row, not this list's business.
 pub use geom_core::Sign;
-pub use sweep::blend::battery::Convexity;
 pub use sweep::blend::{
     BlendDecision, BlendLever, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ClearanceFit,
-    ContactUnbuilt, Crescent, KnifeRefusal, Meet, OddEdge, PairMiss, Room, UnbuiltEnd,
+    ContactUnbuilt, Convexity, Crescent, KnifeRefusal, Meet, OddEdge, PairMiss, Room, UnbuiltEnd,
     UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one

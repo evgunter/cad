@@ -4,7 +4,7 @@ kind: issue
 title: A material-crescent pinch along a tangent line builds two coincident cusp edges, and the carry re-pairs a line whose crescent side flips
 status: open
 opened: 2026-10-20
-priority: P2
+priority: P1
 cost: H
 refs: [revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet]
 ---
@@ -101,3 +101,25 @@ the closed one beside it.
 ## 2026-12-07 — two more poses in the seam form (SPLICE, PR 8706)
 
 The aligned boss beside a holed plate and the bore inside a disc with aligned caps now build their ∩ in the seam form TANG's `a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material` tracks: each operand's own edge on the tangent line plus an edge–edge record, its crescents material. They are pinned there as witnesses.
+
+## 2026-12-23: the split owes the same form (LEVER, `[ev]` PR 9905)
+
+A plane tangent to a round hole's wall, or to a conical socket's, leaves
+this form on the piece that holds the hole: material in both crescents,
+the wall running on through the line. The split refuses it as
+`SplitReduceError::KnifeEdge` or `SplitFinishError::KnifeEdge`
+(`crates/topo/src/splitting/mod.rs`, "a split has no declaration channel,
+so it refuses every such edge"), and that reason is out of date: a
+tangency decided from values is recorded and linted. Ev, on PR 9905:
+"aren't knife edges generally allowed?" Where the wall ends on the line,
+as at an ogee's joint, there is one crescent and one cusp edge.
+Pinned as refusing in `crates/sweep/tests/split_tangent_edge_curved.rs`
+(`a_concave_graze_of_a_round_hole_refuses`, `…_a_revolved_hole_…`,
+`…_a_filleted_hole_…`, `…_a_cove_…`, and for the one crescent
+`a_concave_wall_beside_a_convex_one_refuses_its_knife_edge`). `plane_section` meets the same line
+(`SectionError::KnifeEdge`): its region list would hold two regions
+touching along it, or one, and which is not decided.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  the form is decided, and today a rod tangent to a plate's face from
+  inside mints a record that the census contradicts, and splits refuse.

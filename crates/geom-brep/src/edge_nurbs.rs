@@ -2,8 +2,8 @@
 //! certification of an `Intersection` edge whose two adjacent surfaces
 //! are one described NURBS patch and one analytic partner the rung-3
 //! door reads by its residual in metres: a PLANE ([`plane_nurbs_limbs`]),
-//! or a sphere, cylinder or ring torus ([`curved_nurbs_limbs`]). A cone
-//! beside a spline has no lane here. The NURBS × NURBS lane
+//! or a sphere, cylinder, cone or ring torus ([`curved_nurbs_limbs`]).
+//! The NURBS × NURBS lane
 //! ([`nurbs_pair_limbs`]) shares its vocabulary.
 //!
 //! # Declare and check
@@ -965,28 +965,26 @@ enum Partner<'a, T: Real> {
     /// A plane, by its normal: flat, so the wall's curvature alone sets
     /// a sample's arm.
     Plane(Vec3<T>),
-    /// A sphere, cylinder or torus, read at the wall's foot.
+    /// A sphere, cylinder, cone or torus, read at the wall's foot.
     Curved(&'a Surface<T>),
 }
 
 impl<'a, T: Real> Partner<'a, T> {
-    /// `s` as a lane's partner: a plane, or a sphere, cylinder or ring
-    /// torus, whose implicit form the chart tube reads
-    /// (`ssi::certify::chart_partner_form`). A cone has no such form, a
-    /// spindle has no arm, and a spline is a wall.
+    /// `s` as a lane's partner: a plane, or a sphere, cylinder, cone or
+    /// ring torus, whose implicit form the chart tube reads
+    /// (`ssi::certify::chart_partner_form`). A spindle has no arm, and a
+    /// spline is a wall.
     fn of(s: &'a Surface<T>) -> Option<Self> {
         match s {
             Surface::Plane { frame, .. } => {
                 let normal = frame.axis();
                 Some(Self::Plane(normal))
             }
-            Surface::Sphere { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => {
-                Some(Self::Curved(s))
-            }
-            Surface::Cone { .. }
-            | Surface::Spindle { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => None,
+            Surface::Sphere { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Torus { .. } => Some(Self::Curved(s)),
+            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
         }
     }
 
@@ -1052,7 +1050,7 @@ pub(crate) fn is_residual_partner<T: Real>(s: &Surface<T>) -> bool {
 
 /// **The certified curved-partner × NURBS derivation**:
 /// [`plane_nurbs_limbs`] for an `Intersection` edge between a sphere,
-/// cylinder or ring torus and a described NURBS wall. The same rung-3
+/// cylinder, cone or ring torus and a described NURBS wall. The same rung-3
 /// door: limbs 1 and 2 read the partner's implicit residual in metres
 /// and the wall's chart, and limb 3 is the chart tube read against the
 /// partner's form, the theorem the residual × NURBS search certifies its
@@ -1064,8 +1062,8 @@ pub(crate) fn is_residual_partner<T: Real>(s: &Surface<T>) -> bool {
 /// # Errors
 ///
 /// [`PlaneNurbsRefusal`], whose vocabulary this lane shares:
-/// [`PlaneNurbsRefusal::WrongLane`] for any other partner (a cone has no
-/// form the chart tube reads, and a plane has its own lane), and
+/// [`PlaneNurbsRefusal::WrongLane`] for any other partner (a spindle has
+/// no form the chart tube reads, and a plane has its own lane), and
 /// otherwise as [`plane_nurbs_limbs`].
 ///
 /// The bound is [`plane_nurbs_limbs`]'s, and a dual fails it the same
@@ -1115,7 +1113,7 @@ pub fn curved_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 ) -> Result<PlaneNurbsLimbs<T>, PlaneNurbsRefusal> {
     if !matches!(Partner::of(partner), Some(Partner::Curved(_))) {
         return Err(PlaneNurbsRefusal::WrongLane {
-            expected: "a sphere, cylinder or torus as the analytic operand",
+            expected: "a sphere, cylinder, cone or torus as the analytic operand",
         });
     }
     residual_nurbs_limbs(carrier, params, partner, wall, extent, band)
@@ -1124,7 +1122,7 @@ pub fn curved_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 /// **The residual × NURBS lanes' one door**, the function the edge
 /// certificate injects ([`crate::certify::NurbsLane`]): `partner`'s
 /// residual and `wall`'s chart, for a plane ([`plane_nurbs_limbs`]) or a
-/// sphere, cylinder or torus ([`curved_nurbs_limbs`]). [`Partner`] is
+/// sphere, cylinder, cone or torus ([`curved_nurbs_limbs`]). [`Partner`] is
 /// where the two differ.
 ///
 /// # Errors
@@ -1143,7 +1141,7 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
 ) -> Result<PlaneNurbsLimbs<T>, PlaneNurbsRefusal> {
     let Some(read) = Partner::of(partner) else {
         return Err(PlaneNurbsRefusal::WrongLane {
-            expected: "a plane, sphere, cylinder or torus as the analytic operand",
+            expected: "a plane, sphere, cylinder, cone or torus as the analytic operand",
         });
     };
     // The wall's chart speeds minted at the door: a wall constant along
@@ -1208,7 +1206,8 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
 
     // ---- The rung-3 door: all three limbs, both operands, the fitted
     // image admitted by them. ----
-    let (_, cert) = geom_core::solved::admit_net(&pcurve, enter, |pcurve| {
+    let (_, cert) = geom_core::solved::admit_net(&pcurve, enter::<T, _>, |held| {
+        let pcurve = T::admitted(held);
         crate::ssi::certify::certify_branch(
             carrier,
             params,
@@ -1751,7 +1750,8 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     // speeds are the tube's, which incidence does not ask.
     let fitted = chart_image(carrier, params, (chart, Some(plane)), band, |_, _| Ok(())).and_then(
         |pcurve| {
-            geom_core::solved::admit_net(&pcurve, enter, |pcurve| {
+            geom_core::solved::admit_net(&pcurve, enter::<T, _>, |held| {
+                let pcurve = T::admitted(held);
                 #[cfg(test)]
                 if crate::pcurve_cache::mutants::net_entry_unchecked() {
                     return Ok(PlaneNurbsIncidence {
@@ -1936,7 +1936,8 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         }
         Ok((entered(image_a, lift), entered(image_b, lift)))
     };
-    let (_, limbs) = geom_core::solved::admit_net(&pair, enter_pair, |(pcurve_a, pcurve_b)| {
+    let (_, limbs) = geom_core::solved::admit_net(&pair, enter_pair, |held| {
+        let (pcurve_a, pcurve_b) = T::admitted(held);
         let (exact_a, exact_b) = (
             exact_chart_image(carrier, params, (a, pcurve_a), band)?,
             exact_chart_image(carrier, params, (b, pcurve_b), band)?,
@@ -2614,7 +2615,8 @@ fn identity_bracket<T: Decide>(lo: f64, hi: f64, identity: impl FnOnce(&dyn Fn(T
 /// [`tangent_touch_limb`]): the residual of the carrier's own description
 /// against each of `operands`, with the carrier's parameter free (`free`
 /// mints it). Each operand is read as the composite reads it, its frame
-/// made orthonormal ([`crate::pcurve_cache::orthonormal_chart`]), so each
+/// made orthonormal ([`crate::pcurve_cache::orthonormal_chart`], the
+/// operand itself at an enclosure scalar), so each
 /// residual is of the surface the margin bounds the distance from; its
 /// implicit form ([`crate::implicit::implicit_residual`]) vanishes
 /// exactly on that surface.
@@ -4099,9 +4101,11 @@ mod tests {
         t1: f64,
     ) -> Result<NurbsCurve2<T>, SplineError> {
         let image = image.on_domain(t0, t1)?;
-        let stated =
-            |_: &NurbsCurve2<T>| Ok(geom_core::test_support::TestCertificate::bounding(0.0));
-        geom_core::solved::admit_net(&image, enter, stated).map(|a| a.into_parts().0)
+        let stated = |_: &T::Admits<NurbsCurve2<T>>| {
+            Ok(geom_core::test_support::TestCertificate::bounding(0.0))
+        };
+        geom_core::solved::admit_net::<T, _, _, _, _>(&image, enter, stated)
+            .map(|a| T::admitted(&a.into_parts().0).clone())
     }
 
     /// The fit's computed values enter as unknowns at `Sym`: a measured

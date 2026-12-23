@@ -102,7 +102,8 @@ use geom_core::{
     Band, Circles, Decide, OrthonormalizeError, Point3, Real, RigidMotion, Size, SizeRefusal, Vec3,
 };
 
-use super::battery::{Convexity, ball_side, sided, signed};
+use super::battery::{ball_side, sided, signed};
+use geom_brep::Convexity;
 
 /// **Which size of a band refused**, named in its refusal.
 ///

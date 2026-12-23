@@ -818,7 +818,7 @@ pub struct Doc<P> {
     /// every id minted (`names/README.md`, N1). A node `DeleteNode`
     /// removes and a step a `SetProgram` drops keep their log entries,
     /// so neither id is minted again.
-    pub(crate) mint: crate::Mint,
+    pub(crate) mint: crate::mint::Mint,
     /// The nodes, by stable id. Ids order as they were minted, so the
     /// map's order is the order the nodes were inserted in (the
     /// recipe's presentation order; the DAG's edges are the nodes'
@@ -827,7 +827,7 @@ pub struct Doc<P> {
     pub(crate) nodes: BTreeMap<RecipeNodeId, Node<P>>,
     /// **The variables** (VARIABLES-DESIGN VR1/VR3), by minted id, so in
     /// declaration order. Every key is logged in the mint as
-    /// [`crate::Minted::Var`].
+    /// [`crate::mint::Minted::Var`].
     #[serde(with = "crate::persist::strict::vars")]
     pub(crate) vars: BTreeMap<VarId, Var>,
     /// **The variables' names** (VR2), beside the variables as
@@ -881,6 +881,11 @@ pub struct Doc<P> {
     /// else. Absent from the wire while empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) product: Option<VarId>,
+    /// What each placement copies, once asked ([`Doc::copy_index`]):
+    /// derived, never written, equal in every document and empty in a
+    /// clone.
+    #[serde(skip)]
+    pub(crate) kept_copies: crate::copies::KeptCopies,
 }
 
 /// **Which of the document's own fields hold a [`StableName`]** — one
@@ -1110,7 +1115,7 @@ impl<P> Doc<P> {
     pub fn empty(id: DocumentId, tol: Tol) -> Self {
         Self {
             id,
-            mint: crate::Mint::empty(),
+            mint: crate::mint::Mint::empty(),
             nodes: BTreeMap::from([(RecipeNodeId::WORLD, Node::World)]),
             vars: BTreeMap::from([(VarId::WORLD, Var::world())]),
             var_names: BTreeMap::new(),
@@ -1120,6 +1125,7 @@ impl<P> Doc<P> {
             appearance: AppearanceMap::new(),
             labels: BTreeMap::new(),
             product: None,
+            kept_copies: crate::copies::KeptCopies::default(),
         }
     }
 
@@ -1145,7 +1151,7 @@ impl<P> Doc<P> {
     /// The document's mint: its chain, and the log of every node and
     /// step id it has minted.
     #[must_use]
-    pub fn mint(&self) -> &crate::Mint {
+    pub fn mint(&self) -> &crate::mint::Mint {
         &self.mint
     }
 
@@ -1362,7 +1368,7 @@ impl<P> Doc<P> {
     /// ([`crate::NodeErrorKind::SpaceMismatch`]).
     pub fn space_fault(&self, id: RecipeNodeId) -> Option<(VarId, VarId)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         SpaceWalk::new(self).fault(self.nodes.get(&id)?)
     }
@@ -1371,7 +1377,7 @@ impl<P> Doc<P> {
     /// document: what the edit door asks of a node before it writes it.
     pub(crate) fn space_fault_of(&self, node: &Node<P>) -> Option<(VarId, VarId)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         SpaceWalk::new(self).fault(node)
     }
@@ -1380,7 +1386,7 @@ impl<P> Doc<P> {
     /// the two ([`Self::space_fault`]).
     pub fn space_faults(&self) -> Vec<(RecipeNodeId, VarId, VarId)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut walk = SpaceWalk::new(self);
         self.nodes
@@ -1448,7 +1454,7 @@ impl<P> Doc<P> {
     /// [`Self::free_reads`].
     pub fn var_readers(&self, var: VarId) -> Vec<RecipeNodeId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let through = self.reached_through_definitions(var);
         self.nodes
@@ -1581,7 +1587,7 @@ impl<P> Doc<P> {
     /// all ask it.
     pub fn reader_counts(&self) -> BTreeMap<VarId, usize>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut readers: BTreeMap<VarId, usize> = BTreeMap::new();
         for site in self.read_sites() {
@@ -1594,7 +1600,7 @@ impl<P> Doc<P> {
     #[must_use]
     pub fn is_read(&self, var: VarId) -> bool
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         self.read_sites().any(|site| site.read() == var)
     }
@@ -1605,7 +1611,7 @@ impl<P> Doc<P> {
     #[must_use]
     pub fn read_by_nothing_but_the_product(&self, var: VarId) -> bool
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         self.read_sites()
             .all(|site| site.read() != var || matches!(site, ReadSite::Product { .. }))
@@ -1617,7 +1623,7 @@ impl<P> Doc<P> {
     /// declaration order, then the product slot.
     pub(crate) fn read_sites(&self) -> impl Iterator<Item = ReadSite> + '_
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         Readers::ALL
             .into_iter()
@@ -1628,7 +1634,7 @@ impl<P> Doc<P> {
     /// arm, which is what makes [`Readers`] the enumeration.
     fn reads_in(&self, readers: Readers) -> Box<dyn Iterator<Item = ReadSite> + '_>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         match readers {
             Readers::Nodes => Box::new(self.nodes.iter().flat_map(|(&node, held)| {
@@ -1677,7 +1683,7 @@ impl<P> Doc<P> {
     /// it is an own `on` side, and at least one does.
     fn own_source_selections(&self) -> BTreeSet<VarId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut verdict: BTreeMap<VarId, bool> = BTreeMap::new();
         for (&id, node) in &self.nodes {
@@ -1714,7 +1720,7 @@ impl<P> Doc<P> {
     /// and named by its operation and port.
     pub fn shared_unnamed_vars(&self) -> Vec<VarId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let readers = self.reader_counts();
         self.vars
@@ -1740,7 +1746,7 @@ impl<P> Doc<P> {
     /// variable is a byproduct and never reported, and so is the world.
     pub fn unused(&self) -> Unused
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let readers = self.reader_counts();
         // The world is exempt, named or not: one rule both passes read.
@@ -1782,7 +1788,7 @@ impl<P> Doc<P> {
     /// [`Node::written`]: crate::Node::written
     pub fn written_would_not_reproduce(&self) -> Vec<VarId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut reads: BTreeMap<VarId, usize> = BTreeMap::new();
         for node in self.nodes.values() {
@@ -1822,7 +1828,7 @@ impl<P> Doc<P> {
     /// variable comes before the variables only its definition read.
     pub(crate) fn unread_anonymous_vars(&self) -> Vec<VarId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let counts = self.reader_counts();
         let edges = self.definition_edges();
@@ -1919,7 +1925,7 @@ impl<P> Doc<P> {
         node: &Node<P>,
     ) -> Option<(crate::SlotId, VarId)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         if observed.is_empty() || matches!(node, Node::Assertion(_)) {
             return None;
@@ -1944,7 +1950,7 @@ impl<P> Doc<P> {
     /// assertions read measured values.
     pub(crate) fn observed_read_fault(&self) -> Option<(RecipeNodeId, crate::SlotId, VarId)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let observed = self.observed();
         if observed.is_empty() {
@@ -2292,7 +2298,7 @@ impl<P> Doc<P> {
     /// names may then be a part's, in the part's ids.
     pub fn reaches_instance(&self, var: VarId) -> bool
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let Some(at) = self.read_operation(var) else {
             return false;
@@ -2444,7 +2450,7 @@ impl<P> Doc<P> {
     /// edge for what goes with a node: a cascade, a cut.
     pub fn spaces_read(&self, node: &Node<P>) -> Vec<(crate::OperandSlot, RecipeNodeId)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         node.operand_rows()
             .into_iter()
@@ -2563,7 +2569,7 @@ impl<P> Doc<P> {
     /// one.
     pub fn reader_cycle(&self) -> Option<RecipeNodeId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         self.read_loop(None, None, true).map(ReadLoop::at)
     }
@@ -2575,7 +2581,7 @@ impl<P> Doc<P> {
     /// every frame holds it per revision.
     pub fn readers(&self, node: RecipeNodeId, spaces: bool) -> BTreeSet<RecipeNodeId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut read_by: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
         for reader in self.ids() {
@@ -2604,7 +2610,7 @@ impl<P> Doc<P> {
     /// not hold.
     pub(crate) fn inputs_of(&self, id: RecipeNodeId, spaces: bool) -> Vec<RecipeNodeId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut inputs = self.upstream(id);
         if spaces && let Some(node) = self.nodes.get(&id) {
@@ -2637,7 +2643,7 @@ impl<P> Doc<P> {
         spaces: bool,
     ) -> Option<ReadLoop>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let inputs = |id: RecipeNodeId, spaces: bool| {
             let mut inputs = self.inputs_of(id, spaces);
@@ -2771,7 +2777,7 @@ impl<P> Doc<P> {
     /// edge.
     pub fn upstream(&self, node: RecipeNodeId) -> Vec<RecipeNodeId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         self.nodes
             .get(&node)
@@ -2792,7 +2798,7 @@ impl<P> Doc<P> {
     /// scheduled by, and it reads what each of them reads.
     pub fn free_reads(&self) -> BTreeMap<RecipeNodeId, BTreeSet<VarId>>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut sets: BTreeMap<RecipeNodeId, BTreeSet<VarId>> = BTreeMap::new();
         let mut operations: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
@@ -2852,7 +2858,7 @@ impl<P> Doc<P> {
     /// defines, so it is no dependency on the instance's own value.
     pub(crate) fn upstream_of(&self, id: RecipeNodeId, node: &Node<P>) -> Vec<RecipeNodeId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut out: Vec<RecipeNodeId> = Vec::new();
         let observed = node
@@ -2880,7 +2886,7 @@ impl<P> Doc<P> {
     /// for a node this document does not hold.
     pub fn operand_reads(&self, node: RecipeNodeId) -> Vec<OperandRead>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let Some(held) = self.nodes.get(&node) else {
             return Vec::new();
@@ -2912,7 +2918,7 @@ impl<P> Doc<P> {
     /// ([`Self::read_ports`]), each once, in read order: the dependency
     /// half of what a read reaches, which [`Self::upstream_of`] and
     /// [`Self::operand_reads`] both read.
-    fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
+    pub(crate) fn port_reaches(&self, var: VarId) -> Vec<RecipeNodeId> {
         let mut out: Vec<RecipeNodeId> = Vec::new();
         for (at, _) in self.read_ports(var) {
             if !out.contains(&at) {
@@ -2928,7 +2934,7 @@ impl<P> Doc<P> {
     /// the nodes; a caller asking of many nodes asks the index.
     pub fn read_index(&self) -> ReadIndex
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut index = ReadIndex::default();
         for &reader in self.nodes.keys() {
@@ -2949,7 +2955,7 @@ impl<P> Doc<P> {
     /// seat — what [`ReadIndex::read_by`] answers for every node at once.
     pub fn read_by(&self, node: RecipeNodeId) -> Vec<(RecipeNodeId, crate::OperandSlot)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         self.nodes
             .keys()
@@ -2982,8 +2988,13 @@ impl<P> Doc<P> {
     /// placement reads that placement ([`Self::read_by`]) and copies no
     /// body of it.
     fn copied_node(&self, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+        self.copied_output(placement).map(|(node, _)| node)
+    }
+
+    /// [`Self::copied_node`], with the port of the body copied.
+    pub(crate) fn copied_output(&self, placement: RecipeNodeId) -> Option<(RecipeNodeId, u8)> {
         let root = *self.copy_chain(self.copied_read(placement)?).last()?;
-        self.vars.get(&root)?.def().output().map(|(node, _)| node)
+        self.vars.get(&root)?.def().output()
     }
 
     /// **The placements copying `var`**, in document order: each whose
@@ -3049,7 +3060,7 @@ impl<P> Doc<P> {
         _reader: Reader,
     ) -> Option<ReadFault>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         // A source read where a family is read is one when what it reads
         // reaches an index; a source whose body is gone is its readers'
@@ -3087,7 +3098,7 @@ impl<P> Doc<P> {
     /// both doors.
     pub(crate) fn member_rank_fault(&self, read: VarId, found: usize) -> Option<usize>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         if found == 0 || self.unresolved_read(read).is_some() {
             return None;
@@ -3120,7 +3131,7 @@ impl<P> Doc<P> {
     /// resolution walks downstream from an entry's body read.
     pub(crate) fn feeds(&self) -> BTreeMap<VarId, Vec<VarId>>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let mut out: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
         for (&id, node) in &self.nodes {
@@ -3360,7 +3371,7 @@ impl<P> Doc<P> {
     /// spoken by its reader).
     pub fn spoken_value(&self, id: VarId) -> crate::Sentence
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let by = crate::Speaker::of(self);
         if let Some(node) = self.operation_of(id)
@@ -3540,7 +3551,7 @@ impl<P> Doc<P> {
     /// node is gone or does not carry the slot.
     pub fn slot(&self, node: RecipeNodeId, slot: SlotId) -> Option<VarId>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let node = self.nodes.get(&node)?;
         match slot {
@@ -3557,7 +3568,7 @@ impl<P> Doc<P> {
     /// holds, or no slot is there.
     pub fn slot_free(&self, node: RecipeNodeId, slot: SlotId) -> Option<&FreeVar>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         self.free(self.slot(node, slot)?)
     }
@@ -3567,7 +3578,7 @@ impl<P> Doc<P> {
     /// in. `None` where [`Self::slot_free`] is, and for a count.
     pub fn slot_value(&self, node: RecipeNodeId, slot: SlotId) -> Option<(f64, quantity::UnitDef)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         match *self.slot_free(node, slot)? {
             FreeVar::Continuous {
@@ -3589,7 +3600,7 @@ impl<P> Doc<P> {
     /// expansion would nest past the bound every expression is held to.
     pub fn slot_expansion(&self, node: RecipeNodeId, slot: SlotId) -> Option<crate::Formula>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let var = self.slot(node, slot)?;
         let dim = self
@@ -3690,7 +3701,7 @@ impl<P> Doc<P> {
     /// gone, the slot absent, or the path off the tree (spec D5).
     pub fn expr_at(&self, path: &ExprPath) -> Option<crate::Formula>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         self.slot_expansion(path.node, path.slot)?
             .descend(&path.path)
@@ -3764,7 +3775,7 @@ impl<P> Doc<P> {
     /// bound again over those values, in definition order.
     pub(crate) fn bind_member<T: Decide>(&self, env: &mut VarEnv<T>, at: &[(VarId, i64)])
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         for &(index, value) in at {
             env.refused.remove(&index);
@@ -3880,11 +3891,11 @@ pub(crate) enum ExpansionFault {
 }
 
 /// Whether any slot or payload leaf of `node` reads `var`.
-pub(crate) fn node_reads<P: crate::ProfilePayload>(node: &Node<P>, var: VarId) -> bool {
+pub(crate) fn node_reads<P: crate::program::ProfilePayload>(node: &Node<P>, var: VarId) -> bool {
     node.exprs().into_iter().any(|&read| read == var)
 }
 
-impl<P: PartialEq + crate::ProfilePayload> Doc<P> {
+impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
     /// Bit-semantic document equality (spec D7's replay-identity
     /// comparator; M4 PR 1 review non-blocker): every float field —
     /// expression literals, continuous doc params, recorded ε —
@@ -3978,7 +3989,7 @@ pub(crate) fn epsilon_admissible(eps: f64) -> bool {
 /// over [`Doc::upstream`] in deterministic order; `visit` sees each
 /// reached node once. The crate's one transitive walk over reads —
 /// [`strict_ancestors`] is it with nothing to refuse.
-pub(crate) fn walk_strict_ancestors<P: crate::ProfilePayload, E>(
+pub(crate) fn walk_strict_ancestors<P: crate::program::ProfilePayload, E>(
     doc: &Doc<P>,
     from: RecipeNodeId,
     seen: &mut std::collections::BTreeSet<RecipeNodeId>,
@@ -3995,18 +4006,41 @@ pub(crate) fn walk_strict_ancestors<P: crate::ProfilePayload, E>(
     Ok(())
 }
 
+/// Every node any of `nodes` depends on through its reads in `doc`: one
+/// [`walk_strict_ancestors`] over them all, collected.
+fn ancestors_of<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    nodes: &[RecipeNodeId],
+) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut seen = std::collections::BTreeSet::new();
+    for &node in nodes {
+        let walked: Result<(), core::convert::Infallible> =
+            walk_strict_ancestors(doc, node, &mut seen, |_| Ok(()));
+        match walked {
+            Ok(()) => {}
+        }
+    }
+    seen
+}
+
 /// Every node `from` depends on through its reads in `doc`, itself
-/// excluded — [`walk_strict_ancestors`] collected.
-pub(crate) fn strict_ancestors<P: crate::ProfilePayload>(
+/// excluded.
+pub(crate) fn strict_ancestors<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     from: RecipeNodeId,
 ) -> std::collections::BTreeSet<RecipeNodeId> {
-    let mut seen = std::collections::BTreeSet::new();
-    let walked: Result<(), core::convert::Infallible> =
-        walk_strict_ancestors(doc, from, &mut seen, |_| Ok(()));
-    match walked {
-        Ok(()) => seen,
-    }
+    ancestors_of(doc, &[from])
+}
+
+/// `nodes`, and every node any of them depends on through its reads in
+/// `doc`.
+pub(crate) fn with_ancestors<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    nodes: &[RecipeNodeId],
+) -> std::collections::BTreeSet<RecipeNodeId> {
+    let mut seen = ancestors_of(doc, nodes);
+    seen.extend(nodes);
+    seen
 }
 
 /// **A loop of reads, as its refusal names it** ([`Doc::read_loop`]).
@@ -4471,7 +4505,7 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
     /// [`Doc::space_fault`] of `node`.
     fn fault(&mut self, node: &Node<P>) -> Option<(VarId, VarId)>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
     {
         let two = |spaces: &[VarId]| match spaces {
             [a, b, ..] => Some((*a, *b)),

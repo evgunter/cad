@@ -612,6 +612,8 @@ pub(crate) fn restrict_window(
     span: Span<'_>,
     (a, b): (f64, f64),
 ) -> Vec<Interval> {
+    #[cfg(any(test, feature = "test-support"))]
+    super::restrictions::one();
     span.with_window(window)
         .and_then(|w| w.restrict((Interval::point(a), Interval::point(b))).ok())
         .unwrap_or_else(|| vec![Interval::refused(); span.degree() + 1])

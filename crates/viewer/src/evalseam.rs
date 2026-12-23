@@ -5,7 +5,8 @@
 //! checks report gets the coincidence door's answer at rest
 //! ([`DoorService`]), and where its clearance requirements get the
 //! certifying scalar's ([`CertifyService`]) — and, beside the landing,
-//! where a `range?` run steps ([`RangeService`]). **The one place in this crate that OWNS
+//! where an act a control offers is tried before it is pressed
+//! ([`TrialService`]) and where a `range?` run steps ([`RangeService`]). **The one place in this crate that OWNS
 //! a thread**: `app` spawns every worker because it decides which
 //! implementation this build runs, and every join
 //! handle, channel and hand-off between them is here. The options a
@@ -123,8 +124,8 @@
 use std::sync::Arc;
 
 use pncad::analysis::{
-    CertifiedRange, ClearanceAnswer, RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed,
-    clearances_at_nominal, range,
+    CertifiedRange, ClearanceAnswer, ClearanceMemo, RangeBudget, RangeField, RangeRefusal,
+    RangeSearch, RangeSeed, clearances_at_nominal, range,
 };
 use pncad::document::{
     CancelToken, Doc, DoorFindings, DoorJob, EvalOptions, EvalOutcome, Evaluation, PartResolver,
@@ -134,8 +135,9 @@ use pncad::geom_core::Tol;
 use pncad::select::PickMemo;
 use pncad::topo::AtRestBody;
 
-use crate::generation::Generation;
+use crate::generation::{Generation, Moment};
 use crate::pickindex::{PickIndex, PickIndexError, PictureKey};
+use crate::recourse::{Answered, Question};
 use crate::scene::{DisplayTolerance, FittedDelta, SceneError, fit_delta, product_of_evaluation};
 
 /// What the seam was asked to evaluate.
@@ -779,7 +781,8 @@ pub struct CertifyRequest {
     pub generation: Generation,
     /// The landing's document, shared.
     pub doc: Arc<Doc<ProfileProgram>>,
-    /// The resolver the landing's run resolved through.
+    /// The parts as the landing's run read them
+    /// ([`Evaluation::parts_as_read`]).
     pub resolver: Option<Arc<dyn PartResolver>>,
     /// The ε the run decides at.
     pub tol: Tol,
@@ -796,8 +799,15 @@ pub struct CertifyDone {
     pub answers: Result<Vec<ClearanceAnswer>, pncad::document::Stopped>,
 }
 
-/// The certify job: the landing's document at the certifying scalar.
-fn run_certify(request: CertifyRequest, cancel: &CancelToken) -> CertifyDone {
+/// The certify job: what the landing's clearance assertions read, at the
+/// certifying scalar. `memo` is the last job that finished, which this
+/// one starts from: an edit to nothing the assertions read evaluates no
+/// node again, and a canceled job leaves nothing to start from.
+fn run_certify(
+    memo: &mut ClearanceMemo,
+    request: CertifyRequest,
+    cancel: &CancelToken,
+) -> CertifyDone {
     let CertifyRequest {
         generation,
         doc,
@@ -808,6 +818,7 @@ fn run_certify(request: CertifyRequest, cancel: &CancelToken) -> CertifyDone {
         generation,
         answers: clearances_at_nominal(
             &doc,
+            memo,
             resolver,
             &pncad::document::Stop::canceled_by(cancel),
             tol,
@@ -819,6 +830,9 @@ fn run_certify(request: CertifyRequest, cancel: &CancelToken) -> CertifyDone {
 /// included: the run reads a token between nodes, so the next edit
 /// stops it. Its own seam, because a certified sweep costs what the
 /// coincidence door costs and answers a different row.
+///
+/// Implementations own the memo ([`ClearanceMemo`]), as
+/// [`EvalService`]'s do.
 pub trait CertifyService {
     /// Ask for `request`. Cancels a job in flight and replaces any
     /// waiting one.
@@ -831,6 +845,10 @@ pub trait CertifyService {
     /// Take a finished job, if one is ready. Never blocks.
     fn poll(&mut self) -> Option<CertifyDone>;
 
+    /// Drop the memo: the document states no clearance, so nothing is
+    /// left to start from.
+    fn forget(&mut self);
+
     /// Whether a job is in flight or waiting.
     fn busy(&self) -> bool;
 }
@@ -840,6 +858,7 @@ pub trait CertifyService {
 #[derive(Debug, Default)]
 pub struct InlineCertifier {
     pending: Option<CertifyRequest>,
+    memo: ClearanceMemo,
 }
 
 impl InlineCertifier {
@@ -859,7 +878,109 @@ impl CertifyService for InlineCertifier {
     }
 
     fn poll(&mut self) -> Option<CertifyDone> {
-        Some(run_certify(self.pending.take()?, &CancelToken::new()))
+        let request = self.pending.take()?;
+        Some(run_certify(&mut self.memo, request, &CancelToken::new()))
+    }
+
+    fn forget(&mut self) {
+        self.memo = ClearanceMemo::new();
+    }
+
+    fn busy(&self) -> bool {
+        self.pending.is_some()
+    }
+}
+
+/// **What an act is tried on**: a landed document with everything an act
+/// reads of it, shared by every job of one landing.
+pub trait Trial: Send + Sync + core::fmt::Debug {
+    /// `question`, answered on a scratch copy. An answer reached after
+    /// `cancel` is of a run cut short, and is not one.
+    fn answer(&self, question: Question, cancel: &CancelToken) -> Answered;
+}
+
+/// Acts to try, and the landing they are asked of.
+#[derive(Debug)]
+pub struct TrialRequest {
+    /// The document and the run they are asked of.
+    pub moment: Moment,
+    /// Those, held.
+    pub on: Arc<dyn Trial>,
+    /// What is asked, answered in order.
+    pub questions: Vec<Question>,
+}
+
+/// What a trial job answered.
+#[derive(Debug)]
+pub struct TrialDone {
+    /// [`TrialRequest::moment`].
+    pub moment: Moment,
+    /// Each question's answer; short of the request where the job was
+    /// cancelled.
+    pub answers: Vec<Answered>,
+}
+
+/// The trial job, as both seams run it.
+fn run_trial(request: TrialRequest, cancel: &CancelToken) -> TrialDone {
+    let mut answers = Vec::new();
+    for question in request.questions {
+        let answered = request.on.answer(question, cancel);
+        if cancel.is_canceled() {
+            break;
+        }
+        answers.push(answered);
+    }
+    TrialDone {
+        moment: request.moment,
+        answers,
+    }
+}
+
+/// **The trial seam**: acts a control offers, tried on a scratch copy of
+/// the landed document at rest, so that no control asks on the thread that
+/// draws it.
+///
+/// Its own contract is [`DoorService`]'s.
+pub trait TrialService: Send {
+    /// Run `request`, canceling whatever run is in flight.
+    fn submit(&mut self, request: TrialRequest);
+
+    /// Raise the current run's cancel token: its remaining answers are
+    /// not wanted.
+    fn cancel(&mut self);
+
+    /// Take a finished run, if one is ready. Never blocks.
+    fn poll(&mut self) -> Option<TrialDone>;
+
+    /// Whether a run is outstanding.
+    fn busy(&self) -> bool;
+}
+
+/// The synchronous trial seam: a job runs inside
+/// [`TrialService::poll`].
+#[derive(Debug, Default)]
+pub struct InlineTrier {
+    pending: Option<TrialRequest>,
+}
+
+impl InlineTrier {
+    /// An idle seam.
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl TrialService for InlineTrier {
+    fn submit(&mut self, request: TrialRequest) {
+        self.pending = Some(request);
+    }
+
+    fn cancel(&mut self) {
+        self.pending = None;
+    }
+
+    fn poll(&mut self) -> Option<TrialDone> {
+        Some(run_trial(self.pending.take()?, &CancelToken::new()))
     }
 
     fn busy(&self) -> bool {
@@ -1103,6 +1224,8 @@ const _: fn() = || {
     assert_send::<DoorDone>();
     assert_send::<CertifyRequest>();
     assert_send::<CertifyDone>();
+    assert_send::<TrialRequest>();
+    assert_send::<TrialDone>();
     assert_send::<RangeRequest>();
     assert_send::<RangeReport>();
     // The memo moves onto the worker thread with the loop that owns it.
@@ -1112,7 +1235,7 @@ const _: fn() = || {
 #[cfg(not(target_family = "wasm"))]
 pub use threaded::{
     SpawnError, ThreadCertifier, ThreadEvaluator, ThreadFitter, ThreadIndexer, ThreadProver,
-    ThreadRanger, Worker,
+    ThreadRanger, ThreadTrier, Worker,
 };
 
 /// The native seam: one worker thread, a request channel, a result
@@ -1130,10 +1253,11 @@ mod threaded {
     use pncad::document::CancelToken;
 
     use super::{
-        CertifyDone, CertifyRequest, CertifyService, DoorDone, DoorRequest, DoorService, EvalDone,
-        EvalRequest, EvalService, FitDone, FitRequest, FitService, IndexDone, IndexRequest,
-        IndexService, PickMemo, PriorRun, RangeReport, RangeRequest, RangeService, build_index,
-        run_certify, run_fit, run_once, start_range, step_range,
+        CertifyDone, CertifyRequest, CertifyService, ClearanceMemo, DoorDone, DoorRequest,
+        DoorService, EvalDone, EvalRequest, EvalService, FitDone, FitRequest, FitService,
+        IndexDone, IndexRequest, IndexService, PickMemo, PriorRun, RangeReport, RangeRequest,
+        RangeService, TrialDone, TrialRequest, TrialService, build_index, run_certify, run_fit,
+        run_once, run_trial, start_range, step_range,
     };
 
     /// Which of this module's workers a refusal is about (D4 ¶3:
@@ -1151,6 +1275,8 @@ mod threaded {
         Door,
         /// The clearance certify worker ([`ThreadCertifier`]).
         Certify,
+        /// The act trial worker ([`ThreadTrier`]).
+        Trial,
         /// The certified range worker ([`ThreadRanger`]).
         Range,
     }
@@ -1163,6 +1289,7 @@ mod threaded {
                 Self::Fit => "display fit",
                 Self::Door => "coincidence door",
                 Self::Certify => "clearance certify",
+                Self::Trial => "act trial",
                 Self::Range => "certified range",
             })
         }
@@ -1784,8 +1911,8 @@ mod threaded {
     }
 
     /// **A request plus the token that stops it**: [`EvalJob`]'s shape,
-    /// for its reason, for every seam whose job reads a token and keeps
-    /// nothing between jobs ([`Cancelling`]).
+    /// for its reason, for every seam whose job reads a token
+    /// ([`Cancelling`]).
     #[derive(Debug)]
     struct Tokened<R, D> {
         request: R,
@@ -1807,7 +1934,7 @@ mod threaded {
     /// [`Coalescing`] over [`Tokened`] jobs and the token of the newest,
     /// which a submit cancels before it replaces it. Every such seam is
     /// one of these over its own request and answer
-    /// ([`ThreadProver`], [`ThreadCertifier`]), so its
+    /// ([`ThreadProver`], [`ThreadCertifier`], [`ThreadTrier`]), so its
     /// submit, cancel and shutdown are written once.
     #[derive(Debug)]
     struct Cancelling<R: core::fmt::Debug + Send + 'static, D: Send + 'static> {
@@ -1817,17 +1944,20 @@ mod threaded {
     }
 
     impl<R: core::fmt::Debug + Send + 'static, D: Send + 'static> Cancelling<R, D> {
-        /// Spawn the worker, answering each job with `run`. Nothing
-        /// survives between jobs.
-        fn spawn(
+        /// Spawn the worker, answering each job with `run`. `state`
+        /// lives on the worker thread and is what survives between jobs.
+        fn spawn<S: Send + 'static>(
             worker: Worker,
             thread_name: &str,
-            run: fn(R, &CancelToken) -> D,
+            state: S,
+            run: fn(&mut S, R, &CancelToken) -> D,
         ) -> Result<Self, SpawnError> {
-            let inner =
-                Coalescing::spawn(worker, thread_name, (), move |_, job: Tokened<R, D>| {
-                    run(job.request, &job.cancel)
-                })?;
+            let inner = Coalescing::spawn(
+                worker,
+                thread_name,
+                state,
+                move |state, job: Tokened<R, D>| run(state, job.request, &job.cancel),
+            )?;
             Ok(Self {
                 inner,
                 cancel: CancelToken::new(),
@@ -1892,7 +2022,8 @@ mod threaded {
                 inner: Cancelling::spawn(
                     Worker::Door,
                     "viewer-door",
-                    |request: DoorRequest, cancel| DoorDone {
+                    (),
+                    |(), request: DoorRequest, cancel| DoorDone {
                         generation: request.generation,
                         findings: request
                             .job
@@ -1921,31 +2052,35 @@ mod threaded {
         }
     }
 
-    /// A background-thread certify seam: [`Cancelling`] over a
-    /// landing's clearance requirements at the certifying scalar. Its
-    /// own thread, so a certified sweep runs beside the index, the fit
-    /// and the coincidence door that answer the same landing.
+    /// A background-thread trial seam: [`Cancelling`] over the acts a
+    /// landing's controls offer. Its own thread, so trying one holds up
+    /// neither the next evaluation nor the checks of this one.
     #[derive(Debug)]
-    pub struct ThreadCertifier {
-        inner: Cancelling<CertifyRequest, CertifyDone>,
+    pub struct ThreadTrier {
+        inner: Cancelling<TrialRequest, TrialDone>,
     }
 
-    impl ThreadCertifier {
+    impl ThreadTrier {
         /// Spawn the worker. Nothing survives between jobs.
         ///
         /// # Errors
         ///
         /// [`SpawnError::Thread`] if the OS refuses the thread: every
-        /// clearance row would otherwise read certifying forever.
+        /// offered act would otherwise read as being checked forever.
         pub fn spawn() -> Result<Self, SpawnError> {
             Ok(Self {
-                inner: Cancelling::spawn(Worker::Certify, "viewer-certify", run_certify)?,
+                inner: Cancelling::spawn(
+                    Worker::Trial,
+                    "viewer-trial",
+                    (),
+                    |(), request, cancel| run_trial(request, cancel),
+                )?,
             })
         }
     }
 
-    impl CertifyService for ThreadCertifier {
-        fn submit(&mut self, request: CertifyRequest) {
+    impl TrialService for ThreadTrier {
+        fn submit(&mut self, request: TrialRequest) {
             self.inner.submit(request);
         }
 
@@ -1953,8 +2088,72 @@ mod threaded {
             self.inner.cancel();
         }
 
-        fn poll(&mut self) -> Option<CertifyDone> {
+        fn poll(&mut self) -> Option<TrialDone> {
             self.inner.poll()
+        }
+
+        fn busy(&self) -> bool {
+            self.inner.busy()
+        }
+    }
+
+    /// A background-thread certify seam: [`Cancelling`] over a
+    /// landing's clearance requirements at the certifying scalar. Its
+    /// own thread, so a certified sweep runs beside the index, the fit
+    /// and the coincidence door that answer the same landing.
+    #[derive(Debug)]
+    pub struct ThreadCertifier {
+        /// A request, or `None` to drop the worker's memo.
+        inner: Cancelling<Option<CertifyRequest>, Option<CertifyDone>>,
+        /// Whether the worker was asked anything since its memo was
+        /// last dropped.
+        asked: bool,
+    }
+
+    impl ThreadCertifier {
+        /// Spawn the worker, which keeps the last finished job's run for
+        /// the next ([`run_certify`]).
+        ///
+        /// # Errors
+        ///
+        /// [`SpawnError::Thread`] if the OS refuses the thread: every
+        /// clearance row would otherwise read certifying forever.
+        pub fn spawn() -> Result<Self, SpawnError> {
+            Ok(Self {
+                inner: Cancelling::spawn(
+                    Worker::Certify,
+                    "viewer-certify",
+                    ClearanceMemo::new(),
+                    |memo, request: Option<CertifyRequest>, cancel| {
+                        if request.is_none() {
+                            *memo = ClearanceMemo::new();
+                        }
+                        request.map(|request| run_certify(memo, request, cancel))
+                    },
+                )?,
+                asked: false,
+            })
+        }
+    }
+
+    impl CertifyService for ThreadCertifier {
+        fn submit(&mut self, request: CertifyRequest) {
+            self.asked = true;
+            self.inner.submit(Some(request));
+        }
+
+        fn cancel(&mut self) {
+            self.inner.cancel();
+        }
+
+        fn poll(&mut self) -> Option<CertifyDone> {
+            self.inner.poll().flatten()
+        }
+
+        fn forget(&mut self) {
+            if core::mem::take(&mut self.asked) {
+                self.inner.submit(None);
+            }
         }
 
         fn busy(&self) -> bool {
@@ -1979,7 +2178,7 @@ mod threaded {
     /// The range job: build the witness and report it, step the search
     /// until it finishes or its token is canceled, writing every step's
     /// report to the run's cell, and answer with the last.
-    fn run_range(job: RangeJob, cancel: &CancelToken) -> RangeReport {
+    fn run_range((): &mut (), job: RangeJob, cancel: &CancelToken) -> RangeReport {
         let write = |report: RangeReport| {
             *job.latest
                 .lock()
@@ -2029,7 +2228,7 @@ mod threaded {
         /// `range?` would otherwise read proving forever.
         pub fn spawn() -> Result<Self, SpawnError> {
             Ok(Self {
-                inner: Cancelling::spawn(Worker::Range, "viewer-range", run_range)?,
+                inner: Cancelling::spawn(Worker::Range, "viewer-range", (), run_range)?,
                 current: None,
             })
         }

@@ -1685,7 +1685,7 @@ where
     let mut verts = Vec::with_capacity(loops.len());
     let mut early: Vec<Option<R>> = (0..loops.len()).map(|_| None).collect();
     let outer = loops[0];
-    let (seed, start_face, anchor) = if profile::is_full_turn(outer) {
+    let (seed, start_face, anchor) = if profile::validate::is_full_turn(outer) {
         let seed = body.mvfs(far(0), geom_brep::FaceSense::ALONG)?;
         let (turn, swept) = full_turn(body, 0, seed.r#loop, start_cap)?;
         hes.push(vec![turn.near_in_wall]);
@@ -1711,7 +1711,7 @@ where
     };
     let start_surface = face_surface_key(body, start_face);
     for (li, segs) in loops.iter().enumerate().skip(1) {
-        if profile::is_full_turn(segs) {
+        if profile::validate::is_full_turn(segs) {
             let (turn, swept) =
                 full_turn_hole(body, anchor, far(li), start_face, tol, |b, ring, disc| {
                     full_turn(b, li, ring, disc)

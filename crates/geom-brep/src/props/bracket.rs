@@ -38,6 +38,11 @@ pub(super) fn lo_or_refuse(x: Interval) -> f64 {
     if !x.is_certified() { f64::NAN } else { x.lo() }
 }
 
+/// [`lo_or_refuse`]'s upper twin.
+pub(super) fn hi_or_refuse(x: Interval) -> f64 {
+    if !x.is_certified() { f64::NAN } else { x.hi() }
+}
+
 /// **A bracket read as an exact `f64`**: `Some` only for a point bracket
 /// that certifies — the exact structure (a parameter, a coefficient, a
 /// sign) the lanes read off their inputs, and refuse without.

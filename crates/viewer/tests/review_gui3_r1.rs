@@ -33,10 +33,10 @@ use pncad::geom_core::Tol;
 
 use crate::common::{edited, inserted, len, row_of, scl, tempdir};
 use viewer::evalseam::EvalDone;
+use viewer::nodes::RowStatus;
 use viewer::props::{SlotDriver, SlotValue};
 use viewer::session::{DocSession, Landing, Refusal, Selection, SessionOp};
-use viewer::tree::RowStatus;
-use viewer::{docio, props, tree};
+use viewer::{docio, nodes, props};
 
 /// R1's own variable name, so this suite's document reads apart from
 /// the unit suites' in the aggregated binary. No row asserts on the
@@ -250,7 +250,7 @@ fn r1_a_result_from_a_future_generation_does_not_land() {
 /// **Updated at the fix pass, on this row's own instruction.** As
 /// written by the review it pinned the DEFECT: the canceled run's
 /// result carried the current generation, so it landed, the session's
-/// evaluation became the empty prefix, the tree went all-`Unevaluated`
+/// evaluation became the empty prefix, the graph went all-`Unevaluated`
 /// and `busy()` went dark — a panel claiming to be neither building
 /// anything nor waiting for anything. The row said "if the fix pass
 /// changes the policy, this row is the one to update"; it did, and this
@@ -295,11 +295,11 @@ fn r1_a_user_cancel_keeps_the_last_completed_result_on_screen() {
         session.evaluation_arc().expect("still shown"),
         &good
     ));
-    // The tree still shows the run that finished.
-    let rows = session.tree_rows();
+    // The graph still shows the run that finished.
+    let rows = session.node_rows();
     assert!(
         rows.iter().all(|row| row.status != RowStatus::Unevaluated),
-        "a cancel does not blank the tree"
+        "a cancel does not blank the graph"
     );
 }
 
@@ -458,8 +458,8 @@ fn r1_a_two_hop_poison_chain_reports_the_root_cause() {
 
     let mut session = DocSession::inline(doc, tol);
     session.pump();
-    let rows = session.tree_rows();
-    assert!(tree::has_faults(&rows));
+    let rows = session.node_rows();
+    assert!(nodes::has_faults(&rows));
     assert!(matches!(
         &row_of(&rows, extrude).status,
         RowStatus::Failed { .. }

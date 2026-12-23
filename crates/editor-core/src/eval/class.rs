@@ -257,7 +257,7 @@ impl NodeErrorKind {
             Self::Transform(_) => C::Transform,
             Self::Mirror(_) => C::Mirror,
             Self::Motion(_) => C::Motion,
-            Self::Skin(_) => C::Skin,
+            Self::Skin { .. } => C::Skin,
             Self::Loft(_) => C::Loft,
             Self::PathSweep(_) => C::PathSweep,
             Self::MissingInput { .. } => C::MissingInput,

@@ -71,10 +71,9 @@ So it is charts plus images, not charts times images, and a face is never routed
 
 ## Process
 
-Review tiers and the model draws are `memories/orchestration-model.md`'s
-and `docs/MODEL-COMPARE-PROTOCOL.md`'s; each unit's tier and reason are
-logged at dispatch. A row filed weeks ago is measured before it is
-built against (`memories/refusal-text-is-not-cause.md`).
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A row filed
+weeks ago is measured before it is built against.
 
 No exit criteria are set: the track is handed back when its P0 and P1
 rows are done.

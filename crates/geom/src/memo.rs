@@ -2,27 +2,29 @@
 //! functions of fields nothing mutates after construction, so neither can
 //! go stale:
 //!
-//! - a meter read once per value ([`session_memo`]);
-//! - an opt-in table of restrictions keyed by a parameter range's exact
-//!   bits ([`Table`], [`kept`]), switched on only for a chart that lives
-//!   as long as one question.
+//! - a reading of the whole spline taken once per value, a meter or its
+//!   projection ([`session_memo`]);
+//! - an opt-in table of readings keyed by a parameter range's exact bits
+//!   ([`Table`], [`kept`]): a net's restrictions, and a curve's cover over
+//!   a window. Switched on only for a chart or an edge that lives as long
+//!   as one question.
 
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-/// A spline's memoised meter: `compute` afresh inside a symbolic
+/// A spline's memoised reading: `compute` afresh inside a symbolic
 /// session, `cell`'s value outside one (filled on first read). A
 /// session's table holds the nodes built under it, and a node minted
 /// under no session is in it an unknown of its own
 /// (`geom_core::sym`, "No session, no tier"), so a memo served across
 /// that boundary would change what the session decides; inside one
-/// nothing the meter mints is kept.
-pub(crate) fn session_memo<V: Copy>(cell: &OnceLock<V>, compute: impl FnOnce() -> V) -> V {
+/// nothing the reading mints is kept.
+pub(crate) fn session_memo<V: Clone>(cell: &OnceLock<V>, compute: impl FnOnce() -> V) -> V {
     if geom_core::sym::session_installed() {
         return compute();
     }
-    *cell.get_or_init(compute)
+    cell.get_or_init(compute).clone()
 }
 
 /// Readings keyed by their arguments' exact bits: two keys are one

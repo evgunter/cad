@@ -36,7 +36,7 @@ fn with_empty() -> (ProfileDoc, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
 fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::Body<f64> {
     match ev.value(id).map(|v| v.payload.one_body()) {
         Some(Some(Some(b))) => b.body(),
-        _ => panic!("{id:?} is no body: {:?}", ev.result(id)),
+        _ => panic!("{id:?} is no body: {:?}", ev.stand(id)),
     }
 }
 
@@ -105,7 +105,7 @@ fn each_body_seat_reads_a_spelled_empty_by_its_algebra() {
         ("∅ − big", empty_less),
         ("mirror of ∅", mirror),
     ] {
-        assert!(is_empty(&ev, id), "{what} is ∅: {:?}", ev.result(id));
+        assert!(is_empty(&ev, id), "{what} is ∅: {:?}", ev.stand(id));
     }
     assert!(
         matches!(
@@ -116,7 +116,7 @@ fn each_body_seat_reads_a_spelled_empty_by_its_algebra() {
             })
         ),
         "a split of ∅ is ∅ on both sides: {:?}",
-        ev.result(split)
+        ev.stand(split)
     );
 }
 
@@ -157,11 +157,11 @@ fn read(
             value,
             dim: Dimension::Count,
         }) => *value,
-        _ => panic!("solids is a count: {:?}", ev.result(measure)),
+        _ => panic!("solids is a count: {:?}", ev.stand(measure)),
     };
     let verdict = match ev.value(assertion).map(|v| &v.payload) {
         Some(ValuePayload::Assertion(verdict)) => verdict.clone(),
-        _ => panic!("the assertion has a verdict: {:?}", ev.result(assertion)),
+        _ => panic!("the assertion has a verdict: {:?}", ev.stand(assertion)),
     };
     (counted, verdict)
 }
@@ -258,7 +258,7 @@ fn solids_reads_a_body_and_says_so() {
 
 /// `id`'s refusal, or a panic naming what it holds instead.
 fn refusal(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    crate::blocks::failure(ev, id).unwrap_or_else(|| panic!("{id:?} refuses: {:?}", ev.result(id)))
+    crate::blocks::failure(ev, id).unwrap_or_else(|| panic!("{id:?} refuses: {:?}", ev.stand(id)))
 }
 
 /// `(solids, faces)` of the body `id` holds.
@@ -367,7 +367,7 @@ fn the_empty_value_second_and_alone_is_read_by_the_same_algebra() {
         ("∅ ⊔ ∅", all_assemble),
         ("∅ − ∅", empty_less_empty),
     ] {
-        assert!(is_empty(&ev, id), "{what} is ∅: {:?}", ev.result(id));
+        assert!(is_empty(&ev, id), "{what} is ∅: {:?}", ev.stand(id));
     }
 }
 
@@ -422,13 +422,13 @@ fn an_assemble_of_the_empty_value_alone_is_the_empty_value_downstream() {
     );
     let (doc, count, _) = solids_claim(doc, both, AssertionRelation::AtLeast, 1);
     let ev = run(&doc);
-    assert!(is_empty(&ev, both), "∅ ⊔ ∅ is ∅: {:?}", ev.result(both));
+    assert!(is_empty(&ev, both), "∅ ⊔ ∅ is ∅: {:?}", ev.stand(both));
     assert_eq!(shape(&ev, union), (1, 6), "big ∪ (∅ ⊔ ∅) is big");
     assert_eq!(shape(&ev, less), (1, 6), "big − (∅ ⊔ ∅) is big");
     assert!(
         is_empty(&ev, again),
         "(∅ ⊔ ∅) ⊔ ∅ is ∅: {:?}",
-        ev.result(again)
+        ev.stand(again)
     );
     assert!(
         matches!(
@@ -439,7 +439,7 @@ fn an_assemble_of_the_empty_value_alone_is_the_empty_value_downstream() {
             })
         ),
         "a split of ∅ ⊔ ∅ is ∅ on both sides: {:?}",
-        ev.result(split)
+        ev.stand(split)
     );
     assert!(
         matches!(
@@ -447,7 +447,7 @@ fn an_assemble_of_the_empty_value_alone_is_the_empty_value_downstream() {
             Some(ValuePayload::Measure { value, .. }) if *value == 0.0
         ),
         "∅ ⊔ ∅ holds no solid: {:?}",
-        ev.result(count)
+        ev.stand(count)
     );
 }
 
@@ -488,7 +488,7 @@ fn an_assemble_of_a_family_that_holds_no_body_is_the_empty_value() {
         assert!(
             is_empty(&ev, id),
             "the {what} assemble is ∅: {:?}",
-            ev.result(id)
+            ev.stand(id)
         );
     }
 }
@@ -532,7 +532,7 @@ fn a_split_half_that_is_the_empty_value_is_read_as_it() {
     assert_eq!(shape(&ev, union), (1, 6), "big ∪ (the empty half) is big");
     let counted = |id| match ev.value(id).map(|v| &v.payload) {
         Some(ValuePayload::Measure { value, .. }) => *value,
-        _ => panic!("solids is a count: {:?}", ev.result(id)),
+        _ => panic!("solids is a count: {:?}", ev.stand(id)),
     };
     assert_eq!(
         (counted(on_above), counted(on_below)),
@@ -578,7 +578,7 @@ fn an_intersect_with_pieces_beside_the_empty_value_is_the_empty_value() {
     );
     let ev = run(&doc);
     for (what, id) in [("pieces ∩ ∅", after), ("∅ ∩ pieces", before)] {
-        assert!(is_empty(&ev, id), "{what} is ∅: {:?}", ev.result(id));
+        assert!(is_empty(&ev, id), "{what} is ∅: {:?}", ev.stand(id));
     }
     assert_eq!(shape(&ev, kept), (2, 12), "pieces − ∅ is both pieces");
 }
@@ -614,8 +614,8 @@ fn solids_of_a_member_counts_each_member_inside_a_binder() {
         }),
     );
     let ev = run(&doc);
-    let members = |id: RecipeNodeId| match ev.result(id) {
-        Some(editor_core::NodeResult::Members(family)) => family
+    let members = |id: RecipeNodeId| match ev.stand(id) {
+        Ok(editor_core::Stand::Family(family)) => family
             .members
             .members
             .iter()
@@ -677,7 +677,7 @@ fn a_clearance_off_the_empty_value_refuses_empty_operand() {
         assert!(
             matches!(refusal(&ev, id), NodeErrorKind::EmptyOperand { input } if *input == empty),
             "a clearance off ∅ refuses EmptyOperand: {:?}",
-            ev.result(id)
+            ev.stand(id)
         );
     }
 }

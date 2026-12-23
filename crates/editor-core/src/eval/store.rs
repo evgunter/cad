@@ -215,7 +215,7 @@ pub(crate) enum Forcing {
 }
 
 /// What a lookup found.
-pub(crate) enum Taken<'a, T: topo::AtRestPolicy + Decide> {
+pub(in crate::eval) enum Taken<'a, T: topo::AtRestPolicy + Decide> {
     /// An earlier leaf's result.
     Held(NodeResult<T>),
     /// This leaf computes it ([`Pending`]).
@@ -313,7 +313,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
 
     /// **The result held under `node`'s keys at `box_`**, a claim to
     /// compute it, or, where another leaf holds the claim, a duplicate.
-    pub(crate) fn take(
+    pub(in crate::eval) fn take(
         &self,
         node: RecipeNodeId,
         content: ContentKey,
@@ -361,7 +361,7 @@ impl<T: topo::AtRestPolicy + Decide> Pending<'_, T> {
     /// **Hands the result this leaf computed to the store**: published
     /// under a claim, compared under a duplicate; neither where the
     /// result carries a door's census ([`bars_the_store`]).
-    pub(crate) fn settle(self, result: &NodeResult<T>) {
+    pub(in crate::eval) fn settle(self, result: &NodeResult<T>) {
         let barred = match result {
             NodeResult::Ok(v) => bars_the_store(core::iter::once(&v.carry)),
             NodeResult::Failed(_) => false,

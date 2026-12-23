@@ -57,12 +57,12 @@ impl FaceSelection {
     /// looks the name up in that body's own table).
     ///
     /// It is the node the pick's words say made it
-    /// ([`crate::tree::PickedName::feature`]), so the tree highlights
+    /// ([`crate::nodes::PickedName::feature`]), so the graph highlights
     /// the node the property header names and deletes. A name the walk
     /// cannot classify is said as made by its own node, which is the
     /// answer here too.
     pub fn feature(&self) -> RecipeNodeId {
-        crate::tree::PickedName::face(self).feature()
+        crate::nodes::PickedName::face(self).feature()
     }
 }
 
@@ -221,7 +221,7 @@ impl EdgeSelection {
     /// argument, unchanged. An edge carried through a later boolean is
     /// still the edge the earlier feature made.
     pub fn feature(&self) -> RecipeNodeId {
-        crate::tree::PickedName::edge(self).feature()
+        crate::nodes::PickedName::edge(self).feature()
     }
 }
 
@@ -243,7 +243,7 @@ impl VertexSelection {
     /// **The feature this vertex is**: [`FaceSelection::feature`]'s
     /// argument, unchanged.
     pub fn feature(&self) -> RecipeNodeId {
-        crate::tree::feature_of(&self.name)
+        crate::nodes::feature_of(&self.name)
     }
 }
 
@@ -510,6 +510,16 @@ impl Selection {
         }
     }
 
+    /// Whether `doc` holds everything the selection names: its nodes
+    /// ([`Self::nodes`]), or its variable. Not whether a picked entity
+    /// still resolves on them, which a run says.
+    pub fn held_by(&self, doc: &pncad::document::Doc<pncad::document::ProfileProgram>) -> bool {
+        match self {
+            Self::Variable(var) => doc.var(*var).is_some(),
+            _ => self.nodes().into_iter().all(|id| doc.node(id).is_some()),
+        }
+    }
+
     /// The selected entity's stable name, when the selection is a
     /// picked entity — the one question the resolution check asks that
     /// does not care which kind was picked.
@@ -528,7 +538,8 @@ impl Selection {
 /// (`docs/SELECT-DESIGN.md` §4), as a value.
 ///
 /// **A vanished reference is a STATE, not an event.** Nothing clears
-/// the selection when the thing it names stops existing: the name
+/// the selection when the thing it names stops existing (an undo goes
+/// back to what its press replaced, `OpOutcome::selects`): the name
 /// stays, this verdict changes, and the chrome renders the unresolved
 /// state distinctly while the affordances that need a live entity
 /// switch off. That is the whole of GQ7's recorded constraint (tools
@@ -559,7 +570,7 @@ pub enum Standing {
         face: FaceSelection,
         /// What the shipped resolution machinery answered, the node an
         /// indeterminate verdict waits on named as its row
-        /// names it ([`crate::tree::resolution_as_drawn`]) — `None`
+        /// names it ([`crate::nodes::resolution_as_drawn`]) — `None`
         /// when there is no evaluation to answer against yet, which is
         /// neither "live" nor "vanished" and is not reported as
         /// either.
@@ -643,7 +654,7 @@ impl Standing {
     /// node does. Where a failed node is the reason, it is named as the
     /// row that carries the cause — the standing has already been read
     /// as its row reads it
-    /// ([`crate::tree::resolution_as_drawn`]), so a poisoned standing
+    /// ([`crate::nodes::resolution_as_drawn`]), so a poisoned standing
     /// names the failed row it points at. A node the run does not hold
     /// is said against `landed`, never as the run's pairing: one the
     /// document does not hold (deleted, undone) is not in it. A name
@@ -684,7 +695,7 @@ impl Standing {
             Resolution::Failed(pncad::select::ResolutionFailure {
                 error:
                     pncad::select::ResolveError::NodeGone {
-                        edit: editor_core::RecipeEditRef::ForeignNode { node },
+                        edit: editor_core::resolve::RecipeEditRef::ForeignNode { node },
                         ..
                     },
                 ..
@@ -732,7 +743,7 @@ impl Standing {
                 NodeStanding::NotInDocument { node } => match landed {
                     // The pick's own node, still in the document, defines
                     // no body by the number it was picked on
-                    // (`tree::pick_resolution`'s last arm).
+                    // (`nodes::pick_resolution`'s last arm).
                     Some(doc) if doc.node(node).is_some() => sentence!(
                         this,
                         " was picked on a body ",

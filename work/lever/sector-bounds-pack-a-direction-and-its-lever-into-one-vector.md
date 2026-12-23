@@ -7,7 +7,7 @@ opened: 2026-11-23
 priority: P1
 cost: M
 refs: [unsourced-levers-await-a-source]
-blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
+blocked_on: [a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray]
 ---
 
 A curved edge's bound out of a vertex is a `Vec3` made of its departure's unit tangent times its extent lever, and the sector machinery reads that one vector two ways: its `.norm()` as a lever, and its direction or end point as geometry. A line's chord is real geometry (`p_far − p_base`), but a curved edge has no vector that is its geometry. The tangent times the extent ends on the tangent line, not on the edge, and the arc's own point (`ConicArc::at`) would turn a tangent cone's ray off the tangent. `Lever::length` is "the exit, not an entrance" (`geom_core::Lever`'s doc).
@@ -42,3 +42,4 @@ A read-only agent checked each site above against `oneround/ev-sector-bound` at 
 - `PlannedRun.order`'s lever, which meters the held face's margins, and the pierce's ball, now the pair's extent (`vtxfac.rs`): `work/heldrecords/pierce-and-rim-balls-are-built-from-an-arm.md`.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+- 2026-12-23: parked on the design question itself, `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`, in place of the umbrella.

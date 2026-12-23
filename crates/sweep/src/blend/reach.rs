@@ -95,6 +95,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use geom::cover::{BoxAxes, Cover};
 use geom::{Curve3, Frame, Nearest, Surface};
+use geom_brep::Convexity;
 use geom_core::scope::TestSite;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
@@ -102,7 +103,7 @@ use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, Ver
 use super::arms::{EdgeBlend, chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    Convexity, SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
+    SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
 };
 use super::build::corner_missed;
 use super::chain::{Chain, ContactLink, Link, LinkSite, Meet};
@@ -1045,16 +1046,10 @@ fn screened<T: Decide + Bounds>(
     let kept = f
         .loops()
         .filter(|(lp, _, role)| role.is_outer() || !taken.contains(lp));
-    for (lp, l, _) in kept {
-        let vertices: Vec<VertexKey> = match l.boundary {
-            topo::LoopBoundary::Cycle { first } => body
-                .loop_cycle(first)
-                .ok_or_else(|| unwalked(EntityId::Loop(lp), "a support's cycle"))?
-                .into_iter()
-                .filter_map(|he| body.get_half_edge(he).map(|h| h.start))
-                .collect(),
-            topo::LoopBoundary::Empty { vertex } => vec![vertex],
-        };
+    for (lp, _, _) in kept {
+        let vertices = body
+            .loop_vertices(lp)
+            .ok_or_else(|| unwalked(EntityId::Loop(lp), "a support's cycle"))?;
         for v in vertices {
             if ends.binary_search(&v).is_ok() {
                 continue;

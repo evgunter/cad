@@ -452,11 +452,11 @@ struct Answer {
 /// δ the application starts on and at [`OVER_BUDGET_DELTA`], where the
 /// budget binds on the curved ones.
 ///
-/// Thirty documents, two requests each, and six rows where
+/// Thirty-five documents, two requests each, and six rows where
 /// the budget binds. **The δ is the answer to a question about the
 /// body and the budget**, so the work of finding it may change and
 /// these may not: a row that moves is a change to what the viewer
-/// opens documents at, and has to be argued as one. The fifty-three
+/// opens documents at, and has to be argued as one. The sixty-four
 /// rows the budget does not bind hold the tighter half of that — the
 /// δ asked for, drawn as asked, priced off the very mesh a single
 /// probe at [`scene::fit_delta`]'s probe factor reads.
@@ -688,7 +688,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 1772,
-        probe_triangles: 2804,
+        probe_triangles: 3044,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -697,7 +697,7 @@ const ANSWERS: &[Answer] = &[
         delta: 5e-6,
         requested_cost: None,
         largest_probe: 31692,
-        probe_triangles: 32724,
+        probe_triangles: 32964,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -831,8 +831,8 @@ const ANSWERS: &[Answer] = &[
         requested: 0.0001,
         delta: 0.0001,
         requested_cost: None,
-        largest_probe: 1790,
-        probe_triangles: 2618,
+        largest_probe: 2030,
+        probe_triangles: 2938,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -840,8 +840,8 @@ const ANSWERS: &[Answer] = &[
         requested: 5e-6,
         delta: 5e-6,
         requested_cost: None,
-        largest_probe: 27980,
-        probe_triangles: 28808,
+        largest_probe: 33260,
+        probe_triangles: 34168,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -849,18 +849,18 @@ const ANSWERS: &[Answer] = &[
         requested: 0.0001,
         delta: 0.0001,
         requested_cost: None,
-        largest_probe: 15254,
-        probe_triangles: 18400,
+        largest_probe: 18824,
+        probe_triangles: 21980,
         stop: ProbeStop::AtTheRequest,
     },
     // The one-band die's cost, exact as the fit computes it.
     Answer {
         document: "die_composed_tour",
         requested: 5e-6,
-        delta: 1.1248938565032009e-5,
-        requested_cost: Some(2249787.7130064014),
-        largest_probe: 113006,
-        probe_triangles: 161590,
+        delta: 1.3889138810622133e-5,
+        requested_cost: Some(2777827.762124426),
+        largest_probe: 119394,
+        probe_triangles: 175380,
         stop: ProbeStop::Converged,
     },
     Answer {
@@ -941,16 +941,16 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 18184,
-        probe_triangles: 23672,
+        probe_triangles: 23676,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
         document: "hollow_tube_elbow",
         requested: 5e-6,
-        delta: 1.4101095536214232e-5,
-        requested_cost: Some(2820219.107242846),
+        delta: 1.4111556289579377e-5,
+        requested_cost: Some(2822311.2579158754),
         largest_probe: 118284,
-        probe_triangles: 123772,
+        probe_triangles: 123776,
         stop: ProbeStop::Converged,
     },
     Answer {
@@ -1174,19 +1174,16 @@ fn source_of(a: &Answer) -> String {
 }
 
 /// The most a drawn picture may carry, as a multiple of the budget.
-/// The corpus's worst is `hollow_tube_ring` at 1.0025. The terms that
+/// The corpus's most is `tube_ring` at 0.995. The terms that
 /// put a picture over are stated in `scene::TRIANGLE_BUDGET`'s "A
 /// target, not a cap"; the ceil one grows with the count of curved
 /// faces, and the headroom is for a document with more of them.
 const BAND_UPPER: f64 = 1.05;
 
 /// The least a picture the budget binds may carry, as a multiple of the
-/// budget. Not derived: the shortfall is the bound body's planar share
-/// (`scene::TRIANGLE_BUDGET` again), and the corpus's lowest is
-/// `die_composed_tour` at 0.927; the tube documents land at 0.99–1.003.
-/// A δ 10% coarser than the fit's answer would red two of the seven
-/// bound rows (`die_composed_tour`, `tube_arc`), and 15% coarser all
-/// of them.
+/// budget. Not derived: the corpus's six bound rows land from 0.985
+/// (`hollow_tube_elbow`) to 0.995. By the 1/δ law, a δ 10% coarser than
+/// the fit's answer would red the lowest of them, and 15% coarser all.
 const BAND_LOWER: f64 = 0.9;
 
 /// **No PROBE is larger than the picture it sizes**, on every document

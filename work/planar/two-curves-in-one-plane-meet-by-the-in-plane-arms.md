@@ -4,7 +4,7 @@ kind: unit
 title: C5's plane instance: two spans in one plane meet by the table's in-plane arms, coplanarity given by a type, ends as their holder has them
 status: parked
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: H
 blocked_on: [a-pose-proves-two-spans-apart-from-their-covers]
 ---
@@ -138,3 +138,5 @@ lands with the change. Announce on CPAIR's and ONECOPY's logs.
 **Dual**, difficulty **H**: a new public entry to the ratified reader,
 the first code under PR 7290's clause, and a refactor of the pose's
 line × conic arm that every reader of `meet` runs.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

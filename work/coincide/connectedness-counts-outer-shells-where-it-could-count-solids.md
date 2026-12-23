@@ -33,3 +33,11 @@ arms, whose bindings run through `crates/pncad-py` (`tags.rs`,
 that exist to pin those escalations. Until then the check pays a sign
 walk per shell, and answers differently from a solid count only on the
 undecided-shell case above.
+
+## 2026-12-22: partly done (UX, `ux/connectedness`)
+
+The check now counts solids at every operation (`checks/pieces.rs`), and
+runs `topo::classify_shells` once per counted body, only to say whether
+its pieces can be counted: a role it cannot read is still an `Escalated`
+or `Unsupported` finding, as CHECKS DS6 words it. What stays open is
+that walk and the two arms, which go together or not at all.

@@ -1,69 +1,35 @@
-# Assemblies: parts, instances, and what holds them together
+# Assemblies
 
-Up to here the guide has built one document at a time: a profile, a
-body, a recipe with parameters. An **assembly** is a document whose
-leaves are *other documents* — a bench is a shelf document and a post
-document, instantiated three times between them and held together by
-mates.
+An **assembly** is a document that uses other documents. A bench is one
+shelf and two posts, each drawn once in a document of its own, and held
+together by mates.
 
-That one step across a document boundary is where a CAD system
-usually starts guessing: which version of the post did you mean, where
-exactly does the shelf sit, are those two faces touching on purpose.
-This kernel answers all three the same way it answers everything else
-— by making you say it, and refusing when you have not.
+This page builds that bench: two part documents, a **stand** whose parts
+touch, and a flat-pack **layout** whose parts do not. The same scene in
+Rust is `demos/tour/src/assembly.rs`, and in Python
+`crates/pncad-py/tests/bench_scene.py`. Every block here is executed.
 
-This page is the assembly surface end to end: the store and the
-identity/pin/reference split, authoring an assembly, evaluating one
-across the document seam, the solve and the at-rest check that together
-are its validity story, and the two refactorings that move a part in
-or out of a document.
+## 1. Which part, which version
 
-Everything below runs. The Python blocks are executed by
-`crates/pncad-py/tests/test_guide.py`; the doors' own suites are
-`crates/pncad-py/tests/test_workspace.py`,
-`test_assembly_eval.py` and `test_assembly_author.py` (which build
-one scene, `crates/pncad-py/tests/bench_scene.py`), and the same scene
-in Rust is `demos/tour/src/assembly.rs`, which goes one step further:
-it stands the stand on a turntable — the near post's world mate, whose
-frame turns about the turntable's pivot by a `swing` parameter — and
-sets a crate on the shelf by a mate and values in the crate's own
-bundle.
+- **`Doc.id` says which part.** It survives every edit.
+- **A `ContentPin` says which version.** It is a hash of the content,
+  and changes with it.
+- **A `DocRef` is the pair**, and is what one document holds of another.
+  So editing a part never changes an assembly that uses it. Moving to
+  the new version is an edit of the assembly (section 6).
 
-The scene is the tour's bench: two square posts, one shelf resting on
-them. Two part documents, and two assemblies built from those — a
-**stand** whose parts touch, and a flat-pack **layout** whose parts
-do not.
+**A `Workspace` is a folder of documents.** Each `*.pncad` file is a
+document's current state, its *head*. The store beside them keeps every
+version that was ever saved or is pinned, so a reference goes on finding
+its version.
 
-## 1. Three vocabularies: which part, which version, which reference
-
-A document has an **identity** — `Doc.id`, 32 hex digits — and it
-answers *which part*. It survives every edit; it is not a hash of
-anything.
-
-A **`ContentPin`** answers *which version*: the SHA-256 of the
-document's canonical semantic bytes. It moves whenever the content
-does.
-
-A **`DocRef`** pairs them, and that pair is what a cross-document
-reference carries. The semantics are Cargo.lock's: editing the
-referenced document never silently retargets a reference to it. The
-store keeps every version a save gives it, so a reference goes on
-resolving to the version it names, and moving a pin is its own
-recorded edit.
-
-A **`Workspace`** is where the documents live: a directory of
-`*.pncad` files, each a document's *head* (its current state), scanned
-by each file's `id:` header line and never its body, and a store
-beside them that keeps every version a head ever was and every
-version a head pins. Its write side is deliberately small — `create`
-and `resave` for the refactorings, and `save_at` and
-`save_as_new_document` for the two acts a save is — and there is no
-general mutation API. A save that writes over a head names the head
-it replaces (`replaces=`), so a save that another writer has
-overtaken refuses rather than silently overwriting it. A save at a
-path KEEPS the document's identity and refuses typed rather than
-letting a copy claim it a second time; saving it as a NEW document
-mints a fresh id, an explicit fork.
+- `create` adds a document, and `resave` saves a new state of one.
+- `save_at` saves to a path, and keeps the document's identity. A second
+  file may not claim the same one. To make a copy that is its own part,
+  use `save_as_new_document`.
+- A save names the head it replaces (`replaces=`), and refuses if
+  somebody else has saved meanwhile. Where there is no head yet, write
+  `replaces="overwrite"`.
 
 ```python
 import tempfile
@@ -150,101 +116,79 @@ except WorkspaceError as refusal:
 assert store.current_pin(shelf.id) == content_pin(thicker)
 ```
 
-Read the split once and it explains most of this page. A reference
-that names an identity alone would follow the part wherever it went;
-a reference that named a pin alone could not say *which part* had
-moved. Carrying both is what makes "your assembly still means what it
-meant yesterday" a fact rather than a hope.
+## 2. Writing an assembly
 
-## 2. Authoring an assembly
+**An instance is a copy of a part, placed.**
+`Node.instantiate_part(reference, target, constraints)` places it into a
+space: the world (`Doc.world`), a space of its own (`Doc.new_space()`),
+or another body's. `Doc.place(body, target)` does the same for a body of
+this document.
 
-Three doors, and one property that explains all three: *an instance is
-a placement*.
+**Its constraints say where it stands.** They are its *bundle*, mates
+and values. With no bundle written, the copy stands as its part was
+drawn. `Placed.unmated(values)` moves it by numbers alone.
 
-`Node.instantiate_part(reference, target, constraints)` is an
-instance: a **leaf** whose material crosses the document seam, and a
-**placement** — its part's product, placed as one copy into the
-**target** space and moved there by the placement's **bundle** of
-constraints. The target is always written: the world (`Doc.world`), a
-space of its own (`Doc.new_space()`), or a construction's own space.
-The bundle is what says where the copy sits, and every bundle pins its
-copy. Left out, it is the **identity** bundle — no mate, and the
-constant zero on every freedom — so the copy stands where its part's
-world stands: that is the "place part" gesture. A copy is moved from
-there by the numbers of a bundle written in its place —
-`Placed.unmated(values)`, values on the target space's own axes, a
-chain of spins about them and the slides along them. `Doc.place(body,
-target)` is the same gesture over a body of this document.
+**The product is what the document delivers.** `Doc.set_product(body)`
+names one body in the world, which is what is exported, and what an
+instance of this document copies. `Doc.assemble([a, b, …])` puts several
+copies side by side as one body, and fuses none of them.
 
-Placing a copy into the world does not make it the product. A document
-has one **product slot**, `Doc.set_product(body)`, which reads one body
-in the world: that body is what export writes and what an instance of
-the document copies. Several copies are delivered together as one body
-by the **assemble**, `Doc.assemble([a, b, ...])` (`⊔`): its members side
-by side as pieces, none decided against another, the at-rest census run
-between them. A part document's product is its one placed body; the
-stand's is the `⊔` of its three instances.
+### Mates
 
-`Mate(on, to)` is a placement constraint the solve folds: it says where
-a copy sits, and declares nothing about contact — whether two copies
-touch is the geometry's to say, and the at-rest census records every
-touch between copies it finds (section 4). A mate is not a node. It is a
-constraint in the bundle of the copy it places, and it equates two
-poses of one kind: `on`, read off that copy's geometry, and `to`, a
-pose of the placement's target space read off geometry there —
-another copy's face, say. A mate reads only geometry, never the
-world's frame. The kind is the
-primitive: plane to plane rests, axis to axis is coaxial, frame to
-frame coincides, point to point is a ball, direction to direction is
-parallel. A plane, an axis or a direction mate holds its sense,
-written with no default: `Mate(on, to, sense=MateSense.Opposed)` for two
-faces resting on each other, `MateSense.Same` for two laid flush or two
-axes running one way; a point or a frame mate holds none. A side of a
-sensed mate that reads its pose reversed by a flip refuses
-(`mate_reversed`), naming the sense to write.
+**A mate makes two poses agree.** `Mate(on, to)` puts `on`, a pose read
+off the copy being placed, onto `to`, a pose read off geometry in the
+target space. What it does depends on what the poses are:
 
-A mate holds no number. What the bundle's mates leave free — a plane
-mate's two slides and its spin, an axis mate's slide along it and its
-spin — is set by a **value**, `MateValue(Coord.slide("x"), by)`, which
-names no mate; the spin beside a mate is `Coord.spin()`, with no
-axis, and it turns about the target's own direction (a face's outward
-normal) whatever the mate's sense, so a positive spin on a
-part resting on a floor turns it counter-clockwise seen from above. A value is charted on the target space's own axes, carried by
-the least turn from where the mate's orientation (`Mate(...,
-sense=..., orient=Orientation("+x", "-z"))`, the identity unless written) puts
-the copy's mated direction onto the one direction the mates fix, so
-zero says the copy's own coordinates agree with the space's, up to the
-orientation, as far as the mates allow. A standoff is not a value: it is the target plane
-slid along its own normal (`PoseDef.slide`).
+| Poses | The mate |
+|---|---|
+| two planes | rests one face on the other |
+| two axes | makes them coaxial |
+| two frames | makes them coincide |
+| two points | is a ball joint |
+| two directions | makes them parallel |
 
-A bundle is written whole. `Doc.set_constraints(placement, [mate,
-value, ...])` writes one in place of the bundle a placement holds and
-answers each constraint's address, a `MateRef`: the placement and the
-id the edit minted, never a position; `Doc.place` and
-`Node.instantiate_part` take a bundle the same way, and
-`DocEdit.set_constraints` is the same edit as a recorded value. A
-bundle that leaves a freedom unwritten refuses (`mate_unpinned`).
-`Placed.of(doc, mates, values)` is the one constructor that writes the
-constant zero on each freedom its mates leave and no value names, so
-its bundle always pins; `Doc.constrain` and `Doc.remove_mate` write a
-bundle whole again by the same rule, so the copy stays pinned.
-`Doc.bundle(placement)` reads a bundle back.
+For a plane, an axis or a direction you say which way it faces:
+`sense=MateSense.Opposed` for two faces resting on each other, and
+`MateSense.Same` for two laid flush, or two axes running one way.
 
-So a mated assembly is copies placed into the world, one pinned to the
-world by its values alone and every other placed by the mates and
-values in its own bundle onto the copies beside it, and a product slot
-reading their `⊔`. Which space a body is in is read off the recipe,
-`Doc.space(node)`, with nothing evaluated.
+**A mate says where a copy sits, and nothing about contact.** Whether
+two copies touch is decided from the geometry (section 4).
 
-A pose is read off a face of a NODE by a NAME — the text
-`Evaluation.select` answers with when you query it on an instantiate
-node, so no name is ever composed by hand. A copy carries its source's
-names as they are, so an instance's face is named as its part names
-it, and two instances of one part name their faces alike: the node is
-what tells them apart. The node is the geometry the pose is about: the
-instance itself in the plain case, and a placement of it when the pose
-is read off a placed copy — the node read is what says which body the
-face is on.
+### Values
+
+**What the mates leave free is set by values.** A plane mate leaves two
+slides and a spin, so you write `MateValue(Coord.slide("x"), by)`, and
+`Coord.spin()` for the turn beside a mate.
+
+- Slides run along the target space's axes, tilted by the smallest turn
+  that brings the copy's face onto the target where the two are not
+  already in line. Zero means that the copy's coordinates agree with the
+  space's, as far as the mates allow. `orient=Orientation("+x", "-z")`
+  on the mate turns the copy first. Left out, the copy is not turned
+  over, so resting a top face on a top face refuses `mate_backwards`,
+  which names the orientation to write. `Doc.constrain` and
+  `Doc.place_mated` choose it for you.
+- A positive spin turns the copy counterclockwise about the target's own
+  direction, whatever the mate's sense. On a floor, that is as seen from
+  above.
+- For a gap between two faces, slide the target plane along its normal
+  (`PoseDef.slide`).
+
+**Every freedom has to be set**, or the bundle refuses
+(`mate_unpinned`). `Placed.of(doc, mates, values)` writes zero for each
+that you leave out.
+
+`Doc.set_constraints(placement, [mate, value, …])` replaces a
+placement's bundle whole, and returns the address of each constraint.
+`Doc.constrain` and `Doc.remove_mate` change one, and give a value to
+any freedom that this leaves open. `Doc.bundle(placement)` reads the
+bundle back.
+
+### Naming a face of an instance
+
+`Evaluation.select`, asked of the instance, gives the name. Two
+instances of one part give their faces the same names, and the node you
+read says which copy is meant.
 
 ```python
 import tempfile
@@ -413,59 +357,37 @@ volume = product(flat, evaluate(flat, resolver=store)).mass_properties(Settle.re
 assert abs(volume - POST_SECTION**2 * POST_HEIGHT) < 1e-12
 ```
 
-Two things in that block are worth pausing on.
+**A mate follows its face.** Its poses are read off the geometry at each
+evaluation, so it still holds after the part is edited. A value can read
+a parameter of the document, which then drives where the copy sits.
 
-**A pose follows its face.** A mate's poses are definitions read off
-geometry — a face read as its plane, with its outward normal; an edge
-or a carrier read as its axis; a vertex or a centre read as a point —
-and moved, where the author moves them, by slides and spins whose
-numbers are lengths and angles. The solve reads each pose off the
-evaluation at every evaluation, so nothing is stored twice and the
-mate follows the face when the part is edited, when the name is
-rebound, and across a split or an inline. A value's number may read a
-document parameter, so a parameter can drive where a copy sits. A
-mate claims no contact: where its values set two faces apart, they
-are apart, and nothing is refuted. The solve constructs each copy's pose from its mates
-and values, checking nothing and fitting nothing, and its inputs are
-the document plus its mated parts' evaluations.
+**A mistake in a bundle is refused when you write it**, as an
+`EditError` whose `variant` is `mate_refused` and whose `fault` says
+more:
 
-**The constraint door is structural.** A mate whose `on` does not read
-the copy it places (`mate_not_on_the_copy`), whose two poses are of
-two kinds (`mate_kinds_differ`) is refused where it is added; so is a constraint any of
-whose equations the rest of its bundle already fixes, pinned or not
-(`mate_overconstrained`): two plane mates fix a normal twice, whatever
-their faces' angle, and a value on a freedom the mates fix is one
-equation too many; so is a slide beside a ball and a direction, whose
-turn the solve does not choose (`mate_no_chart`); and so is a bundle
-that leaves a freedom unwritten (`mate_unpinned`). `Doc.set_constraints`, `Doc.place` and
-their `DocEdit` twins raise `EditError` with variant `mate_refused`,
-`fault` carrying the `MateFault` whole. A mate whose `to` reads a body
-outside the placement's target refuses `space_mismatch`, as does any
-node whose reads lie in two spaces: only a placement relates two
-spaces, and that is decided from the recipe, before anything is
-evaluated. What needs the poses' values — a face that is gone
-(`mate_side_unevaluated`), a chart the band cannot swing — is the
-placement's own refusal where it evaluates, met as below.
+| `fault.variant` | What is wrong |
+|---|---|
+| `mate_not_on_the_copy` | `on` does not read the copy being placed |
+| `mate_kinds_differ` | the two poses are of different kinds |
+| `mate_unpinned` | a freedom is left unset |
+| `mate_overconstrained` | something is fixed twice: two plane mates both fix a normal, or a value sets what a mate already does |
+| `mate_no_chart` | a slide is written beside a point mate and a direction mate, which leave the copy nowhere to slide |
+| `mate_unoriented` | a plane, axis or direction mate has no `sense`, or a point or frame mate has one |
+| `mate_reversed` | a side is read through a mirror. Write the other `sense` instead |
 
-## 3. Evaluating across the seam: `resolver=`
+`space_mismatch` refuses a mate whose `to` reads a body in another space
+than the target. What depends on the parts' geometry, as a face that is
+gone (`mate_side_unevaluated`), is refused when the placement is
+evaluated.
 
-An assembly document does not carry its parts' geometry — it carries
-references to them. Evaluating one therefore needs somewhere to look,
-and that is `evaluate`'s `resolver=` — `evaluate(doc,
-resolver=store)`.
+## 3. Evaluating
 
-A `Workspace` *is* a resolver, so the store is passed as itself.
-Leave it out and you get a kernel-only evaluation, in which every
-instantiate node **refuses typed** rather than pretending the part is
-empty. Evaluation stays total, as everywhere else in this kernel: the
-refusal is read off the node, not raised by the call.
+An assembly holds references, so `evaluate` needs to be told where to
+look: `evaluate(doc, resolver=store)`, where `store` is a `Workspace`.
+Without one, every instance refuses. As everywhere, `evaluate` itself
+does not raise.
 
-`product(doc, evaluation)` is then what an assembly *is*: the body its
-product slot reads, a `⊔`'s pieces side by side in its members' order.
-It is the only useful reading of an assembly document, because an
-assembly's nodes are instances, each one copy of its part with its
-mates in its bundle, and the `⊔` the slot reads is what says which of
-them the assembly delivers.
+`product(doc, evaluation)` is the assembled body.
 
 ```python
 import tempfile
@@ -538,35 +460,19 @@ expected = POST_SECTION**2 * POST_HEIGHT + SHELF_LENGTH * SHELF_DEPTH * SHELF_TH
 assert abs(volume - expected) < 1e-12
 ```
 
-`part_evaluations` counts *referenced documents* crossed, not
-instances: three instances of one post count 1, which is the seam's
-own sharing evidence.
+`part_evaluations` counts the documents read, not the instances: two
+posts are one.
 
-### The memo, and what a memo hit skips
+### Evaluating again
 
-`evaluate` also takes `prior=`, a previous evaluation used as a memo:
-a node whose content and naming keys match its result in `prior`
-reuses that value instead of re-running its op, so only the changed
-cone costs anything. `Evaluation.reused` and `.recomputed` count it.
+`evaluate(…, prior=)` takes an earlier evaluation of the same document,
+and reuses each node that has not changed. `reused` and `recomputed`
+count them.
 
-The memo is **per document and node-id-keyed** — ids are minted per
-document, so an evaluation of a *different* document is a legal prior
-that reuses nothing. Pass the prior evaluation of this document.
-
-And then the part that matters for assemblies, stated at the door and
-not softened here:
-
-> **A memo hit is served without re-running the seam's gates.** A
-> reused `InstantiatePart` node never asks the resolver, so the
-> availability refusals — `part_not_held`, `part_unresolved`,
-> `part_no_resolver` — are raised only for nodes that actually
-> re-resolve.
-
-What is served is what the document's own `DocRef` **pins**, certified
-by content key: never a different part, and not re-checked against the
-store. A version never changes, so the served value is exactly what the
-document pins; what a run with a prior cannot tell you is whether the
-store you passed holds it:
+**A reused instance does not ask the store.** It is still the version
+that the document pins, since a version never changes. What you do not
+learn is whether *this* store holds it. To ask that, evaluate with no
+prior.
 
 ```python
 import os
@@ -640,53 +546,32 @@ assert memoized.value(shelf_i).body().mass_properties(Settle.resolution(1e-6 * m
 assert evaluate(layout, prior=before).succeeded(shelf_i)
 ```
 
-So: **pass no prior when the question is whether the document
-resolves against the store you pass.** "A pin the store does not hold
-refuses, and is never silently retargeted" holds for evaluations that
-cross the seam; a run that never asks does not re-assert it. Memo
-admission does not consult the store, by design: a version never
-changes, so a reused node serves exactly the content the document
-pins.
+## 4. Where the parts stand, and whether they collide
 
-## 4. The solve and the gate: an assembly's validity story
+**`solve_document(doc, resolver=store)`** gives each placement's pose.
+`SolvedPoses.pose` is in the space it was placed into, and
+`SolvedPoses.placement(doc, node)` in the world, for a copy placed
+there. A placement that cannot be solved does not stop the others: read
+`SolvedPoses.fault` for each.
 
-Two doors, and they check different things.
+**Bodies are compared only within one space.** `Doc.space(node)` says
+which one a body is in: its own where it was built, the target's once it
+is placed. So a part drawn at the origin does not collide with the
+assembly it is used in.
 
-`solve_document(doc, resolver=store)` folds the bundles: each
-placement's bundle by itself, where the placement evaluates — its
-mates' poses read off the evaluated geometry and intersected as exact
-cosets, then its values placing the copy inside what the mates leave.
-What it produces is each placement's **pose** in its target space —
-in the world's coordinates for a copy placed into the world — read back
-through `SolvedPoses.pose`; `SolvedPoses.placement` is the world
-pose. It is **total** — a
-refusing bundle must not fail an unrelated one, so refusals are read
-back per placement through `SolvedPoses.fault` rather than raised, and
-a refusal reaches only the refusing placement and the placements
-pinned to it. It crosses the same `resolver=` seam `evaluate` does,
-because the poses are read off the parts' evaluations, and each mated
-body's own extent enters as the lever a parallelism verdict is decided
-over: a tilt is priced across the bodies that carry it, at their
-scale.
+**`run_checks(doc, evaluation)`** reports on what is assembled:
 
-What a placement's target decides is a copy's **space**, and
-`Doc.space(node)` reads it off the recipe: a construction's body is in
-a space of its own, a placed copy in its placement's target, an
-operator's result in the space its operands share. Nothing in one
-space is compared with another's, and the product slot reads a body in
-the world.
+- `CheckId.AtRest` compares the copies that a `Doc.assemble` puts
+  together. It reports each overlap as an interference, and each pair it
+  could not examine. Copies that are not assembled are not compared.
+- `unproven-coincidence` reports each touch that nothing in the document
+  proves, mated or not.
 
-The **at-rest check** is a check like any other, run by
-`run_checks(doc, evaluation)` (`CheckId.AtRest`): at each `⊔` the
-census examines every pair of copies, records every touch between two
-of them — a seat a mate set up and a touch no mate relates alike, each a
-row the `unproven-coincidence` check reports unless the coincidence
-door proves it from the copies' own cells — and the at-rest check
-reports each overlap between two copies' material as an interference
-finding, and each pair it could not look at. Nothing at rest refuses: a
-caller that wants a gate runs `enforce_checks` with the check at
-`Severity.Error`, which refuses a loud interference and nothing else. A
-mate declares nothing: whether two faces meet is the geometry's to say.
+These report, and refuse nothing. To refuse overlaps, call
+`enforce_checks(report, ChecksConfig(at_rest=Severity.Error))`. It
+refuses an overlap that no assertion allows. It does not refuse a pair
+that could not be examined, so read the report for those.
+`unproven-coincidence` can only warn.
 
 ```python
 import tempfile
@@ -826,11 +711,7 @@ expected = (2 * POST_SECTION**2 * POST_HEIGHT
 assert abs(product(stand, ev).mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume - expected) < 1e-12
 ```
 
-## 5. The refusals an assembly author actually meets
-
-Each of these is reached by authoring the mistake. They are the
-product working: the kernel declining to pick a pose or to read a
-pose off what does not carry one.
+## 5. Refusals you will meet
 
 ```python
 import tempfile
@@ -1028,43 +909,30 @@ except ProductError as refusal:
     assert refusal.through == post_i
 ```
 
-Nothing at rest refuses. Read the at-rest check's findings
-(`CheckId.AtRest`) by their evidence's `variant`: `interference` is an
-overlap of two copies' material, quiet when an assertion says so;
-`carried_interference` is one a document BELOW this one reported
-between its own copies; `at_rest` is a pair the census could not look
-at, whose `AtRestEvidence` says why (`no_lane`, `malformed`,
-`inside_arrival`, `not_gathered`, or `carried` from a part,
-the file to open). Two copies that touch are no at-rest finding: the
-touch is a row of the product, mated or not, which the
-`unproven-coincidence` check reports unless the door proves it. A
-document whose product does not gather is the gather's own tag,
-refusing before any finding exists.
+**The at-rest check's findings** are told apart by their evidence's
+`variant`:
 
-## 6. Moving a part in or out: `split`, `inline`, and the pin door
+| `variant` | What it says |
+|---|---|
+| `interference` | two copies overlap. An assertion can say that this is meant |
+| `carried_interference` | two copies overlap inside a document that this one uses |
+| `at_rest` | a pair could not be examined, and why |
 
-`split(doc, cut, part_id, resolver=)` cuts a closed node set out into
-a new document and leaves **one instance** of it behind, standing where
-the part's product stands by the identity bundle, which reads nothing. `inline(doc,
-instance, resolver)` is its inverse, by one rule: the referenced
-document's recipe is copied verbatim into a new space
-(`Doc.new_space()`, the outcome's `space`), and a placement of the
-part's product stands where the instance stood, under the
-instance's own bundle (the outcome's `placement`) — so nothing moves,
-and a variable that bundle reads keeps driving it. `flatten(doc,
-placement)` folds such a placement away where its bundle is the
-identity, putting what its space holds in its target.
+## 6. Moving a part out, or in
 
-Both are **pure**. They hand back the new document *values* plus the
-ordinary recorded edits that produce them, and mutate nothing — which
-is what makes each atomic at your single step. Persisting a result is
-the store's write side, not the refactoring's.
+- **`split(doc, cut, part_id, resolver=)`** moves a set of nodes into a
+  new document, and leaves one instance of it in their place. The set
+  has to be whole: a cut through something that it reads, or that reads
+  it, refuses (`severed_edge`).
+- **`inline(doc, instance, resolver)`** is the reverse. It copies the
+  part's recipe into a new space of this document, and places it where
+  the instance stood. The version pinned has to be in the store, or it
+  refuses `part_not_held`.
+- **`flatten(doc, placement)`** then removes the placement that `inline`
+  leaves, where it moves nothing.
 
-They differ in one way that matters: `split` reads the store only
-for the copies it cuts, to read the geometry its instance is pinned
-over, and `inline` crosses the document seam **at the call**, under
-the full pin gate. A reference whose pinned version the store does not
-hold refuses `part_not_held` rather than splicing another version.
+Nothing moves in space. Each returns the new documents and the edits
+that make them, and changes nothing itself. Saving is up to you.
 
 ```python
 import tempfile
@@ -1183,30 +1051,20 @@ except InlineError as refusal:
     assert refusal.variant == "part_not_held"
 ```
 
-### Accepting a new version, honestly
+### Moving to a new version
 
-A pin never moves by itself: a reference whose part has a newer head
-goes on drawing the version it names. Accepting the new version is
-therefore its own recorded edit, and there are three doors, separated
-by *what each one reads and when*:
-
-| door | reads the store | what it gives you |
+| Call | Reads the store | What it gives you |
 |---|---|---|
-| `update_references(doc, id, new_pin)` | **never** | the edits moving every site of `id` onto `new_pin`, taken as given |
-| `Workspace.update_to_store(doc, id)` | **once, at the call** | the same edits, with the pin of the document's head — a snapshot, not a subscription |
-| `mixed_pins(doc)` | never | the lint: every referenced id carrying more than one pin |
+| `update_references(doc, id, new_pin)` | no | edits that move every reference to `id` onto `new_pin` |
+| `Workspace.update_to_store(doc, id)` | once, when called | the same, onto the part's current head |
+| `mixed_pins(doc)` | no | the parts that this document uses at more than one version |
 
-The middle row is the one that bites if you skim it. The edits carry
-the pin as a *literal*; nothing re-reads later, so a resave between
-the call and your `apply` leaves the applied pin naming the older
-version. That is a snapshot by design — an edit whose meaning depended
-on which store was mounted when it replayed would not be a recorded
-edit at all.
+**`update_to_store` takes a snapshot.** The edits hold the pin as it was
+when you called. If the part is saved again before you apply them, you
+get the earlier version.
 
-`mixed_pins` **reports and never gates**. Nothing calls it from
-`apply`, `load` or evaluation: a document in mixed-pin state is valid
-at all three and stays that way, because a staged migration *is* that
-state.
+Using two versions of a part at once is allowed, since that is what a
+gradual change looks like. `mixed_pins` only tells you.
 
 ```python
 import tempfile
@@ -1284,37 +1142,8 @@ except UpdateError as refusal:
     assert refusal.pin is None
 ```
 
-## Where the edges still are
+## Limits
 
-Three honest limits, so you do not spend an afternoon looking for a
-door that is not there, and one rule worth stating outright.
-
-**Mates and patterns do not compose** (issue #945). A patterned family
-is one node whose placements are a rule; a mate names an instance. The
-bench's flat-pack layout and its assembled stand are two documents for
-this reason, not one.
-
-**A part base is not checked against the faces the mate names**,
-which is why the gate exists, and why a mate that solves is not yet a
-mate that certifies. A face base's in-plane axes are the witness
-ladder's: the carrier's reference is local +Y, not +X, so an offset
-along the face's reference is written along y.
-
-**A bundle's mates read its placement's target.** A mate whose `to`
-reads a body of another space refuses `space_mismatch` at the door,
-naming both spaces. No space has roles a mate can read: a copy placed
-in the world by numbers alone is placed by values on the world's axes,
-which work on any placement. And the solve reads a face only of an
-instance, or of a pattern's copy of one: a face side on a copy
-`Doc.place` made of a body refuses typed.
-
-**The product is what the slot reads.** Placing a copy into the world
-does not make it the product: `Doc.set_product` names the one body the
-document delivers, and a `⊔` (`Doc.assemble`) delivers several side by
-side, its members' order the solid order. A mate is a constraint in a
-placement's bundle and no body, so it is never in the product, and no
-insert sets the product as a side effect. A boolean of two placed
-bodies is a new body, in the product only where the slot reads it.
-
-For the wider picture of what the Python surface can and cannot author
-today, `docs/guide/north-star-audit.md` keeps the row-by-row account.
+**A mate does not check that its faces meet.** It aligns their planes,
+and its values may set them side by side. Section 4 says how to see what
+touches.

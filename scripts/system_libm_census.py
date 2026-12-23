@@ -16,8 +16,13 @@ job's two library-only passes,
 
     cargo clippy <scope> --lib --bins --message-format=json \
         -- --force-warn clippy::disallowed_methods
-    cargo clippy <scope> --lib --bins --all-features --message-format=json \
-        -- --force-warn clippy::disallowed_methods
+    cargo clippy <scope> --lib --bins --examples --all-features \
+        --message-format=json \
+        -- -D warnings --force-warn clippy::disallowed_methods
+
+(the second replays the job's every-target pass from cargo's cache, whose
+arguments and dev-dependency features it repeats; the examples' own lines
+are dropped before they reach here),
 
 and `--scope '<scope>'` names the packages they selected (cargo's JSON
 reports a selected package and a dependency alike; only a selected

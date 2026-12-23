@@ -1,14 +1,14 @@
-//! **An implicit partner of a spline wall**: a plane, cylinder, sphere
-//! or torus read through its canonical form `f` in its own chart frame,
+//! **An implicit partner of a spline wall**: a plane, cylinder, cone,
+//! sphere or torus read through its canonical form `f` in its own chart frame,
 //! the one exact description it has (C3's per-side rule), so the section
 //! of it and a wall `S` is the zero set of `φ = f∘S` over the wall's knot
 //! rectangle (C5).
 //!
 //! The forms are the curve × face table's
 //! ([`geom_core::spline::compose::CanonicalSurface`]): `z`,
-//! `x² + y² − R²`, `x² + y² + z² − r²` and
-//! `(x² + y² + z² + R² − r²)² − 4R²(x² + y²)`, in metres, metres²,
-//! metres² and metres⁴. The plane's divisor is 1: its form is the
+//! `x² + y² − R²`, `cos²α·(x² + y²) − sin²α·z²`, `x² + y² + z² − r²` and
+//! `(x² + y² + z² + R² − r²)² − 4R²(x² + y²)`, in metres, metres² three
+//! times and metres⁴. The plane's divisor is 1: its form is the
 //! distance itself. Every enclosure here is of `f` itself
 //! over a box of the frame, and a distance in metres is read from it
 //! through the form's divisor ([`Meters`]) in the direction its decision
@@ -24,7 +24,15 @@
 //!   the band on it is a box definitely within the band of the surface.
 //!   On the torus the divisor's lower bound is `(ρ + R)² − r²`, positive
 //!   only where `R > r`, which [`ImplicitForm::of`] decides of the operand
-//!   before anything reads it.
+//!   before anything reads it. On the cone it is `ρ cos α + |z| sin α`,
+//!   zero at the apex alone, so the ceiling there is the lesser of that
+//!   quotient and `√|f|` ([`Meters::apex_root`]).
+//!
+//! **The cone's zero set is the double cone**, both nappes through the
+//! apex, as every section of carriers reads it (C5). Its form is a
+//! polynomial, so at the apex, where `∇f` vanishes, `φ` is as smooth as
+//! anywhere and a wall through the apex has a critical point there, whose
+//! Hessian is `f`'s own quadratic form on the wall's tangent plane.
 //!
 //! A slope of `φ` is a sine only over the gradient's length: the sine of
 //! the angle between a direction `d` of the wall and the partner's
@@ -32,21 +40,23 @@
 //! every slope read against the band is divided by an upper bound on
 //! `‖∇f‖` over the region it is read on ([`ImplicitForm::gradient_sup`]).
 
-use geom::Surface;
+use geom::{Surface, SurfaceKind};
 use geom_core::interval::certification::Certification;
+use geom_core::k_stats::Magnitude;
 use geom_core::spline::compose::CanonicalSurface;
-use geom_core::{Bounds, Interval, Point3, Vec3};
+use geom_core::{Band, Bounds, Indeterminate, Interval, Margin, Point3, Vec3};
 
 use super::enclose::Box3;
-use crate::pcurve_cache::projected::Meters;
+use crate::dihedral::decide_magnitude;
+use crate::pcurve_cache::projected::{Locus, Meters};
 
-/// **A plane, cylinder, sphere or torus as a wall's partner** (module
-/// docs).
+/// **A plane, cylinder, cone, sphere or torus as a wall's partner**
+/// (module docs).
 #[derive(Clone, Debug)]
 pub(crate) struct ImplicitForm {
     surface: Surface<f64>,
-    /// The frame's origin: the plane's origin, the axis point, or the
-    /// centre.
+    /// The frame's origin: the plane's origin, the axis point, the
+    /// apex, or the centre.
     origin: Vec3<Interval>,
     /// The frame, enclosing an exactly orthonormal one about the stored
     /// axis (the plane's normal): `e₀` the reference direction made
@@ -58,9 +68,13 @@ pub(crate) struct ImplicitForm {
     lift: Interval,
 }
 
-/// **The four forms**, their scalars as certification enclosures: the
-/// plane `z`, the cylinder `x² + y² − R²`, the sphere
-/// `x² + y² + z² − r²`, the torus
+/// The decision whether a point of a wall is a cone's apex
+/// ([`ImplicitForm::off_apex`]).
+pub(crate) const AT_APEX: &str = "spline_node_at_apex";
+
+/// **The five forms**, their scalars as certification enclosures: the
+/// plane `z`, the cylinder `x² + y² − R²`, the cone
+/// `cos²α·(x² + y²) − sin²α·z²`, the sphere `x² + y² + z² − r²`, the torus
 /// `(x² + y² + z² + R² − r²)² − 4R²(x² + y²)`.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Form {
@@ -70,6 +84,14 @@ pub(crate) enum Form {
     Cylinder {
         /// Its radius.
         radius: Interval,
+    },
+    /// The double cone about the frame's third axis, its apex the
+    /// frame's origin.
+    Cone {
+        /// `sin α`, `α` its half-angle.
+        sin: Interval,
+        /// `cos α`.
+        cos: Interval,
     },
     /// The sphere of `radius` about the frame's origin.
     Sphere {
@@ -91,6 +113,10 @@ impl Form {
         match self {
             Self::Plane => CanonicalSurface::Plane,
             Self::Cylinder { radius } => CanonicalSurface::Cylinder { radius },
+            Self::Cone { sin, cos } => CanonicalSurface::Cone {
+                cos2: cos.sqr(),
+                sin2: sin.sqr(),
+            },
             Self::Sphere { radius } => CanonicalSurface::Sphere { radius },
             Self::Torus { major, minor } => CanonicalSurface::Torus { major, minor },
         }
@@ -101,6 +127,11 @@ impl Form {
         match self {
             Self::Plane => Meters::Plane,
             Self::Cylinder { radius } => Meters::Cylinder { radius },
+            Self::Cone { sin, cos } => Meters::Cone {
+                sin,
+                cos,
+                locus: Locus::Carrier,
+            },
             Self::Sphere { radius } => Meters::Sphere { radius },
             Self::Torus { major, minor } => Meters::Torus { major, minor },
         }
@@ -134,30 +165,29 @@ pub(crate) fn certified_frame(frame: &geom::Frame<f64>) -> (Vec3<Interval>, [Vec
 }
 
 impl ImplicitForm {
-    /// **The kind of `surface`, where an implicit form is minted from
-    /// it**: the one test of the partner kinds (`implicit_partners!`
-    /// names them), its name for a refusal's text; `None` for a cone, a
-    /// spindle or a spline.
-    pub(crate) fn kind(surface: &Surface<f64>) -> Option<&'static str> {
-        match surface {
-            Surface::Plane { .. } => Some(PLANE),
-            Surface::Cylinder { .. } => Some("cylinder"),
-            Surface::Sphere { .. } => Some("sphere"),
-            Surface::Torus { .. } => Some("torus"),
-            Surface::Cone { .. }
-            | Surface::Spindle { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => None,
+    /// **The name of a kind an implicit form is minted from**: the one test of the partner kinds (`implicit_partners!`
+    /// names them), for a refusal's text; `None` for a spindle or a
+    /// spline.
+    pub(crate) fn kind(kind: SurfaceKind) -> Option<&'static str> {
+        match kind {
+            SurfaceKind::Plane => Some(PLANE),
+            SurfaceKind::Cylinder => Some("cylinder"),
+            SurfaceKind::Cone => Some("cone"),
+            SurfaceKind::Sphere => Some("sphere"),
+            SurfaceKind::Torus => Some("torus"),
+            SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => None,
         }
     }
 
     /// The partner `surface`, or why it is none: a surface of no partner
     /// kind ([`Self::kind`]) is none; a frame that does not certify
     /// refuses. A cylinder's or a sphere's radius is its witness
-    /// ([`geom::Radius`]), and a torus's radii its ring
-    /// ([`geom::RingTorus`]), and neither is read again.
+    /// ([`geom::Radius`]), a cone's half-angle its own
+    /// ([`geom::HalfAngle`]), its sine and cosine enclosed about the
+    /// stored angle's, and a torus's radii its ring
+    /// ([`geom::RingTorus`]), and none is read again.
     pub(crate) fn of(surface: &Surface<f64>) -> Result<Self, &'static str> {
-        if Self::kind(surface).is_none() {
+        if Self::kind(surface.kind()).is_none() {
             return Err(NOT_A_PARTNER);
         }
         let form = match *surface {
@@ -165,6 +195,10 @@ impl ImplicitForm {
             Surface::Cylinder { radius, .. } => Form::Cylinder {
                 radius: Interval::point(radius.get()),
             },
+            Surface::Cone { half_angle, .. } => {
+                let (sin, cos) = crate::implicit::cone_sin_cos(half_angle.get(), Interval::point);
+                Form::Cone { sin, cos }
+            }
             Surface::Sphere { radius, .. } => Form::Sphere {
                 radius: Interval::point(radius.get()),
             },
@@ -233,6 +267,7 @@ impl ImplicitForm {
         match self.form {
             Form::Plane => PLANE,
             Form::Cylinder { .. } => "cylinder",
+            Form::Cone { .. } => "cone",
             Form::Sphere { .. } => "sphere",
             Form::Torus { .. } => "torus",
         }
@@ -264,6 +299,7 @@ impl ImplicitForm {
         match self.form {
             Form::Plane => q.z,
             Form::Cylinder { radius } => radial - radius.sqr(),
+            Form::Cone { sin, cos } => cos.sqr() * radial - sin.sqr() * q.z.sqr(),
             Form::Sphere { radius } => radial + q.z.sqr() - radius.sqr(),
             Form::Torus { major, minor } => {
                 let shifted = radial + q.z.sqr() + major.sqr() - minor.sqr();
@@ -297,6 +333,14 @@ impl ImplicitForm {
                 Interval::point(1.0),
             ),
             Form::Cylinder { .. } => Vec3::new(two * q.x, two * q.y, Interval::point(0.0)),
+            Form::Cone { sin, cos } => {
+                let (across, along) = (two * cos.sqr(), two * sin.sqr());
+                Vec3::new(
+                    across * q.x,
+                    across * q.y,
+                    Interval::point(0.0) - along * q.z,
+                )
+            }
             Form::Sphere { .. } => Vec3::new(two * q.x, two * q.y, two * q.z),
             Form::Torus { major, minor } => {
                 let shifted = q.x.sqr() + q.y.sqr() + q.z.sqr() + major.sqr() - minor.sqr();
@@ -324,6 +368,10 @@ impl ImplicitForm {
         match self.form {
             Form::Plane => [[o; 3]; 3],
             Form::Cylinder { .. } => [[two, o, o], [o, two, o], [o, o, o]],
+            Form::Cone { sin, cos } => {
+                let (across, along) = (two * cos.sqr(), o - two * sin.sqr());
+                [[across, o, o], [o, across, o], [o, o, along]]
+            }
             Form::Sphere { .. } => [[two, o, o], [o, two, o], [o, o, two]],
             Form::Torus { major, minor } => {
                 // f = s² − 4R²(x² + y²), s = |q|² + R² − r²: ∇²f is
@@ -358,7 +406,10 @@ impl ImplicitForm {
     pub(crate) fn constant_gradient(&self) -> Option<Vec3<Interval>> {
         match self.form {
             Form::Plane => Some(self.frame[2]),
-            Form::Cylinder { .. } | Form::Sphere { .. } | Form::Torus { .. } => None,
+            Form::Cylinder { .. }
+            | Form::Cone { .. }
+            | Form::Sphere { .. }
+            | Form::Torus { .. } => None,
         }
     }
 
@@ -369,6 +420,30 @@ impl ImplicitForm {
         let g = self.frame_gradient(q);
         let n = (g.x.sqr() + g.y.sqr() + g.z.sqr()).sqrt();
         if n.is_certified() { n.hi() } else { f64::NAN }
+    }
+
+    /// **How far the frame box `q` stands from the partner's singular
+    /// point**, a cone's apex, decided against the band ([`AT_APEX`]) over
+    /// the whole box: at the apex where its farthest point is, past the band
+    /// only where its nearest point is (a box holding the apex never), and
+    /// escalated between; past the band for a form with no such point.
+    /// `∇f` is zero at the apex and has no direction there, so nothing
+    /// read off its sign within the band of it says which side of the
+    /// cone a wall is on.
+    ///
+    /// # Errors
+    ///
+    /// The band's escalation.
+    pub(crate) fn off_apex(
+        &self,
+        q: Vec3<Interval>,
+        band: Band,
+    ) -> Result<Magnitude, Indeterminate> {
+        let Form::Cone { .. } = self.form else {
+            return Ok(Magnitude::Positive);
+        };
+        let distance = (q.x.sqr() + q.y.sqr() + q.z.sqr()).sqrt();
+        decide_magnitude(AT_APEX, Margin::of(distance), band)
     }
 
     /// **A floor in metres** (module docs): `f`'s enclosure over the
@@ -387,36 +462,30 @@ impl ImplicitForm {
 
     /// **A ceiling in metres** (module docs): an upper bound on the
     /// distance from the surface of a point of the frame box `q` where
-    /// `|f| ≤ mag`, through [`Meters::over`] at `q`'s least radial reach
-    /// (from the axis on the cylinder and the torus, from the centre on
-    /// the sphere). `+∞` where it does not certify.
+    /// `|f| ≤ mag`, through [`Meters::certified`] at `q`'s least radial
+    /// reach (from the axis on the cylinder, the cone and the torus, from
+    /// the centre on the sphere) and its height along the axis, which the
+    /// cone reads. `+∞` where it does not certify.
     pub(crate) fn ceiling_metres(&self, mag: f64, q: Vec3<Interval>) -> f64 {
         let reach = match self.form {
             Form::Sphere { .. } => q.x.sqr() + q.y.sqr() + q.z.sqr(),
             _ => q.x.sqr() + q.y.sqr(),
         }
         .sqrt();
-        if !(reach.is_certified() && mag.is_finite() && mag >= 0.0) {
+        if !(reach.is_certified() && q.z.is_certified() && mag.is_finite() && mag >= 0.0) {
             return f64::INFINITY;
         }
         let rho = (
             Interval::point(reach.lo().max(0.0)),
             Interval::point(reach.hi()),
         );
-        let over = self
-            .form
+        self.form
             .meters()
-            .over(Interval::point(mag), rho, (0.0, 0.0), |lever, _| {
-                if lever.is_certified() && lever.lo() > 0.0 {
-                    Ok(lever)
-                } else {
-                    Err(())
-                }
-            });
-        match over {
-            Ok(d) if d.is_certified() && d.hi().is_finite() => d.hi().max(0.0),
-            _ => f64::INFINITY,
-        }
+            .certified(Interval::point(mag), rho, (q.z.lo(), q.z.hi()), |lever| {
+                lever.is_certified() && lever.lo() > 0.0
+            })
+            .filter(|d| d.is_certified() && d.hi().is_finite())
+            .map_or(f64::INFINITY, |d| d.hi().max(0.0))
     }
 
     /// The partner's residual at `p` in metres
@@ -718,7 +787,7 @@ pub(crate) mod polar_truth {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use geom::Surface;
-    use geom_core::{Bounds, Point3, Vec3};
+    use geom_core::{Bounds, Interval, Point3, Vec3};
 
     use super::ImplicitForm;
 
@@ -778,6 +847,170 @@ mod tests {
             floor.hi() <= off * (1.0 + 1e-6) && floor.lo() > 0.0,
             "the floor {floor:?} against the distance {off:e}"
         );
+    }
+
+    /// **A box is off the apex only where all of it is.** Boxes about a
+    /// cone's apex and beside it, in the band's units: one that holds the
+    /// apex and reaches past the band in a corner escalates, as does one
+    /// reaching past it from within the band's zero; one within the zero
+    /// all round is at the apex; and one wholly past the band is off it. A
+    /// cylinder's box is off every apex wherever it is. Red with the box
+    /// read by its farthest point, which reads the first two past the band.
+    #[test]
+    fn a_box_reaching_past_the_band_from_the_apex_is_not_off_it() {
+        use geom_core::k_stats::Magnitude;
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("a band");
+        let (zero, escalate) = (band.zero(), band.escalate());
+        let frame = geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let cone = ImplicitForm::of(&Surface::Cone {
+            frame,
+            half_angle: geom::HalfAngle::fixture(0.15),
+        })
+        .expect("a cone");
+        let rod = ImplicitForm::of(&Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        })
+        .expect("a cylinder");
+        let span = Interval::from_bounds;
+        let square = |x: Interval| {
+            let near = span(-0.1 * zero, 0.1 * zero);
+            Vec3::new(x, near, near)
+        };
+        let holding = square(span(-0.1 * zero, 3.0 * escalate));
+        let beside = square(span(0.5 * zero, 3.0 * escalate));
+        for (what, q) in [("holding the apex", holding), ("from beside it", beside)] {
+            let got = cone.off_apex(q, band);
+            assert!(got.is_err(), "a box {what} past the band reads {got:?}");
+        }
+        let within = square(span(-0.5 * zero, 0.5 * zero));
+        assert!(matches!(cone.off_apex(within, band), Ok(Magnitude::Zero)));
+        let clear = square(span(1.5 * escalate, 3.0 * escalate));
+        assert!(matches!(
+            cone.off_apex(clear, band),
+            Ok(Magnitude::Positive)
+        ));
+        assert!(matches!(
+            rod.off_apex(holding, band),
+            Ok(Magnitude::Positive)
+        ));
+    }
+
+    /// **The cone's form over a box holds its points, on both nappes and
+    /// at the apex, and its metres bound the distance both ways.** Seeded
+    /// frame boxes about cones of three half-angles, from a box `1e-9`
+    /// wide to one 10 m wide, at a distance from the apex drawn over the
+    /// same scales, many holding the apex itself. At points of each box:
+    /// the value, gradient and Hessian enclosures hold the closed forms;
+    /// the distance to the double cone, `|ρ cos α − |z| sin α|` in closed
+    /// form, is at least the floor's magnitude and at most the ceiling at
+    /// the point's `|f|`, itself at most `√|f|`. The ceiling at the box's
+    /// own middle, read over the middle alone, is within twice the
+    /// distance there, so it does not stay large where the quotient's
+    /// divisor vanishes. Red against the axial term's sign flipped in any
+    /// of the three, against the form read as the opening nappe's, and
+    /// against a ceiling without its `√|f|`, which refuses over a box that
+    /// holds the apex.
+    #[test]
+    fn a_cones_form_and_metres_hold_over_a_box_at_every_scale() {
+        use geom_core::Interval;
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+        };
+        let mut at_apex = 0;
+        for half in [0.1f64, 0.7, 1.4] {
+            let cone = Surface::Cone {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                half_angle: geom::HalfAngle::fixture(half),
+            };
+            let form = ImplicitForm::of(&cone).expect("a cone is a partner");
+            let (sin, cos) = half.sin_cos();
+            for case in 0..600 {
+                let scale = 10f64.powf(5.0 * next() - 4.0);
+                let far = 10f64.powf(5.0 * next() - 4.0);
+                let mid = [next() * far, next() * far, next() * far];
+                let w = [next(), next(), next()].map(|n| n.abs() * scale);
+                let side = |i: usize| Interval::from_bounds(mid[i] - w[i], mid[i] + w[i]);
+                let q = Vec3::new(side(0), side(1), side(2));
+                if (0..3).all(|i| mid[i].abs() <= w[i]) {
+                    at_apex += 1;
+                }
+                let (f, g, h) = (form.value(q), form.frame_gradient(q), form.frame_hessian(q));
+                // Rounding of the closed forms below, on the box's reach.
+                let reach = far + scale;
+                let holds = |i: Interval, x: f64, unit: f64| {
+                    i.lo() - 1e-14 * unit <= x && x <= i.hi() + 1e-14 * unit
+                };
+                for _ in 0..8 {
+                    let p: [f64; 3] = core::array::from_fn(|i| mid[i] + next() * w[i]);
+                    let [x, y, z] = p;
+                    let rho2 = x * x + y * y;
+                    let at = cos * cos * rho2 - sin * sin * z * z;
+                    let slope = [
+                        2.0 * cos * cos * x,
+                        2.0 * cos * cos * y,
+                        -2.0 * sin * sin * z,
+                    ];
+                    let what = format!("case {case}, half-angle {half}, {p:?} in {q:?}");
+                    assert!(holds(f, at, reach * reach), "{what}: {at:e} outside {f:?}");
+                    for (g, s) in [g.x, g.y, g.z].into_iter().zip(slope) {
+                        assert!(holds(g, s, reach), "{what}: {s:e} outside {g:?}");
+                    }
+                    for (i, row) in h.iter().enumerate() {
+                        for (j, &e) in row.iter().enumerate() {
+                            let want = match (i == j, i) {
+                                (false, _) => 0.0,
+                                (true, 2) => -2.0 * sin * sin,
+                                (true, _) => 2.0 * cos * cos,
+                            };
+                            assert!(holds(e, want, 1.0), "{what}: {want} outside {e:?}");
+                        }
+                    }
+                    let d = (rho2.sqrt() * cos - z.abs() * sin).abs();
+                    let slack = 1e-14 * reach;
+                    let floor = form.floor_metres(f, q);
+                    let least = if floor.lo() > 0.0 {
+                        floor.lo()
+                    } else if floor.hi() < 0.0 {
+                        -floor.hi()
+                    } else {
+                        0.0
+                    };
+                    assert!(least <= d + slack, "{what}: floor {floor:?} past {d:e}");
+                    let ceiling = form.ceiling_metres(at.abs() + 1e-14 * reach * reach, q);
+                    assert!(
+                        d <= ceiling + slack,
+                        "{what}: ceiling {ceiling:e} below {d:e}"
+                    );
+                    let root = (at.abs() + 1e-14 * reach * reach).sqrt();
+                    assert!(
+                        ceiling <= root * (1.0 + 1e-9),
+                        "{what}: ceiling {ceiling:e} past the root {root:e}"
+                    );
+                }
+                let point = form.framed_point(Point3::new(mid[0], mid[1], mid[2]));
+                let value = form.value(point);
+                let d = (mid[0].hypot(mid[1]) * cos - mid[2].abs() * sin).abs();
+                let ceiling = form.ceiling_metres(value.lo().abs().max(value.hi().abs()), point);
+                assert!(
+                    ceiling <= 2.0 * d + 1e-7 * far,
+                    "case {case}, half-angle {half}: the ceiling {ceiling:e} at {mid:?}, {d:e} off"
+                );
+            }
+        }
+        assert!(at_apex > 50, "only {at_apex} boxes hold the apex");
     }
 
     /// **The torus's form over a box holds the quartic at the box's

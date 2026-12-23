@@ -2,13 +2,14 @@
 id: the-web-viewer-cannot-hand-out-the-file-it-makes
 kind: issue
 title: the web viewer cannot download or copy the document it makes, nor open one, so nothing made in the browser can leave it
-status: review
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: M
 refs: [no-file-part-recourse-names-a-save-the-browser-build-lacks]
 branch: ux/web-files
 pr: 9804
+closed: 2026-12-23
 ---
 
 

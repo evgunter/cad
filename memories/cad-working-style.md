@@ -1,69 +1,51 @@
 ---
 name: cad-working-style
-description: How Ev works on the CAD project — discuss/ratify in DESIGN.md before implementing
-metadata: 
-  node_type: memory
+description: How Ev works on the CAD project — discuss/ratify in DESIGN.md before implementing; how docs, comments and memories read
+metadata:
   type: feedback
-  originSessionId: 11974b46-1641-48d9-9802-fdf44dcb6927
 ---
 
-Design decisions are discussed in chat, refined through Ev's pushback,
-then ratified into docs/DESIGN.md and committed — keep the doc synced
-with every settled point, and for genuinely-open questions propose with
-a firm recommendation and honest counterarguments rather than deciding
-unilaterally. Prefer principled/structural solutions over escape hatches
-— Ev deliberately omits fallback variants as a design challenge.
-Fail-loud over limp-along, always. See [[ev-profile]].
+**Discuss, ratify, commit.** Design decisions are refined through Ev's
+pushback, then ratified into `docs/DESIGN.md`. Keep the doc synced with
+every settled point. For a question that is really open, propose, with a
+firm recommendation and honest counterarguments, and do not decide
+alone. Prefer a structural solution to an escape hatch: Ev leaves out
+fallback variants on purpose, as a design challenge. Fail loud, always.
+See [[ev-profile]].
 
-**Doc prose discipline (Ev).** Living docs state the PRESENT design
-only — no history narration (that lives in the M-logs, PR descriptions
-and git), and no references to things not planned. When retiring a
-mechanism, a one-line pointer at the log/PR suffices; cut the story.
+**A living doc states the PRESENT design only.** No history (the logs,
+PR descriptions and git have it), and no reference to what is not
+planned. A *Not yet* with its tracker row (`CLAUDE.md`, "Working style")
+is part of the present state. When you retire a mechanism, a one-line
+pointer at the PR is enough.
 
-**Writing memories (Ev, 2026-08-18).** `MEMORY.md` is read at the
-start of every session and its pointers are followed as relevance
-dictates — so an index line is paid for every session, and a file is
-paid for whenever anyone follows its pointer, which for the
-operational ones is most of them. Cost scales with read frequency,
-and the justification has to clear two tests:
+**A rule stands with the principle that it follows from.** Something
+phrased as an exception usually follows from the same principle once
+that is stated.
 
-- **Is it unnecessary?** If deleting it would cost little, delete it.
-  That covers the obvious, the repetitive, and anything already
-  enforced by CI or by a script — but also any guard against a CHEAP
-  failure. Nothing here is deployed; main going red and getting
-  caught on the next PR is barely an issue, and checking harder up
-  front usually costs more than letting the gate catch it.
-- **Is it harmful?** If following the rule is worse than having no
-  rule, delete it. Mostly this is the previous case with a price tag:
-  ceremony that buys less than it costs, or a shaky heuristic wired
-  to a destructive action.
+**Writing a memory** (Ev, 2026-08-18). `MEMORY.md` is read in every
+session and its pointers are followed, so a memory costs something each
+time. It has to pass two tests:
 
-Then, for what survives:
+- **Is it unnecessary?** If deleting it would cost little, delete it:
+  the obvious, the repetitive, what CI or a script already enforces, and
+  any guard against a CHEAP failure. Nothing here is deployed, so main
+  going red and being caught on the next PR is barely an issue.
+- **Is it harmful?** If following it is worse than having no rule,
+  delete it: a ceremony that costs more than it buys, or a shaky
+  heuristic tied to a destructive act.
 
-- **Be as concise as the content allows.** A rule is one imperative
-  line. The incident that earned it is not part of the rule.
-- **Git history exists.** Do not carry mentions of things tried and
-  reverted, retired, or superseded — whoever needs that finds it in
-  the M-logs, the PR descriptions, or `git log`. "So it is not
-  re-derived from first principles" is not a reason to keep it in a
-  file everyone reads every day.
-- **No live counters.** Ordinals, schema versions, block/slot state,
-  in-flight status: point at the one authoritative place instead. A
-  second copy is stale the moment it is written, and it is the copy
-  people read first because it is shorter.
-- **No specific measurements.** A memory states a durable rule; the
-  reading that argued for it is not the rule. If the number was
-  evidence — a timing, a size, a share — keep the rule and drop it;
-  git history holds the argument. If something currently decides
-  against it, it is live data: point at the register or the constant
-  that re-takes it, the way the index's `K telemetry state` line
-  does.
+For what survives:
 
-**Code comments (Ev, 2026-08-21).** The same tests apply, with a
-lower bar: keep a comment only if something would go wrong without it.
-The obligation a caller must uphold, why a match is exhaustive, why an
-API is private, why a panic path is absent, what a refusal means, a
-hazard invisible from the code — those stay. The incident that produced
-a rule, a dated timing, a count of call sites, an argument with a
-position nobody holds any more: git history has them. A style pass that
-finds a smell and NARRATES it in place has not fixed it.
+- **Be concise.** A rule is one imperative line, and the incident that
+  earned it is not part of it.
+- **No history.** What was tried, retired or superseded is in git.
+- **No live counters** (ordinals, versions, status) and **no
+  measurements.** A second copy is stale once it is written. Point at
+  the one place that holds or re-takes the number.
+
+**A code comment** (Ev, 2026-08-21) stays only if something would go
+wrong without it: what a caller must uphold, why a match is exhaustive,
+why an API is private, why a panic path is absent, what a refusal means,
+a hazard that the code does not show. A style pass that finds a smell
+and NARRATES it in place has not fixed it.

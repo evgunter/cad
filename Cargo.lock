@@ -296,6 +296,7 @@ name = "bvh"
 version = "0.0.0"
 dependencies = [
  "bvh",
+ "dev-externals",
  "geom-core",
  "proptest",
  "test-utils",
@@ -671,6 +672,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "dev-externals"
+version = "0.0.0"
+dependencies = [
+ "bitflags 2.13.1",
+ "either",
+ "getrandom 0.3.4",
+ "getrandom 0.4.3",
+ "libc",
+ "num-integer",
+ "num-traits",
+ "ppv-lite86",
+ "rand 0.9.5",
+ "rand_chacha 0.9.0",
+ "syn 2.0.119",
+ "syn 3.0.3",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -753,6 +772,7 @@ name = "editor-core"
 version = "0.0.0"
 dependencies = [
  "bvh",
+ "dev-externals",
  "editor-core",
  "geom",
  "geom-brep",
@@ -1110,27 +1130,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gate-features"
-version = "0.0.0"
-dependencies = [
- "bvh",
- "geom",
- "geom-brep",
- "geom-core",
- "profile",
- "sweep",
- "topo",
-]
-
-[[package]]
-name = "gate-features-app"
-version = "0.0.0"
-dependencies = [
- "editor-core",
- "pncad",
-]
-
-[[package]]
 name = "gauss-quad"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1200,6 +1199,7 @@ version = "0.0.0"
 dependencies = [
  "bvh",
  "curvo",
+ "dev-externals",
  "geom",
  "geom-core",
  "nalgebra 0.35.0",
@@ -1215,6 +1215,8 @@ dependencies = [
 name = "geom-brep"
 version = "0.0.0"
 dependencies = [
+ "bvh",
+ "dev-externals",
  "geom",
  "geom-brep",
  "geom-core",
@@ -1230,6 +1232,7 @@ dependencies = [
 name = "geom-core"
 version = "0.0.0"
 dependencies = [
+ "dev-externals",
  "geom-core",
  "interval-transcendentals",
  "libm",
@@ -2041,6 +2044,7 @@ name = "mesh"
 version = "0.0.0"
 dependencies = [
  "bvh",
+ "dev-externals",
  "geom",
  "geom-brep",
  "geom-core",
@@ -2754,6 +2758,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 name = "pncad"
 version = "0.0.0"
 dependencies = [
+ "dev-externals",
  "editor-core",
  "geom",
  "geom-brep",
@@ -2775,7 +2780,9 @@ dependencies = [
 name = "pncad-py"
 version = "0.0.0"
 dependencies = [
+ "dev-externals",
  "geom-brep",
+ "geom-core",
  "pncad",
  "pncad-py",
  "pyo3",
@@ -2783,6 +2790,7 @@ dependencies = [
  "serde_json",
  "sweep",
  "test-utils",
+ "topo",
 ]
 
 [[package]]
@@ -2910,6 +2918,8 @@ dependencies = [
 name = "profile"
 version = "0.0.0"
 dependencies = [
+ "bvh",
+ "dev-externals",
  "geom",
  "geom-core",
  "profile",
@@ -3452,6 +3462,7 @@ dependencies = [
 name = "scalar-map-derive"
 version = "0.0.0"
 dependencies = [
+ "dev-externals",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -3759,6 +3770,8 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 name = "step-export"
 version = "0.0.0"
 dependencies = [
+ "bvh",
+ "dev-externals",
  "geom",
  "geom-brep",
  "geom-core",
@@ -3775,6 +3788,8 @@ dependencies = [
 name = "step-import"
 version = "0.0.0"
 dependencies = [
+ "bvh",
+ "dev-externals",
  "geom",
  "geom-brep",
  "geom-core",
@@ -3793,6 +3808,8 @@ dependencies = [
 name = "stl"
 version = "0.0.0"
 dependencies = [
+ "bvh",
+ "dev-externals",
  "geom-brep",
  "geom-core",
  "mesh",
@@ -3830,6 +3847,8 @@ dependencies = [
 name = "sweep"
 version = "0.0.0"
 dependencies = [
+ "bvh",
+ "dev-externals",
  "geom",
  "geom-brep",
  "geom-core",
@@ -4026,6 +4045,7 @@ name = "topo"
 version = "0.0.0"
 dependencies = [
  "bvh",
+ "dev-externals",
  "geom",
  "geom-brep",
  "geom-core",
@@ -4258,6 +4278,8 @@ dependencies = [
 name = "verbs"
 version = "0.0.0"
 dependencies = [
+ "bvh",
+ "dev-externals",
  "geom-brep",
  "geom-core",
  "profile",
@@ -4278,6 +4300,7 @@ version = "0.0.0"
 dependencies = [
  "bvh",
  "bytemuck",
+ "dev-externals",
  "editor-core",
  "eframe",
  "egui",
@@ -4303,6 +4326,7 @@ dependencies = [
  "topo",
  "viewer",
  "wasm-bindgen-futures",
+ "web-sys",
  "winit",
 ]
 

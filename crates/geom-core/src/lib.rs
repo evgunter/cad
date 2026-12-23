@@ -85,11 +85,10 @@ pub use interval::Interval;
 #[cfg(feature = "probe")]
 pub use k_stats::{MarginSample, Probe, SampleOutcome};
 pub use linalg::{
-    Affine3, Angle, FrameError, FrameInput, LEAST_TURN_CONDITIONING, LengthOutOfFormat,
-    LeveredUnitError, Mat3, MotionPart, Negated, NoDirection, OrthoAxis, OrthonormalizeError,
-    PlaneUnitTarget, Point2, Point3, RigidMotion, RigidMotionError, TurnError, Turns,
-    UNIT_DIRECTION_ARM, UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction,
-    not_rigid_reading,
+    Affine3, Angle, FrameError, FrameInput, LeastTurn, LengthOutOfFormat, LeveredUnitError, Mat3,
+    MotionPart, Negated, NoDirection, OrthoAxis, OrthonormalizeError, PlaneUnitTarget, Point2,
+    Point3, RigidCheck, RigidMotion, RigidMotionError, TurnError, Turns, UnitDirection, UnitVec2,
+    UnitVec3, UnitVec3Error, Vec2, Vec3, decide_unit_direction, not_rigid_reading,
 };
 pub use line2::{Line2, LineMeet};
 pub use param::{bracket_mid, mid_param};
@@ -120,7 +119,7 @@ pub use spline::{KnotVector, SpanLocate, SpanSet, SplineError};
 pub use structure::{structure_ascends, structure_nonzero};
 pub use sym::{ParamSymbol, Sym, SymBudget, SymCounts, SymId, SymRetry, SymRules};
 pub use told::{
-    Compared, Dimension, Member, Position, Sentence, Tell, Told, ToldIn, WIDEST_NUMBER,
+    Compared, Dimension, Member, Position, Sentence, Tell, Told, ToldIn, WIDEST_NUMBER, ordinal,
 };
 pub use tolerance::{
     EpsilonSource, Tol, Tolerance, ToleranceEnvError, ToleranceEnvErrorKind, ToleranceError,
