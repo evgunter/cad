@@ -2049,3 +2049,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-23 09:52Z — Filed: the torus march refuses 278 of 281 transverse pairs within 1,000 ε of tangency; two answered an empty section, to be checked first. (SECTARMS orchestrator)
 - 2026-12-23 09:54Z — The march's two empty sections are right: those surfaces are 200 and 50 ε apart. So the item is a coverage gap, P2, with no wrong answer in it. (SECTARMS orchestrator)
 - 2026-12-23 09:55Z — The rim PR is up: 10021 (47ceb0acdc, draft, on 9817). Its six reds are fixed, suites part-run, and klein wall 3 now stops at the guard at 1e-6 and 1e-9. A Fable review has started. (SECTARMS orchestrator)
+- 2026-12-23 10:00Z — Graze: A's whole attack set is pushed (graze-loops-hard, 46494bdba) and given to the guard's build lane as its acceptance set. (SECTARMS orchestrator)
