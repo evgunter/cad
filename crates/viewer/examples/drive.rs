@@ -17,7 +17,7 @@
 //!
 //! | command | does |
 //! |---|---|
-//! | `click "label" [n]` | primary click on the `n`th (0-based) visible painting of `label`; a label ending in `*` matches any text starting with the rest |
+//! | `click "label" [n]` | primary click on the `n`th (0-based) visible painting of `label`; a label ending in `*` matches any text starting with the rest; fails on a disabled control, with its reason |
 //! | `dclick "label" [n]` | double click on it |
 //! | `rclick "label" [n]` | secondary click on it |
 //! | `hover "label" [n]` | rest the pointer on it past the tooltip delay |
@@ -32,7 +32,7 @@
 //! | `window w h` | lay the app out in a `w`×`h` window |
 //! | `settle` | frames until nothing is outstanding, the at-rest checks included |
 //! | `expect "label"` | fail unless `label` is on screen |
-//! | `dump` | print every visible painting as `x,y wxh text` |
+//! | `dump` | print every visible painting as `x,y wxh text`, ` [disabled]` after a control that cannot be pressed |
 //! | `dumpall` | print every painting, clipped or not, with its clip rect |
 //! | `focus` | print the text of what has the keyboard |
 //! | `nodes` | print every node's row: name, status, placed, readout |
@@ -211,6 +211,9 @@ fn perform(driver: &mut Driver, run: &mut Run, words: &[String]) -> Result<(), S
     match command.as_str() {
         "click" | "dclick" | "rclick" => {
             let at = located(driver, label(arg(0))?, index(arg(1))?)?;
+            if command != "rclick" {
+                drive(driver.pressable(label(arg(0))?, at))?;
+            }
             let (button, count) = match command.as_str() {
                 "dclick" => (egui::PointerButton::Primary, 2),
                 "rclick" => (egui::PointerButton::Secondary, 1),
