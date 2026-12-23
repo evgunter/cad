@@ -5,6 +5,7 @@ title: A foot's steep lever leaves out the tangent's own rounding: a small featu
 status: open
 opened: 2026-12-23
 priority: P2
+cost: M
 ---
 
 Found on 2026-12-23 by the review of PR 9957, and true of the lever before that PR and after it.
