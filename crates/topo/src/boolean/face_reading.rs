@@ -1146,8 +1146,9 @@ fn every_candidates_walk(each: geom_brep::curve_face::Each<Walked>) -> Option<Wa
 /// boundary meeting's, which this reading does not place: it refuses as
 /// unbuilt ([`RUN_PAST_THE_BOUNDARY`]). A root in a run no
 /// placement reads, or that the order does not place, and a run the
-/// reading holds, refuse by `door`'s typed limit; a member the pass
-/// cannot read refuses with the pass's own why (`Ok(Err(why))`).
+/// reading holds, refuse through `door` by that reading's own why
+/// ([`super::stretch_reading`]); a member the pass cannot read refuses
+/// with the pass's own why (`Ok(Err(why))`).
 ///
 /// It answers in types that hold no `T` (a sealed
 /// [`geom_brep::curve_face::Selection`]), so a searched root's parameter
@@ -1170,12 +1171,7 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
     use super::stretch_reading::Toward;
     let carrier = span.carrier();
     let door = geom_brep::curve_face::route(carrier.kind(), surface.kind()).door;
-    let refused = |pose| {
-        Ok(Err(CrossWhy::Method {
-            door,
-            fault: geom_brep::curve_pair::MeetFault::Unsupported { pose },
-        }))
-    };
+    let refused = |fault| Ok(Err(CrossWhy::Method { door, fault }));
     let at = match end {
         geom_brep::curve_pair::SpanEnd::Start => span.params().0,
         geom_brep::curve_pair::SpanEnd::Stop => span.params().1,
@@ -1183,7 +1179,7 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
     let walked = (at.min(lo), at.max(hi));
     let read = match super::carrier_touch::Walk::read_run(y, face, surface, span, walked, band) {
         Ok(RunOutcome::Read(read)) => read,
-        Ok(RunOutcome::Held) => return refused(RUN_ACROSS_THE_TRIM),
+        Ok(RunOutcome::Held(why)) => return refused(why),
         // The pass's own why: the pair reading's refusal of a member.
         Ok(RunOutcome::Unread(why)) => {
             return Ok(Err(CrossWhy::Method {
@@ -1205,15 +1201,9 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
                 note: RUN_PAST_THE_BOUNDARY,
             }),
         ))),
-        Toward::Unproved => refused(RUN_ACROSS_THE_TRIM),
+        Toward::Unproved(why) => refused(why),
     }
 }
-
-/// What the face reading refuses a joined end's meeting as, where the
-/// face's boundary reaches the run and the root's side of the trim is not
-/// read ([`joined_on_face`]).
-const RUN_ACROSS_THE_TRIM: &str =
-    "a span end's meeting by a run on the carrier that the face may hold past the end's stretch";
 
 /// What the face reading refuses a joined end's meeting as, where a
 /// boundary meeting of the face lies on the run between a root on the face
