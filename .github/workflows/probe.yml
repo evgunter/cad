@@ -135,39 +135,15 @@ jobs:
           # `--no-run` refuses these, so the build step leaves them out.
           printf '%s\n' "${run[@]}" > "$RUNNER_TEMP/probe-run-args"
           echo "cargo nextest run ${args[*]} ${run[*]}"
-      - name: build
+      - name: check
         run: |
-          mapfile -t args < "$RUNNER_TEMP/probe-args"
-          cargo nextest run --no-run "${args[@]}"
-      - name: every opt-0 test binary built went through the opt-level-0 wrapper
-        run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
-            -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
-          touch "$CAD_OPT0_LOG"
-          seen=$(wc -l < "$CAD_OPT0_LOG")
-          cat "$CAD_OPT0_LOG"
-          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
-          if [ -n "$bad" ]; then
-            echo "::error::the opt-level-0 wrapper met a test binary cargo built at neither opt 1 nor above it: $bad"
-            exit 1
-          fi
-          if [ "$seen" -ne "$built" ]; then
-            echo "::error::the build wrote $built opt-0 test binaries and the opt-level-0 wrapper logged $seen"
-            exit 1
-          fi
-      - name: test
-        env:
-          FILTER: ${{ inputs.filter }}
-          EPS: ${{ inputs.eps }}
-        run: |
-          mapfile -t args < "$RUNNER_TEMP/probe-args"
-          mapfile -t run < "$RUNNER_TEMP/probe-run-args"
-          if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
-          echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
-          rc=0
-          cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
-          scripts/nextest-failures.py "eps $EPS" "$rc"
-          exit $rc
-      - name: failing tests (name, panic, seed)
-        if: failure()
-        run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
+          cargo clippy --workspace --all-targets --all-features --keep-going --exclude gate-features --exclude gate-features-app --message-format=json > "$RUNNER_TEMP/j.json" 2> "$RUNNER_TEMP/j.err" || true
+          tail -30 "$RUNNER_TEMP/j.err"
+          for r in demos/tour demos/wild tools/tess-meter; do (cd $r; cargo clippy --all-targets --keep-going --message-format=json 2>"$RUNNER_TEMP/d.err" | sed "s#"file_name":"src/#"file_name":"$r/src/#g" >> "$RUNNER_TEMP/j.json" || true; echo "== $r"; tail -5 "$RUNNER_TEMP/d.err"); done
+          grep '"compiler-message"' "$RUNNER_TEMP/j.json" | grep -E '"level":"(error|warning)"' > j.json || true
+          wc j.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: check
+          path: j.json
+          retention-days: 1
