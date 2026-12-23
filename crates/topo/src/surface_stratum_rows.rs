@@ -902,7 +902,10 @@ fn a_pieces_distance_from_a_plane_is_from_below() {
 #[test]
 fn a_cell_near_a_flat_cones_apex_plane_is_placed_on_its_nappe() {
     let (eps, top) = (band().zero(), band().escalate());
-    for (angle, slants) in [(1.5_f64, vec![15.0, 100.0]), (1.5707, vec![1e5])] {
+    for (angle, slants) in [
+        (1.5_f64, vec![15.0, 100.0]),
+        (FRAC_PI_2 - 9.63e-5, vec![1e5]),
+    ] {
         let (cone, face) = crate::test_support_fixtures::cone_cap(angle, 0.01, tol());
         for s in slants.into_iter().map(|k| k * eps) {
             let h = s * angle.cos();
