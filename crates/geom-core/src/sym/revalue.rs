@@ -26,7 +26,7 @@
 //! Test-only (`sym-revalue-testing`): with the feature off nothing here
 //! compiles, and the hook in `Sym::sign_within` is absent.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use super::{ParamSymbol, SESSION, SymId};
 use crate::Real;
@@ -56,10 +56,48 @@ pub struct Decision {
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
     pub role: crate::scope::Role,
+    /// The outermost [`unlogged`](crate::scope::unlogged) run the
+    /// decision was taken in, `None` outside one.
+    pub unlogged: Option<UnloggedRun>,
+}
+
+/// One outermost run of [`unlogged`](crate::scope::unlogged): a question
+/// asked beside the build, whose decisions a reader of the record may
+/// align apart from the build's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnloggedRun {
+    /// The audit row the run cites (`docs/predicate-dimension-audit.md`).
+    pub row: &'static str,
+    /// Its place among the thread's outermost runs: another number is
+    /// another run, and nothing else is read off it.
+    pub run: u64,
 }
 
 thread_local! {
     static RECORDER: RefCell<Option<Vec<Decision>>> = const { RefCell::new(None) };
+    /// The outermost unlogged run open on this thread.
+    static UNLOGGED: Cell<Option<UnloggedRun>> = const { Cell::new(None) };
+    /// The number the next outermost unlogged run takes.
+    static NEXT_RUN: Cell<u64> = const { Cell::new(0) };
+}
+
+/// `work` as an unlogged run citing `row`: a run inside another keeps the
+/// outer one's tag. The tag is taken off on exit and on unwind.
+pub(crate) fn unlogged_as<R>(row: &'static str, work: impl FnOnce() -> R) -> R {
+    struct Close;
+    impl Drop for Close {
+        fn drop(&mut self) {
+            UNLOGGED.set(None);
+        }
+    }
+    if UNLOGGED.get().is_some() {
+        return work();
+    }
+    let run = NEXT_RUN.get();
+    NEXT_RUN.set(run + 1);
+    UNLOGGED.set(Some(UnloggedRun { row, run }));
+    let _close = Close;
+    work()
 }
 
 /// Runs `f`, keeping every decision a `Sym` lane takes inside it.
@@ -115,6 +153,7 @@ pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
                 sign: None,
                 proven: false,
                 role: crate::scope::current_role(),
+                unlogged: UNLOGGED.get(),
             });
             v.len() - 1
         })
@@ -177,6 +216,63 @@ mod tests {
     use crate::Real;
 
     type S = Sym<f64>;
+
+    /// **A decision is tagged with the outermost unlogged run it was
+    /// taken in**: a run inside another keeps the outer one's row and
+    /// number, two runs of one row are two numbers, and a decision after a
+    /// run, returned from or unwound, has no tag.
+    #[test]
+    fn a_decision_is_tagged_with_its_outermost_unlogged_run() {
+        use crate::predicate::{Band, Margin};
+        use crate::scope::unlogged;
+        let band = Band::new(1.0e-9, 1.0e-8).unwrap();
+        let decide = || {
+            let _ = crate::k_stats::decide("tagged", Margin::of(S::from_f64(1.0)), band);
+        };
+        let budget = SymBudget {
+            max_terms: 0,
+            max_degree: 0,
+        };
+        let ((), taken) = with_session(budget, || {
+            super::record(|| {
+                decide();
+                unlogged("outer", || {
+                    decide();
+                    unlogged("inner", decide);
+                    decide();
+                });
+                decide();
+                unlogged("outer", decide);
+                let unwound = std::panic::catch_unwind(|| {
+                    unlogged("inner", || {
+                        decide();
+                        std::panic::resume_unwind(Box::new(()));
+                    })
+                });
+                assert!(unwound.is_err(), "the run unwinds");
+                decide();
+            })
+        })
+        .0;
+        let rows: Vec<_> = taken.iter().map(|d| d.unlogged.map(|r| r.row)).collect();
+        assert_eq!(
+            rows,
+            [
+                None,
+                Some("outer"),
+                Some("outer"),
+                Some("outer"),
+                None,
+                Some("outer"),
+                Some("inner"),
+                None
+            ]
+        );
+        let run = |k: usize| taken[k].unlogged.map(|r| r.run);
+        assert_eq!((run(1), run(1)), (run(2), run(3)), "one run is one number");
+        assert_ne!(run(1), run(5), "two runs of one row are two");
+        assert_ne!(run(5), run(6), "and so are runs of two rows");
+    }
 
     /// **A place re-values to nothing**: `x + p`, `p` the place `0.5`,
     /// re-valued at another `x` makes no claim, since a build there would

@@ -34,6 +34,8 @@ The test ran alone under a 9 GB virtual-memory cap, under gdb, catching the allo
 
 Main added `the_faces_beside_a_slivers_ellipse_run_its_width` to the same file (`df51e08ca9`). It splits the unit cylinder at the same eight `POSES`, so each split's finish asks the at-rest question of the same slivers. On the gate with main `fdb854f90f` merged it had no answer after 25 minutes of CPU, at a steady size, beside `a_turned_sliver_validates_and_measures_its_own_volume`, which had none either. A split that refuses is a skipped pose to it (`"split refused"`), so what it owes is time and not a verdict. On the gate it is in the slow set, since it cannot end in a fast slot. It blocks the landing as its neighbour does.
 
+**`a_turned_sliver_validates…` passes since main `49b271874d` came in** (2026-12-23, `embedgate/merge-main-3`, default ε, 2,073 s beside three other tests). A split that the gate refuses is a skipped pose to it, so a pass does not say that every sliver certifies: the landing census's trial merge counts three bodies refused in it. It is in the slow set now.
+
 ## Next
 
 Two parts, of different size:

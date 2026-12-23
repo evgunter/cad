@@ -2362,6 +2362,7 @@ failure-output = "immediate-final"
 # of a disc and the needle's sheet, one beside the rim they share and one
 # between two solids (local, CI's build settings, default ε):
 #  no answer after 25 min of CPU  sweep::all a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width
+#  2073 s  sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume
 #            (red on the gate, green on main: each split asks the at-rest question of a near-tangent sliver,
 #            work/embedgate/the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver.md)
 #  178 s    sweep::all the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below (red, at its first lune)
@@ -2694,7 +2695,7 @@ default-filter = """
 not (
   (binary_id(sweep::all) & (test(=pinned_corners_at_the_loft_door::a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one) | test(=pinned_corners_at_the_loft_door::a_second_foot_clear_of_the_band_builds) | test(=pinned_corners_at_the_loft_door::a_second_foot_within_the_band_of_the_other_cap_is_a_sliver))) |
   (binary_id(step-import::all) & (test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_back_within_the_band_of_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_hugs_the_face_it_left_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_tied_only_within_the_faces_plane_is_not_certified) | test(=an_edge_back_within_the_band_of_a_face_it_left::an_edge_that_keeps_rising_is_embedded_and_a_level_one_is_not) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_that_rises_from_the_vertex_it_touches_the_floor_at_builds) | test(=a_tangency_is_held_to_what_tier_3_read_of_it::a_rod_lying_along_the_floor_is_not_certified))) |
-  (binary_id(sweep::all) & test(=a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width)) |
+  (binary_id(sweep::all) & (test(=a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width) | test(=a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume))) |
   (binary_id(sweep::all) & (test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below) | test(=the_football_revolves::a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded) | test(=the_football_revolves::the_needles_disc_moved_into_its_sheet_is_never_embedded) | test(=the_football_revolves::a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses))) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
@@ -2818,6 +2819,7 @@ not (
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_pin_through_a_downward_countersink_reads_the_other_nappe)) |
   (binary_id(sweep::all) & test(=a_pin_through_a_countersink_reads_both_nappes::a_region_ending_at_the_mirror_circle_refuses_nothing)) |
   (binary_id(geom-brep::all) & test(=cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops)) |
+  (binary_id(topo) & test(=tier3_tests::every_caller_of_the_embedding_question_asks_it_as_a_check)) |
   (binary_id(topo) & test(=record_ties::a_recorded_vertex_tie_is_shared_and_only_there)) |
   (binary_id(topo) & test(=record_ties::a_recorded_edge_tie_is_shared_and_only_there)) |
   (binary_id(topo) & test(=record_ties::a_class_of_tied_edges_needs_a_record_for_every_pair)) |
