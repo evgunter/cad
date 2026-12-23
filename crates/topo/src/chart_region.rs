@@ -148,6 +148,7 @@
 //! that sign. The in-band residue escalates typed.
 
 use geom::Surface;
+use geom_brep::outline_apart::{self, Interiors};
 use geom_brep::ssi::ChartAxis;
 use geom_core::k_stats::{AttemptEnd, Ended, Magnitude, decide_magnitude, read_in_turn_after};
 use geom_core::period::{Exact, Extent, NotForward, Period, TurnRows};
@@ -158,7 +159,6 @@ use geom_core::{
 
 use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey, LoopKey};
-use crate::outline_apart::{self, Interiors};
 use crate::ray_walk::{self, ParityRows, RayFault};
 use crate::validate::{decide, decide_nonzero, decide_positive};
 
@@ -2828,7 +2828,9 @@ fn loop_uv_polygon<T: Decide + Bounds>(
             .as_ref()
             .and_then(|(lift, rows)| Some((lift, rows[i]?)));
         let entry = if let Some((cache, (lift, row))) = body.pcurve(he).zip(row) {
-            let image = &lift.rows()[row].pcurve;
+            // A fit read beside its deck element is a net, which no
+            // straight-segment read takes: its form refuses as one.
+            let image = lift.rows()[row].image.stored_form();
             axes.push(held_axis(image));
             pcurve_entry(image, cache.params(), forward, Some(lift.joint_point(row)))
                 .map_err(refuse)?
@@ -3658,6 +3660,7 @@ fn proper_crossings<T: Decide>(
     b: &[Point2<T>],
     band: Band,
 ) -> Result<Vec<Crossing<T>>, ChartRegionError> {
+    use geom_core::ladder::{Answering, Rung, climb};
     let escalate = ChartRegionError::Escalated;
     let a_lens = edge_lengths(a)?;
     let b_lens = edge_lengths(b)?;
@@ -3756,25 +3759,21 @@ fn proper_crossings<T: Decide>(
             // outcomes speak: an in-band span escalates (a genuine
             // near-endpoint crossing), an exact Zero is a true
             // boundary touch.
-            let outcomes = outline_apart::read_past(|| {
-                let read = spans.map(|(frac, len)| {
-                    decide(
-                        "chart_region_cross_span",
-                        Margin::metered(frac, InfSpeed::new(len)),
-                        band,
-                    )
-                });
-                if read.contains(&Ok(Sign::Negative)) {
-                    return Ok(None);
-                }
-                let [t0, t1, u0, u1] = read;
-                Ok(Some([t0?, t1?, u0?, u1?]))
-            })
-            .map_err(escalate)?;
-            let Some(outcomes) = outcomes else {
+            let mut touches = false;
+            // any-climb: pin — a_line_met_in_band_off_its_edge_leaves_no_escalation
+            let off = climb(Answering::Any, spans, |(frac, len)| {
+                let clearance = Margin::metered(frac, InfSpeed::new(len));
+                Rung::of_reading(
+                    decide("chart_region_cross_span", clearance, band).map(|sign| {
+                        touches |= sign == Sign::Zero;
+                        (sign == Sign::Negative).then_some(())
+                    }),
+                )
+            });
+            if off.into_reading().map_err(escalate)?.is_some() {
                 continue;
-            };
-            if outcomes.contains(&Sign::Zero) {
+            }
+            if touches {
                 return Err(ChartRegionError::TouchingBoundary);
             }
             {

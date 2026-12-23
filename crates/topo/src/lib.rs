@@ -198,6 +198,8 @@ pub mod face_normal;
 pub(crate) mod face_reach;
 mod finish;
 #[cfg(test)]
+mod fit_mutants;
+#[cfg(test)]
 pub(crate) mod fixtures;
 pub(crate) mod fuse;
 pub mod geometry;
@@ -265,7 +267,6 @@ pub mod offset_together;
 pub(crate) mod one_record;
 pub use one_record::{ClassReading, ClassUnheld, ClassUnread, DihedralAcross, SmoothAcross};
 pub(crate) mod one_region;
-pub(crate) mod outline_apart;
 pub mod pcurves;
 pub(crate) mod pieced_arc;
 pub mod pieces;

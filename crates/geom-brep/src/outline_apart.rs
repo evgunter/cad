@@ -65,7 +65,7 @@ const ALONG: &str = "outline_along";
 
 /// What [`interiors`] reads of two outlines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Interiors {
+pub enum Interiors {
     /// The two interiors are disjoint (the module's rule).
     Disjoint {
         /// Whether the outlines meet: at a cut, a shared run or a corner.
@@ -168,9 +168,7 @@ impl<T: Decide> Edge<T> {
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a segment pair read by several of its ends: superseded where the decided ends settle it alone, spliced where the undecided one is the answer"
 )]
-pub(crate) fn read_past<R>(
-    read: impl FnOnce() -> Result<R, Indeterminate>,
-) -> Result<R, Indeterminate> {
+fn read_past<R>(read: impl FnOnce() -> Result<R, Indeterminate>) -> Result<R, Indeterminate> {
     let (out, recording) = detached(read);
     if out.is_ok() {
         splice_superseded(recording);
@@ -345,7 +343,7 @@ fn pair<T: Decide>(
 ///
 /// The pair or piece no reading decides, where none after it decides the
 /// rule's premise to fail.
-pub(crate) fn interiors<T: Decide, E: From<Indeterminate>>(
+pub fn interiors<T: Decide, E: From<Indeterminate>>(
     (a, b): (&[Point2<T>], &[Point2<T>]),
     outside: impl Fn(&[Point2<T>], Point2<T>) -> Result<bool, E>,
     standing: impl Fn(&E) -> Result<Refusal, Aborts>,

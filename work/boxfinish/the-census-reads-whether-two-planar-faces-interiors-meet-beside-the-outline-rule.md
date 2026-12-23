@@ -15,7 +15,7 @@ interiors, and both are live:
 - `census::planar_interiors_meet` (`crates/topo/src/census.rs`), on world
   faces: no vertex of either inside the other, no proper crossing, and no
   material shared by the two cones at a boundary touch.
-- `outline_apart::interiors` (`crates/topo/src/outline_apart.rs`), on
+- `geom_brep::outline_apart::interiors` (`crates/geom-brep/src/outline_apart.rs`), on
   oriented segments in a chart: every piece of either outline outside the
   other, or shared and walked the opposite way. The region door reads it.
 
