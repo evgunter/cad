@@ -343,6 +343,9 @@ arcs meet.
     only to within the band is set aside too, but only at an end where
     the other face has an edge, and only if a loop there could not run
     on farther inside that face.
+  - A loop that lies wholly within the band of that end is on its edge.
+    The guard says nothing of it, and the reading of the edge against
+    the wall answers for it.
   - Surfaces that coincide are clear only where all of the wall is set
     aside.
 
