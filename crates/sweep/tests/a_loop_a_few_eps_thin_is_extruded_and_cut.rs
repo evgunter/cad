@@ -82,6 +82,9 @@ fn a_loop_a_few_eps_thin_is_extruded_and_cut() {
     );
     // Short, so the arc's radius (10⁶ε) keeps its rounding below ε.
     let chord = 1e4 * eps;
+    // Short, so the arcs' circles cross within ε of the ends they share:
+    // that crossing stands off by rounding over the arcs' angle there.
+    let bowed = (1e8 * eps).min(1.0);
     // Long enough for the arcs to bow past the band, short enough that
     // their circles stay apart by a multiple of ε.
     let half = (5e4 * eps).cbrt().clamp(0.02, 0.05);
@@ -89,7 +92,7 @@ fn a_loop_a_few_eps_thin_is_extruded_and_cut() {
     for by in [10.5, 12.0, 14.9] {
         let gap = by * eps;
         for (what, outline) in [
-            ("two arcs", lens(1.0, 0.5, gap)),
+            ("two arcs", lens(bowed, 0.5, gap)),
             ("an arc and its chord", lens(chord, 0.0, gap)),
             ("three arcs", three_arcs(half, gap)),
             ("a square", square(gap)),
