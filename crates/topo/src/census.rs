@@ -9587,8 +9587,8 @@ pub(crate) fn face_reach_in<T: geom_brep::ScalarLanes>(
 }
 
 /// **How far a face reaches along `aim`**: bounds on `x·â` over the
-/// face, its cover read along the aim, with a sphere face's pole-side
-/// cut ([`crate::cover::face_cover_toward`]). `None` for a face with no
+/// face, its cover met with its own range along the aim
+/// ([`crate::cover::face_cover_toward`]). `None` for a face with no
 /// cover.
 ///
 /// # Panics

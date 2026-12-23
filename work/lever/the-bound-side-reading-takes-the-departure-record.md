@@ -46,3 +46,15 @@ The second part of the departure unit's cut (`a-sector-bound-is-a-departure-reco
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
 - 2026-12-23: parked on the design question itself, `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`, in place of the umbrella.
+
+- 2026-12-23, evidence from the review of PR 10017 (`a-gathered-cones-tie-is-charged-per-pair-and-a-reach-re-read-at-another-apex-widens`): **`vtxfac::cone_classes` reads a false side where the edge or the partner's face is curved.** A sector's datum takes no curvature charge (`BoolSector::datum`), so a first-order side is the tangent's, and it is published for the edge. Vertices `g` apart, `K = 10`, ε 1e-9, the rise off the tangent plane `r = K·zero + g·k/4` for `k = 0..13`:
+
+  | pose | truth | `g = 0.9·zero`, charged `2g` | charged `g` | `g = 0` |
+  |---|---|---|---|---|
+  | a 1 m chord `r` under the tangent plane of a convex ball of radius 1 m | Out, by half a metre | Out to `k = 7`, then In | Out to `k = 3`, then In | In throughout |
+  | a hollow ball, the chord `r` above | In | In to `k = 7`, then Out | In to `k = 3`, then Out | Out throughout |
+  | an arc of radius 1 m on a plane face, its tangent rising by `r`, bending under | In, by 45 mm | refused to `k = 7`, then Out | refused to `k = 3`, then Out | in band at `k = 0`, then Out |
+
+  - The ball rows repeat at ε 1e-6 and at 1 mm size. That PR charges `g` where the charge was `2g`, so it widens the wrong window by `g` (`k = 4..7`); with the vertices at one point, and past either window, the side was already false.
+  - **No Boolean tried reaches it**: a pyramid with such an edge on a quarter cylinder's corner, radius 1 m, 0.1 m, 30 mm, 10 mm and 1 mm, the vertices together and `g` apart, refuses `CurvedPierceUnsupported` first in every op.
+  - Rows at today's false outcome, which this item turns: `boolean::vtxfac::tests::an_edge_a_curved_partner_bends_away_from_is_read_by_its_tangent` and `an_arc_bending_under_a_plane_face_is_read_by_its_tangent`.

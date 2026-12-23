@@ -452,7 +452,7 @@ pub fn written_constant(doc: &ProfileDoc, placement: RecipeNodeId, id: Constrain
         .and_then(|c| c.value())
         .is_some_and(|v| {
             let written = doc.written(&crate::Expr::var(v.by, v.coord.dimension()));
-            doc.is_typed_value(v.by) || written.is_zero() || written.literal_value().is_some()
+            doc.is_typed_value(v.by) || written.literal_or_zero().is_some()
         })
 }
 
