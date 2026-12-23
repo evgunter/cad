@@ -47,7 +47,7 @@ pub(crate) type SlotValues<T> = Vec<(SlotId, SlotVal<T>)>;
 /// measured value, which no construction's environment holds, so
 /// `eval_node` reads them with the measured values bound
 /// (`super::measure::observe`), beside a value claim's payload.
-pub(crate) fn eval_slots<T: Decide, P: crate::ProfilePayload>(
+pub(crate) fn eval_slots<T: Decide, P: crate::program::ProfilePayload>(
     node: &Node<P>,
     env: &VarEnv<T>,
 ) -> Result<SlotValues<T>, (SlotId, EvalError)> {

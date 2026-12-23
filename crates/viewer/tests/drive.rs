@@ -2265,7 +2265,14 @@ mod one_reader {
         let why = "solids reads a body, and the first seat holds a face";
         assert!(said(&dump, why), "{dump}");
         assert!(said(&dump, M::Solids.meaning()), "{dump}");
-        click(&mut d, "solids");
+        let pressed = d.click("solids", 0);
+        assert!(
+            matches!(
+                pressed,
+                Err(viewer::app::drive::DriveError::Disabled { .. })
+            ),
+            "greyed: {pressed:?}"
+        );
         click(&mut d, "Commit assertion");
         let doc = d.session().committed_doc();
         let Some(pncad::document::Node::Assertion(claim)) = doc.node(selected_node(&d)) else {
