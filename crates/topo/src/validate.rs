@@ -23317,6 +23317,7 @@ where
     let test = std::env::var("CAD_TEST").unwrap_or_default();
     let mut lines = String::new();
     for (a, b) in asked {
+        if let Ok(mut m) = crate::injective::SPLITS.lock() { m.clear(); }
         let started = std::time::Instant::now();
         let report = crate::clearance::embedded_at_rest(
             of,
@@ -23338,14 +23339,19 @@ where
         };
         let ((ea, va), (eb, vb)) = (of_face(&sa), of_face(&sb));
         let shared_e: Vec<EdgeKey> = ea.intersection(&eb).copied().collect();
-        let shared_v: Vec<VertexKey> = va.intersection(&vb).copied().collect();
+        let why = crate::injective::SPLITS.lock().map(|m| m.get(&(a, b)).cloned()).ok().flatten().unwrap_or_default();
+        let place = |v: VertexKey| body.get_vertex(v).and_then(|x| body.get_point(x.point).copied());
+        // One vertex, one point key, or two points within 1e-7: named by a's.
+        let one = |v: VertexKey, w: VertexKey| v == w || match (place(v), place(w)) {
+            (Some(p), Some(q)) => format!("{:?}", (p - q).norm()).parse::<f64>().is_ok_and(|d| d < 1e-7),
+            _ => false,
+        };
+        let shared_v: Vec<VertexKey> = va.iter().copied().filter(|&v| vb.iter().any(|&w| one(v, w))).collect();
         let mut corners = Vec::new();
         for (side, s) in [("a", &sa), ("b", &sb)] {
             for l in s {
                 for (i, &(h, e, v)) in l.iter().enumerate() {
-                    if !shared_v.contains(&v) {
-                        continue;
-                    }
+                    let Some(&named) = shared_v.iter().find(|&&w| one(v, w)) else { continue };
                     let (h0, e0, _) = l[(i + l.len() - 1) % l.len()];
                     let leg = |h: crate::HalfEdgeKey, e: EdgeKey, leaving: bool| -> String {
                         let Some(view) = body.edge(e) else { return "null".to_owned() };
@@ -23370,7 +23376,7 @@ where
                     let point = body.get_vertex(v).and_then(|x| body.get_point(x.point).copied());
                     corners.push(format!(
                         "{{\"side\":\"{side}\",\"v\":{},\"at\":{},\"ties\":{},\"out\":{},\"in\":{}}}",
-                        q(format!("{v:?}")),
+                        q(format!("{named:?}")),
                         q(format!("{point:?}")),
                         q(format!("{:?}", of.facts().ties(v))),
                         leg(h, e, true),
@@ -23382,7 +23388,7 @@ where
         let surface = |f: FaceKey| q(body.face_surface(f).map_or("none".to_owned(), |s| format!("{s:?}")).chars().take(1500).collect());
         let sense = |f: FaceKey| body.face(f).is_some_and(|f| f.record().sense.same_sense());
         lines.push_str(&format!(
-            "{{\"test\":{},\"scalar\":{},\"faces\":{},\"band\":{},\"a\":{},\"b\":{},\"sa\":{},\"sb\":{},\"sense\":[{},{}],\"verdict\":{},\"secs\":{secs:.2},\"shared_e\":{},\"shared_v\":{},\"corners\":[{}]}}\n",
+            "{{\"test\":{},\"scalar\":{},\"faces\":{},\"band\":{},\"a\":{},\"b\":{},\"sa\":{},\"sb\":{},\"sense\":[{},{}],\"verdict\":{},\"secs\":{secs:.2},\"splits\":{},\"why\":{},\"shared_e\":{},\"shared_v\":{},\"corners\":[{}]}}\n",
             q(test.clone()),
             q(std::any::type_name::<T>().to_owned()),
             faces.len(),
@@ -23394,6 +23400,8 @@ where
             sense(a),
             sense(b),
             q(verdict),
+            why.0,
+            q(why.1.clone()),
             q(format!("{shared_e:?}")),
             q(format!("{shared_v:?}")),
             corners.join(","),

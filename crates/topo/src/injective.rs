@@ -22171,6 +22171,7 @@ fn departure(
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
+    trace_split(x, y, near, band, two, faces);
     let tied = |v: &VertexKey| {
         [x, y].iter().any(|p| {
             p.boundary
@@ -76743,5 +76744,84 @@ mod carrier_lap_rows {
         );
         let p = zero(&circle).params.expect("params");
         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
+    }
+}
+
+/// MEASUREMENT ONLY: why the last split of each face pair was not certified.
+pub(crate) static SPLITS: std::sync::Mutex<BTreeMap<(FaceKey, FaceKey), (u32, String)>> =
+    std::sync::Mutex::new(BTreeMap::new());
+#[allow(clippy::all, clippy::pedantic)]
+fn trace_split(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    two: bool,
+    faces: (&FacePoses, &FacePoses),
+) {
+    use std::fmt::Write as _;
+    if std::env::var_os("CAD_TANGENT_LOG").is_none() {
+        return;
+    }
+    let mut o = String::new();
+    let (ex, ey) = (near.side(false), near.side(true));
+    let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
+    let px = present(x, &ex, &near.vertices, band, &sx);
+    let py = present(y, &ey, &near.vertices, band, &sy);
+    let extent = extent_of(x, y, near);
+    let _ = write!(o, "two={two} near e={:?} v={:?} extent={:?}; ", near.edges, near.vertices, extent.map(|l| l.length().hi()));
+    let zero = |z: &Zero| match z {
+        Zero::None => "None".to_owned(),
+        Zero::Side(s, a) => format!("Side({s:?},{:?},{:?})", a.edges, a.vertex),
+        Zero::Past(s, a) => format!("Past({s:?},{:?},{:?})", a.edges, a.vertex),
+        Zero::Corner((s, a), (t, b)) => format!("Corner({s:?},{:?};{t:?},{:?})", a.edges, b.edges),
+        Zero::Point(s, t, v) => format!("Point({s:?},{t:?},{v:?})"),
+        Zero::Through(s, a, v) => format!("Through({s:?},{:?},{v:?})", a.edges),
+        Zero::Curve(s, c) => format!("Curve({s:?},{:?},past={:?},run={:?})", c.along.edges, c.past, c.run),
+    };
+    for (n, p, face) in [("x", &px, x), ("y", &py, y)] {
+        match p {
+            Err(e) => { let _ = write!(o, "{n}: {e:?}; "); }
+            Ok(p) => for q in p.pieces() {
+                let _ = write!(o, "{n}: {} cell {:?} {:?} rect {:?} {:?}; ", zero(&q.zero), face.u, face.v, q.x, q.y);
+            }
+        }
+    }
+    if let (Ok(px), Ok(py)) = (&px, &py) {
+        for (n, sep, other) in [("x's carrier signs y", x, py), ("y's carrier signs x", y, px)] {
+            if let Some(imp) = implicit_of(sep, band) {
+                let psi = Psi::Carrier(imp);
+                for q in other.pieces() {
+                    let read = sign_on(&psi, None, q, None, band);
+                    let ok = matches!(read, Some(Departs::At(_, r)) if parts([r], &psi, extent, band)) || matches!(read, Some(Departs::Clear(_)));
+                    let _ = write!(o, "{n}: {read:?} parts={ok}; ");
+                }
+            }
+        }
+        for qx in px.pieces() { for qy in py.pieces() {
+            for (psi, on) in planes_through(x, y, near, qx, qy) {
+                let kind = match &psi { Psi::Linear { n, .. } => format!("plane({:.4},{:.4},{:.4})", n.x.hi(), n.y.hi(), n.z.hi()), _ => "other".to_owned() };
+                let (a, b) = (sign_on(&psi, Some(&on), qx, Some(qy), band), sign_on(&psi, Some(&on), qy, Some(qx), band));
+                let _ = write!(o, "{kind}: x {a:?} y {b:?}; ");
+            }
+            let Some(v) = vertex_alone(&near.edges, &near.vertices) else { continue };
+            let has = |p: &Piece<'_>, e: EdgeKey| p.boundary.index(e).is_some();
+            let Some(&q) = x.boundary.vertices.get(&v) else { continue };
+            let mut ties = 0;
+            for (tie, toward) in tie_between(x.boundary, v, |e| has(x, e), |e| has(y, e)) {
+                ties += 1;
+                let psi = Psi::Linear { n: tie.ray.cross(tie.parting_dir), q };
+                let (a, b) = (tied_side(&psi, qx, v, q, tie, band), tied_side(&psi, qy, v, q, tie, band));
+                let short = |t: &Option<TiedSide>| t.as_ref().map(|t| format!("{:?} sine {:?} slope {:?} bends {:?} lean {:?} off {:?} reach {:?}", t.side, t.sine, t.slope, t.bends, t.lean, t.off, t.reach));
+                let _ = write!(o, "tie {:?} arm {:?} toward {toward:?} on {} {}: x {:?} y {:?} parted={}; ", tie.edges, tie.arm.length().hi(), on_its_tie(x, qx, tie), on_its_tie(y, qy, tie), short(&a), short(&b), tied_parted(qx, qy, v, q, tie, toward, band));
+            }
+            let _ = write!(o, "ties={ties}; ");
+        } }
+    }
+    let key = (x.face.min(y.face), x.face.max(y.face));
+    if let Ok(mut m) = SPLITS.lock() {
+        let e = m.entry(key).or_default();
+        e.0 += 1;
+        e.1 = o;
     }
 }
