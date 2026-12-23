@@ -3517,11 +3517,11 @@ impl eframe::App for ViewerApp {
     /// and the text field with the keyboard is recorded for all of them
     /// ([`crate::widgets::typing`]).
     /// Then what egui holds that takes an Escape is settled
-    /// ([`crate::widgets::escape::between_frames`]), and a held Escape's
+    /// ([`crate::widgets::escape::between_frames`]), where the pointer
+    /// rested is noted ([`crate::widgets::arrival`]), and a held Escape's
     /// repeats go, before the question on screen looks for the Escape that
     /// answers it, and with it each press aimed at what is no longer there
-    /// ([`crate::pane::hold::judge`]). Where the pointer rested is noted
-    /// ([`crate::widgets::arrival`]).
+    /// ([`crate::pane::hold::judge`]).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.read_keys(ctx, raw_input);
         crate::widgets::escape::between_frames(ctx);

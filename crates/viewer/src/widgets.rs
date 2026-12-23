@@ -42,11 +42,14 @@
 //! with `working_notation`, which leave the frame's working notation in
 //! the context's memory and read it back where a sentence is drawn;
 //! [`slot_field_key`], which names the id a slot's value field is drawn
-//! under; and [`text_in_the_field`], which answers what is typed in the
+//! under; [`text_in_the_field`], which answers what is typed in the
 //! focused value field and nowhere else, with `untaken_slot`, which names
-//! where that text is kept.
-//! Every read of Escape is [`escape`]'s, and where the keyboard goes on
-//! from a field it left is [`tabbing`]'s.
+//! where that text is kept; `under`, which answers the widget at a point
+//! of the last frame; and `begins_at`, which reads a frame's time before
+//! it begins.
+//! Every read of Escape is [`escape`]'s, the one record of the field with
+//! the keyboard is [`typing`]'s, and where the keyboard goes on from a
+//! field it left is [`tabbing`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -3338,6 +3341,8 @@ mod roster_tests {
             "slot_field_key",
             "text_in_the_field",
             "untaken_slot",
+            "under",
+            "begins_at",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
