@@ -1275,7 +1275,7 @@ impl<T: Decide> SurfaceCurve<T> {
         row: &'static str,
         band: Band,
     ) -> Result<Sign, Unreached> {
-        self.on_section(self.section, y, reach, row, band)
+        self.section_side_as(self.section, y, reach, row, band)
     }
 
     /// [`Self::section_of`] for the curve's own `section` of the surface an
@@ -1286,7 +1286,7 @@ impl<T: Decide> SurfaceCurve<T> {
     /// # Errors
     ///
     /// As [`Self::section_of`]'s.
-    pub fn on_section(
+    pub fn section_side_as(
         &self,
         section: Section<T>,
         y: Point3<T>,
@@ -1487,7 +1487,7 @@ pub struct CoMeeting<T: Real> {
 pub enum Met<T: Real> {
     /// The edge lies in the curve's plane, or in the surface square to the
     /// face it is read across: the caller reads whether the edge is on
-    /// the curve's own of this section ([`SurfaceCurve::on_section`]).
+    /// the curve's own of this section ([`SurfaceCurve::section_side_as`]).
     InPlane(Section<T>),
     /// The read curve touches the other's plane: a double root, no
     /// crossing.
@@ -1511,7 +1511,7 @@ pub enum MeetRefusal<T: Real> {
         /// far from the edge a root beside it stands.
         found: Vec<CoMeeting<T>>,
         /// The curve's section of the surface the edge was read across, or
-        /// of its own plane ([`SurfaceCurve::on_section`]).
+        /// of its own plane ([`SurfaceCurve::section_side_as`]).
         section: Section<T>,
         /// The stretches not read.
         windows: Vec<crate::curve_face::Undecided<T, crate::curve_face::CrossWhy>>,
@@ -2020,7 +2020,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             let mut out = Vec::new();
             for m in meetings {
                 let section_at = |point, reach| match read {
-                    Read::EdgeOverLeg => curve.on_section(section, point, reach, row, band),
+                    Read::EdgeOverLeg => curve.section_side_as(section, point, reach, row, band),
                     Read::LegOverEdge => edges.of_its_own(point, reach, row, band),
                 };
                 // A joined end's meeting is at the end's own point, which is

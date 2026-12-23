@@ -430,7 +430,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     let on_leg = |section, y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
         on_section(
             curve
-                .on_section(section, y, reach, D::COMPONENT, band)
+                .section_side_as(section, y, reach, D::COMPONENT, band)
                 .map_err(reached)?,
         )
     };
