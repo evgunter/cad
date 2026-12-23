@@ -929,7 +929,6 @@ where
             let [ud, vd] = sides;
             let image =
                 image.map_points(|p| Point2::new(p.x.clamp(ud.0, ud.1), p.y.clamp(vd.0, vd.1)));
-            let image = on_seams(image, wall, &on_line);
             // The spans that miss, by the knot each takes (at its middle, or
             // on a line of the wall the path crosses in it), and the largest
             // miss read.
@@ -1060,47 +1059,6 @@ fn settled_on_seams<T: Decide + Bounds>(wall: &Wall<'_, T>, feet: &mut [Foot], w
             }
         }
     }
-}
-
-/// `image` with its control point at each whole knot of `breaks` that is a
-/// seam's (the unit fraction, the channel and the line) on the line to the
-/// bit: the interpolation gives it the foot's own value to its solve's
-/// rounding.
-// bounds: edge-lane — the M7-8 / C2 precedent, retroactive Ev review: the wall's f64 laps beside the f64
-// image; reads no bracket and decides nothing
-fn on_seams<T: Decide + Bounds>(
-    image: NurbsCurve2<f64>,
-    wall: &Wall<'_, T>,
-    breaks: &[(f64, usize, f64)],
-) -> NurbsCurve2<f64> {
-    let knots = image.knot_values();
-    let (all, degree) = (knots.values(), knots.degree());
-    let held: Vec<(usize, usize, f64)> = breaks
-        .iter()
-        .filter(|(_, axis, line)| wall.laps[*axis].is_some_and(|l| l.line(l.lap(*line)) == *line))
-        .filter_map(|&(k, axis, line)| {
-            let first = all.iter().position(|x| *x == k)?;
-            let whole = all[first..].iter().take_while(|x| **x == k).count() >= degree;
-            // The curve is its control point there, the one before the knot's.
-            (whole && first > 0).then_some((first - 1, axis, line))
-        })
-        .collect();
-    if held.is_empty() {
-        return image;
-    }
-    let control = image
-        .control()
-        .iter()
-        .enumerate()
-        .map(|(at, p)| {
-            let on = held.iter().filter(|(i, ..)| *i == at);
-            on.fold(*p, |p, &(_, axis, line)| match axis {
-                0 => Point2::new(line, p.y),
-                _ => Point2::new(p.x, line),
-            })
-        })
-        .collect();
-    NurbsCurve2::new(knots.clone(), control, image.weights().to_vec()).unwrap_or(image)
 }
 
 /// Whether a round that still misses is the last: no span can take a
