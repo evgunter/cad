@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, CertifiedEnclosure, Decide, Interval, Point2, Point3, Vec3};
+use geom_core::{Bounds, Interval, Point2, Point3, Vec3};
 
 use super::closed_seam_rows::{
     band, doughnut, exchanged, line, on_wall, tube, tube_apart, tube_over,
@@ -62,17 +62,10 @@ fn section((a, b): (f64, f64), (lo, hi): (f64, f64)) -> Curve3<f64> {
 /// `image`'s knots of multiplicity its degree at which it stands on a whole
 /// `u`, to the bit: its breaks on a seam line of a unit domain.
 fn seam_breaks(image: &NurbsCurve2<f64>) -> Vec<(f64, f64)> {
-    let knots = image.knots_f64_interim();
-    let mut distinct = knots.knots().to_vec();
-    distinct.dedup();
-    distinct
-        .into_iter()
-        .filter(|&k| {
-            knots
-                .multiplicity_of(k)
-                .is_some_and(|(m, _)| m >= knots.degree())
-        })
-        .map(|k| (k, image.eval(k).x))
+    let knots = image.knot_values();
+    (knots.runs())
+        .filter(|(_, m)| *m >= knots.degree())
+        .map(|(k, _)| (k, image.eval(k).x))
         .filter(|(_, u)| u.fract() == 0.0)
         .collect()
 }
@@ -101,22 +94,22 @@ fn gap(
         .fold(0.0, f64::max)
 }
 
-/// The at-rest limbs of `carrier` on [`plane`] and `wall`, at `T`.
-fn at_rest<T: Decide + Bounds + CertifiedEnclosure>(
-    carrier: &Curve3<f64>,
-    span: (f64, f64),
-    tilt: (f64, f64),
-    wall: &NurbsSurface<f64>,
-) -> Result<PlaneNurbsLimbs<T>, PlaneNurbsRefusal> {
-    let lift = geom_core::lift::Stated(T::from_f64);
-    plane_nurbs_limbs(
-        &carrier.fixture_at(lift),
-        (T::from_f64(span.0), T::from_f64(span.1)),
-        &plane(tilt).fixture_at(lift),
-        &wall.fixture_at(T::from_f64),
-        geom_core::test_support::fixture_lever(T::from_f64(1.0)),
-        band(),
-    )
+/// The at-rest limbs of a carrier over a span on [`plane`] and a wall, at a
+/// scalar.
+macro_rules! at_rest {
+    ($T:ty, $carrier:expr, $span:expr, $tilt:expr, $wall:expr) => {{
+        let at = <$T as geom_core::Real>::from_f64;
+        let lift = geom_core::lift::Stated(at);
+        let answer: Result<PlaneNurbsLimbs<$T>, PlaneNurbsRefusal> = plane_nurbs_limbs(
+            &$carrier.fixture_at(lift),
+            (at($span.0), at($span.1)),
+            &plane($tilt).fixture_at(lift),
+            &$wall.fixture_at(at),
+            geom_core::test_support::fixture_lever(at(1.0)),
+            band(),
+        );
+        answer
+    }};
 }
 
 /// A span named: its parameters, the image's `u` at its two ends, and how
@@ -172,8 +165,7 @@ fn an_image_breaks_on_the_seam_and_is_placed_by_its_middle() {
             let rest = chart_image(&carrier, span, (&wall, None), band(), |_, _| Ok(())).unwrap();
             assert!(
                 rest.control().len() == image.control().len()
-                    && (rest.control().iter().zip(image.control()))
-                        .all(|(a, b)| (a.x, a.y) == (b.x, b.y)),
+                    && (rest.control().iter().zip(image.control())).all(|(a, b)| a.same_bits(*b)),
                 "{name}: rest's image is the mint's"
             );
         }
@@ -188,11 +180,12 @@ fn an_image_breaks_on_the_seam_and_is_placed_by_its_middle() {
 /// at the side); if a piece past a seam is not moved into the domain.
 #[test]
 fn an_edge_across_a_seam_certifies_beside_a_plane() {
-    let read = |name: &str, carrier: &Curve3<f64>, span, tilt, wall: &NurbsSurface<f64>| {
-        let limbs = at_rest::<f64>(carrier, span, tilt, wall)
-            .unwrap_or_else(|e| panic!("{name}, {tilt:?}: {e:?}"));
-        assert!(limbs.hull_sup <= band().zero(), "{name}, {tilt:?}");
-    };
+    let read =
+        |name: &str, carrier: &Curve3<f64>, span: (f64, f64), tilt, wall: &NurbsSurface<f64>| {
+            let limbs = at_rest!(f64, carrier, span, tilt, wall)
+                .unwrap_or_else(|e| panic!("{name}, {tilt:?}: {e:?}"));
+            assert!(limbs.hull_sup <= band().zero(), "{name}, {tilt:?}");
+        };
     for tilt in [(0.0, 0.0), (0.2, 0.1)] {
         for (name, span, _, _) in ACROSS {
             let (carrier, wall) = (section(tilt, span), tube());
@@ -212,7 +205,7 @@ fn an_edge_across_a_seam_certifies_beside_a_plane() {
             &tube_over(domain),
         );
     }
-    at_rest::<Interval>(&carrier, span, tilt, &tube()).unwrap();
+    at_rest!(Interval, carrier, span, tilt, tube()).unwrap();
 }
 
 /// **An edge across a seam certifies on two spline walls**: the tube beside
@@ -250,14 +243,13 @@ fn an_edge_across_a_seam_certifies_on_two_nets() {
     }
 }
 
-/// What the mint makes of `carrier` on `wall`, at `T`: its row's image and
-/// envelope.
-fn minted<T: geom_core::Certifies + Bounds + CertifiedEnclosure>(
+/// What the mint makes of `carrier` on `wall`, at `T`: its row.
+fn minted<T: geom_core::Certifies>(
     lane: FittedLane<T>,
     carrier: &Curve3<f64>,
     span: (f64, f64),
     wall: &NurbsSurface<f64>,
-) -> Result<f64, PcurveCertifyError> {
+) -> Result<PcurveCache<T>, PcurveCertifyError> {
     let lift = geom_core::lift::Stated(T::from_f64);
     lane.general_image(
         &carrier.fixture_at(lift),
@@ -265,8 +257,6 @@ fn minted<T: geom_core::Certifies + Bounds + CertifiedEnclosure>(
         &Surface::Nurbs(Arc::new(wall.fixture_at(T::from_f64))),
         band(),
     )
-    .map(|row| row.certificate().envelope)
-    .map(|e| Bounds::hi(e))
 }
 
 /// **The seam's closure gap is charged** (C2), by the image derived here:
@@ -284,8 +274,10 @@ fn a_crossing_charges_the_seams_gap_and_an_open_seam_is_none() {
     let parted = 0.4 * band().zero();
     let wall = tube_apart(parted);
     let envelopes = [
-        minted(FittedLane::<f64>::certified(), &carrier, span, &wall),
-        minted(FittedLane::<Interval>::certified(), &carrier, span, &wall),
+        minted(FittedLane::<f64>::certified(), &carrier, span, &wall)
+            .map(|r| r.certificate().envelope),
+        minted(FittedLane::<Interval>::certified(), &carrier, span, &wall)
+            .map(|r| r.certificate().envelope.hi()),
     ];
     for (scalar, envelope) in ["f64", "Interval"].into_iter().zip(envelopes) {
         match envelope {

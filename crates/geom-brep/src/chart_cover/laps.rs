@@ -206,7 +206,7 @@ fn along<T: Decide>(p: Point2<T>, axis: ChartAxis) -> T {
 
 /// The image's coordinate at `t`, its enclosure's middle; `NaN` where it
 /// does not read.
-// bounds: edge-lane — limb 3 in the chart's cover: an image's coordinate read at its middle, where
+// bounds: edge-lane — the M7-8 / C2 precedent, retroactive Ev review: an image's coordinate read at its middle, where
 // a cut is looked for; decides nothing
 fn coordinate<T: Decide + CertifiedBounds>(image: &NurbsCurve2<T>, axis: ChartAxis, t: f64) -> f64 {
     image
@@ -214,12 +214,13 @@ fn coordinate<T: Decide + CertifiedBounds>(image: &NurbsCurve2<T>, axis: ChartAx
         .map_or(f64::NAN, |s| mid(along(s.eval_in_span_at(t), axis)))
 }
 
+// bounds: edge-lane — the M7-8 / C2 precedent, retroactive Ev review: a net's reach past its lap, and a seam
+// line's crossing by halving, both read at middles; a cut of the region a proof is asked over
 impl<T: Decide + CertifiedBounds> Channel<T> {
     /// The lap the image's middle is in, and how far its control net stands
     /// past that lap's low and high lines, in metres.
-    // bounds: edge-lane — limb 3 in the chart's cover: a net's reach past its lap, read at middles
     fn past(&self, image: &NurbsCurve2<T>) -> (i32, [f64; 2]) {
-        let (a, b) = image.knots_f64_interim().domain();
+        let (a, b) = image.domain();
         let n = self
             .laps
             .lap(coordinate(image, self.axis, geom::mid_param(a, b)));
@@ -234,17 +235,14 @@ impl<T: Decide + CertifiedBounds> Channel<T> {
     /// Where the image crosses the low (`false`) or high line of lap `n`,
     /// strictly inside its domain: halved to between two reads on either
     /// side, and the image's own knot where one stands there.
-    // bounds: edge-lane — limb 3 in the chart's cover: a crossing of a seam line by halving, read at
-    // middles; a cut of the region a proof is asked over, which decides nothing
     fn crossing(&self, image: &NurbsCurve2<T>, (n, high): (i32, bool)) -> Option<f64> {
         let line = self.laps.line(n + i32::from(high));
         let beyond = |t: f64| {
             let x = coordinate(image, self.axis, t);
             if high { x > line } else { x < line }
         };
-        let knots = image.knots_f64_interim();
-        let mut reads: Vec<f64> = knots.knots().to_vec();
-        reads.dedup();
+        let knots: Vec<f64> = image.knot_values().breakpoints().map(mid).collect();
+        let mut reads = knots.clone();
         let (first, last) = (*reads.first()?, *reads.last()?);
         let spans: Vec<(f64, f64)> = reads.windows(2).map(|w| (w[0], w[1])).collect();
         for (a, b) in spans {
@@ -269,7 +267,6 @@ impl<T: Decide + CertifiedBounds> Channel<T> {
         let at = if side { far } else { near };
         let snap = LAY_SNAP * (last - first);
         let at = knots
-            .knots()
             .iter()
             .copied()
             .min_by(|x, y| (x - at).abs().total_cmp(&(y - at).abs()))
@@ -281,9 +278,10 @@ impl<T: Decide + CertifiedBounds> Channel<T> {
 
 /// An image with a knot at the middle of each of its spans: the same curve,
 /// its control net nearer it.
-fn halved<T: Decide>(image: &NurbsCurve2<T>) -> Option<NurbsCurve2<T>> {
-    let mut knots = image.knots_f64_interim().knots().to_vec();
-    knots.dedup();
+// bounds: edge-lane — the M7-8 / C2 precedent, retroactive Ev review: where a net is refined, read at its
+// knots' middles; the curve is the same and nothing is decided
+fn halved<T: Decide + CertifiedBounds>(image: &NurbsCurve2<T>) -> Option<NurbsCurve2<T>> {
+    let knots: Vec<f64> = image.knot_values().breakpoints().map(mid).collect();
     let middles: Vec<f64> = knots
         .windows(2)
         .map(|w| geom::mid_param(w[0], w[1]))

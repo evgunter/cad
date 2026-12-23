@@ -797,6 +797,8 @@ where
 /// `image` moved whole laps until its point at the unit fraction `middle`
 /// is in the wall's knot domain, a seam line to a seam line. A point on the
 /// domain's own end stays.
+// bounds: edge-lane — the M7-8 / C2 precedent, retroactive Ev review: the lap an image is stored in, off the
+// f64 image and the wall's f64 laps; reads no bracket and decides nothing
 fn placed<T: Decide + Bounds>(
     image: &NurbsCurve2<f64>,
     wall: &Wall<'_, T>,
@@ -1064,13 +1066,15 @@ fn settled_on_seams<T: Decide + Bounds>(wall: &Wall<'_, T>, feet: &mut [Foot], w
 /// seam's (the unit fraction, the channel and the line) on the line to the
 /// bit: the interpolation gives it the foot's own value to its solve's
 /// rounding.
+// bounds: edge-lane — the M7-8 / C2 precedent, retroactive Ev review: the wall's f64 laps beside the f64
+// image; reads no bracket and decides nothing
 fn on_seams<T: Decide + Bounds>(
     image: NurbsCurve2<f64>,
     wall: &Wall<'_, T>,
     breaks: &[(f64, usize, f64)],
 ) -> NurbsCurve2<f64> {
-    let knots = image.knots_f64_interim();
-    let (all, degree) = (knots.knots(), knots.degree());
+    let knots = image.knot_values();
+    let (all, degree) = (knots.values(), knots.degree());
     let held: Vec<(usize, usize, f64)> = breaks
         .iter()
         .filter(|(_, axis, line)| wall.laps[*axis].is_some_and(|l| l.line(l.lap(*line)) == *line))

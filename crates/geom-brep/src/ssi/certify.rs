@@ -4610,7 +4610,6 @@ fn one_rung<P>(
 ) -> Result<Option<Rung>, SsiError> {
     let mut whole: Option<Rung> = None;
     for piece in pieces {
-        // question-mark: which — a rung is read of the whole carrier or not at all.
         let Some(rung) = probe(piece)? else {
             return Ok(None);
         };
@@ -4639,12 +4638,12 @@ fn piece_ends<T: geom_core::SpanLocate>(
     let start = if k == 0 {
         ends[0]
     } else {
-        at_cut(pieces[k].knots_f64_interim().domain().0)
+        at_cut(pieces[k].domain().0)
     };
     let end = if k + 1 == pieces.len() {
         ends[1]
     } else {
-        at_cut(pieces[k].knots_f64_interim().domain().1)
+        at_cut(pieces[k].domain().1)
     };
     [start, end]
 }
