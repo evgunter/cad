@@ -582,10 +582,10 @@ pub enum CertifyError {
     /// THREE `Intersection` rungs certify, and this variant is what is
     /// left over. The analytic rung: both operands analytic (M5 PR 9,
     /// C12.3 — the class the curved-boolean zip mints). The **residual ×
-    /// NURBS** rung: exactly one plane, sphere, cylinder or torus and one
+    /// NURBS** rung: exactly one plane, sphere, cylinder, cone or torus and one
     /// described NURBS wall, declare-and-check, through the
     /// [`NurbsLane`]. The **NURBS × NURBS** rung: two spline charts,
-    /// through the same lane. A spline beside a cone has none.
+    /// through the same lane.
     Unimplemented,
     /// A two-surface description (`Intersection`, `TangentIntersection`,
     /// `OnPair`) names one surface twice — a locus on one surface is an
@@ -1116,9 +1116,8 @@ impl core::fmt::Display for CertifyError {
                 "a Nurbs described surface, or a Nurbs carrier under a \
                  conventional description, cannot be certified in this build — rung-3 \
                  carriers certify as the Intersection of two analytic surfaces, or of \
-                 one plane, sphere, cylinder or torus and one described NURBS wall, or of \
-                 two spline charts, through the declare-and-check lane; a spline beside a \
-                 cone has no certificate"
+                 one plane, sphere, cylinder, cone or torus and one described NURBS wall, or of \
+                 two spline charts, through the declare-and-check lane"
             ),
             Self::IntersectionSameSurface { key } => write!(
                 f,
@@ -2945,7 +2944,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ///    inside.
     /// 1. Implementedness: described surfaces resolve and are not
     ///    `Nurbs`, except the described NURBS wall of an `Intersection`
-    ///    with a plane, sphere, cylinder or torus, the two charts of a
+    ///    with a plane, sphere, cylinder, cone or torus, the two charts of a
     ///    NURBS × NURBS one (each through the [`NurbsLane`]) and
     ///    the chart of an image the construction states; a `Nurbs`
     ///    carrier certifies only under an
@@ -3244,8 +3243,8 @@ pub struct StatedImage<T: Real> {
 pub struct NurbsLane<T: geom_core::Certifies> {
     /// The residual × NURBS lanes' one door at `T`
     /// (`edge_nurbs::residual_nurbs_limbs`): [`crate::plane_nurbs_limbs`]
-    /// for a plane, [`crate::curved_nurbs_limbs`] for a sphere, cylinder
-    /// or torus.
+    /// for a plane, [`crate::curved_nurbs_limbs`] for a sphere, cylinder,
+    /// cone or torus.
     limbs:
         fn(
             &Curve3<T>,
@@ -3729,7 +3728,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
     }
 
     /// The lane's limbs for a declared carrier of any kind between a
-    /// residual partner (a plane, sphere, cylinder or torus) and a NURBS
+    /// residual partner (a plane, sphere, cylinder, cone or torus) and a NURBS
     /// wall, over the edge's interval `params`.
     fn limbs(
         self,
@@ -4250,6 +4249,34 @@ impl<T: Real> EdgeCurve<T> {
     /// periodic cubic carries its loop's, though it reads as a spline.
     pub fn turn(&self) -> Option<&SpanTurn<T>> {
         self.turn.as_ref()
+    }
+
+    /// **How much of its carrier the edge covers**: the whole of one that
+    /// repeats where check 2 decided the edge a whole turn, and otherwise
+    /// the window [`Self::params`]. The whole carrier holds every edge on
+    /// it, so a cover over it is sound whatever the turn. Check 2 admits
+    /// no edge of zero length and none over a period, and it reads
+    /// [`Within::Whole`] only where what the edge leaves out is within the
+    /// zero band, so the whole carrier is past the edge by no more than
+    /// that.
+    ///
+    /// For a distance the whole says less than the edge's own window: an
+    /// arc's far distance, and a near one on an ellipse held on its arc,
+    /// are read off four pieces, which the whole starts at the carrier's
+    /// parameter zero and the window at the edge's seam. So from the
+    /// edge's own vertex the whole can read farther (by an eighth,
+    /// measured), and never short.
+    ///
+    /// An edge on a periodic cubic is read as its clamped view
+    /// ([`Self::carrier`]), a spline with no period: its window.
+    pub fn cover_span(&self) -> geom::cover::CoverSpan<T> {
+        let whole = self.turn.is_some_and(|t| t.turn() == Within::Whole);
+        if whole && self.carrier().period().is_some() {
+            geom::cover::CoverSpan::Whole
+        } else {
+            let (t0, t1) = self.params();
+            geom::cover::ParamWindow::new(t0, t1).into()
+        }
     }
 
     /// The same certified carrier with its description's **SURFACE
@@ -5411,7 +5438,7 @@ fn resolve_spec<T: Decide>(
             // The spline lanes are tried FIRST, because they are the
             // readings under which a described `Nurbs` or a fitted
             // `Approx` operand certifies at all: `resolve` below refuses
-            // one typed. A plane, or a sphere, cylinder or torus, beside
+            // one typed. A plane, or a sphere, cylinder, cone or torus, beside
             // one such chart is the residual × NURBS lane; two such
             // charts, the same lane's NURBS × NURBS limbs.
             if let Some((partner_key, partner, _, wall)) = residual_nurbs_pair(pair, surfaces) {
@@ -6697,7 +6724,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     // arms' faces' `reach`.
     let extent = crate::edge_extent_inf(&spec.carrier, t0, t1);
     // ---- Intersection, a residual × NURBS pair (a plane, sphere,
-    // cylinder or torus beside a spline chart), over a carrier of
+    // cylinder, cone or torus beside a spline chart), over a carrier of
     // any kind: the whole declare-and-check certificate (C2's three
     // limbs, limbs 1–2 reading the carrier through the
     // carrier-enclosure door) — the partner's closed-form residual,
@@ -7090,8 +7117,8 @@ enum Resolved<T: Real> {
         /// now lives — not a new predicate.
         declared: Option<crate::mapped::MappedCurve<T>>,
     },
-    /// `Intersection` of a residual partner (a plane, sphere, cylinder
-    /// or torus) and a described NURBS wall or a fitted one: the
+    /// `Intersection` of a residual partner (a plane, sphere, cylinder,
+    /// cone or torus) and a described NURBS wall or a fitted one: the
     /// declare-and-check lane's shape, with the lane that derives its
     /// limbs. `wall` has a spline chart.
     ResidualNurbs {
@@ -7144,9 +7171,8 @@ fn plane_nurbs_pair<T: Real>(
 
 /// The residual × NURBS pairing of an `Intersection`: [`plane_nurbs_pair`]
 /// with the partner any the lane's door reads
-/// (`edge_nurbs::is_residual_partner`: a plane, sphere, cylinder or
-/// torus). A cone beside a spline chart is no such pair and refuses on
-/// the analytic path.
+/// (`edge_nurbs::is_residual_partner`: a plane, sphere, cylinder,
+/// cone or torus).
 fn residual_nurbs_pair<T: Real>(
     pair: SurfacePair,
     surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
@@ -8768,6 +8794,65 @@ mod tests {
              = {measured:?}, pinned {pinned:?}. Re-measure and RESTATE the row; \
              never re-associate a meter to make a number match (D2)"
         );
+    }
+
+    /// **An edge covers the whole of its carrier exactly where check 2
+    /// decided it a whole turn**: a circle from a point to itself is the
+    /// whole circle, whatever its seam; an arc of it, and one that stops
+    /// a degree short, are their windows. Red where a whole turn is
+    /// covered by its window.
+    #[test]
+    fn an_edge_that_is_a_whole_turn_covers_its_whole_carrier() {
+        let circle = geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(0.0, 1.0, 0.0),
+                geom_core::Vec3::unit_y(),
+                geom_core::Vec3::unit_x(),
+            ),
+            geom_core::Size::one(),
+        );
+        let turn = circle.period().length();
+        for (from, to, whole) in [
+            (0.0, turn, true),
+            (1.0, 1.0 + turn, true),
+            (0.0, turn - 1f64.to_radians(), false),
+            (0.5, 2.0, false),
+        ] {
+            let carrier = Curve3::Circle(circle);
+            let (start, end) = (carrier.eval(from), carrier.eval(to));
+            let edge = EdgeCurve::certify(
+                EdgeCurveSpec::arc_of_circle(carrier, from, to).unwrap(),
+                start,
+                end,
+                |_| Err(crate::SurfaceMiss::Stale),
+                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+                NurbsLane::certified(),
+            )
+            .unwrap();
+            match edge.cover_span() {
+                geom::cover::CoverSpan::Whole => assert!(whole, "[{from}, {to}] is a window"),
+                geom::cover::CoverSpan::Window(w) => {
+                    assert!(!whole, "[{from}, {to}] is the whole circle");
+                    assert_eq!((w.lo, w.hi), (from, to));
+                }
+            }
+            // An edge on a periodic cubic is read as its clamped view,
+            // which has no period: its window, though it is a whole turn.
+            let mut viewed = edge;
+            viewed.reading = Some(Curve3::Nurbs(std::sync::Arc::new(
+                geom::PeriodicNurbs3::interpolate(
+                    &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0].map(|t| viewed.carrier().eval(t)),
+                )
+                .unwrap()
+                .whole_loop()
+                .clone(),
+            )));
+            assert!(matches!(
+                viewed.cover_span(),
+                geom::cover::CoverSpan::Window(_)
+            ));
+        }
     }
 
     #[test]

@@ -4450,7 +4450,7 @@ pub(super) mod tests {
         }
     }
 
-    /// The cylinder, sphere or torus `s` carried by the rigid map `map`.
+    /// The curved partner `s` carried by the rigid map `map`.
     fn carried(s: &Surface<f64>, map: &geom_core::Affine3<f64>) -> Surface<f64> {
         let of = |f: &geom::Frame<f64>| {
             geom::Frame::new(
@@ -4471,6 +4471,10 @@ pub(super) mod tests {
             Surface::Torus { frame, ring } => Surface::Torus {
                 frame: of(&frame),
                 ring,
+            },
+            Surface::Cone { frame, half_angle } => Surface::Cone {
+                frame: of(&frame),
+                half_angle,
             },
             other => unreachable!("not a curved partner: {other:?}"),
         }
@@ -4503,7 +4507,8 @@ pub(super) mod tests {
     /// `spin` (an axis and an angle) about its centre; a cylinder's or a
     /// torus's turned by the angle about its own axis, stored the other
     /// way round where `flipped`, a cylinder's origin slid by `slide`
-    /// along it.
+    /// along it; a cone's turned about its axis alone, which points into
+    /// its opening nappe.
     fn restored(
         s: &Surface<f64>,
         (axis, angle): (Vec3<f64>, f64),
@@ -4536,6 +4541,10 @@ pub(super) mod tests {
                 frame: turned(&frame, frame.axis(), 0.0, flipped),
                 ring,
             },
+            Surface::Cone { frame, half_angle } => Surface::Cone {
+                frame: turned(&frame, frame.axis(), 0.0, false),
+                half_angle,
+            },
             other => unreachable!("not a curved partner: {other:?}"),
         }
     }
@@ -4551,10 +4560,23 @@ pub(super) mod tests {
         NurbsSurface::new(k.clone(), k, control, vec![1.0; 4]).expect("the square")
     }
 
+    /// A cone about [`cylinder`]'s axis, its section `0.51` in radius at
+    /// `z = 0` and opening upward.
+    fn horn() -> Surface<f64> {
+        Surface::Cone {
+            frame: geom::Frame::new(
+                Point3::new(0.5, 0.0, -2.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            half_angle: geom::HalfAngle::fixture(0.25),
+        }
+    }
+
     /// A curved partner of each kind and a wall by it: the nearly
-    /// osculating pair, and a rational wall against a cylinder and a
-    /// torus; and a flat square against each.
-    fn curved_pairs() -> [(&'static str, NurbsSurface<f64>, Surface<f64>); 6] {
+    /// osculating pair, and a rational wall against a cylinder, a torus
+    /// and a cone; and a flat square against each.
+    fn curved_pairs() -> [(&'static str, NurbsSurface<f64>, Surface<f64>); 8] {
         let (osculating, unit) = nearly_osculating();
         let torus = Surface::Torus {
             frame: geom::Frame::new(
@@ -4575,6 +4597,8 @@ pub(super) mod tests {
             ),
             ("a flat square and a cylinder", flat_square(), cylinder()),
             ("a flat square and a torus", flat_square(), torus),
+            ("a cone", rational_wall(0.0), horn()),
+            ("a flat square and a cone", flat_square(), horn()),
         ]
     }
 
@@ -4642,7 +4666,7 @@ pub(super) mod tests {
     /// **A rigid map that carries a wall and its curved partner moves
     /// every reading of `φ` by its rounding width alone, and decides each
     /// as it does unmoved** ([`ChartPhi::seat`]): the nearly osculating
-    /// pair, and a rational wall against a cylinder and a torus, over
+    /// pair, and a rational wall against a cylinder, a torus and a cone, over
     /// narrow windows, one of them off the locus, under random maps and
     /// one fixed map. The nearly osculating pair's margin is zero-free
     /// over the first window at about a hundredth of what its two terms
@@ -4777,8 +4801,8 @@ pub(super) mod tests {
 
     /// **How a curved partner's frame is stored moves no reading of `φ`
     /// past its rounding width, nor a verdict** ([`Seat`]): a sphere's
-    /// frame turned about its centre, and a cylinder's or a torus's spun
-    /// about its axis, that axis stored the other way round, and a
+    /// frame turned about its centre, a cylinder's, a torus's or a cone's
+    /// spun about its axis, the first two's stored the other way round, and a
     /// cylinder's origin slid along it, each one surface stored
     /// otherwise, against the pairs of
     /// [`a_rigidly_mapped_pair_reads_a_curved_partner_as_seated`].
@@ -4819,8 +4843,8 @@ pub(super) mod tests {
     /// **`φ` and its slope along a direction, read about a window's
     /// middle, hold their values at every point of the window**
     /// ([`AboutMiddle::taylor`], [`AboutMiddle::mean_value_along`]): the
-    /// varied and wide-weight nets against a sphere, a cylinder and a
-    /// torus, over random windows, in random directions. At each window's
+    /// varied and wide-weight nets against a sphere, a cylinder, a torus
+    /// and a cone, over random windows, in random directions. At each window's
     /// corners and at random points of it the readings meet the point's
     /// own enclosures, which hold the same values. Red against the Taylor form without its
     /// Hessian term or with the mixed term halved, and against a slope
@@ -4844,7 +4868,13 @@ pub(super) mod tests {
         let mut held = 0u32;
         for (name, net) in &nets {
             let boxes = NurbsBoxes::new(net);
-            for partner in [sphere(), cylinder(), torus.clone(), nearly_osculating().1] {
+            for partner in [
+                sphere(),
+                cylinder(),
+                torus.clone(),
+                horn(),
+                nearly_osculating().1,
+            ] {
                 let form = super::super::residual::ImplicitForm::of(&partner).expect("a form");
                 for _ in 0..fuzz::scaled(2) {
                     let side = |rng: &mut fuzz::Rng| {

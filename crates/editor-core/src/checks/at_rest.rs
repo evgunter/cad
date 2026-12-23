@@ -66,7 +66,7 @@ pub use carried::{
     AtRestRow, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows, CarriedFindings,
     CarriedInterference, PinnedDoc, Route, RouteHop,
 };
-pub(crate) use carried::{DocRows, PartRow, Pinned, once_per_part_row};
+pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, once_per_part_row};
 
 /// **Why the at-rest check could not look** (CHECKS DS6): one finding,
 /// loud, unquietable, and refusing at no severity, since what the check
@@ -106,6 +106,20 @@ impl crate::spoken::Say for AtRestEvidence {
                 crate::spoken::Said(refusal, by)
             ),
             Self::Carried(row) => say!(f, crate::spoken::Said(&**row, by)),
+        }
+    }
+}
+
+impl AtRestEvidence {
+    /// **What could not be checked**, in the words a headline opens a
+    /// finding with: the evidence's own sentence is why.
+    pub(crate) fn unread(&self) -> &'static str {
+        match self {
+            Self::NoLane(_) => "whether two of its bodies overlap is undecided",
+            Self::Malformed(_) => "the body it puts together does not pass validation",
+            Self::InsideArrival(_) => "whether one of its bodies overlaps itself is undecided",
+            Self::NotGathered(_) => "its operands do not gather",
+            Self::Carried(row) => row.finding.unread(),
         }
     }
 }
@@ -1289,6 +1303,26 @@ pub struct FaceSite {
     pub copy: CopyRef,
     /// The face's name.
     pub face: StableName,
+}
+
+/// **Each of `faces` as a button says it**, in order: by its own words,
+/// two that would read alike said as two (`names::words::beside`). `part` is the
+/// instance their copies entered through ([`CopyRef::pair_through`]).
+#[must_use]
+pub fn faces_apart(
+    faces: &[FaceSite],
+    part: Option<crate::RecipeNodeId>,
+    by: crate::spoken::Speaker<'_>,
+) -> Vec<crate::Sentence> {
+    let faces: Vec<crate::names::words::beside::Entity<'_>> = faces
+        .iter()
+        .map(|site| crate::names::words::beside::Entity {
+            read: site.copy.var,
+            member: site.copy.member,
+            name: &site.face,
+        })
+        .collect();
+    crate::names::words::beside::told_apart(&faces, part, by)
 }
 
 /// **Where two copies overlap.**

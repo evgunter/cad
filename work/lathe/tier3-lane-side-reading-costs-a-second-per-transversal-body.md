@@ -51,3 +51,14 @@ Candidates:
 - take the pole count's early returns (the one-pole winding) before every
   `edge_entry` is read. This needs the windings without the entries'
   schedules, which they are computed from today.
+
+## 2026-12-23: on a ball and a cylinder (SECT lane)
+
+ball ∪ rod (a unit ball and `cyl(0.1, 0, r 0.3, z −2..2)`), default ε,
+`--release`, callgrind: `quad_lane::material_sign` is 5 calls and 5.88 ×
+10⁹ of the main thread's instructions, 4 % of main `e2082bc52` and 16 %
+of it once PRs 9957 and 9707 are in. `rotational_material_sign` is 3.20,
+nearly all `edge_entry`, and `rotational_face` 2.68, of which 2.01 is the
+length bound's first `Interval` speed meters (8 computes). The method is
+in the 2026-12-23 section of
+`work/sect/a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build.md`.
