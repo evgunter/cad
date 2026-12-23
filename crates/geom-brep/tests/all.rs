@@ -286,6 +286,8 @@ mod r1_pxn_probes;
 mod r2_cert3_e2e;
 #[path = "recourse_roster.rs"]
 mod recourse_roster;
+#[path = "review_10002_probes.rs"]
+mod review_10002_probes;
 #[path = "review_4553_pxn_probes.rs"]
 mod review_4553_pxn_probes;
 #[path = "review_6092_delta_probes.rs"]
