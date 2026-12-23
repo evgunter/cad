@@ -4,6 +4,7 @@ kind: issue
 title: main's push CI dies in 'prime the build cache' to a runner shutdown on every run that finished today, so main has no push result
 status: review
 branch: vigil/gate-long-pole
+pr: 9964
 opened: 2026-12-14
 priority: P2
 cost: M

@@ -7,6 +7,7 @@ status: review
 priority: P0
 cost: H
 branch: vigil/gate-long-pole
+pr: 9964
 ---
 
 The nightly's `PR CI latency (alarm)` reads the median wall-clock of a day's
