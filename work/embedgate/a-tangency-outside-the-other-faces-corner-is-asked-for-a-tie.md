@@ -4,6 +4,7 @@ kind: issue
 title: At the proof's tangency the question asks tier 3 for a tie it cannot hold, and refuses
 status: open
 opened: 2026-12-23
+priority: P1
 ---
 
 ## Finding
@@ -12,8 +13,8 @@ opened: 2026-12-23
 
 So a face whose edge leaves the vertex along the other face's plane but outside its corner, with no edge of that face on the ray, is not certified by the order-two reading. The pair goes on to the other separators and splits. It is fail-closed: no body is certified wrongly.
 
-No body is measured refusing for it. One that did would need every other separator to fail at the vertex too: a plane through the vertex can usually part two faces that share no ray there.
+Valid bodies refuse for it. The carry lane measured them with an untied edge owing nothing (`fourteen-bodies-refused-where-two-faces-meet-at-one-vertex`, cause 1): all 4 pairs of `a_plane_tangent_to_a_two_arc_holes_rim_splits_sound` certify, with 4 of `a_tilted_dipping_round_meets_the_slab_in_its_closed_form` and 7 of 8 of `a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound`. There a plane face's edge runs straight through the vertex: one half is tied to a wall's rim, and the other leaves along the wall's surface but outside its face.
 
 ## Fix
 
-Tell the two tangencies apart where the other face is a plane: `inside_corner` reads whether the ray is in the face's corner, at `f64` today, to choose a refusal and to certify nothing. To drop the tie it would have to certify that the ray is outside the corner, off the enclosures. Build it with a body that needs it.
+An untied edge whose ray is outside the other face's corner owes no tie: it is the proof's tangency. "Outside" then lets a pair certify, so it is decided off enclosures, on a curved face as on a plane one, and an undecided ray refuses. `inside_corner` reads it at `f64`, on a plane alone, to choose a refusal, which is not enough. Must refuse: a ray inside the corner by a little, one along its rim, and one undecided.

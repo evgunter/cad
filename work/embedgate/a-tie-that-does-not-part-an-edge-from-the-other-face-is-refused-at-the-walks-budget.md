@@ -19,4 +19,4 @@ A refusal before the budget must lose no certificate a deeper walk would make (`
 
 ## Fix
 
-Show, or read off the two corners at the vertex, that no plane through the ray parts them, and refuse there naming the vertex and the edge. Then the row that holds both hugs, `an_edge_tied_only_within_the_faces_plane_is_not_certified`, takes a second or two and not the 214 s it takes now (slow set, `.config/nextest.toml`). A small pair budget cannot shorten it: import hands back no unfinished body to ask within one.
+Show, or read off the two corners at the vertex, that no plane through the ray parts them, and refuse there naming the vertex and the edge. Then the row that holds both hugs, `an_edge_tied_only_within_the_faces_plane_is_not_certified`, takes a second or two and not the 192 s it takes now (slow set, `.config/nextest.toml`). A small pair budget cannot shorten it: import hands back no unfinished body to ask within one.
