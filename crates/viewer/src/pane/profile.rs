@@ -1195,7 +1195,7 @@ pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
 /// own**, so its buttons keep theirs, and the keyboard with them, when a
 /// loop or a step arrives or leaves above it (egui counts a child's
 /// widgets from what came before the child).
-pub(super) fn own_row<R>(
+fn own_row<R>(
     ui: &mut egui::Ui,
     row: impl std::hash::Hash + core::fmt::Debug,
     add: impl FnOnce(&mut egui::Ui) -> R,
