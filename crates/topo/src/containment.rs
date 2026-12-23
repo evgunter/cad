@@ -1466,23 +1466,14 @@ pub(crate) fn arc_distance_floor<T: Decide>(
 }
 
 /// **[`arc_distance_floor`] for an edge asked from many points**: the same
-/// reading, off the cover the edge keeps ([`geom_brep::RunEdge::cover`]),
-/// or, on a spline, off the one its carrier keeps where it keeps what it
-/// reads ([`geom::Curve3::with_span_memo`]), in the form whose nearest is
-/// the dearer cover's own ([`geom::Curve3::nearest_over`]).
+/// reading, off a cover that is kept ([`crate::cover::run_edge_nearest`]).
 pub(crate) fn held_arc_floor(
     edge: &geom_brep::RunEdge<Interval>,
     q: Point3<Interval>,
 ) -> Option<ArcFloor<'_, Interval>> {
     let (carrier, &span) = edge.parts();
-    let near = if let geom::Curve3::Nurbs(_) = carrier {
-        carrier.nearest_over(geom::cover::ParamWindow::new(span.0, span.1), q)?
-    } else {
-        // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door clears on: a looser cover lowers the floor and clears less, never a wrong clear
-        crate::cover::run_edge_cover(edge)?
-            .distance_range(&Site::Point(q))
-            .0
-    };
+    // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door clears on: a looser cover lowers the floor and clears less, never a wrong clear
+    let near = crate::cover::run_edge_nearest(edge, q)?;
     Some(arc_floor(carrier, span, q, near))
 }
 

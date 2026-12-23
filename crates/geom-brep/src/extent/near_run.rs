@@ -273,7 +273,7 @@ impl<T: SpanLocate> Chord<T> {
 
 /// **An edge as every near run reads it**: a carrier over a span, with
 /// what is read of the two alone and kept beside them, each at the first
-/// reader that asks: the edge's cover over its span ([`Self::cover`]) and
+/// reader that asks: the edge's cover over its span ([`Self::kept_cover`]) and
 /// the start of a run to or from it, which reads that cover. Neither
 /// depends on what the edge is read against, so an edge that is run to
 /// many times is started once. Both are dear on a spline, whose cover
@@ -352,7 +352,7 @@ impl<T: Real> RunEdge<T> {
 impl<T: SpanLocate> RunEdge<T> {
     /// The carrier's cover over the span ([`Curve3::cover_over`]), `None`
     /// where it has none.
-    pub fn cover(&self) -> Option<&Cover<T>> {
+    pub fn kept_cover(&self) -> Option<&Cover<T>> {
         let (carrier, &(t0, t1)) = self.parts();
         self.0
             .cover
@@ -397,7 +397,7 @@ impl<T: SpanLocate> RunStart<T> {
         let whole = match turned {
             _ if line => None,
             Some((t0, t1)) => carrier.cover_over(ParamWindow::new(t0, t1)).ok(),
-            None => edge.cover().cloned(),
+            None => edge.kept_cover().cloned(),
         };
         let halvings = start_halvings();
         let pieces = halved(
