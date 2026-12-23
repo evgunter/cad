@@ -4,7 +4,7 @@ kind: issue
 title: A material-crescent pinch along a tangent line builds two coincident cusp edges, and the carry re-pairs a line whose crescent side flips
 status: open
 opened: 2026-10-20
-priority: P2
+priority: P1
 cost: H
 refs: [revert-re-pairs-the-sheets-on-a-line-where-coincident-edges-meet]
 ---
@@ -119,3 +119,7 @@ Pinned as refusing in `crates/sweep/tests/split_tangent_edge_curved.rs`
 `a_concave_wall_beside_a_convex_one_refuses_its_knife_edge`). `plane_section` meets the same line
 (`SectionError::KnifeEdge`): its region list would hold two regions
 touching along it, or one, and which is not decided.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  the form is decided, and today a rod tangent to a plate's face from
+  inside mints a record that the census contradicts, and splits refuse.

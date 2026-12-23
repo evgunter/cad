@@ -3,6 +3,7 @@ id: a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading
 kind: issue
 title: A span end's run joining several roots is not walked by the stretch reading where the trim reaches it; the meeting carries only its first root's place
 status: open
+priority: P2
 opened: 2026-12-03
 ---
 
@@ -52,3 +53,6 @@ so its far end, the hull of every joined root, has no `T` there.
 beside the first, or every joined root's), so the run is rebuilt at `T`
 through the door as A does. Then a row with several roots joined to an
 end near the trim.
+
+- 2026-12-23 — P2, unbanded until now: no body or row reaches it, and it
+  refuses typed.

@@ -656,12 +656,14 @@ struct CalloutClicked {
     close: bool,
 }
 
-/// A callout's contents, wrapped to `width` in `frame`.
+/// A callout's contents, wrapped to `width` in `frame`; `loses` answers
+/// a lead's hover ([`crate::widgets::offer_control`]).
 fn callout_contents(
     ui: &mut egui::Ui,
     frame: egui::Frame,
     width: f32,
     words: &CalloutWords<'_>,
+    loses: crate::widgets::Loses<'_>,
 ) -> CalloutClicked {
     frame
         .show(ui, |ui| {
@@ -707,9 +709,12 @@ fn callout_contents(
             let mut taken = None;
             for offer in words.offers {
                 ui.horizontal_wrapped(|ui| {
-                    taken = taken
-                        .take()
-                        .or(crate::widgets::offer_control(ui, offer, words.theme));
+                    taken = taken.take().or(crate::widgets::offer_control(
+                        ui,
+                        offer,
+                        words.theme,
+                        loses,
+                    ));
                     if let Some(bound) = offer.bound(words.notation) {
                         ui.label(crate::app::voiced(
                             egui::RichText::new(bound).strong(),
@@ -2704,7 +2709,7 @@ impl ViewerBehavior<'_> {
             };
             wanted.push(CalloutWanted {
                 size: laid_out_size(&ctx, id, |ui| {
-                    callout_contents(ui, frame, width, &words);
+                    callout_contents(ui, frame, width, &words, &|_| None);
                 }),
                 stands: anchor.map_or(Stands::Docked, Stands::Over),
                 sited: self.site.anchors.contains_key(node),
@@ -2734,7 +2739,9 @@ impl ViewerBehavior<'_> {
                 continue;
             };
             let clicked = draw_placed(&ctx, id, place, rect, |ui| {
-                callout_contents(ui, frame, width, &words)
+                callout_contents(ui, frame, width, &words, &|lead| {
+                    self.leaving_loses(lead.way())
+                })
             });
             if let Some(on) = want.stands.anchor() {
                 painter.line_segment([on, place.clamp(on)], egui::Stroke::new(1.5, ink));
