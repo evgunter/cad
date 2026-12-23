@@ -143,7 +143,7 @@ pub enum BooleanDecision {
     /// residual on a point the kernel placed.
     SplitPointOnCircle,
     /// Which way a ring that a fate cut closes in a dropped coincident
-    /// face winds about the face's normal (`fate::ring_winding`, its
+    /// face winds about the face's normal (`fate::winds_ccw`, its
     /// signed area over its length): either definite sign passes, and a
     /// ring that reads in band refuses rather than divide the face the
     /// wrong way round.
