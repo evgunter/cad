@@ -21,9 +21,8 @@
 //!   ([`crate::tied_vertex`]).
 //! - **A vertex's tied faces** ([`TiedFaces`]): each pair of its faces
 //!   tangent over a sector their corners share, with the side the second
-//!   stands on there ([`crate::tied_faces`]); and each pair tangent there
-//!   between the same two edges whose corners it read to share no sector
-//!   ([`CornersApart`]).
+//!   stands on there ([`crate::tied_faces`]); and each such pair it read and
+//!   keeps no side of, with why ([`CornersWithNoSide`]).
 //! - **A plane face's line edges on its plane**: each that check 5 read
 //!   within ε of the face's plane over its span.
 //! - **A plane face's vertices on its plane**: each that check 3 read
@@ -194,39 +193,53 @@ impl<T: geom_core::Real> TiedVertex<T> {
 /// **Two faces tangent at a vertex over a sector their corners share, and
 /// the side the second stands on there**: the vertex analogue, between two
 /// faces, of the side check 4 reads along an edge
-/// ([`crate::tied_faces`]). The second stands off the first toward
-/// [`Self::side`] of [`Self::normal`] in every direction of the sector but
-/// the rims [`Self::rims`] names, where it is on it: a shared crease, which
-/// both hold, or an open rim that read Zero over its edge as trimmed.
+/// ([`crate::tied_faces`]). The second bends off the first toward
+/// [`Self::side`] of [`Self::normal`] over the sector, as its relative
+/// curvature there was read: along each open rim, and between two of them.
+/// Beside a shared crease ([`Self::rims`]) nothing between it and the other
+/// rim is read but that no curvature is decided against the crease's side.
 ///
-/// **A sign, never a size**: beside a crease the side is the crease's
-/// class, read to within ε, so nothing bounds how far off the second
-/// stands.
+/// **What it says of a size is each rim's alone** ([`SectorRim`]): that the
+/// curvature along it was decided off zero, or read Zero, over that edge's
+/// length. Beside a crease the side is the crease's class, read to within ε.
+/// Nothing here bounds how far off the second stands, nor how far the wrong
+/// side of the first it could reach: a reader proves both for itself.
 #[derive(Clone, Copy, Debug)]
 pub struct TiedFaces<T: geom_core::Real> {
     pub(crate) faces: [FaceKey; 2],
-    /// Each face's corner: its leaving side and the side its loop arrives
-    /// along, both out of the vertex.
-    pub(crate) sides: [[HalfEdgeKey; 2]; 2],
+    /// Each face's corner: the edge its loop leaves the vertex by and the one
+    /// it arrives by.
     pub(crate) edges: [[EdgeKey; 2]; 2],
     pub(crate) normal: geom_core::Vec3<T>,
     pub(crate) side: geom_core::Sign,
     /// The sector's rims, counterclockwise about [`Self::normal`].
     pub(crate) rims: [SectorRim; 2],
-    pub(crate) arm: Lever<T>,
 }
 
-/// **Two faces tangent at a vertex between the same two edges, whose corners
-/// share no direction but those edges'**: one corner is what the other leaves
-/// of the turn about the vertex ([`crate::tied_faces`]). There is no side to
-/// keep, and this says that tier 3 read so, where no fact at all says that it
-/// read nothing.
+/// **Two faces tangent at a vertex, whose corners tier 3 read and keeps no
+/// side of** ([`crate::tied_faces`]), and why ([`NoSide`]). No record at all
+/// says that it read no such corners there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CornersApart {
+pub struct CornersWithNoSide {
     /// The two faces.
     pub faces: [FaceKey; 2],
-    /// The two edges both corners lie between.
-    pub edges: [EdgeKey; 2],
+    /// The two edges of each one's corner, in the faces' order.
+    pub edges: [[EdgeKey; 2]; 2],
+    /// Why no side is kept.
+    pub why: NoSide,
+}
+
+/// Why tier 3 keeps no side of two corners it read ([`CornersWithNoSide`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoSide {
+    /// **There is none to keep**: both lie between the same two edges, each
+    /// one's extent is decided, and they share no sector: one is the rest of
+    /// the turn the other leaves, so the faces leave the vertex along no
+    /// common direction but the edges'.
+    Apart,
+    /// They share a sector, and which side the second stands on over it was
+    /// not read.
+    Unread,
 }
 
 /// What a rim of the sector two tied faces share read as ([`TiedFaces`]).
@@ -234,11 +247,13 @@ pub struct CornersApart {
 pub enum SectorRim {
     /// A crease both faces share, that closes at the vertex: both hold it.
     Crease(EdgeKey),
-    /// An edge of one or both along which the two stand within ε of each
-    /// other over that edge as trimmed: the side is the crease's at the
-    /// other rim, and a reader that needs a depth here reads its own.
+    /// An edge of one or both along whose tangent the relative curvature, as
+    /// a sagitta over that edge's length, reads Zero. The side is the
+    /// crease's at the other rim. It says nothing of where a bent edge goes
+    /// off its tangent, so a reader that needs the two apart reads it.
     Zero,
-    /// An edge along which the two were decided apart, on the kept side.
+    /// An edge along whose tangent that sagitta was decided off zero, on the
+    /// kept side.
     Decided,
 }
 
@@ -249,15 +264,8 @@ impl<T: geom_core::Real> TiedFaces<T> {
         self.faces
     }
 
-    /// Each of [`Self::faces`]' corners, in their order: the half-edges
-    /// leaving the vertex along the edge the face's loop leaves by and the
-    /// edge it arrives by.
-    #[must_use]
-    pub fn sides(&self) -> [[HalfEdgeKey; 2]; 2] {
-        self.sides
-    }
-
-    /// The edges of [`Self::sides`], in their order.
+    /// Each of [`Self::faces`]' corners, in their order: the edge the face's
+    /// loop leaves the vertex by and the edge it arrives by.
     #[must_use]
     pub fn edges(&self) -> [[EdgeKey; 2]; 2] {
         self.edges
@@ -281,13 +289,6 @@ impl<T: geom_core::Real> TiedFaces<T> {
     pub fn rims(&self) -> [SectorRim; 2] {
         self.rims
     }
-
-    /// The arm the side was read at: the least extent from below of the
-    /// two corners' edges.
-    #[must_use]
-    pub fn arm(&self) -> Lever<T> {
-        self.arm
-    }
 }
 
 /// Tier 3's kept facts on one body (module docs), at the body's scalar:
@@ -302,9 +303,8 @@ pub struct Tier3Facts<T: geom_core::Real> {
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
     /// **Each vertex's tied faces**, one per sector two faces share.
     tied_faces: SecondaryMap<VertexKey, Vec<TiedFaces<T>>>,
-    /// **Each vertex's pairs of corners read to share no sector**
-    /// ([`CornersApart`]).
-    corners_apart: SecondaryMap<VertexKey, Vec<CornersApart>>,
+    /// **Each vertex's pairs of corners read with no side kept**.
+    no_side: SecondaryMap<VertexKey, Vec<CornersWithNoSide>>,
     /// **Each plane face's line edges check 5 read on its plane**
     /// (`crate::validate::edge_on_plane`): each within ε of the plane over
     /// its span, at every member at the body's scalar, with the residual
@@ -381,7 +381,7 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             singular: SecondaryMap::new(),
             ties: SecondaryMap::new(),
             tied_faces: SecondaryMap::new(),
-            corners_apart: SecondaryMap::new(),
+            no_side: SecondaryMap::new(),
             on_plane: SecondaryMap::new(),
             vertices_on_plane: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
@@ -488,8 +488,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties[vertex].push(tie);
     }
 
-    pub(crate) fn keep_corners_apart(&mut self, vertex: VertexKey, pair: CornersApart) {
-        keep_once(&mut self.corners_apart, vertex, pair);
+    pub(crate) fn keep_no_side(&mut self, vertex: VertexKey, pair: CornersWithNoSide) {
+        keep_once(&mut self.no_side, vertex, pair);
     }
 
     pub(crate) fn keep_tied_faces(&mut self, vertex: VertexKey, pair: TiedFaces<T>) {
@@ -552,7 +552,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             singular,
             ties,
             tied_faces,
-            corners_apart,
+            no_side,
             on_plane,
             vertices_on_plane,
             end_pins,
@@ -617,22 +617,22 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 .collect();
             grafted.ties.insert(vertex(v), ties);
         }
-        for (v, pairs) in corners_apart {
+        for (v, pairs) in no_side {
             let pairs = pairs
                 .iter()
-                .map(|pair| CornersApart {
+                .map(|pair| CornersWithNoSide {
                     faces: pair.faces.map(face),
-                    edges: pair.edges.map(edge),
+                    edges: pair.edges.map(|corner| corner.map(edge)),
+                    why: pair.why,
                 })
                 .collect();
-            grafted.corners_apart.insert(vertex(v), pairs);
+            grafted.no_side.insert(vertex(v), pairs);
         }
         for (v, pairs) in tied_faces {
             let pairs = pairs
                 .iter()
                 .map(|pair| TiedFaces {
                     faces: pair.faces.map(face),
-                    sides: pair.sides.map(|corner| corner.map(side)),
                     edges: pair.edges.map(|corner| corner.map(edge)),
                     rims: pair.rims.map(|rim| match rim {
                         SectorRim::Crease(e) => SectorRim::Crease(edge(e)),
@@ -671,7 +671,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             singular,
             ties,
             tied_faces,
-            corners_apart,
+            no_side,
             on_plane,
             vertices_on_plane,
             end_pins,
@@ -683,7 +683,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         into(&mut self.singular, singular);
         into(&mut self.ties, ties);
         into(&mut self.tied_faces, tied_faces);
-        into(&mut self.corners_apart, corners_apart);
+        into(&mut self.no_side, no_side);
         into(&mut self.on_plane, on_plane);
         into(&mut self.vertices_on_plane, vertices_on_plane);
         into(&mut self.end_pins, end_pins);
@@ -700,8 +700,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// the edge it arrived along. Its edges swap with them, and the
     /// directions from the first side to the second turn over. A tied pair
     /// of faces is moved the same way: its normal is the image face's
-    /// outward one, so the side it is read on stands, its corners' sides are
-    /// mates in the other order, and its rims, counterclockwise about that
+    /// outward one, so the side it is read on stands, each corner's loop leaves
+    /// by the edge it arrived by, and its rims, counterclockwise about that
     /// normal, change places. A fact of
     /// an edge's start and end (its end pins, where its faces close) is of
     /// its curve's ends, and holds as it stands: the image's curve keeps its
@@ -753,10 +753,6 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         for (_, pairs) in &mut moved.tied_faces {
             for pair in pairs {
                 pair.normal = map.transform_vec(pair.normal);
-                for corner in &mut pair.sides {
-                    let [out, back] = *corner;
-                    *corner = [mate(back)?, mate(out)?];
-                }
                 pair.edges = pair.edges.map(|[out, back]| [back, out]);
                 pair.rims = [pair.rims[1], pair.rims[0]];
             }
@@ -797,11 +793,19 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.tied_faces.get(vertex).map_or(&[], Vec::as_slice)
     }
 
-    /// `vertex`'s pairs of faces tangent between the same two edges whose
-    /// corners share no sector.
+    /// `vertex`'s pairs of tangent faces whose corners were read and no side
+    /// kept.
     #[must_use]
-    pub fn corners_apart(&self, vertex: VertexKey) -> &[CornersApart] {
-        self.corners_apart.get(vertex).map_or(&[], Vec::as_slice)
+    pub fn corners_with_no_side(&self, vertex: VertexKey) -> &[CornersWithNoSide] {
+        self.no_side.get(vertex).map_or(&[], Vec::as_slice)
+    }
+
+    /// [`Self::tied_faces`], for a row that states what a rim read.
+    #[cfg(test)]
+    pub(crate) fn tied_faces_mut(&mut self, vertex: VertexKey) -> &mut [TiedFaces<T>] {
+        self.tied_faces
+            .get_mut(vertex)
+            .map_or(&mut [], Vec::as_mut_slice)
     }
 
     /// `vertex`'s ties: empty where no two of its sides leave it along

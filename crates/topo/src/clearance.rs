@@ -1416,9 +1416,11 @@ pub enum EngineRefusal {
     /// **A side the question proved is the other one than tier 3's verdict
     /// holds there**: across a creased edge, whose turn check 4 read, or at
     /// a vertex the two are tangent at ([`crate::TiedFaces`]). The question
-    /// reads both from the verdict and decides neither, so the two disagreeing is
-    /// a defect in one of the readings, never a property of the body a
-    /// tolerance moves.
+    /// reads both from the verdict and decides neither. The two disagree by
+    /// a defect in one of the readings, or, at a vertex, where the crease
+    /// that gave the side closes by a slope within the band: its sign is the
+    /// crease's to within ε, and the question proves a side with no band.
+    /// Then a tolerance or a move changes it.
     TurnContradicted {
         /// The face the pair's first cell is of.
         a: FaceKey,
@@ -1862,7 +1864,7 @@ impl EngineRefusal {
                 write!(
                     f,
                     " leave their shared {} the other way than the body's own validity check \
-                     read there, which is a defect in one of the two readings",
+                     read there, so one of the two readings is wrong",
                     shared.payload()
                 )
             }

@@ -16,24 +16,33 @@
 //! sign to within ε and no size, so nothing is computed from it. An *open*
 //! rim is decided, as the sagitta the relative curvature makes along it.
 //!
-//! **An open rim beside a crease that closes may read Zero.** Its sagitta is
-//! then within the band over the rim's edge as trimmed, its extent read from
-//! above, so the most the wrong side could reach along it is within ε. The
-//! crease gives the side, and the fact says that the rim read Zero
-//! ([`crate::SectorRim::Zero`]).
+//! **What that sagitta measures** is the curvature along the rim's tangent at
+//! the vertex, `κ·s²/2` over the rim's length `s`: which way the faces bend
+//! off each other there, at second order. It is no bound on how far they
+//! part, or on how far one reaches past the other: a bent rim leaves its
+//! tangent, and past second order the faces go where they go. What the two
+//! do over the whole of an edge is the embedding question's to prove.
 //!
-//! **Two corners between the same two edges that share no sector** are kept as
-//! that ([`crate::CornersApart`]): one is the rest of the turn the other
-//! leaves, so the faces leave the vertex along no common direction but the
-//! edges', and a crease is read along each. A reader told so by nothing would
-//! take the pair for one no reading answered.
+//! **An open rim beside a crease that closes may read Zero**, over the rim's
+//! own length from above. The crease gives the side, and the fact says that
+//! the rim read Zero ([`crate::SectorRim::Zero`]), so the question holds the
+//! two apart along it for itself.
+//!
+//! **Corners read and left with no side** are kept as that
+//! ([`crate::CornersWithNoSide`]), so that a reader who finds no side can
+//! tell why. Two between the same two edges that share no sector have none to
+//! keep: one is the rest of the turn the other leaves, so the faces leave the
+//! vertex along no common direction but the edges'. Two that share a sector
+//! no reading answered over have a side that was not read.
 //!
 //! **What refuses** ([`TiedFacesRefused`]) is only what was read and found
 //! wrong: a relative curvature decided of two signs in one sector (the faces
-//! cross), and one decided Zero with no crease to give the side (they stand
-//! within the band of each other).
+//! cross), and one decided Zero with no crease to give the side (nothing at
+//! second order parts them there, over the whole of the direction's rims).
+//! So a sector between two open rims each too short to part the faces is
+//! refused, though the body may be valid.
 //!
-//! **What is not answered keeps no fact and refuses nothing**; the embedding
+//! **What is not answered keeps no side and refuses nothing**; the embedding
 //! question, finding none, refuses there and names the vertex:
 //! - a reading in band, of the tangency, of a ray's place or of a curvature;
 //! - a shared crease that closes at order two, that check 4 read apart up to
@@ -41,7 +50,10 @@
 //! - a shared edge that is a cusp or a seam, whose class is the side
 //!   ([`crate::EdgeClass`]);
 //! - a direction inside the sector the two read Zero along beside a crease,
-//!   which gives the side beside itself and not past that direction;
+//!   which gives the side beside itself and not past that direction, so a
+//!   sector of half a turn or more past a crease never keeps one: the form
+//!   is zero along the crease's own direction turned round;
+//! - a curvature decided against the crease's side in the wedge beside it;
 //! - two edges on one carrier that are not one shared edge, at a rim: a
 //!   coincidence, handed on by [`crate::tied_vertex`];
 //! - a face with no certified bend or normal at the vertex: a spline's, or
@@ -57,41 +69,42 @@ use geom_core::{Band, Decide, Margin, Sign, Vec3};
 use crate::body::Body;
 use crate::bound_side::{FaceBend, WedgeForm};
 use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
-use crate::rest_facts::{CornersApart, SectorRim, TiedFaces, Tier3Facts};
+use crate::rest_facts::{CornersWithNoSide, NoSide, SectorRim, TiedFaces, Tier3Facts};
 use crate::tied_vertex::{Leaving, leaving, tied};
 
 /// Why tier 3 refused two faces tangent at a vertex
 /// ([`crate::ValidationError::TiedFacesUnparted`]).
 ///
-/// **Not carried to the façade's curated list, by decision**
-/// (`scripts/payload-rung-sweep.py` names this rung; the disposition table
-/// cites this paragraph), as [`crate::TieRefused`] is not. The falsifier is
-/// a Python caller who must tell the two apart: one is a defect report, the
-/// other two faces to move apart, and today that caller reads which one out
-/// of the sentence.
+/// **Not on the façade's curated list**
+/// (`scripts/payload-rung-sweep.py` cites this paragraph): both words of it
+/// reach a Python caller in the finding's sentence, and none has had to
+/// branch on them. One that must, a script that reports a crossing and moves
+/// faces that nearly touch, is the reason to carry it
+/// (`work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TiedFacesRefused {
     /// The second stands on both sides of the first in the sector they share:
     /// their relative curvature is decided of two signs there.
     Cross,
-    /// The two stand within the band of each other along a direction they
-    /// share, over its edge or the sector's arm, with no shared crease there
-    /// to say which side the second is on.
+    /// Nothing at second order parts the two along a direction they share,
+    /// over the whole of the rims beside it, with no shared crease there to
+    /// say which side the second is on.
     Narrow,
 }
 
 /// What a sector two corners share came to, or that they share none.
 enum Read<T: geom_core::Real> {
     Kept(TiedFaces<T>),
-    Apart(CornersApart),
+    NoSide(CornersWithNoSide),
     Refused(TiedFacesRefused),
 }
 
 /// **A reading that did not answer**: in band, or of nothing this module
 /// reads. Every reading propagates it, and it ends in one of two places,
-/// each keeping no fact and refusing nothing: a sector's own readings in
-/// [`one_side`], where one decided crossing outweighs it, and all before
-/// them in [`tied_faces_errors`].
+/// each keeping no side and refusing nothing: a sector's own readings in
+/// [`one_side`], and all before them in [`tied_faces_errors`]. In the first,
+/// a crossing among the readings taken before it stands: two rims decided on
+/// two sides cross whatever lies between them.
 ///
 /// **An in-band reading's escalation stays on the record though no fact is
 /// kept.** The pair passes tier 3 here, but over a box some member may
@@ -173,6 +186,12 @@ impl<T: Decide> Corner<T> {
     }
 
     /// Where `d` lies against it.
+    ///
+    /// Not [`crate::validate::wedge_holds_named`]'s question, though it is a
+    /// corner's too: that asks whether another side stands strictly inside,
+    /// at that side's own length, and refuses or is handed a side along a
+    /// bound. This tells a ray along each bound from one off it, which is
+    /// what a rim is, by the reading that ties two edges ([`tied`]).
     fn place(&self, d: &Leaving<T>, m: Vec3<T>, band: Band) -> Answer<Place> {
         let [first, last] = &self.rays;
         let from = turn(first, d, m, band)?;
@@ -209,6 +228,15 @@ impl<T: Decide> Rim<T> {
     /// The rim's direction.
     fn ray(&self) -> Option<&Leaving<T>> {
         self.edges.iter().flatten().next()
+    }
+
+    /// How far it runs along `ray`, its own, from above: the longer of two
+    /// edges that leave along it.
+    fn reach(&self, ray: &Leaving<T>) -> geom_core::Lever<T> {
+        self.edges
+            .iter()
+            .flatten()
+            .fold(ray.reach, |l, x| l.max(x.reach))
     }
 }
 
@@ -253,14 +281,60 @@ fn shared_sectors<T: Decide>(
     }
 }
 
-/// **The two edges two corners both lie between**, `None` where either has
-/// one of its own. A [`Corner`]'s turn is decided, neither none nor whole, so
-/// two such corners sharing no sector are one the rest of the other's turn;
-/// two that meet along a third edge's ray are not of this kind.
-fn same_two_edges<T: geom_core::Real>(a: &Corner<T>, b: &Corner<T>) -> Option<[crate::EdgeKey; 2]> {
-    let [x, y] = a.rays.map(|l| l.edge);
-    let other = b.rays.map(|l| l.edge);
-    (other == [x, y] || other == [y, x]).then_some([x, y])
+/// **Whether two corners both lie between the same two edges.** A
+/// [`Corner`]'s turn is decided, neither none nor whole, so two such corners
+/// sharing no sector are one the rest of the other's turn; two that meet
+/// along a third edge's ray are not of this kind.
+fn same_two_edges<T: geom_core::Real>(a: &Corner<T>, b: &Corner<T>) -> bool {
+    let ([x, y], other) = (a.rays.map(|l| l.edge), b.rays.map(|l| l.edge));
+    other == [x, y] || other == [y, x]
+}
+
+/// **The side of the first of two faces the second stands on beside a crease
+/// they share and close at**, along the first's outward normal. Both corners
+/// stand on one side of it, so the faces close folded: material between them
+/// where it is convex, and the second behind the first; void where it is
+/// concave.
+pub(crate) fn beside_a_crease(convexity: geom_brep::Convexity) -> Sign {
+    match convexity {
+        geom_brep::Convexity::Convex => Sign::Negative,
+        geom_brep::Convexity::Concave => Sign::Positive,
+    }
+}
+
+/// How two tangent faces' outward normals stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Normals {
+    Alike,
+    Opposed,
+}
+
+/// **Whether two faces are tangent at a vertex, and how their unit normals
+/// `ma` and `mb` stand there**: the sine between them Zero over the least
+/// extent of their corners' edges from below, `arm`, and from above,
+/// `reach`. [`Blank`] for two that meet at an angle, and in band.
+fn tangent<T: Decide>(
+    [ma, mb]: [Vec3<T>; 2],
+    [arm, reach]: [geom_core::Lever<T>; 2],
+    band: Band,
+) -> Answer<Normals> {
+    let sine = geom_brep::decide_at_lever(
+        ("tied_faces_plane", "tied_faces_plane_straddle"),
+        geom_brep::LeverBounds::Between {
+            below: arm,
+            above: reach,
+        },
+        |l| Margin::levered(ma.cross(mb).norm(), l),
+        band,
+    )?;
+    if sine.sign != Sign::Zero {
+        return Err(Blank);
+    }
+    match sign("tied_faces_sense", Margin::levered(ma.dot(mb), arm), band)? {
+        Sign::Positive => Ok(Normals::Alike),
+        Sign::Negative => Ok(Normals::Opposed),
+        Sign::Zero => Err(Blank),
+    }
 }
 
 /// What a rim says of the side.
@@ -272,6 +346,15 @@ enum RimRead {
     Open(Sign),
     /// A direction inside the sector, cut there only to read it.
     Inner(Sign),
+}
+
+impl RimRead {
+    /// The sign it gives.
+    fn sign(self) -> Sign {
+        match self {
+            Self::Crease(_, sign) | Self::Open(sign) | Self::Inner(sign) => sign,
+        }
+    }
 }
 
 /// **The one side over a sector's wedges**, or why there is none: the rims
@@ -343,7 +426,7 @@ pub(crate) fn tied_faces_errors<T: geom::StoresFoot>(
                 for read in tied_faces(body, vertex, a, b, band, facts).unwrap_or_default() {
                     match read {
                         Read::Kept(tie) => facts.keep_tied_faces(vertex, tie),
-                        Read::Apart(pair) => facts.keep_corners_apart(vertex, pair),
+                        Read::NoSide(pair) => facts.keep_no_side(vertex, pair),
                         Read::Refused(cause) => {
                             errors.push(crate::ValidationError::TiedFacesUnparted {
                                 vertex,
@@ -387,38 +470,31 @@ fn tied_faces<T: geom::StoresFoot>(
     let (ma, mb) = (normal(fa)?, normal(fb)?);
     let arm = [ab, bo, bb].iter().fold(ao.extent, |l, x| l.min(x.extent));
     let reach = [ab, bo, bb].iter().fold(ao.reach, |l, x| l.min(x.reach));
-    let levers = geom_brep::LeverBounds::Between {
-        below: arm,
-        above: reach,
-    };
-    let tangent = geom_brep::decide_at_lever(
-        ("tied_faces_plane", "tied_faces_plane_straddle"),
-        levers,
-        |l| Margin::levered(ma.cross(mb).norm(), l),
-        band,
-    );
-    if tangent?.sign != Sign::Zero {
-        return Err(Blank);
-    }
     // About `a`'s normal: `b`'s corner turns the other way where the two
     // normals are opposed.
-    let opposed = match sign("tied_faces_sense", Margin::levered(ma.dot(mb), arm), band)? {
-        Sign::Positive => false,
-        Sign::Negative => true,
-        Sign::Zero => return Err(Blank),
-    };
+    let opposed = tangent([ma, mb], [arm, reach], band)? == Normals::Opposed;
     let (b0, b1) = if opposed { (bb, bo) } else { (bo, bb) };
     let (a, b) = (Corner::of(ao, ab, ma, band)?, Corner::of(b0, b1, ma, band)?);
     let sectors = shared_sectors(&a, &b, ma, band)?;
+    let edges = [[ao.edge, ab.edge], [bo.edge, bb.edge]];
+    let no_side = |why| {
+        Ok(vec![Read::NoSide(CornersWithNoSide {
+            faces: [fa, fb],
+            edges,
+            why,
+        })])
+    };
     if sectors.is_empty() {
-        let edges = same_two_edges(&a, &b).ok_or(Blank)?;
-        let faces = [fa, fb];
-        return Ok(vec![Read::Apart(CornersApart { faces, edges })]);
+        return if same_two_edges(&a, &b) {
+            no_side(NoSide::Apart)
+        } else {
+            Err(Blank)
+        };
     }
     let p = crate::readback::vertex_point(body, vertex).map_err(|_| Blank)?;
     let (ka, kb) = (FaceBend::at(sa, ra.sense, p), FaceBend::at(sb, rb.sense, p));
     if matches!(ka, FaceBend::Fitted) || matches!(kb, FaceBend::Fitted) {
-        return Err(Blank);
+        return no_side(NoSide::Unread);
     }
     let sector = Sector {
         body,
@@ -430,17 +506,16 @@ fn tied_faces<T: geom::StoresFoot>(
     };
     let reads: Vec<_> = sectors.iter().map(|rims| sector.read(rims)).collect();
     Ok(match over_every_sector(reads) {
+        Ok(sided) if sided.is_empty() => return no_side(NoSide::Unread),
         Ok(sided) => sided
             .into_iter()
             .map(|(side, rims)| {
                 Read::Kept(TiedFaces {
                     faces: [fa, fb],
-                    sides: [[a_out, a_back], [b_out, b_back]],
-                    edges: [[ao.edge, ab.edge], [bo.edge, bb.edge]],
+                    edges,
                     normal: ma,
                     side,
                     rims,
-                    arm,
                 })
             })
             .collect(),
@@ -486,6 +561,9 @@ struct Cut<T: geom_core::Real> {
     rims: [RimRead; 2],
     /// What its two rims say, then every ray inside it.
     reads: Vec<Answer<RimRead>>,
+    /// The longer of its two rims, from above: how far a Zero inside it must
+    /// hold.
+    reach: geom_core::Lever<T>,
 }
 
 /// A sector's side and what each rim said.
@@ -499,20 +577,35 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
             rays,
             ends,
             rims,
-            mut reads,
+            reads: mut said,
+            reach,
         }) = self.cut(first, last)
         else {
             return Ok(None);
         };
-        for (k, pair) in rays.windows(2).enumerate() {
-            // Beside a crease the mixed value is the crease's own, and check
-            // 4 decided it.
-            let beside = (k == 0 && matches!(rims[0], RimRead::Crease(..)))
-                || (ends && k + 2 == rays.len() && matches!(rims[1], RimRead::Crease(..)));
-            if !beside {
-                reads.push(self.middle([pair[0], pair[1]]).map(RimRead::Inner));
-            }
+        // What each ray said: the first rim, those inside, and the last rim
+        // where the rays end at it.
+        let mut along = vec![Ok(rims[0])];
+        along.extend_from_slice(&said[2..]);
+        if ends {
+            along.push(Ok(rims[1]));
         }
+        for (pair, signs) in rays.windows(2).zip(along.windows(2)) {
+            let wedge = [pair[0], pair[1]];
+            said.extend(match [signs[0], signs[1]] {
+                // Beside a crease the mixed value is the crease's own, which
+                // check 4 decided.
+                [Ok(RimRead::Crease(_, side)), _] | [_, Ok(RimRead::Crease(_, side))] => {
+                    self.against(wedge, side, reach).then_some(Err(Blank))
+                }
+                [Ok(x), Ok(y)] => Some(
+                    self.middle(wedge, [x.sign(), y.sign()], reach)
+                        .map(RimRead::Inner),
+                ),
+                _ => Some(Err(Blank)),
+            });
+        }
+        let reads = said;
         let Some(side) = one_side(&reads)? else {
             return Ok(None);
         };
@@ -536,10 +629,11 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
             Turn::Half => (vec![x.dir, quarter, y.dir], true),
             Turn::More => (vec![x.dir, quarter, -x.dir], false),
         };
+        let reach = first.reach(x).max(last.reach(y));
         let inner = rays[1..]
             .iter()
             .take(if ends { rays.len() - 2 } else { rays.len() - 1 })
-            .map(|&u| self.along(u, self.arm, None).map(RimRead::Inner));
+            .map(|&u| self.along(u, reach).map(RimRead::Inner));
         let reads = [Ok(rims[0]), Ok(rims[1])]
             .into_iter()
             .chain(inner)
@@ -549,6 +643,7 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
             ends,
             rims,
             reads,
+            reach,
         })
     }
 
@@ -563,20 +658,11 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
             }
         }
         let ray = rim.ray().ok_or(Blank)?;
-        // The rim's edge as trimmed: the longer of two that leave along it.
-        let reach = rim
-            .edges
-            .iter()
-            .flatten()
-            .fold(ray.reach, |l, x| l.max(x.reach));
-        self.along(ray.dir, self.arm, Some(reach))
-            .map(RimRead::Open)
+        self.along(ray.dir, rim.reach(ray)).map(RimRead::Open)
     }
 
     /// **A shared crease's side beside it**, where check 4 read it closing at
-    /// the vertex at order one. Both corners stand on one side of it, so the
-    /// faces close folded: material between them where it is convex, and the
-    /// second behind the first; void where it is concave.
+    /// the vertex at order one ([`beside_a_crease`]).
     fn crease(&self, x: &Leaving<T>) -> Answer<RimRead> {
         let Some(crate::EdgeClass::Crease(convexity)) = self.facts.class(x.edge) else {
             return Err(Blank);
@@ -590,42 +676,27 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
         if at != Some(geom_brep::contact::CloseOrder::First) {
             return Err(Blank);
         }
-        let side = match convexity {
-            geom_brep::Convexity::Convex => Sign::Negative,
-            geom_brep::Convexity::Concave => Sign::Positive,
-        };
-        Ok(RimRead::Crease(x.edge, side))
+        Ok(RimRead::Crease(x.edge, beside_a_crease(convexity)))
     }
 
-    /// **The relative curvature's sign along the unit `u`**, as its sagitta at
-    /// `below`; a Zero there stands only over `above` as well, where one is
-    /// given.
-    fn along(
-        &self,
-        u: Vec3<T>,
-        below: geom_core::Lever<T>,
-        above: Option<geom_core::Lever<T>>,
-    ) -> Answer<Sign> {
+    /// **The relative curvature's sign along the unit `u`**
+    /// ([`Self::sagitta`]).
+    fn along(&self, u: Vec3<T>, reach: geom_core::Lever<T>) -> Answer<Sign> {
         let [a, b] = self.bends;
-        self.sagitta(
-            crate::bound_side::parting_rise(a, b, self.normal, u).ok_or(Blank)?,
-            below,
-            above,
-        )
+        let kappa = crate::bound_side::parting_rise(a, b, self.normal, u).ok_or(Blank)?;
+        self.sagitta(kappa, reach)
     }
 
-    /// The sign of a relative curvature `kappa`, as [`Self::along`] reads it.
-    fn sagitta(
-        &self,
-        kappa: T,
-        below: geom_core::Lever<T>,
-        above: Option<geom_core::Lever<T>>,
-    ) -> Answer<Sign> {
+    /// **The sign of a relative curvature `kappa`**, as the sagitta it makes
+    /// over the sector's arm and over `reach`, how far the direction it is
+    /// read along is asked of: one sign at both, so a Zero is one over the
+    /// whole of it. [`Blank`] where the two differ.
+    fn sagitta(&self, kappa: T, reach: geom_core::Lever<T>) -> Answer<Sign> {
         geom_brep::decide_at_lever(
             ("tied_faces_side", "tied_faces_side_straddle"),
             geom_brep::LeverBounds::Between {
-                below,
-                above: above.unwrap_or(below),
+                below: self.arm,
+                above: reach.max(self.arm),
             },
             |l| Margin::sagitta(kappa, l),
             self.band,
@@ -634,21 +705,44 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
         .map_err(Blank::from)
     }
 
-    /// **The form's sign inside a wedge** under half a turn. A
-    /// mixed value with the rims, or Zero, keeps theirs, and one decided
-    /// against them is read at the direction the form turns at
-    /// ([`WedgeForm::least`]). One in band keeps theirs where the form's
-    /// bound from their side is decided ([`WedgeForm::floor`]).
-    fn middle(&self, wedge: [Vec3<T>; 2]) -> Answer<Sign> {
+    /// The form over `wedge`.
+    fn form(&self, wedge: [Vec3<T>; 2]) -> Answer<WedgeForm<T>> {
         let [a, b] = self.bends;
-        let form = WedgeForm::over(a, b, self.normal, wedge).ok_or(Blank)?;
-        let rim = self.sagitta(form.rims[0], self.arm, None)?;
-        match self.sagitta(form.mixed, self.arm, None) {
+        WedgeForm::over(a, b, self.normal, wedge).ok_or(Blank)
+    }
+
+    /// **Whether the form is decided against `side` in a wedge beside a
+    /// crease that gives it**: the crease's slope, a sign to within ε, and
+    /// the curvature a decided amount in from it are then two readings that
+    /// disagree. One that does not answer is not against it.
+    fn against(&self, wedge: [Vec3<T>; 2], side: Sign, reach: geom_core::Lever<T>) -> bool {
+        self.form(wedge)
+            .and_then(|form| self.sagitta(form.mixed, reach))
+            .is_ok_and(|mixed| mixed == side.flip())
+    }
+
+    /// **The form's sign inside a wedge** under half a turn, whose two rays
+    /// read `rays`. They read one sign, or one of them Zero, or both; two
+    /// signs are a crossing already. The mixed value with that sign, or
+    /// Zero, keeps it. One decided against it is read at the direction the
+    /// form turns at ([`WedgeForm::least`]), whichever ray read which. One in
+    /// band keeps it where the form's bound from its side is decided
+    /// ([`WedgeForm::floor`]).
+    fn middle(
+        &self,
+        wedge: [Vec3<T>; 2],
+        rays: [Sign; 2],
+        reach: geom_core::Lever<T>,
+    ) -> Answer<Sign> {
+        let form = self.form(wedge)?;
+        let [x, y] = rays;
+        let rim = if x == Sign::Zero { y } else { x };
+        match self.sagitta(form.mixed, reach) {
             Ok(Sign::Zero) => Ok(rim),
             Ok(mixed) if mixed == rim || rim == Sign::Zero => Ok(mixed),
-            Ok(_) => self.sagitta(form.least(), self.arm, None),
+            Ok(_) => self.sagitta(form.least(), reach),
             Err(Blank) => {
-                let within = self.sagitta(form.floor(rim), self.arm, None)?;
+                let within = self.sagitta(form.floor(rim), reach)?;
                 (within == rim && rim != Sign::Zero)
                     .then_some(rim)
                     .ok_or(Blank)
@@ -708,6 +802,53 @@ mod rows {
     /// at, `None` where its ends were not read.
     type CreaseRead = (Convexity, Option<Option<CloseOrder>>);
 
+    /// Check 4's verdict of a crease read so, its start the vertex.
+    fn crease_read((convexity, order): CreaseRead) -> geom_brep::WedgeVerdict {
+        geom_brep::WedgeVerdict::Crease {
+            convexity,
+            margin: geom_core::MarginDiag::value(1.0),
+            closes: order.map(|start| CreaseCloses { start, end: None }),
+        }
+    }
+
+    /// The sector of `q` between open rims `lengths` metres long, read over
+    /// `arm`, at both scalars, which answer alike.
+    fn sectors_read(
+        q: [f64; 3],
+        (from, to): (f64, f64),
+        arm: f64,
+        lengths: [f64; 2],
+    ) -> Result<Option<Sided>, TiedFacesRefused> {
+        fn at<T: geom::StoresFoot>(
+            q: [f64; 3],
+            rims: [(f64, f64); 2],
+            arm: f64,
+        ) -> Result<Option<Sided>, TiedFacesRefused> {
+            let (body, facts) = (crate::Body::<T>::new(), Tier3Facts::<T>::default());
+            let [first, last] = rims;
+            Sector {
+                body: &body,
+                bends: [FaceBend::Plane, bend(q)],
+                normal: Vec3::unit_z(),
+                arm: lever(arm),
+                band: band(),
+                facts: &facts,
+            }
+            .read(&[
+                Rim {
+                    edges: [Some(leaving(1, first.0, first.1)), None],
+                },
+                Rim {
+                    edges: [None, Some(leaving(2, last.0, last.1))],
+                },
+            ])
+        }
+        let rims = [(from, lengths[0]), (to, lengths[1])];
+        let (one, boxed) = (at::<f64>(q, rims, arm), at::<Interval>(q, rims, arm));
+        assert_eq!(one, boxed, "{q:?} over {rims:?} at {arm}");
+        one
+    }
+
     /// The sector from the angle `from` to `to`, `sized` metres its arm,
     /// between the plane `z = 0` and a second face past it by `q`; its rims
     /// the creases `1` and `2` where `creases` gives them, else an edge of
@@ -724,14 +865,7 @@ mod rows {
             let Some((convexity, order)) = crease else {
                 continue;
             };
-            facts.keep_wedge(
-                edge(k),
-                geom_brep::WedgeVerdict::Crease {
-                    convexity,
-                    margin: geom_core::MarginDiag::value(1.0),
-                    closes: order.map(|start| CreaseCloses { start, end: None }),
-                },
-            );
+            facts.keep_wedge(edge(k), crease_read((convexity, order)));
         }
         let (first, last) = (leaving(1, from, sized), leaving(2, to, long));
         let rims = [
@@ -1029,6 +1163,176 @@ mod rows {
         }
     }
 
+    /// **A Zero inside a sector refuses only where it holds over the rims'
+    /// own length**: the arm is the least of the two corners' edges, one of
+    /// which may bound no part of the sector. Two forms that bend 100 and 10
+    /// per metre along their rims and 0.1 between, over rims a metre long and
+    /// an arm at which 0.1 reads Zero, keep no fact; with the rims that short
+    /// too, they are refused. Red if the arm alone is asked, or the rims'
+    /// Zero is taken for the inside's.
+    #[test]
+    fn a_zero_inside_refuses_only_over_the_rims_own_length() {
+        // The arm: 0.1/m reads half the band's zero over it.
+        let arm = (band().zero() / 0.1_f64).sqrt();
+        // Over a quarter turn, `b₀b₂ − b₁²` made 0.1 at the turning point.
+        let (b0, b2) = (100.0_f64, 10.0_f64);
+        let b1 = {
+            let at = |b1: f64| {
+                let (x, y) = (b2 - b1, b0 - b1);
+                (b0 * x * x + 2.0 * b1 * x * y + b2 * y * y) / (x * x + y * y)
+            };
+            let (mut lo, mut hi) = (-(b0 * b2).sqrt(), 0.0);
+            for _ in 0..200 {
+                let mid = 0.5 * (lo + hi);
+                if at(mid) < 0.1 { lo = mid } else { hi = mid }
+            }
+            hi
+        };
+        let over = |rims: f64| sectors_read([b0, b1, b2], (0.0, PI / 2.0), arm, [rims; 2]);
+        assert_eq!(over(1.0), Ok(None), "they part by 5 cm at a metre");
+        assert_eq!(over(arm), Err(TiedFacesRefused::Narrow));
+    }
+
+    /// **A form of one sign is no crossing whichever rim is read first**:
+    /// `z·x² − 2m·xy + y²`, its first rim Zero and its mixed value decided
+    /// against its other, of one sign for `m² < z` and turning within the
+    /// band otherwise; and `sin²(θ − d)` lifted off zero, near a rim. Neither
+    /// is decided of two signs, so neither is a crossing, and both orders of
+    /// the rims answer alike. A dip decided past the band is one, either way
+    /// round. Red if a mixed value stands for a side beside a rim that read
+    /// Zero.
+    #[test]
+    fn a_form_not_decided_of_two_signs_is_no_crossing_either_way_round() {
+        let quarter = (0.0, PI / 2.0);
+        let both = |[a, b, c]: [f64; 3]| {
+            let (one, other) = (
+                read([a, b, c], quarter, 1.0, None),
+                read([c, b, a], quarter, 1.0, None),
+            );
+            assert_eq!(one, other, "[{a:e}, {b:e}, {c:e}] and its mirror image");
+            one
+        };
+        let zero = curving(0.5 * band().zero());
+        for m in [0.5 * zero.sqrt(), 0.99 * zero.sqrt()] {
+            assert_ne!(both([zero, -m, 1.0]), Err(TiedFacesRefused::Cross), "{m:e}");
+        }
+        for lift in [0.0, zero] {
+            for d in [0.1 * zero.sqrt(), 0.9 * zero.sqrt()] {
+                let (s, c) = d.sin_cos();
+                let q = [s * s + lift, -s * c, c * c + lift];
+                assert_ne!(both(q), Err(TiedFacesRefused::Cross), "{d:e} up {lift:e}");
+            }
+        }
+        // Dips by `m²` below zero beside a rim that reads Zero.
+        let m = curving(3.0 * band().escalate()).sqrt();
+        assert_eq!(both([zero, -m, 1.0]), Err(TiedFacesRefused::Cross));
+    }
+
+    /// **A curvature decided against the crease's side beside it keeps no
+    /// fact**: the crease's slope, a sign to within ε, and the bend just
+    /// inside it disagree, and neither is taken over the other. Undecided, it
+    /// is not against it. Red if the wedge beside a crease goes unasked, or
+    /// an undecided one is taken for a disagreement.
+    #[test]
+    fn a_curvature_decided_against_the_crease_keeps_no_fact() {
+        let concave = Some((Convexity::Concave, CLOSED));
+        let to = 0.7_f64;
+        // Zero along the crease, 1/m along the rim, `b₁` between.
+        let at = |b1: f64| {
+            let (s, c) = to.sin_cos();
+            // `u₀ = x̂`, `u₁ = (c, s)`: `q(u₀, u₁) = b·s`, `q(u₁) = 1`.
+            let b = b1 / s;
+            read(
+                [0.0, b, (1.0 - 2.0 * b * c * s) / (s * s)],
+                (0.0, to),
+                1.0,
+                concave,
+            )
+        };
+        let kept = Ok(Some((
+            Sign::Positive,
+            [SectorRim::Crease(edge(1)), SectorRim::Decided],
+        )));
+        let past = curving(4.0 * band().escalate());
+        assert_eq!(at(past), kept);
+        assert_eq!(at(-past), Ok(None));
+        let within = curving(band().zero());
+        assert_eq!(at(-within), kept, "not decided against it");
+    }
+
+    /// **Two faces are tangent only where their normals' sine reads Zero over
+    /// the corners' edges, from below and from above** ([`super::tangent`]),
+    /// alike or opposed: at an angle decided, in band, or Zero over the arm
+    /// and past it over the reach, they are no pair of this kind. Red if the
+    /// angle goes unasked, or the extent from above.
+    #[test]
+    fn two_faces_are_tangent_only_where_the_sine_is_zero_over_the_whole_extent() {
+        fn at<T: Decide>(angle: f64, opposed: bool, reach: f64) -> super::Answer<super::Normals> {
+            let way = if opposed { -1.0 } else { 1.0 };
+            let n = Vec3::new(angle.sin(), 0.0, way * angle.cos()).map(T::from_f64);
+            super::tangent([Vec3::unit_z(), n], [lever(1.0), lever(reach)], band())
+        }
+        use super::{Blank, Normals};
+        let (zero, escalate) = (band().zero(), band().escalate());
+        for (angle, reach, tangent) in [
+            (0.0, 1.0, true),
+            (0.5 * zero, 1.0, true),
+            (0.5 * (zero + escalate), 1.0, false),
+            (2.0 * escalate, 1.0, false),
+            (0.3, 1.0, false),
+            (0.5 * zero, 100.0, false),
+        ] {
+            for (opposed, normals) in [(false, Normals::Alike), (true, Normals::Opposed)] {
+                let want = if tangent { Ok(normals) } else { Err(Blank) };
+                assert_eq!(at::<f64>(angle, opposed, reach), want, "{angle:e}, {reach}");
+                assert_eq!(
+                    at::<Interval>(angle, opposed, reach),
+                    want,
+                    "{angle:e}, {reach}"
+                );
+            }
+        }
+    }
+
+    /// **A rim two edges leave along runs as far as the longer of them**: one
+    /// that reads Zero over the shorter and not over the longer keeps no
+    /// fact. Red if the shorter stands for both.
+    #[test]
+    fn a_rim_of_two_edges_runs_as_far_as_the_longer() {
+        fn at<T: geom::StoresFoot>(long: f64) -> Result<Option<Sided>, TiedFacesRefused> {
+            let (body, mut facts) = (crate::Body::<T>::new(), Tier3Facts::<T>::default());
+            facts.keep_wedge(edge(1), crease_read((Convexity::Concave, CLOSED)));
+            let to = 0.7_f64;
+            let m = curving(0.5 * band().zero()) / (2.0 * to.cos() * to.sin());
+            let (first, short) = (leaving(1, 0.0, 1.0), leaving(2, to, 1.0));
+            let rims = [
+                Rim {
+                    edges: [Some(first), Some(first)],
+                },
+                Rim {
+                    edges: [Some(short), Some(leaving(3, to, long))],
+                },
+            ];
+            Sector {
+                body: &body,
+                bends: [FaceBend::Plane, bend([0.0, m, 0.0])],
+                normal: Vec3::unit_z(),
+                arm: lever(1.0),
+                band: band(),
+                facts: &facts,
+            }
+            .read(&rims)
+        }
+        let kept = Ok(Some((
+            Sign::Positive,
+            [SectorRim::Crease(edge(1)), SectorRim::Zero],
+        )));
+        for (long, want) in [(1.0, kept), (10.0, Ok(None))] {
+            assert_eq!(at::<f64>(long), want, "{long} m");
+            assert_eq!(at::<Interval>(long), want, "{long} m, interval");
+        }
+    }
+
     /// **Two corners are read apart only where both extents are decided and
     /// they lie between the same two edges**: the quarter turn and the three
     /// quarters left, or two half turns, and at an angle just decided. An
@@ -1038,18 +1342,15 @@ mod rows {
     /// if an undecided extent is read, or the third edge's ray is passed.
     #[test]
     fn two_corners_are_apart_only_where_both_are_decided_between_the_same_edges() {
-        fn at<T: Decide>(
-            [e, f]: [f64; 2],
-            other: [(u64, f64); 2],
-        ) -> super::Answer<Option<[EdgeKey; 2]>> {
+        fn at<T: Decide>([e, f]: [f64; 2], other: [(u64, f64); 2]) -> super::Answer<bool> {
             let m = Vec3::unit_z();
             let a = Corner::<T>::of(leaving(1, e, 1.0), leaving(2, f, 1.0), m, band())?;
             let [from, to] = other.map(|(k, angle)| leaving(k, angle, 1.0));
             let b = Corner::<T>::of(from, to, m, band())?;
             let none = shared_sectors(&a, &b, m, band())?.is_empty();
-            Ok(super::same_two_edges(&a, &b).filter(|_| none))
+            Ok(none && super::same_two_edges(&a, &b))
         }
-        let apart = Ok(Some([edge(1), edge(2)]));
+        let apart = Ok(true);
         let (zero, escalate) = (band().zero(), band().escalate());
         for (a, b, want) in [
             ([0.0, PI / 2.0], [(2, PI / 2.0), (1, 0.0)], apart),
@@ -1066,9 +1367,9 @@ mod rows {
                 [(2, 0.5 * (zero + escalate)), (1, 0.0)],
                 Err(super::Blank),
             ),
-            ([0.0, 1.0], [(3, 1.0), (4, 2.0)], Ok(None)),
-            ([0.0, 1.0], [(2, 1.0), (4, 2.0)], Ok(None)),
-            ([0.0, 1.0], [(1, 0.0), (2, 1.0)], Ok(None)),
+            ([0.0, 1.0], [(3, 1.0), (4, 2.0)], Ok(false)),
+            ([0.0, 1.0], [(2, 1.0), (4, 2.0)], Ok(false)),
+            ([0.0, 1.0], [(1, 0.0), (2, 1.0)], Ok(false)),
         ] {
             assert_eq!(at::<f64>(a, b), want, "{a:?} {b:?}");
             assert_eq!(at::<Interval>(a, b), want, "{a:?} {b:?}, interval");

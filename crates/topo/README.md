@@ -751,8 +751,11 @@ it.
   which, as the sign of one quadratic form, their relative curvature. A
   crease that both share and that closes at the vertex is where the form
   is zero, and its class gives the side beside it. Tier 3 refuses only
-  what it reads as wrong: a form of two signs, or one within ε with no
-  crease to give the side. A reading that does not answer keeps no fact.
+  what it reads as wrong: a form of two signs, or one that reads zero, over
+  the length of the edges beside it, with no crease to give the side. A
+  reading that does not answer keeps no side, and tier 3 says so. Two
+  corners between the same two edges that share no sector have none to
+  keep: the tangency is the proof's.
   The question proves a side of its own and holds it to the one kept;
   another is a contradiction. *Not yet*: a corner of a spline face, which
   keeps no fact

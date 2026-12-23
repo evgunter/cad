@@ -445,9 +445,11 @@ impl<T: Decide> WedgeForm<T> {
 
     /// **The form's extreme inside the wedge**, where the mixed value stands
     /// against both rims': its value along the unit direction it turns at,
-    /// `(b₂ − b₁)u₀ + (b₀ − b₁)u₁`, where it is `b₀b₂ − b₁²` over that
-    /// direction's own scale. It has the rims' sign where the form is of one
-    /// sign over the wedge and the other where it is not.
+    /// `(b₂ − b₁)u₀ + (b₀ − b₁)u₁`, a point of the chord between the two
+    /// rays and not of the arc. Its sign is `b₀b₂ − b₁²`'s, so it is the
+    /// rims' exactly where the form is of one sign over the wedge; its size
+    /// is the form's there, which may be somewhat more than the least over
+    /// the arc.
     pub(crate) fn least(&self) -> T {
         let [b0, b2] = self.rims;
         let b1 = self.mixed * (T::one() + self.cos);

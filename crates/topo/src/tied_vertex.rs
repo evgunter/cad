@@ -573,7 +573,9 @@ pub(crate) fn one_carrier<T: geom::StoresFoot>(
 /// again at their far ends refused where its width is not decided past
 /// the band ([`lune`]). Where the
 /// pair is the corner of more than one face, every corner is read, and
-/// the horn kept is the face's that is the horn between them.
+/// the horn kept is the face's that is the horn between them. Then, from the
+/// corners gathered here, every pair of tangent faces
+/// ([`crate::tied_faces::tied_faces_errors`]).
 pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
     body: &Body<T>,
     band: Band,

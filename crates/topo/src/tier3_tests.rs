@@ -2218,11 +2218,11 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
 }
 
 /// One tied pair as [`tied_faces_at`] states it: the faces, each corner's
-/// half-edges, the way the second stands past the first, and the shared
+/// edges, the way the second stands past the first, and the shared
 /// creases among the rims.
 type TiedPairStated = (
     [crate::FaceKey; 2],
-    [[crate::HalfEdgeKey; 2]; 2],
+    [[crate::EdgeKey; 2]; 2],
     Vec3<f64>,
     Vec<crate::EdgeKey>,
 );
@@ -2234,7 +2234,7 @@ fn tied_faces_at(facts: &crate::Tier3Facts<f64>, vertex: crate::VertexKey) -> Ve
         .tied_faces(vertex)
         .iter()
         .map(|t| {
-            let ([a, b], [ca, cb]) = (t.faces(), t.sides());
+            let ([a, b], [ca, cb]) = (t.faces(), t.edges());
             let toward = match t.side() {
                 geom_core::Sign::Positive => t.normal(),
                 geom_core::Sign::Negative => -t.normal(),
@@ -2317,8 +2317,6 @@ fn tier_3_keeps_a_lens_s_walls_tied_at_its_nodes_and_the_fact_goes_with_the_body
         let mut nodes = 0;
         for (vertex, _) in body.vertices() {
             for t in kept.facts().tied_faces(vertex) {
-                let of = |he| body.get_half_edge(he).unwrap().edge;
-                assert_eq!(t.edges(), t.sides().map(|c| c.map(of)), "{what}");
                 // The rims run counterclockwise about the first's normal.
                 let away = t.rims().map(|rim| {
                     let crate::SectorRim::Crease(e) = rim else {
@@ -2346,6 +2344,61 @@ fn tier_3_keeps_a_lens_s_walls_tied_at_its_nodes_and_the_fact_goes_with_the_body
             }
         }
         assert_eq!(nodes, 2 * pieces, "{what}: a pair at each node");
+    }
+}
+
+/// **Row: what a rim read goes with the body, whichever it is.** The lens's
+/// kept pairs with their rims stated as a crease and one that read Zero, and
+/// as one decided and one Zero, on its mirror image and on the aggregate a
+/// graft makes of it. A mirror runs the rims the other way round and changes
+/// neither's reading; a graft names the crease by its new key and keeps the
+/// order. Red if either drops a rim's reading, or takes one for the other's.
+#[test]
+fn what_a_rim_read_goes_with_the_body() {
+    use crate::SectorRim::{Crease, Decided, Zero};
+    let tol = Tol::witness();
+    let lens = crate::node_lens::node_lens(1.0, 0.7, 0.0);
+    let kept = crate::geometric(&lens, tol).expect("the lens passes tier 3");
+    let mirror = geom_core::Affine3::from_parts(
+        geom_core::Mat3::from_cols(-Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()),
+        Vec3::zero(),
+    );
+    let mut dst = crate::Body::<f64>::new();
+    let keys = crate::graft_disjoint_all_keyed(&mut dst, &lens).expect("the lens grafts");
+    for zero_beside_a_crease in [true, false] {
+        let mut facts = kept.facts().clone();
+        let mut stated = Vec::new();
+        for (vertex, _) in lens.vertices() {
+            for (k, pair) in facts.tied_faces_mut(vertex).iter_mut().enumerate() {
+                let Crease(e) = pair.rims[0] else {
+                    panic!("a lens's rims are creases");
+                };
+                pair.rims = [
+                    if zero_beside_a_crease {
+                        Crease(e)
+                    } else {
+                        Decided
+                    },
+                    Zero,
+                ];
+                stated.push((vertex, k, e));
+            }
+        }
+        assert_eq!(stated.len(), 2, "a pair at each node");
+        let moved = facts.moved(&lens, &mirror, true).expect("the mirror image");
+        let grafted = facts.grafted_into(&lens, &dst, &keys);
+        for (vertex, k, e) in stated {
+            let first = |e| {
+                if zero_beside_a_crease {
+                    Crease(e)
+                } else {
+                    Decided
+                }
+            };
+            assert_eq!(moved.tied_faces(vertex)[k].rims(), [Zero, first(e)]);
+            let (v, e) = (keys.vertex(vertex).unwrap(), keys.edge(e).unwrap());
+            assert_eq!(grafted.tied_faces(v)[k].rims(), [first(e), Zero]);
+        }
     }
 }
 

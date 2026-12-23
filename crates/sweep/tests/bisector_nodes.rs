@@ -3113,7 +3113,7 @@ fn a_tees_union_holds_at_its_nodes() {
 }
 
 /// **That two corners share no sector goes with the body**: the tee's two
-/// readings (`topo::CornersApart`), one at each node, on the body as built,
+/// readings (`topo::CornersWithNoSide`), one at each node, on the body as built,
 /// mirrored, turned, and gathered beside its moved mirror image, are what
 /// tier 3 derives on each. Red if a graft, the gathering of two, a turn or a
 /// mirror drops them or leaves a key behind.
@@ -3149,10 +3149,11 @@ fn a_tees_corners_apart_go_with_the_body() {
         for (v, _) in body.vertices() {
             let sorted = |facts: &topo::Tier3Facts<f64>| {
                 let mut at: Vec<_> = facts
-                    .corners_apart(v)
+                    .corners_with_no_side(v)
                     .iter()
                     .map(|c| {
-                        let (mut faces, mut edges) = (c.faces, c.edges);
+                        assert_eq!(c.why, topo::NoSide::Apart, "{what}, {v:?}");
+                        let (mut faces, mut edges) = (c.faces, c.edges[0]);
                         faces.sort_unstable();
                         edges.sort_unstable();
                         (faces, edges)

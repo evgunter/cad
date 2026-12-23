@@ -116,7 +116,8 @@ which is not this contact.
 `topo::TiedFaces`; `injective`'s three pencils look it up. Settled while
 building, by the program's orchestrator under the ruling above:
 
-- **Tier 3 refuses only what it read and found wrong**: a relative curvature
+- **Tier 3 refuses only what it read and found wrong** (asked of Ev on PR
+  10175): a relative curvature
   of two signs in the sector, or one decided Zero with no shared crease to
   give the side. A reading that does not answer (in band, a crease that
   closes at order two or whose ends check 4 did not read, a spline face)
@@ -124,8 +125,13 @@ building, by the program's orchestrator under the ruling above:
 - **One crease that closes gives the side though the open rim reads Zero.**
   The fact says that the rim read Zero, and the question reads its own depth
   there. Tier 3 would else refuse valid bodies whose open rim is micrometres
-  long. The Zero is a length: what the wrong side could reach along that rim
-  over its edge as trimmed.
+  long. The Zero is the curvature along the rim's tangent, as a sagitta over
+  the rim's length. It bounds nothing of a bent rim, which leaves its
+  tangent: the question proves the rest.
+- **Two corners that share no sector have no side to keep**
+  (`topo::NoSide::Apart`). A tee's union has the quarter turn and the three
+  quarters left between the same two arcs, and the question parts them on its
+  own proof.
 - **No fact, and no refusal, for a coincidence or a sector of no width**:
   two edges on one line that are not one shared edge are handed on, and two
   corners that meet along one ray alone are tied there by `tied_vertex`.

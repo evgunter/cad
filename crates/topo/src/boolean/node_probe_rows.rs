@@ -129,6 +129,10 @@ fn bicylinder(flip: bool) -> Body<f64> {
     body
 }
 
+/// How many pairs of the inside-out bicylinder's four walls cross at its
+/// nodes, and at how many nodes.
+const CROSSED: (usize, usize) = (8, 2);
+
 /// **The bicylinder passes the at-rest gate**, V2 E4 F4, its volume
 /// the closed form `16r³/3`. Minted the other way round it is the same
 /// complex inside out, which the gate refuses at each of its four lunes:
@@ -151,6 +155,23 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
     let c = crate::readback::euler_counts(&done);
     assert_eq!((c.v, c.e, c.f), (2, 4, 4));
     let errs = crate::finish(crate::Built::of(bicylinder(false)), tol).expect_err("inside out");
+    let crossed: Vec<_> = errs
+        .iter()
+        .filter_map(|e| match e {
+            crate::ValidationError::TiedFacesUnparted {
+                vertex,
+                faces,
+                cause: crate::TiedFacesRefused::Cross,
+            } => Some((*vertex, *faces)),
+            _ => None,
+        })
+        .collect();
+    let at: std::collections::BTreeSet<_> = crossed.iter().map(|(v, _)| *v).collect();
+    assert_eq!(
+        (crossed.len(), at.len()),
+        CROSSED,
+        "inside out, the pairs that cross and the nodes they cross at: {crossed:?}"
+    );
     let inverted: std::collections::BTreeSet<_> = errs
         .iter()
         .filter_map(|e| match e {

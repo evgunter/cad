@@ -848,7 +848,9 @@ promises, and holds the tier before it.
      order down; the body is legal there only where that reading decides
      (the tangency is *jet-determinate*), and the side is kept as a fact
      of the edge (an **end**: a cusp or a knife slit) or of the vertex
-     (a **tied vertex**). Two edges leaving a vertex along one carrier
+     (a **tied vertex**). For two faces an undecided reading keeps no side
+     and refuses nothing here; the embedding question, finding none, refuses.
+     Two edges leaving a vertex along one carrier
      part at no order, so tier 3 keeps no side for them: they are a
      **coincidence**, a touch that only a contact record backs and whose
      sides the gate reads.
