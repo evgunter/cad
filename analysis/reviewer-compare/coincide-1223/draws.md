@@ -21,3 +21,4 @@
 ## PR 10015's pair
 
 - PR 10015 (a proof answers for its Zeros; letter H, DUAL, concurrent pair, FULL): byte 31 → R1 is Fable. Drawn 2026-12-23 09:46Z. Frozen head 2ce089beac1e9c46d2622e6df521deb76100db26. Implementer in a cloud session of its own (session_013mPGJ2d8DJUrwCsdSNR9cy), 03:52:21Z to 09:45:58Z.
+  - R1: session_013mPGJ3TwMYovhh7qbKST1R (claude-fable-5-2), dispatched 09:47:35Z. R2: session_013mPGJ2k5RsBtBBh2PTWVGJ (claude-opus-5-6), dispatched 09:47:37Z. The two briefs are one text. The orchestrator dispatched both and knows which is which.
