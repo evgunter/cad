@@ -36,13 +36,13 @@
 //!
 //! **What is decided before the box admits.** Stage 1 decides nothing
 //! but its own margin. Stage 3 admits nothing: it chooses which refusal.
-//! Stage 2 admits on each face's own cover, whose proven constraints rest
-//! on band decisions taken on the face's own data: lengths read as their
+//! Stage 2 admits on each face's own cover and support, whose proven
+//! constraints rest on band decisions taken on the face's own data: lengths read as their
 //! own margins (a vertex's distance from a cone's apex, a corner's
 //! station along a cone's axis, a torus's radii), the chart walk's rows
-//! levered at their carrier, and a sphere's seam levered at its ball.
-//! Stage 3's placements read lengths too (a candidate's distance off the
-//! carrier, off each edge). None of them is levered at the session box's
+//! levered at their carrier, a sphere's seam levered at its ball, and the
+//! placements of its carrier's crests, which stage 3 takes too, lengths
+//! (a crest's distance off the carrier, off each edge). None of them is levered at the session box's
 //! extent, which only this module's own decisions read. Every datum they
 //! read lies in the face's stage-1 region, so a verdict among them is
 //! sound wherever that region's reach is within the run's rounding reach
@@ -648,7 +648,7 @@ pub(crate) fn points_reach_in_session_box(
 /// **The box past `body`'s carriers and boundaries**, which reach past
 /// it: each face's own cover ([`crate::cover::face_cover`]) bounds the
 /// body from outside, met toward each face of the box it reaches past
-/// with the body face's support that way
+/// with the face's own support that way
 /// ([`crate::cover::face_reach_along`]), and where that too reaches past,
 /// the points known to lie on it decide which refusal it is. `points` is
 /// the fold's inside read of the vertices and edges ([`Reads::points`]);
