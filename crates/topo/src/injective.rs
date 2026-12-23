@@ -51935,12 +51935,12 @@ mod presentation_rows {
             ((-0.4, 0.8), true, "below the edge, clear of the wall"),
             ((-quarter - 0.4, -quarter + 0.4), false, "through the wall"),
         ];
-        fn piece(surface: &Surface<Interval>, zero: Zero) -> Presented<'_> {
+        fn piece(surface: &Surface<Interval>, y: (f64, f64), zero: Zero) -> Presented<'_> {
             Presented {
                 surface,
                 map: Map::Chart,
                 x: (0.0, 0.25),
-                y: (0.0, 0.25),
+                y,
                 zero,
                 corner: false,
                 cache: Cache::default(),
@@ -51953,12 +51953,19 @@ mod presentation_rows {
         let lever = Some(geom_core::predicate::fixture_lever(iv0(1.0)));
         for ((from, to), parts, what) in cases {
             let fan = net([o, o, ray(from), ray(to)]);
-            let corner = piece(&wall, Zero::Point(Side::XLo, Side::YLo, vertex(1)));
-            let side = piece(&fan, Zero::Side(Side::XLo, Along::at(vertex(1))));
-            let square = ((0.0, 0.25), (0.0, 0.25));
+            let corner = piece(
+                &wall,
+                (0.0, 0.25),
+                Zero::Point(Side::XLo, Side::YLo, vertex(1)),
+            );
+            let side = piece(
+                &fan,
+                (0.0, 1.0),
+                Zero::Side(Side::XLo, Along::at(vertex(1))),
+            );
             let (x, y) = (
-                quadrant_piece(&wall, &b, &local, 1, square),
-                quadrant_piece(&fan, &b, &local, 2, square),
+                quadrant_piece(&wall, &b, &local, 1, (corner.x, corner.y)),
+                quadrant_piece(&fan, &b, &local, 2, (side.x, side.y)),
             );
             for (a, b, pa, pb) in [(&x, &y, &corner, &side), (&y, &x, &side, &corner)] {
                 let read: Vec<bool> = planes_through(a, b, &near, pa, pb)
