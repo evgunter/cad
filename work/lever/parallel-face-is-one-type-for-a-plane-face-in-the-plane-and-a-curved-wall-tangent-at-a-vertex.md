@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-04
 priority: P1
 cost: M
-blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
+blocked_on: [no-page-says-what-the-split-reads-of-a-curved-face-at-a-vertex]
 ---
 
 
@@ -21,3 +21,4 @@ Beside it, the same shape, both designers: `splitting::rules::WallReading::Clear
 **Wanted** (with the definite-sign unit, `a-definite-sign-over-a-face-is-levered-past-its-displacement-arm`, and under the names PR 8214 settles): the split's verdict divides by kind of face. A plane face's holds an `AllZero` of the face or a `SomeNonzero`; a curved wall's is a type of its own that says what its reading is of (the tangent plane at a vertex; which extent rule (a) uses on a curved face is the split's own page's to say), and no whole-face actor can take it. `WallReading::Clear` is re-founded with them: rule (b) needs the every-point claim, or a some-point claim at the point whose side it uses.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+- 2026-12-23: parked on the design question itself, `no-page-says-what-the-split-reads-of-a-curved-face-at-a-vertex`, in place of the umbrella.
