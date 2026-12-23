@@ -19993,7 +19993,7 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
 /// value share it, so disjoint ones are a defect in one of them: that
 /// meet asserts in a debug build and reads not-a-number, which certifies
 /// nothing. The one meet of [`Psi::gradient_norm`]'s
-/// graph arm and of [`moved`].
+/// graph arm, of [`moved`] and of [`over_segment`].
 fn meet(a: Interval, b: Interval) -> Interval {
     let both = shared_part(a, b);
     debug_assert!(
@@ -21185,13 +21185,18 @@ fn passes(
         return None;
     }
     let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
-    let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band)
-        .ok()
-        .flatten()?;
-    let (a, b) = (along(s0), along(s1));
-    let enc = x
-        .surface
-        .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
+    let over = |(s0, s1): (f64, f64)| {
+        let (u, v) = segment_rect((along(s0), along(s1)));
+        x.surface.rect_enclosure(u, v)
+    };
+    let value = |s: (f64, f64)| over_segment(x.surface, &psi, (along(s.0), along(s.1)));
+    let met = where_it_meets(value, band).ok()?;
+    debug_assert!(
+        met.is_some(),
+        "a path between two sides of a carrier meets it: a value read on it is unsound"
+    );
+    let met = met?;
+    let enc = over(met);
     if ![enc.x, enc.y, enc.z].iter().all(|c| c.is_certified()) {
         return None;
     }
@@ -21209,46 +21214,151 @@ fn passes(
     })
 }
 
-/// **Where the path `ends.0 → ends.1` of `x`'s chart can meet `psi`'s
-/// carrier**: the hull, in the path's parameter over its part `s`, of its
-/// pieces not decided past the band: `Ok(None)` where every piece is
-/// decided past it, `Err(())` where a value does not certify. A piece
-/// not decided is kept whole where its value lies within the band (all
-/// of it can meet the carrier) or spans no more than the band, and is
-/// halved otherwise, until its parameters no longer halve.
-fn where_it_meets(
-    x: &Piece<'_>,
+/// The chart rectangle of the straight segment `a → b`, `(u, v)`.
+fn segment_rect((a, b): ((f64, f64), (f64, f64))) -> ((f64, f64), (f64, f64)) {
+    ((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)))
+}
+
+/// **`psi` over the straight segment `a → b` of a surface's chart**: over
+/// the box of its rectangle, met with its value at `a` and its rate along
+/// the segment over that box (the mean value theorem, on each member of a
+/// family). The box alone reads a segment along which the two chart
+/// directions cancel as wide as their sum, so a path at a shallow slope
+/// to the carrier is undecided over pieces far shorter than its slope
+/// asks; the rate names the segment's one direction. A rate that does not
+/// certify leaves the box's reading. At `a = b`, `psi` at the point.
+fn over_segment(
+    surface: &Surface<Interval>,
     psi: &Psi,
-    ends: ((f64, f64), (f64, f64)),
-    s: (f64, f64),
+    (a, b): ((f64, f64), (f64, f64)),
+) -> Option<Interval> {
+    let (u, v) = segment_rect((a, b));
+    let enc = surface.rect_enclosure(u, v);
+    let over_box = psi.value(enc)?;
+    if a == b {
+        return Some(over_box);
+    }
+    let (along_u, along_v, _) = rect_jet(surface, u, v);
+    let velocity = along_u * (at(b.0) - at(a.0)) + along_v * (at(b.1) - at(a.1));
+    let from = psi.value(surface.rect_enclosure((a.0, a.0), (a.1, a.1)))?;
+    let moved = psi.rate(enc, velocity) * Interval::from_bounds(0.0, 1.0);
+    Some(meet(over_box, from + moved))
+}
+
+/// An end of a path's parameter range `[0, 1]`.
+#[derive(Clone, Copy, Debug)]
+enum PathEnd {
+    Low,
+    High,
+}
+
+impl PathEnd {
+    /// The piece `s`'s two ends, the one nearest this end first.
+    fn from(self, s: (f64, f64)) -> (f64, f64) {
+        match self {
+            Self::Low => s,
+            Self::High => (s.1, s.0),
+        }
+    }
+}
+
+/// **How many pieces [`where_it_meets`] reads for one end of its
+/// interval.** A value as wide as the path's change over a piece reaches
+/// the band in `log2(change / band)` halvings, 50 for a path a kilometre
+/// long at `ε = 1e-12`, and a descent reads at most two pieces a halving.
+/// This is ten times that hundred, for a value wider than its path's
+/// change.
+///
+/// Neither it nor [`FAMILY_WIDTHS`] tells a crossing
+/// (`[topology.tiers]`, "no length or count decides it"): each can only
+/// stop a search early, which widens the interval. A wider interval can
+/// only withhold the crossing, and the pair is then split.
+const END_READINGS: usize = 1024;
+
+/// **A piece whose value is at most this many times as wide as the
+/// family's at one parameter is not halved for its width** ([`met_from`]):
+/// at 2, the path's change over it is no more than the family's width.
+const FAMILY_WIDTHS: f64 = 2.0;
+
+/// **Where a path can meet a carrier**: an interval of the path's
+/// parameter off which every piece is decided past the band. `value` is
+/// the signed distance over a part of `[0, 1]`, and at one parameter where
+/// the part's ends are equal. `Ok(None)` where the whole path is decided
+/// past the band, `Err(())` where a value read does not certify.
+///
+/// Each end is searched for alone ([`met_from`]), so what lies between
+/// them is not read. A piece holding both is read for each. **The work is
+/// bounded**: at most [`END_READINGS`] pieces an end, and one parameter
+/// beside each.
+fn where_it_meets(
+    value: impl Fn((f64, f64)) -> Option<Interval>,
     band: Band,
 ) -> Result<Option<(f64, f64)>, ()> {
-    let (p, q) = ends;
-    let at = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
-    let (a, b) = (at(s.0), at(s.1));
-    let enc = x
-        .surface
-        .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
-    let value = psi.value(enc).filter(|v| v.is_certified()).ok_or(())?;
-    if matches!(
-        decide(SELF_INTERSECTION_DEPARTURE, Margin::of(value), band),
-        Ok(Sign::Positive | Sign::Negative)
-    ) {
-        return Ok(None);
+    let low = met_from(PathEnd::Low, &value, band)?;
+    let high = met_from(PathEnd::High, &value, band)?;
+    // Everything below `low` and above `high` is decided past the band,
+    // so ends that pass each other leave nothing that can meet.
+    Ok(low.zip(high).filter(|(l, h)| l <= h))
+}
+
+/// **The first parameter from `end` where a path can meet a carrier**
+/// ([`where_it_meets`]), `None` where it meets it nowhere. Pieces are read
+/// in order from `end`: one decided past the band is passed, any other is
+/// halved or kept whole. The search ends at the near side of the first
+/// piece kept, or, out of readings, of the first not read, so every part
+/// it passes is decided.
+///
+/// A piece is kept where halving it gains nothing: its value lies within
+/// the band, or spans no more than it; its parameters no longer halve; or
+/// **its value's width is the family's and not the path's**, the value at
+/// its far side alone undecided, wider than the band, and no less than
+/// the piece's over [`FAMILY_WIDTHS`].
+fn met_from(
+    end: PathEnd,
+    value: impl Fn((f64, f64)) -> Option<Interval>,
+    band: Band,
+) -> Result<Option<f64>, ()> {
+    let past = band.escalate();
+    let width = |v: Interval| v.hi() - v.lo();
+    // The parts not read, the nearest to `end` last.
+    let mut ahead = vec![(0.0, 1.0)];
+    for _ in 0..END_READINGS {
+        let Some(s) = ahead.pop() else {
+            return Ok(None);
+        };
+        let v = value(s).filter(|v| v.is_certified()).ok_or(())?;
+        if matches!(
+            decide(SELF_INTERSECTION_DEPARTURE, Margin::of(v), band),
+            Ok(Sign::Positive | Sign::Negative)
+        ) {
+            continue;
+        }
+        // These read the band only to stop halving: a piece kept whole
+        // widens the interval, and decides no side.
+        let (near, far) = end.from(s);
+        let mid = geom::mid_param(s.0, s.1);
+        let of_the_family = || {
+            value((far, far))
+                .filter(|p| p.is_certified())
+                .is_some_and(|p| {
+                    let undecided = p.lo() < past && p.hi() > -past;
+                    undecided && width(p) > past && width(v) <= FAMILY_WIDTHS * width(p)
+                })
+        };
+        if (v.lo() > -past && v.hi() < past)
+            || width(v) <= past
+            || !(s.0 < mid && mid < s.1)
+            || of_the_family()
+        {
+            return Ok(Some(near));
+        }
+        let (low, high) = ((s.0, mid), (mid, s.1));
+        ahead.extend(match end {
+            PathEnd::Low => [high, low],
+            PathEnd::High => [low, high],
+        });
     }
-    // These read the band only to stop halving: a piece kept whole
-    // widens the hull, and decides no side.
-    let within = value.lo() > -band.escalate() && value.hi() < band.escalate();
-    let mid = geom::mid_param(s.0, s.1);
-    if within || value.hi() - value.lo() <= band.escalate() || !(s.0 < mid && mid < s.1) {
-        return Ok(Some(s));
-    }
-    let lo = where_it_meets(x, psi, ends, (s.0, mid), band)?;
-    let hi = where_it_meets(x, psi, ends, (mid, s.1), band)?;
-    Ok(match (lo, hi) {
-        (Some(l), Some(h)) => Some((l.0, h.1)),
-        (l, h) => l.or(h),
-    })
+    Ok(ahead.last().map(|&s| end.from(s).0))
 }
 
 /// **Where the points of a box lie in a carrier's chart**, as a rectangle
@@ -60035,6 +60145,10 @@ mod presentation_rows {
     #[cfg(test)]
     mod sphere_run_rows;
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod crossing_search_rows;
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
 /// member, and the carrier arm's negative. The points are a fixed sample
