@@ -9,6 +9,7 @@ cost: M
 refs: [the-interval-ring-door-reads-its-shifts-off-point-values-so-it-places-no-ring]
 branch: boxfinish/a-rings-side-is-decided
 closed: 2026-12-23
+pr: 9878
 ---
 
 Found by the boxed loft's lane, sweeping for readers that take one number out of a wide value without saying

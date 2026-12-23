@@ -8,6 +8,7 @@ priority: P2
 refs: [an-analytic-outer-loops-whole-span-boxes-never-tighten-under-the-ring-reader]
 cost: E
 closed: 2026-12-23
+pr: 9878
 ---
 
 
