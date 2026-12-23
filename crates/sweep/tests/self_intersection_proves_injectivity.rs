@@ -371,7 +371,7 @@ fn assert_holds<T: Real>(what: &str, report: &BoundReport<Witness>, body: &Body<
 /// The pairs of `touching` the report certifies across nowhere.
 fn uncertified(
     report: &BoundReport<Witness>,
-    touching: &[(FaceKey, FaceKey)],
+    touching: &BTreeSet<(FaceKey, FaceKey)>,
 ) -> Vec<(FaceKey, FaceKey)> {
     touching
         .iter()
@@ -6039,7 +6039,7 @@ fn each_solid_holds<T: Scalar>(what: &str, body: &Body<T>) {
             "{what}, solid {solid:?} is embedded: {:?}",
             report.verdict
         );
-        let touching: Vec<_> = touching_pairs(body)
+        let touching: BTreeSet<_> = touching_pairs(body)
             .into_iter()
             .filter(|(a, b)| faces.contains(a) && faces.contains(b))
             .collect();
