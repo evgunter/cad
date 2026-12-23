@@ -5702,24 +5702,23 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         (FittedChart::Patch(..), Curve3::Nurbs(_)) => Vec::new(),
         _ => chart_grid(carrier, image.knots_f64_interim()),
     };
+    let escape = rectangle
+        .map(|chart| crate::ssi::certify::chart_escape(pimage, (lo, hi), chart, band))
+        .transpose()
+        .map_err(ssi_refusal)?;
+    let closed = escape.as_ref().map_or([false; 2], |escape| escape.closed);
     let stopped = crate::ssi::certify::subdivide(
-        |cuts: &[f64]| carrier_chart_round(carrier, pimage, schart, &grid, cuts),
+        |cuts: &[f64]| carrier_chart_round(carrier, pimage, schart, closed, &grid, cuts),
         band,
     );
     let stopped = stopped.map_err(ssi_refusal)?;
-    // The hull bound holds on the chart's knot rectangle only.
+    // The hull bound holds where the composite read the chart.
     let mut at = Refused::default();
-    let reach = match rectangle {
-        Some(chart) => crate::ssi::certify::chart_domain_limb(
-            pimage,
-            (lo, hi),
-            (schart.0, schart.1),
-            chart,
-            &CHART_HULL,
-            band,
-            &mut at,
-        )
-        .map_err(ssi_refusal)?,
+    let reach = match &escape {
+        Some(escape) => {
+            crate::ssi::certify::chart_domain_limb::<T>(escape, &CHART_HULL, band, &mut at)
+                .map_err(ssi_refusal)?
+        }
         None => 0.0,
     };
     hull_limb(&CHART_HULL, stopped, reach, band, &mut at).map_err(ssi_refusal)
@@ -9234,7 +9233,8 @@ fn incidence<T: Decide>(
 /// the chart's points have, so each of those is named as itself. A
 /// row's angle at its span's midpoint is taken into its window by
 /// deciding the turns off it through a [`Period`]'s marks
-/// ([`Placement::turns`]). A net's channels keep their knot domain.
+/// ([`Placement::turns`]). A net's channels keep their knot domain, read at
+/// the midpoint too (`crate::chart_cover`).
 pub use geom_core::period::Period;
 pub use geom_core::period::{BranchMiss, WalkStop};
 
@@ -10846,7 +10846,20 @@ fn schedule_residuals<T: Decide>(
     for i in 0..CERT_SAMPLES {
         let t = stations.at(i);
         let chart_point = pcurve.eval(t);
-        let mapped = surface.eval(chart_point.x, chart_point.y);
+        let mapped = match pcurve {
+            // A net's image runs in the chart's cover, past a seam too.
+            Pcurve::Fitted(_) | Pcurve::General(_) => {
+                crate::chart_cover::eval_in_cover(surface, chart_point, band)
+            }
+            // An analytic chart's map is periodic, and an iso lane holds
+            // its image to the knot domain.
+            Pcurve::Harmonic { .. }
+            | Pcurve::FocalSection(_)
+            | Pcurve::Spiric { .. }
+            | Pcurve::IsoLine { .. }
+            | Pcurve::IsoArc { .. }
+            | Pcurve::Projected(_) => surface.eval(chart_point.x, chart_point.y),
+        };
         let on_carrier = carrier.eval(t);
         check_residual_as(
             record,
@@ -10926,6 +10939,15 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
     // not a certificate. It is NOT folded into `max_residual` (the
     // sampled max and the sup bound stay separate statements).
     envelope_verdict(hull_sup, band, || PcurveCheck::Envelope)?;
+    // The bound reads the chart in its cover, where every copy of the image
+    // is one curve, so it cannot see which copy the row is.
+    let [off_u, off_v] = crate::chart_cover::off_placement(image, span, surface, band);
+    for (off, term) in [
+        (off_u, EnvelopeTerm::FidelityU),
+        (off_v, EnvelopeTerm::FidelityV),
+    ] {
+        envelope_verdict(off, band, || PcurveCheck::EnvelopeTerm(term))?;
+    }
 
     Ok(PcurveCertificate::closed(
         CERT_SAMPLES,
@@ -16410,6 +16432,9 @@ mod circle_lane_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod closed_image_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+pub(crate) mod closed_seam_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod cone_line_rows;
