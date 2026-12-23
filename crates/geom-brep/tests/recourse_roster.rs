@@ -276,6 +276,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("ONE_CURVE"),
     NameCarrier::Const("PARALLEL"),
     NameCarrier::Const("PARALLEL_TORI_ORDER"),
+    NameCarrier::Const("PAST_AN_END"),
     NameCarrier::Const("PAST_THE_BAND"),
     NameCarrier::Const("PAST_THE_END"),
     NameCarrier::Const("PLANE_APART"),

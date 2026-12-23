@@ -314,13 +314,16 @@ impl Ends {
             let q = p.map(Interval::point) - o;
             let [x, y, z] = self.dirs.map(|d| {
                 let c = q.dot(d.map(Interval::point));
+                if !c.is_certified() {
+                    pad.set(f64::INFINITY);
+                }
                 let m = geom::mid_param(c.lo(), c.hi());
                 pad.set(pad.get().max(c.hi() - m).max(m - c.lo()));
                 m
             });
             Point3::new(x, y, z)
         });
-        // A coordinate with no value leaves the pad as it was.
+        // A coordinate that does not certify leaves the pad endless.
         let finite = |p: &Point3<f64>| [p.x, p.y, p.z].iter().all(|c| c.is_finite());
         (read.control().iter().all(finite) && pad.get().is_finite()).then(|| (read, pad.get()))
     }
@@ -330,6 +333,9 @@ impl Ends {
     fn stands(&self, at: Vec3<Interval>, pad: f64, band: Band) -> Stands {
         let sign = |m: f64| decide(PAST_AN_END, Margin::of(m), band).ok();
         let at = [at.x, at.y, at.z];
+        if !at.iter().all(|x| x.is_certified()) {
+            return Stands::On;
+        }
         // How far past each half-space of `end` the cell stands at least.
         let past = |b: &Beyond| {
             let x = at[b.dir];

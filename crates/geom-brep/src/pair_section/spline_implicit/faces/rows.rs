@@ -923,3 +923,19 @@ fn a_hard_loop_across_a_seam_reports_the_seam() {
 fn the_hard_loops_beside_the_edge_decline() {
     cases(&["pocket", "pocketd", "peanut"], 2);
 }
+
+/// **A cell whose box refuses stands nowhere**: its ends are no numbers, and
+/// a least taken over them would read as past every end.
+#[test]
+fn a_cell_with_no_box_is_not_past_an_end() {
+    use super::super::sweep::Stands;
+    let [frame, _] = frames();
+    let partner = Surface::Cylinder {
+        frame,
+        radius: sized(1.0),
+    };
+    let ends = super::Ends::of(&partner, &FaceEnds::Axial((-1.0, 0.0)), band()).unwrap();
+    let none = crate::ssi::enclose::refused_box();
+    let stands = ends.stands(Vec3::new(none.x, none.y, none.z), 0.0, band());
+    assert!(matches!(stands, Stands::On));
+}
