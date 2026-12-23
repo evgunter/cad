@@ -118,6 +118,14 @@ pub enum TransformError {
         /// The placing door's refusal.
         refusal: PcurveCertifyError,
     },
+    /// A mirrored edge's shared-row image was placed as an image that is
+    /// no row ([`geom_brep::SharedRow::new`]): the placing door read the
+    /// mapped carrier, within rounding of a coordinate line of the chart,
+    /// as a curve off one ([`crate::mirror_body`]; a motion places none).
+    PlacedOffItsRow {
+        /// The edge whose shared row it is.
+        edge: EdgeKey,
+    },
 }
 
 impl TransformError {
@@ -175,6 +183,11 @@ impl TransformError {
                     None => write!(f, "{refusal}"),
                 }
             }
+            Self::PlacedOffItsRow { edge } => write!(
+                f,
+                "edge {edge}'s chart image cannot be placed on the mirror image: its \
+                 carrier reads there as no line of the chart's coordinates"
+            ),
         }
     }
 }
@@ -579,7 +592,10 @@ pub fn carrier_at<T: Real>(
 
 /// The chart image `image` on `surface` of `body` under a map of `hand`:
 /// itself under a proper map, whose mapped surface carries the whole map,
-/// and reflected with its chart under an improper one.
+/// and reflected with its chart under an improper one. An image with no
+/// restatement ([`reflected_image`]) is left as it is, the source's own
+/// and no image of the mapped carrier, for the mirror to place
+/// ([`crate::mirror`] step 3).
 fn mapped_image<T: Real>(
     body: &Body<T>,
     surface: geom_brep::SurfaceKey,
@@ -601,10 +617,11 @@ fn mapped_image<T: Real>(
                      pending key"
                 ),
             };
-            reflected_image(image, class)
+            Ok(reflected_image(image, class)?.unwrap_or_else(|| image.clone()))
         }
     }
 }
+
 /// **An edge's chart image under a reflection, in the inside-out
 /// image's own terms** ([`map_isometry`] at [`Hand::Improper`]).
 ///
@@ -615,12 +632,12 @@ fn mapped_image<T: Real>(
 /// `−u0 − σμ·atan2(f, d) = u0′ + σμ·atan2(f, −d)` with
 /// `u0′ = −u0 − σμπ`, since `atan2(f, −d) = π − atan2(f, d)` for the
 /// `f > 0` of the two-oval regime; its minor angle, its sense and its
-/// torus are unmoved. A projected image has no restatement: it holds its
-/// carrier in the chart's frame and reads the azimuth off it, with no
-/// sign to reverse, so it is returned as it is, no image of the mapped
-/// carrier until the mirror places it ([`crate::mirror`] step 4). Every
-/// other image on an analytic chart has its azimuth negated, and one on a
-/// plane or a net is unmoved.
+/// torus are unmoved. Every other image on an analytic chart has its
+/// azimuth negated, and one on a plane or a net is unmoved.
+///
+/// `None` for a projected image on an analytic chart, which has no
+/// restatement: it holds its carrier in the chart's frame and reads the
+/// azimuth off it, with no sign to reverse.
 ///
 /// # Errors
 ///
@@ -629,7 +646,7 @@ fn mapped_image<T: Real>(
 fn reflected_image<T: Real>(
     p: &geom_brep::Pcurve<T>,
     class: OrientationClass,
-) -> Result<geom_brep::Pcurve<T>, TransformError> {
+) -> Result<Option<geom_brep::Pcurve<T>>, TransformError> {
     use geom_brep::{Pcurve, SpiricImage};
     if let Pcurve::Spiric {
         major,
@@ -652,20 +669,21 @@ fn reflected_image<T: Real>(
                 torus,
             },
         };
-        return Ok(Pcurve::Spiric {
+        return Ok(Some(Pcurve::Spiric {
             major: *major,
             minor: *minor,
             offset: -*offset,
             image,
-        });
+        }));
     }
     match class {
-        OrientationClass::Analytic if matches!(p, Pcurve::Projected(_)) => Ok(p.clone()),
+        OrientationClass::Analytic if matches!(p, Pcurve::Projected(_)) => Ok(None),
         OrientationClass::Analytic => p
             .map_affine(geom_brep::ChartMap {
                 u: geom_brep::AxisMap::reflect(),
                 v: geom_brep::AxisMap::identity(),
             })
+            .map(Some)
             .map_err(|refusal| TransformError::Corrupt {
                 found: match refusal {
                     geom_brep::ChartMapRefusal::WindingUnnegatable => {
@@ -679,7 +697,7 @@ fn reflected_image<T: Real>(
                     }
                 },
             }),
-        OrientationClass::Plane | OrientationClass::Net => Ok(p.clone()),
+        OrientationClass::Plane | OrientationClass::Net => Ok(Some(p.clone())),
     }
 }
 
@@ -739,10 +757,12 @@ pub(crate) struct Mapped<T: Real> {
 /// ([`Hand`]): the analytic faces' outward side is flipped on their
 /// `sense`, since their mapped frames carry the outward normal across,
 /// and an edge image on an analytic chart has its azimuth negated with
-/// the chart, which can stand it a period off its chart's window. Its
-/// pcurve rows and joints are left as found. The mirror places the first
-/// again and drops the second for the image's completion to derive
-/// ([`crate::mirror`]).
+/// the chart. Three things in it are not yet the mirror image's: a negated
+/// azimuth can stand a period off its chart's window; a projected image is
+/// the source's own, which no negation restates; and the pcurve rows and
+/// joints are the source's, left as found. The mirror places the stated
+/// images again and drops the rows and joints, for the image's completion
+/// to derive ([`crate::mirror`] steps 3 and 4).
 ///
 /// Under either hand, a line whose image direction the map squared has
 /// its parameter stretched ([`map_carrier_stretched`]); its fitted rows
@@ -822,60 +842,37 @@ pub(crate) fn map_isometry<T: Decide>(
                 }
             }
         }
-        let description = match old.description() {
+        // A chart image is a PARAMETER-SPACE fact: under a proper map the
+        // mapped surface carries the whole map, and under a reflection the
+        // image is restated with its chart.
+        let restated = old.description().try_map_stated_images(
+            |surface, image| {
+                let image = mapped_image(body, surface, image, hand)?;
+                if stretched {
+                    image.stretched(stretch).map_err(unstretched)
+                } else {
+                    Ok(image)
+                }
+            },
+            || TransformError::Corrupt {
+                found: "a shared row's mapped image is no row",
+            },
+        )?;
+        // What a description states in space moves with its carrier.
+        let description = match restated {
             EdgeDescription::Intersection { pair, selector } => EdgeDescription::Intersection {
-                pair: *pair,
-                selector: match selector {
-                    witness @ geom_brep::CurveSelector::Witness(_) => {
-                        witness.repinned(&carrier, param_start, param_end)
-                    }
-                    // Each wall's row maps as a chart image does.
-                    geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(row)) => {
-                        let [ka, kb] = pair.keys();
-                        let mapped = |k| -> Result<_, TransformError> {
-                            let image = row.image_on(*pair, k).ok_or(TransformError::Corrupt {
-                                found: "a shared row names a surface outside its pair",
-                            })?;
-                            let image = mapped_image(body, k, image, hand)?;
-                            let image = if stretched {
-                                image.stretched(stretch).map_err(unstretched)?
-                            } else {
-                                image
-                            };
-                            Ok((k, image))
-                        };
-                        let row = geom_brep::SharedRow::new(*pair, mapped(ka)?, mapped(kb)?)
-                            .ok_or(TransformError::Corrupt {
-                                found: "a shared row's mapped image is no row",
-                            })?;
-                        geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(row))
-                    }
-                },
+                pair,
+                selector: selector.repinned(&carrier, param_start, param_end),
             },
             EdgeDescription::TangentIntersection { pair, .. } => {
                 EdgeDescription::TangentIntersection {
-                    pair: *pair,
+                    pair,
                     witness: carrier.mid_point(param_start, param_end),
                 }
             }
-            EdgeDescription::OnPair { pair } => EdgeDescription::OnPair { pair: *pair },
-            // A chart image is a PARAMETER-SPACE fact: under a proper map
-            // the mapped surface carries the whole map, and under a
-            // reflection the image is restated with its chart.
-            EdgeDescription::Chart(c) => EdgeDescription::Chart(geom_brep::ChartCurve {
-                surface: c.surface,
-                pcurve: {
-                    let image = mapped_image(body, c.surface, &c.pcurve, hand)?;
-                    if stretched {
-                        image.stretched(stretch).map_err(unstretched)?
-                    } else {
-                        image
-                    }
-                },
-                wrap: c.wrap,
-            }),
+            stated @ (EdgeDescription::OnPair { .. } | EdgeDescription::Chart(_)) => stated,
             EdgeDescription::Scaffold(mc) => {
-                EdgeDescription::Scaffold(map_mapped_curve(map, hand, mc))
+                EdgeDescription::Scaffold(map_mapped_curve(map, hand, &mc))
             }
         };
         // A sketch pushforward is stated in 3-space, so the authority
@@ -991,7 +988,8 @@ mod tests {
                     },
                 };
                 let image = reflected_image(&source, OrientationClass::Analytic)
-                    .expect("a wall image has a reflection");
+                    .expect("a wall image has a reflection")
+                    .expect("and a restatement");
                 for k in 0..16 {
                     let t = TAU * f64::from(k) / 16.0;
                     let (a, b) = (source.eval(t), image.eval(t));
@@ -1009,16 +1007,17 @@ mod tests {
         }
     }
 
-    /// **A reflected image is no row until it is placed again**
-    /// ([`geom_brep::Pcurve::placed_again`], [`crate::mirror`] step 4):
-    /// a rim of a cylinder (a shared row's image) and an oblique circle
-    /// of a sphere (a projected image), over a quarter turn, reflected
-    /// across a generic plane. The rim's restated image, its azimuth
-    /// negated, is refused at `FidelityU`, a whole period off; the
-    /// projected one, which has no restatement, is refused as a miss. Each
+    /// **What a reflection makes of a chart image, and what placing makes
+    /// of that** ([`reflected_image`],
+    /// [`geom_brep::Pcurve::placed_again`]), asked of the two functions
+    /// with no body between them: a rim of a cylinder and an oblique
+    /// circle of a sphere, over a quarter turn, reflected across a generic
+    /// plane. The rim's restated image, its azimuth negated, is refused at
+    /// `FidelityU`, a whole period off. The circle's projected image has
+    /// no restatement, and as it stands is refused as a miss. Each
     /// certifies once placed.
     #[test]
-    fn a_reflected_image_certifies_once_placed_again() {
+    fn placing_makes_a_row_of_what_a_reflection_leaves() {
         use geom_brep::EnvelopeTerm;
         use geom_brep::{PcurveCache, PcurveCertifyError, PcurveCheck, chart_pcurve_over};
         let tol = geom_core::Tol::witness();
@@ -1037,9 +1036,10 @@ mod tests {
         );
         let rim = geom::Frame::new(Point3::new(0.0, 0.0, 0.7), Vec3::unit_z(), Vec3::unit_x());
         let (t0, t1) = (1.0, 1.0 + core::f64::consts::FRAC_PI_2);
-        for (what, refused, wall, carrier) in [
+        for (what, restates, refused, wall, carrier) in [
             (
                 "a cylinder's rim",
+                true,
                 PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
                 Surface::Cylinder {
                     frame: upright,
@@ -1049,6 +1049,7 @@ mod tests {
             ),
             (
                 "a sphere's oblique circle",
+                false,
                 PcurveCheck::MapResidual,
                 Surface::Sphere {
                     frame: upright,
@@ -1062,17 +1063,17 @@ mod tests {
             let carrier = map_carrier_stretched(&iso, &carrier).unwrap().0;
             let certify = |image| PcurveCache::certify(image, t0, t1, &carrier, &wall, band);
             let restated = reflected_image(&image, OrientationClass::Analytic).unwrap();
-            let refusal = certify(restated.clone()).map(|_| ());
+            assert_eq!(restated.is_some(), restates, "{what}");
+            let left = restated.unwrap_or(image);
+            let refusal = certify(left.clone()).map(|_| ());
             assert!(
                 matches!(
                     refusal,
                     Err(PcurveCertifyError::ResidualExceeded { check, .. }) if check == refused
                 ),
-                "{what}, restated: {refusal:?}"
+                "{what}, as the reflection leaves it: {refusal:?}"
             );
-            let placed = restated
-                .placed_again(&carrier, (t0, t1), &wall, band)
-                .unwrap();
+            let placed = left.placed_again(&carrier, (t0, t1), &wall, band).unwrap();
             assert!(certify(placed).is_ok(), "{what}, placed again");
         }
     }

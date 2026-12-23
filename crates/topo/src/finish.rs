@@ -768,7 +768,8 @@ impl MoveError {
     /// **A rigid motion's refusal as findings**: its map refuses a state
     /// a finished body or a leaf never holds, or an image it cannot
     /// restate, returned typed ([`ValidationError::Unmovable`]) rather
-    /// than panicked on.
+    /// than panicked on. A mirror's own refusals, which no motion makes,
+    /// are returned the same way.
     #[must_use]
     pub fn under_a_motion(self) -> NotFinished {
         use crate::transform::TransformError as E;
@@ -776,8 +777,9 @@ impl MoveError {
             Self::NotFinished(findings) => return findings,
             Self::Map(E::NoCarrier { .. }) => "a null-scaffold edge",
             Self::Map(E::Corrupt { found } | E::Unrestated { found }) => found,
-            Self::Map(E::Band(_) | E::Unplaced { .. }) => {
-                unreachable!("a motion places no chart image: only a mirror does")
+            Self::Map(E::Band(_)) => "a tolerance with no band to place its mirror image at",
+            Self::Map(E::Unplaced { .. } | E::PlacedOffItsRow { .. }) => {
+                "a chart image that cannot be placed on its mirror image"
             }
         };
         NotFinished::new(vec![ValidationError::Unmovable { found }])

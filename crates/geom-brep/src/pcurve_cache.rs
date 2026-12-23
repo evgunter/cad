@@ -1904,7 +1904,7 @@ impl<T: Real> Pcurve<T> {
     /// **Why a certificate of the source is a certificate of the
     /// result** — stated once, here; the doors that carry one across
     /// ([`crate::PcurveCache::mirrored_v`],
-    /// [`crate::EdgeCurve::with_chart_v_mirrored`]) point back rather
+    /// [`crate::EdgeCurve::with_charts_v_mirrored`]) point back rather
     /// than restate. A certificate is a record of metred NORMS —
     /// sampled residuals `|S(P(tᵢ)) − C(tᵢ)|`, an envelope over the
     /// span, on the fitted lane a hull sup-norm — and stores nothing in

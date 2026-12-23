@@ -577,6 +577,10 @@ failure-output = "immediate-final"
 # The same rule, for an edit that is one `.get()` on a cone's half-angle
 # (the gate's build, PR 8014); no slower than main, three runs each:
 #    0.27 s  sweep::all a_revolve_takes_a_profile_on_either_side_of_its_axis::a_profile_and_its_mirror_across_the_axis_revolve_alike
+#    1.29 s  sweep::all a_reversed_bodys_stated_images_are_its_own::a_projected_image_is_its_mirrored_bodys_own_at_the_interval_scalar
+#    2.57 s  sweep::all a_reversed_bodys_stated_images_are_its_own::a_shared_row_on_a_plane_is_its_reversed_bodys_own
+#    3.37 s  sweep::all a_reversed_bodys_stated_images_are_its_own::a_boolean_takes_a_shared_row_on_a_plane_reversed_or_mirrored
+#    4.92 s  sweep::all a_reversed_bodys_stated_images_are_its_own::a_shared_row_on_a_plane_is_its_reversed_bodys_own_at_the_interval_scalar
 # The same rule, for an edit that hands a conic its sizes minted (GERM
 # S5, PR 8072), each row's own path unchanged; the hosted gate's reads
 # (42904d06da):
@@ -2195,6 +2199,7 @@ not (
   (binary_id(topo) & test(=census::touch_beside_its_carrier_rows::posed_bodies_never_panic_the_census)) |
   (binary_id(topo) & test(=cover::face_support_rows::every_support_is_its_faces_extreme_and_an_aimed_cover_holds_it)) |
   (binary_id(topo) & (test(=boxes::rect_extent_rows::the_torus_rect_extent_is_the_rectangles_support_along_every_direction) | test(=census::opposed_box_review_rows::a_box_whose_sinking_end_is_the_edge_may_overlap) | test(=census::opposed_box_review_rows::a_corner_sinking_past_the_band_under_walls_in_band_may_overlap) | test(=census::opposed_box_review_rows::tilted_walls_over_a_box_may_overlap) | test(=census::same_side_review_rows::opposed_walls_over_a_box_inside_the_band_stay_thin) | test(=census::same_side_review_rows::opposed_walls_over_a_box_wider_than_the_band_may_overlap) | test(=census::same_side_review_rows::opposed_walls_over_the_reviews_hundredth_box_answer_for_no_vertex_in_band) | test(=census::tests::an_obtuse_sector_never_clears_a_dip_where_the_gate_separates))) |
+  (binary_id(sweep::all) & (test(=a_reversed_bodys_stated_images_are_its_own::a_projected_image_is_its_mirrored_bodys_own_at_the_interval_scalar) | test(=a_reversed_bodys_stated_images_are_its_own::a_shared_row_on_a_plane_is_its_reversed_bodys_own) | test(=a_reversed_bodys_stated_images_are_its_own::a_boolean_takes_a_shared_row_on_a_plane_reversed_or_mirrored) | test(=a_reversed_bodys_stated_images_are_its_own::a_shared_row_on_a_plane_is_its_reversed_bodys_own_at_the_interval_scalar))) |
   (binary_id(sweep::all) & test(=four_crossings_on_one_section_circle::a_slab_crossing_one_section_circle_four_times_builds_under_every_boolean)) |
   (binary_id(topo) & (test(=spline_trim::review_rows::a_reading_is_under_the_true_width_by_quadrature) | test(=spline_trim::review_rows::a_tiles_element_and_sups_bound_dense_samples_of_it) | test(=spline_trim::review_rows::a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval) | test(=spline_trim::review_rows::a_rectangle_anywhere_on_a_closed_charts_cover_reads_under_its_true_width) | test(=spline_trim::review_rows::a_bodys_face_across_a_closed_charts_seam_reads_under_its_true_width))) |
   (binary_id(sweep::all) & test(=pinned_corners_build::a_hinge_in_its_first_middle_or_last_slab_builds)) |
