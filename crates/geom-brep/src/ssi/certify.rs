@@ -1562,7 +1562,9 @@ pub(crate) fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
         image.0.domain(),
         rectangle(chart),
         |channel| *open[channel],
-        |past| clears(metered(past), band),
+        // Only the bound is wanted and not where it is reached, so no piece
+        // is cut whose last halving did not lower it.
+        |_| true,
     )?;
     Some(metered(over))
 }

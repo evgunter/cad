@@ -491,9 +491,10 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
                 "{a:?} to {b:?}"
             );
         }
-        let hair = read((0.9, 0.2), (1.0 + 1e-13, 0.8), general).unwrap();
         // The seam's speed is 8, and its sup no more than twice that.
-        assert!((8e-13..2e-12).contains(&hair), "{hair:e}");
+        let hair = 1024.0 * f64::EPSILON;
+        let past = read((0.9, 0.2), (1.0 + hair, 0.8), general).unwrap();
+        assert!((8.0 * hair..16.0 * hair).contains(&past), "{past:e}");
         assert_eq!(read((0.9, 0.2), (0.9, 1.1), general), Ok(0.0));
     }
 }
