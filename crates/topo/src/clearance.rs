@@ -1190,6 +1190,8 @@ pub enum EngineRefusal {
         vertex: VertexKey,
         /// The edge that leaves it tangent to the other face.
         edge: EdgeKey,
+        /// Which of the two faces `edge` bounds.
+        of: Which,
     },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
@@ -1340,9 +1342,18 @@ impl EngineRefusal {
                     arm.name()
                 )
             }
-            Self::OpensWithinBand { a, b, vertex, edge }
-            | Self::TangencyUnread { a, b, vertex, edge } => {
+            Self::OpensWithinBand { a, b, vertex, edge } => {
                 format!("first={a:?} second={b:?} {vertex:?} {edge:?}")
+            }
+            Self::TangencyUnread {
+                a,
+                b,
+                vertex,
+                edge,
+                of,
+            } => {
+                let of = of.name();
+                format!("first={a:?} second={b:?} {vertex:?} {of} {edge:?}")
             }
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
@@ -1645,16 +1656,26 @@ impl EngineRefusal {
                      holding it"
                 )
             }
-            Self::TangencyUnread { a, b, vertex, edge } => {
+            Self::TangencyUnread {
+                a,
+                b,
+                vertex,
+                edge,
+                of,
+            } => {
+                let (on, along) = match of {
+                    Which::First => (a, b),
+                    Which::Second => (b, a),
+                };
                 write!(f, "face {a:?} of ")?;
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
                 second(f)?;
                 write!(
                     f,
-                    " share {vertex:?} alone, where edge {edge:?} of one leaves along the other, \
-                     tangent to it inside its corner, and the validity check does not read how an \
-                     edge parts from a face there"
+                    " share {vertex:?} alone, where edge {edge:?} of face {on:?} leaves along \
+                     face {along:?}, tangent to it inside its corner, and the validity check does \
+                     not read how an edge parts from a face there"
                 )
             }
             Self::CollapsedChart { face, side, vertex } => {

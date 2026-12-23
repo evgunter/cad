@@ -10,107 +10,9 @@
 //! are lines and arcs, and no arc tangent to a line comes back to it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeMap;
-
 use geom_core::Tol;
-use step_import::{ImportOptions, StepImportError, import_step};
 
-type P = (f64, f64, f64);
-
-struct W(Vec<String>);
-
-impl W {
-    fn emit(&mut self, body: String) -> u64 {
-        let id = self.0.len() as u64 + 1;
-        self.0.push(format!("#{id} = {body}"));
-        id
-    }
-    fn pt(&mut self, p: P) -> u64 {
-        self.emit(format!(
-            "CARTESIAN_POINT('', ({}, {}, {}));",
-            f(p.0),
-            f(p.1),
-            f(p.2)
-        ))
-    }
-    fn dir(&mut self, d: P) -> u64 {
-        self.emit(format!(
-            "DIRECTION('', ({}, {}, {}));",
-            f(d.0),
-            f(d.1),
-            f(d.2)
-        ))
-    }
-    fn vert(&mut self, p: P) -> u64 {
-        let c = self.pt(p);
-        self.emit(format!("VERTEX_POINT('', #{c});"))
-    }
-    fn edge(&mut self, v1: u64, p1: P, v2: u64, p2: P) -> u64 {
-        let d = (p2.0 - p1.0, p2.1 - p1.1, p2.2 - p1.2);
-        let n = (d.0 * d.0 + d.1 * d.1 + d.2 * d.2).sqrt();
-        let c = self.pt(p1);
-        let dir = self.dir((d.0 / n, d.1 / n, d.2 / n));
-        let vec = self.emit(format!("VECTOR('', #{dir}, 1.0);"));
-        let line = self.emit(format!("LINE('', #{c}, #{vec});"));
-        self.emit(format!("EDGE_CURVE('', #{v1}, #{v2}, #{line}, .T.);"))
-    }
-    fn spline(&mut self, v1: u64, v2: u64, c: &Edge, y: f64) -> u64 {
-        let ids: Vec<String> = c
-            .placed(y)
-            .into_iter()
-            .map(|c| format!("#{}", self.pt(c)))
-            .collect();
-        let (degree, ends) = (c.degree, c.knots());
-        let curve = self.emit(format!(
-            "B_SPLINE_CURVE_WITH_KNOTS('', {degree}, ({}), .UNSPECIFIED., .F., .F., {ends}, .UNSPECIFIED.);",
-            ids.join(", ")
-        ));
-        self.emit(format!("EDGE_CURVE('', #{v1}, #{v2}, #{curve}, .T.);"))
-    }
-    /// The surface ruled between two places of one edge.
-    fn ruled(&mut self, c: &Edge, a: f64, b: f64) -> u64 {
-        let rows: Vec<String> = c
-            .placed(a)
-            .into_iter()
-            .zip(c.placed(b))
-            .map(|(p, q)| format!("(#{}, #{})", self.pt(p), self.pt(q)))
-            .collect();
-        let (degree, mults, knots) = (c.degree, c.mults(), c.breaks());
-        self.emit(format!(
-            "B_SPLINE_SURFACE_WITH_KNOTS('', {degree}, 1, ({}), .UNSPECIFIED., .F., .F., .F., {mults}, (2, 2), {knots}, (0.0, 1.0), .UNSPECIFIED.);",
-            rows.join(", ")
-        ))
-    }
-    fn face(&mut self, surf: u64, sense: &str, uses: &[(u64, bool)]) -> u64 {
-        let oes: Vec<String> = uses
-            .iter()
-            .map(|&(ec, fwd)| {
-                let s = if fwd { ".T." } else { ".F." };
-                format!(
-                    "#{}",
-                    self.emit(format!("ORIENTED_EDGE('', *, *, #{ec}, {s});"))
-                )
-            })
-            .collect();
-        let lp = self.emit(format!("EDGE_LOOP('', ({}));", oes.join(", ")));
-        let b = self.emit(format!("FACE_OUTER_BOUND('', #{lp}, .T.);"));
-        self.emit(format!("ADVANCED_FACE('', (#{b}), #{surf}, {sense});"))
-    }
-    fn placement(&mut self, at: P, n: P, r: P) -> u64 {
-        let c = self.pt(at);
-        let z = self.dir(n);
-        let xr = self.dir(r);
-        self.emit(format!("AXIS2_PLACEMENT_3D('', #{c}, #{z}, #{xr});"))
-    }
-    fn plane(&mut self, at: P, n: P, r: P) -> u64 {
-        let ax = self.placement(at, n, r);
-        self.emit(format!("PLANE('', #{ax});"))
-    }
-}
-
-fn f(x: f64) -> String {
-    format!("{x:.17e}")
-}
+use crate::hand_written_solid::{Carrier, Curve, Knots, P, Solid, X, Y, Z, at_rest, minus};
 
 /// How fast the face on the edge rises along `y`.
 const RISE: f64 = 0.5;
@@ -141,20 +43,28 @@ impl Edge {
         let placed = self.placed(y);
         [placed[0], placed[placed.len() - 1]]
     }
-    fn mults(&self) -> String {
-        let end = self.degree + 1;
-        let inner = match self.interior.len() {
-            0 => String::new(),
-            n => format!(", {n}"),
-        };
-        format!("({end}{inner}, {end})")
+    fn knots(&self) -> Knots {
+        Knots {
+            degree: self.degree,
+            interior: self
+                .interior
+                .first()
+                .map(|&k| (k, self.interior.len()))
+                .into_iter()
+                .collect(),
+        }
     }
-    fn breaks(&self) -> String {
-        let inner = self.interior.first().map(|k| format!(", {}", f(*k)));
-        format!("(0.0{}, 1.0)", inner.unwrap_or_default())
+    /// The edge as a curve of the body, moved to `y`.
+    fn curve(&self, y: f64) -> Curve {
+        Curve::Spline(self.knots(), self.placed(y))
     }
-    fn knots(&self) -> String {
-        format!("{}, {}", self.mults(), self.breaks())
+    /// The surface ruled between its places at `a` and `b`.
+    fn ruled(&self, a: f64, b: f64, outward: bool) -> Carrier {
+        Carrier::Ruled {
+            knots: self.knots(),
+            rows: [self.placed(a), self.placed(b)],
+            outward,
+        }
     }
 }
 
@@ -199,106 +109,10 @@ fn hugging(end: f64, at_end: f64) -> Edge {
     }
 }
 
-/// A file's faces, each a loop of named points run counterclockwise from
-/// outside the solid.
-struct Solid<'a> {
-    points: Vec<(&'a str, P)>,
-    edge: Edge,
-    /// The places of the spline edge, each from its end at `x = 0`, by `y`.
-    splines: Vec<(&'a str, &'a str, f64)>,
-    /// The plane faces: a loop and the outward normal.
-    planes: Vec<(Vec<&'a str>, P)>,
-    /// The ruled faces: a loop, the two edges by index, and whether
-    /// the chart's normal is outward.
-    ruled: Vec<(Vec<&'a str>, [usize; 2], bool)>,
-}
-
-impl Solid<'_> {
-    fn step(&self, eps: f64) -> String {
-        let mut w = W(Vec::new());
-        let at: BTreeMap<&str, P> = self.points.iter().copied().collect();
-        let vert: BTreeMap<&str, u64> = self.points.iter().map(|&(n, p)| (n, w.vert(p))).collect();
-        let mut edges: BTreeMap<(&str, &str), u64> = BTreeMap::new();
-        for (a, b, y) in &self.splines {
-            let e = w.spline(vert[a], vert[b], &self.edge, *y);
-            edges.insert((*a, *b), e);
-        }
-        let mut faces = Vec::new();
-        let loops = self.planes.iter().map(|(lp, n)| (lp, Err(*n)));
-        let ruled = self.ruled.iter().map(|(lp, q, up)| (lp, Ok((*q, *up))));
-        for (lp, kind) in loops.chain(ruled) {
-            let mut uses = Vec::new();
-            for (i, &a) in lp.iter().enumerate() {
-                let b = lp[(i + 1) % lp.len()];
-                if let Some(&e) = edges.get(&(b, a)) {
-                    uses.push((e, false));
-                } else {
-                    let e = *edges
-                        .entry((a, b))
-                        .or_insert_with(|| w.edge(vert[a], at[a], vert[b], at[b]));
-                    uses.push((e, true));
-                }
-            }
-            let (surface, sense) = match kind {
-                Err(n) => {
-                    let r = if n.0 == 0.0 {
-                        (1.0, 0.0, 0.0)
-                    } else {
-                        (0.0, 1.0, 0.0)
-                    };
-                    (w.plane(at[lp[0]], n, r), ".T.")
-                }
-                Ok(([a, b], up)) => {
-                    let s = w.ruled(&self.edge, self.splines[a].2, self.splines[b].2);
-                    (s, if up { ".T." } else { ".F." })
-                }
-            };
-            faces.push(w.face(surface, sense, &uses));
-        }
-        let fl: Vec<String> = faces.iter().map(|k| format!("#{k}")).collect();
-        let shell = w.emit(format!("CLOSED_SHELL('', ({}));", fl.join(", ")));
-        let brep = w.emit(format!("MANIFOLD_SOLID_BREP('dip', #{shell});"));
-        let ax = w.placement((0.0, 0.0, 0.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0));
-        let lu = w.emit("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($, .METRE.) );".into());
-        let au = w.emit("( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($, .RADIAN.) );".into());
-        let su = w.emit("( NAMED_UNIT(*) SI_UNIT($, .STERADIAN.) SOLID_ANGLE_UNIT() );".into());
-        let um = w.emit(format!("UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE({eps:e}), #{lu}, 'distance_accuracy_value', '');"));
-        let ctx = w.emit(format!("( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{um})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#{lu}, #{au}, #{su})) REPRESENTATION_CONTEXT('Context #1', '3D') );"));
-        let rep = w.emit(format!(
-            "ADVANCED_BREP_SHAPE_REPRESENTATION('', (#{ax}, #{brep}), #{ctx});"
-        ));
-        let app = w.emit(
-            "APPLICATION_CONTEXT('core data for automotive mechanical design processes');".into(),
-        );
-        w.emit(format!("APPLICATION_PROTOCOL_DEFINITION('international standard', 'automotive_design', 2000, #{app});"));
-        let pc = w.emit(format!("PRODUCT_CONTEXT('', #{app}, 'mechanical');"));
-        let prod = w.emit(format!("PRODUCT('dip', 'dip', '', (#{pc}));"));
-        let pdf = w.emit(format!("PRODUCT_DEFINITION_FORMATION('', '', #{prod});"));
-        let pdc = w.emit(format!(
-            "PRODUCT_DEFINITION_CONTEXT('part definition', #{app}, 'design');"
-        ));
-        let pd = w.emit(format!("PRODUCT_DEFINITION('design', '', #{pdf}, #{pdc});"));
-        let pds = w.emit(format!("PRODUCT_DEFINITION_SHAPE('', '', #{pd});"));
-        w.emit(format!("SHAPE_DEFINITION_REPRESENTATION(#{pds}, #{rep});"));
-        format!(
-            "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''), '2;1');\nFILE_NAME('dip.step', '1970-01-01T00:00:00', (''), (''), 'probe', '', '');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n{}\nENDSEC;\nEND-ISO-10303-21;\n",
-            w.0.join("\n")
-        )
-    }
-}
-
-const X: P = (1.0, 0.0, 0.0);
-const Y: P = (0.0, 1.0, 0.0);
-const Z: P = (0.0, 0.0, 1.0);
-
-fn minus(p: P) -> P {
-    (-p.0, -p.1, -p.2)
-}
-
 /// **A slab under a roof whose near edge is the quartic.** The slab's side
 /// in `y = 0` closes to a horn at the origin, between the quartic and the
 /// floor's edge along `x`: the two edges are tied there.
-fn horn(edge: Edge) -> Solid<'static> {
+fn horn(edge: &Edge) -> Solid<'static> {
     let (near, far) = (edge.ends(0.0), edge.ends(2.0));
     Solid {
         points: vec![
@@ -310,16 +124,15 @@ fn horn(edge: Edge) -> Solid<'static> {
             ("rb", far[1]),
             ("rc", far[0]),
         ],
-        edge,
-        splines: vec![("o", "ra", 0.0), ("rc", "rb", 2.0)],
-        planes: vec![
-            (vec!["o", "c", "b", "a"], minus(Z)),
-            (vec!["o", "a", "ra"], minus(Y)),
-            (vec!["a", "b", "rb", "ra"], X),
-            (vec!["b", "c", "rc", "rb"], Y),
-            (vec!["o", "rc", "c"], minus(X)),
+        curves: vec![("o", "ra", edge.curve(0.0)), ("rc", "rb", edge.curve(2.0))],
+        faces: vec![
+            (vec!["o", "c", "b", "a"], Carrier::Plane(minus(Z))),
+            (vec!["o", "a", "ra"], Carrier::Plane(minus(Y))),
+            (vec!["a", "b", "rb", "ra"], Carrier::Plane(X)),
+            (vec!["b", "c", "rc", "rb"], Carrier::Plane(Y)),
+            (vec!["o", "rc", "c"], Carrier::Plane(minus(X))),
+            (vec!["o", "ra", "rb", "rc"], edge.ruled(0.0, 2.0, true)),
         ],
-        ruled: vec![(vec!["o", "ra", "rb", "rc"], [0, 1], true)],
     }
 }
 
@@ -327,7 +140,7 @@ fn horn(edge: Edge) -> Solid<'static> {
 /// blade's edge is the quartic, over the middle of the floor, and the slot
 /// closes on it at the origin. No edge of the floor leaves the origin along
 /// it, so nothing is tied there.
-fn blade(edge: Edge) -> Solid<'static> {
+fn blade(edge: &Edge) -> Solid<'static> {
     let (low, mid, high) = (edge.ends(-2.0), edge.ends(0.0), edge.ends(2.0));
     Solid {
         points: vec![
@@ -350,35 +163,31 @@ fn blade(edge: Edge) -> Solid<'static> {
             ("g1", high[0]),
             ("o", mid[0]),
         ],
-        edge,
-        splines: vec![("g0", "d0", -2.0), ("o", "dm", 0.0), ("g1", "d1", 2.0)],
-        planes: vec![
-            (vec!["a0", "a3", "a2", "a1"], minus(X)),
-            (vec!["a0", "a1", "b1", "b0"], minus(Z)),
-            (vec!["a3", "b3", "b2", "a2"], Z),
+        curves: vec![
+            ("g0", "d0", edge.curve(-2.0)),
+            ("o", "dm", edge.curve(0.0)),
+            ("g1", "d1", edge.curve(2.0)),
+        ],
+        faces: vec![
+            (vec!["a0", "a3", "a2", "a1"], Carrier::Plane(minus(X))),
+            (vec!["a0", "a1", "b1", "b0"], Carrier::Plane(minus(Z))),
+            (vec!["a3", "b3", "b2", "a2"], Carrier::Plane(Z)),
             (
                 vec!["a0", "b0", "c0", "e0", "g0", "d0", "b3", "a3"],
-                minus(Y),
+                Carrier::Plane(minus(Y)),
             ),
-            (vec!["a1", "a2", "b2", "d1", "g1", "e1", "c1", "b1"], Y),
-            (vec!["b0", "b1", "c1", "c0"], X),
-            (vec!["d0", "dm", "d1", "b2", "b3"], X),
-            (vec!["e0", "o", "g0"], X),
-            (vec!["o", "e1", "g1"], X),
-            (vec!["o", "e0", "c0", "c1", "e1"], Z),
+            (
+                vec!["a1", "a2", "b2", "d1", "g1", "e1", "c1", "b1"],
+                Carrier::Plane(Y),
+            ),
+            (vec!["b0", "b1", "c1", "c0"], Carrier::Plane(X)),
+            (vec!["d0", "dm", "d1", "b2", "b3"], Carrier::Plane(X)),
+            (vec!["e0", "o", "g0"], Carrier::Plane(X)),
+            (vec!["o", "e1", "g1"], Carrier::Plane(X)),
+            (vec!["o", "e0", "c0", "c1", "e1"], Carrier::Plane(Z)),
+            (vec!["g0", "o", "dm", "d0"], edge.ruled(-2.0, 0.0, false)),
+            (vec!["o", "g1", "d1", "dm"], edge.ruled(0.0, 2.0, false)),
         ],
-        ruled: vec![
-            (vec!["g0", "o", "dm", "d0"], [0, 1], false),
-            (vec!["o", "g1", "d1", "dm"], [1, 2], false),
-        ],
-    }
-}
-
-/// What the import of `solid` refuses at rest.
-fn refused(solid: &Solid<'_>, tol: Tol) -> Vec<topo::ValidationError> {
-    match import_step(&solid.step(tol.eps()), &ImportOptions::default(), tol) {
-        Err(StepImportError::TierInvalid { errors, .. }) => errors,
-        other => panic!("refuses at rest: {other:?}"),
     }
 }
 
@@ -405,7 +214,7 @@ fn an_edge_back_within_the_band_of_the_face_it_left_is_not_certified() {
     use topo::clearance::{CellBudget, CertificateArm, EngineRefusal, SharedCell};
     let tol = Tol::witness();
     for bands in [0.3, 3.0] {
-        let errors = refused(&horn(quartic(bands * tol.eps())), tol);
+        let errors = at_rest(&horn(&quartic(bands * tol.eps())), tol);
         assert!(
             matches!(
                 errors.as_slice(),
@@ -439,7 +248,7 @@ fn a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor() {
     let tol = Tol::witness();
     let eps = tol.eps();
     for dip in [0.3 * eps, 3.0 * eps, 30.0 * eps, 0.2] {
-        let errors = refused(&blade(quartic(dip)), tol);
+        let errors = at_rest(&blade(&quartic(dip)), tol);
         assert!(unread_tangency(&errors), "{dip:e}: {errors:?}");
     }
 }
@@ -449,13 +258,14 @@ fn a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor() {
 /// and at most 0.3 ε, off the floor for 3 m, so its contact at the origin is
 /// of order two with nothing conceded, and one cell can hold all of the
 /// hug. On the horn tier 3 refuses the tie's bend; on the blade no edge is
-/// tied, and the embedding question refuses at the vertex. Red if a sign of
-/// the bend certifies whatever its size.
+/// tied, and the embedding question refuses at the vertex. Red if
+/// tier 3 reads the horn's tie by its sign, or if the question certifies a
+/// blade no edge of the floor is tied to.
 #[test]
 fn an_edge_that_hugs_the_face_it_left_is_not_certified() {
     let tol = Tol::witness();
     for bands in [1e-4, 0.3] {
-        let tied = refused(&horn(hugging(3.0, bands * tol.eps())), tol);
+        let tied = at_rest(&horn(&hugging(3.0, bands * tol.eps())), tol);
         assert!(
             matches!(
                 tied.as_slice(),
@@ -463,7 +273,103 @@ fn an_edge_that_hugs_the_face_it_left_is_not_certified() {
             ),
             "the horn, {bands} ε: {tied:?}"
         );
-        let untied = refused(&blade(hugging(3.0, bands * tol.eps())), tol);
+        let untied = at_rest(&blade(&hugging(3.0, bands * tol.eps())), tol);
         assert!(unread_tangency(&untied), "the blade, {bands} ε: {untied:?}");
+    }
+}
+
+/// **The blade over a floor cut along an arc**, its curvature `1 / 10` at
+/// the origin, that leaves the origin along the blade's edge in the floor's
+/// own plane. Past the arc a trough falls away at [`FALL`]: a cylinder whose
+/// rulings run along `y` and down, so that it stands under the blade as the
+/// floor does. The blade's edge and the arc are tied at the origin.
+fn blade_beside_an_arc(edge: &Edge) -> Solid<'static> {
+    /// How fast the trough falls along `y`.
+    const FALL: f64 = 0.25;
+    let mut solid = blade(edge);
+    let root = (1.0 + FALL * FALL).sqrt();
+    let radius = 10.0 * root / FALL;
+    // How far the trough stands off its lowest ruling's plane at `x = 4`.
+    let off = (radius - (radius * radius - 16.0).sqrt()) * root;
+    solid.points.retain(|(n, _)| !["c1", "e1"].contains(n));
+    solid.points.extend([
+        ("p", (4.0, off / FALL, 0.0)),
+        ("q", (4.0, 2.0, off - 2.0 * FALL)),
+        ("m", (0.0, 2.0, -2.0 * FALL)),
+    ]);
+    let (long, up) = (radius * root / FALL, radius * root);
+    solid.curves.extend([
+        (
+            "o",
+            "p",
+            Curve::Ellipse {
+                centre: (0.0, long, 0.0),
+                axis: Z,
+                major: minus(Y),
+                radii: (long, radius),
+            },
+        ),
+        (
+            "m",
+            "q",
+            Curve::Ellipse {
+                centre: (0.0, 2.0, up - 2.0 * FALL),
+                axis: minus(Y),
+                major: minus(Z),
+                radii: (up, radius),
+            },
+        ),
+    ]);
+    solid
+        .faces
+        .retain(|(lp, _)| !(lp.contains(&"c1") || lp.contains(&"e1")));
+    solid.faces.extend([
+        (
+            vec!["a1", "a2", "b2", "d1", "g1", "m", "q", "b1"],
+            Carrier::Plane(Y),
+        ),
+        (vec!["b0", "b1", "q", "p", "c0"], Carrier::Plane(X)),
+        (vec!["o", "m", "g1"], Carrier::Plane(X)),
+        (vec!["o", "e0", "c0", "p"], Carrier::Plane(Z)),
+        (
+            vec!["o", "p", "q", "m"],
+            Carrier::Cylinder {
+                at: (0.0, radius * FALL / root, radius / root),
+                axis: (0.0, 1.0 / root, -FALL / root),
+                zero: (0.0, -FALL / root, -1.0 / root),
+                radius,
+                outward: false,
+            },
+        ),
+    ]);
+    solid
+}
+
+/// **An edge whose tie parts it from the floor's edge and not from the
+/// floor is not certified**: the blade hugs the floor for 3 m, at `1e-4` ε
+/// and at 0.3 ε, beside an arc the floor is cut along. The tie is tier 3's
+/// and far past the band, but all of it lies in the floor's own plane, along
+/// which the floor runs under the blade. Tied to the floor by the same arc
+/// and a metre off it at 3 m, the blade is certified: what is left is tier 3′'s
+/// own reading of two tied edges beside their vertex
+/// (`work/topo/census-reads-two-arcs-sharing-a-vertex-by-meets-stretches-not-their-largest-distance.md`),
+/// asked only once the embedding question has answered. Red if a tie holds an
+/// edge by its size and its sign off the floor, or if no tied blade is
+/// certified.
+#[test]
+fn an_edge_tied_only_within_the_faces_plane_is_not_certified() {
+    use topo::ValidationError::{EmbeddingUncertified, UnrecordedContact};
+    let tol = Tol::witness();
+    let clear = at_rest(&blade_beside_an_arc(&hugging(3.0, 1.0)), tol);
+    assert!(
+        matches!(clear.as_slice(), [UnrecordedContact { .. }]),
+        "clear of the floor: {clear:?}"
+    );
+    for bands in [1e-4, 0.3] {
+        let errors = at_rest(&blade_beside_an_arc(&hugging(3.0, bands * tol.eps())), tol);
+        assert!(
+            matches!(errors.as_slice(), [EmbeddingUncertified { .. }]),
+            "{bands} ε: {errors:?}"
+        );
     }
 }

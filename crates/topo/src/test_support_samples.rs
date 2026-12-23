@@ -2808,6 +2808,7 @@ fn embedding_refusals(face: FaceKey) -> Vec<(&'static str, crate::clearance::Eng
                 b: face,
                 vertex: VertexKey::default(),
                 edge: crate::entity::EdgeKey::default(),
+                of: Which::Second,
             },
         ),
         (

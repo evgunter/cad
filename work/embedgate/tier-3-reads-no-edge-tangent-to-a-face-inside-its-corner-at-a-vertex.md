@@ -19,7 +19,7 @@ Witness: the blade body, `crates/step-import/tests/an_edge_back_within_the_band_
 
 ## Why it matters
 
-The at-rest gate's order-two reading of an edge tangent to a separator at a shared vertex (`[ev]` PR 9753) is held to tier 3's tie where two edges leave along one ray. For the edge-in-a-corner case it stands on its signs and depth alone until this row lands ("Where tier 3 holds no fact, the two readings are the only ones"). Once tier 3 keeps the fact, the gate's reading is held to it as to a tie. Meanwhile a blade that is jet-indeterminate only at the vertex, and clear of the band elsewhere, is refused by neither tier 3 nor the gate.
+The at-rest gate's order-two reading of an edge tangent to a separator at a shared vertex (`[ev]` PR 9753) is held to tier 3's tie where two edges leave along one ray. For the edge-in-a-corner case no tie is kept, so the gate refuses the pair, naming the vertex and the edge (`EngineRefusal::TangencyUnread`), the clear blade with the indeterminate one. Once tier 3 keeps the fact, the gate's reading is held to it as to a tie, and the clear ones build.
 
 ## Fix
 

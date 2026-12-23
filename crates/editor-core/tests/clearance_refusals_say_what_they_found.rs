@@ -102,8 +102,8 @@ fn a_pair_across_bodies_names_each_face_with_its_side() {
     );
 }
 
-/// **An unread tangency names its pair, the vertex and the edge that
-/// leaves it along the other face**: the engine's words, its payload and
+/// **An unread tangency names its pair, the vertex, and the edge that leaves
+/// it along the other face, with the face it bounds**: the engine's words, its payload and
 /// its name, and the cavity's sentence for it.
 #[test]
 fn an_unread_tangency_names_its_vertex_and_edge() {
@@ -113,17 +113,18 @@ fn an_unread_tangency_names_its_vertex_and_edge() {
         b: k,
         vertex: VertexKey::default(),
         edge: EdgeKey::default(),
+        of: Which::Second,
     };
     assert_eq!(
         unread.to_string(),
         "face FaceKey(null) of the first side and face FaceKey(null) of the second side share \
-         VertexKey(null) alone, where edge EdgeKey(null) of one leaves along the other, tangent \
-         to it inside its corner, and the validity check does not read how an edge parts from a \
-         face there"
+         VertexKey(null) alone, where edge EdgeKey(null) of face FaceKey(null) leaves along face \
+         FaceKey(null), tangent to it inside its corner, and the validity check does not read how \
+         an edge parts from a face there"
     );
     assert_eq!(
         unread.payload(),
-        "first=FaceKey(null) second=FaceKey(null) VertexKey(null) EdgeKey(null)"
+        "first=FaceKey(null) second=FaceKey(null) VertexKey(null) second EdgeKey(null)"
     );
     assert_eq!(unread.name(), "tangency_unread");
     assert_eq!(

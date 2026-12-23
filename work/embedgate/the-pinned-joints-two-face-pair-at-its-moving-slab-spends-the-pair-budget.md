@@ -121,7 +121,7 @@ The body: a profile with two rounded feet on the line `y = 0`, lofted to itself 
 - **Clear of the band, only the missing reading at the vertex stops it.**
 - **Not covered:** an edge that itself leaves the shared vertex and comes back. A profile's segments are lines and arcs, and no arc tangent to the line comes back to it short of a full turn. That case needs a spline edge, and it is the one no distance asks about. The next section measures it.
 
-Two tests, both ignored: `a_second_foot_within_the_band_of_the_other_cap_is_a_sliver` passes today at the default ε, 1e-6 and 1e-12, in about 4 s, and `a_second_foot_clear_of_the_band_builds` is red until the vertex reading lands. The build takes both out of `#[ignore]`, into the slow set.
+Two tests: `a_second_foot_within_the_band_of_the_other_cap_is_a_sliver` passed before the reading was built, at the default ε, 1e-6 and 1e-12, in about 4 s, and `a_second_foot_clear_of_the_band_builds` was red until it was. Both are in the slow set.
 
 ## An edge that itself returns within the band (2026-12-22)
 
@@ -141,7 +141,7 @@ This holds at the default ε, 1e-6 and 1e-12. "Exhausted" is `Uncertified` at th
 - **The blade is a valid body with no tie at its vertex.** The prototype asks for none and builds it. A reading that refuses wherever tier 3 keeps no tie would refuse the blade at every dip. DESIGN lists its contact among the body's tangencies: "an edge and a face at a vertex: the edge leaves along a ray in the face's tangent plane, inside its corner".
 - **The clear horn meets a second refusal.** Tier 3′ refuses `UnrecordedContact { EdgeEdgeCross }` between the two tied edges, beside the vertex they share (at `x = 3.8e-6`, `1.3e-11` apart, at the default ε). `work/topo/census-reads-two-arcs-sharing-a-vertex-by-meets-stretches-not-their-largest-distance` holds that reading.
 
-Two tests, both ignored, in `crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`: `an_edge_back_within_the_band_of_the_face_it_left_is_not_certified` passes today at the three ε settings (22 s, 333 s at 1e-6, 7 s at 1e-12), and `a_blade_whose_dip_is_clear_of_the_band_builds` is red until the vertex reading lands.
+The test `an_edge_back_within_the_band_of_the_face_it_left_is_not_certified` (`crates/step-import/tests/an_edge_back_within_the_band_of_a_face_it_left.rs`) holds the horn's two dips in the band; it passed before the reading was built too (22 s, 333 s at 1e-6, 7 s at 1e-12). `a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor` holds the blade at every dip: it is refused at its vertex until tier 3 reads it.
 
 ## An edge that hugs the floor is certified by the prototypes (2026-12-22)
 
@@ -159,13 +159,13 @@ The gate was measured on all nine at the default ε, and on 3 m at 0.0001 ε and
 - **Where the edge is tied, tier 3 asks the size of the bend.** On the horn, `TiedVertexUnread` (`tied_vertex_parting`) refuses 1 m at 0.0001 ε and 0.3 ε, and 3 m at 0.0001 ε, 0.3 ε and 3 ε. The other four pass it, and the embedding question with the prototypes, and stop at the tier 3′ refusal named above. On the blade no edge is tied, and nothing asks.
 - **A hug whose far end is still in the band** (the parabola alone, 4 m long) is refused by checks that do see it, with and without the prototypes: `BoundaryMeetsItself` at 0.3 ε, and `Sliver` at 3 ε (default ε only).
 
-The test `an_edge_that_hugs_the_face_it_left_is_not_certified`, ignored, in the same file, holds the 3 m hug at 0.0001 ε and 0.3 ε on both bodies. It passes today at the three ε settings, in about 70 s. It is a row the build must keep green.
+The test `an_edge_that_hugs_the_face_it_left_is_not_certified`, in the same file, holds the 3 m hug at 0.0001 ε and 0.3 ε on both bodies. It passed before the reading was built, at the three ε settings, in about 70 s.
 
 ## Built (2026-12-22, on PR 9753's ruling)
 
 Three readings, in `crates/topo/src/injective.rs`:
-- **The corner of a collapsed side and a shared edge, one chart order down** (`leaves_past_collapse`). The side and its sine come from `n·S_ttb`. The reach `ρ = t₀·sup|S_t|` is read off the enclosure of `n·S_tb` on the side and decided within ε, beside the regular side's own offset. A cell off the shared edge is read on its rectangle grown to it (`grown_to_arc`).
-- **A side tangent to the other face's own surface at a vertex the pair shares alone** (`sign_at`, `bent`): order one across it, order two along it, DESIGN's depth within ε. It certifies only where every tie tier 3 keeps for the tangent edge agrees (`held_to_ties`). The second arc of a cap is read over the rectangle's columns.
+- **The corner of a collapsed side and a shared edge, one chart order down** (`leaves_past_collapse`). The side and its sine come from `S_ttb`. The reach `ρ = t₀·sup|S_t|` is read off the size of `S_tb` on the side, whole and not along `n` alone, and decided within ε, beside the regular side's own offset. A cell off the shared edge is read on its rectangle grown to it (`grown_to_arc`).
+- **A side tangent to the other face's own surface at a vertex the pair shares alone** (`sign_at`, `bent`): order one across it, order two along it, DESIGN's depth within ε. It certifies only where the sine across parts the two past the band, and every tie tier 3 keeps for the tangent edge parts it from the other face's surface, past the band too (`held_to_ties`). The second arc of a cap is read over the rectangle's columns.
 - **An edge tangent to a plane face inside its corner, with no tie, refuses** `EngineRefusal::TangencyUnread` at the vertex, naming the edge (`unread_tangency`).
 
 **A first derivative at a vertex is read by its size, not by whether its enclosure holds zero.** At a point scalar it is a rounding such as `6e-17`, which has a sign. The depth bounds it whichever way it points. An edge is tangent, and owed a tie, where its sine at the pair's extent is not decided past the band.
@@ -182,11 +182,9 @@ Three readings, in `crates/topo/src/injective.rs`:
 | the horn, its edge back in the band | the walk is exhausted | the walk is exhausted |
 | the horn hugging the floor for 3 m | `TiedVertexUnread` | `TiedVertexUnread` |
 
-## Spec for weighing: order two in the two-face separators
+## Spec as it was put to the designers
 
-The designers have since weighed this fork, and PR 9753 puts their answer to Ev. Where it differs from what follows, it is the one to build, once Ev has answered.
-
-Nothing here is built, and nothing is to be built before the ruling.
+This is the record of the question. What was built is PR 9753's answer, in "Built" above: reading A was not needed, B concedes a reach and not a depth, and C is held to tier 3's ties.
 
 ### The principle
 
