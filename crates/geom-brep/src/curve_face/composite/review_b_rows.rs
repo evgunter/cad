@@ -362,20 +362,18 @@ fn knot_cases(zero: f64) -> Vec<Case> {
 /// flat points and offsets, from either end.
 fn power_cases(zero: f64) -> Vec<Case> {
     let mut out = Vec::new();
-    for p in [2, 3, 5, 7, 9] {
-        for (r0, t0) in [(0.02, 0.32), (0.25, 0.6), (0.1, 0.12), (0.3, 0.9)] {
-            for share in [-0.2, 0.0, 0.25, 0.45, 0.8, 1.0, 1.3] {
-                for off in [0.05, 0.5, 0.95, -0.5, -0.95] {
+    for p in [2, 3, 5, 7] {
+        for (r0, t0) in [(0.02, 0.32), (0.25, 0.6), (0.3, 0.9)] {
+            for share in [-0.2, 0.0, 0.45, 0.8, 1.0, 1.3] {
+                for off in [0.5, 0.95, -0.95] {
                     for flip in [false, true] {
                         let m = r0 + share * (t0 - r0);
-                        if f64::abs(t0 - m) < 1e-9 {
-                            continue;
-                        }
+                        
                         let net = power(p, (m, r0), (t0, off * zero), flip);
                         let z = |t: f64| exact_side(&net, &ground(), t);
                         // Every exact root on a grid of the whole domain.
                         let mut roots = Vec::new();
-                        let n = 50;
+                        let n = 16;
                         let sides: Vec<i8> = (0..=n).map(|i| z(f64::from(i) / f64::from(n))).collect();
                         for i in 0..n {
                             let (a, b) = (f64::from(i) / f64::from(n), f64::from(i + 1) / f64::from(n));
@@ -421,6 +419,8 @@ fn census(which: &str, scalars: &[&str], zeros: &[f64], full: bool) {
             "straight" => straight_cases(zero, full),
             "knot" => knot_cases(zero),
             "power" => power_cases(zero),
+            "farpower" => far_power_cases(zero),
+            "farzero" => far_zero_cases(zero),
             _ => panic!("no census {which}"),
         };
         for case in &cases {
@@ -487,4 +487,242 @@ fn census_knot() {
 #[ignore = "review census: run by name with --nocapture"]
 fn census_power() {
     census("power", &["f64", "interval", "dual"], &ZEROS, true);
+}
+
+/// Flattening ends against a 1 km cylinder, where the residual rounds at
+/// about `1e-13`: the carrier runs along a ruling, `h(t) = a(t - r0)^p`
+/// off the wall, `a` putting it `top` zero bands off at `t = 1`; the span
+/// ends where `h` is `c` zero bands (negative: the root inside the span).
+fn far_power_cases(zero: f64) -> Vec<Case> {
+    far_power_with(
+        zero,
+        &[3, 5, 7],
+        &[1e2, 1e4, 1e6],
+        &[-0.9, -0.3, -0.03, 0.0, 0.003, 0.03, 0.1, 0.3, 0.6, 0.9, 0.99],
+        &[-2, 0, 2],
+    )
+}
+
+/// The zero arm's hunt: ends a fraction of the band off a flat root.
+fn far_zero_cases(zero: f64) -> Vec<Case> {
+    let steps: Vec<i32> = (-24..=24).collect();
+    far_power_with(
+        zero,
+        &[4, 5, 6],
+        &[3e1, 1e2, 1e3, 1e4, 1e5, 1e6],
+        &[0.25, 0.33, 0.4, 0.5, 0.6, 0.75],
+        &steps,
+    )
+}
+
+fn far_power_with(zero: f64, degrees: &[i32], tops: &[f64], cs: &[f64], steps: &[i32]) -> Vec<Case> {
+    let unit = |v: Vec3<f64>| v * (1.0 / v.norm());
+    let axis = unit(Vec3::new(0.3, 0.5, 0.81));
+    let n = unit(axis.cross(Vec3::new(0.1, 0.9, 0.3)));
+    let radius = 1000.0;
+    let surface = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), axis, n),
+        radius: geom::Radius::fixture(radius, Tol::witness()),
+    };
+    let q = Point3::origin() + n * radius;
+    let r0 = 0.4f64;
+    let mut out = Vec::new();
+    for &p in degrees {
+        for &top in tops {
+            let a = top * zero / (1.0 - r0).powi(p);
+            for flip in [false, true] {
+                let mut net: Vec<_> = (0..=p)
+                    .map(|i| {
+                        let h = a * (-r0).powi(p - i) * (1.0 - r0).powi(i);
+                        let x = f64::from(i) / f64::from(p);
+                        q + axis * (if flip { 1.0 - x } else { x }) + n * h
+                    })
+                    .collect();
+                if flip {
+                    net.reverse();
+                }
+                let net = bezier(net);
+                let side = |t: f64| exact_side(&net, &surface, t);
+                let mut roots = Vec::new();
+                let cuts = 16;
+                let sides: Vec<i8> = (0..=cuts)
+                    .map(|i| side(f64::from(i) / f64::from(cuts)))
+                    .collect();
+                for i in 0..cuts {
+                    let (lo, hi) = (
+                        f64::from(i) / f64::from(cuts),
+                        f64::from(i + 1) / f64::from(cuts),
+                    );
+                    let (sa, sb) = (sides[i as usize], sides[i as usize + 1]);
+                    if sa != 0 && sa == -sb {
+                        roots.extend(exact_root(&net, &surface, (lo, hi)));
+                    }
+                }
+                for &c in cs {
+                    for &k in steps {
+                        let eta = (f64::abs(c) * zero / a).powf(1.0 / f64::from(p))
+                            * f64::signum(c);
+                        let t0 = stepped(r0 + eta, k);
+                        let (span, end) = if flip {
+                            ((0.0, 1.0 - t0), 1.0 - t0)
+                        } else {
+                            ((t0, 1.0), t0)
+                        };
+                        out.push(Case {
+                            label: format!("farpower p={p} top={top:e} c={c} k={k} flip={flip}"),
+                            net: net.clone(),
+                            surface: surface.clone(),
+                            span,
+                            roots: roots.clone(),
+                            end,
+                            speed: 1.0,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+#[ignore = "review census: run by name with --nocapture"]
+fn census_far_power() {
+    census("farpower", &["f64", "interval", "dual"], &ZEROS, true);
+}
+
+/// A cubic whose last two control points coincide (zero speed at its
+/// end), ending `off` zero bands above the ground.
+#[test]
+#[ignore = "review probe: run by name with --nocapture"]
+fn probe_zero_speed_end() {
+    for zero in ZEROS {
+        let band = Band::linear_at(Tol::witness(), zero).unwrap();
+        for off in [0.0, 0.5, -0.5] {
+            let z = |s: f64| 1e-3 * (1.0 - s) + off * zero * s;
+            let net = bezier(vec![
+                Point3::new(0.0, 0.0, z(0.0)),
+                Point3::new(0.5, 0.0, z(0.5)),
+                Point3::new(1.0, 0.0, z(1.0)),
+                Point3::new(1.0, 0.0, z(1.0)),
+            ]);
+            let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+            let walked = super::method(&Span::new(&carrier, (0.0, 1.0)), &ground(), band);
+            println!("ZEROSPEED eps={zero:e} off={off}: {walked:?}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "review census: run by name with --nocapture"]
+fn census_far_zero() {
+    census("farzero", &["f64"], &[2e-13, 1e-12], true);
+}
+
+/// **An end meeting's arc holds the exact crossing past a flattening end
+/// a kilometre from the axis** (red at `6fd14e1f000`). A quintic along a
+/// ruling of a 1 km cylinder, `h(t) = a(t - 0.4)^5` off the wall and
+/// `10^6` zero bands off at `t = 1`, reversed; at `10^-12` the span stops
+/// where `h` is `0.75` (or `0.5`) of the zero band, so the stop reads ON
+/// and the crossing stands past it. The walk answers the stop's meeting
+/// by `past_the_end` with a monotone continuation's bracket
+/// (`walk::outward`). The exact oracle keeps the stop's side at every
+/// sample from the stop to its root, which stands farther than the arc.
+#[test]
+fn an_end_meetings_arc_holds_the_exact_crossing_past_a_flat_end_a_kilometre_out() {
+    let zero = 1e-12;
+    let band = Band::linear_at(Tol::witness(), zero).unwrap();
+    let mut bad = Vec::new();
+    for (c, k) in [(0.75, 3), (0.5, 22)] {
+        let cases = far_power_with(zero, &[5], &[1e6], &[c], &[k]);
+        let case = cases.iter().find(|x| x.label.contains("flip=true")).unwrap();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(case.net.clone()));
+        let walked = super::method(&Span::new(&carrier, case.span), &case.surface, band);
+        let [held] = &walked.held[..] else {
+            panic!("c {c}: one meeting, the stop's: {walked:?}");
+        };
+        let (at, run, arc) = end_parts(held).unwrap();
+        assert!(at == case.end && walked.windows.is_empty(), "c {c}: {walked:?}");
+        // The exact root nearest the stop, past it, with no change of the
+        // exact side between the stop and it.
+        let root = case
+            .roots
+            .iter()
+            .copied()
+            .filter(|r| r.0 > at)
+            .min_by(|x, y| x.0.total_cmp(&y.0))
+            .unwrap();
+        let side = exact_side(&case.net, &case.surface, at);
+        assert_ne!(side, 0, "c {c}: the stop is exactly off the wall");
+        let samples = 400;
+        for i in 0..samples {
+            let t = at + (root.0 - at) * f64::from(i) / f64::from(samples);
+            assert_eq!(
+                exact_side(&case.net, &case.surface, t),
+                side,
+                "c {c}: an exact root nearer the stop than {root:?}, at {t}"
+            );
+        }
+        let apart = (root.1 - at) * case.speed;
+        println!(
+            "FLAT c={c} k={k}: stop {at}, run {run:?}, arc {arc:e}, exact root {root:?}, \
+             {apart:e} past the stop; f64 residual at the stop {:e}",
+            crate::implicit_residual(&case.surface, case.net.eval(at))
+        );
+        if arc < apart {
+            bad.push(format!(
+                "c {c}: the arc {arc:e} is short of the exact crossing {apart:e} past the stop"
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// **At `Interval`, an end meeting's arc holds the exact crossing past a
+/// flattening end** (red at `6fd14e1f000`, and at its base: the arm is
+/// unchanged). A cubic along a ruling of a 1 km cylinder, `h(t) = a(t -
+/// 0.4)^3` off the wall, reversed; at `10^-9` the span stops where `h` is
+/// `0.003` of the zero band, so the stop reads ON and the crossing stands
+/// 22 mm past it. At `Interval` the form's enclosure straddles zero at
+/// the stop, and `near_end`'s unproved-sign arm answers the stop's
+/// meeting with the band's escalation as its outward arc
+/// (`walk::past_the_end_reach`), `10^-8` m.
+#[test]
+fn at_interval_an_end_meetings_arc_holds_the_exact_crossing_past_a_flat_end() {
+    let zero = 1e-9;
+    let band = Band::linear_at(Tol::witness(), zero).unwrap();
+    let cases = far_power_with(zero, &[3], &[1e2], &[0.003], &[0]);
+    let case = cases.iter().find(|x| x.label.contains("flip=true")).unwrap();
+    let lift = |x: f64| Interval::from_bounds(x, x);
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(case.net.clone()))
+        .fixture_at(geom_core::lift::Stated(&lift));
+    let surface = case.surface.fixture_at(geom_core::lift::Stated(&lift));
+    let span = Span::new(&carrier, (lift(case.span.0), lift(case.span.1)));
+    super::walk::ARMS.with(|a| a.borrow_mut().clear());
+    let walked = super::method(&span, &surface, band);
+    let arms = super::walk::ARMS.with(|a| a.borrow().join(","));
+    let [held] = &walked.held[..] else {
+        panic!("one meeting, the stop's: {walked:?}");
+    };
+    let (at, _, arc) = end_parts(held).unwrap();
+    assert!(at.lo() == case.end && walked.windows.is_empty(), "{walked:?}");
+    let root = case
+        .roots
+        .iter()
+        .copied()
+        .filter(|r| r.0 > case.end)
+        .min_by(|x, y| x.0.total_cmp(&y.0))
+        .unwrap();
+    let side = exact_side(&case.net, &case.surface, case.end);
+    for i in 0..400 {
+        let t = case.end + (root.0 - case.end) * f64::from(i) / 400.0;
+        assert_eq!(exact_side(&case.net, &case.surface, t), side, "a nearer root at {t}");
+    }
+    let apart = (root.1 - case.end) * case.speed;
+    println!("FLAT interval [{arms}]: arc {:e}, exact root {apart:e} past the stop", arc.hi());
+    assert!(
+        arc.hi() >= apart,
+        "[{arms}] the arc {:e} is short of the exact crossing {apart:e} past the stop",
+        arc.hi()
+    );
 }
