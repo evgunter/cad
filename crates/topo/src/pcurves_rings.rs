@@ -1924,3 +1924,7 @@ mod tests {
 #[cfg(test)]
 #[path = "pcurves_rings_box_rows.rs"]
 mod box_rows;
+
+#[cfg(test)]
+#[path = "ring_record_review_rows.rs"]
+mod ring_record_review_rows;

@@ -2243,3 +2243,49 @@ fn a_spline_faces_stations_read_on_its_own_chart() {
     assert_eq!(region((0.5, 0.5)), Some(FaceContainment::In));
     assert_eq!(region((0.02, 0.5)), Some(FaceContainment::Out));
 }
+
+/// **A rectangle across a trim's edge, as a ray's crossing is placed by
+/// one, is stopped on no margin**, and stays so where a far shelf of the
+/// trim is in band of its level and cleared along `u`.
+#[test]
+fn review_a_rectangle_across_the_trim_keeps_its_cause_through_the_door() {
+    let b = band();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
+    let r = 1e-6;
+    let read = |shelf: f64| {
+        let l = [
+            [0.1, 0.1],
+            [0.9, 0.1],
+            [0.9, shelf],
+            [0.6, shelf],
+            [0.6, 0.9],
+            [0.1, 0.9],
+        ]
+        .map(super::Piece::vertex);
+        let l = (0..6)
+            .map(|k| super::Piece::segment(l[k], l[(k + 1) % 6]))
+            .collect();
+        let unit = super::Rect {
+            u: (0.0, 1.0),
+            v: (0.0, 1.0),
+        };
+        let trim = Trim::from_pieces(l, unit, [0.0; 2], [None, None], Caps::READ.pieces).unwrap();
+        let at = super::Rect {
+            u: (0.1 - r, 0.1 + r),
+            v: (0.37 - r, 0.37 + r),
+        };
+        trim.place(&cells, at, b)
+    };
+    let within = |s: &Side| {
+        matches!(
+            s,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within))
+        )
+    };
+    assert!(within(&read(0.5)), "no shelf near its level");
+    // The chart is one metre per unit of `v`.
+    assert!(
+        within(&read(0.37 + r + 0.5 * b.escalate())),
+        "a shelf in band of its level"
+    );
+}
