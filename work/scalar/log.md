@@ -2148,3 +2148,12 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - Filed to ONEROUND: a plain build of `topo` warns twice since PR 9907 (P3).
 
 - 2026-12-23 (BOXFINISH's boxed-loft lane) Filed `main-red-a-boxed-circle-refuses-its-own-profile-where-its-radius-moves-by-a-tenth` (P1): since PR 10043 a circle whose radius moves by 9 % of itself refuses its own profile at `ArcSpan`, and three slow rows are red; the row says what closes it.
+
+- 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
+  convert many files and are knocked out by nearly every merge that touches the same ones:
+  9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
+  Until all three are merged, or until 2026-12-24 00:00Z, whichever is first, please do not merge
+  PRs that change `crates/geom-brep/src/{curve_face,curve_pair,pair_section}*` or
+  `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
+  waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
+  PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
