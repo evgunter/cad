@@ -4,7 +4,7 @@ kind: issue
 title: The question refuses a face pair at a slit's end vertex where the face's own rim runs straight through it (Uncertified, Departure, at a shared vertex)
 status: closed
 closed: 2026-12-23
-pr: PRNUM
+pr: 10023
 branch: embedgate/plane-slit-end
 opened: 2026-12-14
 priority: P1

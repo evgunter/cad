@@ -4,7 +4,7 @@ kind: issue
 title: A plane vertex the rim passes more than once is read only on an uncut, ringless face's two visits: a ring, a tie's cut or a third visit refuses Structural
 status: closed
 closed: 2026-12-23
-pr: PRNUM
+pr: 10023
 branch: embedgate/plane-slit-end
 opened: 2026-12-23
 priority: P1
