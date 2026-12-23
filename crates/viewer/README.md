@@ -201,10 +201,16 @@ number that would cover a label is left out, but the lit step's never is.
   reordering that has to get worse before it gets better is greyed:
   remove the step, and insert it where it goes. A move past a step that
   is already refused cannot be judged, so it is offered.
+- **A choice that the document could not hold is greyed, with why**: a
+  circle or a rectangle on a row of a loop that has other steps, since
+  each is a whole loop; and another verb, another arc form or the start
+  as the end, where the step would no longer have an argument that an
+  expression drives. A number written over the expression first frees
+  the choice.
 - Some steps are shown as written, because they run against a trace or a
   written coordinate. The editor cannot test such a step by itself. So a
-  move of it, or of a row after it, is let through, and the draft is
-  refused if the move is wrong. A move before it is greyed only where
+  move of it, or of a row after it, is let through, and the profile fails
+  at that step if the move is wrong. A move before it is greyed only where
   the path is certain to build less. One that is let through can still
   break the path: at the written step or after it, where a later step
   decides, where the path had already stopped, or at the last row before
@@ -810,6 +816,13 @@ fix it, which `recourse` turns into offers.
   the only place that does.
 - **The graph's box** has a glyph in its tone, and no words. **The
   toolbar** names each failed node as a link.
+- **An unfinished outline is no failure** ("A create gesture commits the
+  node"). Its box has a quiet glyph of its own, its status section says
+  what it still needs in the profile editor's words, the picture draws it
+  as it draws any profile, and no callout and no toolbar link names it.
+- **A profile's steps are refused in one set of words**, the profile
+  editor's. The status section says the refusal above the step list, and
+  the editor under it does not say it again.
 - **A broken requirement is no failure, and is drawn where one is.**
   Its node evaluated, and its answer is that the part is not what was
   asked for. `nodes::Requirement` is that one value: broken, undecided,
@@ -1025,11 +1038,12 @@ What follows:
   until something reads the profile, and then as that node's failure. A
   step that cannot follow the one before it is a failure, said at that
   step. A row with no verb yet has nothing to write, and is the
-  editor's. *Not yet*: an outline is held as a draft until it closes
-  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
-- **A change that the document's door refuses** is held as a draft with
-  its reason, and is committed whole with the first later change that
-  makes it pass. Undo takes back a held change first (`src/offer.rs`).
+  editor's: an undo takes it back while adding it was the last change,
+  and steps the history otherwise.
+- **A change to a placement that the document's door refuses** is held as
+  a draft with its reason, and is committed whole with the first later
+  change that makes it pass. Undo takes back a held change first
+  (`src/offer.rs`).
 - **No label is proposed.** The node is "Kind N" until someone renames
   it. An added part already has a name, its file's, and is called by it:
   `pin 1`.

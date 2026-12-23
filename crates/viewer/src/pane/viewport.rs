@@ -5977,9 +5977,12 @@ mod tests {
         let said = crate::pane::headless::painted_text(|ui| {
             crate::pane::profile::preview_verdict(
                 ui,
-                crate::theme::Theme::DEFAULT,
-                crate::props::Notation::DEFAULT,
+                (
+                    crate::theme::Theme::DEFAULT,
+                    crate::props::Notation::DEFAULT,
+                ),
                 Some(&preview),
+                None,
                 &|_| false,
             );
         });

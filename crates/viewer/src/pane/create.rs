@@ -4316,6 +4316,20 @@ mod tests {
     use pncad::select::SplitHalf;
     use pncad::topo::BooleanOp;
 
+    /// **The discard control is there only while something is
+    /// pending**, and says what it drops.
+    #[test]
+    fn discard_is_drawn_only_while_a_draft_is_pending() {
+        let idle = painted_text(|ui| {
+            let _clicked = super::discard_control(ui, false);
+        });
+        assert!(!idle.contains(super::DISCARD), "nothing pending: {idle}");
+        let held = painted_while_hovering(super::DISCARD, 0, |ui| {
+            let _clicked = super::discard_control(ui, true);
+        });
+        assert!(held.contains("drop the pending changes"), "{held}");
+    }
+
     /// **The assertion form asks for the measure and nothing about the
     /// bound's shape**: one create button, which inserts at least
     /// (`AssertionTool::relation`); the shape is the requirement's own

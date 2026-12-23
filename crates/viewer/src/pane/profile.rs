@@ -1251,9 +1251,15 @@ pub(crate) fn preview_verdict(
         Some(SaidAbove::Refused) => refused,
         None => false,
     };
-    let way_on = not_closed
-        .filter(|&loop_| adds(loop_))
-        .map(|_| format!("{ADD_STEP:?}, under its rows, writes the next one"));
+    // The status above says which loop, but away from this line.
+    let way_on = not_closed.filter(|&loop_| adds(loop_)).map(|loop_| {
+        let rows = if said {
+            format!("loop {loop_}'s")
+        } else {
+            "its".to_owned()
+        };
+        format!("{ADD_STEP:?}, under {rows} rows, writes the next one")
+    });
     let undrawn = matches!(preview, Err(error) if error.is_unfinished())
         .then(|| NOTHING_DRAWN_YET.to_owned());
     if said {
@@ -3069,20 +3075,6 @@ mod tests {
         assert!(edits.is_empty(), "a refused drop moves nothing: {edits:?}");
     }
 
-    /// **The discard control is there only while something is
-    /// pending**, and says what it drops.
-    #[test]
-    fn discard_is_drawn_only_while_a_draft_is_pending() {
-        let idle = crate::pane::headless::painted_text(|ui| {
-            let _clicked = super::discard_control(ui, false);
-        });
-        assert!(!idle.contains(super::DISCARD), "nothing pending: {idle}");
-        let held = painted_while_hovering(super::DISCARD, 0, |ui| {
-            let _clicked = super::discard_control(ui, true);
-        });
-        assert!(held.contains("drop the pending changes"), "{held}");
-    }
-
     /// A chord fine enough that nothing here is short of points.
     const CHORD: f64 = 1.0e-4;
 
@@ -3090,7 +3082,7 @@ mod tests {
     fn drawn(preview: &Result<ProfilePreview, PreviewError>) -> (Vec<Landed>, Voices) {
         landed_voiced(&Theme::DEFAULT, |ui, theme| {
             let notation = crate::props::Notation::DEFAULT;
-            preview_verdict(ui, *theme, notation, Some(preview), &|_| false);
+            preview_verdict(ui, (*theme, notation), Some(preview), None, &|_| false);
         })
     }
 
@@ -3539,7 +3531,7 @@ mod tests {
                 session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                None,
+                (None, None),
                 None,
                 &mut super::FieldNews::default(),
             ) {
@@ -3569,7 +3561,7 @@ mod tests {
                 session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                None,
+                (None, None),
                 None,
                 &mut super::FieldNews::default(),
             ) {
@@ -3622,7 +3614,7 @@ mod tests {
                 &session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                None,
+                (None, None),
                 None,
                 &mut news,
             );
@@ -3781,7 +3773,7 @@ mod tests {
                 &session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                Some(&preview),
+                (Some(&preview), None),
                 None,
                 &mut super::FieldNews::default(),
             ) {
@@ -3854,7 +3846,7 @@ mod tests {
                 &session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                None,
+                (None, None),
                 None,
                 &mut super::FieldNews::default(),
             );
@@ -3970,7 +3962,7 @@ mod tests {
                 &session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                None,
+                (None, None),
                 None,
                 &mut super::FieldNews::default(),
             );
@@ -4528,147 +4520,84 @@ mod tests {
             .expect("a profile")
     }
 
-    /// **A change that leaves an unclosed chain is pending, refused
-    /// visibly, with nothing in history; the next change that closes
-    /// it lands as one step.** The square's close moved up a row runs
-    /// the chain on past it: the door refuses, the editor says so and
-    /// keeps the draft, and the history does not move. Removing the
-    /// corner left past the close closes the chain on three corners,
-    /// and that change lands the whole draft as one `SetProgram`, one
-    /// undo from the square.
+    /// **Each change lands as it is made, an outline that does not close
+    /// or does not follow too, and Undo and Redo take one each.** The
+    /// square's close moved up a row runs the chain on past it; removing
+    /// the corner left past the close closes the chain on three corners.
     #[test]
-    fn an_unclosed_chain_is_pending_and_the_change_that_closes_it_lands() {
+    fn each_change_lands_and_undo_and_redo_take_one_each() {
         use crate::session::SessionOp;
         use pncad::document::DocEdit;
 
         let (mut session, profile) = square_session();
-        let before = session.committed_doc().clone();
-        let state = session.history().current();
+        let mut stood = vec![session.committed_doc().clone()];
         let mut drafts = Drafts::default();
-        let (painted, formed) = unclose(&session, &mut drafts, profile);
-        assert!(formed.is_none(), "the door refuses the unclosed chain");
-        assert!(painted.contains(super::PENDING), "{painted}");
-        assert!(
-            drafts
-                .profile_edit
-                .as_ref()
-                .is_some_and(crate::drafts::ProfileEdit::differs_from_base),
-            "the draft is pending"
-        );
-        assert_eq!(session.history().current(), state, "nothing in history");
-        let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::REMOVE_STEP, 4);
-        let out = session.perform(formed.expect("the closing change formed the op"));
-        assert!(out.refusal.is_none(), "{:?}", out.refusal);
-        assert!(
-            matches!(out.committed.as_slice(), [DocEdit::SetProgram { .. }]),
-            "one whole-program edit: {:?}",
-            out.committed
-        );
+        for change in 0..2 {
+            drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
+            let (_, formed) = if change == 0 {
+                unclose(&session, &mut drafts, profile)
+            } else {
+                click_row_menu(&session, &mut drafts, profile, super::REMOVE_STEP, 4)
+            };
+            let op = formed.expect("the change formed its op");
+            let out = session.perform(op.clone());
+            assert!(out.refusal.is_none(), "{:?}", out.refusal);
+            assert!(
+                matches!(out.committed.as_slice(), [DocEdit::SetProgram { .. }]),
+                "one whole-program edit: {:?}",
+                out.committed
+            );
+            drafts.landed(&op, Some(session.committed_doc()));
+            stood.push(session.committed_doc().clone());
+        }
         assert_eq!(loop_ids(&session, profile)[0].len(), 4, "a closed triangle");
-        assert!(session.perform(SessionOp::Undo).refusal.is_none());
-        assert_eq!(session.history().current(), state, "in one undo");
-        assert!(
-            session.committed_doc().bit_eq(&before),
-            "the square is back"
-        );
+        for (op, at) in [
+            (SessionOp::Undo, 1),
+            (SessionOp::Undo, 0),
+            (SessionOp::Redo, 1),
+            (SessionOp::Redo, 2),
+        ] {
+            assert!(session.perform(op).refusal.is_none());
+            drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
+            assert!(session.committed_doc().bit_eq(&stood[at]), "change {at}");
+            let edit = drafts.profile_edit.as_ref().expect("still open");
+            assert!(!edit.differs_from_base(), "the editor shows change {at}");
+        }
+        assert!(drafts.take_dropped().is_empty(), "nothing was let go of");
     }
 
-    /// **Only the door's "does not close" is left to the preview.** A
-    /// square whose closing row is removed is refused for not closing,
-    /// which the preview says in its own words; a square run on past its
-    /// close is refused for a verb after the close, which the preview
-    /// does not say, so it stays the editor's to say.
+    /// **A refusal the node's status says is not said again under the
+    /// rows**: of an open chain the way on stays, and of a refused step
+    /// nothing; with nothing said above, each is said whole.
     #[test]
-    fn only_a_refusal_for_not_closing_is_left_to_the_preview() {
-        let (session, profile) = square_session();
-        let mut drafts = Drafts::default();
-        let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::REMOVE_STEP, 4);
-        assert!(formed.is_none(), "the open chain is refused");
-        let pending = drafts.profile_edit.as_ref().and_then(|edit| edit.pending());
-        assert!(
-            pending.is_some_and(super::is_unclosed),
-            "refused for not closing: {pending:?}"
-        );
-        let mut drafts = Drafts::default();
-        let (_, formed) = unclose(&session, &mut drafts, profile);
-        assert!(formed.is_none(), "the run-on chain is refused");
-        let pending = drafts.profile_edit.as_ref().and_then(|edit| edit.pending());
-        assert!(
-            pending.is_some_and(|refusal| !super::is_unclosed(refusal)),
-            "refused for a verb after the close, not for not closing: {pending:?}"
-        );
-    }
-
-    /// **Discarding a pending draft restores the document's program**:
-    /// the refused draft dropped, the editor holds the committed
-    /// program again and nothing is formed or written.
-    #[test]
-    fn discarding_a_pending_draft_restores_the_documents_program() {
-        let (session, profile) = square_session();
-        let mut drafts = Drafts::default();
-        let (_, formed) = unclose(&session, &mut drafts, profile);
-        assert!(formed.is_none(), "held");
-        let (_, formed) = click_door(&session, &mut drafts, profile, super::DISCARD, 0);
-        assert!(formed.is_none(), "a discard writes nothing");
-        let edit = drafts.profile_edit.as_ref().expect("still open");
-        assert!(
-            !edit.differs_from_base(),
-            "the draft is the document's again"
-        );
-        let Some(Node::Profile(current)) = session.committed_doc().node(profile) else {
-            panic!("a profile")
+    fn the_editor_does_not_say_again_what_the_status_says() {
+        use super::SaidAbove;
+        let open = crate::test_support::square_path()[..3].to_vec();
+        let mut refused = open.clone();
+        refused.insert(1, Step::Turn(0.1));
+        refused.insert(2, Step::Turn(0.1));
+        let said = |steps: &[Step<f64>], above| {
+            let preview = path(steps.to_vec());
+            crate::pane::headless::painted_text(|ui| {
+                let theme = (Theme::DEFAULT, Notation::CANONICAL);
+                preview_verdict(ui, theme, Some(&preview), above, &|_| true);
+            })
         };
+        let whole = said(&open, None);
         assert!(
-            sketch::is_committed(
-                &sketch::written_program(session.committed_doc(), current),
-                &edit.programs().expect("a program's shape"),
-                &edit.ids()
-            ),
-            "the editor holds the committed program"
+            whole.contains("is not closed") && whole.contains(super::ADD_STEP),
+            "{whole}"
         );
-    }
-
-    /// **Undo over a pending draft at the session loses no committed
-    /// work**: one change lands, a later one is pending; an undo the
-    /// session performs takes back the landed change and the pending
-    /// draft goes with it (the app's undo takes the draft first:
-    /// `live_editor::undo_takes_back_a_pending_draft_first_and_says_so`),
-    /// being an edit of a program the document no longer holds; redo
-    /// brings the landed change back, and nothing landed in between to
-    /// cut the redo off.
-    #[test]
-    fn undo_and_redo_over_a_pending_draft_keep_the_committed_change() {
-        use crate::session::SessionOp;
-
-        let (mut session, profile) = square_session();
-        let square = session.committed_doc().clone();
-        let mut drafts = Drafts::default();
-        let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::REMOVE_STEP, 1);
-        let out = session.perform(formed.expect("the removal formed the op"));
-        assert!(out.refusal.is_none(), "{:?}", out.refusal);
-        let landed = session.committed_doc().clone();
-        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
-        let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::MOVE_EARLIER, 3);
-        assert!(formed.is_none(), "the second change is pending");
-        assert!(session.perform(SessionOp::Undo).refusal.is_none());
-        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
+        let rest = said(&open, Some(SaidAbove::NotClosed));
         assert!(
-            session.committed_doc().bit_eq(&square),
-            "undo took the removal back"
+            !rest.contains("is not closed") && rest.contains(super::ADD_STEP),
+            "{rest}"
         );
-        assert!(
-            drafts
-                .profile_edit
-                .as_ref()
-                .is_some_and(|edit| !edit.differs_from_base()),
-            "the pending draft went with the program it was made over"
-        );
-        assert!(session.perform(SessionOp::Redo).refusal.is_none());
-        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
-        assert!(
-            session.committed_doc().bit_eq(&landed),
-            "redo restores the removal"
-        );
+        let whole = said(&refused, None);
+        assert!(whole.contains("is not well-typed here"), "{whole}");
+        assert_eq!(said(&refused, Some(SaidAbove::Refused)).trim(), "");
+        let other = said(&refused, Some(SaidAbove::NotClosed));
+        assert_eq!(other, whole, "the status said something else");
     }
 
     /// **The last loop is removed like any other**: the one-loop
@@ -4859,7 +4788,7 @@ mod tests {
                 &session,
                 (Theme::DEFAULT, Notation::CANONICAL),
                 edit,
-                None,
+                (None, None),
                 Some(&mut handed),
                 &mut super::FieldNews::default(),
             );
@@ -5156,126 +5085,12 @@ mod tests {
         );
     }
 
-    /// The edit door painted over the draft `drafts` holds of
-    /// `profile`, and whether the settled draft formed an op.
-    fn door_says(
-        session: &crate::session::DocSession,
-        drafts: &mut Drafts,
-        profile: pncad::document::RecipeNodeId,
-    ) -> (String, bool) {
-        drafts.sync_profile_edit(session.committed_doc(), &editing(profile));
-        let painted = crate::pane::headless::painted_text(|ui| {
-            let edit = drafts
-                .profile_edit(session.committed_doc(), profile)
-                .expect("held");
-            let _read_only = super::edit_door_ui(
-                ui,
-                session,
-                (Theme::DEFAULT, Notation::CANONICAL),
-                edit,
-                None,
-                None,
-                &mut super::FieldNews::default(),
-            );
-        });
-        let (_, formed) = settle_door(session, drafts, profile);
-        (painted, formed.is_some())
-    }
-
-    /// **An arc re-moded off the argument an expression drives says
-    /// what to do, and the draft waits.** The first leg is an arc to a
-    /// point whose x reads `w`; re-moded to a radius arc, which has no
-    /// target, the door says the argument is driven and how through,
-    /// and forms nothing. The way it names works: discarded, the
-    /// expression written over by a number, the same re-mode no longer
-    /// waits on it.
+    /// **A profile whose driving variable was deleted is edited as any
+    /// other**: the far corner's x reads `w`; with `w` deleted another
+    /// corner moves, the move lands, and the far corner's x still reads
+    /// what it was written as.
     #[test]
-    fn an_arc_re_moded_off_its_driven_argument_says_what_to_do() {
-        use crate::session::SessionOp;
-        use pncad::document::{Dimension, FreeVar, StepArg, VarName};
-        use pncad::profile::{ArcData, ArcMode};
-
-        let tol = Tol::witness();
-        let mut steps = crate::test_support::square_path();
-        steps[1] = Step::ArcTo(ArcData::Bulge {
-            target: Target::Point(Point2::new(0.01, 0.0)),
-            b: 0.3,
-        });
-        let loops =
-            vec![sketch::path_program(&steps, Notation::CANONICAL, &|_, _| None).expect("lowers")];
-        let (doc, profile) = inserted(
-            &Doc::empty_derived("remode", tol),
-            Node::Profile(ProfileProgram {
-                loops,
-                ids: Vec::new(),
-                on: None,
-            }),
-            tol,
-        );
-        let mut session = crate::session::DocSession::inline(doc, tol);
-        let slot = corner(1, StepArg::TargetX);
-        for op in [
-            SessionOp::DeclareVar {
-                name: VarName::from_static("w"),
-                value: FreeVar::continuous(Dimension::Length, 0.01),
-            },
-            SessionOp::SetSlotExpression {
-                node: profile,
-                slot,
-                text: "w".to_owned(),
-            },
-        ] {
-            let out = session.perform(op);
-            assert!(out.refusal.is_none(), "{:?}", out.refusal);
-        }
-        let remode = |drafts: &mut Drafts, session: &crate::session::DocSession| {
-            drafts
-                .profile_edit(session.committed_doc(), profile)
-                .expect("held")
-                .set_step(
-                    session.doc(),
-                    (0, 1),
-                    Step::ArcTo(sketch::fresh_arc(ArcMode::Radius)),
-                );
-        };
-        let mut drafts = Drafts::default();
-        remode(&mut drafts, &session);
-        let (painted, formed) = door_says(&session, &mut drafts, profile);
-        assert!(
-            painted.contains(&format!(
-                "{} is driven by an expression, and the step no longer has that argument",
-                slot.label()
-            )),
-            "{painted}"
-        );
-        assert!(!formed, "the draft waits on the driven argument");
-        let (_, formed) = click_door(&session, &mut drafts, profile, super::DISCARD, 0);
-        assert!(formed.is_none());
-        let out = session.perform(SessionOp::SetSlotExpression {
-            node: profile,
-            slot,
-            text: "0.01 m".to_owned(),
-        });
-        assert!(out.refusal.is_none(), "{:?}", out.refusal);
-        assert!(
-            !row_of(&session, profile, slot).driver.is_driven(),
-            "a number written over the expression un-drives it"
-        );
-        remode(&mut drafts, &session);
-        let (painted, _) = door_says(&session, &mut drafts, profile);
-        assert!(
-            !painted.contains("is driven by an expression"),
-            "the re-mode no longer waits on the driven argument: {painted}"
-        );
-    }
-
-    /// **A driving variable deleted under edits keeps the draft pending,
-    /// and says why.** The far corner's x reads `w`; with another
-    /// corner moved in the draft, `w` is deleted: the door says the
-    /// expression does not evaluate, naming the argument, and the draft
-    /// forms nothing rather than writing a reader of nothing.
-    #[test]
-    fn a_deleted_driving_variable_keeps_the_draft_pending_and_says_why() {
+    fn a_deleted_driving_variable_leaves_the_other_steps_to_edit() {
         use crate::session::SessionOp;
         use pncad::document::{Dimension, FreeVar, StepArg, VarName};
 
@@ -5296,6 +5111,9 @@ mod tests {
             assert!(out.refusal.is_none(), "{:?}", out.refusal);
         }
         let var = session.committed_doc().var_named("w").expect("w declared");
+        let out = session.perform(SessionOp::DeleteVar { var });
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        let was = row_of(&session, profile, slot).source;
         let mut drafts = Drafts::default();
         drafts
             .profile_edit(session.committed_doc(), profile)
@@ -5305,19 +5123,10 @@ mod tests {
                 (0, 3),
                 Step::LineTo(Target::Point(Point2::new(0.0, 0.02))),
             );
-        let out = session.perform(SessionOp::DeleteVar { var });
+        let (_, formed) = settle_door(&session, &mut drafts, profile);
+        let out = session.perform(formed.expect("the move formed its op"));
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
-        let (painted, formed) = door_says(&session, &mut drafts, profile);
-        assert!(
-            painted.contains("an expression driving this profile does not evaluate")
-                && painted.contains(slot.label().as_str()),
-            "{painted}"
-        );
-        assert!(!formed, "nothing is formed over an unread expression");
-        assert!(
-            drafts.profile_edit.is_some(),
-            "the held edits are kept for the person to discard or repair"
-        );
+        assert_eq!(row_of(&session, profile, slot).source, was);
     }
 
     // ---------------- review 6295 probes ----------------

@@ -9546,8 +9546,7 @@ mod properties_pane_tests {
     }
 
     /// **The live profile editor over the plate fixture**: its
-    /// changes, one offer each, and what a pending draft does when it
-    /// is let go of.
+    /// changes, one offer each.
     mod live_editor {
         use super::*;
         use crate::forms::ShapeKind;
@@ -9595,16 +9594,6 @@ mod properties_pane_tests {
                 .unwrap_or_default()
         }
 
-        /// Whether the editor holds a draft the document does not.
-        fn pending(driven: &Driven) -> bool {
-            driven
-                .app
-                .drafts
-                .profile_edit
-                .as_ref()
-                .is_some_and(crate::drafts::ProfileEdit::differs_from_base)
-        }
-
         fn hole_radius(driven: &Driven, profile: RecipeNodeId) -> Option<f64> {
             crate::props::slot_rows(driven.app.session.committed_doc(), profile)
                 .into_iter()
@@ -9627,7 +9616,7 @@ mod properties_pane_tests {
         /// "no loop yet".
         #[test]
         fn an_unclosed_loop_greys_the_sweep_with_the_editors_reason() {
-            let (mut driven, _, _) = pending_unclosed();
+            let (mut driven, _, _) = left_open();
             let at = super::sweep_button(&mut driven, crate::pane::create::EXTRUDE);
             // The editor says the same sentence on its own line, so the
             // hover is the one more painting of it.
@@ -9652,11 +9641,10 @@ mod properties_pane_tests {
             );
         }
 
-        /// The plate with its outline's last row removed: the chain no
-        /// longer closes, a step order no value makes valid, so the
-        /// editor holds it and says why. Answers the app, the profile
-        /// and the history's length before it.
-        fn pending_unclosed() -> (Driven, RecipeNodeId, usize) {
+        /// The plate with its outline's last row removed, so that it no
+        /// longer closes. Answers the app, the profile and the history's
+        /// length before the removal.
+        fn left_open() -> (Driven, RecipeNodeId, usize) {
             let (mut driven, profile) = plate_open();
             // One step in the history, for an undo to have something
             // to step back over.
@@ -9670,26 +9658,21 @@ mod properties_pane_tests {
                 Some(Node::Profile(program)) => program.loops[0].authored_steps() - 1,
                 other => panic!("{profile:?} is a profile: {other:?}"),
             };
-            driven
-                .app
-                .drafts
-                .profile_edit
-                .as_mut()
-                .expect("the editor holds the profile")
-                .edit_row(
-                    0,
-                    crate::drafts::RowEdit::Remove(last),
-                    crate::props::Notation::CANONICAL,
-                )
-                .expect("a removal makes no row");
+            let edit = driven.app.drafts.profile_edit.as_mut();
+            let edit = edit.expect("the editor holds the profile");
+            edit.edit_row(
+                0,
+                crate::drafts::RowEdit::Remove(last),
+                crate::props::Notation::CANONICAL,
+            )
+            .expect("a removal makes no row");
+            edit.changed();
             driven.settle();
-            let painted = driven.quiet();
-            assert!(
-                painted.iter().any(|(run, _)| run.contains("is not closed")),
-                "the editor says why it holds the unclosed outline: {painted:?}"
+            assert_eq!(
+                driven.app.session.history().len(),
+                steps + 1,
+                "the removal is in the document"
             );
-            assert!(pending(&driven));
-            assert_eq!(driven.app.session.history().len(), steps, "nothing landed");
             (driven, profile, steps)
         }
 
@@ -9835,15 +9818,6 @@ mod properties_pane_tests {
             }
             driven.settle_draft();
             driven.settle();
-            assert!(
-                driven
-                    .app
-                    .drafts
-                    .profile_edit
-                    .as_ref()
-                    .is_some_and(|edit| edit.pending().is_none()),
-                "premise: the slot lands"
-            );
             driven.click(&add_loop_label(ShapeKind::Path));
             driven.settle();
             driven.click(&add_loop_label(ShapeKind::Circle));
@@ -9895,66 +9869,35 @@ mod properties_pane_tests {
             );
         }
 
-        /// **Undo takes back a pending draft first, and says so.** The
-        /// first undo discards the pending draft without stepping
-        /// the history; the next undo steps it.
+        /// **An outline left open stays when its profile is left**: the
+        /// extrude selected and the profile again, its editor has the rows
+        /// it had, nothing is said to be discarded, and one undo steps the
+        /// history past the removal.
         #[test]
-        fn undo_takes_back_a_pending_draft_first_and_says_so() {
-            let (mut driven, _profile, steps) = pending_unclosed();
-            let state = driven.app.session.history().current();
-            driven.app.perform_batch(vec![SessionOp::Undo]);
+        fn an_outline_left_open_is_there_when_its_profile_is_selected_again() {
+            let (mut driven, profile, steps) = left_open();
+            let rows = |driven: &Driven| {
+                let edit = driven.app.drafts.profile_edit.as_ref();
+                edit.expect("the editor holds the profile").loops().to_vec()
+            };
+            let held = rows(&driven);
+            for on in [extrude(), profile] {
+                driven.select(Selection::Node(on));
+                driven.settle();
+                assert!(
+                    !status(&driven).contains("discarded"),
+                    "said: {}",
+                    status(&driven)
+                );
+            }
+            assert_eq!(rows(&driven), held);
+            assert_eq!(driven.app.session.history().len(), steps + 1);
+            driven.click("Undo");
             driven.settle();
-            assert!(!pending(&driven), "the draft went");
             assert_eq!(
-                driven.app.session.history().current(),
-                state,
-                "the history did not step"
-            );
-            assert!(
-                status(&driven).contains("discarded — undo took them back first"),
-                "said: {}",
-                status(&driven)
-            );
-            assert_eq!(driven.app.session.history().len(), steps);
-            driven.app.perform_batch(vec![SessionOp::Undo]);
-            driven.settle();
-            assert_ne!(
-                driven.app.session.history().current(),
-                state,
-                "the next undo steps the history"
-            );
-        }
-
-        /// **Selecting away from a pending draft says it was dropped.**
-        #[test]
-        fn selecting_away_from_a_pending_draft_says_so() {
-            let (mut driven, _profile, _) = pending_unclosed();
-            driven.select(Selection::Node(extrude()));
-            driven.settle();
-            assert!(
-                driven.app.drafts.profile_edit.is_none(),
-                "the editor closed"
-            );
-            assert!(
-                status(&driven).contains("discarded — the selection left the profile"),
-                "said: {}",
-                status(&driven)
-            );
-        }
-
-        /// **Another document drops a pending draft, and says so.**
-        #[test]
-        fn a_new_document_says_the_pending_draft_was_dropped() {
-            let (mut driven, _profile, _) = pending_unclosed();
-            driven.app.perform_batch(vec![SessionOp::NewDocument {
-                name: "other".to_owned(),
-            }]);
-            driven.settle();
-            assert!(driven.app.drafts.profile_edit.is_none());
-            assert!(
-                status(&driven).contains("discarded — the document changed under them"),
-                "said: {}",
-                status(&driven)
+                rows(&driven)[0].len(),
+                held[0].len() + 1,
+                "the undo took back the removal"
             );
         }
 
@@ -10073,22 +10016,6 @@ mod properties_pane_tests {
             driven.settle();
             assert_eq!(loop_count(&driven, profile), 2);
             assert_eq!(hole_radius(&driven, profile), Some(0.01));
-        }
-
-        /// **Deleting the profile under a pending draft says the profile
-        /// went**, not that the document moved.
-        #[test]
-        fn deleting_the_profile_under_a_pending_draft_says_it_went() {
-            let (mut driven, profile, _) = pending_unclosed();
-            driven
-                .app
-                .perform_batch(vec![SessionOp::DeleteNode { node: profile }]);
-            driven.settle();
-            assert!(
-                status(&driven).contains("discarded — it is no longer in the document"),
-                "said: {}",
-                status(&driven)
-            );
         }
 
         /// **A drag lands once, on its release**: nothing reaches the
@@ -21658,12 +21585,12 @@ mod properties_pane_tests {
             far_corner(pane, profile, StepArg::TargetY)
         }
 
-        /// **A trace step's neighbour removed or moved is held and said**:
-        /// removing the heading before the trace run, swapping the run up,
-        /// or removing it changes what the run reads; the editor holds the
-        /// change and says why, and the committed profile still evaluates.
+        /// **A trace step's neighbour removed or moved lands, and the
+        /// profile fails where the path no longer follows**: removing the
+        /// heading before the trace run, swapping the run up, or removing it
+        /// changes what the run reads. One undo brings the profile back.
         #[test]
-        fn a_structural_edit_around_a_trace_step_is_held_and_said() {
+        fn a_structural_edit_around_a_trace_step_lands_and_is_said() {
             for (name, edit_of) in [
                 ("remove heading row 1", crate::drafts::RowEdit::Remove(1)),
                 (
@@ -21681,30 +21608,27 @@ mod properties_pane_tests {
                 let profile = add(&mut pane);
                 clicked(&mut pane.app, vec![Selection::Node(profile)]);
                 pane.quiet();
-                pane.app
-                    .drafts
-                    .profile_edit
-                    .as_mut()
-                    .expect("held")
-                    .edit_row(0, edit_of, crate::props::Notation::CANONICAL)
+                let edit = pane.app.drafts.profile_edit.as_mut().expect("held");
+                edit.edit_row(0, edit_of, crate::props::Notation::CANONICAL)
                     .expect("no row made");
-                let painted: Vec<String> = pane.quiet().into_iter().map(|(run, _)| run).collect();
+                edit.changed();
                 let state = pane.app.session.history().current();
                 pane.settle_draft();
-                let moved = pane.app.session.history().current() != state;
-                let (_, ev) = pane.app.session.landed_pair().expect("landed");
-                let err = ev.node_error(profile).map(|e| e.kind.to_string());
-                assert!(
-                    painted
-                        .iter()
-                        .any(|run| run.starts_with(crate::pane::create::PENDING)),
-                    "[{name}] the editor says why it holds the change: {painted:?}"
+                pane.settle();
+                assert_ne!(
+                    pane.app.session.history().current(),
+                    state,
+                    "[{name}] the change is in the document"
                 );
-                assert!(
-                    !moved,
-                    "[{name}] a profile the evaluation refuses was committed"
-                );
-                assert_eq!(err, None, "[{name}] the committed profile still evaluates");
+                let failed = |pane: &Driven| {
+                    let (_, ev) = pane.app.session.landed_pair().expect("landed");
+                    ev.node_error(profile).is_some()
+                };
+                assert!(failed(&pane), "[{name}] the profile fails");
+                pane.app.perform_batch(vec![SessionOp::Undo]);
+                pane.settle();
+                assert_eq!(pane.app.session.history().current(), state);
+                assert!(!failed(&pane), "[{name}] undone, it evaluates");
             }
         }
 
@@ -23969,43 +23893,6 @@ mod properties_pane_tests {
             );
         }
 
-        /// **A draft holding another change keeps it**: the offer taken over
-        /// such a draft declares the variable by itself, and the text is
-        /// then entered into the draft, whose changes land together.
-        #[test]
-        fn an_offer_taken_over_a_pending_draft_keeps_the_other_change() {
-            let mut driven = with_w();
-            type_into_x(&mut driven, 0, "zz");
-            let landed = driven.app.session.doc().clone();
-            edit(&mut driven)
-                .write_entry(
-                    (0, 1),
-                    StepArg::TargetX,
-                    &crate::drafts::HeldEntry::Text("w/3".to_owned()),
-                    &landed,
-                )
-                .expect("held, and not offered");
-            let states = driven.app.session.history().len();
-            driven.click(crate::pane::properties::NEW_VARIABLE_COMMIT);
-            driven.quiet();
-            let source = |driven: &Driven, slot| driven.row(profile(), slot).source;
-            assert_eq!(
-                source(&driven, outline(0, StepArg::PointX)).as_deref(),
-                Some("zz"),
-                "the text that asked"
-            );
-            assert_eq!(
-                source(&driven, outline(1, StepArg::TargetX)).as_deref(),
-                Some("w / 3.0"),
-                "and the change the draft held"
-            );
-            assert_eq!(
-                driven.app.session.history().len(),
-                states + 2,
-                "the declaration, then the draft's changes"
-            );
-        }
-
         /// **A text its field no longer refuses is said to be un-entered**:
         /// the variable it names is declared by another door, and the text
         /// stands, un-entered, with that under it.
@@ -24069,25 +23956,24 @@ mod properties_pane_tests {
                 &landed,
             )
             .expect("held");
+            held.changed();
+            driven.quiet();
+            driven.settle();
             let var = landed.var_named("q").expect("q");
             let out = driven.app.session.perform(SessionOp::DeleteVar { var });
             assert!(out.refusal.is_none(), "{:?}", out.refusal);
-            driven.quiet();
-            let unread = driven
-                .app
-                .drafts
-                .profile_edit
-                .as_ref()
-                .expect("held")
-                .unread_drivers(driven.app.session.doc());
-            let [(slot, why)] = unread.as_slice() else {
-                panic!("one argument reads nothing: {unread:?}")
+            driven.settle();
+            let rows = driven.app.session.failed_rows();
+            let [(_, row)] = rows.as_slice() else {
+                panic!("the profile fails alone: {rows:?}")
             };
-            let why = crate::nodes::said(why);
-            assert_eq!(
-                *slot,
-                outline(2, StepArg::TargetX),
-                "named at its row as drawn"
+            let crate::nodes::RowStatus::Failed { failure, .. } = &row.status else {
+                unreachable!("a failed row")
+            };
+            let why = failure.line.to_string();
+            assert!(
+                why.contains(&outline(2, StepArg::TargetX).label()),
+                "named at its row as drawn: {why}"
             );
             assert!(
                 why.contains("no variable is named q") && !why.contains("edit door"),
@@ -24236,14 +24122,7 @@ mod properties_pane_tests {
         /// as the document holds it, the refused text standing in a
         /// field if one does, whether the draft is pending, and what
         /// the status line says.
-        fn left(
-            driven: &mut Driven,
-        ) -> (
-            crate::props::SlotRow,
-            Option<String>,
-            Option<String>,
-            String,
-        ) {
+        fn left(driven: &mut Driven) -> (crate::props::SlotRow, Option<String>, bool, String) {
             let row = driven.row(profile(), outline(0, StepArg::PointX));
             let standing = driven
                 .app
@@ -24251,7 +24130,7 @@ mod properties_pane_tests {
                 .expr_target
                 .is_some()
                 .then(|| driven.app.drafts.expr_text.clone());
-            let pending = edit(driven).pending().map(|pending| format!("{pending:?}"));
+            let pending = edit(driven).differs_from_base();
             let status = driven
                 .app
                 .status
@@ -24284,24 +24163,21 @@ mod properties_pane_tests {
             assert!(row.driver.is_driven(), "good entry: driven by w/7");
             assert_eq!(reads(&row), Some(0.01), "good entry: reads w/7");
             assert_eq!(standing, None, "good entry: nothing stands");
-            assert_eq!(pending, None, "good entry: nothing pending");
+            assert!(!pending, "good entry: nothing pending");
             type_into_x(&mut driven, 0, "zz");
             let (_, standing, _, _) = left(&mut driven);
             assert_eq!(standing.as_deref(), Some("zz"), "bad entry: it stands");
             type_into_x(&mut driven, 0, "w/2");
             let (row, standing, pending, status) = left(&mut driven);
             assert_eq!(standing, None, "corrected entry: the bad one is gone");
-            assert_eq!(
-                pending, None,
-                "corrected entry: nothing pending: {status:?}"
-            );
+            assert!(!pending, "corrected entry: nothing pending: {status:?}");
             assert_eq!(reads(&row), Some(0.035), "corrected entry: reads w/2");
             let states = driven.app.session.history().len();
             let corrected = driven.app.session.committed_doc().clone();
             type_into_x(&mut driven, 0, "0.02");
             let (row, standing, pending, status) = left(&mut driven);
             assert_eq!(standing, None, "number: nothing stands");
-            assert_eq!(pending, None, "number: nothing pending: {status:?}");
+            assert!(!pending, "number: nothing pending: {status:?}");
             assert!(
                 !row.driver.is_driven(),
                 "number: the literal replaced the expression: {row:?} ({status:?})"
@@ -24346,7 +24222,7 @@ mod properties_pane_tests {
             type_into_x(&mut driven, 0, "0.02");
             let (row, standing, pending, status) = left(&mut driven);
             assert_eq!(standing, None, "nothing stands: {status:?}");
-            assert_eq!(pending, None, "nothing pending: {status:?}");
+            assert!(!pending, "nothing pending: {status:?}");
             assert_eq!(reads(&row), Some(0.02), "reads the number: {status:?}");
             assert!(!row.driver.is_driven(), "a literal: {row:?}");
         }
@@ -24363,7 +24239,7 @@ mod properties_pane_tests {
             type_into_x(&mut driven, 0, "0.02");
             let (row, standing, pending, status) = left(&mut driven);
             assert_eq!(standing, None, "nothing stands: {status:?}");
-            assert_eq!(pending, None, "nothing pending: {status:?}");
+            assert!(!pending, "nothing pending: {status:?}");
             assert_eq!(reads(&row), Some(0.02), "reads the number: {status:?}");
         }
 
@@ -24386,7 +24262,7 @@ mod properties_pane_tests {
                 "the drag is refused with the affordance: {status:?}"
             );
             assert!(row.driver.is_driven(), "still driven by w/7");
-            assert_eq!(pending, None, "nothing pending");
+            assert!(!pending, "nothing pending");
             assert_eq!(
                 edit(&mut driven).programs().expect("lowers"),
                 held,
@@ -24410,14 +24286,14 @@ mod properties_pane_tests {
             driven.settle();
             let (row, _, pending, status) = left(&mut driven);
             assert!(row.driver.is_driven(), "the drag kept w/7: {status:?}");
-            assert_eq!(pending, None, "the drag left nothing pending");
+            assert!(!pending, "the drag left nothing pending");
             let states = driven.app.session.history().len();
             let before = driven.app.session.committed_doc().clone();
             type_into_x(&mut driven, 0, "0.02");
             let (row, _, pending, status) = left(&mut driven);
             assert!(!row.driver.is_driven(), "a literal: {status:?}");
             assert_eq!(reads(&row), Some(0.02));
-            assert_eq!(pending, None);
+            assert!(!pending);
             assert_eq!(driven.app.session.history().len(), states + 1);
             assert!(
                 driven

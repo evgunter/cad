@@ -3559,11 +3559,10 @@ mod tests {
         assert!(drafts.expr_target.is_some() && drafts.label_text.is_some());
     }
 
-    /// **What a draft says it would lose**: the profile it holds changes
-    /// to, and none while it holds none; each text typed and not
+    /// **What a draft says it would lose**: each text typed and not
     /// committed, a rename only where it differs from the name.
     #[test]
-    fn typed_texts_and_a_changed_profile_would_be_lost() {
+    fn typed_texts_would_be_lost() {
         use pncad::document::{Coord, SlotId, TargetAxis, VarId, VarName};
         let (doc, mut drafts, profile) = authored_as_a_square();
         let mut tools = Tools::new();
@@ -3573,15 +3572,7 @@ mod tests {
             texts.into_iter().map(str::to_owned).collect()
         };
         drafts.profile_edit(&doc, profile).expect("held");
-        assert_eq!(drafts.held_profile(), None, "as committed");
         assert!(typed(&drafts, Goes::Document).is_empty());
-        let edit = drafts.profile_edit(&doc, profile).expect("held");
-        edit.remove_loop(0);
-        edit.changed();
-        assert_eq!(
-            drafts.held_profile(),
-            Some(crate::nodes::spelled(&doc.spoken(profile)).as_str())
-        );
 
         let var = VarId::new(0, 3);
         let named = VarName::from_static("width");
@@ -3675,7 +3666,6 @@ mod tests {
             ["plate", "next"],
             "a name offered is not typed"
         );
-        assert_eq!(drafts.held_profile(), None);
     }
 
     /// **An offer is for the text that asked, while it stands where it was
@@ -4084,8 +4074,8 @@ mod tests {
         let drawn = &edit.steps(&doc, tol)[0][2];
         assert!(drawn.is_ok(), "its row still draws fields: {drawn:?}");
         edit.revert();
-        edit.set_step(&doc, (0, 1), Step::LineTo(Target::Start));
-        assert_eq!(edit.dropped_drivers(), Vec::new(), "no expression is lost");
+        let zero = edit.held_row(&doc, (0, 1), StepArg::TargetY).expect("held");
+        assert!(!zero.driver.is_driven(), "a re-aim loses no expression");
     }
 
     /// The held loop 0 of `edit` at plain numbers, as `doc` reads it.
@@ -4098,7 +4088,7 @@ mod tests {
     /// **A row with no verb yet is the editor's alone, and its verb
     /// places a step that keeps the loop valid.** On the closed square,
     /// a blank row after each step but the closing one reshapes no
-    /// held step and writes no program, yet is a change to discard; a
+    /// held step and writes no program; a
     /// `line_to` picked for it lands where the row stands, and the loop
     /// still previews whole and valid — the step bends out off the leg
     /// it splits rather than doubling back on it.
@@ -4123,7 +4113,6 @@ mod tests {
                 "row {at}: the program does not see a blank row"
             );
             assert!(!edit.differs_from_base(), "row {at}: nothing to offer");
-            assert!(edit.discardable(), "row {at}: a blank row is discarded");
             let steps = drawn_steps(edit, &doc);
             let placed = sketch::placed_step(
                 (Verb::LineTo, None),
@@ -4189,29 +4178,35 @@ mod tests {
         assert_eq!(edit.ids()[0], kept, "removing a blank row removes no step");
     }
 
-    /// **Undo takes back the editor's changes one at a time, a landed
-    /// one too.** A blank row added, then its verb picked and landed:
-    /// the first undo is the history's (the landing), and the draft
-    /// reopens as it stood before that change, its blank row back; the
-    /// second takes back the blank row, said as the draft's last
-    /// pending change gone.
+    /// **Undo takes back a blank row while adding it was the last change,
+    /// and the history's step otherwise.** A blank row added is taken back;
+    /// added again and its verb picked, the step is in the document, and
+    /// the undo is the history's.
     #[test]
-    fn undo_takes_back_the_drafts_changes_one_at_a_time() {
-        use super::Row::{Blank, Step as Held};
+    fn undo_takes_back_a_blank_row_only_while_it_was_the_last_change() {
+        use super::Change;
+        use super::Row::Step as Held;
         use pncad::profile::Verb;
         let tol = Tol::witness();
         let (before, mut drafts, profile) = held_path(crate::test_support::square_path());
-        let take = |_: &ProfileProgram<pncad::document::Formula>, _, _| Ok(());
+        let blank = |drafts: &mut Drafts| {
+            let edit = drafts.profile_edit(&before, profile).expect("held");
+            edit.apply(Change::Row(0, RowEdit::Blank(4)), Notation::CANONICAL)
+                .expect("blank");
+            edit.changed();
+            let offered = edit.offer(false).expect("a program");
+            assert!(offered.is_none(), "a blank row offers nothing");
+        };
+        blank(&mut drafts);
+        assert!(drafts.takes_undo() && drafts.undo_blank());
         let edit = drafts.profile_edit(&before, profile).expect("held");
-        edit.edit_row(0, RowEdit::Blank(4), Notation::CANONICAL)
-            .expect("blank");
-        edit.changed();
-        assert!(
-            edit.offer(false, false, take).is_none(),
-            "a blank row offers nothing"
-        );
+        assert_eq!(edit.rows(0), [Held; 5], "the blank row is taken back");
+        assert!(!drafts.takes_undo() && !drafts.undo_blank(), "once");
+
+        blank(&mut drafts);
+        let edit = drafts.profile_edit(&before, profile).expect("held");
         let steps = drawn_steps(edit, &before);
-        let placed = sketch::placed_step(
+        let step = sketch::placed_step(
             (Verb::LineTo, None),
             None,
             (&steps[..4], &steps[4..]),
@@ -4219,92 +4214,44 @@ mod tests {
             Notation::CANONICAL,
             tol,
         );
-        edit.edit_row(
-            0,
-            RowEdit::Replace {
-                index: 4,
-                step: placed,
-            },
-            Notation::CANONICAL,
-        )
-        .expect("filled");
+        let filled = Change::Row(0, RowEdit::Replace { index: 4, step });
+        edit.apply(filled, Notation::CANONICAL).expect("filled");
         edit.changed();
-        let op = edit
-            .offer(false, false, take)
-            .expect("the filled row is offered");
+        let op = edit.offer(false).expect("a program");
         let after = applied(&before, edit);
-        drafts.landed(&op, Some(&after));
+        drafts.landed(&op.expect("the filled row is offered"), Some(&after));
         let edit = drafts.profile_edit(&after, profile).expect("held");
         assert_eq!(edit.rows(0), [Held; 6], "landed, the filled row is a step");
-        assert!(
-            !drafts.undo_pending(),
-            "a landed change is the history's to undo"
-        );
+        assert!(!drafts.takes_undo(), "the history's to undo");
         let edit = drafts.profile_edit(&before, profile).expect("held");
-        assert_eq!(
-            edit.rows(0),
-            [Held, Held, Held, Held, Blank, Held],
-            "undone, the draft is as it stood before the landed change"
-        );
-        assert!(
-            drafts.undo_pending(),
-            "the blank row is the draft's to undo"
-        );
-        let edit = drafts.profile_edit(&before, profile).expect("held");
-        assert_eq!(edit.rows(0), [Held; 5], "the blank row is taken back");
-        assert!(!edit.discardable());
-        assert!(
-            drafts
-                .take_dropped()
-                .iter()
-                .any(|dropped| dropped.why == super::DropWhy::Undo),
-            "said"
-        );
-        assert!(!drafts.undo_pending(), "nothing left for the draft to undo");
+        assert_eq!(edit.rows(0), [Held; 5], "undone, as the document has it");
+        assert!(drafts.take_dropped().is_empty(), "nothing was lost");
     }
 
-    /// **A blank row left over a landed change does not spend its
-    /// undo.** A blank row added to the square, then a corner moved
-    /// and landed: the draft goes on over the landing with its blank
-    /// row, and Undo is the history's — the draft reopens as it stood
-    /// before the move, blank row and all, nothing said dropped.
+    /// **A blank row stays over a change that lands beside it, and does
+    /// not spend its undo**: a blank row added to the square, then a
+    /// corner moved and landed.
     #[test]
     fn a_blank_row_left_over_a_landed_change_leaves_its_undo_to_the_history() {
         use super::Row::{Blank, Step as Held};
         let (before, mut drafts, profile) = held_path(crate::test_support::square_path());
-        let take = |_: &ProfileProgram<pncad::document::Formula>, _, _| Ok(());
         let edit = drafts.profile_edit(&before, profile).expect("held");
-        edit.edit_row(0, RowEdit::Blank(4), Notation::CANONICAL)
-            .expect("blank");
-        edit.changed();
-        assert!(edit.offer(false, false, take).is_none());
-        let moved = Step::LineTo(Target::Point(Point2::new(0.02, 0.0)));
-        edit.edit_row(
-            0,
-            RowEdit::Replace {
-                index: 1,
-                step: moved,
-            },
-            Notation::CANONICAL,
-        )
-        .expect("moved");
-        edit.changed();
-        let op = edit.offer(false, false, take).expect("the move is offered");
+        let step = Step::LineTo(Target::Point(Point2::new(0.02, 0.0)));
+        for row in [RowEdit::Blank(4), RowEdit::Replace { index: 1, step }] {
+            edit.apply(super::Change::Row(0, row), Notation::CANONICAL)
+                .expect("a row");
+            edit.changed();
+        }
+        let op = edit.offer(false).expect("a program");
+        let op = op.expect("the move is offered");
         let after = applied(&before, edit);
         drafts.landed(&op, Some(&after));
         let edit = drafts.profile_edit(&after, profile).expect("held");
         assert_eq!(edit.rows(0), [Held, Held, Held, Held, Blank, Held]);
         assert!(
-            !drafts.undo_pending(),
+            !drafts.takes_undo(),
             "the landed move is the history's to undo, blank row or no"
         );
-        let edit = drafts.profile_edit(&before, profile).expect("held");
-        assert_eq!(
-            edit.rows(0),
-            [Held, Held, Held, Held, Blank, Held],
-            "the draft reopens from before the move"
-        );
-        assert!(!edit.differs_from_base(), "over the square as it was");
         assert!(drafts.take_dropped().is_empty(), "nothing was lost");
     }
 
