@@ -583,23 +583,35 @@ fn stands_beside<T: Decide, C: Course<T>>(
     let ends = [edge.t0, edge.t1].map(|t| edge.at(t) - run.origin);
     let offset = ends.map(|w| w.dot(normal));
     let place = ends.map(|w| w.dot(run.dir.get()));
+    one_side_along(offset, place, leg.end.map(|end| end.place), row, band)
+}
+
+/// [`stands_beside`]'s decision, on an edge's two ends: their offsets from
+/// the leg's plane and their places along the leg, which runs from `0` to
+/// `end`, or without one.
+fn one_side_along<T: Decide>(
+    offset: [T; 2],
+    place: [T; 2],
+    end: Option<T>,
+    row: &'static str,
+    band: Band,
+) -> bool {
     // from_f64: concrete — the band's top, a length the reading allows past each end of the leg
     let past = T::from_f64(band.escalate());
-    let far = leg.end.map_or(place[0].max(place[1]), |end| end.place) + past;
+    let far = end.unwrap_or(place[0].max(place[1])) + past;
     // The stretch's ends, as fractions of the edge. An edge square to the
     // leg has them past the edge's own ends, or lies off the leg whole.
     let along = place[1] - place[0];
     let cut = [T::zero() - past, far].map(|s| (s - place[0]) / along);
-    [cut[0].min(cut[1]), cut[0].max(cut[1])]
-        .map(|f| {
-            let f = f.max(T::zero()).min(T::one());
-            let off = offset[0] + (offset[1] - offset[0]) * f;
-            decide(row, Margin::of(off), band).ok()
-        })
-        .into_iter()
-        .reduce(|a, b| if a == b { a } else { None })
-        .flatten()
-        .is_some_and(|side| side != Sign::Zero)
+    let side = |f: T| {
+        let f = f.max(T::zero()).min(T::one());
+        let off = offset[0] + (offset[1] - offset[0]) * f;
+        decide(row, Margin::of(off), band).ok()
+    };
+    match [cut[0].min(cut[1]), cut[0].max(cut[1])].map(side) {
+        [Some(a), Some(b)] => a == b && a != Sign::Zero,
+        _ => false,
+    }
 }
 
 /// **Whether a point, every point within `reach` of it alike, is decided
@@ -1648,6 +1660,140 @@ impl<T: Decide> Course<T> for Line<T> {
     /// no spiric edge.
     fn span(&self) -> ((T, T), bool) {
         unreachable!("a ruling is read only across its own plane")
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod beside_rows {
+    use geom_core::{Band, Decide, Interval, Real};
+
+    use super::one_side_along;
+
+    /// **An edge is beside a leg only where no point of it along the leg
+    /// comes within the band of the leg's plane, or past it.** Each row is
+    /// an edge's two offsets, its two places, the leg's end and the
+    /// answer; `ε` is the band's top.
+    ///
+    /// Red where one end of the stretch is read alone, where the stretch
+    /// stops at the leg's start, where an offset is read by its sign, or
+    /// where the stretch stops at the leg's corner and not the band past
+    /// it.
+    fn beside<T: Decide>() {
+        let e = 1e-9;
+        let band = Band::new(0.5 * e, e).unwrap();
+        let rows = [
+            (
+                "behind the leg, meeting its line far back",
+                [10.0 * e, 0.0],
+                [0.0, -1.0],
+                None,
+                true,
+            ),
+            (
+                "ahead, meeting it past the corner",
+                [10.0 * e, 0.0],
+                [0.0, 1.0],
+                Some(0.5),
+                true,
+            ),
+            (
+                "ahead, within the band at the corner",
+                [10.0 * e, 0.0],
+                [0.0, 1.0],
+                Some(0.95),
+                false,
+            ),
+            (
+                "ahead, meeting it, no corner",
+                [10.0 * e, 0.0],
+                [0.0, 1.0],
+                None,
+                false,
+            ),
+            (
+                "crossing before the corner",
+                [10.0 * e, -10.0 * e],
+                [0.0, 1.0],
+                Some(0.8),
+                false,
+            ),
+            (
+                "crossing past the corner",
+                [10.0 * e, -10.0 * e],
+                [0.0, 1.0],
+                Some(0.3),
+                true,
+            ),
+            (
+                "the same, stored end for end",
+                [-10.0 * e, 10.0 * e],
+                [1.0, 0.0],
+                Some(0.3),
+                true,
+            ),
+            (
+                "on the other side",
+                [-10.0 * e, 10.0 * e],
+                [0.0, 1.0],
+                Some(0.3),
+                true,
+            ),
+            (
+                "steep, crossing at the corner",
+                [1.0, -1.0],
+                [0.0, 1.0],
+                Some(0.5),
+                false,
+            ),
+            (
+                "steep, crossing a band and a half past it",
+                [1.0, -1.0],
+                [0.0, 1.0],
+                Some(0.5 - 1.5 * e),
+                false,
+            ),
+            (
+                "steep, crossing three past it",
+                [1.0, -1.0],
+                [0.0, 1.0],
+                Some(0.5 - 3.0 * e),
+                true,
+            ),
+            (
+                "steep, crossing half a band behind the start",
+                [1.0, -1.0],
+                [-1.0, 1.0 - e],
+                None,
+                false,
+            ),
+            (
+                "square to the leg, across it",
+                [1.0, -1.0],
+                [0.5, 0.5],
+                None,
+                false,
+            ),
+            (
+                "nearly square to the leg, beside it",
+                [1.0, 2.0],
+                [0.5, 0.501],
+                None,
+                true,
+            ),
+            ("on the leg", [0.0, 0.0], [0.2, 0.4], None, false),
+        ];
+        for (what, offset, place, end, want) in rows {
+            let at = T::from_f64;
+            let got = one_side_along(offset.map(at), place.map(at), end.map(at), "beside", band);
+            assert_eq!(got, want, "{what}, at {}", <T as Real>::NAME);
+        }
+    }
+
+    #[test]
+    fn an_edge_is_beside_a_leg_only_clear_of_it_all_along() {
+        beside::<f64>();
+        beside::<Interval>();
     }
 }
 
