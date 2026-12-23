@@ -9,9 +9,9 @@
 use core::f64::consts::PI;
 
 use geom::Curve3;
-use geom_core::{Band, Point3, Vec3};
+use geom_core::{Band, Point3, Size, Vec3};
 
-use super::carrier_distance::{Leaves, departure_from_curve, wall};
+use super::carrier_distance::{Leaves, departure, departure_from_curve, wall};
 use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -328,4 +328,53 @@ fn a_stretch_in_band_on_the_other_side_is_not_stepped_over() {
         assert_eq!(up(side), Some(!above), "{name}, 1e-7 off first");
     }
     assert!(answered.is_empty(), "{answered:#?}");
+}
+
+/// **A closed span leaves its one vertex to the side it stands on there,
+/// from its start or its stop**: a circle through a point of the plane,
+/// its first part above it and a longer one below, stored turning each
+/// way. Its other crossing lies `2·tilt` of a turn's angle on, so a
+/// stretch read past it has its middle below.
+#[test]
+fn a_closed_span_leaves_its_vertex_to_one_side_from_either_end() {
+    let plane = geom::Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let mut wrong = Vec::new();
+    for k in 0..200 {
+        let tilt = 0.05 + 0.005 * f64::from(k);
+        // From the circle's centre to its vertex, and the way it leaves.
+        let out = Vec3::new(-tilt.sin(), 0.0, tilt.cos());
+        let along = Vec3::new(tilt.cos(), 0.0, tilt.sin());
+        let at = Point3::new(0.3, 0.0, 0.0);
+        for (axis, params, from) in [
+            (
+                out.cross(along),
+                (0.0, std::f64::consts::TAU),
+                SpanEnd::Start,
+            ),
+            (
+                along.cross(out),
+                (-std::f64::consts::TAU, 0.0),
+                SpanEnd::Stop,
+            ),
+            (
+                along.cross(out),
+                (0.0, std::f64::consts::TAU),
+                SpanEnd::Stop,
+            ),
+        ] {
+            let carrier = Curve3::circle(at - out * 0.5, axis, Size::fixture(0.5), out);
+            let left = departure(&Span::new(&carrier, params), from, &plane, band());
+            if !matches!(left, Ok(Leaves::Above)) {
+                wrong.push((tilt, from, params.0, left));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of 600: {:?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(8)]
+    );
 }

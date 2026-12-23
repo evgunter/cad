@@ -1075,38 +1075,50 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
     let (t0, t1) = span.params();
     let (t0, t1) = (t0.without_tangent(), t1.without_tangent());
     let forward = from == SpanEnd::Start;
-    // Each meeting as the stretch of parameters it holds, ordered from
-    // `from`: its near and far parameter as the span is walked from there.
-    let mut held: Vec<(T::Value, T::Value, bool)> = meetings
-        .iter()
-        .map(|m| {
-            let (lo, hi) = match m.on_span {
-                OnSpan::Joined { run, .. } => run,
-                OnSpan::End(at) => m.place.end_run().unwrap_or(match at {
-                    SpanEnd::Start => (t0, t0),
-                    SpanEnd::Stop => (t1, t1),
-                }),
-                OnSpan::Inside => (m.place.value(), m.place.value()),
-            };
-            let own = m.on_span.end() == Some(from);
-            if forward {
-                (lo, hi, own)
-            } else {
-                (hi, lo, own)
-            }
-        })
-        .collect();
-    if !forward {
-        held.reverse();
-    }
     let (end, other) = if forward { (t0, t1) } else { (t1, t0) };
+    let (carrier, on) = (span.carrier().value_view(), surface.value_view());
+    let end_point = carrier.eval(end);
+    // A point against the end's, decided.
+    let at_the_end = |point: Point3<T::Value>| {
+        decide(
+            "curve_face_departure",
+            Margin::of((point - end_point).norm()),
+            band,
+        )
+        .map(|sign| sign == Sign::Zero)
+    };
+    let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
+    // The far parameter of the end's own meeting, and the near one of the
+    // next, as the span is walked from the end.
+    let (mut own, mut next) = (None, None);
+    for m in &meetings {
+        let (lo, hi) = match m.on_span {
+            OnSpan::Joined { run, .. } => run,
+            OnSpan::End(at) => m.place.end_run().unwrap_or(match at {
+                SpanEnd::Start => (t0, t0),
+                SpanEnd::Stop => (t1, t1),
+            }),
+            OnSpan::Inside => (m.place.value(), m.place.value()),
+        };
+        let (near, far) = if forward { (lo, hi) } else { (hi, lo) };
+        if m.on_span.end() == Some(from) {
+            own = Some(far);
+            continue;
+        }
+        next = Some(next.map_or(near, |next| nearer(next, near)));
+        // **The two ends of a closed span are one point**, and the meeting
+        // there is named at one of them: it is the end's as well.
+        if m.on_span.end().is_some()
+            && own.is_none()
+            // question-mark: not-a-search — whose meeting it is decides
+            // where the stretch starts, or the departure refuses.
+            && at_the_end(carrier.eval(other)).map_err(|diag| DepartureRefusal::InBand(Some(diag)))?
+        {
+            own = Some(end);
+        }
+    }
     // The stretch: past the end's own meeting, to the next one.
-    let start = held
-        .iter()
-        .filter(|(_, _, own)| *own)
-        .map(|&(_, far, _)| far)
-        .last()
-        .unwrap_or(end);
+    let start = own.unwrap_or(end);
     // A touch or tangency window whose near end is within the band of the
     // end's point holds the end's meetings, and the stretch starts past
     // it: a touch or a pair of roots the method could not tell apart
@@ -1116,7 +1128,7 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
     let mut start = start;
     let mut skipped = false;
     if let Some(why) = refused
-        && !held.iter().any(|&(_, _, own)| own)
+        && own.is_none()
     {
         let touch = matches!(
             why,
@@ -1126,20 +1138,9 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
                 ..
             }
         );
-        let (carrier, end_point) = (
-            span.carrier().value_view(),
-            span.carrier().value_view().eval(end),
-        );
         let at_end = windows.iter().position(|w| {
             let near = if forward { w.window.0 } else { w.window.1 }.without_tangent();
-            matches!(
-                decide(
-                    "curve_face_departure",
-                    Margin::of((carrier.eval(near) - end_point).norm()),
-                    band
-                ),
-                Ok(Sign::Zero)
-            )
+            matches!(at_the_end(carrier.eval(near)), Ok(true))
         });
         match at_end {
             Some(k) if touch => {
@@ -1151,14 +1152,8 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
         }
     }
     // Whether a meeting, or a window past it, holds the stretch's start.
-    let met = held.iter().any(|&(_, _, own)| own) || refused.is_some();
-    let next = held
-        .iter()
-        .filter(|(_, _, own)| !*own)
-        .map(|&(near, _, _)| near)
-        .next();
+    let met = own.is_some() || refused.is_some();
     let ends_free = next.is_none() && windows.is_empty();
-    let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
     let stop = windows
         .iter()
         .map(|w| {
@@ -1166,7 +1161,6 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
             if forward { lo } else { hi }
         })
         .fold(next.unwrap_or(other), nearer);
-    let (carrier, on) = (span.carrier().value_view(), surface.value_view());
     // No meeting lies inside the stretch, so a point of it decided off the
     // surface gives its side: its far end where that is the span's other
     // end and no meeting, the farthest from the surface it reaches there,
@@ -1226,7 +1220,8 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
         )
     {
         // A joined run is on the surface; a window skipped was not read.
-        let whole = ends_free
+        let whole = windows.is_empty()
+            && stop.same_value(other)
             && (!skipped
                 || run_on(
                     &on,
