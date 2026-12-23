@@ -1397,3 +1397,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 2026-12-23 22:35Z **PR 10028's hosted run, so far:** two failing tests, neither new. The seam in a running wall's strip still refuses at φ + 64ε over [0, 0.6] (Departure on the shared arc), the P1 row its body names; the mesh collapsed side runs out of pairs (COLLAPSED). Lint is red on the gate's own `probes/revalue-period-mark/bodies.py` (ruff E703), sent to merge 3. The closure job is red on test times only. The kernel job is still running; it merges when that is placed.
 
 2026-12-23 22:35Z Check-in: no answer on PR 10175 yet. Every idle lane has a run in the background or waits for a named PR (torus reflex: 10100). PR 10218's reruns are still going. PR 10234's reviewers are still refused a container. Next check-in 23:20Z.
+
+2026-12-23 22:37Z PR 10234: its 850 slow rows are read, 60 red, all on the landing census's list, two runaways stopped by hand; no verdict moved. Frozen until its reviews. Its lane is on the arc wall next, measuring where the split rule of `Refine::disc` would choose otherwise, then the point keys (a count of bodies first).
