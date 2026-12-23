@@ -3467,7 +3467,7 @@ impl SlitLineGap {
 pub enum SlitFaceGap {
     /// The join's ring run along the slit encloses no area, on a lane
     /// that does not read the sliver between the slit's two edges (a
-    /// curved face's ring lane) (`join::pinch_ray_refusal`).
+    /// curved face's ring lane) (`join::folded_order`).
     RingRun,
     /// The join's run along the slit walls off the sliver from neither
     /// side without separating a pending pair (`join::best_arc`).

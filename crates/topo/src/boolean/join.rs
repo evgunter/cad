@@ -49,7 +49,7 @@
 //! A matched segment's chord curve is computed once per solid, before
 //! any chord is minted ([`SegmentCurve`]): the joiner mints both chords
 //! on it, and the ring lane winds the run the first chord closes with
-//! it ([`ring_run_turn`]). The mekr and outer lanes order the halves
+//! it ([`ring_run_ccw`]). The mekr and outer lanes order the halves
 //! first, topologically, and the curve is computed in that order; so
 //! does a ring-face match across its segment's own edge, whose one
 //! chord the two orders mint alike, and a ring of a wall face, whose
@@ -124,8 +124,13 @@
 //!    merges, and load-bearing exactly for RING splits, where the
 //!    remainder becomes the old face's ring (a hole boundary must
 //!    anti-enclose): the run must take the CCW-winding cycle —
-//!    [`choose_roles`]' derived rule via [`ring_run_turn`], decided
-//!    intrinsically so multi-polygon faces cannot cross it.
+//!    [`choose_roles`]' derived rule via [`ring_run_ccw`], decided
+//!    intrinsically so multi-polygon faces cannot cross it. A run that
+//!    goes back along the place its own chord takes walls off nothing,
+//!    so it has no winding. It is known by its edges' keys before any
+//!    area is asked ([`folds_back`]), and which face goes on which side
+//!    is what the operation already holds: the ring's order of two tied
+//!    germs, or a glued slit ([`folded_order`]).
 //! 4. **Consistency theorem.** With (2) as data, (3)'s ring rule per
 //!    solid, and matching that consumes the SAME germ in both solids
 //!    ([`find_match`]'s slot lock), every completed polygon pair has
@@ -425,7 +430,7 @@ fn segment_arm<T: Decide>(
 /// How one solid's ring-lane island is closed for its winding, as
 /// [`choose_roles`] reads it from the germ pair, typed by the germ
 /// face's kind ([`IslandClosing`] is the closing it hands
-/// [`ring_run_turn`]).
+/// [`ring_run_ccw`]).
 #[derive(Clone, Copy)]
 enum RingClosure<T: geom_core::Real> {
     /// A planar face: the island closes on the face's own plane, by the
@@ -448,7 +453,7 @@ enum RingClosure<T: geom_core::Real> {
     AlongEdge(Operand),
 }
 
-/// How [`ring_run_turn`] closes a ring-lane island's open run, by the
+/// How [`ring_run_ccw`] closes a ring-lane island's open run, by the
 /// face it lies on.
 #[derive(Clone, Copy)]
 enum IslandClosing<'a, T: geom_core::Real> {
@@ -4180,8 +4185,10 @@ fn loose_partners<T: crate::props::AtRestPolicy>(
 ///   the old face and must anti-enclose (a hole boundary), so the mef
 ///   run — the enclosed patch, the new face's outer, closed by the
 ///   segment's own curve — must wind CCW around the face's outward
-///   normal. Decided intrinsically by [`ring_run_turn`] once the curve is
-///   known ([`RoleLane::resolve`]). A derived order whose run captures
+///   normal. Decided intrinsically by [`ring_run_ccw`] once the curve is
+///   known ([`RoleLane::resolve`]). A run that folds back along its
+///   chord walls off nothing, and its order is the record's
+///   ([`folded_order`]). A derived order whose run captures
 ///   a loose half without its partner is a loud desync.
 ///
 /// Cross-solid consistency needs NO coupling of the two solids' role
@@ -4313,7 +4320,7 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
         RingFace::Quadric => Ok(RoleLane::QuadricRing { face }),
         RingFace::Carried => Ok(RoleLane::CarriedRing { face }),
         RingFace::Wall(section) => {
-            let turn = ring_run_turn(
+            let turn = ring_run_ccw(
                 (body, operand),
                 face,
                 ((ea, ra), twins),
@@ -4385,7 +4392,7 @@ impl<T: crate::props::AtRestPolicy> RoleLane<T> {
     /// face's own orientation — the mef run (the enclosed patch, the new
     /// face's outer) must wind CCW around the face's outward normal so
     /// the remainder ring anti-encloses, closed by the segment's `curve`
-    /// ([`ring_run_turn`]). Exactly one of the two orders satisfies it
+    /// ([`ring_run_ccw`]). Exactly one of the two orders satisfies it
     /// (the candidate runs are antiparallel copies). Nothing outside the
     /// run is read: mid-fixpoint, a face hosting several pending polygons
     /// has regions other pending seams still separate from the island's
@@ -4409,7 +4416,7 @@ impl<T: crate::props::AtRestPolicy> RoleLane<T> {
             }
         };
         let body = clone_of(red, side);
-        match ring_run_turn((body, side), face, (halves, twins), closing, band)? {
+        match ring_run_ccw((body, side), face, (halves, twins), closing, band)? {
             RunTurn::Encloses { ccw } => ring_order(body, halves, loose, ccw),
             RunTurn::FoldsBack => folded_order(red, side, halves, loose, SliverLane::Read),
         }
@@ -4434,29 +4441,31 @@ fn ring_order<T: Decide>(
     }
 }
 
-/// Whether the prospective mef run `[h1 .. h2]` — the `next`-order arc
-/// from `h1` through `h2`, closed by the segment's `curve` from `end(h2)`
-/// back to `start(h1)` (exactly the cycle the joiner's first
-/// `mef(Chords { he1: h1, he2: next(h2, tol) })` walls off as the new
-/// face, on the curve that `mef` mints) — winds CCW around `face`'s
-/// outward normal: the orientation an island's new outer loop must have
-/// (the remainder ring anti-encloses iff the run encloses). A conic
-/// chord closes it by its own arc: the straight chord across the arc
-/// side of a section 2-gon closes the run along the other side's copy,
-/// which encloses nothing in either order.
+/// Which way the prospective mef run `[h1 .. h2]` winds around `face`'s
+/// outward normal: the `next`-order arc from `h1` through `h2`, closed by
+/// the segment's `curve` from `end(h2)` back to `start(h1)` (exactly the
+/// cycle the joiner's first `mef(Chords { he1: h1, he2: next(h2, tol) })`
+/// walls off as the new face, on the curve that `mef` mints). CCW is the
+/// orientation an island's new outer loop must have (the remainder ring
+/// anti-encloses iff the run encloses). A conic chord closes it by its own
+/// arc: the straight chord across the arc side of a section 2-gon closes
+/// the run along the other side's copy, which encloses nothing in either
+/// order.
 ///
-/// Reified (issue #93): decided through the `bool_ring_run_winding`
-/// predicate by [`Body::planar_run_winding_decided`] — the one home of
-/// the sum, its dimension (`2A/P`, audit F4) and its orientation rule,
+/// A run that goes back along its own chord encloses nothing, and is
+/// asked for first, off its edges' keys ([`folds_back`]):
+/// [`RunTurn::FoldsBack`], with no area read.
+///
+/// Any other is decided through the `bool_ring_run_winding` predicate by
+/// [`Body::planar_run_winding_decided`] — the one home of the sum, its
+/// dimension (`2A/P`, audit F4) and its orientation rule,
 /// `crate::loop_winding`'s module docs, which the merge's role assigner
 /// and `validate`'s tier-3 check 6 read for a stored loop. `normal` is
 /// the face's OUTWARD normal, read by [`choose_roles`] through
 /// [`face_outward_normal`] with the sense folded in; the run's stored
-/// traversal carries the other sign. `Indeterminate` escalates. Zero is
-/// a degenerate area-free run and a loud desync (the ring lane only
-/// closes full island cycles — slit-growing joins are mekr-lane
-/// merges), unless an end of the run faces a tied germ, where it winds
-/// as `tie` reads it ([`tie_winding`]).
+/// traversal carries the other sign. `Indeterminate` escalates, and a Zero
+/// is refused ([`ring_winding_order`]): the record orders a run that
+/// encloses nothing, and says nothing of a thin one.
 ///
 /// The sum reads every carrier a run edge or the closing curve holds
 /// (`crate::loop_winding`'s module docs: a spline by its own term, as a
@@ -4480,7 +4489,7 @@ fn ring_order<T: Decide>(
 /// [`crate::chord_join::path_island_winding`], closed by the curve, and
 /// a carried chord's cylinder, sphere, cone, torus or spline face
 /// ([`IslandClosing::Carried`]) the same, closed by the chord's arc.
-fn ring_run_turn<T: crate::props::AtRestPolicy>(
+fn ring_run_ccw<T: crate::props::AtRestPolicy>(
     (body, operand): (&Body<T>, Operand),
     face: FaceKey,
     ((h1, h2), twins): ((HalfEdgeKey, HalfEdgeKey), &Twins),
@@ -4547,7 +4556,7 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
 
 /// The split root of the first spline (NURBS) edge on the run `h1 → h2`
 /// of a loop: a wall's closing and a quadric's wind none
-/// ([`ring_run_turn`]). A spiric run edge is read by the
+/// ([`ring_run_ccw`]). A spiric run edge is read by the
 /// windings themselves, on the carriers that bear one.
 fn run_spline_edge<T: Decide>(
     body: &Body<T>,
@@ -4583,7 +4592,7 @@ fn run_spline_edge<T: Decide>(
     Ok(None)
 }
 
-/// What a ring run is, as [`ring_run_turn`] reads it.
+/// What a ring run is, as [`ring_run_ccw`] reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RunTurn {
     /// It walls off a region, wound counterclockwise about the face's
@@ -4713,7 +4722,7 @@ enum SliverLane {
 /// already holds which side the sliver is on.
 ///
 /// - **A tie**: an end of the run faces a tied germ, and the ring's order
-///   of its two germs is the run's ([`tie_ccw`]). A run through a tied
+///   of its two germs is the run's ([`tie_winding`]). A run through a tied
 ///   ring's point whose ends read no order is the unbuilt shape,
 ///   [`BooleanError::PinchRaysInAFace`] naming that ring's face.
 /// - **A glued slit**: the run passes the tip of a slit or ring
@@ -4737,7 +4746,7 @@ fn folded_order<T: crate::props::AtRestPolicy>(
 ) -> Result<(HalfEdgeKey, HalfEdgeKey), BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let body = clone_of(red, side);
-    if let Some(ccw) = tie_ccw(red, side, (h1, h2)) {
+    if let Some(ccw) = tie_winding(red, side, (h1, h2)) {
         return ring_order(body, (h1, h2), loose, ccw);
     }
     // The run's vertices, `h1` through `h2` in `next` order, and `h2`'s
@@ -4840,7 +4849,7 @@ fn slit_tip_on<T: crate::props::AtRestPolicy>(
 /// leaves `start(h1)` along the first germ, or reaches `end(h2)` along the
 /// second. `None` where neither end faces a tied germ, or the two ends
 /// read different ties that disagree.
-fn tie_ccw<T: crate::props::AtRestPolicy>(
+fn tie_winding<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     side: Operand,
     (h1, h2): (HalfEdgeKey, HalfEdgeKey),
@@ -6590,7 +6599,7 @@ mod self_check_rows {
             .expect("a planar face's chord is straight")
             .expect("the adjacent chords' between edges are no segment locus");
         let up = super::IslandClosing::Planar(Vec3::new(0.0, 0.0, 1.0), &chord);
-        let err = super::ring_run_turn(
+        let err = super::ring_run_ccw(
             (body, super::super::Operand::A),
             prism.top_face,
             ((h1, h2), &super::Twins::new()),
@@ -6666,7 +6675,7 @@ mod self_check_rows {
             )
         };
         let read = |curve: &crate::chord_join::SegmentCurve<f64>| {
-            super::ring_run_turn(
+            super::ring_run_ccw(
                 (body, super::super::Operand::A),
                 prism.top_face,
                 ((h1, h2), &super::Twins::new()),
@@ -6731,6 +6740,233 @@ mod self_check_rows {
             "the lane's refusal, if it refused: {:?}",
             lane.err()
         );
+    }
+}
+
+/// **A run that folds back is known by its edges, and ordered by the
+/// record** ([`folds_back`], [`folded_order`]): the ring lane's order, off
+/// [`RoleLane::resolve`], on runs of a ring planted in a brick's top face.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod folded_run_rows {
+    use super::super::{
+        BooleanError, BooleanOp, BooleanReduction, Operand, PierceRingRecord, SlitFaceGap,
+        SweepStrategy,
+    };
+    use super::{RoleLane, Twins};
+    use crate::chord_join::SegmentCurve;
+    use crate::euler::{MefSite, MevSite};
+    use crate::null::NewVertexSide;
+    use crate::sector_shape::SlitTips;
+    use crate::{FaceKey, HalfEdgeKey, VertexKey};
+    use geom_core::{Band, Point3, Tol, Vec3};
+    use slotmap::SecondaryMap;
+
+    /// The planted ring. In `next` order it runs `p′ → p` along a null
+    /// edge, `p → q`, out to `t` and back along one edge, out to `s`
+    /// along one of two edges minted on one segment and back along the
+    /// other, `q → p`, and `p → p′`.
+    struct Planted {
+        red: BooleanReduction<f64>,
+        face: FaceKey,
+        q: VertexKey,
+        /// `p′ → p`, where the runs start.
+        start: HalfEdgeKey,
+        /// `q → t`.
+        to_t: HalfEdgeKey,
+        /// The last half before `q → p`, ending at `q`.
+        back_at_q: HalfEdgeKey,
+        /// `q → p`.
+        home: HalfEdgeKey,
+        twins: Twins,
+    }
+
+    fn planted() -> Planted {
+        let tol = Tol::witness();
+        let brick = |z| {
+            crate::test_support_fixtures::brick::<f64>((0.0, 4.0), (0.0, 4.0), (z, z + 1.0), tol)
+        };
+        let mut red = super::super::boolean_reduce_declared_strategy(
+            BooleanOp::Union,
+            &brick(0.0),
+            &brick(5.0),
+            &super::super::Glue::none(),
+            SweepStrategy::Realized,
+            tol,
+        )
+        .unwrap();
+        let body = &mut red.a;
+        let at = |x, y| Point3::new(x, y, 1.0);
+        let face = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| super::face_outward_normal(body, f).is_some_and(|n| n.vec().z > 0.5))
+            .unwrap();
+        let anchor = body
+            .face(face)
+            .unwrap()
+            .area_loops()
+            .unwrap()
+            .outer()
+            .first();
+        let (p, ring) = body.ring_vertex(anchor, at(1.0, 1.0), tol).unwrap();
+        let null = body
+            .mev_null(MevSite::Lone { r#loop: ring }, NewVertexSide::Above)
+            .unwrap();
+        let spur = |body: &mut crate::Body<f64>, he, to| {
+            body.mev_line(MevSite::Fan { he1: he, he2: he }, to, tol)
+                .unwrap()
+        };
+        let out = |body: &crate::Body<f64>, e: crate::EdgeKey, from| {
+            let e = body.get_edge(e).unwrap();
+            [e.he_plus, e.he_minus]
+                .into_iter()
+                .find(|&h| body.get_half_edge(h).unwrap().start == from)
+                .unwrap()
+        };
+        let p_out = out(body, null.edge, p);
+        let pq = spur(body, p_out, at(3.0, 1.0));
+        let (q, home) = (pq.vertex, out(body, pq.edge, pq.vertex));
+        let qt = spur(body, home, at(3.0, 2.0));
+        let qs = spur(body, home, at(2.0, 3.0));
+        let (there, back) = (out(body, qs.edge, q), out(body, qs.edge, qs.vertex));
+        let twin = body
+            .mef_chord(
+                MefSite::Chords {
+                    he1: there,
+                    he2: back,
+                },
+                tol,
+            )
+            .unwrap();
+        let mut twins = Twins::new();
+        twins.insert(qs.edge, twin.edge);
+        twins.insert(twin.edge, qs.edge);
+        let start = out(body, null.edge, null.vertex);
+        let to_t = out(body, qt.edge, q);
+        let back_at_q = body.get_half_edge(home).unwrap().prev;
+        // The run holds what the three steps leave out: a null edge, an
+        // edge both ways, and two chords of one segment.
+        let cycle = body.loop_cycle(start).unwrap();
+        let end = cycle.iter().position(|&h| h == back_at_q).unwrap();
+        let edges: Vec<_> = cycle[..=end]
+            .iter()
+            .map(|&h| body.get_half_edge(h).unwrap().edge)
+            .collect();
+        let count = |e| edges.iter().filter(|&&x| x == e).count();
+        assert_eq!(
+            [null.edge, pq.edge, qt.edge, qs.edge, twin.edge].map(count),
+            [1, 1, 2, 1, 1],
+            "the run's edges"
+        );
+        Planted {
+            red,
+            face,
+            q,
+            start,
+            to_t,
+            back_at_q,
+            home,
+            twins,
+        }
+    }
+
+    type Halves = (HalfEdgeKey, HalfEdgeKey);
+
+    impl Planted {
+        /// The order the ring lane gives `halves`, closed by the straight
+        /// chord.
+        fn order(&self, halves: Halves, loose: &[HalfEdgeKey]) -> Result<Halves, BooleanError> {
+            let loose: SecondaryMap<HalfEdgeKey, Option<HalfEdgeKey>> =
+                loose.iter().map(|&h| (h, None)).collect();
+            RoleLane::Ring {
+                face: self.face,
+                normal: Vec3::new(0.0, 0.0, 1.0),
+            }
+            .resolve(
+                (&self.red, Operand::A),
+                (halves, &self.twins),
+                &loose,
+                &SegmentCurve::of((halves.1, halves.0), None),
+                Band::linear(Tol::witness()).unwrap(),
+            )
+        }
+
+        /// The ring's record, its germs at `ties` tied.
+        fn tie(&mut self, ties: [HalfEdgeKey; 2]) {
+            let ring_vertex = self.red.a.get_half_edge(self.start).unwrap().start;
+            self.red.pierce_rings = vec![PierceRingRecord {
+                operand: Operand::A,
+                face: self.face,
+                ring_vertex,
+                pierces: Vec::new(),
+                ties: vec![ties],
+            }];
+        }
+    }
+
+    /// **The run `p′ … q`, closed by its chord `q → p`, folds back**: past
+    /// the null edge, the edge to `t` run both ways and the two chords to
+    /// `s`, what is left is the edge `p → q`. So the tie orders it, either
+    /// way round; the slit does, by the arcs' captures; and with neither it
+    /// refuses. Red where any one of the three is not left out: the run
+    /// then reads as one that encloses a region, and its zero area
+    /// refuses.
+    #[test]
+    fn a_run_that_folds_back_takes_the_records_order() {
+        let mut on = planted();
+        let run = (on.start, on.back_at_q);
+        let turned = (run.1, run.0);
+
+        let bare = on.order(run, &[]);
+        assert!(
+            matches!(bare, Err(BooleanError::JoinDesync { what }) if what.contains("no tie and no slit")),
+            "no record: {bare:?}"
+        );
+
+        on.tie([on.start, on.home]);
+        assert_eq!(on.order(run, &[]).unwrap(), run, "the first tied germ");
+        on.tie([on.home, on.start]);
+        assert_eq!(on.order(run, &[]).unwrap(), turned, "the second");
+        on.tie([on.home, on.to_t]);
+        assert!(
+            matches!(
+                on.order(run, &[]),
+                Err(BooleanError::PinchRaysInAFace { operand: Operand::B, face }) if face == on.face
+            ),
+            "a tie neither end faces"
+        );
+
+        on.red.pierce_rings.clear();
+        on.red.slit_tips[0] = SlitTips::of_pairs([(on.q, on.face)]);
+        assert_eq!(on.order(run, &[]).unwrap(), run, "both arcs clean");
+        assert_eq!(
+            on.order(run, &[on.to_t]).unwrap(),
+            turned,
+            "the run separates a pending half"
+        );
+        let both = on.order(run, &[on.to_t, on.home]);
+        assert!(
+            matches!(
+                both,
+                Err(BooleanError::SlitFaceGlued { operand: Operand::A, face, gap: SlitFaceGap::ArcsSeparate })
+                    if face == on.face
+            ),
+            "both arcs separate one: {both:?}"
+        );
+    }
+
+    /// **A run that leaves a tied germ and goes on to `t` encloses the
+    /// triangle `p q t`**, counterclockwise. The tie places the germ at `p`
+    /// alone, and here it would say clockwise: red where it answers for the
+    /// run. A slit's tip on the run says nothing of it either.
+    #[test]
+    fn a_run_from_a_tied_germ_that_encloses_a_region_winds_by_its_area() {
+        let mut on = planted();
+        on.tie([on.home, on.start]);
+        on.red.slit_tips[0] = SlitTips::of_pairs([(on.q, on.face)]);
+        let run = (on.start, on.to_t);
+        assert_eq!(on.order(run, &[]).unwrap(), run);
     }
 }
 
