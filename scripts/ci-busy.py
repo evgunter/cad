@@ -26,11 +26,14 @@ start on a runner. A job still waiting, or cancelled while it waited, counts
 with the time it had waited so far.
 
 `demand` counts the runs created each hour and prices each at the mean
-runner-minutes of a sample of its workflow and event. A workflow with few
+runner-minutes of its workflow and event, from a sample that takes most of its
+runs from those that took longest and weights them back. A workflow with few
 runs is read whole, and its jobs counted in the hours they ran: a nightly runs
 for six. Added back are the gates that draft PRs skipped and the `closure`
 runs that were skipped or stood down, each at the mean of those that ran. It
 cannot see a change verified locally instead of on CI, and reads low by those.
+`merge-ref.yml` is left out (nearly half of all runs, and 2 runner-hours a day),
+and so is a workflow that this checkout does not have.
 """
 
 import argparse
@@ -57,11 +60,16 @@ LIGHT_P90_MIN = 10
 # Runs read, evenly spaced over the window: one API call each, and an Actions
 # token has 1,000 an hour for the whole repository.
 SAMPLE = 120
-# The same for `demand`, by workflow and event. The ones that spread most between runs
-# and hold the most runners are read most. Replayed on 2026-12-22 and 23 with
-# 40 different samples, the total wanted had a standard deviation of 9%.
-DEMAND_SAMPLE = {("ci.yml", "pull_request"): 160, ("probe.yml", "workflow_dispatch"): 80}
-DEMAND_SAMPLE_OTHER = 30
+# The same for `demand`, by workflow and event: the most runs read of each.
+DEMAND_SAMPLE = {("ci.yml", "pull_request"): 90, ("probe.yml", "workflow_dispatch"): 40,
+                 ("closure.yml", "pull_request"): 30}
+DEMAND_SAMPLE_OTHER = 8
+# Of a sample, LONG_READ is read from the LONG_RUNS of the runs that took
+# longest, since a few long runs hold most of the runner time. Replayed with 100
+# different samples of each of the 24 h to 13:02Z and to 19:54Z on 2026-12-23,
+# the total wanted had a standard deviation of 12% and 9%.
+LONG_RUNS = 0.3
+LONG_READ = 0.7
 # Hours read before the window, for the jobs still running when it opens.
 LOOKBACK_H = 3
 BUSIEST_H = 3
@@ -183,12 +191,26 @@ def hours_held(job: dict, start: dt.datetime, now: dt.datetime) -> tuple[float, 
     return tuple((t - start).total_seconds() / 3600 for t in (when(job["started_at"]), end))
 
 
-def mean(values: list[float]) -> float:
-    return statistics.mean(values) if values else 0.0
+def mean(weighted: list[tuple[float, float]]) -> float:
+    """The mean of `(weight, value)` pairs, 0 if there are none."""
+    total = sum(w for w, _ in weighted)
+    return sum(w * v for w, v in weighted) / total if total else 0.0
 
 
 def evenly(items: list, n: int) -> list:
     return [items[int((i + 0.5) * len(items) / n)] for i in range(n)] if len(items) > n else items
+
+
+def sample(runs: list[dict], n: int) -> list[tuple[float, dict]]:
+    """At most `n` of `runs`, each with the number of runs that it stands for."""
+    if len(runs) <= n:
+        return [(1, r) for r in runs]
+    by_length = sorted(runs, key=lambda r: when(r["run_started_at"]) - when(r["updated_at"]))
+    cut = round(LONG_RUNS * len(runs))
+    long = evenly(by_length[:cut], round(LONG_READ * n))
+    rest = evenly(by_length[cut:], n - len(long))
+    return ([(cut / len(long), r) for r in long]
+            + [((len(runs) - cut) / len(rest), r) for r in rest])
 
 
 def hourly_demand(runs: list[dict], read_jobs, start: dt.datetime, hours: int,
@@ -198,22 +220,22 @@ def hourly_demand(runs: list[dict], read_jobs, start: dt.datetime, hours: int,
     `read_jobs` takes a list of run ids to the list of their jobs."""
     asked, held = [0.0] * hours, [0.0] * hours
     groups: dict[tuple[str, str], list[dict]] = {}
-    for run in sorted(runs, key=lambda r: r["created_at"]):
+    for run in runs:
         groups.setdefault((run["path"].rsplit("/", 1)[-1], run["event"]), []).append(run)
     for (workflow, event), group in groups.items():
         ran = [r for r in group if r["conclusion"] != "skipped"]
         few = len(ran) <= (n := DEMAND_SAMPLE.get((workflow, event), DEMAND_SAMPLE_OTHER))
-        read = ran if few else evenly([r for r in ran if r["status"] == "completed"], n)
+        read = sample(ran if few else [r for r in ran if r["status"] == "completed"], n)
         price, worked = [], []
-        for jobs in read_jobs([r["id"] for r in read]):
+        for (weight, _), jobs in zip(read, read_jobs([r["id"] for _, r in read]), strict=True):
             spans = [s for j in jobs if (s := hours_held(j, start, now))]
-            price.append(sum(b - a for a, b in spans))
+            price.append((weight, sum(b - a for a, b in spans)))
             if event != "pull_request" or not any(map(held_back, jobs)):
                 worked.append(price[-1])
             if few:
                 for h in range(hours):
                     asked[h] += sum(max(0.0, min(b, h + 1) - max(a, h)) for a, b in spans)
-        share_held = 1 - len(worked) / len(read) if read else 0.0
+        share_held = 1 - sum(w for w, _ in worked) / sum(w for w, _ in price) if price else 0.0
         for run in group:
             h = int((when(run["created_at"]) - start).total_seconds() // 3600)
             if run["conclusion"] != "skipped":
@@ -232,15 +254,15 @@ def busiest(asked: list[float], held: list[float]) -> tuple[int, float, float]:
     return first, used, used + sum(held[first:first + n]) / n
 
 
-def listed(start: dt.datetime, end: dt.datetime) -> list[dict]:
-    """The runs created from `start` up to `end`. One query shows at most 1,000."""
+def listed(workflow: str, start: dt.datetime, end: dt.datetime) -> list[dict]:
+    """The workflow's runs created from `start` up to `end`. A query shows at most 1,000."""
     last = end - dt.timedelta(seconds=1)
-    path = (f"repos/{REPO}/actions/runs?per_page=100"
+    path = (f"repos/{REPO}/actions/workflows/{workflow}/runs?per_page=100"
             f"&created={start:%Y-%m-%dT%H:%M:%SZ}..{last:%Y-%m-%dT%H:%M:%SZ}")
     first = api(path)
     if first["total_count"] > 1000:
         middle = (start + (end - start) / 2).replace(microsecond=0)
-        return listed(start, middle) + listed(middle, end)
+        return listed(workflow, start, middle) + listed(workflow, middle, end)
     pages = -(-first["total_count"] // 100)
     return first["workflow_runs"] + [r for p in range(2, pages + 1)
                                      for r in api(f"{path}&page={p}")["workflow_runs"]]
@@ -250,14 +272,13 @@ def measured_demand(hours: int, until: dt.datetime) -> tuple[dt.datetime, float,
     """When the busiest hours began, and the runners they asked for and wanted."""
     until = until.replace(microsecond=0)
     start = until - dt.timedelta(hours=hours + LOOKBACK_H)
-    marks = [start + dt.timedelta(hours=h) for h in range(hours + LOOKBACK_H + 1)]
+    workflows = [f.name for f in WORKFLOW.parent.glob("*.yml") if f.name != "merge-ref.yml"]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        # Pages can overlap when a run is created while they are read.
-        runs = {r["id"]: r for rs in pool.map(listed, marks, marks[1:]) for r in rs}
-        asked, held = hourly_demand(list(runs.values()), lambda ids: pool.map(jobs_of, ids),
-                                    start, hours + LOOKBACK_H, dt.datetime.now(dt.timezone.utc))
+        runs = [r for rs in pool.map(lambda w: listed(w, start, until), workflows) for r in rs]
+        asked, held = hourly_demand(runs, lambda ids: pool.map(jobs_of, ids), start,
+                                    hours + LOOKBACK_H, dt.datetime.now(dt.timezone.utc))
     first, used, wanted = busiest(asked[LOOKBACK_H:], held[LOOKBACK_H:])
-    return marks[LOOKBACK_H + first], used, wanted
+    return start + dt.timedelta(hours=LOOKBACK_H + first), used, wanted
 
 
 def selftest() -> None:
@@ -341,10 +362,22 @@ def selftest_demand() -> None:
                 run(3, "closure.yml", 3, "skipped")]
     asked, held = measured(closures, {1: [tested], 2: [stood_down]})
     assert asked == [0.5, 0, 0, 0] and held == [0.25, 0.25, 0, 0.5]
-    # More runs than are read: each at the mean, in the hour it was created.
-    many = [run(i, "merge-ref.yml", i % 4) for i in range(2 * DEMAND_SAMPLE_OTHER)]
-    asked, held = measured(many, {i: [job("a", 0, 0.5)] for i in range(len(many))})
-    assert asked == [DEMAND_SAMPLE_OTHER / 4] * 4 and held == [0] * 4
+    # More runs than are read: each at the weighted mean, in the hour it was created.
+    # The sample is mostly the 30 long ones, and the mean is still that of all 100.
+    many = [run(i, "work-status.yml", i % 4) | {"run_started_at": at(0),
+                                                "updated_at": at(2 if i < 30 else 0.2)}
+            for i in range(100)]
+    read = sample(many, 10)
+    assert sorted(w for w, _ in read) == [30 / 7] * 7 + [70 / 3] * 3
+    assert [r["id"] < 30 for _, r in read] == [True] * 7 + [False] * 3
+    assert sample(many, 100) == [(1, r) for r in many]
+    asked, held = measured(many, {i: [job("a", 0, 1 if i < 30 else 0.1)] for i in range(100)})
+    assert asked == [25 * 0.37] * 4 and held == [0] * 4
+    # Drafts are short, so the share of them is weighted too.
+    drafts = [r | {"path": ".github/workflows/ci.yml"} for r in many * 2]
+    lint = {True: job("lint", 0, 1), False: job("lint", 0, 0, conclusion="skipped", runner_id=0)}
+    asked, held = measured(drafts, {i: [lint[i < 30]] for i in range(100)})
+    assert asked == [15] * 4 and held == [35] * 4
 
     assert evenly([1, 2, 3], 5) == [1, 2, 3] and evenly(list(range(9)), 3) == [1, 4, 7]
     assert busiest([9, 0, 0, 4, 4, 4], [0, 0, 0, 0, 0, 3]) == (3, 4, 5)

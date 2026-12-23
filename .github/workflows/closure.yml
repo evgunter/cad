@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     # The quoted word is CI's mode, `normal`, `mindful` or `busy`: set it with
     # `scripts/ci-busy.py <word>`, whose header says what it does.
-    if: github.event.pull_request.draft != true && 'normal' != 'busy'
+    if: github.event.pull_request.draft != true && 'mindful' != 'busy'
     timeout-minutes: 120
     # At most ten of these hold or wait for a runner at once, across every
     # PR, so the runs no merge waits for queue behind each other and not in

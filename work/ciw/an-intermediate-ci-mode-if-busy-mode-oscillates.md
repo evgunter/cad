@@ -64,15 +64,23 @@ the runners wanted with nobody holding back, and the nightly's `busy-mode` job
 goes red in mindful mode if the day's busiest 3 hours wanted 34 or fewer. A
 `closure` run created before busy mode came on stands down when it starts.
 
-`demand` for the 24 hours to 13:02Z on 2026-12-23: the busiest 3 hours (from
-10:02Z) asked for 34 runners and wanted about 55, in 457 API calls and 60 s.
+`demand` on 2026-12-23:
 
-- **Its scatter.** Replayed with 40 different samples of the same day, the total
-  wanted had a standard deviation of 9%.
-- **It reads higher than the hand count above.** For 05:02Z to 06:02Z it gives 40
-  asked for and 54 wanted. Every job of that hour read gives 35 in use, and about
-  50 wanted at the hour's own mean prices (26 draft gates at 15.5 minutes, 67
-  `closure` runs at 7.7).
+| window | busiest hours from | asked for | wanted | API calls |
+|---|---|---|---|---|
+| 05:02Z to 06:02Z | 05:02Z | 41 | 53 | 193 |
+| 24 h to 13:02Z | 10:02Z | 44 | 69 | 234 |
+| 24 h to 19:54Z | 10:54Z | 44 | 65 | 251 |
+
+- **Its scatter.** Runs are heavy-tailed, so most of a sample is read from the
+  runs that took longest. Replayed with 100 different samples of each 24 h
+  window, the total wanted had a standard deviation of 12% and 9%.
+- **It reads higher than a count of every job.** With every run read, those
+  windows give 38 in use and 60 wanted, and 38 and 65. A sampled run counts in
+  the hour it was created, though it may wait and run in later ones.
+- **It reads higher than the hand count above.** Every job of 05:02Z to 06:02Z
+  read gives 35 in use, and about 50 wanted at the hour's own mean prices (26
+  draft gates at 15.5 minutes, 67 `closure` runs at 7.7).
 - **A change of mode inside the window blurs it.** The share of PRs in draft is
   taken over the whole window, and it was near 0 before busy mode and half at
   the end of that day.
