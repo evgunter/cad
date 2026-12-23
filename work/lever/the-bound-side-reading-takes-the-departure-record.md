@@ -7,7 +7,7 @@ opened: 2026-11-30
 priority: P1
 cost: H
 parent: unsourced-levers-await-a-source
-blocked_on: [a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges]
+blocked_on: [a-curved-edges-definite-sign-is-levered-at-a-chord-off-the-tangent-ray]
 ---
 
 
