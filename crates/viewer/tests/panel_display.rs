@@ -401,7 +401,7 @@ fn changing_the_display_unit_leaves_the_value_bit_identical() {
     let mut session = DocSession::inline(doc, tol);
     let outcome = session.perform(SessionOp::SetSlotUnit {
         node: placed,
-        slot: SlotId::RevolveAngle,
+        slots: vec![SlotId::RevolveAngle],
         unit: PI.def(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -442,7 +442,7 @@ fn changing_the_display_unit_leaves_the_value_bit_identical() {
     // same kind of edit as moving it to degrees.
     session.perform(SessionOp::SetSlotUnit {
         node: placed,
-        slot: SlotId::RevolveAngle,
+        slots: vec![SlotId::RevolveAngle],
         unit: RAD.def(),
     });
     let after = props::slot_rows(session.doc(), placed)
@@ -459,6 +459,50 @@ fn changing_the_display_unit_leaves_the_value_bit_identical() {
         Some("rad"),
         "and the panel renders what the literal says, with nothing to infer"
     );
+}
+
+/// **Several slots re-noted by one operation are one undo step**, and
+/// none is where one refuses: a revolve's axis point, both coordinates in
+/// centimetres, then with its angle, which no length unit writes.
+#[test]
+fn one_unit_change_of_several_slots_is_one_step_or_none() {
+    use pncad::quantity::CM;
+    let tol = Tol::witness();
+    let mut session = DocSession::inline(Doc::empty_derived("panel-units", tol), tol);
+    let profile = common::session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![common::circle_at([0.02, 0.0], 0.005)],
+        },
+    );
+    let revolve = common::session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis_through: [common::len(0.001), common::len(0.001)],
+            axis_heading: common::ang(core::f64::consts::FRAC_PI_2),
+            angle: common::ang(core::f64::consts::TAU),
+        },
+    );
+    let point = [Axis3::X, Axis3::Y].map(SlotId::Origin);
+    let units = |session: &DocSession| {
+        point.map(|slot| row_of(session.committed_doc(), revolve, slot).unit)
+    };
+    let (before, steps) = (units(&session), session.history().len());
+    let to_cm = |slots: Vec<SlotId>| SessionOp::SetSlotUnit {
+        node: revolve,
+        slots,
+        unit: CM.def(),
+    };
+    let refused = session.perform(to_cm(vec![point[0], SlotId::RevolveAngle]));
+    assert!(matches!(refused.refusal, Some(Refusal::SlotUnit(_))));
+    assert_eq!(units(&session), before, "a refusal writes neither");
+    let out = session.perform(to_cm(point.to_vec()));
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    assert_eq!(units(&session), [Some(CM.def()); 2]);
+    assert_eq!(session.history().len(), steps + 1, "one step");
+    session.perform(SessionOp::Undo);
+    assert_eq!(units(&session), before, "which one undo takes back");
 }
 
 /// The two typed refusals a unit change can raise, each named rather
@@ -479,7 +523,7 @@ fn a_unit_change_refuses_typed_on_a_computed_slot_and_a_foreign_unit() {
     let mut session = DocSession::inline(doc, tol);
     let outcome = session.perform(SessionOp::SetSlotUnit {
         node: extrude,
-        slot: SlotId::Distance,
+        slots: vec![SlotId::Distance],
         unit: MM.def(),
     });
     assert!(matches!(outcome.refusal, Some(Refusal::SlotUnit(_))));

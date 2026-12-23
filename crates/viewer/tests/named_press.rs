@@ -79,6 +79,18 @@ mod driven {
         operation: &str,
         picks: &[&str],
     ) -> Driver {
+        let mut driver = holding(tag, session, "Boolean tool…", &[]);
+        driver.click(operation, 0).expect("the operation");
+        for pick in picks {
+            driver.click(pick, 0).expect("the node's graph box");
+        }
+        driver
+    }
+
+    /// The app with the session's document opened from a file and the
+    /// Combine menu's `tool` open, holding `picks`, each clicked in the
+    /// graph.
+    fn holding(tag: &str, session: &mut DocSession, tool: &str, picks: &[&str]) -> Driver {
         let home = common::tempdir(tag);
         let file = home.join("holes.pncad");
         let saved = session.perform(SessionOp::Save(file.clone()));
@@ -89,8 +101,7 @@ mod driven {
         driver.open(&file).expect("opens");
         driver.click("Combine", 0).expect("the menu opens");
         driver.settle().expect("settles");
-        driver.click("Boolean tool…", 0).expect("the tool opens");
-        driver.click(operation, 0).expect("the operation");
+        driver.click(tool, 0).expect("the tool opens");
         for pick in picks {
             driver.click(pick, 0).expect("the node's graph box");
         }
@@ -180,6 +191,102 @@ mod driven {
             plate,
             1.0,
         );
+    }
+
+    /// **A combine in one space that would read itself has no commit**: the
+    /// `⊔` the product shows, united with a body it lists. The panel says
+    /// why at the pick. On main the commit is drawn, and its press is
+    /// refused.
+    #[test]
+    fn a_union_with_the_list_that_holds_it_has_no_commit() {
+        let tol = pncad::tolerance::witness();
+        let (mut session, plate, pin) = plate_and_pin("named-press-cycle", tol);
+        for node in [plate, pin] {
+            let out = session.perform(SessionOp::AddToProduct { node, body: None });
+            assert!(out.refusal.is_none(), "{:?}", out.refusal);
+            session.pump();
+        }
+        let shown = common::copy_of(session.committed_doc(), plate);
+        let whole = common::product_assemble(&session);
+        let mut session = labelled(&session, &[(shown, "Shown 1"), (whole, "Whole 1")]);
+        let driver = tool_holding(
+            "named-press-cycle",
+            &mut session,
+            "union",
+            &["Shown 1", "Whole 1"],
+        );
+        assert!(!driver.shows("Commit boolean"), "{}", driver.dump());
+        assert!(
+            driver.dump().contains("the recipe graph would cycle"),
+            "the panel says why: {}",
+            driver.dump()
+        );
+    }
+
+    /// **Every other tool of the menu is offered only where its press
+    /// lands**: with a pick the door refuses there is no commit, and the
+    /// panel says why; with one that it takes the commit is there and
+    /// lands. On main the commit is drawn in both, and one is refused.
+    #[test]
+    fn a_tool_of_the_menu_has_a_commit_only_where_it_lands() {
+        let tol = pncad::tolerance::witness();
+        let (mut session, plate, pin) = plate_and_pin("menu-offers", tol);
+        let space = |session: &DocSession, of| session.committed_doc().node_space(of);
+        let mut datum = |of| {
+            let space = space(&session, of).expect("a body's space");
+            common::session_insert(&mut session, SessionOp::AddDatum { space, seat: None })
+        };
+        let (near, far) = (datum(plate), datum(pin));
+        let row = common::session_insert(&mut session, row_of(pin, 2));
+        let mut session = labelled(
+            &session,
+            &[(near, "Near 1"), (far, "Far 1"), (row, "Pattern 1")],
+        );
+        let apart = "only a placement relates two spaces";
+        let of_one = "is not a body in this document";
+        type Case<'a> = (&'a str, &'a str, &'a [&'a str], &'a str, &'a [&'a str]);
+        let cases: [Case<'_>; 4] = [
+            (
+                "Split tool…",
+                "Commit split",
+                &["Extrude 1", "Far 1"],
+                apart,
+                &["Extrude 1", "Near 1"],
+            ),
+            (
+                "Mirror tool…",
+                "Commit mirror",
+                &["Extrude 1", "Far 1"],
+                apart,
+                &["Extrude 1", "Near 1"],
+            ),
+            (
+                "Pattern tool…",
+                "Commit pattern",
+                &["Pattern 1"],
+                of_one,
+                &["Extrude 1"],
+            ),
+            (
+                "Projection tool…",
+                "Commit projection",
+                &["Extrude 1"],
+                "is not a pattern",
+                &["Pattern 1"],
+            ),
+        ];
+        for (tool, commit, refused, why, taken) in cases {
+            let driver = holding("menu-offers", &mut session, tool, refused);
+            let dump = driver.dump();
+            assert!(!driver.shows(commit), "{tool} over {refused:?}: {dump}");
+            assert!(dump.contains(why), "{tool} says why: {dump}");
+            let mut driver = holding("menu-offers", &mut session, tool, taken);
+            let states = driver.session().history().len();
+            driver
+                .click(commit, 0)
+                .unwrap_or_else(|error| panic!("{tool} over {taken:?}: {error}"));
+            assert_eq!(driver.session().history().len(), states + 1, "{tool} lands");
+        }
     }
 
     /// `count` of `body` in a row, 20 mm apart.

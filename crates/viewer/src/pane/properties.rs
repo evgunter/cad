@@ -2510,9 +2510,11 @@ impl ViewerBehavior<'_> {
                 }
             }
             Some(DoorPicked::Unit(unit)) => {
-                for &slot in writable {
-                    self.ops.push(SessionOp::SetSlotUnit { node, slot, unit });
-                }
+                self.ops.push(SessionOp::SetSlotUnit {
+                    node,
+                    slots: writable.to_vec(),
+                    unit,
+                });
             }
             None => {}
         }

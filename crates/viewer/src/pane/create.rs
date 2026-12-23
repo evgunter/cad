@@ -3,6 +3,8 @@
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
+use std::sync::Arc;
+
 use eframe::egui;
 use pncad::document::{
     Dimension, DimensionError, Formula, MateSide, Node, RecipeNodeId, Said, Sentence, Speaker,
@@ -3701,6 +3703,39 @@ impl ViewerBehavior<'_> {
         after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
     }
 
+    /// **A creation's commit row, offered only where its press lands**
+    /// ([`crate::session::DocSession::creation_refusal`]): where the door
+    /// would refuse it there is no commit, and what is in the way is said
+    /// under the row with the ways on, as a combine's is.
+    fn judged_commit_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        kind: ToolKind,
+        op: Result<SessionOp, SeatError>,
+    ) {
+        let refusal = op
+            .as_ref()
+            .ok()
+            .and_then(|op| self.session.creation_refusal(op));
+        self.refusable_commit_row(ui, kind, formed(op), refusal);
+    }
+
+    /// [`Self::tool_commit_row`] of `work`, whose press the session would
+    /// refuse with `refusal`.
+    fn refusable_commit_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        kind: ToolKind,
+        work: Result<ClickWork<'_>, CommitFault>,
+        refusal: Option<Arc<Refusal>>,
+    ) {
+        let work = refusal.is_none().then_some(work);
+        self.tool_commit_row_as(ui, kind, kind.commit(), None, work);
+        if let Some(refusal) = refusal {
+            self.combine_in_the_way(ui, &refusal);
+        }
+    }
+
     /// The split tool's panel: the target and the plane it is cut
     /// along, held as picks ([`crate::combine::SplitTool`]), and the one
     /// committed edit, withheld while a pick is missing.
@@ -3726,7 +3761,7 @@ impl ViewerBehavior<'_> {
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Split));
         }
         let op = tool.offered(self.session.evaluation());
-        self.tool_commit_row(ui, ToolKind::Split, None, formed(op));
+        self.judged_commit_row(ui, ToolKind::Split, op);
     }
 
     /// **The re-pick tool's panel**, in the inspector's first rows
@@ -3831,7 +3866,7 @@ impl ViewerBehavior<'_> {
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Mirror));
         }
         let op = tool.offered(self.session.evaluation());
-        self.tool_commit_row(ui, ToolKind::Mirror, None, formed(op));
+        self.judged_commit_row(ui, ToolKind::Mirror, op);
     }
 
     /// The pattern tool's panel: a body pick, the rule and output
@@ -3875,6 +3910,7 @@ impl ViewerBehavior<'_> {
             PatternOutputChoice::meaning,
         );
         let session = self.session;
+        let refusal = self.pattern_refusal(&tool);
         // The work is the body read its ops take, and the spacing is
         // measured off that body only at the click.
         let work = tool.read().map_err(CommitFault::from).map(|read| {
@@ -3898,7 +3934,32 @@ impl ViewerBehavior<'_> {
                 },
             ) as ClickWork<'_>
         });
-        self.tool_commit_row(ui, ToolKind::Pattern, None, work);
+        self.refusable_commit_row(ui, ToolKind::Pattern, work, refusal);
+    }
+
+    /// **What the press of the pattern `tool` holds would be refused
+    /// with**, short of what only measuring its body can tell: a row's
+    /// spacing is measured at the click, and the door is asked of a row
+    /// of any spacing.
+    fn pattern_refusal(&self, tool: &crate::combine::PatternTool) -> Option<Arc<Refusal>> {
+        let (output, notation) = (self.drafts.pattern_output, *self.notation);
+        let count = crate::combine::PATTERN_COUNT;
+        let axis = crate::session::PatternDirection::Axis;
+        let op = match self.drafts.pattern_kind {
+            PatternLayoutChoice::Linear => {
+                let unmeasured = self.session.step_refusal(&tool.read().ok()?);
+                if let Some(refusal) = unmeasured {
+                    return Some(Arc::new(refusal));
+                }
+                let spacing = notation.length_literal(1.0).ok()?;
+                tool.linear_op(output, count, axis(crate::combine::STEP_ALONG), spacing)
+            }
+            PatternLayoutChoice::Circular => {
+                let step = notation.angle_literal(crate::combine::RING_STEP).ok()?;
+                tool.circular_op(output, count, axis(crate::combine::RING_ABOUT), step)
+            }
+        };
+        self.session.creation_refusal(&op.ok()?)
     }
 
     /// The projection tool's panel — [`crate::combine::PartTool`],
@@ -3929,8 +3990,8 @@ impl ViewerBehavior<'_> {
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Part));
         }
         part_selector_rows(ui, &self.theme, &mut self.drafts.part_instance);
-        let work = formed(tool.instance_op(self.drafts.part_instance));
-        self.tool_commit_row(ui, ToolKind::Part, None, work);
+        let op = tool.instance_op(self.drafts.part_instance);
+        self.judged_commit_row(ui, ToolKind::Part, op);
     }
 
     /// The blend tool's panel: the steps, the live count of held edges,

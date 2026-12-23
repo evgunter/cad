@@ -84,6 +84,8 @@ mod certify_reads_review;
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
 mod clearance_consumer;
+#[path = "combine_offers.rs"]
+mod combine_offers;
 #[path = "combine_ops.rs"]
 mod combine_ops;
 #[path = "controls_guide.rs"]

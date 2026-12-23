@@ -692,6 +692,11 @@ pub struct DocSession {
     /// per generation, spec and display revision: the panel asks every
     /// frame, and the answer is the op's whole run.
     combines: crate::generation::GenerationMemo<(BooleanSpec, Vec<usize>), CombineOffer>,
+    /// **What the open tool's creation was last refused with**
+    /// ([`DocSession::creation_refusal`]), kept per document, op and
+    /// landed run.
+    rehearsals:
+        crate::generation::GenerationMemo<(SessionOp, Option<Generation>), Option<Arc<Refusal>>>,
     /// **The placement editor's bundle last derived**
     /// ([`DocSession::placement_proposal`]), kept per landed generation and
     /// the draft it reads: the panel draws its value rows every frame.
@@ -1554,6 +1559,7 @@ impl DocSession {
             pairs: crate::generation::RunMemo::default(),
             bundles: crate::generation::GenerationMemo::default(),
             combines: crate::generation::GenerationMemo::default(),
+            rehearsals: crate::generation::GenerationMemo::default(),
             proposals: crate::generation::GenerationMemo::default(),
             trials: Box::new(InlineTrier::new()),
             unanswered: std::sync::Mutex::default(),
@@ -3141,7 +3147,7 @@ impl DocSession {
             SessionOp::DeleteNode { node } => self.delete_node(node),
             SessionOp::SetSlot { node, slot, value } => self.set_slot(node, slot, value),
             SessionOp::ProveRange { target } => self.prove_range(target),
-            SessionOp::SetSlotUnit { node, slot, unit } => self.set_slot_unit(node, slot, unit),
+            SessionOp::SetSlotUnit { node, slots, unit } => self.set_slot_unit(node, &slots, unit),
             SessionOp::SetSlotExpression { node, slot, text } => {
                 self.set_slot_expression(node, slot, &text)
             }
@@ -3847,18 +3853,29 @@ impl DocSession {
         }
     }
 
-    /// Rewrite a slot literal's display unit — the value stays put.
+    /// Rewrite the display unit of each of `slots`, each value staying
+    /// put, as one action: all of them, or none where one refuses.
     ///
     /// No `guard_driven` here, and deliberately: the driven refusal
     /// is a drag's, and this op is not one. What a driven
     /// slot refuses is the narrower `SlotUnitFault::NotALiteral` the
     /// panel model raises — an expression has no authored notation to
     /// change.
-    fn set_slot_unit(&mut self, node: RecipeNodeId, slot: SlotId, unit: UnitDef) -> OpOutcome {
-        match props::slot_unit_edit(self.committed_doc(), node, slot, unit) {
-            Ok(edit) => self.commit(edit),
-            Err(fault) => OpOutcome::refused(Refusal::SlotUnit(fault)),
+    fn set_slot_unit(&mut self, node: RecipeNodeId, slots: &[SlotId], unit: UnitDef) -> OpOutcome {
+        let doc = self.committed_doc();
+        let edits: Result<Vec<_>, _> = slots
+            .iter()
+            .map(|&slot| props::slot_unit_edit(doc, node, slot, unit))
+            .collect();
+        let mut edits = match edits {
+            Ok(edits) => edits,
+            Err(fault) => return OpOutcome::refused(Refusal::SlotUnit(fault)),
+        };
+        edits.retain(|edit| !self.writes_nothing(edit));
+        if edits.is_empty() {
+            return OpOutcome::default();
         }
+        self.commit_action(edits)
     }
 
     /// **What `SessionOp::SetSlotUnit` would answer for this slot
@@ -5978,6 +5995,20 @@ impl DocSession {
         .map_err(Refusal::StepClear)
     }
 
+    /// **What [`Self::step_clear_of`] would refuse `input` with before
+    /// it measures**: `None` while nothing current has landed to ask, and
+    /// where only the measurement is left to fail.
+    pub(crate) fn step_refusal(&self, input: &Operand) -> Option<Refusal> {
+        let input = as_body(self.committed_doc(), input.clone());
+        if let Err(refusal) = self.require_read(&input, NodeKindWanted::Body) {
+            return Some(refusal);
+        }
+        let (doc, eval) = self.landed_pair().filter(|_| !self.busy())?;
+        combine::stepped(doc, eval, &input)
+            .err()
+            .map(Refusal::StepClear)
+    }
+
     /// Insert one blend — fillet or chamfer — on a set of an existing
     /// body's edges ([`SessionOp::AddFillet`],
     /// [`SessionOp::AddChamfer`]).
@@ -6228,14 +6259,36 @@ impl DocSession {
         })
     }
 
-    /// **`each`, where it lands on the committed document**: its door and
-    /// its whole run, staged on a scratch copy, asked every check the
-    /// commit makes, and dropped.
+    /// **`each`, where it lands on the committed document**
+    /// ([`Self::rehearsed`]).
     fn landing(&self, each: EachMember) -> Result<EachMember, Refusal> {
-        let action = self.each_member(each.clone())?;
+        self.rehearsed(self.each_member(each.clone()))?;
+        Ok(each)
+    }
+
+    /// **Whether a creation's press lands**: the whole run its `door`
+    /// answers, staged on a scratch copy, asked every check the commit
+    /// makes, and dropped.
+    fn rehearsed(&self, door: Result<Creating, Refusal>) -> Result<(), Refusal> {
+        let action = door?;
         let (staged, _) = self.stage_creation(|run| action(run, &|_| false))?;
         pncad::workspace::Version::of(&staged.doc, self.tol)?;
-        Ok(each)
+        Ok(())
+    }
+
+    /// **What the press of `op`, a creation, would be refused with**, or
+    /// `None` where it lands ([`Self::rehearsed`]): what a tool asks of
+    /// the op it holds before it offers a commit.
+    ///
+    /// Kept per document, landed run and op: a face picked as a plane is
+    /// read off the run, and the panel asks every frame.
+    pub fn creation_refusal(&self, op: &SessionOp) -> Option<Arc<Refusal>> {
+        let key = (op.clone(), self.landed_generation());
+        self.rehearsals.get_or(self.generation, &key, || {
+            self.rehearsed(self.creation_door(op.clone()))
+                .err()
+                .map(Arc::new)
+        })
     }
 
     /// **A subtract once per member of `family`**, carrying what brings
@@ -6261,8 +6314,10 @@ impl DocSession {
     /// **What brings `operands` into one space, and whether it lands**
     /// (`lands`): into the first operand's space where that leaves
     /// nothing owed, else into the first of the others', in the
-    /// operands' order, that does. Where none lands, the relations into
-    /// the first operand's space and what is in the way there.
+    /// operands' order, that does, one that an operand is held out of
+    /// ([`held_out_of`]) passed over untried. Where none lands, the
+    /// relations into the first operand's space and what is in the way
+    /// there.
     fn bringing_together(
         &self,
         operands: &[pncad::document::BodyRead<Formula>],
@@ -6288,6 +6343,7 @@ impl DocSession {
                 | Refusal::Edit(_)
         ) && let Some(relates) = others
             .iter()
+            .filter(|&&home| !held_out_of(doc, operands, home))
             .map(|&home| into(home))
             .find(|relates| lands(relates).is_ok())
         {
@@ -6405,9 +6461,7 @@ impl DocSession {
 
     /// **A combine's commit, as its control says it**: its words, naming
     /// every placement it writes ([`crate::combine::relating_words`]),
-    /// and the op that writes them, or what is in the way of it. A
-    /// combine of operands in one space writes no placement: its op as
-    /// it is, its kind judged at the press.
+    /// and the op that writes them, or what is in the way of it.
     ///
     /// Kept per generation, spec, and which operands a free move draws
     /// apart, the one thing it reads off the display: the op's whole run
@@ -6419,27 +6473,19 @@ impl DocSession {
         let key = (spec.clone(), self.drawn_apart(&operands));
         self.combines.get_or(self.generation, &key, || {
             let homes = spaces_of(doc, &operands);
-            if homes.len() < 2 {
-                return CombineOffer {
-                    commit: None,
-                    spaces: None,
-                    op: Ok(SessionOp::AddBoolean {
-                        spec: spec.clone(),
-                        relates: Vec::new(),
-                    }),
-                };
-            }
-            let (relates, lands) = match self.combine_seats(&reads) {
-                Err(refusal) => (relations(doc, &operands, homes[0], self.tol), Err(refusal)),
-                Ok(()) => self.bringing_together(&operands, |relates| {
-                    self.combining(reads.clone(), relates)
-                        .and_then(|action| self.stage_creation(|run| action(run, &|_| false)))
-                        .map(|_| ())
+            let (relates, lands) = match (self.combine_seats(&reads), homes.first()) {
+                (Err(refusal), Some(&home)) => {
+                    (relations(doc, &operands, home, self.tol), Err(refusal))
+                }
+                (Err(refusal), None) => (Vec::new(), Err(refusal)),
+                (Ok(()), _) => self.bringing_together(&operands, |relates| {
+                    self.rehearsed(self.combining(reads.clone(), relates))
                 }),
             };
             CombineOffer {
                 commit: crate::combine::relating_words(doc, spec.op(), &relates),
-                spaces: Some(crate::combine::in_spaces(doc, &operands, homes.len())),
+                spaces: (homes.len() > 1)
+                    .then(|| crate::combine::in_spaces(doc, &operands, homes.len())),
                 op: lands.map_err(Arc::new).map(|()| SessionOp::AddBoolean {
                     spec: spec.clone(),
                     relates,
@@ -8668,6 +8714,34 @@ fn spaces_of(
     spaces
 }
 
+/// **Whether bringing `operands` into the space `home` would move one
+/// that is held where it stands**, read off the document: a placement
+/// whose own bundle reads the space it would leave
+/// ([`target_change_held`]), or one that the product reads, which holds
+/// only bodies in the world. No combine of them lands in `home`.
+fn held_out_of(
+    doc: &Doc<ProfileProgram>,
+    operands: &[pncad::document::BodyRead<Formula>],
+    home: VarId,
+) -> bool {
+    let product = crate::world::product_reads(doc);
+    operands
+        .iter()
+        .filter(|operand| {
+            doc.operand_space(&operand.read)
+                .is_some_and(|space| space != home)
+        })
+        .any(|operand| match combined(doc, operand) {
+            Combined::Moves(placement) => {
+                target_change_held(doc, placement, PlaceTarget::space(home)).is_err()
+                    || home != VarId::WORLD
+                        && crate::world::read_var(doc, &operand.read)
+                            .is_some_and(|read| product.contains(&read))
+            }
+            Combined::Body | Combined::Unread => false,
+        })
+}
+
 /// **The operands a subtract once per member relates**: the family
 /// whole, whose placement is what brings its members along, and the
 /// tools of `each`, the subtract of one member.
@@ -9572,6 +9646,7 @@ impl core::fmt::Debug for DocSession {
             pairs: _,
             bundles: _,
             combines: _,
+            rehearsals: _,
             proposals: _,
             trials: _,
             unanswered: _,

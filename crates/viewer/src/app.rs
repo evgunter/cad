@@ -9139,12 +9139,17 @@ mod properties_pane_tests {
         gained.sort();
         units.sort();
         assert_eq!(gained, units, "the unit door says nothing, it opens");
+        let steps = pane.app.session.history().len();
         pane.click(crate::widgets::UNIT_DOOR);
         pane.click("mm");
-        assert_eq!(
-            pane.row(extrude(), SlotId::Distance).unit,
-            Some(pncad::prelude::MM.def())
-        );
+        let mm = Some(pncad::prelude::MM.def());
+        assert_eq!(pane.row(extrude(), SlotId::Distance).unit, mm);
+        // The unit it has, picked again, writes nothing.
+        pane.open_doors(0);
+        pane.click(crate::widgets::UNIT_DOOR);
+        pane.click("mm");
+        assert_eq!(pane.row(extrude(), SlotId::Distance).unit, mm);
+        assert_eq!(pane.app.session.history().len(), steps + 1, "one step");
     }
 
     /// **A driven slot's row stays inside the Properties pane however
@@ -22744,12 +22749,12 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: outline(1, StepArg::TargetX),
+                    slots: vec![outline(1, StepArg::TargetX)],
                     unit: pncad::quantity::MM.def(),
                 },
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: outline(1, StepArg::TargetY),
+                    slots: vec![outline(1, StepArg::TargetY)],
                     unit: pncad::quantity::CM.def(),
                 },
                 SessionOp::Select(Selection::Node(profile())),
@@ -22882,7 +22887,7 @@ mod properties_pane_tests {
                 &mut driven,
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: outline(0, StepArg::PointX),
+                    slots: vec![outline(0, StepArg::PointX)],
                     unit: pncad::quantity::MM.def(),
                 },
             );
@@ -24394,12 +24399,15 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![
                 SessionOp::SetSlotUnit {
                     node: profile(),
-                    slot: x,
+                    slots: vec![x],
                     unit: pncad::quantity::MM.def(),
                 },
                 SessionOp::Select(Selection::Node(profile())),
             ]);
             // The unit and range doors are in the anchor row's menu.
+            let units = |driven: &Driven| [x, y].map(|slot| driven.row(profile(), slot).unit);
+            let before = units(&driven);
+            let steps = driven.app.session.history().len();
             open_first_row_menu(&mut driven);
             driven.click(crate::widgets::UNIT_DOOR);
             driven.click("cm");
@@ -24412,6 +24420,14 @@ mod properties_pane_tests {
                     slot.label()
                 );
             }
+            assert_eq!(
+                driven.app.session.history().len(),
+                steps + 1,
+                "one pick is one step"
+            );
+            driven.app.perform_batch(vec![SessionOp::Undo]);
+            assert_eq!(units(&driven), before, "one undo takes both back");
+            driven.quiet();
             // The menu lists each field's doors under its tag: the first
             // `range…` is the anchor's x.
             open_first_row_menu(&mut driven);

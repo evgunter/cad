@@ -160,12 +160,16 @@ pub enum SessionOp {
     /// It is a document edit and enters the history like any other:
     /// the unit is stored in the document and persists, so changing it
     /// is a change to the document, not to the picture.
+    ///
+    /// One pick of a unit is one of these, whatever it is picked for: a
+    /// point's coordinates are several slots, re-noted in one undo step,
+    /// and none of them where one refuses.
     SetSlotUnit {
         /// The node.
         node: RecipeNodeId,
-        /// The slot.
-        slot: SlotId,
-        /// The unit to write it in.
+        /// The slots.
+        slots: Vec<SlotId>,
+        /// The unit to write them in.
         unit: UnitDef,
     },
     /// Replace a slot's expression from source text, through the

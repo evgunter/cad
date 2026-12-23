@@ -3598,6 +3598,41 @@ pub fn step_clear_of(
     input: &Operand,
     tol: Tol,
 ) -> Result<f64, StepClearFault> {
+    let (node, body) = stepped(doc, eval, input)?;
+    let spoken = || crate::nodes::Named::of(doc, node);
+    let measured = |chord: f64| {
+        pncad::mesh::tessellate(body.holding().at_f64(), chord, tol).map_err(|error| {
+            StepClearFault::Unmeasured {
+                input: spoken(),
+                error,
+            }
+        })
+    };
+    let (mesh, chord) = measured_at_scale(measured, |mesh| mesh.positions.clone())?
+        .ok_or_else(|| StepClearFault::NoExtent { input: spoken() })?;
+    // The step is stated in the body's space; the body is measured in
+    // its own frame, along that heading read into it.
+    let heading = body
+        .heading_in_own(Vec3::from_array(STEP_DIRECTION))
+        .map_err(|_| StepClearFault::NoExtent { input: spoken() })?
+        .to_array();
+    let width = width_along(&mesh.positions, heading)
+        .filter(|w| w.is_finite() && *w > 0.0)
+        .ok_or_else(|| StepClearFault::NoExtent { input: spoken() })?;
+    Ok(clearance(width, width, chord, tol))
+}
+
+/// **The one body [`step_clear_of`] measures**, and the node it is of.
+///
+/// # Errors
+///
+/// [`step_clear_of`]'s, but for the measurement's own two,
+/// [`StepClearFault::Unmeasured`] and [`StepClearFault::NoExtent`].
+pub(crate) fn stepped<'a>(
+    doc: &Doc<ProfileProgram>,
+    eval: &'a Evaluation<f64>,
+    input: &Operand,
+) -> Result<(RecipeNodeId, &'a pncad::document::Framed<f64>), StepClearFault> {
     // The session door's kind gate ran first and refused a read naming
     // no output.
     let (node, port) = crate::world::read_output(doc, input)
@@ -3635,26 +3670,7 @@ pub fn step_clear_of(
         None => value.payload.one_body().flatten(),
     }
     .ok_or_else(|| StepClearFault::NotOneBody { input: spoken() })?;
-    let measured = |chord: f64| {
-        pncad::mesh::tessellate(body.holding().at_f64(), chord, tol).map_err(|error| {
-            StepClearFault::Unmeasured {
-                input: spoken(),
-                error,
-            }
-        })
-    };
-    let (mesh, chord) = measured_at_scale(measured, |mesh| mesh.positions.clone())?
-        .ok_or_else(|| StepClearFault::NoExtent { input: spoken() })?;
-    // The step is stated in the body's space; the body is measured in
-    // its own frame, along that heading read into it.
-    let heading = body
-        .heading_in_own(Vec3::from_array(STEP_DIRECTION))
-        .map_err(|_| StepClearFault::NoExtent { input: spoken() })?
-        .to_array();
-    let width = width_along(&mesh.positions, heading)
-        .filter(|w| w.is_finite() && *w > 0.0)
-        .ok_or_else(|| StepClearFault::NoExtent { input: spoken() })?;
-    Ok(clearance(width, width, chord, tol))
+    Ok((node, body))
 }
 
 /// **Something measured off meshes cut fine for its own size**: `at`
