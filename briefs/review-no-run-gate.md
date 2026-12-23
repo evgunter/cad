@@ -8,8 +8,8 @@
 
 Two stacked pull requests that land one right after the other, on top of the rest ask:
 
-- **PR 8537**, `embed/no-run-gate`, at the frozen head `@@HEAD37@@`: whole. Read `git diff @@BASE@@...@@HEAD37@@`. No review has read it.
-- **PR 8634**, `embed/contact-depth`, at the frozen head `@@HEAD34@@`: only what is new since `1b22872a13`, which two reviews and two delta reviews have read: the horn's far end, `curving_on`, what the merges of main resolved, and the rows restated on the way.
+- **PR 8537**, `embed/no-run-gate`, at the frozen head `8aabd9489b5bfa5e1e0a7839bee9e00a14ffdba2`: whole. Read `git diff e0bf0052daed5e02f6d193ddfe98b9fad46f497f...8aabd9489b5bfa5e1e0a7839bee9e00a14ffdba2`. No review has read it.
+- **PR 8634**, `embed/contact-depth`, at the frozen head `6e767eccfe37053c4033c2c37bdb4c4a090d900e`: only what is new since `1b22872a13`, which two reviews and two delta reviews have read: the horn's far end, `curving_on`, what the merges of main resolved, and the rows restated on the way.
 
 Read both PR bodies; the rows `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question` and `beside-a-tangent-contact-the-certificate-reads-a-sign-and-a-depth` in `work/embed/`; `[topology.tiers]` in `docs/DESIGN.md`; `crates/topo/src/injective.rs` from `first_order` down, whole.
 
@@ -17,7 +17,7 @@ Read both PR bodies; the rows `no-run-gates-a-cells-certificate-and-tier-3-keeps
 - eps is the tolerance (1e-9 m by default); the **band** is eps to 10 eps.
 - **The certificate** cuts two faces that meet into pairs of cells and proves of each pair that they meet only on what the faces share. A proof that is wrong is a silent wrong verdict.
 - **The run**, or lever: a length kept for each face, by which main multiplies the sine at which the faces leave each other. The product had to pass the band before a pair was certified. These two take it out.
-- **The asks** measure how far each part of a face's boundary stands from the other face. **The rest ask** is the one for an edge that meets what the two share: it comes back into the band, or it does not. It has landed, or is in the base that you are given.
+- **The asks** measure how far each part of a face's boundary stands from the other face. **The rest ask** is the one for an edge that meets what the two share: it comes back into the band, or it does not. **It is not in these two heads.** A branch that joins them with it, `embed/no-run-with-rests-scratch`, is being made and should be on the remote about an hour after you start. Ask your body probes of the rest there, and say of each result which tree it is from. Read that branch for nothing else: its merge is scratch and is not under review.
 
 ## What is settled
 
@@ -28,6 +28,13 @@ Ev ruled on PR 8452 that no length gates the certificate and that tier 3 keeps n
 **A body that crosses itself, or comes within the band of itself, reads `Embedded`.** On main the run refused some such bodies by accident of the lever. With it gone, each has to be refused by an ask, by name. A body that nothing refuses is a MAJOR; demonstrate it, with the body.
 
 **A valid body that main holds is refused**: a MAJOR if a door of the kernel builds it, else a MINOR.
+
+## Known already
+
+- Both heads conflict with today's main in three files. One more merge follows the rest ask, and is read on its own.
+- The rosters of `topo` and `editor-core` are red as on main. `briefs/main-red-1223.md` on `embed/w3-briefs` lists main's reds.
+- 8537 alone refuses valid bodies that 8634 takes back, so the two land together. Ask a body of the pair of them, and of 8537 alone only for what its own argument says.
+- The mutants of 8634's earlier rounds are defined in `notes/contact-depth-body-1b22872a13.md` on `embed/w3-briefs`.
 
 ## Claims to falsify
 
