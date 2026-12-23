@@ -2,11 +2,13 @@
 id: sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression
 kind: issue
 title: Sites re-spelled one at a time so a parameter enters once are a second spelling of what the read door does: none is re-judged once a read encloses the expression
-status: dispatched
+status: closed
 opened: 2026-12-06
+closed: 2026-12-23
 priority: P1
 cost: M
 branch: readreach/plain-spellings
+pr: 9973
 ---
 
 
@@ -72,3 +74,25 @@ removed is whether the plain spelling moves an `f64` bit, and the same
 run with the door itself in place of the prototype.
 
 - 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).
+
+## Closed (2026-12-23): three removed, the rest kept for something else
+
+Each plain spelling was put back with the door on. None of them moves a
+leaf on the tour's first drive, the tilted cut, the three-parameter
+plate or `editor-core`'s box-drive tests, so no spelling is kept for a
+box. PR 9973's body has the table.
+
+- **Removed:** the drift rung's `|d × â|`, the loops' turn read across
+  the normal (`planar_cross_dot`), the aim's step read across it
+  (`edge_clearance`'s `across`).
+- **Kept for a value no read door encloses** (a bare `Interval`, and at
+  `Sym` a value nothing in the leaf moves): `Real::meet_readings` with
+  `Moved`, `turn_arms`, `nearer_by_belly` and `shell`'s copy of it;
+  `quadratic_roots`' clamps; `square_frame`.
+- **Kept for the identity test:** `radius_gap`.
+- **Kept for `f64`:** `difference_dot`, `quartic_sign_algebra`, the plane
+  pair's offset. Newell's normal has no production caller.
+
+Each site says which in a line. The parked rows named above are
+re-judged on their own files: five closed, four open as the site's and
+not the door's.

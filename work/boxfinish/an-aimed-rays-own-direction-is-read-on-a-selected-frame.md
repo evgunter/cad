@@ -58,4 +58,5 @@ normal does move, a selection's value over the box is the hull of its
 arms (`work/readreach/a-selections-value-over-a-box-is-the-hull-of-its-arms.md`).
 The cure is not a re-spelling for a box: take the tangent from the
 plane's stored `u_ref`, which nothing selects. Read from the code
-(PR 9973), not measured on a body.
+(PR 9973), not measured on a body. The turn this row cites as
+`planar_cross_dot` is `loop_turn`'s own arms since, still on no frame.
