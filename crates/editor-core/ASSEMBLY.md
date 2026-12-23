@@ -30,7 +30,9 @@ rest is DESIGN `[assertions]`. The census and its contacts are
 and patterns. (b) Mates between copies, solved constructively. (c) Mates
 solved numerically, under the witness contract
 (`crates/editor-core/README.md` W8). (d) Kinematics. *Not yet built:*
-(c), which is what A11's refusals point at, and (d).
+(c), which is what A11's refusals point at
+(`work/msolve/mates-that-need-a-numerical-solve-refuse.md`), and (d)
+(`work/msolve/an-assembly-has-no-kinematics.md`).
 
 ## Evaluation
 
@@ -251,7 +253,8 @@ pin.
 the import can be re-adopted as an assembly without parsing it again.
 Export writes each positive shell as its own `MANIFOLD_SOLID_BREP`, and
 neither assembly structure nor contact records. *Not yet built:* import
-as an assembly document.
+as an assembly document
+(`work/importgate/an-import-does-not-arrive-as-an-assembly-document.md`).
 
 ## Relative freedom and the product
 
