@@ -8719,7 +8719,7 @@ fn aligned_area<T: geom_brep::ScalarLanes>(
 enum SameSideUnread {
     /// The region door refused the pair, not at a shared boundary.
     Region(ChartRegionError),
-    /// The region walk refused at a shared boundary, and the faces' own
+    /// The region door refused at a shared boundary, and the faces' own
     /// reading did not decide.
     Interiors(InteriorsUnread),
 }
@@ -8729,7 +8729,7 @@ enum SameSideUnread {
 /// Door 1 decided the carrier, [`crate::chart_region::CarrierPremise::InBand`]
 /// where it read it in band): the region door's positive area or
 /// empty intersection in either frame order, as [`pair_verified`] reads
-/// it, and where its walk refuses at a shared boundary, the faces' own
+/// it, and where it refuses at a shared boundary, the faces' own
 /// reading ([`face_interiors_meet`]). Where the walk refuses an arc,
 /// that reading's answer is the answer, and the refusal stands where it
 /// reads none. Two faces with an arc are read so only on a
@@ -14168,12 +14168,10 @@ pub struct RecordedAtRest {
     pub findings: Vec<ValidationError>,
 }
 
-/// How many times [`record_at_rest`] runs the census before it reports
-/// what it found: once to find the touches, once to confirm their
-/// records, and twice more for what a recorded touch exposes — a pair
-/// found interpenetrating whose touches were recorded on an earlier
-/// pass.
-const RECORDING_PASSES: usize = 4;
+/// How many passes of [`record_at_rest`]'s census may mint records: one
+/// to find the touches, and two more for what a recorded touch exposes.
+/// A touch found after them stays a finding.
+const MINTING_PASSES: usize = 3;
 
 /// Two groups, the lesser first.
 type GroupPair = (u32, u32);
@@ -14181,12 +14179,13 @@ type GroupPair = (u32, u32);
 /// **The tier-3′ census over a body at rest, recording what it
 /// decides** (D1 (ii), (iii); D10): every touch it finds between cells
 /// of two different groups that no record backs is a row of its own
-/// Zero, and a record of that pair citing it, and the census runs again
-/// over the records so each is confirmed like any other. `group` is the caller's partition of the body's solids (a
-/// placement's copies, an import's solids); a solid it answers `None`
-/// for is in no group, and no touch of it is recorded. Where everything
-/// is one group nothing is recorded, and the census is an op's
-/// finished-body gate.
+/// Zero, and a record of that pair citing it. **The census runs again
+/// exactly where a pass recorded a touch or dropped one**, so each record
+/// is confirmed like any other, and a pass that did neither is the last.
+/// `group` is the caller's partition of the body's solids (a placement's
+/// copies, an import's solids); a solid it answers `None` for is in no
+/// group, and no touch of it is recorded. Where everything is one group
+/// nothing is recorded, and the census is an op's finished-body gate.
 ///
 /// **Two groups that interpenetrate have nothing recorded.** Where the
 /// census finds the pair's material overlapping, or cannot clear it —
@@ -14200,7 +14199,9 @@ type GroupPair = (u32, u32);
 /// `census` is the caller's door to the tier-3′ pass over `body` with
 /// the records it is handed (its at-rest policy, or the certificate
 /// form an import keeps): this door decides nothing of its own, and
-/// what it records is only what that pass found.
+/// what it records is only what that pass found. **It must answer the
+/// same for the same body and records**: the loop ends on a pass that
+/// changed nothing because another would find what it found.
 pub fn record_at_rest<T: Real>(
     body: &Body<T>,
     contacts: &ContactRecords,
@@ -14213,52 +14214,38 @@ pub fn record_at_rest<T: Real>(
     };
     let mut minted: Vec<(GroupPair, crate::OwnRow, crate::Contact)> = Vec::new();
     let mut overlapping: std::collections::BTreeSet<GroupPair> = std::collections::BTreeSet::new();
-    let mut findings = Vec::new();
-    let mut read = 0;
-    for pass in 1..=RECORDING_PASSES {
-        let records = cite_minted(contacts, &minted);
-        read = minted.len();
-        findings = census(&records);
-        let found = findings
-            .iter()
-            .filter_map(|f| census_uncleared_solids(body, f))
-            .filter_map(|(x, y)| groups(x, y))
-            .filter(|pair| !overlapping.contains(pair))
-            .collect::<Vec<_>>();
-        let mut changed = !found.is_empty();
-        overlapping.extend(found);
-        let before = minted.len();
+    let mut pass = 0;
+    loop {
+        pass += 1;
+        let read = minted.len();
+        let mut findings = census(&cite_minted(contacts, &minted));
+        overlapping.extend(
+            findings
+                .iter()
+                .filter_map(|f| census_uncleared_solids(body, f))
+                .filter_map(|(x, y)| groups(x, y)),
+        );
         minted.retain(|(pair, ..)| !overlapping.contains(pair));
-        changed |= minted.len() != before;
-        if pass < RECORDING_PASSES {
-            let mut kept = Vec::new();
-            for finding in findings {
-                match recordable(body, &finding, &groups)
-                    .filter(|(pair, ..)| !overlapping.contains(pair))
-                {
-                    Some(touch) => {
-                        minted.push(touch);
-                        changed = true;
-                    }
-                    None => kept.push(finding),
-                }
-            }
-            findings = kept;
+        let held = minted.len();
+        if pass <= MINTING_PASSES {
+            findings.retain(|finding| {
+                let touch = recordable(body, finding, &groups)
+                    .filter(|(pair, ..)| !overlapping.contains(pair));
+                let kept = touch.is_none();
+                minted.extend(touch);
+                kept
+            });
         }
-        if !changed {
-            break;
+        // The passes end: past the last that mints, each one that another
+        // follows dropped a touch.
+        let (dropped, recorded) = (held < read, held < minted.len());
+        if !dropped && !recorded {
+            return RecordedAtRest {
+                records: cite_minted(&ContactRecords::default(), &minted),
+                rows: minted.into_iter().map(|(_, row, _)| row).collect(),
+                findings,
+            };
         }
-    }
-    // A last pass that found a pair interpenetrating dropped its records
-    // after the census read them, so its touches are in no finding: read
-    // the census once more over what is kept, and report what it finds.
-    if minted.len() != read {
-        findings = census(&cite_minted(contacts, &minted));
-    }
-    RecordedAtRest {
-        records: cite_minted(&ContactRecords::default(), &minted),
-        rows: minted.into_iter().map(|(_, row, _)| row).collect(),
-        findings,
     }
 }
 
@@ -14399,10 +14386,9 @@ const FLUSH_UNREAD: &str = "they lie on one surface facing the same way with the
 ///   ([`shared_edge_run`], the one meeting reading for every edge kind).
 /// - **Door 2**, two planes: the declared-pair overlap door, on Door 1's
 ///   verdict, finds no area both interiors hold (`Empty`). A pair whose
-///   trims share a boundary is refused `TouchingBoundary` by the region
-///   walk; its interior-witness rung then certifies a point strictly
-///   inside both (`PositiveArea`) or declines, and a decline carries the
-///   refusal. On that refusal, or on a trim with an arc the region walk
+///   trims share a boundary is refused `TouchingBoundary`, where its two
+///   outlines are apart or no reading certifies an area
+///   (`PositiveArea`). On that refusal, or on a trim with an arc the region walk
 ///   does not read (Door 1 `Definite`), the faces' own reading decides
 ///   ([`face_interiors_meet`]). Two cylinders or two spheres: that
 ///   reading alone, on Door 1 `Definite`.
