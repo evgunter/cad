@@ -58,6 +58,20 @@ zero, so the order-0 coefficient there is zero whatever its enclosure;
 that fact, read off the chart instead of off the coefficients' values,
 concedes the end.
 
+**And at `f64`.** `a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_f64`
+(the same file, turned about a generic axis) holds its corner's control
+points equal only to rounding: the order-0 coefficient reads `-9.1e-17`,
+the norms' bound is unbounded there, and the end is not conceded. The
+same structural reading concedes it.
+
+**The rims of a collapsed arc wall** read no arm in the same way: a
+lune's (`a_lunes_wall_is_embedded_at_its_collapsed_sides_at_f64`,
+`pinned_corners_build::a_half_disc_turned_about_its_chord_builds_a_lune`,
+`::a_half_disc_turned_in_the_last_slab_builds_a_lune_on_a_straight_slab`),
+`::a_pinned_sub_arc_joint_builds_as_a_pinned_corner`'s and
+`a_loft_turning_past_a_full_turn_crosses_itself`'s, each refused at rest
+with its crossing arm unread.
+
 **Done when** a ruled wall's collapsed corner bounds its curvature off
 the divided normal, an end on a collapsed side is conceded by the side
-and not by its coefficients' exactness, and both rows above build.
+and not by its coefficients' exactness, and the rows above build.

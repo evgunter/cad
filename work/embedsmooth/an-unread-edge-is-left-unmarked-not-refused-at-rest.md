@@ -14,9 +14,13 @@ reader cannot read is refused at rest, typed as a kernel limit
 reader (PR 9514) merges without it. That answer still stands; only its
 timing moves.
 
-**What landing it breaks.** The rows under "Blocked on" below name every
-row the refusal turns red; the census behind them is each row's own. One
-demo is among them, the skinned scene's twisted loft.
+**What landing it breaks.** The rows under "Blocked on" below hold what
+the refusal turns red, by cause. With the patch applied to PR 9707's
+last head, `sweep`'s fast set, its pinned-corner and collapsed-side rows
+and `self_intersection_proves_injectivity` go red in 27 tests at the
+default ε; the other crates and the tour were last read with it before
+that branch merged PR 9677. One demo was red, the skinned scene's
+twisted loft.
 
 **Done when** the reader reads these creases, the refusal lands with
 C7's paragraph (taken out of PR 9374 at 30336892f3), and no demo
@@ -40,6 +44,8 @@ The refusal itself is kept as a patch,
 **Blocked on** these rows, each red under the refusal:
 - `a-ruled-walls-collapsed-corner-reads-no-crossing-arm` (the ruled
   collapsed corner, and the same corner at `Interval`)
+- `two-walls-rows-held-in-enclosures-read-no-one-net` (an `Interval`
+  loft's struts)
 - `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`
 - `rational-lens-walls-crossings-are-unread-at-interval`
 - `a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6`

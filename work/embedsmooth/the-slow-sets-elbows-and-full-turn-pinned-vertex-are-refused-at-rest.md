@@ -32,15 +32,15 @@ the budget-meter job (job 156463382880): its class holds a corner pinned
 through three sections at v-degree 2, the apex of
 `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`.
 
-**Why, so far.** These rows were not probed with prints. The elbow rows'
-own doc names one cause: an elbow just clear of its tangent has rims
-whose reading is in band or unsettled near the touch, and that reading
-"decides nothing". This was harmless while such an edge stood unmarked,
-and is a refusal now. The full turn's pinned vertex and the elbows'
-pinched walls are collapsed sides, so the unread arm of
-`a-ruled-walls-collapsed-corner-reads-no-crossing-arm` and
-`the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex` may
-be the cause instead. Which one applies to each row is not established.
+**Why, so far** (prints of each undecided edge's arm, local, at the
+default ε). The full turn's pinned vertex reads no crossing arm on any of
+its four arc rims, as `a-ruled-walls-collapsed-corner-reads-no-crossing-arm`
+says of a collapsed arc wall. The elbow rows are not that: all but a few
+of their undecided arc rims read an arm, so there it is the sine that is
+undecided. An elbow just clear of its tangent has rims whose reading is
+in band or unsettled near the touch, as the rows' own doc says, which
+was harmless while such an edge stood unmarked. Which of the two each
+elbow is was not established.
 
 **Done when** each row is diagnosed: it reads and builds, or its
 expected outcome is restated with the reason (an in-band crossing

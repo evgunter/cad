@@ -1179,7 +1179,7 @@ fn cell_bend(cell: &PatchCell) -> Option<f64> {
     cell_curvature(cell).map(|(lo, hi)| (-lo).max(hi))
 }
 
-/// **An integral chart's span cells cut into [`CellResolution::Eighths`]**
+/// **An integral chart's span cells cut into [`CellResolution::Quarters`]**
 /// ([`span_cell_cells`]'s memo, which the turn bound reads too), so a span
 /// cell whose curvature its whole does not bound (one holding a collapsed
 /// side, or too coarse for a twisted wall) bounds it on the pieces clear
