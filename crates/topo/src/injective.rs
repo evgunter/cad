@@ -384,11 +384,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom::{Curve3, Surface};
 use geom_brep::PolygonOrientation;
 use geom_core::interval::Interval;
-use geom_core::{Band, Bounds, Margin, Point2, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 
 use crate::cell_region::Ball;
 use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, TangentReading, Which};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
+use crate::tied_vertex::{TIED_VERTEX_NORMAL, parting_along};
 use crate::validate::decide;
 
 /// The funnel site of a presented face's side that lies on the shared
@@ -1139,9 +1140,9 @@ pub(crate) struct Facts {
 
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
 /// as the question reads it: the two edges leaving the vertex along one
-/// ray, and the direction the second stands past the first. Tier 3's arm
-/// is not read: no length of the faces enters the tie's reading
-/// ([`tied_parted`]). The direction is the whole parting's
+/// ray, and the direction the second stands past the first. No length
+/// enters the tie's reading as a certificate ([`tied_parted`]); its arm
+/// is kept for one reader, below. The direction is the whole parting's
 /// ([`crate::TiedVertex::parting`]), never a horn's part of it in its
 /// face's plane: where the pair is also a second face's corner at an
 /// angle, that part drops what parts them out of the plane. `ends` is
@@ -1156,6 +1157,11 @@ struct Tie {
     /// The whole parting, with its size ([`crate::TiedVertex::parting`]).
     parting: Vec3<Interval>,
     parting_dir: Vec3<Interval>,
+    /// The arm tier 3 decided the parting at, `None` where it does not
+    /// certify. Read by [`arc_pencil`] alone, in place of the two faces'
+    /// own fact, which tier 3 does not keep: it goes when that fact is
+    /// built (`work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`).
+    arm: Option<Lever<Interval>>,
 }
 
 #[cfg(test)]
@@ -1196,6 +1202,10 @@ impl Facts {
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
     ) -> Self {
+        let lever = |run: Lever<T>| -> Option<Lever<Interval>> {
+            let run = run.certified();
+            run.length().is_certified().then_some(run)
+        };
         Self {
             classes: edges
                 .iter()
@@ -1215,6 +1225,7 @@ impl Facts {
                             ray: t.ray().map(Interval::from_certified),
                             parting: t.parting().map(Interval::from_certified),
                             parting_dir: t.parting_dir().map(Interval::from_certified),
+                            arm: lever(t.arm()),
                         })
                         .collect();
                     (v, ties)
@@ -1320,6 +1331,7 @@ impl Boundary {
                 ray: unit(1.0, 0.0),
                 parting: unit(0.0, 1.0),
                 parting_dir: unit(0.0, 1.0),
+                arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
             });
         self
     }
@@ -1340,6 +1352,7 @@ impl Boundary {
             ray,
             parting,
             parting_dir: parting * (at(1.0) / parting.norm()),
+            arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
         }
         .at(&self.edges, vertex);
         self.facts
@@ -24183,9 +24196,11 @@ fn quadrant_is_signed(m: Vec3<Interval>, edges: [Vec3<Interval>; 2], straight: b
 /// **The tie is held along the walls' normal.** Two edges may part within
 /// the tangent plane while the walls stand within the band of each other
 /// along their whole run. So the tie's parting along the normal, the walls'
-/// relative curvature along the tied ray, is decided one sign, the side this
-/// proves, or the pair refuses. No length gates it: walls within the band
-/// of each other along the run are the asks' to refuse. The shared arc's crease class does not exclude that case: it
+/// relative curvature along the tied ray, is decided past the band at the
+/// tie's own arm, on the side this proves ([`parting_along`]), or the pair
+/// refuses. It is tier 3's to decide: this stands in for the fact of the
+/// two faces that tier 3 does not keep, and is no part of the proof, which
+/// no length gates. The shared arc's crease class does not exclude that case: it
 /// reads the walls' angle along `e`, not how they part toward the own edges.
 ///
 /// With the tie, on `other`'s part of its cell:
@@ -24330,9 +24345,10 @@ fn arc_pencil<'p>(
         let Some(normal) = unit_iv(qs.g) else {
             continue;
         };
-        // Its sign alone: no length gates a certificate, and a wall within
-        // the band of the other along its run is the asks' to refuse.
-        if enclosure_sign_as(from_sep.dot(normal), SELF_INTERSECTION_SECOND_ORDER) != Some(side) {
+        // In place of tier 3's fact of the two faces, so at tier 3's lever
+        // and band: no part of the certificate.
+        let parts = tie.arm.map(|arm| parting_along(from_sep, arm, normal));
+        if parts.and_then(|m| definite_as(TIED_VERTEX_NORMAL, m, band)) != Some(side) {
             continue;
         }
         let read = match held_to_turns(classes, |k| k == edge.key, &carrier, sep, side) {
@@ -50339,7 +50355,7 @@ mod presentation_rows {
     }
 
     /// **A tie that parts the own edges within the tangent plane, and not
-    /// the walls, refuses at once**: two unit walls whose
+    /// the walls, refuses at once** ([`parting_along`]): two unit walls whose
     /// axes are ten of the band's zeros apart, in radians, hug each other
     /// within the band along their whole run, their own edges leaving along one ray and bending apart
     /// in the walls by curvatures of `±1`, a tie tier 3 keeps. The twin is
@@ -50370,7 +50386,7 @@ mod presentation_rows {
         assert!(certifies(&twin), "the axes 1/2 rad apart: {twin:?}");
         let theta = 10.0 * band().zero();
         let hugging = leaning(theta);
-        assert!(certifies(&hugging), "{theta} apart: {hugging:?}");
+        assert!(refuses_at_the_node(&hugging), "{theta} apart: {hugging:?}");
         let stated = |parting: [f64; 3]| {
             NodeWalls {
                 parting: Some(parting),
@@ -50378,18 +50394,20 @@ mod presentation_rows {
             }
             .ask()
         };
+        let least = 2.0 * band().escalate();
         for (parting, what) in [
             ([0.0, 0.0, 1.0], "within the tangent plane"),
             ([-1.0, 0.0, 0.0], "against the side read"),
+            (
+                [0.95 * least, 0.0, 1.0],
+                "short of the band along the normal",
+            ),
         ] {
             let got = stated(parting);
             assert!(refuses_at_the_node(&got), "{what}: {got:?}");
         }
-        let least = 2.0 * band().escalate();
-        for of in [0.5, 1.05] {
-            let apart = stated([of * least, 0.0, 1.0]);
-            assert!(certifies(&apart), "{of} along the normal: {apart:?}");
-        }
+        let past = stated([1.05 * least, 0.0, 1.0]);
+        assert!(certifies(&past), "past the band along the normal: {past:?}");
     }
 
     /// **An untied pair at a vertex like it, whose corners do not overlap
@@ -70153,6 +70171,7 @@ mod tied_rows {
             ray: v3(1.0, 0.0, 0.0),
             parting: v3(0.0, 1.0, 0.0),
             parting_dir: v3(0.0, 1.0, 0.0),
+            arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
         }
     }
 
@@ -71651,6 +71670,7 @@ mod lens_reading_rows {
             ray: v3(ray, 0.0, 0.0),
             parting: v3(0.0, parting, 0.0),
             parting_dir: v3(0.0, parting, 0.0),
+            arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
         }
     }
 
@@ -71936,6 +71956,7 @@ mod lens_reading_rows {
             ray: v3(ray, 0.0, 0.0),
             parting: v3(0.0, parting, 0.0),
             parting_dir: v3(0.0, parting, 0.0),
+            arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
         };
         let ties = [
             (key(11), vec![tie([1, 2], 1.0, 1.0).at(&edges, key(11))]),
@@ -72318,6 +72339,7 @@ mod lens_reading_rows {
             ray: v3(0.0, ends[0].away(), 0.0),
             parting: v3(0.0, 0.0, 1.0),
             parting_dir: v3(0.0, 0.0, 1.0),
+            arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
         };
         let boundary: &'static Boundary = Box::leak(Box::new(Boundary {
             sense: geom_brep::FaceSense::ALONG,
@@ -72793,6 +72815,7 @@ mod lens_reading_rows {
                     ray: v3(along.0, along.1, 0.0),
                     parting: v3(parting * left.0, parting * left.1, 0.0),
                     parting_dir: v3(parting * left.0, parting * left.1, 0.0),
+                    arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
                 },
             )]
         };
@@ -74077,6 +74100,7 @@ mod crease_rows {
             ray: v3(1.0, 0.0, 0.0),
             parting: v3(0.0, parting, 0.0),
             parting_dir: v3(0.0, parting, 0.0),
+            arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
         }
     }
 
@@ -74281,7 +74305,8 @@ mod crease_rows {
     /// - the leans of two faces on one side of the plane cross;
     /// - the second curve bends to the first's side of it, against the tie;
     /// - the two are one circle;
-    /// - the second leaves off the ray, so the two cross at the vertex.
+    /// - the second leaves off the ray, so the two cross at the vertex,
+    ///   deeper than ε beside it.
     ///
     /// Red if the tie stands for any of them, or if a guard of
     /// [`tied_parted`] asks one curve and not the other.
@@ -74291,7 +74316,10 @@ mod crease_rows {
         assert!(!read_two((UP, DOWN), (1.0, -1.0), 0.0), "bent across");
         assert!(!read_two((UP, DOWN), (1.0, 2.0), 0.0), "bent slower");
         assert!(!read_two((UP, DOWN), (1.0, 1.0), 0.0), "one circle");
-        assert!(!read_two((UP, DOWN), (-1.0, 1.0), 1e-3), "off the ray");
+        // The two bends differ by 2, so a tilt `r` crosses `r²/4` deep:
+        // here twice the band, and past ε at every ε row.
+        let tilt = (8.0 * band().escalate()).sqrt();
+        assert!(!read_two((UP, DOWN), (-1.0, 1.0), tilt), "off the ray");
     }
 
     /// **The tie's edge lies on the curve's own conic**: a curve read past
@@ -74740,6 +74768,38 @@ mod crease_rows {
             parted(0.2, 0.5, 10.0),
             "the control, off square: its bridge"
         );
+    }
+
+    /// **Two faces read past the vertex, one leaning along the ray, are
+    /// read by the bridge, at the vertex and over the cell alike**
+    /// ([`tied_at_vertex`], [`tied_parted`]): two circles bending apart,
+    /// the first's chart skewed `10` along the ray, each arm's slope under
+    /// `0.011`. With the second leaning further along the parting the fold
+    /// is about `0.1` against an excess of `0.3`, and both read; with the
+    /// leans the other way round the faces cross, and neither reads, so a
+    /// pair that [`tied_at_a_limit`] admits with no guard on the lean
+    /// certifies nothing the cell does not. Red if the lean's order is not
+    /// read, or if a length gates it again.
+    #[test]
+    fn a_past_curve_on_a_chart_skewed_along_the_ray_is_read_by_its_bridge() {
+        let read = |lx: f64, ly: f64, k: f64| {
+            let sx = plane(dir(lx, -(1.0 - lx * lx).sqrt()));
+            let sy = plane(dir(ly, -(1.0 - ly * ly).sqrt()));
+            let x = skew(curve(&sx, 1.0, -1.0, 0.0), k);
+            let y = curve(&sy, 1.0, 1.0, 0.0);
+            let t = tie(1.0);
+            let psi = tie_plane(&t, origin());
+            let side = |p: &Presented<'_>| tied_at_vertex(&psi, p, origin(), &t, band()).unwrap();
+            let at_v = sides_parted((&side(&x), &side(&y)), Sign::Positive, band());
+            (
+                matches!(at_v, Depth::Within),
+                tied_within(&x, &y, key(1), origin(), &t, Sign::Positive, band()),
+            )
+        };
+        for k in [0.0, 10.0] {
+            assert_eq!(read(0.2, 0.5, k), (true, true), "apart, skew {k}");
+            assert_eq!(read(0.5, 0.2, k), (false, false), "crossing, skew {k}");
+        }
     }
 
     /// **A same-side excess within the fold is not read apart**: the
@@ -76526,6 +76586,7 @@ mod framed_rows {
                 ray: vec(turned, [1.0, 0.0, 0.0]),
                 parting: vec(turned, [0.0, 1.0, 0.0]),
                 parting_dir: vec(turned, [0.0, 1.0, 0.0]),
+                arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
             };
             let p = chart(
                 &leaning,
