@@ -104,9 +104,6 @@ Rows (`sweep::all the_football_revolves`):
   a crossing of a plane and a horn's sheet between two solids. They share
   no edge, so it does not reach the end arm. It is told it crosses
   (`Crosses(Coincidence)`).
-- `a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses`:
-  the part-way lune's construction asked directly at a pair budget of
-  4096, pinned to spend it, never told it crosses.
 - The three freed rows certify their bodies.
 
 Rows in `topo::injective`: which parts are stuck at an edge

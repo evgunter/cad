@@ -23214,6 +23214,12 @@ mod door_roster {
     /// **A sheet apex inside an edge is no vertex**, refused as a pole
     /// there is: the upper apex at the midpoint `(0.5, 1, 1)` of a top
     /// edge; the lower apex the walk shows outside.
+    ///
+    /// **Check 4 rests on this refusal.** The midpoint is a station of the
+    /// edge's wedge, and the sheet has no tangent plane there, so the class
+    /// check 4 reads at it is off a direction `geom_brep::implicit_gradient`
+    /// made up. No other check stands between that class and a passed body.
+    /// Red if check 6 stops refusing the apex.
     #[test]
     fn a_sheet_apex_inside_an_edge_is_not_a_vertex() {
         use geom_brep::chart_singularity::Singularity::SheetApexUp;
