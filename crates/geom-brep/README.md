@@ -1049,9 +1049,13 @@ naming the lane. The chart collapse and its fence are
 `docs/PCURVE-UNIFY-DESIGN.md`, not restated here. Volume and
 area read a face carrying a `General` pcurve through the trimmed
 quadrature lane (`crates/topo/src/props/quad_lane.rs`), and tessellation through the
-mesher's trimmed path; a rational `General` image refuses typed there,
-and the quadrature lane refuses a face under an image of more than
-1024 knot spans (`TRIM_IMAGE_SPANS`).
+mesher's trimmed path; a rational `General` image refuses typed there.
+The quadrature lane cuts an image at evenly spaced points, twice as many
+each round, a cut close to one of the image's knots moved onto it. It
+never cuts at the knots as such, so what a face costs to measure does
+not follow how finely its trim was fitted (`[tolerance.measure]`), and
+each piece's lune against its chord is widened by the most times the
+piece's control points let it wind a point.
 
 ### Dispatch
 

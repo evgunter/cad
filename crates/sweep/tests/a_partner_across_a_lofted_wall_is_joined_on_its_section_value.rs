@@ -54,24 +54,20 @@ fn builds_or_stops_past_the_join(
     }
 }
 
-/// The words of the trimmed lane's span limit (`TRIM_IMAGE_SPANS`), where
-/// a result's volume stops at `ε = 1e-12` on a carried arc's image.
-const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
-
 /// The balls' radius.
 const BALL_RADIUS: f64 = 0.25;
 
-/// **The part of the ball about `c` inside the prism**, apart from the
-/// kernel: the ball meets only the prism's floor `z = 0` and one wall,
-/// a plane `inside` metres from `c` on the prism's side (negative where
-/// `c` stands outside it). Its slice at height `z` is a disc of radius
+/// **The part of a ball of radius `r` inside the prism**, apart from the
+/// kernel: the ball meets only one wall, a plane `inside` metres from its
+/// centre on the prism's side (negative where the centre stands outside
+/// it), and the caps, planes `below` its centre and `above` it (`r` where
+/// it does not reach one). Its slice at height `z` is a disc of radius
 /// `ρ` cut by the wall's line at `inside` from its centre, of area
-/// `ρ²·acos(−inside/ρ) + inside·√(ρ² − inside²)`; at `z = c_z + r·sin θ`
-/// the slices are integrated over `θ` by Simpson's rule, split where the
-/// wall's line leaves the disc, the one point the slice's area is not
-/// smooth. At 20 000 panels a side it is within `1e-12` of the limit.
-fn ball_inside_the_prism(c: [f64; 3], inside: f64) -> f64 {
-    let r = BALL_RADIUS;
+/// `ρ²·acos(−inside/ρ) + inside·√(ρ² − inside²)`; at `z = r·sin θ` above
+/// the centre the slices are integrated over `θ` by Simpson's rule, split
+/// where the wall's line leaves the disc, the points the slice's area is
+/// not smooth. At 20 000 panels a side it is within `1e-12` of the limit.
+fn ball_inside_the_prism(r: f64, (below, above): (f64, f64), inside: f64) -> f64 {
     let slice = |theta: f64| {
         let rho = r * theta.cos();
         let kept = if inside >= rho {
@@ -91,9 +87,18 @@ fn ball_inside_the_prism(c: [f64; 3], inside: f64) -> f64 {
             .sum();
         h / 3.0 * (slice(a) + inner + slice(b))
     };
-    let floor = (-c[2] / r).asin();
+    let (floor, top) = ((-below / r).asin(), (above / r).asin());
     let leaves = (inside.abs() / r).acos();
-    simpson(floor, leaves) + simpson(leaves, core::f64::consts::FRAC_PI_2)
+    let cuts = [
+        floor,
+        (-leaves).clamp(floor, top),
+        leaves.clamp(floor, top),
+        top,
+    ];
+    cuts.windows(2)
+        .filter(|w| w[0] < w[1])
+        .map(|w| simpson(w[0], w[1]))
+        .sum()
 }
 
 /// The volume half-width each run of
@@ -143,12 +148,6 @@ fn ball_row_guard(what: &str, eps: f64) -> Option<f64> {
 /// lane does not integrate
 /// (`work/quad/a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane.md`).
 ///
-/// At `ε = 1e-12` the chord certifies, and the unions and the prism less
-/// the ball stop at their own volume instead, by name: the carried arc's
-/// image holds more knot spans than the trimmed quadrature lane measures a
-/// face under ([`SPAN_LIMIT`]). The other two stop at the wall's two-edge
-/// piece, as at every ε.
-///
 /// Each measured run's enclosure is guarded at four times its
 /// [`BALL_ROW_PAD`], so the bracket cannot widen far and still pass.
 ///
@@ -175,7 +174,7 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
             ball_poled_z(BALL_RADIUS, Vec3::new(c[0], c[1], c[2]), t),
             t,
         );
-        let common = ball_inside_the_prism(c, inside);
+        let common = ball_inside_the_prism(BALL_RADIUS, (c[2], BALL_RADIUS), inside);
         let joined = PRISM_VOLUME + ball_volume - common;
         type Op = fn(
             &topo::AtRestBody<f64>,
@@ -199,16 +198,6 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
         ] {
             let what = format!("{what}: {op}");
             let run = run(x, y, t);
-            if t.eps() == 1e-12 && volume.is_some() {
-                let refusal = run.expect_err("the result stops at its volume");
-                assert!(
-                    matches!(&refusal, BooleanError::ResultInvalid { findings }
-                        if format!("{findings:?}").contains(SPAN_LIMIT)),
-                    "{what}: at ε = 1e-12 the run stops at its result's volume, on its arc's \
-                     image: {refusal:?}"
-                );
-                continue;
-            }
             match volume {
                 Some(want) => {
                     let built = run.unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
@@ -271,12 +260,11 @@ fn two_edge_spline_trim(e: &BooleanError) -> bool {
 /// **A ball across two close arcs of a lofted wall passes the carry and
 /// the join**: on the prism whose sections stand `0.2` apart, the ball
 /// of radius `0.21` about `(0.3, 0.95, 0.2)` cuts a wall in two rim arcs
-/// about a rung apart. What the row holds is where each run stops, in
-/// union, subtract and swapped union: past the carry, the join and the
-/// inside/outside test, built, or stopped at the result's checks
-/// (`builds_or_stops_past_the_join`). At `ε = 1e-12` each stops at its
-/// result's volume, by name: the carried arc's image holds more knot
-/// spans than the trimmed quadrature lane measures a face under. That each arc's
+/// about a rung apart. Either union and the prism less the ball build, at
+/// rest, each at its volume within its quadrature's own bracket of the
+/// closed forms and [`ball_inside_the_prism`]. At `ε = 1e-12` the carried
+/// arc's image holds some thousands of knots, which the measure's cost
+/// does not follow. That each arc's
 /// sites are read in its own cells is `geom-brep`'s to show
 /// (`pair_section::spline_implicit::cells::rows`); a run that read a
 /// site on both arcs would abort in the join, before either stop.
@@ -298,22 +286,38 @@ fn a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join()
         ball_poled_z(0.21, Vec3::new(0.3, 0.95, 0.2), t),
         t,
     );
-    for (what, run) in [
-        ("prism ∪ ball", topo::union(&prism, &ball, t)),
-        ("prism ∖ ball", topo::subtract(&prism, &ball, t)),
-        ("ball ∪ prism", topo::union(&ball, &prism, t)),
+    // Sections `4 + 3v(1 − v)`, `v = z/0.4`: `0.4·(4 + 1/2)`. The ball
+    // reaches a hundredth past each cap.
+    let prism_volume = 1.8;
+    let ball_volume = 4.0 / 3.0 * core::f64::consts::PI * 0.21_f64.powi(3);
+    let common = ball_inside_the_prism(0.21, (0.2, 0.2), 0.05);
+    let joined = prism_volume + ball_volume - common;
+    for (what, run, want) in [
+        ("prism ∪ ball", topo::union(&prism, &ball, t), joined),
+        (
+            "prism ∖ ball",
+            topo::subtract(&prism, &ball, t),
+            prism_volume - common,
+        ),
+        ("ball ∪ prism", topo::union(&ball, &prism, t), joined),
     ] {
-        if t.eps() == 1e-12 {
-            assert!(
-                matches!(&run, Err(BooleanError::ResultInvalid { findings })
-                    if format!("{findings:?}").contains(SPAN_LIMIT)),
-                "{what}: at ε = 1e-12 the run stops at its result's volume, on its arc's \
-                 image: {:?}",
-                run.map(|_| ())
-            );
-            continue;
-        }
-        builds_or_stops_past_the_join(what, run, t);
+        let built = run.unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
+        let body = &built.body().expect("never empty here").body;
+        let measured = topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
+            .expect("the body measures")
+            .met()
+            .expect("the measure settles");
+        println!(
+            "{what}: V = {} ± {:e}, want {want}",
+            measured.volume, measured.volume_pad
+        );
+        topo::test_support::assert_volume_near(
+            what,
+            measured.volume,
+            measured.volume_pad,
+            want,
+            1e-9,
+        );
     }
 }
 

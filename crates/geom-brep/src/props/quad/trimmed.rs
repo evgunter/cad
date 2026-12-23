@@ -446,91 +446,115 @@ fn vertex_slack(p: RPt2) -> f64 {
     0.5 * (p.0.width() + p.1.width())
 }
 
-/// Why [`bezier_blocks`] refused.
+/// Why [`image_pieces`] refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum BlockRefusal {
-    /// The weights are not one constant: the blocks' hulls would not be
+enum PieceRefusal {
+    /// The weights are not one constant: the pieces' hulls would not be
     /// the polynomial convex-hull fact.
     Rational,
     /// A zero degree, or a refusing knot algebra.
     Malformed,
 }
 
-/// **Bézier extraction of a bracketed image net** at its own knots and
-/// `m − 1` uniform cuts: every interior break is raised to
-/// multiplicity `degree`, so the refined polygon splits into per-span
-/// blocks whose first and last points ARE the arc's endpoints there
-/// (the clamped-end fact) and whose hull is the span's box (the
-/// convex-hull property). Knot insertion is exact in ℝ, so a block is
-/// a statement about the same arc.
+/// **The round's cuts of an image**: the `m − 1` interior `m`ths of its
+/// domain, a cut within [`algebra::grid_clearance`] of an interior knot
+/// moved onto the nearest one, so no sliver span carries the insertion's
+/// rounding. The image's own knots are no cuts: the same curve stored
+/// with more of them has the same pieces, but for a cut moved within that
+/// clearance (`docs/DESIGN.md` `[tolerance.measure]`: what a measurement
+/// spends never follows how finely a trim curve was fitted).
+fn image_cuts(kv: &KnotVector, m: usize) -> Vec<f64> {
+    let (lo, hi) = kv.domain();
+    let knots: Vec<f64> = kv.interior_knots().map(|(k, _)| k).collect();
+    let clearance = algebra::grid_clearance(lo, hi, m);
+    algebra::range_grid_points(lo, hi, m, &[])
+        .into_iter()
+        .map(|t| {
+            let after = knots.partition_point(|k| *k < t);
+            knots[after.saturating_sub(1)..(after + 1).min(knots.len())]
+                .iter()
+                .copied()
+                .min_by(|a, b| (a - t).abs().total_cmp(&(b - t).abs()))
+                .filter(|k| (k - t).abs() <= clearance)
+                .unwrap_or(t)
+        })
+        .collect()
+}
+
+/// **A bracketed image net split into its `m` pieces** at the round's
+/// cuts ([`image_cuts`]): every cut is raised to multiplicity `degree`,
+/// so the refined polygon splits into one control polygon per piece,
+/// whose first and last points ARE the arc's endpoints there (the
+/// clamped-end fact) and whose hull holds the piece (the convex-hull
+/// property). A piece spanning several of the image's knots keeps their
+/// control points. Knot insertion is exact in ℝ, so a piece is a
+/// statement about the same arc.
 ///
 /// The net's weights must be one constant ([`constant_weight`]): that
-/// makes each axis its own polynomial channel below, and the blocks'
+/// makes each axis its own polynomial channel below, and the pieces'
 /// hulls the polynomial convex-hull fact. A rational net refuses
-/// ([`BlockRefusal::Rational`]), as does a malformed one: a zero
-/// degree, or a knot algebra that refuses ([`BlockRefusal::Malformed`]).
-fn bezier_blocks(img: &TrimPiece, m: usize) -> Result<Vec<PolyBlock>, BlockRefusal> {
+/// ([`PieceRefusal::Rational`]), as does a malformed one: a zero
+/// degree, or a knot algebra that refuses ([`PieceRefusal::Malformed`]).
+fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefusal> {
     let kv = &img.knots;
     let p = kv.degree();
     if p == 0 {
-        return Err(BlockRefusal::Malformed);
+        return Err(PieceRefusal::Malformed);
     }
     if constant_weight(&img.weights).is_none() {
-        return Err(BlockRefusal::Rational);
+        return Err(PieceRefusal::Rational);
     }
-    let mut breaks: Vec<f64> = kv.interior_knots().map(|(k, _)| k).collect();
-    // A uniform cut near a knot is dropped and the knot stands: the
-    // narrow span between them would carry the insertion's rounding,
-    // and the block list a box of next to no width.
-    breaks.extend(algebra::domain_grid_points(kv, m));
-    breaks.sort_by(f64::total_cmp);
-    breaks.dedup();
-    let mut add: Vec<f64> = Vec::new();
-    for b in &breaks {
-        let mult = kv.multiplicity_of(*b).map_or(0, |(m, _)| m);
-        for _ in mult..p {
-            add.push(*b);
-        }
-    }
+    let cuts = image_cuts(kv, m);
     // A constant weight makes the chart net its own polynomial form, so
     // each axis refines as a channel in the certification ring.
     //
-    // **One insertion at a time, each applied and dropped.** A
-    // refinement of every point at once holds one plan per inserted
-    // point, each the length of the net it was planned on, so its memory
-    // is the product of the two: an image of some thousands of knots
-    // (a carrier's image at a tight tolerance,
-    // `carrier_image::IMAGE_KNOTS`) asked for gigabytes here before a
-    // round ran. The points go in ascending, which is the order the one
+    // **One insertion at a time, each applied and dropped**: one
+    // refinement at every point holds a plan per inserted point, each the
+    // length of the net it was planned on, so its memory is the product
+    // of the two. The points go in ascending, the order the one
     // refinement takes them in, so the channels are the same numbers.
     let mut knots = kv.clone();
     let mut cu: Vec<Interval> = img.control.iter().map(|q| q.0).collect();
     let mut cv: Vec<Interval> = img.control.iter().map(|q| q.1).collect();
-    for point in &add {
-        let one = RingRefinement::new(&knots, core::slice::from_ref(point))
-            .map_err(|_| BlockRefusal::Malformed)?;
-        cu = one.refine(&cu);
-        cv = one.refine(&cv);
-        knots = one.knots().clone();
+    for cut in &cuts {
+        let mult = kv.multiplicity_of(*cut).map_or(0, |(m, _)| m);
+        for _ in mult..p {
+            let one = RingRefinement::new(&knots, core::slice::from_ref(cut))
+                .map_err(|_| PieceRefusal::Malformed)?;
+            cu = one.refine(&cu);
+            cv = one.refine(&cv);
+            knots = one.knots().clone();
+        }
     }
     let ctl: Vec<RPt2> = cu.into_iter().zip(cv).collect();
-    if ctl.len() < p + 1 || !(ctl.len() - 1).is_multiple_of(p) {
-        return Err(BlockRefusal::Malformed);
-    }
-    Ok((0..(ctl.len() - 1) / p)
-        .map(|k| PolyBlock(ctl[k * p..=k * p + p].to_vec()))
-        .collect())
+    // The control point at a cut of multiplicity `degree` stands one
+    // before the cut's first knot.
+    let mut ends = vec![0];
+    ends.extend(
+        cuts.iter()
+            .map(|cut| knots.knots().partition_point(|k| k < cut) - 1),
+    );
+    ends.push(ctl.len() - 1);
+    ends.windows(2)
+        .map(|w| {
+            ctl.get(w[0]..=w[1])
+                .filter(|points| points.len() > p)
+                .map(|points| ImagePiece(points.to_vec()))
+                .ok_or(PieceRefusal::Malformed)
+        })
+        .collect()
 }
 
-/// **One Bézier block of a POLYNOMIAL trim image**: its bracketed control
-/// polygon. Minted only by [`bezier_blocks`], which refuses a rational
-/// net ([`BlockRefusal::Rational`]), so every block is a polynomial arc
-/// of degree `len − 1` whose hull is its polygon's, and the winding
-/// bound [`PolyBlock::lune_winding`] reads is a polynomial's.
+/// **One piece of a POLYNOMIAL trim image between two of the round's
+/// cuts**: the bracketed control polygon of its clamped B-spline, which
+/// may span several knots. Minted only by [`image_pieces`], which refuses
+/// a rational net ([`PieceRefusal::Rational`]), so the arc lies in its
+/// polygon's hull and crosses no line more often than the polygon does,
+/// which is what [`ImagePiece::lune_winding`] reads.
 #[derive(Debug)]
-struct PolyBlock(Vec<RPt2>);
+struct ImagePiece(Vec<RPt2>);
 
-impl core::ops::Deref for PolyBlock {
+impl core::ops::Deref for ImagePiece {
     type Target = [RPt2];
 
     fn deref(&self) -> &[RPt2] {
@@ -538,36 +562,76 @@ impl core::ops::Deref for PolyBlock {
     }
 }
 
-impl PolyBlock {
-    /// **The most times the lune between the arc and its chord winds
-    /// a point**: `⌈p/2⌉` for a block of degree `p`, since a generic line
-    /// meets a polynomial arc of degree `p` at most `p` times and the
-    /// chord once, so a ray from a point crosses the closed lune at most
-    /// `⌈p/2⌉` times one way. It is 1 where every control leg advances
-    /// along the unit chord, certified (`lo > 0`; a refused or
-    /// straddling advance is not positive): the arc's derivative is a
-    /// positive combination of the legs, so the arc is a graph over the
-    /// chord's line, as the chord is, and the region between two graphs
-    /// is wound at most once.
+impl ImagePiece {
+    /// **The most times the lune between the arc and its chord winds a
+    /// point**: `⌈R/2⌉`, `R` a bound on the runs in which the control
+    /// points move one way along the chord ([`one_way_runs`]).
+    ///
+    /// Take a point off the lune's boundary and the line through it
+    /// perpendicular to the chord. The winding number does not change on
+    /// a small move of the point, so the line can be taken through no
+    /// control point and no end of the chord. Each run crosses it at most
+    /// once, so the control polygon crosses it at most `R` times, and so
+    /// does the arc (variation diminishing); the chord crosses it at most
+    /// once. So the closed lune crosses it at most `R + 1` times. The
+    /// point's winding number is the signed count of the crossings on
+    /// either side of it along the line, and the side with the fewer
+    /// holds at most `⌊(R + 1)/2⌋ = ⌈R/2⌉`.
+    ///
+    /// - **One-way** (`R = 1`): the lune winds a point at most once.
+    /// - **One polynomial span of degree `p`**: `R ≤ p`, one run a leg at
+    ///   most, so the factor is at most `⌈p/2⌉`.
+    /// - **No chord** (its length is zero): the argument holds for lines
+    ///   across any fixed direction, so `u` stands in for the chord's.
+    ///   Where the ends are one exact point the arc is closed by itself,
+    ///   no chord crosses, and the factor is `⌊R/2⌋`. Two brackets with
+    ///   one middle do not show that, and keep the chord's crossing.
+    ///
+    /// The direction is an `f64` pair near the chord's own; the argument
+    /// asks only that it is one fixed direction.
     fn lune_winding(&self) -> f64 {
-        let block = &**self;
-        let p = block.len().saturating_sub(1);
-        let bound = p.div_ceil(2).max(1);
-        let (a, b) = (vertex(block[0]), vertex(block[p]));
+        let (first, last) = (self[0], self[self.len() - 1]);
+        let (a, b) = (vertex(first), vertex(last));
         let (cu, cv) = (b.0 - a.0, b.1 - a.1);
         let len = (cu.powi(2) + cv.powi(2)).sqrt();
-        let one_way = len > 0.0
-            && len.is_finite()
-            && block.windows(2).all(|w| {
-                let advance = (w[1].0 - w[0].0) * pt(cu / len) + (w[1].1 - w[0].1) * pt(cv / len);
-                advance.is_certified() && advance.lo() > 0.0
-            });
+        let along = if len > 0.0 && len.is_finite() {
+            (cu / len, cv / len)
+        } else {
+            (1.0, 0.0)
+        };
+        let closed = a == b && vertex_slack(first) == 0.0 && vertex_slack(last) == 0.0;
+        let runs = one_way_runs(self, along);
+        let winding = if closed { runs / 2 } else { runs.div_ceil(2) };
         #[allow(clippy::cast_precision_loss)]
-        if one_way { 1.0 } else { bound as f64 }
+        let winding = winding as f64;
+        winding
     }
 }
 
-/// The axis-aligned chart box of a bracketed control block — the
+/// **The most runs in which a bracketed control polygon moves one way
+/// along the direction `(du, dv)`**: the runs of the legs whose advance
+/// has a certified sign, and two more for each leg whose advance has none
+/// (whichever way it goes, it splits one run into three at most), never
+/// more than the legs.
+fn one_way_runs(points: &[RPt2], (du, dv): (f64, f64)) -> usize {
+    let (mut runs, mut unsigned) = (0usize, 0usize);
+    let mut last = None;
+    for w in points.windows(2) {
+        let advance = (w[1].0 - w[0].0) * pt(du) + (w[1].1 - w[0].1) * pt(dv);
+        if !advance.is_certified() || (advance.lo() <= 0.0 && advance.hi() >= 0.0) {
+            unsigned += 1;
+            continue;
+        }
+        let forward = Some(advance.lo() > 0.0);
+        if forward != last {
+            runs += 1;
+            last = forward;
+        }
+    }
+    (runs + 2 * unsigned).min(points.len().saturating_sub(1))
+}
+
+/// The axis-aligned chart box of a bracketed control polygon — the
 /// convex-hull property, read per axis.
 fn block_box(block: &[RPt2]) -> (Interval, Interval) {
     let mut bu = block[0].0;
@@ -591,11 +655,11 @@ struct TrimCell {
     b: (f64, f64),
     /// The axis-aligned chart hull of the piece's control polygon —
     /// where `sup|f|` and `sup g` are read. `None` for an exact chord
-    /// (an iso image, or a degree-1 block, which IS its chord).
+    /// (an iso image, or a piece of two control points, which IS its chord).
     hull: Option<(Interval, Interval)>,
     /// The chart area the lune's pad is levered by, `0` for an exact
     /// chord: the box below times the most times the lune winds a point
-    /// ([`PolyBlock::lune_winding`]).
+    /// ([`ImagePiece::lune_winding`]).
     ///
     /// **The box is the chord's own frame's, not the axes'.** The lune
     /// lies inside the control polygon's hull, and that hull's
@@ -633,10 +697,10 @@ fn polygon_variation(block: &[RPt2]) -> (f64, f64) {
     (du, dv)
 }
 
-/// The lune's chart area for one bracketed control block over its own
+/// The lune's chart area for one bracketed control polygon over its own
 /// chord: the extent ALONG the chord times the extent ACROSS it, both
-/// taken outward off the brackets. Exactly zero for a two-point block
-/// — a degree-1 arc IS its chord, so there is no lune at all.
+/// taken outward off the brackets. Exactly zero for a two-point
+/// polygon: that arc IS its chord, so there is no lune at all.
 fn lune_area(block: &[RPt2], a: (f64, f64), b: (f64, f64)) -> f64 {
     let (cu, cv) = (b.0 - a.0, b.1 - a.1);
     let len = (cu.powi(2) + cv.powi(2)).sqrt();
@@ -660,30 +724,6 @@ fn lune_area(block: &[RPt2], a: (f64, f64), b: (f64, f64)) -> f64 {
     let along = project(|q, du, dv| q.0 * du + q.1 * dv);
     let across = project(|q, du, dv| q.1 * du - q.0 * dv);
     along * across
-}
-
-/// **The most knot spans a `General` trim image may hold for this lane
-/// to measure its face** (D9; calibrated, not derived). Each span is one
-/// cell of every round, at up to 11 700 units of work
-/// ([`w_trimmed`]), and a round's cost counts them
-/// ([`OuterRule::round_cost_of`]); but a face's first round runs
-/// whatever it costs ([`RoundWindow`]), so no budget bounds it. At this
-/// many spans one round of the dearest chart is under a fifth of what
-/// one of the kernel's questions may spend
-/// ([`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)); a
-/// carried arc's image on a lofted wall holds 2518 control points at
-/// ε = 1e-12, and each first round of its face took 25 s.
-const TRIM_IMAGE_SPANS: usize = 1024;
-
-/// What the lane says of a trim image past [`TRIM_IMAGE_SPANS`].
-const TRIM_IMAGE_TOO_FINE: &str = "a General trim image of more knot spans than the trimmed lane \
-                                   measures a face under (1024): each span is a cell of every \
-                                   round, and a face's first round runs whatever it costs";
-
-/// Whether `image` holds more knot spans than the lane measures a face
-/// under ([`TRIM_IMAGE_SPANS`]).
-fn too_fine(image: &TrimPiece) -> bool {
-    image.knots.interior_knots().count() >= TRIM_IMAGE_SPANS
 }
 
 /// The typed refusal a caller's chord list that does not CLOSE earns.
@@ -712,9 +752,9 @@ const TRIM_NC_WINDOW: &str = "trimmed lane's inner Newton–Cotes window — the
                               p_v ≤ 4; the composite arm is the OUTER rule's only";
 
 /// The round's chord polygon: one exact chord per iso edge, and per
-/// `General` edge the Bézier blocks of its image at `m` pieces, each
-/// block's lune padded by the winding its degree allows
-/// ([`PolyBlock::lune_winding`]).
+/// `General` edge the `m` pieces of its image ([`image_pieces`]), each
+/// piece's lune padded by the most it can wind a point
+/// ([`ImagePiece::lune_winding`]).
 fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsError> {
     let mut out: Vec<TrimCell> = Vec::new();
     for (edge, c) in chords.iter().enumerate() {
@@ -730,14 +770,14 @@ fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsErro
             });
             continue;
         };
-        let mut blocks = bezier_blocks(img, m).map_err(|refusal| match refusal {
-            BlockRefusal::Rational => PropsError::QuadratureUnsupported {
+        let mut pieces = image_pieces(img, m).map_err(|refusal| match refusal {
+            PieceRefusal::Rational => PropsError::QuadratureUnsupported {
                 what: "a RATIONAL General trim image reached the trimmed lane — the piece \
                        boxes and the lune's winding bound are the polynomial arc's, and no \
                        shipped producer mints one (general_image_lane interpolates with \
                        unit weights)",
             },
-            BlockRefusal::Malformed => PropsError::QuadratureUnsupported {
+            PieceRefusal::Malformed => PropsError::QuadratureUnsupported {
                 what: "a General trim image whose knot algebra refused its Bézier \
                        extraction — a malformed stored net",
             },
@@ -746,9 +786,9 @@ fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsErro
         // presents its image's pieces in reverse and each piece's own
         // polygon reversed, so the polygon below is one closed walk.
         if !c.forward {
-            blocks.reverse();
-            for b in &mut blocks {
-                b.0.reverse();
+            pieces.reverse();
+            for piece in &mut pieces {
+                piece.0.reverse();
             }
         }
         // The polygon's SHARED vertices are the caller's `a`/`b`, not
@@ -759,17 +799,17 @@ fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsErro
         // bracket per vertex instead of two readings of it.
         let hull2 =
             |x: RPt2, y: RPt2| -> RPt2 { (Interval::hull(x.0, y.0), Interval::hull(x.1, y.1)) };
-        if let Some(first) = blocks.first_mut() {
+        if let Some(first) = pieces.first_mut() {
             first.0[0] = hull2(first.0[0], c.a);
         }
-        if let Some(last) = blocks.last_mut() {
+        if let Some(last) = pieces.last_mut() {
             let n = last.0.len() - 1;
             last.0[n] = hull2(last.0[n], c.b);
         }
-        for block in &blocks {
-            let points = &**block;
+        for piece in &pieces {
+            let points = &**piece;
             let (a, b) = (vertex(points[0]), vertex(points[points.len() - 1]));
-            let area = lune_area(points, a, b) * block.lune_winding();
+            let area = lune_area(points, a, b) * piece.lune_winding();
             out.push(TrimCell {
                 edge,
                 a,
@@ -1687,8 +1727,8 @@ impl OuterRule<'_> {
     }
 
     /// The pieces an iso chord is integrated in at a round of `pieces`
-    /// blocks per `General` image: one exact chord, or as many as an
-    /// image has blocks.
+    /// pieces per `General` image: one exact chord, or as many as an
+    /// image has.
     fn iso_pieces(&self, pieces: usize) -> usize {
         match self {
             Self::Exact(..) => 1,
@@ -1697,12 +1737,10 @@ impl OuterRule<'_> {
     }
 
     /// The work of round `round` on a chart of bidegree `(p_u, p_v)`
-    /// whose loop has `images` `General` images and `isos` iso chords:
-    /// a round's blocks per image, and an iso chord's pieces, at the
-    /// rule's weight. The images are counted as ones of no more knots
-    /// than the round's blocks ([`Self::round_cost_of`]), which is how the
-    /// rows that price a nominal face state one.
-    #[cfg(test)]
+    /// whose loop has `images` `General` images and `isos` iso chords, at
+    /// the rule's weight. An image costs the round's pieces, however many
+    /// knots it is stored with ([`image_cuts`]), and an iso chord its own
+    /// ([`Self::iso_pieces`]).
     pub(super) fn round_cost(
         &self,
         degrees: (usize, usize),
@@ -1710,27 +1748,8 @@ impl OuterRule<'_> {
         isos: usize,
         round: usize,
     ) -> usize {
-        self.round_cost_of(degrees, &vec![0; images], isos, round)
-    }
-
-    /// The work of round `round` on a chart of bidegree `(p_u, p_v)`
-    /// whose loop has `General` images of `images` interior knots each
-    /// and `isos` iso chords, at the rule's weight. An image is cut into
-    /// blocks at its own knots and at the round's uniform cuts
-    /// ([`bezier_blocks`]), so it costs the more of the two: the round's
-    /// blocks where it has no more knots than that, and its knots where
-    /// it has more, which the question's budget then reads. An iso chord
-    /// costs its pieces.
-    pub(super) fn round_cost_of(
-        &self,
-        (p_u, p_v): (usize, usize),
-        images: &[usize],
-        isos: usize,
-        round: usize,
-    ) -> usize {
         let pieces = IMAGE_INIT_PIECES << round;
-        let blocks: usize = images.iter().map(|knots| pieces.max(*knots)).sum();
-        self.weight((p_u, p_v), round) * (blocks + isos * self.iso_pieces(pieces))
+        self.weight(degrees, round) * (images * pieces + isos * self.iso_pieces(pieces))
     }
 
     fn crossing_cut(&self) -> CrossingCut {
@@ -2533,15 +2552,15 @@ fn polygon_winding(cells: &[TrimCell]) -> f64 {
 /// of a described NURBS face whose trim region is what its loop's
 /// chart image bounds, rather than an axis-aligned rectangle.
 ///
-/// Three certified steps, each a widening: the image's CHORDS (its own
-/// knots, then uniform at the round's lever), the LUNES between arc
+/// Three certified steps, each a widening: the image's CHORDS (uniform
+/// at the round's lever), the LUNES between arc
 /// and chord (`A(B_k)·sup|f|` on the piece box, times the most times
 /// the lune winds a point), and the chord polygon by Green's
 /// `G_f`: its inner `v` rule exact, its outer `u` rule exact while
 /// `p_u + p_v ≤ 4` and the composite midpoint rule with its certified
 /// remainder past that (both [`chord_polygon_flux`]'s, by
 /// [`OuterRule`]), the round's lever cutting an iso
-/// chord into as many pieces as a `General` image has blocks. Both arms
+/// chord into as many pieces as a `General` image has pieces. Both arms
 /// are one engine: the cells, lunes, pads, area and stop are shared,
 /// and the composite arm's remainders join the lunes as the width a
 /// later round removes. The envelope pad is the rectangle lane's,
@@ -2549,9 +2568,9 @@ fn polygon_winding(cells: &[TrimCell]) -> f64 {
 ///
 /// Direction of every rounding: boxes are outer enclosures, sups are
 /// hulls, a lune not certified one-way along its chord is padded at the
-/// winding its degree allows, the `v`-knot crossing's definite cut
+/// most its control polygon lets it wind, the `v`-knot crossing's definite cut
 /// carries its own sliver pad, the refinement's rounded `λ` is paid
-/// for in [`bezier_blocks`], and the walk's in-bracket closure gap is
+/// for in [`image_pieces`], and the walk's in-bracket closure gap is
 /// paid at `|Δu|·sup|G_f|`. No path runs from an imprecise input to a
 /// narrower enclosure.
 ///
@@ -2718,25 +2737,12 @@ fn trimmed_rounds<T: Decide>(
     let col_g = (col_normal[0].sqr() + col_normal[1].sqr() + col_normal[2].sqr())
         .sqrt()
         .mag();
-    // A round's cells are its iso chords and, per `General` image, the
-    // round's blocks: the schedule's count or the image's own knot
-    // spans, whichever is more (`OuterRule::round_cost_of`). `cost` does
-    // not count the pieces an iso chord's knot and crossing cuts add, in
-    // either rule (the exact rule's cells have always been counted so).
-    // The area's reads are charged to the call's entry by the cells they
-    // read ([`Run::charge_entry`], [`climb_area`]).
-    if chords.iter().filter_map(|c| c.piece.as_ref()).any(too_fine) {
-        return Err(PropsError::QuadratureUnsupported {
-            what: TRIM_IMAGE_TOO_FINE,
-        });
-    }
-    let images: Vec<usize> = chords
-        .iter()
-        .filter_map(|c| c.piece.as_ref())
-        .map(|image| image.knots.interior_knots().count())
-        .collect();
-    let cost =
-        |round: usize| rule.round_cost_of((p_u, p_v), &images, chords.len() - images.len(), round);
+    // `cost` does not count the pieces an iso chord's knot and crossing
+    // cuts add, in either rule (the exact rule's cells have always been
+    // counted so). The area's reads are charged to the call's entry by
+    // the cells they read ([`Run::charge_entry`], [`climb_area`]).
+    let images = chords.iter().filter(|c| c.piece.is_some()).count();
+    let cost = |round: usize| rule.round_cost((p_u, p_v), images, chords.len() - images, round);
     let mut run = Run::enter(window, &cost);
     let mut round = run.first();
     let mut pieces = IMAGE_INIT_PIECES << round;
@@ -3098,10 +3104,14 @@ fn climb_area<T: Decide>(
 }
 
 #[cfg(test)]
+mod lune_winding_fuzz;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::super::patch::nurbs_patch_face_rounds;
     use super::super::run::LaneEnd;
+    use super::lune_winding_fuzz::winds;
     use super::*;
     use crate::props::quad::test_target::{
         self, CALIBRATING_FACE_WORK, bounds_of, encloses, met, patch, to_target,
@@ -3336,7 +3346,7 @@ mod tests {
     /// - (2, 1) rational, weights 1 : 7 : 1 along `u`, above `v = 0.3`, and
     ///   (2, 2), 1 : 40 : 1, from `v = 0`: neither settles on round 0's
     ///   polygon (the second reads about `[−4.06, 9.29]` there, the lune
-    ///   of its winding-2 blocks counted twice), so each climbs past level
+    ///   of its winding-2 pieces counted twice), so each climbs past level
     ///   0 and is accepted on an area whose middle is within 3 of its
     ///   ends;
     /// - (2, 1), 1 : 2 : 1, from `v = 0`: the share settles at level 0,
@@ -3981,7 +3991,7 @@ mod tests {
     /// **Q5b — a piece that only LOOKS folded converges.**
     ///
     /// The cubic through `(1,1) → (0.2,0.2) → (0.8,0.8) → (0,0)` has a
-    /// backward control step, so its whole-image block is not certified
+    /// backward control step, so the image whole is not certified
     /// one-way, though `v′(t) < 0` throughout; the round's own cuts and
     /// the winding pad measure it.
     ///
@@ -5108,10 +5118,10 @@ mod tests {
         encloses(run.bounds.flux, 0.0, "Q17 flux");
     }
 
-    /// **Q13 — a block whose control step backs up by less than ε is
+    /// **Q13 — a piece whose control step backs up by less than ε is
     /// measured.**
     ///
-    /// The image is vertical, folding back `40ε` past its start: no block
+    /// The image is vertical, folding back `40ε` past its start: not every piece
     /// is certified one-way, and none is refused or escalated for its
     /// shape. The loop is the unit square, area and flux `1` on the unit
     /// flat chart.
@@ -5186,61 +5196,207 @@ mod tests {
         encloses(b.area, g_int, "Q12 area");
     }
 
-    /// **A face under a trim image of more spans than the lane measures
-    /// is refused, typed, before a round runs**: at
-    /// [`TRIM_IMAGE_SPANS`] interior knots and not one fewer.
-    ///
-    /// Red against: the guard gone (the face is measured, a cell a span).
-    #[test]
-    fn a_trim_image_of_more_spans_than_the_lane_measures_is_refused_typed() {
-        let image = |interior: usize| {
-            let mut knots = vec![0.0; 2];
-            knots.extend((1..=interior).map(|i| i as f64 / (interior + 1) as f64));
-            knots.extend([1.0; 2]);
-            let kv = KnotVector::clamped(knots, 1).unwrap();
-            let n = kv.control_count();
+    /// The Bézier arc through `points` stored on `interior` more knots,
+    /// evenly spaced: the same curve, its control points the arc's
+    /// blossom at each run of `p` knots, bracketed.
+    fn stored_with_knots(points: &[(f64, f64)], interior: usize) -> TrimChord {
+        let p = points.len() - 1;
+        let knots = clamped(
+            p,
+            &(1..=interior)
+                .map(|i| i as f64 / (interior + 1) as f64)
+                .collect::<Vec<_>>(),
+        );
+        let control: Vec<RPt2> = (0..knots.len() - p - 1)
+            .map(|j| {
+                let mut row: Vec<RPt2> = points.iter().map(|q| (pt(q.0), pt(q.1))).collect();
+                for t in &knots[j + 1..=j + p] {
+                    let (s, t) = (pt(1.0) - pt(*t), pt(*t));
+                    row = row
+                        .windows(2)
+                        .map(|w| (s * w[0].0 + t * w[1].0, s * w[0].1 + t * w[1].1))
+                        .collect();
+                }
+                row[0]
+            })
+            .collect();
+        let n = control.len();
+        let mut chord = general(points, 0.0);
+        chord.piece = Some(
             TrimPiece::new(
-                kv,
-                (0..n)
-                    .map(|i| {
-                        let t = i as f64 / (n - 1) as f64;
-                        (pt(1.0 - t), pt(1.0 - t))
-                    })
-                    .collect(),
+                KnotVector::clamped(knots, p).unwrap(),
+                control,
                 vec![1.0; n],
             )
-            .unwrap()
-        };
-        assert!(too_fine(&image(TRIM_IMAGE_SPANS)));
-        assert!(!too_fine(&image(TRIM_IMAGE_SPANS - 1)));
-        // The triangle `{0 < v < u < 1}` of Q12's unit chart, its
-        // diagonal the image.
-        let (ku, kvv, control, w) = flat_chart(1.0);
-        let mut diagonal = general(&[(1.0, 1.0), (0.0, 0.0)], 0.0);
-        diagonal.piece = Some(image(TRIM_IMAGE_SPANS));
-        let chords = [
-            iso((0.0, 0.0), (1.0, 0.0)),
-            iso((1.0, 0.0), (1.0, 1.0)),
-            diagonal,
-        ];
-        let got = trimmed(
-            &patch(&ku, &kvv, &control, &w),
-            &chords,
-            RoundWindow::schedule(crate::props::quad::KERNEL_QUESTION_WORK),
+            .unwrap(),
         );
-        assert!(
-            matches!(
-                got,
-                Err(PropsError::QuadratureUnsupported {
-                    what: TRIM_IMAGE_TOO_FINE
-                })
-            ),
-            "{:?}",
-            got.map(|_| ())
-        );
+        chord
     }
 
-    /// **An image's blocks are those of one refinement at every break**,
+    /// **A trim curve costs the same however many knots it is stored
+    /// with, and reads the same face** (`[tolerance.measure]`). A bulged
+    /// top stored as one Bézier arc and again on 2500 more knots, on a
+    /// polynomial chart, on a rational one with an exact inner rule and
+    /// on a rational one with weights both ways: the round's polygon has
+    /// as many cells, a call over rounds 0–2 spends the same work and
+    /// states the same next cost, and every round of both holds the
+    /// module's Gauss–Legendre reference ([`reference::region`]), the
+    /// dense copy's enclosure no wider than the plain one's beyond the
+    /// cuts moved onto its knots.
+    ///
+    /// The arc spans `0.93` of the region's `u` reach, so a chord's share
+    /// of the area's `u` cells is not a whole number that a cut moved onto
+    /// a knot would round either way.
+    ///
+    /// Red against cutting an image at its own knots (2508 cells for 8),
+    /// against a round's cost that counts them, and against a refusal of
+    /// an image for its knots.
+    #[test]
+    fn a_trim_curve_costs_and_reads_the_same_however_many_knots_store_it() {
+        let end = 0.93;
+        let arc = [(end, 0.8), (0.5 * end, 0.95), (0.0, 0.85)];
+        let top = |u: f64| {
+            let s = u / end;
+            let t = 1.0 - s;
+            s * s * arc[0].1 + 2.0 * s * t * arc[1].1 + t * t * arc[2].1
+        };
+        let charts: [(&str, reference::Chart); 3] = [
+            (
+                "(2,2) polynomial",
+                curved_rational((2, 2), (&[0.3], &[0.4]), &|_, _| 1.0),
+            ),
+            (
+                "(2,1) 1:2:1 along u",
+                curved_rational((2, 1), (&[], &[0.4]), &|i, _| [1.0, 2.0, 1.0][i]),
+            ),
+            (
+                "(2,2) weights both ways",
+                curved_rational((2, 2), (&[], &[]), &|i, j| {
+                    [1.0, 1.5, 1.0][i] * [1.0, 0.8, 1.2][j] + 0.1 * (i * j) as f64
+                }),
+            ),
+        ];
+        for (label, chart) in &charts {
+            let (ku, kvv, control) = net_of(chart);
+            let net = patch(&ku, &kvv, &control, &chart.weights);
+            let truth = |sub: usize| {
+                let under = reference::region(chart, (0.0, end), &|_| 0.0, &top, sub);
+                let beside = reference::region(chart, (end, 1.0), &|_| 0.0, &|_| 0.8, sub);
+                (under.0 + beside.0, under.1 + beside.1)
+            };
+            let ((f4, g4), (tf, tg)) = (truth(4), truth(8));
+            let slack = 1e-12 + 4.0 * (tf - f4).abs().max((tg - g4).abs());
+            let read = |interior: usize| {
+                let chords = vec![
+                    iso((0.0, 0.0), (1.0, 0.0)),
+                    iso((1.0, 0.0), (1.0, 0.8)),
+                    iso((1.0, 0.8), (end, 0.8)),
+                    stored_with_knots(&arc, interior),
+                    iso((0.0, 0.85), (0.0, 0.0)),
+                ];
+                let mut rounds = Vec::new();
+                let run = trimmed_patch_face_rounds::<f64>(
+                    &net,
+                    &chords,
+                    Band::linear(Tol::witness()).unwrap(),
+                    RoundWindow {
+                        first: 0,
+                        last: 2,
+                        budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                    },
+                    None,
+                    &mut |b, _| {
+                        rounds.push(*b);
+                        Ok(false)
+                    },
+                )
+                .unwrap_or_else(|e| panic!("{label}, {interior} knots: {e:?}"));
+                let cells = trim_cells(&chords, IMAGE_INIT_PIECES).unwrap().len();
+                (cells, run.spent, run.next_cost, rounds)
+            };
+            let (plain, dense) = (read(0), read(2500));
+            assert_eq!(plain.0, 4 + IMAGE_INIT_PIECES, "{label}: round 0's cells");
+            assert_eq!(
+                (dense.0, dense.1, dense.2),
+                (plain.0, plain.1, plain.2),
+                "{label}: (cells, spent, next cost) under 2500 more knots"
+            );
+            assert_eq!((plain.3.len(), dense.3.len()), (3, 3), "{label}: rounds");
+            for (r, (a, b)) in plain.3.iter().zip(&dense.3).enumerate() {
+                for (what, stored) in [("plain", a), ("dense", b)] {
+                    for (q, x, truth) in [("flux", stored.flux, tf), ("area", stored.area, tg)] {
+                        assert!(
+                            x.lo() - slack <= truth && truth <= x.hi() + slack,
+                            "{label}, {what}, round {r}: {q} {truth} outside {x:?}"
+                        );
+                    }
+                }
+                assert!(
+                    b.flux.width() <= 1.01 * a.flux.width()
+                        && b.area.width() <= 1.01 * a.area.width(),
+                    "{label}, round {r}: the dense copy reads {b:?}, the plain one {a:?}"
+                );
+            }
+        }
+    }
+
+    /// The piece whose control polygon is `points`, each an exact point.
+    fn piece_of(points: &[(f64, f64)]) -> ImagePiece {
+        ImagePiece(points.iter().map(|q| (pt(q.0), pt(q.1))).collect())
+    }
+
+    /// **The winding factor is attained**: polylines (a degree-1 piece
+    /// over several knots is its polygon) that wind the point `(½, ½)` as
+    /// often as `⌈R/2⌉` allows.
+    ///
+    /// - Three runs above and below the point, the chord closing over it:
+    ///   twice, where a factor that reads a one-way piece's says once.
+    /// - A square walked twice from its left end back to it, four runs and
+    ///   no chord: twice.
+    /// - A square walked once from the middle of its lower side, three
+    ///   runs: once, and `⌈3/2⌉ = 2` where its ends are brackets with one
+    ///   middle, which no longer show it closed.
+    #[test]
+    fn the_winding_factor_is_attained() {
+        let at = (0.5, 0.5);
+        let twice = [
+            (0.0, 1.0),
+            (1.1, -1.0),
+            (1.0, 3.0),
+            (-0.1, 3.1),
+            (-0.05, -1.0),
+            (1.0, 1.0),
+        ];
+        let loops = [
+            (0.0, 0.5),
+            (0.5, 0.0),
+            (1.0, 0.5),
+            (0.5, 1.0),
+            (0.0, 0.5),
+            (0.5, 0.0),
+            (1.0, 0.5),
+            (0.5, 1.0),
+            (0.0, 0.5),
+        ];
+        let once = [(0.4, 0.0), (1.0, 0.1), (0.9, 1.0), (0.0, 0.9), (0.4, 0.0)];
+        for (label, points, want) in [
+            ("three runs and a chord", &twice[..], 2),
+            ("four runs, closed", &loops[..], 2),
+            ("three runs, closed", &once[..], 1),
+        ] {
+            assert_eq!(winds(points, at).abs(), want, "{label}: the witness");
+            assert_eq!(
+                piece_of(points).lune_winding(),
+                f64::from(want),
+                "{label}: the factor"
+            );
+        }
+        let mut fat = piece_of(&once);
+        fat.0[0].0 = widen(pt(0.4), 1e-9);
+        assert_eq!(fat.lune_winding(), 2.0, "ends not shown to be one point");
+    }
+
+    /// **An image's pieces are those of one refinement at every cut**,
     /// whatever its knot count: the extraction inserts a point at a time
     /// and keeps no plan, so its memory is the net's and not the net's
     /// times its insertions, and its numbers are the one refinement's
@@ -5249,12 +5405,10 @@ mod tests {
     /// once.
     ///
     /// The memory is not asserted: an image of the 2518 controls a
-    /// carrier's image holds at ε = 1e-12 took gigabytes here through
-    /// the one refinement and takes a second through this
-    /// (`sweep`'s `a_ball_across_two_close_arcs_of_a_lofted_wall…` at
-    /// that ε is the row that ran out).
+    /// carrier's image holds at ε = 1e-12 took gigabytes through the one
+    /// refinement.
     #[test]
-    fn bezier_blocks_are_one_refinements_blocks_whatever_the_knot_count() {
+    fn an_images_pieces_are_one_refinements_whatever_the_knot_count() {
         let spans = 48usize;
         let mut knots = vec![0.0; 4];
         knots.extend((1..spans).map(|i| (i as f64 / spans as f64).powf(1.3)));
@@ -5269,12 +5423,9 @@ mod tests {
             .collect();
         let img = TrimPiece::new(kv.clone(), control.clone(), vec![1.0; n]).unwrap();
         let m = 8;
-        let blocks = bezier_blocks(&img, m).unwrap();
-        let mut breaks: Vec<f64> = kv.interior_knots().map(|(k, _)| k).collect();
-        breaks.extend(algebra::domain_grid_points(&kv, m));
-        breaks.sort_by(f64::total_cmp);
-        breaks.dedup();
-        let add: Vec<f64> = breaks
+        let pieces = image_pieces(&img, m).unwrap();
+        let cuts = image_cuts(&kv, m);
+        let add: Vec<f64> = cuts
             .iter()
             .flat_map(|b| {
                 let have = kv.multiplicity_of(*b).map_or(0, |(m, _)| m);
@@ -5285,60 +5436,71 @@ mod tests {
         let cu: Vec<Interval> = control.iter().map(|q| q.0).collect();
         let cv: Vec<Interval> = control.iter().map(|q| q.1).collect();
         let want: Vec<RPt2> = once.refine(&cu).into_iter().zip(once.refine(&cv)).collect();
-        assert_eq!(blocks.len(), breaks.len() + 1);
-        for (k, block) in blocks.iter().enumerate() {
-            for (j, got) in block.iter().enumerate() {
-                let w = want[3 * k + j];
+        assert_eq!(pieces.len(), m);
+        let mut start = 0;
+        for (k, piece) in pieces.iter().enumerate() {
+            for (j, got) in piece.iter().enumerate() {
+                let w = want[start + j];
                 assert!(
                     got.0.lo() == w.0.lo()
                         && got.0.hi() == w.0.hi()
                         && got.1.lo() == w.1.lo()
                         && got.1.hi() == w.1.hi(),
-                    "block {k} point {j}: {got:?} against {w:?}"
+                    "piece {k} point {j}: {got:?} against {w:?}"
                 );
             }
+            // Consecutive pieces share their end.
+            start += piece.len() - 1;
         }
+        assert_eq!(start + 1, want.len(), "the pieces are the whole net");
     }
 
-    /// `bezier_blocks`' uniform breaks are the DOMAIN's `m`ths, dropped
-    /// within `GRID_CLEARANCE` of the spacing of a knot: a knot one ulp
-    /// above `1/4` suppresses the break at `1/4` (four blocks, not five),
-    /// while `1/2` and `3/4` stand. The block COUNT carries the pin:
-    /// the starts' brackets (~1e-15 wide, the λ-rounding pad) cannot
-    /// tell `near` from `1/4`, so they only confirm the other breaks
-    /// sit where the grid puts them.
+    /// A cut is a DOMAIN `m`th, moved onto the nearest knot within
+    /// `GRID_CLEARANCE` of the spacing: with knots just past `1/4` and
+    /// further off, the first cut is the nearer knot, while `1/2` and
+    /// `3/4` stand and the knot at `0.6` cuts nothing.
     #[test]
-    fn bezier_blocks_drops_a_uniform_break_within_the_clearance_of_a_knot() {
-        let near = f64::from_bits(0.25f64.to_bits() + 1);
-        let kv = KnotVector::clamped(vec![0.0, 0.0, near, 1.0, 1.0], 1).unwrap();
+    fn a_cut_within_the_clearance_of_a_knot_is_moved_onto_it() {
+        let step = 0.25 * algebra::GRID_CLEARANCE;
+        let near = 0.25 + 0.5 * step;
+        let interior = [0.25 - 0.75 * step, near, 0.6];
+        let kv = KnotVector::clamped(clamped(1, &interior), 1).unwrap();
+        assert_eq!(image_cuts(&kv, 4), [near, 0.5, 0.75]);
         let img = TrimPiece::new(
-            kv,
-            [0.0, near, 1.0].iter().map(|t| (pt(*t), pt(0.0))).collect(),
-            vec![1.0; 3],
+            kv.clone(),
+            kv.knots()[1..=5]
+                .iter()
+                .map(|t| (pt(*t), pt(0.0)))
+                .collect(),
+            vec![1.0; 5],
         )
         .unwrap();
-        let blocks = bezier_blocks(&img, 4).unwrap();
-        assert_eq!(blocks.len(), 4, "{blocks:?}");
-        for (block, start) in blocks.iter().zip([0.0, near, 0.5, 0.75]) {
-            let u = block[0].0;
+        let pieces = image_pieces(&img, 4).unwrap();
+        assert_eq!(
+            pieces.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            [3, 2, 3, 2],
+            "a knot inside a piece keeps its control point: {pieces:?}"
+        );
+        for (piece, start) in pieces.iter().zip([0.0, near, 0.5, 0.75]) {
+            let u = piece[0].0;
             assert!(u.lo() <= start && start <= u.hi(), "{u:?} vs {start}");
             assert!(u.hi() - u.lo() < 1e-12, "{u:?}");
         }
     }
 
     /// **A trim image's knot just past a round's uniform cut leaves no
-    /// sliver block that stops the face.** A flat chart `0.027 m` on a
+    /// sliver piece that stops the face.** A flat chart `0.027 m` on a
     /// side (the spout wall of the teapot's wall 3 reads about that rate)
     /// is trimmed by a straight cubic image whose interior knot `k` lies
     /// `5·10⁻⁴` of its domain past the round's uniform cut at `¼`, just
-    /// outside `algebra::GRID_CLEARANCE`. The block between the cut and
+    /// outside `algebra::GRID_CLEARANCE`. The span between the cut and
     /// the knot is `1.4e-5 m` long, and its control legs advance
     /// `4.6e-6 m` each, inside the band `(1e-6, 1e-5)`: nothing about a
-    /// block's length is decided against ε, so at ε = 1e-6 the face
+    /// leg's length is decided against ε, so at ε = 1e-6 the face
     /// certifies with the knot there as with the knot at `0.26`, and
     /// encloses its area `0.5·s²` and flux `0.25·s²`.
     #[test]
-    fn a_knot_just_past_a_uniform_cut_is_no_sliver_block() {
+    fn a_knot_just_past_a_uniform_cut_is_no_sliver_piece() {
         let s = 0.027;
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let control: Vec<RVec3> = (0..2)
@@ -5396,14 +5558,14 @@ mod tests {
     }
 
     /// **A straight trim image certifies whatever its parametrisation
-    /// or size**: no block's shape or length is decided against ε, so
+    /// or size**: no piece's shape or length is decided against ε, so
     /// none is refused or escalated. Each row trims a flat chart `s` on a
     /// side by the straight cubic image from `(1, 0.6)` to `(0, 0.4)`
     /// and must enclose the area `0.5·s²` and the flux `0.25·s²` at the
     /// witness tolerance:
     ///
     /// - starting from rest (`P0 = P1`), so its first leg does not
-    ///   advance and no block holding it is certified one-way;
+    ///   advance and no piece holding it is certified one-way;
     /// - two interior image knots `4e-16` apart;
     /// - an image span `1e-7` of its domain long;
     /// - a face `10 µm` on a side.
@@ -5549,54 +5711,50 @@ mod tests {
         );
     }
 
-    /// `bezier_blocks` holds its constant-weight invariant itself: an
+    /// `image_pieces` holds its constant-weight invariant itself: an
     /// image whose weights vary refuses as `Rational`, whoever calls it,
     /// and one whose weights are one constant (`2`, `3`, `0.1`) is the
-    /// unit image, block for block. A weight list or a control polygon
+    /// unit image, piece for piece. A weight list or a control polygon
     /// of the wrong length never becomes an image at all.
     #[test]
-    fn bezier_blocks_refuses_a_rational_image_by_name() {
+    fn image_pieces_refuses_a_rational_image_by_name() {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
         let control: Vec<RPt2> = [0.0, 0.5, 1.0].iter().map(|t| (pt(*t), pt(0.0))).collect();
         let img = |weights: Vec<f64>| TrimPiece::new(kv.clone(), control.clone(), weights);
         assert_eq!(
-            bezier_blocks(&img(vec![1.0, 0.5, 1.0]).unwrap(), 4).err(),
-            Some(BlockRefusal::Rational)
+            image_pieces(&img(vec![1.0, 0.5, 1.0]).unwrap(), 4).err(),
+            Some(PieceRefusal::Rational)
         );
-        assert!(bezier_blocks(&img(vec![1.0; 3]).unwrap(), 4).is_ok());
+        assert!(image_pieces(&img(vec![1.0; 3]).unwrap(), 4).is_ok());
         assert!(img(vec![1.0; 2]).is_err(), "a short weight list");
         assert!(
             TrimPiece::new(kv.clone(), control[..2].to_vec(), vec![1.0; 2]).is_err(),
             "a short control polygon"
         );
-        let bits = |blocks: &[PolyBlock]| -> Vec<[u64; 4]> {
-            blocks
+        let bits = |pieces: &[ImagePiece]| -> Vec<[u64; 4]> {
+            pieces
                 .iter()
                 .flat_map(|b| b.iter())
                 .map(|q| [q.0.lo(), q.0.hi(), q.1.lo(), q.1.hi()].map(f64::to_bits))
                 .collect()
         };
-        let unit = bits(&bezier_blocks(&img(vec![1.0; 3]).unwrap(), 4).expect("unit"));
+        let unit = bits(&image_pieces(&img(vec![1.0; 3]).unwrap(), 4).expect("unit"));
         for c in [2.0, 3.0, 0.1] {
-            let blocks = bezier_blocks(&img(vec![c; 3]).unwrap(), 4).expect("a constant weight");
-            assert_eq!(bits(&blocks), unit, "weights {c}: the unit image's blocks");
+            let pieces = image_pieces(&img(vec![c; 3]).unwrap(), 4).expect("a constant weight");
+            assert_eq!(bits(&pieces), unit, "weights {c}: the unit image's pieces");
         }
     }
 
-    /// `bezier_blocks`' breaks are the DISTINCT interior knots: a
-    /// double knot at `1/2` on a degree-3 image is one break, raised
-    /// by ONE inserted copy to multiplicity 3, and the quarters grid
-    /// adds `1/4` and `3/4` — four blocks of `degree + 1` points. A
-    /// break that reached the insertion loop twice would insert two
-    /// copies and take `1/2` past the degree; the distinct knot read
-    /// and the dedup each prevent that alone, so the row goes red only
-    /// when both are gone.
+    /// A cut at a knot already repeated is raised to the degree and no
+    /// further: a double knot at `1/2` on a degree-3 image takes ONE
+    /// inserted copy, so the quarters' four pieces are `degree + 1`
+    /// points each.
     #[test]
-    fn bezier_blocks_breaks_once_at_a_repeated_knot() {
+    fn a_cut_at_a_repeated_knot_is_raised_to_the_degree() {
         let kv =
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
-        // The Greville abscissae: an identity image, so each block
-        // starts at its break.
+        // The Greville abscissae: an identity image, so each piece
+        // starts at its cut.
         let greville = [0.0, 1.0 / 6.0, 1.0 / 3.0, 2.0 / 3.0, 5.0 / 6.0, 1.0];
         let img = TrimPiece::new(
             kv,
@@ -5604,11 +5762,11 @@ mod tests {
             vec![1.0; 6],
         )
         .unwrap();
-        let blocks = bezier_blocks(&img, 4).unwrap();
-        assert_eq!(blocks.len(), 4, "{blocks:?}");
-        for (block, start) in blocks.iter().zip([0.0, 0.25, 0.5, 0.75]) {
-            assert_eq!(block.len(), 4, "{block:?}");
-            let u = block[0].0;
+        let pieces = image_pieces(&img, 4).unwrap();
+        assert_eq!(pieces.len(), 4, "{pieces:?}");
+        for (piece, start) in pieces.iter().zip([0.0, 0.25, 0.5, 0.75]) {
+            assert_eq!(piece.len(), 4, "{piece:?}");
+            let u = piece[0].0;
             assert!(u.lo() <= start && start <= u.hi(), "{u:?} vs {start}");
         }
     }
@@ -5626,14 +5784,14 @@ mod tests {
         x
     }
 
-    /// **A Trv bracket does not certify a block one-way.** A straight
-    /// cubic block's legs all advance along its chord, so its lune winds
+    /// **A Trv bracket does not certify a piece one-way.** A straight
+    /// cubic piece's legs all advance along its chord, so its lune winds
     /// once; with one `Trv` coordinate the last leg's advance is not
-    /// certified, and the block takes the winding a cubic allows, `2`.
+    /// certified, and the piece takes the most its three legs allow, `2`.
     #[test]
-    fn a_trv_block_is_not_certified_one_way() {
-        let block = |end: Interval| {
-            PolyBlock(vec![
+    fn a_trv_piece_is_not_certified_one_way() {
+        let piece = |end: Interval| {
+            ImagePiece(vec![
                 (pt(0.0), pt(0.5)),
                 (pt(1.0 / 3.0), pt(0.5)),
                 (pt(2.0 / 3.0), pt(0.5)),
@@ -5641,14 +5799,14 @@ mod tests {
             ])
         };
         assert_eq!(
-            block(pt(0.5)).lune_winding(),
+            piece(pt(0.5)).lune_winding(),
             1.0,
-            "CONTROL: a straight block is certified one-way"
+            "CONTROL: a straight piece is certified one-way"
         );
         assert_eq!(
-            block(trv_zero() + pt(0.5)).lune_winding(),
+            piece(trv_zero() + pt(0.5)).lune_winding(),
             2.0,
-            "a Trv block certified one-way"
+            "a Trv piece certified one-way"
         );
     }
 
