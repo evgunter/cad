@@ -493,16 +493,22 @@ fn chart(surface: &Surface<f64>, x: Point3<f64>) -> (f64, f64) {
         Surface::Torus { ring, .. } => h.atan2(p.hypot(q) - ring.major_radius()),
         _ => panic!("not a surface of revolution"),
     };
-    (q.atan2(p), v)
+    // A cone's `v < 0` nappe is charted from the other side of its axis.
+    let round = if matches!(surface, Surface::Cone { .. }) && h < 0.0 {
+        (-q).atan2(-p)
+    } else {
+        q.atan2(p)
+    };
+    (round, v)
 }
 
 /// **The truth, marched**: the farthest `face`, a rectangle of its chart,
 /// runs sideways up its steepest line from any point of a grid while its
 /// outward normal leans along `e`.
 fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> f64 {
-    let (surface, same_sense) = topo::readback::face_stored_surface(body, face).unwrap();
+    let (surface, _) = topo::readback::face_stored_surface(body, face).unwrap();
     let surface = &surface;
-    let sense = if same_sense { 1.0 } else { -1.0 };
+    let sense = topo::readback::face_pose(body, face).unwrap().sense;
     let mut rim = Vec::new();
     for (key, _) in body.edges() {
         let (a, b) = topo::readback::edge_sides(body, key).unwrap().faces();
@@ -544,7 +550,8 @@ fn marched(body: &topo::Body<f64>, face: topo::FaceKey, e: Vec3<f64>) -> f64 {
             let (mut u, mut v) = (u0 + (u1 - u0) * part(i), v0 + (v1 - v0) * part(j));
             let mut run = 0.0;
             while u >= u0 && u <= u1 && v >= v0 && v <= v1 {
-                let n = surface.normal(u, v) * sense;
+                let on = surface.eval(u, v);
+                let n = geom_brep::implicit_outward_normal(surface, sense, on).vec();
                 let s = n.dot(e);
                 let up = e - n * s;
                 if s <= 0.0 || up.norm() < 1e-3 {
@@ -608,6 +615,7 @@ fn the_bounds_hold_the_marched_run() {
     let tol = Tol::witness();
     let (band, k_eps) = (Band::linear(tol).unwrap(), tol.get().k * tol.get().eps);
     let mut kinds = std::collections::BTreeSet::new();
+    let mut missed = Vec::new();
     let mut pulls = vec![[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
     // A fixed spiral over the sphere: a table of directions, not a search.
     pulls.extend((0..40).map(|k| {
@@ -628,13 +636,25 @@ fn the_bounds_hold_the_marched_run() {
             for (run, e) in [(with, pull.get()), (against, -pull.get())] {
                 let truth = marched(body, face, e);
                 let what = format!("{kind:?} {face:?} pull {e:?}: {run:?}, marched {truth}");
-                assert!(run.below <= run.above, "{what}");
-                assert!(run.above >= 0.98 * truth, "from above: {what}");
-                assert!(run.below <= k_eps || truth > 0.0, "from below: {what}");
-                assert!(run.below >= 0.05 * truth - 1e-2, "slack: {what}");
+                for (held, bound) in [
+                    (run.below <= run.above, "crossed"),
+                    (run.above >= 0.98 * truth, "from above"),
+                    (run.below <= k_eps || truth > 0.0, "from below"),
+                    (run.below >= 0.05 * truth - 1e-2, "slack"),
+                ] {
+                    if !held {
+                        missed.push(format!("{bound}: {what}"));
+                    }
+                }
             }
         }
     }
+    assert!(
+        missed.is_empty(),
+        "{} missed\n{}",
+        missed.len(),
+        missed.join("\n")
+    );
     assert_eq!(kinds.len(), 4, "{kinds:?}");
 }
 

@@ -109,8 +109,9 @@ pub fn face_lean<T: geom_brep::ScalarLanes>(
         return Err(LeanUnread::Kind(surface.kind()));
     }
     let cover = face_cover(body, face, band).map_err(LeanUnread::Uncovered)?;
-    // The readings below take the chart's normal, so the pull is turned
-    // where the material is on the chart normal's side.
+    // The readings below take the normal the face's sense is told
+    // against, which on a cone points off its axis on either nappe, so the
+    // pull is turned where the material is on that normal's side.
     let with = if view.sense().same_sense() {
         pull.get()
     } else {
@@ -169,7 +170,7 @@ struct Bend<T> {
     fall: T,
 }
 
-/// The chart normal at `x` on `surface`, and its [`Bend`] against `e`.
+/// The normal at `x` that a sense on `surface` is told against, and its [`Bend`] against `e`.
 /// `None` where `x` has no normal, or on a kind [`face_lean`] refuses.
 fn at<T: Real>(
     surface: &Surface<T>,
@@ -321,8 +322,8 @@ struct Bent<T> {
     of: T,
 }
 
-/// **The greatest sine of the chart normal against `e` over `face`**,
-/// from above.
+/// **The greatest sine of the normal the face's sense is told against,
+/// against `e`, over `face`**, from above.
 ///
 /// A cylinder's and a sphere's normal is linear in the point, and a
 /// cone's is once scaled by the distance from its axis, so each is the
