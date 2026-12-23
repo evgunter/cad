@@ -167,7 +167,9 @@ Grid test (`consts.rs`): "might `{c + k·p}` meet `[a, b]`?" is decided by
 whether the OUTWARD-rounded interval `K = ([a,b] − C)/P` contains an
 integer, with `C ⊇ c`, `P ⊇ p` one-ulp enclosures. Outward rounding only
 widens `K`; a wider `K` can only turn "no integer" into "integer", so
-`false` is a PROOF of absence and `true` is merely "possibly". Uses:
+`false` is a PROOF of absence and `true` is merely "possibly". Most
+ranges get that answer without `K`, off two plain quotients proved to
+give the same bit (below). Uses:
 
 - `sin`: maxima exactly on `π/2 + 2πk`, minima on `−π/2 + 2πk`; interior
   extrema of `sin` on `[a,b]` occur only at those grid points, so if the
@@ -193,6 +195,39 @@ widens `K`; a wider `K` can only turn "no integer" into "integer", so
   IEEE atan2 infinity conventions supply correct one-sided limits for
   unbounded boxes; double-infinite corners (`±π/4`-type values) lie
   between the single-infinite limits and cannot shrink the hull.
+
+**Two plain quotients (`grid_by_quotients`).** For a finite range
+`[lo, hi]` and `C = [c.lo, c.hi]`, `P = [p.lo, p.hi]`, let
+`a = (lo − c.lo) / p.lo` and `b = (hi − c.lo) / p.lo` be computed in
+`f64`. They are used only where `|a|, |b| < 2^16` and each stands `2^-30`
+or more from every integer; every other range takes the division. Then
+"`K` contains an integer" is `⌊b⌋ > ⌊a⌋`.
+*Proof.* Let `u = 2^-53`. The grids have `|C| < 4`, `P > 3`, and `C` and
+`P` each a point or one ulp wide.
+
+1. *`|K.lo − a| < 2^-33`.* Let `t = lo − c.lo` exactly; `a` is two
+   roundings of `t / p.lo`, so within `2.1u·|t / p.lo|` of it, and
+   `|t / p.lo| < 2^16·(1 + 3u)`. `K.lo` is the least of the quotients of
+   the numerator's low end `lo − c.hi` by `p.lo` and `p.hi`. An outward
+   operation is one rounding and at most one step out (P1), `3u`
+   relative; there are two. `p.hi` for `p.lo` moves a quotient by under
+   `2u` relative, and `c.hi` for `c.lo` by at most `ulp(c) / 3 < 2u`
+   absolute. In all, under `10.2u·2^16 + 2u < 2^-33`. A result below the
+   normal range is off by up to `1.5·2^-1074` where the relative bounds
+   do not hold, which the slack covers.
+2. *`|K.hi − b| < 2^-33`*, by the same count less one term: `K.hi`'s
+   numerator is `hi − c.lo`, the offset `b` itself uses.
+3. *The floors settle it.* `2^-30` is eight times that gap, so no integer
+   lies between `a` and `K.lo`, or between `b` and `K.hi`; hence
+   `⌈K.lo⌉ = ⌊a⌋ + 1` and `⌊K.hi⌋ = ⌊b⌋`, and `⌊K.hi⌋ ≥ ⌈K.lo⌉` is
+   `⌊b⌋ > ⌊a⌋`. The test for "`2^-30` from an integer" takes `a − ⌊a⌋`
+   with one more rounding, of at most `u`, which the eightfold gap also
+   holds. A zero numerator, whose quotient may step out to `−2^-1074`,
+   has `a` within `2^-33` of the integer `0` and is never used. ∎
+
+The width of the range does not enter: one of many periods has `⌊b⌋` far
+past `⌊a⌋`. The magnitude does, through `2^16`: at `2^40` periods the
+gap would be about `2^-9`, far past the clearance.
 
 ## §5 powi
 

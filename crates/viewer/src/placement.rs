@@ -48,8 +48,9 @@
 //! with its reason ([`PlacementEditor::pending`]) until a later change makes
 //! the whole of it pass, or [`PlacementEditor::discard`] drops it. A draft over
 //! a bundle the document has since changed (an undo, a redo, an edit
-//! from elsewhere) reloads, said ([`PlacementEvent::Reloaded`]), as the
-//! profile editor's does.
+//! from elsewhere) reloads ([`PlacementEvent::Reloaded`]), as the profile
+//! editor's does: what it held is said to be gone, and a reload that
+//! loses nothing is not said, since the change was the person's own.
 //!
 //! # The draft
 //!
@@ -2972,7 +2973,9 @@ pub enum PlacementEvent {
     },
     /// The bundle the editor loaded is not the one the placement
     /// holds now (an undo, a redo, an edit from elsewhere): the draft
-    /// was loaded again, and what it held is gone.
+    /// was loaded again, and what it held is gone. It has no words of
+    /// its own: `Tools` says what the draft lost, and nothing where it
+    /// held nothing.
     Reloaded {
         /// The placement.
         placement: SpokenNode,
@@ -3025,11 +3028,9 @@ impl Say for PlacementEvent {
                 pick,
                 by,
             ),
-            Self::Reloaded { placement } => say!(
-                f,
-                by.mention(placement),
-                " changed under the editor; it loaded the bundle again"
-            ),
+            // Nothing: `Tools` says what a reload lost, and one that
+            // lost nothing is not said.
+            Self::Reloaded { .. } => Ok(()),
             Self::PlacementGone { placement } => {
                 say!(
                     f,
@@ -3917,6 +3918,57 @@ impl PlacementEditor {
             return self.pick_datum(doc, node);
         }
         self.opened(doc, door_on(doc, node, None, None, Purpose::Opening))
+    }
+
+    /// **Whether a pick of `selection` opens the editor on something**,
+    /// with nothing open: [`door_on`]'s rule, by the pick each kind of
+    /// selection is ([`Self::pick`], [`Self::pick_node`]).
+    pub(crate) fn opens_on(
+        doc: &Doc<ProfileProgram>,
+        selection: &crate::session::Selection,
+    ) -> bool {
+        Self::opening_of(doc, selection).is_some()
+    }
+
+    /// What a pick of `selection` opens with nothing open, if anything.
+    fn opening_of(
+        doc: &Doc<ProfileProgram>,
+        selection: &crate::session::Selection,
+    ) -> Option<Opening> {
+        use crate::session::Selection;
+        let picked = |pick: MatePick| door_picked(doc, &pick, Purpose::Opening);
+        match selection {
+            Selection::Face(face) => picked(face.clone().into()).ok(),
+            Selection::Edge(edge) => picked(edge.clone().into()).ok(),
+            Selection::Vertex(vertex) => picked(vertex.clone().into()).ok(),
+            Selection::Node(node) => door_on(doc, *node, None, None, Purpose::Opening).ok(),
+            Selection::None | Selection::Variable(_) => None,
+        }
+    }
+
+    /// **The Place a pick of `selection` asks for**: the body and the
+    /// space it goes into, where the pick places one rather than opening
+    /// an editor or a question.
+    pub(crate) fn places(
+        doc: &Doc<ProfileProgram>,
+        selection: &crate::session::Selection,
+    ) -> Option<(Operand, VarId)> {
+        match Self::opening_of(doc, selection)? {
+            Opening::Place(body, space) => Some((body, space)),
+            Opening::Edit(_) | Opening::Half(_) | Opening::Which(_) => None,
+        }
+    }
+
+    /// **The Place of [`Self::places`], asked for**, as the pick asks for
+    /// it: [`Self::take_place`] answers it.
+    pub(crate) fn place_picked(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        selection: &crate::session::Selection,
+    ) {
+        if let Some((body, space)) = Self::places(doc, selection) {
+            self.open(doc, Opening::Place(body, space));
+        }
     }
 
     /// The editor opened by what [`door_on`] found, or what it said

@@ -174,16 +174,15 @@ fn container_kind_title(kind: ContainerKind) -> &'static str {
     }
 }
 
-/// **The most of the graph/Properties stack the recipe graph is
-/// auto-given**: about what a four-row feature tree took at the real
-/// window's size, so Properties keeps the room it had. Past this the
-/// graph is fitted into what it has, zoomed out, and pans and zooms
-/// there; a divider the user drags gives it more.
-const GRAPH_SHARE_CAP: f32 = 0.14;
+/// **The recipe graph's share of the model stack**, until the user drags
+/// a divider: in a 1280 by 800 window, a node and what it is made from at
+/// their full size, with more than half of the stack left to what is
+/// edited. It is the same whatever the graph holds, so a node made moves
+/// nothing under the pointer. The graph pans and zooms in it.
+const GRAPH_SHARE: f32 = 0.28;
 
 /// **The most of the model stack the Variables pane is auto-given**:
-/// sized to its rows up to this, as the graph is to its boxes; past it
-/// the pane scrolls its own rows.
+/// sized to its rows up to this; past it the pane scrolls its own rows.
 const VARIABLES_SHARE_CAP: f32 = 0.3;
 
 /// What the toolbar says while a canceled run leaves an older picture
@@ -375,6 +374,31 @@ fn draw_badge(
         Some(detail) => response.on_hover_text(detail),
         None => response,
     }
+}
+
+/// The faces and cells a finding names, each a button that selects it:
+/// the act of the one clicked.
+fn named_buttons(ui: &mut egui::Ui, named: Vec<frame::NamedButton>) -> Option<SessionOp> {
+    let mut clicked = None;
+    for frame::NamedButton {
+        label,
+        whole,
+        select,
+    } in named
+    {
+        let button = ui.button(label);
+        let button = match whole {
+            Some(whole) => button.on_hover_text(whole),
+            None => button,
+        };
+        if button
+            .on_hover_text("select what the finding names")
+            .clicked()
+        {
+            clicked = Some(SessionOp::Follow(select));
+        }
+    }
+    clicked
 }
 
 /// **The height of one toolbar row**: the tallest one-line control it
@@ -1975,24 +1999,15 @@ impl ViewerApp {
         self.sync_scene();
     }
 
-    /// **Fit the model stack's panes to what they drew**: the recipe
-    /// graph to the height it would draw in at zoom 1, up to
-    /// [`GRAPH_SHARE_CAP`] of the stack, and the Variables pane to its
-    /// rows, up to [`VARIABLES_SHARE_CAP`]; the inspector has the rest.
-    /// A pane that did not draw this frame (`None`) keeps its height.
+    /// **Fit the model stack's panes**: the Variables pane to the rows it
+    /// drew, up to [`VARIABLES_SHARE_CAP`] of the stack, the recipe graph
+    /// to [`GRAPH_SHARE`], and the inspector to the rest. A Variables pane
+    /// that did not draw this frame (`None`) keeps its height.
     ///
-    /// The graph and the inspector are read TOGETHER — a click on a box
-    /// is what fills the inspector — and the inspector is where the
-    /// work is typed, so the graph takes a modest strip: a one-node
-    /// graph takes less, and a larger one is fitted, zoomed out, into
-    /// the cap (`Fit` refits it to whatever the tile has).
-    ///
-    /// Both are fitted in one pass over the tiles' last layout, so one
-    /// fit cannot write back the other's old height. Heights are in
-    /// points; this is a no-op on the very first frame, before there are
-    /// rectangles to read. The caller owns the check that the user has
-    /// not taken a divider over.
-    fn fit_model_stack(&mut self, graph: Option<f32>, variables: Option<f32>) {
+    /// Heights are in points; this is a no-op on the very first frame,
+    /// before there are rectangles to read. The caller owns the check
+    /// that the user has not taken a divider over.
+    fn fit_model_stack(&mut self, variables: Option<f32>) {
         let tiles = &mut self.tree.tiles;
         let (Some(properties), Some(stacked)) =
             (tiles.find_pane(&Pane::Properties), model_stack(tiles))
@@ -2012,15 +2027,15 @@ impl ViewerApp {
         if stack <= 0.0 {
             return;
         }
-        // Each fitted pane's fraction, where it drew this frame; every
-        // other tile but the inspector keeps the height it has.
+        // Every other tile but the inspector keeps the height it has.
         let wanted = |tile: TileId| -> Option<f32> {
-            let (wanted, cap) = match tiles.get(tile) {
-                Some(Tile::Pane(Pane::Graph)) => (graph?, GRAPH_SHARE_CAP),
-                Some(Tile::Pane(Pane::Variables)) => (variables?, VARIABLES_SHARE_CAP),
-                _ => return None,
-            };
-            stack_fraction(wanted, stack, cap)
+            match tiles.get(tile) {
+                Some(Tile::Pane(Pane::Graph)) => Some(GRAPH_SHARE),
+                Some(Tile::Pane(Pane::Variables)) => {
+                    stack_fraction(variables?, stack, VARIABLES_SHARE_CAP)
+                }
+                _ => None,
+            }
         };
         let fractions: Vec<(TileId, f32)> = heights
             .iter()
@@ -2095,6 +2110,19 @@ impl ViewerApp {
     /// (`Tools::undo_pending`). Answers whether it did.
     fn undo_placement_draft(&mut self) -> bool {
         self.tools.undo_pending(self.session.committed_doc())
+    }
+
+    /// **Why a step in `direction` would do nothing**, for its button:
+    /// `None` while an open editor holds something an undo takes back
+    /// first ([`Self::perform_batch`]), and otherwise the history's
+    /// answer ([`Refusal::nothing_to_step`]).
+    fn nothing_to_step(&self, direction: Step) -> Option<Refusal> {
+        let doc = self.session.committed_doc();
+        let taken = direction == Step::Undo
+            && (self.drafts.takes_undo() || self.tools.undo_loses(doc).is_some());
+        (!taken)
+            .then(|| Refusal::nothing_to_step(self.session.history(), direction))
+            .flatten()
     }
 
     /// **Which document the session commits to, as a key**: its identity
@@ -2613,13 +2641,13 @@ impl ViewerApp {
     /// open.**
     ///
     /// The badge in the toolbar says how many there are; this says
-    /// what they are. Each finding renders through its OWN `Display`
-    /// — one composed sentence carrying its subject, its story and
-    /// its recourse (`editor_core::finding`) — so the window states
-    /// no vocabulary of its own, and beside it sits the one thing
-    /// chrome can add: a jump to the body the finding is about, which
-    /// is the feature a reader would otherwise have to find by
-    /// counting rows.
+    /// what they are. Each finding is said in the kernel's words, so the
+    /// window states no vocabulary of its own: its headline, which is
+    /// what a person acts on, and under a closed fold the whole sentence
+    /// a log says ([`frame::CheckRow`]). Beside it sits the one thing
+    /// chrome can add: a jump to the body the finding is about and to
+    /// each face it names, which a reader would otherwise have to find
+    /// by counting rows.
     ///
     /// The report's SKIPPED checks are shown too, for the reason the
     /// report carries them: "checked and fine" and "not checked" are
@@ -2682,26 +2710,33 @@ impl ViewerApp {
                                 }
                                 let said = crate::widgets::sentence(
                                     ui,
-                                    &row.sentence,
+                                    &row.headline,
                                     self.session.doc(),
                                     None,
                                 );
                                 ops.extend(said.map(SessionOp::Follow));
                             });
                             if let Some(offer) =
-                                crate::widgets::offer_controls(ui, &row.offers, &self.theme, &loses)
+                                crate::widgets::row_offers(ui, &row.offers, &self.theme, &loses)
                             {
                                 taken = Some(offer);
                             }
-                            for (label, select) in row.cells {
-                                if ui
-                                    .button(label)
-                                    .on_hover_text("select this cell of the coincidence")
-                                    .clicked()
-                                {
-                                    ops.push(SessionOp::Follow(select));
-                                }
-                            }
+                            ops.extend(named_buttons(ui, row.cells));
+                            // Keyed by which finding it is, so a fold left
+                            // open stays its finding's as rows come and go.
+                            egui::CollapsingHeader::new(frame::DETAILS)
+                                .id_salt(&row.key)
+                                .default_open(false)
+                                .show(ui, |ui| {
+                                    let said = crate::widgets::sentence(
+                                        ui,
+                                        &row.whole,
+                                        self.session.doc(),
+                                        None,
+                                    );
+                                    ops.extend(said.map(SessionOp::Follow));
+                                    ops.extend(named_buttons(ui, row.bounds));
+                                });
                         }
                         if let Some(line) = frame::pending_line(report) {
                             ui.separator();
@@ -3095,7 +3130,7 @@ impl ViewerApp {
             // disabled rather than absent when they can do nothing: the
             // refusal the step would be answered with decides both
             // whether the button is live and what it says while it is
-            // not (`Refusal::nothing_to_step`). These two buttons are the
+            // not (`Self::nothing_to_step`). These two buttons are the
             // only hand that pushes `SessionOp::Undo` or
             // `SessionOp::Redo`, so a sentence they do not show is one no
             // reader ever meets — and the refusal names ITS OWN
@@ -3108,7 +3143,8 @@ impl ViewerApp {
                 } else {
                     (Step::Redo, SessionOp::Redo)
                 };
-                let blocked = Refusal::nothing_to_step(self.session.history(), direction)
+                let blocked = self
+                    .nothing_to_step(direction)
                     .map(|refusal| crate::shown(&refusal));
                 // An undo spent on what an editor holds says what goes.
                 let loses = (direction == Step::Undo)
@@ -3571,7 +3607,6 @@ impl eframe::App for ViewerApp {
         // the last drawn frame found.
         self.viewport_reads = ViewportReads::default();
         let mut delta_request: Option<DisplayTolerance> = None;
-        let mut graph_wanted: Option<f32> = None;
         let mut variables_wanted: Option<f32> = None;
         let mut split_dragged = self.split_dragged;
         // The working notation the panes read and the forms' pickers
@@ -3581,6 +3616,11 @@ impl eframe::App for ViewerApp {
         // says.
         let mut notation = self.session.notation();
         let failed_rows = self.session.failed_rows();
+        crate::widgets::Scrubbing::over_picture(
+            ui.ctx(),
+            &self.scene,
+            self.camera.distance() * pncad::geom_core::Real::tan(self.camera.fov_y() * 0.5),
+        );
         // **The tiles stand on the chrome's own ground.** `no_frame`
         // alone gives the panes no background at all, which does not
         // leave them transparent onto something sensible: it leaves
@@ -3639,7 +3679,6 @@ impl eframe::App for ViewerApp {
                     ops: &mut ops,
                     offered: &mut self.offered,
                     delta_request: &mut delta_request,
-                    graph_wanted: &mut graph_wanted,
                     variables_wanted: &mut variables_wanted,
                     split_dragged: &mut split_dragged,
                 };
@@ -3698,7 +3737,7 @@ impl eframe::App for ViewerApp {
         // overwritten it once.
         self.split_dragged = split_dragged;
         if !self.split_dragged {
-            self.fit_model_stack(graph_wanted, variables_wanted);
+            self.fit_model_stack(variables_wanted);
         }
         if let Some(delta) = delta_request {
             self.set_delta(delta);
@@ -3712,6 +3751,11 @@ impl eframe::App for ViewerApp {
         // back as a notice through the same door as a survival drop.
         // A declined pick answers an act the user aimed at the
         // document, like every other rank-2 notice this frame.
+        // A tool opened this frame drew before what it was opened on is
+        // fed to it: one more frame shows it held.
+        if self.tools.opening() {
+            ui.ctx().request_repaint();
+        }
         let declined = self.tools.feed_drawn(
             self.session.doc(),
             self.picks.index_or_why(self.fit.as_ref()),
@@ -3925,9 +3969,6 @@ pub(crate) struct ViewerBehavior<'a> {
     /// a borrow of the app, not the app, so it hands the δ back for
     /// [`ViewerApp::set_delta`] to apply.
     pub(crate) delta_request: &'a mut Option<DisplayTolerance>,
-    /// The height the recipe graph wants this frame, once it has drawn
-    /// (`pane::graph`'s `GraphClicks::wanted`).
-    pub(crate) graph_wanted: &'a mut Option<f32>,
     /// The height the Variables pane's rows want this frame, once it
     /// has drawn.
     pub(crate) variables_wanted: &'a mut Option<f32>,
@@ -3969,7 +4010,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
     ///
     /// The one that matters here is a resize: from the first time
     /// someone drags the graph/Properties divider, the split is theirs
-    /// and [`ViewerApp::fit_graph_share`] stops touching it.
+    /// and [`ViewerApp::fit_model_stack`] stops touching it.
     /// Auto-sizing is a default, and a default that argues with a
     /// mouse is a bug.
     fn on_edit(&mut self, edit_action: EditAction) {
@@ -3988,7 +4029,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         }
         // So is the graph: it pans and zooms its own canvas.
         if *pane == Pane::Graph {
-            *self.graph_wanted = Some(self.graph_ui(ui));
+            self.graph_ui(ui);
             return UiResponse::None;
         }
         // The variables scroll their own rows, and say how tall the
@@ -4077,9 +4118,8 @@ enum FileDialog {
     SaveAs,
 }
 
-/// **A tile's share of the model stack**, capped at `cap` (the graph's
-/// is [`GRAPH_SHARE_CAP`]), and `None` when the two measurements are not
-/// numbers to divide.
+/// **A tile's share of the model stack**, capped at `cap`, and `None`
+/// when the two measurements are not numbers to divide.
 ///
 /// **The caller's `stack <= 0.0` arm is about an EMPTY stack and this
 /// one is about an unmeasurable one**, and they are written apart
@@ -4235,10 +4275,10 @@ pub fn initial_layout() -> Tree<Pane> {
         egui_tiles::LinearDir::Vertical,
         vec![graph, properties, variables],
     );
-    stack.shares.set_share(graph, GRAPH_SHARE_CAP);
+    stack.shares.set_share(graph, GRAPH_SHARE);
     stack
         .shares
-        .set_share(properties, 1.0 - GRAPH_SHARE_CAP - VARIABLES_SHARE_CAP);
+        .set_share(properties, 1.0 - GRAPH_SHARE - VARIABLES_SHARE_CAP);
     stack.shares.set_share(variables, VARIABLES_SHARE_CAP);
     let stacked = tiles.insert_container(egui_tiles::Container::Linear(stack));
     let side = tiles.insert_tab_tile(vec![stacked, view]);
@@ -4432,7 +4472,7 @@ mod tests {
     #![allow(clippy::panic)]
 
     use super::{
-        CANCELED_LINE, CONTROLS, GRAPH_SHARE_CAP, MORE_CONTROLS, Polarity, Theme, ViewerApp,
+        CANCELED_LINE, CONTROLS, MORE_CONTROLS, Polarity, Theme, VARIABLES_SHARE_CAP, ViewerApp,
         stack_fraction, toolbar_line_height,
     };
     use crate::session::SessionOp;
@@ -4465,7 +4505,7 @@ mod tests {
             ("an unbounded content height", f32::INFINITY, 500.0),
         ] {
             assert_eq!(
-                stack_fraction(wanted, stack, GRAPH_SHARE_CAP),
+                stack_fraction(wanted, stack, VARIABLES_SHARE_CAP),
                 None,
                 "{what} that is not a number",
             );
@@ -4480,14 +4520,14 @@ mod tests {
     #[test]
     fn every_share_it_gives_is_a_share() {
         for (what, wanted, stack) in [
-            ("a graph that wants nothing", 0.0, 500.0),
-            ("a graph taller than the stack", 5_000.0, 500.0),
-            ("an ordinary graph", 50.0, 500.0),
+            ("rows that want nothing", 0.0, 500.0),
+            ("rows taller than the stack", 5_000.0, 500.0),
+            ("ordinary rows", 50.0, 500.0),
         ] {
-            let answer = stack_fraction(wanted, stack, GRAPH_SHARE_CAP);
+            let answer = stack_fraction(wanted, stack, VARIABLES_SHARE_CAP);
             assert!(
                 matches!(answer, Some(share)
-                    if (0.0..=GRAPH_SHARE_CAP).contains(&share)),
+                    if (0.0..=VARIABLES_SHARE_CAP).contains(&share)),
                 "{what} answered {answer:?}",
             );
         }
@@ -4498,15 +4538,15 @@ mod tests {
     /// for every input satisfies both.
     #[test]
     fn the_legitimate_shares_are_distinct() {
-        let floor = stack_fraction(0.0, 500.0, GRAPH_SHARE_CAP);
-        let cap = stack_fraction(5_000.0, 500.0, GRAPH_SHARE_CAP);
-        let ordinary = stack_fraction(50.0, 500.0, GRAPH_SHARE_CAP);
+        let floor = stack_fraction(0.0, 500.0, VARIABLES_SHARE_CAP);
+        let cap = stack_fraction(5_000.0, 500.0, VARIABLES_SHARE_CAP);
+        let ordinary = stack_fraction(50.0, 500.0, VARIABLES_SHARE_CAP);
         assert_ne!(floor, ordinary, "the floor and an ordinary share");
         assert_ne!(ordinary, cap, "an ordinary share and the cap");
         // All three pairs. A set of three has three of them, and
         // checking the two adjacent ones leaves this one unread.
         assert_ne!(floor, cap, "the floor and the cap");
-        assert_eq!(cap, Some(GRAPH_SHARE_CAP), "the cap is the cap");
+        assert_eq!(cap, Some(VARIABLES_SHARE_CAP), "the cap is the cap");
     }
 
     /// The very first frame, before either tile has a rectangle, is
@@ -4517,12 +4557,12 @@ mod tests {
     #[test]
     fn an_empty_stack_is_refused_here_too() {
         assert_eq!(
-            stack_fraction(100.0, 0.0, GRAPH_SHARE_CAP),
+            stack_fraction(100.0, 0.0, VARIABLES_SHARE_CAP),
             None,
             "an empty stack"
         );
         assert_eq!(
-            stack_fraction(100.0, -1.0, GRAPH_SHARE_CAP),
+            stack_fraction(100.0, -1.0, VARIABLES_SHARE_CAP),
             None,
             "a negative stack"
         );
@@ -9970,6 +10010,94 @@ mod properties_pane_tests {
         );
     }
 
+    /// **Opening a tool writes nothing to the document**: each kind's
+    /// button pressed with each kind of thing selected leaves the
+    /// committed document equal and undo with nothing new to take back.
+    /// Red where a tool whose first pick is its commit is handed the
+    /// selection as a pick, as the Place tool would be a body.
+    #[test]
+    fn opening_a_tool_writes_nothing_whatever_is_selected() {
+        use crate::tools::ToolKind;
+        let mut driven = Driven::with(vec![SessionOp::AddDatum {
+            space: pncad::document::VarId::WORLD,
+            seat: None,
+        }]);
+        let node = |driven: &Driven, of: fn(&Node<pncad::document::ProfileProgram>) -> bool| {
+            let doc = driven.app.session.committed_doc();
+            *doc.ids()
+                .iter()
+                .rfind(|&&id| doc.node(id).is_some_and(of))
+                .expect("the node")
+        };
+        let datum = node(&driven, Node::is_datum);
+        let profile = node(&driven, |at| matches!(at, Node::Profile(_)));
+        // The plate is placed, and placing it again asks for a name before
+        // it writes: a body in no copy is what one pick places.
+        driven.app.perform_batch(vec![SessionOp::AddExtrude {
+            profile,
+            distance: crate::test_support::len(0.03),
+        }]);
+        driven.settle();
+        let Selection::Node(unplaced) = *driven.app.session.selection() else {
+            panic!("the extrude made is selected");
+        };
+        let doc = driven.app.session.committed_doc().clone();
+        let index = driven.app.picks.index().expect("an index");
+        // The plate is drawn through its copy, and both are picked.
+        let drawn = index.parts()[0].node();
+        assert_ne!(drawn, extrude(), "the premise");
+        let named = index.edges_in(drawn, 0)[0];
+        let edge = crate::session::EdgeSelection {
+            name: index.edge_name_of(named).expect("a name").clone(),
+            node: drawn,
+            body: 0,
+        };
+        let (_, eval) = driven.app.session.landed_pair().expect("landed");
+        let face = crate::session::FaceSelection {
+            name: pncad::select::all_faces(eval, extrude()).remove(0),
+            node: extrude(),
+            body: 0,
+        };
+        let steps = driven.app.session.history().len();
+        for selection in [
+            Selection::None,
+            Selection::Node(unplaced),
+            Selection::Node(extrude()),
+            Selection::Node(drawn),
+            Selection::Node(profile),
+            Selection::Node(datum),
+            Selection::Variable(doc.output(datum, 0).expect("its frame")),
+            Selection::Face(face),
+            Selection::Edge(edge),
+        ] {
+            for kind in ToolKind::ALL {
+                driven.select(selection.clone());
+                driven.settle();
+                match section_of(kind) {
+                    Host::Section(section) => driven.click(section),
+                    // Drawn on a node that reads something, and nowhere else.
+                    Host::ReadsRow if selection == Selection::Node(extrude()) => {
+                        unfold(&mut driven, "Reads (");
+                    }
+                    Host::ReadsRow => continue,
+                }
+                driven.click(&kind.button());
+                driven.settle();
+                assert_eq!(
+                    driven.app.tools.open_kind(),
+                    Some(kind),
+                    "the premise, with {selection:?}"
+                );
+                let session = &driven.app.session;
+                assert!(
+                    session.committed_doc() == &doc && session.history().len() == steps,
+                    "{kind:?} opened with {selection:?} wrote to the document"
+                );
+                driven.app.tools.close();
+            }
+        }
+    }
+
     /// **The picture stands before the node the re-pick tool is open
     /// on, and at the document's end again once it closes**, however it
     /// closes — cancelled, by its own commit, or by an undo taking its
@@ -13478,7 +13606,7 @@ mod properties_pane_tests {
             .iter()
             .find(|row| row.select == Selection::Node(revolve))
             .expect("the revolve's unused finding");
-        let text = crate::nodes::said(&row.sentence);
+        let text = crate::nodes::said(&row.headline);
         let name = crate::nodes::spelled(&driven.app.session.doc().spoken(revolve));
         let landed = driven.landed();
         let sentence = crate::pane::headless::find(&landed, &text);
@@ -14464,7 +14592,7 @@ mod properties_pane_tests {
     fn two_mates_held_for_one_space_say_what_stopped_them_once() {
         let (session, tube, elbow) = tube_and_elbow();
         let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
-        driven.window = egui::vec2(1600.0, 2400.0);
+        driven.window = egui::vec2(1600.0, 3200.0);
         driven.app.tools.open(crate::tools::ToolKind::Place);
         driven.perform(SessionOp::Place {
             body: tube.into(),
@@ -15859,6 +15987,98 @@ mod properties_pane_tests {
             before,
             "alone in its frame, the offer is taken"
         );
+    }
+
+    /// **A second press on the product's door deletes nothing**: the first
+    /// press puts a line above the button ("the copy of … is in the
+    /// world"), and the second lands on the frame that first draws it, as
+    /// where that frame was a long one.
+    ///
+    /// *Breaks if* the line takes the button's place in the pane's order,
+    /// so that the press reaches `Delete` above it.
+    #[test]
+    fn a_second_press_on_the_products_door_deletes_nothing() {
+        let (session, _, elbow) = tube_and_elbow();
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        driven.select(Selection::Node(elbow));
+        let door = placing(&driven, elbow);
+        let at = Driven::only(&driven.quiet(), &door);
+        driven.hovered(at);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        for _ in 0..2 {
+            driven.frame(vec![press(true), press(false)]);
+        }
+        driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        assert!(doc.node(elbow).is_some(), "the body is there still");
+        assert_eq!(doc.placements_of(elbow).len(), 1, "placed once");
+    }
+
+    /// **A press aimed at one button is never heard by one that loses
+    /// something**: a second press on the product's door, landing on the
+    /// frame that first draws "take out" in its place, leaves the copy in
+    /// the product.
+    ///
+    /// *Breaks if* the two buttons share the id of their place.
+    #[test]
+    fn a_second_press_on_the_products_door_takes_nothing_out() {
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+        driven.quiet();
+        driven.click(crate::group::TAKE_OUT_OF_THE_PRODUCT);
+        let at = Driven::only(&driven.quiet(), crate::recourse::ADD_TO_THE_PRODUCT);
+        driven.hovered(at);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        for _ in 0..2 {
+            driven.frame(vec![press(true), press(false)]);
+        }
+        driven.quiet();
+        assert_eq!(product_of(&driven).len(), 1, "in the product still");
+    }
+
+    /// **A press lands on the button it was aimed at** where the document
+    /// changed at the end of the frame that drew it: the elbow is placed
+    /// in the world meanwhile, and the press on its door adds that copy.
+    ///
+    /// *Breaks if* it stacks a second copy, or reaches another control.
+    #[test]
+    fn a_press_over_a_document_changed_since_adds_the_copy_that_is_there() {
+        let (session, _, elbow) = tube_and_elbow();
+        let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+        driven.select(Selection::Node(elbow));
+        let door = placing(&driven, elbow);
+        let at = Driven::only(&driven.quiet(), &door);
+        driven.hovered(at);
+        driven.app.perform_batch(vec![
+            SessionOp::Place {
+                body: elbow.into(),
+                target: pncad::document::Operand::Var(pncad::document::VarId::WORLD),
+                name: None,
+            },
+            SessionOp::Select(Selection::Node(elbow)),
+        ]);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        driven.frame(vec![press(true), press(false)]);
+        driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        assert!(doc.node(elbow).is_some(), "the body is there still");
+        assert_eq!(doc.placements_of(elbow).len(), 1, "no second copy");
     }
 
     /// **"Add to the product" is offered on a selected drawn body, and
@@ -20055,10 +20275,13 @@ mod properties_pane_tests {
             assert_eq!(nth(&pane), 2, "one key is the next crossing");
             pane.app.drafts.trace_gesture.crossing.nth = 1;
             pane.quiet();
-            // Ten points: a tick of one runs into the cap of four, a
-            // tenth-of-one tick moves it by one at most.
-            super::count_drive::drag(&mut pane, at, 10);
-            assert_eq!(nth(&pane), 4, "a ten-point drag reaches the last crossing");
+            // One in ten points: forty would pass the cap of four.
+            super::count_drive::drag(&mut pane, at, 40);
+            assert_eq!(
+                nth(&pane),
+                4,
+                "a forty-point drag stops at the last crossing"
+            );
         }
     }
 
@@ -28744,8 +28967,8 @@ mod properties_pane_tests {
             super::count_drive::drag(&mut driven, at, 20);
             let dragged: i64 = count(&driven).parse().expect("a whole count");
             assert!(
-                (14..=34).contains(&dragged),
-                "twenty points is about twenty: {dragged}"
+                (4..=6).contains(&dragged),
+                "twenty points is about two: {dragged}"
             );
         }
     }
@@ -28850,8 +29073,8 @@ mod properties_pane_tests {
         count_drive::drag(&mut driven, at, 20);
         let dragged = count(&driven);
         assert!(
-            (14..=34).contains(&dragged),
-            "twenty points is about twenty: {dragged}"
+            (5..=7).contains(&dragged),
+            "twenty points is about two: {dragged}"
         );
     }
 
@@ -28894,20 +29117,19 @@ mod properties_pane_tests {
             linear.shares[graph] / total
         }
 
-        /// **The graph's tile is fitted to what it needs, up to the
-        /// cap, until the user drags the divider**: the startup graph
-        /// wants more than the cap and is given it; once
-        /// `split_dragged` is set, a share written by hand stays.
+        /// **The graph's tile has its share until the user drags the
+        /// divider**: whatever is drawn there, and over a share written by
+        /// hand. Once `split_dragged` is set, a share written by hand stays.
         ///
-        /// *Breaks if* the fitting overwrites a divider the user took
-        /// over, or stops fitting before they do.
+        /// *Breaks if* the layout overwrites a divider the user took
+        /// over, or stops holding the share before they do.
         #[test]
-        fn the_graph_share_is_fitted_until_the_divider_is_dragged() {
+        fn the_graph_has_its_share_until_the_divider_is_dragged() {
             let mut driven = graph_shown();
             let fitted = graph_share(&driven);
             assert!(
-                (fitted - super::super::GRAPH_SHARE_CAP).abs() < 0.01,
-                "the startup graph reaches the cap: {fitted}"
+                (fitted - super::super::GRAPH_SHARE).abs() < 0.01,
+                "the startup graph has its share: {fitted}"
             );
             let tiles = &mut driven.app.tree.tiles;
             let graph = tiles
@@ -28929,7 +29151,7 @@ mod properties_pane_tests {
             driven.quiet();
             assert!(
                 (graph_share(&driven) - fitted).abs() < 0.01,
-                "undragged, the fitting puts the share back: {}",
+                "undragged, the layout puts the share back: {}",
                 graph_share(&driven)
             );
             driven.app.split_dragged = true;
