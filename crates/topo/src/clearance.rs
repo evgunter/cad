@@ -196,7 +196,7 @@ use geom_core::{
 use crate::Body;
 use crate::FaceContainment;
 use crate::cell_region::{
-    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, near_region_lifted,
+    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, path_on_face,
     station_region,
 };
 use crate::census::depth_gap;
@@ -302,15 +302,22 @@ type CellMaker<'a> = Box<dyn Fn((f64, f64), (f64, f64)) -> Cell + 'a>;
 
 /// **What the part reading asks of a face's region**: where its region
 /// places a cell, where its point door places a station, or how far a
-/// box stands from the face's part of a cell ([`part_gap`]) at a band.
+/// piece stands from the face's part of a cell ([`part_gap`]) at a band.
 #[derive(Clone)]
 enum RegionAsk {
     Cell(Cell),
     Station((f64, f64)),
-    Part(Cell, Point3<Interval>, Band),
-    /// A set of the carrier read about a piece, and the station of the
-    /// face's chart that places it ([`crate::cell_region::Near`]).
-    Near(Box<crate::cell_region::Near>, (f64, f64)),
+    Part(Cell, Extent, Band),
+    /// Whether a path of the face's chart lies in the face
+    /// ([`crate::cell_region::path_on_face`]).
+    Path(Box<crate::cell_region::FacePath>),
+    /// Whether a set of the carrier read about a piece
+    /// ([`crate::cell_region::Near`]) lies on one side of the trim
+    /// ([`crate::cell_region::near_is_free`]).
+    Free(Box<crate::cell_region::Near>),
+    /// Which side of the trim a station of the face's chart lies on, held
+    /// in such a set ([`crate::cell_region::witness`]).
+    Side((f64, f64)),
 }
 
 /// The answer to a [`RegionAsk`], of the same arm.
@@ -318,6 +325,8 @@ enum RegionAnswer {
     Cell(CellRegion),
     Station(Option<FaceContainment>),
     Part(PartGap),
+    Path(bool),
+    Free(bool),
 }
 
 /// **A [`RegionAsk`] of window `w`, `index` of its side, answered**
@@ -333,20 +342,52 @@ fn answer<T: geom_brep::ScalarLanes + CertifiedBounds>(
     match ask {
         RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(side_b, index, w, cell)),
         RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(side_b, index, w, uv)),
-        RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(side_b, index, w, &near, uv)),
-        RegionAsk::Part(cell, enc, band) => {
-            RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, enc, band))
+        RegionAsk::Path(path) => RegionAnswer::Path(memo.path(side_b, index, w, &path)),
+        RegionAsk::Free(near) => RegionAnswer::Free(memo.free(side_b, index, w, &near)),
+        RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(side_b, index, w, uv)),
+        RegionAsk::Part(cell, piece, band) => {
+            RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, piece, band))
         }
     }
 }
 
-/// **How far a box stands from a plane face's part of a cell**
+/// **What holds every point of a piece of a part**, as [`part_gap`] reads
+/// the piece (`part_distance`'s `Stretch::extent`).
+#[derive(Clone, Copy, Debug)]
+enum Extent {
+    /// A straight piece, by its two ends' enclosures: their convex hull. In
+    /// a turned pose it is far thinner than the piece's box, which is as
+    /// thick as the piece is long.
+    Straight([Point3<Interval>; 2]),
+    /// Any other piece, by its enclosure; a point by its own.
+    Boxed(Point3<Interval>),
+}
+
+impl Extent {
+    /// What its support is read off.
+    fn hull(self) -> Hull {
+        match self {
+            Self::Straight(ends) => Hull::Segment(Box::new(ends)),
+            Self::Boxed(enc) => Hull::Box(enc),
+        }
+    }
+
+    /// A point about its middle, which only chooses a direction.
+    fn middle(self) -> Point3<f64> {
+        match self {
+            Self::Straight([a, b]) => a.map(mid_of).mid(b.map(mid_of)),
+            Self::Boxed(enc) => enc.map(mid_of),
+        }
+    }
+}
+
+/// **How far a piece stands from a plane face's part of a cell**
 /// ([`part_gap`]).
 #[derive(Clone, Copy, Debug)]
 enum PartGap {
     /// The face has no point in the cell.
     Vacant,
-    /// A distance from every point of the box to every point of the face
+    /// A distance from every point of the piece to every point of the face
     /// in the cell, from below.
     Low(f64),
     /// No part is read: off a plane, a window read through a motion, or
@@ -371,30 +412,36 @@ impl Regions<'_> {
         }
     }
 
-    /// How far the box `enc` stands from the face `of`'s part of `cell`
+    /// How far `piece` stands from the face `of`'s part of `cell`
     /// ([`part_gap`]), searched until it passes `band`.
-    fn part(
-        &mut self,
-        of: &FaceRead<'_>,
-        cell: Cell,
-        enc: Point3<Interval>,
-        band: Band,
-    ) -> PartGap {
-        match (self.read)(of, RegionAsk::Part(cell, enc, band)) {
+    fn part(&mut self, of: &FaceRead<'_>, cell: Cell, piece: Extent, band: Band) -> PartGap {
+        match (self.read)(of, RegionAsk::Part(cell, piece, band)) {
             RegionAnswer::Part(g) => g,
             _ => PartGap::Unread,
         }
     }
 
-    /// Where the set `near` of the face `of`'s carrier lies, its station
-    /// at `uv` ([`RegionMemo::near`]).
-    fn near(
-        &mut self,
-        of: &FaceRead<'_>,
-        near: crate::cell_region::Near,
-        uv: (f64, f64),
-    ) -> CellRegion {
-        match (self.read)(of, RegionAsk::Near(Box::new(near), uv)) {
+    /// Whether `path` lies in the face `of` ([`RegionMemo::path`]).
+    fn path(&mut self, of: &FaceRead<'_>, path: crate::cell_region::FacePath) -> bool {
+        matches!(
+            (self.read)(of, RegionAsk::Path(Box::new(path))),
+            RegionAnswer::Path(true)
+        )
+    }
+
+    /// Whether the set `near` of the face `of`'s carrier lies on one side of
+    /// the trim ([`RegionMemo::free`]).
+    fn free(&mut self, of: &FaceRead<'_>, near: crate::cell_region::Near) -> bool {
+        matches!(
+            (self.read)(of, RegionAsk::Free(Box::new(near))),
+            RegionAnswer::Free(true)
+        )
+    }
+
+    /// Which side of the trim the face `of`'s station `uv` lies on, in a
+    /// set [`Self::free`] holds it in ([`RegionMemo::side`]).
+    fn side(&mut self, of: &FaceRead<'_>, uv: (f64, f64)) -> CellRegion {
+        match (self.read)(of, RegionAsk::Side(uv)) {
             RegionAnswer::Cell(r) => r,
             _ => CellRegion::Undecided,
         }
@@ -477,7 +524,7 @@ pub(crate) struct RestLine {
 pub(crate) use part_distance::{
     Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of,
 };
-pub(crate) use part_distance::{piece_farthest_from_carrier, piece_off_plane};
+pub(crate) use part_distance::{longest_between, piece_farthest_from_carrier, piece_off_plane};
 
 /// The door of [`rest_reads`], one per scalar.
 #[cfg(test)]
@@ -603,7 +650,6 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
         &crate::injective::near_run::Keyed::of(&w.boundary),
         &mut Regions { read: &mut read },
         head_level(band),
-        band,
     ))
 }
 
@@ -679,8 +725,8 @@ impl<'w, T: Real> Window<'w, T> {
 /// The part reading beside two faces' shared cell
 /// ([`part_distance`]'s `past_the_band`) decides at this site too, each
 /// a length read against the band: a part's distance to the other face
-/// from below or above, a cell's width (whether it is halved), a quarter
-/// of a carrier's reach (whether placement reads it), and a station's
+/// or to its trim, from below or above, a cell's width (whether it is
+/// halved), and a station's
 /// distance from above plus its cell's width (whether the cell can hold
 /// a point past the band).
 pub const SELF_INTERSECTION_GAP: &str = "self_intersection_gap";
@@ -5688,19 +5734,44 @@ impl RegionMemo {
         region
     }
 
-    /// **Where the set `near` of window `index`'s carrier lies**, placed
-    /// by its station `uv` ([`near_region_lifted`]): the whole carrier's
-    /// window is the face; a window read through a motion is not read
-    /// here (its pieces stand in the posed frame, its carrier in its own),
-    /// and is undecided.
+    /// **Whether the set `near` of window `index`'s carrier lies on one side
+    /// of the face's trim** ([`crate::cell_region::near_is_free`]): the
+    /// whole carrier's window has no trim; a window read through a motion
+    /// is not read here: its pieces stand in the posed frame, its carrier in its own.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
     // (its own ledger paragraph in real.rs); no bracket of T is branched on
-    fn near<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    fn free<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         side_b: bool,
         index: usize,
         w: &Window<'_, T>,
         near: &crate::cell_region::Near,
+    ) -> bool {
+        if w.placed.is_some() {
+            return false;
+        }
+        match w.region {
+            Region::Whole => true,
+            Region::Trimmed => {
+                let boundary = self
+                    .lifted
+                    .entry((side_b, index))
+                    .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
+                crate::cell_region::near_is_free((&w.surface, boundary), near, self.band)
+            }
+        }
+    }
+
+    /// **Which side of the trim a station `uv` of window `index` lies on**,
+    /// in a set [`Self::free`] holds it in
+    /// ([`crate::cell_region::witness`]).
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    fn side<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
         uv: (f64, f64),
     ) -> CellRegion {
         if w.placed.is_some() {
@@ -5715,16 +5786,44 @@ impl RegionMemo {
                         .lifted
                         .entry((side_b, index))
                         .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
-                    near_region_lifted(
-                        w.body,
-                        w.face,
-                        (stored, &w.surface, boundary),
-                        near,
-                        uv,
-                        self.band,
-                    )
+                    crate::cell_region::witness(w.body, w.face, (stored, boundary), uv, self.band)
                 }
             },
+        }
+    }
+
+    /// **Whether `path` of window `index`'s chart lies in the face**
+    /// ([`path_on_face`]): a path of a whole carrier's window does; a
+    /// window read through a motion is not read here, as [`Self::free`]'s
+    /// is not.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    fn path<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+        path: &crate::cell_region::FacePath,
+    ) -> bool {
+        if w.placed.is_some() {
+            return false;
+        }
+        match (w.region, w.body.face(w.face).map(|f| f.surface())) {
+            (Region::Whole, _) => true,
+            (Region::Trimmed, Some(Ok(stored))) => {
+                let boundary = self
+                    .lifted
+                    .entry((side_b, index))
+                    .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
+                path_on_face(
+                    w.body,
+                    w.face,
+                    (stored, &w.surface, boundary),
+                    path,
+                    self.band,
+                )
+            }
+            (Region::Trimmed, _) => false,
         }
     }
 
@@ -7673,7 +7772,7 @@ fn parted_about_loci<T: Real>(
 enum Held<'h> {
     /// A net's points, a part's corners (each point of a part lies in the
     /// hull of some piece's quadrilateral's corners, so in the hull of
-    /// all of them) or a box's one enclosed point.
+    /// all of them), a segment's two ends or a box's one enclosed point.
     Points(Vec<Point3<Interval>>),
     /// An analytic carrier's cover over the cell.
     Cover(&'h Cover<Interval>),
@@ -7686,6 +7785,7 @@ impl Held<'_> {
             Hull::Part(ref pieces) => {
                 Held::Points(pieces.iter().flatten().flatten().copied().collect())
             }
+            Hull::Segment(ref ends) => Held::Points(ends.to_vec()),
             Hull::Box(enc) => Held::Points(vec![enc]),
             Hull::Chart(ref cover) => Held::Cover(cover),
         }
@@ -7747,7 +7847,8 @@ fn apart_about_loci(
 /// carrier's cover over the cell ([`Surface::cover_over`]), or, for any
 /// net [`NurbsSurface::rect_net`] refuses or rectangle the cover
 /// refuses, the cell's box; or a plane face's part of it, piece by
-/// piece ([`parted_on_faces`]).
+/// piece ([`parted_on_faces`]). What a part's piece is read against a cell
+/// by is one too ([`Extent::hull`]).
 enum Hull {
     /// Points whose convex hull holds what is read of the cell; never
     /// empty, since only [`Hull::net`] builds one.
@@ -7757,6 +7858,8 @@ enum Hull {
     Part(Rc<injective::PlanePart>),
     /// The carrier's cover over the cell, read in its frame.
     Chart(Box<Cover<Interval>>),
+    /// The convex hull of two points' enclosures: a straight piece's ends.
+    Segment(Box<[Point3<Interval>; 2]>),
     Box(Point3<Interval>),
 }
 
@@ -7827,22 +7930,25 @@ impl Hull {
                 let (lo, hi) = cover.range_along(n);
                 Interval::from_bounds(lo.lo(), hi.hi())
             }
+            Self::Segment(ref ends) => {
+                geom_core::SpanLocate::enclosure_hull(at(ends[0]), at(ends[1]))
+            }
             Self::Box(enc) => at(enc),
         }
     }
 }
 
-/// **How far the box `enc` stands from a plane face's part of `cell`,
-/// from below** (the part reading's ask, [`RegionAsk::Part`]): the
+/// **How far `piece` stands from a plane face's part of `cell`, from
+/// below** (the part reading's ask, [`RegionAsk::Part`]): the
 /// face's part of the cell as the walk reads it
 /// ([`LocalMemo::part`], [`injective::plane_part_corners`]), every point
 /// of the face in the cell lying in the convex hull of each of its
 /// piece's quadrilaterals' corners, so in [`Hull::Part`]'s support along
-/// any direction. The gap between the box's support and the part's along
-/// a direction is then a distance from every point of the box to every
-/// point of the face in the cell, from below ([`support_gap`]), read
-/// along the plane's normal and the line between the two boxes' centres
-/// and searched from the better ([`searched_separation`]) until it is
+/// any direction. The piece lies in its [`Extent`]. The gap between the
+/// extent's support and the part's along a direction is then a distance
+/// from every point of the piece to every point of the face in the cell,
+/// from below ([`support_gap`]), read along the plane's normal and the
+/// line between the two middles and searched from the better ([`searched_separation`]) until it is
 /// past `band`. [`PartGap::Vacant`] where the part has no piece, a cell
 /// holding no point of the face; [`PartGap::Unread`] off a plane, where
 /// that reader reads no part, or where the window is read through a
@@ -7853,7 +7959,7 @@ fn part_gap<T: Real>(
     (side_b, index): (bool, usize),
     w: &Window<'_, T>,
     cell: Cell,
-    enc: Point3<Interval>,
+    piece: Extent,
     band: Band,
 ) -> PartGap {
     if w.placed.is_some() {
@@ -7865,16 +7971,12 @@ fn part_gap<T: Real>(
     let Some(hull) = Hull::part(part) else {
         return PartGap::Vacant;
     };
-    let piece = Hull::Box(enc);
     let (u, v) = centre(cell.u, cell.v);
     let n = w.surface.point_normal(u, v);
     let normal = Vec3::new(mid_of(n.x), mid_of(n.y), mid_of(n.z));
-    let centres = Vec3::new(
-        mid_of(cell.enc.x) - mid_of(enc.x),
-        mid_of(cell.enc.y) - mid_of(enc.y),
-        mid_of(cell.enc.z) - mid_of(enc.z),
-    );
-    let Some(from) = [normal, centres]
+    let middles = cell.enc.map(mid_of) - piece.middle();
+    let piece = piece.hull();
+    let Some(from) = [normal, middles]
         .into_iter()
         .filter_map(|n| support_gap(&piece, &hull, n).map(|gap| (n, gap)))
         .reduce(further)

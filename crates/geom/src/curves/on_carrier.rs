@@ -112,8 +112,8 @@
 //! seed, then the walk's kept piece: the restart reads the certificate the
 //! Off already reads rather than guessing a start, and the walk stops
 //! where it always has, so it reads no more pieces than the Off does. A
-//! restart whose gap does not decide zero is no answer, its reading
-//! superseded, and the walk's reading of the kept piece stands as before:
+//! restart whose gap does not decide zero, or that settles away from the
+//! piece, is no answer, its reading superseded, and the walk's reading of the kept piece stands as before:
 //! off where every piece clears, and otherwise the straddle below.
 //!
 //! The lower bound on the band's zero side and the gap past it straddle
@@ -124,7 +124,10 @@
 use crate::curves::one_foot::FootRead;
 use geom_core::bisect::{Step, bisect};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
+use geom_core::k_stats::{
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, choose, decide,
+    decide_reported, read_in_turn_with, straddle,
+};
 use geom_core::solved::decide_lengthened;
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
@@ -157,6 +160,18 @@ geom_core::decisions! {
         PieceClearBy,
         /// Whether a piece's reach is within the band, where the walk stops.
         Piece,
+        /// Whether the point lies on the carrier, the one question of
+        /// [`Foot::on_carrier`]: zero on it, positive off it.
+        On,
+        /// Beside [`Self::On`]: the foot is the one settled from the piece
+        /// the walk kept.
+        OnRestarted,
+        /// The question refused on a walk that cannot run, where no
+        /// reading's escalation says so.
+        Unwalked,
+        /// Whether the carrier runs one way over a stretch, by its
+        /// velocity's change against its speed.
+        OneWay,
     }
 }
 
@@ -257,61 +272,205 @@ impl<'c, T: Decide> Foot<'c, T> {
 
     /// **Whether the point lies on the carrier** (module docs): on by the
     /// gap at the foot, off by a lower bound on its distance from the
-    /// whole carrier.
+    /// whole carrier. One question of the reader door
+    /// ([`geom_core::k_stats::read_in_turn_with`], `CarrierRead::On`):
+    /// the gap is read, then the bound where the gap is no answer, and
+    /// the record holds the answer ([`At`]) and neither reading.
     ///
     /// # Errors
     ///
     /// [`CarrierRefusal`]: an escalation where neither decides, the lower
-    /// bound in the band's zero and the gap past it straddling the band,
-    /// or a spline's walk that cannot run.
+    /// bound in the band's zero and the gap past it straddling the band
+    /// (`CarrierRead::Straddle` on the record), or a spline's walk that
+    /// cannot run, recorded as `CarrierRead::Unwalked` where no reading's
+    /// escalation is.
     pub fn on_carrier(&self, band: Band) -> Result<OnCarrier<T>, CarrierRefusal>
     where
         T: StoresFoot,
     {
-        let gap = self.gap_reading(band);
-        if let Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-        }) = gap
-        {
-            return Ok(OnCarrier::On {
-                t: self.t,
-                margin,
-                reach: self.held.reach(),
-            });
+        Self::placed((self.carrier, self.q), || *self, band)
+    }
+
+    /// **[`Self::on_carrier`]'s one question, of the foot `found`
+    /// finds** for `q` on `carrier`, inside its first reading: a search
+    /// that finds the foot is part of the question, and leaves nothing on
+    /// the record either (a point scalar admits a foot by a logged decision
+    /// where a box can find none to admit).
+    fn placed(
+        (carrier, q): (&'c Curve3<T>, Point3<T>),
+        found: impl FnOnce() -> Self,
+        band: Band,
+    ) -> Result<OnCarrier<T>, CarrierRefusal>
+    where
+        T: StoresFoot,
+    {
+        /// The two readings, in their order.
+        enum Reading<F> {
+            Gap(F),
+            Bound,
         }
-        let clear = match self.carrier.clearance(self.q) {
-            Some(lower) => decide_reported(CarrierRead::Clear, Margin::of(lower), band)
-                .map_err(Escalation::erased),
-            None => {
-                match self.carrier.walk_kept(
-                    self.q,
-                    self.carrier.domain(),
-                    Clear::Point,
-                    band,
-                    |mid| self.restart(mid, band),
-                )? {
-                    (Clearance::Clear, _) => return Ok(OnCarrier::Off),
-                    (_, Some(Some(on))) => return Ok(on),
-                    (Clearance::Near(near), _) => near,
-                }
+        let read = read_in_turn_with(
+            CarrierRead::On,
+            [Reading::Gap(found), Reading::Bound],
+            |reading, _| {
+                let read = match reading {
+                    Reading::Gap(found) => found().read_gap(band),
+                    Reading::Bound => carrier.read_bound(q, band),
+                };
+                Ok::<_, core::convert::Infallible>(read.map_err(Unread::ended))
+            },
+        );
+        let unanswered = match read {
+            Ok(Ok(Answered { answer, value })) => {
+                return Ok(match value {
+                    None => OnCarrier::Off,
+                    Some((t, margin, Handed(reach))) => OnCarrier::On {
+                        t: match answer {
+                            At::On { restarted: true } => FootParam::Restarted(t),
+                            At::On { restarted: false } | At::Off => FootParam::Own(t),
+                        },
+                        margin,
+                        reach,
+                    },
+                });
             }
+            Ok(Err(unanswered)) => unanswered,
+            Err(never) => match never {},
         };
-        match (clear, gap) {
-            (
-                Ok(Decided {
-                    sign: Sign::Positive,
-                    ..
-                }),
-                _,
-            ) => Ok(OnCarrier::Off),
-            (_, Err(diag)) | (Err(diag), _) => Err(diag.into()),
-            (Ok(low), Ok(high)) => Err(CarrierRefusal::Escalated(CarrierEscalation::Straddle(
+        // reader_door: refusal — neither reading answered: whether the record says so already
+        let escalated = matches!(unanswered, Unanswered::Escalated { .. });
+        // reader_door: refusal — neither reading answered: which of the two it is refused on
+        let reports = unanswered
+            .into_attempts()
+            .into_iter()
+            .map(|(_, unread)| unread);
+        let Some(unread) = reports.reduce(Unread::then) else {
+            unreachable!("both readings are tried before the question is refused")
+        };
+        Err(match unread {
+            Unread::Reading(Err(diag)) => diag.into(),
+            // One reading alone, decided and no answer: the bound's walk
+            // would have refused in its place.
+            Unread::Reading(Ok(_)) => unreachable!("the gap and the bound are both read"),
+            Unread::Apart(low, high) => CarrierRefusal::Escalated(CarrierEscalation::Straddle(
                 straddle(CarrierRead::Straddle, low, high, band).erased(),
-            ))),
+            )),
+            Unread::Unwalked(refusal) => {
+                if !escalated {
+                    geom_core::k_stats::answered(CarrierRead::Unwalked, Sign::Zero);
+                }
+                refusal
+            }
+        })
+    }
+
+    /// The gap's attempt: on where it decides zero at an admitted foot. A
+    /// gap past the band says nothing of the rest of the carrier.
+    fn read_gap(&self, band: Band) -> Attempt<T> {
+        match self.gap_reading(band) {
+            Ok(Decided {
+                sign: Sign::Zero,
+                margin,
+            }) => Ok(Answered::with(
+                At::On { restarted: false },
+                (self.t, margin, Handed(self.held.reach())),
+            )),
+            gap => Err(Unread::Reading(gap)),
         }
     }
 }
+
+/// **What [`Foot::on_carrier`] answers**, as its record states it:
+/// [`OnCarrier`] without the values it hands back, since an answer holds
+/// nothing the record does not ([`Answer`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum At {
+    /// On the carrier. `restarted` where the foot is the walk's kept
+    /// piece's ([`Curve3::restart`]) and not the one the question was asked
+    /// at: the two can lie on different branches, so a run that answers at
+    /// one and a run that answers at the other part on the record. Two
+    /// restarts are one place ([`Curve3::restart`]).
+    On { restarted: bool },
+    /// Past the band from the whole carrier.
+    Off,
+}
+
+impl Answer for At {
+    fn says(self) -> Says {
+        let (sign, restart) = match self {
+            Self::On { restarted } => (Sign::Zero, restarted),
+            Self::Off => (Sign::Positive, false),
+        };
+        Says {
+            sign,
+            beside: [
+                restart.then_some((CarrierRead::OnRestarted.key(), Sign::Positive)),
+                None,
+            ],
+        }
+    }
+
+    fn carries(self) -> bool {
+        matches!(self, Self::On { .. })
+    }
+}
+
+/// What the readings of [`Foot::on_carrier`] keep for its refusal.
+enum Unread {
+    /// One reading, no answer: the gap at the foot, or the lower bound.
+    Reading(Result<Decided, Indeterminate>),
+    /// Both decided, and neither an answer: the bound in the band's zero
+    /// and the gap past it.
+    Apart(Decided, Decided),
+    /// The walk could not run.
+    Unwalked(CarrierRefusal),
+}
+
+impl Unread {
+    /// This reading's attempt, ended without answering.
+    fn ended(self) -> Ended<Self> {
+        let ending = match &self {
+            Self::Reading(Err(diag)) => (*diag).into(),
+            Self::Reading(Ok(_)) | Self::Apart(..) => AttemptEnd::Unread,
+            Self::Unwalked(_) => AttemptEnd::Unsettled,
+        };
+        Ended {
+            ending,
+            report: self,
+        }
+    }
+
+    /// The gap's reading and then the bound's, as the one refusal: a walk
+    /// that could not run, else the undecided gap, else the undecided
+    /// bound.
+    fn then(self, bound: Self) -> Self {
+        match (self, bound) {
+            (_, unwalked @ Self::Unwalked(_)) => unwalked,
+            (Self::Reading(Ok(high)), Self::Reading(Ok(low))) => Self::Apart(low, high),
+            (Self::Reading(Ok(_)), bound) => bound,
+            (gap, _) => gap,
+        }
+    }
+}
+
+/// One reading's end: the place it answers with the foot's parameter, the
+/// gap's margin and the foot's reach where it has one, or why it does not
+/// answer.
+type Attempt<T> = Result<Answered<At, (T, MarginDiag, Handed)>, Unread>;
+
+/// The reach handed on with an `On` ([`Held::reach`]), off the record.
+///
+/// **It is a [`Value`] though it can be absent**, which a plain `Option`
+/// may not be, since absence can hide a choice. This one hides none that a
+/// reader acts on in silence: a reader that turns on it takes a reading
+/// more, or one under a bound, and that reading is on the record where it
+/// is taken (the start of an arc's span, `section_site_in_span`). A reach
+/// of zero in its place would hide the same thing in a number, and read a
+/// foot with no other candidate under a bound.
+#[derive(Clone, Copy)]
+struct Handed(Option<f64>);
+
+impl Value for Handed {}
 
 impl Held {
     /// How far along another candidate's point could lie: an admitted
@@ -365,44 +524,6 @@ impl<T: Decide> Foot<'_, T> {
         )
         .erased())
     }
-
-    /// **The foot settled again from a piece the Off's walk keeps**
-    /// (module docs, "Where the walk keeps a piece"): from `mid`, the kept piece's
-    /// middle, held to the carrier's domain, `On` where its gap decides
-    /// zero (`CarrierRead::Gap`). A gap that does not is no answer: its
-    /// reading is superseded, since the walk's decides.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a foot settled from a midpoint, then its gap: both spliced where the gap answers on the carrier, superseded where a later restart answers"
-    )]
-    fn restart(&self, mid: T, band: Band) -> Option<OnCarrier<T>>
-    where
-        T: StoresFoot,
-    {
-        let c = self.carrier;
-        // Held to the domain as the whole carrier's foot is: a periodic
-        // cubic's runs on past its turn.
-        let hold = c.as_periodic().is_none().then(|| c.domain());
-        let (foot, record) =
-            geom_core::k_stats::detached(|| c.settle(self.q, c.foot_at(self.q, mid), hold, band));
-        let (gap, gap_record) = geom_core::k_stats::detached(|| foot.gap_reading(band));
-        if let Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-        }) = gap
-        {
-            geom_core::k_stats::splice(record);
-            geom_core::k_stats::splice(gap_record);
-            return Some(OnCarrier::On {
-                t: foot.t,
-                margin,
-                reach: foot.held.reach(),
-            });
-        }
-        geom_core::k_stats::splice_superseded(gap_record);
-        geom_core::k_stats::splice_superseded(record);
-        None
-    }
 }
 
 /// **A point's nearest point of a whole carrier, in closed form**
@@ -443,6 +564,29 @@ pub enum Clearance {
     Near(Result<Decided, Indeterminate>),
 }
 
+/// **A point's parameter on its carrier, and which foot's it is**
+/// ([`OnCarrier::On`]). The two can lie on different branches of a
+/// carrier, so a reader that answers a question of its own with one says
+/// on its record which it was: it has to match on this to have the number.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FootParam<T> {
+    /// The foot the question was asked at.
+    Own(T),
+    /// The foot settled from the piece the Off's walk kept.
+    Restarted(T),
+}
+
+impl<T> FootParam<T> {
+    /// **The parameter, whichever foot's**, for a reader under whose
+    /// record `CarrierRead::On` itself stands, which says which
+    /// (`CarrierRead::OnRestarted`).
+    pub fn recorded(self) -> T {
+        match self {
+            Self::Own(t) | Self::Restarted(t) => t,
+        }
+    }
+}
+
 /// Where [`Foot::on_carrier`] places a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OnCarrier<T> {
@@ -450,8 +594,9 @@ pub enum OnCarrier<T> {
     /// gap reading's.
     On {
         /// The point's parameter: the foot's, certified by a gap in the
-        /// band's zero. A closed carrier's is not reduced to any branch.
-        t: T,
+        /// band's zero, and which foot's. A closed carrier's is not reduced
+        /// to any branch.
+        t: FootParam<T>,
         /// The gap reading's margin.
         margin: MarginDiag,
         /// How far along the carrier, in metres, another candidate the
@@ -800,19 +945,36 @@ impl<T: Decide> Curve3<T> {
     /// onto an end where the distance grows into the interval does not
     /// move, though the other end be nearer
     /// (`rows::a_foot_over_an_interval_is_no_farther_than_its_ends`); an
-    /// end that wins is settled from, held, so a nearer stationary point
-    /// by it is found.
+    /// end that is not decided farther than the foot in hand by the band's
+    /// zero ([`farther`]) is settled from, held, so a nearer stationary
+    /// point by it is found. An interval of a whole turn needs the slack:
+    /// its two ends are one point up to rounding, and the distance falls
+    /// into the interval from one of them alone
+    /// (`rows::a_foot_over_a_whole_turn_is_found_from_either_end`).
+    ///
+    /// The record holds the admission of the foot that is kept and of no
+    /// other: which ends were searched from is the scalar's route.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F32): the searches from an interval's ends that lose to the foot kept, whose own admission is spliced"
+    )]
     fn held<'c>(&'c self, q: Point3<T>, seed: T, (lo, hi): (T, T), band: Band) -> Foot<'c, T>
     where
         T: StoresFoot,
     {
-        let mut best = self.settle(q, self.foot_at(q, seed), Some((lo, hi)), band);
+        use geom_core::k_stats::{detached, splice};
+        let settled = |from| detached(|| self.settle(q, from, Some((lo, hi)), band));
+        let (mut best, mut record) = settled(self.foot_at(q, seed));
         for end in [lo, hi] {
             let at = self.foot_at(q, end);
-            if smaller(at.gap, best.gap) {
-                best = self.settle(q, at, Some((lo, hi)), band);
+            if !farther(at.gap, best.gap, band) {
+                let (next, admitted) = settled(at);
+                if smaller(next.gap, best.gap) {
+                    (best, record) = (next, admitted);
+                }
             }
         }
+        splice(record);
         best
     }
 
@@ -861,12 +1023,11 @@ impl<T: Decide> Curve3<T> {
                     held: Held::Admitted(along),
                     ..self.foot_at(q, t)
                 };
-                let farther = choose(
-                    FootRead::Nearer,
-                    Margin::of(at.gap - from.gap).less(band.zero()),
-                    "F32",
-                );
-                if farther == Pick::Positive { from } else { at }
+                if farther(at.gap, from.gap, band) {
+                    from
+                } else {
+                    at
+                }
             }
             Settled::End(end) => {
                 let Some((lo, hi)) = hold else {
@@ -962,8 +1123,126 @@ impl<T: Decide> Curve3<T> {
         }
     }
 
+    /// The lower bound's attempt: off where it decides positive, by the
+    /// closed form or by the walk; on where the walk keeps a piece and the
+    /// foot settled from it is on ([`Self::restart`]).
+    fn read_bound(&self, q: Point3<T>, band: Band) -> Attempt<T>
+    where
+        T: StoresFoot,
+    {
+        let clear = match self.clearance(q) {
+            Some(lower) => decide_reported(CarrierRead::Clear, Margin::of(lower), band)
+                .map_err(Escalation::erased),
+            None => match self.walk_kept(q, self.domain(), Clear::Point, band, |piece| {
+                self.restart(q, piece, band)
+            }) {
+                Ok((Clearance::Clear, _)) => return Ok(Answered::bare(At::Off)),
+                Ok((_, Some(Some(on)))) => {
+                    return Ok(Answered::with(At::On { restarted: true }, on));
+                }
+                Ok((Clearance::Near(near), _)) => near,
+                Err(refusal) => {
+                    return Err(Unread::Unwalked(refusal));
+                }
+            },
+        };
+        match clear {
+            Ok(Decided {
+                sign: Sign::Positive,
+                ..
+            }) => Ok(Answered::bare(At::Off)),
+            _ => Err(Unread::Reading(clear)),
+        }
+    }
+
+    /// **The foot settled again from a piece the Off's walk keeps**
+    /// (module docs, "Where the walk keeps a piece"): from the kept piece's
+    /// middle, held to the carrier from that piece's start to the end of
+    /// the domain, `On` where its gap decides zero (`CarrierRead::Gap`)
+    /// and the carrier runs one way from the piece's start to it
+    /// ([`Self::one_way`]). A foot that is not on, or that the carrier
+    /// turns before, is no answer.
+    ///
+    /// **Two restarts of one question answer at one place**, whatever
+    /// pieces their walks kept, so the record says that a restart answered
+    /// and not which piece's. Take a point and a box about it, both read
+    /// on by a restart, at `t` and `t'`. The premises: the walk's speed
+    /// bound and [`crate::carrier_speed::accel_hi_over`] are bounds, and
+    /// the domain is one turn of a closed carrier.
+    /// - A walk stops at the first piece it does not clear, so it cleared
+    ///   everything in the domain before its own piece.
+    /// - Neither foot is on a piece the other walk cleared: a foot that is
+    ///   on puts the point within the band's zero of the carrier there,
+    ///   and a cleared piece is past its escalation, at every member of
+    ///   the box, the point among them.
+    /// - Each foot is held at or after its own piece's start, and inside
+    ///   the domain. So both stand at or after the later piece's start,
+    ///   and each one's stretch, from its own piece's start, reaches that
+    ///   start.
+    /// - Along a stretch the tangent stays within `asin ¼` of its middle's,
+    ///   so along the two, which share a point, within thrice that of
+    ///   either's middle's: under 44°, and the carrier runs one way over
+    ///   both. The two feet's points are within two zeros of each other,
+    ///   so the arc between them is under `2 / cos 44°`, three zeros.
+    ///
+    /// **What it refuses that is right.** A run that may hold a crease is
+    /// not one way: a restart is refused where its stretch crosses a
+    /// corner, a double knot (the bound on `C″` reads the knot, so one the
+    /// curve is smooth across counts too) or a loop's seam, which is
+    /// within a few zeros of one. The point then escalates, as it does
+    /// wherever its first foot fails and no restart is taken.
+    ///
+    /// The hold is what a closed carrier needs: run back past the seam, a
+    /// foot would stand on the turn's last pieces, which neither walk had
+    /// reached. A point just before the seam is so read on from its own
+    /// side alone, on a periodic carrier as on a clamped one that closes.
+    fn restart(
+        &self,
+        q: Point3<T>,
+        piece: PieceRead<T>,
+        band: Band,
+    ) -> Option<(T, MarginDiag, Handed)>
+    where
+        T: StoresFoot,
+    {
+        let (start, mid) = (piece.span.0, piece.mid);
+        geom_core::k_stats::step(
+            "no foot is taken, and the walk's reading of the piece it kept decides",
+            || {
+                let hold = Some((start, self.domain().1));
+                let foot = self.settle(q, self.foot_at(q, mid), hold, band);
+                let gap = foot.gap_reading(band).ok()?;
+                (gap.sign == Sign::Zero && self.one_way(start, mid, foot.t.max(mid))).then_some((
+                    foot.t,
+                    gap.margin,
+                    Handed(foot.held.reach()),
+                ))
+            },
+            Option::is_none,
+        )
+    }
+
+    /// **Whether the carrier runs one way over `[a, b]`**, `m` a parameter
+    /// of it: `C′` moves over the run by at most a quarter of the speed at
+    /// `m` (`CarrierRead::OneWay`, a proof's inequality), so the tangent
+    /// stays within `asin ¼`, 14.5°, of the one at `m`. It reads the run
+    /// itself, whatever the carrier does elsewhere, and a run that may hold
+    /// a crease is not one way. The quarter is one choice: with `k` in its
+    /// place, [`Self::restart`]'s angle is thrice `asin k`, which has to be
+    /// under a right angle, so any `k` under a half would do.
+    fn one_way(&self, a: T, m: T, b: T) -> bool {
+        let speed = crate::carrier_speed::speed_at_any(self, m);
+        let moves = crate::carrier_speed::accel_hi_over(self, (a, b)) * (b - a);
+        geom_core::k_stats::proved(
+            CarrierRead::OneWay,
+            Margin::sign_of(speed * T::from_f64(0.25) - moves),
+            "a stretch not proved one way takes no foot",
+        )
+    }
+
     /// **Whether `q` lies on the carrier**, read at its foot seeded at
-    /// `near` ([`Self::foot`], [`Foot::on_carrier`]).
+    /// `near` ([`Self::foot`], [`Foot::on_carrier`]), the search for the
+    /// foot part of the question.
     ///
     /// # Errors
     ///
@@ -977,7 +1256,7 @@ impl<T: Decide> Curve3<T> {
     where
         T: StoresFoot,
     {
-        self.foot(q, near, band).on_carrier(band)
+        Foot::placed((self, q), || self.foot(q, near, band), band)
     }
 
     /// **A lower bound on `q`'s distance from the whole carrier**, in
@@ -1032,15 +1311,28 @@ impl<T: Decide> Curve3<T> {
     /// On a circle, the arc's nearest point to `q` is `q`'s foot on the
     /// whole circle where that foot lies in the arc, and the nearer end
     /// otherwise; the foot's distance is the whole circle's
-    /// [`Self::clearance`]. The foot lies in the arc where the angle
-    /// between `q`'s offset in the circle's plane, `v`, and the radius to
-    /// the arc's middle, `m`, is at most half the span, held to half a
-    /// turn: `|v|·|m|·cos(half) − v·m ≤ 0`. That test reads no azimuth and
-    /// takes no foot, so it asks nothing ([`select_le_zero`] is no
-    /// decision); a cosine has no cut, so no angle is named a turn away;
-    /// and on the axis, where `v` is zero, it reads the clearance, which is
-    /// every point's distance there. An arc of a turn or more is all
-    /// inside.
+    /// [`Self::clearance`]. Where the foot lies is read from the arc's own
+    /// ends: with `v` `q`'s offset from the centre and `θ` its angle,
+    /// `lo = v·C′(t0)` and `hi = −v·C′(t1)` are the sines of the angles
+    /// from `t0` on to `θ` and from `θ` on to `t1`, times the radius and
+    /// `|v|`. Each is
+    /// of first order in the arc past its own end, whatever the arc's
+    /// length, and moving `q` along its radius does not move it there.
+    /// - On an arc of half a turn or less the foot is inside where neither
+    ///   is negative, and `v` is not turned from the arc's middle: at the
+    ///   antipode of a short arc both sines round to nothing.
+    /// - On a longer one it is inside where either is not negative, or where
+    ///   `v` is turned toward the middle: across from a short gap both
+    ///   sines round to nothing. At half a turn the two forms agree.
+    /// - An arc of a turn or more holds every foot, by its length: its ends
+    ///   say nothing of winding. The form for a longer arc answers so too up
+    ///   to two turns, so this one is the case stated, and tells only past
+    ///   them.
+    ///
+    /// The test asks nothing ([`select_le_zero`] is no decision), and a sine
+    /// has no cut, so no angle is named a turn away. On the axis `v`'s part
+    /// in the plane is zero and it reads the clearance, which is every
+    /// point's distance there.
     ///
     /// At `Interval`, a box decided inside reads the clearance, each of its
     /// points' distance, and one decided outside reads the nearer end,
@@ -1058,14 +1350,20 @@ impl<T: Decide> Curve3<T> {
         Some(match self.closed_form()? {
             ClosedForm::Line(line) => line.distance_within(q, (lo, hi)),
             ClosedForm::Circle(c) => {
-                let (o, axis) = (c.frame().origin(), c.axis());
-                let w = q - o;
-                let v = w - axis * w.dot(axis);
-                let m = self.eval(crate::mid_param(lo, hi)) - o;
-                let half = ((hi - lo) * T::from_f64(0.5)).min(T::pi());
-                let outside = v.norm() * m.norm() * half.cos() - v.dot(m);
+                // `C′` lies in the circle's plane, so the height of `q`
+                // above it drops out.
+                let v = q - c.frame().origin();
+                let past_lo = v.dot(self.deriv(lo));
+                let past_hi = -v.dot(self.deriv(hi));
+                let m = self.eval(crate::mid_param(lo, hi)) - c.frame().origin();
+                let toward = v.dot(m);
+                let short = past_lo.min(past_hi).min(toward);
+                let long = past_lo.max(past_hi).max(toward);
+                let inside = (hi - lo - T::pi()).select_le_zero(short, long);
                 let ends = (q - self.eval(lo)).norm().min((q - self.eval(hi)).norm());
-                outside.select_le_zero(self.clearance(q)?, ends)
+                let clear = self.clearance(q)?;
+                let arc = (-inside).select_le_zero(clear, ends);
+                (T::tau() - (hi - lo)).select_le_zero(clear, arc)
             }
         })
     }
@@ -1113,6 +1411,24 @@ impl<T: Decide> Curve3<T> {
         Ok(self.walk_kept(q, span, Clear::Point, band, |_| ())?.0)
     }
 
+    /// **[`Self::clear_of`], with what `kept` reads at the middle of the
+    /// piece the walk keeps**: a parameter of the interval about which the
+    /// carrier can come near `q`, a seed for a further search and nothing
+    /// more. `None` where every piece clears.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::clear_of`].
+    pub fn clear_of_or<R>(
+        &self,
+        q: Point3<T>,
+        span: (T, T),
+        band: Band,
+        kept: impl FnOnce(T) -> R,
+    ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
+        self.walk_kept(q, span, Clear::Point, band, |piece| kept(piece.mid))
+    }
+
     /// **Whether the ball of `radius` metres about `q` is clear of the
     /// interval `(t0, t1)` of the carrier**: [`Self::clear_of`]'s walk,
     /// each piece's middle point's distance less its reach less `radius`
@@ -1137,8 +1453,8 @@ impl<T: Decide> Curve3<T> {
             .0)
     }
 
-    /// [`Self::clear_of`]'s walk, `kept` read once, at the middle of the
-    /// first piece the walk keeps (its reach within the band and not
+    /// [`Self::clear_of`]'s walk, `kept` read once, at the first piece the
+    /// walk keeps (its reach within the band and not
     /// decided clear, in parameter order), where the walk stops: no later
     /// piece can make the point off. The piece it keeps is where on the
     /// interval the carrier can come within the band of `q` (module docs,
@@ -1153,7 +1469,7 @@ impl<T: Decide> Curve3<T> {
         (t0, t1): (T, T),
         clear: Clear<T>,
         band: Band,
-        kept: impl FnOnce(T) -> R,
+        kept: impl FnOnce(PieceRead<T>) -> R,
     ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
         let hi = crate::carrier_speed::speed_range(self).1;
         if !geom_core::is_finite_length(hi.get())
@@ -1189,15 +1505,15 @@ impl<T: Decide> Curve3<T> {
                     decide(CarrierRead::Piece, Margin::of(p.reach), band),
                     Ok(Sign::Negative | Sign::Zero)
                 ) {
-                    return PieceStep::Stop((p.mid, clear));
+                    return PieceStep::Stop((p, clear));
                 }
                 PieceStep::Halve
             })
             .map_err(|_| CarrierRefusal::from(PieceWalkRefusal::Exhausted))?;
         Ok(match near {
-            Some((mid, clear)) => (
+            Some((piece, clear)) => (
                 Clearance::Near(clear.map_err(Escalation::erased)),
-                Some(kept(mid)),
+                Some(kept(piece)),
             ),
             None => (Clearance::Clear, None),
         })
@@ -1298,6 +1614,13 @@ fn at_a_point<T: Decide>(t: T) -> T {
     }
 }
 
+/// Whether `a` is decided larger than `b` by more than the band's zero, a
+/// heuristic's choice as [`smaller`] is: two gaps within the zero are one
+/// distance, however they round.
+fn farther<T: Decide>(a: T, b: T, band: Band) -> bool {
+    choose(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32") == Pick::Positive
+}
+
 /// Whether `a` is decided smaller than `b`: a heuristic's choice
 /// ([`geom_core::k_stats::choose`], ledger row F32). **At a tie the
 /// candidate already held is kept** (`a` is not smaller): sound because
@@ -1312,5 +1635,5 @@ fn smaller<T: Decide>(a: T, b: T) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod rows;
