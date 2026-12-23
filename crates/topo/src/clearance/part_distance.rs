@@ -1330,6 +1330,9 @@ struct Foot {
     off: f64,
 }
 
+/// A place of a spline's chart a search may start at, and its point there.
+type Seed = ((f64, f64), Point3<f64>);
+
 /// **The feet of an edge's points on a face's carrier**, each found once
 /// for a head: consecutive pieces share an end, and a halved piece's
 /// middle is its halves' end.
@@ -1339,7 +1342,7 @@ struct Feet<'a> {
     level: f64,
     seen: std::collections::BTreeMap<u64, Option<Foot>>,
     /// [`Self::seed`]'s places of the chart and its points there, once asked.
-    seeds: core::cell::OnceCell<Vec<((f64, f64), Point3<f64>)>>,
+    seeds: core::cell::OnceCell<Vec<Seed>>,
 }
 
 impl<'a> Feet<'a> {

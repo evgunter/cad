@@ -152,8 +152,11 @@ impl<T: Bounds> NurbsSurface<T> {
     /// Public for warm-start consumers (the PR 7 marcher and its
     /// subdivision seeds) and for the planted wrong-sheet fixtures.
     pub fn project_seed(&self, p: Point3<T>) -> (f64, f64) {
-        let (ku, kv) = (self.knots_u_f64_interim(), self.knots_v_f64_interim());
-        let mut best = (ku.domain().0, kv.domain().0);
+        let start = |k: (T, T)| mid(k.0);
+        let mut best = (
+            start(self.knot_values_u().domain()),
+            start(self.knot_values_v().domain()),
+        );
         let mut best_d2 = f64::INFINITY;
         self.each_seed(|uv, at| {
             let d = at - p;
