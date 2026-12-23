@@ -157,15 +157,19 @@ pub fn cone_sin_cos<U, S: Real>(half_angle: U, cross: impl FnOnce(U) -> S) -> (S
 /// A line against a plane is read as the height it starts at and its rise,
 /// `(o − p)·n + (n·d)·t`, which is the same length for any `d`. Over a box a
 /// line that runs along the plane has a rise of zero, and this form shows it
-/// before the parameter's own width is multiplied in.
+/// before the parameter's own width is multiplied in: that form's expression
+/// is the one kept. The point's own height is read beside it for its width,
+/// since it counts a wide normal once, where the start and the rise count it
+/// twice.
 pub(crate) fn residual_along<T: geom_core::SpanLocate>(
     s: &Surface<T>,
     carrier: &geom::Curve3<T>,
     t: T,
 ) -> T {
+    let at_point = || implicit_residual(s, carrier.eval(t));
     match line_over_plane(s, carrier) {
-        Some([height, slope]) => height + slope * t,
-        None => implicit_residual(s, carrier.eval(t)),
+        Some([height, slope]) => T::meet_readings(height + slope * t, at_point),
+        None => at_point(),
     }
 }
 
