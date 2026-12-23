@@ -1304,6 +1304,42 @@ fn two_versions_of_a_mated_body_are_not_added_together() {
     }
 }
 
+/// **The version clicked takes the place of the version listed.** Two
+/// fillets of one plate, one in the product with the bolt: the button on
+/// the other says which it replaces, and the press writes that entry and
+/// nothing else.
+///
+/// Red if both are listed, one over the other.
+#[test]
+fn a_press_on_another_version_replaces_the_one_listed() {
+    let (mut session, plate, bolt) = plate_and_bolt("group-another-version");
+    let one = filleted(&mut session, plate);
+    let other = filleted(&mut session, plate);
+    let bolt = rested(&mut session, plate, bolt);
+    add(&mut session, one);
+    let (place, list, was) = group_of(&session);
+    let before = session.committed_doc().clone();
+    let act = act_on(&mut session, other, None).answer.expect("a body");
+    assert_eq!(act.held, None);
+    assert_eq!(
+        act.label,
+        format!(
+            "Replace {} with {} in the product",
+            said(&session, one),
+            said(&session, other)
+        )
+    );
+    add(&mut session, other);
+    let want: Vec<RecipeNodeId> = was
+        .into_iter()
+        .map(|at| if at == one { other } else { at })
+        .collect();
+    assert_eq!(group_of(&session), (place, list, want.clone()));
+    assert!(want.contains(&bolt) && session.product_fault().is_none());
+    untouched(&before, session.committed_doc(), &[list]);
+    one_undo(&mut session, &before);
+}
+
 /// **A member patterned after the press is its family**, one entry in
 /// its place: taken out, it leaves the others where they stand, and
 /// added again it is back in the same list.

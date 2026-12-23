@@ -573,3 +573,308 @@ fn a_worker_never_answers_for_another_document() {
         }
     }
 }
+
+/// A pattern of `count` of `body`, one of it at each index.
+fn family_of(session: &mut DocSession, body: RecipeNodeId, count: i64) -> RecipeNodeId {
+    did(session, pattern_op(body, count)).expect("a family")
+}
+
+fn member(family: RecipeNodeId, at: i64) -> BodyRead<Formula> {
+    BodyRead::indexed(Operand::Node(family), vec![Formula::count(at)])
+}
+
+fn united(session: &mut DocSession, members: Vec<BodyRead<Formula>>) -> RecipeNodeId {
+    let op = common::named(session, BooleanSpec::Union(members));
+    let made = did(session, op).expect("a union");
+    assert!(!session.run_standing().lacks(made), "it builds");
+    made
+}
+
+/// A pair mated to each other in the plate's space and to nothing else:
+/// what no press on the plate's group brings.
+fn strangers(session: &mut DocSession, plate: RecipeNodeId) -> [RecipeNodeId; 2] {
+    let home = session.committed_doc().node_space(plate).expect("a space");
+    let base = common::xy_box_in(session, [0.003, 0.003, 0.003]);
+    session.pump();
+    let on = placed(session, base, "base");
+    common::into_space(session, on, home);
+    session.pump();
+    let top = placed(session, base, "top");
+    common::into_space(session, top, home);
+    session.pump();
+    common::commit_mate(session, rest_op(top, base, on, base));
+    [on, top]
+}
+
+/// The nodes the one group's list reads, each entry one.
+fn entries(doc: &D) -> Vec<RecipeNodeId> {
+    let own = viewer::world::products_own_list(doc);
+    let lists: Vec<Vec<RecipeNodeId>> = doc
+        .ids()
+        .into_iter()
+        .filter(|&id| Some(id) != own)
+        .filter_map(|id| match doc.node(id)? {
+            Node::Assemble { members } => Some(
+                members
+                    .rows()
+                    .into_iter()
+                    .filter_map(|(_, read)| doc.operation_of(read.read))
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .collect();
+    let [list] = &lists[..] else {
+        panic!("one group: {lists:?}")
+    };
+    let mut list = list.clone();
+    list.sort();
+    list
+}
+
+/// **One press on any of the group brings each of `want`, as many entries
+/// as said, and nothing else**; the product then makes a body, and one
+/// undo takes it back.
+fn one_press_brings(
+    session: &mut DocSession,
+    clicked: &[RecipeNodeId],
+    want: &[(RecipeNodeId, usize)],
+) {
+    let mut want: Vec<RecipeNodeId> = want
+        .iter()
+        .flat_map(|&(node, count)| std::iter::repeat_n(node, count))
+        .collect();
+    want.sort();
+    let made = session.committed_doc().clone();
+    for &node in clicked {
+        let act = act_on(session, node, None).expect("a body");
+        assert_eq!(act.held, None, "from {}", name(&made, node));
+        did(session, SessionOp::AddToProduct { node, body: None });
+        let doc = session.committed_doc();
+        assert_eq!(entries(doc), want, "from {}", name(&made, node));
+        assert!(session.product_fault().is_none());
+        assert!(failures(session).is_empty());
+        let again = act_on(session, node, None).expect("a body");
+        assert!(!again.joins, "nothing is left to join: {again:?}");
+        did(session, SessionOp::Undo);
+        assert!(
+            common::same_document(session.committed_doc(), &made),
+            "one undo"
+        );
+    }
+}
+
+/// **The pattern on the side a mate reads**: the plate's copy rests on a
+/// bolt that is then repeated, and is united with one.
+#[test]
+fn a_plate_mated_to_a_bolt_keeps_the_pattern_of_it() {
+    let (mut session, plate, bolt) = plate_and_bolt("r9783d-to-side");
+    let copy = placed(&mut session, plate, "plate");
+    rest_in(&mut session, copy, plate, bolt, bolt);
+    strangers(&mut session, bolt);
+    let family = family_of(&mut session, bolt, 3);
+    one_press_brings(&mut session, &[copy, family], &[(copy, 1), (family, 1)]);
+    let weld = united(
+        &mut session,
+        vec![BodyRead::plain(Operand::Node(copy)), member(family, 1)],
+    );
+    one_press_brings(&mut session, &[weld, family], &[(weld, 1), (family, 2)]);
+}
+
+/// **Two of a pattern united with the plate, by one feature or one after
+/// the other, leave the third**.
+#[test]
+fn two_of_a_pattern_united_leave_the_third_mated() {
+    for at_once in [true, false] {
+        let (mut session, plate, bolt) = plate_and_bolt("r9783d-two-united");
+        let copy = placed(&mut session, bolt, "bolt");
+        rest_in(&mut session, copy, bolt, plate, plate);
+        strangers(&mut session, plate);
+        let family = family_of(&mut session, copy, 3);
+        let base = BodyRead::plain(Operand::Node(plate));
+        let weld = if at_once {
+            united(
+                &mut session,
+                vec![base, member(family, 0), member(family, 1)],
+            )
+        } else {
+            let one = united(&mut session, vec![base, member(family, 0)]);
+            united(
+                &mut session,
+                vec![BodyRead::plain(Operand::Node(one)), member(family, 1)],
+            )
+        };
+        one_press_brings(&mut session, &[weld, family], &[(weld, 1), (family, 1)]);
+    }
+}
+
+/// **A pattern of nuts on a pattern of bolts, one nut united with one
+/// bolt**: the bolts left, the nuts left and the united pair, from any.
+///
+/// Red if a press on the nuts asks which of the bolts left and the pair is
+/// meant, when one press brings both.
+#[test]
+fn a_pair_united_across_two_patterns_leaves_both_mated() {
+    let (mut session, plate, bolt) = plate_and_bolt("r9783d-two-patterns");
+    let nut = common::xy_box_in(&mut session, [0.004, 0.004, 0.004]);
+    session.pump();
+    let copy = placed(&mut session, bolt, "bolt");
+    rest_in(&mut session, copy, bolt, plate, plate);
+    let on = placed(&mut session, nut, "nut");
+    rest_in(&mut session, on, nut, copy, bolt);
+    strangers(&mut session, plate);
+    let bolts = family_of(&mut session, copy, 3);
+    let nuts = family_of(&mut session, on, 3);
+    let pair = united(&mut session, vec![member(bolts, 0), member(nuts, 0)]);
+    let want = [(plate, 1), (bolts, 2), (nuts, 2), (pair, 1)];
+    one_press_brings(&mut session, &[bolts, pair, nuts], &want);
+}
+
+/// **A hole cut by one bolt of a pattern keeps the others**.
+#[test]
+fn a_member_cut_out_of_the_plate_leaves_the_others_mated() {
+    let (mut session, plate, bolt) = plate_and_bolt("r9783d-cut-member");
+    let copy = placed(&mut session, bolt, "bolt");
+    rest_in(&mut session, copy, bolt, plate, plate);
+    strangers(&mut session, plate);
+    let family = family_of(&mut session, copy, 3);
+    let op = common::named(
+        &session,
+        BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![member(family, 1)],
+        },
+    );
+    let cut = did(&mut session, op).expect("a cut");
+    assert!(!session.run_standing().lacks(cut), "it builds");
+    one_press_brings(&mut session, &[cut, family], &[(cut, 1), (family, 2)]);
+}
+
+/// **The united body placed again in the space joins nothing**, and one in
+/// the world is what the group takes the place of, once.
+#[test]
+fn the_united_body_placed_again_stays_out_or_is_the_groups_place() {
+    for in_world in [false, true] {
+        let (mut session, plate, bolt) = plate_and_bolt("r9783d-placed-again");
+        let copy = placed(&mut session, bolt, "bolt");
+        rest_in(&mut session, copy, bolt, plate, plate);
+        let family = family_of(&mut session, copy, 3);
+        let weld = united(
+            &mut session,
+            vec![BodyRead::plain(Operand::Node(plate)), member(family, 1)],
+        );
+        let again = placed(&mut session, weld, "again");
+        let home = session.committed_doc().node_space(plate).expect("a space");
+        let to = if in_world { VarId::WORLD } else { home };
+        if session.committed_doc().node_space(again) != Some(to) {
+            common::into_space(&mut session, again, to);
+            session.pump();
+        }
+        one_press_brings(&mut session, &[weld, family], &[(weld, 1), (family, 2)]);
+        if in_world {
+            let act = act_on(&mut session, family, None).expect("a body");
+            assert!(act.label.contains(" in place of "), "{}", act.label);
+        }
+    }
+}
+
+/// **A third body mated to a bolt before it was repeated**: what each
+/// press says and brings, once one bolt is united with the plate.
+#[test]
+fn a_washer_on_the_repeated_bolt_comes_with_the_group() {
+    let (mut session, plate, bolt) = plate_and_bolt("r9783d-washer");
+    let washer = common::xy_box_in(&mut session, [0.004, 0.004, 0.001]);
+    session.pump();
+    let copy = placed(&mut session, bolt, "bolt");
+    rest_in(&mut session, copy, bolt, plate, plate);
+    let on = placed(&mut session, washer, "washer");
+    rest_in(&mut session, on, washer, copy, bolt);
+    let family = family_of(&mut session, copy, 3);
+    let weld = united(
+        &mut session,
+        vec![BodyRead::plain(Operand::Node(plate)), member(family, 1)],
+    );
+    one_press_brings(
+        &mut session,
+        &[weld, family],
+        &[(weld, 1), (family, 2), (on, 1)],
+    );
+}
+
+/// **A second version of a plate the group holds is not listed over the
+/// first**: a fillet of the plate, beside another fillet of it, or beside
+/// the plate united with one bolt of a pattern.
+///
+/// Red if a press on the second lists both: one plate, twice.
+#[test]
+fn a_second_version_of_a_plate_is_not_listed_over_the_first() {
+    let mut both = Vec::new();
+    for welded in [false, true] {
+        let (mut session, plate, bolt) = plate_and_bolt("r9783d-versions");
+        let copy = placed(&mut session, bolt, "bolt");
+        rest_in(&mut session, copy, bolt, plate, plate);
+        let first = if welded {
+            let family = family_of(&mut session, copy, 3);
+            united(
+                &mut session,
+                vec![BodyRead::plain(Operand::Node(plate)), member(family, 1)],
+            )
+        } else {
+            filleted(&mut session, plate, 0.001).expect("a fillet")
+        };
+        let second = filleted(&mut session, plate, 0.0005).expect("a fillet");
+        did(
+            &mut session,
+            SessionOp::AddToProduct {
+                node: first,
+                body: None,
+            },
+        );
+        let _ = session.perform(SessionOp::AddToProduct {
+            node: second,
+            body: None,
+        });
+        session.pump();
+        let listed = entries(session.committed_doc());
+        if listed.contains(&first) && listed.contains(&second) {
+            both.push(welded);
+        }
+    }
+    assert!(both.is_empty(), "both versions listed, welded: {both:?}");
+}
+
+/// **A mated pair stays one group when a cut is made of what they were
+/// made from**: the plate and the bolt on it each filleted, then the bolt
+/// before its fillet cut out of the plate before its own.
+///
+/// Red if the cut, a third body, takes the two fillets apart.
+#[test]
+fn a_cut_of_the_originals_does_not_take_two_fillets_apart() {
+    let (mut session, plate, bolt) = plate_and_bolt("r9783d-originals-cut");
+    let copy = placed(&mut session, bolt, "bolt");
+    rest_in(&mut session, copy, bolt, plate, plate);
+    strangers(&mut session, plate);
+    let base = filleted(&mut session, plate, 0.0005).expect("a fillet");
+    let on = filleted(&mut session, copy, 0.0005).expect("a fillet");
+    let pair = [(base, 1), (on, 1)];
+    one_press_brings(&mut session, &[base, on], &pair);
+    let op = common::named(
+        &session,
+        BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![copy.into()],
+        },
+    );
+    let cut = did(&mut session, op).expect("a cut");
+    assert!(!session.run_standing().lacks(cut), "it builds");
+    let said: Vec<_> = [base, on, cut]
+        .into_iter()
+        .map(|node| act_on(&mut session, node, None).expect("a body"))
+        .map(|act| (act.named, act.held))
+        .collect();
+    let together = said[..2]
+        .iter()
+        .all(|(named, held)| held.is_none() && *named == said[0].0 && named.contains(" and "));
+    assert!(together, "{said:#?}");
+    one_press_brings(&mut session, &[base, on], &pair);
+}

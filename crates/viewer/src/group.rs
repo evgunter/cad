@@ -6,16 +6,19 @@
 //!
 //! **Membership is read off the mates**: every placement in the space
 //! whose mates read a body there stands with that body, and what stands
-//! with either stands with both. A datum joins nobody, and neither does a
-//! mate between two bodies one feature has taken both of. Each is read as the drawn body it has
-//! become ([`Doc`] order: the fillet of the elbow, not the elbow), one
-//! body for each mate: where a body became several, the one clicked. A
-//! `⊔` in the space that lists one of them is the group's own, and what
+//! with either stands with both. A datum joins nobody, and neither does
+//! a mate one side of which has nothing left outside the body of a
+//! feature that took both. Each is read as the drawn body it has become
+//! ([`Doc`] order: the fillet of the elbow, not the elbow), one body
+//! for each mate: where a body became several, the one clicked, and no
+//! question where other mates hold all of them together. A `⊔` in the
+//! space that lists one of them is the group's own, and what
 //! it lists is in the group whatever the mates say.
 //!
 //! **A group holds each body once, as the latest body it has become**:
 //! an entry of the `⊔`, or of a `⊔` it lists, whose body a feature has
-//! taken since is the same member, read as that feature's result
+//! taken since is the same member, read as that feature's result, and so
+//! is an entry that is another version of the body clicked
 //! ([`Group::replaced`]).
 //!
 //! What writes a group is the product's door
@@ -590,7 +593,10 @@ impl AsNow {
                 (Some(only), Some(one)) => only.contains(&one),
                 (None, _) | (Some(_), None) => true,
             });
-            if !taken {
+            // Another version of the body clicked, which takes its place.
+            let version =
+                piece.is_none() && body != clicked && versions_of_one(doc, standing, body, clicked);
+            if !taken && !version {
                 let new = match (doc.operation_of(body), one) {
                     _ if piece.is_some() => {
                         let new = piece.is_some_and(|piece| {
@@ -627,6 +633,7 @@ impl AsNow {
             }
             changed = true;
             let now: BTreeSet<VarId> = match one {
+                _ if version => BTreeSet::from([clicked]),
                 None => listed_as(doc, standing, body, clicked)?,
                 Some(one) => takers
                     .iter()
@@ -644,10 +651,13 @@ impl AsNow {
                     }
                 }
             }
-            self.replaced.push(Replaced {
+            let replaced = Replaced {
                 was: body,
                 now: now.into_iter().collect(),
-            });
+            };
+            if !self.replaced.contains(&replaced) {
+                self.replaced.push(replaced);
+            }
         }
         let holds = !entries.is_empty();
         // A list with nothing left is dropped by the one that lists it.
@@ -745,7 +755,7 @@ fn copies_in_world(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<VarId> 
 }
 
 /// **`body` and every body in `space` mated to it**, at any remove, each
-/// as the one drawn body the mate reaches ([`reached`]), in document
+/// as the one drawn body the mate reaches ([`the_one_meant`]), in document
 /// order; `body` alone where nothing is mated to it.
 fn mated_with(
     doc: &Doc<ProfileProgram>,
@@ -756,7 +766,7 @@ fn mated_with(
 ) -> Result<BTreeSet<VarId>, Several> {
     // Each mate in the space with the bodies it holds together, and what
     // of it no click has said.
-    let mut together: Vec<(BTreeSet<VarId>, Vec<Several>)> =
+    let mates: Vec<(BTreeSet<VarId>, Vec<Several>)> =
         doc.placements()
             .into_iter()
             .filter(|&placement| doc.node_space(placement) == Some(space))
@@ -774,38 +784,103 @@ fn mated_with(
             })
             .flatten()
             .collect();
-    let (mut group, unsaid) = match reached(doc, standing, body, body, lists) {
-        Ok(now) => (now, None),
-        Err(several) => (several.now.iter().copied().collect(), Some(several)),
+    let (together, open) = settled(mates);
+    let with = |bodies: BTreeSet<VarId>| -> BTreeSet<VarId> {
+        let held = together.iter().filter(|held| !held.is_disjoint(&bodies));
+        held.flatten().copied().chain(bodies.clone()).collect()
     };
-    let mut alone = true;
-    while let Some(at) = together.iter().position(|(said, unsaid)| {
-        !said.is_disjoint(&group)
-            || unsaid
-                .iter()
-                .any(|several| several.now.iter().any(|now| group.contains(now)))
-    }) {
-        alone = false;
-        let (said, unsaid) = together.swap_remove(at);
-        if let Some(several) = unsaid.into_iter().next() {
-            return Err(several);
+    let group = match the_one_meant(doc, body, become_of(doc, standing, body), body, lists) {
+        Ok(now) => with(now),
+        Err(several) => {
+            let now: BTreeSet<VarId> = several.now.iter().copied().collect();
+            match together.iter().find(|held| now.is_subset(held)) {
+                Some(held) => held.clone(),
+                None if together.iter().any(|held| !held.is_disjoint(&now))
+                    || open.iter().any(|at| at.meets(&now)) =>
+                {
+                    return Err(several);
+                }
+                None => return Ok(BTreeSet::from([body])),
+            }
         }
-        group.extend(said);
-    }
-    match unsaid {
-        Some(several) if !alone => Err(several),
-        Some(_) => Ok(BTreeSet::from([body])),
+    };
+    match open.into_iter().find(|at| at.meets(&group)) {
+        Some(Open { several, .. }) => Err(several),
         None => Ok(group),
     }
+}
+
+/// **A mate that reaches a body that has become several, which nothing
+/// says one of.**
+struct Open {
+    /// The bodies it holds, whichever is meant.
+    said: BTreeSet<VarId>,
+    /// The question.
+    several: Several,
+}
+
+impl Open {
+    /// Whether it holds one of `bodies`, or may.
+    fn meets(&self, bodies: &BTreeSet<VarId>) -> bool {
+        !self.said.is_disjoint(bodies) || self.several.now.iter().any(|now| bodies.contains(now))
+    }
+}
+
+/// **The bodies `mates` hold together, set by set, and the questions that
+/// are left.** Which of several bodies a mate reaches is no question where
+/// other mates hold all of them together: each answer is the same group.
+fn settled(mut mates: Vec<(BTreeSet<VarId>, Vec<Several>)>) -> (Vec<BTreeSet<VarId>>, Vec<Open>) {
+    let mut together: Vec<BTreeSet<VarId>> = Vec::new();
+    loop {
+        for (said, _) in &mates {
+            let mut joined = said.clone();
+            together.retain(|held| {
+                let apart = held.is_disjoint(&joined);
+                if !apart {
+                    joined.extend(held);
+                }
+                apart
+            });
+            if !joined.is_empty() {
+                together.push(joined);
+            }
+        }
+        let mut answered = false;
+        for (said, unsaid) in &mut mates {
+            unsaid.retain(|several| {
+                let one = together
+                    .iter()
+                    .any(|held| several.now.iter().all(|now| held.contains(now)));
+                if one {
+                    said.extend(&several.now);
+                    answered = true;
+                }
+                !one
+            });
+        }
+        if !answered {
+            break;
+        }
+    }
+    let open = mates
+        .into_iter()
+        .filter_map(|(said, unsaid)| {
+            let several = unsaid.into_iter().next()?;
+            Some(Open { said, several })
+        })
+        .collect();
+    (together, open)
 }
 
 /// **The drawn bodies a mate between the two `sides` holds together, for
 /// a click on `clicked`**, and what of them the click does not say.
 ///
-/// `None` for a mate inside one body, a feature having taken both sides.
-/// Where that feature took one member of a family, the mate still holds
-/// the others: every body the family has become but that feature's, with
-/// what the other side reaches.
+/// A side is what it has become outside the features that took both. A
+/// mate with a side that has nothing left there is inside that feature's
+/// body, and is `None`. Where that feature took one member of a family,
+/// the mate still holds the others: every body the family has become but
+/// that feature's, with what the other side reaches, that feature's body
+/// among it.
 fn held_together(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
@@ -813,54 +888,55 @@ fn held_together(
     clicked: VarId,
     lists: &[RecipeNodeId],
 ) -> Option<(BTreeSet<VarId>, Vec<Several>)> {
-    let [a, b] = sides.map(|side| become_of(doc, standing, side));
-    let shared: BTreeSet<VarId> = a.intersection(&b).copied().collect();
-    // What a side has left of each family the shared body took members of.
-    let others = |side: &BTreeSet<VarId>| -> BTreeSet<VarId> {
+    let became = sides.map(|side| become_of(doc, standing, side));
+    let shared = &became[0] & &became[1];
+    // What each side has left of a family the shared body took members of.
+    let others = became.each_ref().map(|side| -> BTreeSet<VarId> {
         side.difference(&shared)
             .map(|&body| become_of(doc, standing, body))
             .filter(|now| !now.is_disjoint(&shared))
             .flatten()
             .filter(|now| !shared.contains(now))
             .collect()
-    };
-    let left = [others(&a), others(&b)];
-    if !shared.is_empty() && left.iter().all(BTreeSet::is_empty) {
-        return None;
-    }
+    });
+    let took_members = others.iter().any(|others| !others.is_empty());
     let mut said = BTreeSet::new();
     let mut unsaid = Vec::new();
-    if left.iter().all(|left| !left.is_empty()) {
-        said.extend(shared);
+    if others.iter().all(|others| !others.is_empty()) {
+        said.extend(&shared);
     }
-    for (side, left) in sides.into_iter().zip(left) {
-        if left.is_empty() {
-            match reached(doc, standing, side, clicked, lists) {
+    for ((side, now), others) in sides.into_iter().zip(became).zip(others) {
+        let now = if took_members { now } else { &now - &shared };
+        if now.is_empty() {
+            return None;
+        }
+        if others.is_empty() {
+            match the_one_meant(doc, side, now, clicked, lists) {
                 Ok(now) => said.extend(now),
                 Err(several) => unsaid.push(several),
             }
         } else {
-            said.extend(left);
+            said.extend(others);
         }
     }
     Some((said, unsaid))
 }
 
-/// **The drawn body a mate on `var` reaches, for a click on `clicked`**:
-/// the one `var` has become; where it became several, the one clicked,
-/// else those one of the `⊔`s `lists` holds, whose list is the group.
+/// **The drawn body a mate on `var` reaches, for a click on `clicked`**,
+/// `now` being what `var` has become: the one; where they are several, the
+/// one clicked, else those one of the `⊔`s `lists` holds, whose list is
+/// the group.
 ///
 /// # Errors
 ///
 /// [`Several`] where neither says which.
-fn reached(
+fn the_one_meant(
     doc: &Doc<ProfileProgram>,
-    standing: &RunStanding,
     var: VarId,
+    now: BTreeSet<VarId>,
     clicked: VarId,
     lists: &[RecipeNodeId],
 ) -> Result<BTreeSet<VarId>, Several> {
-    let now = become_of(doc, standing, var);
     if now.len() < 2 {
         return Ok(now);
     }
@@ -1007,6 +1083,71 @@ fn listed_as(
         }
     }
     Ok(drawn)
+}
+
+/// **Whether the drawn bodies `a` and `b` are two versions of one body**:
+/// the ways to them part at a body two features each took, whole or in the
+/// same member. A split's halves part at one feature, and are two bodies.
+fn versions_of_one(doc: &Doc<ProfileProgram>, standing: &RunStanding, a: VarId, b: VarId) -> bool {
+    let [from_a, from_b] = [a, b].map(|body| made_from(doc, standing, body));
+    from_a.intersection(&from_b).any(|&at| {
+        // The features that took it, each with which of the two it is on
+        // the way to.
+        let ways: Vec<_> = takers(doc, standing, at)
+            .into_iter()
+            .filter(|&(taker, _)| keeps(doc, taker, at))
+            .map(|(taker, only)| {
+                let leads = [&from_a, &from_b]
+                    .map(|from| doc.outputs(taker).iter().any(|out| from.contains(out)));
+                (only, leads)
+            })
+            .collect();
+        ways.iter().enumerate().any(|(i, (only, to))| {
+            ways.iter().skip(i + 1).any(|(theirs, other)| {
+                let same = match (only, theirs) {
+                    (Some(only), Some(theirs)) => !only.is_disjoint(theirs),
+                    _ => true,
+                };
+                same && to != other && (to[0] && other[1] || to[1] && other[0])
+            })
+        })
+    })
+}
+
+/// `body`, and every body in its space whose material it holds.
+fn made_from(doc: &Doc<ProfileProgram>, standing: &RunStanding, body: VarId) -> BTreeSet<VarId> {
+    let mut found = BTreeSet::new();
+    let mut next = vec![body];
+    while let Some(at) = next.pop() {
+        if !found.insert(at) {
+            continue;
+        }
+        let Some(node) = doc.operation_of(at) else {
+            continue;
+        };
+        let read = crate::world::takes(doc, node)
+            .into_iter()
+            .flat_map(|(taken, _)| doc.outputs(taken));
+        let repeated = doc
+            .copied_read(node)
+            .map(|read| doc.through_sources(read).read);
+        next.extend(read.chain(repeated).filter(|&from| {
+            keeps(doc, node, from)
+                && takers(doc, standing, from)
+                    .iter()
+                    .any(|&(taker, _)| taker == node)
+        }));
+    }
+    found
+}
+
+/// Whether what the feature `taker` makes holds the material of `at`,
+/// which it reads: a subtract's tool is not in its result.
+fn keeps(doc: &Doc<ProfileProgram>, taker: RecipeNodeId, at: VarId) -> bool {
+    match doc.node(taker) {
+        Some(Node::Subtract { from, .. }) => drawn_as(doc, from.read) == Some(at),
+        _ => true,
+    }
 }
 
 /// The features in `var`'s space with a value that read it as a body,

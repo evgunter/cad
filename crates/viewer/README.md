@@ -3663,15 +3663,22 @@ own box takes out the whole group.
 
 Bodies are mated together where a mate of one reads the other. Two mated
 to one datum alone are not, and enter the world each by its own press;
-nor are two a feature has since taken both of, whose mate is inside that
-feature's body. Where it took one member of a pattern, the others are
+nor are two a feature has since taken both of, where one of them is
+nothing outside that feature's body: the mate is inside it. Where both
+are still drawn outside it, as when the plate and the bolt each have a
+fillet and the originals are also cut one from the other, the fillets
+are mated still. Where it took one member of a pattern, the others are
 mated still, to what it made.
 
 A member is the drawn body it has become: a fillet of the elbow, a
 pattern's whole family, and not the elbow. A group holds each body once,
 so a listed body that has since become another is the same member: the
 press re-points its entry in place, and the control says which body
-replaces which. Taking out the last member
+replaces which. Two features that each took one body made two versions
+of it, and a group holds one: a press on the other puts it in the place
+of the one listed, and the control says so in the same words. A split's
+halves, and features that took different members of a pattern, are
+bodies of their own and stand together. Taking out the last member
 but one leaves a `⊔` of that one behind the same placement, so nothing
 that names the group's copy moves and adding the body back is the same
 press again; taking out the last takes the group's copy out of the
@@ -3689,7 +3696,9 @@ does not say which of several is meant there is no button, and the words
 name them and say which to click: a member the world holds twice, where
 the click is on neither copy, or a body mated to that has since become
 several, where it is on none of them (a mate reaches one drawn body, and
-the `⊔`'s own list says which once it holds one).
+the `⊔`'s own list says which once it holds one). It asks only where the
+answers differ: where other mates hold all the several together, any of
+them brings the same group, and the press brings it.
 
 **A button that answers a fault clears it.** It asks its own act's check
 first, as the re-point offer does, and is drawn only where one press
