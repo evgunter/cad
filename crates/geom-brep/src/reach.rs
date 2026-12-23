@@ -197,9 +197,9 @@ impl<'r, T: Real> ReachBounds<'r, T> {
 
     /// The narrower face's run from above: the faces' own; for a reach
     /// handed none, the reach's, or where nothing bounds that, the fold's
-    /// arm, the reach such a door is levered at. Where nothing bounds the
-    /// faces', or a cover's bound is not finite, no two points of a model stand farther apart than the
-    /// session box's corners.
+    /// arm, the reach such a door is levered at. No two points of a model
+    /// stand farther apart than the session box's corners, which bound it
+    /// where nothing else does, or where a cover's bound is not finite.
     pub(crate) fn run_above(self) -> Lever<T> {
         let read = match (self.across, self.above) {
             (Some(read), _) | (None, Above::Across(read)) => read.above(),
@@ -207,8 +207,9 @@ impl<'r, T: Real> ReachBounds<'r, T> {
             (None, Above::Lazy(read)) => read.above(),
             (None, Above::Missing) => self.cap,
         };
+        let most = crate::extent::across_the_session_box();
         read.filter(|run| run.length().is_bounded())
-            .unwrap_or_else(crate::extent::across_the_session_box)
+            .map_or(most, |run| run.min(most))
     }
 
     /// The reach folded with an arm the reading also levers at (a
