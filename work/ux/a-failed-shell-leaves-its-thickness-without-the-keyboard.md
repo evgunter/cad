@@ -2,11 +2,12 @@
 id: a-failed-shell-leaves-its-thickness-without-the-keyboard
 kind: issue
 title: after Commit shell builds, its thickness has the keyboard; after it fails, nothing has, and the number typed next is lost
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open]
+branch: ux/small-ends
 ---
 
 ## Finding
