@@ -1256,7 +1256,8 @@ impl DrawnBody {
     /// node and names no body at all; answering `body: 0` for it would
     /// be a guess, and precisely on the multi-body nodes where the
     /// narrowing matters it would be the wrong one. So it answers
-    /// `None` and the affordance that needs a body says what it wants.
+    /// `None`; an affordance that needs a body asks the pick index
+    /// whether the node draws only one, or says what it wants.
     pub fn of_selection(selection: &Selection) -> Option<Self> {
         match selection {
             Selection::Edge(EdgeSelection { node, body, .. })
