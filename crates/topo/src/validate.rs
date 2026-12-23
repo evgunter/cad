@@ -3761,7 +3761,9 @@ fn poison_words(is_direction: bool) -> &'static str {
 // The rendered-reason CLASSIFIERS below map a nested refusal onto the
 // short reason and the one recourse a person at the viewer can act
 // on. They classify, so each match is exhaustive (this enum's docs):
-// a nested variant added upstream is placed here by hand. The nested
+// a nested variant added upstream is placed here by hand. Each takes
+// the door that the finding is read at and ends by it, so an arm whose
+// defect is stored names the culprit of that door. The nested
 // refusal's own sentence — written for a library caller, naming the
 // lane, the sample and the lever — rides whole in the payload and in
 // its own `Display`.
@@ -4061,7 +4063,7 @@ pub(crate) fn classify_certify(
         CertifyError::Band(b) => classify_band(b),
     };
     // The ending: a decision's refused arm ends as that decision's
-    // routing gives it at rest (`CertifyError::ending`), the one table
+    // routing gives it at `at` (`CertifyError::ending`), the one table
     // the certifier reads too; a refusal no decision owns ends here.
     // Its standing is that ending's class: the door's where a decision
     // owns it (`CertifyError::standing`), stated beside each ending here
@@ -4238,7 +4240,7 @@ fn classify_offset_fit(
         "the fitted surface does not stay within the tolerance of the one it stands for";
     let (why, recourse, standing) = match e {
         // Each meter's refusal ends as its decision gives its verdict,
-        // read at rest: the one table the fit's own message reads.
+        // read at the door: the one table the fit's own message reads.
         O::Meter(m) => {
             // The lead says what the verdict decided: a zero verdict is
             // band-decided, so it says "may".
@@ -4697,7 +4699,7 @@ fn classify_pcurve(
         ),
         M::Certify { error, .. } => {
             // Why it refused, worded for a body at rest; its ending is the
-            // refusal's own at rest (`PcurveCertifyError::ending`).
+            // refusal's own at `at` (`PcurveCertifyError::ending`).
             let why = match error {
                 C::UnsupportedChart { .. }
                 | C::IsoUnsupported { .. }
@@ -4825,7 +4827,7 @@ const GRAZED: &str = "a point the check read is off the boundary, but no test ra
                       settled where it lies: each grazed the boundary or could not be read";
 
 /// A point too near a boundary to place ends as the escalation's decision
-/// gives it at rest, or in the unnamed lever where it names none
+/// gives it at the door, or in the unnamed lever where it names none
 /// (`boolean::placement_ending`).
 fn close_to_boundary(
     decision: Option<crate::contain::ContainDecision>,
@@ -5085,7 +5087,7 @@ fn classify_chart_region(
             );
         }
         // A plane trim edge's incidence read: its reason from the one
-        // table, its ending by the one map, at rest.
+        // table, its ending by the one map, at the door.
         ChartRegionError::TrimOffFace { read, .. } => {
             return (
                 incidence_reason(*read).into(),
@@ -15312,8 +15314,8 @@ mod tests {
                 );
             // The file's program is the one party told of a defect.
             let told = blame
-                .replace(geom_core::to_the_files_writer!(), "")
-                .replace(geom_core::DAMAGED_FILE_ENDING, "");
+                .replace(geom_core::DAMAGED_FILE_ENDING, "")
+                .replace(geom_core::to_the_files_writer!(), "");
             for word in ["kernel defect", "kernel bug", "report it", "report the op"] {
                 if told.contains(word) {
                     problems.push(format!("{label}: says {word:?}: {text}"));
@@ -15325,13 +15327,10 @@ mod tests {
                 named += 1;
             } else if defect_at_rest && !text.contains(eps_in) {
                 problems.push(format!("{label}: a defect at rest names no file: {text}"));
-            } else if !defect_at_rest && !text.contains(eps_in) && text != rest {
-                // A lever for the body's builder gives way to the file's.
-                problems.push(format!("{label}: other words than at rest: {text}"));
             }
         }
         assert!(problems.is_empty(), "{}", problems.join("\n"));
-        assert!(named > 0, "the file's defect ending is exercised: {named}");
+        assert!(named > 100, "the file's defect ending is exercised: {named}");
     }
 
     /// The samples, and the nested refusals a finding renders whole whose

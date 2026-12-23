@@ -296,11 +296,12 @@ fn each_cause_of_an_unread_area_is_its_own_finding() {
         let reason = cause.reason(|| Undecidable::ThinInBand);
         area_unread_finding(a, b, &cause, reason)
     };
-    let undecidable = |what, reason| ValidationError::CensusUndecidable {
+    let undecidable = |what: &'static str, reason| ValidationError::CensusUndecidable {
         a: EntityId::Face(a),
         b: EntityId::Face(b),
         what,
-        fault: None,
+        // A normal the kernel cannot read is its own defect.
+        fault: (what == FLUSH_NORMAL_FAULT).then_some(geom_core::Culprit::Kernel),
         reason,
     };
     for (unread, want) in [

@@ -9454,6 +9454,23 @@ fn witness_too_close(decision: Option<crate::LoopDecision>) -> &'static str {
         .map_or("", |(_, sentence)| sentence.as_str())
 }
 
+/// `said`, a reason's own words, with the ending at `at` of the culprit
+/// it names, where it is a defect.
+fn ended_as(
+    said: std::borrow::Cow<'static, str>,
+    fault: Option<geom_core::Culprit>,
+    at: Option<geom_brep::recourse::ReadAt>,
+) -> std::borrow::Cow<'static, str> {
+    match fault {
+        Some(own) => format!(
+            "{said}. {}",
+            geom_brep::recourse::own_defect_ending(own, at)
+        )
+        .into(),
+        None => said,
+    }
+}
+
 impl Undecided {
     /// Whether arm 1 raises it, on a face pair; arm 2 raises the rest,
     /// on a solid pair.
@@ -9468,7 +9485,8 @@ impl Undecided {
         matches!(self, Self::Touch(_) | Self::CurvedTouch)
     }
 
-    /// The reason and its recourse, as the finding renders them.
+    /// The reason and its recourse, as the finding renders them; a
+    /// defect's ending follows it, by the door ([`Self::fault`]).
     ///
     /// "Until their bounding boxes no longer overlap" is the distance
     /// that clears a pair: arm 1 examines only faces within each
@@ -9962,7 +9980,8 @@ impl TouchUnread {
 
     /// **The backstop's sentence for a touch left unread**, as a
     /// [`Undecided::Touch`] finding renders it: the touch, why it was
-    /// not read, and the recourse, each reason's own. A reason the
+    /// not read, and the recourse, each reason's own; a defect's ending
+    /// follows it ([`Self::fault`]). A reason the
     /// backstop never waits on as a touch, a corrupt body or a lone-vertex
     /// loop ([`Self::undecided`]), renders as that reason's
     /// [`Undecided::CorruptInstance`] or [`Undecided::LoneLoop`].
@@ -10064,7 +10083,7 @@ impl TouchUnread {
         self,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> std::borrow::Cow<'static, str> {
-        self.ended(self.at_rest_on_line().0, at)
+        ended_as(self.at_rest_on_line().0, self.fault(), at)
     }
 
     /// [`Self::sentence_on_line`] with its standing at rest, chosen
@@ -10104,23 +10123,7 @@ impl TouchUnread {
         self,
         at: Option<geom_brep::recourse::ReadAt>,
     ) -> std::borrow::Cow<'static, str> {
-        self.ended(self.at_rest().0, at)
-    }
-
-    /// `said` with its defect's ending at `at`, where the reason is one.
-    fn ended(
-        self,
-        said: std::borrow::Cow<'static, str>,
-        at: Option<geom_brep::recourse::ReadAt>,
-    ) -> std::borrow::Cow<'static, str> {
-        match self.fault() {
-            Some(own) => format!(
-                "{said}. {}",
-                geom_brep::recourse::own_defect_ending(own, at)
-            )
-            .into(),
-            None => said,
-        }
+        ended_as(self.at_rest().0, self.fault(), at)
     }
 
     /// The culprit a reason that is a defect names at every run door,

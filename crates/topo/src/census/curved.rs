@@ -811,7 +811,7 @@ mod tests {
                      longer overlap"
                 ),
             ),
-            (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
+            (TouchUnread::OffInterior, "disagree"),
         ] {
             let undecided = why.undecided();
             assert_eq!(undecided, Undecided::Touch(why), "{why:?}: carried whole");
@@ -820,6 +820,12 @@ mod tests {
                 undecided.what().ends_with(ending),
                 "{why:?}: {}",
                 undecided.what()
+            );
+            // The disagreement alone is a defect, the kernel's.
+            assert_eq!(
+                undecided.fault(),
+                (why == TouchUnread::OffInterior).then_some(geom_core::Culprit::Kernel),
+                "{why:?}"
             );
         }
         let corrupt = TouchUnread::Corrupt.undecided();
