@@ -1270,6 +1270,12 @@ failure-output = "immediate-final"
 # and five members of each, every point's side read on all of them. The
 # hosted kernel shard's time (run 51323065964):
 #   1.24 s  topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
+# Two sweeps over the bar for any fast-set row on main as it stands (probes
+# 51418951466 and 51421921671 on main, and PR 10061's kernel shard, run
+# 51411320112). The second draws its poses from the run's seed: 1.41 to
+# 2.92 s over eight pinned ones:
+#   1.56 s  geom-brep contact::tests::a_class_read_along_a_row_holds_at_its_points
+#   2.92 s  geom-brep pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance
 # Tier 3's kept runs held to the same reference at every slot of three
 # bodies, at both scalars (a local debug run):
 #    3.36 s  sweep::all self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover
@@ -2886,6 +2892,7 @@ not (
   (binary_id(sweep::all) & test(=face_face_touch::a_record_whose_faces_the_op_divides_lands_on_the_pair_holding_its_line)) |
   (binary_id(sweep::all) & (test(=an_edge_on_a_ruling_lying_in_its_own_face::a_keel_on_a_cylinders_ruling_through_its_face_refuses_at_tier_3_prime) | test(=an_edge_on_a_ruling_lying_in_its_own_face::a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime))) |
   (binary_id(sweep::all) & test(=a_split_edge_joins_back_on_its_carrier::each_analytic_kind_joins_back_exactly_across_a_grid_of_splits)) |
+  (binary_id(geom-brep) & (test(=contact::tests::a_class_read_along_a_row_holds_at_its_points) | test(=pcurve_cache::limb_bound_rows::limb_twos_bound_is_over_the_true_distance))) |
   (binary_id(sweep::all) & test(=band_turn_overrun_chamfer::the_sweep_fills_concave_overruns)) |
   (binary_id(sweep::all) & test(=holdings_of_a_sunk_boss::a_bar_over_a_sunk_boss_holds_both_wall_halves_in_every_order)) |
   (binary_id(sweep::all) & test(=holdings_of_a_sunk_boss::two_bars_over_a_sunk_boss_leave_each_wall_piece_one_half_in_every_order)) |
