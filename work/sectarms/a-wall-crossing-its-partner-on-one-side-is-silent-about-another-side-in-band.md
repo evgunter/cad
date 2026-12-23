@@ -1,7 +1,7 @@
 ---
 id: a-wall-crossing-its-partner-on-one-side-is-silent-about-another-side-in-band
 kind: issue
-title: a NURBS wall that meets its partner elsewhere says nothing of a side or corner that comes within the escalation band of it: the section reaches or lists its other components
+title: a NURBS wall that meets its partner elsewhere says nothing of a corner, or of part of a side, that comes within the escalation band of it: the section reaches or lists its other components
 status: open
 priority: P2
 cost: M
@@ -12,6 +12,13 @@ Found while closing
 `a-walls-side-or-corner-approach-in-band-that-the-sweep-reads-regular-answers-the-certified-empty`,
 whose fix reads the wall's sides only where the section would be the
 certified empty.
+
+## What is left
+
+A side whose whole length lies in the band and that the wall leaves outward
+escalates whatever else the section holds (`sides::none_undecided`, asked of
+the sides `BoundaryPass::undecided` names). What follows is still true of a
+corner, and of a side that is in band along part of its length.
 
 ## What happens
 
