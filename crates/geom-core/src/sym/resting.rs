@@ -159,8 +159,8 @@ impl Rests {
                 return Self::LOST;
             };
             let mut zeros = Vec::new();
-            for (node, enclosure, rests) in entries {
-                zeros.push((node, enclosure));
+            for (zero, rests) in entries {
+                zeros.push(zero);
                 match list.rests.zeros(rests) {
                     Some(more) => zeros.extend_from_slice(more),
                     None => return Self::LOST,

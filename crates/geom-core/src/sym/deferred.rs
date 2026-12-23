@@ -61,13 +61,13 @@ impl Deferred {
     /// **Every Zero `first` stands on**, in [`discharge`]'s order, each
     /// with what its value rests on; `None` where one is no entry of this
     /// session's.
-    pub(super) fn under(&self, first: Pending) -> Option<Vec<(SymId, Option<(f64, f64)>, Rests)>> {
+    pub(super) fn under(&self, first: Pending) -> Option<Vec<(Zero, Rests)>> {
         let mut zeros = Vec::new();
         let mut stack = vec![first];
         while let Some(next) = stack.pop() {
             match next {
                 Pending::Proven => {}
-                Pending::Zero(node, enclosure, rests) => zeros.push((node, enclosure, rests)),
+                Pending::Zero(node, enclosure, rests) => zeros.push(((node, enclosure), rests)),
                 Pending::Both(a, b) => {
                     stack.extend([*self.entries.get(&a)?, *self.entries.get(&b)?]);
                 }
@@ -237,7 +237,7 @@ fn zeros_of(margin: MarginDiag) -> Option<Vec<Zero>> {
         let slot = s.borrow();
         let list = slot.as_ref()?.deferred.as_ref()?;
         let zeros = list.under(first)?;
-        Some(zeros.into_iter().map(|(node, at, _)| (node, at)).collect())
+        Some(zeros.into_iter().map(|(zero, _)| zero).collect())
     })
 }
 

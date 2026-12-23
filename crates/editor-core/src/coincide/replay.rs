@@ -781,9 +781,9 @@ fn carrier_verdict(
     match one_cylinder((a_in, fa), (b_in, fb), wanted, band, stated) {
         None => kernel(),
         Some(Ok(read)) => Some(Ok(read)),
-        Some(Err((component, why, read))) => match kernel() {
+        Some(Err(left)) => match kernel() {
             Some(Ok(read)) => Some(Ok(read)),
-            _ => Some(Err(CarrierFail::Left(component, why, read))),
+            _ => Some(Err(left)),
         },
     }
 }
@@ -819,7 +819,7 @@ fn one_cylinder(
     wanted: CarrierRelation,
     band: Band,
     stated: bool,
-) -> Option<Result<Rests, (Component, Unestablished, Option<Rests>)>> {
+) -> Option<Result<Rests, CarrierFail>> {
     use geom_brep::CarrierDesc::Cylinder;
     let (
         Some(Cylinder {
@@ -857,7 +857,7 @@ fn one_cylinder(
             Ok(Some(data)) => data,
             Ok(None) => unreachable!("two faces on cylinders read a cylinder pair's data"),
             Err(unread) => {
-                return Some(Err((
+                return Some(Err(CarrierFail::Left(
                     Component::Axis,
                     Unestablished::ExtentUnread(unread),
                     None,
@@ -893,7 +893,7 @@ fn one_cylinder(
     }
     Some(match (left, stands) {
         (None, Some(stands)) => Ok(stands),
-        (Some((component, why)), stands) => Err((component, why, stands)),
+        (Some((component, why)), stands) => Err(CarrierFail::Left(component, why, stands)),
         (None, None) => unreachable!("a component not read is left"),
     })
 }
