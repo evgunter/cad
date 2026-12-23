@@ -5654,3 +5654,12 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - **Cost where both certify:** other tube arcs 34 to 89 s against 3 to 7 s, `pin_in_bore` 32 to 57 s against 3 to 7 s.
 - **Ruled: sample real widths now,** before the fixes. The pin and the tubes fail for want of precision, not because the lanes part, and ±ε/16 hides most of that class. About 15 cheap documents at 1e-4, listing the predicates that escalate at each node. **The result decides whether the deletion is a unit with blockers or a program of its own**, and if the second, that goes to Ev.
 - The deletion's causes so far: the lofts (9839), the corner's gap, the solid rays (9850), the foot's reading, the pin's census, the tubes' end run; and `kitchen_sink`'s seven, not yet named.
+
+**2026-12-23 02:25Z — The pin's census traced: four causes, none of them the turn. Two fixes approved.** Rows on `boxfinish/a-turned-pins-census-over-a-real-box`.
+- **Correction:** the test row boxes the radius alone, and only 4 `curve_pair_pose_one_curve` readings refuse it. The other 48 of the 52 came from a harness that boxes every number in the document.
+- **1, the rim:** `Statement::round` asks `Real::same_value`, which `Sym` always answers false, so a circle is compared as an ellipse at the drive's scalar. **Approved: a circle is round by its kind.** The equal-axes ellipse keeps the split and gets its own row. This is the class logged earlier, `same_value` choosing a route.
+- **2, the crossing's length** is subtracted back out of its two stored ends. **Approved: the span holds its width.** Ev's PR 7852 line (no site re-spelled for the box's sake) stands clear of it: the length is a rounding, and the subtraction loses its digits at `f64` too (`[simple.conditioned]`).
+- **3, a conic's root read back against its own plane** (`curve_face_end_run_at`): to the tubes' lane, which has the same predicate.
+- **4, a seam in a face's plane** (`curve_carrier_gap`, first order in the box): new lane, `boxfinish/an-on-carrier-gap-over-a-box`, trace and proposal first. Tier set then.
+- **Prototype of 1 and 2 on the deletion:** pin and bore in one leaf at 1e-4 and 1e-3 on the radius, and the pin with all 22 numbers boxed. About four times main's time.
+- **Tier: single, FULL, letter M.**
