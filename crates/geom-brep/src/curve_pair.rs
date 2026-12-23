@@ -541,40 +541,47 @@ enum Ring {
     /// Decided past the band of every one.
     Out,
     /// Within the escalation width of one, at every member of a box. A
-    /// point reading in the band's gap is within it, and is carried: it
-    /// decides this much and not that the two are one point.
-    In(Option<Indeterminate>),
+    /// point reading in the band's gap is within it.
+    In,
     /// Neither: some member may stand past the band and another within it.
     /// A decided or in-band point reading is never open, since the gap
     /// itself is within the escalation. A poisoned reading is, the side that
     /// claims nothing.
-    Open(OpenRing),
+    Open(OpenDistance),
 }
 
-/// **An open ring's distances, off the log until its reader settles them**:
-/// they stand ([`Self::stands`], [`Self::refuses`]) where its answer or
-/// refusal rests on the point's place, and are superseded ([`Self::passed`]) where a later
-/// reading answers without it.
+/// **A distance read against the band's far edge** ([`far_edge`]), the
+/// escalation, short of which no two points read apart.
+#[derive(Debug)]
+enum FarEdge {
+    /// Decided past the band, with its reading.
+    Past(geom_core::Decided),
+    /// Short of the edge, at every member of a box: decided within the band's
+    /// zero, or in its gap. The reading, which says which.
+    Short(Result<geom_core::Decided, Indeterminate>),
+    /// Past it at some member, as far as the reading tells, and short of it
+    /// at another. A point reading is never open but a poisoned one.
+    Open(OpenDistance),
+}
+
+/// **Distances left open at the band's far edge, off the log until their
+/// reader settles them**: they stand ([`Self::stands`]) where its answer or
+/// refusal rests on them, and are superseded ([`Self::passed`]) where a later
+/// reading answers without them.
 #[must_use = "an open distance is on no log until it stands or is passed"]
 #[derive(Debug)]
-struct OpenRing {
+struct OpenDistance {
     first: Indeterminate,
     records: Vec<geom_core::k_stats::Detached>,
 }
 
-impl OpenRing {
-    /// The distances on the log, where another refusal or road is taken.
-    fn stands(self) {
+impl OpenDistance {
+    /// The distances on the log, and the first.
+    fn stands(self) -> Indeterminate {
         self.records
             .into_iter()
             .for_each(geom_core::k_stats::splice);
-    }
-
-    /// The refusal on the first of them, all on the log.
-    fn refuses(self) -> MeetFault {
-        let first = self.first;
-        self.stands();
-        MeetFault::Escalated(first)
+        self.first
     }
 
     /// The distances superseded: a later reading decided past them.
@@ -585,40 +592,49 @@ impl OpenRing {
     }
 }
 
-/// [`Ring`] about the meetings at `found`. A distance left open is no part
-/// of the answer where a later one puts the point in a ring, so its record
-/// waits for the rest. One in the gap answers [`Ring::In`] and stays on the
-/// log as undecided
+/// **Where a distance stands to the band's far edge**, on `row`. One in the
+/// gap answers [`FarEdge::Short`] and stays on the log as undecided
 /// (`work/cpair/a-ring-answered-from-the-gap-leaves-its-escalation-on-the-log.md`).
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a distance left open, held until its ring's reader settles it"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a distance left open, held until its reader settles it"
 )]
+fn far_edge<T: Decide>(row: &'static str, distance: geom_core::Margin<T>, band: Band) -> FarEdge {
+    let (read, record) =
+        geom_core::k_stats::detached(|| geom_core::k_stats::decide_reported(row, distance, band));
+    let edge = match read {
+        Err(first) if first.edge_reach().above => {
+            let records = vec![record];
+            return FarEdge::Open(OpenDistance { first, records });
+        }
+        Ok(past) if past.sign == geom_core::Sign::Positive => FarEdge::Past(past),
+        near => FarEdge::Short(near),
+    };
+    geom_core::k_stats::splice(record);
+    edge
+}
+
+/// [`Ring`] about the meetings at `found`: in it, short of the far edge
+/// ([`far_edge`]) from one. A distance left open is no part of the answer
+/// where a later one puts the point in a ring, so its record waits for the
+/// rest.
 fn ring<T: Decide>(
     found: impl IntoIterator<Item = Point3<T>>,
     point: Point3<T>,
     band: Band,
 ) -> Ring {
-    let mut open: Option<OpenRing> = None;
+    let mut open: Option<OpenDistance> = None;
     for m in found {
         let distance = geom_core::Margin::norm3(m - point);
-        let (read, record) = geom_core::k_stats::detached(|| {
-            geom_core::k_stats::decide("curve_pair_meet_same", distance, band)
-        });
-        match read {
-            Err(first) if first.edge_reach().above => {
-                let records = Vec::new();
-                let open = open.get_or_insert(OpenRing { first, records });
-                open.records.push(record);
-                continue;
-            }
-            Ok(geom_core::Sign::Positive) => geom_core::k_stats::splice(record),
-            Ok(geom_core::Sign::Zero | geom_core::Sign::Negative) | Err(_) => {
+        match (far_edge("curve_pair_meet_same", distance, band), &mut open) {
+            (FarEdge::Past(_), _) => {}
+            (FarEdge::Open(more), Some(open)) => open.records.extend(more.records),
+            (FarEdge::Open(first), None) => open = Some(first),
+            (FarEdge::Short(_), _) => {
                 if let Some(open) = open {
                     open.passed();
                 }
-                geom_core::k_stats::splice(record);
-                return Ring::In(read.err());
+                return Ring::In;
             }
         }
     }
@@ -887,11 +903,14 @@ impl<T: Decide> Found<T> {
             self.offer(c.point, || on_both(how).0, band);
             return;
         };
-        let ring = self.ring(c.point, band);
-        if matches!(ring, Ring::In(_)) {
-            how.supersede();
-            return;
-        }
+        let open = match self.ring(c.point, band) {
+            Ring::Out => None,
+            Ring::Open(open) => Some(open),
+            Ring::In => {
+                how.supersede();
+                return;
+            }
+        };
         let floor = geom_core::k_stats::decide_reported(
             "curve_pair_pose_closest",
             geom_core::Margin::of(bound.floor),
@@ -905,7 +924,7 @@ impl<T: Decide> Found<T> {
             })
         ) {
             how.supersede();
-            if let Ring::Open(open) = ring {
+            if let Some(open) = open {
                 open.passed();
             }
             return;
@@ -914,7 +933,7 @@ impl<T: Decide> Found<T> {
             (Ok(None), gap) => window_off(a, b, c, bound, (floor, gap), posed, band),
             (read, _) => read.map_err(MeetFault::from),
         };
-        self.keep(c.point, ring, read);
+        self.keep(c.point, open, read);
     }
 
     /// Where `point` stands to the ring of the meetings found.
@@ -931,26 +950,31 @@ impl<T: Decide> Found<T> {
         band: Band,
     ) {
         match self.ring(point, band) {
-            Ring::In(_) => {}
-            ring @ (Ring::Out | Ring::Open(_)) => {
-                self.keep(point, ring, read().map_err(Into::into));
-            }
+            Ring::In => {}
+            Ring::Out => self.keep(point, None, read().map_err(Into::into)),
+            Ring::Open(open) => self.keep(point, Some(open), read().map_err(Into::into)),
         }
     }
 
-    /// `point` kept as it was `read`, by its `ring`. In a ring it is a found
-    /// meeting already. In an open one, read on both spans it is held as
-    /// undecided: it is a found meeting at one member and may be another at
-    /// the next. One decided off a span is no meeting at any, so its ring is
-    /// passed.
-    fn keep(&mut self, point: Point3<T>, ring: Ring, read: Result<Option<Sides<T>>, MeetFault>) {
-        match (read, ring) {
-            (_, Ring::In(_)) | (Ok(None), Ring::Out) => {}
-            (Ok(None), Ring::Open(open)) => open.passed(),
-            (Ok(Some((on_a, on_b))), Ring::Out) => self.points.push(Meeting { point, on_a, on_b }),
-            (Ok(Some(_)), Ring::Open(open)) => self.held.push((point, open.refuses())),
-            (Err(why), Ring::Out) => self.held.push((point, why)),
-            (Err(why), Ring::Open(open)) => {
+    /// `point`, in no found meeting's ring, kept as it was `read`. Where its
+    /// ring is `open`, read on both spans it is held as undecided: it is a
+    /// found meeting at one member and may be another at the next. One decided
+    /// off a span is no meeting at any, so its ring is passed.
+    fn keep(
+        &mut self,
+        point: Point3<T>,
+        open: Option<OpenDistance>,
+        read: Result<Option<Sides<T>>, MeetFault>,
+    ) {
+        match (read, open) {
+            (Ok(None), None) => {}
+            (Ok(None), Some(open)) => open.passed(),
+            (Ok(Some((on_a, on_b))), None) => self.points.push(Meeting { point, on_a, on_b }),
+            (Ok(Some(_)), Some(open)) => {
+                self.held.push((point, MeetFault::Escalated(open.stands())));
+            }
+            (Err(why), None) => self.held.push((point, why)),
+            (Err(why), Some(open)) => {
                 open.stands();
                 self.held.push((point, why));
             }
@@ -992,15 +1016,21 @@ impl<T: Decide> Found<T> {
     where
         T: geom::StoresFoot,
     {
-        let mut this = self;
-        if shared.is_none() {
-            this.points = joined_to_ends(a, b, this.points, band);
-        }
-        let held = this
-            .held
+        let Self { points: all, held } = self;
+        let of = if shared.is_none() {
+            joined_to_ends(a, b, &all, band)
+        } else {
+            (0..all.len()).collect()
+        };
+        let stands = all.iter().zip(&of).enumerate();
+        let points: Vec<_> = stands
+            .filter(|&(k, (_, &of))| k == of)
+            .map(|(_, (m, _))| *m)
+            .collect();
+        let held = held
             .iter()
-            .find(|(q, _)| match ring(points_of(&this.points), *q, band) {
-                Ring::In(_) => false,
+            .find(|(q, _)| match ring(points_of(&points), *q, band) {
+                Ring::In => false,
                 Ring::Out => true,
                 Ring::Open(open) => {
                     open.stands();
@@ -1010,15 +1040,12 @@ impl<T: Decide> Found<T> {
             .map(|&(_, fault)| fault);
         let fault = match held {
             Some(fault) => Some(fault),
-            None if a_run(shared, &this.points) => None,
+            None if a_run(shared, &points) => None,
             None => shared
-                .map_or(Ok(()), |_| {
-                    one_meeting_holds_one_end(a, b, &this.points, band)
-                })
-                .and_then(|()| stretches(a, b, &this.points, band))
+                .map_or(Ok(()), |_| one_meeting_holds_one_end(a, b, &points, band))
+                .and_then(|()| stretches(a, b, (&all, &of), band))
                 .and_then(|()| {
-                    let swapped: Vec<_> = this
-                        .points
+                    let swapped: Vec<_> = all
                         .iter()
                         .map(|m| Meeting {
                             point: m.point,
@@ -1026,19 +1053,19 @@ impl<T: Decide> Found<T> {
                             on_b: m.on_a,
                         })
                         .collect();
-                    stretches(b, a, &swapped, band)
+                    stretches(b, a, (&swapped, &of), band)
                 })
                 .err(),
         };
         match fault {
             None => Ok(Meetings {
                 shared,
-                points: this.points,
+                points,
                 beside: Box::default(),
             }),
             Some(fault) => Err(MeetRefusal {
                 fault,
-                found: this.points,
+                found: points,
                 shared,
                 beside: Box::default(),
             }),
@@ -1108,92 +1135,115 @@ fn window_off<T: geom::StoresFoot>(
 /// **The end rule on a pair of spans** (C5's stretch rule; the curve ×
 /// face lane's [`Span::place_root`]): a meeting inside one span that a
 /// run of that span, from an end holding a meeting, joins to that end,
-/// the run everywhere on the other span's carrier
-/// ([`crate::curve_face::carrier_distance::run_on_curve`]), is that end's
+/// the run everywhere on the other span ([`run_joins`]), is that end's
 /// meeting and no second one. Read from each end of each span, nearest
 /// meeting first, until a run is not certified.
 ///
-/// **A run between the other span's two ends lies along that span or over its
-/// gap**, on the carrier either way: an arc's circle goes on past its stop to
-/// its start. Along the span, the span's own middle is in the run, nearer the
-/// point halfway than the two ends are to each other. Over the gap it is
-/// across the circle. So such a run is joined only where the middle reads that
-/// near (`curve_pair_meet_over_gap`), two distances compared and no place read
-/// on a turn.
-///
-/// It is asked of each step, from the last meeting joined to the next, and not
-/// of the whole run: a run that starts inside an arc passes the arc's end and
-/// then its gap. A step between any other two meetings holds no gap, since it
-/// would pass an end first. That end is on the list: the run is certified on
-/// the carrier there, and a meeting inside a span is decided clear of the
-/// span's ends, so no ring of one hides them. Where a step holds a gap, the
-/// meeting at its edge stands for the stretch before it.
+/// Answers, for each of `points`, the index of the one that stands for it.
+/// Each end's run is read over all the meetings found, whichever another
+/// end's has joined, and the joins are combined after: meetings joined to one
+/// another are one. An end's meeting stands for what its run joins, unless an
+/// earlier end's run has joined it too.
 fn joined_to_ends<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    mut points: Vec<Meeting<T>>,
+    points: &[Meeting<T>],
     band: Band,
-) -> Vec<Meeting<T>> {
-    for (own, other, first) in [(a, b, true), (b, a, false)] {
-        let hit = |m: &Meeting<T>| if first { m.on_a } else { m.on_b };
-        let far = |m: &Meeting<T>| if first { m.on_b } else { m.on_a };
+) -> Vec<usize> {
+    let on_a: Vec<_> = points.iter().map(|m| (m.on_a, m.on_b)).collect();
+    let on_b: Vec<_> = points.iter().map(|m| (m.on_b, m.on_a)).collect();
+    let mut of: Vec<usize> = (0..points.len()).collect();
+    for (own, other, hits) in [(a, b, on_a), (b, a, on_b)] {
         for end in [SpanEnd::Start, SpanEnd::Stop] {
-            let at_the_end = |m: &&Meeting<T>| matches!(hit(m), Hit::End(e) if e == end);
-            let Some(joint) = points.iter().position(|m| at_the_end(&m)) else {
-                continue;
-            };
-            let at = own.at(Hit::End(end));
-            let over_a_gap = |(from, s): (Hit<T>, T), (to, t): (Hit<T>, T)| match (from, to) {
-                (Hit::End(x), Hit::End(y)) if x != y => {
-                    let halfway = own.carrier().eval(geom::mid_param(s, t));
-                    let (t0, t1) = other.params();
-                    let middle = other.carrier().eval(geom::mid_param(t0, t1));
-                    let ends = (other.carrier().eval(t0) - other.carrier().eval(t1)).norm();
-                    let off = (middle - halfway).norm();
-                    compare("curve_pair_meet_over_gap", off, ends)
-                        != Some(geom_core::Sign::Negative)
-                }
-                _ => false,
-            };
-            let mut last = (points[joint], at);
-            loop {
-                let nearest = points
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(k, m)| match hit(m) {
-                        Hit::On { t, .. } => Some((k, t)),
-                        Hit::End(_) => None,
-                    })
-                    .reduce(|x, y| {
-                        let nearer = match end {
-                            SpanEnd::Start => before(y.1, x.1),
-                            SpanEnd::Stop => before(x.1, y.1),
-                        };
-                        if nearer { y } else { x }
-                    });
-                let Some((k, t)) = nearest else { break };
-                if !crate::curve_face::carrier_distance::run_on_curve(
-                    own.carrier(),
-                    crate::curve_face::carrier_distance::Run { root: t, end: at },
-                    other.carrier(),
-                    band,
-                ) {
-                    break;
-                }
-                if over_a_gap((far(&last.0), last.1), (far(&points[k]), t)) {
-                    // The stretch ends here, at the gap, so the meeting here
-                    // stands for it: what lies over the gap is asked of from
-                    // its edge.
-                    if let Some(joint) = points.iter_mut().find(|m| at_the_end(&&**m)) {
-                        *joint = last.0;
-                    }
-                    break;
-                }
-                last = (points.remove(k), t);
+            for (to_end, joined) in run_from(own, end, other, &hits, band) {
+                let (stands, was) = (of[to_end], of[joined]);
+                of.iter_mut()
+                    .filter(|of| **of == was)
+                    .for_each(|of| *of = stands);
             }
         }
     }
-    points
+    of
+}
+
+/// The meetings that `own`'s run from `end` joins to the meeting there, each
+/// with that one, of `hits`, the meetings' places on `own` and on `other`.
+fn run_from<T: Decide>(
+    own: &Span<'_, T>,
+    end: SpanEnd,
+    other: &Span<'_, T>,
+    hits: &[(Hit<T>, Hit<T>)],
+    band: Band,
+) -> Vec<(usize, usize)> {
+    let mut joins = Vec::new();
+    let at_the_end = |(on, _): &(Hit<T>, Hit<T>)| matches!(on, Hit::End(e) if *e == end);
+    let Some(to_end) = hits.iter().position(at_the_end) else {
+        return joins;
+    };
+    let mut inside: Vec<(usize, T)> = Vec::new();
+    for (k, (on, _)) in hits.iter().enumerate() {
+        let Hit::On { t, .. } = *on else { continue };
+        let nearer = |&(_, s): &(usize, T)| match end {
+            SpanEnd::Start => before(t, s),
+            SpanEnd::Stop => before(s, t),
+        };
+        let at = inside.iter().position(nearer).unwrap_or(inside.len());
+        inside.insert(at, (k, t));
+    }
+    let at = own.at(Hit::End(end));
+    let mut last = (at, other.at(hits[to_end].1));
+    for (k, t) in inside {
+        let next = (t, other.at(hits[k].1));
+        if !run_joins((own, at), other, [last, next], band) {
+            break;
+        }
+        joins.push((to_end, k));
+        last = next;
+    }
+    joins
+}
+
+/// **Whether `own`'s run from its end at `end` joins a step's two meetings**,
+/// each its parameters on `own` and on `other`: the run lies everywhere on
+/// `other`'s carrier ([`run_on_curve`]), and `other` itself goes from the one
+/// meeting to the other along it.
+///
+/// The carrier alone does not say so. An arc's circle goes on past its stop to
+/// its start, over the gap that the arc leaves. So the point of `other`
+/// halfway between the two meetings is asked for (`curve_pair_meet_over_gap`):
+/// along the run it lies between them, nearer the run's own halfway point than
+/// they are to each other, and where `other` goes round the other way it is
+/// across the curve. A carrier with no period, and a span with no ends, leave
+/// no gap.
+///
+/// The two are lengths, compared with no band ([`compare`]). Along the run
+/// they differ by about the step's whole length, which on a short one a band
+/// would leave undecided. One that an enclosure straddles joins nothing.
+///
+/// [`run_on_curve`]: crate::curve_face::carrier_distance::run_on_curve
+fn run_joins<T: Decide>(
+    (own, end): (&Span<'_, T>, T),
+    other: &Span<'_, T>,
+    [from, to]: [(T, T); 2],
+    band: Band,
+) -> bool {
+    use crate::curve_face::carrier_distance::{Run, run_on_curve};
+    if !run_on_curve(
+        own.carrier(),
+        Run { root: to.0, end },
+        other.carrier(),
+        band,
+    ) {
+        return false;
+    }
+    if other.carrier().period().is_none() || !other.ended() {
+        return true;
+    }
+    let halfway = own.carrier().eval(geom::mid_param(from.0, to.0));
+    let on_other = other.carrier().eval(geom::mid_param(from.1, to.1));
+    let step = (own.carrier().eval(from.0) - own.carrier().eval(to.0)).norm();
+    let off = (on_other - halfway).norm();
+    compare("curve_pair_meet_over_gap", off, step) == Some(geom_core::Sign::Negative)
 }
 
 /// **Whether the ends of two spans of one curve that a meeting's ring holds
@@ -1210,37 +1260,38 @@ fn joined_to_ends<T: Decide>(
 /// # Errors
 ///
 /// The reading that leaves a pair undecided. For two ends apart, that is the
-/// distance of one of them from the meeting: they cannot both be in its zero.
+/// distance in the gap of one of them from the meeting. Both can read in its
+/// zero, twice the zero from each other, where the band's escalation is under
+/// that: then the straddle of the two readings.
 fn one_meeting_holds_one_end<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     points: &[Meeting<T>],
     band: Band,
 ) -> Result<(), MeetFault> {
+    let row = "curve_pair_meet_same";
+    let read = |p: Point3<T>, q: Point3<T>| far_edge(row, geom_core::Margin::norm3(p - q), band);
     for m in points {
-        let mut inside: Vec<(Point3<T>, Option<Indeterminate>)> = Vec::new();
+        let mut inside: Vec<(Point3<T>, Result<geom_core::Decided, Indeterminate>)> = Vec::new();
         for (_, end) in a.ends().chain(b.ends()) {
-            let near = match ring([m.point], end, band) {
-                Ring::In(near) => near,
-                Ring::Out => continue,
-                Ring::Open(open) => {
+            let near = match read(m.point, end) {
+                FarEdge::Short(near) => near,
+                FarEdge::Past(_) => continue,
+                FarEdge::Open(open) => {
                     open.passed();
                     continue;
                 }
             };
             for &(other, other_near) in &inside {
-                match ring([other], end, band) {
-                    Ring::In(_) => {}
-                    Ring::Out => {
-                        return Err(near.or(other_near).map_or(
-                            MeetFault::Contradiction {
-                                readings: "two points in the zero of a third read apart",
-                            },
-                            MeetFault::Escalated,
-                        ));
-                    }
-                    Ring::Open(open) => return Err(open.refuses()),
-                }
+                let why = match read(other, end) {
+                    FarEdge::Short(_) => continue,
+                    FarEdge::Open(open) => open.stands(),
+                    FarEdge::Past(apart) => match (near, other_near) {
+                        (Err(gap), _) | (_, Err(gap)) => gap,
+                        (Ok(on), Ok(_)) => geom_core::k_stats::straddle(row, on, apart, band),
+                    },
+                };
+                return Err(MeetFault::Escalated(why));
             }
             inside.push((end, near));
         }
@@ -1257,30 +1308,37 @@ fn one_meeting_holds_one_end<T: Decide>(
 /// escalates (`curve_pair_meet_stretch`). On a span with no ends the last
 /// meeting is next to the first, across the carrier's seam. A stretch is
 /// one span's, so the answer reads them along each span in turn.
+///
+/// `points` are all that were found, each with the one that stands for it
+/// ([`joined_to_ends`]). Two that one stands for are in one stretch, and the
+/// halfway point is asked between the stretches' own edges.
 fn stretches<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    points: &[Meeting<T>],
+    (points, of): (&[Meeting<T>], &[usize]),
     band: Band,
 ) -> Result<(), MeetFault> {
-    let mut order: Vec<&Meeting<T>> = Vec::with_capacity(points.len());
-    for m in points {
+    let mut order: Vec<(&Meeting<T>, usize)> = Vec::with_capacity(points.len());
+    for (m, &of) in points.iter().zip(of) {
         let t = a.at(m.on_a);
         let at = order
             .iter()
-            .position(|o| before(t, a.at(o.on_a)))
+            .position(|(o, _)| before(t, a.at(o.on_a)))
             .unwrap_or(order.len());
-        order.insert(at, m);
+        order.insert(at, (m, of));
     }
     let mut between: Vec<_> = order
         .windows(2)
+        .filter(|pair| pair[0].1 != pair[1].1)
         .map(|pair| {
-            let [m, n] = [pair[0], pair[1]];
+            let [m, n] = [pair[0].0, pair[1].0];
             let ta = geom::mid_param(a.at(m.on_a), a.at(n.on_a));
             (m, n, ta, geom::mid_param(b.at(m.on_b), b.at(n.on_b)))
         })
         .collect();
-    if let (false, [first, .., last]) = (a.ended(), &order[..]) {
+    if let (false, [(first, of), .., (last, last_of)]) = (a.ended(), &order[..])
+        && of != last_of
+    {
         // Halfway along the arc from the last over the seam to the first.
         let (t0, t1) = a.params();
         let half = ((t1 - a.at(last.on_a)) + (a.at(first.on_a) - t0)) * T::from_f64(0.5);

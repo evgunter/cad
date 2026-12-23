@@ -123,9 +123,10 @@
 //!   - **two circles**: their centres' distance `d`
 //!     (`curve_pair_pose_centres`). Zero is one centre, and the radii's gap
 //!     with `d` and the slant as its spread (`curve_pair_pose_radii`)
-//!     decides [`Pose::Concentric`]; read zero all round, it contradicts
-//!     the one-curve reading, which is at most `d + |Δr|` plus the slant
-//!     ([`MeetFault::Contradiction`]). Definite, the first circle's distance from
+//!     decides [`Pose::Concentric`]. Read zero all round, it disagrees with
+//!     the one-curve reading, which is at most `d + |Δr|` plus the slant and
+//!     its rounding: only that rounding can part the two, under an escalation
+//!     hardly past the zero, and it refuses ([`Unsettled::Meter`]). Definite, the first circle's distance from
 //!     the second's centre runs between `|r₁ − d|` and `r₁ + d`, so its
 //!     distance from the second circle has those extremes less `r₂`,
 //!     exactly; and its square is a first harmonic in the first circle's
@@ -2350,13 +2351,11 @@ fn coplanar_circles<T: Decide>(
     if !definite_as(row::CENTRES, Margin::norm3(w), band)? {
         // The one-curve gap is at most `d + |r₁ − r₂|` plus the slant, so
         // radii whose gap reads zero all round with the centres' are one
-        // curve, which the one-curve reading has just denied.
+        // curve but for the one-curve reading's own rounding charge.
         return if constant_as(row::RADII, ra - rb, d + slant, band)? {
             Ok(Pose::Concentric)
         } else {
-            Err(MeetFault::Contradiction {
-                readings: "two circles read not one curve, on one centre, with radii one",
-            })
+            Err(MeetFault::Unsettled(Unsettled::Meter { row: row::RADII }))
         };
     }
     // `|C₁(θ) − c₂|` runs between `|r₁ − d|` and `r₁ + d`; its square
@@ -2882,7 +2881,7 @@ fn reflected<T: Decide>(
     // both roots are read.
     let open = match super::ring([j.point], k.point_at(mirror), band) {
         super::Ring::Out => return true,
-        super::Ring::In(_) => None,
+        super::Ring::In => None,
         super::Ring::Open(open) => Some(open),
     };
     let tau = T::pi() + T::pi();
@@ -2892,7 +2891,9 @@ fn reflected<T: Decide>(
     let angle = geom_core::k_stats::param_order(row::REFLECTION_FAR, least, ring);
     match (open, angle.is_ok()) {
         (Some(open), true) => open.passed(),
-        (Some(open), false) => open.stands(),
+        (Some(open), false) => {
+            open.stands();
+        }
         (None, _) => {}
     }
     matches!(angle, Ok(Sign::Negative | Sign::Zero))
