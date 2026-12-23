@@ -1,0 +1,107 @@
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index d44f5a08cb..c71b6fb8e2 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -2990,7 +2990,7 @@ impl Sweep {
+                 ..
+             } = q;
+             widths.deepest = deepest;
+-            let lower_refusal = held.or(lower_refusal);
++            let lower_refusal = if crate::rmut("held_dropped") { lower_refusal } else { held.or(lower_refusal) };
+             // One count per window the sweep ran over, both sides: a query
+             // against itself was handed two copies of one list and counts
+             // each face twice, which is what "per window" means here.
+diff --git a/crates/topo/src/clearance/part_distance.rs b/crates/topo/src/clearance/part_distance.rs
+index fb73342b06..3c3047c35c 100644
+--- a/crates/topo/src/clearance/part_distance.rs
++++ b/crates/topo/src/clearance/part_distance.rs
+@@ -2271,6 +2271,9 @@ pub(super) fn ask(
+     // A shared cell no rule names (an edge index that does not resolve)
+     // is named by the face, as the walk names it; the asks are asked all
+     // the same.
++    if crate::rmut("asks_off") {
++        return None;
++    }
+     let shared = sh.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
+     let (kx, ky) = (Keyed::of(x.boundary), Keyed::of(y.boundary));
+     let sides = [
+@@ -2288,6 +2291,9 @@ pub(super) fn ask(
+                 b: y.face,
+             });
+         };
++        if parts.is_empty() && crate::rmut("whole_off") {
++            continue;
++        }
+         if parts.is_empty() {
+             let at: Vec<Point3<Interval>> = mine
+                 .vertices
+@@ -2324,6 +2330,9 @@ pub(super) fn ask(
+             });
+         }
+         for (stranger, at) in parts {
++            if crate::rmut("part_off") {
++                continue;
++            }
+             match ask_times::timed(ask_times::Kind::Part, || {
+                 distance_to_face(&at, face, theirs, region, band)
+             }) {
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index e97bf84354..bae25d5197 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -21914,6 +21914,10 @@ fn departure(
+     got
+ }
+ 
++std::thread_local! {
++    static EXTENT: core::cell::Cell<Option<Lever<Interval>>> = const { core::cell::Cell::new(None) };
++}
++
+ /// [`departure`]'s separators, before a tied vertex is read.
+ fn first_order(
+     x: &Piece<'_>,
+@@ -21979,6 +21983,7 @@ fn first_order(
+         .map(|e| (e.key, class_of(x, e.key)))
+         .collect();
+     let extent = extent_of(x, y, near);
++    EXTENT.with(|e| e.set(extent));
+     // An end: no first-order separator parts two faces that leave an
+     // edge in one tangent plane to one side; the second-order arm reads
+     // it, or a smaller cell may. Where neither face has a carrier it
+@@ -22028,7 +22033,14 @@ fn first_order(
+             // Every piece of the other face, each signed, read once. The
+             // pieces need not agree in side: each is off the carrier but
+             // on its own zero set, which is all the arm proves.
+-            let signed = |p: &Presented<'_>| sign_on(&psi, None, p, None, band);
++            let signed = |p: &Presented<'_>| {
++                sign_on(&psi, None, p, None, band).filter(|read| match read {
++                    Departs::At(_, rate) if crate::rmut("length_carrier") || crate::rmut("length") => {
++                        parts([*rate], &psi, extent, band)
++                    }
++                    _ => true,
++                })
++            };
+             let pieces = other.pieces();
+             let Some(reads) = each_piece(&pieces, signed) else {
+                 continue;
+@@ -22504,6 +22516,20 @@ fn parted_at_its_vertex(
+ /// faces of a wedge `θ` and of `2π − θ` apart alike, so it carries no
+ /// turn and none is checked.
+ fn read_apart(qx: &Presented<'_>, qy: &Presented<'_>, (psi, on): (Psi, On), band: Band) -> bool {
++    if crate::rmut("length_plane") || crate::rmut("length") {
++        return match (
++            sign_on(&psi, Some(&on), qx, Some(qy), band),
++            sign_on(&psi, Some(&on), qy, Some(qx), band),
++        ) {
++            (Some(a), Some(b)) if a.side() == flip(b.side()) => match (a, b) {
++                (Departs::Clear(_), _) | (_, Departs::Clear(_)) => true,
++                (Departs::At(_, ra), Departs::At(_, rb)) => {
++                    parts([ra, rb], &psi, EXTENT.with(core::cell::Cell::get), band)
++                }
++            },
++            _ => false,
++        };
++    }
+     matches!(
+         (
+             sign_on(&psi, Some(&on), qx, Some(qy), band),

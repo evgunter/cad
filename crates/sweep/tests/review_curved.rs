@@ -202,3 +202,89 @@ fn tapered_rod() {
     }
     say(&t);
 }
+
+/// The neck's own pair, `X` against `Z`, whose one part in the band is an
+/// edge that leaves what they share and comes back.
+fn neck_pair<T>(s: &str)
+where T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies + topo::AtRestPolicy + geom_brep::ScalarLanes {
+    for m in [0.01, 0.5, 0.95, 1.05, 100.0] {
+        let b = topo::review_poly::neck::neck::<T>(m * k());
+        let Ok(g) = topo::geometric(&b.body, tol()) else { println!("NECKPAIR {s} m {m} tier3 refuses"); continue };
+        let r = topo::clearance::embedded(&g, vec![b.faces["X"], b.faces["Z"]], Band::linear(tol()).unwrap(), Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 16_384 });
+        println!("NECKPAIR {s} m {m}: {} splits {}", format!("{:?}", r.verdict).chars().take(170).collect::<String>(), r.receipt.splits);
+    }
+}
+#[test] fn neck_pairs() { neck_pair::<f64>("f64"); neck_pair::<Interval>("Interval"); }
+
+/// **A keel across a shallow groove.** A block whose top is cut by a rod of
+/// radius `r` along `y` (the wall `G`), and a blade over it, a prism of
+/// triangular section along `x`, its keel the line `y = 0, z = s`: over the
+/// groove's bottom `z = 0` the keel runs from `G` to `G`, `2·√(2rs)` long,
+/// and stands at most `s` over it. Under it the body is open. Every other
+/// edge of the blade climbs at 45 degrees or more. So the keel is the one
+/// part in the band where `s` is, both its ends on what `G` shares with the
+/// blade's two faces: it never leaves the band.
+fn groove<T: ts::Unites>(r: f64, s: f64) -> Result<Body<T>, String>
+where T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies + topo::AtRestPolicy + geom_brep::ScalarLanes {
+    let f = |x: f64| T::from_f64(x);
+    let built = catch_unwind(AssertUnwindSafe(|| {
+        // The block with its groove, as one extrusion along y: (x, z) with
+        // the arc concave, sagging to z = 0 between (±a, h).
+        let a = 0.6 * r;
+        let h = r - (r * r - a * a).sqrt();
+        let bulge = (0.5 * (a / r).asin()).tan();
+        // The section plane: u = x, v = z, normal u × v = −y.
+        let at = |y: f64| ts::sketch_from_axes::<T>(Point3::new(f(0.0), f(y), f(0.0)), Vec3::new(f(1.0), f(0.0), f(0.0)), Vec3::new(f(0.0), f(0.0), f(1.0)), tol());
+        let v = [(-r, -r, 0.0), (r, -r, 0.0), (r, h, 0.0), (a, h, -bulge), (-a, h, 0.0), (-r, h, 0.0)];
+        let block = ts::prism_on::<T>(at(r), v.iter().map(|&(x, z, b)| (Point2::new(f(x), f(z)), f(b))).collect(), f(2.0 * r), tol());
+        // The blade: section (y, z), extruded along x from −0.9r.
+        let plane = ts::sketch_from_axes::<T>(Point3::new(f(-0.9 * r), f(0.0), f(0.0)), Vec3::new(f(0.0), f(1.0), f(0.0)), Vec3::new(f(0.0), f(0.0), f(1.0)), tol());
+        let w = [(0.0, s), (0.4 * r, s + 0.6 * r), (-0.4 * r, s + 0.6 * r)];
+        let blade = ts::prism_on::<T>(plane, w.iter().map(|&(y, z)| (Point2::new(f(y), f(z)), f(0.0))).collect(), f(1.8 * r), tol());
+        T::union_of(block, blade, tol())
+    }));
+    match built { Ok(Ok(Some(b))) => Ok(b), Ok(Ok(None)) => Err("empty".into()), Ok(Err(e)) => Err(e), Err(_) => Err("panic".into()) }
+}
+fn grooves_at<T: ts::Unites>(s: &str)
+where T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies + topo::AtRestPolicy + geom_brep::ScalarLanes {
+    for r in [1.0, 0.05] { for m in [0.2, 0.5, 0.9, 1.1, 2.0, 5.0, 1e3] {
+        match groove::<T>(r, m * k()) {
+            Err(e) => println!("GROOVE {s} r {r} m {m}: door: {}", e.chars().take(230).collect::<String>()),
+            Ok(b) => {
+                let mut t = Tally::new();
+                println!("GROOVE {s} r {r} m {m}: built, {} faces", b.faces().count());
+                verdict(&format!("GROOVE r {r} m {m}"), &b, Some(m < 1.0), &mut t);
+            }
+        }
+    } }
+}
+#[test] fn grooves_f64() { grooves_at::<f64>("f64") }
+#[test] fn grooves_interval() { grooves_at::<Interval>("Interval") }
+
+/// The groove built at the run's tolerance and asked at a band `x` times it,
+/// whole and pair by pair: at `x = 10` the keel at 5 bands stands at half.
+fn coarser<T: ts::Unites>(s: &str)
+where T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedBounds + topo::CertifiedPolicy + geom_core::Certifies + topo::AtRestPolicy + geom_brep::ScalarLanes {
+    let r = std::env::var("REVIEW_R").ok().and_then(|x| x.parse().ok()).unwrap_or(1.0);
+    for (m, x) in [(5.0, 1.0), (5.0, 10.0), (2.0, 10.0)] {
+        let Ok(b) = groove::<T>(r, m * k()) else { println!("COARSE {s}: unbuilt"); continue };
+        let Ok(g) = topo::geometric(&b, tol()) else { println!("COARSE {s}: tier3"); continue };
+        let band = Band::linear_at(tol(), x * tol().eps()).unwrap();
+        let faces: Vec<_> = b.faces().map(|(f, _)| f).collect();
+        let ask = |fs: Vec<topo::FaceKey>| topo::clearance::embedded(&g, fs, band, Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 8192 }).verdict;
+        println!("COARSE {s} m {m} at {x} times the band: body {}", format!("{:?}", ask(faces.clone())).chars().take(260).collect::<String>());
+        for (i, &a) in faces.iter().enumerate() { for &c in &faces[i + 1..] {
+            let v = ask(vec![a, c]);
+            if !matches!(v, Embedding::Embedded) || std::env::var("REVIEW_ALL").is_ok() {
+                println!("COARSE {s} m {m} x {x}: {a:?} {:?} {c:?} {:?}: {}", topo::query::face_surface_kind(&b, a), topo::query::face_surface_kind(&b, c), format!("{v:?}").chars().take(300).collect::<String>());
+            }
+        } }
+        if x == 10.0 && m == 5.0 { for (f, _) in b.faces() {
+            let vs: Vec<_> = b.vertices().filter(|(v, _)| b.faces_of_vertex(*v).is_some_and(|fs| fs.contains(&f)))
+                .map(|(v, w)| { let p = b.get_point(w.point).unwrap(); format!("{v:?}({:.5},{:.3},{:.6})", geom_core::Bounds::lo(p.x), geom_core::Bounds::lo(p.y), geom_core::Bounds::lo(p.z)) }).collect();
+            println!("FACE {s} {f:?} {:?} {}", topo::query::face_surface_kind(&b, f), vs.join(" "));
+        } }
+    }
+}
+#[test] fn coarser_f64() { coarser::<f64>("f64") }
+#[test] fn coarser_interval() { coarser::<Interval>("Interval") }
