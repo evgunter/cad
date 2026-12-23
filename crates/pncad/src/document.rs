@@ -180,8 +180,8 @@ pub use editor_core::{Label, LabelFault};
 // `Claim` and `ClearanceBounds` are what `Node::Assertion` holds: a
 // value against a bound, or a clearance between two seats within its
 // bounds; a value claim's bound is the slot `SlotId::Bound`, and
-// `BoundEnd` addresses a clearance's
-// (`SlotId::ClearanceBound`), `BoundShape` is how a claim bounds
+// `BoundEnd` addresses a clearance's (`SlotId::ClearanceBound`),
+// `BoundShape` is how a claim bounds
 // (`DocEdit::SetBoundShape`), and `ReshapedEnd` is what each end holds
 // when `ClearanceBounds::reshaped` changes that shape.
 // `SitedFace` is a mate's head — a `SitedRef` whose name is a

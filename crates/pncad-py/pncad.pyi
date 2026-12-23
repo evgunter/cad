@@ -1204,10 +1204,9 @@ class RangeRefusal(PncadError):
     as `lo` and `hi`, in the kernel's units); the document declares no
     such continuous parameter (`not_a_continuous_param`, `param`); it
     has no such node (`unknown_node`, `node`), or the node carries no
-    such slot (`unknown_slot`, `node` and `slot`); the slot
-    holds a count, which has no interval (`count_slot`); or the slot
-    reads a variable defined by a
-    formula, which has no interval of its own (`slot_is_defined`). A
+    such slot (`unknown_slot`, `node` and `slot`); the slot holds a
+    count, which has no interval (`count_slot`); or the slot reads a
+    variable defined by a formula, which has no interval of its own (`slot_is_defined`). A
     `built` evaluation of another document is
     `evaluation_of_another_document` at the kernel's door; this door
     raises ValueError for it first.
