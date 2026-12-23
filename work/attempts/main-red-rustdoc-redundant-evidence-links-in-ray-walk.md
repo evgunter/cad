@@ -2,8 +2,9 @@
 id: main-red-rustdoc-redundant-evidence-links-in-ray-walk
 kind: issue
 title: Main red: the gate's rustdoc pass rejects two redundant explicit Evidence links in topo's ray_walk.rs, since the reader door's merge
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
 priority: P1
 cost: C
 refs: [10032]
@@ -42,3 +43,6 @@ Drop the two explicit targets (`[`Evidence`]` alone), then run
 `scripts/doc-gate.sh` to confirm that the bare form resolves in every pass.
 Not fixed on PR 10032 because BOXFINISH is active on that ground.
 
+## Closed
+
+Closed 2026-12-23, the day it was filed: main fixed it in `cd90c4aa7e6` ("topo: ray_walk's two links to Evidence name no target rustdoc already has") before this row's PR merged. Filed and closed by TESSLIE's cross-program sitting (PR 10032).
