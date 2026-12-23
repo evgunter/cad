@@ -1,0 +1,341 @@
+//! **A meeting the span ends found is not solved for again where it is
+//! the only one, and a second one never goes unread** (`pose`'s module
+//! docs, "A found meeting that is all of them"): a circle's arc and a
+//! line with one end on the other, at `f64`, `Interval` and over a box.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+test_utils::gated_to![
+    "crates/geom-brep/src/curve_pair/pose.rs",
+    "crates/geom-brep/src/curve_pair.rs",
+];
+
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
+
+use geom::{Circle, Curve3, Frame, StoresFoot};
+use geom_core::k_stats::Bracket;
+use geom_core::sym::with_session_rules;
+use geom_core::{
+    Band, Interval, ParamSymbol, Point3, Real, Sign, Size, Sym, SymBudget, SymRules, UnitVec3, Vec3,
+};
+use test_utils::fuzz::{self, Rng};
+
+use super::{MeetRefusal, Meetings, Span, meet};
+
+type Boxed = Sym<Interval>;
+type Met<T> = Result<Meetings<T>, MeetRefusal<T>>;
+
+const Z: f64 = 1e-9;
+const E: f64 = 1e-8;
+
+fn band() -> Band {
+    Band::new(Z, E).unwrap()
+}
+
+fn v<T: Real>([x, y, z]: [f64; 3]) -> Vec3<T> {
+    Vec3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z))
+}
+
+/// The circle about `(x, y, 0)` in `z = 0`, its angle from `+x` toward `+y`.
+fn circle<T: Real>(x: T, y: T, r: T) -> Curve3<T> {
+    let at = Frame::new(
+        Point3::new(x, y, T::zero()),
+        v([0.0, 0.0, 1.0]),
+        v([1.0, 0.0, 0.0]),
+    );
+    Curve3::Circle(Circle::new(at, Size::fixture(r)))
+}
+
+fn line<T: Real>(origin: Point3<T>, dir: [f64; 3]) -> Curve3<T> {
+    Curve3::line(origin, UnitVec3::squared(v(dir)))
+}
+
+/// `f` at `c ± h`, in a session at the drive's shipped dials.
+fn over_a_box<R>(c: f64, h: f64, f: impl FnOnce(Boxed) -> R) -> R {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let (lo, hi) = (c - h, c + h);
+    with_session_rules(budget, SymRules::shipped(), || {
+        let p = Interval::from_bounds(lo, hi);
+        f(Sym::param_over(ParamSymbol::new(1), p, lo, hi))
+    })
+    .0
+}
+
+/// [`meet`] in both orders, each with the escalations it left.
+fn both<T: StoresFoot>(a: &Span<'_, T>, b: &Span<'_, T>) -> [(Met<T>, Vec<&'static str>); 2] {
+    [(a, b), (b, a)].map(|(a, b)| {
+        let bracket = Bracket::open();
+        let met = meet(a, b, band());
+        let log = bracket.finish();
+        (met, log.escalations.iter().map(|e| e.predicate()).collect())
+    })
+}
+
+/// One meeting and nothing left open, in both orders.
+fn is_one<T: StoresFoot>(a: &Span<'_, T>, b: &Span<'_, T>, label: &str) {
+    for (met, open) in both(a, b) {
+        let n = met.as_ref().map(|m| m.points.len());
+        assert!(matches!(n, Ok(1)), "{label}: one meeting, read {met:?}");
+        assert_eq!(open, [""; 0], "{label}: nothing left undecided");
+    }
+}
+
+/// A fillet's arc on `[π, 3π/2]` of radius `r`, its centre `(3, r)`, and
+/// the leg along `y = 0` it leaves at `(3, 0)`, tangent there.
+fn tangent_leg<T: StoresFoot>(r: T) -> (Curve3<T>, Curve3<T>) {
+    let k = T::from_f64;
+    let from = Point3::new(k(3.0), k(0.0), k(0.0));
+    (circle(k(3.0), r, r), line(from, [1.0, 0.0, 0.0]))
+}
+
+/// **A tangent joint is one meeting at every width of its radius.** Red
+/// where the pose solves for the found meeting again: its reflection is
+/// itself a turn on, and over a box the stretch about it reads ten half
+/// turns wide (`curve_pair_pose_level_arc`).
+#[test]
+fn a_tangent_joint_is_one_meeting_over_a_box_of_its_radius() {
+    let (a, l) = tangent_leg(0.5_f64);
+    is_one(
+        &Span::new(&a, (PI, 1.5 * PI)),
+        &Span::new(&l, (0.0, 2.0)),
+        "f64",
+    );
+    for h in [1e-6, 5e-5, 1e-3, 1e-2] {
+        over_a_box(0.5, h, |r| {
+            let (a, l) = tangent_leg(r);
+            let leg = Span::new(&l, (Boxed::zero(), Boxed::from_f64(2.0)));
+            let arc = (Boxed::from_f64(PI), Boxed::from_f64(1.5 * PI));
+            is_one(&Span::new(&a, arc), &leg, &format!("r ± {h:e}"));
+        });
+    }
+}
+
+/// **An edge standing on an arc's end is one meeting at every width of
+/// where it stands.** Red where the crossing is polished again: the
+/// distance from the pair to the crossing is as wide as the box, and the
+/// basin is not proved (`curve_pair_pose_basin`).
+#[test]
+fn an_edge_standing_on_an_arcs_end_is_one_meeting_over_a_box() {
+    fn stands<T: StoresFoot>(x: T) -> (Curve3<T>, Curve3<T>) {
+        let k = T::from_f64;
+        let foot = Point3::new(x + k(0.5), k(1.0), k(0.0));
+        (circle(x, k(1.0), k(0.5)), line(foot, [0.0, 0.0, 1.0]))
+    }
+    let (a, l) = stands(2.0_f64);
+    is_one(
+        &Span::new(&a, (0.0, FRAC_PI_2)),
+        &Span::new(&l, (0.0, 1.0)),
+        "f64",
+    );
+    for h in [1e-6, 1e-4, 1e-2] {
+        over_a_box(2.0, h, |x| {
+            let k = Boxed::from_f64;
+            let (a, l) = stands(x);
+            is_one(
+                &Span::new(&a, (k(0.0), k(FRAC_PI_2))),
+                &Span::new(&l, (k(0.0), k(1.0))),
+                &format!("x ± {h:e}"),
+            );
+        });
+    }
+}
+
+/// A chord of the circle of radius `r` about the origin whose middle lies
+/// `sag` inside it, from one end `J` on for `past` of its length, and the
+/// circle's span from `J` short of a turn, so that both meetings lie on
+/// both.
+fn chord<T: StoresFoot>(r: T, sag: T, past: f64) -> (Curve3<T>, Curve3<T>, T) {
+    let k = T::from_f64;
+    let half = (sag * (r + r - sag)).sqrt();
+    let from = Point3::new(T::zero() - half, r - sag, T::zero());
+    (
+        circle(k(0.0), k(0.0), r),
+        line(from, [1.0, 0.0, 0.0]),
+        half * k(2.0 * past),
+    )
+}
+
+/// **A chord's second meeting beside a found one is never passed over.**
+/// The chord's middle lies `sag` off the circle: past the escalation the
+/// two are two meetings (C5), so exactly one is a wrong answer, at small
+/// circles where they stand a few `E` apart as at large. Red where the
+/// found run's bound leaves out the slope's term.
+#[test]
+fn a_chords_second_meeting_is_found_or_refused() {
+    let mut found = 0;
+    for r in [2.0, 0.5, 1e-3, 1e-5, 1e-6, 1e-7] {
+        for times in [1.5, 2.0, 3.0, 5.0, 10.0, 100.0, 1e4] {
+            let sag: f64 = times * E;
+            if sag > 0.9 * r {
+                continue;
+            }
+            let (c, l, run) = chord(r, sag, 1.5);
+            let from = (r - sag).atan2(-(sag * (2.0 * r - sag)).sqrt());
+            for (met, _) in both(
+                &Span::new(&c, (from - 0.9 * TAU, from)),
+                &Span::new(&l, (0.0, run)),
+            ) {
+                let label = format!("r {r:e}, {times} E deep");
+                match met {
+                    Ok(met) => {
+                        assert_eq!(met.points.len(), 2, "{label}");
+                        found += 1;
+                    }
+                    Err(refusal) => assert!(
+                        r < 1e-4 || times <= 2.0,
+                        "{label}: a plain chord reads: {refusal:?}"
+                    ),
+                }
+            }
+        }
+    }
+    assert!(found > 20, "{found} read");
+}
+
+/// **Over a box as at each member**: a chord whose depth is boxed about a
+/// depth past the band is two meetings or a refusal, never one.
+#[test]
+fn a_chords_second_meeting_is_found_or_refused_over_a_box() {
+    for (deep, h) in [(3e-8, 1e-8), (1e-6, 5e-7), (1e-4, 5e-5), (1e-2, 1e-3)] {
+        over_a_box(deep, h, |sag| {
+            let k = Boxed::from_f64;
+            let (c, l, run) = chord(k(0.5), sag, 1.5);
+            for (met, open) in both(
+                &Span::new(&c, (k(-1.5 * PI), k(0.55 * PI))),
+                &Span::new(&l, (k(0.0), run)),
+            ) {
+                let n = met.map_or(0, |m| m.points.len());
+                assert!(n != 1, "{deep:e} ± {h:e}: one meeting, open {open:?}");
+            }
+        });
+    }
+}
+
+/// **The steepest slope the one stretch is read at.** A line through the
+/// circle's end at `ν` to its plane, running in the plane's tangent there:
+/// steep, the found meeting is all of them; at a tenth of a degree the
+/// inequality is false and the crossing is polished. Red where the
+/// inequality is dropped.
+#[test]
+fn a_shallow_crossing_is_solved_for() {
+    let asked = |nu: f64| {
+        let c = circle(0.0, 0.0, 0.5);
+        let l = line(
+            Point3::new(0.5, 0.0, 0.0),
+            [0.0, (1.0 - nu * nu).sqrt(), nu],
+        );
+        let bracket = Bracket::open();
+        let met = meet(
+            &Span::new(&c, (0.0, FRAC_PI_2)),
+            &Span::new(&l, (0.0, 1.0)),
+            band(),
+        );
+        assert!(met.map_or(true, |m| m.points.len() == 1));
+        let log = bracket.finish();
+        let mut one = log
+            .verdicts
+            .iter()
+            .filter(|v| v.predicate == "curve_pair_pose_found_one");
+        one.next().is_some_and(|v| v.sign == Sign::Positive)
+    };
+    assert!(asked(1.0) && asked(0.1) && asked(0.01));
+    assert!(!asked(0.002) && !asked(1e-4));
+}
+
+/// The distances from `p + u·s` to the circle of radius `r` about the
+/// origin in `z = 0`.
+fn off(r: f64, p: Point3<f64>, u: Vec3<f64>, s: f64) -> f64 {
+    let q = p + u * s;
+    (q.x.hypot(q.y) - r).hypot(q.z)
+}
+
+/// The stretches of the line's run `[0, len]` within the zero of the
+/// circle, and whether each two are parted past the escalation, on a grid
+/// refined at its every least.
+fn stretches(r: f64, p: Point3<f64>, u: Vec3<f64>, len: f64) -> usize {
+    const N: usize = 4000;
+    let g = |s: f64| off(r, p, u, s);
+    // Finest beside the planted end, where a near second lies.
+    let at = |i: usize| len * (i as f64 / N as f64).powi(4);
+    let mut least = Vec::new();
+    for i in 0..=N {
+        let (a, b) = (at(i.saturating_sub(1)), at((i + 1).min(N)));
+        if g(at(i)) <= g(a) && g(at(i)) <= g(b) {
+            let (mut a, mut b) = (a, b);
+            for _ in 0..200 {
+                let (x, y) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
+                if g(x) < g(y) { b = y } else { a = x }
+            }
+            let s = 0.5 * (a + b);
+            if g(s) <= 0.5 * Z {
+                least.push(s);
+            }
+        }
+    }
+    let mut n = usize::from(!least.is_empty());
+    for w in least.windows(2) {
+        let most = (0..=64).map(|i| g(w[0] + (w[1] - w[0]) * f64::from(i) / 64.0));
+        n += usize::from(most.fold(0.0, f64::max) > 1.5 * E);
+    }
+    n
+}
+
+/// **A line planted on a circle, against a dense grid**: a counterexample
+/// search over the second meetings a found one could hide. The circle's
+/// radius runs from metres to a few escalations, the line leaves the
+/// planted end at any slope to the plane and any angle to the tangent,
+/// both often small. Fewer meetings read than the grid's stretches parted
+/// past the escalation is a second meeting passed over.
+#[test]
+fn a_planted_end_hides_no_second_meeting() {
+    let mut rng = fuzz::start("a_planted_end_hides_no_second_meeting");
+    let mut two = 0;
+    for draw in 0..fuzz::scaled(400) {
+        let small = |rng: &mut Rng, far: f64| {
+            let s = if rng.below(2) == 0 { -1.0 } else { 1.0 };
+            s * 10f64.powf(rng.range(-6.0, 0.0)) * far
+        };
+        let r = 10f64.powf(rng.range(-7.0, 0.5));
+        let turn = small(&mut rng, FRAC_PI_2);
+        let tilt = if rng.below(3) == 0 {
+            0.0
+        } else {
+            small(&mut rng, FRAC_PI_2)
+        };
+        let u = Vec3::new(
+            -turn.sin() * tilt.cos(),
+            turn.cos() * tilt.cos(),
+            tilt.sin(),
+        );
+        let p = Point3::new(r, 0.0, 0.0);
+        let len = 3.0 * r;
+        let truth = stretches(r, p, u, len);
+        let (c, l) = (circle(0.0, 0.0, r), line(p, [u.x, u.y, u.z]));
+        let label = format!("draw {draw}: r {r:e} u {u:?}; {}", fuzz::replay());
+        // The circle from the planted end round, short of a turn.
+        let span = (0.0, 0.999 * TAU);
+        for (met, _) in both(&Span::new(&c, span), &Span::new(&l, (0.0, len))) {
+            if let Ok(met) = met {
+                assert!(
+                    met.points.len() >= truth,
+                    "{label}: {} read, the grid has {truth}",
+                    met.points.len()
+                );
+                two += usize::from(met.points.len() >= 2);
+            }
+        }
+        let k = Interval::from_f64;
+        let (c, l) = (
+            circle(k(0.0), k(0.0), k(r)),
+            line(Point3::new(k(r), k(0.0), k(0.0)), [u.x, u.y, u.z]),
+        );
+        let on = Span::new(&c, (k(span.0), k(span.1)));
+        if let Ok(met) = meet(&on, &Span::new(&l, (k(0.0), k(len))), band()) {
+            assert!(met.points.len() >= truth, "{label}: at Interval");
+        }
+    }
+    println!("{two} reads found two");
+}
