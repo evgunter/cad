@@ -542,7 +542,7 @@ fn side_piece<'p, T: CertifiedBounds>(
 /// The one piece a window holds, cut to the wall's domain (`r`) and
 /// holding the carrier's image `hull`: a side the carrier runs along, or
 /// else its boundary's two simple zeros. The side is read first: along one
-/// within ε of the plane no zero on it is simple, and the walk spends
+/// within ε of the partner no zero on it is simple, and the walk spends
 /// its pieces finding that out.
 ///
 /// # Errors
@@ -3131,7 +3131,8 @@ mod tests {
     /// short of the ridge bounds its zeros deeper than the ridge, and past
     /// it `φ` is not monotone, so nothing joins what lies there to the side.
     /// With the wall climbing all the way the same window is the side's.
-    /// Red under the deeper strip taken unread.
+    /// A window that holds the ridge itself is no side's either. Red under the
+    /// deeper strip taken unread, and under a slope not asked its sign.
     #[test]
     fn a_strip_whose_slope_turns_before_its_zeros_end_holds_no_piece() {
         let side = super::SIDES[0];
@@ -3159,6 +3160,15 @@ mod tests {
                     want,
                     "c {c}, bend {bend}"
                 );
+                for far in [0.1, 0.2, 1.0] {
+                    let r = rect((0.0, far), whole.v);
+                    let held = (r, on_line(0.0, r));
+                    assert_eq!(
+                        super::side_piece(&boxes, &ground(), (whole, &readers), held, coarse()),
+                        want,
+                        "c {c}, bend {bend}, a window to x = {far}"
+                    );
+                }
             }
         }
     }

@@ -1438,17 +1438,13 @@ fn closed_beside(
     sup: f64,
 ) -> bool {
     (0..=STRIP_PIECES_LOG2).any(|j| {
-        let count = 1u32 << j;
-        (0..count).all(|k| {
-            let piece = cut_along(side, r, nth_piece(along(side, r), count, k));
-            match closes(across, (side, domain), piece, sup) {
-                Strip::Closed => true,
-                Strip::Reaches(depth) => {
-                    let deep = to_depth((side, domain), piece, 2.0 * depth);
-                    closes(across, (side, domain), deep, sup) == Strip::Closed
-                }
-                Strip::Unsigned => false,
+        strip_pieces(side, r, j).all(|piece| match closes(across, (side, domain), piece, sup) {
+            Strip::Closed => true,
+            Strip::Reaches(depth) => {
+                let deep = to_depth((side, domain), piece, 2.0 * depth);
+                closes(across, (side, domain), deep, sup) == Strip::Closed
             }
+            Strip::Unsigned => false,
         })
     })
 }
@@ -1469,24 +1465,43 @@ enum Strip {
 /// The strip `r` with an edge on `side`, `|φ| ≤ sup` along that edge: a
 /// zero in it lies at most `sup` over the least slope in from the side.
 fn closes(across: Across<'_>, (side, domain): (ChartSide, UvRect), r: UvRect, sup: f64) -> Strip {
-    let slope = across(r.window(), side.fixed == ChartAxis::U);
-    if !one_signed(slope) {
+    let Some(least) = least_slope(across(r.window(), side.fixed == ChartAxis::U)) else {
         return Strip::Unsigned;
+    };
+    let depth = div_up(sup, least);
+    if ends_short((side, domain), r, depth) {
+        Strip::Closed
+    } else {
+        Strip::Reaches(depth)
     }
+}
+
+/// `strip` cut along `side` into `2^j` equal pieces.
+fn strip_pieces(side: ChartSide, strip: UvRect, j: u32) -> impl Iterator<Item = UvRect> {
+    let count = 1u32 << j;
+    (0..count).map(move |k| cut_along(side, strip, nth_piece(along(side, strip), count, k)))
+}
+
+/// The least a slope across a side is over a region, where its enclosure
+/// `slope` there is one-signed: a zero `|φ| ≤ sup` in from the side lies
+/// at most `sup` over it deep.
+fn least_slope(slope: Interval) -> Option<f64> {
+    one_signed(slope).then(|| super::enclose::zero_free_lower_bound(slope))
+}
+
+/// Whether a zero at most `depth` in from `side` stands short of the far
+/// face of `strip`, or that face is the domain's own opposite side, which
+/// no zero lies beyond.
+fn ends_short((side, domain): (ChartSide, UvRect), strip: UvRect, depth: f64) -> bool {
     let ((near, far), whole) = match side.fixed {
-        ChartAxis::U => (r.u, domain.u),
-        ChartAxis::V => (r.v, domain.v),
+        ChartAxis::U => (strip.u, domain.u),
+        ChartAxis::V => (strip.v, domain.v),
     };
     let opposite = match side.end {
         ChartEnd::Low => far == whole.1,
         ChartEnd::High => near == whole.0,
     };
-    let depth = div_up(sup, super::enclose::zero_free_lower_bound(slope));
-    if opposite || depth < (far - near).next_down() {
-        Strip::Closed
-    } else {
-        Strip::Reaches(depth)
-    }
+    opposite || depth < (far - near).next_down()
 }
 
 /// `r`, with an edge on `side`, made `depth` deep from that side, or as
@@ -1547,15 +1562,7 @@ pub(crate) fn side_cover<T: CertifiedBounds>(
     band: Band,
 ) -> SideCover {
     let (depth, distance) = strip_reach(boxes, across, side, strip, sup, band);
-    let (across, whole) = match side.fixed {
-        ChartAxis::U => (strip.u, domain.u),
-        ChartAxis::V => (strip.v, domain.v),
-    };
-    let (far, opposite) = match side.end {
-        ChartEnd::Low => (across.1, whole.1),
-        ChartEnd::High => (across.0, whole.0),
-    };
-    let inside = depth < (across.1 - across.0).next_down() || far == opposite;
+    let inside = ends_short((side, domain), strip, depth);
     match (inside, distance <= band.zero()) {
         (true, true) => SideCover::Within { distance },
         (true, false) => SideCover::Apart { distance },
@@ -1585,39 +1592,21 @@ fn strip_reach<T: CertifiedBounds>(
     band: Band,
 ) -> (f64, f64) {
     let along_u = side.fixed == ChartAxis::U;
-    let along = if along_u { strip.v } else { strip.u };
     let mut best = (f64::INFINITY, f64::INFINITY);
     for j in 0..=STRIP_PIECES_LOG2 {
-        let count = 1u32 << j;
         let mut bound = (0.0_f64, 0.0_f64);
-        for k in 0..count {
-            let piece = nth_piece(along, count, k);
-            let piece = if along_u {
-                UvRect {
-                    u: strip.u,
-                    v: piece,
-                }
-            } else {
-                UvRect {
-                    u: piece,
-                    v: strip.v,
-                }
-            };
+        for piece in strip_pieces(side, strip, j) {
             let Some(w) = piece.window() else {
                 bound = (f64::INFINITY, f64::INFINITY);
                 break;
             };
-            let across = across_of(w, along_u);
-            let inf = if one_signed(across) {
-                super::enclose::zero_free_lower_bound(across)
-            } else {
-                0.0
-            };
             let speed = boxes.speed_sup(w, along_u);
-            if !(inf > 0.0 && speed.is_finite()) {
+            let Some(inf) =
+                least_slope(across_of(w, along_u)).filter(|inf| *inf > 0.0 && speed.is_finite())
+            else {
                 bound = (f64::INFINITY, f64::INFINITY);
                 break;
-            }
+            };
             bound = (
                 max_bound(bound.0, div_up(sup, inf)),
                 max_bound(bound.1, div_up(sup, div_down(inf, speed))),
