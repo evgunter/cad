@@ -267,7 +267,7 @@
 use bvh::Aabb;
 use geom::cover::Cover;
 use geom_core::interval::{certified_hi, certified_lo};
-use geom_core::{Band, Bounds, Decide, Point3, Vec3};
+use geom_core::{Band, Bounds, Decide, Point3};
 
 use crate::body::Body;
 use crate::cover::{edge_cover, face_cover};
@@ -344,16 +344,6 @@ pub(crate) fn cover_box<T: Bounds, E>(cover: &Result<Cover<T>, E>, pad: f64) -> 
     cover
         .as_ref()
         .map_or_else(|_| Aabb::poison(), |c| c.aabb(pad))
-}
-
-/// A vector's three brackets: the key the narrow phase's axis set
-/// compares two axes by ([`crate::separating::AxisKey`]). Two equal keys
-/// are one direction to the bracket, and a candidate dropped as one
-/// only costs the reading along it.
-// sole-bounds: payload — the narrow phase's axis key: a vector's three brackets, compared for
-// equality to drop a repeated or opposed candidate axis, and stop
-pub(crate) fn axis_key<T: Bounds>(v: Vec3<T>) -> [(f64, f64); 3] {
-    [v.x, v.y, v.z].map(|c| (certified_lo(c), certified_hi(c)))
 }
 
 /// The padded box of a full circle ([`crate::separating::Circle`]): its
@@ -436,16 +426,16 @@ pub(crate) mod tests {
     use crate::cover::*;
     use geom::cover::BoxAxes;
     use geom::cover::{Cover, CoverSpan, ParamWindow};
-    use geom_core::UnitVec3;
     use geom_core::exact::Dd;
+    use geom_core::{UnitVec3, Vec3};
 
     use crate::entity::LoopBoundary;
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use geom::Curve3;
     use geom::Surface;
     use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+    use geom_core::Point3;
     use geom_core::{Interval, Tol};
-    use geom_core::{Point3, Vec3};
 
     /// The pad every row boxes with — the sweep's own, so a row that
     /// only passes because of a generous pad would have to say so.
