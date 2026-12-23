@@ -8354,6 +8354,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 })?,
             (None, CutSection::Loop { toward: d, .. }) => {
                 let k = axis.cross(*d);
+                // question-mark: not-a-search — every cut needs its own meridian.
                 if decide(InteriorCutRead::Meridian, Margin::of(k.norm()), band)
                     .map_err(|e| esc(e.erased()))?
                     == Sign::Zero

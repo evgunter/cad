@@ -1266,13 +1266,10 @@ pub(super) fn junction_lump<T: Decide>(
             continue;
         }
         let at = other.resolve_vertex_point(vertex, crate::live::Proven);
+        let gap = Margin::of((at - p).norm());
         // question-mark: which — the vertex at the point names the faces that meet there.
-        let off = crate::validate::decide(
-            SectorPairRead::JunctionSite,
-            Margin::of((at - p).norm()),
-            band,
-        )
-        .map_err(|e| in_band(e.erased()))?;
+        let off = crate::validate::decide(SectorPairRead::JunctionSite, gap, band)
+            .map_err(|e| in_band(e.erased()))?;
         if off != Sign::Zero {
             continue;
         }

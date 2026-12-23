@@ -2553,14 +2553,12 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             Nappe::Opening => (v_min, T::one()),
             Nappe::Mirror => (v_max, -T::one()),
         };
+        let inside = Margin::of(v_near * sense);
         // question-mark: not-a-search — every move's apex window is needed.
-        match decide(
-            ReplaceFaceRead::ApexWindow,
-            Margin::of(v_near * sense),
-            band,
-        )
-        .map_err(|source| ReplaceFaceError::Escalated {
-            source: source.erased(),
+        match decide(ReplaceFaceRead::ApexWindow, inside, band).map_err(|source| {
+            ReplaceFaceError::Escalated {
+                source: source.erased(),
+            }
         })? {
             Sign::Positive => {}
             // Stated on the base chart, as the gate above states it: the
