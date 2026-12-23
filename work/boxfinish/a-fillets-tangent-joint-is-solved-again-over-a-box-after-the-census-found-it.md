@@ -2,7 +2,7 @@
 id: a-fillets-tangent-joint-is-solved-again-over-a-box-after-the-census-found-it
 kind: unit
 title: A fillet arc's joint with its leg and with its wall's edge is solved again after the span ends found it, and over a box neither re-solving reads (curve_pair_pose_level_arc, curve_pair_pose_basin)
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P1
 cost: M
@@ -48,3 +48,15 @@ removes the search and waits on `the-at-rest-gate-certifies-embedding`.
 **What reads at every joint and width measured:** the residual and its
 slope at the found meeting, `R(θ_J)` and `R′(θ_J)`, and the found
 meeting's distance from the plane crossing, each a symbolic zero.
+
+## Built (2026-12-23)
+
+`pose.rs` asks first whether the found meeting is all of them (its module
+docs, "A found meeting that is all of them"): in the plane, whether its
+reflection runs any distance from it (`curve_pair_pose_found_run`);
+across, whether the crossing is steep enough for one stretch
+(`curve_pair_pose_found_one`). `#v6`, `#v8` and `#v10` certify in one leaf
+at 1e-4 on the deletion's tree with the change applied.
+
+The class sweep found one sibling that answers wrongly over a box:
+`two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided`.
