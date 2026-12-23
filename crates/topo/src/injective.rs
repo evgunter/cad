@@ -910,11 +910,10 @@ pub(crate) struct Boundary {
     /// The vertex of each corner `extent` was met at on a chart with a
     /// singular set (`None` where it is not known).
     pub(crate) corners: Vec<Option<Point3<Interval>>>,
-    /// **The outer loop's walk, with the rings' beside it** ([`Walk`]):
-    /// the body's ([`crate::live::FaceView::boundary_by_loop`]), kept by
-    /// the lift. `None` where a loop's walk does not resolve, or no loop
-    /// has an edge.
-    pub(crate) outer: Option<Walk>,
+    /// **The walks of the face's loops** ([`Walk`]): the body's
+    /// ([`crate::live::FaceView::boundary_by_loop`]), kept by the lift.
+    /// `None` where one does not resolve, or no loop has an edge.
+    pub(crate) walk: Option<Walk>,
     /// Tier 3's facts on the face ([`Facts`]). `None` where the boundary
     /// was lifted with no verdict (a metric question's side, which
     /// reaches no reading that asks one): a reading that asks then
@@ -927,9 +926,6 @@ pub(crate) mod near_run;
 mod one_run;
 use one_run::{SharedRun, shared_run};
 
-/// The empty boundary a row builds from: no edges, no extent, and the
-/// reversed sense the `bool` field defaulted to before it was a
-/// [`geom_brep::FaceSense`].
 /// **The walks of a face's loops**, each loop's rows in its own order: an
 /// index into [`Boundary::edges`] and whether the use runs along the edge.
 #[derive(Clone, Debug, Default)]
@@ -956,9 +952,23 @@ impl Walk {
 }
 
 impl Boundary {
+    /// **The visits a loop's `rows` make at `v`**: each the row that
+    /// arrives there and the row after it, which leaves.
+    fn visits(&self, rows: &[(usize, bool)], v: VertexKey) -> Vec<(usize, usize)> {
+        let arrives = |&(i, plus): &(usize, bool)| {
+            let to = self.edges.get(i).map(|r| r.ends[usize::from(plus)]);
+            to == Some(v)
+        };
+        rows.iter()
+            .zip(rows.iter().cycle().skip(1))
+            .filter(|(step, _)| arrives(step))
+            .map(|(&(i, _), &(j, _))| (i, j))
+            .collect()
+    }
+
     /// [`Walk::alone`] of the face's walk.
     fn walk_alone(&self) -> Option<&[(usize, bool)]> {
-        self.outer.as_ref()?.alone()
+        self.walk.as_ref()?.alone()
     }
 }
 
@@ -973,6 +983,9 @@ impl Walk {
     }
 }
 
+/// The empty boundary a row builds from: no edges, no extent, and the
+/// reversed sense the `bool` field defaulted to before it was a
+/// [`geom_brep::FaceSense`].
 impl Default for Boundary {
     fn default() -> Self {
         Self {
@@ -984,7 +997,7 @@ impl Default for Boundary {
             loops: [None, None],
             closes: false,
             corners: Vec::new(),
-            outer: None,
+            walk: None,
             facts: None,
         }
     }
@@ -5824,7 +5837,7 @@ const CHAIN_HALVINGS: u32 = 24;
 const CHAIN_VISITS: usize = 1 << 13;
 
 /// **A sphere face's outer loop as a [`SphereChain`]**: the uses in the
-/// body's walk of the loop ([`Boundary::outer`]), each the way the loop
+/// body's walk of the loop ([`Boundary::walk_alone`]), each the way the loop
 /// runs it. `None` for a face with a ring or no walk, and where a use's
 /// joints, row or a box of it is not read, or the latitudes are not on
 /// the canonical sheet ([`pole_band`]). A loop whose lift does not close
@@ -5914,7 +5927,7 @@ impl SphereChain {
     /// frontier is its rows and its runs along the polar latitudes. Here
     /// the region is the bounded side of one closed curve `C`: the outer
     /// loop's lift, through the links in order.
-    /// - CHECKED: the face has no ring ([`Boundary::outer`]); the lift
+    /// - CHECKED: the face has no ring ([`Boundary::walk_alone`]); the lift
     ///   closes in the chart, each link meeting the next and the last the
     ///   first ([`Self::winding`]); and `C` runs the way the face's sense
     ///   says its loops run ([`PolygonOrientation::of_face`], step 2).
@@ -8122,7 +8135,7 @@ fn posed_boundary(
         loops: [None; 2],
         closes: false,
         corners: Vec::new(),
-        outer: b.outer.clone(),
+        walk: b.walk.clone(),
         facts: b.facts.clone(),
     }
 }
@@ -8141,7 +8154,7 @@ fn posed_boundary(
 /// face holding a pose's pole, or the loop's outside.
 ///
 /// - **The loop** is the body's walk of the face's outer loop, kept by
-///   the lift ([`Boundary::outer`]); a face with a ring has none here.
+///   the lift, of a face with no ring ([`Boundary::walk_alone`]).
 /// - **Every row on this sphere, exactly as stored** ([`on_sphere`]):
 ///   a row's points are placed by their latitude `asin(Z/R)`, which is
 ///   the latitude only of a point on the sphere.
@@ -10041,54 +10054,34 @@ fn present_plane<'a>(
     // arrives on and the edge it leaves on ([`Presentation::Sectors`]).
     // Whether one loop makes the visits or several do is not asked.
     //
-    // **The sectors cover the face's part of the cell.** Each visit's
-    // corner reads its own two edges short of their far ends and the
-    // cell's only vertex is `vtx`, so the disk the cell reads is cut by
-    // those edges' chords out of `vtx` and nothing else. Near `vtx`
-    // the face is on its face side of each visit's two edges, between
-    // them: the sector of that visit, which its corner's reading holds
-    // whatever its angle (one quadrant or two pieces), up to the sliver
-    // past a rim not spelled from it (the module docs, "The sliver past a
-    // corner's unspelled rim"). So every point of
-    // the face in the cell lies in a piece of one of the sectors. A
-    // piece's points off the face, the other sectors' rims among them,
-    // are points of the plane its reading holds anyway, as at any corner:
-    // a separator reads them on the piece's own image, so a rim a piece
-    // holds but does not name as its zero costs a refusal, never a
-    // certificate.
+    // **The sectors cover the face's part of the cell.** The cell's only
+    // vertex is `vtx` and each corner reads its edges short of their far
+    // ends, so the cell's disk is cut by the edges' chords out of `vtx`
+    // and nothing else. Near `vtx` the face is the true sectors: each from
+    // an edge a loop leaves on, round the face side, to the first edge
+    // after it that a loop arrives on. A visit's sector starts at its
+    // leaving edge and stops at an arriving one, so it passes over the
+    // whole true sector that starts there. Every leaving edge has a
+    // visit, so the visits cover the face however the walks pair the
+    // edges, and sectors that overlap or share a ray cost only
+    // refusals. Each is held up to the sliver past a rim not spelled from
+    // it (the module docs, "The sliver past a corner's unspelled rim").
     //
-    // **A separator signed over every piece pair signs the pair**: each
-    // point of either face's part of the cell is in one of its pieces,
-    // so a common point off the zeros would be a common point of some
-    // piece pair, which that pair's separator signs both ways. Each
-    // piece's zero is its corner's own, read on the piece's own image.
+    // **A separator signed over every piece pair signs the pair**: a
+    // common point off the zeros would be one of some piece pair, which
+    // that pair's separator signs both ways. A piece's points off the face
+    // are points of the plane its reading holds anyway, so a rim it holds
+    // and does not name as its zero costs a refusal, never a certificate.
     // A sector one of whose corners refuses is not dropped: the face is
     // refused with it.
     //
-    // The visits are read off the loops' walks, never off the edges'
-    // angles, so sectors that overlap or share a ray are each held whole.
-    // A face with no walk, or a vertex its loops do not pass on two edges
-    // a visit, no edge in two, is the face's fact, the same in every cell
-    // holding `vtx`: `Structural`.
+    // A face with no walk, or a vertex whose edges the loops do not pass
+    // as two a visit, each once, is the face's fact, the same in every
+    // cell holding `vtx`: `Structural`.
     let sectors = |vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
         let stuck = || Unpresented::Structural(Stuck::at(vtx));
-        let walk = b.outer.as_ref().ok_or_else(stuck)?;
-        let walked = |(i, plus): (usize, bool)| {
-            let r = b.edges.get(i)?;
-            Some(if plus { r.ends } else { [r.ends[1], r.ends[0]] })
-        };
-        let visits: Vec<(usize, usize)> = walk
-            .loops()
-            .flat_map(|order| {
-                let next = order.iter().cycle().skip(1);
-                order.iter().zip(next)
-            })
-            .filter(|&(&step, &next)| {
-                walked(step).is_some_and(|[_, to]| to == vtx)
-                    && walked(next).is_some_and(|[from, _]| from == vtx)
-            })
-            .map(|(&(i, _), &(j, _))| (i, j))
-            .collect();
+        let walk = b.walk.as_ref().ok_or_else(stuck)?;
+        let visits: Vec<_> = walk.loops().flat_map(|rows| b.visits(rows, vtx)).collect();
         let held: BTreeSet<usize> = visits.iter().flat_map(|&(i, j)| [i, j]).collect();
         if 2 * visits.len() != edges.len() || held != edges.iter().copied().collect() {
             return Err(stuck());
@@ -22225,15 +22218,9 @@ impl<'r> PlaneCorner<'r> {
         }
         let b = p.boundary;
         let order = b.walk_alone()?;
-        let head = |(i, plus): (usize, bool)| {
-            let r = b.edges.get(i)?;
-            Some(if plus { r.ends[1] } else { r.ends[0] })
-        };
-        let mut visits = (0..order.len()).filter(|&k| head(order[k]) == Some(v));
-        let k = visits.next()?;
-        if visits.next().is_some() {
+        let &[(arrive, leave)] = b.visits(order, v).as_slice() else {
             return None;
-        }
+        };
         let unit = unit_iv;
         let at_v = *b.vertices.get(&v)?;
         let leg = |i: usize| -> Option<(EdgeKey, Vec3<Interval>, &'r Rim)> {
@@ -22244,7 +22231,7 @@ impl<'r> PlaneCorner<'r> {
             let far = if r.ends[0] == v { r.ends[1] } else { r.ends[0] };
             Some((r.key, unit(*b.vertices.get(&far)? - at_v)?, r))
         };
-        let (arrive, leave) = (leg(order[k].0)?, leg(order[(k + 1) % order.len()].0)?);
+        let (arrive, leave) = (leg(arrive)?, leg(leave)?);
         let jet = p
             .surface
             .point_jet(geom::mid_param(p.u.0, p.u.1), geom::mid_param(p.v.0, p.v.1));
@@ -26016,7 +26003,7 @@ mod presentation_rows {
             edges,
             vertices: BTreeMap::new(),
             extent: Some([(BETA, top), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -26194,7 +26181,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([extent, (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -26261,7 +26248,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, TURN), (0.0, 0.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -26300,7 +26287,7 @@ mod presentation_rows {
             edges: vec![rim(1, [1, 1], Axis::V, rim_v, (0.0, rim_v), (TURN, rim_v))],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, TURN), v]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -26452,7 +26439,7 @@ mod presentation_rows {
             edges,
             vertices: BTreeMap::new(),
             extent: Some(extent),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -26866,7 +26853,7 @@ mod presentation_rows {
                 edges: vec![rim(1, [1, 1], Axis::V, rim_v, (TURN, rim_v), (0.0, rim_v))],
                 vertices: BTreeMap::new(),
                 extent: Some([(0.0, TURN), (rim_v, rim_v)]),
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs();
@@ -26897,7 +26884,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, 2.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -26953,7 +26940,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(1.0, 2.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -26990,7 +26977,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(q, h), (0.0, 0.5)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -27032,7 +27019,7 @@ mod presentation_rows {
                 (vertex(9), origin()),
             ]),
             extent: Some([(1.0, 2.0), (-1.0, -0.5)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -27116,7 +27103,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(1.0, 2.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -27231,7 +27218,7 @@ mod presentation_rows {
             edges: vec![rim(1, [3, 3], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0))],
             vertices: vertices.clone(),
             extent: Some([(0.0, TURN), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -27259,7 +27246,7 @@ mod presentation_rows {
             ],
             vertices,
             extent: Some([(1.0, 2.0), (-1e-15, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -27299,7 +27286,7 @@ mod presentation_rows {
                 (vertex(9), origin()),
             ]),
             extent: Some([(0.0, TURN), (-1.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -27352,7 +27339,7 @@ mod presentation_rows {
                 edges: Vec::new(),
                 vertices: BTreeMap::from([(vertex(3), Point3::new(iv0(1.0), iv0(0.0), iv0(z)))]),
                 extent: Some([(1.0, 2.0), (0.0, 0.0)]),
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs();
@@ -27385,7 +27372,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, TURN), (0.5, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -27425,7 +27412,7 @@ mod presentation_rows {
             edges: Vec::new(),
             vertices: BTreeMap::new(),
             extent: Some([(0.0, TURN), (0.0, 0.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -27455,7 +27442,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, 3.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -27512,7 +27499,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, 3.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -27540,7 +27527,7 @@ mod presentation_rows {
             edges: Vec::new(),
             vertices: BTreeMap::new(),
             extent: Some([(-6.18, -0.05), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -27659,7 +27646,7 @@ mod presentation_rows {
             edges,
             vertices: BTreeMap::new(),
             extent: Some([(1.0, 2.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -28112,7 +28099,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, 2.0), (0.0, 2.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -28246,7 +28233,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(-0.5, 2.5), (-0.5, 1.5)]),
-            outer: None,
+            walk: None,
             facts: None,
         };
         for turn in [0.0, TURN] {
@@ -28328,7 +28315,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.2, 0.8), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -28485,7 +28472,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, 1.0), (-0.5, 0.5)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -28659,7 +28646,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.2, 0.8), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -28707,7 +28694,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.2, 0.8), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -28847,7 +28834,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -28881,7 +28868,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, TURN), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -29095,7 +29082,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: Some([(0.0, 1.0), (0.0, 0.5)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -29444,7 +29431,7 @@ mod presentation_rows {
             }],
             vertices: BTreeMap::new(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -29612,7 +29599,7 @@ mod presentation_rows {
                 edges: vec![line(y, 2, !forward), line(x, 3, forward)],
                 vertices: BTreeMap::new(),
                 extent: None,
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs()
@@ -29729,7 +29716,7 @@ mod presentation_rows {
                     (vertex(k2 + 100), origin() + v3(d2) * iv0(reach)),
                 ]),
                 extent: None,
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs()
@@ -30012,7 +29999,7 @@ mod presentation_rows {
                     .collect(),
                 vertices,
                 extent: None,
-                outer: Some(Walk::ringless(rims.map(|i| (i, i % 2 == 1)).collect())),
+                walk: Some(Walk::ringless(rims.map(|i| (i, i % 2 == 1)).collect())),
                 facts: None,
             }
             .with_runs()
@@ -30081,19 +30068,19 @@ mod presentation_rows {
         ("one loop", |_| {}),
         ("rings beside the outer loop", |b| {
             let mut visits = visits_of(b);
-            b.outer = Some(Walk {
+            b.walk = Some(Walk {
                 outer: visits.remove(0),
                 rings: visits,
             });
         }),
         ("one ring", |b| {
-            b.outer = Some(Walk {
+            b.walk = Some(Walk {
                 outer: Vec::new(),
                 rings: vec![visits_of(b).concat()],
             });
         }),
         ("a ring a visit", |b| {
-            b.outer = Some(Walk {
+            b.walk = Some(Walk {
                 outer: Vec::new(),
                 rings: visits_of(b),
             });
@@ -30102,7 +30089,7 @@ mod presentation_rows {
 
     /// The visits of [`pinched_at_vertex_1`]'s walk as built, two rows each.
     fn visits_of(b: &Boundary) -> Vec<Vec<(usize, bool)>> {
-        let walk = b.outer.as_ref().and_then(Walk::alone);
+        let walk = b.walk.as_ref().and_then(Walk::alone);
         let walk = walk.expect("the walk as built, one loop");
         walk.chunks(2).map(<[_]>::to_vec).collect()
     }
@@ -30150,7 +30137,7 @@ mod presentation_rows {
         let about = (-0.5, 0.5);
         let walks: [(&str, Rewalk); 3] = [
             ("starting mid-visit", |b| {
-                b.outer = Some(Walk::ringless(vec![
+                b.walk = Some(Walk::ringless(vec![
                     (1, true),
                     (2, false),
                     (3, true),
@@ -30158,7 +30145,7 @@ mod presentation_rows {
                 ]));
             }),
             ("the visits swapped", |b| {
-                b.outer = Some(Walk::ringless(vec![
+                b.walk = Some(Walk::ringless(vec![
                     (2, false),
                     (3, true),
                     (0, false),
@@ -30170,7 +30157,7 @@ mod presentation_rows {
                 for r in &mut b.edges {
                     r.uses[0].plus = !r.uses[0].plus;
                 }
-                b.outer = Some(Walk::ringless(vec![
+                b.walk = Some(Walk::ringless(vec![
                     (3, false),
                     (2, true),
                     (1, false),
@@ -30252,19 +30239,19 @@ mod presentation_rows {
     fn a_pinched_vertex_no_reading_reads_is_structural() {
         type Unread = (&'static str, &'static [(f64, f64)], Rewalk);
         let unread: [Unread; 4] = [
-            ("no walk", &WITNESS, |b| b.outer = None),
+            ("no walk", &WITNESS, |b| b.walk = None),
             ("a visit on no walk", &THREE, |b| {
-                b.outer = Some(Walk::ringless(visits_of(b)[..2].concat()));
+                b.walk = Some(Walk::ringless(visits_of(b)[..2].concat()));
             }),
             ("a visit made twice", &THREE, |b| {
                 let v = visits_of(b);
-                b.outer = Some(Walk {
+                b.walk = Some(Walk {
                     outer: v[..2].concat(),
                     rings: vec![v[0].clone()],
                 });
             }),
             ("a walk against its uses", &WITNESS, |b| {
-                b.outer = Some(Walk::ringless(vec![
+                b.walk = Some(Walk::ringless(vec![
                     (0, false),
                     (1, false),
                     (2, false),
@@ -30462,11 +30449,7 @@ mod presentation_rows {
     /// - two that overlap from 40° to 60°: a blade through either and
     ///   through both;
     /// - two that share the ray at 50°, each on a rim of its own: a blade
-    ///   along the ray, and a wall rising from it that shares neither rim.
-    ///   One that shares a rim is certified against this face: it meets
-    ///   the floor's plane on the shared edge alone. The other rim lies
-    ///   along that edge too, and the pair that refuses it is the two
-    ///   rims' walls, both on the ray and sharing the vertex alone;
+    ///   along the ray, and a wall rising from it that shares neither rim;
     /// - a sector on the far side of the shared rim at 0°: a face lying in
     ///   the floor on that side of the rim, over the far sector.
     ///
@@ -30489,6 +30472,17 @@ mod presentation_rows {
             (&[(0.0, 60.0), (40.0, 100.0)], &[20.0, 50.0, 80.0], 230.0),
             (&[(0.0, 50.0), (50.0, 100.0)], &[25.0, 50.0, 75.0], 230.0),
         ];
+        // A wall that shares one of two rims on one ray meets the floor's
+        // plane on the shared edge alone, and is certified against the
+        // floor below. The other rim lies on that edge too: the pair that
+        // refuses it is the two rims' walls.
+        let h = heading(50.0);
+        let lean = [0.5 * h[1], -0.5 * h[0], 0.75_f64.sqrt()];
+        let leant = sector_at_vertex_1(cross(h, lean), h, lean, (4, 21));
+        assert!(
+            !certifies_pinched(&up(50.0, 1), &leant, &two, &[]),
+            "the two rims' walls, both on the ray at 50°"
+        );
         for (laid, change) in LAID {
             let floor = |sectors: &[(f64, f64)]| {
                 let mut f = floor_pinched(sectors);
@@ -30534,13 +30528,24 @@ mod presentation_rows {
                 "{laid}: a face over the sector past the shared rim"
             );
         }
-        let h = heading(50.0);
-        let lean = [0.5 * h[1], -0.5 * h[0], 0.75_f64.sqrt()];
-        let leant = sector_at_vertex_1(cross(h, lean), h, lean, (4, 21));
-        assert!(
-            !certifies_pinched(&up(50.0, 1), &leant, &two, &[]),
-            "the two rims' walls, both on the ray at 50°"
-        );
+    }
+
+    /// **A reading of the face as its outer loop's one side takes no face
+    /// with a ring** ([`Walk::alone`]): a corner of one loop is read
+    /// ([`PlaneCorner::of`]), and is not once the face has a ring, though
+    /// the ring is nowhere near it, nor where the loop passes the vertex
+    /// twice. Red if a ring is not asked after.
+    #[test]
+    fn one_loops_corner_is_read_on_no_ringed_face() {
+        let corner = |f: &(Surface<Interval>, Boundary)| {
+            let local = its_rims_and_vertex_1(f);
+            PlaneCorner::of(&cell_of(f, &local, (-0.5, 0.5), (-0.5, 0.5)), vertex(1)).is_some()
+        };
+        let mut f = floor_pinched(&[(0.0, 50.0)]);
+        assert!(corner(&f), "one loop, one visit");
+        f.1.walk.as_mut().unwrap().rings = vec![vec![(0, false)]];
+        assert!(!corner(&f), "beside a ring");
+        assert!(!corner(&floor_pinched(&WITNESS)), "one loop, two visits");
     }
 
     /// **A ring is read the way it is wound**: with a ring's two uses and
@@ -30558,7 +30563,7 @@ mod presentation_rows {
         for r in &mut f.1.edges[2..] {
             r.uses[0].plus = !r.uses[0].plus;
         }
-        f.1.outer = Some(Walk {
+        f.1.walk = Some(Walk {
             outer: visits[0].clone(),
             rings: vec![visits[1].iter().rev().map(|&(i, p)| (i, !p)).collect()],
         });
@@ -30630,7 +30635,7 @@ mod presentation_rows {
         for walk in [true, false] {
             let mut floor = floor_pinched(&WITNESS);
             if !walk {
-                floor.1.outer = None;
+                floor.1.walk = None;
             }
             let floor = (floor.0, floor.1.with_class(edge(1), end));
             let (x, y) = (
@@ -30756,7 +30761,7 @@ mod presentation_rows {
                         (vertex(5), third),
                     ]),
                     extent: None,
-                    outer: None,
+                    walk: None,
                     facts: None,
                 }
                 .with_runs()
@@ -33275,7 +33280,7 @@ mod presentation_rows {
             edges: sides.iter().map(rim).collect(),
             vertices: BTreeMap::new(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -33512,7 +33517,7 @@ mod presentation_rows {
             b.vertices
                 .insert(vertex(k), Point3::new(iv0(x), iv0(y), iv0(0.0)));
         }
-        b.outer = Some(Walk::ringless((0..pts.len()).map(|i| (i, true)).collect()));
+        b.walk = Some(Walk::ringless((0..pts.len()).map(|i| (i, true)).collect()));
         (plane, b)
     }
 
@@ -35273,7 +35278,7 @@ mod presentation_rows {
             edges: rims,
             vertices: BTreeMap::from([(vertex(1), origin())]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -35408,7 +35413,7 @@ mod presentation_rows {
                 Axis::U => [(q, q + 1.0), (-1.0, 1.0)],
                 Axis::V => [(q - 1.0, q + 1.0), (-1.0, 0.0)],
             }),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -35887,7 +35892,7 @@ mod presentation_rows {
                         Axis::V => [(u0 - 0.5, u0 + 0.5), (v0 + lo, v0 + hi)],
                         Axis::U => [(u0 + lo, u0 + hi), (v0 - 0.5, v0 + 0.5)],
                     }),
-                    outer: None,
+                    walk: None,
                     facts: None,
                 }
                 .with_runs()
@@ -36280,7 +36285,7 @@ mod presentation_rows {
             edges: vec![arc(20, [1, 2], (0.0, 0.3)), arc(18, [2, 3], (0.3, 2.0))],
             vertices: BTreeMap::from([(vertex(2), on_cyl(0.3, 1.0))]),
             extent: Some([(0.0, 2.0), if above { (1.0, 2.0) } else { (0.0, 1.0) }]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -36500,7 +36505,7 @@ mod presentation_rows {
             }],
             vertices: BTreeMap::from([(vertex(1), origin())]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -37184,7 +37189,7 @@ mod presentation_rows {
             edges: vec![poisoned_segment(1, [1, 2], (0.0, 0.0), 4.0)],
             vertices: BTreeMap::new(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -37210,7 +37215,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -37406,7 +37411,7 @@ mod presentation_rows {
             edges: [arc, other].into_iter().chain(extra).collect(),
             vertices,
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -39158,7 +39163,7 @@ mod presentation_rows {
                 (vertex(3), on_cyl(1.0, 0.0)),
             ]),
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -39307,7 +39312,7 @@ mod presentation_rows {
                     (vertex(3), on(0.6, 0.1)),
                 ]),
                 extent: Some([(0.0, 1.0), (0.0, 1.0)]),
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs();
@@ -39411,7 +39416,7 @@ mod presentation_rows {
                     (vertex(3), on(far[2].0, far[2].1)),
                 ]),
                 extent: Some([(0.0, 1.0), (0.0, 1.0)]),
-                outer: None,
+                walk: None,
                 facts: None,
             };
             assert_eq!(
@@ -39484,7 +39489,7 @@ mod presentation_rows {
                 (vertex(3), on(0.5, 0.8)),
             ]),
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         };
         assert_eq!(
@@ -40393,7 +40398,7 @@ mod presentation_rows {
             edges: vec![upper, lower],
             vertices: BTreeMap::from([(vertex(1), p(1.0)), (vertex(2), p(-1.0))]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -41354,7 +41359,7 @@ mod presentation_rows {
                 ]),
                 extent: None,
                 loops: [None; 2],
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs()
@@ -41439,7 +41444,7 @@ mod presentation_rows {
                     (vertex(4), on_cyl(far[1].0, far[1].1)),
                 ]),
                 extent: Some([(0.7, 1.3), (0.0, 1.0)]),
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs()
@@ -41854,7 +41859,7 @@ mod presentation_rows {
                 (vertex(4), at(0.2, 0.0, 0.5)),
             ]),
             extent: Some([(0.7, 1.3), (0.2, 0.8)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -42402,7 +42407,7 @@ mod presentation_rows {
             edges: vec![arc, segment(20, [2, 1], w, (1.0, 0.0))],
             vertices: BTreeMap::from([(vertex(1), p(1.0, 0.0)), (vertex(2), p(w.0, w.1))]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -42891,7 +42896,7 @@ mod presentation_rows {
             edges: vec![arc, segment(20, [2, 1], (-1.0, 0.0), (1.0, 0.0))],
             vertices: BTreeMap::from([(vertex(1), p(1.0)), (vertex(2), p(-1.0))]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -43016,7 +43021,7 @@ mod presentation_rows {
                 (vertex(3), p(0.0, 0.0, 1.0)),
             ]),
             extent: Some([(0.0, q), (0.0, q)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -43167,7 +43172,7 @@ mod presentation_rows {
             edges,
             vertices: points.iter().map(|&(k, p)| (vertex(k), p)).collect(),
             extent,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -44108,7 +44113,7 @@ mod presentation_rows {
                 (vertex(3), p(1.0, 1.0)),
             ]),
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_singular(&[vertex(1)]);
@@ -44396,7 +44401,7 @@ mod presentation_rows {
                 loops: [None; 2],
                 corners: Vec::new(),
                 sense: geom_brep::FaceSense::ALONG,
-                outer: None,
+                walk: None,
                 edges: vec![
                     rim(1, [1, 1], Axis::V, 1.0, (0.0, 1.0), (TURN, 1.0)),
                     rim(2, [1, 3], Axis::U, 1.5, (1.5, 1.0), (1.5, end)),
@@ -44470,7 +44475,7 @@ mod presentation_rows {
             loops: [None; 2],
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
-            outer: None,
+            walk: None,
             edges: vec![rim(1, [1, 1], Axis::V, 1.0, (0.0, 1.0), (TURN, 1.0))],
             vertices: BTreeMap::from([
                 (
@@ -44817,7 +44822,7 @@ mod presentation_rows {
                 loops: [None; 2],
                 corners: Vec::new(),
                 sense: geom_brep::FaceSense::ALONG,
-                outer: None,
+                walk: None,
                 edges: vec![
                     rim(1, [9, 3], Axis::U, 2.0, (2.0, lo), (2.0, 1.0)),
                     rim(2, [3, 4], Axis::V, 1.0, (2.0, 1.0), (1.0, 1.0)),
@@ -45097,7 +45102,7 @@ mod presentation_rows {
             edges: [ruling, other].into_iter().chain(extra).collect(),
             vertices,
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -45513,7 +45518,7 @@ mod presentation_rows {
                 (vertex(3), s.point_eval(1.0, 0.0)),
             ]),
             extent: Some([(-1.6, 1.1), (-0.5, 0.5)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -47392,7 +47397,7 @@ mod presentation_rows {
                     (vertex(6), on_cyl(o2_end.0, o2_end.1)),
                 ]),
                 extent: Some([(0.7, 1.3), (0.0, 1.0)]),
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs();
@@ -47842,7 +47847,7 @@ mod presentation_rows {
             edges: [read, other].into_iter().chain(extra).collect(),
             vertices: BTreeMap::from([(vertex(1), on_cyl(1.0, 0.5))]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -48245,7 +48250,7 @@ mod presentation_rows {
                 (vertex(4), on_cyl(2.0, v0)),
             ]),
             extent: Some([(-0.5, 2.5), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -48426,7 +48431,7 @@ mod presentation_rows {
                 (vertex(3), on_cyl(1.0 - 0.5 * du, 0.5)),
             ]),
             extent: Some([(0.0, 2.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -48782,7 +48787,7 @@ mod presentation_rows {
                 (vertex(5), at(0.5, -k)),
             ]),
             extent: Some([(0.5, 1.5), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -48821,7 +48826,7 @@ mod presentation_rows {
                 (vertex(6), on_cyl(far, 0.5)),
             ]),
             extent: Some([(1.0, far), (0.2, 0.8)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -49267,7 +49272,7 @@ mod presentation_rows {
                 (vertex(n + 2), o + v(d2)),
             ]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -49695,7 +49700,7 @@ mod presentation_rows {
                 ),
             ]),
             extent: Some([(0.0, 2.0), (-1.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -49853,7 +49858,7 @@ mod presentation_rows {
                 (vertex(3), on_cyl(far.0, far.1)),
             ]),
             extent: Some([(0.0, 2.6), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -49950,7 +49955,7 @@ mod presentation_rows {
                     (vertex(4), on_cyl(-1.5, low)),
                 ]),
                 extent: Some([(-1.6, 1.6), (-0.5, 0.5)]),
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs();
@@ -50050,7 +50055,7 @@ mod presentation_rows {
                 (vertex(3), on_cyl(2.5, 0.5)),
             ]),
             extent: Some([(-1.6, 2.6), (-1.5, 0.6)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -50126,7 +50131,7 @@ mod presentation_rows {
                 (vertex(3), on_cyl(2.5, 0.4 + 0.1 * 2.5f64.cos())),
             ]),
             extent: Some([(-1.6, 2.6), (-1.5, 0.6)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -50194,7 +50199,7 @@ mod presentation_rows {
                 (vertex(3), on_cyl(mid(far[0]), mid(far[1]))),
             ]),
             extent: Some([(-1.6, 7.0), (-1.5, 0.7)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -50371,7 +50376,7 @@ mod presentation_rows {
                 (vertex(4), on_cyl(0.6, c + k * 0.6_f64.cos())),
             ]),
             extent: Some([(-1.2, 1.2), (-0.5, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -50683,7 +50688,7 @@ mod presentation_rows {
                 (vertex(8), on_cyl(0.0, 0.3)),
             ]),
             extent: Some([(-0.5, 1.6), (-1.0, 0.3)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -51017,7 +51022,7 @@ mod presentation_rows {
             }],
             vertices: BTreeMap::new(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -51100,7 +51105,7 @@ mod presentation_rows {
             }],
             vertices: BTreeMap::from([(vertex(1), on(t0)), (vertex(2), on(t1))]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -51484,7 +51489,7 @@ mod presentation_rows {
                     (vertex(9), Point3::new(iv0(2.0), iv0(1.0), iv0(0.0))),
                 ]),
                 extent: None,
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs()
@@ -53618,7 +53623,7 @@ mod presentation_rows {
             edges: rims,
             vertices: points.iter().map(|&(n, p)| (vertex(n), p)).collect(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -55777,7 +55782,7 @@ mod presentation_rows {
                 }],
                 vertices: BTreeMap::from([(vertex(1), p)]),
                 extent: None,
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs()
@@ -56123,7 +56128,7 @@ mod presentation_rows {
                 }],
                 vertices: BTreeMap::new(),
                 extent: None,
-                outer: None,
+                walk: None,
                 facts: None,
             }
             .with_runs()
@@ -56438,7 +56443,7 @@ mod presentation_rows {
                 (vertex(4), on_torus(1.0, top)),
             ]),
             extent: Some([(0.5, 1.0), (-half, top)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -56689,7 +56694,7 @@ mod presentation_rows {
             edges: vec![segment(1, [1, 2], (0.0, 0.0), (1.0, 0.0))],
             vertices: BTreeMap::new(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -56756,7 +56761,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::new(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -56851,7 +56856,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            outer: None,
+            walk: None,
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![upper, small, back],
             vertices: BTreeMap::from([
@@ -57083,7 +57088,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            outer: None,
+            walk: None,
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![upper, next, segment(20, [3, 2], end, far)],
             vertices: BTreeMap::from([
@@ -57635,7 +57640,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            outer: None,
+            walk: None,
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![arc, inner],
             vertices: BTreeMap::from([
@@ -58941,7 +58946,7 @@ mod presentation_rows {
             unmet: None,
             loops: [None; 2],
             corners: Vec::new(),
-            outer: None,
+            walk: None,
             sense: geom_brep::FaceSense::ALONG,
             edges: vec![curve, rim_line],
             vertices: BTreeMap::from([
@@ -59268,7 +59273,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::from([(vertex(1), apex), (vertex(2), p0), (vertex(3), p1)]),
             extent: Some([(0.0, 1.5 * pi), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -59313,7 +59318,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::from([(vertex(1), apex), (vertex(2), p0), (vertex(4), q)]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -59489,7 +59494,7 @@ mod presentation_rows {
             edges: vec![seam, ring],
             vertices: BTreeMap::from([(vertex(1), origin()), (vertex(2), p0)]),
             extent: Some([(0.0, TURN), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -59605,7 +59610,7 @@ mod presentation_rows {
                 (u_sh.min(u_far), u_sh.max(u_far)),
                 (vr.min(0.0), vr.max(0.0)),
             ]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -59648,7 +59653,7 @@ mod presentation_rows {
             ],
             vertices: BTreeMap::from([(vertex(1), apex), (vertex(2), p0), (vertex(4), q)]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -59744,7 +59749,7 @@ mod presentation_rows {
             edges,
             vertices: BTreeMap::new(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
     }
@@ -60251,7 +60256,7 @@ mod presentation_rows {
                 (vertex(3), on_cyl(0.5, 0.5)),
             ]),
             extent: Some([(0.0, 2.0), (0.0, 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -60482,7 +60487,7 @@ mod presentation_rows {
             edges: vec![rim((10, (1, 2)), first), rim((11, (2, 1)), second)],
             vertices: BTreeMap::from([(vertex(1), one), (vertex(2), two)]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -61509,7 +61514,7 @@ mod posed_rows {
                 (vertex(3), pt(A, A, h)),
             ]),
             extent: Some([(e2, e1), (0.0, top.0)]),
-            outer: Some(Walk::ringless(vec![(0, true), (1, true), (2, true)])),
+            walk: Some(Walk::ringless(vec![(0, true), (1, true), (2, true)])),
             facts: None,
         }
         .with_runs()
@@ -61608,7 +61613,7 @@ mod posed_rows {
                 .collect(),
             extent: Some(hull.map(|(lo, hi)| (lo - pad, hi + pad))),
             loops: [None; 2],
-            outer: Some(Walk::ringless((0..k).map(|i| (i, true)).collect())),
+            walk: Some(Walk::ringless((0..k).map(|i| (i, true)).collect())),
             facts: None,
         }
         .with_runs()
@@ -62271,7 +62276,7 @@ mod posed_rows {
             )],
             vertices: BTreeMap::from([(vertex(1), pt(A, across(A), 0.0))]),
             extent: None,
-            outer: Some(Walk::ringless(vec![(0, true)])),
+            walk: Some(Walk::ringless(vec![(0, true)])),
             facts: None,
         }
         .with_runs()
@@ -62446,7 +62451,7 @@ mod posed_rows {
                 (vertex(6), on(0.0, far)),
             ]),
             extent: Some([(-t_top, 0.0), (far, near)]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -62686,7 +62691,7 @@ mod posed_rows {
             ..Rim::bare()
         });
         b.vertices.insert(vertex(4), sp);
-        b.outer = Some(Walk::ringless(vec![
+        b.walk = Some(Walk::ringless(vec![
             (0, true),
             (3, true),
             (1, true),
@@ -62837,7 +62842,7 @@ mod posed_rows {
             )],
             vertices: BTreeMap::from([(vertex(1), pt(A, s, 0.0))]),
             extent: None,
-            outer: Some(Walk::ringless(vec![(0, true)])),
+            walk: Some(Walk::ringless(vec![(0, true)])),
             facts: None,
         }
         .with_runs()
@@ -62892,7 +62897,7 @@ mod posed_rows {
             ],
             vertices: BTreeMap::from([(vertex(1), pt(A, b, z0)), (vertex(2), pt(A, b, -z0))]),
             extent: None,
-            outer: Some(Walk::ringless(vec![(0, forward), (1, !forward)])),
+            walk: Some(Walk::ringless(vec![(0, forward), (1, !forward)])),
             facts: None,
         }
         .with_runs()
@@ -62996,7 +63001,7 @@ mod posed_rows {
             ..Rim::bare()
         });
         b.vertices.insert(vertex(3), split);
-        b.outer = Some(if forward {
+        b.walk = Some(if forward {
             Walk::ringless(vec![(0, true), (2, true), (1, false)])
         } else {
             Walk::ringless(vec![(1, true), (2, false), (0, false)])
@@ -63089,7 +63094,7 @@ mod posed_rows {
                 (vertex(4), pt(r1, 0.0, h + d)),
             ]),
             extent: None,
-            outer: Some(Walk::ringless(vec![
+            walk: Some(Walk::ringless(vec![
                 (0, true),
                 (1, t3 > t2),
                 (2, false),
@@ -63185,7 +63190,7 @@ mod posed_rows {
             ],
             vertices: BTreeMap::from([(vertex(1), pt(A, s, 0.0)), (vertex(2), pt(A, -s, 0.0))]),
             extent: None,
-            outer: Some(Walk::ringless(vec![(0, true), (1, true)])),
+            walk: Some(Walk::ringless(vec![(0, true), (1, true)])),
             facts: None,
         }
         .with_runs()
@@ -63301,7 +63306,7 @@ mod posed_rows {
                 (vertex(4), pt(A, A, -h)),
             ]),
             extent: Some([(e2, e1 + 0.5), (low, low.abs())]),
-            outer: None,
+            walk: None,
             facts: None,
         });
         let (s, cell) = (sphere(), ((1.29, 1.34), (-0.03, 0.03)));
@@ -63371,7 +63376,7 @@ mod posed_rows {
             ],
             vertices: BTreeMap::from([(vertex(1), pt(B, y, z)), (vertex(2), pt(B, -y, z))]),
             extent: Some([(-ue, ue), (1.4, core::f64::consts::FRAC_PI_2)]),
-            outer: None,
+            walk: None,
             facts: None,
         };
         (charted(b), ue)
@@ -63639,7 +63644,7 @@ mod posed_rows {
                 (vertex(4), at3(start)),
             ]),
             extent: Some([(phi - 1.0, phi + 1.0), (lat - 0.5, top)]),
-            outer: None,
+            walk: None,
             facts: None,
         })
     }
@@ -63783,7 +63788,7 @@ mod posed_rows {
                 (vertex(3), at3(q)),
             ]),
             extent: Some([(PI - 0.1, qu + 0.1), (qv - 0.1, a + 0.1)]),
-            outer: None,
+            walk: None,
             facts: None,
         });
         for cell in [
@@ -64119,7 +64124,7 @@ mod margin_rows {
                 .map(|&(k, p)| (key(k), p3(p[0], p[1], p[2])))
                 .collect(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -64275,7 +64280,7 @@ mod margin_reach_rows {
             edges,
             vertices: vertices.iter().map(|&(k, p)| (key(k), pa(p))).collect(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs()
@@ -66197,7 +66202,7 @@ mod focal_rows {
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
             extent: Some([(corner.0, corner.0 + 1.5), (corner.1 - 0.2, corner.1 + 1.0)]),
-            outer: None,
+            walk: None,
             facts: None,
         };
         (b, corner)
@@ -66371,7 +66376,7 @@ mod focal_rows {
                     far.1,
                 ),
             ]),
-            outer: None,
+            walk: None,
             facts: None,
         };
         let v = (corner.1 - 0.01, corner.1 + 0.005);
@@ -66451,7 +66456,7 @@ mod focal_rows {
                     far.1,
                 ),
             ]),
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -66509,7 +66514,7 @@ mod focal_rows {
                 (vertex(4), outward),
             ]),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
         }
         .with_runs();
@@ -66581,7 +66586,7 @@ mod focal_rows {
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
             extent: Some([(0.3, corner.0), (far.1, corner.1)]),
-            outer: None,
+            walk: None,
             facts: None,
         };
         (b, corner)
@@ -66647,7 +66652,7 @@ mod focal_rows {
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
             extent: Some([(start.0, far.0), (corner.1, far.1)]),
-            outer: None,
+            walk: None,
             facts: None,
         };
         let u = (corner.0 - 0.01, corner.0 + 0.03);
@@ -66715,7 +66720,7 @@ mod focal_rows {
                 (vertex(3), on_cone(f.0, f.1)),
             ]),
             extent: Some([(start.0 - 0.3, corner.0 + 0.1), (corner.1, corner.1 + 0.5)]),
-            outer: None,
+            walk: None,
             facts: None,
         };
         let s = cone();
@@ -69384,7 +69389,7 @@ mod lens_reading_rows {
             corners: Vec::new(),
             loops: [None; 2],
             closes: false,
-            outer: None,
+            walk: None,
             facts: Some(facts),
         }));
         Piece {
@@ -69631,7 +69636,7 @@ mod lens_reading_rows {
             corners: Vec::new(),
             loops: [None; 2],
             closes: false,
-            outer: None,
+            walk: None,
             facts: Some(Facts {
                 ties,
                 ..Facts::default()
@@ -70001,7 +70006,7 @@ mod lens_reading_rows {
             corners: Vec::new(),
             loops: [None; 2],
             closes: false,
-            outer: None,
+            walk: None,
             facts: Some(Facts {
                 ties: [(key(11), ties.map(tie).to_vec())].into_iter().collect(),
                 ..Facts::default()
@@ -71849,7 +71854,7 @@ mod crease_rows {
                 edges: rims,
                 vertices: BTreeMap::new(),
                 extent: None,
-                outer: None,
+                walk: None,
                 facts: None,
                 unmet: None,
                 closes: false,
@@ -71879,7 +71884,7 @@ mod crease_rows {
                 edges: rims,
                 vertices: BTreeMap::new(),
                 extent: None,
-                outer: None,
+                walk: None,
                 facts: None,
                 unmet: None,
                 closes: false,
@@ -72020,7 +72025,7 @@ mod crease_rows {
             edges: vec![rim(delta)],
             vertices: BTreeMap::new(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
             unmet: None,
             closes: false,
@@ -72135,7 +72140,7 @@ mod crease_rows {
             edges: vec![r],
             vertices: BTreeMap::new(),
             extent: None,
-            outer: None,
+            walk: None,
             facts: None,
             unmet: None,
             closes: false,
