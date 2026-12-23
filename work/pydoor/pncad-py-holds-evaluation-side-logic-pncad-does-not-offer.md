@@ -46,7 +46,7 @@ These are the read-side sites. Each needs a pncad door shape, so none is a mecha
   - `Evaluation.coincidences` runs `coincide::prove` on one node's rows. Related row:
     `coincide/python-coincidences-replays-the-document-per-node`.
   - `Evaluation.resolve`, Node arm, is a decision chain (`at_var`, `read_of_node`, `stranded_at`)
-    ending in a binding-made `ValueError`. `viewer/src/tree.rs` `pick_resolution` holds a
+    ending in a binding-made `ValueError`. `viewer/src/nodes.rs` `pick_resolution` holds a
     parallel chain.
   - `Evaluation.reading`, on a measure refusal, re-runs `value(node)` to raise the root cause.
     That is the ladder `Evaluation::reading_spoken` holds as `pub(crate)`.

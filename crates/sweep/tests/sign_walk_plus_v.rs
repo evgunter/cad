@@ -791,3 +791,31 @@ fn a_void_read_off_its_volume_is_refined_past_round_zero() {
         .count();
     assert_eq!(voids, 1, "the strip's shell is the void: {roles:?}");
 }
+
+/// **A bowed strip is embedded**, by the embedding question's part ask
+/// between a cap and the spline wall beside it. The strip is `2e6·ε`
+/// across and `100·ε` thick, 20,000 to 1: the cap's far arc stands seven
+/// bands from that wall at its nearest, along arcs that run at up to 45° to
+/// every axis of the build. A strip whose arcs stand within the band is refused by the loft, so the reading's refusal
+/// there is a row of its own (`topo`'s
+/// `an_arc_beside_a_spline_wall_never_clears_inside_the_band`).
+#[test]
+fn a_bowed_strip_thin_beside_its_length_is_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    let eps = tol.get().eps;
+    let body = strip_loft(1.0e6 * eps, 100.0 * eps, false).expect("the strip lofts");
+    let of = topo::geometric(&body, tol).expect("tier 3 admits the strip");
+    let verdict = embedded(
+        &of,
+        body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol).expect("the band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+        },
+    )
+    .verdict;
+    assert!(matches!(verdict, Embedding::Embedded), "{verdict:?}");
+}

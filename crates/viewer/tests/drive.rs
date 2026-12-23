@@ -39,9 +39,9 @@ mod driven {
         )
         .expect("the app starts");
         assert!(
-            driver.session().tree_rows().is_empty(),
+            driver.session().node_rows().is_empty(),
             "no node at startup: {:?}",
-            driver.session().tree_rows()
+            driver.session().node_rows()
         );
         assert!(driver.session().path().is_none(), "nothing backs it yet");
         assert!(driver.shows("untitled"), "{}", driver.dump());
@@ -50,7 +50,7 @@ mod driven {
     #[test]
     fn a_profile_added_through_the_chrome_lands_in_the_tree() {
         let mut driver = started("drive-profile");
-        let before = driver.session().tree_rows().len();
+        let before = driver.session().node_rows().len();
         assert!(
             !driver.shows("New profile"),
             "the creation menus start closed"
@@ -64,9 +64,9 @@ mod driven {
             .click("Add rectangle loop", 0)
             .expect("the editor is open on it");
         driver.settle().expect("settles");
-        let rows = driver.session().tree_rows();
+        let rows = driver.session().node_rows();
         assert_eq!(rows.len(), before + 1, "one node per New profile");
-        let added = viewer::tree::spelled(&rows.last().expect("a row").spoken);
+        let added = viewer::nodes::spelled(&rows.last().expect("a row").spoken);
         assert!(
             added.contains("Profile 2"),
             "the new row is the profile the insert named: {added}"
@@ -74,6 +74,99 @@ mod driven {
         assert!(
             driver.dump().contains("Profile 2"),
             "and the recipe graph on screen shows it"
+        );
+    }
+
+    /// **A rectangle lofted to a circle refuses in its author's words**:
+    /// Properties and the pane's own reads rows name the two profiles
+    /// alike, the circle is given no vertices to count, and nothing is
+    /// offered that would build a twisted loft. Red where a section is
+    /// said by the kernel's index, or the circle's two arcs are counted.
+    #[test]
+    fn a_rectangle_lofted_to_a_circle_refuses_by_the_profiles_names() {
+        let mut driver = Driver::start(
+            common::tempdir("drive-loft-mismatch").join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("the app starts");
+        driver.resize(egui::vec2(2400.0, 1600.0));
+        for shape in ["Add rectangle loop", "Add circle loop"] {
+            driver.click("Add", 0).expect("the menu opens");
+            driver
+                .click("New profile", 0)
+                .expect("the profile is added");
+            driver.settle().expect("settles");
+            driver.click(shape, 0).expect("the loop is added");
+            driver.settle().expect("settles");
+        }
+        driver.click("Add", 0).expect("the menu opens");
+        driver.click("Loft tool…", 0).expect("the tool opens");
+        driver.settle().expect("settles");
+        let boxes: Vec<egui::Pos2> = ["Profile 1", "Profile 2"]
+            .into_iter()
+            .map(|label| {
+                driver
+                    .screen()
+                    .iter()
+                    .filter(|landed| landed.text == label)
+                    .find_map(|landed| landed.visible().map(|rect| rect.center()))
+                    .expect("the profile's graph box is on screen")
+            })
+            .collect();
+        for at in boxes {
+            driver
+                .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                .expect("the profile is picked");
+            driver.settle().expect("settles");
+        }
+        driver.click("Commit loft", 0).expect("the loft lands");
+        driver.settle().expect("settles");
+        let session = driver.session();
+        let Selection::Node(loft) = session.selection() else {
+            panic!("the loft is selected: {:?}", session.selection())
+        };
+        let evaluation = session.evaluation().expect("a landed run");
+        let error = evaluation.node_error(*loft).expect("the loft refuses");
+        let doc = session.doc();
+        let headline: String = error
+            .failure(doc, pncad::document::Speaker::of(doc))
+            .headline(pncad::geom_core::Notation::CANONICAL)
+            .runs()
+            .iter()
+            .map(|run| match run {
+                pncad::document::Run::Mention(mention) => mention
+                    .node()
+                    .and_then(|node| node.label())
+                    .expect("a labelled profile")
+                    .to_string(),
+                pncad::document::Run::Words(words) => words.clone(),
+                other => panic!("a run by tag or told: {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            headline,
+            "a loft joins its sections vertex by vertex, in order from where each outline \
+             starts, but Profile 1 has 4 vertices and Profile 2 is a circle, with no vertices \
+             of its own to join them to. Recourse: write Profile 2 as a split circle of 4 \
+             arcs, turned to start where it should join the start of Profile 1"
+        );
+        // The viewport's card paints the same sentence, so each surface
+        // is told by where it stands.
+        let viewport = driver.viewport().expect("the viewport is drawn");
+        let sentences: Vec<(bool, &str)> = driver
+            .screen()
+            .iter()
+            .filter(|landed| landed.text.contains("vertex by vertex"))
+            .map(|landed| {
+                let at = landed.visible().expect("the sentence is on screen");
+                (viewport.contains_rect(at), landed.text.as_str())
+            })
+            .collect();
+        let in_properties = format!("Loft 1 failed: {headline}");
+        assert_eq!(
+            sentences,
+            [(false, in_properties.as_str()), (true, headline.as_str())],
+            "Properties, then the card"
         );
     }
 
@@ -144,6 +237,9 @@ mod driven {
             "the line placed off the arc's end closes on the start"
         );
         for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
+            // The strip has the last node made in view; all of it, then.
+            driver.click("Fit", 0).expect("the graph's Fit");
+            driver.settle().expect("settles");
             // The profile's name on screen, by its label.
             let row = driver
                 .screen()
@@ -200,25 +296,25 @@ mod driven {
             driver.settle().expect("settles");
         }
 
-        let rows = driver.session().tree_rows();
+        let rows = driver.session().node_rows();
         let said: Vec<String> = rows
             .iter()
-            .map(|row| format!("{} {:?}", viewer::tree::spelled(&row.spoken), row.status))
+            .map(|row| format!("{} {:?}", viewer::nodes::spelled(&row.spoken), row.status))
             .collect();
         let row = |label: &str| {
             rows.iter()
-                .find(|row| viewer::tree::spelled(&row.spoken) == label)
+                .find(|row| viewer::nodes::spelled(&row.spoken) == label)
                 .unwrap_or_else(|| panic!("a {label} row: {said:#?}"))
         };
         assert!(
             matches!(
                 row("Revolve 1").status,
-                viewer::tree::RowStatus::Failed { .. }
+                viewer::nodes::RowStatus::Failed { .. }
             ),
             "the first revolve fails: {said:#?}"
         );
         assert!(
-            matches!(row("Revolve 2").status, viewer::tree::RowStatus::Ok),
+            matches!(row("Revolve 2").status, viewer::nodes::RowStatus::Ok),
             "the second is the sphere: {said:#?}"
         );
         let (doc, _) = driver.session().landed_pair().expect("landed");
@@ -254,7 +350,7 @@ mod driven {
         assert_eq!(
             driver.index_badge(),
             None,
-            "the tree's FAILED row is the notice; the toolbar adds none"
+            "the graph's FAILED row is the notice; the toolbar adds none"
         );
         // The document's first body was the first revolve at its
         // default axis, which the camera was fitted to before its axis
@@ -449,7 +545,10 @@ mod missed_pick_bounds {
         // Beside the plate's central hole, on its material.
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
-        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
+        assert!(
+            dump.contains("member 1: the copy of "),
+            "the premise: {dump}"
+        );
         assert!(!dump.contains("no pick taken"), "the pick retired the line");
         assert_eq!(
             driver.viewport(),
@@ -494,7 +593,10 @@ mod missed_pick_bounds {
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
         // A pick on the plate's copy seats the copy (Ev, PR 6353).
-        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
+        assert!(
+            dump.contains("member 1: the copy of "),
+            "the premise: {dump}"
+        );
         assert!(!dump.contains("no pick taken"), "{dump}");
     }
 }
@@ -545,15 +647,19 @@ mod inspector_surfaces {
         d.click("Assemble", 0).expect("the Assemble menu");
         d.click("Place…", 0).expect("the Place tool");
         d.settle().expect("settles");
-        // The graph fitted to its tile, so its box is the first
-        // `Revolve 1` drawn (the inspector's name field is another).
-        d.click("Fit", 0).expect("the graph's Fit");
+        let offer = (d.screen().iter())
+            .map(|landed| landed.text.clone())
+            .find(|text| text.starts_with("Place Revolve 1 into"))
+            .expect("the tool opened on the revolve offers it");
+        assert!(!offer.contains(&tag), "tag {tag} in {offer}");
+        d.click(&offer, 0).expect("the offer");
         d.settle().expect("settles");
-        d.click("Revolve 1", 0).expect("the revolve's box");
-        d.settle().expect("settles");
-        assert!(matches!(d.session().selection(), Selection::Node(n) if *n == revolve));
+        assert!(
+            matches!(d.session().selection(), Selection::Node(n) if *n != revolve),
+            "the premise: the press placed it, and the placement is selected"
+        );
         let dump = d.dump();
-        assert!(dump.contains("editing the placement"), "{dump}");
+        assert!(dump.contains("editing the copy of Revolve 1."), "{dump}");
         assert!(!dump.contains(&tag), "tag {tag} in plain view: {dump}");
     }
 
@@ -750,6 +856,85 @@ mod inspector_holds {
         );
     }
 
+    /// Type `text` in the rectangle's width field, then press the button
+    /// `label` and let go of it, each on a frame of its own as a hand
+    /// does, with frames between. The press is what lands the text.
+    fn typed_then_pressed(d: &mut Driver, text: &str, label: &str) {
+        let width = right_of(d, "width = ");
+        d.click_at(
+            width,
+            egui::PointerButton::Primary,
+            egui::Modifiers::NONE,
+            1,
+        )
+        .expect("the width field");
+        d.key(
+            egui::Key::A,
+            egui::Modifiers {
+                ctrl: true,
+                command: true,
+                ..Default::default()
+            },
+        )
+        .expect("select all");
+        d.type_text(text).expect("types");
+        let at = d.find(label, 0).expect("the button");
+        d.rest_at(at);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        d.step(vec![button(true)]);
+        d.step(vec![]);
+        d.step(vec![]);
+        let held = d.find(label, 0).expect("the button, held");
+        assert!(
+            (held.y - at.y).abs() <= 1.0,
+            "the button pressed stays put: {at:?} -> {held:?}"
+        );
+        d.step(vec![button(false)]);
+        d.settle().expect("settles");
+    }
+
+    /// **The press that lands a typed number presses the button too**,
+    /// where the release comes frames later: the number is written and
+    /// the button does what it says. Red where the button greys while the
+    /// number lands. (That nothing drawn above it renames it is
+    /// `in_ids_of_its_own`'s, held by its own unit test.)
+    #[test]
+    fn a_press_that_lands_a_typed_number_presses_the_button_under_it() {
+        let mut d = empty("drive-press-lands", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        let steps = d.session().history().len();
+        typed_then_pressed(&mut d, "20 mm", "Draw on…");
+        let dump = d.dump();
+        assert_eq!(
+            d.session().history().len(),
+            steps + 1,
+            "the number landed: {dump}"
+        );
+        assert!(
+            d.shows("Cancel"),
+            "and the tool the button opens is open: {dump}"
+        );
+    }
+
+    /// The same where the text is refused, whose sentence arrives above
+    /// the button as it is pressed.
+    #[test]
+    fn a_press_that_refuses_typed_text_presses_the_button_under_it() {
+        let mut d = empty("drive-press-refuses", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        typed_then_pressed(&mut d, "zz", "Clear");
+        let dump = d.dump();
+        assert!(
+            !d.shows("width = "),
+            "the loop is cleared by the press: {dump}"
+        );
+    }
+
     /// **A slot row's refused note is a block of its own**
     /// (`pane::hold`), so the fold under an extrude's distance row is
     /// held when a refusal arrives above it.
@@ -799,6 +984,9 @@ mod inspector_holds {
         let mut d = empty("rev-d-s5", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add rectangle loop");
         d.click("Revolve", 0).expect("revolve");
+        d.settle().expect("settles");
+        // The strip has the revolve in view; its profile is above it.
+        d.click("Fit", 0).expect("the graph's Fit");
         d.settle().expect("settles");
         d.click("Profile 1", 0).expect("the profile's box");
         d.settle().expect("settles");
@@ -1244,17 +1432,31 @@ mod document_name_and_checks_window {
         );
     }
 
-    /// **Escape closes every floating window** (`app::Floating`).
+    /// **Escape closes every floating window** (`app::Floating`), the
+    /// question first and alone.
     #[test]
     fn escape_closes_every_floating_window() {
         use viewer::app::Floating;
         let mut driver = started_empty("escape-every-window");
+        let text = driver.session().document_text().expect("saves");
         // Saved, so Add part… has a folder to list (it is greyed before
         // the first save).
         driver
             .save(&common::tempdir("escape-every-window-doc").join("doc.pncad"))
             .expect("the document saves");
         assert!(driver.session().path().is_some(), "the premise: saved");
+        driver.click("Add", 0).expect("the Add menu opens");
+        driver.settle().expect("settles");
+        driver
+            .click("New profile", 0)
+            .expect("an edit the folder keeps");
+        driver.settle().expect("settles");
+        // Past a fork, which opening the file again does not reach, so
+        // that a chosen file asks.
+        for step in ["Undo", "Add", "New ring tube"] {
+            driver.click(step, 0).expect("clicked");
+            driver.settle().expect("settles");
+        }
         for window in Floating::ALL {
             match window {
                 Floating::Checks => open_checks(&mut driver),
@@ -1266,6 +1468,7 @@ mod document_name_and_checks_window {
                     driver.settle().expect("settles");
                     driver.click("Add part…", 0).expect("the chooser opens");
                 }
+                Floating::Leave => driver.in_page().chosen("other.pncad", text.as_bytes()),
             }
             driver.settle().expect("settles");
         }
@@ -1282,17 +1485,21 @@ mod document_name_and_checks_window {
             .iter()
             .map(|window| painted(&driver, window.title()))
             .collect();
-        driver
-            .key(egui::Key::Escape, egui::Modifiers::NONE)
-            .expect("Escape");
-        driver.settle().expect("settles");
-        for (window, open) in Floating::ALL.iter().zip(closed) {
-            assert_eq!(
-                painted(&driver, window.title()),
-                open - 1,
-                "{window:?} closed: {}",
-                driver.dump()
-            );
+        // The question first, and nothing with it; then the rest.
+        for left in [true, false] {
+            driver
+                .key(egui::Key::Escape, egui::Modifiers::NONE)
+                .expect("Escape");
+            driver.settle().expect("settles");
+            for (window, open) in Floating::ALL.iter().zip(&closed) {
+                let stays = left && *window != Floating::Leave;
+                assert_eq!(
+                    painted(&driver, window.title()),
+                    open - usize::from(!stays),
+                    "{window:?}: {}",
+                    driver.dump()
+                );
+            }
         }
     }
 
@@ -1370,7 +1577,7 @@ mod document_name_and_checks_window {
 #[cfg(feature = "app")]
 mod pattern_member_pick {
     use crate::common;
-    use pncad::document::{Node, RecipeNodeId};
+    use pncad::document::{CheckId, Node, RecipeNodeId};
     use viewer::app::drive::Driver;
     use viewer::session::Selection;
 
@@ -1458,29 +1665,24 @@ mod pattern_member_pick {
         driver.settle().expect("settles");
     }
 
-    #[test]
-    fn a_pin_of_an_unfused_pattern_clicked_as_the_body_removed_reads_every_member() {
-        let tol = pncad::tolerance::witness();
-        let mut driver = Driver::start(
-            common::tempdir("drive-pattern-member-pick").join("prefs.toml"),
-            tol,
-        )
-        .expect("the app starts");
-        click(&mut driver, "Add");
-        click(&mut driver, "New profile");
-        click(&mut driver, "Add rectangle loop");
-        click(&mut driver, "Extrude");
-        click(&mut driver, "Add");
-        click(&mut driver, "New profile");
-        click(&mut driver, "Add circle loop");
-        field(&mut driver, "radius = ", 0, "1 mm");
-        field(&mut driver, "x = ", 0, "-3 mm");
-        click(&mut driver, "Extrude");
+    /// **A plate, and a pin drawn through it on a free profile**: the
+    /// plate's extrude, and a point of the viewport the pin is drawn at.
+    fn plate_and_pin(driver: &mut Driver) -> (RecipeNodeId, (f32, f32)) {
+        click(driver, "Add");
+        click(driver, "New profile");
+        click(driver, "Add rectangle loop");
+        click(driver, "Extrude");
+        click(driver, "Add");
+        click(driver, "New profile");
+        click(driver, "Add circle loop");
+        field(driver, "radius = ", 0, "1 mm");
+        field(driver, "x = ", 0, "-3 mm");
+        click(driver, "Extrude");
         // The inspector's Extrude commits at once and selects the extrude,
         // whose distance is its creation default holding the keyboard, so
         // drawn as the text being edited: found by its row's name.
-        field(&mut driver, "distance", 0, "10 mm");
-        click(&mut driver, "Zoom to fit");
+        field(driver, "distance", 0, "10 mm");
+        click(driver, "Zoom to fit");
 
         // Where the plate and the pin are drawn, found by clicking.
         let plate = driver
@@ -1496,12 +1698,23 @@ mod pattern_member_pick {
                 )
             })
             .expect("the plate");
-        let hits = scan(&mut driver);
+        let hits = scan(driver);
         let pin_at = hits
             .iter()
             .find(|hit| hit.2 != plate)
             .unwrap_or_else(|| panic!("the pin is drawn somewhere: {hits:?}"));
-        let pin_at = (pin_at.0, pin_at.1);
+        (plate, (pin_at.0, pin_at.1))
+    }
+
+    #[test]
+    fn a_pin_of_an_unfused_pattern_clicked_as_the_body_removed_reads_every_member() {
+        let tol = pncad::tolerance::witness();
+        let mut driver = Driver::start(
+            common::tempdir("drive-pattern-member-pick").join("prefs.toml"),
+            tol,
+        )
+        .expect("the app starts");
+        let (plate, pin_at) = plate_and_pin(&mut driver);
         click(&mut driver, "Combine");
         click(&mut driver, "Pattern tool…");
         vclick(&mut driver, pin_at.0, pin_at.1);
@@ -1535,34 +1748,859 @@ mod pattern_member_pick {
             "the pin clicked reads the pattern whole: {}",
             driver.dump()
         );
-        let before = driver.session().committed_doc().ids().len();
-        click(&mut driver, "Commit boolean");
-
         // The pin was drawn on a free profile, so the pattern stands in
-        // the pin's space and the plate in its own. A family read whole
-        // is moved only by its pattern (`session::in_one_space`), so the
-        // subtract is refused in the two spaces' names rather than
-        // landing one hole silently. That the combine re-targets the
-        // pattern into the plate's space instead is decision 3 of
-        // `[ev]` PR 9153 (`work/ux/a-row-of-holes-lights-the-checks.md`);
-        // once it lands this row asserts the three holes.
-        let doc = driver.session().committed_doc();
-        assert_eq!(
-            doc.ids().len(),
-            before,
-            "nothing lands: no subtract, and no placed copy of the one member clicked"
+        // the pin's space and the plate in its own: the commit names the
+        // move. What the press cuts is `named_press`'s.
+        let said = driver.dump().replace('⏎', " ");
+        assert!(
+            said.contains("Move ") && said.contains(" and subtract"),
+            "the commit names the move: {said}"
+        );
+    }
+
+    /// **A plate with a row of holes is one correct part**: a fused
+    /// pattern of a pin, subtracted. Its pins stand apart, and they are
+    /// the cut's tool, not a piece of the part, so the connectedness
+    /// check says nothing of them. Red where the check reads a copy of
+    /// the tool as a subject.
+    #[test]
+    fn a_row_of_holes_is_no_part_in_pieces() {
+        let tol = pncad::tolerance::witness();
+        let mut driver = Driver::start(
+            common::tempdir("drive-row-of-holes").join("prefs.toml"),
+            tol,
+        )
+        .expect("the app starts");
+        let (plate, pin_at) = plate_and_pin(&mut driver);
+        click(&mut driver, "Combine");
+        click(&mut driver, "Pattern tool…");
+        vclick(&mut driver, pin_at.0, pin_at.1);
+        click(&mut driver, "fused");
+        click(&mut driver, "Commit pattern");
+        let hits = scan(&mut driver);
+        let plate_at = hits
+            .iter()
+            .find(|hit| hit.2 == plate)
+            .unwrap_or_else(|| panic!("the plate is drawn: {hits:?}"));
+        click(&mut driver, "Combine");
+        click(&mut driver, "Boolean tool…");
+        click(&mut driver, "subtract");
+        vclick(&mut driver, plate_at.0, plate_at.1);
+        vclick(&mut driver, pin_at.0, pin_at.1);
+        // The pin was drawn on a free profile, so the pattern stands in a
+        // space of its own, and the commit names where it goes.
+        click(
+            &mut driver,
+            "Place Union 1 into the space of Extrude 1 and subtract",
         );
         assert!(
-            !doc.ids()
+            driver
+                .session()
+                .committed_doc()
+                .ids()
                 .iter()
-                .any(|&id| matches!(doc.node(id), Some(Node::Subtract { .. }))),
-            "no subtract of one member landed"
+                .any(|&id| matches!(
+                    driver.session().committed_doc().node(id),
+                    Some(Node::Subtract { .. })
+                )),
+            "the premise, a subtract landed: {}",
+            driver.dump()
         );
-        let dump = driver.dump();
+        let report = driver.session().checks().expect("the checks ran");
         assert!(
-            dump.contains("the edit was refused")
-                && dump.contains("only a placement relates two spaces"),
-            "the refusal is said: {dump}"
+            !report.skipped.contains(&CheckId::Connectedness),
+            "the premise, the check is on"
         );
+        let said: Vec<String> = report
+            .findings
+            .iter()
+            .filter(|finding| finding.check == CheckId::Connectedness)
+            .map(ToString::to_string)
+            .collect();
+        assert!(said.is_empty(), "{said:?}");
+    }
+}
+
+/// **One editor reads a click, and what one lets go is said**: the
+/// profile-on-a-face form beside the tools, and the drafts an editor
+/// holds as it closes.
+#[cfg(feature = "app")]
+mod one_reader {
+    use crate::common;
+    use viewer::app::drive::Driver;
+    use viewer::session::Selection;
+
+    fn plate(label: &str) -> Driver {
+        let tol = pncad::tolerance::witness();
+        let (plate, _) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
+        let mut d = Driver::start_on(common::tempdir(label).join("prefs.toml"), tol, Some(plate))
+            .expect("the app starts");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        d
+    }
+
+    fn click(d: &mut Driver, label: &str) {
+        d.click(label, 0)
+            .unwrap_or_else(|why| panic!("{label:?} clicked: {why}\n{}", d.dump()));
+        d.settle().expect("settles");
+    }
+
+    /// A click on the plate's top face, beside its hole.
+    fn pick_the_face(d: &mut Driver) {
+        let at = d.in_viewport(0.35, 0.5).expect("the viewport");
+        d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        d.settle().expect("settles");
+        assert!(
+            matches!(d.session().selection(), Selection::Face(_)),
+            "the premise: a face is picked: {:?}",
+            d.session().selection()
+        );
+    }
+
+    /// The form's own commit, painted only while it is open.
+    const FORM: &str = "New profile on a face";
+    /// The boolean tool's.
+    const BOOLEAN: &str = "Commit boolean";
+
+    /// The Place tool on the plate's copy, holding a mate with one side
+    /// picked: a change the document does not hold.
+    fn a_half_made_mate(label: &str) -> Driver {
+        let mut d = plate(label);
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        pick_the_face(&mut d);
+        pick_the_face(&mut d);
+        let dump = d.dump();
+        assert!(
+            dump.matches("plane: pick a flat face").count() == 1,
+            "the premise: a mate with one side picked: {dump}"
+        );
+        d
+    }
+
+    /// **The form and a tool are never open together**, whichever is
+    /// opened second, so one face click reaches one of them. Goes red if
+    /// either door stops closing the other's editor.
+    #[test]
+    fn the_on_face_form_and_a_tool_never_read_one_click() {
+        let mut d = plate("one-reader-form-and-tool");
+        click(&mut d, "Add");
+        click(&mut d, "New profile on a face…");
+        assert!(d.shows(FORM), "the premise: the form is open");
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        assert!(d.shows(BOOLEAN), "the tool opened: {}", d.dump());
+        assert!(!d.shows(FORM), "and closed the form: {}", d.dump());
+        pick_the_face(&mut d);
+        assert!(
+            d.dump().contains("member 1: the copy of Extrude"),
+            "{}",
+            d.dump()
+        );
+
+        click(&mut d, "Add");
+        click(&mut d, "New profile on a face…");
+        assert!(d.shows(FORM), "the form opened: {}", d.dump());
+        assert!(!d.shows(BOOLEAN), "and closed the tool: {}", d.dump());
+    }
+
+    /// **A placement's held change is said when another tool opens over
+    /// it.**
+    #[test]
+    fn a_held_placement_change_is_said_when_another_tool_opens() {
+        let mut d = a_half_made_mate("one-reader-tool-over-place");
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        let dump = d.dump();
+        assert!(d.shows(BOOLEAN), "the premise: the tool opened: {dump}");
+        assert!(
+            dump.contains("the changes pending in the placement editor were discarded"),
+            "{dump}"
+        );
+    }
+
+    /// **The Place tool's way out reads Close, and says what goes**: its
+    /// landed mates stay, so nothing is canceled; a change it holds is
+    /// said on the button's hover before the click and on the line after.
+    #[test]
+    fn the_place_tool_closes_and_says_what_it_let_go() {
+        let mut d = a_half_made_mate("one-reader-close-place");
+        assert!(!d.shows("Cancel"), "{}", d.dump());
+        d.hover("Close", 0).expect("the way out");
+        assert!(
+            d.dump()
+                .contains("the changes pending in the placement editor will be discarded"),
+            "the hover says what goes: {}",
+            d.dump()
+        );
+        click(&mut d, "Close");
+        let dump = d.dump();
+        assert!(!dump.contains("editing the placement"), "closed: {dump}");
+        assert!(
+            dump.contains("the changes pending in the placement editor were discarded"),
+            "{dump}"
+        );
+    }
+
+    /// **Closed holding nothing, the Place tool says nothing**: on the
+    /// hover or on the line.
+    #[test]
+    fn the_place_tool_closed_holding_nothing_says_nothing() {
+        let mut d = plate("one-reader-close-place-quiet");
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        pick_the_face(&mut d);
+        d.hover("Close", 0).expect("the way out");
+        assert!(!d.dump().contains("discarded"), "{}", d.dump());
+        click(&mut d, "Close");
+        assert!(!d.dump().contains("discarded"), "{}", d.dump());
+    }
+
+    /// A path loop begun in the open profile editor and left one leg
+    /// long, which no program holds; `above` rows stand over its first.
+    fn begin_a_path(d: &mut Driver, above: usize) {
+        click(d, "Add path loop");
+        click(d, "pick a verb");
+        click(d, "start at");
+        d.click("☰", above).expect("the row's menu");
+        d.settle().expect("settles");
+        click(d, "Insert step after");
+        click(d, "pick a verb");
+        click(d, "line to");
+    }
+
+    /// **A failure's offer to set the field that caused it leaves the
+    /// open tool for that field**: the field is on the failed node's rows,
+    /// which the tool stands in place of. Red where the offer leaves the
+    /// tool open over it.
+    #[test]
+    fn a_failures_field_offer_leaves_the_tool_for_the_field() {
+        let mut d = plate("one-reader-lead-under-a-tool");
+        pick_an_edge_for_a_blend(&mut d);
+        press(&mut d, "Commit blend", 0);
+        enter(&mut d, "900 mm", false);
+        d.settle().expect("settles");
+        let blend = selected_node(&d);
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        let dump = d.dump();
+        click(&mut d, "radius…");
+        assert!(!d.shows(BOOLEAN), "the tool is left: {}", d.dump());
+        enter(&mut d, "0.3 mm", false);
+        let size = literal(&d, blend, pncad::document::SlotId::Radius).expect("a size");
+        assert!((size - 0.0003).abs() < 1e-12, "typed: {size}: {dump}");
+    }
+
+    /// **Each of two redos in a row says what it made** where an
+    /// unfinished outline keeps the selection: the selection kept is no
+    /// choice of the person's. Red where the second redo takes it for
+    /// one, and makes its node without a word.
+    #[test]
+    fn a_second_redo_over_an_unfinished_outline_says_what_it_made() {
+        let mut d = plate("one-reader-second-redo");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Add rectangle loop");
+        let profile = d.session().selection().clone();
+        // Past the graph's box of that name.
+        press(&mut d, "Extrude", 1);
+        d.settle().expect("settles");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        click(&mut d, "Undo");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), profile, "the premise");
+        begin_a_path(&mut d, 1);
+        for made in ["Extrude", "Profile"] {
+            click(&mut d, "Redo");
+            let dump = d.dump();
+            let said = dump
+                .lines()
+                .find(|line| line.contains("made; the changes pending in the profile editor"));
+            assert!(
+                said.is_some_and(|line| line.contains(made)),
+                "the {made} redone is said: {dump}"
+            );
+            assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
+        }
+    }
+
+    /// **"Draw on…" and "Draw free" wait for their own profile's
+    /// outline**: while it is unfinished they are greyed, the hover says
+    /// what they wait for, and a press loses nothing; discarded, they are
+    /// live. Red where either answers a press over the outline.
+    #[test]
+    fn the_draw_doors_wait_for_an_unfinished_outline() {
+        let mut d = plate("one-reader-draw-doors");
+        click(&mut d, "Add");
+        click(&mut d, "New profile on a face…");
+        pick_the_face(&mut d);
+        press(&mut d, FORM, 0);
+        d.settle().expect("settles");
+        assert!(
+            d.shows("Draw free"),
+            "the premise: it is on the face: {}",
+            d.dump()
+        );
+        begin_a_path(&mut d, 0);
+        let steps = d.session().history().len();
+        let reads = d
+            .screen()
+            .iter()
+            .find(|line| line.text.starts_with("Reads ("))
+            .map(|line| line.text.clone())
+            .expect("the fold");
+        click(&mut d, &reads);
+        let draw_on = d.dump().matches("Draw on…").count();
+        assert_eq!(draw_on, 2, "the row's and the profile's: {}", d.dump());
+        for (door, nth) in [("Draw on…", 0), ("Draw on…", 1), ("Draw free", 0)] {
+            d.hover(door, nth).expect("the door");
+            let dump = d.dump();
+            assert!(
+                dump.contains("has changes pending in the profile editor: finish them, or discard"),
+                "{door} {nth} says what it waits for: {dump}"
+            );
+            press(&mut d, door, nth);
+            d.settle().expect("settles");
+            let dump = d.dump();
+            assert!(!d.shows("Cancel"), "{door} {nth} opens nothing: {dump}");
+            assert!(dump.contains("pending"), "the outline stands: {dump}");
+            assert_eq!(d.session().history().len(), steps, "{door} {nth}: {dump}");
+        }
+        click(&mut d, "Discard pending changes");
+        click(&mut d, "Draw on…");
+        assert!(d.shows("Cancel"), "live again: {}", d.dump());
+    }
+
+    /// The Blend tool open, holding the first edge of the plate a scan of
+    /// the picture meets.
+    fn pick_an_edge_for_a_blend(d: &mut Driver) {
+        click(d, "Reshape");
+        click(d, "Blend tool…");
+        let picked = (5..95).any(|i| {
+            let at = d.in_viewport(0.35, i as f32 / 100.0).expect("the viewport");
+            d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+                .expect("clicked");
+            d.settle().expect("settles");
+            matches!(d.session().selection(), Selection::Edge(_))
+        });
+        assert!(picked, "the premise: an edge is picked: {}", d.dump());
+    }
+
+    /// Two blocks side by side, and where on screen each is clicked.
+    fn two_blocks(label: &str) -> (Driver, [egui::Pos2; 2]) {
+        let tol = pncad::tolerance::witness();
+        let (doc, _, _) = viewer::test_support::two_blocks_apart(tol);
+        let mut d = Driver::start_on(common::tempdir(label).join("prefs.toml"), tol, Some(doc))
+            .expect("the app starts");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        let mut found: Vec<(pncad::document::RecipeNodeId, egui::Pos2)> = Vec::new();
+        for i in 2..18 {
+            let at = d.in_viewport(i as f32 / 20.0, 0.5).expect("the viewport");
+            pick(&mut d, at);
+            if let Selection::Face(face) = d.session().selection()
+                && found.iter().all(|(body, _)| *body != face.node)
+            {
+                found.push((face.node, at));
+            }
+        }
+        let [left, right] = found[..] else {
+            panic!("the premise: both blocks are clicked: {found:?}")
+        };
+        (d, [left.1, right.1])
+    }
+
+    fn pick(d: &mut Driver, at: egui::Pos2) {
+        d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        d.settle().expect("settles");
+    }
+
+    /// The kind of the selected node, by its noun.
+    fn selected_kind(d: &Driver) -> &'static str {
+        let Selection::Node(node) = *d.session().selection() else {
+            panic!("a node is selected: {:?}", d.session().selection())
+        };
+        pncad::document::node_kind_noun(d.session().doc().node(node).expect("live"))
+    }
+
+    // **A tool's commit button leaves the node it made selected**, so
+    // the pane opens on its values, in place of the picks, which are the
+    // selection until then. Each row is red where the selection stays on
+    // what was picked.
+
+    #[test]
+    fn commit_boolean_selects_the_union() {
+        let (mut d, [left, right]) = two_blocks("one-reader-boolean");
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        pick(&mut d, left);
+        pick(&mut d, right);
+        click(&mut d, "Commit boolean");
+        assert_eq!(selected_kind(&d), "Union");
+    }
+
+    #[test]
+    fn commit_assertion_selects_the_requirement() {
+        let (mut d, [left, right]) = two_blocks("one-reader-assertion");
+        click(&mut d, "Require");
+        click(&mut d, "Assertion tool…");
+        pick(&mut d, left);
+        pick(&mut d, right);
+        click(&mut d, "Commit assertion");
+        assert_eq!(selected_kind(&d), "Assertion");
+    }
+
+    /// The pattern is its placement over an index, and a projection a
+    /// read of one of its members.
+    #[test]
+    fn commit_pattern_then_commit_projection_select_what_each_made() {
+        let (mut d, [left, _]) = two_blocks("one-reader-pattern");
+        click(&mut d, "Combine");
+        click(&mut d, "Pattern tool…");
+        pick(&mut d, left);
+        click(&mut d, "Commit pattern");
+        assert_eq!(selected_kind(&d), "Place");
+        let Selection::Node(pattern) = *d.session().selection() else {
+            unreachable!("a node is selected")
+        };
+        click(&mut d, "Combine");
+        click(&mut d, "Projection tool…");
+        pick(&mut d, left);
+        click(&mut d, "Commit projection");
+        let Selection::Node(member) = *d.session().selection() else {
+            panic!("the projection is selected: {:?}", d.session().selection())
+        };
+        assert_ne!(member, pattern, "the projection, not the pattern it reads");
+    }
+
+    /// `text` typed and entered: `at_once` on the first frame the field
+    /// that was given the cursor draws, else once the picture settled.
+    fn enter(d: &mut Driver, text: &str, at_once: bool) {
+        if !at_once {
+            d.settle().expect("settles");
+        }
+        d.type_text(text).expect("typed");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("entered");
+        d.settle().expect("settles");
+    }
+
+    /// `label`'s `nth` drawing pressed, up to the first frame the field it
+    /// focuses reads what is typed.
+    fn press(d: &mut Driver, label: &str, nth: usize) {
+        let at = d.find(label, nth).expect("the button");
+        press_at(d, at);
+        // The pane draws the field and gives it the cursor.
+        d.step(Vec::new());
+    }
+
+    /// `at` pressed, and the one frame that hears it.
+    fn press_at(d: &mut Driver, at: egui::Pos2) {
+        d.move_to(at);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        d.step(vec![button(true), button(false)]);
+    }
+
+    // **A number the chrome focuses is typed over**, not run on after,
+    // and none of it is dropped however soon it is typed: one row for
+    // each door that focuses one, each once settled and once on the
+    // first frame the focused field draws. Red where the focus arrives
+    // with nothing selected (what is typed lands after the number and is
+    // refused), and at once where the field takes what it holds then for
+    // what the edit opened on.
+
+    fn literal(
+        d: &Driver,
+        node: pncad::document::RecipeNodeId,
+        slot: pncad::document::SlotId,
+    ) -> Option<f64> {
+        viewer::props::slot_literal(d.session().doc(), node, slot).ok()
+    }
+
+    fn selected_node(d: &Driver) -> pncad::document::RecipeNodeId {
+        let Selection::Node(node) = *d.session().selection() else {
+            panic!("a node is selected: {:?}", d.session().selection())
+        };
+        node
+    }
+
+    #[test]
+    fn an_extrudes_distance_is_typed_over() {
+        for at_once in [false, true] {
+            let mut d = plate("one-reader-typed-extrude");
+            click(&mut d, "Add");
+            click(&mut d, "New profile");
+            click(&mut d, "Add rectangle loop");
+            // Past the graph's box of that name.
+            press(&mut d, "Extrude", 1);
+            enter(&mut d, "7 mm", at_once);
+            let distance = literal(&d, selected_node(&d), pncad::document::SlotId::Distance);
+            assert_eq!(distance, Some(0.007), "at once: {at_once}: {}", d.dump());
+        }
+    }
+
+    #[test]
+    fn a_blends_size_is_typed_over() {
+        for at_once in [false, true] {
+            let mut d = plate("one-reader-typed-blend");
+            pick_an_edge_for_a_blend(&mut d);
+            press(&mut d, "Commit blend", 0);
+            enter(&mut d, "0.3 mm", at_once);
+            let size = literal(&d, selected_node(&d), pncad::document::SlotId::Radius)
+                .expect("a literal size");
+            assert!(
+                (size - 0.0003).abs() < 1e-12,
+                "at once: {at_once}: the typed size replaced the default: {size}"
+            );
+        }
+    }
+
+    /// The variable's row is focused by its declaration landing, and by
+    /// the `edit` door of a number that reads it.
+    #[test]
+    fn a_variables_value_is_typed_over() {
+        let gap = |d: &Driver| {
+            viewer::props::variable_rows(d.session().doc())
+                .into_iter()
+                .map(|row| format!("{:?}", row.value))
+                .collect::<Vec<_>>()
+        };
+        for at_once in [false, true] {
+            let mut d = plate("one-reader-typed-variable");
+            click(&mut d, "New variable…");
+            d.type_text("gap").expect("typed");
+            click(&mut d, "length");
+            press(&mut d, "Create variable", 0);
+            enter(&mut d, "9 mm", at_once);
+            assert!(
+                gap(&d).iter().any(|value| value.contains("0.009")),
+                "at once: {at_once}: declared: {:?}",
+                gap(&d)
+            );
+
+            click(&mut d, "Add");
+            click(&mut d, "New profile");
+            click(&mut d, "Add rectangle loop");
+            press(&mut d, "Extrude", 1);
+            enter(&mut d, "gap", false);
+            press(&mut d, "edit gap", 0);
+            enter(&mut d, "8 mm", at_once);
+            assert!(
+                gap(&d).iter().any(|value| value.contains("0.008")),
+                "at once: {at_once}: from its door: {:?}",
+                gap(&d)
+            );
+        }
+    }
+
+    /// A step of the open profile clicked in the picture: the cursor is
+    /// at its first number.
+    #[test]
+    fn a_clicked_steps_number_is_typed_over() {
+        for at_once in [false, true] {
+            let mut d = Driver::start(
+                common::tempdir("one-reader-typed-step").join("prefs.toml"),
+                pncad::tolerance::witness(),
+            )
+            .expect("the app starts");
+            d.resize(egui::vec2(1600.0, 1200.0));
+            d.settle().expect("settles");
+            click(&mut d, "Add");
+            click(&mut d, "New profile");
+            click(&mut d, "Add rectangle loop");
+            let off = d.in_viewport(0.02, 0.5).expect("the viewport");
+            pick(&mut d, off);
+            assert_eq!(*d.session().selection(), Selection::None, "off the outline");
+            let on_the_outline = (2..98)
+                .map(|i| d.in_viewport(i as f32 / 100.0, 0.5).expect("the viewport"))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .find(|&at| {
+                    pick(&mut d, at);
+                    matches!(d.session().selection(), Selection::Node(_))
+                })
+                .unwrap_or_else(|| panic!("the premise: the outline is clicked: {}", d.dump()));
+            // The first click selected the profile; this one, with its
+            // editor open, opens the step in the frame that hears it.
+            press_at(&mut d, on_the_outline);
+            enter(&mut d, "3 mm", at_once);
+            let dump = d.dump();
+            assert!(
+                dump.lines().any(|line| line.ends_with(" 3 mm")),
+                "at once: {at_once}: the step's first number reads what was typed: {dump}"
+            );
+        }
+    }
+
+    // **Undo takes back the whole press, its selection included, and
+    // redo puts it back.**
+
+    /// Two unions' worth of steps: each undo goes back to what its press
+    /// replaced, each redo selects what its press made.
+    #[test]
+    fn undo_and_redo_carry_the_selection_with_the_press() {
+        let mut d = plate("one-reader-undo-selection");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        let profile = d.session().selection().clone();
+        click(&mut d, "Add rectangle loop");
+        d.click("Extrude", 1).expect("the profile's button");
+        d.settle().expect("settles");
+        let extrude = d.session().selection().clone();
+        assert_eq!(selected_kind(&d), "Extrude");
+        // A press that made nothing leaves the selection to itself.
+        enter(&mut d, "7 mm", false);
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), extrude, "the distance undone");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), profile, "the extrude undone");
+        click(&mut d, "Undo");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), Selection::None, "the profile too");
+        click(&mut d, "Redo");
+        assert_eq!(*d.session().selection(), profile, "the profile redone");
+        click(&mut d, "Redo");
+        click(&mut d, "Redo");
+        assert_eq!(*d.session().selection(), extrude, "the extrude redone");
+    }
+
+    /// Something else selected after the undo stays selected by the redo.
+    #[test]
+    fn a_redo_leaves_what_was_selected_since_the_undo() {
+        let (mut d, [left, right]) = two_blocks("one-reader-redo-selection");
+        click(&mut d, "Combine");
+        click(&mut d, "Boolean tool…");
+        pick(&mut d, left);
+        pick(&mut d, right);
+        let member = d.session().selection().clone();
+        click(&mut d, "Commit boolean");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), member, "the face picked last");
+        pick(&mut d, left);
+        let since = d.session().selection().clone();
+        assert_ne!(since, member, "the premise: the other block is picked");
+        click(&mut d, "Redo");
+        assert_eq!(*d.session().selection(), since, "it stands");
+    }
+
+    /// A redo is a selection the program makes, so it leaves an
+    /// unfinished outline where it was too.
+    #[test]
+    fn a_redo_keeps_an_unfinished_outline() {
+        let mut d = plate("one-reader-redo-outline");
+        // Room for a second loop's rows under the first's.
+        d.resize(egui::vec2(1600.0, 2400.0));
+        d.settle().expect("settles");
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        let profile = d.session().selection().clone();
+        click(&mut d, "Add rectangle loop");
+        d.click("Extrude", 1).expect("the profile's button");
+        d.settle().expect("settles");
+        click(&mut d, "Undo");
+        assert_eq!(*d.session().selection(), profile);
+        begin_a_path(&mut d, 1);
+        assert!(d.dump().contains("pending"), "the premise: {}", d.dump());
+        click(&mut d, "Redo");
+        let dump = d.dump();
+        assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
+        assert!(!dump.contains("were discarded"), "{dump}");
+        let stays = "made; the changes pending in the profile editor stay open on Profile";
+        assert!(dump.contains(stays), "and the line says so: {dump}");
+        // A creation too, whose press moves nothing in the pane.
+        click(&mut d, "Add");
+        click(&mut d, "New profile");
+        let dump = d.dump();
+        assert_eq!(*d.session().selection(), profile, "it stands: {dump}");
+        assert!(dump.contains(stays), "said again: {dump}");
+    }
+
+    /// **An assertion stands in no space, so a datum made with it
+    /// selected goes in the world**, and the button says so.
+    #[test]
+    fn a_datum_button_says_the_world_with_an_assertion_selected() {
+        let (mut d, [left, right]) = two_blocks("one-reader-datum-world");
+        click(&mut d, "Require");
+        click(&mut d, "Assertion tool…");
+        pick(&mut d, left);
+        pick(&mut d, right);
+        click(&mut d, "Commit assertion");
+        click(&mut d, "Add");
+        d.hover("New plane", 0).expect("the entry");
+        assert!(d.dump().contains("a datum in the world"), "{}", d.dump());
+    }
+
+    /// **Discard is offered exactly when closing would lose something**:
+    /// a row nothing was picked for is no change, and a side picked is.
+    #[test]
+    fn discard_is_offered_when_closing_would_lose_something() {
+        let mut d = plate("one-reader-discard");
+        click(&mut d, "Assemble");
+        click(&mut d, "Place…");
+        pick_the_face(&mut d);
+        click(&mut d, "add a mate");
+        assert!(
+            d.dump().matches("plane: pick a flat face").count() == 2,
+            "the premise: {}",
+            d.dump()
+        );
+        assert!(!d.shows("Discard pending changes"), "{}", d.dump());
+        d.hover("Close", 0).expect("the way out");
+        assert!(!d.dump().contains("discarded"), "{}", d.dump());
+        pick_the_face(&mut d);
+        assert!(d.shows("Discard pending changes"), "{}", d.dump());
+    }
+
+    /// **The Undo button is live wherever the undo does something**: over
+    /// a mate the placement editor holds, in a document with no history
+    /// to step, it takes the mate back; with nothing held it is grey
+    /// again. Red where the button reads the history alone.
+    #[test]
+    fn undo_is_live_over_a_held_placement_with_no_history() {
+        let mut d = a_half_made_mate("one-reader-undo-placement");
+        assert!(d.shows("Discard pending changes"), "{}", d.dump());
+        click(&mut d, "Undo");
+        assert!(!d.shows("Discard pending changes"), "{}", d.dump());
+        d.hover("Undo", 0).expect("the button");
+        assert!(d.dump().contains("nothing to undo"), "{}", d.dump());
+    }
+
+    /// The profile editor's, over an outline begun and not finished.
+    #[test]
+    fn undo_is_live_over_an_unfinished_outline_with_no_history() {
+        let mut d = plate("one-reader-undo-outline");
+        d.resize(egui::vec2(1600.0, 2400.0));
+        d.settle().expect("settles");
+        click(&mut d, "Profile");
+        click(&mut d, "Add path loop");
+        assert!(d.dump().contains("pick a verb"), "{}", d.dump());
+        assert!(d.shows("Discard pending changes"), "{}", d.dump());
+        click(&mut d, "Undo");
+        assert!(!d.dump().contains("pick a verb"), "{}", d.dump());
+        assert!(!d.shows("Discard pending changes"), "{}", d.dump());
+    }
+
+    /// **An undo and a redo of the datum being edited say nothing of its
+    /// editor**, which only shows what they put back. Red where the
+    /// editor's reload is told as a change from elsewhere.
+    #[test]
+    fn stepping_a_datums_own_edit_is_not_told_as_a_change_from_elsewhere() {
+        let mut d = a_box("one-reader-datum-reload");
+        pick_the_top(&mut d);
+        click(&mut d, "Add");
+        click(&mut d, "New plane");
+        let steps = d.session().history().len();
+        let field = field_beside(&d, "slide along z =");
+        d.click_at(
+            field,
+            egui::PointerButton::Primary,
+            egui::Modifiers::NONE,
+            1,
+        )
+        .expect("the field");
+        let all = egui::Modifiers {
+            ctrl: true,
+            command: true,
+            ..Default::default()
+        };
+        d.key(egui::Key::A, all).expect("select all");
+        enter(&mut d, "5 mm", true);
+        assert_eq!(d.session().history().len(), steps + 1, "{}", d.dump());
+        for step in ["Undo", "Redo"] {
+            click(&mut d, step);
+            let dump = d.dump();
+            assert!(
+                !dump.contains("changed"),
+                "{step} says nothing of the editor: {dump}"
+            );
+            let shown = dump.contains("5 mm");
+            assert_eq!(shown, step == "Redo", "{step} is shown: {dump}");
+        }
+    }
+
+    /// **A shell's wall is read off the body it hollows**: the box, 3 mm
+    /// deep, is shelled at a tenth of that. Red at a fixed millimetre.
+    #[test]
+    fn a_shells_wall_is_a_tenth_of_the_shortest_edge() {
+        let mut d = a_box("one-reader-shell-wall");
+        click(&mut d, "Reshape");
+        click(&mut d, "Shell tool…");
+        pick_the_top(&mut d);
+        click(&mut d, "Commit shell");
+        let shell = selected_node(&d);
+        let wall = literal(&d, shell, pncad::document::SlotId::ShellThickness);
+        assert_eq!(wall, Some(0.0003), "{}", d.dump());
+    }
+
+    /// **A drag of 100 points doubles a 3 mm depth, and takes a zero as
+    /// far as the box is wide**: 3 mm to 6, and an outline's `x` to 10.
+    /// Red at the fixed half a millimetre a point, where they read 53
+    /// and 50.
+    #[test]
+    fn a_drag_is_scaled_to_the_value_and_a_zero_to_the_picture() {
+        let mut d = a_box("one-reader-drag-rate");
+        let extrude = selected_node(&d);
+        // The box's own distance is being typed over as it is made.
+        d.key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("leaves the field");
+        let drag = |d: &mut Driver, label: &str| {
+            let from = field_beside(d, label);
+            let (to, primary) = (from + egui::vec2(100.0, 0.0), egui::PointerButton::Primary);
+            d.drag(from, to, primary, egui::Modifiers::NONE, 10)
+                .expect("dragged");
+        };
+        drag(&mut d, "distance");
+        let depth = literal(&d, extrude, pncad::document::SlotId::Distance);
+        assert_eq!(depth, Some(0.006), "{}", d.dump());
+        click(&mut d, "Fit");
+        click(&mut d, "Profile 1");
+        drag(&mut d, "x = ");
+        let slid = field_beside(&d, "x = ");
+        let read = d.screen().iter().any(|landed| {
+            landed.text == "0.01 m" && landed.visible().is_some_and(|rect| rect.contains(slid))
+        });
+        assert!(read, "{}", d.dump());
+    }
+
+    /// The first thing painted right of `label` on its line: its field.
+    fn field_beside(d: &Driver, label: &str) -> egui::Pos2 {
+        let label = d.find(label, 0).expect("the row");
+        d.screen()
+            .iter()
+            .filter_map(|landed| landed.visible())
+            .map(|rect| rect.center())
+            .filter(|at| (at.y - label.y).abs() < 6.0 && at.x > label.x + 5.0)
+            .min_by(|a, b| a.x.total_cmp(&b.x))
+            .expect("its field")
+    }
+
+    /// A click on [`a_box`]'s top.
+    fn pick_the_top(d: &mut Driver) {
+        let at = d.in_viewport(0.5, 0.5).expect("the viewport");
+        d.click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        d.settle().expect("settles");
+    }
+
+    /// The box a rectangle and an extrude make at their own sizes, 10 mm
+    /// square and 3 mm deep.
+    fn a_box(label: &str) -> Driver {
+        let prefs = common::tempdir(label).join("prefs.toml");
+        let mut d = Driver::start(prefs, pncad::tolerance::witness()).expect("the app starts");
+        d.resize(egui::vec2(1600.0, 1200.0));
+        d.settle().expect("settles");
+        for press in ["Add", "New profile", "Add rectangle loop", "Extrude"] {
+            click(&mut d, press);
+        }
+        d
     }
 }

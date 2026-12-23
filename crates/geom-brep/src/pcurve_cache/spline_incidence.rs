@@ -12,14 +12,21 @@
 //! full multiplicity by Boehm's insertion, exact in ℝ). With every weight
 //! positive, a rational Bézier cell lies in the convex hull of its
 //! control points out of homogeneous form, so in any convex set holding
-//! them. Two such sets are read, and the larger distance to them is the
+//! them. Three such sets are read, and the largest distance to them is the
 //! cell's **floor**:
 //!
 //! - the control points' axis-aligned box;
 //! - the slab between the two planes, normal to the cross product of the
 //!   net's corner diagonals, that hold every control point. A nearly
 //!   flat cell has a slab nearly as thin as itself, whatever its tilt,
-//!   where its box is as thick as the cell is wide.
+//!   where its box is as thick as the cell is wide;
+//! - the slab across the cell in its own plane: the one whose normal is
+//!   square to that cross product and to the longer diagonal. Where the
+//!   chart's two parameter directions run nearly parallel (near a fold) a
+//!   cell is a needle, and only this slab is as thin as the needle is:
+//!   by the box and the first slab alone, many cells that lie beside the
+//!   sample keep a zero floor. (Square to the shorter diagonal the slab
+//!   bounds the cell as well; the longer costs fewer visits.)
 //!
 //! A cell whose floor is decided past the band holds no point near the
 //! sample. Any other cell is halved by de Casteljau across its longer way
@@ -66,7 +73,8 @@
 //! conditioned, and at `f64` computed as if exact. At an enclosure scalar
 //! ([`geom_core::Witness::Exact`]) the move and the cut are in the
 //! enclosure's own arithmetic, so each control point's box holds the
-//! exact one. A cell's floor is its box or slab gap at every scalar.
+//! exact one. A cell's floor is the largest of its box and slab gaps at
+//! every scalar.
 //!
 //! The upper bound is the chart's own evaluation at `f64`, so its
 //! rounding errs either way. Toward on, it can read a sample on the
@@ -275,6 +283,7 @@ pub(super) fn unreadable(band: Band) -> Indeterminate {
 }
 
 /// What one sample's walk found.
+#[derive(Debug)]
 enum Read<T> {
     /// The chart's point at a kept cell's centre was decided within the
     /// zero band of it.
@@ -584,8 +593,8 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
     }
 
     /// **The cell's floor against the moved sample `q`** (module docs,
-    /// *The bound*): the larger of its distances to the control points'
-    /// box and slab.
+    /// *The bound*): the largest of its distances to the control points'
+    /// box and two slabs.
     /// The poison where a weight is not shown positive.
     fn floor(&self, cell: &Cell<T>, q: Point3<T>) -> T {
         if !cell.net.iter().all(|h| h[3].structure_positive()) {
@@ -600,11 +609,10 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
                 .reduce(T::min)
                 .unwrap_or_else(|| T::from_f64(f64::NAN));
         }
-        let gap = box_gap(&points, q);
-        match slab_gap(&points, self.pu, self.pv, q) {
-            Some(slab) => gap.max(slab),
-            None => gap,
-        }
+        slab_normals(&points, self.pu, self.pv)
+            .into_iter()
+            .filter_map(|n| slab_gap(&points, n, q))
+            .fold(box_gap(&points, q), T::max)
     }
 }
 
@@ -1072,19 +1080,56 @@ fn box_gap<T: Real>(points: &[Point3<T>], q: Point3<T>) -> T {
         .sqrt()
 }
 
-/// The distance from `q` to the slab of `points` normal to the cross
-/// product of the net's corner diagonals, which holds their hull for any
-/// direction; `None` where that direction has no length (a cell whose
-/// diagonals are parallel or a point).
-fn slab_gap<T: Real>(points: &[Point3<T>], pu: usize, pv: usize, q: Point3<T>) -> Option<T> {
+/// The directions a cell's slabs are normal to (module docs, *The
+/// bound*): the cross product of the net's corner diagonals, and the
+/// direction square to it and to the longer diagonal, chosen on the
+/// brackets' middles.
+fn slab_normals<T: SpanLocate>(points: &[Point3<T>], pu: usize, pv: usize) -> [Vec3<T>; 2] {
     let corner = |a: usize, b: usize| points[a * (pv + 1) + b];
-    let n = (corner(pu, pv) - corner(0, 0)).cross(corner(0, pv) - corner(pu, 0));
-    let height = |p: Point3<T>| (p - Point3::origin()).dot(n);
-    let mut heights = points.iter().map(|&p| height(p));
+    let (d, e) = (corner(pu, pv) - corner(0, 0), corner(0, pv) - corner(pu, 0));
+    let n = d.cross(e);
+    #[cfg(test)]
+    if super::mutants::spline_one_slab() {
+        return [n, n];
+    }
+    let longer = if middle(d.norm()) >= middle(e.norm()) {
+        d
+    } else {
+        e
+    };
+    [n, n.cross(longer)]
+}
+
+/// The least length of a slab's normal that is read: below it the squared
+/// length is subnormal at `f64`, and dividing by a root rounded that
+/// coarsely can put a gap past the distance it bounds.
+const NORMAL_FLOOR: f64 = 1.5e-154;
+
+/// The distance from `q` to the slab of `points` normal to `n`, which
+/// holds their hull for any direction of a length past [`NORMAL_FLOOR`].
+/// `None` where `n` is shorter (a cell whose diagonals are parallel or a
+/// point) or its length's enclosure reaches zero. Heights are taken from
+/// `q`, so an enclosure of `n` widens them by the cell's distance from the
+/// sample, not by its place on the patch.
+fn slab_gap<T: SpanLocate>(points: &[Point3<T>], n: Vec3<T>, q: Point3<T>) -> Option<T> {
+    let length = n.norm();
+    if middle(length) < NORMAL_FLOOR {
+        return None;
+    }
+    #[cfg(test)]
+    let from = |p: Point3<T>| {
+        if super::mutants::spline_heights_from_origin() {
+            (p - Point3::origin()).dot(n) - (q - Point3::origin()).dot(n)
+        } else {
+            (p - q).dot(n)
+        }
+    };
+    #[cfg(not(test))]
+    let from = |p: Point3<T>| (p - q).dot(n);
+    let mut heights = points.iter().map(|&p| from(p));
     let first = heights.next()?;
     let (lo, hi) = heights.fold((first, first), |(lo, hi), h| (lo.min(h), hi.max(h)));
-    let at = height(q);
-    let gap = (lo - at).max(at - hi).max(T::zero()) / n.norm();
+    let gap = lo.max(-hi).max(T::zero()) / length;
     gap.is_bounded().then_some(gap)
 }
 

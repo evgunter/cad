@@ -10,10 +10,9 @@
 
 use geom::Surface;
 use sweep::Revolution;
-use sweep::blend::battery::arm_roster;
 use sweep::blend::{
     BlendError, FILLET3_ASSEMBLY_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_SPINE_KIND_RECOURSE,
-    PairMiss, fillet_edges,
+    PairMiss, arm_roster, fillet_edges,
 };
 use sweep::test_support::{ROD_FILLET, rod_creases, rod_with_flat, spool};
 use topo::{Body, EdgeKey, query, validate_geometric};

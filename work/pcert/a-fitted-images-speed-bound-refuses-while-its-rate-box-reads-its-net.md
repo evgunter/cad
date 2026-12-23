@@ -2,10 +2,12 @@
 id: a-fitted-images-speed-bound-refuses-while-its-rate-box-reads-its-net
 kind: issue
 title: Pcurve::speed_bound refuses a fitted image while its rate box reads the same net, so the chord pass refuses a fitted pcurve no bound needs to
-status: open
+status: closed
 opened: 2026-12-09
 priority: P3
 cost: E
+closed: 2026-12-14
+pr: 9245
 ---
 
 
@@ -38,3 +40,7 @@ The arm wired through `speed::general_speeds`, `NoSpeedBound::Fitted`
 removed, and the chord arm of `fitted_refusals` re-read: a fitted
 NURBS-face pcurve meshing past the chord pass, or refusing at the next
 lane with its own note.
+
+## Closed by PR 9245 (an admitted fit is a pcurve arm of its own)
+
+`Pcurve::speed_bound` reads a fit through the net its door admitted, as it reads a stated one. `NoSpeedBound::Fitted` is removed. The mesh's trim walk accepts `Pcurve::Fitted` on a spline chart (`crates/mesh/src/trimmed.rs`). `crates/mesh/tests/fitted_refusals.rs` held only its header and is deleted. Row: topo `pcurves::fitted_arm_rows`, `a_fits_speed_is_read_as_a_stated_nets`.

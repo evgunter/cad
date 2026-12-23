@@ -428,6 +428,15 @@ pub fn certified_hi(x: Interval) -> f64 {
     if x.is_certified() { x.hi() } else { f64::NAN }
 }
 
+/// The middle of an enclosure, `NaN` at poison: [`crate::SpanLocate::middle`]
+/// for the certification files, which may not bring that trait into
+/// scope. It does not ask: a seed, a cut or a direction to look along,
+/// never a bound.
+#[must_use]
+pub fn middle_of<T: crate::SpanLocate>(x: T) -> f64 {
+    x.middle().unwrap_or(f64::NAN)
+}
+
 /// `num / den` rounded UP — an upper bound on the real quotient, which
 /// is what an upper bound divided by a positive lower bound has to
 /// stay. Refusals fall back to the bare quotient exactly as
@@ -1328,6 +1337,7 @@ impl crate::real::CertifiedEnclosure for Interval {
 
     fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         value: C,
+        _: crate::real::door::AdmitDoor,
     ) -> crate::real::Admission<C> {
         crate::real::Admission::of(value)
     }

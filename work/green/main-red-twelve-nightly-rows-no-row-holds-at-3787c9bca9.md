@@ -2,8 +2,9 @@
 id: main-red-twelve-nightly-rows-no-row-holds-at-3787c9bca9
 kind: issue
 title: Main red (nightlies 12-20 to 12-22, last at 3787c9bca9): twelve rows red that no open row names, mostly at 1e-12
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-22
 priority: P1
 cost: M
 ---
@@ -11,15 +12,12 @@ cost: M
 
 Found by the GREEN orchestrator comparing nightly 50980679397 (main 3787c9bca9, 2026-12-22) with 12-19's (50448586029). Each row below was green on 12-19, is red on 12-22, and is named by no open item. Totals by distinct failing test across the eps legs: 126 (12-19), 140 (12-20), 120 (12-21), 104 (12-22); the shared build kept its runner each night under PR 9593's cap.
 
-- `editor-core::all a_nodes_result_at_the_symbolic_scalar_is_its_keys::two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without` (1e-12): "premise: the retrying drive splits".
-- `editor-core::all contradiction_corpus::the_measured_documents_contradict_nothing_at_sym_interval` (default): the leg's 30-minute end (TIMEOUT).
-- `editor-core::all review_replay_switch_rows::a_dual_over_interval_stands_where_interval_stands` (1e-12): "Dual<Interval> parts from Interval at 1 nodes".
-- `sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order` (1e-12): TIMEOUT.
-- `sweep::all a_torus_wall_corner_against_its_cutting_plane::the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose` (1e-12).
-- `sweep::all band_mixed_rim_shared_supports::a_cross_drilled_plates_top_rim_fillets_with_the_bore_on_its_mates` (1e-12): "cross-drilled at Interval: built where its touch escalates".
-- `sweep::all cone_operand_rows::the_bite_rides_the_carried_cone_cylinder_section` (1e-12).
-- `sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_on_the_wall`, `::…_centre_outside`, `::…_r_0_2_across_the_rim` (1e-12).
-- `sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in` (1e-12).
-- `sweep::all germ_torus_doors::a_near_perpendicular_bar_through_the_tube_never_comes_back_disjoint` (1e-12).
+- ~~`editor-core::all a_nodes_result_at_the_symbolic_scalar_is_its_keys::two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without` (1e-12): "premise: the retrying drive splits".~~ Re-blessed: its fixture is re-cut (PR 9828). BOXFINISH's PR 9656 lets the read door certify the pad whole on a wider box and re-cut the row at `1e7·ε`, measured at the default ε alone; the scale the pad splits at goes as `√ε`, so the row was red at 1e-12 (never splits) and at 1e-6 (never retries), which the nightly's 1e-6 leg never reached. Now `√(10⁵·ε)` (`m10_8_r2_probes_interval::splitting_scale`). Two siblings in `a_drive_serves_a_node_result_once` red on the same premise take the same scale: `a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many` and `every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees`.
+- ~~`editor-core::all contradiction_corpus::the_measured_documents_contradict_nothing_at_sym_interval` (default): the leg's 30-minute end (TIMEOUT).~~ Held by EMBEDSMOOTH's `work/embedsmooth/the-contact-readers-crossing-margins-take-the-contradiction-instrument-from-seconds-to-half-an-hour.md`: PR 9514, 6 to 14 s before it. A timeout, not a wrong answer; not trimmed or ignored.
+- ~~`editor-core::all review_replay_switch_rows::a_dual_over_interval_stands_where_interval_stands` (1e-12): "Dual<Interval> parts from Interval at 1 nodes".~~ Pinned red at main's reading (PR 9828): born red with BOXFINISH's PR 9610, whose gate never ran it at 1e-12; fix row `work/boxfinish/a-dual-over-interval-passes-a-described-edge-its-base-refuses-in-band-at-1e-12.md` (P2).
+- ~~`sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order` (1e-12): TIMEOUT.~~ Held by SCALAR's `work/scalar/every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled.md` (PR 9203, 12-14: 807 s to 1400 s) and EMBEDSMOOTH's `work/embedsmooth/the-whole-edge-contact-readers-turn-bound-runs-curved-cuts-three-times-slower.md` (PR 9514, 12-20). It ran 1682 s on the 12-19 night that finished it, so the 1800 s end had been one slow runner away since 12-15.
+- ~~`sweep::all band_mixed_rim_shared_supports::a_cross_drilled_plates_top_rim_fillets_with_the_bore_on_its_mates` (1e-12): "cross-drilled at Interval: built where its touch escalates".~~ Re-blessed (PR 9828): EMBEDSMOOTH's PR 9514 decides the section's touch over the whole edge, so the rim builds at `Interval` at 1e-12 and is held to its volume there as at every ε. It is one of about fourteen rows sharing one pin (`band_closed_mixed_chain`, `band_closed_mixed_chain_shapes`, `band_mixed_rim_shared_supports`, `band_open_mixed_chain`, `band_open_mixed_chain_shapes`, `band_mixed_chain_across_a_cut`), re-blessed together; the rims that still refuse are pinned on `work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md` (P2).
+- ~~Seven `sweep::all` rows (1e-12): `a_torus_wall_corner_against_its_cutting_plane::the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose`, `cone_operand_rows::the_bite_rides_the_carried_cone_cylinder_section`, `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_on_the_wall`, `::…_centre_outside`, `::…_r_0_2_across_the_rim`, `germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in` and `germ_torus_doors::a_near_perpendicular_bar_through_the_tube_never_comes_back_disjoint`.~~ Never red: `process aborted with signal 2 (SIGINT)`, the rows shards 1, 2 and 5 of 5 were running when each leg hit its 105-minute budget. The first, second, fourth, fifth, sixth and seventh passed at 1e-12 on 12-21, the third on 12-20. The legs run out for the two costs above.
 
 Done when each is bisected to its merge and re-blessed with the reason, pinned at main's reading with the fix row on the owner, or shown held by another row.
+- 2026-12-22: closed (GREEN, lane D, PR 9828). Every row is struck: bisected by local builds over main's first-parent merges and re-blessed, pinned on its owner's row, held by one, or never red.

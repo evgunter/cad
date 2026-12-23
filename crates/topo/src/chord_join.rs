@@ -621,8 +621,8 @@ pub enum JoinError {
     TangentChordRefuted {
         /// The curved face the ruling divides.
         face: FaceKey,
-        /// The two neighbouring stations that disagree, where the ruling
-        /// reads smooth at one ([`geom_brep::MustCarryRefusal::Mixed`]);
+        /// The readings that disagree, where the ruling reads smooth at
+        /// one station or the contact reader disagrees with them ([`geom_brep::MustCarryRefusal::Mixed`]);
         /// `None` where every station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
@@ -1159,8 +1159,11 @@ impl JoinError {
                 ..
             } => write!(
                 f,
-                "along a cut's tangent ruling of a curved face, {stations}. Recourse: \
-                 {JOIN_RECOURSE}"
+                "along a cut's tangent ruling of a curved face, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {JOIN_RECOURSE}"),
+                    geom_core::KERNEL_DEFECT_ENDING,
+                )
             ),
             Self::TangentChordRefuted { mixed: None, .. } => write!(
                 f,
@@ -4127,13 +4130,16 @@ struct RunImage<'a, T: geom_core::Real> {
 impl<'a, T: Decide> RunImage<'a, T> {
     fn of(row: &'a crate::pcurves::LiftedRow<T>) -> Self {
         let t = row.entry_exit();
-        let (from, to) = (row.pcurve.eval(t.0), row.pcurve.eval(t.1));
+        let (from, to) = (row.image.eval(t.0), row.image.eval(t.1));
         Self {
             entry: from.x,
             exit: to.x,
             v: (from.y, to.y),
             t,
-            harmonic: matches!(row.pcurve, Pcurve::Harmonic { .. }).then_some(&row.pcurve),
+            harmonic: row
+                .image
+                .placed()
+                .filter(|p| matches!(p, Pcurve::Harmonic { .. })),
         }
     }
 }
@@ -4162,6 +4168,14 @@ fn run_lift_refusal<T: Decide>(
                    the two images name no common branch",
         },
         LiftRefusal::Joint(PinMiss::Singular(miss)) => JoinError::SingularTurn { face, miss },
+        // A run's images are closed forms on an analytic chart, which
+        // holds no fit; were one met, its gap is the lane's frontier, said
+        // as the section's.
+        LiftRefusal::Joint(PinMiss::FitGap) => JoinError::SectionInvariant {
+            face,
+            what: "a run edge's chart entry misses the previous edge's exit by no more than a \
+                   fit on the joint was certified within: the gap is the drawn fit's",
+        },
         LiftRefusal::NotClosed => {
             unreachable!("an open run checks no closure")
         }

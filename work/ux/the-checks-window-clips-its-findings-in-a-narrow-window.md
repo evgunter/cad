@@ -29,3 +29,13 @@ is the same family (a window's `available_width` ratchets). Wanted:
 the window is never wider than its room (`floating_window_room`), and
 a finding's sentence wraps at the width actually shown, as the Add
 part chooser's `part_window` pins its width to its opener.
+
+The product door's button is cut too, in that window and in Properties.
+Measured in the review of PR 9989 at `window 400 800`, on a body whose
+name is 60 letters long. In the Checks window the button's first line
+ends at "mounting plate int", so what goes off screen is that the press
+puts the body into the world. In Properties the right 25 to 32 points of
+the button are clipped, as the controls beside it are. At 760 points and
+over both are read whole
+(`a_long_label_is_read_whole_in_half_a_window`,
+`crates/viewer/tests/product_door_words.rs`).

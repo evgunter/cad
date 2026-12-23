@@ -2,12 +2,13 @@
 id: census-cross-solid-curved-pairs-undecidable-on-shell-results
 kind: issue
 title: The census's cross-solid backstop answers CensusUndecidable for curved solids within reach of each other, so 26 multi-solid shell results fail the empty-contact tier 3' they should pass
-status: open
+status: parked
 opened: 2026-10-03
 priority: P0
 refs: [3870]
 cost: X
 points: 16
+blocked_on: [the-at-rest-gate-certifies-embedding]
 ---
 
 
@@ -569,3 +570,71 @@ on throwaway branches holding the probe
 (`heldrecords/arr-q5-{head,base}`). The slot changes nothing the census
 reads: this is the cross-solid backstop this row is about, not a
 near-coincidence the union records nothing for.
+
+## 2026-12-23 — what this row is now (REACHHOLD orchestrator)
+
+The two certify-apart rows this one split off are off the tracker, so
+the touching half is all that is left here, and it stays on this id
+rather than being cut into a new one: every consumer cites this id, and
+two rows of HELDRECORDS and this track's door census are parked on it.
+The question the row waits on is a design one, weighed by two designers
+before a lane builds: which reader decides, for two faces of two
+solids that meet, one or both curved, that they meet only where the
+body says they do, and what it reads to decide it. A measurement of which pairs still
+refuse on today's main runs beside it.
+
+## 2026-12-23 — the reader is chosen (Ev, PR 9881; REACHHOLD orchestrator)
+
+Decided by Ev on PR 9881 ("sounds good!"), as two designers agreed after
+three rounds: DESIGN `[topology.tiers]`, "Two solids of one body". The
+row is a build now, parked on EMBEDGATE's gate, which brings the question
+and its tie readings to main. The
+census's backstop is not grown. The embedding question reads the faces
+of two solids around the ties between them, and each shell is decided
+outside the other solid: at the curves and areas it shares, or by one
+point where it shares only points or nothing.
+
+What building it waits on, all by reading and by one designer's scratch
+probe, none of it checked by a second lane:
+- EMBEDGATE's readings of ties (point keys and records) on main, asked
+  across solids. With the one-solid filters lifted on `embedgate/gate`,
+  all 16 cross-solid face pairs of two equal crossed cylinders' `A ∖ B`
+  certify. Faces tangent along a line or at a point have no reading yet:
+  none of the pairs that hold such a touch did (a rod on a plate, two
+  rods kissing).
+- `a-confirmed-face-pair-swallows-the-crossing-lanes-side-verdict` and
+  the edge–face part of
+  `the-edge-edge-and-point-record-confirms-read-no-material-sides`: the
+  sides at an area's rim and along an edge on a face.
+- The whole-pair separations the backstop has today stay as the walk's
+  first test: a rod 2e-8 off a plate clears in the census and spends the
+  walk's depth budget on two pairs.
+
+Test bodies the designers left: the spool (two discs on a round waist
+through a slab with no hole, discs seated on the slab) and its twin with
+the hole; a block seated across a groove one to two bands wide; two
+seated blocks buried together in a third solid.
+
+## 2026-12-23 — measured: which touches, and in what order (REACHHOLD)
+
+`analysis/reachhold/cross-solid/summary.md` on branch
+`reachhold/measure-cross-solid`, main `87e0a5610`, default ε. Counts are
+results the census leaves `CensusUndecidable`; the kind of touch is a
+script's numeric reading of the dumped body. "Slow" is a part of sweep's
+slow set, in name order, so not a sample.
+
+| what the two solids share | `ci` | slow | what the build needs |
+|---|---|---|---|
+| a tangent line through both faces' interiors, face–face record | 58 | 327 | a tie reading for a tangent line: none exists |
+| a line, an edge of each on it, recorded | 22 | 14 | the edge–edge tie, asked across solids |
+| a line, one side's edge in the other's face, only its ends recorded | 11 | 10 | the record first (`a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`) |
+| a line, one side's edge in the other's face, recorded | 7 | 18 | the edge–face tie |
+| points, recorded | 7 | 92 | the point ties |
+| a circle | 1 | 55 | the record for a shared rim (HELDRECORDS), and a ball on a torus |
+| several curves, a point key alone, two cones at one apex | 0 | 20 | |
+| nothing: apart, or in band | 4 | 15 | the separations the walk keeps |
+
+So the tangent line comes first: over half of the `ci` set and of the slow
+part. Most undecidable face pairs (467 of 575 in `ci`) are neighbours
+meeting only at an end point of the touch, not the tangent pair itself, so
+a reading of the tangent pair alone moves few results.

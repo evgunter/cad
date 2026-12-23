@@ -8,7 +8,7 @@ group: gui/viewer
 prefix: ux/
 tag: (UX orchestrator)
 paths: [crates/viewer/src/*, crates/viewer/README.md]
-keep_out: [crates/viewer is shared ground with CHROME DOORS FORMWORDS GRAPH OFFER VGEOM VNEWS and VSEAM by work/README.md's 2026-09-20 rule - run scripts/work.py territory --base origin/main on every branch and announce the seam in the PR where the changes are coupled, the recipe-graph pane is GRAPH's and its sliver row the-graph-pane-starts-as-a-sliver is the home of the graph's legibility - a row here that needs the graph names it rather than fixing it, a change to what a ratified clause of crates/viewer/GUI-DESIGN.md decides is an ev PR]
+keep_out: [crates/viewer is shared ground with CHROME DOORS FORMWORDS OFFER VGEOM VNEWS and VSEAM by work/README.md's 2026-09-20 rule - run scripts/work.py territory --base origin/main on every branch and announce the seam in the PR where the changes are coupled, the recipe-graph pane's rows are here since GRAPH closed on 2026-12-23 and the-graph-pane-starts-as-a-sliver is the home of the graph's legibility - a row here that needs the graph names it rather than fixing it, a change to what a ratified clause of crates/viewer/GUI-DESIGN.md decides is an ev PR]
 ---
 
 **What a person making a part in the viewer trips over.** Ev asked

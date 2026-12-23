@@ -48,7 +48,7 @@ The same fourteen sweep rows, and no others, fail under `--all-features` on main
 
 ## Related
 
-- `work/ciw/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md`: no CI row runs the scalpel, which is why this is invisible to CI.
+- `work/vigil/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md`: no CI row runs the scalpel, which is why this is invisible to CI.
 - The closed `tests-fail-under-the-per-op-postcondition-feature` covered different rows.
 
 ## Repair shape

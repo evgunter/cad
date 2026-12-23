@@ -14,11 +14,11 @@ use crate::fixture;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    AppearanceLossCause, Attr, AttrKind, CancelToken, CapEnd, Diagnosis, DocEdit, EditError,
-    EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Resolution, ResolveError,
-    ResolveIndeterminate, Rgba8, RoleSeg, RunCtx, SlotId, StableName,
-    appearance_rebind_suggestions, enrich_appearance_loss, enrich_appearance_loss_with_prior,
-    evaluate,
+    AttrKind, CancelToken, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node,
+    ProfileDoc, RecipeNodeId, Resolution, ResolveError, ResolveIndeterminate, RoleSeg, RunCtx,
+    SlotId, StableName, appearance::AppearanceLossCause, appearance::Attr, appearance::Rgba8,
+    evaluate, resolve::Diagnosis, resolve::appearance_rebind_suggestions,
+    resolve::enrich_appearance_loss, resolve::enrich_appearance_loss_with_prior,
 };
 use fixture::{insert, len, minted, on_frame, step};
 use geom_core::Tol;
@@ -167,7 +167,7 @@ fn ambiguous_loss_enriches_by_table_lookup_at_the_recorded_site() {
         .unwrap()
         .iter()
         .find_map(|(n, e)| {
-            matches!(e, editor_core::Entry::Tied(c) if c.len() == 2).then(|| n.clone())
+            matches!(e, editor_core::names::Entry::Tied(c) if c.len() == 2).then(|| n.clone())
         })
         .expect("the U-cutter fixture ties");
     let doc = set(doc, tied.clone(), red());
@@ -223,7 +223,7 @@ fn a_carried_tie_is_reported_at_its_defining_table() {
         .unwrap()
         .iter()
         .find_map(|(n, e)| {
-            matches!(e, editor_core::Entry::Tied(c) if c.len() == 2).then(|| n.clone())
+            matches!(e, editor_core::names::Entry::Tied(c) if c.len() == 2).then(|| n.clone())
         })
         .expect("the U-cutter fixture ties");
     let tool = crate::fixture::plane_on(&doc, sub, [0.0, 0.0, 3.5], [0.0, 0.0, 1.0]);
@@ -239,7 +239,7 @@ fn a_carried_tie_is_reported_at_its_defining_table() {
     assert!(
         crate::fixture::half(&ev, split, editor_core::SplitHalf::Below)
             .iter()
-            .any(|(n, e)| *n == tied && matches!(e, editor_core::Entry::Tied(_))),
+            .any(|(n, e)| *n == tied && matches!(e, editor_core::names::Entry::Tied(_))),
         "the split's lower half carries the tie"
     );
     let causes: Vec<_> = ev.appearance.losses.iter().map(|l| &l.cause).collect();
@@ -301,7 +301,7 @@ fn node_gone_loss_enriches_with_the_derived_deletion_edit() {
         f.error,
         ResolveError::NodeGone {
             name: cap,
-            edit: editor_core::RecipeEditRef::NodeDeleted { node: ext },
+            edit: editor_core::resolve::RecipeEditRef::NodeDeleted { node: ext },
         }
     );
 }
@@ -408,7 +408,7 @@ fn indeterminate_losses_enrich_to_the_matching_indeterminate_arm() {
         .find_map(|(n, e)| {
             (n.kind == EntityKind::Face
                 && n.node == uni
-                && matches!(e, editor_core::Entry::Unique(_)))
+                && matches!(e, editor_core::names::Entry::Unique(_)))
             .then(|| n.clone())
         })
         .expect("union mints face names");
@@ -484,12 +484,12 @@ fn indeterminate_losses_enrich_to_the_matching_indeterminate_arm() {
 /// holds it.
 fn union_suggestion(
     suggestions: &std::collections::BTreeMap<
-        editor_core::AppearanceKey,
-        Vec<editor_core::AppearanceKey>,
+        editor_core::appearance::AppearanceKey,
+        Vec<editor_core::appearance::AppearanceKey>,
     >,
     cap: &StableName,
     uni: RecipeNodeId,
-) -> editor_core::AppearanceKey {
+) -> editor_core::appearance::AppearanceKey {
     suggestions
         .iter()
         .find_map(|(key, offers)| (key.name == *cap).then_some(offers))
@@ -680,7 +680,10 @@ fn suggestion_map_is_total_over_the_store() {
     assert_eq!(suggestions.len(), 1);
     let (key, offers) = suggestions.first_key_value().expect("one key");
     assert_eq!(key.name, cap);
-    assert_eq!(*offers, Vec::<editor_core::AppearanceKey>::new());
+    assert_eq!(
+        *offers,
+        Vec::<editor_core::appearance::AppearanceKey>::new()
+    );
 }
 
 /// **A count read through a named variable** is the index's count too:

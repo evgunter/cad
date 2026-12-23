@@ -5,7 +5,7 @@
 //! bilinear identity chart, its chord the diagonal `u = v`, off every iso
 //! line, so the mint's derivation takes its general lane
 //! (`tests/an_off_iso_straight_edge_takes_its_general_row.rs`'s fixture).
-//! The diagonal's derived image is a `General` row with its certificate
+//! The diagonal's derived image is a `Fitted` row with its certificate
 //! ([`ChartImage::Certified`]), at `f64` and at `Interval`.
 //!
 //! Built with `PCERT_RADIAL_PAIR_MUTANT=fit-walked-unadmitted` (the lane's
@@ -26,7 +26,7 @@ use crate::props::AtRestPolicy;
 
 /// The lamina at `T`, lifted `lift` off its chart along the normal, and
 /// the `he_plus` of its boundary row and of its diagonal chord.
-fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [HalfEdgeKey; 2]) {
+pub(super) fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [HalfEdgeKey; 2]) {
     let tol = Tol::witness();
     let pt = |(x, y): (f64, f64)| Point3::new(T::from_f64(x), T::from_f64(y), T::from_f64(lift));
     let chart = |(x, y): (f64, f64)| Point3::new(T::from_f64(x), T::from_f64(y), T::zero());
@@ -96,7 +96,7 @@ fn the_diagonal_is_derived_admitted<T: AtRestPolicy>() {
     assert!(
         matches!(
             &got,
-            Ok(ChartImage::Certified(cache)) if matches!(cache.pcurve(), Pcurve::General(_))
+            Ok(ChartImage::Certified(cache)) if matches!(cache.pcurve(), Pcurve::Fitted(_))
         ),
         "the diagonal's general image comes back admitted, at {}: {got:?}",
         T::NAME

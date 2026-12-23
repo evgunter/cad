@@ -2,10 +2,11 @@
 id: tier-3-refuses-a-filleted-plates-mirror-image-with-its-rows-completed
 kind: issue
 title: tier 3's battery refuses the uneven filleted plate's mirror image with its rows completed (EdgeCertification, the image's FidelityU envelope term), across x = 0 and a generic plane, where the embedding question asked bare reads it Embedded
-status: open
+status: dispatched
 opened: 2026-12-01
 priority: P1
 cost: M
+branch: pcert/mirrored-images
 ---
 
 
@@ -74,3 +75,8 @@ first `EdgeKey(6v3)` on `SurfaceKey(21v1)`; edges `6v3` to `18v1`,
 finding, as the uneven plate's does. Before that branch merged main at
 `2f470b346d`, its row's door asked the image without tier 3, and the
 image refused the embedding question on the plane against a mouth torus.
+
+## 2026-12-23
+
+Taken with `the-mirror-of-a-split-cone-escalates-its-pcurve-envelope-at-1e-12`,
+whose spec section covers both.

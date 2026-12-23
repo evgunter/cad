@@ -365,6 +365,9 @@ impl core::fmt::Display for Unmet {
 
 /// A run read at the target: its enclosure if the caller accepted it,
 /// and why not otherwise.
+#[allow(clippy::result_large_err)]
+// `Unmet` carries the stopped run's `LaneRun`, the face's held area
+// included: what a stopped probe is read for.
 pub(crate) fn at_target(out: Result<LaneRun, PropsError>) -> Result<FaceCutBounds, Unmet> {
     match out {
         Ok(LaneRun {
@@ -403,6 +406,7 @@ pub(crate) fn at_target(out: Result<LaneRun, PropsError>) -> Result<FaceCutBound
 /// door itself rather than grow a parameter nothing varies.
 #[track_caller]
 #[allow(clippy::panic)] // the posture contract above is the point of it
+#[allow(clippy::result_large_err)] // `Unmet` carries the stopped run's `LaneRun`
 pub(crate) fn face_posture(
     ku: &KnotVector,
     kv: &KnotVector,

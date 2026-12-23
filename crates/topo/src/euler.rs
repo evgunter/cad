@@ -1418,8 +1418,8 @@ pub enum EulerOpError {
     SplitSmoothRefuted {
         /// The edge being split.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree, where a child
-        /// reads smooth at one ([`geom_brep::MustCarryRefusal::Mixed`]);
+        /// The readings that disagree, where a child reads smooth at one
+        /// station or the contact reader disagrees with them ([`geom_brep::MustCarryRefusal::Mixed`]);
         /// `None` where every station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
@@ -1439,7 +1439,7 @@ pub enum EulerOpError {
     RestJoinMixed {
         /// The edge being described.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree ([`geom_brep::MixedStations`]).
         stations: geom_brep::MixedStations,
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) could not carry a parent half-edge's stored
@@ -1806,8 +1806,11 @@ impl EulerOpError {
                 mixed: Some(stations),
                 ..
             } => format!(
-                "along a piece of a split smooth edge, {stations}. Recourse: {}",
-                crate::split::SMOOTH_PIECE_LEVER
+                "along a piece of a split smooth edge, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {}", crate::split::SMOOTH_PIECE_LEVER),
+                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+                )
             ),
             Self::SplitSmoothRefuted { mixed: None, .. } => format!(
                 "a piece of a split smooth edge reads a corner at every station along it, against \
@@ -1822,7 +1825,13 @@ impl EulerOpError {
                 )
                 .to_string(),
             Self::RestJoinMixed { stations, .. } => {
-                format!("along an edge at rest, {stations}. Recourse: {REST_JOIN_LEVER}")
+                format!(
+                    "along an edge at rest, {stations}. {}",
+                    stations.ending(
+                        format_args!("Recourse: {REST_JOIN_LEVER}"),
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+                    )
+                )
             }
             Self::PcurveSplit {
                 edge,
@@ -4178,6 +4187,14 @@ impl<T: Decide> Body<T> {
     /// meters as it stands rather than derive another — at the op and
     /// at rest alike (tier 3's re-certification). `None` where nothing
     /// is stored.
+    ///
+    /// **A fit stored there is handed on as its door admitted it**
+    /// (`Pcurve::Fitted`): the incidence limb meters the drawn net as a
+    /// witness of where the carrier lies on the wall, and its residual
+    /// bounds the carrier against the wall, not the fit, so no reader
+    /// takes the fit's net for the boundary's (DL5.2). At another scalar
+    /// the fit crosses as no image (`copy_out`, DL5.3), and the door there
+    /// derives its own.
     pub(crate) fn stated_pair_image(
         &self,
         edge: EdgeKey,

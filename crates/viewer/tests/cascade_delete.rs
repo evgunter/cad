@@ -254,7 +254,10 @@ fn the_delete_affordance_names_the_count_and_the_kinds() {
     // Singular reads as singular: a pip's cut continues its target once
     // the pip goes, so the cut alone goes with it.
     let one = session.delete_affordance(die.placements[3]);
-    assert_eq!(one.label, "Delete Place and 1 dependent feature");
+    assert_eq!(
+        one.label,
+        "Delete copy 4 of Extrude and 1 dependent feature"
+    );
     assert_eq!(
         one.hover.as_deref(),
         Some("Also deletes 1 feature that depends on it: 1 × Subtract")

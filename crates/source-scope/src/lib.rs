@@ -59,7 +59,11 @@
 //! a name an import binds) is resolved the same way
 //! ([`Callee::Path`]'s `resolved`). An import still headed by `super`
 //! or `self` after following points past the file's own module and is
-//! kept as written. Two item
+//! kept as written. Imports that lead only to one another (`use b::x as
+//! a;` beside `use a::x as b;`) reach nothing: each of them, and each
+//! import that rests on one, is kept as written too. Globs may name each
+//! other's modules (a child's `use super::*` under a parent's `use
+//! child::*`), and each module is then read once for a name. Two item
 //! bindings of one name in one scope are [`Bound::Ambiguous`], not the
 //! last one read. A method or an associated fn in an `impl` or a
 //! `trait` binds no bare name, and neither does a struct field.
@@ -377,6 +381,31 @@ impl Frame {
 struct Decl {
     bound: Bound,
     cfg: bool,
+    /// What an import's path reaches in the file ([`Reader::settle`]);
+    /// not read for an item.
+    reached: Reached,
+}
+
+/// What an import's own path reaches.
+#[derive(Clone, Debug)]
+enum Reached {
+    /// It rests on an import that is not settled yet.
+    Pending,
+    /// Settled. `None`: its head is not in the file, or it rests on a
+    /// cycle of imports; it is kept as written.
+    At(Option<Target>),
+}
+
+/// The answer rests on an import that [`Reader::settle`] has not settled.
+#[derive(Debug)]
+struct Unsettled;
+
+/// A glob import: its path, ending in `*`, and the in-file module it
+/// reads, where [`Reader::settle`] found one.
+#[derive(Debug)]
+struct Glob {
+    path: Vec<String>,
+    module: Option<usize>,
 }
 
 /// **A scope of the file that declares items**: a module (the file, or
@@ -391,18 +420,11 @@ struct Node {
     children: HashMap<String, usize>,
     /// Every declaration of each name: `fn`, `const`, `static`, `use`.
     names: HashMap<String, Vec<Decl>>,
-    globs: Vec<Vec<String>>,
+    globs: Vec<Glob>,
 }
 
-/// **The longest chain of resolution steps followed before a name is
-/// called unresolved.** One unit is one step: a name looked up in one
-/// scope, a path segment walked, or an import followed; every step
-/// passes `depth + 1` to the next. A cycle of imports is a compile error,
-/// and this bounds the walk over one.
-const FOLLOW_DEPTH: usize = 64;
-
 /// What a path reaches: an in-file module, or a binding.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Target {
     Module(usize),
     Bound(Bound),
@@ -447,6 +469,16 @@ fn wrap(held: Vec<Vec<String>>, found: Option<Bound>) -> Option<Bound> {
     }
 }
 
+/// An answer read once every import is settled.
+fn settled<T>(answer: Result<T, Unsettled>) -> T {
+    match answer {
+        Ok(t) => t,
+        // `settle` leaves no import pending, and every node is settled as
+        // it is built.
+        Err(Unsettled) => unreachable!("an import was read before it was settled"),
+    }
+}
+
 /// The span start that keys an inline module in [`Reader::mod_at`].
 fn mod_key(m: &syn::ItemMod) -> (usize, usize) {
     let at = m.mod_token.span.start();
@@ -458,7 +490,8 @@ fn has_cfg(attrs: &[syn::Attribute]) -> bool {
     attrs.iter().any(|a| a.path().is_ident("cfg"))
 }
 
-/// What a name's declarations in one scope give in the value namespace.
+/// What a name's declarations in one scope give in the value namespace,
+/// each import followed ([`followed`]).
 ///
 /// One is itself. Beside a `#[cfg]`, more than one is
 /// [`Bound::Ambiguous`]: the build takes one of them. Without one, two
@@ -466,19 +499,36 @@ fn has_cfg(attrs: &[syn::Attribute]) -> bool {
 /// different namespaces, so one item (`fn`, `const`, `static`) beside
 /// imports is the value, and an import beside it names a module or a
 /// type. Anything else is ambiguous.
-fn value_of(decls: &[Decl]) -> Bound {
+fn value_of(decls: &[Decl]) -> Result<Bound, Unsettled> {
     if let [one] = decls {
-        return one.bound.clone();
+        return followed(one);
     }
-    let all = || Bound::Ambiguous(decls.iter().map(|d| d.bound.clone()).collect());
-    if decls.iter().any(|d| d.cfg) {
-        return all();
+    let mut items = decls.iter().filter(|d| d.bound == Bound::Item);
+    if !decls.iter().any(|d| d.cfg)
+        && let (Some(one), None) = (items.next(), items.next())
+    {
+        return Ok(one.bound.clone());
     }
-    let items: Vec<&Decl> = decls.iter().filter(|d| d.bound == Bound::Item).collect();
-    match items.as_slice() {
-        [one] => one.bound.clone(),
-        _ => all(),
-    }
+    let all: Result<Vec<Bound>, Unsettled> = decls.iter().map(followed).collect();
+    Ok(Bound::Ambiguous(all?))
+}
+
+/// `d`'s binding, followed where it is an import whose path stays in the
+/// file: what the path reaches, under the import's own `as` name, or the
+/// inner import's.
+fn followed(d: &Decl) -> Result<Bound, Unsettled> {
+    let Bound::Use { alias, .. } = &d.bound else {
+        return Ok(d.bound.clone());
+    };
+    Ok(match &d.reached {
+        Reached::Pending => return Err(Unsettled),
+        Reached::At(Some(Target::Bound(Bound::Use { path, alias: inner }))) => Bound::Use {
+            path: path.clone(),
+            alias: alias.clone().or_else(|| inner.clone()),
+        },
+        Reached::At(Some(Target::Bound(other))) => other.clone(),
+        Reached::At(Some(Target::Module(_)) | None) => d.bound.clone(),
+    })
 }
 
 #[derive(Default)]
@@ -683,7 +733,7 @@ impl Reader {
                 return wrap(held, Some(b.clone()));
             }
             if let Some(n) = frame.node {
-                match self.in_node(n, name, 0) {
+                match settled(self.in_node(n, name, &mut Vec::new())) {
                     Some(Bound::Glob {
                         paths,
                         behind: None,
@@ -705,58 +755,117 @@ impl Reader {
     /// declarations, followed; else what its globs bring in, by one rule.
     /// An in-file glob's module is read for the name; two that bring it in
     /// are [`Bound::Ambiguous`]; globs that leave the file wrap what the
-    /// in-file ones found ([`Bound::Glob`]).
-    fn in_node(&self, n: usize, name: &str, depth: usize) -> Option<Bound> {
-        if depth > FOLLOW_DEPTH {
-            return None;
+    /// in-file ones found ([`Bound::Glob`]). `seen` holds the nodes this
+    /// lookup has read: a node that globs lead to twice, or back to, has
+    /// nothing more to give.
+    fn in_node(
+        &self,
+        n: usize,
+        name: &str,
+        seen: &mut Vec<usize>,
+    ) -> Result<Option<Bound>, Unsettled> {
+        if seen.contains(&n) {
+            return Ok(None);
         }
+        seen.push(n);
         let node = &self.nodes[n];
         if let Some(decls) = node.names.get(name) {
-            return Some(self.follow(n, value_of(decls), depth + 1, name));
+            return value_of(decls).map(Some);
         }
         let mut found: Vec<Target> = Vec::new();
         let mut held: Vec<Vec<String>> = Vec::new();
         for g in &node.globs {
-            let target = &g[..g.len() - 1];
-            match self.path_from(n, target, depth + 1, None) {
-                Some(Target::Module(m)) => {
-                    found.extend(self.in_node(m, name, depth + 1).map(Target::Bound));
-                }
-                _ => held.push(g.clone()),
+            match g.module {
+                Some(m) => found.extend(self.in_node(m, name, seen)?.map(Target::Bound)),
+                None => held.push(g.path.clone()),
             }
         }
         let found = match one_of(found) {
             Some(Target::Bound(b)) => Some(b),
             Some(Target::Module(_)) | None => None,
         };
-        wrap(held, found)
+        Ok(wrap(held, found))
     }
 
-    /// `b`, declared as `name` in node `n`, followed where it is an
-    /// import whose path stays in the file. The import's own head is not
-    /// itself (`use foo::foo;` names an outer `foo`), so it is skipped
-    /// while its head is read.
-    fn follow(&self, n: usize, b: Bound, depth: usize, name: &str) -> Bound {
-        match b {
-            Bound::Use { path, alias } => {
-                match self.path_from(n, &path, depth + 1, Some((n, name))) {
-                    Some(Target::Bound(Bound::Use {
-                        path: p,
-                        alias: inner,
-                    })) => Bound::Use {
-                        path: p,
-                        alias: alias.or(inner),
-                    },
-                    Some(Target::Bound(other)) => other,
-                    Some(Target::Module(_)) | None => Bound::Use { path, alias },
+    /// **Settles what every import and glob of the nodes from `first` on
+    /// reaches**, once, so that a lookup reads it and never resolves an
+    /// import's path again. The nodes before `first` are settled already,
+    /// and cannot see into these.
+    ///
+    /// The imports go first: each is settled once every import its path
+    /// rests on is, so the order they are tried in decides nothing. When
+    /// none of those left can be, they lead only to one another, or to
+    /// imports that do; each reaches nothing. Then each glob whose path
+    /// names an in-file module by what is settled reads that module, for
+    /// good, and since it may bring in the head of another's path, the
+    /// imports are settled again, until no glob is new. A glob left
+    /// without a module leaves the file. Every round but the last settles
+    /// a glob, and every pass but the last an import, so both end.
+    fn settle(&mut self, first: usize) {
+        let imports: Vec<(usize, String, usize, Vec<String>)> = (first..self.nodes.len())
+            .flat_map(|n| {
+                self.nodes[n]
+                    .names
+                    .iter()
+                    .map(move |(name, ds)| (n, name, ds))
+            })
+            .flat_map(|(n, name, ds)| ds.iter().enumerate().map(move |(k, d)| (n, name, k, d)))
+            .filter_map(|(n, name, k, d)| match &d.bound {
+                Bound::Use { path, .. } => Some((n, name.clone(), k, path.clone())),
+                _ => None,
+            })
+            .collect();
+        loop {
+            for (n, name, k, _) in &imports {
+                self.reach(*n, name, *k, Reached::Pending);
+            }
+            let mut left: Vec<_> = imports.iter().collect();
+            loop {
+                let before = left.len();
+                left.retain(|(n, name, k, path)| {
+                    match self.path_from(*n, path, Some((*n, name))) {
+                        Ok(at) => {
+                            self.reach(*n, name, *k, Reached::At(at));
+                            false
+                        }
+                        Err(Unsettled) => true,
+                    }
+                });
+                if left.len() == before {
+                    break;
                 }
             }
-            Bound::Ambiguous(all) => Bound::Ambiguous(
-                all.into_iter()
-                    .map(|b| self.follow(n, b, depth + 1, name))
-                    .collect(),
-            ),
-            other => other,
+            for (n, name, k, _) in left {
+                self.reach(*n, name, *k, Reached::At(None));
+            }
+            let mut new: Vec<(usize, usize, usize)> = Vec::new();
+            for n in first..self.nodes.len() {
+                for (k, g) in self.nodes[n].globs.iter().enumerate() {
+                    if g.module.is_none()
+                        && let Some(Target::Module(m)) =
+                            settled(self.path_from(n, &g.path[..g.path.len() - 1], None))
+                    {
+                        new.push((n, k, m));
+                    }
+                }
+            }
+            if new.is_empty() {
+                return;
+            }
+            for (n, k, m) in new {
+                self.nodes[n].globs[k].module = Some(m);
+            }
+        }
+    }
+
+    /// Records what the `k`th declaration of `name` in node `n` reaches.
+    fn reach(&mut self, n: usize, name: &str, k: usize, at: Reached) {
+        if let Some(d) = self.nodes[n]
+            .names
+            .get_mut(name)
+            .and_then(|ds| ds.get_mut(k))
+        {
+            d.reached = at;
         }
     }
 
@@ -768,48 +877,48 @@ impl Reader {
     /// ([`Reader::walk`]). `None` where the head is not in the file (an
     /// extern crate) or a `super` climbs past it. `declaring` is the
     /// import whose own path this is, by its node and name: its head is
-    /// not that import.
+    /// not that import (`use foo::foo;` names an outer `foo`).
     fn path_from(
         &self,
         n: usize,
         path: &[String],
-        depth: usize,
         declaring: Option<(usize, &str)>,
-    ) -> Option<Target> {
-        if depth > FOLLOW_DEPTH {
-            return None;
-        }
-        let (head, rest) = path.split_first()?;
+    ) -> Result<Option<Target>, Unsettled> {
+        let Some((head, rest)) = path.split_first() else {
+            return Ok(None);
+        };
         match head.as_str() {
-            "self" => self.walk(self.module_of(n), rest, depth + 1),
-            "super" => {
-                let m = self.module_of(n);
-                let up = self.module_of(self.nodes[m].parent?);
-                self.walk(up, rest, depth + 1)
-            }
-            "crate" => None,
-            name => self.head_in_scopes(n, name, rest, depth + 1, declaring),
+            "self" => self.walk(self.module_of(n), rest),
+            "super" => self.walk_up(self.module_of(n), rest),
+            "crate" => Ok(None),
+            name => self.head_in_scopes(n, name, rest, declaring),
         }
     }
 
     /// The rest of a path, from module `m`: a last segment is a name in
     /// `m`; a middle one is `self`, `super`, or a name `m` holds
     /// ([`Reader::head_in_node`]).
-    fn walk(&self, m: usize, segs: &[String], depth: usize) -> Option<Target> {
-        if depth > FOLLOW_DEPTH {
-            return None;
-        }
+    fn walk(&self, m: usize, segs: &[String]) -> Result<Option<Target>, Unsettled> {
         let Some((seg, rest)) = segs.split_first() else {
-            return Some(Target::Module(m));
+            return Ok(Some(Target::Module(m)));
         };
         match seg.as_str() {
-            "self" => self.walk(m, rest, depth + 1),
-            "super" => self.walk(self.module_of(self.nodes[m].parent?), rest, depth + 1),
+            "self" => self.walk(m, rest),
+            "super" => self.walk_up(m, rest),
             name if rest.is_empty() => match self.nodes[m].children.get(name) {
-                Some(&c) => Some(Target::Module(c)),
-                None => self.in_node(m, name, depth + 1).map(Target::Bound),
+                Some(&c) => Ok(Some(Target::Module(c))),
+                None => Ok(self.in_node(m, name, &mut Vec::new())?.map(Target::Bound)),
             },
-            name => self.head_in_node(m, name, rest, depth + 1, None),
+            name => self.head_in_node(m, name, rest, None, &mut Vec::new()),
+        }
+    }
+
+    /// The rest of a path after a `super` read in module `m`; `None` where
+    /// `m` is the file's own.
+    fn walk_up(&self, m: usize, rest: &[String]) -> Result<Option<Target>, Unsettled> {
+        match self.nodes[m].parent {
+            Some(p) => self.walk(self.module_of(p), rest),
+            None => Ok(None),
         }
     }
 
@@ -820,16 +929,15 @@ impl Reader {
         mut n: usize,
         name: &str,
         rest: &[String],
-        depth: usize,
         skip: Option<(usize, &str)>,
-    ) -> Option<Target> {
+    ) -> Result<Option<Target>, Unsettled> {
         loop {
-            if let Some(found) = self.head_in_node(n, name, rest, depth + 1, skip) {
-                return Some(found);
+            if let Some(found) = self.head_in_node(n, name, rest, skip, &mut Vec::new())? {
+                return Ok(Some(found));
             }
             match (self.nodes[n].module, self.nodes[n].parent) {
                 (false, Some(p)) => n = p,
-                _ => return None,
+                _ => return Ok(None),
             }
         }
     }
@@ -838,93 +946,86 @@ impl Reader {
     /// after it**: an inline module declared there, walked on; an import
     /// of it, through [`Reader::through_import`]; or what an in-file glob
     /// of `n` brings in by that name. The import `skip` names is the one
-    /// being declared, and is passed over.
+    /// being declared, and is passed over. `seen` is as in
+    /// [`Reader::in_node`].
     fn head_in_node(
         &self,
         n: usize,
         name: &str,
         rest: &[String],
-        depth: usize,
         skip: Option<(usize, &str)>,
-    ) -> Option<Target> {
-        if depth > FOLLOW_DEPTH {
-            return None;
+        seen: &mut Vec<usize>,
+    ) -> Result<Option<Target>, Unsettled> {
+        if seen.contains(&n) {
+            return Ok(None);
         }
-        if let Some(&c) = self.nodes[n].children.get(name) {
-            return self.walk(c, rest, depth + 1);
+        seen.push(n);
+        let node = &self.nodes[n];
+        if let Some(&c) = node.children.get(name) {
+            return self.walk(c, rest);
         }
         if skip != Some((n, name)) {
-            let imports: Vec<Target> = self.nodes[n]
-                .names
-                .get(name)
-                .into_iter()
-                .flatten()
-                .filter_map(|d| match &d.bound {
-                    Bound::Use { path, .. } => Some(path),
-                    _ => None,
-                })
-                .map(|path| self.through_import(n, name, path, rest, depth + 1))
-                .collect();
+            let mut imports: Vec<Target> = Vec::new();
+            for d in node.names.get(name).into_iter().flatten() {
+                if let Bound::Use { path, .. } = &d.bound {
+                    imports.push(self.through_import(path, &d.reached, rest)?);
+                }
+            }
             if let Some(found) = one_of(imports) {
-                return Some(found);
+                return Ok(Some(found));
             }
         }
-        let globbed: Vec<Target> = self.nodes[n]
-            .globs
-            .iter()
-            .filter_map(
-                |g| match self.path_from(n, &g[..g.len() - 1], depth + 1, None) {
-                    Some(Target::Module(m)) => self.head_in_node(m, name, rest, depth + 1, None),
-                    _ => None,
-                },
-            )
-            .collect();
-        one_of(globbed)
+        let mut globbed: Vec<Target> = Vec::new();
+        for m in node.globs.iter().filter_map(|g| g.module) {
+            globbed.extend(self.head_in_node(m, name, rest, None, seen)?);
+        }
+        Ok(one_of(globbed))
     }
 
-    /// **The one home of "an import's path stands in for the head"**:
-    /// the import of `name` in node `n`, by its written `path`, with the
-    /// segments `rest` after it. Its path is resolved first (its own head
-    /// skipping the import itself); an in-file module it reaches is walked
+    /// **The one home of "an import's path stands in for the head"**: an
+    /// import, by its written `path` and what that path reaches, with the
+    /// segments `rest` after it. An in-file module it reaches is walked
     /// on, so resolution re-enters the file; a binding that leaves it
     /// takes the rest appended; a path that does not resolve in the file
     /// is kept as written, with the rest appended.
     fn through_import(
         &self,
-        n: usize,
-        name: &str,
         path: &[String],
+        reached: &Reached,
         rest: &[String],
-        depth: usize,
-    ) -> Target {
-        let append = |mut whole: Vec<String>| {
-            whole.extend(rest.iter().cloned());
+    ) -> Result<Target, Unsettled> {
+        let append = |head: &[String]| {
             Target::Bound(Bound::Use {
-                path: whole,
+                path: [head, rest].concat(),
                 alias: None,
             })
         };
-        match self.path_from(n, path, depth + 1, Some((n, name))) {
-            Some(Target::Module(m)) => self
-                .walk(m, rest, depth + 1)
-                .unwrap_or_else(|| append(path.to_vec())),
+        let Reached::At(at) = reached else {
+            return Err(Unsettled);
+        };
+        Ok(match at {
+            Some(Target::Module(m)) => self.walk(*m, rest)?.unwrap_or_else(|| append(path)),
             Some(Target::Bound(Bound::Use { path: through, .. })) if !rest.is_empty() => {
                 append(through)
             }
-            Some(Target::Bound(b)) if rest.is_empty() => Target::Bound(b),
-            Some(Target::Bound(_)) | None => append(path.to_vec()),
-        }
+            Some(Target::Bound(b)) if rest.is_empty() => Target::Bound(b.clone()),
+            Some(Target::Bound(_)) | None => append(path),
+        })
     }
 
     /// One scope's declarations and globs, and its `use` leaves recorded.
     fn item_names<'i>(
         &mut self,
         items: impl Iterator<Item = &'i syn::Item>,
-    ) -> (HashMap<String, Vec<Decl>>, Vec<Vec<String>>) {
+    ) -> (HashMap<String, Vec<Decl>>, Vec<Glob>) {
         let mut names: HashMap<String, Vec<Decl>> = HashMap::new();
         let mut globs = Vec::new();
         let mut add = |name: String, bound: Bound, cfg: bool| {
-            names.entry(name).or_default().push(Decl { bound, cfg });
+            names.entry(name).or_default().push(Decl {
+                bound,
+                cfg,
+                reached: Reached::Pending,
+            });
         };
         for item in items {
             match item {
@@ -936,7 +1037,10 @@ impl Reader {
                     use_leaves(&u.tree, &mut Vec::new(), &mut leaves);
                     for (path, alias) in leaves {
                         if path.last().map(String::as_str) == Some("*") {
-                            globs.push(path.clone());
+                            globs.push(Glob {
+                                path: path.clone(),
+                                module: None,
+                            });
                         } else if let Some(name) = alias.clone().or_else(|| path.last().cloned())
                             && name != "_"
                         {
@@ -964,9 +1068,22 @@ impl Reader {
     }
 
     /// Builds the scope node of `items` under `parent` (a module, or a
-    /// block), and every inline module inside it, before any of it is
-    /// visited: a path may name a module the visit has not reached yet.
+    /// block), and every inline module inside it, and settles their
+    /// imports, before any of it is visited: a path may name a module the
+    /// visit has not reached yet.
     fn build_node<'i>(
+        &mut self,
+        parent: Option<usize>,
+        module: bool,
+        items: impl Iterator<Item = &'i syn::Item> + Clone,
+    ) -> usize {
+        let index = self.add_node(parent, module, items);
+        self.settle(index);
+        index
+    }
+
+    /// The nodes of [`Reader::build_node`], their imports not settled.
+    fn add_node<'i>(
         &mut self,
         parent: Option<usize>,
         module: bool,
@@ -985,7 +1102,7 @@ impl Reader {
             if let syn::Item::Mod(m) = item
                 && let Some((_, inner)) = &m.content
             {
-                let child = self.build_node(Some(index), true, inner.iter());
+                let child = self.add_node(Some(index), true, inner.iter());
                 self.mod_at.insert(mod_key(m), child);
                 self.nodes[index]
                     .children
@@ -1022,7 +1139,7 @@ impl Reader {
     /// home of a path's head ([`Reader::path_from`]), from the innermost
     /// scope open.
     fn path_binding(&self, segs: &[String]) -> Option<Bound> {
-        match self.path_from(self.current(), segs, 0, None)? {
+        match settled(self.path_from(self.current(), segs, None))? {
             Target::Bound(b) => Some(b),
             Target::Module(_) => None,
         }

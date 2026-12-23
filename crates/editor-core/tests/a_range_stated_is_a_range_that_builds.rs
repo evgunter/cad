@@ -9,8 +9,8 @@
 
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, FailureLever, Formula,
-    LoopProgram, Node, NodeError, NodeResult, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, Speaker, StableName, apply, evaluate,
+    LoopProgram, Node, NodeError, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, Speaker, StableName, apply, evaluate,
 };
 use geom_core::{Notation, Tol};
 
@@ -110,9 +110,8 @@ fn blended_first(s: &Solid, edge: usize, size: f64, chamfer: bool) -> Option<Sol
     };
     let (doc, target) = mint(&s.doc, node);
     let ev = eval(&doc);
-    match ev.nodes.get(&target) {
-        Some(NodeResult::Ok(_)) => {}
-        _ => return None,
+    if ev.usable(target).is_err() {
+        return None;
     }
     let edges = editor_core::all_edges(&ev, target);
     Some(Solid { doc, target, edges })
@@ -132,10 +131,11 @@ fn refused(
         Node::fillet(s.target, mm(size), edges.to_vec())
     };
     let (doc, node) = mint(&s.doc, node);
-    match eval(&doc).nodes.get(&node) {
-        Some(NodeResult::Failed(error)) => Some((doc.clone(), error.clone())),
-        Some(NodeResult::Ok(_)) => None,
-        other => panic!("neither built nor failed: {other:?}"),
+    let ev = eval(&doc);
+    match (ev.usable(node), crate::fixture::own_failure(&ev, node)) {
+        (_, Some(error)) => Some((doc.clone(), error.clone())),
+        (Ok(_), _) => None,
+        (other, _) => panic!("neither built nor failed: {:?}", other.err()),
     }
 }
 
@@ -618,7 +618,7 @@ fn a_point_told_is_three_figures_and_types_back_to_the_size_tried() {
                             Node::fillet(s.target, back, request.clone())
                         };
                         let (doc, node) = mint(&s.doc, node);
-                        if !matches!(eval(&doc).nodes.get(&node), Some(NodeResult::Ok(_))) {
+                        if eval(&doc).usable(node).is_err() {
                             broken.push(format!(
                                 "{size} mm chamfer={chamfer}: told \"{said}\", typed back in \
                                  that unit it is refused"
@@ -713,7 +713,7 @@ fn a_range_builds_down_to_a_quarter_on_a_hollow_body() {
     for (tag, open) in [("closed", Vec::new()), ("open", vec![faces[0].clone()])] {
         let (doc, target) = mint(&base.doc, Node::shell(base.target, mm(3.0), open));
         let ev = eval(&doc);
-        if !matches!(ev.nodes.get(&target), Some(NodeResult::Ok(_))) {
+        if ev.usable(target).is_err() {
             println!("hollow-{tag}: the shell does not build");
             continue;
         }

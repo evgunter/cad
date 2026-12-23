@@ -7,7 +7,7 @@
 //! mint verbatim: `nurbs_iso_derive`'s own-chart arm hands it to
 //! `mint_face` without deriving anything, so a stated
 //! `Pcurve::General` image reaches the fitted-grade certification
-//! (`PcurveCache::certify_general`) with no derivation in front of it
+//! (`PcurveCache::admit_fit`) with no derivation in front of it
 //! — at a dual too. The fitted-grade row reads its carrier and chart
 //! alone, so the carrier's kind decides nothing: a LINE carrier and a
 //! spline one each certify against the identity chart and mint their
@@ -439,11 +439,16 @@ fn a_jogged_stated_general_image_is_restated() {
                 );
             }
             let edge = next.get_edge(ek).unwrap();
+            // A stated net's row is restated with it, a fit's dropped and
+            // fitted again (`PcurveCache::stretched`).
             for he in [edge.he_plus, edge.he_minus] {
-                assert!(
-                    next.pcurve(he).is_none(),
-                    "step {n}: {he:?}'s net row is dropped"
-                );
+                match next.pcurve(he).map(|row| row.pcurve()) {
+                    None | Some(Pcurve::General(_)) => {}
+                    Some(Pcurve::Fitted(_)) => {
+                        panic!("step {n}: {he:?}'s fit is carried across the stretch")
+                    }
+                    Some(other) => panic!("step {n}: {he:?} holds {other:?}"),
+                }
             }
         }
         return;

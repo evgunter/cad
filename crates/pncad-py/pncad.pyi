@@ -46,7 +46,7 @@ the document IS.
 `update_references` moves a pin at its sites.
 
 The advisory CHECKS registry is `run_checks`: a report over an
-evaluated document — component counts, unproven coincidences, and
+evaluated document — bodies in pieces, unproven coincidences, and
 whether it is valid at rest — that gates nothing. `evaluate` does not run it and no finding stops
 anything; `enforce_checks` is the one door that turns findings the
 caller marked `Severity.Error` into a refusal, which is how a program
@@ -4701,11 +4701,25 @@ class Doc:
     def assert_quieting(self, quieting: Quieting) -> NodeId:
         """Author the assertion a check carries (`CheckEvidence.quieting`)
         as one action: a split's unnamed tool named first, the measure,
-        then the assertion, `= 0` over its output; all land or none does.
+        then the assertion holding its output to the claim's bound; all
+        land or none does.
         Answers the assertion's id, the node the quieted finding names.
+        Where this document already holds an assertion that says it, that
+        one is answered and nothing is written; where another count of the
+        same body was written since the checks ran, `EditError` is raised
+        with variant `count_outdated`: one body has one count.
         A `quieting` the checks of another document found raises
         `EditError` with variant `evaluation_of_another_document`; a
         refusal of the insert door raises its own `EditError`."""
+    def recount(self, recount: Recount) -> NodeId:
+        """Write the number a failing count's finding carries
+        (`CheckEvidence.recount`) in its assertion, one edit. Answers the
+        assertion's id, the node the quieted finding names: the same node,
+        its label kept. Where the assertion says the number already, nothing
+        is written. A `recount` the checks of another document found
+        raises `EditError` with variant `evaluation_of_another_document`,
+        and one whose assertion says anything but `recount.was` raises it
+        with variant `count_outdated`."""
     def place(
         self,
         source: _BodyArg,
@@ -5980,6 +5994,10 @@ class PlacedInstance:
     def transform(self) -> Optional[int]: ...
     @property
     def placement(self) -> Optional[Frame]: ...
+    @property
+    def eps_in(self) -> float:
+        """The input tolerance this solid was read at, in metres: the
+        call's `eps_in`, or the uncertainty the solid's own part declares."""
 
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own
@@ -7521,13 +7539,19 @@ class QuietingRef:
     """One reference of a `Quieting`'s measure, as the measure reads it:
     the entity `name` names in the body `read` reads, read as that cell
     or as the pose `pose` read off it; or, with no `name`, the variable
-    `read` itself (the plane a split cuts with). Equal where all three
-    are."""
+    `read` itself (the plane a split cuts with, or a body counted, whose
+    `member` is the one counted of a family). Equal where all four are."""
 
     @property
     def read(self) -> Var:
         """The variable read: the body the entity is selected in, or the
         variable the measure reads as it is."""
+
+    @property
+    def member(self) -> tuple[int, ...]:
+        """Which one member of the family `read` holds a `solids` counts,
+        by its index values; empty for the body `read` holds whole, and
+        for any other reference."""
 
     @property
     def name(self) -> Optional[str]:
@@ -7543,22 +7567,50 @@ class QuietingRef:
     def __hash__(self) -> int: ...
 
 class Quieting:
-    """The assertion that would quiet an unproven coincidence:
-    `measure(references) = 0`, a `gap` or a `distance` over the row's
-    two cells as that measure reads them, in the document the checks ran
-    over. The kernel mints it only where the rule that decides which
-    holding assertion quiets the row takes it, so the row is quiet once
-    `Doc.assert_quieting` has authored it. `str()` is the claim in words.
+    """The assertion that would quiet a finding, in the document the
+    checks ran over: `measure(references) = 0`, a `gap` or a `distance`
+    over an unproven coincidence's two cells as that measure reads them,
+    or `solids(body) = bound` over a body in more pieces than the document
+    states. The kernel mints it only where the rule that decides which
+    holding assertion quiets the finding takes it, so the finding is quiet
+    once `Doc.assert_quieting` has authored it. `str()` is the claim in words.
     Equal where the claim and the document are."""
 
     @property
     def measure(self) -> str:
-        """The measure related to zero: `gap` or `distance`."""
+        """The measure related to `bound`: `gap`, `distance` or
+        `solids`."""
 
     @property
-    def references(self) -> tuple[QuietingRef, QuietingRef]:
-        """The measure's two references, in its order: a `gap`'s outer
-        then inner."""
+    def bound(self) -> int:
+        """What the measure equals: a `solids`' count, and 0 for a `gap`
+        or a `distance`."""
+
+    @property
+    def references(self) -> tuple[QuietingRef, ...]:
+        """The measure's references, in its order: a `gap`'s outer then
+        inner, a `distance`'s two, or a `solids`' one body."""
+
+    def __eq__(self, other: object) -> bool: ...
+    def __hash__(self) -> int: ...
+
+class Recount:
+    """The new number of an assertion that counts a body and fails:
+    `solids(body) = was`, to say `now`. `Doc.recount` writes it, and the
+    assertion holds and quiets the finding. `str()` is the change in
+    words. Equal where the change and the document are."""
+
+    @property
+    def assertion(self) -> NodeId:
+        """The assertion whose number it changes."""
+
+    @property
+    def was(self) -> int:
+        """The number the assertion says, which fails."""
+
+    @property
+    def now(self) -> int:
+        """The number of pieces found, which it is to say."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -7935,7 +7987,8 @@ class CheckKind:
 
 class CheckId:
     """Which check fired — the registry's closed set. `Connectedness`
-    counts a subject's components; `UnprovenCoincidence`
+    finds the operation that leaves a `⊔`'s arrival or the product in more
+    separate pieces than the document states; `UnprovenCoincidence`
     reports each coincidence a node decided from values that the
     coincidence door does not prove structural (it may still hold
     structurally by an argument the door does not yet make), an at-rest
@@ -7970,10 +8023,11 @@ class Advisory:
     """The knob of a resident that may not refuse — `Severity` minus
     `Error`.
 
-    DS6's waiver rule is an *iff*: a check may offer `error` only if it
-    ships a per-finding acknowledgment record with a staleness
-    direction. The unproven-coincidence and unused residents ship none,
-    so their refusing position is not merely discouraged, it is
+    DS6 lets a check offer `error` only if it ships a per-finding
+    acknowledgment record with a staleness direction. The
+    unproven-coincidence and unused residents ship none for every
+    finding, and the connectedness count reports by design, so their
+    refusing position is not merely discouraged, it is
     UNSPELLABLE."""
 
     Off: Final[Advisory]
@@ -7984,39 +8038,32 @@ class ChecksConfig:
     ambient state, nothing persisted. A knob not given is the kernel's
     `ChecksConfig::default()`'s.
 
-    `expected_components` is the connectedness resident's
-    acknowledgment record — `(placement, output_ix, expected)` triples,
-    keyed by the same pair a finding is attributed to. A list, not a
-    dict, because a node/index pair is not a Python key (the
-    `SplitOutcome.node_map` spelling); a subject stated twice is
-    refused rather than silently resolved last-wins.
+    A body meant to be in several pieces is said in the document, by the
+    assertion `solids(x) = n` the finding carries
+    (`CheckEvidence.quieting`), never per run.
 
-    Two of the knobs are `Advisory` rather than `Severity`, which is
-    DS6's waiver rule made static: neither `unproven_coincidence` nor
-    `unused` can be set to `Severity.Error`. `at_rest` is
+    Three of the knobs are `Advisory` rather than `Severity`, which is
+    DS6 made static: `connectedness`, `unproven_coincidence` and
+    `unused` cannot be set to `Severity.Error`. `at_rest` is
     a `Severity`, because an assertion quiets every interference the
     kernel can bound; at `Error`, `enforce_checks` refuses a loud
     interference and nothing else the check reports."""
 
     def __init__(
         self,
-        connectedness: Optional[Severity] = None,
-        expected_components: Optional[list[tuple[NodeId, int, int]]] = None,
+        connectedness: Optional[Advisory] = None,
         unproven_coincidence: Optional[Advisory] = None,
         at_rest: Optional[Severity] = None,
         unused: Optional[Advisory] = None,
     ) -> None: ...
     @property
-    def connectedness(self) -> Severity: ...
+    def connectedness(self) -> Advisory: ...
     @property
     def unproven_coincidence(self) -> Advisory: ...
     @property
     def at_rest(self) -> Severity: ...
     @property
     def unused(self) -> Advisory: ...
-    @property
-    def expected_components(self) -> list[tuple[NodeId, int, int]]:
-        """The stated expectations, ascending by subject."""
 
     def severity(self, check: CheckId) -> Severity:
         """This configuration's severity for `check` — the widening an
@@ -8029,8 +8076,10 @@ class CheckEvidence:
     payload rides as attributes, `None` where the arm does not carry
     one — read `err.actual` without branching first.
 
-    `connectedness` (`actual`, `expected`) — the count disagreed,
-    compared exactly, with no epsilon anywhere in it. `escalated` /
+    `connectedness` (`actual`, `expected`, and how the document would say
+    the count is meant: `quieting`, `recount`, `failing_count`) — an operation
+    built more separate pieces than its inputs state, compared exactly,
+    with no epsilon anywhere in it. `escalated` /
     `unsupported` (`reason`, `inner_variant`) — a shell's orientation
     read could not be decided at this tolerance, or a face is outside
     the flux inventory, so the count is UNKNOWABLE and says so rather
@@ -8041,8 +8090,6 @@ class CheckEvidence:
     validation, so its shells are not classified and the count is not
     read; `reason` and `inner_variant` are the validator's first finding,
     in `ValidationError`'s vocabulary.
-    `stale_expectation` (`expected`) — an
-    expectation no subject consumed.
 
     `unused` (no payload) — the finding's subject is used by nothing:
     not the product, not an assertion, and nothing reads it.
@@ -8091,10 +8138,29 @@ class CheckEvidence:
     def restated(self) -> Optional[list[Coincidence]]: ...
     @property
     def quieting(self) -> Optional[Quieting]:
-        """The assertion that would quiet an unproven coincidence, on
-        `unproven_coincidence` alone, and `None` where no assertion says
-        the row: then the finding names the construction alone and
-        `enforce_checks` refuses it at no severity."""
+        """The assertion that would quiet the finding, on
+        `unproven_coincidence` and `connectedness`, for
+        `Doc.assert_quieting` to author. `None` on a `connectedness` whose
+        body a failing assertion counts already (`recount`,
+        `failing_count`), and where no assertion could say it: then the
+        finding names the edit alone and `enforce_checks` refuses it at no
+        severity."""
+
+    @property
+    def recount(self) -> Optional[Recount]:
+        """The new number of the assertion that counts this body and
+        fails, on `connectedness` alone, for `Doc.recount` to write: one
+        body has one count. `None` where no assertion of it fails, or where
+        no one number rights the one that does (`failing_count`)."""
+
+    @property
+    def failing_count(self) -> Optional[NodeId]:
+        """The assertion that counts this body and fails, on
+        `connectedness` alone: the one `recount` changes, or the one to
+        change by hand where its number is computed or named, it is no
+        equality, another fails beside it, or it counts members that come
+        out in different numbers and need a count each. `None` where none
+        fails."""
 
     @property
     def interference(self) -> Optional[InterferenceFinding]: ...
@@ -8154,9 +8220,10 @@ class Coincidence:
     def residual(self) -> Optional[str]: ...
 
 class CheckFinding:
-    """One finding of one check on one subject: a copy a placement
-    defines, attributed as `(placement, output_ix)`,
-    a node of the document (`node`) — the node that decided an unproven
+    """One finding of one check on one subject: a body an operation
+    builds, attributed as `(body, member)` — the earliest operation
+    that leaves a body in more pieces than the document states — a node
+    of the document (`node` alone) — the node that decided an unproven
     coincidence — two copies the at-rest census found touching with no
     mate between them (`copies`), or the body a census at rest was
     taken over (`census`: a `⊔`'s output, or the body the product slot
@@ -8175,16 +8242,18 @@ class CheckFinding:
     @property
     def check(self) -> CheckId: ...
     @property
-    def placement(self) -> NodeId | None:
-        """The placement whose value carries the subject body; `None` for
-        any other subject."""
-    @property
-    def output_ix(self) -> int | None:
-        """Which output body of that placement's value; `None` for any other
+    def body(self) -> Var | None:
+        """The variable that holds the body a `Connectedness` finding is
+        about: `node`'s output, one of a split's two. `None` for any other
         subject."""
     @property
+    def member(self) -> tuple[int, ...] | None:
+        """Which member of the family `body` holds, by its index values;
+        empty where it holds one body. `None` for any other subject."""
+    @property
     def node(self) -> NodeId | None:
-        """The node the finding is about, placement or not; `None` for any
+        """The node the finding is about: the operation whose body is in
+        pieces, or the one that decided a coincidence. `None` for any
         other subject."""
     @property
     def census(self) -> Var | None:
@@ -8211,6 +8280,12 @@ class CheckFinding:
         never refuses it. A part's carried finding names the part's own
         assertion, an id in the part's document (`CarriedInterference.of`,
         `CarriedCoincidence.of`)."""
+    @property
+    def headline(self) -> str:
+        """What a person acts on, in one line: what was found, of which
+        cells or bodies, and what to do. `str()` is the whole, with what
+        it stands on (the deciding margin, an overlap's bounding faces, a
+        refusal's cause)."""
     def __eq__(self, other: object) -> bool: ...
 
 class ChecksReport:
@@ -8227,9 +8302,9 @@ class ChecksReport:
 
     @property
     def findings(self) -> list[CheckFinding]:
-        """Deterministic order: each resident's own pass by placement
-        order then output index, residents in registry order. NOT
-        one global sort."""
+        """Deterministic order: each resident's own pass in the order it
+        reads its subjects, residents in registry order. NOT one global
+        sort."""
 
     @property
     def skipped(self) -> list[CheckId]:
@@ -8250,14 +8325,9 @@ def run_checks(
     `enforce_checks` is the only door that turns one into a refusal.
 
     `evaluation` must be an evaluation OF `doc` that ran to completion:
-    subjects are the copies the document's placements define, so a
-    placement that failed or was poisoned refuses `placement_without_value`
-    rather than reporting over a partial evaluation.
-
-    Expectations are TWO-DIRECTIONAL — an `expected_components` entry
-    no subject consumed (a vanished body, a dead placement, a mistyped key)
-    comes back as a `stale_expectation` finding, because a stale
-    acknowledgment must not read as "checked and fine".
+    the bodies counted are each `⊔`'s arrivals and the product, so one
+    that failed or was poisoned refuses `placement_without_value` rather
+    than reporting over a partial evaluation.
 
     Raises ChecksError, typed, when the checks could not RUN. A check
     that ran and disagreed is a finding, never an exception."""
@@ -8279,15 +8349,15 @@ def enforce_checks(
     in report order."""
 
 def subject_body(
-    evaluation: Evaluation, placement: NodeId, output_ix: int
+    evaluation: Evaluation, body: Var, member: Optional[Sequence[int]] = None
 ) -> Optional[Body]:
-    """The body a finding's attribution names, in this evaluation.
+    """The body a finding's attribution names: what `body` holds in this
+    evaluation, or the member `member` of the family it holds, by its
+    index values.
 
-    Walks the same enumeration `run_checks` does, so a finding
-    produced from this evaluation always resolves. `None` where the
-    placement has no value, denotes no body, or has no output at that index
-    — exactly the attributions a `stale_expectation` finding names,
-    which is what makes that `None` an answer and not a failure.
+    `None` where `body` is no operation's output, its operation has no
+    value, or it holds no body there: `member` is empty or absent for one
+    body, and names one member of a family.
 
     The body carries the declarations its producer minted for it, the
     same ones `Value.body` captures — so a subject reached through an

@@ -2,10 +2,11 @@
 id: test-shards-rebuild-dependencies-their-cache-holds
 kind: issue
 title: the test shards rebuild about 30 dependencies on a full cache hit, because cache-prime builds --workspace and each shard unifies features differently
-status: open
+status: closed
 opened: 2026-11-02
 priority: P3
 cost: E
+closed: 2026-12-23
 ---
 
 
@@ -36,3 +37,12 @@ Prime the cache with each shard's own selection (one `cargo test
 shared dependencies' features workspace-wide. Measure the first
 dependency `Compiling` line to the first workspace one, before and
 after.
+
+## Closed (2026-12-23)
+
+`crates/dev-externals` names the external features `--workspace` resolves,
+and every member dev-depends on it. By cargo's `--unit-graph`, external
+units of a scope that the `--workspace` prime does not hold: 24 to 0 for
+`-p topo -p sweep -p test-utils`, 23 to 0 for `-p geom-brep`, 31 to 0 for
+`-p editor-core -p mesh`. `-p step-export` keeps 17 of 55 and `-p geom-core`
+7 of 29, all under a test-only oracle (truck-stepio, ruststep, num-dual).

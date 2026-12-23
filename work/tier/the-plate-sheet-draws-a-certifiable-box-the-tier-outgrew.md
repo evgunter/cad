@@ -4,7 +4,7 @@ kind: issue
 title: The plate's CERTIFIABLE_FRACTION still reads 7.81e-7 of the study, while tolerance.rs measures the widest whole-certifying box at 0.2631 of it
 status: open
 opened: 2026-10-03
-priority: P3
+priority: P1
 cost: E
 ---
 
@@ -30,3 +30,7 @@ numbers were), re-derive the sheet's certified panel and caption from
 it, and pin the constant to a drive so it cannot drift again.
 
 Moved from `work/issues/` to `work/tier/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+- 2026-12-23 — P1, from P3: the committed sheet states a figure that is
+  false by more than five orders of magnitude, and `demos/README.md` has
+  to say so.

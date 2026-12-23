@@ -2,10 +2,13 @@
 id: a-stand-in-caption-keeps-the-width-it-was-last-drawn-at
 kind: issue
 title: a stand-in's caption wraps to several rows in a wide viewport, because it is laid out in the width it was last drawn at
-status: open
+status: closed
 opened: 2026-12-22
 priority: P3
 cost: E
+branch: ux/foot-captions
+closed: 2026-12-23
+pr: 10006
 ---
 
 ## Finding
@@ -32,3 +35,10 @@ drawn over one another once one wraps.
 
 Give the caption a maximum width of its own, the viewport's less a gap,
 and stack several by their drawn heights.
+
+## Closed (2026-12-23)
+
+PR 10006 gives the caption a width of its own (`WIDTH` in
+`crates/viewer/src/pane/captions.rs`). The width it had last been drawn at
+was already gone, with PR 9837, which stopped laying areas out in their own
+last size.

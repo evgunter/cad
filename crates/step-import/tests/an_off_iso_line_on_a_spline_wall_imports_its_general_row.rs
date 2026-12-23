@@ -207,13 +207,13 @@ fn the_tetrahedron_imports_and_its_diagonal_takes_a_general_row() {
         let row = body
             .pcurve(he)
             .unwrap_or_else(|| panic!("{he:?}: every wall row is stored"));
-        wall.push((line, matches!(row.pcurve(), topo::Pcurve::General(_))));
+        wall.push((line, matches!(row.pcurve(), topo::Pcurve::Fitted(_))));
     }
     wall.sort_unstable();
     assert_eq!(
         wall,
         vec![(false, false), (false, false), (true, true)],
-        "the wall's three rows: its two parabolas exact, its diagonal line General"
+        "the wall's three rows: its two parabolas exact, its diagonal line the general lane's fit"
     );
     assert_eq!(
         topo::validate_geometric(&*body, Tol::witness()),
@@ -263,7 +263,7 @@ fn general_lines(body: &topo::Body<f64>) -> Vec<geom_core::UnitVec3<f64>> {
                 .is_some_and(|f| matches!(body.face_surface(f), Ok(geom::Surface::Nurbs(_))))
                 && body
                     .pcurve(*he)
-                    .is_some_and(|r| matches!(r.pcurve(), topo::Pcurve::General(_)))
+                    .is_some_and(|r| matches!(r.pcurve(), topo::Pcurve::Fitted(_)))
         })
         .filter_map(|(_, h)| {
             let curve = body
