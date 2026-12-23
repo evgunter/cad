@@ -3434,3 +3434,12 @@ corner and the callouts give way.
 **9804 (files in the browser): fixes in at d43b59af2f, with its reviewer.** A
 number an unfinished tool has taken is not asked about, like its picks; what a
 create form holds survives Open…, so only closing the tab counts it.
+
+**00:59Z. 9815 (one click goes to one tool; what is made is selected) merged.** Its
+reviewer read the last head and said merge. Merged with main here: four rows'
+premises looked for "none picked", which 9789 replaced, and now read the new
+words; 91 of 91 rows where the changes meet pass, and clippy is clean. The two
+rows it answers are closed. **Main was red on clippy from 9789's merge until
+this one**: the merge left `DocumentId` imported and unused in
+`pane/create.rs`, and I had run that merged tree's tests and not clippy. From
+here every merge I resolve runs both.
