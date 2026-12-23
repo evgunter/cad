@@ -13,7 +13,7 @@ Filed by QUAD's main-red triage lane (branch `quad/main-red-triage-1027`).
 Both rows are green in every default build, at every ε. They go red only
 when `topo` is built with `per-op-postcondition`, which `--all-features`
 turns on. No CI row builds topo that way
-(`work/ciw/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md`).
+(`work/vigil/no-ci-row-runs-topo-under-the-per-op-postcondition-scalpel.md`).
 
 ## What
 

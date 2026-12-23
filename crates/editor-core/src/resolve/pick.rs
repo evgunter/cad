@@ -1644,6 +1644,66 @@ impl NodePick {
         }))
     }
 
+    /// **Whether each end of each boundary polyline of
+    /// [`NodePick::mesh`] only divides one curve**, first point then
+    /// last, in polyline order: the edge ends at it that are no seam are
+    /// two, both between one pair of surfaces, so the curve the two
+    /// surfaces meet in carries on through it. A joint of a rim's arcs
+    /// does; a corner, where a third surface arrives, does not, and
+    /// neither does a vertex only seams end at (a sphere's pole).
+    ///
+    /// Read off the topology, as [`topo::query::rim_of`] is, and of any
+    /// carrier kind. An end that is not a vertex of the body this
+    /// evaluation holds divides none; [`NodePick::boundary_rims`] says so
+    /// for its edge.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodePick::boundary_names`]: the pairing arm, or a standing
+    /// arm.
+    pub fn boundary_ends_dividing(
+        &self,
+        eval: &Evaluation<f64>,
+    ) -> Result<Vec<[bool; 2]>, NameLookupError> {
+        let drawn = self
+            .admitted(eval)?
+            .and_then(|sources| sources.into_iter().find(|(ix, _, _, _)| *ix == self.body));
+        // By vertex, how many edge ends no seam's are at it, and the one
+        // pair of surfaces they lie between, where it is one.
+        let mut met: HashMap<topo::VertexKey, (usize, Option<[topo::SurfaceKey; 2]>)> =
+            HashMap::new();
+        if let Some((_, body, _, _)) = &drawn {
+            let body = body.body();
+            for (edge, _) in body.edges() {
+                let (Ok(sides), Some((a, b))) = (
+                    topo::readback::edge_sides(body, edge),
+                    body.edge_vertices(edge),
+                ) else {
+                    continue;
+                };
+                let (plus, minus) = sides.surfaces();
+                if plus == minus {
+                    continue;
+                }
+                let pair = Some([plus.min(minus), plus.max(minus)]);
+                for end in [a, b] {
+                    let (ends, on) = met.entry(end).or_insert((0, pair));
+                    *ends += 1;
+                    if *on != pair {
+                        *on = None;
+                    }
+                }
+            }
+        }
+        let divides = |vertex| matches!(met.get(&vertex), Some((2, Some(_))));
+        Ok(self
+            .mesh
+            .boundaries
+            .iter()
+            .map(|boundary| [boundary.start_vertex, boundary.end_vertex].map(divides))
+            .collect())
+    }
+
     /// **The rim each boundary polyline of [`NodePick::mesh`] is an arc
     /// of, as names**, in polyline order (one entry per
     /// [`Mesh::boundaries`] element): `Some` of every arc's name, in
