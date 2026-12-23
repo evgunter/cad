@@ -80,7 +80,8 @@ use pncad::profile::{
 use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
 use crate::forms::{
-    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_label, target_kind_label,
+    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_label, arc_mode_meaning,
+    side_label, target_kind_label, target_kind_meaning, winding_label,
 };
 use crate::props;
 use crate::session::{DocSession, FreeMoveName, GestureName, SessionOp, ValueGestureName};
@@ -2627,7 +2628,8 @@ pub(crate) fn target_fields(
     let before = kind;
     combo(ui, ("path_target", salt), target_kind_label(kind), 152.0).show_ui(ui, |ui| {
         for &option in TargetKind::ALL {
-            offer(ui, admitted, &mut kind, option, target_kind_label(option));
+            let says = (target_kind_label(option), target_kind_meaning(option));
+            offer(ui, admitted, &mut kind, option, says);
         }
     });
     if kind != before {
@@ -2657,15 +2659,16 @@ pub(crate) struct Admitted<'a, V> {
 }
 
 /// One picker choice: offered when the lattice takes it here (or when
-/// nothing is known about the tip), greyed with the tip's state as its
-/// hover text otherwise. The choice ALREADY made stays selectable, so
-/// a spec the tip refuses still shows what it is.
+/// nothing is known about the tip), greyed otherwise. It says `meaning`
+/// on hover, the tip's state first where that greys it. The choice
+/// ALREADY made stays selectable, so a spec the tip refuses still shows
+/// what it is.
 fn offer<V: Copy + PartialEq>(
     ui: &mut egui::Ui,
     admitted: Option<&Admitted<'_, V>>,
     chosen: &mut V,
     option: V,
-    label: &str,
+    (label, meaning): (&str, &str),
 ) {
     let refused = admitted.filter(|a| option != *chosen && !(a.admits)(option));
     let row = ui.add_enabled(
@@ -2674,34 +2677,33 @@ fn offer<V: Copy + PartialEq>(
     );
     match refused {
         Some(a) => {
-            row.on_disabled_hover_text(sketch::not_well_typed(label, a.state));
+            let refused = sketch::not_well_typed(label, a.state);
+            row.on_disabled_hover_text(format!("{refused}\n{meaning}"));
         }
-        None if row.clicked() => *chosen = option,
-        None => {}
+        None => {
+            if row.on_hover_text(meaning).clicked() {
+                *chosen = option;
+            }
+        }
     }
 }
 
-/// Which side of travel an arc's centre sits on.
+/// Which way an arc bends off its direction of travel: the side its
+/// centre sits on.
 pub(crate) fn side_picker(ui: &mut egui::Ui, salt: &str, side: &mut ArcSide) {
-    let shown = match side {
-        ArcSide::Left => "left",
-        ArcSide::Right => "right",
-    };
-    combo(ui, ("arc_side", salt), shown, 64.0).show_ui(ui, |ui| {
-        ui.selectable_value(side, ArcSide::Left, "left");
-        ui.selectable_value(side, ArcSide::Right, "right");
+    combo(ui, ("arc_side", salt), side_label(*side), 64.0).show_ui(ui, |ui| {
+        for option in [ArcSide::Left, ArcSide::Right] {
+            ui.selectable_value(side, option, side_label(option));
+        }
     });
 }
 
 /// Which way round an arc about a named centre travels.
 pub(crate) fn winding_picker(ui: &mut egui::Ui, salt: &str, winding: &mut ArcSweep) {
-    let shown = match winding {
-        ArcSweep::Ccw => "ccw",
-        ArcSweep::Cw => "cw",
-    };
-    combo(ui, ("arc_winding", salt), shown, 64.0).show_ui(ui, |ui| {
-        ui.selectable_value(winding, ArcSweep::Ccw, "ccw");
-        ui.selectable_value(winding, ArcSweep::Cw, "cw");
+    combo(ui, ("arc_winding", salt), winding_label(*winding), 64.0).show_ui(ui, |ui| {
+        for option in [ArcSweep::Ccw, ArcSweep::Cw] {
+            ui.selectable_value(winding, option, winding_label(option));
+        }
     });
 }
 
@@ -2750,13 +2752,8 @@ pub(crate) fn arc_fields(
     let before = mode;
     combo(ui, ("arc_mode", salt), arc_mode_label(mode), 88.0).show_ui(ui, |ui| {
         for &option in ArcMode::ALL {
-            offer(
-                ui,
-                modes.as_ref(),
-                &mut mode,
-                option,
-                arc_mode_label(option),
-            );
+            let says = (arc_mode_label(option), arc_mode_meaning(option));
+            offer(ui, modes.as_ref(), &mut mode, option, says);
         }
     });
     if mode != before {

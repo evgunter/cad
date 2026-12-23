@@ -755,6 +755,9 @@ pub enum Refusal {
         space: Box<SpokenSpace>,
         /// How many of its constraints read that space.
         reading: usize,
+        /// What the button that removes them all reads, in the editor
+        /// this opens ([`crate::spaces::remove_readers`]).
+        button: String,
         /// The space it would move into, `None` for a new space.
         into: Option<Box<SpokenSpace>>,
         /// The target the editor opens with.
@@ -953,11 +956,13 @@ impl Refusal {
                 placement,
                 space,
                 reading,
+                button: _,
                 into,
                 target,
             } => Self::TargetHeld {
                 copy: again(copy),
                 placement,
+                button: crate::spaces::remove_readers(doc, reading, space.id()),
                 space: Box::new(doc.spoken_space(space.id())),
                 reading,
                 into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
@@ -1784,6 +1789,7 @@ impl Refusal {
                 copy,
                 space: from,
                 reading,
+                button,
                 into,
                 ..
             } => say!(
@@ -1802,7 +1808,7 @@ impl Refusal {
                  target set to ",
                 into.as_ref()
                     .map_or_else(|| Sentence::from("a new space"), |into| space(into)),
-                ": re-pick or strike the marked rows"
+                format_args!(": re-pick the marked rows, or press \"{button}\"")
             ),
             Self::OperandInAnotherSpace {
                 operand,

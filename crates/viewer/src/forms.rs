@@ -33,7 +33,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::Dimension;
-use pncad::profile::{ArcMode, TargetKind};
+use pncad::profile::{ArcMode, ArcSide, ArcSweep, TargetKind};
 use pncad::quantity::UnitDef;
 
 use crate::props;
@@ -120,6 +120,56 @@ pub(crate) fn target_kind_label(kind: TargetKind) -> &'static str {
         TargetKind::Point => "point",
         TargetKind::Start => crate::sketch::START_LABEL,
         TargetKind::StartArriving => "Start, arriving tangent",
+    }
+}
+
+/// What a mode's choice says on hover: what the arc is given by.
+pub(crate) fn arc_mode_meaning(mode: ArcMode) -> &'static str {
+    match mode {
+        ArcMode::Radius => {
+            "By its radius and which way it bends, along the path's direction where they meet."
+        }
+        ArcMode::Bulge => {
+            "By where it ends and how far it stands off the straight line there: 1 is a half \
+             circle bending left, -1 one bending right."
+        }
+        ArcMode::Via => "By where it ends and a point it passes through.",
+        ArcMode::Center => "By its centre, where it ends and which way round it goes.",
+        ArcMode::Sweep => {
+            "By its radius, which way it bends and the angle it turns through: where it ends \
+             follows."
+        }
+        ArcMode::ArcLen => {
+            "By its radius, which way it bends and its length along the curve: where it ends \
+             follows."
+        }
+    }
+}
+
+/// What a target's choice says on hover: where the step ends.
+pub(crate) fn target_kind_meaning(kind: TargetKind) -> &'static str {
+    match kind {
+        TargetKind::Point => "Ends at a point, given by its x and y.",
+        TargetKind::Start => "Ends where the loop starts, which closes it.",
+        TargetKind::StartArriving => {
+            "Ends where the loop starts and runs on smoothly into its first step: no corner there."
+        }
+    }
+}
+
+/// The word a side picker shows for the way an arc of `side` bends.
+pub(crate) fn side_label(side: ArcSide) -> &'static str {
+    match side {
+        ArcSide::Left => "bends left",
+        ArcSide::Right => "bends right",
+    }
+}
+
+/// The word a winding picker shows.
+pub(crate) fn winding_label(winding: ArcSweep) -> &'static str {
+    match winding {
+        ArcSweep::Ccw => "counterclockwise",
+        ArcSweep::Cw => "clockwise",
     }
 }
 

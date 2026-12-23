@@ -411,6 +411,20 @@ struct Reason<'a> {
 
 impl Say for Reason<'_> {
     fn say(&self, out: &mut Sentence, by: Speaker<'_>) -> core::fmt::Result {
+        /// The node a search stopped on, and what keeps it unsettled.
+        fn deciding(
+            out: &mut Sentence,
+            by: Speaker<'_>,
+            Deciding { node, unsettled }: &Deciding,
+        ) -> core::fmt::Result {
+            out.node(by.node(*node))?;
+            match unsettled {
+                Unsettled::Undecided => out.write_str(" does not settle"),
+                Unsettled::Failed { cause, .. } => {
+                    pncad::document::say!(out, " fails (", cause, ")")
+                }
+            }
+        }
         match self.reason {
             Unproven::Unfinished { replays } => write!(out, "stopped after {replays} replays"),
             Unproven::Stalled { width } => write!(
@@ -465,36 +479,29 @@ impl Say for Reason<'_> {
                 RefusalReason::Infeasible => {
                     out.write_str("the solver may have no solution over part of this ground")
                 }
-                RefusalReason::Budget {
-                    kind: BudgetKind::Depth { max_depth },
-                    ..
-                } => write!(
-                    out,
-                    "the search halved this side as finely as it may ({max_depth} halvings)"
-                ),
-                RefusalReason::Budget {
-                    kind: BudgetKind::Leaves { max_leaves },
-                    ..
-                } => {
-                    write!(out, "the search spent its {max_leaves} leaves")
-                }
-                RefusalReason::Budget {
-                    kind: BudgetKind::Resolution,
-                    ..
-                } => out.write_str("the ground is as narrow as the number grid allows"),
-                RefusalReason::ReadsNoVariable(Deciding { node, unsettled }) => {
-                    out.node(by.node(*node))?;
-                    match unsettled {
-                        Unsettled::Undecided => {
-                            out.write_str(" does not settle, and does not read this field")
-                        }
-                        Unsettled::Failed { cause, .. } => pncad::document::say!(
+                RefusalReason::Budget { kind, stopped_on } => {
+                    match kind {
+                        BudgetKind::Depth { max_depth } => write!(
                             out,
-                            " fails (",
-                            cause,
-                            "), and does not read this field"
+                            "the search halved this side as finely as it may ({max_depth} \
+                             halvings)"
                         ),
-                    }
+                        BudgetKind::Leaves { max_leaves } => {
+                            write!(out, "the search spent its {max_leaves} leaves")
+                        }
+                        BudgetKind::Resolution => {
+                            out.write_str("the ground is as narrow as the number grid allows")
+                        }
+                    }?;
+                    let Some(stopped_on) = stopped_on else {
+                        return Ok(());
+                    };
+                    out.write_str(", and ")?;
+                    deciding(out, by, stopped_on)
+                }
+                RefusalReason::ReadsNoVariable(stopped_on) => {
+                    deciding(out, by, stopped_on)?;
+                    out.write_str(", and does not read this field")
                 }
             },
         }
