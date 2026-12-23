@@ -303,6 +303,26 @@ enum RegionAnswer {
     Part(PartGap),
 }
 
+/// **A [`RegionAsk`] of window `w`, `index` of its side, answered**
+/// through a sweep's memos: what a caller's [`Regions`] reads.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
+fn answer<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    (memo, locals): (&mut RegionMemo, &mut LocalMemo),
+    (side_b, index): (bool, usize),
+    w: &Window<'_, T>,
+    ask: RegionAsk,
+) -> RegionAnswer {
+    match ask {
+        RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(side_b, index, w, cell)),
+        RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(side_b, index, w, uv)),
+        RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(side_b, index, w, &near, uv)),
+        RegionAsk::Part(cell, enc, band) => {
+            RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, enc, band))
+        }
+    }
+}
+
 /// **How far a box stands from a plane face's part of a cell**
 /// ([`part_gap`]).
 #[derive(Clone, Copy, Debug)]
@@ -403,25 +423,7 @@ macro_rules! asks_of_at {
                 let mut locals = LocalMemo::default();
                 let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
                     let w = if of.side_b { &y } else { &x };
-                    match ask {
-                        RegionAsk::Cell(cell) => {
-                            RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell))
-                        }
-                        RegionAsk::Station(uv) => {
-                            RegionAnswer::Station(memo.station(of.side_b, 0, w, uv))
-                        }
-                        RegionAsk::Near(near, uv) => {
-                            RegionAnswer::Cell(memo.near(of.side_b, 0, w, &near, uv))
-                        }
-                        RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
-                            &mut locals,
-                            (of.side_b, 0),
-                            w,
-                            cell,
-                            enc,
-                            band,
-                        )),
-                    }
+                    answer((&mut memo, &mut locals), (of.side_b, 0), w, ask)
                 };
                 Ok(part_distance::ask(
                     (&x.face_read(false), &y.face_read(true)),
@@ -454,11 +456,11 @@ pub(crate) struct RestLine {
     pub(crate) secs: (f64, f64),
 }
 
-pub(crate) use part_distance::piece_farthest_from_carrier;
 #[cfg(test)]
 pub(crate) use part_distance::{
-    Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of, rows::head_of,
+    Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of,
 };
+pub(crate) use part_distance::{piece_farthest_from_carrier, piece_off_plane};
 
 /// The door of [`rest_reads`], one per scalar.
 #[cfg(test)]
@@ -507,14 +509,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let mut locals = LocalMemo::default();
     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
         let w = if of.side_b { y } else { x };
-        match ask {
-            RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell)),
-            RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, w, uv)),
-            RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, w, &near, uv)),
-            RegionAsk::Part(cell, enc, band) => {
-                RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), w, cell, enc, band))
-            }
-        }
+        answer((&mut memo, &mut locals), (of.side_b, 0), w, ask)
     };
     let mut regions = Regions { read: &mut read };
     let (kx, ky) = (Keyed::of(&x.boundary), Keyed::of(&y.boundary));
@@ -562,6 +557,38 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
         }
     }
     out
+}
+
+/// **One head, asked alone** (test support): how far along `carrier`
+/// from the start of `span` every point is within the head's level of
+/// `face` ([`part_distance::within_band_from`]), through the engine's own
+/// region door; `Err` where the face's window is not built.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
+// bracket; the bound carries the body to window_of and the region memo, which read it
+#[cfg(test)]
+pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    carrier: &geom::Curve3<Interval>,
+    span: (f64, f64),
+    band: Band,
+) -> Result<Within, EngineRefusal> {
+    let w = window_of(body, face, Which::First, None)?;
+    let mut memo = RegionMemo::at(band);
+    let mut locals = LocalMemo::default();
+    let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+        answer((&mut memo, &mut locals), (of.side_b, 0), &w, ask)
+    };
+    Ok(part_distance::within_band_from(
+        carrier,
+        span,
+        false,
+        &w.face_read(false),
+        &crate::injective::near_run::Keyed::of(&w.boundary),
+        &mut Regions { read: &mut read },
+        head_level(band),
+        band,
+    ))
 }
 
 /// **Every rest of every pair of `body`'s faces that share an edge or a
@@ -2918,29 +2945,10 @@ impl Sweep {
                 // **Beside what two faces share, the two asks**, before any
                 // cell of the pair is read ([`part_distance`]).
                 if injective && x.face != y.face && !sh.is_empty() {
-                    let memo = &mut q.region;
-                    let locals = &mut q.locals;
+                    let (memo, locals) = (&mut q.region, &mut q.locals);
                     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
                         let (w, index) = if of.side_b { (y, j) } else { (x, i) };
-                        match ask {
-                            RegionAsk::Cell(cell) => {
-                                RegionAnswer::Cell(memo.ask(of.side_b, index, w, cell))
-                            }
-                            RegionAsk::Station(uv) => {
-                                RegionAnswer::Station(memo.station(of.side_b, index, w, uv))
-                            }
-                            RegionAsk::Near(near, uv) => {
-                                RegionAnswer::Cell(memo.near(of.side_b, index, w, &near, uv))
-                            }
-                            RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
-                                locals,
-                                (of.side_b, index),
-                                w,
-                                cell,
-                                enc,
-                                band,
-                            )),
-                        }
+                        answer((&mut *memo, &mut *locals), (of.side_b, index), w, ask)
                     };
                     let asked = part_distance::ask(
                         (&x.face_read(false), &y.face_read(true)),
@@ -5603,7 +5611,7 @@ impl RegionMemo {
                     let boundary = self
                         .lifted
                         .entry((side_b, index))
-                        .or_insert_with(|| lift_boundary(w.body, w.face));
+                        .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
                     cell_region_lifted(
                         w.body,
                         w.face,
@@ -5649,7 +5657,7 @@ impl RegionMemo {
                     let boundary = self
                         .lifted
                         .entry((side_b, index))
-                        .or_insert_with(|| lift_boundary(w.body, w.face));
+                        .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
                     near_region_lifted(
                         w.body,
                         w.face,

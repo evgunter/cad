@@ -524,14 +524,29 @@ fn by_placement(
 
 /// **The station of a face's chart under `p`**: the foot of `p` on the
 /// carrier (`chart_point`), read as one place of the chart. `None` where
-/// the foot does not read or lies on the chart's singular set.
+/// the foot does not read or lies on the chart's singular set. At a
+/// sphere's pole, where the chart's azimuth may be the whole turn, it is
+/// read off the foot's direction about the axis at its middle: only a
+/// place, whose own distance each reader takes.
 fn foot_station(
     surface: &geom::Surface<Interval>,
     p: Point3<Interval>,
     band: Band,
 ) -> Option<(f64, f64)> {
     let foot = surface.chart_point(p, band).ok()?;
-    (!foot.singular).then(|| (place_mid(foot.uv.x), place_mid(foot.uv.y)))
+    let v = place_mid(foot.uv.y);
+    let Some(frame) = surface.frame().filter(|_| is_sphere(surface)) else {
+        return (!foot.singular).then(|| (place_mid(foot.uv.x), v));
+    };
+    let (x, y, _) = frame.local(p);
+    let (x, y) = (place_mid(x), place_mid(y));
+    let rho = (x.powi(2) + y.powi(2)).sqrt();
+    if rho == 0.0 {
+        return Some((0.0, v));
+    }
+    // from_f64: concrete — a direction the reading chose, exact f64s
+    let [y, x] = [y, x].map(|c| Interval::from_f64(c / rho));
+    Some((place_mid(geom::Azimuth::of(y, x).principal(band)), v))
 }
 
 /// **A straight part beside a plane face, read by its projection**
@@ -1645,6 +1660,11 @@ fn is_plane(surface: &geom::Surface<Interval>) -> bool {
     matches!(surface.kind(), geom::SurfaceKind::Plane)
 }
 
+/// Whether a carrier is a sphere.
+fn is_sphere(surface: &geom::Surface<Interval>) -> bool {
+    matches!(surface.kind(), geom::SurfaceKind::Sphere)
+}
+
 /// **A stretch's greatest distance to the whole carrier, from above**: a
 /// straight stretch over a plane by its ends (the distance is the
 /// magnitude of an affine form, convex along the line); any other by the
@@ -1685,6 +1705,26 @@ pub(crate) fn piece_farthest_from_carrier(
         }
     };
     far.filter(|d| d.is_finite())
+}
+
+/// **A piece's distance from the plane through `origin` square to
+/// `normal`, from below**: the magnitude of its offset, read by the mean
+/// value ([`Stretch::mean`]), zero in its low end where the piece may
+/// meet the plane. `None` where a spline does not evaluate.
+pub(crate) fn piece_off_plane(
+    (origin, normal): (Point3<Interval>, geom_core::UnitVec3<Interval>),
+    piece: &crate::cell_region::NearPiece,
+) -> Option<Interval> {
+    use crate::cell_region::NearPiece;
+    let n = normal.get();
+    let off = |s: Stretch<'_>| Some(s.mean((s.mid - origin).dot(n), s.rate()?.dot(n)).abs());
+    match piece {
+        NearPiece::Point(p) => off(Stretch::point(*p)),
+        NearPiece::Span(arc) => {
+            let (carrier, (a, b)) = (&arc.0, arc.1);
+            off(Stretch::of(carrier, (place(a).0, place(b).1))?)
+        }
+    }
 }
 
 /// **A point of the face near `p`, where the face's point door places it
@@ -2848,39 +2888,18 @@ pub(super) mod rows {
         ) -> R,
     ) -> R {
         use super::super::{
-            FaceRead, LocalMemo, RegionAnswer, RegionAsk, RegionMemo, Regions, Which, part_gap,
-            window_of,
+            FaceRead, LocalMemo, RegionAsk, RegionMemo, Regions, Which, answer, window_of,
         };
         let Ok(w) = window_of(body, face, Which::Second, motion) else {
             panic!("the face's window reads");
         };
         let mut memo = RegionMemo::at(band);
         let mut locals = LocalMemo::default();
-        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
-            RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, &w, cell)),
-            RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, &w, uv)),
-            RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, &w, &near, uv)),
-            RegionAsk::Part(cell, enc, band) => {
-                RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), &w, cell, enc, band))
-            }
+        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+            answer((&mut memo, &mut locals), (of.side_b, 0), &w, ask)
         };
         let keyed = crate::injective::near_run::Keyed::of(&w.boundary);
         f(&w.face_read(true), &keyed, &mut Regions { read: &mut read })
-    }
-
-    /// The head of `carrier` from the start of `span` against `face`, at
-    /// the head's level.
-    pub(crate) fn head_of(
-        body: &crate::Body<f64>,
-        face: crate::FaceKey,
-        carrier: &Curve3<Interval>,
-        span: (f64, f64),
-        band: geom_core::Band,
-    ) -> super::Within {
-        on_body(body, face, None, band, |w, boundary, regions| {
-            let level = super::head_level(band);
-            super::within_band_from(carrier, span, false, w, boundary, regions, level, band)
-        })
     }
 
     /// **A piece whose distance to the carrier does not certify has none**
