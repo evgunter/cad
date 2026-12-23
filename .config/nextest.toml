@@ -986,6 +986,14 @@ failure-output = "immediate-final"
 #   11.7 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola
 #    6.6 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola
 #    5.7 s   sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_hold_whole
+# A cone less a ball beside its apex at four depths, and every op of a rod
+# tilted across a frustum read against its closed form (this box, dev
+# profile, opt-level 1, default ε, each alone):
+#   27.9 s   sweep::all a_ball_cut_from_a_cone_beside_its_apex::a_cone_less_a_ball_three_millimetres_from_its_apex
+#   26.7 s   sweep::all a_ball_cut_from_a_cone_beside_its_apex::a_cone_less_a_ball_a_millimetre_from_its_apex
+#   20.8 s   sweep::all a_ball_cut_from_a_cone_beside_its_apex::a_cone_less_a_ball_a_tenth_of_a_millimetre_from_its_apex
+#    7.6 s   sweep::all a_ball_cut_from_a_cone_beside_its_apex::a_cone_less_a_ball_ten_microns_from_its_apex
+#    132 s   sweep::all reach_cone_root_lane::every_op_of_a_rod_across_a_cone_wall_answers_its_truth
 # The nearly domed vessel and its hollow at three shallow angles, in five
 # poses (this box, dev profile, opt-level 1):
 #    2.2 s   sweep::all a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64

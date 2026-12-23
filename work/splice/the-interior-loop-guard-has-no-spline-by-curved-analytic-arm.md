@@ -59,7 +59,7 @@ the loop's outer wall.
 A pair can be tangent along a rim both faces share and still hold a small
 closed loop of the section inside both, just off it. On a unit cylinder
 and a spline wall tangent to it along the rim, with a loop 0.1 down to
-3e-7 from it, and on the same walls with no loop, `pair_section` refuses
+1e-7 from it, and on the same walls with no loop, `pair_section` refuses
 every pose at eps 1e-6, 1e-9 and 1e-12, on the sweep's 200,000-cell
 budget. The same loop on a wall leaving the rim at a slope of 0.1 is
 listed, and its loopless twin is read loop-free. So the guard tells the
