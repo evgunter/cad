@@ -7912,6 +7912,7 @@ fn apart_about_loci(
 /// refuses, the cell's box; or a plane face's part of it, piece by
 /// piece ([`parted_on_faces`]). What a part's piece is read against a cell
 /// by is one too ([`Extent::hull`]).
+#[derive(Debug)]
 enum Hull {
     /// Points whose convex hull holds what is read of the cell; never
     /// empty, since only [`Hull::net`] builds one.
@@ -7990,6 +7991,10 @@ impl Hull {
                 .unwrap_or_else(|| unreachable!("a net is never empty: Hull::net builds it")),
             Self::Part(ref pieces) => part_support(pieces, at),
             Self::Chart(ref cover) => {
+                // The ends are read whether or not they certify: a cover is
+                // built of a certified lift ([`certified_lift`]), so its true
+                // supports lie in every operation's domain, and a bracket
+                // that a root clamped at zero still holds them.
                 let (lo, hi) = cover.range_along(n);
                 Interval::from_bounds(lo.lo(), hi.hi())
             }
@@ -7999,6 +8004,155 @@ impl Hull {
             Self::Box(enc) => at(enc),
         }
     }
+}
+
+/// **What a piece of an edge is read by beside a spline face's cell**
+/// ([`piece_off_cell`]).
+#[derive(Debug)]
+struct PieceHull {
+    /// Holds every point of the piece.
+    hull: Hull,
+    /// Points along the piece, in order. They only choose: a direction to
+    /// read, and a cut.
+    along: Vec<Point3<f64>>,
+}
+
+/// **Two hulls' gap along a direction** ([`piece_off_cell`]).
+#[derive(Clone, Copy, Debug)]
+struct Parting {
+    /// Above zero, a distance between them from below. Below, how far they
+    /// overlap along the direction, which bounds no distance.
+    gap: f64,
+    /// The direction, of any length but zero.
+    along: Vec3<f64>,
+}
+
+/// **How far a piece of an edge stands from a spline face's cell, from
+/// below** (the part reading beside a spline): the gap between the piece's
+/// hull and the cell's restricted net along a direction ([`support_gap`]).
+/// Each holds every point of its own, so the gap along any direction is a
+/// distance from every point of the piece to every point of the cell. It
+/// asks nothing of the carrier's shape: a second sheet in the cell is in
+/// its net, and so are both sides of a crease.
+///
+/// The direction is the one between the two's nearest points
+/// ([`nearest_apart`]) where they stand apart along it, else the cell's
+/// normal at its centre: two that meet have no nearest direction, and a
+/// piece that runs over a cell is to be parted from it along the normal.
+/// Which is read decides only how near the gap comes to the distance.
+///
+/// `None` where the cell has no net (capped, or refused by
+/// [`NurbsSurface::rect_net`]), and where the two are not parted and the
+/// normal reads no gap. A gap that does not certify is none, as at every
+/// reader of [`support_gap`]: that of a direction so short that its length's
+/// enclosure reaches zero.
+fn piece_off_cell(surface: &Surface<Interval>, cell: Cell, piece: &PieceHull) -> Option<Parting> {
+    let hull = Hull::of(surface, cell);
+    let Hull::Net(ref net) = hull else {
+        return None;
+    };
+    let read = |along: Vec3<f64>| {
+        let gap = support_gap(&piece.hull, &hull, along).filter(|gap| gap.is_certified())?;
+        Some(Parting {
+            gap: gap.lo(),
+            along,
+        })
+    };
+    let net: Vec<_> = net.iter().map(|p| p.map(mid_of)).collect();
+    nearest_apart(&piece.along, &net)
+        .and_then(read)
+        .filter(|parting| parting.gap > 0.0)
+        .or_else(|| {
+            let (u, v) = centre(cell.u, cell.v);
+            read(surface.point_normal(u, v).map(mid_of))
+        })
+}
+
+/// The most steps [`nearest_apart`] takes, each of which adds one point to a
+/// simplex of at most four: a cap, so that no cycle of rounding runs on.
+const NEAREST_STEPS: usize = 32;
+
+/// [`nearest_apart`] stops where no difference lies nearer the origin than
+/// the simplex's own nearest point by more than this share of its distance.
+const NEAREST_SHARE: f64 = 1e-12;
+
+/// **The vector between the nearest points of two point sets' hulls**, from
+/// `b`'s to `a`'s, in plain `f64`: the point nearest the origin of the hull
+/// of all differences, walked to by the simplex of differences nearest it
+/// (Gilbert, Johnson and Keerthi). Where the hulls meet it is `None` or any
+/// direction. A choice, and nothing is certified of it.
+///
+/// **Two other choosers stand beside it, and neither does here**, where two
+/// sets a metre long stand a band apart:
+/// - [`min_norm_point`](geom_core::linalg::min_norm::min_norm_point) finds
+///   the same point of one set, and stops at `1e-15` of the square of the
+///   set's size. That is a gap of about `3e-8` of it, past which its
+///   direction is loose: at ε `1e-12` a part's reading takes a third more
+///   cuts by it. It also asks for every difference of the two;
+/// - [`searched_separation`] turns a direction by steps that end at `6e-5`
+///   rad, which reads a metre short by more than any band. The walk asks it of
+///   hulls that hold no list of points (a cover, a face's part).
+fn nearest_apart(a: &[Point3<f64>], b: &[Point3<f64>]) -> Option<Vec3<f64>> {
+    let least_along = |points: &[Point3<f64>], n: Vec3<f64>| {
+        let at = |p: &Point3<f64>| p.x * n.x + p.y * n.y + p.z * n.z;
+        points
+            .iter()
+            .copied()
+            .min_by(|p, q| at(p).total_cmp(&at(q)))
+    };
+    let mut nearest = *a.first()? - *b.first()?;
+    let mut simplex = vec![nearest];
+    for _ in 0..NEAREST_STEPS {
+        let next = least_along(a, nearest)? - least_along(b, -nearest)?;
+        if (nearest - next).dot(nearest) <= NEAREST_SHARE * nearest.dot(nearest) {
+            break;
+        }
+        simplex.push(next);
+        let (to, face) = nearest_of_simplex(&simplex)?;
+        if to.dot(to) >= nearest.dot(nearest) {
+            break;
+        }
+        (nearest, simplex) = (to, face);
+    }
+    (nearest.dot(nearest) > 0.0).then_some(nearest)
+}
+
+/// The point nearest the origin of the corners, edges and triangles of a
+/// simplex of at most four corners, and the corners of the one it lies in:
+/// of those whose line's or plane's nearest point has every weight
+/// positive, the one whose point is nearest.
+fn nearest_of_simplex(corners: &[Vec3<f64>]) -> Option<(Vec3<f64>, Vec<Vec3<f64>>)> {
+    let mut best: Option<(Vec3<f64>, Vec<Vec3<f64>>)> = None;
+    for faces in 1_u32..1 << corners.len() {
+        let face: Vec<Vec3<f64>> = (0..corners.len())
+            .filter(|k| faces & (1 << k) != 0)
+            .map(|k| corners[k])
+            .collect();
+        let point = match *face.as_slice() {
+            [p] => Some(p),
+            [p, q] => {
+                let d = q - p;
+                let t = -p.dot(d) / d.dot(d);
+                (t > 0.0 && t < 1.0).then(|| p + d * t)
+            }
+            [p, q, r] => {
+                let (d, e) = (q - p, r - p);
+                let n = d.cross(e);
+                let nn = n.dot(n);
+                let (s, t) = (-p.cross(e).dot(n) / nn, -d.cross(p).dot(n) / nn);
+                (s > 0.0 && t > 0.0 && s + t < 1.0).then(|| n * (p.dot(n) / nn))
+            }
+            _ => None,
+        };
+        if let Some(point) = point
+            && best
+                .as_ref()
+                .is_none_or(|(b, _)| point.dot(point) < b.dot(*b))
+        {
+            best = Some((point, face));
+        }
+    }
+    best
 }
 
 /// **How far `piece` stands from a plane face's part of `cell`, from
