@@ -2,10 +2,11 @@
 id: creation-defaults-the-first-sweep-left-fixed
 kind: issue
 title: shell, tube, loft and traced-profile creations still insert fixed sizes rather than sizes scaled to what is there
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P2
 cost: E
+branch: ux/number-fields
 ---
 
 
