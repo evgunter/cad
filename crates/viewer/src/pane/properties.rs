@@ -88,7 +88,11 @@ impl ViewerBehavior<'_> {
         // held when another above it arrives, leaves or wraps.
         super::hold::reserved(ui);
         let edited = self.tools.edited(self.session.selection());
-        counted_afresh(ui, &edited, self.tools.edited_node());
+        // Not a surrender of the focus on a change of selection: that would
+        // take it from what the person did reach for, as the Variables
+        // pane's row field, whose press is what selects its variable.
+        super::hold::edits(ui.ctx(), (edited.clone(), self.tools.edited_node()));
+        super::hold::afresh(ui);
         if edited != Edited::Tool(ToolKind::Place) {
             self.drafts.sync_placement_edits(None, &[]);
         }
@@ -2714,32 +2718,6 @@ fn unit_shown(row: &VariableRow, notation: Notation) -> Option<UnitDef> {
     props::rendering_unit(row.dimension, row.unit, notation)
 }
 
-/// **The pane's widgets counted from a place of their own each time what
-/// it edits changes**, so that none of the new thing's has the id of one
-/// of the last thing's: the keyboard does not pass from a button of the
-/// last selection to the button at the same place of the next, a Delete
-/// say, which nobody reached for. A fold keeps its id, and so stays open
-/// or shut across a selection.
-///
-/// Not a surrender of the focus on a change of selection: that would take
-/// it from what the person did reach for, as the Variables pane's row
-/// field, whose press is what selects its variable ([`row_scope`]).
-fn counted_afresh(ui: &mut egui::Ui, edited: &Edited, on: Option<RecipeNodeId>) {
-    /// Room for every widget the pane draws of one thing.
-    const APART: usize = 1 << 16;
-    let id = egui::Id::new("properties_counted");
-    let now = (edited.clone(), on);
-    let changes = ui.data_mut(|data| {
-        let (was, changes) = data
-            .get_temp::<((Edited, Option<RecipeNodeId>), usize)>(id)
-            .unwrap_or_else(|| (now.clone(), 0));
-        let changes = changes.wrapping_add(usize::from(was != now));
-        data.insert_temp(id, (now, changes));
-        changes
-    });
-    ui.skip_ahead_auto_ids(changes.wrapping_mul(APART));
-}
-
 /// **The scope each variable's row is drawn in**
 /// (`ViewerBehavior::variables_ui`): an id of the variable's own,
 /// independent of what the pane drew before the row, so the row's
@@ -3784,32 +3762,53 @@ mod tests {
 
     /// **A change of what the pane edits leaves the keyboard on nothing
     /// of the last thing's**, though the next has a button at the same
-    /// place, and leaves it alone while the pane edits the same. The
-    /// first is red where the pane's widgets are counted from the same
-    /// place each time, the second where they are counted afresh a frame.
+    /// place, and leaves it alone while the pane edits the same: a button
+    /// drawn straight into the pane, one in a block both draw, one in a
+    /// block in a block, and one in a row of the profile editor both draw.
+    /// Red for each where its `Ui` does not count afresh
+    /// (`hold::afresh`), and at every frame where it does so each frame.
     #[test]
     fn the_keyboard_stays_with_a_button_of_the_same_selection_only() {
-        use crate::session::Selection;
-        use crate::tools::Edited;
-        let ctx = egui::Context::default();
-        let frame = |node: RecipeNodeId, reach: bool| {
-            let held = Cell::new(false);
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let edited = Edited::Selection(Selection::Node(node));
-                super::counted_afresh(ui, &edited, Some(node));
-                let delete = ui.button("Delete");
-                if reach {
-                    delete.request_focus();
-                }
-                held.set(delete.has_focus());
-            });
-            output.textures_delta.clear();
-            held.get()
-        };
-        frame(NODE, true);
-        assert!(frame(NODE, false), "the same node keeps it");
+        use crate::pane::{hold, profile::own_row};
+        fn delete(ui: &mut egui::Ui) -> egui::Response {
+            ui.button("Delete")
+        }
+        let draws: [(&str, fn(&mut egui::Ui) -> egui::Response); 4] = [
+            ("the pane", delete),
+            ("a block", |ui| hold::block(ui, "offer", delete)),
+            ("a block in a block", |ui| {
+                hold::block(ui, "offer", |ui| hold::block(ui, "inner", delete))
+            }),
+            ("a row", |ui| own_row(ui, "row", delete)),
+        ];
         let next = RecipeNodeId::new(0, test_utils::refusal::tagged(5));
-        assert!(!frame(next, false), "the next one's Delete has it");
+        let mut passed = Vec::new();
+        for (within, draw) in draws {
+            let ctx = egui::Context::default();
+            let frame = |node: RecipeNodeId, reach: bool| {
+                let held = Cell::new(false);
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    hold::edits(ui.ctx(), node);
+                    hold::afresh(ui);
+                    let delete = draw(ui);
+                    if reach {
+                        delete.request_focus();
+                    }
+                    held.set(delete.has_focus());
+                });
+                output.textures_delta.clear();
+                held.get()
+            };
+            frame(NODE, true);
+            assert!(frame(NODE, false), "{within}: the same node keeps it");
+            if frame(next, false) {
+                passed.push(within);
+            }
+        }
+        assert!(
+            passed.is_empty(),
+            "the next one's Delete has it in {passed:?}"
+        );
     }
 
     /// **A slot's number door reads a lone `0` as the constant, a

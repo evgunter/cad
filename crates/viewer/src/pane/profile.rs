@@ -610,7 +610,7 @@ pub(crate) fn edit_door_ui(
         // no loops is the empty region. The loop's number only where
         // there is more than one: "loop 0" over the only loop is a
         // number with nothing to tell apart.
-        ui.scope_builder(row_scope(("loop head", node, index)), |ui| {
+        own_row(ui, ("loop head", node, index), |ui| {
             ui.horizontal(|ui| {
                 if loops > 1 {
                     ui.label(format!("loop {index}"));
@@ -1177,16 +1177,24 @@ pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
         }
         added
     };
-    ui.scope_builder(row_scope("add loop"), |ui| ui.horizontal(row).inner)
-        .inner
+    own_row(ui, "add loop", |ui| ui.horizontal(row).inner)
 }
 
-/// **The scope a row under or between the editor's lists is drawn in**:
-/// an id of its own, so its buttons keep theirs, and the keyboard with
-/// them, when a loop or a step arrives or leaves above it (egui counts a
-/// child's widgets from what came before the child).
-fn row_scope(row: impl std::hash::Hash + core::fmt::Debug) -> egui::UiBuilder {
-    egui::UiBuilder::new().id(egui::Id::new("profile editor row").with(row))
+/// **A row under or between the editor's lists, drawn in ids of its
+/// own**, so its buttons keep theirs, and the keyboard with them, when a
+/// loop or a step arrives or leaves above it (egui counts a child's
+/// widgets from what came before the child).
+pub(super) fn own_row<R>(
+    ui: &mut egui::Ui,
+    row: impl std::hash::Hash + core::fmt::Debug,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let id = egui::Id::new("profile editor row").with(row);
+    ui.scope_builder(egui::UiBuilder::new().id(id), |ui| {
+        super::hold::afresh(ui);
+        add(ui)
+    })
+    .inner
 }
 
 /// **Why a driven argument keeps the draft pending**, if one does — said
@@ -1671,20 +1679,18 @@ pub(crate) fn step_rows_ui(
     }
     rows.lit = rows.held.or(hovered);
     let empty = steps.is_empty();
-    let whole = ui
-        .scope_builder(row_scope((salt, empty)), |ui| {
-            ui.set_min_height(ui.spacing().interact_size.y);
-            // **"Add step" only when there is no row to insert after.**
-            // Once the list has rows, every row's menu inserts after it
-            // — the last row's being the append — so a second control
-            // at the bottom would be the same move spelled twice.
-            if steps.is_empty() {
-                ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
-            } else {
-                ui.button("Clear").clicked().then_some(RowEdit::Clear)
-            }
-        })
-        .inner;
+    let whole = own_row(ui, (salt, empty), |ui| {
+        ui.set_min_height(ui.spacing().interact_size.y);
+        // **"Add step" only when there is no row to insert after.**
+        // Once the list has rows, every row's menu inserts after it
+        // — the last row's being the append — so a second control
+        // at the bottom would be the same move spelled twice.
+        if steps.is_empty() {
+            ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
+        } else {
+            ui.button("Clear").clicked().then_some(RowEdit::Clear)
+        }
+    });
     edit.or(whole)
 }
 

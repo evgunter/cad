@@ -78,8 +78,12 @@
 //! something to say is a block new on the frame it arrives and gone on
 //! the frame it leaves, which the hold places back where it stood
 //! ([`moved_above`]). A block drawn inside another counts with the
-//! outer one. Draw it after [`reserved`], which a debug build checks,
-//! and before [`settle`].
+//! outer one. What a block draws renames no widget outside it
+//! ([`in_ids_of_its_own`]), so a button under one that changes between a
+//! press and its release hears both. One more or one fewer `block` call
+//! does rename them: draw a block that is sometimes empty on every pass,
+//! and leave it empty. Draw it after [`reserved`], which a debug build
+//! checks, and before [`settle`].
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
@@ -190,18 +194,22 @@ pub(crate) fn block<R>(
 ) -> R {
     // A block inside another is the outer one's: its height is counted
     // there, once.
+    let add = |ui: &mut egui::Ui| {
+        afresh(ui);
+        add(ui)
+    };
     let depth = id().with(DEPTH);
     let outer = ui
         .ctx()
         .data(|data| data.get_temp::<u32>(depth))
         .unwrap_or(0);
     ui.ctx().data_mut(|data| data.insert_temp(depth, outer + 1));
+    let key = id().with(key);
     let top = ui.cursor().top();
-    let answer = counted_once(ui, &key, add);
+    let answer = in_ids_of_its_own(ui, key, add);
     let height = ui.cursor().top() - top;
     ui.ctx().data_mut(|data| data.insert_temp(depth, outer));
     if outer == 0 {
-        let key = id().with(key);
         let mut hold = load(ui.ctx());
         // Every correction moves every block by the same amount only
         // while the reserve stands above them all: in a context the hold
@@ -221,35 +229,31 @@ pub(crate) fn block<R>(
     answer
 }
 
-/// **`add` drawn where it would be drawn, its widgets counted under
-/// `key`** and as one step of `ui`, however many there are.
+/// **Draw `add` in a `Ui` whose widgets are named from `key`**, and that
+/// counts as one widget in `ui` whatever it draws. egui names a widget
+/// that has no id of its own by how many came before it, and gives a
+/// click to the name that was pressed: a sentence arriving between a
+/// press and its release would rename every button under it, and the
+/// button pressed would never hear the release.
 ///
-/// egui tells a widget with no id of its own by how many came before it
-/// in its `Ui`, and the keyboard is held by id. So where something
-/// arrives or leaves above it, the keyboard passes from the button that
-/// had it to whichever stands at its count now, a Delete or a `Remove
-/// loop` included. What a block holds is counted by the block, so what
-/// arrives in one shifts no widget after it, and one that leaves takes
-/// its keyboard focus with it.
-fn counted_once<R>(
+/// It is laid out as if drawn straight into `ui`: where `add` draws
+/// nothing it takes no room, not even the spacing between two widgets.
+fn in_ids_of_its_own<R>(
     ui: &mut egui::Ui,
-    key: &(impl std::hash::Hash + core::fmt::Debug),
+    key: egui::Id,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    let from = ui.cursor();
-    let mut inner = ui.new_child(egui::UiBuilder::new().id_salt(id().with(key)));
-    let answer = add(&mut inner);
-    let to = inner.cursor();
-    if to == from {
-        // Nothing drawn: no row, and no spacing after one.
+    let mut child = ui.new_child(egui::UiBuilder::new().id(key));
+    let top = child.cursor().top();
+    let answer = add(&mut child);
+    let bottom = child.cursor().top();
+    if bottom == top {
         ui.skip_ahead_auto_ids(1);
     } else {
-        ui.advance_cursor_after_rect(inner.min_rect());
-        // Room the block ends in is no widget of it.
-        let room = to.top() - ui.cursor().top();
-        if room != 0.0 && !ui.layout().is_horizontal() {
-            ui.add_space(room);
-        }
+        ui.advance_cursor_after_rect(child.min_rect());
+        // What `add` ended on may be room and no widget, which no
+        // spacing follows.
+        ui.add_space(bottom - ui.cursor().top());
     }
     answer
 }
@@ -263,6 +267,43 @@ pub(crate) fn blocks_in(ctx: &egui::Context, rect: egui::Rect) -> Vec<(egui::Id,
         .filter(|(_, (top, height))| *top >= rect.top() && top + height <= rect.bottom())
         .map(|(key, (top, height))| (key, (top - rect.top(), height)))
         .collect()
+}
+
+/// How many times what the pane edits has changed ([`edits`]).
+fn changes_id() -> egui::Id {
+    id().with("edits")
+}
+
+/// **What the pane edits, said before anything of it is drawn**: from
+/// here [`afresh`] counts from a place of its own each time that changes.
+pub(crate) fn edits<T: Clone + PartialEq + Send + Sync + 'static>(ctx: &egui::Context, now: T) {
+    ctx.data_mut(|data| {
+        let was = data.get_temp::<(T, usize)>(changes_id());
+        let changes = was.map_or(0, |(was, changes)| {
+            changes.wrapping_add(usize::from(was != now))
+        });
+        data.insert_temp(changes_id(), (now, changes));
+        data.insert_temp(changes_id(), changes);
+    });
+}
+
+/// **Name `ui`'s widgets from here on apart from the last thing's the
+/// pane edited** ([`edits`]), so that none of them has the id of one of
+/// its: the keyboard does not pass from a button of the last selection to
+/// the button at the same place of the next, a Delete say, which nobody
+/// reached for. Every `Ui` of the pane named by a key and not by what
+/// came before it owes this, as each block does.
+///
+/// It moves the count of a `Ui` and not its id. So a fold stays open or
+/// shut across a selection, and a block is the same block to the hold,
+/// neither of which a key that carried the selection would leave.
+pub(crate) fn afresh(ui: &mut egui::Ui) {
+    /// Room for every widget the pane draws of one thing.
+    const APART: usize = 1 << 16;
+    let changes = ui
+        .data(|data| data.get_temp::<usize>(changes_id()))
+        .unwrap_or(0);
+    ui.skip_ahead_auto_ids(changes.wrapping_mul(APART));
 }
 
 /// **Room `height` tall standing for `blocks`** ([`blocks_in`]), which
@@ -645,6 +686,37 @@ mod tests {
         egui::Id::new(n)
     }
 
+    /// **What a block holds is counted by the block**: a button after it
+    /// keeps the keyboard when the block's arrives or leaves, and does not
+    /// take the keyboard the block's button had. Red where a block's
+    /// widgets are counted among its parent's.
+    #[test]
+    fn a_blocks_button_leaving_hands_the_keyboard_to_no_other() {
+        let ctx = egui::Context::default();
+        // Whether `block's`, then `after`, holds it.
+        let frame = |shown: bool, reach: Option<usize>| {
+            let held = std::cell::Cell::new([false; 2]);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let inner = block(ui, "offer", |ui| shown.then(|| ui.button("offer")));
+                let after = ui.button("Delete");
+                let both = [inner, Some(after)];
+                if let Some(button) = reach.and_then(|at| both[at].as_ref()) {
+                    button.request_focus();
+                }
+                held.set(both.map(|button| button.is_some_and(|button| button.has_focus())));
+            });
+            output.textures_delta.clear();
+            held.get()
+        };
+        frame(true, Some(1));
+        assert_eq!(frame(true, None), [false, true], "the premise");
+        assert_eq!(frame(false, None), [false, true], "it stays with `Delete`");
+        frame(true, None);
+        frame(true, Some(0));
+        assert_eq!(frame(true, None), [true, false], "the premise");
+        assert_eq!(frame(false, None), [false, false], "it goes with the offer");
+    }
+
     /// **Which presses the pane does not take** ([`judge`]): the second
     /// at one place, soon after the first was released, where that
     /// changed what the pane edits. Place on one placement and on another
@@ -707,6 +779,52 @@ mod tests {
         }
     }
 
+    /// **What a block draws renames nothing under it and lays out as if
+    /// drawn without the block**: the id and the top of the widget after
+    /// it, over a block that draws nothing, one widget, several, and one
+    /// that ends on room with no widget in it.
+    #[test]
+    fn a_blocks_contents_rename_nothing_under_it() {
+        let draws: [fn(&mut egui::Ui); 4] = [
+            |_| {},
+            |ui| {
+                ui.label("one");
+            },
+            |ui| {
+                let _ = ui.button("one");
+                ui.horizontal(|ui| ui.label("two"));
+                ui.label("three");
+            },
+            |ui| {
+                ui.label("one");
+                ui.add_space(7.0);
+            },
+        ];
+        let after = |draw: fn(&mut egui::Ui), blocked: bool| {
+            let mut read = None;
+            egui::Context::default()
+                .run_ui(egui::RawInput::default(), |ui| {
+                    ui.label("above");
+                    if blocked {
+                        in_ids_of_its_own(ui, key(1), draw);
+                    } else {
+                        draw(ui);
+                    }
+                    let under = ui.button("under");
+                    read = Some((under.id, under.rect));
+                })
+                .textures_delta
+                .clear();
+            read.expect("drawn")
+        };
+        let (name, _) = after(draws[0], true);
+        for (n, draw) in draws.into_iter().enumerate() {
+            let (id, rect) = after(draw, true);
+            assert_eq!(id, name, "block {n} renames the button under it");
+            assert_eq!(rect, after(draw, false).1, "block {n} moves it");
+        }
+    }
+
     /// Blocks above the pointer count, with arrivals, departures and
     /// resizes; one under it or holding it does not.
     #[test]
@@ -761,37 +879,6 @@ mod tests {
         // The pointer nearer the insertion (115): 3 is drawn at 120,
         // under it this frame, but was inserted at 100 with 2.
         assert_eq!(moved_above(&was, &now, 115.0), 40.0);
-    }
-
-    /// **What a block holds is counted by the block**: a button after it
-    /// keeps the keyboard when the block's arrives or leaves, and does not
-    /// take the keyboard the block's button had. Red where a block's
-    /// widgets are counted among its parent's.
-    #[test]
-    fn a_blocks_button_leaving_hands_the_keyboard_to_no_other() {
-        let ctx = egui::Context::default();
-        // Whether `block's`, then `after`, holds it.
-        let frame = |shown: bool, reach: Option<usize>| {
-            let held = std::cell::Cell::new([false; 2]);
-            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let inner = block(ui, "offer", |ui| shown.then(|| ui.button("offer")));
-                let after = ui.button("Delete");
-                let both = [inner, Some(after)];
-                if let Some(button) = reach.and_then(|at| both[at].as_ref()) {
-                    button.request_focus();
-                }
-                held.set(both.map(|button| button.is_some_and(|button| button.has_focus())));
-            });
-            output.textures_delta.clear();
-            held.get()
-        };
-        frame(true, Some(1));
-        assert_eq!(frame(true, None), [false, true], "the premise");
-        assert_eq!(frame(false, None), [false, true], "it stays with `Delete`");
-        frame(true, None);
-        frame(true, Some(0));
-        assert_eq!(frame(true, None), [true, false], "the premise");
-        assert_eq!(frame(false, None), [false, false], "it goes with the offer");
     }
 
     /// The tops a row takes under the real hold, over a real egui context with
