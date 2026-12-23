@@ -3315,3 +3315,13 @@ Ruled:
 
 Accepted: undoing a step read back from disk can leave a deleted thing
 selected, since what a press replaced is kept in memory only.
+
+**00:15Z. 9836's local gate is complete, and its lane goes on to the coincidence
+door.** The certify job took 0.8 s after every edit; it now takes under 1 ms,
+or 6 to 11 ms where the assertion reads what was edited. The same lane takes
+`the-landing-door-replays-nodes-its-asking-rows-do-not-read` (COINCIDE's
+slate, P2, easy) on `ux/door-cone`, stacked on `ux/certify-cone`. COINCIDE
+has no orchestrator, the lane has just built the function the fix needs, and
+in the browser the page stops for as long as the door takes, at every landing
+that asks it. The lane first settles whether a proof reads outside its row's
+own cone, and compares every verdict with the whole replay's.
