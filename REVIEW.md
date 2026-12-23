@@ -75,8 +75,7 @@ dropped 2, identity off the ends 1). sure / DEMONSTRATED.
 boxes.** `Sym::param` records `bare` only inside a session. `x₀` minted
 over `[0, 1]` outside, bracketed `[0.4, 0.6]` inside: `(x₀ − x₀/2).ends()`
 is `[0.2, 0.3]`; the in-session twin is guarded and reads `[−0.5, 1]`.
-No shipped caller found that mints outside a session. sure / DEMONSTRATED
-(`g5`).
+No shipped caller found minting outside a session. sure / DEMONSTRATED (`g5`).
 
 **N3 — NOTE. `E12` says a "choice of arm" goes through the door; the code
 does not, and the rule has no *Not yet* beside it.** `docs/ERROR-DESIGN.md`
@@ -146,8 +145,7 @@ door-shut pin (M2); the rim row's "2 %" exists on no commit of the base
    (20/27: 25 parted, 2 at depth) reproduce with the repair; ±0.1 and
    ±0.4 were not run. But see M2.
 10. **Cost — fell for many axes (M4).**
-11. **Docs — hold, but N3;** the opaque exception is in E12 and in
-    `door_ends`' docs.
+11. **Docs — hold, but N3;** the opaque exception is in E12.
 
 ## Style
 
