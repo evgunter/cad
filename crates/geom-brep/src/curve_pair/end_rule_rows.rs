@@ -105,3 +105,40 @@ fn a_joined_root_past_the_escalation_is_the_ends() {
         assert_eq!(got, Ok(vec![Hit::End(SpanEnd::Start)]), "{got:?}");
     }
 }
+
+/// **A run between the other span's two ends is on that span, or over its
+/// gap.** A line ends at a point of a circle and runs back from it along the
+/// tangent, in the zero of the circle for microns. Against an arc that starts
+/// there and comes round to a gap short of it, the line meets the arc's stop
+/// too, over the gap: two meetings, and a refusal where the gap's middle is
+/// undecided. Against the short arc that lies where the gap was, the same
+/// two ends bound one stretch, and it is one meeting. Either order. Red where
+/// a run on the carrier is joined without asking whether the span is there.
+#[test]
+fn a_run_over_the_other_spans_gap_joins_nothing() {
+    let r = 0.875;
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(r),
+        Vec3::unit_x(),
+    );
+    let l = Curve3::line(
+        Point3::new(r, 0.0, 0.0),
+        UnitVec3::squared(Vec3::new(0.0, 1.0, 0.0)),
+    );
+    let back = Span::new(&l, (-0.5, 0.0));
+    let count = |arc: (f64, f64)| {
+        let arc = Span::new(&c, arc);
+        [meet(&arc, &back, band()), meet(&back, &arc, band())]
+            .map(|met| met.ok().map(|m| m.points.len()))
+    };
+    let turn = core::f64::consts::TAU;
+    for gap in [3.0 * k(), 9.0 * k(), 30.0 * k()] {
+        let gap = gap * eps() / r;
+        assert_eq!(count((0.0, turn - gap)), [Some(2); 2], "over a gap");
+        assert_eq!(count((-gap, 0.0)), [Some(1); 2], "along an arc");
+    }
+    let undecided = 1.5 * k() * eps() / r;
+    assert_eq!(count((0.0, turn - undecided)), [None; 2], "a narrow gap");
+}

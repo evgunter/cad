@@ -1102,7 +1102,14 @@ fn window_off<T: geom::StoresFoot>(
 /// ([`crate::curve_face::carrier_distance::run_on_curve`]), is that end's
 /// meeting and no second one. Read from each end of each span, nearest
 /// meeting first, until a run is not certified.
-fn joined_to_ends<T: Decide>(
+///
+/// **A run between the other span's two ends lies on that span or over its
+/// gap**, on the carrier either way: an arc's circle goes on past its stop
+/// to its start. So such a run is joined only where the point halfway reads
+/// on the span. One undecided is not joined, and `stretches` asks of it.
+/// Between any other two meetings the run holds no gap, since an end it
+/// passed would be a meeting nearer.
+fn joined_to_ends<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     mut points: Vec<Meeting<T>>,
@@ -1110,14 +1117,20 @@ fn joined_to_ends<T: Decide>(
 ) -> Vec<Meeting<T>> {
     for (own, other, first) in [(a, b, true), (b, a, false)] {
         let hit = |m: &Meeting<T>| if first { m.on_a } else { m.on_b };
+        let far = |m: &Meeting<T>| if first { m.on_b } else { m.on_a };
         for end in [SpanEnd::Start, SpanEnd::Stop] {
-            if !points
-                .iter()
-                .any(|m| matches!(hit(m), Hit::End(e) if e == end))
-            {
+            let at_the_end = |m: &&Meeting<T>| matches!(hit(m), Hit::End(e) if e == end);
+            let Some(joint) = points.iter().find(at_the_end).map(far) else {
                 continue;
-            }
+            };
             let at = own.at(Hit::End(end));
+            let over_a_gap = |m: &Meeting<T>, t: T| match (joint, far(m)) {
+                (Hit::End(x), Hit::End(y)) if x != y => {
+                    let halfway = own.carrier().eval(geom::mid_param(t, at));
+                    !matches!(other.contact(halfway, other.at(joint), band), Ok(Some(_)))
+                }
+                _ => false,
+            };
             loop {
                 let nearest = points
                     .iter()
@@ -1139,7 +1152,8 @@ fn joined_to_ends<T: Decide>(
                     crate::curve_face::carrier_distance::Run { root: t, end: at },
                     other.carrier(),
                     band,
-                ) {
+                ) || over_a_gap(&points[k], t)
+                {
                     break;
                 }
                 points.remove(k);

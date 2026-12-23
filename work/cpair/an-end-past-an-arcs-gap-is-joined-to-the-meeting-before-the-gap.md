@@ -2,10 +2,12 @@
 id: an-end-past-an-arcs-gap-is-joined-to-the-meeting-before-the-gap
 kind: issue
 title: A line from an arc's start back over its gap meets its stop too, and the second meeting is dropped: the end rule's run is read on the carrier
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: E
+closed: 2026-12-23
+branch: boxfinish/a-joined-run-lies-on-the-other-span
 ---
 
 
