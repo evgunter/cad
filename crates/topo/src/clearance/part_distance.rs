@@ -431,6 +431,7 @@ fn by_feet(
         let next = stack.pop();
         if let Some(t) = next {
             read += 1;
+            meas::p(|p| p.pieces = read);
             if read > FEET_PIECES {
                 return None;
             }
@@ -890,8 +891,10 @@ pub(super) fn read_to_face(
     if past_the_band(first.floor, band)
         || past_the_band(lo(separation(&first.enc, &w.root.enc)), band)
     {
+        meas::p(|p| p.place = if past_the_band(first.floor, band) { 7 } else { 8 });
         return Read::Clear;
     }
+    let tb = meas::now();
     let targets: Vec<RunPart<'_, Interval>> = boundary.all_parts();
     // The least distance found between a point of the part and a point
     // of the face's boundary, and its enclosure.
@@ -912,6 +915,7 @@ pub(super) fn read_to_face(
         {
             return Read::InBand(h);
         }
+        meas::p(|p| { p.tb = tb.elapsed().as_secs_f64(); p.bcuts = run.cuts(); });
         // **Beside a trim it is clear of, by its feet** ([`by_feet`]): the low
         // end of the part's distance to the trim, which is the whole boundary's where the
         // face has no seam.
@@ -928,11 +932,17 @@ pub(super) fn read_to_face(
             Some(lo(run.low()))
         };
         if let Some(trim_low) = trim_low {
-            if let Some(read) = by_feet(at, w, trim_low, region, band) {
+            let tp = meas::now();
+            let pl = by_feet(at, w, trim_low, region, band);
+            meas::p(|p| { p.trim = trim_low; p.tp = tp.elapsed().as_secs_f64(); p.place = if pl.is_some() { 1 } else { 2 }; });
+            if let Some(read) = pl {
                 return read;
             }
         }
     }
+    struct D(std::time::Instant);
+    impl Drop for D { fn drop(&mut self) { let e = self.0.elapsed().as_secs_f64(); meas::p(|p| p.tc = e); } }
+    let _d = D(meas::now());
     let root = w.root;
     let mut live: Vec<Pair> = Vec::new();
     let place = |cell: Cell,
@@ -1071,6 +1081,7 @@ pub(super) fn read_to_face(
             return Read::Undecided(RunStop::Floor);
         }
         cuts += 1;
+        meas::p(|p| { p.cuts = cuts; p.most = p.most.max(live.len() as u32); });
         // A cut pays where it lowers the high end, or leaves nothing at
         // the low of the pair it cut: each half dropped or read above it.
         // Each half's low is at least its pair's, and every pair holds a
@@ -2285,8 +2296,8 @@ pub(super) enum RestAsk {
 impl RestAsk {
     /// The ask at the body scalar `T`: asked where a value is one float
     /// ([`geom_brep::ScalarLanes::ROUNDED`]).
-    pub(super) const fn at<T: geom_brep::ScalarLanes>() -> Self {
-        if T::ROUNDED {
+    pub(super) fn at<T: geom_brep::ScalarLanes>() -> Self {
+        if T::ROUNDED && !meas::off() || meas::all() {
             Self::Asked
         } else {
             Self::StoodDown
@@ -2402,25 +2413,39 @@ pub(super) fn ask(
         }
         for rest in rests {
             let span = (place(rest.span.0).0, place(rest.span.1).1);
+            let t_head = std::time::Instant::now();
             let (cut, _) = ask_times::timed(ask_times::Kind::Head, || {
                 split(rest.carrier, span, rest.on, face, theirs, region, band)
             });
+            let heads = format!("{cut:?}");
             let Split::Rest {
                 span: (a, b),
                 stops,
             } = cut
             else {
+                meas::line(|| format!("NOREST {:?} vs {:?} span {span:?}", rest.key, face.face));
                 return Some(sliver(
                     of,
                     StrangerPart::WholeEdge(rest.key),
                     (0.0, head_level(band)),
                 ));
             };
+            meas::HEAD.with(|c| { let mut v = c.get(); v.0 += t_head.elapsed().as_secs_f64(); v.1 = v.1.max(t_head.elapsed().as_secs_f64()); c.set(v) });
+            let (a, b) = if std::env::var("RESTASK_MUT").is_ok_and(|m| m == "head") { span } else { (a, b) };
+            let t_rest = std::time::Instant::now();
+            meas::PR.with(|c| c.set(meas::P::default()));
             // from_f64: concrete — the hand-overs' parameters, exact f64 places
             let at = PartAt::Edge(rest.carrier, (Interval::from_f64(a), Interval::from_f64(b)));
             let read = ask_times::timed(ask_times::Kind::Rest, || {
                 distance_to_face(&at, face, theirs, region, band)
             });
+            meas::REST.with(|c| { let mut v = c.get(); v.0 += t_rest.elapsed().as_secs_f64(); v.1 = v.1.max(t_rest.elapsed().as_secs_f64()); v.2 += 1; c.set(v) });
+            if t_rest.elapsed().as_secs_f64() > 0.002 || std::env::var_os("RESTASK_EVERY").is_some() { let g = |q: f64| { let t = a + (b - a) * q; let e = carrier_distance::distance(face.surface, rest.carrier.eval(Interval::from_f64(t))).map_or(f64::NAN, |d| lo(d.0.abs())); e }; meas::line(|| format!("PROF {:.4} {} {} {} | carrier {:.2e} {:.2e} {:.2e} {:.2e} | {:?}", t_rest.elapsed().as_secs_f64(), curve_kind(rest.carrier), kind_of(face.surface), format!("{read:?}").split('(').next().unwrap_or(""), g(0.0), g(0.01), g(0.5), g(1.0), meas::PR.with(|c| c.get()))); }
+            if t_rest.elapsed().as_secs_f64() > 0.25 { meas::line(|| format!("SLOW {:.3} {} {} vs {} span ({a:e},{b:e}) {:?} len {:e} edges {}", t_rest.elapsed().as_secs_f64(), std::env::var("X").unwrap_or_default(), curve_kind(rest.carrier), kind_of(face.surface), read, hi(separation(&rest.carrier.eval(Interval::from_f64(a)), &rest.carrier.eval(Interval::from_f64(b)))), theirs.edges.values().filter_map(|p| p.arc.as_ref().map(|(c, _)| curve_kind(c))).collect::<Vec<_>>().join("+"))); }
+            meas::rest(&read, || format!("{:?} {} vs {:?} {} span {span:?} heads {heads:?} trims {:?}", rest.key, curve_kind(rest.carrier), face.face, kind_of(face.surface), {
+                let e = mine.edges.get(&rest.key).map(|e| e.ends).unwrap_or_default();
+                [0, 1].map(|i| theirs.edges.values().filter(|p| rest.on[i] && p.ends.contains(&e[i])).filter_map(|p| p.arc.as_ref().map(|(c, _)| curve_kind(c))).collect::<Vec<_>>().join("+"))
+            }) + &format!(" why {:?} spline {}", meas::STOPS.with(|c| c.borrow().clone()), theirs.edges.len()) + &if std::env::var_os("RESTASK_DUMP").is_some() { format!("\nDUMP edge {:?}\nDUMP surf {:?}\nDUMP trims {:?}", rest.carrier, face.surface, theirs.edges.values().map(|p| (p.seam, &p.arc)).collect::<Vec<_>>()).replace("DInterval","") } else { String::new() });
             if matches!(read, Read::InBand(_) | Read::AtBand(_))
                 && let Some(stop) = short_head(
                     &rest,
@@ -2512,6 +2537,54 @@ fn short_head(
         }
     }
     None
+}
+
+fn curve_kind(c: &geom::Curve3<Interval>) -> String { if c.as_line().is_some() { "Line".into() } else if c.as_circle().is_some() { "Circle".into() } else { format!("{c:?}").split([' ', '(']).next().unwrap_or("").to_owned() } }
+fn kind_of(s: &geom::Surface<Interval>) -> String { format!("{s:?}").split([' ', '(']).next().unwrap_or("").to_owned() }
+pub(crate) mod meas {
+    use std::cell::Cell;
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct P { pub bcuts: u32, pub tcuts: u32, pub trim: f64, pub pieces: u32, pub far: u32, pub runs: u32, pub place: u8, pub stop_l: f64, pub cuts: u32, pub cells: u32, pub miss: u32, pub stations: u32, pub parts: u32, pub out: u32, pub inside: u32, pub und: u32, pub most: u32, pub tb: f64, pub tp: f64, pub tj: f64, pub tc: f64, pub tr: f64, pub ts: f64, pub pc: u32 }
+    thread_local! { pub(crate) static PR: Cell<P> = Cell::new(P::default()); }
+    pub(crate) fn p(f: impl FnOnce(&mut P)) { PR.with(|c| { let mut v = c.get(); f(&mut v); c.set(v); }); }
+    thread_local! { pub(crate) static HP: Cell<[f64; 6]> = const { Cell::new([0.0; 6]) }; }
+    pub(crate) fn flag(k: &str) -> bool { std::env::var_os(k).is_some() }
+    pub(crate) fn cap(d: u32) -> u32 { std::env::var("RESTASK_PP").ok().and_then(|v| v.parse().ok()).unwrap_or(d) }
+    pub(crate) fn now() -> std::time::Instant { std::time::Instant::now() }
+    thread_local! {
+        pub(super) static HEAD: Cell<(f64, f64)> = const { Cell::new((0.0, 0.0)) };
+        pub(super) static REST: Cell<(f64, f64, u64)> = const { Cell::new((0.0, 0.0, 0)) };
+    }
+    thread_local! {
+        pub(crate) static WHY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+        pub(crate) static STOPS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    pub(crate) fn why(f: impl FnOnce() -> String) { if std::env::var_os("RESTASK_WHY").is_some() { let w = f(); WHY.with(|c| *c.borrow_mut() = w); } }
+    pub(crate) fn askonly() -> bool { std::env::var_os("RESTASK_ASKONLY").is_some() }
+    pub(crate) fn off() -> bool { std::env::var_os("RESTASK_OFF").is_some() }
+    pub(crate) fn genr() -> bool { std::env::var_os("RESTASK_GEN").is_some() }
+    pub(crate) fn all() -> bool { std::env::var_os("RESTASK_ALL").is_some() }
+    pub(crate) fn line(f: impl FnOnce() -> String) {
+        let l = f();
+        if l.starts_with("SPLIT") { return; }
+        if let Some(p) = std::env::var_os("RESTASK_LOG") {
+            use std::io::Write as _;
+            let who = std::thread::current().name().unwrap_or("?").to_owned();
+            let who = std::env::var("NEXTEST_TEST_NAME").unwrap_or(who);
+            if let Ok(mut h) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+                let _ = h.write_all(format!("{who}\t{l}\n").as_bytes());
+            }
+        }
+    }
+    pub(super) fn rest(r: &super::Read, f: impl FnOnce() -> String) {
+        if !matches!(r, super::Read::Clear) { line(|| format!("REST {r:?} {}", f())); }
+    }
+    pub(crate) fn take(secs: f64) {
+        let h = HEAD.with(|c| c.replace((0.0, 0.0)));
+        let r = REST.with(|c| c.replace((0.0, 0.0, 0)));
+        line(|| format!("HEADS {:?}", HP.with(|c| c.replace([0.0; 6]))));
+        line(|| format!("Q {secs:.6} {:.6} {:.6} {:.6} {:.6} {}", h.0, h.1, r.0, r.1, r.2));
+    }
 }
 
 #[cfg(test)]

@@ -3061,9 +3061,12 @@ impl Sweep {
                     // the walk's crossing where it proves one, else the held
                     // refusal, which no certification of the walk's lifts.
                     if let Some(r) = asked {
+                        part_distance::meas::line(|| format!("ASK {:?}", r).chars().take(300).collect());
                         held.get_or_insert(r);
                     }
+                    if part_distance::meas::askonly() { receipt.discharged += 1; continue; }
                 }
+                if injective && part_distance::meas::askonly() { receipt.discharged += 1; continue; }
                 if injective && x.face == y.face && !matches!(x.surface, Surface::Nurbs(_)) {
                     // **Injective by its carrier's kind**: one leaf, never
                     // subdivided. A free-form face, whole or trimmed, is
@@ -9158,6 +9161,7 @@ pub fn embedded<
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
+    let t0 = std::time::Instant::now();
     let lane = ClearanceLane::<T>::certified();
     let side = Side {
         body: of.body(),
@@ -9208,6 +9212,7 @@ pub fn embedded<
                 .into(),
         )
     });
+    part_distance::meas::take(t0.elapsed().as_secs_f64());
     let verdict = match report.verdict {
         BoundVerdict::Holds => Embedding::Embedded,
         BoundVerdict::Violated(crossing) => Embedding::Crosses(crossing),
@@ -9217,6 +9222,7 @@ pub fn embedded<
             unreachable!("the strict question has no upper bound")
         }
     };
+    part_distance::meas::line(|| format!("V {verdict:?}").chars().take(260).collect());
     EmbeddingReport {
         verdict,
         receipt: report.receipt,

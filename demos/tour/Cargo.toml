@@ -147,3 +147,8 @@ opt-level = 1
 # outside it, reads them as a caller would.
 [lints.clippy]
 disallowed_methods = "allow"
+
+[profile.release.package.editor-core]
+opt-level = 1
+[profile.release.package.pncad]
+opt-level = 1
