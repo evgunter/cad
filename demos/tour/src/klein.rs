@@ -18,18 +18,18 @@
 //!   two annular caps: seven surface runs, each appearing twice (once
 //!   per wall face), all exact analytic surfaces.
 //! - the **top loop** — the handle that carries the neck over the top
-//!   and back down INTO the bulb — is ONE `sweep_body` of the annular
-//!   cross-section along the loop's whole spine: a 270° arc over the
-//!   top, then a 90° arc turning back onto the bottle's axis, joined
-//!   tangent as four rational quarter arcs of one curve. Two planar
-//!   caps and eight rational NURBS walls (finding 5).
+//!   and back down INTO the bulb — is ONE `path_sweep` of the annular
+//!   cross-section along the loop's whole spine: a 270° turn over the
+//!   top, then a 90° turn back onto the bottle's axis, tangent where
+//!   they meet. Two planar caps and eight torus walls, all exact
+//!   (finding 5).
 //!
 //! The two bodies MEET on two annular faces, each of the loop's caps
 //! flat on the bulb's rim it meets (finding 11).
-//! They are not joined, because nothing in the kernel can join them
+//! They are not joined, because the kernel does not yet finish the join
 //! (wall 3). The loop's descent passes THROUGH the bulb's cone wall
-//! with no hole cut in it, because nothing in the kernel can cut it
-//! (wall 4) — which is, by luck, exactly how the classic picture is
+//! with no hole cut in it, because the kernel does not yet finish the
+//! cut (wall 4) — which is, by luck, exactly how the classic picture is
 //! drawn, but it is a refusal and not a choice.
 //!
 //! # Why the construction has this shape
@@ -108,30 +108,24 @@
 //!    the partial revolve the open rim's ends meet the cut faces, where
 //!    an open chain's curved link has no built end (`UnsupportedChain`
 //!    on the rim arc, wall 2).
-//! 4. **Neither join can finish** (walls 3, 4). Both get through the
-//!    join, the bulb's cone sectioned by the loop's spline walls. The
-//!    `union` stops describing a quarter of the neck's rim, whose spline
-//!    wall is tangent to the neck's cylinder at one end of it
-//!    (`wall3_pinned`); the `subtract` sorts its pieces and stops at the
-//!    interior-loop guard, which cannot rule out a loop between the
-//!    neck's cylinder and a loop wall tangent to it along the rim, or at
-//!    ε 1e-12 at its volume (`wall4_pinned`). So the bottle cannot be one body, and the
-//!    self-intersection — the neck piercing the bulb, the one place a
-//!    Klein bottle MUST cross itself in 3-space — cannot be trimmed.
-//! 5. **The loop is ONE swept body** (walls 5 and 8, both retired).
-//!    The sweep carries the annulus, two `circle`s, around the U-turn —
-//!    its stacking statement is the loft's fold over adjacent station
-//!    pairs, each decided against both its sections' normals (issue
-//!    368). Its mesh was wall 8 (the C0 knot its walls carried, which
-//!    the mesher refused until #5499 cut along it; the sweep now cuts
-//!    each wall at its sub-arc joints, so no wall carries one); its tier-3 sign
-//!    was wall 5 (the sign walk stopped at the quadrature's reporting
-//!    budget until the walk refined past it).
-//!
-//!    The walls are rational, so the loop's volume is a certified
-//!    ENCLOSURE — a bracket at the default ε. [`stops`] holds it, and
-//!    the mesh's volume, to Pappus's A·L within a stated discretization
-//!    allowance.
+//! 4. **Neither join can finish** (walls 3, 4). Both are joined,
+//!    described and pass the result gate, and both stop at the
+//!    interior-loop guard, on one pair: the inner wall's neck→flare
+//!    blend against the loop's outer wall over the top, a torus each
+//!    ([`join_pinned`]). The two FACES are nowhere near each other, the
+//!    blend ending below the neck and the loop's wall starting on the
+//!    neck's rim. The guard reads the two whole tori, which between the
+//!    faces come within 0.40 mm of a tangency, at a saddle, and the
+//!    march of their section runs out of its cell budget. So the bottle
+//!    cannot be one body, and the self-intersection — the neck piercing
+//!    the bulb, the one place a Klein bottle MUST cross itself in
+//!    3-space — cannot be trimmed.
+//! 5. **The loop is ONE exact body** (walls 5, 8 and 9, all retired). Its
+//!    spine is two arcs in one plane, and `path_sweep` turns the annulus
+//!    along them, so every wall is a torus of the authored radii and its
+//!    volume is Pappus's A·L to rounding. No station count, degree or
+//!    fit enters it. The one-call hollow ring (finding 7) is the same
+//!    annulus turned all the way round.
 //! 6. **`tube_along_arc` WAS solid-only — RETIRED by VERBS-TUBEWALL.**
 //!    The torus door took a `minor_radius` and no wall, so a hollow
 //!    tube had to be re-said as a revolve of an annulus and gave up
@@ -204,16 +198,12 @@
 //!     Any predicate whose certified lane is "same `SurfaceKey`" —
 //!     M9-2's chart-region rule is the live example — sees two charts
 //!     where the model has one. [`stops`] pins the whole picture.
-//! 11. **The loop's spine is written out by hand.** The spine is the
-//!     two arcs as four rational quarter arcs, end tangents exactly
-//!     +z and −z, so the caps lie flat on the rims they meet. No public
-//!     door composes it: `NurbsCurve3::interpolate` takes no end
-//!     derivatives, and nothing joins two exact arcs into one path, so
-//!     the scene writes the rational control net itself
-//!     ([`exact_spine`]). The sweep carries the start frame along the
-//!     half turn station to station (`crates/sweep/README.md`
-//!     `[sweep.frame]`), so the end tangent being the start's reversed
-//!     asks nothing of it.
+//! 11. **The loop leaves the neck exactly along it.** A turn starts the
+//!     section moving along its own normal, so each wall of the loop is a
+//!     torus whose centre lies in the rim's plane and whose tube has the
+//!     neck wall's radius, bit for bit: the two walls are tangent all the
+//!     way round the rim. The same holds where the loop lands on the
+//!     inner tube, its far end placed to rounding. [`stops`] asserts both.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -221,18 +211,17 @@ use core::f64::consts::PI;
 use pncad::topo::LeafBody as _;
 
 use pncad::authoring::{p2, v2, validated};
-use pncad::geom::NurbsCurve3;
-use pncad::geom_core::{KnotVector, Point3, RigidMotion, Tol, Turns, UnitVec3};
+use pncad::geom_core::{Point3, RigidMotion, Tol, Turns, UnitVec3, Vec3};
 use pncad::prelude::{ConstructedLoop, Open, Start, SurfaceKindSet, circle, query};
 use pncad::prelude::{Convexity, SurfaceKind};
 use pncad::profile::SketchPlane;
 use pncad::sweep::blend::{BlendError, fillet_edges};
-use pncad::sweep::{LoftError, Revolution, RevolveAxis, revolve, sweep_body};
+use pncad::sweep::{PathLeg, Revolution, RevolveAxis, path_sweep, revolve};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, Body, BooleanError, BooleanOp, EdgeKey, PairRefusalSite};
+use pncad::topo::{AtRestBody, Body, BooleanError, BooleanOp, EdgeKey, PairRefusalSite, Surface};
 
 use crate::booleans::finished;
-use crate::scalar::{Scalar, frame_across};
+use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
 
 // ---------------------------------------------------------------
@@ -268,21 +257,7 @@ pub const RLOOP: f64 = 1.20;
 const SWEEP_OVER: f64 = 1.5 * PI;
 /// The 90° arc, turning back onto the bottle's axis.
 const SWEEP_IN: f64 = 0.5 * PI;
-/// Stations the loop's sweep places along its spine, and the skin's
-/// degree through them. The volume does not choose them: tier 3
-/// decides the loop's sign at every station count from 9 to 65, at
-/// v-degree 2 and 3, with two or 4, 8 or 16 arcs a wall, at ε = 1e-6,
-/// 1e-9 and 1e-12 (its tests' `loop_volume_grid` pins a grid of it). The mesher
-/// does. Meshing at the stop's δ was measured on the loop's earlier
-/// section, four quarter arcs a wall: every station count from 9 to 19
-/// at v-degree 2 meshed, and so did 13 at v-degree 3; 21 at v-degree 2
-/// refused `CertificateExceeded`
-/// (`work/tesslane/a-quarter-arc-swept-annulus-exceeds-its-triangle-certificate`).
-/// The `circle` loop is meshed at this setting only.
-const STATIONS: usize = 13;
-const V_DEGREE: usize = 2;
-/// The stop's mesh tolerance — the δ the loop's neighbourhood was
-/// measured at.
+/// The stop's mesh tolerance.
 const DELTA: f64 = 1e-2;
 
 /// The meridian's derived geometry, in sketch coordinates
@@ -495,44 +470,9 @@ fn into_arc(m: &Meridian, psi: f64) -> (f64, f64) {
     (RLOOP * (1.0 + psi.cos()), m.z_tube + RLOOP * psi.sin())
 }
 
-/// The top loop's whole spine: the two tangent arcs as four rational
-/// quarter arcs (degree 2, weights 1, √½, 1), so its end tangents are
-/// exactly +z and −z.
-pub fn exact_spine(m: &Meridian) -> NurbsCurve3<f64> {
-    let (top_c, tube_c) = ((RLOOP, ZTOP), (RLOOP, m.z_tube));
-    // The quarter points, written as the numbers they are, so the end
-    // tangents carry no trig residue.
-    let on = [
-        (0.0, ZTOP),
-        (RLOOP, ZTOP + RLOOP),
-        (2.0 * RLOOP, ZTOP),
-        (RLOOP, ZTOP - RLOOP),
-        (0.0, m.z_tube),
-    ];
-    // A quarter arc's middle control point is the corner of the square
-    // its two ends and its centre span.
-    let corner = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| (a.0 + b.0 - c.0, a.1 + b.1 - c.1);
-    let centres = [top_c, top_c, top_c, tube_c];
-    let mut ctrl = vec![on[0]];
-    for k in 0..4 {
-        ctrl.push(corner(on[k], on[k + 1], centres[k]));
-        ctrl.push(on[k + 1]);
-    }
-    let w = core::f64::consts::FRAC_1_SQRT_2;
-    NurbsCurve3::new(
-        KnotVector::clamped(vec![0., 0., 0., 1., 1., 2., 2., 3., 3., 4., 4., 4.], 2)
-            .expect("four quarter-arc spans"),
-        ctrl.into_iter()
-            .map(|(x, z)| Point3::new(x, 0.0, z))
-            .collect(),
-        vec![1., w, 1., w, 1., w, 1., w, 1.],
-    )
-    .expect("the exact spine is a valid NURBS")
-}
-
 /// The tube's annular cross-section, the meridian's two wall radii
 /// about `(cx, 0)` in its sketch plane.
-fn annulus<S: Scalar>(m: &Meridian, cx: f64, tol: Tol) -> Vec<ConstructedLoop<S>> {
+pub fn annulus<S: Scalar>(m: &Meridian, cx: f64, tol: Tol) -> Vec<ConstructedLoop<S>> {
     [m.ro, m.ri]
         .into_iter()
         .map(|r| {
@@ -545,116 +485,82 @@ fn annulus<S: Scalar>(m: &Meridian, cx: f64, tol: Tol) -> Vec<ConstructedLoop<S>
         .collect()
 }
 
-/// `section` swept along `spine` by `sweep_body` at `stations`
-/// stations and v-degree `v_degree`, from the world frame at the
-/// spine's start turned onto its start tangent ([`frame_across`]). The
-/// spine is `f64` data, so its start point and tangent are constants
-/// and enter `S` as such; the section is drawn at `S`.
-pub fn swept_loop<S: Scalar>(
-    spine: &NurbsCurve3<f64>,
-    section: &[ConstructedLoop<S>],
-    stations: usize,
-    v_degree: usize,
-    tol: Tol,
-) -> Result<Body<S>, LoftError> {
-    let (t0, _) = spine.domain();
-    let (start, tangent) = spine.ders1(t0);
-    // from_f64: owed(sweep-body-makes-every-caller-derive-its-start-frame) — the start point and
-    //   tangent of an f64 path, constants as the path is
-    let place = frame_across(start.map(S::from_f64), tangent.map(S::from_f64), tol);
-    sweep_body::<S>(
-        section,
-        SketchPlane::from_frame(place),
-        spine,
-        stations,
-        v_degree,
+/// **The top loop**: the annulus on the neck's top rim, turned 270° over
+/// the top about an axis one `RLOOP` to its +x side, then 90° back about
+/// one the same distance to the other side, which lands it on the inner
+/// tube's rim. Each axis is written in the section's own coordinates,
+/// where the second one lies at −x because the first turn has carried the
+/// section round.
+fn top_loop<S: Scalar>(m: &Meridian, tol: Tol) -> AtRestBody<S> {
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
+    let turn = |x: f64, dir: f64, angle: f64| PathLeg::Turn {
+        axis: RevolveAxis {
+            origin: p2::<S>(x, 0.0),
+            dir: v2::<S>(0.0, dir),
+        },
+        angle: S::from_f64(angle),
+    };
+    let rim = RigidMotion::translation(Vec3::new(
+        S::from_f64(0.0),
+        S::from_f64(0.0),
+        S::from_f64(ZTOP),
+    ))
+    .expect("the neck's top rim is a finite height");
+    let section = validated(SketchPlane::from_frame(rim), annulus::<S>(m, 0.0, tol), tol)
+        .expect("the annulus validates");
+    let swept = path_sweep(
+        &section,
+        &[turn(RLOOP, 1.0, SWEEP_OVER), turn(-RLOOP, -1.0, SWEEP_IN)],
         tol,
     )
-    .map(|l| l.body.into_body())
+    .expect("the annulus turns along the loop's two arcs");
+    finished("the loop", swept.body, tol)
 }
 
-/// The bottle: the bulb and the loop, each finished, and the spine the
-/// loop was swept along.
+/// The bottle: the bulb and the loop, each finished.
 pub struct Bottle<S: Scalar> {
     pub bulb: AtRestBody<S>,
     pub top: AtRestBody<S>,
-    pub spine: NurbsCurve3<f64>,
 }
 
 pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
     let m = meridian();
-    let spine = exact_spine(&m);
-    let top = swept_loop::<S>(&spine, &annulus::<S>(&m, 0.0, tol), STATIONS, V_DEGREE, tol)
-        .expect("the annulus sweeps along the loop's whole spine");
     Bottle {
         bulb: finished(
             "the bulb",
             bulb(band::<S>(&m, tol), Revolution::Full, tol),
             tol,
         ),
-        top: finished("the loop", top, tol),
-        spine,
+        top: top_loop(&m, tol),
     }
 }
 
-/// Wall 3's pinned refusal: the union is joined and one of its edges
-/// cannot be described. The edge is a quarter of the neck's rim, between
-/// the neck's cylinder and a spline wall of the loop that crosses it
-/// along the quarter and is tangent to it at one end, so the certificate's
-/// transversality tube holds zero there. Shared with
-/// `verbs_gate_r1_probes`, so the two cannot drift.
-pub fn wall3_pinned(e: &BooleanError) -> bool {
-    use pncad::geom_brep::{CertCheck, CertifyError};
-    use pncad::topo::EulerOpError;
-    let BooleanError::EdgeUndescribed {
-        edge,
-        cause: Some(cause),
-        fitted: false,
+/// The two joins' one pinned refusal, walls 3 (`Union`) and 4
+/// (`Subtract`): the result is joined, described and gated, and the
+/// interior-loop guard cannot read the section of the bulb's inner
+/// neck→flare blend with a wall of the loop (findings entry 4). Shared
+/// with `verbs_gate_r1_probes`, so the two cannot drift.
+pub fn join_pinned<S: Scalar>(e: &BooleanError, op: BooleanOp, bulb: &Body<S>) -> bool {
+    let BooleanError::CurvedPairUnsupported {
+        op: Some(refused),
+        site: PairRefusalSite::InteriorLoopGuard,
+        face,
+        kind: SurfaceKind::Torus,
+        other_kind: SurfaceKind::Torus,
         ..
     } = e
     else {
         return false;
     };
-    format!("{edge:?}") == "EdgeKey(59v3)"
-        && matches!(
-            **cause,
-            EulerOpError::DescriptionUncertified {
-                error: CertifyError::Escalated {
-                    check: CertCheck::TransversalityTube,
-                    ..
-                },
-                ..
-            }
-        )
-}
-
-/// Wall 4's pinned refusal. At 1e-6 and 1e-9 the difference is joined,
-/// described and sorted, and the interior-loop guard stops on the neck's
-/// cylinder and a spline wall of the loop, which touches that cylinder's
-/// carrier past the rim the neck's face ends at. At 1e-12 it is built, and
-/// its volume stops on a face under a trim image past the trimmed lane's
-/// span limit, once for each of its two solids: the bulb is a thin wall
-/// and the loop a hollow tube, so the cut takes a ring out of the wall and
-/// leaves the disc inside the tube's bore loose. A disc whose role is
-/// unread would stay filed under the bulb's solid, and stop once.
-pub fn wall4_pinned(e: &BooleanError, tol: Tol) -> bool {
-    if tol.eps() <= 1e-12 {
-        let shown = format!("{e:?}");
-        matches!(e, BooleanError::ResultInvalid { .. })
-            && shown.matches("VolumeUncomputable").count() == 2
-            && shown.matches(crate::lily::SPAN_LIMIT).count() == 2
-    } else {
-        matches!(
-            e,
-            BooleanError::CurvedPairUnsupported {
-                op: Some(BooleanOp::Subtract),
-                site: PairRefusalSite::InteriorLoopGuard,
-                kind: SurfaceKind::Cylinder,
-                other_kind: SurfaceKind::Nurbs,
-                ..
-            }
-        )
-    }
+    // The inner wall's blend is the torus with the wider tube; the bulb's
+    // other tori have tubes of `RF − WALL/2` and `RRIM ± WALL/2`.
+    let blend = matches!(
+        bulb.face_surface(*face),
+        Ok(Surface::Torus { ring, .. })
+            if (ring.minor_radius().f() - (RF + WALL / 2.0)).abs() < 1e-9
+    );
+    *refused == op && blend
 }
 
 /// Every edge of `body` whose two faces are a cone and a cylinder
@@ -765,61 +671,28 @@ fn lever_arm<S: Scalar>(body: &Body<S>, edge: EdgeKey) -> f64 {
 /// The bottle stop.
 pub fn stops(tol: Tol) -> Vec<TourStop> {
     let m = meridian();
-    let Bottle { bulb, top, spine } = bottle::<f64>(tol);
+    let Bottle { bulb, top } = bottle::<f64>(tol);
 
-    // The loop's volume in the continuum is the annulus times the
-    // spine length (Pappus: a planar spine, the section's centroid ON
-    // it and the section symmetric about its plane), A·L with
-    // L = RLOOP·2π. The swept body is not that continuum: the skin
-    // interpolates STATIONS sections, evenly spaced Δ = 2π/(STATIONS−1)
-    // around the spine, so its volume differs from A·L by the
-    // discretization. The ALLOWANCE is the chordal deficit of the
-    // station polygon, 1 − sin(Δ/2)/(Δ/2) — the length the coarsest
-    // approximation through those stations would lose, which the skin
-    // improves on — applied on both sides, since an interpolant may
-    // also overshoot. Measured inside it: every setting of the
-    // neighbourhood at STATIONS sits 0.13–0.32 % under A·L. Outside
-    // it: a loop whose over arc is bulged 0.15 m mid-span reads +1.97 %.
+    // The loop's volume is the annulus's area times the spine's length
+    // (Pappus: a planar spine, the section's centroid ON it and the
+    // section symmetric about its plane), A·L with L = RLOOP·2π.
     let ring = PI * (m.ro.powi(2) - m.ri.powi(2));
     let pappus = ring * RLOOP * (SWEEP_OVER + SWEEP_IN);
-    let half_step = PI / (STATIONS as f64 - 1.0);
-    let allowance = pappus * (1.0 - half_step.sin() / half_step);
-    let (band_lo, band_hi) = (pappus - allowance, pappus + allowance);
-    // The kernel's reading is a certified ENCLOSURE (the walls are
-    // rational): a number with its half-width where the printed
-    // precision is met, the narrowest bracket it reached where it is
-    // not. The body's true volume is in it AND in the band, so the two
-    // must meet.
-    let e = pncad::topo::validate_geometric_certificate(&top, tol)
-        .unwrap_or_else(|e| panic!("the loop's tier 3 refused: {e:?}"))
-        .measure(crate::printed())
+    let measured = pncad::topo::mass_properties(&top, tol, crate::printed())
         .unwrap_or_else(|refusal| panic!("the loop's mass properties: {refusal}"))
-        .enclosure
-        .enclosure();
-    let (v_lo, v_hi) = (e.volume_lo, e.volume_hi);
+        .enclosure;
+    let (v, pad) = (measured.volume, measured.volume_pad);
     assert!(
-        v_lo <= band_hi && band_lo <= v_hi,
-        "the loop's certified enclosure [{v_lo}, {v_hi}] misses Pappus's A·L = {pappus} \
-         ± its discretization allowance {allowance:e}"
+        (v - pappus).abs() <= pad + 1e-12 * pappus && pad <= 1e-12 * pappus,
+        "the loop's volume {v} ± {pad:e} is Pappus's A·L = {pappus} to rounding"
     );
-    // The enclosure is wide at the default ε, so the band's teeth are
-    // the mesh: inscribed, so it reads at most the body's volume, and a
-    // loop that is not the authored one leaves the band.
-    let v_mesh = pncad::mesh::validate::signed_volume(
-        &pncad::mesh::tessellate(&top, DELTA, tol).expect("the loop meshes at the stop's δ"),
-    );
-    assert!(
-        band_lo <= v_mesh && v_mesh <= band_hi,
-        "the loop's mesh volume {v_mesh} is outside Pappus's A·L = {pappus} ± {allowance:e}: \
-         the swept body is not the authored loop"
-    );
-    // The census: two annular caps and four quarter-turn walls per
-    // side, each circle's two half turns cut at their sub-arc joints —
-    // a hollow tube, so one handle.
+    // The census: two annular caps, and for each of the two turns one
+    // wall per half circle of the section — a hollow tube, so one
+    // handle.
     let census = euler_counts(&top);
     assert_eq!(
         (census.v, census.e, census.f, census.r, census.s, census.h()),
-        (16, 24, 10, 2, 1, Ok(1)),
+        (12, 20, 10, 2, 1, Ok(1)),
         "the loop is one genus-1 shell of 10 faces; got {census:?}"
     );
 
@@ -839,7 +712,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let cylinders: Vec<(Point3<f64>, f64)> = bulb
         .described_surfaces()
         .filter_map(|(_, s)| match s {
-            pncad::topo::Surface::Cylinder { frame, radius, .. } => {
+            Surface::Cylinder { frame, radius, .. } => {
                 let origin = frame.origin();
                 Some((origin, radius.get()))
             }
@@ -859,48 +732,42 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         4,
         "each run anchors its own chart origin; got {origins:?}"
     );
-    // Findings entry 11, measured on the body: each cap is a plane
-    // through its spine end, normal to the axis the end tangent lies
-    // on, holding the meridian's two wall radii — so the cap is flat on
-    // the bulb's rim it meets.
-    let (t0, t1) = spine.domain();
-    let ends = [spine.ders1(t0), spine.ders1(t1)];
-    let caps: Vec<(Point3<f64>, pncad::geom_core::Vec3<f64>)> = top
-        .described_surfaces()
-        .filter_map(|(_, sf)| match sf {
-            pncad::topo::Surface::Plane { frame, .. } => {
-                let (origin, normal) = (frame.origin(), frame.axis());
-                Some((origin, normal))
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(caps.len(), 2, "the loop has two planar caps");
-    for (end, d) in &ends {
-        let (origin, normal) = caps
-            .iter()
-            .copied()
-            .find(|(o, _)| (*o - *end).norm() < 1e-12)
-            .unwrap_or_else(|| panic!("no cap sits on the spine end {end:?}: {caps:?}"));
-        let cap_tilt = (normal.x.hypot(normal.y) / normal.norm()).asin();
+    // Findings entry 11, measured on the body: the loop's ends stand on
+    // the two rims, and each wall there is tangent to the bulb's cylinder
+    // all the way round.
+    let wall_radii: Vec<u64> = cylinders.iter().map(|(_, r)| r.to_bits()).collect();
+    for (z, what) in [(ZTOP, "the neck's rim"), (m.z_tube, "the inner tube's rim")] {
+        let flat = |v: Vec3<f64>| v.x.hypot(v.y) <= 1e-12 * v.norm();
         assert!(
-            cap_tilt < 1e-12 && d.x == 0.0 && d.y == 0.0,
-            "the cap at {origin:?} is tilted {cap_tilt:e} rad off the rim it meets, at a \
-             spine end whose tangent is {d:?}"
+            top.described_surfaces().any(|(_, s)| matches!(
+                s,
+                Surface::Plane { frame, .. }
+                    if (frame.origin() - Point3::new(0.0, 0.0, z)).norm() < 1e-12
+                        && flat(frame.axis())
+            )),
+            "no cap of the loop lies flat on {what}, on the bottle's axis"
         );
-        for p in top
-            .vertex_points()
-            .map(|(_, p)| p)
-            .filter(|p| (*p - origin).dot(normal).abs() < 1e-12)
-        {
-            let r = (p - origin).norm();
-            assert!(
-                (r - m.ro).abs() < 1e-12 || (r - m.ri).abs() < 1e-12,
-                "a cap vertex at radius {r} is on neither wall ({} / {})",
-                m.ro,
-                m.ri
-            );
-        }
+        // A torus is tangent to a cylinder along a whole circle of it
+        // where its own centre is in the circle's plane, one major radius
+        // from the cylinder's axis, its axis square to that radius and to
+        // the cylinder's, and its tube has the cylinder's radius.
+        let tangent = top
+            .described_surfaces()
+            .filter(|(_, s)| {
+                matches!(
+                    s,
+                    Surface::Torus { frame, ring }
+                        if (frame.origin() - Point3::new(RLOOP, 0.0, z)).norm() < 1e-12
+                            && frame.axis().x.hypot(frame.axis().z) < 1e-12
+                            && ring.major_radius().to_bits() == RLOOP.to_bits()
+                            && wall_radii.contains(&ring.minor_radius().to_bits())
+                )
+            })
+            .count();
+        assert_eq!(
+            tangent, 2,
+            "the loop's two walls at {what} are tangent to the tube's two all round"
+        );
     }
 
     // The self-intersection is REAL and it is where a Klein bottle
@@ -921,21 +788,20 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let story = "a Klein bottle — as a THIN 3-manifold, because a 2-manifold sheet is not a \
                  body this kernel holds. The bulb (neck, flare, the wide rim it turns back \
                  on, and the straight tube coming back up through that rim's hole) is ONE \
-                 full revolve of ONE meridian band; the loop over the top is ONE sweep \
-                 of the annulus along its whole U-turn spine. The two MEET on annular \
+                 full revolve of ONE meridian band; the loop over the top is ONE exact \
+                 sweep of the annulus along its two arcs. The two MEET on annular \
                  faces, each cap flat on the bulb's rim, \
-                 and they cannot be joined: union and subtract both stop where half of the \
-                 loop's start-cap rim lies on the bulb's neck cylinder, a circle the curved \
-                 pierce door does not take. The neck passes through the flare uncut for that \
-                 reason";
+                 and they cannot be joined: union and subtract both stop at the guard \
+                 against a section loop no edge meets, on two torus walls that stand apart \
+                 but whose whole tori come near a tangency. The neck passes through the flare uncut \
+                 for that reason";
     vec![TourStop {
         name: "klein",
         caption: "Klein bottle — two bodies the kernel cannot join".to_string(),
         montage: true,
         story,
-        ops: "revolve(Full) of a filleted meridian band + sweep_body of an annulus \
-              (two circles) along a U-turn spine of four rational quarter arcs, \
-              from the world frame turned onto its start tangent; \
+        ops: "revolve(Full) of a filleted meridian band + path_sweep of an annulus \
+              (two circles) along two tangent turns, 270° and 90°; \
               NO boolean, NO shell — see klein::wall_probes",
         delta: DELTA,
         note: Some(format!(
@@ -943,16 +809,15 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              tube diameter by construction (centre radius R + RRIM = {:.3}, minor radii \
              {:.3}/{:.3}). Every blend in the bulb is an ARC IN THE MERIDIAN, exact and \
              free, and `fillet_edges` rolls the same blend on the sharp band. The loop's \
-             certified volume [{v_lo:.6}, {v_hi:.6}] m^3 and mesh volume {v_mesh:.6} meet \
-             Pappus's ring area {ring:.6} m^2 times spine length = {pappus:.6} within its \
-             {:.2}% discretization allowance. Its caps lie flat on the neck's and \
-             the inner tube's rims: the spine's end tangents are exactly +z and −z",
+             walls are tori of the authored radii: its volume {v:.9} m^3 is Pappus's ring \
+             area {ring:.6} m^2 times spine length to rounding. Its caps lie flat on the \
+             neck's and the inner tube's rims, and its walls are tangent to theirs all \
+             the way round",
             2.0 * R,
             WALL,
             R + RRIM,
             RRIM + WALL / 2.0,
             RRIM - WALL / 2.0,
-            100.0 * allowance / pappus,
         )),
         // The whole model is symmetric about the world xz-plane, so
         // that plane is the ONE camera to avoid: from it the loop
@@ -993,7 +858,6 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     let Bottle {
         bulb: bulb_body,
         top,
-        ..
     } = bottle::<S>(tol);
 
     // ONE question asked of two bodies, and the pair is the finding:
@@ -1098,15 +962,14 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     );
 
     // Wall 3: the bottle is ONE surface. Its two bodies meet on
-    // annular faces — the REST mate — and the union refuses past the
-    // join, describing the neck's rim against a wall tangent to it at
-    // one end of the edge.
+    // annular faces — the REST mate — and the union is built, then
+    // refused by the interior-loop guard.
     crate::walls::join_wall(
         "bottle",
         3,
         "join the loop to the bulb (annular mate)",
         pncad::topo::union(&bulb_body, &top, tol),
-        wall3_pinned,
+        |e| join_pinned(e, BooleanOp::Union, &bulb_body),
         "make the bottle a single body",
     );
 
@@ -1118,13 +981,12 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         4,
         "cut the flare where the descending neck passes through it",
         pncad::topo::subtract(&bulb_body, &top, tol),
-        |e| wall4_pinned(e, tol),
+        |e| join_pinned(e, BooleanOp::Subtract, &bulb_body),
         "trim the self-intersection instead of letting the walls interpenetrate",
     );
 
-    // Wall 5 — RETIRED. The scene's loop is swept with `circle`
-    //      sections, and the tour's gate holds it to tier 3 at each ε
-    //      row the tour runs, so no probe repeats it.
+    // Wall 5 — RETIRED. The tour's gate holds the scene's loop to tier 3
+    //      at each ε row the tour runs, so no probe repeats it.
 
     // Wall 6 (RE-BASELINED by VERBS-RING): the one-call hollow ring —
     // what the loop would be if it closed on itself instead of
@@ -1233,15 +1095,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         );
     }
 
-    // Wall 8, RETIRED: the `circle` loop's mesh. A semicircle is not one
-    // rational Bézier, so its wall carried an interior knot of
-    // multiplicity = degree, a C0 crease the mesher refused by name
-    // (`work/tesslane/lofted-circle-sections-are-unmeshable-and-say-so-three-steps-late`);
-    // the sweep now cuts the wall there, one quarter turn a wall. The
-    // scene's own loop is that loop, and its stop meshes it at the
-    // stop's δ, so a regression reappears there.
-
-    // Wall 9, RETIRED: the loop sweeping along its exact spine. The
-    // scene's loop is that sweep (`bottle`), so a regression reappears
-    // there.
+    // Walls 8 and 9, RETIRED: the loop's mesh, and its sweep along its
+    // exact spine. The scene's loop is that sweep and its stop meshes it,
+    // so a regression reappears there.
 }
