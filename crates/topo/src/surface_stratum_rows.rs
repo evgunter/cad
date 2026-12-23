@@ -30,9 +30,8 @@ use geom::{Curve3, Surface};
 use geom_brep::{CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, SurfacePair};
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
-use crate::cell_region::{
-    CellRegion, Near, NearPiece, cell_region, lift_boundary, near_region_lifted,
-};
+use crate::cell_region::margin_rows::set_side;
+use crate::cell_region::{CellRegion, Near, NearPiece, cell_region, lift_boundary};
 use crate::clearance::{Within, head_level, head_on, piece_farthest_from_carrier, piece_off_plane};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::{Body, FaceKey};
@@ -586,7 +585,7 @@ fn placed<
     let piece = edge.piece(len);
     let stored = body.face(face).unwrap().surface().unwrap();
     let surface = geom_core::scalar_map::Reads::read_brackets(stored);
-    near_region_lifted(
+    set_side(
         body,
         face,
         (stored, &surface, &lift_boundary(body, face, band())),
