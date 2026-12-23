@@ -825,7 +825,7 @@ fn the_census_finds_each_touch() {
         let (words, touches) = arm(&body);
         assert_eq!(words, vec![], "{label}");
         assert!(touches.len() >= 2, "{label}: one a cap: {touches:?}");
-        let found = crate::validate_pseudomanifold(&body, &crate::ContactRecords::default(), tol())
+        let found = crate::validate_pseudomanifold(&body, &Default::default(), tol())
             .expect_err("unrecorded touches");
         let found: Vec<_> = found
             .iter()
