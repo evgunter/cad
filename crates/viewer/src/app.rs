@@ -2097,6 +2097,19 @@ impl ViewerApp {
         self.tools.undo_pending(self.session.committed_doc())
     }
 
+    /// **Why a step in `direction` would do nothing**, for its button:
+    /// `None` while an open editor holds something an undo takes back
+    /// first ([`Self::perform_batch`]), and otherwise the history's
+    /// answer ([`Refusal::nothing_to_step`]).
+    fn nothing_to_step(&self, direction: Step) -> Option<Refusal> {
+        let doc = self.session.committed_doc();
+        let taken = direction == Step::Undo
+            && (self.drafts.takes_undo() || self.tools.undo_loses(doc).is_some());
+        (!taken)
+            .then(|| Refusal::nothing_to_step(self.session.history(), direction))
+            .flatten()
+    }
+
     /// **Which document the session commits to, as a key**: its identity
     /// and where its history stands. Two keys differ when any op
     /// committed, stepped the history or replaced the document.
@@ -3090,7 +3103,7 @@ impl ViewerApp {
             // disabled rather than absent when they can do nothing: the
             // refusal the step would be answered with decides both
             // whether the button is live and what it says while it is
-            // not (`Refusal::nothing_to_step`). These two buttons are the
+            // not (`Self::nothing_to_step`). These two buttons are the
             // only hand that pushes `SessionOp::Undo` or
             // `SessionOp::Redo`, so a sentence they do not show is one no
             // reader ever meets — and the refusal names ITS OWN
@@ -3103,7 +3116,8 @@ impl ViewerApp {
                 } else {
                     (Step::Redo, SessionOp::Redo)
                 };
-                let blocked = Refusal::nothing_to_step(self.session.history(), direction)
+                let blocked = self
+                    .nothing_to_step(direction)
                     .map(|refusal| crate::shown(&refusal));
                 // An undo spent on what an editor holds says what goes.
                 let loses = (direction == Step::Undo)
