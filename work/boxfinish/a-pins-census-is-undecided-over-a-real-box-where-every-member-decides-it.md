@@ -2,13 +2,14 @@
 id: a-pins-census-is-undecided-over-a-real-box-where-every-member-decides-it
 kind: unit
 title: A round pin's finish is undecided over a real box on its radius, height or turn: its rim is read as an ellipse at the drive's scalar, and an edge's crossing with a plane is measured by subtracting its two ends
-status: review
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/a-turned-pins-census-over-a-real-box
 refs: [delete-the-box-scalar-sweep-leaf-switch, an-ellipse-of-equal-semi-axes-is-round-at-f64-and-not-at-the-symbolic-scalar]
 pr: 9898
+closed: 2026-12-23
 ---
 
 
@@ -80,3 +81,11 @@ ends. On a merge with the deletion the test row above passes in its
 - `an-ellipse-of-equal-semi-axes-is-round-at-f64-and-not-at-the-symbolic-scalar`.
 - `Crossings::reach` (`crates/topo/src/ray_walk.rs`) takes a reach back
   out of `at ± r`; the solid-rays lane has it.
+
+## Closed
+
+By PR 9898, as "Built" says. The pin and the bore of the test row certify
+on a merge with the deletion of the leaf switch, and `sweep`
+`a_pins_gate_decides_over_a_box` holds the gate to it on main. Deciding a
+rim's halves one curve costs a turned pin's gate seconds:
+`two-arcs-of-one-circle-find-their-shared-run-through-each-others-feet`.
