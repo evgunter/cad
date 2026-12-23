@@ -2589,7 +2589,8 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
                 | Unsettled::Reach
                 | Unsettled::KernelLimit,
             )
-            | MeetFault::Unsupported { .. } => Refused::Unread,
+            | MeetFault::Unsupported { .. }
+            | MeetFault::SurfaceUnread { .. } => Refused::Unread,
             MeetFault::Desync | MeetFault::Contradiction { .. } | MeetFault::Unwalked(_) => {
                 unreachable!("a ring path's plane crossing is a kernel fault: {fault:?}")
             }

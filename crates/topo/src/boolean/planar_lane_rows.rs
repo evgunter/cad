@@ -290,6 +290,32 @@ fn a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
     }
 }
 
+/// **At a sine of `10⁻⁴` the cubic refuses, and blames no operand**: the run
+/// from a fragment's start to its root, five thousand zero bands long, is not
+/// read against the trim (`face_reading::RUN_ACROSS_THE_TRIM`). Both solids
+/// are sound, so the refusal is the typed frontier.
+///
+/// Mutant: the unread run mapped to `InvalidInput`, red.
+#[test]
+fn a_cubic_prism_whose_run_the_trim_reading_does_not_read_blames_no_operand() {
+    use crate::boolean::BooleanError;
+    let [a, b] = prism_over_a_trim_edge(1e-4, 0.5, true);
+    for (what, got) in [
+        ("union", crate::union(&a, &b, Tol::witness())),
+        ("subtract", crate::subtract(&a, &b, Tol::witness())),
+        ("intersect", crate::intersect(&a, &b, Tol::witness())),
+    ] {
+        let got = got.map(|_| ());
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::CurvedPierceUnsupported { trim: None, .. })
+            ),
+            "{what}: {got:?}"
+        );
+    }
+}
+
 /// **A conic grazing a plane face inside its trim is split at the touch
 /// point**, as the graze net did (U4 §2.3: the planar lane's touch
 /// treatment). The unit cylinder wall's sheet over `u ∈ [−1, 1]`,

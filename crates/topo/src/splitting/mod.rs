@@ -234,9 +234,10 @@ fn window_reading(why: CrossWhy) -> CrossingReading {
             },
             MeetFault::Contradiction { readings } => CrossingReading::Fault(readings),
             MeetFault::Desync => CrossingReading::Fault("a carrier read by an arm not its own"),
-            MeetFault::Unsettled(_) | MeetFault::Unwalked(_) | MeetFault::Unsupported { .. } => {
-                CrossingReading::Unread
-            }
+            MeetFault::Unsettled(_)
+            | MeetFault::Unwalked(_)
+            | MeetFault::Unsupported { .. }
+            | MeetFault::SurfaceUnread { .. } => CrossingReading::Unread,
         },
     }
 }
