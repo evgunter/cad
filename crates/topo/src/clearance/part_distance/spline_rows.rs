@@ -14,6 +14,7 @@ use geom_core::{Band, Interval, Point3, RigidMotion, Tol, Vec3};
 use super::rows::on_body;
 use super::{PartAt, Read, STALL_CUTS, read_to_face};
 use crate::euler::{FaceSurface, MefSite, MevSite};
+use crate::spline_region::rows::{rect, ruled, sheet};
 use crate::{Body, FaceKey};
 
 fn tol() -> Tol {
@@ -24,138 +25,127 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
-/// A clamped knot vector of `degree` over `[0, 1]` with `inner` knots.
-fn knots(degree: usize, inner: &[f64]) -> KnotVector {
-    let mut all = vec![0.0; degree + 1];
-    all.extend(inner);
-    all.extend(vec![1.0; degree + 1]);
-    KnotVector::clamped(all, degree).unwrap()
+/// A clamped knot vector of `degree` over `[0, 1]`.
+fn knots(degree: usize) -> KnotVector {
+    let ends = [0.0, 1.0].map(|x| vec![x; degree + 1]);
+    KnotVector::clamped(ends.concat(), degree).unwrap()
 }
 
-/// **A spline patch ruled between two rows of one net**, `(points,
-/// weights)` each over the knots `ku`, linear across: a sheet of one face
-/// bounded by the two rows and the two rulings at their ends.
-struct Ruled {
-    ku: KnotVector,
-    rows: [Vec<Point3<f64>>; 2],
-    weights: Vec<f64>,
+/// The chart ruled along `v` between two rows of points and weights.
+fn between(rows: [Vec<Point3<f64>>; 2], weights: &[f64]) -> NurbsSurface<f64> {
+    let [low, high] = rows;
+    let n = low.len();
+    let control = low
+        .into_iter()
+        .zip(high)
+        .flat_map(|(a, b)| [a, b])
+        .collect();
+    let weights = weights.iter().flat_map(|w| [*w, *w]).collect();
+    NurbsSurface::new(knots(n - 1), knots(1), control, weights).unwrap()
 }
 
-impl Ruled {
-    fn sheet(&self, pose: &RigidMotion<f64>) -> (Body<f64>, FaceKey) {
-        let rows = self
-            .rows
-            .clone()
-            .map(|row| row.iter().map(|p| pose.transform_point(*p)).collect::<Vec<_>>());
-        let n = rows[0].len();
-        let control = (0..n).flat_map(|i| [rows[0][i], rows[1][i]]).collect();
-        let weights = self.weights.iter().flat_map(|w| [*w, *w]).collect();
-        let net = NurbsSurface::new(self.ku.clone(), knots(1, &[]), control, weights).unwrap();
-        let row = |k: usize| {
-            Curve3::Nurbs(Arc::new(
-                NurbsCurve3::new(self.ku.clone(), rows[k].clone(), self.weights.clone()).unwrap(),
-            ))
-        };
-        let ruling = |i: usize| {
-            Curve3::Nurbs(Arc::new(
-                NurbsCurve3::new(knots(1, &[]), vec![rows[0][i], rows[1][i]], vec![1.0; 2])
-                    .unwrap(),
-            ))
-        };
-        let mut body = Body::<f64>::new();
-        let seed = body.mvfs(rows[0][0], FaceSense::ALONG).unwrap();
-        let surface = body
-            .set_face_surface(
-                seed.face,
-                FaceSurface::New {
-                    surface: Surface::Nurbs(Arc::new(net)),
-                    sense: FaceSense::ALONG,
-                },
-            )
-            .unwrap();
-        let edge = |carrier, at: [f64; 2], along: [f64; 2]| EdgeCurveSpec {
-            description: EdgeDescriptionSpec::chart_image(
-                surface,
-                Pcurve::iso_line_for_tests(at, along).unwrap(),
-            ),
-            carrier,
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        // From the corner (0, 0): along the first row, and up the first
-        // ruling; then the second row, and the last ruling closes it.
-        let first = body
-            .mev(
-                MevSite::Lone {
-                    r#loop: seed.r#loop,
-                },
-                rows[0][n - 1],
-                edge(row(0), [0.0, 0.0], [1.0, 0.0]),
-                tol(),
-            )
-            .unwrap();
-        let up = body
-            .mev(
-                MevSite::Fan {
-                    he1: first.he_plus,
-                    he2: first.he_plus,
-                },
-                rows[1][0],
-                edge(ruling(0), [0.0, 0.0], [0.0, 1.0]),
-                tol(),
-            )
-            .unwrap();
-        let top = body
-            .mev(
-                MevSite::Fan {
-                    he1: up.he_minus,
-                    he2: up.he_minus,
-                },
-                rows[1][n - 1],
-                edge(row(1), [0.0, 1.0], [1.0, 0.0]),
-                tol(),
-            )
-            .unwrap();
-        body.mef(
-            MefSite::Chords {
-                he1: first.he_minus,
-                he2: top.he_minus,
-            },
-            edge(ruling(n - 1), [1.0, 0.0], [0.0, 1.0]),
-            FaceSurface::Shared {
-                key: surface,
+/// The whole of `chart`, one [`between`] made: a face bounded by the two
+/// rows and the two rulings at their ends, each edge the chart's own curve.
+fn whole(chart: &NurbsSurface<f64>) -> (Body<f64>, FaceKey) {
+    let n = chart.control().len() / 2;
+    let corner = |i: usize, k: usize| chart.control()[2 * i + k];
+    let curve = |points: Vec<Point3<f64>>, weights: Vec<f64>| {
+        let knots = knots(points.len() - 1);
+        Curve3::Nurbs(Arc::new(NurbsCurve3::new(knots, points, weights).unwrap()))
+    };
+    let row = |k: usize| {
+        let of = |i: usize| (corner(i, k), chart.weights()[2 * i + k]);
+        let (points, weights) = (0..n).map(of).unzip();
+        curve(points, weights)
+    };
+    let ruling = |i: usize| curve(vec![corner(i, 0), corner(i, 1)], vec![1.0; 2]);
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(corner(0, 0), FaceSense::ALONG).unwrap();
+    let surface = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Nurbs(Arc::new(chart.clone())),
                 sense: FaceSense::ALONG,
             },
+        )
+        .unwrap();
+    let edge = |carrier, at: [f64; 2], along: [f64; 2]| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(
+            surface,
+            Pcurve::iso_line_for_tests(at, along).unwrap(),
+        ),
+        carrier,
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    // From the corner (0, 0): along the first row, and up the first
+    // ruling; then the second row, and the last ruling closes it.
+    let first = body
+        .mev(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            corner(n - 1, 0),
+            edge(row(0), [0.0, 0.0], [1.0, 0.0]),
             tol(),
         )
         .unwrap();
-        (body, seed.face)
-    }
+    let up = body
+        .mev(
+            MevSite::Fan {
+                he1: first.he_plus,
+                he2: first.he_plus,
+            },
+            corner(0, 1),
+            edge(ruling(0), [0.0, 0.0], [0.0, 1.0]),
+            tol(),
+        )
+        .unwrap();
+    let top = body
+        .mev(
+            MevSite::Fan {
+                he1: up.he_minus,
+                he2: up.he_minus,
+            },
+            corner(n - 1, 1),
+            edge(row(1), [0.0, 1.0], [1.0, 0.0]),
+            tol(),
+        )
+        .unwrap();
+    body.mef(
+        MefSite::Chords {
+            he1: first.he_minus,
+            he2: top.he_minus,
+        },
+        edge(ruling(n - 1), [1.0, 0.0], [0.0, 1.0]),
+        FaceSurface::Shared {
+            key: surface,
+            sense: FaceSense::ALONG,
+        },
+        tol(),
+    )
+    .unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
+    (body, seed.face)
 }
 
 /// The unit square of `z = 0` on a cubic net that runs unevenly along `x`.
-fn square() -> Ruled {
+fn square() -> NurbsSurface<f64> {
     let x = [0.0, 0.1, 0.7, 1.0];
-    Ruled {
-        ku: knots(3, &[]),
-        rows: [0.0, 1.0].map(|y| x.map(|x| Point3::new(x, y, 0.0)).to_vec()),
-        weights: vec![1.0; 4],
-    }
+    between(
+        [0.0, 1.0].map(|y| x.map(|x| p(x, y, 0.0)).to_vec()),
+        &[1.0; 4],
+    )
 }
 
 /// The quarter of the unit cylinder about `z`, from `x` to `y`, one high.
-fn quarter() -> Ruled {
-    Ruled {
-        ku: knots(2, &[]),
-        rows: [0.0, 1.0].map(|z| {
-            vec![
-                Point3::new(1.0, 0.0, z),
-                Point3::new(1.0, 1.0, z),
-                Point3::new(0.0, 1.0, z),
-            ]
-        }),
-        weights: vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0],
-    }
+fn quarter() -> NurbsSurface<f64> {
+    let arc = |z: f64| vec![p(1.0, 0.0, z), p(1.0, 1.0, z), p(0.0, 1.0, z)];
+    between(
+        [arc(0.0), arc(1.0)],
+        &[1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0],
+    )
 }
 
 fn poses() -> [(&'static str, RigidMotion<f64>); 2] {
@@ -178,8 +168,16 @@ enum Part {
     Curve([Point3<f64>; 3]),
 }
 
-fn read(ruled: &Ruled, part: &Part, pose: &RigidMotion<f64>) -> Read {
-    let (body, face) = ruled.sheet(pose);
+/// A chart, and the face a row makes of it.
+type Face<'a> = (
+    &'a NurbsSurface<f64>,
+    &'a dyn Fn(&NurbsSurface<f64>) -> (Body<f64>, FaceKey),
+);
+
+/// `part` read against the face made of `chart`, both moved by
+/// `pose`.
+fn read((chart, face_of): Face<'_>, part: &Part, pose: &RigidMotion<f64>) -> Read {
+    let (body, face) = face_of(&chart.map_points(|q| pose.transform_point(q)));
     let p = |q: &Point3<f64>| pose.transform_point(*q);
     let (carrier, (a, b)) = match part {
         Part::Line(a, b) => {
@@ -196,12 +194,8 @@ fn read(ruled: &Ruled, part: &Part, pose: &RigidMotion<f64>) -> Read {
             *span,
         ),
         Part::Curve(control) => {
-            let net = NurbsCurve3::new(
-                knots(2, &[]),
-                control.iter().map(p).collect(),
-                vec![1.0; 3],
-            )
-            .unwrap();
+            let net =
+                NurbsCurve3::new(knots(2), control.iter().map(p).collect(), vec![1.0; 3]).unwrap();
             (Curve3::Nurbs(Arc::new(net)), (0.0, 1.0))
         }
     };
@@ -213,15 +207,15 @@ fn read(ruled: &Ruled, part: &Part, pose: &RigidMotion<f64>) -> Read {
     })
 }
 
-/// Each part against `ruled`, in each pose: its distance to the face in
+/// Each part against `face`, in each pose: its distance to the face in
 /// closed form, in bands. Past one it clears, and within one it refuses
 /// inside the band.
-fn every_row(ruled: &Ruled, rows: &[(&str, Part, f64)]) -> Vec<String> {
+fn every_row(face: Face<'_>, rows: &[(&str, Part, f64)]) -> Vec<String> {
     let mut wrong = Vec::new();
     for (pose, motion) in &poses() {
         for (what, part, bands) in rows {
             let start = std::time::Instant::now();
-            let got = read(ruled, part, motion);
+            let got = read(face, part, motion);
             println!("{what}, {pose}: {got:?} {:?}", start.elapsed());
             let right = match got {
                 Read::Clear => *bands > 1.0,
@@ -256,8 +250,17 @@ fn a_line_beside_a_plane_spline_is_read_to_its_distance() {
         let h = h * band().escalate();
         Part::Line(p(0.2, 0.3, h), p(0.8, 0.6, h))
     };
+    // Lowest at its middle, a tenth up at its ends.
+    let dip = |h: f64| {
+        let h = h * band().escalate();
+        Part::Curve([
+            p(0.2, 0.3, 0.1),
+            p(0.5, 0.4, 2.0 * h - 0.1),
+            p(0.8, 0.6, 0.1),
+        ])
+    };
     let wrong = every_row(
-        &square(),
+        (&square(), &whole),
         &[
             ("up from the corner, steep", up(1.0), 1.1),
             ("up from the corner, by a tenth", up(0.1), 1.1),
@@ -265,6 +268,8 @@ fn a_line_beside_a_plane_spline_is_read_to_its_distance() {
             ("in the plane, steep", flat(1.0), 1.1),
             ("in the plane, by a tenth", flat(0.1), 1.1),
             ("in the plane, by a thousandth", flat(1e-3), 1.1),
+            ("a spline that dips to nine eps", dip(0.9), 0.9),
+            ("a spline that dips to eleven eps", dip(1.1), 1.1),
             ("over the face at nine eps", over(0.9), 0.9),
             ("over the face at eleven eps", over(1.1), 1.1),
         ],
@@ -289,9 +294,13 @@ fn a_part_beside_a_cylinder_spline_is_read_to_its_distance() {
     // `t`, so it is past the band from `t = sqrt(2b)`.
     let t = (2.0 * b).sqrt();
     let wrong = every_row(
-        &quarter(),
+        (&quarter(), &whole),
         &[
-            ("the tangent at the corner", Part::Line(p(1.0, t, 0.0), p(1.0, 1.0, 0.0)), 1.1),
+            (
+                "the tangent at the corner",
+                Part::Line(p(1.0, t, 0.0), p(1.0, 1.0, 0.0)),
+                1.1,
+            ),
             ("a ruling at eleven eps outside", ruling(1.0 + b), 1.1),
             ("a ruling at eleven eps inside", ruling(1.0 - b), 1.1),
             ("a ruling at nine eps outside", ruling(1.0 + 0.9 * k), 0.9),
@@ -304,9 +313,82 @@ fn a_part_beside_a_cylinder_spline_is_read_to_its_distance() {
             (
                 "a circle in the cap's plane, tangent to the rim's inside",
                 Part::Arc(p(0.5, 0.0, 0.0), z, x, 0.5, (2.0 * t, 3.0)),
-                2.0,
+                1.1,
             ),
         ],
     );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **Beside a crease, a trim that parts, and a second sheet.** The chart
+/// folded at its middle: two unit runs of `x`, the second `1/2` over the
+/// first at its end, and the face on the first or on both.
+///
+/// Red where a crease's two sides are read as one, where a cell off the
+/// face is kept, and where the sheet nearest the part is taken for the
+/// only one.
+#[test]
+fn a_part_beside_a_folded_spline_is_read_against_every_sheet() {
+    let k = band().escalate();
+    let b = 1.1 * k;
+    // `(x, z)` rows, ruled along `y` over a unit.
+    let ridge = ruled(&[(0.0, 0.0), (1.0, 1.0), (2.0, 0.0)]);
+    let fold = ruled(&[(1.0, 0.0), (0.0, 0.0), (1.0, 0.5)]);
+    let both = |c: &NurbsSurface<f64>| sheet(c, &rect((0.0, 0.95), (0.0, 1.0)));
+    let first = |c: &NurbsSurface<f64>| sheet(c, &rect((0.0, 0.95), (0.0, 0.4)));
+    let along = |x: f64, z: f64| Part::Line(p(x, 0.1, z), p(x, 0.9, z));
+    let mut wrong = every_row(
+        (&ridge, &both),
+        &[
+            ("over the crease at eleven eps", along(1.0, 1.0 + b), 1.1),
+            (
+                "over the crease at nine eps",
+                along(1.0, 1.0 + 0.9 * k),
+                0.9,
+            ),
+            // Under a right-angled ridge the two sides are nearest alike.
+            (
+                "under the crease at eleven eps",
+                along(1.0, 1.0 - b * 2.0_f64.sqrt()),
+                1.1,
+            ),
+            (
+                "under the crease at nine eps",
+                along(1.0, 1.0 - 0.9 * k * 2.0_f64.sqrt()),
+                0.9,
+            ),
+            (
+                "over the crease, across it",
+                Part::Line(p(0.2, 0.5, 1.0 + b), p(1.8, 0.5, 1.0 + b)),
+                1.1,
+            ),
+        ],
+    );
+    // Beside the upper sheet at its middle, `x = 1/2`, `z = 1/4`.
+    let normal = 1.0 / 1.25_f64.sqrt();
+    let under = |h: f64| along(0.5 + 0.5 * h * normal, 0.25 - h * normal);
+    wrong.extend(every_row(
+        (&fold, &both),
+        &[
+            (
+                "between the sheets, at eleven eps of the upper",
+                under(b),
+                1.1,
+            ),
+            (
+                "between the sheets, at nine eps of the upper",
+                under(0.9 * k),
+                0.9,
+            ),
+        ],
+    ));
+    // The same parts, and one on the upper sheet, beside the lower alone.
+    wrong.extend(every_row(
+        (&fold, &first),
+        &[
+            ("the face the lower sheet", under(0.9 * k), 0.25 / k),
+            ("on the sheet the face is not", under(0.0), 0.25 / k),
+        ],
+    ));
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
