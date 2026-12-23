@@ -184,7 +184,8 @@ fn a_glued_rest_and_its_corners_are_unproven_rows_named_by_their_operands() {
     }
     let said = findings[0].to_string();
     assert!(
-        said.contains("is not proven structural: the two cells are two constructions")
+        said.contains("at the current values; not proven for others: decided from values (")
+            && said.contains("the two cells are two constructions")
             && said.contains("Recourse:"),
         "{said}"
     );
@@ -3157,7 +3158,7 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
     let words: Vec<String> = unproven(&cd.doc, &ev)
         .iter()
         .map(ToString::to_string)
-        .filter(|f| f.contains("rests on one carrier against"))
+        .filter(|f| f.contains("rests against"))
         .collect();
     assert!(
         !words.is_empty()
