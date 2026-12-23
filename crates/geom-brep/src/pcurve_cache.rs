@@ -16248,6 +16248,9 @@ mod circle_lane_rows;
 mod closed_image_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
+mod closed_seam_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod cone_line_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
