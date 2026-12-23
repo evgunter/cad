@@ -4999,6 +4999,36 @@ fn segment_along<T: Decide>(
     EdgeCurveSpec::segment_of_line(Curve3::Line(line), T::zero(), length)
 }
 
+/// **A straight edge's line through its two vertices `ends`, and its
+/// length**: what a reader of the edge that meets its vertices reads it on.
+///
+/// Where the edge's held line passes both vertices to rounding
+/// (`edge_line_at_vertices`, a choice, ledger row F60), the line runs from
+/// the first along the held direction, and the length is the vertices'
+/// separation along it. It is then the edge's own line to rounding, which
+/// a reader charges as it charges a chord's.
+///
+/// Where the held line stands off a vertex by more, no one line is both the
+/// edge's and through its vertices. The line is the chord of the two: it
+/// passes both, as the readings at the edge's ends do, and stands within
+/// the band of the held one between them.
+pub fn line_through<T: Decide>(
+    held: &geom::Line<T>,
+    (a, b): (Point3<T>, Point3<T>),
+) -> (geom::Line<T>, T) {
+    let off = held.distance(a).max(held.distance(b));
+    let scale = (a - Point3::origin()).norm() + (b - Point3::origin()).norm();
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let spare = geom_core::rounding_charge(scale) - off;
+    let pick = geom_core::k_stats::choose("edge_line_at_vertices", Margin::of(spare), "F60");
+    if pick == geom_core::k_stats::Pick::Positive {
+        let dir = held.dir.turned_toward(b - a);
+        (geom::Line { origin: a, dir }, (b - a).dot(dir.get()))
+    } else {
+        geom::Line::chord(a, b)
+    }
+}
+
 impl<T: Decide> IntersectionDraft<T> {
     /// Reads the edge from its certified curve, if it has one, the points
     /// of `start(he_plus)` and `end(he_plus)`, and the surfaces it is to be
@@ -5040,6 +5070,19 @@ impl<T: Decide> IntersectionDraft<T> {
 }
 
 impl<T: Real> IntersectionDraft<T> {
+    /// PROBE: two planes' section line, for the L lane's comparison.
+    pub fn bf_planes(&mut self, a: &geom::Surface<T>, b: &geom::Surface<T>, p0: Point3<T>, p1: Point3<T>) {
+        if std::env::var("BF_L").is_err() { return; }
+        if let (geom::Surface::Plane { frame: x }, geom::Surface::Plane { frame: y }) = (a, b) {
+            let v = p1 - p0;
+            let d = geom_core::UnitVec3::squared(x.axis().cross(y.axis())).turned_toward(v);
+            self.carrier = Curve3::Line(geom::Line { origin: p0, dir: d });
+            self.param_start = T::zero();
+            self.param_end = v.dot(d.get());
+            self.kept = false;
+            self.witness = p0.mid(p1);
+        }
+    }
     /// The carrier the description would be certified against, and its
     /// interval: the edge whose faces' extent levers the dihedral.
     pub fn span(&self) -> (&Curve3<T>, (T, T)) {
