@@ -232,7 +232,8 @@ impl SiteMark {
 /// that failure reads.
 ///
 /// **A broken requirement is lit the same way** (`broken`): each entity
-/// it is about, on every drawn part whose body is the one it names. The
+/// it is about, on every drawn part whose body is the one it names, or
+/// on that body's copies where they are drawn in its place. The
 /// failures come first, so where both are at one place the failure's
 /// callout is placed first.
 ///
@@ -263,10 +264,10 @@ pub fn site(
                 continue;
             };
             light(
-                (index, run, display),
+                (index, display),
                 &mut mark,
                 (failed, at_entry),
-                run.read_port(at.read),
+                &carrying(index, run, run.read_port(at.read)),
                 Some(name),
             );
         }
@@ -280,11 +281,15 @@ pub fn site(
     for site in broken {
         mark.broken.insert(site.requirement);
         for (at_entry, entity) in site.entities.iter().enumerate() {
+            let mut parts = carrying(index, run, entity.output);
+            if parts.is_empty() {
+                parts = copying(index, doc, entity.output);
+            }
             light(
-                (index, run, display),
+                (index, display),
                 &mut mark,
                 (site.requirement, at_entry),
-                entity.output,
+                &parts,
                 entity.name.as_ref(),
             );
         }
@@ -292,23 +297,13 @@ pub fn site(
     mark
 }
 
-/// **One entity of the site of `failed`, lit in `mark`** ([`site`]):
-/// `name`, or the whole body where it is `None`, on every drawn,
-/// unhidden part whose body is `output`'s; or why it lights nothing
-/// ([`SiteMark::unlit`], under `at_entry`).
-fn light(
-    (index, run, display): (&PickIndex, &Evaluation<f64>, &DisplayView),
-    mark: &mut SiteMark,
-    (failed, at_entry): (RecipeNodeId, usize),
+/// The drawn parts whose body is `output`'s, each by its node and body.
+fn carrying(
+    index: &PickIndex,
+    run: &Evaluation<f64>,
     output: Option<(RecipeNodeId, u8)>,
-    name: Option<&StableName>,
-) {
-    use pncad::prelude::EntityKind;
-    let Some(name) = name.filter(|name| name.kind != EntityKind::Body) else {
-        mark.unlit.insert((failed, at_entry), Unlit::WholeBody);
-        return;
-    };
-    let carrying: Vec<(RecipeNodeId, u32)> = index
+) -> Vec<(RecipeNodeId, u32)> {
+    index
         .parts()
         .iter()
         .map(|part| (part.node(), part.body()))
@@ -319,7 +314,52 @@ fn light(
                     .and_then(|(var, _)| run.read_port(var))
                     == output
         })
-        .collect();
+        .collect()
+}
+
+/// **The drawn parts that are copies of `output`'s body**
+/// ([`crate::world::copy_source`]), at any depth. A body that is placed
+/// is drawn as its copies, and a requirement asked of the original reads
+/// no copy, so its faces are marked on them: a copy carries the names of
+/// what it copies, and a rigid copy meets what its original meets.
+fn copying(
+    index: &PickIndex,
+    doc: &Doc<ProfileProgram>,
+    output: Option<(RecipeNodeId, u8)>,
+) -> Vec<(RecipeNodeId, u32)> {
+    index
+        .parts()
+        .iter()
+        .map(|part| (part.node(), part.body()))
+        .filter(|&(node, body)| {
+            let mut at = (node, body);
+            while let Some(source) = crate::world::copy_source(doc, at.0, at.1) {
+                if Some((source.operation, source.port)) == output {
+                    return true;
+                }
+                at = (source.operation, source.body);
+            }
+            false
+        })
+        .collect()
+}
+
+/// **One entity of the site of `failed`, lit in `mark`** ([`site`]):
+/// `name`, or the whole body where it is `None`, on every unhidden one
+/// of the drawn parts `carrying` it; or why it lights nothing
+/// ([`SiteMark::unlit`], under `at_entry`).
+fn light(
+    (index, display): (&PickIndex, &DisplayView),
+    mark: &mut SiteMark,
+    (failed, at_entry): (RecipeNodeId, usize),
+    carrying: &[(RecipeNodeId, u32)],
+    name: Option<&StableName>,
+) {
+    use pncad::prelude::EntityKind;
+    let Some(name) = name.filter(|name| name.kind != EntityKind::Body) else {
+        mark.unlit.insert((failed, at_entry), Unlit::WholeBody);
+        return;
+    };
     let shown: Vec<(RecipeNodeId, u32)> = carrying
         .iter()
         .copied()

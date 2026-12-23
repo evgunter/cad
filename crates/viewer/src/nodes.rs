@@ -3052,7 +3052,7 @@ mod written_bounds {
             },
             measure: None,
         };
-        let near = broken(0.01 - 1e-7).found(Notation::DEFAULT);
+        let near = broken(0.01 - 1e-13).found(Notation::DEFAULT);
         assert!(
             near.as_deref()
                 .is_some_and(|said| said.starts_with("measured 0.01 m, off by ")),

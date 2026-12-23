@@ -44,7 +44,7 @@ fn blocks(tol: Tol) -> (Doc<ProfileProgram>, [RecipeNodeId; 2]) {
 
 /// `block`'s start and end caps, [`HEIGHT`](viewer::test_support::CLEARANCE_HEIGHT)
 /// = 10 mm apart.
-pub(crate) fn caps(doc: &Doc<ProfileProgram>, block: RecipeNodeId, tol: Tol) -> [SitedRef; 2] {
+fn caps(doc: &Doc<ProfileProgram>, block: RecipeNodeId, tol: Tol) -> [SitedRef; 2] {
     let mut session = DocSession::inline(doc.clone(), tol);
     session.pump();
     let (_, run) = session.landed_pair().expect("landed");
@@ -60,7 +60,7 @@ pub(crate) fn caps(doc: &Doc<ProfileProgram>, block: RecipeNodeId, tol: Tol) -> 
 }
 
 /// `doc` with `distance(a, b) ≥ bound` asked of it, and the requirement.
-pub(crate) fn distance_at_least(
+fn distance_at_least(
     doc: &Doc<ProfileProgram>,
     [a, b]: [SitedRef; 2],
     bound: f64,
@@ -89,9 +89,24 @@ fn clearance_at_least(
     [left, right]: [RecipeNodeId; 2],
     bound: f64,
 ) -> RecipeNodeId {
+    asked_of(
+        session,
+        AssertedSeat::Body(left.into()),
+        AssertedSeat::Body(right.into()),
+        bound,
+    )
+}
+
+/// `clearance(a, b) ≥ bound`.
+fn asked_of(
+    session: &mut DocSession,
+    a: AssertedSeat,
+    b: AssertedSeat,
+    bound: f64,
+) -> RecipeNodeId {
     let outcome = session.perform(SessionOp::AddAssertion {
-        a: AssertedSeat::Body(left.into()),
-        b: AssertedSeat::Body(right.into()),
+        a,
+        b,
         claim: AssertedClaim::Clearance(ClearanceBounds::AtLeast(len(bound))),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -103,7 +118,6 @@ fn clearance_at_least(
 /// cannot be decided, and a distance whose measure failed.
 struct Asked {
     session: DocSession,
-    blocks: [RecipeNodeId; 2],
     distance_holds: RecipeNodeId,
     distance_broken: RecipeNodeId,
     unmeasured: RecipeNodeId,
@@ -137,7 +151,6 @@ fn asked(tol: Tol) -> Asked {
     session.pump();
     Asked {
         session,
-        blocks,
         distance_holds,
         distance_broken,
         unmeasured,
@@ -289,13 +302,24 @@ fn patches(
     ids
 }
 
-/// The wall at `x = at` of `block`'s copy, as patches.
-fn wall(session: &DocSession, index: &PickIndex, block: RecipeNodeId, at: f64) -> BTreeSet<u32> {
+/// The wall at `x = at` of `block`'s copy.
+fn wall(session: &DocSession, block: RecipeNodeId, at: f64) -> FaceSelection {
+    let [copy] = session.committed_doc().placements_of(block)[..] else {
+        panic!("each block is placed once");
+    };
     let (_, run) = session.landed_pair().expect("landed");
-    patches(session, index, block, |copy, name| {
-        pncad::select::face_frame(run, copy, name)
-            .is_ok_and(|pose| (pose.origin.x - at).abs() < 1e-9 && pose.axis.x.abs() > 0.5)
-    })
+    select(run, copy, &Selector::of(NamePat::of_kind(EntityKind::Face)))
+        .into_iter()
+        .find(|name| {
+            pncad::select::face_frame(run, copy, name)
+                .is_ok_and(|pose| (pose.origin.x - at).abs() < 1e-9 && pose.axis.x.abs() > 0.5)
+        })
+        .map(|name| FaceSelection {
+            name,
+            node: copy,
+            body: 0,
+        })
+        .unwrap_or_else(|| panic!("the block has a wall at x = {at}"))
 }
 
 /// `session`'s site mark over its index.
@@ -306,11 +330,15 @@ fn mark(session: &DocSession, index: &PickIndex) -> viewer::marks::SiteMark {
 }
 
 /// **A broken requirement's two faces are marked, and nothing else's
-/// are**: a distance's the two caps it was asked of, a clearance's the
-/// facing walls its answer names, though it was asked of whole bodies.
-/// One that holds, asked of the same faces, marks nothing.
+/// are**: a distance's the two caps it was asked of, a clearance's
+/// the two its answer names, though it was asked of whole bodies, or the
+/// walls it was asked of.
+/// One that holds, asked of the same faces, marks nothing. The caps are
+/// asked of the block, which is not drawn: its placed copy is, and it is
+/// marked there.
 ///
-/// *Breaks if* a requirement that holds is marked, a broken clearance
+/// *Breaks if* a requirement that holds is marked, one asked of a body
+/// that is drawn as its copy lights nothing, a broken clearance
 /// marks its whole bodies or nothing, or one of the two faces is
 /// dropped.
 #[test]
@@ -351,9 +379,32 @@ fn a_broken_requirement_marks_its_two_faces() {
     session.pump();
     let index = common::plate_index(&session);
     let lit = mark(&session, &index);
-    let mut facing = wall(&session, &index, blocks[0], SIDE);
-    facing.extend(wall(&session, &index, blocks[1], SIDE + GAP));
-    assert_eq!(lit.faces, facing, "the walls facing each other");
+    let witness = session.witness(id).expect("its answer has a pair").faces;
+    let named: BTreeSet<u32> = witness
+        .iter()
+        .flat_map(|face| index.ids_of_target(face))
+        .collect();
+    assert_eq!(named.len(), 2, "the premise: one face of each block");
+    assert_eq!(lit.faces, named, "the pair its answer names");
+    assert_eq!(lit.broken, BTreeSet::from([id]));
+
+    // Asked of the two walls that face each other.
+    let walls = [(blocks[0], SIDE), (blocks[1], SIDE + GAP)].map(|(block, at)| {
+        let face = wall(&session, block, at);
+        (AssertedSeat::Face(face.clone()), face)
+    });
+    let [(a, left), (b, right)] = walls;
+    let undone = session.perform(SessionOp::Undo);
+    assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
+    let id = asked_of(&mut session, a, b, 0.02);
+    session.pump();
+    let index = common::plate_index(&session);
+    let lit = mark(&session, &index);
+    let facing: BTreeSet<u32> = [left, right]
+        .iter()
+        .flat_map(|face| index.ids_of_target(face))
+        .collect();
+    assert_eq!(lit.faces, facing, "the walls it was asked of");
     assert_eq!(lit.broken, BTreeSet::from([id]));
 }
 
