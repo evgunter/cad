@@ -216,6 +216,13 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         };
         match landed {
             Landing::At(at, on) => {
+                // At a node the two walls share their tangent plane, which
+                // the edge lies in: it touches the partner there, and
+                // passes through it anywhere else.
+                let on = match node {
+                    Some(_) => super::Stands::touch(on),
+                    None => super::Stands::crossing(on),
+                };
                 return Ok(Some(CurvedEvent::Pierce {
                     t,
                     p,
@@ -235,6 +242,12 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
     for (k, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
         if k == 1 && v == u {
             break;
+        }
+        // An end this face's own crossing minted: recorded inside the face,
+        // with its plane, when the edge was split.
+        if contacts.crosses(x_is, w, face) {
+            placed[k] = Some(Placement::Recorded);
+            continue;
         }
         let on = ends[k]
             .into_iter()

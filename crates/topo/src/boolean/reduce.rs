@@ -166,6 +166,12 @@ pub(super) struct ContactAcc {
     /// recorded at one stands at ([`super::node::NodeTag`]): the node
     /// pass claims those vertices.
     nodes: NodeTags,
+    /// Each vertex a split minted where its edge passes through a face
+    /// strictly inside the trim ([`Stands::Crosses`]), by its operand and
+    /// the face. The crossing puts the vertex on that face, so no later
+    /// reading decides it there: its value off the carrier is the split's
+    /// own rounding, and a Zero read from it is no coincidence.
+    crossed: std::collections::BTreeSet<(Operand, VertexKey, FaceKey)>,
 }
 
 /// A crossing's node, as the sweep tags it: on the wall face of the edge
@@ -314,6 +320,11 @@ impl ContactAcc {
     fn rests_in(&self, x_is: Operand, vertex: VertexKey, face: FaceKey) -> bool {
         self.seen
             .contains_key(&VfContact { vertex, face }.cells(x_is))
+    }
+    /// Whether a split minted `vertex` of `x_is` where its edge passes
+    /// through `face` of the other operand ([`Self::crossed`]).
+    pub(super) fn crosses(&self, x_is: Operand, vertex: VertexKey, face: FaceKey) -> bool {
+        self.crossed.contains(&(x_is, vertex, face))
     }
     /// The citations of the record placing `vertex` of `x_is` on `face`
     /// of the other operand: strictly inside it, or a tie with one of
@@ -1177,7 +1188,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             tol,
                             contacts,
                         )?;
-                        push_vf(contacts, x_is, w, face, on);
+                        push_minted_in(contacts, x_is, w, face, on);
                         if let Some(tags) = node {
                             contacts.tag(x_is, w, None, tags);
                         }
@@ -1221,7 +1232,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             tol,
                             contacts,
                         )?;
-                        push_vv(contacts, x_is, w, wy, on);
+                        push_vv(contacts, x_is, w, wy, on.margin());
                         if let Some(tags) = node {
                             contacts.tag(x_is, w, Some(wy), tags);
                         }
@@ -1249,7 +1260,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             tol,
                             contacts,
                         )?;
-                        push_vv(contacts, x_is, w, vy, on);
+                        push_vv(contacts, x_is, w, vy, on.margin());
                         if let Some(tags) = node {
                             contacts.tag(x_is, w, Some(vy), tags);
                         }
@@ -1697,7 +1708,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         &mut worklist,
                         (x, tips, x_is, edge_key, &edge),
                         (y, face),
-                        (t, p, at, on),
+                        (t, p, at, on.under(&covers)),
                         j,
                         (&lying_in, declared),
                         contacts,
@@ -1748,11 +1759,11 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
 
 /// **Splits `edge` of `x` at a crossing of `face` placed in its trim**
 /// (the planar lane's [`SpanVerdict::Pierce`]): at `t` and its point `p`,
-/// landed at `at` (in the face, on an edge of it, or on a vertex) with the
-/// margin `on` that decided a boundary landing. The new vertex is recorded
-/// against the face, the edge or the vertex, and the two pieces are read
-/// and requeued from face index `next_face`. Returns the new vertex and
-/// the piece split off past it (the edge keeps the piece before it).
+/// landed at `at` (in the face, on an edge of it, or on a vertex), standing
+/// there as `on` says. The new vertex is recorded against the face, the
+/// edge or the vertex, and the two pieces are read and requeued from face
+/// index `next_face`. Returns the new vertex and the piece split off past
+/// it (the edge keeps the piece before it).
 ///
 /// # Errors
 ///
@@ -1768,7 +1779,7 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
         &crate::entity::Edge,
     ),
     (y, face): (&mut Body<T>, FaceKey),
-    (t, p, at, on): (T, Point3<T>, FaceContainment, Option<MarginDiag>),
+    (t, p, at, on): (T, Point3<T>, FaceContainment, Stands),
     next_face: usize,
     (lying_in, declared): (&[LyingIn], &super::GluedPairs<T>),
     contacts: &mut ContactAcc,
@@ -1784,7 +1795,7 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
         FaceContainment::In => {
             let (w, child) =
                 split_at(x, x_is, edge_key, t, super::Cell::Face(face), tol, contacts)?;
-            push_vf(contacts, x_is, w, face, on);
+            push_minted_in(contacts, x_is, w, face, on);
             (w, child)
         }
         FaceContainment::OnEdge(ey) => {
@@ -1799,7 +1810,7 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
                 tol,
                 contacts,
             )?;
-            push_vv(contacts, x_is, w, wy, on);
+            push_vv(contacts, x_is, w, wy, on.margin());
             (w, child)
         }
         FaceContainment::OnVertex(vy) => {
@@ -1813,7 +1824,7 @@ fn split_at_crossing<T: Decide + crate::props::AtRestPolicy>(
                 tol,
                 contacts,
             )?;
-            push_vv(contacts, x_is, w, vy, on);
+            push_vv(contacts, x_is, w, vy, on.margin());
             (w, child)
         }
     };
@@ -2459,7 +2470,7 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
                 t,
                 p,
                 at,
-                on,
+                on: Stands::touch(on),
                 plane: None,
                 chart: None,
                 on_edge: None,
@@ -3621,7 +3632,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                     w,
                                     pw,
                                     face,
-                                    decided.margin,
+                                    Some(decided.margin),
                                     contacts,
                                     band,
                                     tol,
@@ -3732,8 +3743,17 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         let which = Coincide::VertexOnCurvedFace;
         BooleanError::coincidence(which, read(which), diag)
     };
-    let (d1, d2) = (side(pu).map_err(on_face)?, side(pv).map_err(on_face)?);
-    let (s1, s2, m1, m2) = (d1.sign, d2.sign, d1.margin, d2.margin);
+    // An end this face's own crossing minted is on the carrier by that
+    // crossing, with no margin.
+    let end_side = |w: VertexKey, p: Point3<T>| {
+        if contacts.crosses(x_is, w, face) {
+            return Ok((Sign::Zero, None));
+        }
+        side(p)
+            .map(|on| (on.sign, Some(on.margin)))
+            .map_err(on_face)
+    };
+    let ((s1, m1), (s2, m2)) = (end_side(u, pu)?, end_side(v, pv)?);
     match (s1, s2) {
         // The one-sided cover rung: a covered line with endpoint(s) ON
         // the carrier takes the planar sweep's endpoint posture — the
@@ -4043,7 +4063,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         x,
                         x_is,
                         edge_key,
-                        ends: [(u, pu, Some(m1)), (v, pv, Some(m2))],
+                        ends: [(u, pu, m1), (v, pv, m2)],
                         face,
                         side: Coincide::VertexOnCurvedFace,
                         band,
@@ -4173,7 +4193,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     t,
                     p,
                     at,
-                    on,
+                    on: on.under(&covers),
                     plane: None,
                     chart: None,
                     on_edge: None,
@@ -4298,7 +4318,7 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
                         t,
                         p: curve.carrier().eval(t),
                         at,
-                        on: Some(margin),
+                        on: Stands::Rests(margin),
                         plane: None,
                         chart: None,
                         on_edge,
@@ -4370,7 +4390,8 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
 ///   ([`crate::spline_region::spline_chart_placement`]), is a
 ///   [`CurvedEvent::Pierce`]: the first, the sweep reading the fragments
 ///   again. A meeting outside the trim is no event of this face.
-/// - With no meeting on the face, each end is placed on it
+/// - With no meeting on the face, each end but one this face's own
+///   crossing minted ([`ContactAcc::crosses`]) is placed on it
 ///   ([`crate::contain::placement_unheld`]) and recorded where it lies:
 ///   on a vertex, on an edge (split there), or inside, citing the
 ///   in-trim foot its distance was decided Zero from.
@@ -4444,7 +4465,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 t: m.t,
                 p: m.point,
                 at,
-                on: Some(margin),
+                on: Stands::Rests(margin),
                 plane: None,
                 chart: None,
                 on_edge: None,
@@ -4458,7 +4479,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                     t: m.t,
                     p: m.point,
                     at: FaceContainment::In,
-                    on: None,
+                    on: Stands::Crosses,
                     plane: None,
                     chart: Some(m.uv),
                     on_edge: None,
@@ -4476,6 +4497,10 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
     }
     let mut recorded = false;
     for (w, pw) in ends {
+        if contacts.crosses(x_is, w, face) {
+            recorded = true;
+            continue;
+        }
         let (placement, on, foot) = crate::contain::placement_unheld(y, face, pw, band)
             .map_err(|e| esc(e, x_is.other(), face))?;
         match placement {
@@ -4721,7 +4746,7 @@ fn interior<T: crate::props::AtRestPolicy>(
             t,
             p,
             at,
-            on: Some(margin),
+            on: Stands::Rests(margin),
             plane: None,
             chart: None,
             on_edge,
@@ -5085,7 +5110,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
                 t,
                 p,
                 at,
-                on: Some(margin),
+                on: Stands::Rests(margin),
                 plane: None,
                 chart: None,
                 on_edge,
@@ -5587,6 +5612,53 @@ fn door_escalates<T: geom_core::Real>(
     Err(BooleanError::Escalated { decision, diag })
 }
 
+/// **How a meeting strictly inside an edge's span stands on the cell of
+/// the face its trim placed it on**, which is what the split it makes
+/// records of the vertex it mints ([`PendingRow::margin`]).
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Stands {
+    /// Strictly inside the face, the edge passing through it. The crossing
+    /// is why the vertex is on the face, so no margin decides it there,
+    /// then or later ([`ContactAcc::crossed`]).
+    Crosses,
+    /// Strictly inside the face, the edge touching it and leaving on the
+    /// side it came from: a coincidence. The split has no margin for it,
+    /// and its pieces decide one, each reading its end against the face.
+    Touches,
+    /// On the face's boundary, by the margin that decided it there.
+    Rests(MarginDiag),
+}
+
+impl Stands {
+    /// A crossing the trim placed, `on` the margin of a boundary landing.
+    fn crossing(on: Option<MarginDiag>) -> Self {
+        on.map_or(Self::Crosses, Self::Rests)
+    }
+
+    /// A touch the trim placed, `on` the margin of a boundary landing.
+    fn touch(on: Option<MarginDiag>) -> Self {
+        on.map_or(Self::Touches, Self::Rests)
+    }
+
+    /// This meeting of an edge whose parents' `covers` hold it in one
+    /// closed side of the face's carrier: such an edge passes through the
+    /// face nowhere, so what a reading calls a crossing is a touch.
+    fn under(self, covers: &[super::CoverSide]) -> Self {
+        match self {
+            Self::Crosses if !covers.is_empty() => Self::Touches,
+            stands => stands,
+        }
+    }
+
+    /// The margin the split's record carries.
+    fn margin(self) -> Option<MarginDiag> {
+        match self {
+            Self::Crosses | Self::Touches => None,
+            Self::Rests(margin) => Some(margin),
+        }
+    }
+}
+
 /// What the certified carrier × wall roots say about ONE edge span.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum SpanVerdict<T: geom_core::Real> {
@@ -5596,8 +5668,8 @@ pub(super) enum SpanVerdict<T: geom_core::Real> {
         t: T,
         p: Point3<T>,
         at: FaceContainment,
-        /// The margin that decided a boundary landing.
-        on: Option<MarginDiag>,
+        /// How it stands there.
+        on: Stands,
     },
     /// A certified root set (two for a line, or a circle on a sphere;
     /// two or four for a circle on a wall or a torus, a conic on a cone,
@@ -5989,17 +6061,24 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let mut ends = [None, None];
     let mut sides = [Sign::Zero; 2];
     for (i, (w, pw)) in [(u, pu), (v, pv)].into_iter().enumerate() {
-        let decided = geom_core::k_stats::decide_reported(
-            "bool_vertex_face_side",
-            Margin::of(geom_brep::implicit_residual(surface, pw)),
-            band,
-        )
-        .map_err(|diag| {
-            let read = edge_face_read(x, x_is, edge, face, declared, which);
-            BooleanError::coincidence(which, read, diag)
-        })?;
-        sides[i] = decided.sign;
-        match decided.sign {
+        // An end this face's own crossing minted is on the carrier by that
+        // crossing, with no margin.
+        let (sign, margin) = if contacts.crosses(x_is, w, face) {
+            (Sign::Zero, None)
+        } else {
+            let decided = geom_core::k_stats::decide_reported(
+                "bool_vertex_face_side",
+                Margin::of(geom_brep::implicit_residual(surface, pw)),
+                band,
+            )
+            .map_err(|diag| {
+                let read = edge_face_read(x, x_is, edge, face, declared, which);
+                BooleanError::coincidence(which, read, diag)
+            })?;
+            (decided.sign, Some(decided.margin))
+        };
+        sides[i] = sign;
+        match sign {
             Sign::Zero => {}
             sign if covers.iter().any(|c| c.admits(sign)) || !covered => continue,
             Sign::Positive | Sign::Negative => return Err(frontier()),
@@ -6008,15 +6087,7 @@ fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
             continue;
         }
         ends[i] = Some(vertex_on_curved_face(
-            x_is,
-            y,
-            w,
-            pw,
-            face,
-            decided.margin,
-            contacts,
-            band,
-            tol,
+            x_is, y, w, pw, face, margin, contacts, band, tol,
         )?);
     }
     let on_carrier = sides.contains(&Sign::Zero);
@@ -6278,7 +6349,10 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
                 // question-mark: which — each meeting is placed until the first the face holds:
                 // which crossing is the event.
                 match place_meeting(y, operand, face, surface, p, None, band)? {
-                    Placed::At(at, on) => return Ok(SpanVerdict::Pierce { t, p, at, on }),
+                    Placed::At(at, on) => {
+                        let on = Stands::touch(on);
+                        return Ok(SpanVerdict::Pierce { t, p, at, on });
+                    }
                     // On the plane, outside the trim: no event here.
                     Placed::Out => {}
                     // The planar door answers a containment or refuses typed.
@@ -6303,7 +6377,10 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
                 }
                 // The carrier is crossed, but not here.
                 Placed::OffNappe | Placed::Out => crossed_elsewhere = true,
-                Placed::At(at, on) => return Ok(SpanVerdict::Pierce { t, p, at, on }),
+                Placed::At(at, on) => {
+                    let on = Stands::crossing(on);
+                    return Ok(SpanVerdict::Pierce { t, p, at, on });
+                }
             },
         }
     }
@@ -6896,9 +6973,8 @@ pub(super) enum CurvedEvent<T: geom_core::Real> {
         t: T,
         p: Point3<T>,
         at: FaceContainment,
-        /// The margin that decided `p` on the boundary entity `at`
-        /// names (`None` for `In`, a transverse pierce).
-        on: Option<MarginDiag>,
+        /// How `p` stands on the cell `at` names.
+        on: Stands,
         /// The bisector plane the crossing lies on, by its index in
         /// `node::bisectors`' order, where the sweep read an equal
         /// cylinder pair's wall through its planes ([`factored_crossing`]):
@@ -7060,6 +7136,11 @@ impl Placement {
 /// no-verdict is the opposite: the door could not express this face's
 /// trim, so nothing at all is known and the caller's typed frontier is
 /// the only honest answer.
+///
+/// `on_carrier` is the margin that decided the vertex on the carrier, or
+/// `None` where none did. A vertex `face`'s own crossing minted
+/// ([`ContactAcc::crosses`]) is recorded inside the face already, and is
+/// not placed again.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn vertex_on_curved_face<T: Decide + crate::props::AtRestPolicy>(
     x_is: Operand,
@@ -7067,13 +7148,12 @@ pub(super) fn vertex_on_curved_face<T: Decide + crate::props::AtRestPolicy>(
     vx: VertexKey,
     px: Point3<T>,
     face: FaceKey,
-    on_carrier: MarginDiag,
+    on_carrier: Option<MarginDiag>,
     contacts: &mut ContactAcc,
     band: Band,
     tol: Tol,
 ) -> Result<Placement, BooleanError> {
-    vertex_on_curved_face_at(x_is, y, vx, px, face, Some(on_carrier), contacts, band, tol)
-        .map(|(p, _)| p)
+    vertex_on_curved_face_at(x_is, y, vx, px, face, on_carrier, contacts, band, tol).map(|(p, _)| p)
 }
 
 /// [`vertex_on_curved_face`], also naming the vertex of `y` a recorded
@@ -7090,6 +7170,9 @@ fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(Placement, Option<VertexKey>), BooleanError> {
+    if contacts.crosses(x_is, vx, face) {
+        return Ok((Placement::Recorded, None));
+    }
     let held = match on_carrier {
         Some(margin) => crate::held::Held::decided(px, margin),
         None => {
@@ -7289,6 +7372,21 @@ fn push_vf(
         on,
     );
     contacts.vf(x_is, VfContact { vertex, face }, row);
+}
+
+/// Records `vertex` of `x_is`, minted by a split strictly inside `face` of
+/// the other operand, standing there as `on` says.
+fn push_minted_in(
+    contacts: &mut ContactAcc,
+    x_is: Operand,
+    vertex: VertexKey,
+    face: FaceKey,
+    on: Stands,
+) {
+    if matches!(on, Stands::Crosses) {
+        contacts.crossed.insert((x_is, vertex, face));
+    }
+    push_vf(contacts, x_is, vertex, face, on.margin());
 }
 
 /// `dovertexonface`: an existing vertex of `x` lies on `face`'s plane,
@@ -7702,8 +7800,10 @@ impl MintedRule {
 }
 
 /// Reads vertex `w` of `x`, at `p`, against planar `face` of `y`, `x`'s
-/// slit tips at rest `tips`: on the plane, it goes to [`vertex_on_face`]. Returns whether it
-/// recorded a contact; a side the band cannot decide refuses with the
+/// slit tips at rest `tips`: on the plane, it goes to [`vertex_on_face`].
+/// One this face's own crossing minted ([`ContactAcc::crosses`]) is
+/// recorded inside the face already, and is not read. Returns whether `w`
+/// is recorded on the face; a side the band cannot decide refuses with the
 /// pair's declaration `read` ahead of the question that refused.
 #[allow(clippy::too_many_arguments)]
 fn read_on_plane<T: Decide + crate::props::AtRestPolicy>(
@@ -7716,6 +7816,9 @@ fn read_on_plane<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<bool, BooleanError> {
+    if contacts.crosses(x_is, w, face) {
+        return Ok(true);
+    }
     let on = vertex_face_side(
         (x, tips),
         (w, p),
@@ -10458,7 +10561,7 @@ mod spline_face_rows {
             w,
             at,
             face,
-            geom_core::MarginDiag::value(0.0),
+            Some(geom_core::MarginDiag::value(0.0)),
             &mut acc,
             band(),
             Tol::witness(),
