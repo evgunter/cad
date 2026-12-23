@@ -108,6 +108,8 @@ const RECHART: Door = Door {
 const VALIDATION: Door = Door {
     prefixes: &[
         "census_",
+        "edge_along_face_",
+        "edge_in_corner_",
         "pinch_corner_",
         "pm_census_",
         "ring_outer_",
@@ -429,6 +431,11 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_MONOTONE_TWO"),
     NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_FOLD"),
+    NameCarrier::Const("SELF_INTERSECTION_COLLAPSE_REACH"),
+    NameCarrier::Const("SELF_INTERSECTION_TANGENT_BEND"),
+    NameCarrier::Const("SELF_INTERSECTION_TANGENT_DEPTH"),
+    NameCarrier::Const("SELF_INTERSECTION_TANGENT_RAY"),
+    NameCarrier::Const("SELF_INTERSECTION_TANGENT_TIE"),
     // The opposed pair's depth, read in turn through the reader door
     // (`census.rs`, `pm_census_opposed_sink_corner`).
     NameCarrier::Const("OPPOSED_SINK_CORNER"),
@@ -546,6 +553,8 @@ const CARRIERS: &[NameCarrier] = &[
     // names behind.
     NameCarrier::Call("first_within"),
     NameCarrier::Call("depth_within"),
+    NameCarrier::Call("bends_past"),
+    NameCarrier::Call("collapse_reach_within"),
     NameCarrier::Call("ahead_of"),
     NameCarrier::Call("on_the_sheet"),
     NameCarrier::Call("enclosure_sign_as"),
@@ -844,6 +853,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("injective.rs: definite_as: row", FORWARDS),
     ("injective.rs: interval_sign_as: row", FORWARDS),
     ("injective.rs: zero_as: site", FORWARDS),
+    ("injective.rs: collapse_reach_within: site", FORWARDS),
     ("injective.rs: present_plane: x", CLOSURE_FORWARDS),
     (
         "link.rs: a_corner_off_the_point_by_its_tie_reads_nothing_in_band: band",
@@ -1151,6 +1161,8 @@ const INDIRECT: &[(&str, &str)] = &[
     ("injective.rs: enclosure_sign_as: row", FORWARDS),
     ("one_record.rs: read_as: name", FORWARDS),
     ("order_two.rs: depth_within: site", FORWARDS),
+    ("order_two.rs: bends_past: sites.0", FORWARDS),
+    ("order_two.rs: bends_past: sites.1", FORWARDS),
     ("region.rs: spread: (radius * s).abs()", LOCAL_DECIDE),
     ("region.rs: spread: at", CARRIER_CALL),
     ("region.rs: spread: radius", LOCAL_DECIDE),

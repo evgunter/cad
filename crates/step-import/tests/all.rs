@@ -50,7 +50,10 @@
 // There is no `#![allow(clippy::duplicate_mod)]` here because no file is
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod common;
+mod hand_written_solid;
 
+#[path = "a_blade_over_a_floor.rs"]
+mod a_blade_over_a_floor;
 #[path = "a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one.rs"]
 mod a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one;
 #[path = "a_certified_body_measures_only_itself.rs"]
@@ -83,12 +86,16 @@ mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
 mod a_straight_seam_on_a_retimed_column_imports;
+#[path = "a_tangency_is_held_to_what_tier_3_read_of_it.rs"]
+mod a_tangency_is_held_to_what_tier_3_read_of_it;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
 mod a_wide_hole_reaches_each_pole_however_its_edges_split;
 #[path = "an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back.rs"]
 mod an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back;
+#[path = "an_edge_back_within_the_band_of_a_face_it_left.rs"]
+mod an_edge_back_within_the_band_of_a_face_it_left;
 #[path = "an_edge_is_read_on_its_description_whatever_recognition_says.rs"]
 mod an_edge_is_read_on_its_description_whatever_recognition_says;
 #[path = "an_off_iso_line_on_a_spline_wall_imports_its_general_row.rs"]

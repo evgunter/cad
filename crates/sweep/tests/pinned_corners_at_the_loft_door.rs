@@ -1025,3 +1025,102 @@ fn the_earliest_slab_names_the_refusal() {
         }
     }
 }
+
+/// Two feet on the line `y = 0`, the first standing on it at the origin and
+/// the second `clear` above it at `x = 3`: each foot the bottom quarter of
+/// a unit circle, the first cut at the origin into two arcs.
+fn two_feet(clear: f64) -> Vec<ProfileLoop<f64>> {
+    let h = core::f64::consts::FRAC_1_SQRT_2;
+    let up = 1.0 - h;
+    let arc = |x: f64, y: f64, sweep: f64| {
+        profile::Segment::Arc(geom_core::Arc2 {
+            centre: Point2::new(x, y),
+            radius: 1.0,
+            sweep,
+        })
+    };
+    let eighth = core::f64::consts::FRAC_PI_4;
+    let at = |x: f64, y: f64| Point2::new(x, y);
+    vec![<ProfileLoop<f64> as RawLoop<f64>>::new([
+        (at(0.0, 0.0), arc(0.0, 1.0, eighth)),
+        (at(h, up), profile::Segment::Line),
+        (at(3.0 - h, up + clear), arc(3.0, 1.0 + clear, 2.0 * eighth)),
+        (at(3.0 + h, up + clear), profile::Segment::Line),
+        (at(3.0 + h, 3.0), profile::Segment::Line),
+        (at(-h, 3.0), profile::Segment::Line),
+        (at(-h, up), arc(0.0, 1.0, eighth)),
+    ])]
+}
+
+/// [`two_feet`] lofted to itself turned 0.4 rad about `y = 0`: the first foot's
+/// corner is pinned, so the two caps share it alone, leaving it along one
+/// line. The second cap's other foot stands `height` off the first cap's
+/// plane.
+fn on_two_feet(height: f64, tol: Tol) -> Result<(), LoftError> {
+    let angle = 0.4f64;
+    let ps = places(
+        &[
+            Affine3::identity(),
+            turn([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], angle),
+        ],
+        tol,
+    );
+    loft_body::<f64>(&vec![two_feet(height / angle.sin()); 2], &ps, 1, tol).map(|_| ())
+}
+
+/// **Two caps that part beside their one shared vertex and come back
+/// within the band far from it are a sliver.** At 0.3 ε and at 3 ε the loft
+/// refuses naming the caps, the vertex they share and the edge of the
+/// second foot. Red if a certificate beside the vertex answers for the
+/// whole pair.
+#[test]
+fn a_second_foot_within_the_band_of_the_other_cap_is_a_sliver() {
+    use topo::clearance::{EngineRefusal, NearPart, SharedCell, StrangerPart};
+    let tol = Tol::witness();
+    for bands in [0.3, 3.0] {
+        let height = bands * tol.eps();
+        let out = on_two_feet(height, tol);
+        let Err(LoftError::NotFinished { findings }) = &out else {
+            panic!("{bands} ε: refuses at rest: {out:?}");
+        };
+        let [
+            topo::ValidationError::EmbeddingUncertified {
+                refusal:
+                    EngineRefusal::Sliver {
+                        near: Some(near), ..
+                    },
+                ..
+            },
+        ] = findings.as_slice()
+        else {
+            panic!("{bands} ε: refuses as a sliver at the second foot: {findings:?}");
+        };
+        let NearPart {
+            shared: SharedCell::Vertex(_),
+            stranger: StrangerPart::Edge(_),
+            length: (lo, hi),
+            ..
+        } = **near
+        else {
+            panic!("{bands} ε: beside the shared vertex, at an edge: {near:?}");
+        };
+        assert!(
+            0.9 * height < lo && hi < 1.1 * height,
+            "{bands} ε: the feet's distance {lo:e}..{hi:e} is about {height:e}"
+        );
+    }
+}
+
+/// **The same caps with the second foot clear of the band build**, from
+/// 30 ε to 0.2 m: what
+/// [`a_second_foot_within_the_band_of_the_other_cap_is_a_sliver`] refuses is
+/// the foot, not the pinned corner. Red where the caps are not parted at the
+/// vertex they share, where each has an edge tangent to the other's plane.
+#[test]
+fn a_second_foot_clear_of_the_band_builds() {
+    let tol = Tol::witness();
+    for height in [30.0 * tol.eps(), 1e3 * tol.eps(), 0.2] {
+        let out = on_two_feet(height, tol);
+        assert!(out.is_ok(), "{height:e}: {:?}", out.err());
+    }
+}

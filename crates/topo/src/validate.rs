@@ -2164,6 +2164,21 @@ pub enum ValidationError {
         /// Why the second order did not decide them.
         cause: crate::TieRefused,
     },
+    /// **Tier 3, an edge along a face undecided** (`docs/DESIGN.md`
+    /// `[topology.tiers]`): `edge` leaves `vertex` along `face`, inside the
+    /// face's corner there, and the side of the face it goes to is not
+    /// decided ([`crate::edge_in_corner`]): its bend at the vertex is not, or
+    /// no point of it near the vertex clears the face on that side.
+    EdgeAlongFaceUnread {
+        /// The vertex the edge leaves.
+        vertex: VertexKey,
+        /// The edge.
+        edge: EdgeKey,
+        /// The face it leaves along.
+        face: FaceKey,
+        /// Why the side it goes to was not decided.
+        cause: crate::AlongRefused,
+    },
     /// **Tier 3, check 10.** A shell of a solid stands where the
     /// solid's OTHER shells already wind the wrong number, so a region
     /// beside it winds outside `{0, 1}`: an `Outer` shell (which adds
@@ -3548,6 +3563,44 @@ const NARROW: SizedDecision = SizedDecision {
     side: RefusedSide::Lever,
     no_size: None,
 };
+
+/// The move an edge along a face names: [`ALONG_FACE`]'s lever and its
+/// Zero's recourse.
+macro_rules! along_face_move {
+    () => {
+        "so the edge either clearly leaves the vertex off the face or clearly curves away \
+         from it"
+    };
+}
+
+/// Where an edge leaves a vertex along a face, its second-order bend off
+/// the face: passes where it clearly bends, refuses in band; its lever is
+/// the relative curvature's reciprocal ([tolerance.epsilon]).
+const ALONG_FACE: SizedDecision = SizedDecision {
+    lever: geom_core::move_lever!(along_face_move!()),
+    size: "curvature difference",
+    passes: SizedPass::NonZero,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **The ending of an edge along a face not decided**
+/// ([`ValidationError::EdgeAlongFaceUnread`]): a bend in band as
+/// [`ALONG_FACE`] gives it, a curvature that did not read a defect, and an
+/// edge that is flat or never clear of the face its move.
+fn along_face_end(cause: &crate::AlongRefused) -> geom_brep::recourse::End<'_> {
+    use geom_brep::recourse::End;
+    match cause {
+        crate::AlongRefused::InBand(source) => {
+            End::Sized(ALONG_FACE, RefusedArm::Undecided(source))
+        }
+        crate::AlongRefused::Unread => End::Defect,
+        crate::AlongRefused::Flat | crate::AlongRefused::NeverClear => End::Text(
+            geom_core::move_recourse!(along_face_move!()).into(),
+            Ok(Refusal::Limit),
+        ),
+    }
+}
 
 impl crate::TieRefused {
     /// **The ending of a tie's refusal, as the decision that picks it**
@@ -6025,6 +6078,37 @@ impl ValidationError {
                     at_rest(cause.end())
                 ),
             },
+            Self::EdgeAlongFaceUnread { cause, .. } => match cause {
+                crate::AlongRefused::InBand(_) => write!(
+                    f,
+                    concat!(
+                        geom_core::undecided!(
+                            "whether an edge that leaves a vertex along a face curves away from \
+                             it there"
+                        ),
+                        ". {}"
+                    ),
+                    at_rest(along_face_end(cause))
+                ),
+                crate::AlongRefused::Unread => write!(
+                    f,
+                    "an edge leaves a vertex along a face, and how it curves away from the face \
+                     could not be read. {}",
+                    at_rest(along_face_end(cause))
+                ),
+                crate::AlongRefused::Flat => write!(
+                    f,
+                    "an edge leaves a vertex along a face, and its curvature there does not say \
+                     which side of the face it goes to. {}",
+                    at_rest(along_face_end(cause))
+                ),
+                crate::AlongRefused::NeverClear => write!(
+                    f,
+                    "an edge leaves a vertex along a face, curves away from it there, and is \
+                     nowhere found clear of it on that side. {}",
+                    at_rest(along_face_end(cause))
+                ),
+            },
             Self::RingNestingUndecided { source, .. } => {
                 let (why, recourse, _) = classify_contain(source);
                 write!(
@@ -6525,6 +6609,7 @@ impl ValidationError {
             // (`JoinUndecided::at_rest_refusal`).
             Self::JoinUndecidedAtRest { undecided } => undecided.at_rest_refusal(),
             Self::TiedVertexUnread { cause, .. } => cause.refusal(),
+            Self::EdgeAlongFaceUnread { cause, .. } => along_face_end(cause).standing(rest),
             Self::FaceThroughEdgeWedgeUndecided { why, .. }
             | Self::BoundaryCrossesItselfUndecided { why, .. } => why.at_rest().1,
             Self::CoincidentWedgesOverlapUndecided { why, .. } => why.at_rest_on_line().1,
@@ -7772,30 +7857,25 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
     })
 }
 
-/// **Tier 3's facts on construction state the merge alone separates
-/// from a body at rest**, at the scalars a row builds such a body at
-/// (`f64`, `Interval` and `Sym<Interval>`; one impl per scalar, so no bound names a
-/// bracket): [`geometric`]'s, where the battery's one finding is check
-/// 12 at exactly the edges the merge kills
-/// ([`crate::test_support::glued_edges`]), a `MergeableFacesAtRest` at
-/// each. Check 12 runs last and reads no entity's fact, so the facts the
-/// battery kept are whole. For a row that asks the embedding question
-/// of a body split by hand (a seam cut across one surface), which no
-/// door builds and tier 3 refuses at rest. It runs tier 3 alone and
+/// **Tier 3's facts on a body it refuses, with its findings**, at the
+/// scalars a row builds such a body at (`f64`, `Interval` and
+/// `Sym<Interval>`; one impl per scalar, so no bound names a bracket):
+/// [`geometric`]'s, for a row that asks the embedding question of a body
+/// tier 3 refuses at rest, and that says which findings it expects
+/// ([`crate::test_support::geometric_but`]). It runs tier 3 alone and
 /// refuses no coincidence, which is the at-rest gate's
 /// ([`validate_geometric`]).
 #[cfg(any(test, feature = "test-support"))]
-pub trait ConstructionFacts: geom_core::Real {
-    /// The facts, as above.
+pub trait ConstructionFacts: crate::props::AtRestPolicy {
+    /// The facts and the battery's findings, as above.
     ///
     /// # Errors
     ///
-    /// The battery's findings, where any is not check 12 at an edge the
-    /// merge kills, or the merge kills an edge no finding names.
-    fn geometric_but_mergeable(
+    /// What refuses the body before the battery runs.
+    fn geometric_and_findings(
         body: &Body<Self>,
         tol: Tol,
-    ) -> Result<crate::Geometric<'_, Self>, Vec<ValidationError>>;
+    ) -> Result<(crate::Geometric<'_, Self>, Vec<ValidationError>), Vec<ValidationError>>;
 }
 
 /// [`ConstructionFacts`] at each scalar it names.
@@ -7803,10 +7883,11 @@ pub trait ConstructionFacts: geom_core::Real {
 macro_rules! construction_facts {
     ($($t:ty),*) => {$(
         impl ConstructionFacts for $t {
-            fn geometric_but_mergeable(
+            fn geometric_and_findings(
                 body: &Body<$t>,
                 tol: Tol,
-            ) -> Result<crate::Geometric<'_, $t>, Vec<ValidationError>> {
+            ) -> Result<(crate::Geometric<'_, $t>, Vec<ValidationError>), Vec<ValidationError>>
+            {
                 validate_closed(body)?;
                 let band =
                     Band::linear(tol).map_err(|error| vec![ValidationError::Band { error }])?;
@@ -7823,22 +7904,11 @@ macro_rules! construction_facts {
                     PlusVCheck::NotMade,
                     <$t as crate::props::AtRestPolicy>::offset_fit_lane(),
                 );
-                let mut at: Vec<crate::EdgeKey> = errors
-                    .iter()
-                    .filter_map(|e| match e {
-                        ValidationError::MergeableFacesAtRest { edge, .. } => Some(*edge),
-                        _ => None,
-                    })
-                    .collect();
-                let mut want = crate::test_support::glued_edges(body, tol);
-                at.sort();
-                want.sort();
                 handed.left_to_the_gate();
-                if at.len() == errors.len() && at == want {
-                    Ok(crate::Geometric::new(body, std::sync::Arc::new(facts)))
-                } else {
-                    Err(errors)
-                }
+                Ok((
+                    crate::Geometric::new(body, std::sync::Arc::new(facts)),
+                    errors,
+                ))
             }
         }
     )*};
@@ -10351,6 +10421,9 @@ pub(crate) fn tier3_local_checks_marked<
     // sides at one vertex from the ties kept here (`ray_pair`).
     // ------------------------------------------------------------------
     crate::tied_vertex::tied_vertex_errors(body, band, facts, handed, &mut errors);
+    // An edge leaving a vertex along a face inside its corner
+    // (`crate::edge_in_corner`), after the ties a cusp corner is read by.
+    crate::edge_in_corner::edge_in_corner_errors(body, band, facts, handed, &mut errors);
     for (face_key, face) in body.faces.iter() {
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
@@ -10914,12 +10987,112 @@ fn pinch_corners_at<T: Decide>(
     Ok(())
 }
 
-/// What check 9's corner arm reads two sides' ties from: the body, the
+/// What check 9's corner arm, and the edge along a face
+/// ([`crate::edge_in_corner`]), read two sides' ties from: the body, the
 /// ties tier 3 kept, and the pairs it refused.
-struct TieReads<'a, T: Real> {
+pub(crate) struct TieReads<'a, T: Real> {
     body: &'a Body<T>,
     facts: &'a crate::Tier3Facts<T>,
     refused: &'a [(VertexKey, [EdgeKey; 2])],
+}
+
+/// Where a side leaves a vertex against a face's corner there
+/// ([`TieReads::corner_holds_side`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InCorner {
+    /// Strictly inside it.
+    Inside,
+    /// Outside it.
+    Outside,
+    /// Its order against a bound, or the corner's own turn, is not decided.
+    Undecided,
+    /// Its place against a bound is the tied vertex's: along a rim it lies
+    /// on (a coincidence), off a rim out of the face's plane (the kept
+    /// tie's parting), beside a tie tier 3 refused, or a straight edge in
+    /// band of a straight rim, which it neither ties nor refuses.
+    Settled,
+}
+
+impl<'a, T: Decide> TieReads<'a, T> {
+    /// The ties kept in `facts` and the pairs `refused` names
+    /// ([`Self::refused_of`]).
+    pub(crate) fn new(
+        body: &'a Body<T>,
+        facts: &'a crate::Tier3Facts<T>,
+        refused: &'a [(VertexKey, [EdgeKey; 2])],
+    ) -> Self {
+        Self {
+            body,
+            facts,
+            refused,
+        }
+    }
+
+    /// Each tie `errors` refuses, by its vertex and two edges.
+    pub(crate) fn refused_of(errors: &[ValidationError]) -> Vec<(VertexKey, [EdgeKey; 2])> {
+        errors
+            .iter()
+            .filter_map(|e| match e {
+                ValidationError::TiedVertexUnread { vertex, edges, .. } => Some((*vertex, *edges)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// **Where `side` leaves against the corner between `out` and `back`**,
+    /// about the face's outward normal `nrm` there: each pair of the three
+    /// apart, or ordered by the tie tier 3 kept ([`Self::ray_pair`]), read by
+    /// [`wedge_holds_tied`]. `one_line` says which two edges tier 3 found on
+    /// one carrier. A corner whose own two bounds are is a slit's end, the
+    /// face all round it.
+    pub(crate) fn corner_holds_side(
+        &self,
+        nrm: geom_core::Vec3<T>,
+        [out, back]: [&crate::tied_vertex::Leaving<T>; 2],
+        side: &crate::tied_vertex::Leaving<T>,
+        one_line: impl Fn(EdgeKey, EdgeKey) -> bool,
+        band: Band,
+    ) -> InCorner {
+        let pair = |x: &crate::tied_vertex::Leaving<T>, y: &crate::tied_vertex::Leaving<T>| {
+            if one_line(x.edge, y.edge) {
+                return Err(InCorner::Settled);
+            }
+            match self.sides_pair(nrm, x, y, band) {
+                // On one ray with no order in the face's plane: a kept tie that
+                // parts out of it, or two lines in band of each other.
+                Ok(RayPair::Refused | RayPair::Unread) => Err(InCorner::Settled),
+                Err(_) => Err(InCorner::Undecided),
+                Ok(read) => Ok(read),
+            }
+        };
+        // The bounds first: what tier 3 settled at one outranks a place not
+        // decided at the other.
+        let (after, before) = (pair(out, side), pair(side, back));
+        if [after, before].contains(&Err(InCorner::Settled)) {
+            return InCorner::Settled;
+        }
+        let (Ok(after), Ok(before)) = (after, before) else {
+            return InCorner::Undecided;
+        };
+        if one_line(out.edge, back.edge) {
+            return InCorner::Inside;
+        }
+        let turn = match pair(out, back) {
+            Ok(turn) => turn,
+            Err(why) => return why,
+        };
+        let tied = TiedPairs {
+            turn,
+            after,
+            before,
+        };
+        let [a, b, d] = [out, back, side].map(WedgeSide::leaving);
+        match wedge_holds_tied(&crate::rows::EDGE_IN_CORNER, nrm, a, b, d, tied, band) {
+            Ok(true) => InCorner::Inside,
+            Ok(false) => InCorner::Outside,
+            Err(_) => InCorner::Undecided,
+        }
+    }
 }
 
 impl<T: Decide> TieReads<'_, T> {
@@ -10949,7 +11122,23 @@ impl<T: Decide> TieReads<'_, T> {
         ) else {
             return Ok(RayPair::Unread);
         };
-        if !crate::tied_vertex::tied(&lx, &ly, band) {
+        self.sides_pair(nrm, &lx, &ly, band)
+    }
+
+    /// [`Self::ray_pair`] of two sides already read.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::ray_pair`].
+    fn sides_pair(
+        &self,
+        nrm: geom_core::Vec3<T>,
+        lx: &crate::tied_vertex::Leaving<T>,
+        ly: &crate::tied_vertex::Leaving<T>,
+        band: Band,
+    ) -> Result<RayPair, Indeterminate> {
+        let (x, y) = (lx.he, ly.he);
+        if !crate::tied_vertex::tied(lx, ly, band) {
             return Ok(RayPair::TwoRays);
         }
         let (Some(vx), Some(vy)) = (
@@ -11053,6 +11242,18 @@ impl<T: Real> WedgeSide<T> {
     /// How an edge leaves the wedge's point, levered at its own reach.
     pub(crate) fn of(leaving: &Leaving<T>) -> Self {
         Self::along_side(leaving.dir(), leaving.reach().into())
+    }
+
+    /// A side leaving a vertex as the tied vertex reads it, levered between
+    /// its extent's two bounds.
+    fn leaving(side: &crate::tied_vertex::Leaving<T>) -> Self {
+        Self::along_side(
+            UnitVec3::squared(side.dir),
+            SideLength::of_bounds(geom_brep::LeverBounds::Between {
+                below: side.extent,
+                above: side.reach,
+            }),
+        )
     }
 
     /// The unit direction `dir` levered at `length`, its ray out of the
@@ -12398,7 +12599,10 @@ fn loop_cycle_of<T: Real>(body: &Body<T>, r#loop: LoopKey) -> Option<Vec<HalfEdg
 }
 
 /// The point a vertex stands at.
-fn vertex_point<T: Real>(body: &Body<T>, vertex: VertexKey) -> Option<geom_core::Point3<T>> {
+pub(crate) fn vertex_point<T: Real>(
+    body: &Body<T>,
+    vertex: VertexKey,
+) -> Option<geom_core::Point3<T>> {
     body.points.get(body.vertices.get(vertex)?.point).copied()
 }
 
@@ -12803,8 +13007,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         });
         read.refused.extend(crate::census::unbacked(
             &body,
-            &handed.into_pairs(),
+            &handed,
             &records.edge_edge().collect::<Vec<_>>(),
+            &records.edge_face().collect::<Vec<_>>(),
         ));
         if !read.refused.is_empty() {
             return Err(read.refused);
@@ -12998,12 +13203,17 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                     )
                     .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
                 })?;
-                // The census below finds every overlap, each coincidence
-                // tier 3 handed on among them, and reports an unrecorded
-                // one as a finding at `Bar::Tier3` without refusing it, as
-                // it reports every meeting it finds here. A carried
-                // verdict hands on none: each arrival's own gate took its
-                // coincidences, and a disjoint graft ties no new vertex.
+                // Dropped: nothing below reads what tier 3 handed on. The
+                // census finds some of it again, a straight edge in a
+                // planar face or two edges along one line, and reports it
+                // as a finding, refusing none. It reads no curved edge
+                // against a face, so one tier 3 found lying on a face of
+                // its own solid, unrecorded, is told to no one here, and
+                // the question refuses such a body as a tangency unread
+                // (`work/embedgate/a-joins-finish-drops-an-edge-tier-3-found-lying-on-a-face.md`).
+                // A carried verdict hands on none: each arrival's own gate
+                // took its coincidences, and a disjoint graft ties no new
+                // vertex.
                 handed.left_to_the_gate();
                 (sign, facts)
             }
@@ -13694,6 +13904,11 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
         R::BoxDependent { .. } => "the parameter box does not decide a near pair".into(),
         R::OpensWithinBand { .. } => {
             "two plane faces open from a shared vertex at an angle within the band".into()
+        }
+        R::TangencyUnread { .. } => {
+            "an edge of one face leaves a vertex tangent to another face, inside its corner, and \
+             how the two part there is not read"
+                .into()
         }
         R::MaterialUnread { .. } => {
             "whether a piece of one side lies in the other side's material was not read".into()

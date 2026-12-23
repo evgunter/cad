@@ -1543,35 +1543,12 @@ fn a_wrap_seam_is_left_alone() {
     assert_eq!(topo::validate_geometric(&plate, tol()), Ok(()));
 }
 
-/// **A moved body's kept ties are what tier 3 reads afresh off the
-/// image, field for field**: the plane tangent to a hole
-/// (`plate ∪ cutter`) under a turn about a generic axis, a mirror across a
-/// generic plane, a mirror then a turn, a turn then a mirror, and two
-/// mirrors; its ties carried by the move (`Tier3Facts::moved`) against a
-/// fresh tier 3 read of the image.
-///
-/// At each vertex the carried and fresh ties are as many, and each carried
-/// one has a fresh one on the same two edges in the same order, agreeing on
-/// the sides, the ray with its sign, `across`, the parting, `parting_dir`
-/// (what the second-order arm reads), `kappa_rel`, the arm and the horn.
-/// Red if a move leaves a tie's directions where they were, a mirror leaves
-/// one direction un-negated (`parting_dir` included), or a mirror leaves its
-/// sides or edges in the order they arrived. Adopted from the delta
-/// review's probe.
-#[test]
-fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
+/// `built` moved through the carries that keep tier 3's facts: a turn about
+/// a generic axis, a mirror across a generic plane, a mirror then a turn, a
+/// turn then a mirror, and two mirrors.
+fn images(built: &topo::AtRestBody<f64>) -> [(&'static str, topo::AtRestBody<f64>); 5] {
     use geom_core::Affine3;
     use topo::FinishedBody;
-    let plate = finished("the holed plate", plate_with_hole(), tol());
-    let cutter = finished(
-        "the cutter",
-        brick::<f64>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()),
-        tol(),
-    );
-    let built = match topo::union(&plate, &cutter, tol()) {
-        Ok(topo::BooleanResult::Body(b)) => finished("plate ∪ cutter", b.body, tol()),
-        other => panic!("plate ∪ cutter: {other:?}"),
-    };
     let axis = Vec3::new(1.0, 2.0, 3.0) * (1.0 / 14.0_f64.sqrt());
     let other = Vec3::new(-2.0, 0.5, 1.0) * (1.0 / 5.25_f64.sqrt());
     let turn = |b: &topo::AtRestBody<f64>| {
@@ -1591,13 +1568,43 @@ fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
         )
         .unwrap()
     };
-    let poses = [
-        ("turned", turn(&built)),
-        ("mirrored", mirror(&built, axis)),
-        ("mirrored then turned", turn(&mirror(&built, axis))),
-        ("turned then mirrored", mirror(&turn(&built), other)),
-        ("mirrored twice", mirror(&mirror(&built, axis), other)),
-    ];
+    [
+        ("turned", turn(built)),
+        ("mirrored", mirror(built, axis)),
+        ("mirrored then turned", turn(&mirror(built, axis))),
+        ("turned then mirrored", mirror(&turn(built), other)),
+        ("mirrored twice", mirror(&mirror(built, axis), other)),
+    ]
+}
+
+/// **A moved body's kept ties are what tier 3 reads afresh off the
+/// image, field for field**: the plane tangent to a hole
+/// (`plate ∪ cutter`) under a turn about a generic axis, a mirror across a
+/// generic plane, a mirror then a turn, a turn then a mirror, and two
+/// mirrors; its ties carried by the move (`Tier3Facts::moved`) against a
+/// fresh tier 3 read of the image.
+///
+/// At each vertex the carried and fresh ties are as many, and each carried
+/// one has a fresh one on the same two edges in the same order, agreeing on
+/// the sides, the ray with its sign, `across`, the parting, `parting_dir`
+/// (what the second-order arm reads), `kappa_rel`, the arm and the horn.
+/// Red if a move leaves a tie's directions where they were, a mirror leaves
+/// one direction un-negated (`parting_dir` included), or a mirror leaves its
+/// sides or edges in the order they arrived. Adopted from the delta
+/// review's probe.
+#[test]
+fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
+    let plate = finished("the holed plate", plate_with_hole(), tol());
+    let cutter = finished(
+        "the cutter",
+        brick::<f64>((1.0, 4.0), (-4.0, 4.0), (-1.0, 2.0), tol()),
+        tol(),
+    );
+    let built = match topo::union(&plate, &cutter, tol()) {
+        Ok(topo::BooleanResult::Body(b)) => finished("plate ∪ cutter", b.body, tol()),
+        other => panic!("plate ∪ cutter: {other:?}"),
+    };
+    let poses = images(&built);
     let close = |a: Vec3<f64>, b: Vec3<f64>| (a - b).norm() < 1e-9 * b.norm().max(1.0);
     let mut read = 0;
     let mut bad = Vec::new();
@@ -1632,6 +1639,7 @@ fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
                     }
                 };
                 no("sides", c.sides() == f.sides());
+                no("from_start", c.from_start() == f.from_start());
                 no("ray (signed)", close(c.ray(), f.ray()));
                 no("across", close(c.across(), f.across()));
                 no("parting", close(c.parting(), f.parting()));
@@ -1649,4 +1657,36 @@ fn the_moved_tie_fact_matches_a_fresh_read_of_the_image() {
         bad.join("\n")
     );
     assert!(read >= 20, "the ties read: {read}");
+}
+
+/// **A moved body's edges along a face are what tier 3 reads afresh off the
+/// image**: each half of a bored tube split by a plane touching the bore's
+/// rim at its seam, through every image ([`images`]). At each vertex the
+/// carried facts and the fresh ones are the same set: the half-edge, the
+/// edge, the end it leaves by, the face and the side. Red if a move drops
+/// one, or a mirror leaves its half-edge the old one or turns its side over.
+#[test]
+fn a_moved_edge_along_a_face_matches_a_fresh_read_of_the_image() {
+    let mut read = 0;
+    for half in crate::a_tied_vertex_is_kept_as_a_fact::bore_rim_halves_at(0.0, 1.0).0 {
+        for (what, moved) in &images(&half) {
+            let body: Body<f64> = moved.clone().into_body();
+            let fresh = topo::geometric(&body, tol()).expect("the image is at rest");
+            let carried = moved.geometric();
+            for (vertex, _) in body.vertices() {
+                let [c, f] = [carried.facts(), fresh.facts()].map(|facts| {
+                    let mut at: Vec<_> = facts
+                        .edges_along(vertex)
+                        .iter()
+                        .map(|a| (a.side(), a.edge(), a.from_start(), a.face(), a.outward()))
+                        .collect();
+                    at.sort_unstable();
+                    at
+                });
+                assert_eq!(c, f, "{what} {vertex:?}: carried, then fresh");
+                read += c.len();
+            }
+        }
+    }
+    assert!(read >= 5, "the edges along a face read: {read}");
 }
