@@ -847,6 +847,31 @@ pub(crate) fn face_support_along<T: geom_brep::ScalarLanes>(
     geom_core::is_finite_length(reach).then_some(reach)
 }
 
+/// **A lower bound on `x·e` over `face`**, `e` unit: the greatest over
+/// points of its boundary, each edge's at the quarters of its span, so the
+/// face reaches at least so far. [`face_support_along`]'s bound from the
+/// other side. `None` for a face with no certified boundary edge.
+pub(crate) fn boundary_support_below<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    e: Vec3<T>,
+) -> Option<T> {
+    body.face(face)?
+        .boundary()
+        .filter_map(|member| match member {
+            BoundaryMember::Edge { edge, .. } => edge.certified(),
+            BoundaryMember::Isolated { .. } => None,
+        })
+        .flat_map(|curve| {
+            let (t0, t1) = curve.params();
+            [0_u32, 1, 2, 3, 4].map(|k| {
+                let at = curve.carrier().eval(T::station(t0, t1, k, 4_u32));
+                (at - Point3::origin()).dot(e)
+            })
+        })
+        .reduce(T::max)
+}
+
 /// **The farthest `face` stands from `at`**: its cover's far distance
 /// ([`face_cover`], [`Cover::distance_range`]), as a lever. It holds what
 /// bulges past the boundary (a sphere's far side, a cone's apex), and

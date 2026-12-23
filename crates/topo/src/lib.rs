@@ -246,6 +246,7 @@ pub mod instance;
 #[cfg(test)]
 pub(crate) mod iso;
 pub mod joint;
+pub(crate) mod line_runs;
 pub(crate) mod lineage;
 pub mod link;
 pub(crate) mod live;
