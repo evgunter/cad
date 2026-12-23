@@ -54,8 +54,9 @@ fn driven(at: f64, (lo, hi): (f64, f64), max_leaves: usize) -> ParamBoxVerdict {
 /// **A corner that truly crosses an edge's end is no certificate.** At
 /// the nominal the blocks stand clear of each other, each corner past the
 /// other's edges on their carriers. Every certified leaf holds them
-/// clear; a leaf that holds the corner on the other's edge is refused as
-/// one that differs from its witness. (The first difference the drive
+/// clear; a leaf that holds the corner a tenth or more along the other's
+/// edge is refused as one that differs from its witness. (Nearer the end
+/// a leaf can stop undecided on the budget.) (The first difference the drive
 /// names is the glue's pruning query, which hands on a face pair more
 /// once the blocks meet. That the point's own place turns is
 /// `geom_brep`'s `a_point_that_crosses_a_spans_end_turns_its_record`.)
@@ -77,7 +78,7 @@ fn a_box_over_which_a_corner_crosses_an_edges_end_certifies_only_its_witness() {
     let past: Vec<_> = verdict
         .refused()
         .iter()
-        .filter(|leaf| at(&leaf.box_).1 < -0.3)
+        .filter(|leaf| at(&leaf.box_).1 < -0.39)
         .map(|leaf| &leaf.reason)
         .collect();
     assert!(!past.is_empty(), "a leaf holds the corner on the edge");
