@@ -1999,11 +1999,6 @@ failure-output = "immediate-final"
 #    0.323 s sweep::all band_closed_mixed_chain::a_rounded_pockets_floor_fillets_whole_adding_pappuss_volume
 #    0.298 s sweep::all band_open_mixed_chain::a_smooth_outline_filleted_in_part_refuses_naming_the_whole_run
 #    0.250 s sweep::all band_open_mixed_chain_shapes::arcs_flanking_a_short_flat_in_an_open_run_build
-# Kernel bodies exported and imported back once for each order their planes can
-# be stated in, or for each distance apart (a 4-core box, dev profile, each alone):
-#    1.24 s  step-import::all one_record_forms_its_sets_first::an_undecided_pair_over_faces_that_share_no_edge_stays_two_records
-#    0.96 s  step-import::all one_record_forms_its_sets_first::an_undecided_record_changes_no_join_whichever_order_states_it
-#    0.81 s  step-import::all one_record_forms_its_sets_first::a_chain_joins_the_one_record_that_holds_it_in_every_order
 # A row of the m10_4 file PR 9919 edits to pin its loft section seed red,
 # over the bar for a row the diff edits (the PR's gate, run 51260445785,
 # fastest alone, scaled):
@@ -3360,7 +3355,6 @@ not (
   (binary_id(sweep::all) & test(=a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk::a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk)) |
   (binary_id(sweep::all) & test(=snowman::a_pole_to_pole_cut_of_a_ball_wedge_builds)) |
   (binary_id(sweep::all) & test(=split_through_a_ruling::a_near_tangent_cut_through_a_frustum_ruling_never_answers_wrongly)) |
-  (binary_id(step-import::all) & (test(=one_record_forms_its_sets_first::an_undecided_pair_over_faces_that_share_no_edge_stays_two_records) | test(=one_record_forms_its_sets_first::an_undecided_record_changes_no_join_whichever_order_states_it) | test(=one_record_forms_its_sets_first::a_chain_joins_the_one_record_that_holds_it_in_every_order))) |
   (binary_id(step-import::all) & test(=an_edge_is_read_on_its_description_whatever_recognition_says::a_straight_rim_recognition_declines_is_carried_on_its_column)) |
   (binary_id(step-import::all) & (test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_domes_quarters_part_at_their_pole) | test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_dome_turned_off_its_quadrants_parts_at_its_pole) | test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_moved_spline_dome_parts_at_its_pole) | test(=a_spline_walls_pole_is_read_where_its_half_bands_meet::a_spline_dome_is_embedded_whole))) |
   (binary_id(editor-core::all) & (test(=a_symbolic_nodes_key_is_its_expression_and_its_number::a_nodes_values_with_no_expression_keep_their_names_whatever_was_minted_before) | test(=a_symbolic_nodes_key_is_its_expression_and_its_number::every_replay_of_one_document_has_one_key_per_node))) |
