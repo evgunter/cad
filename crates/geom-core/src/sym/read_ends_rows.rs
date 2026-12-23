@@ -390,3 +390,7 @@ fn random_programs_ends_hold_every_member() {
     assert!(narrower > 500 && upgraded > 20, "the rows read the door");
     assert!(k.member_unverified * 1000 <= k.members, "{k:?}");
 }
+
+#[cfg(test)]
+#[path = "read_ends_probe_two_rows.rs"]
+mod probe_two;
