@@ -146,6 +146,9 @@ fn hull<T: CertifiedEnclosure>(xs: [T; 3]) -> Option<(f64, f64)> {
         })?
 }
 
+/// Ranges of one channel of a spline chart, inside its knot domain.
+type Parts = Vec<(f64, f64)>;
+
 /// One channel of a spline chart: its knot domain, and its period where
 /// the chart is closed along it.
 struct Axis {
@@ -158,13 +161,13 @@ impl Axis {
     /// for**: its overlap with the domain, on a closed channel moved by
     /// each whole number of periods that gives one. `None` where there is
     /// none, or where the range is a period long.
-    fn within(&self, (lo, hi): (f64, f64)) -> Option<Vec<(f64, f64)>> {
+    fn within(&self, (lo, hi): (f64, f64)) -> Option<Parts> {
         let (d0, d1) = self.domain;
         let clip = |(lo, hi): (f64, f64)| {
             let part = (lo.max(d0), hi.min(d1));
             (part.0 <= part.1).then_some(part)
         };
-        let parts: Vec<_> = match self.period {
+        let parts: Parts = match self.period {
             None => clip((lo, hi)).into_iter().collect(),
             Some(period) => {
                 let p = period.certified_bracket()?.0;
@@ -193,7 +196,7 @@ impl Axis {
 /// from `at`, in metres and from above.
 fn farthest(
     surface: &Surface<Interval>,
-    (u, v): (Vec<(f64, f64)>, Vec<(f64, f64)>),
+    (u, v): (Parts, Parts),
     at: Point3<Interval>,
 ) -> Option<f64> {
     u.iter()
