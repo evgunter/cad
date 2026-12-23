@@ -221,8 +221,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // Whether a crossing or meeting a spline edge or face found lies on
     // the face (`boolean::reduce`, SCALAR's `113470b685`), the boolean's
     // own subjects.
-    ("spline_composite_root_on", &BOOLEAN),
-    ("spline_face_root_on", &BOOLEAN),
     // A point against a spline face's trim (`spline_trim`). Two doors
     // raise them: the boolean's spline arm (`BooleanError`, through
     // `ContainError::Escalated`) and the ring door

@@ -2148,8 +2148,30 @@ failure-output = "immediate-final"
 # again here:
 #   1.162 s  editor-core::all binder_split_halves::a_leafs_keys_read_a_family_of_splits
 #   0.900 s  editor-core::all intent_literals_c_slots::two_typed_values_are_two_variables
+# Three region rows of a cone face between splines (PR 9891; local, opt 1,
+# beside other runs), and the rows that PR's run read over 0.25 s in files
+# it edits (hosted):
+#    5.7 s   topo ruled_region::ruled_region_rows::a_cone_window_between_splines_reads_its_region_on_either_nappe
+#    1.5 s   topo ruled_region::ruled_region_rows::a_cone_closed_over_its_apex_by_a_splined_section_reads_its_side
+#    1.1 s   topo ruled_region::ruled_region_rows::a_point_near_a_cones_splined_edge_is_read_by_its_distance_from_it
+#   0.34 s   sweep::all reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers
+#   0.57 s   topo boolean::vtxfac::tests::a_bisector_run_after_the_other_run_keeps_its_corner
+#   0.56 s   topo boolean::reduce::planar_lane_rows::a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds
+#   0.43 s   topo boolean::reduce::curved_lane_spline_rows::a_spline_lying_on_a_wall_refuses_as_a_tangency
+#   0.43 s   topo boolean::carrier_touch::carrier_touch_rows::a_span_into_the_face_past_its_starts_stretch_is_not_off_it
+#   0.37 s   topo boolean::section_cert::cone_pair_search::a_needle_by_an_apex_pokes_a_loop_narrower_than_a_column
+#   0.37 s   topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds
+#   0.32 s   topo torus_region::tests::a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation
+#   0.32 s   topo boolean::section_cert::section_cert_square_rows::every_class_of_a_square_wall_answers
+#   0.30 s   topo boolean::face_reading::face_reading_rows::a_crossing_at_the_trims_edge_is_split_with_the_models_tangent
+#   0.28 s   topo boolean::section_cert::section_cert_square_rows::radial_holes_through_a_tube_answer
+#   0.26 s   topo boolean::section_cert::cone_pair_search::an_apex_by_a_tangent_plane_at_infinity_refuses_the_asymptote
+#   0.25 s   topo boolean::section_cert::cone_pair_search::two_wall_loops_passing_within_a_cell_each_hold_a_witness
+#   0.25 s   topo boolean::section_cert::section_cert_cone_pair_rows::a_tilted_cone_sharing_asymptotic_directions_cuts_unbounded_branches
 default-filter = """
 not (
+  (binary_id(topo) & (test(=torus_region::tests::a_torus_faces_circle_legs_read_no_chart_frame_at_the_escalation) | test(=boolean::section_cert::cone_pair_search::two_wall_loops_passing_within_a_cell_each_hold_a_witness) | test(=boolean::section_cert::cone_pair_search::an_apex_by_a_tangent_plane_at_infinity_refuses_the_asymptote) | test(=boolean::section_cert::cone_pair_search::a_needle_by_an_apex_pokes_a_loop_narrower_than_a_column) | test(=boolean::section_cert::section_cert_cone_pair_rows::a_tilted_cone_sharing_asymptotic_directions_cuts_unbounded_branches) | test(=boolean::section_cert::section_cert_square_rows::radial_holes_through_a_tube_answer) | test(=boolean::section_cert::section_cert_square_rows::every_class_of_a_square_wall_answers) | test(=boolean::face_reading::face_reading_rows::a_crossing_at_the_trims_edge_is_split_with_the_models_tangent) | test(=boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds) | test(=boolean::reduce::planar_lane_rows::a_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds) | test(=boolean::reduce::curved_lane_spline_rows::a_spline_lying_on_a_wall_refuses_as_a_tangency) | test(=boolean::carrier_touch::carrier_touch_rows::a_span_into_the_face_past_its_starts_stretch_is_not_off_it) | test(=boolean::vtxfac::tests::a_bisector_run_after_the_other_run_keeps_its_corner))) |
+  (binary_id(sweep::all) & test(=reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers)) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::curved::cone_rows::a_wall_just_off_the_apex_meets_the_cone_in_a_small_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_across_the_axis_meets_either_nappe_in_a_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_saddle_on_the_flank_lists_its_node_and_arcs) | test(=pair_section::spline_implicit::curved::cone_rows::a_node_within_the_band_of_the_apex_refuses) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_within_the_band_of_the_apex_is_never_misread) | test(=pair_section::spline_implicit::curved::cone_rows::a_classification_agrees_with_the_sampled_form))) |
   (binary_id(topo) & test(=boolean::section_cert::section_cert_rows::a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis)) |
   (binary_id(sweep::all) & (test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_whose_far_nappe_alone_meets_a_wall_is_nested) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_mirror_nappe_across_a_flat_wall_builds_every_operation) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_opening_nappe_across_a_flat_wall_builds_every_operation) | test(=a_cone_across_a_lofted_wall_is_joined_on_its_section_value::a_cone_on_its_mirror_nappe_across_a_ruled_wall_builds_every_operation))) |
