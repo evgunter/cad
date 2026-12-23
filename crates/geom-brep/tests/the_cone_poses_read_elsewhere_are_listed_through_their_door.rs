@@ -673,6 +673,114 @@ fn an_ellipse_clear_of_the_region_is_not_listed() {
     }
 }
 
+/// `K` and the cone of its aperture opening along its axis with its apex
+/// at `(b, 0, a)`, and the region.
+fn parallel_pair(
+    b: f64,
+    a: f64,
+    region: ExtentBall<f64>,
+) -> Result<PairSection<f64>, SectionError> {
+    let at = Placed::identity();
+    listed(
+        &cone(at),
+        &cone_at(at, [b, 0.0, a], Vec3::unit_z()),
+        region,
+        "a parallel pair",
+    )
+}
+
+/// The common plane's normal for `K` and the cone at `(b, 0, a)`,
+/// `cos²α·Δ − â(â·Δ)` with `Δ` the first apex less the second, written out.
+fn parallel_normal(b: f64, a: f64) -> Vec3<f64> {
+    let delta = Vec3::new(-b, 0.0, -a);
+    delta * ALPHA.cos().powi(2) - Vec3::unit_z() * delta.z
+}
+
+/// `x` where `f(x) = target` on `[lo, hi]`, `f` increasing, by bisection.
+fn solve(f: impl Fn(f64) -> f64, target: f64, (mut lo, mut hi): (f64, f64)) -> f64 {
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if f(mid) < target {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
+}
+
+/// **The common plane's rounding is charged at the apex's gap**: the
+/// second apex placed so that `K`'s apex stands off the computed plane by
+/// the zero band less half the least charge the plane's rounding takes
+/// (twice a short chain's at the apexes' scale, `geom_core::rounding_charge`)
+/// is not a shared ruling, decided `Zero`: across the charge its far
+/// reading passes the zero band, and the row escalates
+/// (`kc_parallel_apex_gap`). The gap is written out, `Q(Δ)/(2|n|)`. Red
+/// against a door that reads the gap with no charge (it then refuses the
+/// shared ruling, `Pinched`).
+#[test]
+fn the_planes_rounding_is_charged_at_the_apexs_gap() {
+    let (s, c) = ALPHA.sin_cos();
+    let a = 1.0;
+    let gap = |b: f64| {
+        let q = c * c * b * b - s * s * a * a;
+        q / (2.0 * parallel_normal(b, a).norm())
+    };
+    let b0 = a * s / c;
+    let charge = 2.0 * geom_core::rounding_charge(Vec3::new(b0, 0.0, a).norm());
+    let target = band().zero() - 0.5 * charge;
+    let b = solve(gap, target, (b0, b0 * 1.01));
+    assert!(
+        (gap(b) - target).abs() < 0.05 * charge,
+        "the gap is placed within the charge: {} against {target}",
+        gap(b)
+    );
+    let region = ExtentBall::fixture(Point3::new(0.0, 0.0, 1.0), 3.0);
+    let got = parallel_pair(b, a, region);
+    assert!(
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some("kc_parallel_apex_gap")),
+        "the gap escalates across the charge, got {got:?}"
+    );
+}
+
+/// **The common plane's rounding is charged at its conic type**: a second
+/// apex `100` up `K`'s axis, placed off it so that the conic-type
+/// discriminant levered across a region of radius `½` about `K`'s apex
+/// stands inside the zero band by half the least charge the plane's tilt
+/// takes there (the rounding of the normal over its length, levered), its
+/// apex gap definite: across the charge the row escalates
+/// (`kc_parallel_conic_type`) where an uncharged reading would decide a
+/// parabola. The discriminant is written out, `sin α·‖â×n̂‖ − cos α·|â·n̂|`.
+/// Red against a door that reads the type with no charge (it then lists
+/// the parabola).
+#[test]
+fn the_planes_rounding_is_charged_at_its_conic_type() {
+    let (s, c) = ALPHA.sin_cos();
+    let a = 100.0;
+    let region = ExtentBall::fixture(Point3::origin(), 0.5);
+    let lever = region.lever_from(Point3::origin()).length();
+    let levered = |b: f64| {
+        let n = parallel_normal(b, a).normalize();
+        (s * Vec3::unit_z().cross(n).norm() - c * n.z.abs()) * lever
+    };
+    let b0 = a * s / c;
+    let normal = parallel_normal(b0, a).norm();
+    let charge =
+        2.0 * 2.0 * geom_core::rounding_charge(Vec3::new(b0, 0.0, a).norm()) / normal * lever;
+    let target = band().zero() - 0.5 * charge;
+    let b = solve(levered, target, (b0, b0 * 1.01));
+    assert!(
+        (levered(b) - target).abs() < 0.05 * charge,
+        "the discriminant is placed within the charge: {} against {target}",
+        levered(b)
+    );
+    let got = parallel_pair(b, a, region);
+    assert!(
+        matches!(&got, Err(SectionError::Escalated(diag)) if diag.predicate == Some("kc_parallel_conic_type")),
+        "the conic type escalates across the charge, got {got:?}"
+    );
+}
+
 /// **The doors that list nothing stay read elsewhere**: two cones
 /// through one apex and two planes.
 #[test]
