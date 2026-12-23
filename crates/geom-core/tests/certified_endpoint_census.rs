@@ -641,6 +641,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          which `clears` does not clear and the band reads `Indeterminate`",
     ),
     (
+        "crates/geom-brep/src/ssi/compensated.rs",
+        21,
+        6,
+        "the 6 that ask are `ErrorBounded::within`'s: a bracket's middle and how far its ends \
+         are from it (4 ends, and the leading words of the 2 differences), its bound poisoned \
+         where the bracket is not `is_certified()`. The other 15 are no bracket's ends: they \
+         read the two words of a double-double (`Dd`), in `checked`, `magnitude`, `div` and \
+         `enclosure`",
+    ),
+    (
         "crates/geom-brep/src/ssi/crossing.rs",
         21,
         19,
@@ -716,15 +726,18 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/one_arc.rs",
-        71,
+        73,
         26,
         "the 26 that ask: `image_with`'s 6, the Krawczyk image's centre and preconditioner \
          reads, which refuse a piece unless its sides, its Jacobian and both image rows are \
          certified; `farthest`'s 5 and `nearest`'s 5, which refuse a box with any uncertified \
          side by name before reading it; and `r3_reaches_end`'s 10, which refuse an uncertified \
-         end or box side before reading either. The other 45 do not ask: `one_arc`'s 4 are \
+         end or box side before reading either. The other 47 do not ask: `chart_point`'s 4 are \
          `T: Bounds` reads of the pcurve's evaluation scalar, the midpoint of a chart point \
-         that selects where a line is drawn (blind spot 1). `face_roots`' 2, `face_walk`'s 7, \
+         that selects where a line is drawn (blind spot 1). `near_end`'s 2 are the middles of \
+         the wall's partials and of `∇φ`, which choose the points `φ`'s sign is then read at: \
+         a solution is placed only between two certified signs, and no certificate rests on \
+         its answer that there is none. `face_roots`' 2, `face_walk`'s 7, \
          `held_at`'s 4, `grow`'s 6, `distinct`'s 2 and `fold_piece`'s 4 read the sides of a \
          box its callers hand over certified: `one_arc_r3`'s boxes, met with the slab through \
          `Box3::intersection`, which refuses an uncertified side by name, and \
@@ -747,7 +760,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          point, where any point is sound",
     ),
     ("crates/geom-brep/src/ssi/residual.rs", 10, 10, ""),
-    ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
+    (
+        "crates/geom-brep/src/ssi/section.rs",
+        7,
+        5,
+        "`place_implicit_root`'s 2 do not ask: the middles of `φ` and of its gradient, a Newton \
+         step's, taken only while `|φ|` falls inside the bracket. The point it ends at is a \
+         candidate, whose residual its caller reads",
+    ),
     (
         "crates/geom-brep/src/within_band.rs",
         2,
