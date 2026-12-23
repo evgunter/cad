@@ -757,7 +757,7 @@ pub enum Refusal {
         reading: usize,
         /// What the button that removes them all reads, in the editor
         /// this opens ([`crate::spaces::remove_readers`]).
-        button: String,
+        button: Box<str>,
         /// The space it would move into, `None` for a new space.
         into: Option<Box<SpokenSpace>>,
         /// The target the editor opens with.
@@ -962,7 +962,7 @@ impl Refusal {
             } => Self::TargetHeld {
                 copy: again(copy),
                 placement,
-                button: crate::spaces::remove_readers(doc, reading, space.id()),
+                button: crate::spaces::remove_readers(doc, reading, space.id()).into(),
                 space: Box::new(doc.spoken_space(space.id())),
                 reading,
                 into: into.map(|into| Box::new(doc.spoken_space(into.id()))),

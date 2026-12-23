@@ -8901,7 +8901,7 @@ fn target_change_held(
         placement,
         space: Box::new(doc.spoken_space(space)),
         reading,
-        button: crate::spaces::remove_readers(doc, reading, space),
+        button: crate::spaces::remove_readers(doc, reading, space).into(),
         into: match target {
             PlaceTarget::Space(into) => Some(Box::new(doc.spoken_space(into))),
             PlaceTarget::NewSpace => None,
