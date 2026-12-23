@@ -104,14 +104,14 @@ The differential needs re-taking per caller, as PR 7294 did for the router.
 
 **Left, in class:**
 
-- The spline lanes' per-sample levers, filed as `work/oneround/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`, where the read point is made inside the lane from one lever handed in. These are `certify.rs`'s residual × NURBS lane, `edge_nurbs.rs`'s tube, `boundary_section` (`plane_spline_root`, `level_row`), and `contact_verify`'s tangent schedule (from above, sound but loose).
+- The spline lanes' per-sample levers, filed as `work/lever/spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter.md`, where the read point is made inside the lane from one lever handed in. These are `certify.rs`'s residual × NURBS lane, `edge_nurbs.rs`'s tube, `boundary_section` (`plane_spline_root`, `level_row`), and `contact_verify`'s tangent schedule (from above, sound but loose).
 - Found by this unit's second sweep, on pivot-free region measures:
   - `curve_pair/pose.rs` `conic_conic`. `arm` is the larger of the two whole carriers' ball radii. It levers `polish::bound`'s basin at the polished pair, and only a Positive goes on. On a short arc the whole carrier's radius can pass the span's reach from the pair, so it is not a bound from below. The read point is made inside the polish.
   - `pair_section/spline_implicit.rs` `ray_at`. The end tangent's lead at a node, whose definite sign names the ray, is levered at `pose.ball().certified_diameter()`, a bound from above.
   - `PairSection.lever` on the spline arms (`spline_pair.rs` `section`, `spline_implicit.rs` `section_listing`): a net's ball radius, stored and read by topo `boolean/join.rs` `bool_join_foot_heading` at a site's foot. A record.
   - `pair_section/gap.rs` `Sweep.core_lever`: the whole core circle's radius, for a sine read at a sample of it. Sound from below (a whole circle reaches `2R` from each of its points), loose by up to 2.
   - Not settled: `chord_join.rs` `SectionCurve::lever` (the whole conic's ball radius, for the departure cosine at `p1`). It is sound if the claim is over the whole conic and not if it is over the chord's arc. Also `spline_implicit/sweep.rs`'s regular-cell slope: read over a cell, not at a point, but at a bound from above.
-- `Reach::lever_from(pivot)` reads no pivot for a `Reach::Measured` or a `Reach::Face`: filed as `work/oneround/reach-lever-from-reads-no-pivot-for-a-measured-or-face-reach.md`.
+- `Reach::lever_from(pivot)` reads no pivot for a `Reach::Measured` or a `Reach::Face`: filed as `work/lever/reach-lever-from-reads-no-pivot-for-a-measured-or-face-reach.md`.
 - Brought by main after this unit's base, found by value by its delta review. Neither is converted here:
   - `boolean/zip.rs` (about line 1158, main's `1ae0c82ff8`) is the one-vertex seam's sense: the cosine of the two leaving tangents at the vertex, levered at the ball radius of the outer curve's cover over its span. That lever is pivot-free. A Negative is acted on, so the lever is owed from below at the vertex. The site's own comment argues the direction for a whole period only, and says no row reaches a partial span.
   - `boolean/node.rs` (about lines 320, 339 and 404) is a second reader of the stored `PairSection.lever`, at a node:

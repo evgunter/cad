@@ -2154,99 +2154,24 @@ impl SessionOp {
         }
     }
 
-    /// **Whether this creation's gesture follows the rule that a
-    /// creation selects the node its noun names**
-    /// (`crates/viewer/README.md`, "A create gesture commits the
-    /// node"): the chrome selects [`OpOutcome::made`] once the op
-    /// lands, so the node's edit surface opens on it. Every operation is
-    /// listed, so a new one is sorted by whoever adds it.
+    /// **Whether this operation is a create gesture, which selects the
+    /// node its noun names** (`crates/viewer/README.md`, "A create
+    /// gesture commits the node"): the chrome selects
+    /// [`OpOutcome::made`] once the op lands, so the node's edit surface
+    /// opens on it. Every creation is one ([`Self::creates_a_node`])
+    /// but two: the one that answers a finding, and Place, whose edit
+    /// surface is the placement editor, open on what it made.
     #[must_use]
     pub fn selects_what_it_makes(&self) -> bool {
         match self {
             Self::CreateLabelled { creation, .. } => creation.op().selects_what_it_makes(),
-            Self::AddProfile { .. }
-            | Self::AddDatum { .. }
-            | Self::DrawOnFace { .. }
-            | Self::DrawOnDatum { .. }
-            | Self::AddExtrude { .. }
-            | Self::AddRevolve { .. }
-            | Self::AddTube { .. }
-            | Self::AddHollowTube { .. }
-            | Self::AddLoft { .. }
-            | Self::AddSplit { .. }
-            | Self::AddMirror { .. }
-            | Self::EachMember(_)
-            // The shell tool is under the create rule (no label field),
-            // and its wall is edited on its slot row next.
-            | Self::AddShell { .. } => true,
-            // Not a creation, or a creation whose gesture keeps the
-            // selection where it was.
-            Self::AddBoolean { .. }
-            | Self::AddAssertion { .. }
-            | Self::AssertQuieting { .. }
-            | Self::AssertSolids { .. }
-            | Self::Place { .. }
-            | Self::AddPattern { .. }
-            | Self::AddFusedPattern { .. }
-            | Self::AddFillet { .. }
-            | Self::AddChamfer { .. }
-            | Self::AddPart { .. }
-            | Self::AddInstance { .. }
-            | Self::AddMate { .. }
-            | Self::SetBundle { .. }
-            | Self::Select(_)
-            | Self::Follow(_)
-            | Self::Hover(_)
-            | Self::DeleteNode { .. }
-            | Self::RemoveConstraint { .. }
-            | Self::IntoOwnSpace { .. }
-            | Self::SetSlot { .. }
-            | Self::SetSlotVariable { .. }
-            | Self::DeclineOffer { .. }
-            | Self::ProveRange { .. }
-            | Self::SetSlotUnit { .. }
-            | Self::SetSlotExpression { .. }
-            | Self::SetVariable { .. }
-            | Self::SetVariableUnit { .. }
-            | Self::SetVariableText { .. }
-            | Self::DeclareVar { .. }
-            | Self::RenameVar { .. }
-            | Self::DeleteVar { .. }
-            | Self::BeginGesture { .. }
-            | Self::BeginVariableGesture { .. }
-            | Self::PreviewGesture { .. }
-            | Self::CommitGesture { .. }
-            | Self::PreviewVariableGesture { .. }
-            | Self::CommitVariableGesture { .. }
-            | Self::CancelGesture
-            | Self::Undo
-            | Self::Redo
-            | Self::CancelEvaluation
-            | Self::StopRange
-            | Self::Reevaluate
-            | Self::ReadFolder
-            | Self::Open(_)
-            | Self::Save(_)
-            | Self::Overwrite(_)
-            | Self::SaveAsNewDocument(_)
-            | Self::SaveAnyway(..)
-            | Self::SetBodyOn { .. }
-            | Self::ShowBefore { .. }
-            | Self::SetSpaceHidden { .. }
-            | Self::BeginFreeMove { .. }
-            | Self::PreviewFreeMove { .. }
-            | Self::CommitFreeMove { .. }
-            | Self::CancelFreeMove
-            | Self::NewDocument { .. }
-            | Self::EditProfile { .. }
-            | Self::AcceptPartVersion { .. }
-            | Self::SetLabel { .. }
-            | Self::SetBoundShape { .. }
-            | Self::DrawFree { .. }
-            | Self::Repick { .. }
-            | Self::SetProduct { .. }
-            | Self::AddToProduct { .. }
-            | Self::RepointPlacements { .. } => false,
+            // A finding's button (`crate::recourse`): the person is
+            // reading the finding, and asked for no node.
+            Self::AssertQuieting { .. } => false,
+            // Selected as well, its rows would stand twice in the pane:
+            // in the editor, and under it as the selected node's.
+            Self::Place { .. } => false,
+            op => op.creates_a_node(),
         }
     }
 
@@ -2480,6 +2405,12 @@ pub struct OpOutcome {
     /// `new_space()` the same action minted beside it is never taken for
     /// it. `None` for every operation that is no creation.
     pub made: Option<RecipeNodeId>,
+    /// **The selection this operation asks for**: the node a create
+    /// gesture made ([`SessionOp::selects_what_it_makes`]), or what an
+    /// undo or a redo goes back to. The holder performs it as a
+    /// [`SessionOp::Select`] of its own, where nothing it holds would be
+    /// lost by it.
+    pub selects: Option<Selection>,
     /// Why nothing (or nothing more) happened.
     pub refusal: Option<Refusal>,
     /// What this operation's document transition WITHDREW from the

@@ -119,3 +119,91 @@ impl<P, C, W> Offer<P, C, W> {
         matches!(self, Self::Unsettled(_))
     }
 }
+
+/// **A draft a live editor let go of**, and why — said on the status
+/// line, so no path drops one silently: each editor's one leaving rule
+/// records it (`Drafts::let_go`, [`crate::tools::Tools`]'s own).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dropped {
+    /// The node the draft edited, as the document the draft was made
+    /// over spoke it.
+    pub said: String,
+    /// Why it went.
+    pub why: DropWhy,
+    /// Which editor held it.
+    pub editor: Editor,
+}
+
+/// **The live editor a dropped draft was held in**: both drop a draft
+/// alike, and the notice names which.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Editor {
+    /// The profile editor.
+    Profile,
+    /// The placement editor (`crate::placement::PlacementEditor`).
+    Placement,
+}
+
+/// Why a pending draft was let go of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropWhy {
+    /// Undo took it back before stepping the history.
+    Undo,
+    /// The editor was closed by its own button.
+    Closed,
+    /// Another tool was opened in the editor's place.
+    ToolOpened,
+    /// The editor was opened on another placement.
+    OtherPlacement,
+    /// The editor was opened afresh on the placement it was on.
+    Reopened,
+    /// The selection left the profile.
+    SelectionLeft,
+    /// The profile's program or the placement's bundle moved under it
+    /// — an undo or redo, an edit made elsewhere — or another document replaced this one.
+    DocumentMoved,
+    /// The node it was a draft of is no longer in the document.
+    NodeGone,
+    /// It was made over a change that did not land, or over a program
+    /// that moved before it could be made.
+    NotLanded,
+}
+
+impl Dropped {
+    /// **As the line carries it**: the changes it held are gone from
+    /// the editor, and the person is told which and why.
+    /// [`crate::frame::Retold::Never`]: the draft is gone, and nothing
+    /// will drop it again.
+    pub fn notice(&self) -> crate::frame::Message {
+        crate::frame::Message::new(
+            crate::frame::Subject::Document,
+            self.to_string(),
+            crate::frame::Retold::Never,
+        )
+    }
+}
+
+impl std::fmt::Display for Dropped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let why = match self.why {
+            DropWhy::Undo => "undo took them back first; undo again to step the history",
+            DropWhy::Closed => "the editor was closed",
+            DropWhy::ToolOpened => "another tool was opened",
+            DropWhy::OtherPlacement => "the editor was opened on another placement",
+            DropWhy::Reopened => "the editor was opened again",
+            DropWhy::SelectionLeft => "the selection left the profile",
+            DropWhy::DocumentMoved => "the document changed under them",
+            DropWhy::NodeGone => "it is no longer in the document",
+            DropWhy::NotLanded => "the change they were made over did not land",
+        };
+        let editor = match self.editor {
+            Editor::Profile => "profile editor",
+            Editor::Placement => "placement editor",
+        };
+        write!(
+            f,
+            "{}: the changes pending in the {editor} were discarded — {why}",
+            self.said
+        )
+    }
+}

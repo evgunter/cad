@@ -803,11 +803,10 @@ const DEFAULT_TUBE_WALL: f64 = 0.001;
 /// tube's own `x`.
 const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
 
-/// The profile-on-a-face form's commit.
-pub(crate) const NEW_PROFILE_ON_FACE: &str = "New profile on a face";
-
-/// What the door that opens the profile-on-a-face form says.
-pub(crate) const NEW_PROFILE_ON_FACE_DOOR: &str = "New profile on a face…";
+/// What the Place tool's Close says on its hover while it holds changes
+/// closing loses ([`PlacementEditor::closing_loses`]).
+const CLOSING_LOSES: &str =
+    "the placement keeps what it holds; the changes pending here are discarded";
 
 /// The form's latch for the face the profile is drawn on, on its chart.
 pub(crate) const ON_THE_FACE: &str = "on";
@@ -823,7 +822,8 @@ const TRACE_FACE_HOVER: &str = "a second face: the new profile's loop starts alo
      it crosses the face drawn on";
 
 /// What the profile-on-a-face form says while a curved face is
-/// selected, which it does not latch (`Drafts::selection_landed`).
+/// selected, which it does not latch
+/// ([`crate::onface::OnFaceTool::curved`]).
 pub(crate) const CURVED_FACE_PICKED: &str =
     "the face picked is curved: a profile is drawn on a flat face";
 
@@ -1178,7 +1178,7 @@ impl ViewerBehavior<'_> {
         ui.horizontal(|ui| {
             ui.menu_button(ADD_FEATURE, |ui| {
                 self.new_profile_ui(ui);
-                if ui.button(NEW_PROFILE_ON_FACE_DOOR).clicked() {
+                if door(ui, ToolKind::ProfileOnFace.button()).clicked() {
                     self.open_on_face();
                 }
                 self.sweep_buttons(ui);
@@ -1219,11 +1219,10 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **The open tool or form, in the inspector's first rows**: its
-    /// prompt, its picks and its commit — one dispatch on which tool is
-    /// open ([`crate::tools::Tools::open_kind`]), then the
-    /// profile-on-a-face form and the part chooser where either is
-    /// open. Nothing at all while none is.
+    /// **The open tool, in the inspector's first rows**: its prompt, its
+    /// picks and its commit — one dispatch on which tool is open
+    /// ([`crate::tools::Tools::open_kind`]), then the part chooser where
+    /// it is open. Nothing at all while none is.
     pub(crate) fn open_tool_ui(&mut self, ui: &mut egui::Ui) {
         let open = self.tools.open_kind();
         match open {
@@ -1238,14 +1237,14 @@ impl ViewerBehavior<'_> {
             Some(ToolKind::Loft) => self.loft_tool_ui(ui),
             Some(ToolKind::Shell) => self.shell_tool_ui(ui),
             Some(ToolKind::Repick) => self.repick_tool_ui(ui),
+            Some(ToolKind::ProfileOnFace) => self.profile_on_face_ui(ui),
             None => {}
         }
         if open != Some(ToolKind::Place) {
             self.drafts.sync_placement_edits(None, &[]);
         }
-        self.profile_on_face_ui(ui);
         self.add_part_ui(ui);
-        if open.is_some() || self.drafts.on_face_open {
+        if open.is_some() {
             ui.separator();
         }
     }
@@ -1322,8 +1321,9 @@ impl ViewerBehavior<'_> {
     /// incomplete), the value rows the live mates leave, why a held draft
     /// is pending, and the control that discards it. Each change is offered to the
     /// document's door as it is made ([`PlacementEditor::offer`]) and, taken,
-    /// queued as one `SetBundle`; nothing waits on an Apply. Cancel closes
-    /// the editor, a held draft with it.
+    /// queued as one `SetBundle`; nothing waits on an Apply. Close closes
+    /// the editor: its landed changes stay, and a held draft goes with it,
+    /// said on the button's hover before and on the line after.
     pub(crate) fn place_tool_ui(&mut self, ui: &mut egui::Ui) {
         // A CLONE of the tool value, edited here and written back whole
         // when it changed.
@@ -1657,13 +1657,20 @@ impl ViewerBehavior<'_> {
             })
         });
         self.ops.extend(followed.map(SessionOp::Follow));
-        // Cancel first on its line, so the discard arriving beside it
+        // Close first on its line, so the discard arriving beside it
         // moves no control.
-        let (cancel, discard) = ui
+        let (close, discard) = ui
             .horizontal(|ui| {
-                let cancel = ui.button(crate::widgets::CANCEL).clicked();
-                let discard = crate::pane::profile::discard_control(ui, edited.differs_from_base());
-                (cancel, discard)
+                let button = ui.button(crate::widgets::CLOSE);
+                let loses = edited.closing_loses().is_some();
+                let close = if loses {
+                    button.on_hover_text(CLOSING_LOSES)
+                } else {
+                    button
+                }
+                .clicked();
+                let discard = crate::pane::profile::discard_control(ui, loses);
+                (close, discard)
             })
             .inner;
         if discard {
@@ -1672,12 +1679,15 @@ impl ViewerBehavior<'_> {
         if let Some(op) = formed {
             self.ops.push(op);
         }
-        if cancel {
-            self.tools.close();
-        } else if edited != tool
+        // Written back before the close, so a change this frame's fields
+        // made and the door refused is let go of as every other is, said.
+        if edited != tool
             && let Some(open) = self.tools.placement_mut()
         {
             *open = edited;
+        }
+        if close {
+            self.tools.close();
         }
         ui.separator();
     }
@@ -1971,8 +1981,9 @@ impl ViewerBehavior<'_> {
     /// ([`crate::world::datum_space`]): its own where it is drawn itself,
     /// the copy's where it is drawn only through one — where a face
     /// picked on it in the viewport is — or the world with nothing
-    /// selected; the hover says which. A selection that names no one
-    /// space withholds the buttons and says why.
+    /// selected, or a node that stands in no space; the hover says
+    /// which. A selection drawn in several spaces withholds the buttons
+    /// and says why.
     pub(crate) fn new_datum_ui(&mut self, ui: &mut egui::Ui) {
         let doc = self.session.committed_doc();
         let space = match self.session.selection().seat_node() {
@@ -2074,37 +2085,37 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **The profile-on-a-face form** ([`SessionOp::DrawOnFace`]): the
+    /// **The profile-on-a-face tool's panel** ([`SessionOp::DrawOnFace`]): the
     /// face the profile is drawn on, on its chart, and optionally a face
     /// it traces, with the branch of the trace it takes. Its commit
     /// inserts the profile, selected: with the traced template's chain
     /// ([`crate::drafts::traced_template`]) where it traces, else with
     /// no loop, and its numbers are the profile editor's from there.
-    /// Behind its door, as every tool is behind its button: it closes
-    /// with its commit ([`crate::drafts::Drafts::accepted`]) or its
-    /// Cancel.
     pub(crate) fn profile_on_face_ui(&mut self, ui: &mut egui::Ui) {
-        if !self.drafts.on_face_open {
-            return;
-        }
         self.profile_drawn.create = true;
         self.trace_rows(ui);
-        self.on_face_commit_ui(ui);
+        let Some(tool) = self.tools.on_face() else {
+            return;
+        };
+        let work = formed(self.drafts.on_face_op(tool, *self.notation));
+        self.tool_commit_row(ui, ToolKind::ProfileOnFace, None, work);
     }
 
-    /// **Open the profile-on-a-face form** from the create bar. A face,
-    /// or a datum, selected as the form opens is what it draws on, and
-    /// the form says so; one selected later is latched where the
-    /// selection lands (`Drafts::selection_landed`).
+    /// **Open the profile-on-a-face tool** from the create bar. A face,
+    /// or a datum, selected as it opens is what it draws on, and it says
+    /// so; one picked later reaches it as every tool's picks do
+    /// (`Tools::feed`).
     fn open_on_face(&mut self) {
-        if self.drafts.on_face_open {
+        if self.tools.on_face().is_some() {
             return;
         }
-        self.drafts.on_face_open = true;
+        self.tools.open(ToolKind::ProfileOnFace);
+        let Some(tool) = self.tools.on_face_mut() else {
+            unreachable!("the tool was opened just above")
+        };
         let latched = match self.session.selection() {
-            Selection::Face(face) => self
-                .drafts
-                .latch_on_face(
+            Selection::Face(face) => tool
+                .latch_face(
                     face,
                     self.session.doc(),
                     self.session
@@ -2112,9 +2123,8 @@ impl ViewerBehavior<'_> {
                         .map(|evaluation| &**evaluation),
                 )
                 .then_some(SELECTED_FACE_LATCHED),
-            Selection::Node(node) => self
-                .drafts
-                .latch_on_datum(*node, self.session.doc())
+            Selection::Node(node) => tool
+                .latch_datum(*node, self.session.doc())
                 .then_some(SELECTED_DATUM_LATCHED),
             _ => None,
         };
@@ -2127,30 +2137,6 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// The profile-on-a-face form's commit row.
-    fn on_face_commit_ui(&mut self, ui: &mut egui::Ui) {
-        let op = self.drafts.on_face_op(*self.notation);
-        let closing = withheld_commit_row(
-            ui,
-            &self.theme,
-            NEW_PROFILE_ON_FACE,
-            op.as_ref().err(),
-            |_, _| {},
-        );
-        if closing.cancel {
-            self.drafts.close_on_face();
-        }
-        if closing.commit {
-            match op {
-                Ok(op) => self.push_labelled(PROFILE_NOUN, op),
-                Err(error) => {
-                    self.notices
-                        .push(frame::tool_news(&FormKind::ProfileOnFace.refuses(&error)));
-                }
-            }
-        }
-    }
-
     /// **The profile-on-a-face form's rows** ([`SessionOp::DrawOnFace`]):
     /// the two latches — the face the profile is drawn on, and the face
     /// it traces, if any — each taking the viewport's face pick on its
@@ -2160,11 +2146,14 @@ impl ViewerBehavior<'_> {
     ///
     /// **A face clicked while the form is open is the face drawn on**, as
     /// a tool takes its picks from the viewport: each flat face selected
-    /// re-points the `on` latch (`Drafts::selection_landed`), and its
+    /// re-points the `on` latch ([`crate::onface::OnFaceTool::pick`]), and its
     /// button re-points it to the selection. A curved face is not
     /// latched and says so; a pick that is not a face says so while
     /// nothing is latched ([`not_a_face`]).
     fn trace_rows(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.on_face_mut() else {
+            return;
+        };
         let picked = match self.session.selection() {
             Selection::Face(face) => Some(face.clone()),
             _ => None,
@@ -2176,7 +2165,7 @@ impl ViewerBehavior<'_> {
         };
         let speaker = frame::landed_speaker(self.session.landed_pair());
         // A datum drawn on traces nothing: its row alone.
-        let rows: &[(&str, bool)] = if self.drafts.on_datum.is_some() {
+        let rows: &[(&str, bool)] = if tool.datum().is_some() {
             &[(ON_THE_FACE, true)]
         } else {
             &[(ON_THE_FACE, true), (TRACE_FACE, false)]
@@ -2198,7 +2187,7 @@ impl ViewerBehavior<'_> {
                         && picked.is_none()
                     {
                         if ui.button(USE_THE_PICKED_DATUM).clicked() {
-                            self.drafts.latch_on_datum(datum, doc);
+                            tool.latch_datum(datum, doc);
                         }
                     } else if ui
                         .add_enabled(picked.is_some(), egui::Button::new(USE_THE_PICKED_FACE))
@@ -2211,7 +2200,7 @@ impl ViewerBehavior<'_> {
                         && let Some(face) = &picked
                     {
                         if plane {
-                            self.drafts.latch_on_face(
+                            tool.latch_face(
                                 face,
                                 doc,
                                 self.session
@@ -2219,43 +2208,39 @@ impl ViewerBehavior<'_> {
                                     .map(|evaluation| &**evaluation),
                             );
                         } else {
-                            self.drafts.latch_trace(face, doc);
+                            tool.latch_trace(face, doc);
                         }
                     }
-                    let held = if plane {
-                        &self.drafts.on_face
-                    } else {
-                        &self.drafts.trace_face
-                    };
+                    let held = if plane { tool.face() } else { tool.trace() };
                     // After the button, so a long name wraps rather than
                     // pushing the button out of the pane.
-                    let said = match &self.drafts.on_datum {
+                    let said = match tool.datum() {
                         Some(datum) if plane => {
                             crate::tree::said(&pncad::document::sentence!(speaker.mention(datum)))
                         }
-                        _ => crate::drafts::latch_said(held.as_ref(), speaker),
+                        _ => crate::drafts::latch_said(held, speaker),
                     };
                     ui.label(said);
                 })
             });
         }
         super::hold::block(ui, "latch note", |ui| {
-            if picked.is_some() && picked == self.drafts.on_face_curved {
+            if picked.is_some() && picked.as_ref() == tool.curved() {
                 crate::widgets::message(ui, CURVED_FACE_PICKED);
-            } else if self.drafts.on_face.is_none()
+            } else if tool.face().is_none()
                 && let Some(what) = not_a_face(self.session.selection())
             {
                 crate::widgets::message(ui, format!("{what} is picked: pick a face"));
             }
         });
-        if self.drafts.trace_face.is_none() {
+        if tool.trace().is_none() {
             return;
         }
         // On a row of its own: the latch's row is as wide as the face it says.
         let nothing =
             super::hold::block(ui, "trace nothing", |ui| ui.button(TRACE_NOTHING).clicked());
         if nothing {
-            self.drafts.trace_face = None;
+            tool.trace_nothing();
             return;
         }
         super::hold::block(ui, "trace said", |ui| self.trace_said_ui(ui));
@@ -2290,8 +2275,10 @@ impl ViewerBehavior<'_> {
                         if matches!(**traced, pncad::trace::SketchTraceError::Read(_)) =>
                     {
                         self.session.landed_pair().and_then(|(_, ev)| {
-                            [&self.drafts.on_face, &self.drafts.trace_face]
+                            self.tools
+                                .on_face()
                                 .into_iter()
+                                .flat_map(|tool| [tool.face(), tool.trace()])
                                 .flatten()
                                 .find_map(|held| crate::tree::cause_row(held.face().node, ev))
                         })
@@ -2982,6 +2969,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Assertion => "Assertion",
             ToolKind::Loft => "Loft",
             ToolKind::Shell => "Shell",
+            ToolKind::ProfileOnFace => PROFILE_NOUN,
         })
     }
 
@@ -4001,8 +3989,8 @@ mod creation_nouns {
 }
 
 /// **The profile-on-a-face form's held faces across a selection that
-/// moved on** (its two latches, `Drafts::on_face` and
-/// `Drafts::trace_face`, and `Drafts::respeak` after each op).
+/// moved on** (`OnFaceTool`'s face and trace, and its `respeak` after
+/// each op).
 #[cfg(test)]
 mod sketch_face_said {
     // Panicking is a test's failure mechanism (workspace lint note).
@@ -4011,7 +3999,7 @@ mod sketch_face_said {
     use pncad::document::{Label, Speaker};
     use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
 
-    use crate::drafts::Drafts;
+    use crate::onface::OnFaceTool;
     use crate::session::{DocSession, FaceSelection, Selection, SessionOp};
 
     /// **The profile-on-a-face form keeps its latches' nodes past the
@@ -4035,15 +4023,15 @@ mod sketch_face_said {
             body: 0,
         };
         let mut session = DocSession::inline(doc, tol);
-        let mut drafts = Drafts::default();
-        let perform = |session: &mut DocSession, drafts: &mut Drafts, op| {
+        let mut tool = OnFaceTool::default();
+        let perform = |session: &mut DocSession, tool: &mut OnFaceTool, op| {
             let outcome = session.perform(op);
             assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-            drafts.respeak(session.doc());
+            tool.respeak(session.doc());
         };
         perform(
             &mut session,
-            &mut drafts,
+            &mut tool,
             SessionOp::SetLabel {
                 node: block,
                 label: Some(Label::new("base").expect("a label")),
@@ -4052,14 +4040,14 @@ mod sketch_face_said {
         session.pump();
         perform(
             &mut session,
-            &mut drafts,
+            &mut tool,
             SessionOp::Select(Selection::Face(face.clone())),
         );
-        crate::drafts::latch(&mut drafts.on_face, session.doc(), &face);
-        crate::drafts::latch(&mut drafts.trace_face, session.doc(), &face);
+        assert!(tool.latch_face(&face, session.doc(), session.evaluation()));
+        tool.latch_trace(&face, session.doc());
         perform(
             &mut session,
-            &mut drafts,
+            &mut tool,
             SessionOp::Select(Selection::Node(boss)),
         );
         for op in [
@@ -4069,7 +4057,7 @@ mod sketch_face_said {
             },
             SessionOp::DeleteNode { node: block },
         ] {
-            perform(&mut session, &mut drafts, op);
+            perform(&mut session, &mut tool, op);
         }
         session.pump();
         let (landed, _) = session.landed_pair().expect("the delete landed");
@@ -4080,8 +4068,7 @@ mod sketch_face_said {
         let by = crate::frame::landed_speaker(session.landed_pair());
         let last = "the end cap of plinth".to_owned();
         assert_eq!(
-            [&drafts.on_face, &drafts.trace_face]
-                .map(|held| crate::drafts::latch_said(held.as_ref(), by)),
+            [tool.face(), tool.trace()].map(|held| crate::drafts::latch_said(held, by)),
             [last.clone(), last],
             "each latch says its face's node by its last label"
         );

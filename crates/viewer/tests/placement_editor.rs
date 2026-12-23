@@ -1993,7 +1993,7 @@ fn a_landed_mate_stands_through_reconcile_and_strikes_as_itself() {
         );
     }
     assert!(
-        !tool.differs_from_base() && tool.pending().is_none(),
+        tool.closing_loses().is_none() && tool.pending().is_none(),
         "the landed draft is the bundle: {:?}",
         tool.pending()
     );
