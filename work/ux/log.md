@@ -3398,3 +3398,8 @@ holes is fixed and 120 random chains gave no silent miss and no false alarm.
   not followed, so a piece lost hides a piece broken off in the same cut.
 
 9792's lane merges main itself, because 9789 reworked the same mate rows.
+
+**00:38Z. 9837 keeps no layout between frames.** In a release build, placing ten
+failure callouts takes at most about 4 ms a frame in the largest window tried
+and under 1 ms in the small ones, still or orbiting, so a kept layout would
+save too little to be worth its state. Its full review is still out.
