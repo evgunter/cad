@@ -2,10 +2,11 @@
 id: a-frame-of-a-few-hundred-nodes-takes-a-tenth-of-a-second
 kind: issue
 title: A still frame of 400 more nodes takes 65 ms where 100 more take 3, and crowded callouts add 9
-status: dispatched
+status: review
 opened: 2026-12-23
 priority: P2
 branch: ux/frame-cost
+pr: 10171
 ---
 
 ## Finding

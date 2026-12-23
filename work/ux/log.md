@@ -4501,3 +4501,81 @@ run as PRs 10087 and 10098. The report is `reviews/10092.md` on `ux/briefs`.
   and why.
 - New rows: `a-kernel-refusal-writes-glyphs-the-viewer-cannot-draw`,
   `a-placement-values-refused-text-goes-unsaid-with-its-row`.
+
+**18:02Z. Three PRs landed as one tree, and three reviews are out.** PRs 10087,
+10098 and 10092 changed the same six files, so they were merged with one another
+first, tested once, and landed as three fast-forwards of docs over that tree.
+
+- **Class:** git called the merge of the last two clean, and it did not compile:
+  one took away a field that the other had begun to read. A merge is compiled
+  before it is pushed, conflict or none.
+- **Class:** the local gate had left out rustdoc, and a broken link stood on
+  main for some hours because of it (PR 10094's, fixed with this landing). The local
+  gate runs it now.
+- In review, one full review each: PR 10145 (`ux/measure-faces`), PR 10158
+  (`ux/planes-drawn`), and the kernel half of PR 10160 (`ux/outline-held`),
+  whose reviewer reads the profile editor too once it is built. Still being
+  built: `ux/part-version`'s fixes, `ux/frame-cost`, `ux/narrow-window`.
+
+**20:18Z. A measure of two faces is offered where it would answer** (PR 10145, one
+full review, and my own read of its fixes). Landed on the same local run as PR
+10158. The report is `reviews/10145.md` on `ux/briefs`.
+
+- **The tool asks the kernel's own measure, before there is a node**
+  (`entity_measure`), so what is greyed and what would fail cannot part.
+- **Class:** one pair of faces was made twice, by the tool and by the pane that
+  shows the number, and the two had drifted: a pattern's copy was noted in one
+  and not in the other. Both make it by `combine::face_pair` now.
+- **Class:** a sentence claimed more than its test asked ("through material",
+  where the test was which way the two faces look). A sentence says what was
+  asked, or the test asks more.
+- New rows: `a-count-in-a-form-cuts-its-fraction`,
+  `the-profile-editors-arc-menus-say-nothing-of-their-choices`.
+
+**20:18Z. Split and mirror draw the plane they take** (PR 10158, one full review,
+and my own read of its fixes). Landed on the same local run as PR 10145. The
+report is `reviews/10158.md` on `ux/briefs`.
+
+- **Drawn is what the commit takes**: each plane drawn over the review's
+  bodies, copies and mirrors was compared with the one that landed.
+- **My brief was wrong on one point**: it asked that a plane the picture is
+  behind on is not drawn. The body on screen is as far behind, so the plane went
+  out and came back at every step of a drag. The two are read off one landed run
+  now, and are drawn together.
+- **Class:** a mark asked where a body is and not where the picture draws it, so
+  a body drawn only as its copy got no plane.
+- New rows: `a-failure-callout-is-drawn-over-a-profiles-step-numbers`,
+  `a-committed-split-or-mirror-does-not-show-its-plane`,
+  `a-re-picked-plane-is-not-drawn`.
+
+**20:51Z. A test ran out of stack on CI and nowhere else** (filed as
+`a-coincidence-proof-takes-two-megabytes-of-stack`, P1, lane `ux/stack-room`).
+
+- One hosted job gives a test thread 2 MiB. The others, and every lane, set 8, so
+  no local run could show it.
+- PR 10158's second hosted run was red for two reasons, and the report named
+  the known one (main's slow-set line). **A red with a known reason is still read
+  to the end of its log**: the other was the kernel's, and may be able to end the
+  browser page.
+
+**21:37Z. A narrow window cuts no button, and a dropped file opens** (PR 10166, one
+full review and a narrow second look, both on `ux/briefs`: `reviews/10166.md`,
+`reviews/10166-second.md`).
+
+- **One place says what does not fit in a row** (`widgets::place`), where six
+  rules had each decided for themselves, and what is asked for is what is drawn.
+- **Class:** the first test held a written list of what to look at, and passed
+  over four rows that it did not name. The test walks what egui would press now,
+  in every tool and every node's form, and what it does not reach is in the
+  README. The second look found two more in a state that the walk had not
+  opened: a walk says which states it reaches, as a list does.
+- **An open number keeps its seat.** A second press on a number wrote the number
+  beside it, on main too, because the row wrapped anew between the two.
+
+**21:41Z. Four more lanes, on the small rows.** The P1 rows that can be dispatched
+are all in flight, so the rows that this sitting's context makes cheap go out
+beside them: `ux/easy-said`
+(eight), `ux/easy-picks` (six), `ux/combine-offers` (three) and
+`ux/blend-size` (three). A single review each: what they change is words, marks
+and offers, except the re-pick of a pattern member's edges, whose claim is
+falsified in full.
