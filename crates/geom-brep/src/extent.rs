@@ -1187,7 +1187,10 @@ impl<T: Real> EdgeReach<T> {
     /// it against a ray out of `at` is off by up to `g` at every length:
     /// the [`PlacedReach`] keeps both points, and every decision between
     /// it and another side carries the gap between their rays' origins
-    /// ([`SideLength`]). For a direction leaving one point read against a
+    /// ([`SideLength`]). A placed reach is known from both sides whatever
+    /// the two points read: a point scalar that reads them one would
+    /// decide once what an enclosure decides at both bounds. For a
+    /// direction leaving one point read against a
     /// corner at another (two bodies' coincident vertices, a census point
     /// beside an edge's foot).
     #[must_use]
@@ -1195,13 +1198,9 @@ impl<T: Real> EdgeReach<T> {
         let moved = points_lever_from(at, [self.from]).length();
         let (below, above) = (self.bounds.below(), self.bounds.above());
         PlacedReach {
-            bounds: if same_point(self.from, at) {
-                self.bounds
-            } else {
-                LeverBounds::Between {
-                    below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
-                    above: Lever::of_consumed_extent(above.length() + moved),
-                }
+            bounds: LeverBounds::Between {
+                below: Lever::of_consumed_extent((below.length() - moved).max(T::zero())),
+                above: Lever::of_consumed_extent(above.length() + moved),
             },
             mint: self.from,
             at,
