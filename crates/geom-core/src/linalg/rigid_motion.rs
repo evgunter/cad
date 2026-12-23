@@ -202,11 +202,16 @@
 //!   repair. Most square about `w`, with the seam posed so it does not
 //!   cancel (`square_part`) and `v` normalized; a mint that formed one
 //!   column as the raw cross of the other two normalizes that column
-//!   first. That a repaired frame passes the keep is measured, not
-//!   argued: squared outputs stand under `4u`, with exact Gram entries
-//!   under `5.4u`, and a normalized cross under `9u`, over tens of
-//!   millions drawn. A debug build asserts it. So a stored frame
-//!   measured again keeps its bits.
+//!   first; a mint that keeps the caller's axis keeps its bits where the
+//!   axis's own length passes the keep, and every repair ends, if its
+//!   result still falls past, in the squaring about `w` read over its
+//!   length. That this last squaring passes the keep is measured, not
+//!   argued: its outputs stand under `4u`, with exact Gram entries under
+//!   `5.4u`, over tens of millions drawn, and that measurement was on
+//!   axes the draws normalized; axes held as callers hand them (up to
+//!   past the keep's nine units, either side) are drawn by `mint_rows`'
+//!   held-axis row. A debug build asserts it of every repaired frame. So
+//!   a stored frame measured again keeps its bits.
 //! - **The written world frames** (`held::Axes::world`,
 //!   `held::Axes::of_exact_pair`), entries `0` and `±1` exactly.
 //! - **A held frame's own axes relabelled** (`held::Axes::relabelled`),
@@ -573,12 +578,13 @@ mod held {
 
         /// **Three computed columns through the keep**: kept as given
         /// where [`keeps_its_bits`] keeps them (at an enclosure scalar,
-        /// always), repaired by `repair` where it does not. That a
-        /// repaired frame passes the keep is measured, not argued: the
-        /// squaring stores exact Gram entries under 5.4 u, and a
-        /// normalized cross under 9 u, over tens of millions drawn
-        /// (`mint_rows`), and a debug build asserts it of every repaired
-        /// frame whose entries are finite.
+        /// always), repaired by `repair` where it does not. Every repair
+        /// ends, where its result still falls past the keep, in the
+        /// squaring about `w` read over its length. That this squaring
+        /// passes the keep is measured, not argued (exact Gram entries
+        /// under 5.4 u over tens of millions drawn, and `mint_rows`'
+        /// held-axis row on axes past the keep), and a debug build
+        /// asserts it of every repaired frame whose entries are finite.
         pub(super) fn kept(u: Vec3<T>, v: Vec3<T>, w: Vec3<T>, repair: Repair) -> Self {
             if keeps_its_bits(u, v, w) {
                 return Self::given(u, v, w);
@@ -2081,9 +2087,11 @@ impl<T: Real> RigidMotion<T> {
     /// **A test's fixture motion built at `U`**, every entry through
     /// `f`, by the walk [`MapScalar`](crate::scalar_map::MapScalar) takes:
     /// test builds only. Between scalars of one witness kind the image is
-    /// stored through the keep, as the walk's is: a lift keeps its bits,
-    /// and a closure that is no lift is repaired to a rotation, so no
-    /// fixture is a mirror.
+    /// stored through the keep, as the walk's is: a lift keeps its bits.
+    /// A closure that is no lift is repaired at `f64` (a mirror becomes a
+    /// rotation: `identity().fixture_at(|x| -x)` is the half turn about
+    /// `ŷ`), and at `Interval` stored as given, the keep reading no
+    /// enclosure, so a mirror there is a box of reflections.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn fixture_at<U: Real>(self, f: impl Fn(T) -> U) -> RigidMotion<U> {
@@ -6557,6 +6565,17 @@ mod mint_rows {
             ) {
                 frames.push(m);
             }
+            // A source the keep does not keep (the test door's columns,
+            // jogged past it): the walk stores it through the keep, so
+            // its image passes, where a walk that skipped the keep would
+            // carry it as given.
+            let amp = d.range(20.0, 36.0);
+            let off = RigidMotion::as_given(jogged(d, amp).linear, Point3::origin());
+            let walked = off.walk_by(|x| x);
+            assert!(
+                super::keeps_its_bits(walked.u().get(), walked.v().get(), walked.w().get()),
+                "a walk carried a frame past the keep: {walked:?}"
+            );
             for m in frames {
                 let want = entries(m);
                 let same = m.walk_by(|x| x);
@@ -6593,8 +6612,9 @@ mod mint_rows {
     }
 
     /// **A frame about a held axis is stored within the keep, whatever
-    /// length the axis holds**: axes made as callers make them,
-    /// [`UnitVec3::held`] of a turned direction, and unit axes scaled
+    /// length the axis holds**: the axis `topo::ring_path::parallel` held
+    /// in review (11.47 u past unit length), axes made as callers make
+    /// them, [`UnitVec3::held`] of `m.turn(d)`, and unit axes scaled
     /// across every length `held` keeps as given (the axis's own
     /// `w·w − 1` up to past the keep's nine units, either side), through
     /// each door that keeps a held `w` (`squared_about`,
@@ -6635,6 +6655,25 @@ mod mint_rows {
                 );
             }
         };
+        // The axis `topo::ring_path::parallel` holds in
+        // `chord_join::torus_ring_rows`: `w·w − 1` is 11.47 u, and `held`
+        // keeps it as given.
+        let reviewed = Vec3::new(
+            -0.243_803_333_166_585_53,
+            -0.860_868_064_251_112_4,
+            -0.446_616_290_219_475_5,
+        );
+        let w = UnitVec3::held(reviewed);
+        assert_eq!(
+            w.get().x.to_bits(),
+            reviewed.x.to_bits(),
+            "held keeps the reviewed axis"
+        );
+        assert!(
+            reviewed.dot(reviewed) - 1.0 > 9.0 * crate::UNIT_ROUNDOFF,
+            "the reviewed axis is past the keep"
+        );
+        check(w, Vec3::new(0.3, -0.2, 0.9), "the reviewed ring_path axis");
         let mut rng = fuzz::start("rigid_motion::mint_rows::held_axis_lengths");
         let (mut kept_long, mut kept_short) = (0usize, 0usize);
         for _ in 0..fuzz::scaled(20_000) {
@@ -6646,7 +6685,7 @@ mod mint_rows {
             // As callers make it: a held axis turned by a frame.
             let m = RigidMotion::squared(o, a, b);
             check(
-                UnitVec3::held(m.transform_vec(UnitVec3::squared(r).get())),
+                UnitVec3::held(m.turn(UnitVec3::squared(r)).get()),
                 r + a,
                 "a turned axis",
             );
@@ -6670,6 +6709,49 @@ mod mint_rows {
             kept_long > 0 && kept_short > 0,
             "held kept {kept_long} axes long and {kept_short} short past the keep: the draws miss a side"
         );
+    }
+
+    /// **A relabelling that would reflect a frame is refused loud**:
+    /// `held::Axes::relabelled` asserts its permutation with signs has
+    /// determinant `+1`. Every caller passes a fixed right-handed spec,
+    /// so this row is what holds the assertion: each odd spec with no
+    /// sign flip (and each even spec with one) panics, and the four
+    /// right-handed specs the mints use do not.
+    #[test]
+    fn a_relabelling_that_would_reflect_a_frame_panics() {
+        use super::held::{Axes, Signed};
+        let world = Axes::<f64>::world();
+        for picks in [
+            [
+                (0, Signed::Kept),
+                (1, Signed::Negated),
+                (2, Signed::Negated),
+            ],
+            [
+                (0, Signed::Kept),
+                (2, Signed::Kept),
+                (1, Signed::Difference),
+            ],
+            [(1, Signed::Kept), (0, Signed::Negated), (2, Signed::Kept)],
+            [
+                (0, Signed::Negated),
+                (1, Signed::Negated),
+                (2, Signed::Kept),
+            ],
+        ] {
+            let _ = world.relabelled(picks);
+        }
+        for picks in [
+            [(1, Signed::Kept), (0, Signed::Kept), (2, Signed::Kept)],
+            [(0, Signed::Negated), (1, Signed::Kept), (2, Signed::Kept)],
+            [(0, Signed::Kept), (2, Signed::Kept), (1, Signed::Kept)],
+        ] {
+            let reflected = std::panic::catch_unwind(|| world.relabelled(picks));
+            assert!(
+                reflected.is_err(),
+                "{picks:?} relabelled a frame into a reflection"
+            );
+        }
     }
 
     /// **A renormalized frame is stored within the keep**: a frame the
