@@ -1299,6 +1299,18 @@ jobs:
                     "look at what the gate runs and at the queue (work/ciw/latency-cut.md)")
               sys.exit(1)
           PY
+  busy-mode:
+    name: CI busy mode left on (alarm)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: red if busy mode is on and PR CI was not queueing over the last 24 h
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci-busy.py nightly
   record:
     name: record that the nightly ran
     runs-on: ubuntu-latest
