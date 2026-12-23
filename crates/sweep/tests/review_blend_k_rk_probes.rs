@@ -26,6 +26,15 @@
 //! component sits a billionth on the admitted side of its threshold
 //! (the normal one at `K·ε/`[`IN_PLANE`]) instead of exactly on it;
 //! every margin above is unchanged to twelve digits.
+//!
+//! Tier 3 reads a side strip's opposite edges against each other (check
+//! 9), and two parts of one boundary stand apart only past `K·ε`, so a
+//! strip has to clear it: the normal component carries [`CLEAR`] more, and
+//! a rim of chord `f·K·ε` tilted along itself stands `f·K·sin θ` (in ε)
+//! from the strip's other end, which clears `K` only from
+//! `f = 1/sin θ ≤ 1.36` on. That the gate admits the height exactly at
+//! `K·ε` is
+//! `work/lathe/the-extrude-height-gate-admits-exactly-k-epsilon-where-features-stand-more-than-that-apart.md`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -40,6 +49,10 @@ use topo::validate_geometric;
 /// close to the obliquity threshold as a rotated frame can be read
 /// back from, and below it on every frame and every ε row.
 const IN_PLANE: f64 = 1.0 - 1e-9;
+
+/// The rounding of a distance between two points a few metres out, with
+/// room: what the height carries past `K·ε` for two rims to read apart.
+const CLEAR: f64 = 32.0 * f64::EPSILON;
 
 fn rect(plane: SketchPlane<f64>, sx: f64, sy: f64) -> ValidatedProfile<f64> {
     Profile::new(
@@ -91,7 +104,7 @@ fn print_rk_probe() {
         "y" => v,
         _ => u,
     };
-    let w = in_plane * (IN_PLANE * eps) + n * (k * eps / IN_PLANE);
+    let w = in_plane * (IN_PLANE * eps) + n * (k * eps / IN_PLANE + CLEAR);
     let short = f * k * eps;
     match extrude(&rect(plane, 2.0, short), Extrusion::Vector(w), tol) {
         Ok(built) => {
@@ -167,12 +180,12 @@ fn the_crossover_sits_where_the_algebra_says() {
 
 /// **The tilt along the short chord reaches no smooth rim at any K.**
 /// With `w = (0, ε, K·ε)` the short walls' normal is exactly the sketch
-/// x-axis (`sin θ = 1`, margin `f·K·ε` — transverse by the arm's own
-/// 0.2 % clearance) and the LONG rims carry the tilt against a 2 m arm.
+/// x-axis (`sin θ = 1`, margin `f·K·ε`), the chord long enough for the
+/// strip to stand clear of itself (module docs), and the LONG rims carry the tilt against a 2 m arm.
 #[test]
 fn the_tilt_along_the_short_chord_leaves_every_rim_transverse() {
     for k in ["1.1", "1.2", "1.3"] {
-        assert_all_transverse_and_valid(&at(k, "1.002", "y", "xy"), k);
+        assert_all_transverse_and_valid(&at(k, "1.5", "y", "xy"), k);
     }
 }
 
@@ -182,5 +195,5 @@ fn the_tilt_along_the_short_chord_leaves_every_rim_transverse() {
 fn a_tilted_sketch_plane_moves_nothing() {
     assert_all_transverse_and_valid(&at("1.1", "1.002", "x", "tilted"), "tilted K=1.1");
     assert_all_transverse_and_valid(&at("1.3", "1.002", "x", "tilted"), "tilted K=1.3");
-    assert_all_transverse_and_valid(&at("1.1", "1.002", "y", "tilted"), "tilted y K=1.1");
+    assert_all_transverse_and_valid(&at("1.1", "1.5", "y", "tilted"), "tilted y K=1.1");
 }

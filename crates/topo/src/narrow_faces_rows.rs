@@ -132,8 +132,8 @@ macro_rules! asked {
     }};
 }
 
-/// The dip `w` over the base in `pose`, at the scalar `$t`, past tier
-/// 3's self-meeting arm: the door's verdict over every face, the verdict over the
+/// The dip `w` over the base in `pose`, at the scalar `$t` (tier 3
+/// passes it): the door's verdict over every face, the verdict over the
 /// base's wall and the dip's right wall alone (which share nothing), the
 /// base's wall and the dip's two walls, and the two faces of each edge.
 macro_rules! dip_asked {
@@ -195,19 +195,13 @@ macro_rules! narrow_faces_at {
                 matches!(&got, Err(f) if f.iter().any(|f| matches!(f, crate::ValidationError::LaminaWedge { .. }))),
                 "{what}: a spike ε/2 wide is a lamina wedge to tier 3: {got:?}"
             );
-            // A dip to `ε/2` over the base: each cap is two there, which
-            // tier 3 refuses; asked past it, the base's wall and the dip's
+            // A dip to `ε/2` over the base: the base's wall and the dip's
             // walls, which do not meet, read within the band.
             let got = asked!($t, dip_to_the_base(half_eps()), pose, 65_536);
             assert!(
-                matches!(&got, Err(f) if f.len() == 2 && f.iter().all(|f| matches!(f, crate::ValidationError::LoopCrossesItself { .. }))),
-                "{what}: a cap dipping ε/2 over its base crosses itself to tier 3: {got:?}"
-            );
-            let (got, ..) = dip_asked!($t, half_eps(), pose);
-            assert!(
                 matches!(
                     &got,
-                    Embedding::Crosses(crate::clearance::Crossing::Coincidence { distance, .. })
+                    Ok(Embedding::Crosses(crate::clearance::Crossing::Coincidence { distance, .. }))
                         if *distance <= band().zero()
                 ),
                 "{what}: a dip ε/2 over its base crosses it by their distance: {got:?}"
@@ -275,9 +269,8 @@ macro_rules! narrow_faces_at {
 /// - a spike whose far ends are `ε/2` apart, joined by no edge, opening
 ///   into a box ([`spike_into_a_box`]): tier 3 reads a lamina wedge;
 /// - a face whose cap dips to `ε/2` over its base ([`dip_to_the_base`]):
-///   tier 3 reads each cap's boundary crossing itself, its reflex corner
-///   on the base; asked past that, the door reads the base's wall and the
-///   dip's within the band, and says they cross;
+///   the door reads the base's wall and the dip's within the band, and
+///   says they cross;
 /// - the same dip to `3ε` and to `0.7Kε`, in the band: whole, the part
 ///   ask beside an edge a cap shares with a wall
 ///   (`clearance::part_distance`) names the cap's edge along the wall

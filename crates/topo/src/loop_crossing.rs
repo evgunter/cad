@@ -13,9 +13,13 @@
 //! edge, two vertices at one place on two keys, two edges' interiors) the
 //! face's sectors beside the two passes are read against each other by
 //! the corner arm's own reading
-//! ([`crate::validate::TieReads::sector_holds`]): one holding a side of
-//! the other is a **crossing**, and refuses; two that lie apart are a
-//! **touch**. Along a run two edges share, their two half-discs lie on
+//! ([`crate::validate::TieReads::sector_holds`]). Where the two sectors
+//! lie apart, or the two voids beside them do, the parts of the face
+//! there lie apart and it covers nothing twice: a **touch**. Any other
+//! two **cross**, and refuse. The corner arm asks more at a pinch on one
+//! point key, that the sectors themselves lie apart: there the loop can
+//! always take its corners in turn about the point, and a loop through an
+//! edge's interior has no such choice. Along a run two edges share, their two half-discs lie on
 //! one side of it (a crossing) or on its two sides (a touch), which the
 //! ways the loop runs them say; the run's ends are read as the meetings
 //! they are.
@@ -405,9 +409,9 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         None
     }
 
-    /// **Whether a sector of `xs` and one of `ys` overlap**: one holds a
-    /// side of the other. Two whose sides all lie along each other's
-    /// bounds run along two shared edges, which their pairs' runs read.
+    /// **Whether the boundary crosses itself where one pass has the
+    /// sectors `xs` beside it and the other `ys`**: some two of them cross
+    /// ([`Self::two_cross`]).
     ///
     /// # Errors
     ///
@@ -421,36 +425,47 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         if xs.is_empty() || ys.is_empty() {
             return Err(Some(SelfMeetingUnread::Unsided));
         }
-        let mut unread: Option<Option<SelfMeetingUnread>> = None;
-        let mut note = |why: SectorUnread| {
-            let why = match why {
-                SectorUnread::Escalated(diag) => Some(SelfMeetingUnread::Escalated(diag)),
-                SectorUnread::Tied(cause) => Some(SelfMeetingUnread::Tied(cause)),
-                SectorUnread::Unsided => Some(SelfMeetingUnread::Unsided),
-                SectorUnread::RefusedTie => None,
-            };
-            if !matches!(unread, Some(Some(_))) {
-                unread = Some(why);
-            }
-        };
-        for x in xs {
-            for y in ys {
-                for (sector, other) in [(x, y), (y, x)] {
-                    if let Err(why) = self.ties.sector_turns(self.normal, sector, self.band) {
-                        note(why);
-                        continue;
-                    }
-                    for d in &other.sides {
-                        match self.ties.sector_holds(self.normal, sector, d, self.band) {
-                            Ok(true) => return Ok(true),
-                            Ok(false) => {}
-                            Err(why) => note(why),
-                        }
-                    }
-                }
-            }
+        any_true(
+            xs.iter()
+                .flat_map(|x| ys.iter().map(move |y| self.two_cross(x, y))),
+        )
+        .map_err(|why| match why {
+            SectorUnread::Escalated(diag) => Some(SelfMeetingUnread::Escalated(diag)),
+            SectorUnread::Tied(cause) => Some(SelfMeetingUnread::Tied(cause)),
+            SectorUnread::Unsided => Some(SelfMeetingUnread::Unsided),
+            SectorUnread::RefusedTie => None,
+        })
+    }
+
+    /// **Whether two passes with the sectors `x` and `y` beside them cross
+    /// at their one place.** They do not where the two sectors lie apart
+    /// (the face twice, the void between), nor where the two voids do (the
+    /// void twice, the face between: a hole's corner reaching the far side
+    /// of its face), for either is a simple boundary drawn to a point and
+    /// covers nothing twice. Any other two overlap past what one covering
+    /// allows. Two whose sides all lie along each other's bounds run along
+    /// two shared edges, which their pairs' runs read.
+    ///
+    /// # Errors
+    ///
+    /// A reading neither answer stands without.
+    fn two_cross(&self, x: &Sector<T>, y: &Sector<T>) -> Result<bool, SectorUnread> {
+        for sector in [x, y] {
+            self.ties.sector_turns(self.normal, sector, self.band)?;
         }
-        unread.map_or(Ok(false), Err)
+        let overlap = |x: &Sector<T>, y: &Sector<T>| {
+            any_true([(x, y), (y, x)].into_iter().flat_map(|(sector, other)| {
+                other
+                    .sides
+                    .iter()
+                    .map(|d| self.ties.sector_holds(self.normal, sector, d, self.band))
+            }))
+        };
+        match (overlap(x, y), overlap(&x.void(), &y.void())) {
+            (Ok(false), _) | (_, Ok(false)) => Ok(false),
+            (Ok(true), Ok(true)) => Ok(true),
+            (Err(why), _) | (_, Err(why)) => Err(why),
+        }
     }
 
     fn touch(&mut self, contact: CensusContact, at: Point3<T>) {
@@ -459,4 +474,24 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             witness: crate::census::witness(at),
         });
     }
+}
+
+/// Whether any reading is `true`; else the first that refused, a tie
+/// tier 3 refused already last.
+fn any_true(
+    readings: impl Iterator<Item = Result<bool, SectorUnread>>,
+) -> Result<bool, SectorUnread> {
+    let mut unread = None;
+    for reading in readings {
+        match reading {
+            Ok(true) => return Ok(true),
+            Ok(false) => {}
+            Err(why) => {
+                if matches!(unread, None | Some(SectorUnread::RefusedTie)) {
+                    unread = Some(why);
+                }
+            }
+        }
+    }
+    unread.map_or(Ok(false), Err)
 }

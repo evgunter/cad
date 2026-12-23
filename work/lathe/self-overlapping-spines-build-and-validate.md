@@ -230,3 +230,14 @@ can refuse them:
   verdict can come from it.
 
 - 2026-11-03 — moved from CARVE to LATHE by `git mv` when CARVE closed, id and body unchanged (CARVE had no dispatchable row left, and LATHE holds the loft and sweep path these two rows wait to gate; Ev, in chat).
+
+## What tier 3 refuses since 2026-12-22
+
+Tier 3's self-meeting arm (check 9, `crates/topo/src/loop_crossing.rs`)
+refuses a planar face whose boundary crosses itself. A path sweep whose
+legs meet keeps its flat side walls in one plane and one face, so it
+refuses there (`sweep`
+`a_profile_swept_along_a_chain_is_one_body::a_chain_whose_legs_meet_refuses_at_its_finish`,
+once pinned red to this row). A spine that revisits itself with no
+planar face crossing (the lofts above) still builds and validates, and
+waits on the gate this row is blocked on.

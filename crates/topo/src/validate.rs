@@ -2153,8 +2153,8 @@ pub enum ValidationError {
     },
     /// **Tier 3, check 9 — a face's boundary crosses itself.** Two parts
     /// of one loop of a planar face meet other than at the vertex joining
-    /// two consecutive edges, and the face's sectors beside them overlap,
-    /// so the face covers part of its surface twice
+    /// two consecutive edges, and the parts of the face beside them
+    /// overlap, so the face covers part of its surface twice
     /// ([`crate::loop_crossing`]). A pinch on one point key is
     /// [`Self::PinchCornerCrossed`].
     LoopCrossesItself {
@@ -7640,15 +7640,15 @@ pub trait ConstructionFacts: geom_core::Real {
         tol: Tol,
     ) -> Result<crate::Geometric<'_, Self>, Vec<ValidationError>>;
 
-    /// **Tier 3's facts on a body its self-meeting arm alone refuses**
-    /// (check 9, [`crate::loop_crossing`]), with that arm's findings, none
+    /// **Tier 3's facts on a body its self-meeting arm alone refuses, in
+    /// band** (check 9, [`crate::loop_crossing`]), with its findings, none
     /// where tier 3 passes the body. The arm keeps no fact, so the facts
     /// are whole. For a row that asks the embedding question of a face
     /// standing within the band of itself, which tier 3 refuses first.
     ///
     /// # Errors
     ///
-    /// The battery's findings, where any is not that arm's.
+    /// The battery's findings, where any is not that arm's in band.
     fn geometric_but_self_near(
         body: &Body<Self>,
         tol: Tol,
@@ -7695,8 +7695,10 @@ macro_rules! construction_facts {
                 let own = errors.iter().all(|e| {
                     matches!(
                         e,
-                        ValidationError::LoopCrossesItself { .. }
-                            | ValidationError::LoopSelfMeetingUndecided { .. }
+                        ValidationError::LoopSelfMeetingUndecided {
+                            why: crate::SelfMeetingUnread::Escalated(_),
+                            ..
+                        }
                     )
                 });
                 if own {
@@ -10914,6 +10916,14 @@ impl<T: Real> Sector<T> {
     /// bound, where a seam's two uses of one edge put it.
     fn bounded_by(&self, d: &SectorSide<T>) -> bool {
         self.sides.iter().any(|own| own.he == d.he)
+    }
+
+    /// The rest of the plane about the place: what the pass leaves out.
+    pub(crate) fn void(&self) -> Self {
+        let [leaving, arriving] = self.sides;
+        Self {
+            sides: [arriving, leaving],
+        }
     }
 
     /// Whether a side of it is on an edge with no departure read.

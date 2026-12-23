@@ -173,21 +173,37 @@ fn tip_on_a_slab(lift: f64) -> Vec<(f64, f64)> {
     ]
 }
 
-/// **A vertex on an edge's interior**: the arm's tip touches the slab;
-/// a notch's reflex corner reaching the far side of its face crosses,
-/// for the face is two there.
+/// A face cut nearly in two by a notch whose reflex corner reaches its far
+/// side at `(3, 0)`: the void touches itself there, the face lying apart
+/// to either side.
+const NOTCH: [(f64, f64); 5] = [(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (3.0, 0.0), (0.0, 4.0)];
+
+/// A face whose notch runs on past its far side, through it at vertices
+/// `(4, 0)` and `(2, 0)`.
+const THROUGH: [(f64, f64); 7] = [
+    (0.0, 0.0),
+    (6.0, 0.0),
+    (6.0, 4.0),
+    (4.0, 0.0),
+    (3.0, -2.0),
+    (2.0, 0.0),
+    (0.0, 4.0),
+];
+
+/// **A vertex on an edge's interior**: the arm's tip touches the slab,
+/// and a notch its face's far side; a notch running on through that side
+/// crosses it.
 #[test]
 fn a_vertex_on_an_edge() {
+    let on = |vertex, edge| CensusContact::VertexOnEdge { vertex, edge };
     let (body, v, e) = sheet(&tip_on_a_slab(0.0), &[]);
-    let contact = CensusContact::VertexOnEdge {
-        vertex: v[4],
-        edge: e[7],
-    };
-    touches("the tip", &body, &[contact]);
+    touches("the tip", &body, &[on(v[4], e[7])]);
+    let (body, v, e) = sheet(&NOTCH, &[]);
+    touches("the notch", &body, &[on(v[3], e[0])]);
 
-    let notch = [(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (3.0, 0.0), (0.0, 4.0)];
-    let (body, v, e) = sheet(&notch, &[]);
-    crosses("the notch", &body, &[Cell::Vertex(v[3]), Cell::Edge(e[0])]);
+    let (body, v, e) = sheet(&THROUGH, &[]);
+    let among = [Cell::Vertex(v[3]), Cell::Vertex(v[5]), Cell::Edge(e[0])];
+    crosses("the notch run through", &body, &among);
 }
 
 /// **Two vertices at one place on two point keys**: as
@@ -200,19 +216,13 @@ fn two_vertices_at_one_place() {
     let [a, b] = [v[4], v[8]];
     touches("the tip", &body, &[CensusContact::VertexVertex { a, b }]);
 
-    let notch = [
-        (0.0, 0.0),
-        (3.0, 0.0),
-        (6.0, 0.0),
-        (6.0, 4.0),
-        (3.0, 0.0),
-        (0.0, 4.0),
-    ];
-    let (body, v, _) = sheet(&notch, &[]);
+    let mut through = THROUGH.to_vec();
+    through.splice(1..1, [(2.0, 0.0), (4.0, 0.0)]);
+    let (body, v, _) = sheet(&through, &[]);
     crosses(
-        "the notch",
+        "the notch run through",
         &body,
-        &[Cell::Vertex(v[1]), Cell::Vertex(v[4])],
+        &[v[1], v[2], v[5], v[7]].map(Cell::Vertex),
     );
 }
 
@@ -226,7 +236,9 @@ fn two_interiors_crossing() {
 }
 
 /// **Two interiors tangent at a point**: two lobes kissing across a void
-/// touch; two voids kissing across the face cross.
+/// touch, and so do two voids kissing across the face (a rod bridged
+/// onto a plate leaves one so); a round bump inside its own face's floor
+/// crosses it.
 #[test]
 fn two_interiors_tangent() {
     let lobes = [
@@ -265,7 +277,21 @@ fn two_interiors_tangent() {
         (4, circle(1.0, 1.0, false, 1.0), (0.0, PI)),
     ];
     let (body, _, e) = sheet(&voids, &arcs);
-    crosses("the voids", &body, &[e[0], e[4]].map(Cell::Edge));
+    let [a, b] = crate::census::ordered(e[0], e[4]);
+    let contact = CensusContact::EdgeEdgeCross { a, b, side: None };
+    touches("the voids", &body, &[contact]);
+
+    let nested = [
+        (-3.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 3.0),
+        (-1.0, 1.0),
+        (1.0, 1.0),
+        (-3.0, 3.0),
+    ];
+    let arcs = [(3, circle(1.0, 1.0, true, 1.0), (PI, 2.0 * PI))];
+    let (body, _, e) = sheet(&nested, &arcs);
+    crosses("the bump", &body, &[e[0], e[3]].map(Cell::Edge));
 }
 
 /// **A run two edges share**, on lines and on a circle: an arm's foot
@@ -334,12 +360,13 @@ fn a_shared_run() {
     );
 }
 
-/// **The cone section's shape** refuses: a loop through its own vertex
-/// in the middle of a conic edge, as the plane × cone split once made
-/// (two lunes between a half-conic and two chords, touching at the
-/// conic's top). With that vertex clear of the conic the face is simple,
-/// and with it in band of the conic, or of a straight edge, whether the
-/// two meet is undecided and refuses.
+/// **The cone section's shape** refuses: a loop whose corner stands on
+/// the middle of a conic edge, inside the face that edge bounds, as the
+/// plane × cone split once made. A notch under a half-conic whose reflex
+/// corner reaches the conic's top touches it, though one of the notch's
+/// sides shares the conic's end; clear of the conic it is no meeting.
+/// In band of an edge that shares no end with it, whether a corner meets
+/// that edge is undecided and refuses.
 #[test]
 fn the_cone_sections_loop_through_its_own_vertex() {
     let band = Band::linear(tol()).unwrap();
@@ -363,8 +390,26 @@ fn the_cone_sections_loop_through_its_own_vertex() {
             )
         };
         let (body, v, e) = lunes(1.0);
-        crosses(label, &body, &[Cell::Vertex(v[2]), Cell::Edge(e[0])]);
+        let (vertex, edge) = (v[2], e[0]);
+        touches(
+            label,
+            &body,
+            &[CensusContact::VertexOnEdge { vertex, edge }],
+        );
         touches(label, &lunes(0.5).0, &[]);
+        let (body, v, e) = sheet(
+            &[
+                (-a, 0.0),
+                (a, 0.0),
+                (a, 3.0),
+                (-0.35, 2.0),
+                (0.0, -1.0),
+                (0.35, 2.0),
+                (-a, 3.0),
+            ],
+            &[(0, carrier.clone(), (PI, 2.0 * PI))],
+        );
+        crosses(label, &body, &[Cell::Vertex(v[4]), Cell::Edge(e[0])]);
     }
     let (body, _, e) = sheet(&tip_on_a_slab(gap), &[]);
     let (words, _) = arm(&body);
@@ -387,8 +432,8 @@ fn the_cone_sections_loop_through_its_own_vertex() {
 /// **The gate asks for the touch's record, and a record excuses no
 /// crossing**: the prism over the arm's tip on its slab passes tier 3,
 /// refuses at rest `UnrecordedContact` once per cap while it records
-/// nothing, and finishes recording the two. The notch's prism refuses at
-/// tier 3, its meeting recorded or not.
+/// nothing, and finishes recording the two. The prism whose notch runs
+/// through its far side refuses at tier 3, its meetings recorded or not.
 #[test]
 fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
     let tol = tol();
@@ -432,8 +477,7 @@ fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
     let records = crate::test_support::records(&p.body, cells(meets));
     crate::finish(Built::of(p.body).recording(records), tol).expect("the recorded touch");
 
-    let notch = [(0.0, 0.0), (6.0, 0.0), (6.0, 4.0), (3.0, 0.0), (0.0, 4.0)];
-    let p = prism::<f64>(&notch, 1.0, tol);
+    let p = prism::<f64>(&THROUGH, 1.0, tol);
     // Nothing else in tier 3 sees the crossing.
     let crossing = |errors: &[ValidationError]| {
         assert!(
