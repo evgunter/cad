@@ -2517,11 +2517,17 @@ impl DocSession {
         // third state, so the landing owes the certifying scalar's
         // answer, and its rows read certifying until it settles
         // ([`DocSession::certified`]).
+        //
+        // Its parts are the ones this run read, not the files as they
+        // are by then: the answer is about the picture beside it.
+        if !states_a_clearance(&self.requested_doc) {
+            self.certifier.forget();
+        }
         let clearances = if holds_a_clearance(&done.evaluation) {
             self.certifier.submit(CertifyRequest {
                 generation: done.generation,
                 doc: Arc::clone(&self.requested_doc),
-                resolver: self.requested_resolver.clone(),
+                resolver: done.evaluation.parts_as_read(),
                 tol: self.tol,
             });
             Clearances::Certifying
@@ -8000,6 +8006,15 @@ fn holds_a_clearance(evaluation: &Evaluation<f64>) -> bool {
             )
         })
     })
+}
+
+/// Whether a document states a clearance requirement, whatever it
+/// answered.
+fn states_a_clearance(doc: &Doc<ProfileProgram>) -> bool {
+    use pncad::document::{Claim, Node};
+    doc.ids()
+        .iter()
+        .any(|&id| matches!(doc.node(id), Some(Node::Assertion(Claim::Clearance { .. }))))
 }
 
 /// Whether a document instantiates a part, so has a part file to name
