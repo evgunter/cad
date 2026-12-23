@@ -4616,3 +4616,10 @@ review, and my own read of its fixes).
   the host breaks a fillet on a copy. It is worked here, after PR 10107 lands.
 - `ux/axis-line` migrates nothing at load. My brief had asked it to, against
   DESIGN's Band 4.
+
+**23:50Z. The P0 from Ev is dispatched**, `an-expensive-operation-makes-unrelated-actions-slow`,
+on `ux/unrelated-edits`. It is measured first, and its table is reported before the fix.
+**Dual review**: what it will reuse is answers about geometry, and a wrong reuse draws
+a wrong picture. It stood on this slate for an hour and a half unseen: I had merged main into
+my branch before I ran `work.py incoming`, which then has nothing to show. The rule's order
+(`incoming`, then the merge) is there for that.
