@@ -1833,6 +1833,14 @@ failure-output = "immediate-final"
 #    0.52 s  topo surface_stratum_rows::a_set_that_may_reach_the_trim_is_placed_on_neither_side_at_f64
 #    0.71 s  topo surface_stratum_rows::a_set_that_may_reach_the_trim_is_placed_on_neither_side_at_interval
 #    1.4 s   topo surface_stratum_rows::no_sampled_point_of_a_placed_set_lies_across_the_trim
+# The notched plate over a family at Sym<Interval>, asked whole: at two
+# tips, each with the crossing proof over every pair of its faces, and with
+# its tip moving three ways (this box, opt 1, ε 1e-9, each alone):
+#    0.40 s  topo injective::crossing_search_rows::a_notched_plate_over_a_family_ends_at_its_verdict
+#    0.55 s  topo injective::presentation_rows::corner_on_its_edge_rows::a_notched_plate_over_a_narrow_family_is_embedded
+# The same outline extruded, asked at 65,536 pairs, which it spends (same
+# box and build, alone):
+#    5.8 s   sweep::all a_notched_plate_over_a_family_ends_at_its_pairs::a_notched_plate_over_a_tenth_is_refused_at_its_pairs
 # The Boolean tool's named commit, driven through the app: each press lands a
 # cut or a union and waits for its picture (this box, debug, each alone):
 #   0.87 s  viewer::all named_press::driven::a_copy_another_copy_is_mated_to_offers_no_commit
@@ -2508,6 +2516,8 @@ not (
   (binary_id(sweep::all) & (test(=a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it) | test(=a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses))) |
   (binary_id(topo::all) & test(=contact9_side_codes::a_sector_sliver_two_bands_deep_is_certified_in_every_pose_that_builds)) |
   (binary_id(topo) & (test(=tongue_rows::at_f64::rows::the_control_tongue_is_never_told_it_crosses) | test(=tongue_rows::at_interval::rows::the_control_tongue_is_never_told_it_crosses) | test(=tongue_rows::at_f64::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_interval::rows::a_face_through_its_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_f64::rows::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded) | test(=tongue_rows::at_interval::rows::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded) | test(=tongue_rows::at_f64::rows::a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_interval::rows::a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses) | test(=tongue_rows::at_f64::rows::a_dip_no_deeper_than_the_band_is_never_told_it_crosses) | test(=tongue_rows::at_interval::rows::a_dip_no_deeper_than_the_band_is_never_told_it_crosses) | test(=tongue_rows::at_f64::rows::the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that_builds))) |
+  (binary_id(sweep::all) & test(=a_notched_plate_over_a_family_ends_at_its_pairs::a_notched_plate_over_a_tenth_is_refused_at_its_pairs)) |
+  (binary_id(topo) & (test(=injective::crossing_search_rows::a_notched_plate_over_a_family_ends_at_its_verdict) | test(=injective::presentation_rows::corner_on_its_edge_rows::a_notched_plate_over_a_narrow_family_is_embedded))) |
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds) | test(=self_intersection_proves_injectivity::a_flat_cone_on_its_base_holds_in_every_pose) | test(=self_intersection_proves_injectivity::a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turned) | test(=self_intersection_proves_injectivity::half_bodies_of_revolution_hold_in_every_pose) | test(=self_intersection_proves_injectivity::a_lens_walled_cap_holds_against_its_walls_at_its_tip_at_both_scalars) | test(=self_intersection_proves_injectivity::lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars) | test(=self_intersection_proves_injectivity::a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(topo::all) & test(=hollow_island::the_islands_sort_at_a_dual_as_at_f64)) |
