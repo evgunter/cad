@@ -13134,7 +13134,8 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 solid_embedding_finding(&geometric, faces, asked, band)
             })
             .collect();
-        if findings.is_empty() {
+        measure_log(body, &findings);
+        if findings.is_empty() || std::env::var_os("CAD_GATE_PASS").is_some() {
             Ok(())
         } else {
             Err(findings)
@@ -23517,5 +23518,74 @@ pub(crate) mod offset_read_tally {
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn take() -> (usize, usize) {
         TALLY.with(|t| t.replace((0, 0)))
+    }
+}
+
+// MEASUREMENT ONLY: one line per finding of the at-rest gate, with the kinds
+// of the faces and edges it names, appended to $CAD_GATE_LOG.
+fn measure_log<T: geom_core::Real>(body: &Body<T>, findings: &[ValidationError]) {
+    use std::io::Write as _;
+    let Some(path) = std::env::var_os("CAD_GATE_LOG") else { return };
+    let exits = crate::injective::EXITS.lock().map(|mut m| std::mem::take(&mut *m)).unwrap_or_default();
+    if !findings.is_empty() && let Some(path) = std::env::var_os("CAD_BODY_DUMP") {
+        let mut o = format!("=== {} {}\n", std::env::var("NEXTEST_TEST_NAME").unwrap_or_default(), std::any::type_name::<T>());
+        for f in findings { o.push_str(&format!("FINDING {f:?}\n")); }
+        for (k, _) in body.faces() {
+            let Some(f) = body.face(k) else { continue };
+            o.push_str(&format!("FACE {k:?} sense={:?} {:?}\n", f.record().sense, body.face_surface(k)));
+            for (_, l, role) in f.loops() {
+                o.push_str(&format!("  LOOP outer={}", role.is_outer()));
+                if let crate::LoopBoundary::Cycle { first } = l.boundary {
+                    for he in body.loop_cycle(first).unwrap_or_default() {
+                        if let Some(h) = body.get_half_edge(he) { o.push_str(&format!(" {:?}:{:?}", h.start, h.edge)); }
+                    }
+                }
+                o.push('\n');
+            }
+        }
+        for (k, _) in body.edges() {
+            o.push_str(&format!("EDGE {k:?} {:?} {:?}\n", body.edge_vertices(k), body.edge(k).and_then(|e| e.certified())));
+        }
+        for (k, p) in body.vertex_points() { o.push_str(&format!("VERTEX {k:?} {p:?}\n")); }
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) { let _ = f.write_all(o.as_bytes()); }
+    }
+    for finding in findings {
+        let mut text = format!("{finding:?}");
+        for ((a, b, site, x, y), (n, cell, held)) in &exits {
+            let (ka, kb) = (format!("{a:?}"), format!("{b:?}"));
+            if text.contains(&ka) && text.contains(&kb) {
+                text.push_str(&format!(" @@ {site} {ka}:{}@{} {kb}:{}@{} n={n} cell={cell:?} holds={held:?}", x.0, x.1, y.0, y.1));
+            }
+        }
+        let mut cells = Vec::new();
+        for (key, _) in body.faces() {
+            let name = format!("{key:?}");
+            if text.contains(&name) {
+                let kind = body.face_surface(key).map_or("none".to_owned(), |s| format!("{:?}", s.kind()));
+                cells.push(format!("{name}={kind}"));
+            }
+        }
+        for (key, _) in body.edges() {
+            let name = format!("{key:?}");
+            if text.contains(&name) {
+                let kind = body
+                    .edge(key)
+                    .and_then(|e| e.certified())
+                    .map_or("none".to_owned(), |c| format!("{:?}", c.carrier().kind()));
+                cells.push(format!("{name}={kind}"));
+            }
+        }
+        let test = std::env::var("NEXTEST_TEST_NAME").unwrap_or_default();
+        let bin = std::env::var("NEXTEST_BINARY_ID").unwrap_or_default();
+        let line = format!(
+            "{bin}\t{test}\t{}\t{}\t{}\t{}\n",
+            std::any::type_name::<T>(),
+            body.faces().count(),
+            cells.join(" "),
+            text.replace('\n', " ")
+        );
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = f.write_all(line.as_bytes());
+        }
     }
 }

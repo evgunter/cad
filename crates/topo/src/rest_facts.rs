@@ -1270,6 +1270,7 @@ pub(crate) struct FaceFacts<'a, T: geom_core::Real> {
     edges_along: BTreeMap<VertexKey, &'a [EdgeAlongFace]>,
     on_plane: Option<&'a BTreeMap<EdgeKey, HeldResidual<T>>>,
     vertices_on_plane: Option<&'a BTreeMap<VertexKey, HeldResidual<T>>>,
+    on_surface: std::collections::BTreeSet<EdgeKey>,
     end_pins: BTreeMap<EdgeKey, &'a T::Carries<[geom_brep::Recorded<T>; 2]>>,
     /// No reading of a face takes it yet; compared, so that one that does
     /// finds a carried answer given on the same.
@@ -1292,6 +1293,7 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             ties,
             edges_along,
             on_plane,
+            on_surface: _,
             vertices_on_plane,
             end_pins,
             closes,
@@ -1304,6 +1306,7 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
         let edges: Vec<EdgeKey> = edges.into_iter().collect();
         let vertices: Vec<VertexKey> = vertices.into_iter().collect();
         Self {
+            on_surface: kept.on_surface(face).collect(),
             classes: (edges.iter())
                 .filter_map(|&e| Some((e, *classes.get(e)?)))
                 .collect(),
@@ -1360,6 +1363,11 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             .map(|(&e, held)| (e, held))
     }
 
+    /// [`Tier3Facts::on_surface`] of the face.
+    pub(crate) fn on_surface(&self) -> impl Iterator<Item = EdgeKey> + '_ {
+        self.on_surface.iter().copied()
+    }
+
     /// [`Tier3Facts::vertices_on_plane`] of the face.
     pub(crate) fn vertices_on_plane(
         &self,
@@ -1407,6 +1415,7 @@ impl<T: geom_core::CertifiedEnclosure> FaceFacts<'_, T> {
             ties,
             edges_along,
             on_plane,
+            on_surface: _,
             vertices_on_plane,
             end_pins,
             closes,

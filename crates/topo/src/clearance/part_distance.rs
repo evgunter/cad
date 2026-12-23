@@ -652,7 +652,29 @@ fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 
             .map(|g| least_magnitude(*g))
             .fold(f64::INFINITY, f64::min)
     });
-    if least.is_finite() { least } else { 0.0 }
+    let least = if least.is_finite() { least } else { 0.0 };
+    least.max(off_axis_exp(surface, s).unwrap_or(0.0))
+}
+
+/// MEASUREMENT ONLY (EXP_AXIS): a straight stretch off a cone, by its height
+/// and offset from the axis, each affine along it. Stands in for PR 10102.
+fn off_axis_exp(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> Option<f64> {
+    std::env::var_os("EXP_AXIS")?;
+    let geom::Surface::Cone { frame, half_angle, .. } = surface else { return None };
+    let &[p, q] = s.straight_ends()?;
+    let n = frame.axis_unit().get();
+    let at = |p: Point3<Interval>| {
+        let w = p - frame.origin();
+        let h = w.dot(n);
+        (h, w - n * h)
+    };
+    let ((h0, w0), (h1, w1)) = (at(p), at(q));
+    let hull = |a: Interval, b: Interval| Interval::from_bounds(lo_signed(a).min(lo_signed(b)), hi(a).max(hi(b)));
+    let h = hull(h0, h1);
+    let rho = geom_core::Vec3::new(hull(w0.x, w1.x), hull(w0.y, w1.y), hull(w0.z, w1.z)).norm();
+    let (sin, cos) = half_angle.sin_cos();
+    let d = least_magnitude(rho * cos - h * sin).min(least_magnitude(rho * cos + h * sin));
+    d.is_finite().then_some(d)
 }
 
 /// **The gap between a stretch and a cell of `surface` along the cell's
