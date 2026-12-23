@@ -1,6 +1,6 @@
 //! **A lens of a far-centred arc is a loop by its own width.** Four
 //! two-vertex profiles, each an arc of radius 1e6 and its chord, 10.3 to
-//! 11.9 pm wide: `loop_orientation`'s margin `2A/P` is `r·θ²/12` to a
+//! 11.9 pm wide: `profile::Gate::LoopOrientation`'s margin `2A/P` is `r·θ²/12` to a
 //! part in `θ²` (`θ − sin θ = θ³/6·(1 − θ²/20 + …)`, the chord
 //! `r·θ·(1 − θ²/24 + …)`), past `10ε` at ε = 1e-12, so each is a loop
 //! and validates. The segment's `θ − sin θ` taken as a difference keeps

@@ -108,7 +108,7 @@ fn contact_in_band_margin(result: Result<Filleted<f64>, BlendRefusal>, what: &st
 /// equator, and a top annulus back to the on-axis bore at `0.2R` —
 /// the dome's shape with an arc whose sagitta (`0.13·R`) and whose
 /// top segment (`0.3·R`) stay definite at a few `K·ε`, where the
-/// dome fixture's own 45° arc escalates `segment_straightness`.
+/// dome fixture's own 45° arc escalates `profile::Gate::SegmentStraightness`.
 fn sphere_zone_on_base(big_r: f64) -> Body<f64> {
     let (c, s) = (60f64.to_radians().cos(), 60f64.to_radians().sin());
     let bulge = (60f64.to_radians() / 4.0).tan();
