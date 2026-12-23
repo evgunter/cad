@@ -2,7 +2,9 @@
 id: the-lift-lists-no-walk-of-a-ringed-face-so-a-plane-vertex-passed-more-than-once-refuses
 kind: issue
 title: A plane vertex the rim passes more than once is read only on a ringless face's two visits: a ring or a third visit refuses Structural
-status: open
+status: closed
+closed: 2026-12-23
+pr: 10014
 opened: 2026-12-23
 priority: P1
 cost: M
