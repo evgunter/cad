@@ -37,3 +37,31 @@ A separator for two runs that share one arc and part at its end, or a
 presentation of one of the two that stops at the vertex. It is needed
 only once a sphere reads the one-shared straight angle (the row in
 `refs`, choice A's second half).
+
+## Bodies that reach it (2026-12-23)
+
+With both corner readings in (a torus's coordinate line beside a projected
+row, PR 9971, and the one-shared straight run, `embedgate/one-shared-run`),
+on main plus PR 9880's diff (f64, ε 1e-9; `embedgate/torus-line-beside-a-row-ab-probe`):
+
+- **The rod in the tube's shadow**
+  (`torus_doors_join::a_rod_inside_the_tubes_shadow_builds_at_its_volume`):
+  its four cylinder/torus pairs on torus face `6v3` refuse `Uncertified`,
+  `Departure`. Traced on `2v5`, `6v3` at edge `30v1`: of its 233 splits, 102
+  hold vertex 13v1 with the cylinder run on along `25v1` and the torus along
+  its seam `7v5`, both past the vertex. The other three (`4v3` at `19v3`,
+  `5v3` at `29v1`, `9v5` at `15v3`) refuse alike and were not traced.
+- **The spline-edge union** of the finding above: `5v7`, `10v1` at `28v1`,
+  after 1,293 splits, the count the finding gives. The body stops there first.
+- **A plane at 45 degrees to the donut's axis**
+  (`germ_plane_torus_frame::a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume`),
+  first body, plane `6v5` and torus `8v1` at edge `13v1`: of 1,302 splits, 150
+  hold vertex 10v1 with the plane running on along `9v3` and the torus along
+  its seam `5v3`, and 141 hold 8v1 likewise (`16v1`, `5v3`).
+- **The general pose** (`a_general_pose_builds_to_its_volume`), the first four
+  bodies: each refusing torus/plane pair splits to the floor with the plane
+  and the torus running on along different edges.
+
+The last two were read with two more changes on, each under a switch on the
+probe branch: the graph's piece grown to hold a spline side's own parameters,
+and a curved side's heading read off its derivative.
