@@ -131,6 +131,15 @@ impl Nappe {
             Self::Mirror => -d,
         }
     }
+
+    /// The cone's other nappe.
+    #[must_use]
+    pub fn other(self) -> Self {
+        match self {
+            Self::Opening => Self::Mirror,
+            Self::Mirror => Self::Opening,
+        }
+    }
 }
 
 /// **The cone offset's action, in one place.** The mint below and every

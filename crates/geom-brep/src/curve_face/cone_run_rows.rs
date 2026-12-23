@@ -1,0 +1,343 @@
+//! **A line's run on a cone** (`carrier_distance::cone_run`): on one nappe
+//! by its ends and its least point, across the apex by its two sides, and
+//! what `cross` answers from it. Every length is a multiple of the session
+//! band, so the rows read the same question at each ε row.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use geom::{Curve3, Frame, Surface};
+use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
+
+use super::carrier_distance::{Between, Run, RunReading, between, run_on, run_reading};
+use super::{OnSpan, Pose, cross};
+use crate::curve_pair::{Span, SpanEnd};
+
+const HALF_ANGLES: [f64; 3] = [0.2, 0.7, 1.3];
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).unwrap()
+}
+
+/// A frame turned off every world axis, its origin off the world's.
+fn frame() -> Frame<f64> {
+    let n = Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0);
+    let u = Vec3::new(3.0 / 7.0, -6.0 / 7.0, 2.0 / 7.0);
+    Frame::new(Point3::new(3.0, -2.0, 5.0), n, u)
+}
+
+fn cone(half_angle: f64) -> Surface<f64> {
+    Surface::Cone {
+        frame: frame(),
+        half_angle: geom::HalfAngle::fixture(half_angle, Tol::witness()),
+    }
+}
+
+/// The ruling at `u` of the nappe `way` (1 the opening one, -1 the other),
+/// away from the apex, the nappe's outward normal along it, and the
+/// direction across both.
+fn at_ruling(half_angle: f64, way: f64) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>) {
+    let (n, u) = (frame().axis() * way, frame().u_ref());
+    let (sin, cos) = half_angle.sin_cos();
+    let ruling = n * cos + u * sin;
+    let normal = u * cos - n * sin;
+    (ruling, normal, ruling.cross(normal))
+}
+
+/// The line `off` over the cone at slant `slant`, in the plane parallel to
+/// the tangent plane there, at a slope `s` off the ruling. It is nearest
+/// the cone near parameter 0.
+fn beside(half_angle: f64, way: f64, slant: f64, (off, s): (f64, f64)) -> Curve3<f64> {
+    let (ruling, normal, across) = at_ruling(half_angle, way);
+    Curve3::line(
+        frame().origin() + ruling * slant + normal * off,
+        UnitVec3::squared(across * s + ruling * (1.0 - s * s).sqrt()),
+    )
+}
+
+/// The parameter past `from`, `way` along the line, where it first stands
+/// `off` over the cone, by bisection.
+fn rises_to(surface: &Surface<f64>, c: &Curve3<f64>, (from, way): (f64, f64), off: f64) -> f64 {
+    let over = |t: f64| crate::implicit_residual(surface, c.eval(from + way * t)) > off;
+    let mut hi = 1e-9;
+    while !over(hi) {
+        hi *= 2.0;
+    }
+    let mut lo = 0.0;
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if over(mid) { hi = mid } else { lo = mid }
+    }
+    from + way * hi
+}
+
+/// **A touch beside an end within `ε` of the cone is that end's, and
+/// inside the span where neither end is**: touches at 0.1, 1 and 10 m of
+/// slant on both nappes of cones of 0.2, 0.7 and 1.3 rad, at slopes of
+/// `1e-2` to `0.7` off the ruling, each end `0.3ε`, `0.9ε`, `30ε` or
+/// `1000ε` off.
+///
+/// Mutant: a line's run on a cone unread, red (`Inside` at every end).
+#[test]
+fn a_touch_beside_an_end_on_a_cone_is_the_ends() {
+    let eps = band().zero();
+    let (mut joined, mut inside) = (0, 0);
+    for half_angle in HALF_ANGLES {
+        let surface = cone(half_angle);
+        for (way, slant) in [(1.0, 0.1), (-1.0, 1.0), (1.0, 10.0)] {
+            for s in [1e-2, 1.75e-2, 0.1, 0.7] {
+                let c = beside(half_angle, way, slant, (0.0, s));
+                for (near, far) in [(0.3, 30.0), (0.9, 1e3), (30.0, 30.0)] {
+                    for flip in [1.0, -1.0] {
+                        let a = rises_to(&surface, &c, (0.0, -flip), near * eps);
+                        let b = rises_to(&surface, &c, (0.0, flip), far * eps);
+                        let label = format!(
+                            "{half_angle} rad, nappe {way}, slant {slant}, slope {s}, ends {near}ε and {far}ε, {flip}"
+                        );
+                        let found = cross(&Span::new(&c, (a.min(b), a.max(b))), &surface, band())
+                            .unwrap_or_else(|refused| panic!("{label}: {:?}", refused.windows));
+                        assert!(matches!(found.pose, Pose::Tangent(_)), "{label}: {found:?}");
+                        let [meeting] = found.meetings.as_slice() else {
+                            panic!("{label}: one meeting, got {:?}", found.meetings);
+                        };
+                        let owed = if flip > 0.0 {
+                            SpanEnd::Start
+                        } else {
+                            SpanEnd::Stop
+                        };
+                        match meeting.on_span {
+                            OnSpan::Joined { end, .. } if near < 1.0 && end == owed => joined += 1,
+                            OnSpan::Inside if near > 1.0 => inside += 1,
+                            got => panic!("{label}: got {got:?}"),
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(joined > 0 && inside > 0, "{joined} joined, {inside} inside");
+}
+
+/// **A run between two ends on a cone is off where it dips off between
+/// them**: a line `depth` bands under the cone at its touch, on both
+/// nappes, across the dip and beside it.
+///
+/// Mutants: the least point not read, red at the deep dips; not held to
+/// the run, red beside them.
+#[test]
+fn a_run_on_a_cone_reads_the_dip_between_its_ends_and_no_other() {
+    let eps = band().zero();
+    let k = band().escalate() / eps;
+    for half_angle in HALF_ANGLES {
+        let surface = cone(half_angle);
+        for (way, s) in [(1.0, 1e-2), (-1.0, 0.1), (1.0, 0.7)] {
+            for depth in [0.5, 0.9, 1.1, 0.9 * k, 1.1 * k, 100.0 * k] {
+                let c = beside(half_angle, way, 1.0, (-depth * eps, s));
+                let at = |way: f64, off: f64| rises_to(&surface, &c, (0.0, way), off * eps);
+                let label = format!("{half_angle} rad, nappe {way}, slope {s}, {depth}ε deep");
+                let across = Run {
+                    root: at(-1.0, 0.0),
+                    end: at(1.0, 0.9),
+                };
+                let read = run_reading(&surface, &c, across, band());
+                let stays = between(&surface, &c, (across.root, across.end), band());
+                if depth < 1.0 {
+                    assert_eq!(read, RunReading::On, "{label}");
+                    assert!(matches!(stays, Between::Stays), "{label}: {stays:?}");
+                } else if depth < k {
+                    assert!(
+                        matches!(read, RunReading::Uncertified(Some(_))),
+                        "{label}: {read:?}"
+                    );
+                } else {
+                    assert_eq!(read, RunReading::Off, "{label}");
+                    assert!(matches!(stays, Between::Leaves), "{label}: {stays:?}");
+                }
+                assert_eq!(run_on(&surface, &c, across, band()), depth < 1.0, "{label}");
+                for way in [1.0, -1.0] {
+                    let beside = Run {
+                        root: at(way, 0.0),
+                        end: at(way, 0.9),
+                    };
+                    let read = run_reading(&surface, &c, beside, band());
+                    assert_eq!(read, RunReading::On, "{label}, beside the dip");
+                }
+            }
+        }
+    }
+}
+
+/// **A run through or to the apex is read like any other**, on every cone:
+///
+/// - along a ruling through the apex, on both nappes, and from the apex
+///   and back to it: on;
+/// - along that ruling moved `9Kε` off, square to the cone: off, though
+///   nothing between its ends is read but the apex's plane;
+/// - along the axis from the apex, whose ends alone are on: off;
+/// - along a line square to the axis at the apex: off a metre out.
+///
+/// Mutant: the crossing of the apex's plane not read, red at the axis run.
+#[test]
+fn a_run_through_the_apex_is_read_on_both_nappes() {
+    let far = 9.0 * band().escalate();
+    let apex = frame().origin();
+    for half_angle in HALF_ANGLES {
+        let surface = cone(half_angle);
+        let read = |c: &Curve3<f64>, (root, end): (f64, f64)| {
+            let run = Run { root, end };
+            (
+                run_reading(&surface, c, run, band()),
+                run_on(&surface, c, run, band()),
+            )
+        };
+        let on = (RunReading::On, true);
+        let (ruling, normal, _) = at_ruling(half_angle, 1.0);
+        let through = |off: f64| Curve3::line(apex + normal * off, UnitVec3::squared(ruling));
+        for run in [
+            (-1.0, 1.0),
+            (2.0, -0.5),
+            (0.0, 1.0),
+            (1.0, 0.0),
+            (0.0, -1.0),
+        ] {
+            assert_eq!(read(&through(0.0), run), on, "{half_angle} rad, {run:?}");
+            let (moved, all) = read(&through(far), run);
+            assert_eq!(
+                (moved, all),
+                (RunReading::Off, false),
+                "{half_angle} rad, {run:?}, moved off"
+            );
+        }
+        // Both ends within the cone's reach of the apex, and the axis run
+        // inside the nappe between them.
+        let axis = Curve3::line(apex, UnitVec3::squared(frame().axis()));
+        assert_eq!(read(&axis, (0.0, 1.0)), (RunReading::Off, false));
+        let square = Curve3::line(apex, UnitVec3::squared(frame().u_ref()));
+        assert_eq!(read(&square, (0.0, 1.0)), (RunReading::Off, false));
+        // From a crossing on one nappe to a crossing on the other, the line
+        // passing the apex a millimetre off: off between them only.
+        let (_, _, across) = at_ruling(half_angle, 1.0);
+        let tilt = UnitVec3::squared(frame().axis() + frame().u_ref() * (0.5 * half_angle.tan()));
+        let past = Curve3::line(apex + across * 1e-3, tilt);
+        let over = |t: f64| crate::implicit_residual(&surface, past.eval(t));
+        let root = |way: f64| {
+            let (mut lo, mut hi) = (0.0, 1.0);
+            for _ in 0..200 {
+                let mid = 0.5 * (lo + hi);
+                if over(way * mid) > 0.0 {
+                    lo = mid
+                } else {
+                    hi = mid
+                }
+            }
+            way * hi
+        };
+        assert_eq!(
+            read(&past, (root(-1.0), root(1.0))),
+            (RunReading::Off, false),
+            "{half_angle} rad, past the apex from one nappe to the other"
+        );
+    }
+}
+
+/// **A line steeper than the cone, or as steep, has no least point, and its
+/// run is as its ends are**: lines crossing the cone from outside to
+/// inside in the ruling's own plane, at angles past it by `1e-12` to 0.1
+/// rad either way, whose run from a crossing to an end within `ε` is on.
+/// The two ways of reading it, by a least point and by the tangents, agree
+/// across the angle where they change over.
+#[test]
+fn a_run_near_a_rulings_steepness_reads_alike_either_way() {
+    let eps = band().zero();
+    for half_angle in HALF_ANGLES {
+        let surface = cone(half_angle);
+        let (ruling, normal, across) = at_ruling(half_angle, 1.0);
+        for lean in [0.0, 1e-16, 1e-12, 1e-9, 1e-6, 1e-3, 0.1] {
+            for lean in [lean, -lean] {
+                for skew in [0.0, 1e-9, 1e-4] {
+                    let dir = ruling + normal * lean + across * skew;
+                    let c = Curve3::line(frame().origin() + ruling, UnitVec3::squared(dir));
+                    for off in [0.9, 20.0] {
+                        for way in [1.0, -1.0] {
+                            let bend = lean.abs().max(skew);
+                            let end = way * (off * eps / bend.max(1e-300)).min(0.5);
+                            let at = crate::implicit_residual(&surface, c.eval(end)).abs();
+                            let run = Run { root: 0.0, end };
+                            let read = run_reading(&surface, &c, run, band());
+                            let label = format!(
+                                "{half_angle} rad, lean {lean}, skew {skew}, to {end}, {at:e} off"
+                            );
+                            if at < 0.95 * eps {
+                                assert_eq!(read, RunReading::On, "{label}");
+                            } else if at > 1.05 * band().escalate() {
+                                assert_eq!(read, RunReading::Off, "{label}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **At `Interval` a run on a cone answers as at `f64`**, a root enclosed
+/// widely and a line not told from as steep as the cone included:
+///
+/// - a touch whose root is enclosed half as far either way as the line
+///   takes to leave the cone by `ε`: on;
+/// - the crossing of a dip of `100Kε`, its root enclosed over tens of `ε`
+///   of rise, to an end just outside it: on;
+/// - that dip under a root enclosing both its crossings: neither;
+/// - a ruling, from the apex and from a point past it: on.
+#[test]
+fn a_run_on_a_cone_answers_at_interval() {
+    let eps = band().zero();
+    let k = band().escalate() / eps;
+    let point = |x: f64| Interval::from_bounds(x, x);
+    for half_angle in HALF_ANGLES {
+        let surface = cone(half_angle);
+        let lifted = surface.fixture_at(geom_core::lift::Stated(&point));
+        let read = |c: &Curve3<f64>, (lo, hi): (f64, f64), end: f64| {
+            let run = Run {
+                root: Interval::from_bounds(lo, hi),
+                end: point(end),
+            };
+            let carrier = c.fixture_at(geom_core::lift::Stated(&point));
+            run_reading(&lifted, &carrier, run, band())
+        };
+        for s in [1e-2, 0.1, 0.7] {
+            let label = format!("{half_angle} rad, slope {s}");
+            let touch = beside(half_angle, 1.0, 1.0, (0.0, s));
+            let at = rises_to(&surface, &touch, (0.0, 1.0), 0.8 * eps);
+            assert_eq!(
+                read(&touch, (-0.5 * at, 0.5 * at), at),
+                RunReading::On,
+                "{label}: the touch"
+            );
+            let depth = 100.0 * k * eps;
+            let dip = beside(half_angle, 1.0, 1.0, (-depth, s));
+            let before = rises_to(&surface, &dip, (0.0, -1.0), 0.0);
+            let crossing = rises_to(&surface, &dip, (0.0, 1.0), 0.0);
+            let end = rises_to(&surface, &dip, (0.0, 1.0), 0.5 * eps);
+            let wide = 20.0 * eps * crossing / (2.0 * depth);
+            assert_eq!(
+                read(&dip, (crossing - wide, crossing + wide), end),
+                RunReading::On,
+                "{label}: the crossing beside a dip"
+            );
+            let both = read(&dip, (before, crossing), end);
+            assert!(
+                matches!(both, RunReading::Uncertified(Some(_))),
+                "{label}: a root on either side of the dip, {both:?}"
+            );
+        }
+        let (ruling, ..) = at_ruling(half_angle, 1.0);
+        let along = Curve3::line(frame().origin(), UnitVec3::squared(ruling));
+        for (root, end) in [(0.5, 1.0), (1.0, 0.5), (0.0, 1.0), (-1.0, 1.0)] {
+            assert_eq!(
+                read(&along, (root, root), end),
+                RunReading::On,
+                "{half_angle} rad: a ruling from {root} to {end}"
+            );
+        }
+    }
+}
