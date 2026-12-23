@@ -1633,3 +1633,82 @@ fn a_lines_crossing_of_a_spline_chart_on_far_knots_is_unstored() {
         );
     }
 }
+
+/// **A crossing is not read as a boundary meeting its curve reaches only
+/// by leaving the band of the surface** (review of PR 9799). A line dips
+/// through the wall: it enters at `A`, some 0.2 mm inside the face, and
+/// leaves at `B` on the bottom rim, 0.47 mm along. Between them it stands
+/// 2.1 escalations inside the wall, decided off it, so `A` and the rim are
+/// not one meeting, and `A` reads `In` at its own point.
+///
+/// The line's slope along the wall is chosen so the doubling probes of
+/// `curve_face::Stored::near` from `A` land at 0.7 and 1.4 of the half
+/// chord, either side of the part of the dip past twice the escalation:
+/// they step over it, the run holds `B`, and the reading takes the rim's
+/// meeting at `B` for `A`. With the probe at 0.3 of the half chord the
+/// same body reads `In`.
+#[test]
+fn a_crossing_is_not_read_as_a_meeting_past_a_dip_the_probes_step_over() {
+    use crate::boolean::reduce::Placed;
+    let esc = band().escalate();
+    let h = 2.1 * esc;
+    let c = (1.0 - (1.0 - h) * (1.0 - h)).sqrt();
+    for tune in [0.3, 0.7] {
+        let mut d = 0.25 * esc;
+        while d < tune * c {
+            d *= 2.0;
+        }
+        let cos = tune * c / d;
+        let dir = Vec3::new(0.0, cos, -(1.0 - cos * cos).sqrt());
+        let b = Point3::new(1.0 - h, c, 0.0);
+        let a = b - dir * (2.0 * c / cos);
+        let carrier = Curve3::Line(geom::Line {
+            origin: a - dir * 0.1,
+            dir: geom::stated_direction(dir),
+        });
+        let span = Span::new(&carrier, (0.0, 0.3));
+        let (y, face) = wall_face();
+        let surface = unit_wall();
+        let answer = geom_brep::curve_face::cross(&span, &surface, band());
+        let read = face_crossings(
+            (&y, Operand::B),
+            face,
+            &surface,
+            &span,
+            answer,
+            &|place| place.stored(&span, &surface, band()),
+            band(),
+        );
+        let Ok(FaceCrossings::Met { meetings, .. }) = read else {
+            panic!("probe at {tune} of the half chord: the dip is read");
+        };
+        let Some(FaceMeeting::Inside { p, placed, .. }) = meetings.first() else {
+            panic!("probe at {tune} of the half chord: a crossing inside the span");
+        };
+        assert!(
+            matches!(placed, Placed::At(FaceContainment::In, _)) && (*p - a).norm() <= esc,
+            "probe at {tune} of the half chord: the first crossing is A, inside the face, \
+             {:e} m above the rim; read at height {:e}, {:e} m from A",
+            a.z,
+            p.z,
+            (*p - a).norm()
+        );
+    }
+}
+
+/// **Within the zero band of two opposite edges, an `Interval` reading
+/// refuses as the `f64` one does** (review of PR 9799): where the pass
+/// cannot read a member, the first point of the span that reads on one is
+/// not taken while another member stands unread or met apart from it.
+#[test]
+fn an_interval_crossing_near_two_edges_of_the_trim_refuses_as_f64_does() {
+    for spline in [false, true] {
+        let at_f64 = beside_the_trim::<f64>(spline, 0.5, Some(0.5));
+        let at_interval = beside_the_trim::<geom_core::Interval>(spline, 0.5, Some(0.5));
+        assert!(at_f64.contains("two places"), "spline {spline}: {at_f64}");
+        assert_ne!(
+            at_interval, "edge",
+            "spline {spline}: one edge's meeting answered beside another's"
+        );
+    }
+}
