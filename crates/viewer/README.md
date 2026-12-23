@@ -2851,8 +2851,8 @@ member", which writes a binder the graph shows. A row of separate pins
 intersected whole is empty: the operation's own box says so, and its
 status says why (`tree::EmptyWhy`). The seat decides all of this in one place
 (`seats::Members::picked`, which a pick and a re-seat both ask). A
-combine reads its operands in its first operand's space; how one that
-stands in another space gets there is the Place paragraph's. A member
+combine reads its operands in one space; how one that stands in another
+gets there is the Place paragraph's. A member
 read keeps its output, so a pick of a drawn half reads one half of one
 member. A family
 something reads along a seen path (a copy, a `⊔`, the product) is
@@ -3330,15 +3330,20 @@ only by a press whose control names it**: a tool writes no placement,
 and changes no placement's target, that its control does not say (Ev,
 PRs 6269 and 6600). A combine whose operands stand in two spaces says so
 once both are picked, and its commit names what it will write as well as
-the boolean. Today's means: an operand that nothing places is placed
-into the first operand's space by the identity bundle ("Place Extrude 2
-into Extrude 1's space and subtract"), and a copy or a family is moved
-there, its values kept ("Move Pattern 1 into Extrude 1's space and
-subtract"); either is one press and one undo step. The commit is offered
-only where it lands with nothing left owed: no constraint of the moved
-placement and no other reader reads the space it leaves, and what is
-placed stands where it is drawn. Otherwise the panel says what would be
-owed and names the placement's into row. Nothing a place gesture writes
+the boolean. Today's means: the operands are brought into the first
+operand's space, and where that would leave something owed into the
+space of the first of the others, in pick order, that lands. An operand
+that nothing places is placed there by the identity bundle ("Place
+Extrude 2 into the space of Extrude 1 and subtract"), and a copy or a
+family is moved there, its values kept ("Move Pattern 1 into the space
+of Extrude 1 and subtract"); either is one press and one undo step, and
+nothing drawn shifts. The commit is offered only where it lands with
+nothing left owed: no constraint of the moved placement and no other
+reader reads the space it leaves, the product included, and what is
+placed stands where it is drawn. Where no operand's space will do, the
+panel says what is in the way in the first's, by name, and opens the
+placement's editor on its into row; the Boolean tool comes back with its
+picks when that editor closes (`Tools::edit_in_the_way`). Nothing a place gesture writes
 reads the copy's geometry.
 
 **A delete splices by continuation** (DM6,

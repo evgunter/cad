@@ -267,7 +267,7 @@ fn a_pattern_at_a_subtracts_kept_body_cuts_each_member() {
             },
             relates: Vec::new(),
         },
-        "Each member: Place Extrude into Extrude's space and subtract",
+        "Each member: Place Extrude into the space of Extrude and subtract",
     );
     assert!(
         matches!(&each, SessionOp::EachMember(EachMember::Subtract { .. })),

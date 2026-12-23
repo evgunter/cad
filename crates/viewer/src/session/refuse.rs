@@ -733,8 +733,10 @@ pub enum Refusal {
     SpaceStillRead {
         /// The copy's placement, as the document held it at the refusal.
         copy: SpokenNode,
-        /// The placement, for the editor to open on.
-        placement: RecipeNodeId,
+        /// The placement, for the editor to open on: `None` for a body
+        /// nothing places, whose combine cannot take its place where it
+        /// is read.
+        placement: Option<RecipeNodeId>,
         /// The space it would move into.
         into: Box<SpokenSpace>,
         /// What reads the space it would leave.
@@ -1592,7 +1594,14 @@ impl Refusal {
             } => say!(
                 out,
                 node(copy),
-                format_args!(" has {reading} constraint(s) of its own reading "),
+                format_args!(
+                    " has {reading} {} of its own reading ",
+                    if *reading == 1 {
+                        "constraint"
+                    } else {
+                        "constraints"
+                    }
+                ),
                 space(from),
                 ", the space this would move it out of; its placement editor opens with the \
                  target set to ",
@@ -1614,13 +1623,35 @@ impl Refusal {
                 "; it is placed or moved there only by a commit that names it"
             ),
             Self::SpaceStillRead {
-                copy, into, reader, ..
+                copy,
+                reader: StillReads::Product,
+                ..
             } => say!(
                 out,
-                match reader {
-                    StillReads::Node(reader) => pncad::document::sentence!(node(reader)),
-                    StillReads::Product => Sentence::from("the product"),
-                },
+                node(copy),
+                " is in the product, which holds only bodies in the world"
+            ),
+            Self::SpaceStillRead {
+                copy,
+                into,
+                reader: StillReads::Node(reader),
+                placement: None,
+            } => say!(
+                out,
+                node(reader),
+                " reads ",
+                node(copy),
+                " in the space it stands in, and would read this combine in its place, in ",
+                space(into)
+            ),
+            Self::SpaceStillRead {
+                copy,
+                into,
+                reader: StillReads::Node(reader),
+                placement: Some(_),
+            } => say!(
+                out,
+                node(reader),
                 " reads ",
                 node(copy),
                 " in the space it stands in, which moving it into ",

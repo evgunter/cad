@@ -179,7 +179,7 @@ pub enum Relation {
     Place {
         /// The body placed.
         body: BodyRead<Formula>,
-        /// The first operand's space.
+        /// The space the operands are brought into.
         into: pncad::document::VarId,
     },
     /// A copy, or a pattern's family read whole: its placement's target
@@ -187,9 +187,18 @@ pub enum Relation {
     Move {
         /// The placement moved: a copy's own, or the pattern's.
         placement: pncad::document::RecipeNodeId,
-        /// The first operand's space.
+        /// The space the operands are brought into.
         into: pncad::document::VarId,
     },
+}
+
+impl Relation {
+    /// The space it brings its operand into.
+    pub fn into_space(&self) -> pncad::document::VarId {
+        match self {
+            Self::Place { into, .. } | Self::Move { into, .. } => *into,
+        }
+    }
 }
 
 /// **The offer a seat for one body makes of a family it refuses**: the

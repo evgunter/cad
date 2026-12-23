@@ -114,8 +114,34 @@ pub(crate) fn commit_row(
     blocked: Option<&str>,
     between: impl FnOnce(&mut egui::Ui),
 ) -> Closing {
+    commit_row_as(ui, Commit::Drawn(commit.into(), blocked), between)
+}
+
+/// A form's commit as its closing row holds it.
+pub(crate) enum Commit<'a> {
+    /// The button, and why it is withheld.
+    Drawn(egui::WidgetText, Option<&'a str>),
+    /// No button, its room kept: what stands beside it stays where it
+    /// is when the commit leaves.
+    Room(egui::WidgetText),
+}
+
+/// [`commit_row`], its commit as `commit` says.
+pub(crate) fn commit_row_as(
+    ui: &mut egui::Ui,
+    commit: Commit<'_>,
+    between: impl FnOnce(&mut egui::Ui),
+) -> Closing {
     ui.horizontal_wrapped(|ui| {
-        let commit = gated_button(ui, egui::Button::new(commit), blocked, None);
+        let commit = match commit {
+            Commit::Drawn(words, blocked) => {
+                gated_button(ui, egui::Button::new(words), blocked, None)
+            }
+            Commit::Room(words) => {
+                ui.add_visible(false, egui::Button::new(words));
+                false
+            }
+        };
         between(ui);
         Closing {
             commit,

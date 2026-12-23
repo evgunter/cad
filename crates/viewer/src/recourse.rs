@@ -760,7 +760,10 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         // The editor on the placement as it stands: a target set there
         // that nothing of its own holds lands at once, and what reads
         // the copy is the person's to see to first.
-        Refusal::SpaceStillRead { placement, .. }
+        Refusal::SpaceStillRead {
+            placement: Some(placement),
+            ..
+        }
         | Refusal::DrawnElsewhere {
             placement: Some(placement),
             ..
@@ -807,6 +810,9 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::PlaceOnACopy { .. }
         | Refusal::SeveralSources { .. }
         | Refusal::OperandInAnotherSpace { .. }
+        | Refusal::SpaceStillRead {
+            placement: None, ..
+        }
         | Refusal::DrawnElsewhere {
             placement: None, ..
         }

@@ -2962,24 +2962,9 @@ pub fn part_node(
     ))
 }
 
-/// The button a boolean operation is offered under — the KERNEL's enum
-/// and its own words, so what a user reads and what the node carries
-/// cannot drift into two vocabularies.
-///
-/// **A match, not a table**, and that is the whole of what holds this
-/// form to the kernel: [`BooleanOp`] is declared in `topo`, so no list
-/// written here can be projected from the declaration the way every
-/// [`crate::vocab::vocabulary`] list on this page is — but the
-/// declaration publishes `BooleanOp::ALL`, and the form draws one
-/// button per entry of it. A fourth operation therefore arrives in
-/// this form with no MEMBERSHIP edit here — it gets its button from
-/// the kernel's list, and its word from this match.
-///
-/// **The order is `ALL`'s**, which is the kernel's declaration order,
-/// and the type's own doc says that order carries no meaning. The form
-/// claims none for it either: it is the one order that cannot fall out
-/// of step with the vocabulary, which is worth more here than an
-/// arrangement a reader would have to maintain by hand.
+/// The word for one of the kernel's operations, on its button and in a
+/// combine's commit. A match, not a table, so an operation the kernel
+/// adds has no word until this gives it one.
 pub(crate) fn boolean_op_label(op: BooleanOp) -> &'static str {
     match op {
         BooleanOp::Union => "union",
@@ -3017,27 +3002,38 @@ fn operand_said(doc: &Doc<ProfileProgram>, read: &pncad::document::BodyRead<Form
     pncad::document::sentence!(half, Speaker::of(doc).node(node), member)
 }
 
-/// **A space, as a control names it**: the world, a space a person
-/// named or made, and a construction's as its own: "Extrude 1's space",
-/// what a sentence says as "the space of Extrude 1".
-fn space_named(doc: &Doc<ProfileProgram>, space: VarId) -> String {
-    let by = Speaker::of(doc);
-    let owner = doc
-        .defined_by(space)
-        .map(|(node, _)| node)
-        .filter(|&node| {
-            space != VarId::WORLD && !doc.node(node).is_some_and(crate::graph::is_new_space)
-        })
-        .filter(|_| doc.var_name(space).is_none());
-    crate::tree::said(&match owner {
-        Some(node) => pncad::document::sentence!(by.node(node), "'s space"),
-        None => pncad::document::Said(&doc.spoken_space(space), by).sentence(),
-    })
+/// **That a combine's operands are in several spaces**, each operand
+/// named once: "Extrude 1 and Pattern 1 are in two spaces".
+pub(crate) fn in_spaces(
+    doc: &Doc<ProfileProgram>,
+    operands: &[pncad::document::BodyRead<Formula>],
+    spaces: usize,
+) -> Sentence {
+    let mut named: Vec<Sentence> = Vec::new();
+    for operand in operands {
+        let said = operand_said(doc, operand);
+        if !named.contains(&said) {
+            named.push(said);
+        }
+    }
+    let last = named.pop();
+    let mut said = Sentence::joined(named, ", ");
+    if let Some(last) = last {
+        said.append(" and ".into());
+        said.append(last);
+    }
+    let count = match spaces {
+        2 => "two".to_owned(),
+        3 => "three".to_owned(),
+        more => more.to_string(),
+    };
+    said.append(format!(" are in {count} spaces").into());
+    said
 }
 
 /// **What a combine writes to bring its operands together, as the
 /// control that presses it says it**: "Move Pattern 1 and place Extrude
-/// 2 into Extrude 1's space and subtract", every relation named. `None`
+/// 2 into the space of Extrude 1 and subtract", every relation named. `None`
 /// where it writes none.
 pub fn relating_words(
     doc: &Doc<ProfileProgram>,
@@ -3061,7 +3057,9 @@ pub fn relating_words(
         };
         home = Some(*into);
     }
-    let home = space_named(doc, home?);
+    let home = crate::tree::said(
+        &pncad::document::Said(&doc.spoken_space(home?), Speaker::of(doc)).sentence(),
+    );
     let acts = [("move", moved), ("place", placed)]
         .into_iter()
         .filter(|(_, named)| !named.is_empty())

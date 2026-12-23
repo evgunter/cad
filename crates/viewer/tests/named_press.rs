@@ -174,7 +174,7 @@ mod driven {
         );
         one_press(
             &mut driver,
-            "Place Extrude 2 into Extrude 1's space and subtract",
+            "Place Extrude 2 into the space of Extrude 1 and subtract",
             plate,
             1.0,
         );
@@ -207,13 +207,18 @@ mod driven {
             "subtract",
             &["Extrude 1", "Pattern 1"],
         );
-        let commit = "Move Pattern 1 into Extrude 1's space and subtract";
+        let commit = "Move Pattern 1 into the space of Extrude 1 and subtract";
         one_press(&mut driver, commit, plate, 4.0);
     }
 
     /// `body` Placed in its own space, called `label`.
     fn copied(session: &mut DocSession, body: RecipeNodeId) -> RecipeNodeId {
-        let op = common::place_named(session.committed_doc(), body, "bracket");
+        copied_as(session, body, "bracket")
+    }
+
+    /// [`copied`], the body's source named `name`.
+    fn copied_as(session: &mut DocSession, body: RecipeNodeId, name: &'static str) -> RecipeNodeId {
+        let op = common::place_named(session.committed_doc(), body, name);
         let out = session.perform(op);
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         session.pump();
@@ -235,38 +240,78 @@ mod driven {
             "subtract",
             &["Extrude 1", "Place 1"],
         );
-        let commit = "Move Place 1 into Extrude 1's space and subtract";
+        let commit = "Move Place 1 into the space of Extrude 1 and subtract";
         one_press(&mut driver, commit, plate, 1.0);
     }
 
-    /// Two copies of the pin in its own space, the second resting on the
-    /// first's top cap, called `Place 1` and `Place 2`.
-    fn mated_copies(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId, RecipeNodeId) {
+    /// Two copies of `body` in its own space, the second resting on the
+    /// first's top cap, so held there by its own mate.
+    fn rested(
+        session: &mut DocSession,
+        body: RecipeNodeId,
+        name: &'static str,
+    ) -> (RecipeNodeId, RecipeNodeId) {
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-        let (mut session, plate, pin) = plate_and_pin(tag, tol);
-        let (c1, c2) = (copied(&mut session, pin), copied(&mut session, pin));
+        let (c1, c2) = (
+            copied_as(session, body, name),
+            copied_as(session, body, name),
+        );
         let cap = |end| StableName {
             kind: EntityKind::Face,
-            node: pin,
+            node: body,
             path: vec![RoleSeg::Cap(end)],
         };
         common::commit_mate(
-            &mut session,
+            session,
             SessionOp::AddMate {
                 placement: c2,
                 mate: Box::new(crate::fixture::rest(
-                    Operand::select(Operand::Node(pin), vec![cap(CapEnd::Start)]),
+                    Operand::select(Operand::Node(body), vec![cap(CapEnd::Start)]),
                     Operand::select(Operand::Node(c1), vec![cap(CapEnd::End)]),
                 )),
                 values: Vec::new(),
             },
         );
-        (
-            labelled(&session, &[(c1, "Place 1"), (c2, "Place 2")]),
-            plate,
-            c1,
-            c2,
-        )
+        (c1, c2)
+    }
+
+    /// Two copies of the pin, the second held on the first, called
+    /// `Place 1` and `Place 2`, and two of the plate the same, `Place 3`
+    /// and `Place 4`: `Place 4` and `Place 2` can neither be brought to
+    /// the other. Answers the plate and `Place 2`.
+    fn mated_copies(tag: &str, tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId) {
+        let (mut session, plate, pin) = plate_and_pin(tag, tol);
+        let (c1, c2) = rested(&mut session, pin, "pin");
+        let (c3, c4) = rested(&mut session, plate, "plate");
+        let labels = [
+            (c1, "Place 1"),
+            (c2, "Place 2"),
+            (c3, "Place 3"),
+            (c4, "Place 4"),
+        ];
+        (labelled(&session, &labels), plate, c2)
+    }
+
+    /// **A copy held where it is has the other operand brought to it**,
+    /// by a commit that says so.
+    #[test]
+    fn a_held_copy_has_the_plate_brought_to_it() {
+        let tol = pncad::tolerance::witness();
+        let (mut session, plate, held) = mated_copies("named-press-brought", tol);
+        let spec = BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![held.into()],
+        };
+        let offer = session.combine_offer(&spec);
+        assert_eq!(
+            offer.commit.as_deref(),
+            Some("Place Extrude 1 into the space of Extrude 2 and subtract")
+        );
+        let there = session.committed_doc().node_space(held);
+        let out = session.perform(offer.op.expect("it lands"));
+        let doc = session.committed_doc();
+        assert_eq!(doc.node_space(held), there, "the copy is not moved");
+        assert_eq!(doc.node_space(out.made.expect("the cut")), there);
     }
 
     /// **There is no button where the press would leave something owed**:
@@ -292,7 +337,7 @@ mod driven {
             driver
                 .dump()
                 .replace('⏎', " ")
-                .contains("closes the boolean tool; the bodies picked here are let go"),
+                .contains("the boolean tool comes back with its picks when it closes"),
             "the way on says what goes: {}",
             driver.dump()
         );
@@ -312,6 +357,107 @@ mod driven {
         for run in editing {
             assert!(driver.shows(run), "{run}: {editor}");
         }
+        // The editor closed, the tool is back as it was left.
+        driver.click("Cancel", 0).expect("the editor closes");
+        driver.settle().expect("settles");
+        let back = driver.dump().replace('⏎', " ");
+        assert!(back.contains(why), "the picks are held still: {back}");
+        assert!(back.contains("Clear picks"), "in the boolean tool: {back}");
+    }
+
+    /// Where `text` is painted.
+    fn stands(driver: &Driver, text: &str) -> egui::Rect {
+        driver
+            .screen()
+            .iter()
+            .find(|run| run.text == text)
+            .and_then(viewer::app::drive::Landed::visible)
+            .unwrap_or_else(|| panic!("{text}: {}", driver.dump()))
+    }
+
+    /// **The closing row keeps its place without its commit**: `Clear
+    /// picks` and `Cancel` stand where they do beside the button that
+    /// would name the same press. The panel says the operands are in two
+    /// spaces either way, and only the button's says what it does.
+    #[test]
+    fn the_closing_row_stands_where_it_did_without_its_commit() {
+        let tol = pncad::tolerance::witness();
+        let picks = ["Place 4", "Place 2"];
+        let (mut free, plate, pin) = plate_and_pin("named-press-row-free", tol);
+        let (kept, tool) = (copied_as(&mut free, plate, "plate"), copied(&mut free, pin));
+        let mut free = labelled(&free, &[(kept, "Place 4"), (tool, "Place 2")]);
+        let offered = tool_holding("named-press-row-free", &mut free, "subtract", &picks);
+        let (mut held, ..) = mated_copies("named-press-row-held", tol);
+        let withheld = tool_holding("named-press-row-held", &mut held, "subtract", &picks);
+        assert!(offered.shows("Move Place 2 into the space of Extrude 1 and subtract"));
+        assert!(!withheld.dump().contains("and subtract"));
+        for still in ["Clear picks", "Cancel"] {
+            assert_eq!(stands(&offered, still), stands(&withheld, still), "{still}");
+        }
+        let two = "Place 4 and Place 2 are in two spaces";
+        let relates = "; this relates them as they are drawn now";
+        let said = |driver: &Driver| driver.dump().replace('⏎', " ");
+        assert!(
+            said(&offered).contains(&format!("{two}{relates}")),
+            "{}",
+            said(&offered)
+        );
+        assert!(said(&withheld).contains(two), "{}", said(&withheld));
+        assert!(!said(&withheld).contains(relates), "{}", said(&withheld));
+    }
+
+    /// **The label typed comes back with the picks.**
+    #[test]
+    fn the_label_typed_survives_the_placement_editor() {
+        let tol = pncad::tolerance::witness();
+        let (mut session, ..) = mated_copies("named-press-label", tol);
+        let picks = ["Place 4", "Place 2"];
+        let mut driver = tool_holding("named-press-label", &mut session, "subtract", &picks);
+        driver.click("Subtract 1", 0).expect("the label field");
+        driver.type_text(" bored").expect("typed");
+        let typed = |driver: &Driver| driver.dump().contains(" bored");
+        assert!(typed(&driver), "premise: {}", driver.dump());
+        driver
+            .click(viewer::recourse::EDIT_THE_PLACEMENT, 0)
+            .expect("the editor");
+        driver.settle().expect("settles");
+        assert!(!typed(&driver), "the editor stands in its place");
+        driver.click("Cancel", 0).expect("closed");
+        driver.settle().expect("settles");
+        assert!(typed(&driver), "{}", driver.dump());
+    }
+
+    /// **A pick whose body goes while the placement is edited is left
+    /// out, and that is said**; the operation and the other picks come
+    /// back.
+    #[test]
+    fn a_pick_lost_behind_the_placement_editor_is_said() {
+        use viewer::tools::{ToolKind, Tools};
+        let tol = pncad::tolerance::witness();
+        let (mut session, plate, held) = mated_copies("named-press-lost", tol);
+        let gone = common::xy_box_in(&mut session, PIN);
+        let doc = session.committed_doc().clone();
+        let mut tools = Tools::new();
+        tools.open(ToolKind::Boolean);
+        let tool = tools.boolean_mut().expect("open");
+        tool.set_operation(pncad::topo::BooleanOp::Subtract);
+        for pick in [plate, held, gone] {
+            tool.pick(&doc, pick);
+        }
+        let news = tools.edit_in_the_way(|tools| {
+            tools.open_placement_or_news(viewer::placement::PlacementEditor::edit(&doc, held))
+        });
+        assert!(news.is_none() && tools.placement().is_some());
+        let out = session.perform(SessionOp::DeleteNode { node: gone });
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        let said = tools.reconcile(session.committed_doc(), None);
+        assert_eq!(said.len(), 1, "the lost pick is said: {said:?}");
+        tools.close();
+        let back = tools.boolean().expect("the boolean tool is back");
+        assert_eq!(back.operation(), pncad::topo::BooleanOp::Subtract);
+        assert_eq!(back.picks(), [plate, held]);
+        tools.close();
+        assert_eq!(tools.open_kind(), None, "its own Cancel closes it");
     }
 
     /// **A copy its own mate holds is not moved**: the panel offers its
@@ -322,11 +468,11 @@ mod driven {
     fn a_copy_its_own_mate_holds_offers_no_commit() {
         let tol = pncad::tolerance::witness();
         let (mut session, ..) = mated_copies("named-press-held", tol);
-        let picks = ["Extrude 1", "Place 2"];
+        let picks = ["Place 4", "Place 2"];
         let mut driver = tool_holding("named-press-held", &mut session, "subtract", &picks);
         no_button(
             &mut driver,
-            "Place 2 has 1 constraint(s) of its own reading",
+            "Place 2 has 1 constraint of its own reading",
             &["into: the space of Extrude 1"],
         );
     }
@@ -339,7 +485,7 @@ mod driven {
     fn a_copy_another_copy_is_mated_to_offers_no_commit() {
         let tol = pncad::tolerance::witness();
         let (mut session, ..) = mated_copies("named-press-read", tol);
-        let picks = ["Extrude 1", "Place 1"];
+        let picks = ["Place 4", "Place 1"];
         let mut driver = tool_holding("named-press-read", &mut session, "subtract", &picks);
         no_button(
             &mut driver,
@@ -412,7 +558,7 @@ mod driven {
         );
         let picks = ["Extrude 1", "Place 1", "Pattern 1", "Extrude 4"];
         let mut driver = tool_holding("named-press-many", &mut session, "union", &picks);
-        let commit = "Move Place 1 and Pattern 1 and place Extrude 4 into Extrude 1's space \
+        let commit = "Move Place 1 and Pattern 1 and place Extrude 4 into the space of Extrude 1 \
                       and union";
         let shown = |driver: &Driver| {
             driver
@@ -454,7 +600,7 @@ mod driven {
         let driver = tool_holding("named-press-each", &mut session, "subtract", &picks);
         let said = driver.dump().replace('⏎', " ");
         assert!(
-            said.contains("Each member: Place Extrude 1 into Extrude 2's space and subtract"),
+            said.contains("Each member: Place Extrude 1 into the space of Extrude 2 and subtract"),
             "{said}"
         );
         assert!(!driver.shows("Commit boolean"), "{said}");

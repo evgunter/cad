@@ -219,7 +219,7 @@ pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Optio
 
 /// **The reads the node `id` takes bodies by**, each resolved to what
 /// it takes ([`taken_by`]), in field order.
-fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeNodeId, Covers)> {
+pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeNodeId, Covers)> {
     let Some(node) = doc.node(id) else {
         return Vec::new();
     };

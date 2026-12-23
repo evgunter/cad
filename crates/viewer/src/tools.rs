@@ -684,6 +684,10 @@ fn on_body_pick(selection: &Selection, pick: impl FnOnce(RecipeNodeId, Option<u3
 #[derive(Debug, Default)]
 pub struct Tools {
     open: Option<OpenTool>,
+    /// The boolean tool the open placement editor was opened from
+    /// ([`Self::edit_in_the_way`]), its picks and operation with it: open
+    /// again when the editor closes.
+    aside: Option<BooleanTool>,
     /// The kind of the mate row a datum being made opens its editor with
     /// ([`Self::awaiting_datum`]).
     datum_kind: Option<pncad::document::VarKind>,
@@ -709,15 +713,42 @@ impl Tools {
     ///
     /// The re-pick tool is opened on its slot ([`Self::open_repick`]):
     /// opened by kind it has no slot to hold a pick for, so this closes
-    /// what was open and opens nothing.
+    /// what was open and opens nothing. A boolean tool waiting behind the
+    /// placement editor ([`Self::edit_in_the_way`]) opens as it was.
     pub fn open(&mut self, kind: ToolKind) {
-        self.open = OpenTool::fresh(kind);
+        let waiting = self.aside.take().filter(|_| kind == ToolKind::Boolean);
+        self.put(waiting.map_or_else(
+            || OpenTool::fresh(kind),
+            |tool| Some(OpenTool::Boolean(tool)),
+        ));
+    }
+
+    /// `next` open in place of what was, and nothing waiting behind it.
+    fn put(&mut self, next: Option<OpenTool>) {
+        self.open = next;
+        self.aside = None;
+    }
+
+    /// **The placement in a combine's way opened in its editor** by
+    /// `open`, the boolean tool waiting behind it: what is picked is not
+    /// lost to the edit that lets it land. Answers `open`'s news; an
+    /// editor that did not open leaves the boolean tool as it was.
+    pub fn edit_in_the_way(
+        &mut self,
+        open: impl FnOnce(&mut Self) -> Option<crate::frame::Message>,
+    ) -> Option<crate::frame::Message> {
+        let waiting = self.boolean();
+        let news = open(self);
+        if self.open_kind() == Some(ToolKind::Place) {
+            self.aside = waiting;
+        }
+        news
     }
 
     /// **Open the re-pick tool on `tool`'s slot**, closing whatever was
     /// open: the reads row's `re-pick` button.
     pub fn open_repick(&mut self, tool: RepickTool) {
-        self.open = Some(OpenTool::Repick(tool));
+        self.put(Some(OpenTool::Repick(tool)));
     }
 
     /// The open re-pick tool, by reference.
@@ -742,9 +773,11 @@ impl Tools {
     }
 
     /// Close whatever is open (the Cancel door, and the one a committed
-    /// edit takes).
+    /// edit takes): the boolean tool waiting behind the placement editor
+    /// opens again ([`Self::edit_in_the_way`]).
     pub fn close(&mut self) {
-        self.open = None;
+        let waiting = self.aside.take();
+        self.put(waiting.map(OpenTool::Boolean));
     }
 
     /// Which tool is open, if any.
@@ -774,7 +807,7 @@ impl Tools {
     /// `edit placement` and `remove`, a finding's lead), closing
     /// whatever was open.
     pub fn open_placement(&mut self, tool: PlacementEditor) {
-        self.open = Some(OpenTool::Place(tool));
+        self.put(Some(OpenTool::Place(tool)));
     }
 
     /// **The placement editor a door opened, open**
@@ -796,7 +829,7 @@ impl Tools {
     /// Open the assertion tool holding `tool`'s seats: the one a
     /// finding's lead fills ([`AssertionTool::led`]).
     pub fn open_assertion(&mut self, tool: AssertionTool) {
-        self.open = Some(OpenTool::Assertion(tool));
+        self.put(Some(OpenTool::Assertion(tool)));
     }
 
     /// The open boolean tool.
@@ -1130,6 +1163,7 @@ impl Tools {
     pub fn document_replaced(&mut self) {
         let Self {
             open,
+            aside: _,
             datum_kind: _,
             datum_face: _,
         } = core::mem::take(self);
@@ -1272,6 +1306,9 @@ impl Tools {
     /// no longer holds keeps the last it had, so a drop or a refusal
     /// about it says that label.
     pub fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
+        if let Some(waiting) = &mut self.aside {
+            waiting.respeak(doc);
+        }
         match &mut self.open {
             None => {}
             Some(OpenTool::Place(tool)) => tool.respeak(doc),
@@ -1377,20 +1414,28 @@ impl Tools {
         doc: &Doc<ProfileProgram>,
         landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>,
     ) -> Vec<ToolNotice> {
+        // What waits behind the open tool loses its picks, and says so,
+        // as it would open.
+        let waiting: Vec<ToolNotice> = self
+            .aside
+            .iter_mut()
+            .flat_map(|tool| tool.reconcile(doc))
+            .map(|event| ToolNotice::Seated {
+                tool: ToolKind::Boolean,
+                event,
+            })
+            .collect();
         let Some(open) = self.open.as_mut() else {
-            return Vec::new();
+            return waiting;
         };
         let kind = open.kind();
         let dropped = match open {
             OpenTool::Place(tool) => {
-                return match landed {
-                    Some(landed) => tool
-                        .reconcile(doc, landed)
-                        .into_iter()
-                        .map(ToolNotice::Place)
-                        .collect(),
-                    None => Vec::new(),
-                };
+                let placed = landed
+                    .into_iter()
+                    .flat_map(|landed| tool.reconcile(doc, landed))
+                    .map(ToolNotice::Place);
+                return waiting.into_iter().chain(placed).collect();
             }
             OpenTool::Boolean(tool) => tool.reconcile(doc),
             // The target seat answers from the document; the plane from

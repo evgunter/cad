@@ -1534,7 +1534,7 @@ mod pattern_member_pick {
         // move. What the press cuts is `named_press`'s.
         let said = driver.dump().replace('⏎', " ");
         assert!(
-            said.contains("Move ") && said.contains("'s space and subtract"),
+            said.contains("Move ") && said.contains(" and subtract"),
             "the commit names the move: {said}"
         );
     }

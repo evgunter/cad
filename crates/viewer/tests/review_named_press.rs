@@ -328,6 +328,39 @@ fn spelled(
     format!("{:?} {ops:?}", spec.op())
 }
 
+/// `node`'s bodies' points, a family's members' in order; none for an
+/// empty or red one.
+fn points(session: &DocSession, node: RecipeNodeId) -> Vec<[f64; 3]> {
+    use pncad::document::NodeResult;
+    let of = |value: &pncad::document::NodeValue<f64>| -> Vec<[f64; 3]> {
+        match value.payload.one_body().flatten() {
+            Some(body) => crate::fixture::in_space(body)
+                .points()
+                .map(|(_, p)| p.to_array())
+                .collect(),
+            None => Vec::new(),
+        }
+    };
+    match session.evaluation().and_then(|run| run.result(node)) {
+        Some(NodeResult::Ok(value)) => of(value),
+        Some(NodeResult::Members(family)) => family
+            .members
+            .members
+            .iter()
+            .flat_map(|(_, v)| of(v))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn close(p: &[f64; 3], q: &[f64; 3]) -> bool {
+    p.iter().zip(q).all(|(a, b)| (a - b).abs() < 1e-12)
+}
+
+fn same_points(a: &[[f64; 3]], b: &[[f64; 3]]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(p, q)| close(p, q))
+}
+
 /// What changed between two documents: placements inserted (by the body
 /// each copies) and placements whose target changed.
 fn wrote(
@@ -486,6 +519,12 @@ fn check(
             }
         }
     };
+    let related: Vec<RecipeNodeId> = spec
+        .operands()
+        .iter()
+        .filter_map(|o| viewer::world::read_output(&before, &o.read).map(|(n, _)| n))
+        .collect();
+    let drawn: BTreeMap<_, _> = related.iter().map(|&n| (n, points(session, n))).collect();
     let out = session.perform(op);
     if let Some(refusal) = out.refusal {
         if words.is_empty() {
@@ -504,6 +543,28 @@ fn check(
         ));
     }
     let (moved, placed) = wrote(&before, session.committed_doc());
+    // "This relates them as they are drawn now": what is moved, and the
+    // copy placed of what is placed, stand where the operand stood.
+    let now_drawn = |n| points(session, n);
+    for (&node, was) in &drawn {
+        let copy = session.committed_doc().placements().into_iter().find(|p| {
+            !before.placements().contains(p)
+                && session.committed_doc().copied_read(*p).is_some_and(|read| {
+                    let doc = session.committed_doc();
+                    doc.defined_by(doc.through_sources(read).read)
+                        .map(|(n, _)| n)
+                        == Some(node)
+                })
+        });
+        if !same_points(was, &now_drawn(node))
+            || (copy.is_some_and(|copy| {
+                let copy = now_drawn(copy);
+                !copy.iter().all(|p| was.iter().any(|q| close(p, q)))
+            }))
+        {
+            faults.push(format!("DRIFT {} under {words:?}", names[&node]));
+        }
+    }
     let (say_moved, say_placed) = named(&words);
     let sorted = |mut v: Vec<String>| {
         v.sort();
@@ -653,7 +714,7 @@ fn the_button_and_the_press_agree_over_generated_documents() {
     }
     let hard: Vec<_> = faults
         .iter()
-        .filter(|f| !["RESULT", "EDIT", "ALONG"].iter().any(|k| f.starts_with(k)))
+        .filter(|f| !["RESULT", "ALONG"].iter().any(|k| f.starts_with(k)))
         .collect();
     assert!(hard.is_empty(), "{} faults", hard.len());
 }
@@ -710,30 +771,159 @@ fn subtract(from: RecipeNodeId, tool: RecipeNodeId) -> BooleanSpec {
     }
 }
 
-/// **A row the document makes, cut from a plate it does not**: the
-/// panel says what is in the way in the document's own words, naming
-/// the row, and offers its placement. Red at the reviewed head: the
-/// words are the edit door's, "a node not in this document is no
-/// product", and nothing is offered.
-#[test]
-fn a_row_in_the_product_says_what_is_in_the_way() {
-    let (mut session, [plate, _, row]) = plate_and_row("review-product-row");
+/// The plate, its row of pins in the product.
+fn row_in_the_product(tag: &str) -> (DocSession, [RecipeNodeId; 3]) {
+    let (mut session, nodes) = plate_and_row(tag);
     let out = session.perform(SessionOp::AddToProduct {
-        node: row,
+        node: nodes[2],
         body: None,
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     session.pump();
-    let refusal = session
-        .combine_offer(&subtract(plate, row))
-        .op
-        .expect_err("the product reads the row in the world");
-    let said = refusal.to_string();
-    eprintln!("{said}");
-    assert!(said.contains("Pattern 1"), "it names the row: {said}");
+    (session, nodes)
+}
+
+/// `body` copied twice in its own space, the second copy resting on the
+/// first, which its own mate then holds there.
+fn held_copy(session: &mut DocSession, body: RecipeNodeId) -> [RecipeNodeId; 2] {
+    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    let place = |session: &mut DocSession| {
+        let op = common::place_named(session.committed_doc(), body, "plate");
+        let out = session.perform(op);
+        session.pump();
+        out.made.expect("a copy")
+    };
+    let copies = [place(session), place(session)];
+    let cap = |end| StableName {
+        kind: EntityKind::Face,
+        node: body,
+        path: vec![RoleSeg::Cap(end)],
+    };
+    common::commit_mate(
+        session,
+        SessionOp::AddMate {
+            placement: copies[1],
+            mate: Box::new(crate::fixture::rest(
+                Operand::select(Operand::Node(body), vec![cap(CapEnd::Start)]),
+                Operand::select(Operand::Node(copies[0]), vec![cap(CapEnd::End)]),
+            )),
+            values: Vec::new(),
+        },
+    );
+    copies
+}
+
+/// **A row the document makes, cut from a plate it does not**: the
+/// product holds the row in the world, so the commit brings the plate
+/// there, by name, and the product is the cut plate.
+#[test]
+fn a_row_in_the_product_is_cut_from_a_plate_brought_to_it() {
+    let (mut session, [plate, _, row]) = row_in_the_product("review-product-row");
+    let before = session.committed_doc().clone();
+    let offer = session.combine_offer(&subtract(plate, row));
+    assert_eq!(
+        offer.commit.as_deref(),
+        Some("Place Extrude 1 into the world and subtract")
+    );
+    let out = session.perform(offer.op.expect("it lands in the world"));
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    let doc = session.committed_doc();
+    let made = out.made.expect("the cut");
+    assert_eq!(doc.node_space(made), Some(VarId::WORLD));
+    assert_eq!(
+        doc.product().and_then(|var| doc.operation_of(var)),
+        Some(made)
+    );
+    session.perform(SessionOp::Undo);
+    assert!(session.committed_doc().bit_eq(&before), "one undo");
+}
+
+/// **Where no operand's space will do, what is in the way is said in
+/// the document's own words**: the row is held in the world by the
+/// product, and the plate's copy out of it by its own mate.
+#[test]
+fn a_row_in_the_product_and_a_held_copy_say_what_is_in_the_way() {
+    let (mut session, [plate, _, row]) = row_in_the_product("review-product-held");
+    let [c1, c2] = held_copy(&mut session, plate);
+    let session = call(&session, &[(c1, "Place 1"), (c2, "Place 2")]);
+    let offer = session.combine_offer(&subtract(c2, row));
+    assert_eq!(
+        offer.op.expect_err("held both ways").to_string(),
+        "Pattern 1 is in the product, which holds only bodies in the world"
+    );
+    assert_eq!(
+        offer.commit.as_deref(),
+        Some("Move Pattern 1 into the space of Extrude 1 and subtract"),
+        "the row keeps the room of the first space's press"
+    );
+}
+
+/// **A `⊔` that would read the result across spaces is named**, not the
+/// edit door's refusal of it.
+#[test]
+fn a_body_gathered_with_another_says_what_reads_it() {
+    let (mut session, [plate, pin, _]) = plate_and_row("review-gathered");
+    let op = common::place_named(session.committed_doc(), pin, "pin");
+    let copy = common::placed_by(&mut session, op);
+    let [c1, c2] = held_copy(&mut session, plate);
+    let (doc, both) = common::inserted(
+        session.committed_doc(),
+        Node::Assemble {
+            members: pncad::document::Bodies::spelled(vec![pin.into(), copy.into()]),
+        },
+        session.tol(),
+    );
+    let mut session = common::inline_without_door(doc, session.tol());
+    session.pump();
+    let session = call(
+        &session,
+        &[(c1, "Place 1"), (c2, "Place 2"), (both, "Assemble 1")],
+    );
+    assert_eq!(
+        session
+            .combine_offer(&subtract(c2, pin))
+            .op
+            .expect_err("held both ways")
+            .to_string(),
+        "Assemble 1 reads Extrude 2 in the space it stands in, and would read this combine in its \
+         place, in the space of Extrude 1"
+    );
+}
+
+/// **An offer follows what it reads off the display**: a free move that
+/// draws no operand apart from another leaves it as it stands, and one
+/// that does is answered afresh.
+#[test]
+fn an_offer_is_kept_through_a_free_move_it_does_not_read() {
+    let (mut session, [plate, _, row]) = row_in_the_product("review-kept");
+    let [_, held] = held_copy(&mut session, plate);
+    let other = common::xy_box_in(&mut session, [0.01, 0.01, 0.01]);
+    session.pump();
+    let spec = subtract(held, row);
+    let refused = |session: &DocSession| session.combine_offer(&spec).op.expect_err("held");
+    let was = refused(&session);
+    let shift = |session: &mut DocSession, node| {
+        for op in [
+            SessionOp::BeginFreeMove { node },
+            SessionOp::PreviewFreeMove {
+                node,
+                frame: common::drawn::translated([0.05, 0.0, 0.0]),
+            },
+            SessionOp::CommitFreeMove { node },
+        ] {
+            let out = session.perform(op);
+            assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        }
+    };
+    shift(&mut session, other);
     assert!(
-        !said.contains("not in this document"),
-        "it speaks of nodes the person has: {said}"
+        std::sync::Arc::ptr_eq(&was, &refused(&session)),
+        "staged again for a move of neither operand"
+    );
+    shift(&mut session, held);
+    assert!(
+        !std::sync::Arc::ptr_eq(&was, &refused(&session)),
+        "the operands are drawn apart now"
     );
 }
 
@@ -741,39 +931,17 @@ fn a_row_in_the_product_says_what_is_in_the_way() {
 /// is the body kept, and the tool a copy its own mate holds.
 #[test]
 fn a_family_kept_and_a_held_tool_says_what_is_in_the_way() {
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-    let (mut session, [plate, _, row]) = plate_and_row("review-each-held");
-    let place = |session: &mut DocSession| {
-        let op = common::place_named(session.committed_doc(), plate, "plate");
-        let out = session.perform(op);
-        session.pump();
-        out.made.expect("a copy")
-    };
-    let (c1, c2) = (place(&mut session), place(&mut session));
-    let cap = |end| StableName {
-        kind: EntityKind::Face,
-        node: plate,
-        path: vec![RoleSeg::Cap(end)],
-    };
-    common::commit_mate(
-        &mut session,
-        SessionOp::AddMate {
-            placement: c2,
-            mate: Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(plate), vec![cap(CapEnd::Start)]),
-                Operand::select(Operand::Node(c1), vec![cap(CapEnd::End)]),
-            )),
-            values: Vec::new(),
-        },
-    );
+    let (mut session, [plate, _, row]) = row_in_the_product("review-each-held");
+    let [c1, c2] = held_copy(&mut session, plate);
     let session = call(&session, &[(c1, "Place 1"), (c2, "Place 2")]);
     let refusal = session
         .combine_offer(&subtract(row, c2))
         .op
         .expect_err("held");
-    eprintln!("{refusal}");
     assert!(
-        refusal.to_string().contains("Place 2"),
+        refusal
+            .to_string()
+            .starts_with("Place 2 has 1 constraint of its own"),
         "it names what is in the way: {refusal}"
     );
 }
@@ -840,7 +1008,7 @@ fn every_way_a_combine_is_empty_says_why() {
     };
     let each = common::session_insert(&mut session, SessionOp::EachMember(each.creation.clone()));
     session.pump();
-    let said: Vec<_> = [
+    let said = [
         ("intersect with an empty operand", shared),
         ("subtract from a copy of an empty body", of_copy),
         ("subtract from a member of a row of empty bodies", of_member),
@@ -848,13 +1016,19 @@ fn every_way_a_combine_is_empty_says_why() {
         ("a row of empty bodies", empties),
         ("a copy of an empty body", copy),
     ]
-    .iter()
-    .map(|(what, node)| (*what, readout(&session, *node)))
-    .collect();
-    eprintln!("{said:#?}");
-    assert_eq!(said[1].1, "empty: the body it cuts is empty");
-    assert_eq!(said[2].1, "empty: the body it cuts is empty");
-    assert!(said[3].1.starts_with("empty"), "{said:?}");
+    .map(|(what, node)| (what, readout(&session, node)));
+    let nothing = "empty: the body it is made from is empty";
+    assert_eq!(
+        said.map(|(_, why)| why),
+        [
+            "empty: one of its operands is empty",
+            "empty: the body it cuts is empty",
+            "empty: the body it cuts is empty",
+            "empty: the tools remove all of it",
+            nothing,
+            nothing,
+        ]
+    );
 }
 
 /// **Where several copies would move, the one a reader holds back is
@@ -868,6 +1042,8 @@ fn of_several_moves_the_one_in_the_way_is_named() {
         common::placed_by(&mut session, op)
     };
     let (free, read) = (place(pin), place(pin));
+    // Held in the plate's space, so no other will do.
+    let [_, plate] = held_copy(&mut session, plate);
     // The union moves its copy into the pin's space, and reads it there.
     let union = common::named(&session, BooleanSpec::Union(vec![pin.into(), read.into()]));
     let reader = common::session_insert(&mut session, union);
@@ -886,7 +1062,7 @@ fn of_several_moves_the_one_in_the_way_is_named() {
     let Refusal::SpaceStillRead { placement, .. } = refusal.as_ref() else {
         panic!("{refusal}")
     };
-    assert_eq!(*placement, read, "{refusal}");
+    assert_eq!(*placement, Some(read), "{refusal}");
 }
 
 /// The cost of one offer over every corpus document and over a wide

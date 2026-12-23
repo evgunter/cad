@@ -757,7 +757,7 @@ fn the_combine_moves_no_copy_another_reads() {
     });
     assert!(
         matches!(&refused.refusal, Some(Refusal::SpaceStillRead { placement, .. })
-            if *placement == c1),
+            if *placement == Some(c1)),
         "copy 2 reads copy 1 where it is: {:?}",
         refused.refusal
     );
@@ -1129,14 +1129,12 @@ fn the_combine_moves_no_copy_the_product_reads_through() {
     to_product(&mut session, shell);
     let before = session.committed_doc().clone();
     assert_eq!(before.node_space(shell), Some(VarId::WORLD), "the premise");
+    // The offer brings the plate to the copy instead.
     let offer = session.combine_offer(&BooleanSpec::Union(vec![plate.into(), c3.into()]));
-    let refusal = offer
-        .op
-        .expect_err("the product would read the shell elsewhere");
     assert!(
-        matches!(&*refusal, Refusal::SpaceStillRead { placement, reader: viewer::session::StillReads::Product, .. }
-            if *placement == c3),
-        "{refusal:?}"
+        matches!(&offer.op, Ok(SessionOp::AddBoolean { relates, .. })
+            if matches!(relates[..], [viewer::session::Relation::Place { into: VarId::WORLD, .. }])),
+        "{offer:?}"
     );
     let refused = session.perform(SessionOp::AddBoolean {
         spec: BooleanSpec::Union(vec![plate.into(), c3.into()]),
@@ -1145,10 +1143,11 @@ fn the_combine_moves_no_copy_the_product_reads_through() {
             into: before.node_space(plate).expect("a space"),
         }],
     });
-    assert_eq!(
-        refused.refusal.as_ref().map(ToString::to_string),
-        Some(refusal.to_string()),
-        "the door agrees"
+    assert!(
+        matches!(&refused.refusal, Some(Refusal::SpaceStillRead { placement, reader: viewer::session::StillReads::Product, .. })
+            if *placement == Some(c3)),
+        "{:?}",
+        refused.refusal
     );
     assert!(session.committed_doc().bit_eq(&before));
 }

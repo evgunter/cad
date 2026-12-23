@@ -418,22 +418,29 @@ pub enum Emptiness {
     Half(SplitHalf),
 }
 
-/// **Why a boolean's result holds no material**, read off its operation
-/// and its operands: no failure, and nothing a check finds.
+/// **Why a body holds no material**, read off its operation and what
+/// its operands hold: no failure, and nothing a check finds. An operand
+/// that was empty already is the reason, at every operation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmptyWhy {
-    /// An intersect: no point is in every operand.
+    /// An intersect whose operands each have material: no point is in
+    /// every one.
     NothingShared,
+    /// An intersect an operand of which is itself empty.
+    OperandEmpty,
     /// A subtract whose kept body has material: the tool holds all of
     /// it, or several tools do between them.
     AllRemoved {
-        /// Whether it reads more than one tool, or a family of them.
+        /// Whether its tools are more than one body.
         several: bool,
     },
     /// A subtract whose kept body is itself empty.
     NothingKept,
     /// A union: every operand is empty, or it has none.
     NothingJoined,
+    /// Any other body made from one that is itself empty: a copy, a
+    /// row, a mirror image.
+    MadeOfNothing,
 }
 
 impl Emptiness {
@@ -455,10 +462,12 @@ impl std::fmt::Display for Emptiness {
             Self::Because(why) => {
                 let why = match why {
                     EmptyWhy::NothingShared => "its operands share no material",
+                    EmptyWhy::OperandEmpty => "one of its operands is empty",
                     EmptyWhy::AllRemoved { several: false } => "the tool removes all of it",
                     EmptyWhy::AllRemoved { several: true } => "the tools remove all of it",
                     EmptyWhy::NothingKept => "the body it cuts is empty",
                     EmptyWhy::NothingJoined => "its operands hold no material",
+                    EmptyWhy::MadeOfNothing => "the body it is made from is empty",
                 };
                 write!(f, "{}: {why}", self.short())
             }
@@ -1422,9 +1431,9 @@ fn readout_of(
         NodeResult::Ok(value) => value,
         // A node evaluated once per member is one row: a clearance whose
         // seat reads a pattern's members is lifted over the family, in
-        // the certifying door's words; any other family's row is its
-        // `Ok` alone.
-        NodeResult::Members(_) => {
+        // the certifying door's words; a family of bodies all empty says
+        // so; any other family's row is its `Ok` alone.
+        NodeResult::Members(family) => {
             return match node {
                 Node::Assertion(editor_core::Claim::Clearance { a, b, bounds }) => {
                     Some(Readout::Clearance(cleared(
@@ -1433,6 +1442,14 @@ fn readout_of(
                         bounds,
                         pncad::analysis::ClearanceOutcome::over_members(doc, id),
                     )))
+                }
+                // A family every member of which is empty.
+                _ if !family.members.members.is_empty()
+                    && family.members.members.iter().all(|(_, value)| {
+                        matches!(value.payload, ValuePayload::Boolean(BooleanValue::Empty))
+                    }) =>
+                {
+                    Some(Readout::Empty(emptiness(doc, id, node, evaluation)))
                 }
                 _ => None,
             };
@@ -1459,7 +1476,7 @@ fn readout_of(
             _ => Readout::Asserted(asserted(doc, node, verdict)),
         }),
         ValuePayload::Boolean(BooleanValue::Empty) => {
-            Some(Readout::Empty(emptiness(doc, node, evaluation)))
+            Some(Readout::Empty(emptiness(doc, id, node, evaluation)))
         }
         ValuePayload::Split { above, below } => split_emptiness(above, below).map(Readout::Empty),
         ValuePayload::Body(_)
@@ -1470,51 +1487,88 @@ fn readout_of(
     }
 }
 
-/// **Why `node`'s empty value is empty** ([`EmptyWhy`]), or that it is
-/// ([`Emptiness::Whole`]) at a node that only carries an empty body on.
+/// **Why `id`'s empty value is empty** ([`EmptyWhy`]), from what each
+/// body it takes holds: the one place that decides it.
 fn emptiness(
     doc: &Doc<ProfileProgram>,
+    id: RecipeNodeId,
     node: &Node<ProfileProgram>,
     evaluation: &Evaluation<f64>,
 ) -> Emptiness {
-    use pncad::document::{Bodies, Spell};
+    // Per operand, whether each body it takes is empty.
+    let taken: Vec<(RecipeNodeId, Vec<(u32, bool)>)> = crate::world::takes(doc, id)
+        .into_iter()
+        .map(|(read, covers)| {
+            let bodies = (0u32..)
+                .zip(empty_bodies(evaluation, read))
+                .filter(|&(body, _)| covers.covers(body))
+                .collect();
+            (read, bodies)
+        })
+        .collect();
+    let empty =
+        |bodies: &[(u32, bool)]| !bodies.is_empty() && bodies.iter().all(|&(_, empty)| empty);
+    let every = !taken.is_empty() && taken.iter().all(|(_, bodies)| empty(bodies));
     Emptiness::Because(match node {
-        Node::Intersect { .. } => EmptyWhy::NothingShared,
+        Node::Intersect { .. } => {
+            if taken
+                .iter()
+                .any(|(_, bodies)| bodies.iter().any(|&(_, empty)| empty))
+            {
+                EmptyWhy::OperandEmpty
+            } else {
+                EmptyWhy::NothingShared
+            }
+        }
         Node::Union { .. } => EmptyWhy::NothingJoined,
-        Node::Subtract { from, .. }
-            if from.at.is_empty() && reads_empty(doc, from.read, evaluation) =>
-        {
+        // The body kept is the first it takes.
+        Node::Subtract { .. } if taken.first().is_some_and(|(_, bodies)| empty(bodies)) => {
             EmptyWhy::NothingKept
         }
-        Node::Subtract { tool, .. } => EmptyWhy::AllRemoved {
-            several: !matches!(tool, Bodies::Spelled(tools) if matches!(tools[..], [Spell::One(_)])),
-        },
+        Node::Subtract { .. } => {
+            let tools: std::collections::BTreeSet<(RecipeNodeId, u32)> = taken
+                .iter()
+                .skip(1)
+                .flat_map(|(read, bodies)| bodies.iter().map(move |&(body, _)| (*read, body)))
+                .collect();
+            EmptyWhy::AllRemoved {
+                several: tools.len() > 1,
+            }
+        }
+        _ if every => EmptyWhy::MadeOfNothing,
         _ => return Emptiness::Whole,
     })
 }
 
-/// Whether the body `read` names holds no material in `evaluation`.
-fn reads_empty(
-    doc: &Doc<ProfileProgram>,
-    read: pncad::document::VarId,
-    evaluation: &Evaluation<f64>,
-) -> bool {
-    let Some((node, port)) = doc.defined_by(doc.through_sources(read).read) else {
-        return false;
-    };
-    // standing-read: admitted — asks only whether a value is empty, for the reason a subtract that
-    // has a value gives; a refusal is dropped here and stated on the node's own row
-    match evaluation.usable(node).ok().map(|value| &value.payload) {
-        Some(ValuePayload::Boolean(BooleanValue::Empty)) => true,
-        Some(ValuePayload::Split { above, below }) => {
-            let side = match SplitHalf::of_output_body(u32::from(port)) {
-                Some(SplitHalf::Above) => above,
-                Some(SplitHalf::Below) => below,
-                None => return false,
-            };
-            matches!(side, SplitSide::Empty)
-        }
-        _ => false,
+/// **Whether each body of `node`'s value is empty**, by the index the
+/// value holds it at ([`crate::world::Covers`]); none for a node with no
+/// value.
+fn empty_bodies(evaluation: &Evaluation<f64>, node: RecipeNodeId) -> Vec<bool> {
+    match evaluation.result(node) {
+        Some(NodeResult::Ok(value)) => empty_payload(&value.payload),
+        Some(NodeResult::Members(family)) => family
+            .members
+            .members
+            .iter()
+            .flat_map(|(_, value)| empty_payload(&value.payload))
+            .collect(),
+        // failure-read: admitted — asks only which bodies a value has; a node with none is said on
+        // its own row
+        Some(NodeResult::Failed(_) | NodeResult::Poisoned { .. }) | None => Vec::new(),
+    }
+}
+
+/// Whether each body `payload` holds is empty, a split's two halves in
+/// their order.
+fn empty_payload(payload: &ValuePayload<f64>) -> Vec<bool> {
+    match payload {
+        ValuePayload::Split { above, below } => [above, below]
+            .map(|side| matches!(side, SplitSide::Empty))
+            .to_vec(),
+        payload => vec![matches!(
+            payload,
+            ValuePayload::Boolean(BooleanValue::Empty)
+        )],
     }
 }
 
