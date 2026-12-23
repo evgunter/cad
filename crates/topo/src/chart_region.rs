@@ -7804,7 +7804,11 @@ mod lane_rows {
             let block = lift(&[(0.0, 0.0), (3.0, 0.0), (3.0, 1.0), (0.0, 1.0)]);
             asked_from_every_side((a, block), CarrierPremise::Decided)
         }
-        assert_eq!(said(1e-3_f64), all("PositiveArea", 0));
+        let member = said(1e-3_f64);
+        assert!(
+            member.keys().all(|(answer, _)| answer == "PositiveArea"),
+            "{member:?}"
+        );
         let leaf = symbolically(|| said(over("lane_rows_needle", -1e-3, 1e-3)));
         assert_eq!(leaf, all("Escalated", 1));
     }

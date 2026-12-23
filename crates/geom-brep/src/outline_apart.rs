@@ -402,6 +402,7 @@ pub fn interiors<T: Decide, E>(
     let (mut touching, mut crossed) = (false, false);
     for ea in &mut of_a {
         for eb in &mut of_b {
+            // question-mark: not-a-search — every pair must be placed.
             match pair(ea, eb, band).map_err(&undecided)? {
                 EdgeMeet::Clear => {}
                 EdgeMeet::Touch => touching = true,
