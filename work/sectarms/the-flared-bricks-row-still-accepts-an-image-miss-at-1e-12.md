@@ -2,13 +2,12 @@
 id: the-flared-bricks-row-still-accepts-an-image-miss-at-1e-12
 kind: issue
 title: The flared brick row still accepts the retired image miss at 1e-12, so its pass there proves nothing
-status: closed
 opened: 2026-12-22
 priority: P3
 cost: E
+status: closed
 closed: 2026-12-22
-pr: 9801
-branch: sectarms/wavy-loft-repin
+branch: sectarms/demo-joins-remeasure
 ---
 
 Filed by the `sectarms/tracker-after-7537` lane, closing
@@ -30,8 +29,9 @@ The arm and its doc sentence are gone and every row that reads
 `stops_past_the_join` passes at 1e-12, or a row that still needs the arm is
 named beside it with what refuses.
 
-## Closed (2026-12-22, PR 9801)
+## Closed (2026-12-22, `sectarms/demo-joins-remeasure`)
 
-The arm is gone. At ε 1e-12 the flared brick, the brick inside the wall's
-face and the fork inside it pass without it. The two-arc ball row reads
-the helper only at the other two ε, where the arm never applied.
+The arm, its doc sentence and `chord_certificate` are gone:
+`stops_past_the_join` now refuses every stop in the join or the
+containment at every ε. All of the file's rows pass at 1e-12, 1e-6 and
+1e-9 (run locally, the tests at opt 1).

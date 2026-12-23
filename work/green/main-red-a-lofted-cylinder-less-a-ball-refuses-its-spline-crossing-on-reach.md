@@ -2,7 +2,8 @@
 id: main-red-a-lofted-cylinder-less-a-ball-refuses-its-spline-crossing-on-reach
 kind: issue
 title: Main red (slow set): a lofted cylinder less a ball on its axis refuses SplineCrossingUnsettled on Reach, held by no row
-status: open
+status: closed
+closed: 2026-12-22
 opened: 2026-12-06
 ---
 
@@ -26,3 +27,12 @@ closed and reads mass properties, `sectarms/the-guards-listing-of-a-held-spline-
 names the same fixture for another refusal). Not traced: the merge
 that turned it red, and whether the `Reach` refusal is the sectarms
 row's listing.
+
+## Closed (2026-12-22, `sectarms/demo-joins-remeasure`)
+
+The refusal is gone on main `a8c8205d46`: the row passes at the default ε
+(13 s) and at 1e-6, opt-level 1, and holds its closed form. The merge that
+took it is not bisected. At 1e-12 the row was red for another reason (its
+arm expected the retired at-rest image refusal) and is re-pinned on the
+trimmed lane's span limit
+(`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
