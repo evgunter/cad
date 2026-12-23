@@ -804,7 +804,11 @@ impl<T: Real> Cover<T> {
         (semi_u, semi_v): (T, T),
         span: impl Into<CoverSpan<T>>,
     ) -> Option<Self> {
-        let span = span.into();
+        Self::arc_on(frame, (semi_u, semi_v), span.into())
+    }
+
+    /// [`Self::arc`], for the arcs a cover here is made of.
+    fn arc_on(frame: &Frame<T>, (semi_u, semi_v): (T, T), span: CoverSpan<T>) -> Option<Self> {
         let piece = |span| {
             Self::piece(Piece::Arc(Arc {
                 frame: *frame,
@@ -857,14 +861,10 @@ impl<T: Real> Cover<T> {
     /// radius, as [`Cover::arc`] holds it. [`Cover::slab`] and [`Cover::frustum`] are the carrier's solid
     /// over a whole turn; this is its surface over an azimuth window.
     /// `None` for a datum that is not a finite number.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a chart rectangle's two iso-v arcs, on the surface's frame moved along its axis: no carrier holds them"
-    )]
     pub fn ruled(frame: &Frame<T>, ends: [(T, T); 2], u: ParamWindow<T>) -> Option<Self> {
         let arc = |(height, radius): (T, T)| {
             let frame = frame.translated(frame.axis() * height);
-            Self::arc(&frame, (radius, radius), u)
+            Self::arc_on(&frame, (radius, radius), u.into())
         };
         Some(arc(ends[0])?.hull(arc(ends[1])?).convex())
     }
