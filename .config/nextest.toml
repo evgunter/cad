@@ -2539,7 +2539,6 @@ failure-output = "immediate-final"
 #   0.403 s  geom-brep curve_pair::meet_rows::a_crossing_before_an_end_is_met_though_the_carriers_cross_again
 #   0.472 s  geom-brep curve_pair::one_spline_rows::a_loop_near_a_narrow_bands_edge_is_no_contradiction
 #   0.475 s  topo clearance::part_distance::feet_rows::feet_a_band_off_a_corner_are_read_by_their_box
-#   0.955 s  geom-brep curve_pair::span_rows::a_box_read_as_its_witness_holds_no_member_placed_otherwise
 #   0.250 s  geom-brep curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set
 #   0.260 s  geom::all curves_n3r2_probes::n3r2_interval_box_dominates_every_realization_ascending
 #   0.273 s  topo link::dir_fuzz::a_cone_reads_alike_in_both_pictures
@@ -2779,7 +2778,6 @@ not (
   (binary_id(topo) & test(=link::dir_fuzz::a_cone_reads_alike_in_both_pictures)) |
   (binary_id(geom::all) & test(=curves_n3r2_probes::n3r2_interval_box_dominates_every_realization_ascending)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set)) |
-  (binary_id(geom-brep) & test(=curve_pair::span_rows::a_box_read_as_its_witness_holds_no_member_placed_otherwise)) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::feet_a_band_off_a_corner_are_read_by_their_box)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_rows::a_loop_near_a_narrow_bands_edge_is_no_contradiction)) |
   (binary_id(geom-brep) & test(=curve_pair::meet_rows::a_crossing_before_an_end_is_met_though_the_carriers_cross_again)) |
