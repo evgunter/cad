@@ -4,7 +4,7 @@ kind: issue
 title: the census's point-touch reading re-places a touch cross gave an end by its run, by the touch's chord alone
 status: open
 opened: 2026-12-20
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -24,3 +24,7 @@ The end rule (C5's curve × face clause; `curve_pair::Span::place_root`) gives t
 ## What to decide
 
 Whether a joined touch is the end vertex's here (stale as an interior record, as a touch `cross` places at an end by its chord is), or whether the record names something the end rule does not cover. Not measured: which bodies reach the arm.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  it is a second reading of what an edge's end owns, and it contradicts
+  the end rule's.

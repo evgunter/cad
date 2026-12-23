@@ -2,10 +2,11 @@
 id: every-foot-read-rebuilds-its-carriers-whole-cover-so-spline-sections-cost-doubled
 kind: issue
 title: Every foot read covers its carrier's whole domain again, so a march's feet on a spline section cost most of a 1e-12 boolean since the one foot (PR 9203)
-status: open
+status: dispatched
 opened: 2026-12-22
 priority: P1
 cost: M
+branch: scalar/a-foot-reads-its-carriers-scale-once
 ---
 
 Found by GREEN lane D on 2026-12-22, sorting the nightlies since 12-19 (`work/green/main-red-twelve-nightly-rows-no-row-holds-at-3787c9bca9.md`).

@@ -163,7 +163,7 @@ fn a_rim_in_the_band_takes_its_general_image<
         // inside the moved wall, takes its admitted General image.
         let got = derived(&near, h);
         let lane = if height(h) > bottom {
-            matches!(got, Ok(Pcurve::General(_)))
+            matches!(got, Ok(Pcurve::Fitted(_)))
         } else {
             topo::test_support::refused_in_band(&got)
         };
@@ -175,7 +175,7 @@ fn a_rim_in_the_band_takes_its_general_image<
         let got = derived(&off, h);
         if height(h) > bottom {
             assert!(
-                matches!(got, Ok(Pcurve::General(_))),
+                matches!(got, Ok(Pcurve::Fitted(_))),
                 "{h:?}: the top rim, inside the moved wall, takes its General image, at {}: \
                  {got:?}",
                 T::NAME

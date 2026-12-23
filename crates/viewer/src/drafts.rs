@@ -28,13 +28,13 @@ use crate::blend::BlendKindChoice;
 use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
 use crate::loss::Goes;
-use crate::offer::{DropWhy, Dropped, Editor};
+use crate::offer::{DropWhy, Dropped, Editor, Lost};
 use crate::onface::OnFaceTool;
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
 use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
 use crate::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
-use crate::tools::{ToolKind, Tools};
+use crate::tools::{Edited, ToolKind, Tools, Way};
 use crate::tree::HeldPick;
 
 /// Transient text a panel is mid-edit on.
@@ -441,16 +441,33 @@ impl ProfileEdit {
     /// after it resumes the draft from before it ([`Self::resume`]).
     /// Answers whether it took the undo.
     fn take_back(&mut self) -> bool {
-        if matches!(self.offer, Offer::Landed { .. })
-            || self.past.last().is_none_or(|last| last.base != self.base)
-        {
+        let Some(last) = self.taken_back().cloned() else {
             return false;
-        }
-        let Some(last) = self.past.pop() else {
-            unreachable!("the last mark was read just above")
         };
+        self.past.pop();
         self.restore(last);
         true
+    }
+
+    /// What [`Self::take_back`] goes back to.
+    fn taken_back(&self) -> Option<&Mark> {
+        self.past
+            .last()
+            .filter(|last| last.base == self.base && !matches!(self.offer, Offer::Landed { .. }))
+    }
+
+    /// **Whether an undo now is spent on all the draft holds**
+    /// ([`Drafts::undo_pending`]): on the last change it took back, or on
+    /// a draft no mark reaches.
+    fn undo_loses(&self) -> bool {
+        match self.taken_back() {
+            Some(mark) => {
+                let mut back = Self::load(self.node, mark.base.clone(), self.said.clone());
+                back.restore(mark.clone());
+                !back.holds_changes()
+            }
+            None => self.holds_changes(),
+        }
     }
 
     /// The draft back at `mark`, to be offered again.
@@ -1614,24 +1631,20 @@ impl Drafts {
     }
 
     /// **Bring the held edit draft up to the document, before anything
-    /// reads it this frame**: dropped when the selection has left its
-    /// node ([`Self::abandon_profile_edit_off`]), reloaded when the
+    /// reads it this frame**: dropped when the pane edits something else
+    /// ([`Self::abandon_profile_edit_off`]), reloaded when the
     /// document no longer holds the program it was loaded from (an
     /// undo, a redo, an apply), dropped when that reload refuses. It
     /// never LOADS a draft that is not held — opening one is the
     /// pane's act ([`Self::profile_edit`]). A [`Self::slot_focus`] for
-    /// another node than the selected one is let go of here too.
-    pub(crate) fn sync_profile_edit(
-        &mut self,
-        doc: &Doc<ProfileProgram>,
-        selected: Option<RecipeNodeId>,
-    ) {
+    /// another node than the edited one is let go of here too.
+    pub(crate) fn sync_profile_edit(&mut self, doc: &Doc<ProfileProgram>, edited: &Edited) {
         // A focus waiting for a node's row is for that node's surface:
-        // a selection elsewhere lets it go, so it never lands on the
-        // row later.
+        // the pane editing anything else lets it go, so it never lands
+        // on the row later.
         if self
             .slot_focus
-            .is_some_and(|(node, _)| Some(node) != selected)
+            .is_some_and(|(node, _)| Some(node) != edited.node())
         {
             self.slot_focus = None;
         }
@@ -1642,7 +1655,7 @@ impl Drafts {
         {
             self.let_go(DropWhy::NodeGone);
         }
-        self.abandon_profile_edit_off(selected);
+        self.abandon_profile_edit_off(edited);
         if let Some(node) = self.profile_edit.as_ref().map(|held| held.node) {
             // A refusal drops the draft (`profile_edit`'s contract) and
             // is said by the pane when it next draws.
@@ -1715,14 +1728,28 @@ impl Drafts {
             .map(|held| held.said.as_str())
     }
 
-    /// **Drop the edit draft unless `selected` is its node** — the
-    /// selection moving off a profile abandons what was typed into it,
-    /// as every draft here is abandoned by selecting elsewhere.
-    pub(crate) fn abandon_profile_edit_off(&mut self, selected: Option<RecipeNodeId>) {
-        let Some(node) = self.left_by(selected).map(|held| held.node) else {
+    /// **What leaving the open editor by `way` lets go of**, whichever
+    /// holds it: the tools of `tools`, said by `by`, or the profile editor.
+    pub(crate) fn opening_loses(&self, tools: &Tools, way: Way, by: Speaker<'_>) -> Vec<Lost> {
+        let mut lost = tools.leaving_loses(way, by);
+        lost.extend(self.leaving_loses(None).map(|said| Lost::Changes {
+            said: said.to_owned(),
+            editor: Editor::Profile,
+        }));
+        lost
+    }
+
+    /// **Drop the edit draft unless its node is what the pane edits** —
+    /// a tool opened, or the selection moving off a profile, abandons
+    /// what was typed into it.
+    pub(crate) fn abandon_profile_edit_off(&mut self, edited: &Edited) {
+        let Some(node) = self.left_by(edited.node()).map(|held| held.node) else {
             return;
         };
-        self.let_go(DropWhy::SelectionLeft);
+        self.let_go(match edited {
+            Edited::Tool(_) => DropWhy::ToolOpened,
+            Edited::Selection(_) => DropWhy::SelectionLeft,
+        });
         // Text a held field refused names a row of the draft it goes with.
         if self
             .expr_target
@@ -1748,9 +1775,11 @@ impl Drafts {
     /// record of a drop, read by [`Self::take_dropped`].
     fn say_dropped(&mut self, said: String, why: DropWhy) {
         self.dropped.push(Dropped {
-            said,
+            lost: Lost::Changes {
+                said,
+                editor: Editor::Profile,
+            },
             why,
-            editor: Editor::Profile,
         });
     }
 
@@ -1904,8 +1933,9 @@ impl Drafts {
         let Some(edit) = self.profile_edit.as_mut() else {
             return false;
         };
+        let loses = edit.undo_loses();
         if edit.take_back() {
-            if !edit.holds_changes() {
+            if loses {
                 let said = edit.said.clone();
                 self.say_dropped(said, DropWhy::Undo);
             }
@@ -1916,6 +1946,19 @@ impl Drafts {
         }
         self.let_go(DropWhy::Undo);
         true
+    }
+
+    /// **What an undo now lets go of** ([`Self::undo_pending`]), for its
+    /// button's hover.
+    pub(crate) fn undo_loses(&self) -> Option<Lost> {
+        let edit = self
+            .profile_edit
+            .as_ref()
+            .filter(|edit| edit.undo_loses())?;
+        Some(Lost::Changes {
+            said: edit.said.clone(),
+            editor: Editor::Profile,
+        })
     }
 
     /// **The op the editor's draft is waiting on to land**, if one
@@ -1983,8 +2026,9 @@ impl Drafts {
     /// over `doc`, the committed document. The interference's pair opens
     /// the assertion tool on a `Gap` bounded from above, its seats the
     /// pair's faces; the bound's value stays the person's. A refused
-    /// bundle opens its placement editor. Answers the editor's refusal,
-    /// for the line, where it cannot open.
+    /// bundle opens its placement editor. A slot is edited on its node's
+    /// rows, which an open tool stands in place of, so the tool is left.
+    /// Answers the editor's refusal, for the line, where it cannot open.
     #[must_use = "an editor that did not open says why"]
     pub(crate) fn take_lead(
         &mut self,
@@ -2003,6 +2047,7 @@ impl Drafts {
             // The node's own rows hold the field; its bound is drawn
             // beside it off the node's failure.
             crate::recourse::Lead::Slot { node, slot, .. } => {
+                tools.leave();
                 self.slot_focus = Some((node, slot));
                 None
             }
@@ -2618,12 +2663,12 @@ mod tests {
 
     use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
 
-    use super::{Drafts, ProfileEdit, RowEdit};
+    use super::{Drafts, Edited, ProfileEdit, RowEdit};
     use crate::forms::ShapeKind;
     use crate::loss::Goes;
     use crate::props::Notation;
     use crate::session::FaceSelection;
-    use crate::session::SessionOp;
+    use crate::session::{Selection, SessionOp};
     use crate::sketch;
     use crate::test_support::{inserted, try_edited, try_inserted};
     use crate::tools::{ToolKind, Tools};
@@ -2681,9 +2726,11 @@ mod tests {
             ..sketch::TraceGesture::default()
         };
         let notice = super::Dropped {
-            said: "Profile".to_owned(),
+            lost: super::Lost::Changes {
+                said: "Profile".to_owned(),
+                editor: super::Editor::Profile,
+            },
             why: super::DropWhy::Undo,
-            editor: super::Editor::Profile,
         };
         let mut drafts = Drafts {
             // Chrome.
@@ -3472,9 +3519,9 @@ mod tests {
         assert!(edit.differs_from_base());
         edit.revert();
         assert!(!edit.differs_from_base());
-        drafts.abandon_profile_edit_off(Some(profile));
+        drafts.abandon_profile_edit_off(&Edited::Selection(Selection::Node(profile)));
         assert!(drafts.profile_edit.is_some(), "still selected, still held");
-        drafts.abandon_profile_edit_off(None);
+        drafts.abandon_profile_edit_off(&Edited::default());
         assert!(drafts.profile_edit.is_none(), "selection left, draft gone");
         // A node the editor cannot hold leaves nothing stale behind.
         assert!(
@@ -3934,7 +3981,7 @@ mod tests {
             crate::test_support::line_to(0.02, 0.01),
         );
         let committed = applied(&doc, drafts.profile_edit.as_ref().expect("held"));
-        drafts.sync_profile_edit(&committed, Some(profile));
+        drafts.sync_profile_edit(&committed, &Edited::Selection(Selection::Node(profile)));
         let edit = drafts
             .profile_edit
             .as_ref()

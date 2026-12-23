@@ -221,6 +221,10 @@ mod docm6_seam_declarations;
 mod docm8_flat_merged;
 #[path = "docm9_range.rs"]
 mod docm9_range;
+#[path = "door_reads.rs"]
+mod door_reads;
+#[path = "door_reads_review.rs"]
+mod door_reads_review;
 #[path = "door_step_order.rs"]
 mod door_step_order;
 #[path = "draw_on_datum_doors.rs"]
@@ -361,6 +365,10 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_9816.rs"]
+mod review_9816;
+#[path = "review_9816_delta.rs"]
+mod review_9816_delta;
 #[path = "review_gather_taker_census.rs"]
 mod review_gather_taker_census;
 #[path = "review_replay_switch_rows.rs"]

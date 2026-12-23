@@ -2,10 +2,11 @@
 id: readme-and-type-docs-restate-one-argument-for-landing-and-landedrun
 kind: issue
 title: the README/type-doc double statement one-argument-for-outstanding found is also true of LandedRun, and nothing declares either a copy
-status: open
+status: closed
 opened: 2026-09-06
 priority: P4
 cost: E
+closed: 2026-12-23
 ---
 
 
@@ -47,3 +48,8 @@ wants for `LandedRun`; it was not taken there because it is not that
 unit's subject and the section is load-bearing for `Derived`.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed
+
+2026-12-23. The page states the rule and its consequence in a few sentences. The argument
+is in `LandedRun`'s own doc.
