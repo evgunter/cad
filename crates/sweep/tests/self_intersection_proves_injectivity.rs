@@ -7010,6 +7010,59 @@ fn a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone() {
     same_class("the one-face torus cut", &at::<f64>(), &at::<Interval>());
 }
 
+/// **A thin tube cut off its axis is embedded across its two rims**: the
+/// torus of ring 1 and tube 0.001 in two half tubes, an inner and an outer,
+/// less a box over `x > cos(π/8)`. Its two halves share what is left of
+/// both rims, and each half's stored extent reaches past its rims by the
+/// rounding of a parameter on the spiric that ends it, about an ulp over
+/// the tube's radius, wider than the slack a cell is read missed with. Red,
+/// `Budget`, where a cell past one rim is not read empty for the other rim
+/// having it on its face side: such cells then split until they are as long
+/// as the tube is wide.
+#[test]
+fn a_thin_tube_cut_off_its_axis_is_embedded_across_both_its_rims() {
+    use sweep::test_support::{brick, finished, revolved_about_y};
+    let tube = 1e-3;
+    if tol().eps() >= 1e-6 {
+        test_utils::vacuity::stood_down(
+            "ε ≥ 1e-6",
+            "the boolean does not cut a torus of tube 0.001 there",
+        );
+        return;
+    }
+    let ring = revolved_about_y(
+        vec![
+            (Point2::new(1.0, -tube), 1.0),
+            (Point2::new(1.0, tube), 1.0),
+        ],
+        Revolution::Full,
+        tol(),
+    );
+    let side = (-2.0, 2.0);
+    let past = brick::<f64>((core::f64::consts::FRAC_PI_8.cos(), 2.0), side, side, tol());
+    let body = built(topo::subtract(
+        &finished("the torus", ring, tol()),
+        &finished("the box", past, tol()),
+        tol(),
+    ))
+    .into_body();
+    let tori: Vec<FaceKey> = body
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| kind(&body, f) == "torus")
+        .collect();
+    let [inner, outer] = tori[..] else {
+        panic!("the two half tubes: {tori:?}");
+    };
+    let report = pair_report(&body, inner, outer, 65_536);
+    assert_eq!(
+        report.verdict,
+        BoundVerdict::Holds,
+        "after {:?}",
+        report.receipt
+    );
+}
+
 /// The face pairs of `body` sharing a spiric edge, in key order.
 fn spiric_pairs<T: Real>(body: &Body<T>) -> Vec<(FaceKey, FaceKey)> {
     body.edges()

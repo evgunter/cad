@@ -362,7 +362,9 @@ fn a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face() {
 /// pinched at one vertex, and props refuses it by name
 /// (`props_cone_apex_vertices`) at the gate. The union fills the gap
 /// and builds at its closed form, its region, tier 3′ and a watertight
-/// mesh.
+/// mesh, and is embedded: a cell in the gap between the cone face's two
+/// sectors, along the ruling that ends one of them, is read empty though
+/// that sector's other ruling has it on its face side.
 #[test]
 fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
     let theta = 5.5f64;
@@ -411,6 +413,21 @@ fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
         - PI * h.powi(3) / 6.0;
     match union(&w, &b, tol()) {
         Ok(BooleanResult::Body(body)) => {
+            let faces = body.body.faces().map(|(f, _)| f).collect();
+            let verdict = topo::clearance::embedded(
+                &body.body.geometric(),
+                faces,
+                geom_core::Band::linear(tol()).unwrap(),
+                topo::clearance::Budgets {
+                    max_cell_pairs: 1 << 16,
+                    ..topo::clearance::Budgets::MIN_SEPARATION
+                },
+            )
+            .verdict;
+            assert!(
+                matches!(verdict, topo::clearance::Embedding::Embedded),
+                "w ∪ b, its cone face two sectors at the apex: {verdict:?}"
+            );
             membership::holds_short_of_tier_3_prime(
                 "w ∪ b",
                 &body.body,
