@@ -107,19 +107,21 @@ impl<T: Decide> SplineArc<T> {
     /// so. A net's two ends are points of the arc, so one of them not
     /// decided short answers `false`, as does a piece still unread at the
     /// depth or the budget, or a net with no point to read.
-    pub(crate) fn short_of(
+    pub(crate) fn short_of_as(
         &self,
+        row: &'static str,
         q: Point3<T>,
         up: Vec3<T>,
-        row: &'static str,
         band: Band,
     ) -> bool {
-        let short =
-            |c: &Point3<T>| decide(row, Margin::of((*c - q).dot(up)), band) == Ok(Sign::Negative);
+        let short = |points: &[Point3<T>]| {
+            let past = points.iter().map(|c| (*c - q).dot(up));
+            all_as(row, past, Sign::Negative, band)
+        };
         let walk = bisect(self.roots.iter().copied(), |p| {
             let net = self.net(&p);
-            let ends_short = net.first().is_some_and(short) && net.last().is_some_and(short);
-            if ends_short && net.iter().all(short) {
+            let ends_short = matches!(net[..], [first, .., last] if short(&[first, last]));
+            if ends_short && short(&net) {
                 return Step::Settled;
             }
             if !ends_short || p.depth >= MAX_DEPTH {
@@ -275,7 +277,7 @@ mod tests {
         (p.x, p.y)
     }
 
-    /// **[`SplineArc::short_of`] reads the highest point of the arc, not
+    /// **[`SplineArc::short_of_as`] reads the highest point of the arc, not
     /// its ends**: a height `1e-3` over the sampled maximum is past the
     /// arc and one `1e-3` under it is not, and the same downward with the
     /// minimum, over windows whose highest point is on a knot, inside a
@@ -299,7 +301,7 @@ mod tests {
                 let q = Point3::new(f(9.0), f(y), f(-3.0));
                 let up = Vec3::new(f(0.0), f(up), f(0.0));
                 assert_eq!(
-                    k.short_of(q, up, ROWS.clear(), band),
+                    k.short_of_as(ROWS.clear(), q, up, band),
                     want,
                     "{lane} {t0}–{t1} at y = {y}"
                 );

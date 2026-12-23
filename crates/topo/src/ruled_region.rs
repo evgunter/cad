@@ -580,7 +580,7 @@ impl<T: Decide> RuledFaceRegion<T> {
         let slack = band.zero_width().at::<T>() + band.escalate_width().at::<T>();
         let ceiling = self.surface.base() + up * slack;
         SplineArc::new(spline, (edge.t0, edge.t1))
-            .is_none_or(|arc| !arc.short_of(ceiling, up, "bool_ruled_region_spline_nappe", band))
+            .is_none_or(|arc| !arc.short_of_as("bool_ruled_region_spline_nappe", ceiling, up, band))
     }
 
     /// Which nappe of the cone `a`, a point clear of the apex, lies on:

@@ -356,6 +356,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("rejected_negative_as"),
     NameCarrier::Call("resolved_as"),
     NameCarrier::Call("ring_outer_contact_about_as"),
+    NameCarrier::Call("short_of_as"),
     NameCarrier::Call("side_at_closest_as"),
     NameCarrier::Call("signed_is_zero_as"),
     NameCarrier::Call("span_clear_as"),
@@ -1095,7 +1096,11 @@ const INDIRECT: &[(&str, &str)] = &[
         CARRIER_CALL,
     ),
     ("spline_arc.rs: all_as: row", FORWARDS),
-    ("spline_arc.rs: short_of: row", FORWARDS),
+    ("spline_arc.rs: short_of_as: row", FORWARDS),
+    (
+        "spline_arc.rs: short_of_reads_the_whole_arc: ROWS.clear()",
+        ROW_FIELD,
+    ),
     (
         "sector_shape.rs: apex_extrema_inside: (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE)",
         ROW_AND_STRADDLE,
