@@ -476,14 +476,15 @@ pub enum SectionMismatch {
         /// The disagreeing section's.
         this: usize,
     },
-    /// How many vertices one loop of each has.
+    /// How many vertices one loop has in two of the sections, the pair
+    /// [`Self::among`] sets against each other.
     Vertices {
         /// Which loop, in canonical order (the outer first, the holes as
         /// written).
         loop_index: usize,
-        /// The first section's loop.
+        /// The earlier section's loop.
         first: LoopOutline,
-        /// The disagreeing section's loop.
+        /// The later section's loop.
         this: LoopOutline,
     },
 }
@@ -491,6 +492,8 @@ pub enum SectionMismatch {
 /// **A loop as a loft pairs it, and as its author can change it.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoopOutline {
+    /// Which section it is of, the loft's first `0`.
+    pub section: usize,
     /// How many vertices the loop holds.
     pub vertices: usize,
     /// How the loop is written.
@@ -532,9 +535,35 @@ fn counted(n: usize, one: &str, many: &str) -> String {
 }
 
 impl SectionMismatch {
+    /// **The pair to say of one loop across all of a loft's sections**,
+    /// `outlines` in section order; `None` where the counts agree.
+    ///
+    /// Every section is asked to come to ONE count, so that following
+    /// each refusal in turn ends: the largest among the loops that
+    /// cannot be split, which can only gain vertices, or the largest of
+    /// all where every loop splits. The pair is the first section off
+    /// that count and the first of those that set it.
+    #[must_use]
+    pub fn among(loop_index: usize, outlines: &[LoopOutline]) -> Option<Self> {
+        let sets = |o: &&LoopOutline| !o.splits() || outlines.iter().all(|o| o.splits());
+        let count = outlines.iter().filter(sets).map(|o| o.vertices).max()?;
+        let off = *outlines.iter().find(|o| o.vertices != count)?;
+        let on = *outlines.iter().filter(sets).find(|o| o.vertices == count)?;
+        let (first, this) = if off.section < on.section {
+            (off, on)
+        } else {
+            (on, off)
+        };
+        Some(Self::Vertices {
+            loop_index,
+            first,
+            this,
+        })
+    }
+
     /// **The refusal's one sentence**, each section named by the caller:
-    /// `first` writes the first section's name and `this` the disagreeing
-    /// one's. The kernel's own `Display` numbers them and a document
+    /// `name` writes the name of the section at a position, and
+    /// `section` is the error's own, which a loop count disagrees at. The kernel's own `Display` numbers them and a document
     /// names their profiles, so both say one thing.
     ///
     /// The recourse is the change the loop's form admits
@@ -546,16 +575,16 @@ impl SectionMismatch {
     /// The writer's.
     pub fn write_naming<W: core::fmt::Write>(
         &self,
+        section: usize,
         out: &mut W,
-        first: impl Fn(&mut W) -> core::fmt::Result,
-        this: impl Fn(&mut W) -> core::fmt::Result,
+        name: impl Fn(&mut W, usize) -> core::fmt::Result,
     ) -> core::fmt::Result {
         match *self {
             Self::Loops { first: a, this: b } => {
                 out.write_str("a loft joins its sections loop by loop, but ")?;
-                first(out)?;
+                name(out, 0)?;
                 write!(out, " has {} and ", counted(a, "loop", "loops"))?;
-                this(out)?;
+                name(out, section)?;
                 write!(
                     out,
                     " has {b}. Recourse: give both the same number of loops"
@@ -565,10 +594,11 @@ impl SectionMismatch {
                 first: a, this: b, ..
             } => {
                 let loop_of = |out: &mut W, is_first: bool| {
-                    if let Some(number) = if is_first { a.number } else { b.number } {
+                    let outline = if is_first { a } else { b };
+                    if let Some(number) = outline.number {
                         write!(out, "loop {number} of ")?;
                     }
-                    if is_first { first(out) } else { this(out) }
+                    name(out, outline.section)
                 };
                 out.write_str(
                     "a loft joins its sections vertex by vertex, in order from where each \
@@ -747,11 +777,9 @@ impl core::fmt::Display for SkinError {
                 "{have} sections were given and at least {need} are needed. Recourse: supply \
                  more sections"
             ),
-            Self::SectionShapeMismatch { section, mismatch } => mismatch.write_naming(
-                f,
-                |f| write!(f, "section {}", ordinal(0)),
-                |f| write!(f, "section {}", ordinal(*section)),
-            ),
+            Self::SectionShapeMismatch { section, mismatch } => {
+                mismatch.write_naming(*section, f, |f, at| write!(f, "section {}", ordinal(at)))
+            }
             Self::PlacementCount {
                 sections,
                 placements,
@@ -1936,7 +1964,7 @@ pub(crate) const fn check_degree(v_degree: usize, k: usize) -> Result<(), SkinEr
     Ok(())
 }
 
-/// Every canonical section has a loop, section 0's loop count and,
+/// Every canonical section has a loop, section 0's loop count and then,
 /// loop by loop, its vertex count: the shape a by-index pairing needs.
 ///
 /// # Errors
@@ -1959,22 +1987,26 @@ pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result
                 },
             });
         }
-        for (l, (first, this)) in validated[0].loops().iter().zip(s.loops()).enumerate() {
-            let outline = |lp: &profile::ValidatedLoop<T>| LoopOutline {
-                vertices: lp.vertices().len(),
+    }
+    for l in 0..loops {
+        let outlines: Vec<LoopOutline> = validated
+            .iter()
+            .enumerate()
+            .map(|(section, s)| LoopOutline {
+                section,
+                vertices: s.loops()[l].vertices().len(),
                 form: LoopForm::Unsaid,
                 number: (loops > 1).then_some(l),
-            };
-            if this.vertices().len() != first.vertices().len() {
-                return Err(SkinError::SectionShapeMismatch {
-                    section: i,
-                    mismatch: SectionMismatch::Vertices {
-                        loop_index: l,
-                        first: outline(first),
-                        this: outline(this),
-                    },
-                });
-            }
+            })
+            .collect();
+        let Some(section) = outlines
+            .iter()
+            .position(|o| o.vertices != outlines[0].vertices)
+        else {
+            continue;
+        };
+        if let Some(mismatch) = SectionMismatch::among(l, &outlines) {
+            return Err(SkinError::SectionShapeMismatch { section, mismatch });
         }
     }
     Ok(())

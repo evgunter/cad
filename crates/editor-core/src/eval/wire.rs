@@ -6379,28 +6379,37 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
 }
 
 /// `error`, its loops told as they are written ([`ProfileValue::forms`]),
-/// which the kernel does not hold: `circle` and `circle_split` in two are
-/// the same two arcs to it.
+/// which the kernel does not hold (`circle` and `circle_split` in two are
+/// the same two arcs to it) and which decides the pair that is said.
 fn as_written<T: Decide>(
-    mut error: sweep::SkinError,
+    error: sweep::SkinError,
     values: &[Arc<ProfileValue<T>>],
 ) -> sweep::SkinError {
-    if let sweep::SkinError::SectionShapeMismatch {
+    use sweep::{SectionMismatch, SkinError};
+    let SkinError::SectionShapeMismatch {
         section,
-        mismatch:
-            sweep::SectionMismatch::Vertices {
-                loop_index,
-                first,
-                this,
-                ..
-            },
-    } = &mut error
-    {
-        for (outline, section) in [(first, 0), (this, *section)] {
-            (outline.form, outline.number) = values[section].forms[*loop_index];
-        }
-    }
-    error
+        mismatch: SectionMismatch::Vertices { loop_index, .. },
+    } = error
+    else {
+        return error;
+    };
+    let outlines: Vec<sweep::LoopOutline> = values
+        .iter()
+        .enumerate()
+        .map(|(section, value)| {
+            let (form, number) = value.forms[loop_index];
+            sweep::LoopOutline {
+                section,
+                vertices: value.validated.loops()[loop_index].vertices().len(),
+                form,
+                number,
+            }
+        })
+        .collect();
+    let Some(mismatch) = SectionMismatch::among(loop_index, &outlines) else {
+        unreachable!("the kernel refused loop {loop_index}'s counts, and they agree")
+    };
+    SkinError::SectionShapeMismatch { section, mismatch }
 }
 
 /// **Section `section`'s plane**: the first section's, carried by the

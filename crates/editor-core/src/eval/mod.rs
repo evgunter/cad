@@ -3240,14 +3240,8 @@ impl crate::spoken::Say for NodeErrorKind {
             // Two sections set against each other are named as their
             // author knows them, by their profiles.
             Self::Skin { error, sections } => match &**error {
-                SkinError::SectionShapeMismatch { section, mismatch }
-                    if sections.len() > *section =>
-                {
-                    mismatch.write_naming(
-                        f,
-                        |f| f.node(by.node(sections[0])),
-                        |f| f.node(by.node(sections[*section])),
-                    )
+                SkinError::SectionShapeMismatch { section, mismatch } => {
+                    mismatch.write_naming(*section, f, |f, at| f.node(by.node(sections[at])))
                 }
                 error => write!(f, "the skin construction refused: {error}"),
             },

@@ -3755,6 +3755,8 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
     use sweep::LoopForm as F;
     use sweep::{SectionMismatch::Vertices, SkinError as E};
     let outline = |vertices, form, number| sweep::LoopOutline {
+        // The two loops of a pair, by their numbers.
+        section: if number == Some(1) { 0 } else { 2 },
         vertices,
         form,
         number,
@@ -3778,7 +3780,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             mismatched(Vertices {
                 loop_index: 1,
                 first: outline(4, F::Unsaid, Some(1)),
-                this: outline(9, F::Unsaid, Some(1)),
+                this: outline(9, F::Unsaid, Some(2)),
             }),
         ),
         (

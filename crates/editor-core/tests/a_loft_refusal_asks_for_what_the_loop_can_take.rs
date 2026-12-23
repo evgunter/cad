@@ -661,7 +661,7 @@ fn drawn_from_anywhere(p: &[(f64, f64)]) -> Loop {
 /// outline and as a hole: the recourse names what the form takes, and
 /// following it builds with no strut past a quarter turn.
 #[test]
-fn delta_every_pair_of_forms_followed_as_worded() {
+fn every_pair_of_forms_followed_as_worded() {
     let corner = -PI * 0.75;
     let square = regular(4, 2.0_f64.sqrt(), corner);
     type Shape = (&'static str, Loop, usize, Vec<(f64, f64)>);
@@ -747,30 +747,89 @@ fn delta_every_pair_of_forms_followed_as_worded() {
     assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
 }
 
-/// **A circle first, with two later sections of different counts**: the
-/// recourse followed each time comes to an end. A split circle is asked
-/// to take each later count in turn. RED at 31fc3af2c6: 4 arcs, 6 arcs,
-/// 4 arcs.
+/// **A loft's sections are all asked for one count, so following each
+/// refusal in turn ends.** Every order of a circle, a rectangle and a
+/// hexagon, as outlines and as holes: each step makes the change as it is
+/// worded, and the loft builds within one step a section. Red where the
+/// pair is chosen without the other sections: a circle first is sent
+/// from 4 arcs to 6 and back.
 #[test]
-fn delta_a_first_circle_between_two_counts_is_not_sent_round() {
-    let hexagon = || poly(&regular(6, 1.0, 0.0));
-    let mut first = circle(1.0);
-    let mut asked = Vec::new();
-    for _ in 0..4 {
-        let text = untagged(&of(vec![vec![first], vec![rect(2.0)], vec![hexagon()]]));
-        let ask = text
-            .split_once("Recourse: ")
-            .map_or(text.clone(), |t| t.1.to_owned());
-        println!("{ask}");
-        let n = if ask.contains("\"A\" as a split circle of 4") || ask.contains("\"A\" into 4") {
-            4
-        } else if ask.contains("\"A\" as a split circle of 6") || ask.contains("\"A\" into 6") {
-            6
-        } else {
-            return;
-        };
-        assert!(!asked.contains(&n), "asked for {n} arcs twice: {asked:?}");
-        asked.push(n);
-        first = split(1.0, n, -PI * 0.75);
+fn three_sections_of_different_counts_come_to_one() {
+    let corner = -PI * 0.75;
+    // A section as it stands: how it is written, and its vertices.
+    // The hexagon is the smallest: at the circle's own size a wall turns
+    // from convex to concave along an edge, which the loft refuses.
+    let hexagon = regular(6, 0.7, corner);
+    let square = regular(4, 2.0_f64.sqrt(), corner);
+    let start = [
+        ("circle", circle(1.0), regular(2, 1.0, 0.0)),
+        ("rect", rect(2.0), square),
+        ("path", poly(&hexagon), hexagon),
+    ];
+    let orders = [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
+    for hole in [false, true] {
+        for order in orders {
+            let mut sections: Vec<_> = order.iter().map(|&k| start[k].clone()).collect();
+            let names = order.map(|k| start[k].0);
+            let mut steps = Vec::new();
+            loop {
+                let text = untagged(&of(sections
+                    .iter()
+                    .map(|(_, l, _)| {
+                        if hole {
+                            vec![rect(9.0), l.clone()]
+                        } else {
+                            vec![l.clone()]
+                        }
+                    })
+                    .collect()));
+                if text == "BUILDS" {
+                    break;
+                }
+                let ask = text
+                    .split_once("Recourse: ")
+                    .expect("a recourse")
+                    .1
+                    .to_owned();
+                assert!(
+                    text.contains("vertex by vertex") && steps.len() < sections.len(),
+                    "{names:?}, hole {hole}: {steps:#?}, then {text}"
+                );
+                // The two sections by their places in the advice: the one
+                // to change is named first, the one to join last.
+                let named: Vec<usize> = ask
+                    .match_indices('"')
+                    .step_by(2)
+                    .map(|(at, _)| usize::from(ask.as_bytes()[at + 1] - b'A'))
+                    .collect();
+                let (from, to) = (named[0], *named.last().expect("two names"));
+                let joined = sections[to].2.clone();
+                let n = joined.len();
+                sections[from] = if ask.contains(&format!("{n} arcs")) {
+                    let n = u32::try_from(n).expect("a small count");
+                    let start = angle(joined[0]);
+                    ("split", split(1.0, n, start), regular(n, 1.0, start))
+                } else {
+                    let short = n - sections[from].2.len();
+                    assert!(
+                        ask.contains(&format!("{short} more point"))
+                            || ask.contains(&format!("add {short} point")),
+                        "{ask}"
+                    );
+                    let points = started_at_the_others(&sections[from].2, &joined);
+                    ("path", drawn_from_anywhere(&points), points)
+                };
+                steps.push(ask);
+            }
+            println!("{names:?}, hole {hole}: {steps:#?}");
+            assert!(!steps.is_empty(), "{names:?}: refused as given");
+        }
     }
 }
