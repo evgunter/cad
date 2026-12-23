@@ -537,6 +537,7 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Ev:** closing an end on a collapsing arm extends the 9374 Q4 ruling, so it gets a one-line `[ev]` question on 9695 before merge.
 - 2026-12-21: PR 9707 (unread refusal) came back with 11 rows red, all caused by the refusal.
   - **Split:** the readings land now. The refusal waits as a patch, and its row reopens, blocked on the residue rows filed there.
+- 2026-12-23 — (GREEN, lane B, PR 9849) Filed two P2 rows from PR 9677's merge: `a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677` (sweep's arc wall and sheath read an arc rim's iso checks more often; both pinned red on it) and `split-edge-loft-charts-holds-no-iso-image-edge-since-pr-9677` (the split-edge row's fixtures hold no iso-image edge; pinned red). Re-blessed the two `a_swept_cusp_is_legal_at_rest` seam rows at PR 9514's whole-edge reader.
 - 2026-12-22: PR 9695 (cone arm) finished its fix round at e77abbad29 and is now `[ev]`.
   - **Question to Ev:** may an edge's end at a cone's apex, where the arm closes and not the angle, be read by the 9374 Q4 end rule? On yes, merge as it stands.
   - **CI:** the slow set is red on four rows only. I checked the log against the rows open on main: three `torus_ring_rows` at the filed counts, and `offer_rows`. They don't hold the merge.
