@@ -88,7 +88,7 @@ armed:
 - worst ratio 0.4996, every mesh watertight.
 
 The cost is filed as
-`work/budget/row-raised-bands-cost-grows-with-the-band-spread`. Witness:
+`work/instr/row-raised-bands-cost-grows-with-the-band-spread`. Witness:
 `lofted_circle::an_uneven_station_cylinder_meshes_at_every_review_delta`;
 the no-raise mutant reds it (slow set).
 

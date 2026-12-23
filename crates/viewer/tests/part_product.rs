@@ -138,7 +138,11 @@ mod driven {
 
         // In the pin: its body into the product, and saved.
         click(&mut pin, "Extrude 1", 0);
-        click(&mut pin, "Add to the product", 0);
+        click(
+            &mut pin,
+            "Place Extrude 1 into the world and add to the product",
+            0,
+        );
         pin.save(&asm.join("pin.pncad"))
             .expect("the pin saves again");
         assert!(
@@ -185,13 +189,17 @@ mod driven {
         pin.hover(NONE, 0).expect("the entry is drawn");
         assert!(
             pin.dump()
-                .contains("select a body and press Add to the product"),
+                .contains("select a body and add it to the product"),
             "its hover says where the act is: {}",
             pin.dump()
         );
 
         click(&mut pin, "Extrude 1", 0);
-        click(&mut pin, "Add to the product", 0);
+        click(
+            &mut pin,
+            "Place Extrude 1 into the world and add to the product",
+            0,
+        );
         let dump = pin.dump();
         assert!(!pin.shows(NONE), "{dump}");
         assert!(
@@ -258,11 +266,15 @@ mod driven {
             "and it is the red badge's: {broken:?}"
         );
 
-        let tag = viewer::tree::said(&pncad::document::sentence!(
+        let tag = viewer::nodes::said(&pncad::document::sentence!(
             pncad::document::Speaker::of(driver.session().doc()).node(extrude)
         ));
         click(&mut driver, &tag, 0);
-        click(&mut driver, "Add to the product", 0);
+        click(
+            &mut driver,
+            "Place Extrude into the world and add to the product",
+            0,
+        );
         let mended = entries(&driver);
         assert_eq!(
             mended.len(),
@@ -317,7 +329,11 @@ mod driven {
         let mut pin = started(&dir, "pin");
         extruded(&mut pin, "Add circle loop");
         click(&mut pin, "Extrude 1", 0);
-        click(&mut pin, "Add to the product", 0);
+        click(
+            &mut pin,
+            "Place Extrude 1 into the world and add to the product",
+            0,
+        );
         pin.save(&dir.join("pin.pncad")).expect("the pin saves");
 
         let mut plate = started(&dir, "plate");
@@ -484,7 +500,7 @@ fn the_product_entry_counts_copies_and_bounds_its_list() {
     let doc = session.committed_doc();
     let by = pncad::document::Speaker::of(doc);
     let [block, boss] =
-        [block, boss].map(|node| viewer::tree::said(&pncad::document::sentence!(by.node(node))));
+        [block, boss].map(|node| viewer::nodes::said(&pncad::document::sentence!(by.node(node))));
     assert_eq!(
         viewer::frame::product_entry(doc, false)
             .expect("a product")
@@ -538,7 +554,7 @@ fn the_product_entry_counts_copies_and_bounds_its_list() {
         "five bodies, three named: {}",
         entry.label()
     );
-    let last = viewer::tree::said(&pncad::document::sentence!(by.node(made[4])));
+    let last = viewer::nodes::said(&pncad::document::sentence!(by.node(made[4])));
     assert!(
         !entry.label().contains(&last)
             && entry.detail().is_some_and(|detail| detail.contains(&last)),
@@ -583,7 +599,7 @@ fn the_product_entry_names_a_splits_two_halves_as_two_bodies() {
     let halves: Vec<String> = (0..2)
         .map(|port| {
             let var = doc.output(split, port).expect("a split's half");
-            viewer::tree::said(&by.output(var))
+            viewer::nodes::said(&by.output(var))
         })
         .collect();
     assert_ne!(halves[0], halves[1], "the premise: the halves read apart");
