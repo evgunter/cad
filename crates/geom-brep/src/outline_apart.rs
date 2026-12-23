@@ -64,7 +64,8 @@
 //! reading places the outcome may be either. A caller that certifies no area
 //! asks [`every_pair_placed`], and its answer then turns on no start.
 
-use geom_core::k_stats::{decide, detached, splice, splice_superseded};
+use geom_core::k_stats::decide;
+use geom_core::scope::{detached, splice, splice_superseded};
 use geom_core::{Band, Decide, Indeterminate, Line2, Margin, Point2, Sign};
 
 /// The signed distance of an edge's end from the other edge's line.

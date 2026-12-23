@@ -1719,6 +1719,7 @@ fn flat_faces_whose_rims_run_on_through_a_shared_node_are_embedded() {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let half = || fin(across(&rod(0.0, 4.0)));
     for (what, built) in [

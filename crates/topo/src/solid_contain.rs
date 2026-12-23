@@ -5500,7 +5500,7 @@ mod infinity_name_rows {
             let body =
                 crate::test_support_fixtures::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
             let faces = crate::query::all_faces(&body);
-            let bracket = geom_core::k_stats::Bracket::open();
+            let bracket = geom_core::scope::Bracket::open();
             at_infinity_side(&body, &faces, band, tol, Measure::ClosedForm).unwrap();
             let recorded = bracket.finish().verdicts;
             recorded
