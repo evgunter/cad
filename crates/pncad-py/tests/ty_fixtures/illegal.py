@@ -337,6 +337,8 @@ no_axis: object = evaluate(doc).vertex_position(solid, "a-name").axis  # ty: err
 # for every row it reports, so its knob is an `Advisory` and `Error` is
 # not a position it has.
 ChecksConfig(unproven_coincidence=Severity.Error)  # ty: error
+# The connectedness count reports and never refuses.
+ChecksConfig(connectedness=Severity.Error)  # ty: error
 
 # The report door takes a document AND an evaluation of it, in that
 # order; the gate door takes the finished REPORT. Neither is derivable
@@ -345,8 +347,9 @@ ChecksConfig(unproven_coincidence=Severity.Error)  # ty: error
 run_checks(doc)  # ty: error
 enforce_checks(doc)  # ty: error
 
-# A subject is named by a node and an OUTPUT INDEX — the same
-# attribution a finding carries — never by the finding's rendering.
+# A subject is named by the variable that holds the body and which
+# member of a family — the same attribution a finding carries — never by
+# the operation.
 subject_body(evaluate(doc), solid)  # ty: error
 
 # A ray's ORIGIN is a position and carries `Length`s; writing it as

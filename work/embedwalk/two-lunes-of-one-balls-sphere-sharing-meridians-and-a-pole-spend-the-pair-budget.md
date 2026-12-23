@@ -259,6 +259,15 @@ worst case. Not used: `monotone` over the hull.
 On a sphere the chart's injectivity is the carrier's own (`by_kind`),
 and `monotone` cannot hold over a hull that reaches a pole.
 
+**Superseded (2026-12-16).** The table below was measured before PR
+9355's fix pass, and does not hold of what merged: that pass asks the two
+carriers to be point enclosures, which this sphere's are not, so the
+reading is not asked of these bodies and `union` and `unit − off` refuse
+`Budget(Pairs)` again, as in the `main` column. That is the row
+`the-one-chart-reading-is-never-asked-of-the-lune-witnesses-whose-sphere-axis-is-no-point`,
+which the unit `sphere-key` closes. The column the table's refusal
+stopped at is placed since PR 9479.
+
 **The witnesses now refuse at the depth floor, not on the pair budget.**
 Hosted `probe.yml`, `sweep`, a measurement test asking
 `clearance::embedded` at the gate's budgets (depth 40, 65,536 pairs),

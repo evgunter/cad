@@ -35,9 +35,9 @@
 # `lever-sources.sh` holds the doors that name no source at all
 # (`of_consumed_extent`, `unsourced`, the fixtures).
 #
-# THE COUNTS ONLY FALL, against the merge base's (GATE_BASE): the same
+# THE COUNTS ONLY FALL, against the base's (GATE_BASE): the same
 # counter runs on the base's tree (lib.sh's `gate_base_tree`) and
-# `census_ratchet.py` reds any (door, file) above its base count. There
+# `census_ratchet.py` reds any (door, file) that rose. There
 # is no table: a change that clears a site does nothing else. A file git
 # moved keeps its base count; a file split from another names it in a
 # `// census-origin: OLD_PATH` comment, and its count is summed with the
@@ -117,13 +117,13 @@ gate() {
   : > "$raised"
   if [ "$based" = true ]; then
     gate_base_census_compare "$now" "$raised" crates demos benches
-    base_note="none above the base $GATE_BASE's"
+    base_note="none above $GATE_BASE_READ"
   fi
   grep '^SITE ' <<<"$report" || true
   local failed=0
   if [ -s "$raised" ]; then
     cat "$raised"
-    gate_error "a lever door that takes a caller's number or point is referenced more often than at the merge base (above; LINES_FOR=FILE lists a file's counted sites). A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`), and its count is summed with the origin's. Otherwise — $RULE"
+    gate_error "a lever door that takes a caller's number or point is referenced more often than before this change (above; LINES_FOR=FILE lists a file's counted sites). A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`), and its count is summed with the origin's. Otherwise — $RULE"
     failed=1
   fi
   if grep -q '^ALIAS ' <<<"$report"; then
@@ -300,18 +300,20 @@ gate_selftest() {
   local c
   for c in plant_point_site plant_bare_radius plant_turbofish_over_lines plant_qualified_path \
       plant_scaled_normal plant_measured_literal plant_curvature_in_the_extent_home plant_fn_pointer; do
-    gate_selftest_case "more often than at the merge base" based "$c"
+    gate_selftest_case "more often than before this change" based "$c"
   done
-  gate_selftest_case --also "RAISED curvature_radius crates/clean/src/lib.rs: 0 -> 1" "more often than at the merge base" plant_swapped_door
+  gate_selftest_case --also "RAISED curvature_radius crates/clean/src/lib.rs: 0 -> 1" "more often than before this change" plant_swapped_door
   gate_selftest_case "renamed or aliased" based plant_alias
   gate_selftest_case "renamed or aliased" based plant_renamed_free_fn
   gate_selftest_case "outside its home" based plant_impl_outside_home
-  gate_selftest_case --also "RAISED ExtentBall::point crates/held/src/held.rs: 1 -> 2" "more often than at the merge base" plant_raised
+  gate_selftest_case --also "RAISED ExtentBall::point crates/held/src/held.rs: 1 -> 2" "more often than before this change" plant_raised
   gate_selftest_passes "a site gone, with nothing else edited" plant_fallen
   gate_selftest_passes "a file git moved, its base count under the new path" plant_moved
   gate_selftest_passes "a split file that names its origin" plant_split_named
-  gate_selftest_case "more often than at the merge base" plant_split_unnamed
-  gate_selftest_case "more often than at the merge base" plant_new_site_naming
+  gate_selftest_case "more often than before this change" plant_split_unnamed
+  gate_selftest_case "more often than before this change" plant_new_site_naming
+  gate_selftest_main_merge plant_point_site "more often than before this change" \
+    "RAISED ExtentBall::point crates/clean/src/lib.rs: 1 -> 3" "RAISED ExtentBall::point crates/clean/src/lib.rs: 3 -> 4"
   gate_selftest_case "is not a commit" plant_repo_without_base
   unset GATE_BASE
   printf '%s selftest OK: passes a clean fixture, a new site with no base, the fixture against itself, a door in a test, a type alias that only holds a Lever, a site gone with no other edit, a file git moved and a split file naming its origin; fires against the base on a point extent, a bare radius, a turbofish split over lines, a qualified path, a caller'"'"'s plane normal, a Measured literal, a curvature arm in the extent home, a fn pointer, one door swapped for another in a file, a raised count, a split half naming no origin and a new site naming an unchanged origin; fires on an alias of a type and of a free fn and an impl outside the home; refuses a base that is not a commit; diagnoses a counter that cannot run\n' "$(gate_name)"
