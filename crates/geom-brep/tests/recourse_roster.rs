@@ -42,7 +42,13 @@ use test_utils::source::{NameCarrier, crate_dir, predicate_census, roster_violat
 /// An entry that matches nothing in `src` now is not a red: it reads
 /// nothing and excuses nothing, and it goes stale silently.
 const CARRIERS: &[NameCarrier] = &[
+    // Which surface a parallel leg reads an edge across
+    // (`curve_pair/on_surface.rs`, `SurfaceCurve::square`).
+    NameCarrier::Const("SQUARE_ARM"),
     NameCarrier::Const("WEIGHT"),
+    // Where two outlines' edges stand to each other (`outline_apart.rs`).
+    NameCarrier::Const("OUTLINE_SIDE"),
+    NameCarrier::Const("OUTLINE_ALONG"),
     NameCarrier::Const("SQUARE_FOLD_HALF"),
     NameCarrier::Const("OVAL_SIDE"),
     NameCarrier::Const("OVAL_IN_BAND"),
@@ -102,6 +108,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CONTACT_TOUCH_STRADDLE"),
     NameCarrier::Const("CONTACT_END_ORDER"),
     NameCarrier::Const("CONTACT_ROW_ON_PLANE"),
+    NameCarrier::Const("CONTACT_ROW_WAY"),
+    NameCarrier::Const("CONTACT_ROW_SPAN"),
     NameCarrier::Const("DIHEDRAL_WEDGE"),
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
@@ -197,7 +205,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("coincident_over_extent"),
     NameCarrier::Call("cone_cylinder_section"),
     NameCarrier::Call("constant_as"),
-    NameCarrier::Call("section_on"),
     NameCarrier::Call("definitely_as"),
     NameCarrier::Call("first_within"),
     NameCarrier::Call("gate"),
@@ -236,6 +243,11 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("extremes_residual_as"),
     NameCarrier::Call("torus_lift_as"),
     NameCarrier::Call("within_as"),
+    // `SurfaceCurve::section_of` and `OnSurface::meet` hand on the row a
+    // region door names.
+    NameCarrier::Call("section_side_as"),
+    // `curve_pair.rs`'s reading against the band's far edge, on its caller's row.
+    NameCarrier::Call("far_edge"),
     // The composite walk's and the line × patch reader's names.
     NameCarrier::Const("AT_CREASE"),
     NameCarrier::Const("ROOT_ON"),
@@ -272,6 +284,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("HELD_ONE_PIECE"),
     NameCarrier::Const("HULL"),
     NameCarrier::Const("NODE_RAY"),
+    NameCarrier::Const("LEG_CLEAR"),
+    NameCarrier::Const("END_CLEAR"),
     NameCarrier::Const("OFFSET"),
     NameCarrier::Const("ONE_CURVE"),
     NameCarrier::Const("PARALLEL"),

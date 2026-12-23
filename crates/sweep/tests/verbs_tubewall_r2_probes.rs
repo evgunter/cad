@@ -261,7 +261,7 @@ fn r2_the_bore_has_a_nonempty_escalating_zone() {
 /// **AMENDED at the fix pass** (disclosed): this row was written to
 /// record a mismatch as a fact — `Escalated` from a wall predicate
 /// opened with the SOLID door's name even though only the hollow door
-/// can reach `tube_wall`/`tube_wall_bore`/`tube_wall_gap`. The finding
+/// can reach `sweep::TubeDecision::Wall`/`sweep::TubeDecision::WallBore`/`sweep::TubeDecision::WallGap`. The finding
 /// was accepted and fixed, so the row is amended to pin the CORRECTED
 /// naming rather than deleted: an escalation carrying a hollow-only
 /// predicate name says `the hollow tube`, and the arms both
@@ -276,8 +276,11 @@ fn r2_escalation_from_a_wall_predicate_reports_the_hollow_doors_name() {
     };
     assert_eq!(
         (*decision, source.predicate),
-        (sweep::TubeDecision::Wall, Some("tube_wall")),
-        "the poisoned wall escalates at tube_wall"
+        (
+            sweep::TubeDecision::Wall,
+            Some(sweep::TubeDecision::Wall.key())
+        ),
+        "the poisoned wall escalates at sweep::TubeDecision::Wall"
     );
     assert!(
         msg.starts_with("whether the hollow tube's "),
@@ -345,11 +348,7 @@ fn r2_closed_forms_over_varied_radii_walls_and_windows() {
         let v = theta * major * area_sec;
         let a = theta * major * 2.0 * PI * (minor + inner) + caps;
         let p = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&t.body),
-                Tol::witness(),
-            ),
+            &t.body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -425,36 +424,9 @@ fn r2_hollow_plus_bore_is_the_solid_tube() {
             Tol::witness(),
         )
         .expect("bore builds");
-        let vh = topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&hollow.body),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
-        let vs = topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&solid.body),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
-        let vb = topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&bore.body),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
+        let vh = topo::test_support::pinned_volume("props", &hollow.body, Tol::witness()).volume;
+        let vs = topo::test_support::pinned_volume("props", &solid.body, Tol::witness()).volume;
+        let vb = topo::test_support::pinned_volume("props", &bore.body, Tol::witness()).volume;
         assert!(
             rel(vh + vb, vs) < 1e-11,
             "R {major} ro {minor} wall {wall} arc {arc:?}: hollow {vh} + bore {vb} != solid {vs}"
@@ -660,7 +632,7 @@ fn r2_stored_inner_and_outer_radii_are_always_distinct() {
 /// written to record that no wall door named this class — the
 /// refusals arrived from downstream geometry gates by luck. The
 /// finding was accepted and fixed by a third decide,
-/// `tube_wall_gap` on the REALIZED gap `minor_radius - inner`, so
+/// `sweep::TubeDecision::WallGap` on the REALIZED gap `minor_radius - inner`, so
 /// the assertion is INVERTED rather than deleted: every collapsed
 /// configuration must now be named by a wall door, and specifically
 /// by `WallGapCollapsed`. It goes red if that decide is removed.
@@ -725,7 +697,7 @@ fn r2_collapsed_bore_is_refused_by_a_wall_door() {
     // FIRST, before anything is minted" posture covers this input
     // class too, and the `Carried { Positive }` containment evidence
     // is never supplied for a pair of coincident circles. Red the day
-    // the `tube_wall_gap` decide is removed.
+    // the `sweep::TubeDecision::WallGap` decide is removed.
     assert!(
         rows.iter().all(|r| r.contains("WallGapCollapsed")),
         "every collapsed bore must be named by the realized-gap wall door. Rows: {rows:#?}"

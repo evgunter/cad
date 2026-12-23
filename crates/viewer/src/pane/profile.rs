@@ -80,6 +80,7 @@ impl ViewerBehavior<'_> {
                 .filter(|(at, slot)| *at == node && matches!(slot, SlotId::Profile { .. }))
                 .map(|(_, slot)| (slot, self.drafts.expr_text.clone())),
             focus: self.drafts.step_focus,
+            again: self.drafts.reenter_held(node),
             ..FieldNews::default()
         };
         let held = news.standing.is_some();
@@ -123,8 +124,10 @@ impl ViewerBehavior<'_> {
         }
         match news.standing {
             Some((slot, text)) => {
-                self.drafts.expr_target = Some((node, slot));
-                self.drafts.expr_text = text;
+                self.drafts.hold(crate::drafts::Asked {
+                    field: crate::drafts::EntryField::Slot { node, slot },
+                    text,
+                });
             }
             None if held => {
                 self.drafts.expr_target = None;
@@ -132,13 +135,21 @@ impl ViewerBehavior<'_> {
             }
             None => {}
         }
-        // A refusal's lead is taken as it is heard.
+        // A refusal's lead is taken as it is heard, for the text that
+        // now stands in its field.
+        let asked = (self.drafts.expr_target).map(|(node, slot)| crate::drafts::Asked {
+            field: crate::drafts::EntryField::Slot { node, slot },
+            text: self.drafts.expr_text.clone(),
+        });
         for heard in news.refused.iter().flat_map(|refused| {
             crate::recourse::offers(crate::recourse::Failure::Refused(refused)).heard
         }) {
-            let news = self
-                .drafts
-                .take_heard(heard, self.tools, self.session.committed_doc());
+            let news = self.drafts.take_heard(
+                heard,
+                asked.clone(),
+                self.tools,
+                self.session.committed_doc(),
+            );
             self.notices.extend(news);
         }
     }
@@ -257,8 +268,8 @@ fn held_field(
     }
     // The unit the field showed, as the slot row's door reads it
     // (`DocSession`'s `set_slot`): written, else the working notation's.
-    let (slot, unit) = (
-        row.slot,
+    let (dimension, unit) = (
+        row.dimension,
         props::rendering_unit(row.dimension, row.unit, notation),
     );
     let key = crate::widgets::slot_field_key(node, row.slot);
@@ -286,7 +297,6 @@ fn held_field(
             text: HeldAct::Text,
         },
         &mut acts,
-        notices,
     );
     let mut typed = None;
     for act in acts {
@@ -312,7 +322,7 @@ fn held_field(
             HeldAct::Hold(value) => *held = value,
             // A typed lone `0` is written as a literal here, not the
             // constant: work/ux/a-template-zero-is-written-as-a-typed-literal.md.
-            HeldAct::Number(value) => match props::typed_formula(slot, value, unit) {
+            HeldAct::Number(value) => match props::typed_literal(dimension, value, unit) {
                 Ok(literal) => typed = Some(HeldEntry::Literal(literal)),
                 Err(error) => notices.push(frame::refusal_message_untargeted(
                     &crate::session::Refusal::Dimension(error),
@@ -337,6 +347,8 @@ struct HeldArgs<'d, 'o> {
     /// The loop's index in the draft.
     index: usize,
     notation: Notation,
+    /// The units a row added after the last is written in.
+    next_notation: Notation,
     theme: Theme,
     /// Per held row, each argument's row as the draft holds it.
     rows: Vec<Vec<(StepArg, SlotRow)>>,
@@ -361,6 +373,10 @@ struct HeldArgs<'d, 'o> {
 impl ArgDoors for HeldArgs<'_, '_> {
     fn notation(&self) -> Notation {
         self.notation
+    }
+
+    fn next_notation(&self) -> Notation {
+        self.next_notation
     }
 
     fn field(
@@ -426,17 +442,16 @@ impl ArgDoors for HeldArgs<'_, '_> {
     fn under(&mut self, ui: &mut egui::Ui, row: usize) {
         // Said once, here, under the row: the committed slot's doors
         // below say no refusal of their own.
-        let said = self
-            .standing
-            .as_ref()
-            .filter(|(at, ..)| *at == row)
-            .and_then(|(_, arg, _, why)| {
-                // The argument's own role says its dimension.
-                Some(refusal_words(why.as_ref()?, arg.dimension()))
-            });
+        let said = self.standing.as_ref().filter(|(at, ..)| *at == row);
         super::hold::block(ui, ("refused", self.node, self.index, row), |ui| {
-            if let Some(said) = said {
-                crate::widgets::message_toned(ui, said, &self.theme, frame::Tone::Actionable);
+            if let Some((_, arg, _, why)) = said {
+                // The argument's own role says its dimension.
+                super::properties::standing_note(
+                    ui,
+                    &self.theme,
+                    (why.as_ref())
+                        .map(|why| super::properties::standing_words(why, arg.dimension())),
+                );
             }
         });
         let rows = self.slot_rows(row);
@@ -474,22 +489,6 @@ impl HeldArgs<'_, '_> {
     }
 }
 
-/// **Why a held field's text is refused**, in the words a slot row's
-/// field says it in: a parse refusal as [`super::properties::refused_words`]
-/// puts it for `dimension`, any other as the refusal's sentence.
-fn refusal_words(
-    refusal: &crate::session::Refusal,
-    dimension: pncad::document::Dimension,
-) -> String {
-    match refusal {
-        crate::session::Refusal::Parse(error) => super::properties::refused_words(
-            &crate::session::ParseRefusal(error.clone()),
-            dimension,
-        ),
-        other => crate::shown(other),
-    }
-}
-
 /// **What the edit door's fields hand the pane**, beside the op a
 /// change forms. The refused text standing in a field lives with the slot
 /// door's (`Drafts::expr_target` and `Drafts::expr_text`): the pane
@@ -516,6 +515,9 @@ pub(crate) struct FieldNews {
     /// The step (loop, place) the picture lights on the drawn loop: the
     /// one being edited, else the one whose row the pointer is over.
     pub(crate) lit: Option<(usize, usize)>,
+    /// A text to enter again, at the argument as the person reads it: in,
+    /// once the variable it was refused for is declared.
+    pub(crate) again: Option<(SlotId, String)>,
     /// The field the refused text stands in, where it was drawn this
     /// frame: whose Escape is that text's own.
     pub(crate) standing_field: Option<egui::Id>,
@@ -577,6 +579,9 @@ pub(crate) fn edit_door_ui(
         }
     }
     ui.label(format!("profile {}", crate::nodes::name_of(landed, node)));
+    // Above the loops, which are added at the list's end: pressed again on
+    // the same spot, it adds another.
+    let added = add_loop_row(ui);
     let loops = edit.loops().len();
     // Whether the draft is ahead of the landed run: it holds what the
     // document does not, or the run that answers the document is owed.
@@ -614,20 +619,21 @@ pub(crate) fn edit_door_ui(
         // no loops is the empty region. The loop's number only where
         // there is more than one: "loop 0" over the only loop is a
         // number with nothing to tell apart.
-        ui.horizontal(|ui| {
-            if loops > 1 {
-                ui.label(format!("loop {index}"));
-            }
-            // The loop's own, not its place's: the next loop moves up
-            // to the place of the one removed. A loop with no committed
-            // step goes by its number in the draft.
-            let own = loop_keys[index].ok_or(edit.loop_number(index));
-            let removes = crate::widgets::losing(ui, "remove loop", (node, own), |ui| {
-                ui.button(REMOVE_LOOP).clicked()
+        // The loop's own, not its place's: the next loop moves up to the
+        // place of the one removed. A loop with no committed step goes by
+        // its number in the draft.
+        let own = (node, loop_keys[index].ok_or(edit.loop_number(index)));
+        super::hold::block(ui, ("loop", node, index), |ui| {
+            ui.horizontal(|ui| {
+                if loops > 1 {
+                    ui.label(loop_name(index));
+                }
+                let removes =
+                    crate::widgets::losing(ui, "remove loop", own, |ui| ui.button(REMOVE_LOOP));
+                if removes {
+                    removed = Some(index);
+                }
             });
-            if removes {
-                removed = Some(index);
-            }
         });
         let salt = format!("edit_{}_{index}", node.full());
         let held_rows = edit.loops()[index]
@@ -675,6 +681,7 @@ pub(crate) fn edit_door_ui(
             node,
             index,
             notation,
+            next_notation: edit.authored_notation(notation),
             theme,
             rows: held_rows,
             committed,
@@ -721,7 +728,7 @@ pub(crate) fn edit_door_ui(
         let whole = landed_builds(session, edit, index, ahead);
         if let Some(row) = step_rows_ui(
             ui,
-            (&salt, within),
+            (&salt, egui::Id::new(own), within),
             (tol, whole),
             &mut args,
             &mut list,
@@ -729,7 +736,9 @@ pub(crate) fn edit_door_ui(
         ) {
             rows.push((index, row));
         }
-        if focus.focus.is_none() && news.focus.is_some_and(|(at, _)| at == index) {
+        if let Some(step) = focus.focus {
+            news.focus = Some((index, step));
+        } else if news.focus.is_some_and(|(at, _)| at == index) {
             news.focus = None;
         }
         if let Some(row) = focus.held {
@@ -743,7 +752,7 @@ pub(crate) fn edit_door_ui(
                 .then(|| closing_row(&shown))
                 .flatten()
                 .filter(|_| {
-                    ui.button(format!("Close loop {index} at its start"))
+                    ui.button(format!("Close {} at its start", loop_name(index)))
                         .on_hover_text(CLOSE_HOVER)
                         .clicked()
                 })
@@ -775,7 +784,6 @@ pub(crate) fn edit_door_ui(
             }
         }
     }
-    let added = add_loop_row(ui);
     // Any change to the draft releases a refused text standing in a
     // field: the rows it was typed among may move.
     if !written.is_empty() || !rows.is_empty() || removed.is_some() || added.is_some() {
@@ -788,6 +796,12 @@ pub(crate) fn edit_door_ui(
     let committed = props::slot_rows(session.committed_doc(), node);
     let noted = |slot: SlotId| committed.iter().find(|row| row.slot == slot)?.unit;
     let mut faults = Vec::new();
+    if typed.is_empty()
+        && let Some((SlotId::Profile { loop_, step, arg }, text)) = news.again.take()
+        && let (Ok(loop_), Ok(row)) = (usize::try_from(loop_), usize::try_from(step))
+    {
+        typed.push(((loop_, row), arg, HeldEntry::Text(text)));
+    }
     for (at, step) in written {
         match edit.write_step(at, step, notation, &noted) {
             Ok(()) => edit.changed(),
@@ -889,7 +903,8 @@ pub(crate) fn edit_door_ui(
         // for the rest, so the pane and the node's status say one
         // refusal alike.
         let told = pncad::document::failure_notation(landed, node, None).over(notation);
-        preview_verdict(ui, theme, told, preview);
+        let adds = |loop_| adds_step(edit.rows(loop_));
+        preview_verdict(ui, theme, told, preview, &adds);
         if let Some(refusal) = edit.pen_order() {
             let sentence = format!("{PENDING} the step order — {refusal}");
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
@@ -1160,6 +1175,12 @@ pub(crate) const PEN_UNDRAWN: &str = "a step reads a trace or runs to a coordina
     heading, which only an evaluation lowers: the viewport shows the profile as the document has \
     it";
 
+/// **What a loop is called**, on its header row, on the picture and in a
+/// refusal: its place in the program, from zero.
+pub(crate) fn loop_name(index: usize) -> String {
+    format!("loop {index}")
+}
+
 /// The button that drops a loop, on its loop's header row.
 pub(crate) const REMOVE_LOOP: &str = "Remove loop";
 
@@ -1263,18 +1284,31 @@ fn drivers_hold(
 /// and how loud it says it are decided once, on the value. A drawn,
 /// valid preview has no verdict; the loop count under it is state, and
 /// stays a weak label.
+///
+/// A loop that is not closed is said with the button that writes its next
+/// row ([`ADD_STEP`]), where `adds` answers that it can be pressed.
 pub(crate) fn preview_verdict(
     ui: &mut egui::Ui,
     theme: Theme,
     notation: Notation,
     preview: Option<&Result<ProfilePreview, PreviewError>>,
+    adds: &dyn Fn(usize) -> bool,
 ) {
     let Some(preview) = preview else {
         return;
     };
+    let way_on = |loop_: Option<usize>| match loop_ {
+        Some(loop_) if adds(loop_) => {
+            format!(" ({ADD_STEP:?}, under its rows, writes the next one)")
+        }
+        _ => String::new(),
+    };
     let (sentence, tone) = match preview {
         Ok(drawn) => match drawn.hold() {
-            Some(hold) => (hold.told_in(notation).to_string(), hold.tone()),
+            Some(hold) => (
+                format!("{}{}", hold.told_in(notation), way_on(hold.not_closed())),
+                hold.tone(),
+            ),
             None => {
                 match drawn.loops.len() {
                     0 => ui.weak(NO_LOOPS),
@@ -1284,7 +1318,11 @@ pub(crate) fn preview_verdict(
             }
         },
         Err(error) if error.is_unfinished() => (
-            format!("{}; {NOTHING_DRAWN_YET}", error.told_in(notation)),
+            format!(
+                "{}{}; {NOTHING_DRAWN_YET}",
+                error.told_in(notation),
+                way_on(error.not_closed())
+            ),
             error.tone(),
         ),
         Err(error) => (error.told_in(notation).to_string(), error.tone()),
@@ -1342,9 +1380,10 @@ impl StepRow {
     }
 }
 
-/// **The path editor's step list**: one row per step, plus the
-/// control that starts a list with none — the list the profile editor
-/// draws for each loop.
+/// **The path editor's step list**: one row per step, and under them
+/// the controls of the whole list, `Clear` and, while the chain is open,
+/// [`ADD_STEP`] — the list the profile editor draws for each loop, whose
+/// own identity `of` is.
 ///
 /// **The list's shape is the caller's to change.** Fields write their
 /// numbers in place; a row inserted, removed, moved or re-verbed, or
@@ -1380,6 +1419,11 @@ impl StepRow {
 /// ([`StepRow::Blank`]) has none: it is no step of the program, so the
 /// rows after it keep the numbers the program gives their steps.
 ///
+/// **`Add step` makes the chain's next step** ([`next_step`]): the last
+/// step's verb again, else a line, where the tip takes it, its numbers
+/// placed as a picked verb's are; its first number takes the keyboard.
+/// Where neither verb can follow, it adds a row with no verb.
+///
 /// **Insert adds a row with no verb yet**, and picking its verb makes
 /// it a step whose numbers are placed where the row stands
 /// ([`sketch::placed_step`]): a leg in the middle of a loop bends out
@@ -1396,7 +1440,9 @@ impl StepRow {
 /// own transition table ([`sketch::admits_at`]) and, for an arc spec,
 /// off its dispatcher's forms — both projected from the declarations
 /// the replay runs, so the editor keeps no copy of the lattice. A verb
-/// picked lands in the first arc form its row takes.
+/// picked lands in the first arc form its row takes; one that takes the
+/// place of another verb keeps the numbers both have, in that verb's
+/// form where the row takes it.
 ///
 /// Rows shown as written ([`StepRow::Written`]) keep their handle. The
 /// tip after one is the evaluation's, so a row past one has no tip
@@ -1408,11 +1454,12 @@ impl StepRow {
 /// step being edited. `rows.lit` is set to that step, else to the step
 /// whose row the pointer is over: the step the viewport lights.
 /// `rows.focus` is a step to bring into view and put the keyboard in
-/// (a segment clicked in the viewport); it is taken once done.
+/// (a segment clicked in the viewport, a step just added); it is taken
+/// once done, and left at the step that [`ADD_STEP`] makes.
 #[must_use = "a row edit the caller drops is a gesture that did nothing"]
 pub(crate) fn step_rows_ui(
     ui: &mut egui::Ui,
-    (salt, within): (&str, Option<[[f64; 2]; 2]>),
+    (salt, of, within): (&str, egui::Id, Option<[[f64; 2]; 2]>),
     (tol, whole): (Tol, WholeBuilds),
     args: &mut dyn ArgDoors,
     steps: &mut [StepRow],
@@ -1462,6 +1509,8 @@ pub(crate) fn step_rows_ui(
             StepRow::Written(..) | StepRow::Blank => None,
         })
         .collect();
+    let listed_blank: Vec<bool> = steps.iter().map(StepRow::is_blank).collect();
+    let steps_held = listed_blank.iter().filter(|blank| !**blank).count();
     let written_at = steps
         .iter()
         .position(|row| matches!(row, StepRow::Written(..)))
@@ -1492,6 +1541,15 @@ pub(crate) fn step_rows_ui(
         move_refused(judged_rows, (from, to), (now, built), tol)
     };
     let last = steps.len().saturating_sub(1);
+    // Whether row `index` closes the loop, so nothing follows it. What a
+    // step shown as written does is the evaluation's to say: a path that
+    // built whole, one such row in it, closed.
+    let closes = |index: usize| {
+        let ends = (places[index] + 1).min(viewed.len());
+        !listed_blank[index]
+            && (tips.get(ends).copied().flatten() == Some(TipState::Closed)
+                || index == last && whole == Some(WholeBuilds::All))
+    };
     let list = egui::Id::new((salt, "step_rows"));
     // The held widget, and whether it has been drawn yet this pass:
     // the row it is first drawn in is the one it sits in.
@@ -1658,17 +1716,12 @@ pub(crate) fn step_rows_ui(
                     (None, None) => {}
                 }
             }
-            // Nothing follows a loop's close, so its row offers no insert
-            // after it.
             let written = matches!(steps[index], StepRow::Written(..));
-            let closes = !blank
-                && tips.get((place + 1).min(viewed.len())).copied().flatten()
-                    == Some(TipState::Closed);
             let doors = values || (written && args.written_doors(place));
             let menu = step_menu_ui(
                 &handle,
                 egui::Id::new((salt, "step_menu", index)),
-                (index, last, closes),
+                (index, last, closes(index)),
                 &move_refusal,
                 doors.then_some((&mut *args, place)),
             );
@@ -1688,27 +1741,90 @@ pub(crate) fn step_rows_ui(
         }
     }
     rows.lit = rows.held.or(hovered);
-    let empty = steps.is_empty();
-    let whole = own_row(ui, (salt, empty), |ui| {
-        ui.set_min_height(ui.spacing().interact_size.y);
-        // **"Add step" only when there is no row to insert after.**
-        // Once the list has rows, every row's menu inserts after it
-        // — the last row's being the append — so a second control
-        // at the bottom would be the same move spelled twice.
-        if steps.is_empty() {
-            ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
-        } else {
-            crate::widgets::losing(ui, "clear", salt, |ui| ui.button("Clear").clicked())
-                .then_some(RowEdit::Clear)
-        }
+    let open = steps.is_empty() || !closes(last);
+    let waits = steps
+        .last()
+        .is_some_and(StepRow::is_blank)
+        .then_some(STEP_WAITS_FOR_A_VERB);
+    let foot = super::hold::block(ui, (salt, "foot"), |ui| {
+        own_row(ui, (salt, "foot"), |ui| {
+            // `Clear` first and never missing, so that neither a chain that
+            // closes nor one that is cleared moves a control.
+            ui.horizontal(|ui| {
+                let cleared = crate::widgets::losing(ui, "clear", of, |ui| {
+                    let clear = ui.add_enabled(!steps.is_empty(), egui::Button::new("Clear"));
+                    clear.on_disabled_hover_text(NOTHING_TO_CLEAR)
+                });
+                let added = open
+                    && crate::widgets::gated_button(ui, egui::Button::new(ADD_STEP), waits, None);
+                (cleared, added)
+            })
+            .inner
+        })
     });
-    edit.or(whole)
+    let foot = match foot {
+        (true, _) => Some(RowEdit::Clear),
+        (false, true) => {
+            let step = (viewed.len() == steps_held)
+                .then(|| {
+                    let tip = tips.last().copied().flatten();
+                    next_step(&viewed, tip, within, args.next_notation(), tol)
+                })
+                .flatten();
+            Some(match step {
+                Some(step) => {
+                    if edit.is_none() {
+                        rows.focus = Some(steps_held);
+                    }
+                    let at = steps.len();
+                    RowEdit::Insert { at, step }
+                }
+                None => RowEdit::Blank(steps.len()),
+            })
+        }
+        (false, false) => None,
+    };
+    edit.or(foot)
+}
+
+/// **Whether [`ADD_STEP`] can be pressed under an open chain of `rows`**:
+/// not while the last has no verb ([`STEP_WAITS_FOR_A_VERB`]).
+fn adds_step(rows: &[Row]) -> bool {
+    rows.last() != Some(&Row::Blank)
+}
+
+/// **The step that [`ADD_STEP`] writes after `steps`**, whose tip is `tip`,
+/// placed as a picked verb's is: one of the last step's own verb, so a
+/// polygon's corner is one press and its two numbers; else a line to a
+/// point, which is what follows a start. The line is also what follows
+/// where the last verb's step would be refused and the line would not.
+///
+/// `None` where the tip takes neither, or is not known (a step before it
+/// is refused): the person picks.
+fn next_step(
+    steps: &[Step<f64>],
+    tip: Option<TipState>,
+    within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
+    tol: Tol,
+) -> Option<Step<f64>> {
+    let tip = tip?;
+    let ways: Vec<Step<f64>> = [steps.last()?.verb(), Verb::LineTo]
+        .into_iter()
+        .filter(|&verb| sketch::admits_at(Some(tip), verb).is_ok())
+        .map(|verb| {
+            sketch::placed_step((verb, Some(tip)), None, (steps, &[]), within, notation, tol)
+        })
+        .collect();
+    let clean = |step: &&Step<f64>| sketch::stands_clean(&[steps, &[**step]].concat(), tol);
+    ways.iter().find(clean).or(ways.first()).copied()
 }
 
 /// **The step a verb picked in row `index`'s menu makes**: a fresh
 /// step of `verb` at `state`, its numbers placed between the steps
 /// either side of the row's own ([`sketch::placed_step`]) — a blank
-/// row's step goes in between `viewed`'s, a step row's is replaced.
+/// row's step goes in between `viewed`'s, a step row's is replaced and
+/// keeps the numbers both verbs have.
 fn reverb(
     (index, verb, state): (usize, Verb, Option<TipState>),
     (viewed, place, blank): (&[Step<f64>], usize, bool),
@@ -1721,8 +1837,8 @@ fn reverb(
     RowEdit::Replace {
         index,
         step: sketch::placed_step(
-            verb,
-            state,
+            (verb, state),
+            viewed[place..after].first(),
             (&viewed[..place], &viewed[after..]),
             within,
             notation,
@@ -1772,9 +1888,15 @@ fn step_menu_ui(
                 true => Some(STEP_IS_LAST.to_owned()),
                 false => move_refusal(index, index + 1),
             };
+            let inserts = act(ui, INSERT_AFTER, after);
+            let removes =
+                crate::widgets::losing(ui, "remove step", id, |ui| ui.button(REMOVE_STEP));
+            if removes {
+                ui.close();
+            }
             let edit = [
-                act(ui, INSERT_AFTER, after).then_some(RowEdit::Blank(index + 1)),
-                act(ui, REMOVE_STEP, None).then_some(RowEdit::Remove(index)),
+                inserts.then_some(RowEdit::Blank(index + 1)),
+                removes.then_some(RowEdit::Remove(index)),
                 act(ui, MOVE_EARLIER, earlier.as_deref()).then(|| RowEdit::Move(index, index - 1)),
                 act(ui, MOVE_LATER, later.as_deref()).then(|| RowEdit::Move(index, index + 1)),
             ]
@@ -1972,6 +2094,15 @@ struct RowDrag {
     index: usize,
 }
 
+/// The button that adds a chain's next step, under its last row.
+pub(crate) const ADD_STEP: &str = "Add step";
+
+/// Why [`ADD_STEP`] is not live under a row with no verb.
+const STEP_WAITS_FOR_A_VERB: &str = "pick the last row's verb first";
+
+/// Why `Clear` is not live on a loop with no rows.
+const NOTHING_TO_CLEAR: &str = "the loop has no steps";
+
 /// What a row with no verb yet shows in its verb menu.
 pub(crate) const PICK_A_VERB: &str = "pick a verb";
 
@@ -2027,7 +2158,6 @@ pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
         && crate::widgets::losing(ui, "discard", (), |ui| {
             ui.button(DISCARD)
                 .on_hover_text("drop the pending changes and show it as the document has it")
-                .clicked()
         })
 }
 
@@ -2058,7 +2188,7 @@ mod tests {
             let mut focus = super::RowsFocus::default();
             let _ = super::step_rows_ui(
                 ui,
-                ("held", None),
+                ("held", egui::Id::new("held"), None),
                 (pncad::geom_core::Tol::witness(), super::WholeBuilds::All),
                 &mut crate::widgets::WrittenIn(crate::props::Notation::CANONICAL),
                 &mut rows,
@@ -2070,6 +2200,285 @@ mod tests {
             held,
             vec![None, None, Some(2)],
             "laid out, clicked, then held: {painted}"
+        );
+    }
+
+    /// How `steps` stand alone under the preview: 0 clean or still open,
+    /// 1 invalid, 2 refused.
+    fn review_stands(steps: &[Step<f64>]) -> u8 {
+        let tol = Tol::witness();
+        match sketch::preview(sketch::profile_plane(), &[steps.to_vec()], tol, 1.0e-4) {
+            Err(error) if error.is_unfinished() => 0,
+            Err(_) => 2,
+            Ok(drawn) => match drawn.hold() {
+                None | Some(PreviewHold::OpenChain(_) | PreviewHold::Unfinished(_)) => 0,
+                Some(PreviewHold::Invalid(_)) => 1,
+                Some(PreviewHold::Refusal(_)) => 2,
+            },
+        }
+    }
+
+    /// **Review: `Add step` writes no step that is refused where a line
+    /// would have been taken**, after every clean open chain of placed
+    /// verbs, up to three past `start at`.
+    #[test]
+    fn review_add_step_writes_nothing_refused_where_a_line_is_taken() {
+        let tol = Tol::witness();
+        let place = |verb, tip, before: &[Step<f64>]| {
+            sketch::placed_step(
+                (verb, tip),
+                None,
+                (before, &[]),
+                None,
+                Notation::DEFAULT,
+                tol,
+            )
+        };
+        let mut chains = vec![vec![Step::At(Point2::new(0.0, 0.0))]];
+        let (mut bad, mut tried) = (Vec::new(), 0);
+        for depth in 0..3 {
+            let mut grown = Vec::new();
+            for chain in &chains {
+                let tip = sketch::tip_state_at(chain, chain.len(), tol);
+                for &verb in Verb::ALL {
+                    if tip.is_none() || sketch::admits_at(tip, verb).is_err() {
+                        continue;
+                    }
+                    let mut next = chain.clone();
+                    next.push(place(verb, tip, chain));
+                    let after = sketch::tip_state_at(&next, next.len(), tol);
+                    if review_stands(&next) != 0 || matches!(after, None | Some(TipState::Closed)) {
+                        continue;
+                    }
+                    let notation = Notation::DEFAULT;
+                    if let Some(step) = super::next_step(&next, after, None, notation, tol) {
+                        tried += 1;
+                        let with = |step| [&next[..], &[step]].concat();
+                        let line = sketch::admits_at(after, Verb::LineTo).is_ok()
+                            && review_stands(&with(place(Verb::LineTo, after, &next))) == 0;
+                        if review_stands(&with(step)) != 0 && line {
+                            bad.push(format!("{:?}", with(step)));
+                        }
+                    }
+                    grown.push(next);
+                }
+            }
+            if depth < 2 {
+                chains = grown;
+            }
+        }
+        assert!(tried > 20, "premise: {tried}");
+        assert!(
+            bad.is_empty(),
+            "{} of {tried}:\n{}",
+            bad.len(),
+            bad.join("\n")
+        );
+    }
+
+    /// The arcs a step draws.
+    fn review_arcs(step: &Step<f64>) -> Vec<pncad::profile::ArcData<f64>> {
+        match *step {
+            Step::ArcTo(spec) | Step::FilletArc { spec, .. } | Step::ArcFillet { spec, .. } => {
+                vec![spec]
+            }
+            Step::ArcFilletArc { spec, spec2, .. } => vec![spec, spec2],
+            _ => vec![],
+        }
+    }
+
+    /// **Review: an arc whose verb is changed still turns the way it
+    /// did**: its centre, end and radius are kept, so its side is too.
+    #[test]
+    fn review_a_changed_verb_keeps_the_way_an_arc_turns() {
+        use pncad::geom_core::ArcSweep;
+        use pncad::profile::{ArcData, ArcSide};
+        let tol = Tol::witness();
+        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let target = Target::Point(Point2::new(0.02, 0.02));
+        let mut turned = Vec::new();
+        for spec in [
+            ArcData::Center {
+                c: Point2::new(0.02, 0.01),
+                winding: ArcSweep::Cw,
+                target,
+            },
+            ArcData::Center {
+                c: Point2::new(0.02, 0.01),
+                winding: ArcSweep::Ccw,
+                target,
+            },
+            ArcData::Radius {
+                r: 0.01,
+                side: ArcSide::Left,
+            },
+            ArcData::Radius {
+                r: 0.01,
+                side: ArcSide::Right,
+            },
+            ArcData::Bulge { target, b: 0.4 },
+            ArcData::Bulge { target, b: -0.4 },
+        ] {
+            let was = [
+                Step::ArcTo(spec),
+                Step::ArcFillet {
+                    spec,
+                    radius: 0.001,
+                },
+                Step::FilletArc {
+                    radius: 0.001,
+                    spec,
+                },
+            ];
+            for was in was {
+                for verb in [
+                    Verb::ArcTo,
+                    Verb::ArcFillet,
+                    Verb::FilletArc,
+                    Verb::ArcFilletArc,
+                ] {
+                    let state = sketch::tip_state_at(&before, before.len(), tol);
+                    if verb == was.verb() || sketch::admits_at(state, verb).is_err() {
+                        continue;
+                    }
+                    let now = sketch::placed_step(
+                        (verb, state),
+                        Some(&was),
+                        (&before, &[]),
+                        None,
+                        Notation::DEFAULT,
+                        tol,
+                    );
+                    // The arc that ends the step, unless it opened it.
+                    let at =
+                        usize::from(was.verb() != Verb::ArcFillet && verb == Verb::ArcFilletArc);
+                    let kept = review_arcs(&now)[at];
+                    if kept.mode() == spec.mode() && format!("{kept:?}") != format!("{spec:?}") {
+                        turned.push(format!("{} -> {verb:?}: {spec:?} -> {kept:?}", was.verb()));
+                    }
+                }
+            }
+        }
+        assert!(
+            turned.is_empty(),
+            "{}:\n{}",
+            turned.len(),
+            turned.join("\n")
+        );
+    }
+
+    /// **Review: an arc about a centre whose end is switched to the start
+    /// is no worse than main's**, which placed the centre again.
+    #[test]
+    fn review_an_arcs_end_switched_to_the_start_still_builds() {
+        use pncad::geom_core::ArcSweep;
+        use pncad::profile::ArcData;
+        let tol = Tol::witness();
+        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let (mut bad, mut tried) = (Vec::new(), 0);
+        for winding in [ArcSweep::Ccw, ArcSweep::Cw] {
+            let spec = |target| {
+                Step::ArcTo(ArcData::Center {
+                    c: Point2::new(0.01, 0.0),
+                    winding,
+                    target,
+                })
+            };
+            // A quarter turn from (20, 0) to (10, 10), about (10, 0).
+            let was = spec(Target::Point(Point2::new(0.01, 0.01)));
+            let mut with = before.to_vec();
+            with.push(was);
+            if review_stands(&with) != 0 {
+                eprintln!("{winding:?}: not a premise");
+                continue;
+            }
+            tried += 1;
+            let now = sketch::replaced(
+                &was,
+                &spec(Target::Start),
+                (&before, &[]),
+                None,
+                Notation::DEFAULT,
+                tol,
+            )
+            .expect("the form moved");
+            with.pop();
+            with.push(now);
+            if review_stands(&with) != 0 {
+                bad.push(format!("{now:?}"));
+            }
+        }
+        assert!(tried > 0, "premise");
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    /// **Review: no arc form change is refused where placing the new form
+    /// afresh, as main did, builds**: a kept number costs no loop.
+    #[test]
+    fn review_no_form_change_is_refused_where_a_fresh_placing_builds() {
+        use pncad::geom_core::ArcSweep;
+        use pncad::profile::{ArcData, ArcMode, TargetKind};
+        let tol = Tol::witness();
+        let before = [Step::At(Point2::new(0.0, 0.0)), line_to(0.02, 0.0)];
+        let end = Target::Point(Point2::new(0.016, 0.012));
+        let (mut bad, mut tried) = (Vec::new(), 0);
+        let centre = Point2::new(0.012, 0.004);
+        for spec in [
+            ArcData::Center {
+                c: centre,
+                winding: ArcSweep::Ccw,
+                target: end,
+            },
+            ArcData::Bulge {
+                target: end,
+                b: 0.4,
+            },
+            ArcData::Via {
+                q: Point2::new(0.021, 0.006),
+                target: end,
+            },
+        ] {
+            let was = Step::ArcTo(spec);
+            let stands = |step| review_stands(&[&before[..], &[step]].concat());
+            assert_eq!(stands(was), 0, "premise: {spec:?}");
+            for mode in [
+                ArcMode::Center,
+                ArcMode::Bulge,
+                ArcMode::Via,
+                ArcMode::Radius,
+            ] {
+                for kind in [TargetKind::Point, TargetKind::Start] {
+                    let mut to = if mode == spec.mode() {
+                        spec
+                    } else {
+                        sketch::fresh_arc(mode)
+                    };
+                    if let Some(at) = to.target_mut()
+                        && at.kind() != kind
+                    {
+                        *at = sketch::fresh_target(kind);
+                    }
+                    let to = Step::ArcTo(to);
+                    let around = (&before[..], &[][..]);
+                    let Some(now) =
+                        sketch::replaced(&was, &to, around, None, Notation::DEFAULT, tol)
+                    else {
+                        continue;
+                    };
+                    let main = sketch::placed(to, None, around, None, Notation::DEFAULT, tol);
+                    tried += 1;
+                    if stands(main) == 0 && stands(now) != 0 {
+                        bad.push(format!("{spec:?}; now {now:?}; a fresh one {main:?}"));
+                    }
+                }
+            }
+        }
+        assert!(tried > 5, "premise: {tried}");
+        assert!(
+            bad.is_empty(),
+            "{} of {tried}:\n{}",
+            bad.len(),
+            bad.join("\n")
         );
     }
 
@@ -2086,7 +2495,7 @@ mod tests {
             steps.iter().copied().map(super::StepRow::Step).collect();
         let edit = super::step_rows_ui(
             ui,
-            (salt, None),
+            (salt, eframe::egui::Id::new(salt), None),
             (tol, super::WholeBuilds::All),
             args,
             &mut rows,
@@ -2189,7 +2598,7 @@ mod tests {
         // **The chord ladder closes the "pick another rung" escape,
         // for any regular polygon and not just this one.** Where the
         // sagitta falls below ε the pieces read as chords, and the
-        // `chord_side` ladder over the polygon's own vertices is
+        // `profile::Gate::ChordSide` ladder over the polygon's own vertices is
         // dⱼ = r(cos(π/n) − cos((2j+1)π/n)): it starts at d₁ = 8s
         // (exactly 8 in the small-angle limit, 7.99994 at n = 1025),
         // climbs with consecutive ratio (j + 2)/j ≤ 3, and tops out
@@ -2201,7 +2610,7 @@ mod tests {
         // "nearest rung is 8s, still under K·ε" step fails outright
         // while at K ≤ 3 the ladder can step over the band. Below
         // r ≈ 1.6e3·ε the chord 2r·sin(π/n) is itself in band or under
-        // ε and `vertex_separation` answers before the ladder does.
+        // ε and `profile::Gate::VertexSeparation` answers before the ladder does.
         //
         // **What guards this.** The claim the literal makes — that the
         // radius clears both walls — is guarded by the row itself: a
@@ -2332,7 +2741,7 @@ mod tests {
         let written = painted_while_hovering("line to as written", 0, |ui| {
             let _hovered_only = super::step_rows_ui(
                 ui,
-                ("probe", None),
+                ("probe", egui::Id::new("probe"), None),
                 (Tol::witness(), super::WholeBuilds::All),
                 &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                 &mut rows,
@@ -2484,7 +2893,7 @@ mod tests {
             |ui| {
                 edits.extend(super::step_rows_ui(
                     ui,
-                    ("probe", None),
+                    ("probe", egui::Id::new("probe"), None),
                     (Tol::witness(), super::WholeBuilds::All),
                     &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                     &mut rows,
@@ -2692,7 +3101,8 @@ mod tests {
     /// What [`preview_verdict`] painted for `preview`.
     fn drawn(preview: &Result<ProfilePreview, PreviewError>) -> (Vec<Landed>, Voices) {
         landed_voiced(&Theme::DEFAULT, |ui, theme| {
-            preview_verdict(ui, *theme, crate::props::Notation::DEFAULT, Some(preview));
+            let notation = crate::props::Notation::DEFAULT;
+            preview_verdict(ui, *theme, notation, Some(preview), &|_| false);
         })
     }
 
@@ -3884,6 +4294,45 @@ mod tests {
             assert!(out.refusal.is_none(), "{:?}", out.refusal);
         }
         (session, profile, driven)
+    }
+
+    /// **A verb changed on a row keeps the variable that a number both
+    /// verbs have reads**: the hole's first side, whose end reads `w`,
+    /// made an arc, ends where it did and still reads `w`.
+    ///
+    /// Red where the new step is written fresh, its end at `w`'s number.
+    #[test]
+    fn a_changed_verb_keeps_the_variable_a_shared_number_reads() {
+        use pncad::document::StepArg;
+        let tol = Tol::witness();
+        let (session, profile, _) = three_loop_plate();
+        let mut drafts = Drafts::default();
+        let edit = drafts
+            .profile_edit(session.committed_doc(), profile)
+            .expect("held");
+        let end = |edit: &crate::drafts::ProfileEdit| -> Vec<_> {
+            (edit.loops()[2][1].args().into_iter())
+                .filter(|(arg, _)| matches!(arg, StepArg::TargetX | StepArg::TargetY))
+                .collect()
+        };
+        let was = end(edit);
+        assert!(was[0].1.literal_value().is_none(), "the end reads `w`");
+        let steps = edit
+            .shapes(session.committed_doc(), tol)
+            .expect("every step has a view")
+            .remove(2);
+        let state = sketch::tip_state_at(&steps, 1, tol);
+        let picked = super::reverb(
+            (1, Verb::ArcTo, state),
+            (&steps, 1, false),
+            None,
+            Notation::CANONICAL,
+            tol,
+        );
+        edit.edit_row(2, picked, Notation::CANONICAL)
+            .expect("finite");
+        assert_eq!(edit.loops()[2][1].verb(), Some(Verb::ArcTo));
+        assert_eq!(end(edit), was, "as it was written");
     }
 
     /// The step ids of `profile`'s loops, as `session` holds them.
@@ -5170,10 +5619,15 @@ mod tests {
         drafts
             .profile_edit(session.committed_doc(), profile)
             .expect("held")
+            .edit_row(0, crate::drafts::RowEdit::Blank(4), mm)
+            .expect("a blank row makes no step");
+        drafts
+            .profile_edit(session.committed_doc(), profile)
+            .expect("held")
             .edit_row(
                 0,
-                crate::drafts::RowEdit::Insert {
-                    at: 4,
+                crate::drafts::RowEdit::Replace {
+                    index: 4,
                     step: Step::LineTo(Target::Point(Point2::new(-0.002, 0.005))),
                 },
                 mm,
@@ -5611,7 +6065,7 @@ mod tests {
             painted_while_hovering_opened_nth((GLYPH_HANDLE, nth), target, 0, |ui| {
                 let _hovered_only = super::step_rows_ui(
                     ui,
-                    ("probe", None),
+                    ("probe", egui::Id::new("probe"), None),
                     (Tol::witness(), super::WholeBuilds::All),
                     &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                     &mut rows,

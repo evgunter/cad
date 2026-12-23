@@ -565,8 +565,8 @@ fn holds_until_parting(
 /// spin was set from its frames at `Sym`, which decides no renormalized
 /// axis. Validation stopped reading an adjacent line pair's
 /// shared vertex (`profile::seg`'s `line_line`): the four corners, on
-/// both builds, lost 16 each of `chord_side`, `line_span` and
-/// `contact_at_shared_vertex`, so 48 fewer decisions are compared
+/// both builds, lost 16 each of `profile::Gate::ChordSide`, `profile::Gate::LineSpan` and
+/// `profile::Gate::ContactAtSharedVertex`, so 48 fewer decisions are compared
 /// before the parting, at every ε row. The checks paired do not move.
 /// Fewer of the margins moved and re-valued: at the default ε 1994 ->
 /// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955
@@ -626,6 +626,11 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// (choice or check) of the step that certifies the edge: measured, 51 of
 /// the boss's asks before the parting are choices and 42 checks, where
 /// the plate's split 78 and 78.
+///
+/// Six more compared since PR 10043 (`2948 → 2954`): the boss's circle is
+/// drawn as three arcs, and a loop of three asks whether the corner
+/// opposite each edge lies on it, for an arc its circle's side and its
+/// span (`profile::Gate::CircleSide` and `ArcSpan`, three each).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // The counts and floors are this row's since a point's rays left the
@@ -637,7 +642,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2948, 2540),
+        (2954, 2540),
         PerRow {
             at_1e6: 1968,
             at_1e9: 1873,

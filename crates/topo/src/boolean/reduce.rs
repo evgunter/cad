@@ -2035,6 +2035,8 @@ fn settle_in_plane<T: geom_brep::ScalarLanes>(
                 };
                 held_at_corners(y, lie.face, [(c0, p0, p1), (c1, p1, p0)], band)
             });
+            // This verdict is the answer's only record: a splice that dropped
+            // it would let two runs answer differently unseen.
             geom_core::k_stats::splice_superseded(log);
             let held = [w0, w1]
                 .into_iter()
@@ -4539,7 +4541,7 @@ pub(super) fn disagree() -> BooleanError {
 /// **Whether the swept span is an edge of `y`**: one whose two ends are
 /// the vertices of `y` at the span's ends and which the curve-pair
 /// reading reads as one curve with it over a run of positive length
-/// ([`geom_brep::curve_face::shares_a_run`]).
+/// ([`geom_brep::curve_pair::Meetings::shares_a_run`]).
 ///
 /// Its use rests on an edge of `y` meeting a face of `y` it does not
 /// bound at most at its own vertices. That is the boolean's
@@ -4570,7 +4572,7 @@ fn twin_edge<T: geom::StoresFoot>(
     [(_, pu), (_, pv)]: [End<T>; 2],
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_brep::curve_face::{BoundaryRefusal, shares_a_run};
+    use geom_brep::curve_face::BoundaryRefusal;
     use geom_brep::curve_pair::MeetKind;
     use geom_brep::curve_pair::{Span, meet};
     let vertex = |p| {
@@ -4609,7 +4611,7 @@ fn twin_edge<T: geom::StoresFoot>(
                 }
             },
         };
-        if !shares_a_run(&met) {
+        if !met.shares_a_run() {
             continue;
         }
         if [e.record().he_plus, e.record().he_minus]
@@ -5728,10 +5730,14 @@ fn spline_cross<T: crate::props::AtRestPolicy>(
 /// dual. A window the face may hold,
 /// and a crossing the door does not admit, are the lane's refusal:
 /// `escalated`'s where it was read in the band,
-/// [`BooleanError::SplineCrossingUnsettled`] otherwise. A composite
-/// the arm cannot form from the face
-/// ([`geom_brep::curve_pair::MeetFault::Unsupported`]: a frame or a meter
-/// that does not read) is the operand's invalid input.
+/// [`BooleanError::SplineCrossingUnsettled`] otherwise. A reading the
+/// kernel does not have
+/// ([`geom_brep::curve_pair::MeetFault::Unsupported`]) is the typed
+/// frontier, [`BooleanError::CurvedPierceUnsupported`], as in the plane and
+/// curved lanes: the operands are sound for all it says. A face whose own
+/// frame or meter does not read
+/// ([`geom_brep::curve_pair::MeetFault::SurfaceUnread`]) is the operand's
+/// invalid input.
 ///
 /// # Errors
 ///
@@ -5760,20 +5766,34 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         *refusal.borrow_mut() = Some(typed);
         Ok(SpanVerdict::Unsettled)
     };
+    let frontier = |trim| BooleanError::CurvedPierceUnsupported {
+        operand: x_is,
+        face,
+        edge: edge_key,
+        band,
+        trim,
+    };
     let refused = |why: CrossWhy| {
         refuse(match (why.diag(), why) {
             (
                 _,
                 CrossWhy::Method {
-                    fault: MeetFault::Unsupported { pose },
+                    fault: MeetFault::SurfaceUnread { datum },
                     ..
                 },
             ) => {
                 return Err(BooleanError::InvalidInput {
                     operand: x_is.other(),
-                    what: pose,
+                    what: datum,
                 });
             }
+            (
+                _,
+                CrossWhy::Method {
+                    fault: MeetFault::Unsupported { .. },
+                    ..
+                },
+            ) => frontier(None),
             (Some(diag), _) => escalated(diag),
             (
                 None,
@@ -5814,13 +5834,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
     let beside = |why| {
         refuse(match why {
             super::face_reading::TrimWhy::InBand(diag) => escalated(diag),
-            super::face_reading::TrimWhy::Unread(trim) => BooleanError::CurvedPierceUnsupported {
-                operand: x_is,
-                face,
-                edge: edge_key,
-                band,
-                trim: Some(trim),
-            },
+            super::face_reading::TrimWhy::Unread(trim) => frontier(Some(trim)),
         })
     };
     let span = geom_brep::curve_pair::Span::new(carrier, params);
@@ -7484,7 +7498,7 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
     let t = if let circle @ geom::Curve3::Circle(_) = curve.carrier() {
         let (t0, t1) = curve.params();
         match circle.on_carrier(p, geom::mid_param(t0, t1), band) {
-            Ok(geom::OnCarrier::On { t, .. }) => t,
+            Ok(geom::OnCarrier::On { t, .. }) => t.recorded(),
             // The caller placed the event ON this edge; a point
             // definitely off its carrier means two readings disagree,
             // which is a broken invariant, not a frontier.
@@ -12272,3 +12286,7 @@ mod beside_end_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "spline_blame_rows.rs"]
+mod spline_blame_rows;
