@@ -58,10 +58,10 @@ use geom_core::ladder::{Aborts, Answering, Refusal, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Line2, Margin, Point2, Sign};
 
 /// The signed distance of an edge's end from the other edge's line.
-const SIDE: &str = "outline_side";
+const OUTLINE_SIDE: &str = "outline_side";
 /// A distance along an edge: a point from an end, the length two edges run
 /// together, one run's signed length, or two cuts apart.
-const ALONG: &str = "outline_along";
+const OUTLINE_ALONG: &str = "outline_along";
 
 /// What [`interiors`] reads of two outlines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,7 +115,7 @@ impl<T: Decide> Edge<T> {
         let mut at = self.cuts.len();
         for (k, &c) in self.cuts.iter().enumerate() {
             // question-mark: not-a-search — a cut's place needs its order against each before it.
-            match decide(ALONG, Margin::of(height - c), band)? {
+            match decide(OUTLINE_ALONG, Margin::of(height - c), band)? {
                 Sign::Zero => return Ok(()),
                 Sign::Negative => {
                     at = k;
@@ -183,7 +183,7 @@ fn read_past<R>(read: impl FnOnce() -> Result<R, Indeterminate>) -> Result<R, In
 /// other reads.
 fn within<T: Decide>(ends: [T; 2], band: Band) -> Result<Option<Sign>, Indeterminate> {
     read_past(|| {
-        let ends = ends.map(|m| decide(ALONG, Margin::of(m), band));
+        let ends = ends.map(|m| decide(OUTLINE_ALONG, Margin::of(m), band));
         if ends.contains(&Ok(Sign::Negative)) {
             return Ok(None);
         }
@@ -211,7 +211,7 @@ fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<EdgePair, In
     use Sign::{Negative, Positive, Zero};
     let sides = |of: &Edge<T>, to: &Edge<T>| {
         of.ends
-            .map(|p| decide(SIDE, Margin::of(to.line.side(p)), band))
+            .map(|p| decide(OUTLINE_SIDE, Margin::of(to.line.side(p)), band))
     };
     let clear = |s: &[Result<Sign, Indeterminate>; 2]| {
         matches!(
@@ -240,7 +240,7 @@ fn place<T: Decide>(a: &Edge<T>, b: &Edge<T>, band: Band) -> Result<EdgePair, In
             Ok(ends) => ends,
             Err(unplaced) => {
                 let gap = gap_along(a, b).max(gap_along(b, a));
-                return if decide(ALONG, Margin::of(gap), band)? == Positive {
+                return if decide(OUTLINE_ALONG, Margin::of(gap), band)? == Positive {
                     Ok(EdgePair::Clear)
                 } else {
                     Err(unplaced)
@@ -285,12 +285,12 @@ fn run<T: Decide>(
     let [s0, s1] = other.ends.map(|p| on.line.height(p));
     let zero = T::zero();
     let (from, to) = (s0.min(s1).max(zero), s0.max(s1).min(on.length));
-    match decide(ALONG, Margin::of(to - from), band)? {
+    match decide(OUTLINE_ALONG, Margin::of(to - from), band)? {
         Sign::Negative => return Ok(EdgeMeet::Clear),
         Sign::Zero => return Ok(EdgeMeet::Corner),
         Sign::Positive => {}
     }
-    if decide(ALONG, Margin::of(s1 - s0), band)? != Sign::Negative {
+    if decide(OUTLINE_ALONG, Margin::of(s1 - s0), band)? != Sign::Negative {
         return Ok(EdgeMeet::Alike);
     }
     // Walked opposite ways, so `on`'s start is the far one along `other`.
@@ -560,7 +560,7 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let square = SQUARE.map(|(x, y)| Point2::new(x, y));
         let clear = square.map(|p| Point2::new(p.x + 9.0, p.y));
-        let undecided = decide(SIDE, Margin::of(3.0 * band.zero()), band).unwrap_err();
+        let undecided = decide(OUTLINE_SIDE, Margin::of(3.0 * band.zero()), band).unwrap_err();
         let read = |second: bool| {
             let asked = core::cell::Cell::new(0);
             let outside = |_: &[Point2<f64>], _: Point2<f64>| {
