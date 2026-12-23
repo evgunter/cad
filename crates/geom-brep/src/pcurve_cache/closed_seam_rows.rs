@@ -559,3 +559,139 @@ fn a_trim_past_its_seam_is_refused_and_a_rounding_past_it_is_answered() {
         assert_eq!(read((0.9, 0.2), (0.9, 1.1), general), Ok(0.0));
     }
 }
+
+// ---------------------------------------------------------------------
+// Review probes for PR 10026
+// ---------------------------------------------------------------------
+
+/// A tube over `domain` in `u`, quadratic in `v` over three rows, whose last
+/// column's middle row stands `gap` off its first's along `y`: the two
+/// boundary curves meet at `v = 0` and `v = 1` and stand `gap/2` apart at
+/// `v = 1/2`.
+fn tube_apart_between_ends(domain: (f64, f64), gap: f64) -> NurbsSurface<f64> {
+    let tube = tube();
+    let ring: Vec<_> = tube.control().iter().step_by(2).copied().collect();
+    let mut control: Vec<Point3<f64>> = ring
+        .iter()
+        .flat_map(|p| [0.0, 0.5, 1.0].map(|z| Point3::new(p.x, p.y, z)))
+        .collect();
+    control[8 * 3 + 1].y -= gap;
+    let k = [
+        0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+    ]
+    .map(|x: f64| {
+        if x == 1.0 {
+            domain.1
+        } else {
+            domain.0 + x * (domain.1 - domain.0)
+        }
+    });
+    NurbsSurface::new(
+        KnotVector::clamped(k.to_vec(), 2).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        control,
+        vec![1.0; 27],
+    )
+    .unwrap()
+}
+
+/// PROBE: a net with one span ALONG the seam `u = d1` and one that leaves
+/// past it; the carrier follows the FIRST column (`u = d0`) along the seam.
+/// Prints the certificate's envelope beside its own sampled residual and
+/// the scan of the wall's value at `u = d1`.
+#[test]
+fn probe_a_span_along_the_seam_of_a_net_that_crosses_it() {
+    let gap = 0.6 * band().zero();
+    for domain in [(0.0, 1.0), (0.1, 0.8)] {
+        let wall = tube_apart_between_ends(domain, gap);
+        assert!(crate::spline_net_closes(&wall, ChartAxis::U, band()));
+        let (d0, d1) = domain;
+        let length = d1 - d0;
+        let image = NurbsCurve2::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap(),
+            vec![
+                Point2::new(d1, 0.0),
+                Point2::new(d1, 1.0),
+                Point2::new(d1 + 0.1 * length, 0.5),
+            ],
+            vec![1.0; 3],
+        )
+        .unwrap();
+        let degree = 4;
+        let first = through3(degree, |s| wall.eval(d0, s));
+        let second = through3(degree, |s| wall.eval(d0 + 0.1 * length * s, 1.0 - 0.5 * s));
+        let mut control = first.control().to_vec();
+        control.extend_from_slice(&second.control()[1..]);
+        let mut knots = vec![0.0; degree + 1];
+        knots.extend(vec![0.5; degree]);
+        knots.extend(vec![1.0; degree + 1]);
+        let weights = vec![1.0; control.len()];
+        let carrier = Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(
+                KnotVector::clamped(knots, degree).unwrap(),
+                control,
+                weights,
+            )
+            .unwrap(),
+        ));
+        let scan = (0..=200)
+            .map(|k| {
+                let t = 0.5 * f64::from(k) / 200.0;
+                (wall.eval(d1, 2.0 * t) - carrier.eval(t)).norm()
+            })
+            .fold(0.0, f64::max);
+        let read = certify(&carrier, &image, &wall);
+        match read {
+            Ok(row) => {
+                let c = row.certificate();
+                println!(
+                    "domain {domain:?}: certified; envelope {:e}, sampled max residual {:e}; scan of |S(d1, v) − C| along the seam {scan:e}; gap {gap:e}, band zero {:e}",
+                    c.envelope,
+                    c.max_residual,
+                    band().zero()
+                );
+            }
+            Err(e) => println!("domain {domain:?}: refused {e:?}; scan {scan:e}"),
+        }
+    }
+}
+
+/// PROBE (claim 5): `eval_in_cover` against the wall read a whole number of
+/// lengths back, at `f64` and at `Interval`, on, past and astride a seam.
+#[test]
+fn probe_eval_in_cover_reads_the_chart_the_bound_reads() {
+    let wall = tube();
+    let surface = Surface::Nurbs(Arc::new(wall.clone()));
+    for u in [
+        0.0, 1.0, 1.0 + 1e-15, 1.0 + 1e-13, 1.0 + 1e-10, 1.0 + 1e-8, 1.3, 2.0, 2.7, 17.25, -1e-15, -1e-10, -0.3,
+        -1.0, -5.6, 1.0e6 + 0.3,
+    ] {
+        let got = crate::eval_in_cover(&surface, Point2::new(u, 0.4), band());
+        let back = u - u.floor();
+        let want = wall.eval(back, 0.4);
+        let want_end = wall.eval(if back == 0.0 && u > 0.5 { 1.0 } else { back }, 0.4);
+        let off = (got - want).norm().min((got - want_end).norm());
+        let ext = (wall.eval(u, 0.4) - want).norm();
+        println!("u = {u:e}: cover read is {off:e} off the net a turn back (the extension is {ext:e} off)");
+        assert!(off < 1e-9, "u = {u}: {off:e}");
+    }
+    let c = Interval::from_f64;
+    let enclosed = surface.fixture_at(Stated(&c));
+    for (lo, hi) in [(0.99, 1.01), (1.0, 1.0), (1.0 - 1e-12, 1.0 + 1e-12), (1.2, 1.3), (-0.01, 0.01), (2.99, 3.02)] {
+        let got = crate::eval_in_cover(
+            &enclosed,
+            Point2::new(Interval::from_bounds(lo, hi), c(0.4)),
+            band(),
+        );
+        for k in 0..=20 {
+            let u = lo + (hi - lo) * f64::from(k) / 20.0;
+            let p = wall.eval(u - u.floor(), 0.4);
+            use geom_core::Bounds as _;
+            let holds = got.x.lo() <= p.x + 1e-12 && p.x - 1e-12 <= got.x.hi()
+                && got.y.lo() <= p.y + 1e-12 && p.y - 1e-12 <= got.y.hi();
+            assert!(holds, "[{lo}, {hi}] at {u}: {got:?} misses {p:?}");
+        }
+        use geom_core::Bounds as _;
+        println!("[{lo}, {hi}]: x width {:e}, y width {:e}", got.x.hi() - got.x.lo(), got.y.hi() - got.y.lo());
+    }
+}
