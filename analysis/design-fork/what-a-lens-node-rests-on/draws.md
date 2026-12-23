@@ -15,3 +15,4 @@ Round 2: the merged text (round2-text.md) put to both.
 Round 2, B: yes, with "; otherwise tier 3 reads that number at the vertex itself" added to the last paragraph.
 Round 2, A: yes to the text; on the implementer note, a crease that closes past order one refuses at the vertex, and a shared rim that is an end is read by the form. Converged on the text; the two notes differ only on a crease closing past order one (A refuses, B reads the form), left to the build.
 Tokens (harness): A 174,488 first report, 229,174 total; B 132,645 first report, 156,117 total.
+Round 3 (Ev, PR 9909, 2026-12-23 06:15Z, on "it adds a second way to bound what is conceded, for this one kind of cell"): "is a little concerning--why only this kind of cell? is it not applicable to / not useful for any others?" Relayed to both with the text as it stands, separately.
