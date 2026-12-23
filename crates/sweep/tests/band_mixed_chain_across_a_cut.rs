@@ -47,7 +47,7 @@
 
 use core::f64::consts::{PI, SQRT_2};
 
-use crate::band_closed_mixed_chain_shapes::tightest_interval;
+use crate::band_closed_mixed_chain_shapes::{tightest_interval, touch_encloses};
 use crate::band_open_mixed_chain::{
     assert_chamfer_unbuilt_at_the_tightest, assert_shared_row_unadmitted,
 };
@@ -421,41 +421,61 @@ fn witnesses<T: Scalar>() -> Vec<Witness<T>> {
     .into()
 }
 
+/// Where a fillet of [`TOUCH_UNREAD`] stops.
+#[derive(Clone, Copy, Debug)]
+enum Unread {
+    /// A contact edge's touch encloses `[0, _]` ([`touch_encloses`]).
+    Touch(f64),
+    /// A seam of the join is carried by no bound along it
+    /// (`SeamUnspanned`).
+    Seam,
+}
+
+impl Unread {
+    /// Whether `text`, a refusal's `Debug`, is this stop.
+    fn holds(self, text: &str) -> bool {
+        match self {
+            Self::Touch(hi) => touch_encloses(text, hi),
+            Self::Seam => text.contains("SeamUnspanned"),
+        }
+    }
+}
+
 /// The fillets that stop at `Interval` at ε = 1e-12 on an edge whose
 /// touch the whole-edge contact reader does not read, each with its
 /// stop: a contact edge's touch encloses `[0, 5.9e-8]`, or a seam of
 /// the join reads smooth at its stations and no bound carries that
 /// along it
 /// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
-const TOUCH_UNREAD: &[(&str, &[&str])] = &[
+const TOUCH_UNREAD: &[(&str, Unread)] = &[
     (
         "Interval: the stadium's closed rim Filleted at 0.1, moved off the grid",
-        &["hi: 5.891", "predicate: Some(\"contact_touch\")"],
+        Unread::Touch(5.9e-8),
     ),
     (
         "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.1, \
          as built",
-        &["SeamUnspanned"],
+        Unread::Seam,
     ),
     (
         "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.1, \
          moved off the grid",
-        &["hi: 5.891", "predicate: Some(\"contact_touch\")"],
+        Unread::Touch(5.9e-8),
     ),
     (
         "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.25, \
          as built",
-        &["SeamUnspanned"],
+        Unread::Seam,
     ),
     (
         "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.25, \
          moved off the grid",
-        &["SeamUnspanned"],
+        Unread::Seam,
     ),
     (
         "Interval: the slot's run with a cut on a section's tangent point Filleted at 0.25, \
          moved off the grid",
-        &["SeamUnspanned"],
+        Unread::Seam,
     ),
 ];
 
@@ -480,7 +500,7 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
         if let (true, Some((_, stop))) = (tightest_interval::<T>(), unread) {
             let got = format!("{:?}", run.map(|_| "built"));
             assert!(
-                stop.iter().all(|piece| got.contains(piece)),
+                stop.holds(&got),
                 "{what}: pinned to stop on {stop:?}, got {got}"
             );
             continue;

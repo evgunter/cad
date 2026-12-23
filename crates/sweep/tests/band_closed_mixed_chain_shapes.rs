@@ -463,14 +463,29 @@ pub(crate) fn built_or_pinned<T: topo::AtRestPolicy + Decide>(
 }
 
 /// The rims whose fillet stops at `Interval` at ε = 1e-12 on a contact
-/// edge's touch, each with its enclosure's upper end: read over the
-/// whole edge, the touch encloses `[0, hi]`, thousands of times its
-/// band's width, and neither touches nor crosses
+/// edge's touch, each with its enclosure's upper end
+/// ([`touch_encloses`]): read over the whole edge, the touch encloses
+/// `[0, hi]`, thousands of times its band's width, and neither touches
+/// nor crosses
 /// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
-const TOUCH_UNREAD_AT_THE_TIGHTEST: &[(&str, &str)] = &[
-    ("pentagon at Interval", "5.670"),
-    ("barrel at Interval", "5.963"),
+const TOUCH_UNREAD_AT_THE_TIGHTEST: &[(&str, f64)] = &[
+    ("pentagon at Interval", 5.7e-8),
+    ("barrel at Interval", 5.8e-6),
 ];
+
+/// Whether `text`, a refusal's `Debug`, stops on a contact edge's touch
+/// enclosing `[0, hi]`, its upper end within a factor of two of `hi`.
+/// The end is not held closer: its digits move with the machine's own
+/// rounding (the barrel's reads 5.96e-6 on one and 5.69e-6 on another),
+/// and a reader that tightens the touch moves it by orders.
+pub(crate) fn touch_encloses(text: &str, hi: f64) -> bool {
+    let end = text
+        .split_once("Enclosure { lo: 0.0, hi: ")
+        .and_then(|(_, rest)| rest.split_once(','))
+        .and_then(|(end, _)| end.parse::<f64>().ok());
+    text.contains("predicate: Some(\"contact_touch\")")
+        && end.is_some_and(|end| (hi / 2.0..=hi * 2.0).contains(&end))
+}
 
 /// What the row `what` does at the tightest `Interval`: the stop
 /// [`TOUCH_UNREAD_AT_THE_TIGHTEST`] lists it with, or it builds.
@@ -481,7 +496,7 @@ fn at_the_tightest(what: &str) -> Tightest {
                 .iter()
                 .find(|(w, _)| *w == what)
                 .expect("a listed rim");
-            assert_contact_touch_escalates(what, e, hi);
+            assert_contact_touch_escalates(what, e, *hi);
         })
     } else {
         Tightest::Builds
@@ -489,18 +504,20 @@ fn at_the_tightest(what: &str) -> Tightest {
 }
 
 /// The stop of [`TOUCH_UNREAD_AT_THE_TIGHTEST`], its enclosure's upper
-/// end starting with `hi`.
-fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: &str) {
+/// end at `hi` ([`touch_encloses`]).
+fn assert_contact_touch_escalates(what: &str, e: &BlendError, hi: f64) {
     let text = format!("{e:?}");
     for piece in [
         "surgery contact edge",
         "Escalated { check: Transversality",
-        &format!("Enclosure {{ lo: 0.0, hi: {hi}"),
         "Band { zero: 1e-12, escalate: 1e-11 }",
-        "predicate: Some(\"contact_touch\")",
     ] {
         assert!(text.contains(piece), "{what}: pinned on {piece}, got {e:?}");
     }
+    assert!(
+        touch_encloses(&text, hi),
+        "{what}: pinned on a touch enclosing [0, {hi:e}], got {e:?}"
+    );
 }
 
 /// A plate of outline `o`, `z ∈ [0, h]`, every edge filleted at `r`, at

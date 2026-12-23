@@ -18,7 +18,7 @@ What still refuses there stops on a new reading, with an enclosure four to six o
 
 - `surgery contact edge` (`crates/sweep/src/blend/surgery.rs:6816`), `Escalated { check: Transversality }` on `contact_touch`, decided in `touch` (`crates/geom-brep/src/contact.rs:597`) on the bound `sine_bounds` (`:588`) reads off each piece of `decide_cover`'s cover (`:769`):
   - the rounded pentagon (`regular(5, 1.0, 0.3)`, `h = 0.5`, `r = 0.1`): `[0, 5.670e-8]`;
-  - the four-arc barrel (`h = 0.5`, `r = 0.05`): `[0, 5.963e-6]`;
+  - the four-arc barrel (`h = 0.5`, `r = 0.05`): `[0, 5.963e-6]` locally, `[0, 5.690e-6]` on a hosted runner (probe 51196093942);
   - the stadium's rim filleted at 0.1, moved off the grid, closed and across two cuts: `[0, 5.891e-8]` both times.
 - `Join { Kernel { SeamUnspanned } }`, minted from the must-carry rule's `Span` rung in `seam_refusal` (`crates/topo/src/boolean/ops.rs:4144`), where `WedgeWalk::contact_class` (`crates/geom-brep/src/edge_wedge.rs:844`) decides no class for a tangency: a seam reads smooth at its stations and no bound carries that along it. The stadium's rim across two cuts (`r = 0.1` as built; `r = 0.25` as built and off the grid) and the slot's run with a cut on a section's tangent point (`r = 0.25`, off the grid).
 
@@ -26,10 +26,10 @@ All of them build at `f64` at every ε, and at `Interval` at 1e-9 and 1e-6. Each
 
 ## Pins
 
-- `crates/sweep/tests/band_closed_mixed_chain_shapes.rs`, `TOUCH_UNREAD_AT_THE_TIGHTEST` (`:470`; the pentagon and the barrel, each at its margin).
-- `crates/sweep/tests/band_mixed_chain_across_a_cut.rs`, `TOUCH_UNREAD` (`:430`; six witnesses and poses).
+- `crates/sweep/tests/band_closed_mixed_chain_shapes.rs:471`, `TOUCH_UNREAD_AT_THE_TIGHTEST` (the pentagon and the barrel, each at its touch's end).
+- `crates/sweep/tests/band_mixed_chain_across_a_cut.rs:450`, `TOUCH_UNREAD` (six witnesses and poses).
 
-A listed rim that builds, or stops otherwise, reds its row.
+A listed rim that builds, or stops otherwise, reds its row. A touch is held within a factor of two of its listed end (`touch_encloses`), since its digits move with the machine's rounding.
 
 ## Fix
 
