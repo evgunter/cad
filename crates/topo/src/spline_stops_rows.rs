@@ -381,3 +381,6 @@ fn the_doors_rounding_is_under_its_least_band() {
         }
     }
 }
+
+#[path = "spline_stops_probe.rs"]
+mod probe;
