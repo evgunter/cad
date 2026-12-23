@@ -78,8 +78,7 @@ verifies that structure instead of choosing (the profile-parameter lift,
   finished.
 - **The edit and load doors do not judge an outline.** The order of its
   verbs (`chain_shape`) and its geometry are judged at evaluation, at
-  every binding it runs. *Not yet*: the doors still judge the order
-  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
+  every binding it runs.
 
 **V3 — Derived values are never persisted.** Replayed segments, the
 structure record and the naming anchor are memoized under a key of the

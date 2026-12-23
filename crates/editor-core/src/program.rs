@@ -1027,7 +1027,7 @@ pub trait SlotPayload<S> {
 }
 
 /// What `Node<P>` needs from a profile payload so slot addressing and
-/// the lattice check stay generic (`Doc<P>` keeps its fake test
+/// the door check stay generic (`Doc<P>` keeps its fake test
 /// payloads — the defaults are the slot-free, check-free behavior the
 /// retired opaque payload had). `Serialize`, because the insert door
 /// mints a node's id from the node's bytes, payload included
@@ -3180,8 +3180,8 @@ impl ProfileProgram {
     /// trace, or a written coordinate along a heading
     /// ([`crate::trace`]). Such a program resolves only in an
     /// evaluation, which replays the prefix; the doors, which resolve
-    /// nothing, judge its pen steps by their order alone
-    /// ([`ProfileProgram::lattice`]).
+    /// nothing, judge only that the profile holds each trace it reads
+    /// ([`ProfileProgram::trace_fault`]).
     #[must_use]
     pub fn runs_from_the_pen(&self) -> bool {
         self.loops.iter().any(LoopProgram::runs_from_the_pen)

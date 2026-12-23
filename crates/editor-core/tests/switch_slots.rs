@@ -370,13 +370,10 @@ fn insert_node_checks_program_dimensions() {
 /// **Where the reach ends**, and it is the lattice's answer rather than
 /// addressing's: `profile`'s `family::ArrivalSpec` is implemented for
 /// `Center`, `Via` and `Radius` alone, so replay refuses one of these
-/// three modes in second position and the lattice door turns the program
-/// away at `InsertNode` (the persistence snapshot walk refuses the same
-/// program at load). No document holds the shape, so `SetParam`,
-/// `SetExpression` and `Doc::expr_at` have no node to route into — the
-/// payload's `expr`/`expr_mut`, which is the half of that route the
-/// three doors share and the only half a hand-built program reaches,
-/// is what the clauses below exercise.
+/// three modes in second position. A document holds the shape, and
+/// evaluation refuses it at the step. The payload's `expr`/`expr_mut`,
+/// the half of the route `SetParam`, `SetExpression` and `Doc::expr_at`
+/// share, is what the clauses below exercise.
 #[test]
 fn the_arrival_specs_sweep_arclen_and_bulge_arguments_are_their_own_slots() {
     let sweep = |a: f64| ProgramArcData::Sweep {
