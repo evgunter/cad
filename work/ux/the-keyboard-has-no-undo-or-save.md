@@ -11,7 +11,7 @@ cost: E
 
 ## Finding
 
-Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time.
+Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time, and replayed with the same result on `4e28e7d0e`.
 
 ```text
 window 1280 800
@@ -30,7 +30,7 @@ dump
 
 The loop is still there after Ctrl+Z, with the keyboard in no field, and
 Ctrl+S saves nothing and says nothing. The toolbar's Undo takes the loop
-back. The buttons' hovers and the Controls window name no keys.
+back. Ctrl+Shift+Z after that brings nothing back, and the Redo button does. The buttons' hovers and the Controls window name no keys.
 
 Ctrl+Z is what a person presses at their first mistake. A person who does
 not look at the picture afterwards goes on working over the mistake.

@@ -11,7 +11,7 @@ cost: E
 
 ## Finding
 
-Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time.
+Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time, and replayed with the same result on `4e28e7d0e`.
 
 A plate, a circle drawn on its top, extruded by a negative distance into
 it, then `Combine`, `Boolean tool…`, `subtract`. The extrude is still

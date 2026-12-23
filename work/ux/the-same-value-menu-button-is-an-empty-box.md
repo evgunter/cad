@@ -11,7 +11,7 @@ cost: E
 
 ## Finding
 
-Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time.
+Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time, and replayed with the same result on `4e28e7d0e`.
 
 A plate extruded by 6 mm and then filleted at 6 mm: the fillet's radius row
 reads `= 6 mm   □   same value as`. The text is `▾` (`offer_doors`,
