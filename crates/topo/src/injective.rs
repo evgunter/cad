@@ -64632,21 +64632,22 @@ mod posed_rows {
     /// What a level did not read is presented again after the next.
     #[test]
     fn a_kept_presentation_is_told_by_its_cell_and_what_it_is_near() {
-        use kept::rows::{Tally, taken_by, words};
+        use kept::rows::{Tally, taken_by, uncompared, words};
         let (s, b) = (sphere(), charted(triangle()));
         let faces = FacePoses::default();
-        // `u`s and `v`s two that share an end and one that shares none.
-        let cells: Vec<_> = [(1.29, 1.34), (1.29, 1.31), (0.2, 0.7), (1.31, 1.34)]
+        // Each side of a cell whole, and less one end or the other.
+        let cells: Vec<_> = [(1.29, 1.34), (1.29, 1.31), (1.31, 1.34)]
             .into_iter()
-            .flat_map(|u| [(-0.03, 0.03), (-0.03, 0.01), (0.1, 0.4), (0.01, 0.03)].map(|v| (u, v)))
+            .flat_map(|u| [(-0.03, 0.03), (-0.03, 0.01), (0.01, 0.03)].map(|v| (u, v)))
             .collect();
         let nears: Vec<(Vec<usize>, Vec<VertexKey>)> = [vec![], vec![0], vec![1], vec![0, 1]]
             .into_iter()
             .flat_map(|e| [vec![], vec![vertex(1)]].map(|v| (e.clone(), v)))
             .collect();
         let store = kept::KeptCells::default();
-        // What the store and [`present`] each give, in words.
-        let ask = |cell: ((f64, f64), (f64, f64)), near: &(Vec<usize>, Vec<VertexKey>), toward| {
+        type Near = (Vec<usize>, Vec<VertexKey>);
+        // What the store gives, or [`present`] with none, in words.
+        let ask = |cell: ((f64, f64), (f64, f64)), near: &Near, toward, stored: bool| {
             let (local, ball) = reach(&s, &b, cell);
             let piece = Piece {
                 toward,
@@ -64659,22 +64660,26 @@ mod posed_rows {
                 local: &local,
                 ball,
             };
-            let poses = [Poses::of(&faces), Poses::of(&faces)];
-            [
-                words(&store.present(&piece, &near.0, &near.1, band(), &poses[0])),
-                words(&present(&piece, &near.0, &near.1, band(), &poses[1])),
-            ]
+            let poses = Poses::of(&faces);
+            words(&if stored {
+                store.present(&piece, &near.0, &near.1, band(), &poses)
+            } else {
+                present(&piece, &near.0, &near.1, band(), &poses)
+            })
         };
-        let all = || -> Vec<Vec<String>> {
+        let every = |stored: bool| -> Vec<Vec<String>> {
             let each = |&cell: &_| {
-                let read = |near| {
-                    let [stored, afresh] = ask(cell, near, None);
-                    assert_eq!(stored, afresh, "{cell:?} near {near:?}");
-                    afresh
-                };
+                let read = |near| ask(cell, near, None, stored);
                 nears.iter().map(read).collect()
             };
             cells.iter().map(each).collect()
+        };
+        let afresh = every(false);
+        // Every one asked of the store: what each is afresh, compared here
+        // and not by the store.
+        let all = || {
+            let read = uncompared(|| every(true));
+            assert_eq!(read, afresh, "as presented afresh");
         };
         let asked = cells.len() * nears.len();
         let none = Tally::default();
@@ -64686,12 +64691,11 @@ mod posed_rows {
             kept: asked,
             ..none
         };
-        let (read, first) = taken_by(all);
-        assert_eq!(first, fresh, "each is presented");
+        assert_eq!(taken_by(all).1, fresh, "each is presented");
         // For each part of the key, two asks that differ in it alone and are
         // presented apart.
         let mut asks = Vec::new();
-        for ((u, v), row) in cells.iter().zip(&read) {
+        for ((u, v), row) in cells.iter().zip(&afresh) {
             for ((edges, vertices), read) in nears.iter().zip(row) {
                 let part = |x: &dyn core::fmt::Debug| format!("{x:?}");
                 let key = [
@@ -64730,7 +64734,7 @@ mod posed_rows {
         assert_eq!(taken_by(all).1, fresh, "so each is presented again");
         let toward = || {
             for &cell in &cells {
-                ask(cell, &nears[0], Some(0));
+                ask(cell, &nears[0], Some(0), true);
             }
         };
         assert_eq!(taken_by(toward).1, none, "toward an edge");

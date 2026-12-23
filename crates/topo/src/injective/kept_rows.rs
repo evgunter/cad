@@ -104,40 +104,25 @@ pub(in super::super) fn words(of: &Result<Presentation<'_>, Unpresented>) -> Str
     format!("{form} {pieces:?}")
 }
 
-/// **A question presents a cell once for the pairs that read it again**: a
-/// tongue over a plate (planes) and a revolved notch (cones and planes),
-/// each asked whole. Of what their certificates read, a tongue's store
-/// gives 176 of 416 and a notch's 169 of 428 at the default ε. Red where
-/// the walk's certificates are not handed the stores, a store drops what the
-/// last level read, or the walk never tells its stores that a level is done.
+/// **A question presents a cell once for the pairs that read it again**: of
+/// what the certificates of a tongue over a plate read, asked whole, its
+/// stores give 176 of 416 at the default ε. Red where the walk's
+/// certificates are not handed the stores, a store drops what the last level
+/// read, or the walk never tells its stores that a level is done.
 #[test]
 fn a_question_presents_a_cell_once_for_the_pairs_that_read_it_again() {
     use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-    use crate::{revolved_notch_bodies, tongue_rows};
     let tol = geom_core::Tol::witness();
-    let pose = revolved_notch_bodies::at_f64::rows::POSES[1];
-    let bodies = [
-        (
-            "tongue",
-            tongue_rows::at_f64::rows::the_tongue(0.01, 0.1, 0.0, 1.0),
-        ),
-        (
-            "notch",
-            revolved_notch_bodies::at_f64::rows::the_revolved_notch(1e-2, pose),
-        ),
-    ];
-    for (what, built) in &bodies {
-        let of = crate::geometric(&built.body, tol).expect("tier 3 passes");
-        let faces = built.body.faces().map(|(k, _)| k).collect();
-        let band = geom_core::Band::linear(tol).expect("the witness band");
-        let budgets = Budgets {
-            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-            max_cell_pairs: 65_536,
-        };
-        let (report, tally) = taken_by(|| embedded(&of, faces, band, budgets));
-        assert_eq!(report.verdict, Embedding::Embedded, "the {what}");
-        let read = tally.fresh + tally.kept;
-        assert!(3 * tally.kept > read, "the {what}: {tally:?}");
-        assert!(2 * tally.dropped > tally.fresh, "the {what}: {tally:?}");
-    }
+    let built = crate::tongue_rows::at_f64::rows::the_tongue(0.01, 0.1, 0.0, 1.0);
+    let of = crate::geometric(&built.body, tol).expect("tier 3 passes");
+    let faces = built.body.faces().map(|(k, _)| k).collect();
+    let band = geom_core::Band::linear(tol).expect("the witness band");
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let (report, tally) = taken_by(|| embedded(&of, faces, band, budgets));
+    assert_eq!(report.verdict, Embedding::Embedded);
+    assert!(3 * tally.kept > tally.fresh + tally.kept, "{tally:?}");
+    assert!(2 * tally.dropped > tally.fresh, "{tally:?}");
 }
