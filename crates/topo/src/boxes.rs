@@ -2342,16 +2342,18 @@ pub(crate) mod tests {
                  pinned on another branch, and the hull would bound neither"
             );
             let b = face_box(&body, face, pad(), witness_band());
-            let reach = |a: f64| (major + minor) * (1.0 - a * a).sqrt() + minor * a.abs();
+            // `|axis × ê|` off the other two components: `1 − a²` cancels
+            // where the axis is near `ê`.
+            let reach = |a: f64, b: f64, c: f64| (major + minor) * b.hypot(c) + minor * a.abs();
             agrees_with_the_rule(
                 &b,
                 &Aabb {
-                    min_x: center.x - reach(axis.x) - pad(),
-                    min_y: center.y - reach(axis.y) - pad(),
-                    min_z: center.z - reach(axis.z) - pad(),
-                    max_x: center.x + reach(axis.x) + pad(),
-                    max_y: center.y + reach(axis.y) + pad(),
-                    max_z: center.z + reach(axis.z) + pad(),
+                    min_x: center.x - reach(axis.x, axis.y, axis.z) - pad(),
+                    min_y: center.y - reach(axis.y, axis.z, axis.x) - pad(),
+                    min_z: center.z - reach(axis.z, axis.x, axis.y) - pad(),
+                    max_x: center.x + reach(axis.x, axis.y, axis.z) + pad(),
+                    max_y: center.y + reach(axis.y, axis.z, axis.x) + pad(),
+                    max_z: center.z + reach(axis.z, axis.x, axis.y) + pad(),
                 },
                 major,
                 &format!("the lone-circle face's box (forward={forward})"),
@@ -2409,16 +2411,17 @@ pub(crate) mod tests {
              not narrow to {full:?}"
         );
         let b = face_box(&body, face, pad(), witness_band());
-        let reach = |a: f64| (major + minor) * (1.0 - a * a).sqrt() + minor * a.abs();
+        // Its axis is `ẑ`.
+        let (across, along) = (major + minor, minor);
         agrees_with_the_rule(
             &b,
             &Aabb {
-                min_x: -reach(0.0) - pad(),
-                min_y: -reach(0.0) - pad(),
-                min_z: -reach(1.0) - pad(),
-                max_x: reach(0.0) + pad(),
-                max_y: reach(0.0) + pad(),
-                max_z: reach(1.0) + pad(),
+                min_x: -across - pad(),
+                min_y: -across - pad(),
+                min_z: -along - pad(),
+                max_x: across + pad(),
+                max_y: across + pad(),
+                max_z: along + pad(),
             },
             major,
             "the partly cached face's box",
