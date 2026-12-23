@@ -35,3 +35,8 @@ One policy for naming a face in a refusal a user reads: a stable name
 where the door has one (the editor has `StableName`), the side alone
 where it has none, the key only in the payload. Not changed in PR
 7319, which kept each door's words.
+
+**The viewer says it in one more place** (PR 10094, 2026-12-23): the
+Checks window lists an undecided clearance with its reason, so "face
+FaceKey(4v1) of body 0 of …" is now read there as well as in Properties
+(GUI-DESIGN G4). The sentence is still the kernel's.

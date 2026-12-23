@@ -1007,6 +1007,11 @@ impl Category {
 }
 
 impl NamingError {
+    /// An undecided read of the naming layer's, as its refusal.
+    pub(crate) fn escalated(e: geom_core::decision::Escalation<crate::names::NameRead>) -> Self {
+        Self::Escalated { source: e.erased() }
+    }
+
     /// **The one place a variant's category is written down**, and it is
     /// a match, so a variant added without choosing one does not
     /// compile. `None` is a variant that speaks its own sentence and
@@ -2198,7 +2203,7 @@ mod display_tests {
             (
                 NamingError::Escalated {
                     source: Indeterminate {
-                        predicate: Some(crate::names::discriminate::ON_MEMBER_EDGE),
+                        predicate: Some(crate::names::NameRead::OnMemberEdge.key()),
                         ..escalation()
                     },
                 },

@@ -268,7 +268,7 @@ fn a_probe_a_hair_past_a_near_polar_rim_is_decided_where_an_axial_lever_cannot()
         );
         // The constructive floor, measured rather than asserted: the
         // profile's radial segment meets the spherical arc at a
-        // `carrier_line_circle` margin of about `u_r^2/2`, so a rim
+        // `profile::Gate::CarrierLineCircle` margin of about `u_r^2/2`, so a rim
         // nearer the pole than `sqrt(2*K*eps)` is refused as an
         // undeclared near-tangency. `1e-2` clears it at every eps the
         // suite runs (1e-6 -> 4.5e-3, 1e-9 -> 1.4e-4, 1e-12 -> 4.5e-6).
