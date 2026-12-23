@@ -528,7 +528,7 @@ fn near_piece(s: &Stretch<'_>) -> crate::cell_region::NearPiece {
         .map_or(NearPiece::Point(s.mid), |(carrier, (t0, t1))| {
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             let span = (Interval::from_f64(t0), Interval::from_f64(t1));
-            NearPiece::Span(Box::new((carrier.clone(), span)))
+            NearPiece::over(carrier.clone(), span)
         })
 }
 
@@ -749,10 +749,7 @@ fn plane_feet(
         // from_f64: concrete — half the chord's length, the projection's middle
         let mid = line.eval(Interval::from_f64(0.5 * place_mid(length)));
         let span = (Interval::from_f64(0.0), length);
-        (
-            crate::cell_region::NearPiece::Span(Box::new((line, span))),
-            mid,
-        )
+        (crate::cell_region::NearPiece::over(line, span), mid)
     })
 }
 
@@ -1733,7 +1730,7 @@ fn within_by_surface(
         (_, _, Some((carrier, (t0, t1)))) => {
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             let span = (Interval::from_f64(t0), Interval::from_f64(t1));
-            Some((NearPiece::Span(Box::new((carrier.clone(), span))), s.mid))
+            Some((NearPiece::over(carrier.clone(), span), s.mid))
         }
         (_, _, None) => Some((NearPiece::Point(s.mid), s.mid)),
     };
@@ -1794,7 +1791,7 @@ pub(crate) fn piece_farthest_from_carrier(
     let far = match piece {
         NearPiece::Point(p) => farthest_from_carrier(surface, &Stretch::point(*p)),
         NearPiece::Span(arc) => {
-            let (carrier, (a, b)) = (&arc.0, arc.1);
+            let (carrier, (a, b)) = (arc.carrier(), arc.span());
             farthest_from_carrier(surface, &Stretch::of(carrier, (place(a).0, place(b).1))?)
         }
     };
@@ -1815,7 +1812,7 @@ pub(crate) fn piece_off_plane(
     match piece {
         NearPiece::Point(p) => off(Stretch::point(*p)),
         NearPiece::Span(arc) => {
-            let (carrier, (a, b)) = (&arc.0, arc.1);
+            let (carrier, (a, b)) = (arc.carrier(), arc.span());
             off(Stretch::of(carrier, (place(a).0, place(b).1))?)
         }
     }
@@ -2895,7 +2892,8 @@ pub(super) mod rows {
             let flat = |p: Point3<Interval>| (mid(p.x), mid(p.y));
             let (a, z) = match &near.piece {
                 crate::cell_region::NearPiece::Span(arc) => {
-                    (flat(arc.0.eval(arc.1.0)), flat(arc.0.eval(arc.1.1)))
+                    let (t0, t1) = arc.span();
+                    (flat(arc.carrier().eval(t0)), flat(arc.carrier().eval(t1)))
                 }
                 crate::cell_region::NearPiece::Point(p) => (flat(*p), flat(*p)),
             };
@@ -3048,12 +3046,12 @@ pub(super) mod rows {
             line.as_line().unwrap().dir,
         );
         assert_eq!(
-            far(NearPiece::Span(Box::new((line, (start, end))))),
+            far(NearPiece::over(line, (start, end))),
             Some(0.5),
             "a segment known"
         );
         assert_eq!(
-            far(NearPiece::Span(Box::new((lifted, (start, end))))),
+            far(NearPiece::over(lifted, (start, end))),
             None,
             "a segment known nowhere"
         );

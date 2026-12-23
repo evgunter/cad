@@ -5,6 +5,8 @@
 //! circle and off an ellipse ([`piece_below`]). Unlike the lever extent
 //! around it, the bracket orders its pairs by their enclosures' ends.
 
+use std::sync::Arc;
+
 use super::*;
 
 /// **The least length of `w0 + t·(w1 − w0)` over `t` in `[0, 1]`**:
@@ -279,6 +281,8 @@ impl<T: SpanLocate> Chord<T> {
 pub enum RunFrom<'c, T: Real> {
     /// The edge on this carrier over this span.
     Span(&'c Curve3<T>, (T, T)),
+    /// An edge whose start is kept ([`RunStart`]).
+    Kept(&'c RunStart<T>),
     /// A vertex.
     Point(Point3<T>),
 }
@@ -290,6 +294,8 @@ pub enum RunFrom<'c, T: Real> {
 pub enum RunPart<'c, T: Real> {
     /// An edge on this carrier over this span.
     Edge(&'c Curve3<T>, (T, T)),
+    /// An edge whose start is kept ([`RunStart`]).
+    Kept(&'c RunStart<T>),
     /// An edge with no readable geometry: it reads as no distance from
     /// anything, and is never cut, so a run beside it does not rise. The
     /// part reading's targets carry one for a boundary edge with no arc
@@ -352,6 +358,56 @@ struct RunPiece<T: Real> {
     span: Option<(T, T)>,
     chord: Chord<T>,
     on: Vec<Point3<T>>,
+}
+
+/// **An edge as every near run starts it**: what is read about it whole,
+/// and its first pieces. Both are read off the edge alone (its carrier and
+/// its span) and never off what a run reads it against, so a caller that
+/// runs to or from one edge many times keeps this beside the edge and hands
+/// it in ([`RunFrom::Kept`], [`RunPart::Kept`]): the run is the one the edge
+/// itself starts, and the edge is covered once. It is a part's dearest
+/// share on a spline, whose cover reads every one of its spans.
+#[derive(Clone, Debug)]
+pub struct RunStart<T: Real> {
+    side: Arc<RunSide<T>>,
+    pieces: Vec<RunPiece<T>>,
+    /// The halvings the pieces were cut at, which only a row varies.
+    halvings: u32,
+}
+
+impl<T: SpanLocate> RunStart<T> {
+    /// The start of the edge on `carrier` over `span`.
+    #[must_use]
+    pub fn of(carrier: &Curve3<T>, span: (T, T)) -> Self {
+        let halvings = start_halvings();
+        let span = held_span(carrier, span);
+        let side = RunSide::of(Some(carrier), Some(span));
+        let pieces = side.start(span, halvings);
+        Self {
+            side: Arc::new(side),
+            pieces,
+            halvings,
+        }
+    }
+
+    /// The start of a point, or of nothing readable where there is none.
+    fn of_point(p: Option<Point3<T>>) -> Self {
+        Self {
+            side: Arc::new(RunSide::of(None, None)),
+            pieces: p.map(RunPiece::point).into_iter().collect(),
+            halvings: start_halvings(),
+        }
+    }
+
+    /// This start, handed to a run: cut as the run would cut it.
+    fn handed(&self) -> Self {
+        debug_assert_eq!(
+            self.halvings,
+            start_halvings(),
+            "a kept start is handed to runs that start at the halvings it was cut at"
+        );
+        self.clone()
+    }
 }
 
 /// A live pair: a piece of the shared cell against a piece of stranger
@@ -462,8 +518,8 @@ fn key_hi<T: SpanLocate>(x: T) -> f64 {
 /// and the caller decides what the two ends mean.
 #[derive(Clone, Debug)]
 pub struct NearRun<T: Real> {
-    from: RunSide<T>,
-    strangers: Vec<(RunSide<T>, T)>,
+    from: Arc<RunSide<T>>,
+    strangers: Vec<(Arc<RunSide<T>>, T)>,
     live: Vec<RunPair<T>>,
     high: Option<(T, usize)>,
     cuts: u32,
@@ -592,33 +648,25 @@ impl<T: SpanLocate> NearRun<T> {
         if strangers.is_empty() {
             return None;
         }
-        let halvings = start_halvings();
-        let (side, from_pieces) = match from {
-            RunFrom::Span(carrier, span) => {
-                let span = held_span(carrier, span);
-                let side = RunSide::of(Some(carrier), Some(span));
-                let pieces = side.start(span, halvings);
-                (side, pieces)
-            }
-            RunFrom::Point(p) => (RunSide::of(None, None), vec![RunPiece::point(p)]),
+        let start = match from {
+            RunFrom::Span(carrier, span) => RunStart::of(carrier, span),
+            RunFrom::Kept(start) => start.handed(),
+            RunFrom::Point(p) => RunStart::of_point(Some(p)),
         };
+        let from_pieces = start.pieces;
         let mut run = Self {
-            from: side,
+            from: start.side,
             strangers: Vec::with_capacity(strangers.len()),
             live: Vec::new(),
             high: None,
             cuts: 0,
         };
         for (of, part) in strangers.iter().enumerate() {
-            let (side, pieces) = match *part {
-                RunPart::Edge(carrier, span) => {
-                    let span = held_span(carrier, span);
-                    let side = RunSide::of(Some(carrier), Some(span));
-                    let pieces = side.start(span, halvings);
-                    (side, pieces)
-                }
-                RunPart::Unread => (RunSide::of(None, None), Vec::new()),
-                RunPart::Vertex(p) => (RunSide::of(None, None), vec![RunPiece::point(p)]),
+            let RunStart { side, pieces, .. } = match *part {
+                RunPart::Edge(carrier, span) => RunStart::of(carrier, span),
+                RunPart::Kept(start) => start.handed(),
+                RunPart::Unread => RunStart::of_point(None),
+                RunPart::Vertex(p) => RunStart::of_point(Some(p)),
             };
             let whole = run.whole_reading(&side);
             run.strangers.push((side, whole));
@@ -1826,6 +1874,47 @@ mod rows {
             asked.step();
         }
         assert_eq!(asked.state(), cold.state(), "one sequence");
+    }
+
+    /// **A run from or to a kept start is the run its edge starts**
+    /// ([`RunStart`]): a line, an arc, an ellipse and two splines, each
+    /// against each, read through [`RunFrom::Kept`] and [`RunPart::Kept`],
+    /// hold the state of the run read through the edges themselves, at the
+    /// first reading and at each of 40 cuts; and a start handed to one run
+    /// is as it was for the next. Red where a kept start is cut at another
+    /// span or another count of pieces than the edge's own.
+    #[test]
+    fn a_run_from_a_kept_start_is_the_one_its_edge_starts() {
+        let ((line, line_span), (arc, arc_span)) = cylinder_shape();
+        let edges = [
+            (line, line_span),
+            (arc, arc_span),
+            (
+                ellipse_at(
+                    p(0.0, 1.0, 0.5),
+                    v(0.0, 0.0, 1.0),
+                    (2.0, 0.7),
+                    v(1.0, 0.0, 0.0),
+                ),
+                (0.3, 2.4),
+            ),
+            (wave(0.25), (0.0, 1.0)),
+            (knotted(), (0.1, 0.9)),
+        ];
+        let starts: Vec<_> = edges.iter().map(|(c, s)| RunStart::of(c, *s)).collect();
+        for (i, (from, span)) in edges.iter().enumerate() {
+            for (j, (to, to_span)) in edges.iter().enumerate() {
+                let mut plain =
+                    NearRun::of(RunFrom::Span(from, *span), &[RunPart::Edge(to, *to_span)])
+                        .unwrap();
+                let mut kept =
+                    NearRun::of(RunFrom::Kept(&starts[i]), &[RunPart::Kept(&starts[j])]).unwrap();
+                for cut in 0..40 {
+                    assert_eq!(kept.state(), plain.state(), "edges {i} and {j}, cut {cut}");
+                    assert_eq!(kept.step(), plain.step(), "edges {i} and {j}, cut {cut}");
+                }
+            }
+        }
     }
 
     /// **A point is a shared cell too, and is never cut**: from a vertex
