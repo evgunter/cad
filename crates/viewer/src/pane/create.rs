@@ -1851,7 +1851,8 @@ impl ViewerBehavior<'_> {
             // The text typed on the rows after one that left moves with
             // them.
             if edited.rows().len() < rows.len() {
-                self.drafts.mate_offset_edits.retain_mut(|((_, row), _)| {
+                self.drafts.mate_offset_edits.retain_mut(|edit| {
+                    let (_, row) = &mut edit.key;
                     let stays = *row != at;
                     *row -= usize::from(*row > at);
                     stays
