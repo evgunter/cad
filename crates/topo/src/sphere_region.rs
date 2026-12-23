@@ -21,7 +21,7 @@
 //!    great circle `cos s·p̂ + sin s·t`, `s ∈ (0, 2π)`, in the plane
 //!    through the centre with normal `ĝ = p̂ × t`.
 //! 2. Every arc of every loop meets the ray where the arc crosses the
-//!    ray's plane ([`region::landings`], through the plane door, a
+//!    ray's plane ([`region::meetings`], through the plane door, a
 //!    spline's piece by piece): the
 //!    plane cuts the sphere in the ray's circle alone, so every root of
 //!    the arc on it is a meeting, and a root within the band of an arc's
@@ -142,7 +142,7 @@
 //!   ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)'s rows).
 //! - Where a spline arc crosses a leg's plane, and whether an end of it
 //!   is near the plane, is the ring composite's (`spline_composite_*`,
-//!   [`region::landings`]).
+//!   [`region::meetings`]).
 
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
@@ -209,7 +209,7 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// its certified carrier (a periodic cubic's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed with a leg's plane by the curve × face
-/// table's ring composite at the region's scalar ([`region::landings`]).
+/// table's ring composite at the region's scalar ([`region::meetings`]).
 ///
 /// # Errors
 ///
@@ -816,6 +816,38 @@ mod tests {
     /// A unit-sphere face of `sense` bounded by `edges`.
     fn face(sense: geom_brep::FaceSense, edges: Vec<RegionEdge<f64>>) -> SphereFaceRegion<f64> {
         SphereFaceRegion::on(fixture_sphere(Point3::origin(), 1.0), sense, edges)
+    }
+
+    /// **The room off a very short arc is its own distance**
+    /// ([`SphereFaceRegion::clearance`]): an arc of forty zeros of the
+    /// equator, and one that much short of a turn, from a dozen zeros of
+    /// arc to either side of its start. Zero inside, and the chord to the
+    /// start past it. Red where an arc's distance compares cosines, whose
+    /// difference is under their rounding there.
+    #[test]
+    fn the_room_off_a_very_short_arc_is_its_distance() {
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let zero = geom_core::Tol::witness().eps();
+        for i in 0..20 {
+            let start = 0.3 * f64::from(i);
+            let turn = core::f64::consts::TAU;
+            for end in [start + 40.0 * zero, start + turn - 40.0 * zero] {
+                let arc = circle_arc(z, core::f64::consts::FRAC_PI_2, x, (start, end), true, 1);
+                let at = |t: f64| arc.carrier.eval(t);
+                let (inside, past) = (at(start + 12.0 * zero), at(start - 12.0 * zero));
+                let (first, region) = (
+                    at(start),
+                    face(geom_brep::FaceSense::of_same_sense(true), vec![arc]),
+                );
+                let off = |m| region.clearance(usize::MAX, m);
+                assert!(off(inside).abs() < 1e-3 * zero, "inside, from {start}");
+                let chord = (past - first).norm();
+                assert!(
+                    (off(past) - chord).abs() < 1e-3 * zero,
+                    "past, from {start}"
+                );
+            }
+        }
     }
 
     /// **The aim lands in the face**, on the sphere, for both senses:
@@ -1795,7 +1827,7 @@ mod tests {
         read::<geom_core::Interval>(
             "Interval",
             crate::region::fixture_turn_interval,
-            geom_core::Bounds::hi,
+            geom_core::test_support::RawEnds::hi,
         );
     }
 

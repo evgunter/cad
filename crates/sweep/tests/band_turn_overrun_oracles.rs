@@ -25,7 +25,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Bounds, Interval, Point2, Point3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Point3, Vec3};
 use geom_core::{RigidMotion, Turns, UnitVec3};
 use profile::SketchPlane;
 use sweep::blend::BlendError;
@@ -899,7 +900,7 @@ fn the_bracket_corners_carve_at_the_certified_scalar() {
                 .expect("mass properties")
                 .volume;
         let after = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol()),
+            &out.body,
             tol(),
             topo::test_support::pinned_resolution(tol()),
         )

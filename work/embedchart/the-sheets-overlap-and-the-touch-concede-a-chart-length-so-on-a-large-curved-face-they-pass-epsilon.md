@@ -100,12 +100,20 @@ reader has rows for the pairing, certificate included, and for the limit
 edge is left out of a cell's reach only where it is decided clear of the
 cell's ball by the same escalation, and the strip is narrower.
 
-**A cell narrower than a strip** was a second gap, met in writing the
-argument, and is closed with it: such a cell was not widened over the
-strip, `covered` read any span that its strips use up as covered, and
-`sheets` read it as missing the face anywhere on a periodic axis. The walk
-stops at `2^-40` of a window's area, so a face a few millimetres across on
-a radius past about 1e5 has such cells. None was found on a body.
+**A strip that no cell read**, at a reflex corner (found in review): with
+cuts a few ulps either side of the corner, the reach let the line go in the
+one cell that could hold the strip. A cell is now widened over a strip up
+to a line whatever the reach says of the line's edge.
+
+**A cell narrower than a strip** was not widened over the strip, `covered`
+read any span that its strips use up as covered, and `sheets` read it as
+missing the face anywhere on a periodic axis. Each is closed. One within a
+strip of its line still reads empty by the touch, as the argument allows.
+The walk stops at `2^-40` of a window's area, so a face a few millimetres
+across on a radius past about 1e5 has such cells. None was found on a body.
+
+**Not covered by a row**: an extent that ends on a curve. The neighbour is
+presented over the curve's columns (`present_curved`), read off the code.
 
 **On a body** (one bounded try, with the limit in and out): a closed block
 whose top is an L-shaped cylinder patch at the chart angle 6.28, and whose

@@ -184,16 +184,17 @@ use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
 use geom_brep::descent::{Descent, Stop};
 use geom_brep::{Channel, ChartAxis, Pcurve};
-use geom_core::interval::Interval;
+use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{self, decide};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, Decide, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
+    Band, Bounds, CertifiedBounds, Decide, Ends, Margin, Point2, Point3, Real, RigidMotion, Sign,
+    Vec3,
 };
 
 use crate::Body;
 use crate::FaceContainment;
 use crate::cell_region::{
-    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, near_region_lifted,
+    Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, path_on_face,
     station_region,
 };
 use crate::census::depth_gap;
@@ -305,9 +306,16 @@ enum RegionAsk {
     Cell(Cell),
     Station((f64, f64)),
     Part(Cell, Extent, Band),
-    /// A set of the carrier read about a piece, and the station of the
-    /// face's chart that places it ([`crate::cell_region::Near`]).
-    Near(Box<crate::cell_region::Near>, (f64, f64)),
+    /// Whether a path of the face's chart lies in the face
+    /// ([`crate::cell_region::path_on_face`]).
+    Path(Box<crate::cell_region::FacePath>),
+    /// Whether a set of the carrier read about a piece
+    /// ([`crate::cell_region::Near`]) lies on one side of the trim
+    /// ([`crate::cell_region::near_is_free`]).
+    Free(Box<crate::cell_region::Near>),
+    /// Which side of the trim a station of the face's chart lies on, held
+    /// in such a set ([`crate::cell_region::witness`]).
+    Side((f64, f64)),
 }
 
 /// The answer to a [`RegionAsk`], of the same arm.
@@ -315,6 +323,8 @@ enum RegionAnswer {
     Cell(CellRegion),
     Station(Option<FaceContainment>),
     Part(PartGap),
+    Path(bool),
+    Free(bool),
 }
 
 /// **A [`RegionAsk`] of window `w`, `index` of its side, answered**
@@ -330,7 +340,9 @@ fn answer<T: geom_brep::ScalarLanes + CertifiedBounds>(
     match ask {
         RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(side_b, index, w, cell)),
         RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(side_b, index, w, uv)),
-        RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(side_b, index, w, &near, uv)),
+        RegionAsk::Path(path) => RegionAnswer::Path(memo.path(side_b, index, w, &path)),
+        RegionAsk::Free(near) => RegionAnswer::Free(memo.free(side_b, index, w, &near)),
+        RegionAsk::Side(uv) => RegionAnswer::Cell(memo.side(side_b, index, w, uv)),
         RegionAsk::Part(cell, piece, band) => {
             RegionAnswer::Part(part_gap(locals, (side_b, index), w, cell, piece, band))
         }
@@ -407,15 +419,27 @@ impl Regions<'_> {
         }
     }
 
-    /// Where the set `near` of the face `of`'s carrier lies, its station
-    /// at `uv` ([`RegionMemo::near`]).
-    fn near(
-        &mut self,
-        of: &FaceRead<'_>,
-        near: crate::cell_region::Near,
-        uv: (f64, f64),
-    ) -> CellRegion {
-        match (self.read)(of, RegionAsk::Near(Box::new(near), uv)) {
+    /// Whether `path` lies in the face `of` ([`RegionMemo::path`]).
+    fn path(&mut self, of: &FaceRead<'_>, path: crate::cell_region::FacePath) -> bool {
+        matches!(
+            (self.read)(of, RegionAsk::Path(Box::new(path))),
+            RegionAnswer::Path(true)
+        )
+    }
+
+    /// Whether the set `near` of the face `of`'s carrier lies on one side of
+    /// the trim ([`RegionMemo::free`]).
+    fn free(&mut self, of: &FaceRead<'_>, near: crate::cell_region::Near) -> bool {
+        matches!(
+            (self.read)(of, RegionAsk::Free(Box::new(near))),
+            RegionAnswer::Free(true)
+        )
+    }
+
+    /// Which side of the trim the face `of`'s station `uv` lies on, in a
+    /// set [`Self::free`] holds it in ([`RegionMemo::side`]).
+    fn side(&mut self, of: &FaceRead<'_>, uv: (f64, f64)) -> CellRegion {
+        match (self.read)(of, RegionAsk::Side(uv)) {
             RegionAnswer::Cell(r) => r,
             _ => CellRegion::Undecided,
         }
@@ -498,7 +522,7 @@ pub(crate) struct RestLine {
 pub(crate) use part_distance::{
     Read, RunStop, STALL_CUTS, Split, Within, head_level, probe::head_cuts_of,
 };
-pub(crate) use part_distance::{piece_farthest_from_carrier, piece_off_plane};
+pub(crate) use part_distance::{longest_between, piece_farthest_from_carrier, piece_off_plane};
 
 /// The door of [`rest_reads`], one per scalar.
 #[cfg(test)]
@@ -542,6 +566,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
     stall: u32,
 ) -> [Vec<RestLine>; 2] {
     use crate::injective::near_run::{Keyed, PartAt};
+    use geom_core::test_support::RawEnds as _;
     let mut memo = RegionMemo::at(band);
     let mut locals = LocalMemo::default();
     let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
@@ -624,7 +649,6 @@ pub(crate) fn head_on<T: geom_core::Certifies + CertifiedBounds + geom_brep::Sca
         &crate::injective::near_run::Keyed::of(&w.boundary),
         &mut Regions { read: &mut read },
         head_level(band),
-        band,
     ))
 }
 
@@ -700,8 +724,8 @@ impl<'w, T: Real> Window<'w, T> {
 /// The part reading beside two faces' shared cell
 /// ([`part_distance`]'s `past_the_band`) decides at this site too, each
 /// a length read against the band: a part's distance to the other face
-/// from below or above, a cell's width (whether it is halved), a quarter
-/// of a carrier's reach (whether placement reads it), and a station's
+/// or to its trim, from below or above, a cell's width (whether it is
+/// halved), and a station's
 /// distance from above plus its cell's width (whether the cell can hold
 /// a point past the band).
 pub const SELF_INTERSECTION_GAP: &str = "self_intersection_gap";
@@ -840,12 +864,13 @@ impl ClearanceBound {
 
     /// The farthest a bound reaches: the upper end of the larger bound.
     /// A pair separated by more than this, plus the band, decides every
-    /// question the bound asks without being examined.
+    /// question the bound asks without being examined. A bound that does
+    /// not certify reaches everywhere: no separation clears it.
     fn reach(self) -> f64 {
         [self.lower(), self.upper()]
             .into_iter()
             .flatten()
-            .map(Interval::hi)
+            .map(|bound| bound.ends().map_or(f64::INFINITY, Ends::hi))
             .fold(0.0, f64::max)
     }
 
@@ -2615,8 +2640,7 @@ impl Enclosure<'_> {
     /// [`EngineRefusal::BoxDependent`] instead of splitting it: splitting
     /// a cell narrows the stations, never the box.
     pub fn box_dependent(&self, separation: Interval) {
-        self.box_dependent
-            .set(Some((separation.lo(), separation.hi())));
+        self.box_dependent.set(separation.ends().map(Ends::pair));
     }
 }
 
@@ -2911,6 +2935,7 @@ impl Sweep {
                 faces: WindowFaces::of(wa, wb),
                 region: RegionMemo::at(self.band),
                 locals: LocalMemo::default(),
+                one_list: core::ptr::eq(wa, wb),
                 across: BTreeMap::new(),
                 cornered: 0,
                 widths: DischargeWidths::empty(),
@@ -3312,6 +3337,9 @@ struct Bound<'q, W, F> {
     faces: WindowFaces,
     region: RegionMemo,
     locals: LocalMemo,
+    /// Whether the two sides are one list of windows, and no copy of it, so
+    /// a window's cells are kept once ([`LocalMemo::presented`]).
+    one_list: bool,
     across: BTreeMap<(FaceKey, FaceKey), usize>,
     cornered: usize,
     widths: DischargeWidths,
@@ -3713,6 +3741,11 @@ where
                 } else if let Some((near, la, lb, routed)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
                     let faces = (&x.poses, &y.poses);
+                    let kept = [
+                        self.locals.presented(false, task.i),
+                        self.locals.presented(!self.one_list, task.j),
+                    ];
+                    let kept = [&*kept[0], &*kept[1]];
                     let read = if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if *routed {
@@ -3723,14 +3756,14 @@ where
                         // faces' shared edges, or where they share none
                         // their shared vertices, which no strip is grown to.
                         injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
-                            injective::certify_pair_in(&px, &py, near, band, faces)
+                            injective::certify_cells(&px, &py, near, band, faces, kept)
                         })
                     } else {
                         // Two faces on one sphere record the departure does
                         // not part may still be read as one chart: where they
                         // meet only on what they share ([`one_sphere`]),
                         // the pair is certified. A refusal stands.
-                        match injective::certify_pair_in(&px, &py, near, band, faces) {
+                        match injective::certify_cells(&px, &py, near, band, faces, kept) {
                             Outcome::Split { .. }
                                 if one_sphere(
                                     &mut self.locals,
@@ -4170,6 +4203,13 @@ where
         }
         receipt.abandoned += frontier.len();
     }
+
+    /// The presentations this level did not read are dropped
+    /// ([`injective::kept::KeptCells`]).
+    fn level(&mut self, _: &[Task]) -> ControlFlow<()> {
+        self.locals.age();
+        ControlFlow::Continue(())
+    }
 }
 
 /// **A common point of two cells, sought**: Gauss–Newton on
@@ -4321,6 +4361,9 @@ struct LocalMemo {
     /// Each sphere window's outer loop as a chain ([`LocalMemo::chain`]),
     /// read once.
     chains: BTreeMap<(bool, usize), Option<Rc<injective::SphereChain>>>,
+    /// Each window's cells as the certificate presented them
+    /// ([`injective::kept::KeptCells`]).
+    presented: BTreeMap<(bool, usize), Rc<injective::kept::KeptCells>>,
 }
 
 /// A cell of one side's window: the side, the window's index on it, and
@@ -4332,6 +4375,16 @@ fn cell_key(side_b: bool, index: usize, c: Cell) -> CellKey {
 }
 
 impl LocalMemo {
+    /// The store the certificate keeps a window's presentations in.
+    fn presented(&mut self, side_b: bool, index: usize) -> Rc<injective::kept::KeptCells> {
+        self.presented.entry((side_b, index)).or_default().clone()
+    }
+
+    /// The walk goes on to its next level.
+    fn age(&self) {
+        self.presented.values().for_each(|kept| kept.age());
+    }
+
     fn get<T: Real>(
         &mut self,
         side_b: bool,
@@ -4919,8 +4972,9 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
         let mut frontier: Vec<Task> = Vec::new();
         let mut excluded = 0usize;
         for (i, j, sep) in &roots {
-            if q.above(sep.lo()) {
-                q.floor = q.floor.min(sep.lo());
+            let least = certified_lo(*sep);
+            if q.above(least) {
+                q.floor = q.floor.min(least);
                 excluded += 1;
                 continue;
             }
@@ -5096,10 +5150,10 @@ impl Bracket {
         let stations = separation(&at(x, sa), &at(y, sb));
         // A region is read only where its answer could lower the
         // incumbent.
-        if poisoned(stations) || self.hi.is_some_and(|hi| stations.hi() >= hi) {
+        if poisoned(stations) || self.hi.is_some_and(|hi| certified_hi(stations) >= hi) {
             return;
         }
-        let stations = stations.hi();
+        let stations = certified_hi(stations);
         let region = &mut self.region;
         let mut on = |side_b, index, w: &Window<'_, T>, c: Cell, station| match region
             .ask(side_b, index, w, c)
@@ -5145,7 +5199,7 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
         // boxes' separation and its supports' gap ([`lower_end`]).
         let lo = match self.against {
             Some(_) => lower_end((&x.surface, pair.a), (&y.surface, pair.b), sep),
-            None => sep.lo(),
+            None => certified_lo(sep),
         };
         // Every examined pair may tighten the upper bound, INCLUDING the
         // ones dropped below: a pair that cannot hold the minimum still
@@ -5232,7 +5286,7 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
                 self.poison
                     .get_or_insert(MinSeparationRefusal::PoisonEnclosure { a, b });
             }
-            self.floor = self.floor.min(sep.lo());
+            self.floor = min_bound(self.floor, certified_lo(sep));
             receipt.abandoned += 1;
         }
     }
@@ -5243,7 +5297,8 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
 /// Behind [`window_of`]'s refusal a cell's enclosure is its certified
 /// carrier's, so no admitted face is known to reach the first arm.
 fn poisoned(sep: Interval) -> bool {
-    !(sep.is_certified() && sep.lo().is_finite() && sep.hi().is_finite())
+    sep.ends()
+        .is_none_or(|sep| !(sep.lo().is_finite() && sep.hi().is_finite()))
 }
 
 // ------------------------------------- two faces that share nothing
@@ -5509,10 +5564,12 @@ fn lower_end(
     boxed: Interval,
 ) -> f64 {
     let (ha, hb) = (Hull::of(x, a), Hull::of(y, b));
+    let boxed = certified_lo(boxed);
     support_separation((x, a, &ha), (y, b, &hb))
-        .map(|(_, gap)| gap)
-        .filter(|gap| gap.is_certified() && gap.lo().is_finite())
-        .map_or(boxed.lo(), |gap| gap.lo().max(boxed.lo()))
+        .and_then(|(_, gap)| gap.ends())
+        .map(Ends::lo)
+        .filter(|gap| gap.is_finite())
+        .map_or(boxed, |gap| gap.max(boxed))
 }
 
 /// **An enclosure's midpoint**, read off its two ends: the walk's one
@@ -5521,7 +5578,7 @@ fn lower_end(
 /// an offset along) and certifies nothing by it: what is decided is
 /// read along the choice, true along any.
 fn mid_of(i: Interval) -> f64 {
-    geom::mid_param(i.lo(), i.hi())
+    geom_core::SpanLocate::middle(i).unwrap_or(f64::NAN)
 }
 
 // ------------------------------------------------- carrier windows
@@ -5710,19 +5767,44 @@ impl RegionMemo {
         region
     }
 
-    /// **Where the set `near` of window `index`'s carrier lies**, placed
-    /// by its station `uv` ([`near_region_lifted`]): the whole carrier's
-    /// window is the face; a window read through a motion is not read
-    /// here (its pieces stand in the posed frame, its carrier in its own),
-    /// and is undecided.
+    /// **Whether the set `near` of window `index`'s carrier lies on one side
+    /// of the face's trim** ([`crate::cell_region::near_is_free`]): the
+    /// whole carrier's window has no trim; a window read through a motion
+    /// is not read here: its pieces stand in the posed frame, its carrier in its own.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
     // (its own ledger paragraph in real.rs); no bracket of T is branched on
-    fn near<T: geom_brep::ScalarLanes + CertifiedBounds>(
+    fn free<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         side_b: bool,
         index: usize,
         w: &Window<'_, T>,
         near: &crate::cell_region::Near,
+    ) -> bool {
+        if w.placed.is_some() {
+            return false;
+        }
+        match w.region {
+            Region::Whole => true,
+            Region::Trimmed => {
+                let boundary = self
+                    .lifted
+                    .entry((side_b, index))
+                    .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
+                crate::cell_region::near_is_free((&w.surface, boundary), near, self.band)
+            }
+        }
+    }
+
+    /// **Which side of the trim a station `uv` of window `index` lies on**,
+    /// in a set [`Self::free`] holds it in
+    /// ([`crate::cell_region::witness`]).
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    fn side<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
         uv: (f64, f64),
     ) -> CellRegion {
         if w.placed.is_some() {
@@ -5737,16 +5819,44 @@ impl RegionMemo {
                         .lifted
                         .entry((side_b, index))
                         .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
-                    near_region_lifted(
-                        w.body,
-                        w.face,
-                        (stored, &w.surface, boundary),
-                        near,
-                        uv,
-                        self.band,
-                    )
+                    crate::cell_region::witness(w.body, w.face, (stored, boundary), uv, self.band)
                 }
             },
+        }
+    }
+
+    /// **Whether `path` of window `index`'s chart lies in the face**
+    /// ([`path_on_face`]): a path of a whole carrier's window does; a
+    /// window read through a motion is not read here, as [`Self::free`]'s
+    /// is not.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
+    fn path<T: geom_brep::ScalarLanes + CertifiedBounds>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+        path: &crate::cell_region::FacePath,
+    ) -> bool {
+        if w.placed.is_some() {
+            return false;
+        }
+        match (w.region, w.body.face(w.face).map(|f| f.surface())) {
+            (Region::Whole, _) => true,
+            (Region::Trimmed, Some(Ok(stored))) => {
+                let boundary = self
+                    .lifted
+                    .entry((side_b, index))
+                    .or_insert_with(|| lift_boundary(w.body, w.face, self.band));
+                path_on_face(
+                    w.body,
+                    w.face,
+                    (stored, &w.surface, boundary),
+                    path,
+                    self.band,
+                )
+            }
+            (Region::Trimmed, _) => false,
         }
     }
 
@@ -5795,7 +5905,7 @@ fn full_latitude() -> (f64, f64) {
 /// span; `None` where either end does not certify, which leaves the
 /// channel its canonical range.
 fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
-    Some((lo.certified_bracket()?.0, hi.certified_bracket()?.1))
+    Some((lo.certified_bracket()?.lo(), hi.certified_bracket()?.hi()))
 }
 
 /// A periodic channel's window from its ends: their certified range
@@ -5823,10 +5933,7 @@ fn within_turn<T: CertifiedBounds>(lo: T, hi: T) -> (f64, f64) {
 /// past an apex lands a hair from it, on the torus's other sheet: the
 /// widening can only ADD points to an enclosure.
 fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) {
-    let apex = geom::sheet_apex(major_radius, minor_radius)
-        .v
-        .hi()
-        .next_up();
+    let apex = certified_hi(geom::sheet_apex(major_radius, minor_radius).v).next_up();
     (-apex, apex)
 }
 
@@ -5962,7 +6069,8 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     // in any frame.
     let offset = |origin: Point3<Interval>, dir: Vec3<Interval>| -> Interval {
         let (lo, hi) = cover.range_along(dir);
-        Interval::from_bounds(lo.lo(), hi.hi()) - (origin - Point3::origin()).dot(dir)
+        Interval::from_bounds(certified_lo(lo), certified_hi(hi))
+            - (origin - Point3::origin()).dot(dir)
     };
     // The boundary's range of a chart parameter that the carrier
     // evaluates as `origin + dir·v`: `Line::param`, correct for any `dir`.
@@ -5970,7 +6078,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         // `Line::param`'s coefficient, spelled out: `dir` is the chart's
         // own, not a unit direction.
         let d = offset(origin, dir) / dir.norm_squared();
-        (d.lo(), d.hi())
+        (certified_lo(d), certified_hi(d))
     };
     let Some(charted) = carrier_lifted(stored) else {
         return unsupported("a face whose carrier does not certify");
@@ -6010,10 +6118,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             // which would wind once. So a boundary winding nowhere
             // leaves the apex off the face, or `0` inside `slant`.
             let slant = offset(apex, axis) / half_angle.cos();
+            let (lo, hi) = (certified_lo(slant), certified_hi(slant));
             let v = if winds_nowhere(body, f) {
-                (slant.lo(), slant.hi())
+                (lo, hi)
             } else {
-                (slant.lo().min(0.0), slant.hi().max(0.0))
+                (min_bound(lo, 0.0), max_bound(hi, 0.0))
             };
             superset(full_turn(), v)
         }
@@ -6036,7 +6145,10 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 if u.1 - u.0 >= injective::TURN {
                     return (full_turn(), v);
                 }
-                match w.outset.map(|o| o.certified_bracket().map(|(_, hi)| hi)) {
+                match w
+                    .outset
+                    .map(|o| o.certified_bracket().map(geom_core::Ends::hi))
+                {
                     None => (u, v),
                     Some(Some(outset)) if south != north => {
                         cap = Some(Cap { north, outset });
@@ -6163,7 +6275,7 @@ fn singular_lines<T: Real>(
     let sheet_apex = || match chart {
         Surface::Spindle { sheet, .. } => {
             let at = geom::sheet_apex(sheet.major_radius(), sheet.minor_radius()).v;
-            (at.lo(), at.hi())
+            (certified_lo(at), certified_hi(at))
         }
         _ => unreachable!("singular_lines: only a spindle sheet has sheet apexes"),
     };
@@ -6288,7 +6400,7 @@ type ParamRect = ((f64, f64), (f64, f64));
 /// The value of an enclosure that is one finite point, certified:
 /// exact structure, such as a knot or a held iso coordinate.
 fn exact(x: Interval) -> Option<f64> {
-    (x.is_certified() && x.lo() == x.hi() && x.lo().is_finite()).then_some(x.lo())
+    x.ends()?.point().filter(|x| x.is_finite())
 }
 
 /// **A NURBS chart's knot domain** `[u0, u1] × [v0, v1]`: every point
@@ -6397,8 +6509,11 @@ fn iso_bounded_domain<T: Decide + CertifiedBounds>(
         .fold(at(0.0), |acc, term| acc + term);
     let area = (at(u.1) - at(u.0)) * (at(v.1) - at(v.0));
     let winding = shoelace * at(0.5) / area;
-    let isolates =
-        |k: f64| winding.is_certified() && winding.lo() > k - 0.5 && winding.hi() < k + 0.5;
+    let isolates = |k: f64| {
+        winding
+            .ends()
+            .is_some_and(|w| w.lo() > k - 0.5 && w.hi() < k + 0.5)
+    };
     isolates(1.0) || isolates(-1.0)
 }
 
@@ -7018,7 +7133,7 @@ fn extent_of(
                 continue;
             };
             let was = rows[mover].ends[end][k];
-            if (m.lo(), m.hi()) != (was.lo(), was.hi()) {
+            if m.ends() != was.ends() {
                 rows[mover].ends[end][k] = m;
                 if meet == Meet::Recorded {
                     corners.push(b.joint);
@@ -7035,9 +7150,7 @@ fn extent_of(
                     AxisRead::Box(b) => [b, b],
                 };
                 for c in read {
-                    if !c.is_certified() {
-                        return None;
-                    }
+                    let c = c.ends()?;
                     *h = (h.0.min(c.lo()), h.1.max(c.hi()));
                 }
             }
@@ -7064,8 +7177,10 @@ fn extent_of(
     })
 }
 
-/// The overlap of two enclosures; `None` where they do not overlap.
+/// The overlap of two enclosures; `None` where they do not overlap, or
+/// one does not certify.
 fn overlap(a: Interval, b: Interval) -> Option<Interval> {
+    let (a, b) = (a.ends()?, b.ends()?);
     let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
     (lo <= hi).then(|| Interval::from_bounds(lo, hi))
 }
@@ -7144,7 +7259,7 @@ fn row_at_interval<T: CertifiedBounds>(
     (t0, t1): (Interval, Interval),
     lift: Lift<'_, T>,
 ) -> Option<(Pcurve<Interval>, (f64, f64))> {
-    let span = (t0.lo(), t1.hi());
+    let span = (certified_lo(t0), certified_hi(t1));
     match image {
         LiftedImage::Placed(Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) => None,
         LiftedImage::Placed(p) => Some((bracketed(p, lift)?, span)),
@@ -7851,7 +7966,7 @@ impl Hull {
             Self::Part(ref pieces) => part_support(pieces, at),
             Self::Chart(ref cover) => {
                 let (lo, hi) = cover.range_along(n);
-                Interval::from_bounds(lo.lo(), hi.hi())
+                Interval::from_bounds(certified_lo(lo), certified_hi(hi))
             }
             Self::Segment(ref ends) => {
                 geom_core::SpanLocate::enclosure_hull(at(ends[0]), at(ends[1]))
@@ -7919,10 +8034,8 @@ fn part_gap<T: Real>(
     };
     // A gap whose bracket refuses certifies nothing: unread, the
     // pair keeps its own low end.
-    if !gap.is_certified() {
-        return PartGap::Unread;
-    }
-    PartGap::Low(gap.lo().max(0.0))
+    gap.ends()
+        .map_or(PartGap::Unread, |gap| PartGap::Low(gap.lo().max(0.0)))
 }
 
 /// **A lower bound on the distance between two cells, read along a
@@ -7986,16 +8099,24 @@ fn support_gap(ha: &Hull, hb: &Hull, n: Vec3<f64>) -> Option<Interval> {
     }
     let gap = |lo: Interval, hi: Interval| {
         // from_f64: concrete — a support's outer ends, exact f64 endpoints
-        (Interval::from_f64(lo.lo()) - Interval::from_f64(hi.hi())) / n.norm()
+        (Interval::from_f64(certified_lo(lo)) - Interval::from_f64(certified_hi(hi))) / n.norm()
     };
     let (ab, ba) = (gap(sb, sa), gap(sa, sb));
-    Some(if ab.lo() >= ba.lo() { ab } else { ba })
+    Some(if certified_lo(ab) >= certified_lo(ba) {
+        ab
+    } else {
+        ba
+    })
 }
 
 /// Of two directions with their gaps, the one whose gap reads further
 /// at its low end, ties to the first: a choice, not a decision.
 fn further(p: (Vec3<f64>, Interval), q: (Vec3<f64>, Interval)) -> (Vec3<f64>, Interval) {
-    if q.1.lo() > p.1.lo() { q } else { p }
+    if certified_lo(q.1) > certified_lo(p.1) {
+        q
+    } else {
+        p
+    }
 }
 
 /// **How many rounds [`searched_separation`] takes at most.** A round
@@ -8057,7 +8178,7 @@ fn searched_separation(
                     support_gap(ha, hb, m).map(|gap| (m, gap))
                 })
                 .reduce(further)
-                .filter(|&(_, gap)| gap.lo() > best.lo())
+                .filter(|&(_, gap)| certified_lo(gap) > certified_lo(best))
         };
         match probe(axes).or_else(|| probe(diagonals)) {
             Some((m, gap)) => {
@@ -8217,8 +8338,8 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
                     geom::mid_param(cell.v.0, cell.v.1),
                 );
                 (
-                    j.du.norm().hi() * (cell.u.1 - cell.u.0),
-                    j.dv.norm().hi() * (cell.v.1 - cell.v.0),
+                    certified_hi(j.du.norm()) * (cell.u.1 - cell.u.0),
+                    certified_hi(j.dv.norm()) * (cell.v.1 - cell.v.0),
                 )
             }
         }
@@ -9120,7 +9241,7 @@ pub fn embedded<
             .flat_map(|&a| lb.iter().map(move |&b| [a, b]))
             .map(|[a, b]| ([a, b], over.separation(a, b)))
             .collect();
-        pairs.sort_by(|p, q| p.1.hi().total_cmp(&q.1.hi()));
+        pairs.sort_by(|p, q| certified_hi(p.1).total_cmp(&certified_hi(q.1)));
         if pairs.is_empty() {
             return Err("no station of either cell is on its face".into());
         }
@@ -9134,7 +9255,7 @@ pub fn embedded<
                 return Ok(Crossing::Coincidence {
                     faces,
                     stations,
-                    distance: distance.hi(),
+                    distance: certified_hi(distance),
                 });
             }
         }
@@ -9811,7 +9932,8 @@ mod cylinder_window_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod image_end_rows {
     use geom_brep::{Channel, Pcurve};
-    use geom_core::{Bounds, Interval, Point2, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point2, Real};
 
     use crate::pcurves::{Lift as Chain, LiftedRow};
 
@@ -10005,6 +10127,68 @@ mod image_end_rows {
 #[cfg(test)]
 mod wiring_rows {
     use super::ClearanceLane;
+
+    /// **A list of windows and a copy of it each keep their own cells**
+    /// ([`super::Bound::one_list`]), as a door asks a body against itself
+    /// (`editor-core`'s copies the list): a tongue over a plate asked both ways
+    /// answers alike, cell for cell, and the copy's windows are given back
+    /// what they presented. Red where the two sides are taken for one list
+    /// because they are one body: a store is then asked of the other list's
+    /// windows, which it says ([`crate::injective::kept::KeptCells`]).
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn a_list_and_its_copy_each_keep_their_own_presentations() {
+        use super::ClearanceLaneOf as _;
+        use crate::injective::kept::rows::taken_by;
+        let tol = geom_core::Tol::witness();
+        let built = crate::tongue_rows::at_f64::rows::the_tongue(0.01, 0.1, 0.0, 1.0);
+        let of = crate::geometric(&built.body, tol).expect("tier 3 passes");
+        let lane = ClearanceLane::<f64>::certified();
+        let side = super::Side {
+            body: of.body(),
+            faces: built.body.faces().map(|(k, _)| k).collect(),
+        };
+        let windows = lane.windows(&side, super::Which::First);
+        let windows = lane.reading(windows.expect("each face has its window"), &of);
+        let sweep = super::Sweep {
+            bound: super::ClearanceBound::StrictlyPositive,
+            band: geom_core::Band::linear(tol).expect("the witness band"),
+            budgets: super::Budgets {
+                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        };
+        let ask = |other: &super::Windows<'_, f64>| {
+            taken_by(|| {
+                lane.sweep(&sweep, &windows, other, true, |_| {
+                    Err::<(), String>("no witness is sought".into())
+                })
+            })
+        };
+        let (one, kept) = ask(&windows);
+        let (two, copied) = ask(&windows.clone());
+        assert!(matches!(one.verdict, super::BoundVerdict::Holds));
+        assert!(matches!(two.verdict, super::BoundVerdict::Holds));
+        assert_eq!(one.receipt, two.receipt, "the same cells");
+        let read = |t: crate::injective::kept::rows::Tally| t.fresh + t.kept;
+        assert_eq!(read(kept), read(copied), "the same readings");
+        assert!(3 * copied.kept > read(copied), "{copied:?}, not {kept:?}");
+    }
+
+    /// **Each window's cells are kept apart** ([`super::LocalMemo::presented`]):
+    /// two windows of one side, and one place on each side, hold two
+    /// stores, and a window asked again its own. Red where a store is found
+    /// by less than its side and place: a cell's key names neither
+    /// ([`crate::injective::kept::KeptCells`]).
+    #[test]
+    fn each_window_keeps_its_own_presentations() {
+        let mut locals = super::LocalMemo::default();
+        let [a, b, other_side, again] =
+            [(false, 0), (false, 1), (true, 0), (false, 0)].map(|(s, i)| locals.presented(s, i));
+        assert!(std::rc::Rc::ptr_eq(&a, &again), "one window, one store");
+        assert!(!std::rc::Rc::ptr_eq(&a, &b), "two windows of a side");
+        assert!(!std::rc::Rc::ptr_eq(&a, &other_side), "the two sides");
+    }
 
     /// `Ok(())` when every field holds its door; otherwise the name of
     /// the first field that does not.
@@ -10268,7 +10452,8 @@ mod extent_rows {
     use core::f64::consts::{PI, TAU};
     use geom_brep::{Channel, Pcurve};
     use geom_core::Point3;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     /// The harmonic image `u = t`, `v = sin t`, which bulges to `v = 1`
     /// between its ends over `[0, π]`.
@@ -11817,7 +12002,8 @@ mod trv_rows {
     use crate::test_support_fixtures::trv;
     use crate::{Body, FaceKey};
     use geom::Surface;
-    use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Interval, Point3, Real, Tol};
 
     fn brick(x: (f64, f64)) -> Body<Interval> {
         crate::test_support_fixtures::brick::<Interval>(x, (0.0, 1.0), (0.0, 1.0), Tol::witness())
@@ -12095,7 +12281,8 @@ mod support_rows {
 
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::{KnotVector, Knots};
-    use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real, Vec3};
 
     use super::{
         Cell, CellPair, Hull, Which, poisoned, searched_separation, separated_by_support,
@@ -12285,18 +12472,26 @@ mod support_rows {
     }
 
     /// **A net whose weights do not certify is not read**: the quarter
-    /// cylinder with its middle weights carrying a refused decoration
+    /// cylinder with its middle weights carrying a refused decoration,
+    /// which a walk can hand a net and the net's mint refuses,
     /// reads the cell's box, whose support does not certify, against
     /// the certified control. Red if the support reads a restricted net
     /// without every weight certified positive.
     #[test]
     fn a_net_whose_weights_do_not_certify_reads_the_box() {
         let n = Vec3::new(1.0, 1.0, 0.0).map(Interval::from_f64);
-        for (refused, middle) in [
-            (false, middle_weight()),
-            (true, trv(core::f64::consts::FRAC_1_SQRT_2)),
-        ] {
-            let s = quarter(middle);
+        let certified = quarter(middle_weight());
+        let Surface::Nurbs(net) = &certified else {
+            panic!("a spline patch")
+        };
+        let middle = core::f64::consts::FRAC_1_SQRT_2;
+        let walked = net.fixture_at(|x: Interval| if x.lo() == middle { trv(middle) } else { x });
+        assert!(
+            walked.weights().iter().any(|w| !w.is_certified()),
+            "the middle weights do not certify"
+        );
+        let walked = Surface::Nurbs(Arc::new(walked));
+        for (refused, s) in [(false, certified.clone()), (true, walked)] {
             let cell = Cell::bare(&s, (0.25, 0.5), (0.0, 1.0));
             let hull = Hull::of(&s, cell);
             assert_eq!(
@@ -13203,7 +13398,8 @@ mod depth_rows {
 mod cap_rows {
     use core::f64::consts::TAU;
     use geom_core::interval::Interval;
-    use geom_core::{Band, Bounds, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Tol, Vec3};
 
     use super::{Cell, Hull, RegionMemo, Which, window_of};
     use crate::cell_region::CellRegion;
@@ -13481,7 +13677,8 @@ mod seated_windows {
                 let tol = Tol::witness();
                 let mid = |x: T| {
                     let (lo, hi) = geom_core::CertifiedEnclosure::certified_bracket(x)
-                        .expect("a certified frame");
+                        .expect("a certified frame")
+                        .pair();
                     0.5 * (lo + hi)
                 };
                 let vs = (-0.3, 0.8);
@@ -13793,7 +13990,8 @@ mod bracket_rows {
     };
     use crate::test_support_fixtures::{CylFrame, cone_cap, cyl_wall_sheet, prism_z};
     use crate::{Body, FaceKey};
-    use geom_core::{Band, Bounds, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -13883,6 +14081,7 @@ mod bracket_rows {
             at_refusal: AtRefusal::End,
             faces: WindowFaces(vec![x.face], vec![y.face]),
             region: RegionMemo::at(band()),
+            one_list: false,
             locals: LocalMemo::default(),
             across: BTreeMap::new(),
             cornered: 0,
@@ -14305,6 +14504,7 @@ mod first_finding_rows {
                 at_refusal,
                 faces: WindowFaces::of(&w.of, &w.of),
                 region: RegionMemo::at(band()),
+                one_list: false,
                 locals: LocalMemo::default(),
                 across: BTreeMap::new(),
                 cornered: 0,
@@ -14373,6 +14573,7 @@ mod first_finding_rows {
             at_refusal: AtRefusal::End,
             faces: WindowFaces::of(&w.of, &w.of),
             region: RegionMemo::at(band()),
+            one_list: false,
             locals: LocalMemo::default(),
             across: BTreeMap::new(),
             cornered: 0,
@@ -14431,7 +14632,8 @@ mod part_support_rows {
     use std::rc::Rc;
 
     use super::Hull;
-    use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real, Vec3};
 
     /// A quadrilateral spanning `x ∈ [lo, hi]` on the `x` axis, its
     /// first corner's `x` moved by `shift`.
@@ -14504,7 +14706,8 @@ mod lens_pencil_rows {
     use crate::injective::{self, FacePoses, Local, Near, Outcome, Piece, Shared};
     use crate::node_lens::node_lens;
     use geom::Surface;
-    use geom_core::{Band, Bounds, Point3, Sign, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Point3, Sign, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -15731,7 +15934,8 @@ mod radial_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod walk_rows {
-    use geom_core::{Bounds as _, Point3, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Point3, Tol, Vec3};
 
     use super::{boundary_for_rows, injective};
     use crate::test_support_fixtures::{plant_ring_face, prism_z};
@@ -15973,7 +16177,8 @@ mod pole_part_rows {
     use core::f64::consts::{FRAC_PI_2, TAU};
 
     use geom_core::interval::Interval;
-    use geom_core::{Band, Bounds, Point2, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Point2, Point3, Real, Tol, Vec3};
 
     use super::{
         Cell, CellPair, Hull, LocalMemo, Open, Task, Which, Window, parted_on_faces,
@@ -16276,6 +16481,7 @@ mod pole_part_rows {
             at_refusal: AtRefusal::End,
             faces: WindowFaces::of(&w.of, &w.of),
             region: RegionMemo::at(band()),
+            one_list: false,
             locals: LocalMemo::default(),
             across: BTreeMap::new(),
             cornered: 0,
@@ -16683,7 +16889,8 @@ mod one_chart_rows {
 
     use geom::{Frame, Surface};
     use geom_core::interval::Interval;
-    use geom_core::{Bounds, Point3, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Point3, Tol, Vec3};
 
     use super::pole_part_rows::{
         band, door, lune, lune_tilted, off, poles_rounded, south_end, task, two_sided, walk_one,
@@ -17412,7 +17619,8 @@ mod self_join_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::k_stats::decide;
     use geom_core::spline::KnotVector;
-    use geom_core::{Band, Bounds, Interval, Margin, Point3, Real, Sign, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Interval, Margin, Point3, Real, Sign, Tol};
 
     use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Enclosure, SELF_INTERSECTION_GAP};
     use crate::test_support_fixtures::{cube_topped_by, folded_top, thin_fold};
@@ -17760,7 +17968,8 @@ pub(crate) mod vertex_alone_rows {
             Walk, Which, WindowFaces,
         };
         use geom::Surface;
-        use geom_core::{Bounds as _, Interval, Real as _};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Real as _};
         let mid = |c: Interval| 0.5 * (c.lo() + c.hi());
         use std::collections::BTreeMap;
 
@@ -17838,6 +18047,7 @@ pub(crate) mod vertex_alone_rows {
                 at_refusal: AtRefusal::End,
                 faces: WindowFaces::of(&w.of, &w.of),
                 region: RegionMemo::at(sweep.band),
+                one_list: false,
                 locals: LocalMemo::default(),
                 across: BTreeMap::new(),
                 cornered: 0,

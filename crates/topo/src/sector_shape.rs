@@ -611,7 +611,7 @@ mod tests {
             let text = std::fs::read_to_string(&path).expect("a readable source file");
             for name in &names {
                 assert!(
-                    !text.contains(name.as_str()),
+                    !test_utils::source::holds(&text, name),
                     "{} spells the sector-shape predicate {name}: the rungs are decided in \
                      `geom_brep::sector_shape`; call it",
                     path.display()
