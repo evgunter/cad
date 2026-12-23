@@ -37,3 +37,33 @@ can add stretch), and take isometry types, not a bare `Mat3`. Whether a
 line's parameter may be rescaled at all is the open question
 (`design: true`): it wants its own designers once the rigid-motion
 answer is in, since it applies the same rule one type over.
+
+## With Ev (PR 9965, 2026-12-23)
+
+Two designers agree on one final state, and it is asked as two
+decisions: a stored direction means the unit vector along its numbers,
+so an operation that can shift the length always makes its result unit
+again and moving a line changes no parameter; and no door takes three
+numbers for a direction on a caller's word. The reports, probes and
+rounds are on `analysis/design-fork/what-a-moved-direction-holds`.
+
+What the build owes, if Ev agrees:
+
+- **It lands with or after**
+  `a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation`,
+  the rotation mints stepping. On its own it leaves a 1 km line's end up
+  to 5.7e-11 m from its vertex after one turn repeated 100 times, which
+  near the least ε could move a verdict.
+- The factor goes with its readers: `map_carrier_stretched`'s second
+  value, `carrier_at` (which has no caller), `Pcurve::stretched`,
+  `PcurveCache::stretched`, `RowStretch`, `Unstretched`, `knots_scaled`,
+  `Mapped::dropped`, `EdgeCurve::carried`'s argument and
+  `TransformError::Unrestated` with its Python tag.
+- `half_turned` on a direction goes (no production caller). A
+  reflection's image is the reflection's own act, so `Reflection` moves
+  beside `RigidMotion`.
+- At `Interval`, a caller that can name its construction does; one that
+  must normalize has its box measured, and a row that goes from decided
+  to in band is reported before the push.
+- `UnitVec2::turned_by` and `reflected_across` form products and never
+  normalize: the same rule in the plane, weighed in this unit.

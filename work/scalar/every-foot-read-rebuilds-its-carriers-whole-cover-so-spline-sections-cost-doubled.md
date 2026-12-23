@@ -51,3 +51,7 @@ The cone and ball row runs 1,682 s on a good night and has been killed at the ni
 The scale is a property of the carrier, not of the foot: read it once per carrier (kept beside the spline, or in the caller's `Reads` for a run of feet on one carrier), or take it off the control net's own box, which holds the curve with no piecing. No verdict should move: the scale only charges rounding.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --ignore-default-filter -E 'test(=a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row)'`.
+
+## 2026-12-23: what PR 9957 buys on an everyday pair (SECT orchestrator)
+
+ball ∪ rod (`union` of a unit ball and `cyl(0.1, 0, r 0.3, z −2..2)`), default ε, opt 2, idle box, three fresh runs of each build alternated (SECT lane `sect/ball-cylinder-reprofile`): main `e2082bc52` 21.1 / 20.5 / 23.3 s, main with PRs 9957 and 9707 merged in 6.8 / 5.2 / 6.0 s. The operation asks for 4,784 feet, 860 of them distinct, on 7 carriers. On main they take about 9 s of it; with PR 9957 the same feet take 0.24 s.
