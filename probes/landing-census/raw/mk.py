@@ -62,6 +62,15 @@ EXTRA+=[(t,c,LANE,r,'never reached by the tip probes; reported by that lane 2026
 ('step-import::all tier_gate::every_corpus_import_passes_the_shared_gate','LUNES-SIDECUT','Budget/Pairs'),
 ('sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds','JUNCTION','Departure at Edge'),
 ('sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order','BALL-WALL','no verdict in 3600 s')]]
+NEW='local, merged gate 85793e605a; corners on PR 9827 merged onto it'
+for t,c,rf,why in [
+('the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_rod','JUNCTION','Departure at Edge','shape A, sphere face unread'),
+('the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_unit_ball_against_the_turned_rod','JUNCTION','Departure at Edge','shape A, sphere face unread'),
+('verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_union_is_refused','JUNCTION','Departure at Edge','shape A, sphere face unread'),
+('verbs_cylsph_opening::a_torus_operand_passes_the_pair_gate_and_builds','JUNCTION','Departure at Edge','shape B'),
+('a_pierce_held_in_a_curved_face::a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order','TIE-unread-sides','BoundaryCrossesItselfUndecided/Curved',''),
+('the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs','THIN-BORE','Budget/Pairs','')]:
+    rows.append(['b',c,'slow set','sweep::all '+t,'default',NEW,rf,'','never reached by the tip probes. '+why])
 for t in ('loft_junctions::tests::the_coils_junctions_are_shared_rows_of_their_class','projectbox::tests::the_coils_volume_gap_converges_at_least_at_second_order','projectbox::tests::the_round_coils_own_quadrature_is_the_pinned_oracle'):
     rows.append(['b','STALL','other job','demo-tour::all '+t,'default (merged gate)','PR 9894 demos job 158300828346','BandGap','',"main's stall stop (PR 9669): the orchestrator confirmed two of the three coils by switching it off; the third is placed by its refusal only"])
 for t,c,src,rf,why in EXTRA: rows.append(['b',c,'slow set',t,'default',src,rf,'',why])

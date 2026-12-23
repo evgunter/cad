@@ -129,11 +129,15 @@ b	JUNCTION	slow set	sweep::all germ_torus_components::a_drum_against_a_moved_don
 b	JUNCTION	slow set	sweep::all germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint	default	51164647401	Departure at Edge		
 b	JUNCTION	slow set	sweep::all reach_cone_root_lane::every_op_on_a_cone_wall_answers_its_truth_or_refuses_typed	default	51164647401	Departure at Edge	Cone Cylinder Nurbs; Cylinder Cone Nurbs	
 b	JUNCTION	slow set	sweep::all tang_circle_cylinder::a_tilted_rod_through_a_rim_builds_at_its_sliced_volume	default	local	EmbeddingUncertified	Cylinder Cylinder Nurbs	
+b	JUNCTION	slow set	sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_rod	default	local, merged gate 85793e605a; corners on PR 9827 merged onto it	Departure at Edge		never reached by the tip probes. shape A, sphere face unread
+b	JUNCTION	slow set	sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_unit_ball_against_the_turned_rod	default	local, merged gate 85793e605a; corners on PR 9827 merged onto it	Departure at Edge		never reached by the tip probes. shape A, sphere face unread
 b	JUNCTION	slow set	sweep::all torus_doors_join::a_rod_across_the_outer_equator_builds_at_its_volume	default	local	Departure at Edge	Cylinder Torus Nurbs	
 b	JUNCTION	slow set	sweep::all torus_doors_join::a_rod_across_the_tube_builds_at_its_volume	default	local	Departure at Edge	Torus Torus Circle	
 b	JUNCTION	slow set	sweep::all torus_doors_join::a_rod_inside_the_tubes_shadow_builds_at_its_volume	default	local	Departure at Edge	Torus Torus Circle	
 b	JUNCTION	slow set	sweep::all torus_doors_join::a_rod_off_the_axis_line_builds_at_its_volume	default	local	Departure at Edge	Torus Cylinder Nurbs	
 b	JUNCTION	slow set	sweep::all verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly	default	51164656613	EmbeddingUncertified	Cylinder Cylinder Nurbs	
+b	JUNCTION	slow set	sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_union_is_refused	default	local, merged gate 85793e605a; corners on PR 9827 merged onto it	Departure at Edge		never reached by the tip probes. shape A, sphere face unread
+b	JUNCTION	slow set	sweep::all verbs_cylsph_opening::a_torus_operand_passes_the_pair_gate_and_builds	default	local, merged gate 85793e605a; corners on PR 9827 merged onto it	Departure at Edge		never reached by the tip probes. shape B
 b	JUNCTION	slow set	sweep::all verbs_cylsph_opening::a_transversal_pose_builds_in_both_poses	default	edge-in-a-corner lane, gate plus its branch with the new reading off	Departure at Edge		never reached by the tip probes; reported by that lane 2026-12-23, cause by subject
 b	JUNCTION	slow set	sweep::all verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume	default	51164656613	EmbeddingUncertified	Cylinder Cylinder Nurbs	
 b	JUNCTION	slow set	sweep::all verbs_germarms2::the_fenced_poses_keep_their_own_outcomes	default	51164656613	EmbeddingUncertified	Cylinder Cylinder Nurbs	
@@ -240,6 +244,7 @@ b	STRIP2	kernel job	sweep::all a_closed_conic_in_the_partners_face::review3_a_me
 b	STRIP2	slow set	sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip	default	local	Budget/Pairs	Plane Cylinder	
 b	STRIP2	slow set	sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip	default	local	Budget/Pairs	Plane Cylinder	
 b	STRIP2	slow set	sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band	default	local	Budget/Pairs	Plane Cylinder	
+b	THIN-BORE	slow set	sweep::all the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs	default	local, merged gate 85793e605a; corners on PR 9827 merged onto it	Budget/Pairs		never reached by the tip probes. 
 b	TIE-curve	kernel job	sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_plane_face_divides_it	default/1e-6/1e-12	PR 9757 kernel job	SelfContactUnread/EdgeCurve	Circle Circle	
 b	TIE-curve	kernel job	sweep::all a_curved_keel_in_the_plane::the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate	default/1e-6/1e-12	PR 9757 kernel job	SelfContactUnread/EdgeCurve	Circle Circle	
 b	TIE-curve	slow set	sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded	default	local	EdgeCurve	Circle Circle	
@@ -278,6 +283,7 @@ b	TIE-tangent	slow set	sweep::all a_line_contact_fuses_its_caps_whatever_rings_t
 b	TIE-tangent	slow set	sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_one_bore_build_their_bore_contacts_in_either_order	default	local	EdgeMeetingTangent	Circle Circle	
 b	TIE-unread-sides	kernel job	sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest	default/1e-6/1e-12	PR 9757 kernel job	BoundaryCrossesItselfUndecided/Curved		
 b	TIE-unread-sides	slow set	sweep::all a_closed_conic_in_the_partners_face::a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit	default	local	BoundaryCrossesItselfUndecided/Curved		
+b	TIE-unread-sides	slow set	sweep::all a_pierce_held_in_a_curved_face::a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order	default	local, merged gate 85793e605a; corners on PR 9827 merged onto it	BoundaryCrossesItselfUndecided/Curved		never reached by the tip probes. 
 b	TIE-unread-sides	slow set	sweep::all bisector_nodes::a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread	default	local	BoundaryCrossesItselfUndecided/Curved		
 b	TIE-unread-sides	slow set	sweep::all rim_star_nodes::a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime	default	51201656878	BoundaryCrossesItselfUndecided/Curved		
 b	TIE-vertex-face	slow set	sweep::all reach_wall_chord_rows::a_cube_touching_a_drum_at_a_corner_answers_its_closed_form	default	51201660450	SelfContactUnread/VertexCurvedFace	Cylinder	
