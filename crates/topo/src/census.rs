@@ -9273,7 +9273,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
             overlap,
             reach,
         }) => (carrier, overlap, reach),
-        Ok(rest) => return rest.read(),
+        Ok(rest) => return rest.into(),
         Err(refusal) => {
             errors.push(pair_lane_refused(a, b, refusal));
             return CandidateRead::Stands;
@@ -15762,7 +15762,7 @@ mod tests {
         let mut body = block((0.0, 1.0), (0.0, 1.0), (0.0, 1.0));
         crate::graft_disjoint_all_keyed(&mut body, &block(x, y, z)).unwrap();
         let bracket = geom_core::k_stats::Bracket::open();
-        let _ = census_and_certify(&body, &ContactRecords::default(), band(), tol, None);
+        let _ = census_and_certify(&body, &Default::default(), band(), tol, None);
         let log = bracket.finish();
         let across = |m: &&geom_core::k_stats::Mark| {
             matches!(m.item, geom_core::k_stats::MarkItem::Candidate(_))
