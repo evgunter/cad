@@ -120,7 +120,8 @@ and no sweep ever sees a program. A chain's seam may sit at any joint
   are already some steps' arguments, as `polygon`'s are, expands to
   those steps.
 - **VQ6.** Every check runs at the run's one tolerance.
-- **VQ7.** *Not built:* NURBS legs.
+- **VQ7.** *Not built:* NURBS legs
+  (`work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md`).
 - **VQ9.** Values bind once, at evaluation, so a program that refuses at
   some values is legal at rest (V1).
 

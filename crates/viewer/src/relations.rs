@@ -13,7 +13,7 @@
 
 use pncad::document::{
     Doc, Mention, Mentioned, Node, OperandRead, OperandSlot, ProfileProgram, ReadIndex,
-    RecipeNodeId, Said, Sentence, Speaker,
+    RecipeNodeId, Sentence, Speaker,
 };
 
 use crate::parts::PartFiles;
@@ -255,9 +255,9 @@ fn read_row(
         .iter()
         .filter_map(|&at| match at {
             // The world is no node a click selects: its words alone.
-            RecipeNodeId::WORLD => Some(Related::plain(crate::tree::said(
-                &Said(&doc.spoken_space(read.read), Speaker::of(doc)).sentence(),
-            ))),
+            RecipeNodeId::WORLD => Some(Related::plain(
+                crate::spaces::Stands::at(doc, read.read).name(),
+            )),
             _ => doc.node(at).map(|_| Related::node(doc, at, files)),
         })
         .collect();

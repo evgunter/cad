@@ -8,8 +8,8 @@
 use crate::blocks::{failure, run};
 use crate::fixture::{self, insert, len, table};
 use editor_core::{
-    Bodies, EntityKey, Entry, Evaluation, Node, Operand, ProfileDoc, RecipeNodeId, StableName,
-    ValuePayload,
+    Bodies, Evaluation, Node, Operand, ProfileDoc, RecipeNodeId, StableName, ValuePayload,
+    names::EntityKey, names::Entry,
 };
 use geom_core::{Point3, Tol};
 

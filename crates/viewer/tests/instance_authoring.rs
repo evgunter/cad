@@ -20,7 +20,7 @@ use crate::common;
 use std::path::{Path, PathBuf};
 
 use common::asm;
-use pncad::document::{Doc, DocumentId, Node, NodeResult, RecipeNodeId, SlotId};
+use pncad::document::{Doc, DocumentId, Node, NodeStanding, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::{AdmissionFault, DisplayFault};
@@ -715,7 +715,9 @@ fn failed_badge(path: &Path, node: RecipeNodeId, tol: Tol) -> String {
     };
     assert_eq!(row.status.badge(), "FAILED");
     let evaluation = session.evaluation().expect("a result landed");
-    let Some(NodeResult::Failed(error)) = evaluation.result(node) else {
+    let (Err(NodeStanding::Failed { .. }), Some(error)) =
+        (evaluation.usable(node), evaluation.node_error(node))
+    else {
         panic!("the evaluation should report the instance as failed");
     };
     assert_eq!(

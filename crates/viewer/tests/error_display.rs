@@ -434,9 +434,9 @@ fn pick_error_forwards_its_hit_test_arm() {
 fn edge_name_fault_forwards_its_unnamed_arm() {
     let inner = UnnamedEntity {
         node: RecipeNodeId::new(0, tagged(4)),
-        entity: editor_core::EntityRef {
+        entity: editor_core::names::EntityRef {
             body: 0,
-            key: editor_core::EntityKey::Edge(pncad::topo::EdgeKey::default()),
+            key: editor_core::names::EntityKey::Edge(pncad::topo::EdgeKey::default()),
         },
     };
     let outer = EdgeNameFault::Unnamed(inner).to_string();

@@ -775,6 +775,13 @@ test_utils::f6_variants! {
         PlacementFails,
         StrandedPick,
         InTheProduct,
+        NotInTheProduct,
+        PieceRead,
+        GroupApart,
+        WhichCopy,
+        WhichBody,
+        CopiesAnEarlierBody,
+        NotBroughtIn,
         NoValue,
         ClaimHeld,
     ];
@@ -2008,10 +2015,14 @@ fn a_delete_removes_the_parameter_and_its_reader_refuses_unresolved() {
 
     session.pump();
     let eval = session.evaluation().expect("the inline seam landed");
-    let error = eval
-        .result(extrude)
-        .and_then(pncad::document::NodeResult::error)
-        .expect("the reader fails");
+    assert!(
+        matches!(
+            eval.usable(extrude),
+            Err(pncad::document::NodeStanding::Failed { .. })
+        ),
+        "the reader fails"
+    );
+    let error = eval.node_error(extrude).expect("the reader fails");
     // The slot reads the anonymous definition its formula lowered to,
     // whose refusal is the slot's own: the variable it cannot read.
     assert!(
