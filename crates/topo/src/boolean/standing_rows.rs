@@ -34,7 +34,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         EdgeKey::default(),
         VertexKey::default(),
     );
-    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 20] = [
+    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 21] = [
         (
             "an escalation",
             BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag()),
@@ -145,11 +145,16 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         ("an edge undescribed", undescribed(false), Err(Aborts)),
         (
             "an edge undescribed, its faces' angle in band",
-            uncertified(geom_brep::CertCheck::TransversalityTube),
+            uncertified(geom_brep::CertCheck::Transversality),
             Ok(Refusal::Margin(Indeterminate {
                 predicate: None,
                 ..diag()
             })),
+        ),
+        (
+            "an edge undescribed, a bound on its faces' angle not clearing",
+            uncertified(geom_brep::CertCheck::TransversalityTube),
+            Ok(Refusal::Unsettled),
         ),
         (
             "an exact edge undescribed, its residual in band",
@@ -410,16 +415,23 @@ fn uncertified(check: geom_brep::CertCheck) -> BooleanError {
     }
 }
 
-/// **An undescribed edge ends in the decision its refusal read**: its
-/// faces' angle in band, on an exact carrier, names the angle's lever and
-/// no defect; a residual there stays the kernel's.
+/// **An undescribed edge's ending blames what was measured**: its faces'
+/// angle, measured in band at a point, names the angle's lever; a bound on
+/// that angle that would not clear is the kernel's limit, and shows
+/// nothing of the faces; a residual measured on an exact carrier is the
+/// kernel's defect.
 #[test]
-fn an_undescribed_edges_ending_is_its_faces_or_the_kernels() {
-    let angle = uncertified(geom_brep::CertCheck::TransversalityTube).to_string();
-    let residual = uncertified(geom_brep::CertCheck::MappedSource).to_string();
-    let defect = geom_core::KERNEL_DEFECT_ENDING;
-    assert!(!angle.contains(defect), "{angle}");
-    assert!(residual.ends_with(defect), "{residual}");
+fn an_undescribed_edges_ending_blames_what_was_measured() {
+    let ending = |check| uncertified(check).to_string();
+    let angle = ending(geom_brep::CertCheck::Transversality);
+    assert!(angle.contains("cross at a clearer angle"), "{angle}");
+    let bound = ending(geom_brep::CertCheck::TransversalityTube);
+    assert!(bound.ends_with(geom_core::KERNEL_LIMIT_RECOURSE), "{bound}");
+    let residual = ending(geom_brep::CertCheck::MappedSource);
+    assert!(
+        residual.ends_with(geom_core::KERNEL_DEFECT_ENDING),
+        "{residual}"
+    );
 }
 
 fn in_face(gap: super::slit::EdgeInFaceGap) -> BooleanError {

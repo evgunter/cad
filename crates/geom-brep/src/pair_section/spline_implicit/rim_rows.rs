@@ -14,7 +14,6 @@ use geom_core::{Bounds as _, Interval, RigidMotion, Vec3};
 use super::carry_rows::{band, pt};
 use super::rest_rows::at_rest;
 use crate::certify::{CertCheck, CertifyError};
-use crate::ssi::enclose::NurbsBoxes;
 use crate::ssi::residual::ImplicitForm;
 
 /// The rim's radius, in metres.
@@ -47,38 +46,42 @@ fn cylinder() -> Rim {
     }
 }
 
-/// [`rims`], a ring whose outer side the rim runs round, and the plane of
-/// the rim, its wall standing outward along it.
-fn every_rim() -> [Rim; 5] {
-    let tol = geom_core::Tol::witness();
-    let (rise, minor) = (0.5_f64, 0.08);
-    let (sin, cos) = rise.sin_cos();
-    let [cylinder, sphere, cone] = rims();
-    let ring = Rim {
-        what: "the torus",
-        partner: Surface::Torus {
-            frame: upright(-minor * sin),
-            ring: geom::RingTorus::fixture(R - minor * cos, minor, tol),
-        },
-        rise,
-    };
-    let plane = Rim {
+/// The plane of the rim.
+fn plane() -> Rim {
+    Rim {
         what: "the plane",
         partner: Surface::Plane {
             frame: upright(0.0),
         },
-        rise: -std::f64::consts::FRAC_PI_2,
-    };
-    [cylinder, sphere, cone, ring, plane]
+        rise: std::f64::consts::FRAC_PI_2,
+    }
 }
 
-/// The cylinder, a sphere whose circle of latitude the rim is, and a cone
+/// [`rims`] and a ring whose outer side the rim runs round.
+fn every_rim() -> [Rim; 5] {
+    let (rise, minor) = (0.5_f64, 0.08);
+    let (sin, cos) = rise.sin_cos();
+    let [plane, cylinder, sphere, cone] = rims();
+    let ring = geom::RingTorus::fixture(R - minor * cos, minor, geom_core::Tol::witness());
+    let torus = Rim {
+        what: "the torus",
+        partner: Surface::Torus {
+            frame: upright(-minor * sin),
+            ring,
+        },
+        rise,
+    };
+    [plane, cylinder, sphere, cone, torus]
+}
+
+/// The plane, the cylinder, a sphere whose circle of latitude the rim is, and a cone
 /// about `z` narrowing upward.
-fn rims() -> [Rim; 3] {
+fn rims() -> [Rim; 4] {
     let tol = geom_core::Tol::witness();
     let rise = 0.5_f64;
     let (sin, cos) = rise.sin_cos();
     [
+        plane(),
         cylinder(),
         Rim {
             what: "the sphere",
@@ -103,11 +106,11 @@ fn rims() -> [Rim; 3] {
 fn moved(partner: &Surface<f64>, by: &RigidMotion<f64>) -> Surface<f64> {
     let mut partner = partner.clone();
     match &mut partner {
-        Surface::Cylinder { frame, .. }
+        Surface::Plane { frame, .. }
+        | Surface::Cylinder { frame, .. }
         | Surface::Sphere { frame, .. }
         | Surface::Cone { frame, .. }
-        | Surface::Torus { frame, .. }
-        | Surface::Plane { frame } => *frame = frame.moved(by),
+        | Surface::Torus { frame, .. } => *frame = frame.moved(by),
         _ => unreachable!("no other partner here"),
     }
     partner
@@ -200,13 +203,19 @@ fn off_the_start(off: f64) -> [f64; 3] {
 }
 
 /// The step from the rim's start to the node of the pair `rim` and the
-/// wall leaning by `lean` make, both moved by `by`
-/// ([`crate::ssi::node::step_at`]).
-fn step(rim: &Rim, lean: [f64; 3], by: &RigidMotion<f64>) -> Interval {
+/// wall leaning by `lean` make, both moved by `by`, and whether the start
+/// is that node's end ([`crate::ssi::node::end_at_side`],
+/// [`crate::ssi::node::node_end`]).
+fn step(rim: &Rim, lean: [f64; 3], by: &RigidMotion<f64>) -> (Interval, bool) {
     let wall = leaning(rim, lean).map_points(|p| by.transform_point(p));
     let form = ImplicitForm::of(&moved(&rim.partner, by)).expect("the partner's form");
-    crate::ssi::node::step_at(&NurbsBoxes::new(&wall), &form, (0.0, 0.0), band())
-        .expect("the start reads a node")
+    let charted = crate::ssi::ChartedNurbs::mint(&wall).expect("the wall mints");
+    let (jets, start) = (charted.boxes(), (0.0, 0.0));
+    let read = crate::ssi::node::end_at_side(jets, &form, (start, jets.domain()), band())
+        .expect("the start reads a node");
+    let at = (start, charted.speeds().pad(1.0), jets.domain());
+    let node = crate::ssi::node::node_end(jets, &form, at, band());
+    (read.step, node.is_some())
 }
 
 /// **A rim its wall is tangent to at an end certifies**, at its start, at
@@ -235,40 +244,30 @@ fn a_rim_tangent_to_its_wall_at_an_end_certifies() {
 
 /// **An end is the node's within ε of it alone**: with the node 0.9 ε
 /// past the wall's corner or 0.9 ε along the rim the rim certifies, and
-/// with it 1.1 ε along the rim it refuses, the angle falling to zero
-/// inside the edge. The step read is the node's distance.
+/// with it 1.1 ε off either way it refuses: along the rim the angle falls
+/// to zero inside the edge, and past the corner it stands in band at the
+/// end. The step read is the node's distance.
 #[test]
 fn a_rim_nearly_tangent_at_an_end_is_read_by_its_distance_from_the_node() {
     let (eps, at_rest) = (band().zero(), RigidMotion::identity());
     for k in [0.9, -0.9, 1.1, -1.1] {
         let lean = off_the_start(k * eps);
-        let step = step(&cylinder(), lean, &at_rest);
+        let (step, node) = step(&cylinder(), lean, &at_rest);
         let off = k.abs() * eps;
         assert!(
             (step.lo() - off).abs() <= 1e-2 * off && (step.hi() - off).abs() <= 1e-2 * off,
             "the node {k} ε off reads {step:?}"
         );
-        // Past the corner and beyond ε the angle at the end is in band,
-        // which limb 3 takes the longest to refuse.
-        if k == 1.1 {
-            continue;
-        }
+        assert_eq!(node, k.abs() < 1.0, "the node {k} ε off");
         let got = read(&cylinder(), lean, &at_rest);
-        if k == -1.1 {
-            assert!(got.is_err(), "the node {k} ε off: {got:?}");
-        } else {
-            assert!(got.is_ok(), "the node {k} ε off: {got:?}");
-        }
+        assert_eq!(got.is_ok(), k.abs() < 1.0, "the node {k} ε off: {got:?}");
     }
 }
 
 /// **A rim tangent to its wall between its ends refuses**: where a sample
 /// stands on the tangency, as its angle; between the samples, as a tube
-/// that straddles; beside a tangent end, the same; and with the inner
-/// tangency within the reach the node's box may have (0.02 of the wall
-/// from the end), the box is not the node's alone and is not claimed. Red
-/// there, at 1e-9 and coarser, against a node box taken without the
-/// reading that it holds no other critical point.
+/// that straddles; and beside a tangent end, the same, as near as 0.02 of
+/// the wall from it.
 #[test]
 fn a_rim_tangent_to_its_wall_between_its_ends_refuses() {
     let at_rest = RigidMotion::identity();
@@ -300,7 +299,7 @@ fn a_turned_pairs_end_reads_the_same_step() {
     let at_rest = RigidMotion::identity();
     let lean = off_the_start(0.5 * band().zero());
     for rim in rims() {
-        let still = step(&rim, lean, &at_rest);
+        let (still, _) = step(&rim, lean, &at_rest);
         for (axis, angle) in [
             ([1.0, 2.0, 3.0], 0.7),
             ([-2.0, 1.0, 0.5], 1.9),
@@ -309,7 +308,7 @@ fn a_turned_pairs_end_reads_the_same_step() {
             let axis = Vec3::new(axis[0], axis[1], axis[2]);
             let axis = geom_core::UnitVec3::new(axis, "the turn's axis", band()).unwrap();
             let by = RigidMotion::rotation(axis, angle).expect("a rotation");
-            let turned = step(&rim, lean, &by);
+            let (turned, _) = step(&rim, lean, &by);
             assert!(
                 (turned.lo() - still.lo()).abs() <= 2f64.powi(-44)
                     && (turned.hi() - still.hi()).abs() <= 2f64.powi(-44),
@@ -317,6 +316,54 @@ fn a_turned_pairs_end_reads_the_same_step() {
                 rim.what
             );
         }
+    }
+}
+
+/// **A second tangency inside the node's box refuses**: the wall tangent
+/// to the plane of the rim at its start and again 45 µm along it. Red
+/// against a node box taken without the reading that it holds no other
+/// critical point ([`crate::ssi::node::node_box`]), which claims both.
+#[test]
+fn a_second_tangency_in_the_nodes_box_refuses() {
+    let lean = [0.0, -1e-4 * LEAN, LEAN];
+    let got = read(&plane(), lean, &RigidMotion::identity());
+    assert!(got.is_err(), "a second tangency beside the end: {got:?}");
+}
+
+/// **A shallow tangent end certifies at 1e-6**: the wall leaves the plane
+/// of the rim at a hundredth of [`LEAN`]'s slope, so the node's box is
+/// long and the span past it reads the angle over itself. Red against an
+/// end span left whole past the box
+/// (`crate::ssi::certify`'s `NODE_SPAN_SHARE`).
+#[test]
+fn a_shallow_tangent_end_is_cut_past_its_box() {
+    let lean = [0.0, 0.005 * LEAN, 0.01 * LEAN];
+    let got = read(&plane(), lean, &RigidMotion::identity());
+    assert!(got.is_ok(), "a shallow tangent end: {got:?}");
+}
+
+/// **An angle the kernel cannot bound is not the faces' fault**: a wall
+/// crossing at 11° all along the rim, the pair turned 0.7 rad, refuses at
+/// 1e-6 beside the sphere and the cone on the tube's bound, the enclosure
+/// there being loose, and the refusal of an edge the kernel built ends in
+/// the kernel's limit. Under a finer band, whose tubes are narrower, the
+/// same walls certify.
+#[test]
+fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
+    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
+    let by = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
+    for rim in rims() {
+        if !matches!(rim.what, "the sphere" | "the cone") {
+            continue;
+        }
+        let got = read(&rim, [LEAN; 3], &by);
+        if band().zero() < 1e-7 {
+            assert!(got.is_ok(), "{}: {got:?}", rim.what);
+            continue;
+        }
+        assert!(straddles(&got), "{}: {got:?}", rim.what);
+        let ending = got.unwrap_err().built_ending(false);
+        assert_eq!(ending, geom_core::KERNEL_LIMIT_RECOURSE, "{}", rim.what);
     }
 }
 
