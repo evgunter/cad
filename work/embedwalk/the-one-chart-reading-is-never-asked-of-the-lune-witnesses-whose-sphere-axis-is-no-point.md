@@ -100,3 +100,7 @@ record (one `SurfaceKey`, in one body) and compares no value, so a lift
 that is no point no longer keeps a pair from the reading.
 `one_sphere_value` is gone. `clearance::one_chart_rows`'
 `one_record_whose_lift_is_no_point_is_read` pins it.
+
+With `lune-column` merged, the witnesses are `Embedded` on that branch at
+default ε: `union` in 2,107 splits and `unit − off` in 469 (run
+51258362343, commit 9414e03132 plus the measurement test).
