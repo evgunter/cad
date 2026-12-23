@@ -127,3 +127,14 @@ nightlies of 12-11 to 12-16 (and 137 on the 12-16 dispatch), against the
 PR 9593 caps the build in its own cgroup (`memory.high` 12 GiB), and on
 dispatched nightly 50394791717 the capped build took 103 min, so the cap
 does not visibly slow it.
+
+## 2026-12-23: a tenth or more of it may be line tables no one can read (VIGIL, `vigil/gate-long-pole`)
+
+The three nightly jobs that build tests set `CARGO_PROFILE_TEST_DEBUG:
+line-tables-only` and `CARGO_PROFILE_TEST_STRIP: debuginfo`. The linker drops
+the line tables from every test binary, so no backtrace shows a line either
+way. On the PR gate's build (opt-level 1, `-p geom-brep -p sweep -p topo`, one
+pair on one box) `CARGO_PROFILE_TEST_DEBUG=0` took 2,410 CPU seconds to 2,073,
+776 seconds of wall to 660, and the target directory from 1.8 GB to 1.4. The
+gate's jobs carry it since. The nightly's builds, at opt-level 2, were not
+measured and are unchanged.
