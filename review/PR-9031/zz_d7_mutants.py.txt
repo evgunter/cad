@@ -1,0 +1,30 @@
+import sys
+p='crates/geom-core/src/linalg/rigid_motion.rs'; s=open(p).read(); m=sys.argv[1]
+def rep(a,b):
+    global s
+    assert s.count(a)==1,(m,s.count(a)); s=s.replace(a,b)
+if m=='held_last':
+    rep("""                    if held.keeps() {
+                        held
+                    } else {
+                        Self::squared_about(UnitVec3::squared(w), u)
+                    }""","""                    held""")
+elif m=='relabel_unasserted':
+    rep("""            assert!(
+                even == (negations % 2 == 0),
+                "a relabelling keeps the frame right-handed"
+            );""","let _ = (even, negations);")
+elif m=='walk_given':
+    rep("""                axes: held::Axes::kept(
+                    carry(self.u()),
+                    carry(self.v()),
+                    carry(self.w()),
+                    Repair::SquareAboutW,
+                ),""","""                axes: held::Axes::as_given(carry(self.u()), carry(self.v()), carry(self.w())),""")
+elif m=='held_always_squared':
+    rep("""                    if held.keeps() {
+                        held
+                    } else {
+                        Self::squared_about(UnitVec3::squared(w), u)
+                    }""","""                    let _ = held; Self::squared_about(UnitVec3::squared(w), u)""")
+open(p,'w').write(s)

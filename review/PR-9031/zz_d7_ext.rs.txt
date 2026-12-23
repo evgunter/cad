@@ -1,0 +1,53 @@
+//! Reviewer's delta-7 probe: axes a caller can hand over through the
+//! public `UnitVec3::squared` at magnitudes where one normalization is
+//! not a unit, through the doors that keep a held axis.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom_core::{Band, Interval, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+
+#[test]
+fn d7_ext_axes_squared_from_extreme_vectors() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let o = Point3::origin();
+    let band = Band::linear(Tol::witness()).unwrap();
+    let dirs = [(3.0, 1.0, 2.0), (1.0, -7.0, 0.5), (0.0, 0.0, 1.0), (1.0, 1.0, 1.0), (-2.0, 3.0, 0.1)];
+    let refs = [Vec3::new(0.3, -0.2, 0.9), Vec3::new(1e-170, 2e-170, -1e-170), Vec3::new(1e160, 0.0, 1e150)];
+    let (mut n, mut panics, mut off) = (0usize, 0usize, 0usize);
+    for e in (-324..=308).step_by(1) {
+        for (x, y, z) in dirs {
+            let s = 10f64.powi(e);
+            let raw = Vec3::new(x * s, y * s, z * s);
+            let w = UnitVec3::squared(raw);
+            let len = w.get().dot(w.get());
+            if len.is_finite() && (len - 1.0).abs() > 1e-12 { off += 1; }
+            for r in refs {
+                let runs: [&dyn Fn(); 6] = [
+                    &|| { let _ = RigidMotion::squared_about(o, w, r); },
+                    &|| { let _ = RigidMotion::squared_about_stated(o, w, r); },
+                    &|| { let _ = RigidMotion::aimed(o, w); },
+                    &|| { let _ = RigidMotion::from_aim_and_reference(o, w, r, "d7", band); },
+                    &|| { let _ = RigidMotion::squared(o, raw, r); },
+                    &|| {
+                        let p = |x: f64| Interval::from_bounds(x, x);
+                        let wi = UnitVec3::squared(Vec3::new(p(raw.x), p(raw.y), p(raw.z)));
+                        let ri = Vec3::new(p(r.x), p(r.y), p(r.z));
+                        let oi = Point3::new(p(0.0), p(0.0), p(0.0));
+                        let _ = RigidMotion::squared_about(oi, wi, ri);
+                        let _ = RigidMotion::aimed(oi, wi);
+                        let _ = RigidMotion::from_aim_and_reference(oi, wi, ri, "d7", band);
+                    },
+                ];
+                for (k, f) in runs.iter().enumerate() {
+                    n += 1;
+                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f())).is_err() {
+                        panics += 1;
+                        if panics <= 6 { println!("D7X panic: door {k}, raw {:?}, w {:?}, r {:?}", [raw.x, raw.y, raw.z], [w.get().x, w.get().y, w.get().z], [r.x, r.y, r.z]); }
+                    }
+                }
+            }
+        }
+    }
+    let _ = std::panic::take_hook();
+    println!("D7X {n} calls, {panics} panics; {off} axes from `squared` finite and more than 1e-12 off unit");
+}

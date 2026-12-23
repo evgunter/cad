@@ -1,0 +1,112 @@
+//! Reviewer's delta-7 probe (PR 9031, fix pass 6): a held axis at every
+//! length a caller can hand over, through the doors that keep it.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::many_single_char_names, clippy::too_many_lines)]
+
+use geom_core::exact::Expansion;
+use geom_core::{Band, Interval, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+
+const U: f64 = geom_core::UNIT_ROUNDOFF;
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+    fn sym(&mut self) -> f64 { 2.0 * self.next() - 1.0 }
+    fn vec(&mut self) -> Vec3<f64> {
+        loop { let v = Vec3::new(self.sym(), self.sym(), self.sym()); if v.norm() > 0.1 { return v; } }
+    }
+}
+fn band() -> Band { Band::linear(Tol::witness()).unwrap() }
+fn dot_exact(x: Vec3<f64>, y: Vec3<f64>, less: f64) -> f64 {
+    let mut e = Expansion::product(x.x, y.x);
+    e.add_expansion(&Expansion::product(x.y, y.y));
+    e.add_expansion(&Expansion::product(x.z, y.z));
+    e.add(-less);
+    e.components().iter().sum::<f64>() / U
+}
+fn gram_units(c: [Vec3<f64>; 3]) -> f64 {
+    let mut worst = 0.0_f64;
+    for i in 0..3 { for j in i..3 { worst = worst.max(dot_exact(c[i], c[j], if i == j { 1.0 } else { 0.0 }).abs()); } }
+    worst
+}
+fn same(a: Vec3<f64>, b: Vec3<f64>) -> bool {
+    a.x.to_bits() == b.x.to_bits() && a.y.to_bits() == b.y.to_bits() && a.z.to_bits() == b.z.to_bits()
+}
+
+#[derive(Default, Clone)]
+struct Tally { n: usize, panics: usize, past: usize, within_moved: usize, past_kept: usize, worst: f64, first: String }
+
+#[test]
+fn d7_probe_a_held_axis_at_every_length() {
+    let n: usize = std::env::var("D7_DRAWS").ok().and_then(|s| s.parse().ok()).unwrap_or(400_000);
+    std::panic::set_hook(Box::new(|_| {}));
+    let o = Point3::origin();
+    let mut rng = Rng(0x9031_d7d7_0000_0001);
+    let names = ["squared_about", "squared_about_stated", "aimed", "from_aim_and_reference"];
+    let mut t = vec![Tally::default(); 4];
+    let (mut poisoned_axes, mut iv_panics, mut iv_n) = (0usize, 0usize, 0usize);
+    for i in 0..n {
+        let (a, b, r) = (rng.vec(), rng.vec(), rng.vec());
+        // an axis: a caller's product (turns), or a unit scaled by 1 + k·u, k log-spaced to 1e9
+        let w = match i % 4 {
+            0 => RigidMotion::squared(o, a, b).turn(RigidMotion::squared(o, b, r).turn(UnitVec3::squared(r))),
+            1 => UnitVec3::held(UnitVec3::squared(a).get() * (1.0 + rng.sym() * 40.0 * U)),
+            2 => UnitVec3::held(UnitVec3::squared(a).get() * (1.0 + rng.sym().signum() * 10f64.powf(9.0 * rng.next()) * U)),
+            _ => UnitVec3::held(RigidMotion::squared(o, a, b).compose(RigidMotion::squared(o, b, r)).unwrap().turn(UnitVec3::squared(r)).get()),
+        };
+        let wv = w.get();
+        if !wv.x.is_finite() { poisoned_axes += 1; continue; }
+        let ww = dot_exact(wv, wv, 1.0);
+        let runs: [&dyn Fn() -> Option<RigidMotion<f64>>; 4] = [
+            &|| Some(RigidMotion::squared_about(o, w, r)),
+            &|| Some(RigidMotion::squared_about_stated(o, w, r)),
+            &|| RigidMotion::aimed(o, w).ok(),
+            &|| RigidMotion::from_aim_and_reference(o, w, r, "d7", band()).ok(),
+        ];
+        for (k, f) in runs.iter().enumerate() {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f())) {
+                Err(_) => { t[k].panics += 1; if t[k].first.is_empty() { t[k].first = format!("panic at w {:?} (ww {ww:.2}u)", [wv.x, wv.y, wv.z]); } }
+                Ok(None) => {}
+                Ok(Some(m)) => {
+                    let c = [m.u().get(), m.v().get(), m.w().get()];
+                    if !c[0].x.is_finite() { continue; }
+                    t[k].n += 1;
+                    let g = gram_units(c);
+                    t[k].worst = t[k].worst.max(g);
+                    if g > 9.0 { t[k].past += 1; }
+                    let kept = same(c[2], wv);
+                    if ww.abs() <= 9.0 && !kept {
+                        t[k].within_moved += 1;
+                        if t[k].first.is_empty() { t[k].first = format!("w {:?} (ww {ww:.3}u) r {:?} stored w {:?}", [wv.x, wv.y, wv.z], [r.x, r.y, r.z], [c[2].x, c[2].y, c[2].z]); }
+                    }
+                    if ww.abs() > 9.0 && kept { t[k].past_kept += 1; }
+                }
+            }
+        }
+        // the same axis as a point box at Interval: no panic
+        if i % 16 == 0 {
+            iv_n += 1;
+            let p = |x: f64| Interval::from_bounds(x, x);
+            let wi = UnitVec3::held(Vec3::new(p(wv.x), p(wv.y), p(wv.z)));
+            let ri = Vec3::new(p(r.x), p(r.y), p(r.z));
+            let oi = Point3::new(p(0.0), p(0.0), p(0.0));
+            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _ = RigidMotion::squared_about(oi, wi, ri);
+                let _ = RigidMotion::squared_about_stated(oi, wi, ri);
+                let _ = RigidMotion::aimed(oi, wi);
+                let _ = RigidMotion::from_aim_and_reference(oi, wi, ri, "d7", band());
+            }));
+            if res.is_err() { iv_panics += 1; }
+        }
+    }
+    let _ = std::panic::take_hook();
+    println!("D7 {n} axes drawn, {poisoned_axes} poisoned by `held`; Interval: {iv_panics} panics of {iv_n}");
+    for (k, name) in names.iter().enumerate() {
+        println!("D7 {name}: {} frames, panics {}, worst gram {:.3}u, past 9u {}, axis within 9u but bits moved {}, axis past 9u kept {}; first: {}",
+            t[k].n, t[k].panics, t[k].worst, t[k].past, t[k].within_moved, t[k].past_kept, t[k].first);
+    }
+}
