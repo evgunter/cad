@@ -578,15 +578,32 @@ impl OpenRing {
     }
 }
 
-/// [`Ring`] about the meetings at `found`. A distance left open is no part
-/// of the answer where a later one puts the point in a ring, so its record
-/// waits for the rest. One in the gap answers [`Ring::In`] and stays on the
-/// log as undecided
+/// **Where a distance stands to the band's escalation**, on `row`, as a
+/// [`Ring`] of one. A distance in the gap answers [`Ring::In`] and stays on
+/// the log as undecided
 /// (`work/cpair/a-ring-answered-from-the-gap-leaves-its-escalation-on-the-log.md`).
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a distance left open, held until its ring's reader settles it"
 )]
+fn ringed<T: Decide>(row: &'static str, distance: geom_core::Margin<T>, band: Band) -> Ring {
+    let (read, record) =
+        geom_core::k_stats::detached(|| geom_core::k_stats::decide(row, distance, band));
+    let ring = match read {
+        Err(first) if first.edge_reach().above => {
+            let records = vec![record];
+            return Ring::Open(OpenRing { first, records });
+        }
+        Ok(geom_core::Sign::Positive) => Ring::Out,
+        Ok(geom_core::Sign::Zero | geom_core::Sign::Negative) | Err(_) => Ring::In,
+    };
+    geom_core::k_stats::splice(record);
+    ring
+}
+
+/// [`Ring`] about the meetings at `found`, each distance [`ringed`]. One left
+/// open is no part of the answer where a later one puts the point in a ring,
+/// so its record waits for the rest.
 fn ring<T: Decide>(
     found: impl IntoIterator<Item = Point3<T>>,
     point: Point3<T>,
@@ -595,22 +612,14 @@ fn ring<T: Decide>(
     let mut open: Option<OpenRing> = None;
     for m in found {
         let distance = geom_core::Margin::norm3(m - point);
-        let (read, record) = geom_core::k_stats::detached(|| {
-            geom_core::k_stats::decide("curve_pair_meet_same", distance, band)
-        });
-        match read {
-            Err(first) if first.edge_reach().above => {
-                let records = Vec::new();
-                let open = open.get_or_insert(OpenRing { first, records });
-                open.records.push(record);
-                continue;
-            }
-            Ok(geom_core::Sign::Positive) => geom_core::k_stats::splice(record),
-            Ok(geom_core::Sign::Zero | geom_core::Sign::Negative) | Err(_) => {
+        match (ringed("curve_pair_meet_same", distance, band), &mut open) {
+            (Ring::Out, _) => {}
+            (Ring::Open(more), Some(open)) => open.records.extend(more.records),
+            (Ring::Open(first), None) => open = Some(first),
+            (Ring::In, _) => {
                 if let Some(open) = open {
                     open.passed();
                 }
-                geom_core::k_stats::splice(record);
                 return Ring::In;
             }
         }

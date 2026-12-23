@@ -320,6 +320,8 @@ struct NearRun<T> {
     ends: (T, T),
     /// The floor on each of its pieces' distance from the point.
     floors: Vec<T>,
+    /// The ceiling on each of its pieces' distance from the point.
+    ceilings: Vec<T>,
     /// Whether it begins at the span's start, and ends at its stop.
     at_end: [bool; 2],
 }
@@ -348,7 +350,7 @@ fn near_runs<T: Decide>(
         span.params(),
         span.speeds().1,
         |p| -> PieceStep<core::convert::Infallible> {
-            let floor = p.gap - p.reach;
+            let (floor, ceiling) = (p.gap - p.reach, p.gap + p.reach);
             let clear = surely("curve_pair_walk_foot_clear", floor, band, Sign::Positive);
             if !clear && !stops("curve_pair_walk_foot_piece", p.reach, None, band) {
                 return PieceStep::Halve;
@@ -358,11 +360,13 @@ fn near_runs<T: Decide>(
                 Some(run) if in_a_run => {
                     run.ends.1 = p.span.1;
                     run.floors.push(floor);
+                    run.ceilings.push(ceiling);
                 }
                 _ => out.push(NearRun {
                     first: p.mid,
                     ends: p.span,
                     floors: vec![floor],
+                    ceilings: vec![ceiling],
                     at_end: [first, false],
                 }),
             }
@@ -955,15 +959,21 @@ fn beside_the_run<T: geom::StoresFoot>(
         (Start, near_start, Stop, at_start),
         (Stop, near_stop, Start, at_stop),
     ] {
+        let part = own.cut(keep, at);
         // The run reaches this end: no part is left past it. The end's
         // point alone does not say so, since a part that closes on itself
         // starts at the point it was cut at.
-        let kept = own.at(super::Hit::End(keep));
         let read = super::PlaceRead::of(own, at, band);
-        if read.place == Ok(super::Place::End(keep)) && !longer(own, (kept, at), band) {
-            continue;
+        if read.place == Ok(super::Place::End(keep)) {
+            match leaves(&part, at, band) {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(fault) => {
+                    refused = refused.or(Some(fault));
+                    continue;
+                }
+            }
         }
-        let part = own.cut(keep, at);
         for back in returns(&part, (keep, at), on_other, band) {
             match back {
                 Ok(m) => out.push(m),
@@ -986,12 +996,56 @@ fn beside_the_run<T: geom::StoresFoot>(
     (out, refused)
 }
 
-/// Whether the span's arc between two of its parameters may be longer than
-/// the band: its extent at the span's greatest speed, decided past it
-/// (`curve_pair_walk_part`).
-fn longer<T: Decide>(span: &Span<'_, T>, (s, t): (T, T), band: Band) -> bool {
-    let extent = Margin::metered_sup((t - s).abs(), span.speeds().1);
-    surely("curve_pair_walk_part", extent.value(), band, Sign::Positive)
+/// **Whether `part` leaves the point it was cut at**, the parameter `at`:
+/// asked of a part whose kept end lies at that point too, which is a loop,
+/// or no part at all.
+///
+/// It leaves where its middle, or else some piece of it ([`near_runs`]), is
+/// decided clear of the point. It stays where every piece lies short of the
+/// band's far edge: nothing there reads apart from the cut. Neither is
+/// decided where the middle, or with no piece clear some piece, may lie past
+/// that edge and may not (`curve_pair_walk_part`): over a box, a loop at some
+/// members and no part at others. The middle is asked first, since a middle
+/// that straddles leaves the pieces nothing to decide cheaply.
+///
+/// # Errors
+///
+/// That straddle, and the piece walk's budget.
+pub(super) fn leaves<T: Decide>(part: &Span<'_, T>, at: T, band: Band) -> Result<bool, MeetFault> {
+    let (q, (t0, t1)) = (part.carrier().eval(at), part.params());
+    let middle = part.carrier().eval(geom::mid_param(t0, t1));
+    let row = "curve_pair_walk_part";
+    match super::ringed(row, Margin::norm3(middle - q), band) {
+        super::Ring::Out => return Ok(true),
+        super::Ring::Open(open) => return Err(MeetFault::Escalated(open.stands())),
+        super::Ring::In => {}
+    }
+    let Ok(runs) = near_runs(part, q, band) else {
+        return Err(MeetFault::Unsettled(Unsettled::Exhausted));
+    };
+    let [run] = runs.as_slice() else {
+        return Ok(true);
+    };
+    if run.at_end != [true, true] {
+        return Ok(true);
+    }
+    let most = |of: &[T]| of.iter().copied().reduce(T::max);
+    let (Some(floor), Some(ceiling)) = (most(&run.floors), most(&run.ceilings)) else {
+        unreachable!("a run holds the piece that began it")
+    };
+    match super::ringed(row, Margin::of(ceiling), band) {
+        super::Ring::In => Ok(false),
+        super::Ring::Open(open) => Err(MeetFault::Escalated(open.stands())),
+        // A piece may lie past the edge. None is clear of the point, and a
+        // piece's floor is within twice the zero of its ceiling, so the
+        // greatest floor is in the gap: the piece may lie short of it too.
+        super::Ring::Out => {
+            decide(row, Margin::of(floor), band)?;
+            Err(MeetFault::Contradiction {
+                readings: "a piece past the band's edge read neither clear of its point nor open",
+            })
+        }
+    }
 }
 
 /// **Where a part comes back to the point it was cut at**: `part` runs from
