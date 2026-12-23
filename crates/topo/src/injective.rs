@@ -13563,6 +13563,7 @@ fn present_curved_as<'a>(
                 .as_ref()
                 .filter(|th| (th.conic || run.is_some()) && th.corner.on != OnShared::Both)
                 .map(|th| th.corner.vertex);
+            let past = past.or_else(|| corner.filter(|c| c.on == OnShared::Alone && proto_on("P7")).map(|c| c.vertex));
             if corner.is_some_and(|c| c.on == OnShared::Alone) && past.is_none() {
                 return Err(stop_at(line!()));
             }
@@ -24439,7 +24440,13 @@ fn departure(
     two: bool,
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
-    let got = first_order(x, y, near, band, two, faces);
+    let mut got = first_order(x, y, near, band, two, faces);
+    if two && matches!(got, Outcome::Split { .. } | Outcome::Refuse(EngineRefusal::Uncertified { shared: SharedCell::Vertex(_), .. }))
+        && let Some(which) = proto(x, y, near, band, faces)
+    {
+        if let Ok(mut m) = PROTO.lock() { *m.entry(which).or_default() += 1; }
+        got = Outcome::Certified { corner: true };
+    }
     // A pair stuck together at a vertex refuses at the departure's site,
     // which names no more than a split would.
     let unparted = matches!(
@@ -85008,4 +85015,82 @@ std::thread_local! { static AT: std::cell::RefCell<Vec<u32>> = const { std::cell
 fn stop_at(line: u32) -> Unpresented {
     AT.with(|a| { let mut a = a.borrow_mut(); if a.len() < 24 { a.push(line); } });
     Unpresented::Local(None)
+}
+
+/// MEASUREMENT ONLY: which prototype readings are on, and what each certified.
+fn proto_on(n: &str) -> bool { std::env::var("CAD_PROTO").is_ok_and(|v| v.contains(n)) }
+pub(crate) static PROTO: std::sync::Mutex<BTreeMap<&'static str, u32>> = std::sync::Mutex::new(BTreeMap::new());
+#[allow(clippy::all, clippy::pedantic)]
+fn proto(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band, faces: (&FacePoses, &FacePoses)) -> Option<&'static str> {
+    // P12: near two shared edges with a common end, each asked alone.
+    if proto_on("P12") && near.edges.len() == 2 {
+        for &(i, j) in &near.edges {
+            let ends = x.boundary.edges.get(i)?.ends;
+            let alone = Near { edges: vec![(i, j)], vertices: near.vertices.iter().copied().filter(|v| ends.contains(v)).collect() };
+            if matches!(first_order(x, y, &alone, band, true, faces), Outcome::Certified { .. }) { return Some("P12"); }
+        }
+    }
+    let v = held_alone(x, y, near)?;
+    let q = *x.boundary.vertices.get(&v)?;
+    let none = FacePoses::default();
+    let none = Poses::none(&none);
+    let extent = extent_of(x, y, near);
+    // P11: a side through the vertex cut there into two corners.
+    if proto_on("P11") {
+        let px = present(x, &[], &[v], band, &none);
+        let py = present(y, &[], &[v], band, &none);
+        if let (Ok(px), Ok(py)) = (&px, &py) {
+            fn halves<'a>(q: &Presented<'a>, v: VertexKey, at_v: Point3<Interval>, band: Band) -> Option<Vec<Presented<'a>>> {
+                let make = |x: (f64, f64), y: (f64, f64), zero: Zero| Presented { surface: q.surface, map: q.map.clone(), x, y, zero, corner: true, cache: Cache::default(), origin: None };
+                match &q.zero {
+                    Zero::Through(s, _, w) if *w == v => {
+                        // any direction along the side does for the search
+                        let (lo, hi) = q.span(*s);
+                        let end = |t: f64| { let (a, b) = q.side_box(*s, (t, t)); q.image(a, b) };
+                        let ray = end(hi) - end(lo);
+                        let t = q.place(*s, at_v, ray, band)?;
+                        Some(match s.axis() {
+                            Axis::V => vec![make((lo, t), q.y, Zero::Point(Side::XHi, *s, v)), make((t, hi), q.y, Zero::Point(Side::XLo, *s, v))],
+                            Axis::U => vec![make(q.x, (lo, t), Zero::Point(*s, Side::YHi, v)), make(q.x, (t, hi), Zero::Point(*s, Side::YLo, v))],
+                        })
+                    }
+                    Zero::Point(a, b, w) if *w == v => Some(vec![make(q.x, q.y, Zero::Point(*a, *b, v))]),
+                    _ => None,
+                }
+            }
+            let hx: Option<Vec<Vec<Presented<'_>>>> = px.pieces().into_iter().map(|p| halves(p, v, q, band)).collect();
+            let hy: Option<Vec<Vec<Presented<'_>>>> = py.pieces().into_iter().map(|p| halves(p, v, q, band)).collect();
+            if let (Some(hx), Some(hy)) = (hx, hy) {
+                if hx.iter().flatten().all(|a| hy.iter().flatten().all(|b| {
+                    planes_through(x, y, near, a, b).into_iter().any(|sep| read_apart(a, b, sep, extent, band))
+                })) { return Some("P11"); }
+            }
+        }
+    }
+    // P7: the corner read by its curve run on past the vertex, for the tied arm.
+    if proto_on("P7") {
+        fn by_curve<'a>(p: &Piece<'a>, v: VertexKey, band: Band) -> Vec<Presentation<'a>> {
+            let Some(at) = corner_two(p, v) else { return Vec::new() };
+            [(at[0], at[1]), (at[1], at[0])].into_iter().filter_map(|(read, other)| {
+                let r = p.boundary.edges.get(read)?;
+                if line_edge(r) { return None; }
+                present_curved(p, read, Some(Corner { vertex: v, read, other, on: OnShared::Alone, lens: false }), &[], &[v], band).ok()
+            }).collect()
+        }
+        let mut xs = by_curve(x, v, band);
+        let mut ys = by_curve(y, v, band);
+        if proto_on("WHY") { eprintln!("P7 {} {}", xs.len(), ys.len()); }
+        xs.extend(present(x, &[], &[v], band, &none));
+        ys.extend(present(y, &[], &[v], band, &none));
+        for a in &xs { for b in &ys {
+            if let (Presentation::Of(a), Presentation::Of(b)) = (a, b) {
+                if tied_apart(x, y, near, a, b, band) { return Some("P7"); }
+            }
+        } }
+    }
+    None
+}
+fn corner_two(p: &Piece<'_>, v: VertexKey) -> Option<[usize; 2]> {
+    let at: Vec<usize> = (0..p.boundary.edges.len()).filter(|&i| p.boundary.edges[i].ends.contains(&v)).collect();
+    at.try_into().ok()
 }
