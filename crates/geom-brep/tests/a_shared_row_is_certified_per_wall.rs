@@ -213,14 +213,15 @@ impl Pair {
         .expect("the draft's edge certifies");
         let (t0, t1) = edge.params();
         let [ia, ib] = images.map(|pcurve| geom_brep::ChartImage::Image { pcurve, t0, t1 });
-        IntersectionDraft::of(Some(&edge), p0, p1).shared_row(
-            self.pair(),
-            [
-                (self.keys[0], self.wall(0), ia),
-                (self.keys[1], self.wall(1), ib),
-            ],
-            band(),
-        )
+        IntersectionDraft::of(Some(&edge), (p0, p1), [self.wall(0), self.wall(1)], band())
+            .shared_row(
+                self.pair(),
+                [
+                    (self.keys[0], self.wall(0), ia),
+                    (self.keys[1], self.wall(1), ib),
+                ],
+                band(),
+            )
     }
 }
 

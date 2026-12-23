@@ -2684,7 +2684,12 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             body.proven_face(other_face).expect_described(),
         );
         let existing = body.proven_edge(edge).certified().cloned();
-        let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
+        let draft = geom_brep::IntersectionDraft::of(
+            existing.as_ref(),
+            (p0, p1),
+            [surf_self, surf_other],
+            band,
+        );
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
         let reach = reach_read.bounds();
