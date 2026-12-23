@@ -3967,3 +3967,12 @@ says "one undo puts it back" with it says nothing about the product. Its row
 goes to DOCTAIL, whose ground `doc.rs` is; 9783's own rows compare the product
 as well and pass. Still waits for 9816 (in its full checks) and the reviewer's
 neighbours.
+
+**05:12Z. A red on main that was this track's, fixed (PR 9901,
+c044a20810).** PR 9796 exported `boundary_corners` and `BoundaryEdge` from
+`pncad::select` without the binding census's entries, and I landed it on a
+local run that had not run that census; 9873's lane met it. Both are listed,
+the Python door is a PYDOOR row, and my two pre-landing checks run the census
+now (20 s, no build). Of the open branches, 9818 has three unlisted names of
+its own and is told; 9810 had listed main's two already, and main took its
+words.
