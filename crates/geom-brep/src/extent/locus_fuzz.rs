@@ -24,7 +24,7 @@ test_utils::gated_to![
 ];
 
 use super::*;
-use geom_core::{Bounds, Interval};
+use geom_core::{Bounds, Interval, Size};
 use test_utils::fuzz::{self, Rng};
 
 fn band() -> geom_core::Band {
@@ -32,10 +32,13 @@ fn band() -> geom_core::Band {
         .unwrap_or_else(|e| panic!("the witness band: {e:?}"))
 }
 
-/// A carrier of `kind` (a spiric oval, a rational spline, a periodic
-/// loop) and a span on it, or `None` where the draw builds no carrier.
-fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
+/// A carrier of `kind` (an ellipse held at its centre, one held on its
+/// arc, a spiric oval, a rational spline, a periodic loop) and a span
+/// on it, or `None` where the draw builds no carrier. The last three are
+/// the pieced kinds.
+pub(super) fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
     let p = |r: &mut Rng, s: f64| Point3::new(r.range(-s, s), r.range(-s, s), r.range(-s, s));
+    let v = |r: &mut Rng| Vec3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
     let scale = [1e-3, 1.0, 50.0][r.below(3)];
     let span = match r.below(6) {
         0 => (0.0, core::f64::consts::TAU),
@@ -50,6 +53,26 @@ fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
     };
     match kind {
         0 => {
+            let (a, b) = (scale * r.range(0.2, 3.0), scale * r.range(0.2, 3.0));
+            let b = if r.unit() < 0.25 { a } else { b };
+            let axis = v(r);
+            let u = axis.cross(v(r));
+            Curve3::ellipse(p(r, scale), axis, Size::new(a).ok()?, Size::new(b).ok()?, u)
+                .ok()
+                .map(|c| (c, span))
+        }
+        1 => {
+            let (a, b) = (scale * r.range(0.5, 3.0), scale * r.range(0.2, 0.5));
+            Curve3::ellipse_anchored(
+                p(r, 3.0 * scale),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                (Size::new(a).ok()?, Size::new(b).ok()?),
+            )
+            .ok()
+            .map(|c| (c, span))
+        }
+        2 => {
             let major = r.range(1.0, 3.0);
             let minor = r.range(0.1, 0.9);
             let offset = if r.unit() < 0.3 {
@@ -68,7 +91,7 @@ fn carrier(r: &mut Rng, kind: usize) -> Option<(Curve3<f64>, (f64, f64))> {
             .ok()
             .map(|c| (c, span))
         }
-        1 => {
+        3 => {
             let knots = geom_core::KnotVector::clamped(
                 vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 1.0],
                 3,
@@ -131,7 +154,7 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
     let (mut built, mut compared, mut boxed) = ([0usize; 3], 0usize, 0usize);
     for trial in 0..trials {
         let kind = trial % 3;
-        let Some((c, span)) = carrier(&mut r, kind) else {
+        let Some((c, span)) = carrier(&mut r, 2 + kind) else {
             continue;
         };
         built[kind] += 1;

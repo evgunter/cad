@@ -412,16 +412,16 @@ fn rational_carrier_m_bound(
     }
     let bound =
         geom_core::scalar_map::Included::included::<geom_core::Interval>(n).accel_upper_bound();
-    if bound.is_certified() && bound.hi().is_finite() {
-        Ok(bound.hi())
-    } else {
-        Err(TessellateError::UnsupportedCurve {
+    bound
+        .ends()
+        .map(geom_core::Ends::hi)
+        .filter(|hi| hi.is_finite())
+        .ok_or(TessellateError::UnsupportedCurve {
             edge: ek,
             note: "rational B-spline carrier whose second-derivative bound does not certify: \
                    at high degree a wide weight spread lets the weight power reach zero \
                    within its rounding — outside the certified chord inventory",
         })
-    }
 }
 
 /// **The one chord rule.** Each chord's image, on each side of the edge
@@ -642,13 +642,13 @@ fn axis_count(extent: f64, step: f64) -> Result<f64, TessellateError> {
 }
 
 /// Whether an image's speed bound reads the span it is asked over
-/// ([`Pcurve::speed_bound`]): a projected, spiric or general image's
-/// does; a harmonic, iso, arc-rim or focal-section image's is one bound
+/// ([`Pcurve::speed_bound`]): a projected, spiric or net (general or
+/// fitted) image's does; a harmonic, iso, arc-rim or focal-section image's is one bound
 /// for its whole period.
 fn reads_the_span(image: &Pcurve<f64>) -> bool {
     matches!(
         image,
-        Pcurve::Projected(_) | Pcurve::Spiric { .. } | Pcurve::General(_)
+        Pcurve::Projected(_) | Pcurve::Spiric { .. } | Pcurve::General(_) | Pcurve::Fitted(_)
     )
 }
 
@@ -1001,11 +1001,6 @@ fn spline_image(
 /// The chord pass's note for an image with no certified speed bound.
 fn no_speed_note(e: NoSpeedBound) -> &'static str {
     match e {
-        NoSpeedBound::Fitted => {
-            "NURBS-face half-edge carries a FITTED pcurve — no certified UV speed bound is \
-             wired for a fitted image's chord schedule; its first tessellation consumer is \
-             the edge×NURBS-face boolean layer (the cut-loft unit)"
-        }
         NoSpeedBound::RationalGeneral => {
             "NURBS-face half-edge carries a RATIONAL general curve-in-UV pcurve — the \
              certified UV speed here is the polynomial net's difference hull, and a varying \
@@ -1217,12 +1212,10 @@ pub(crate) mod tests {
     use topo::EdgeKey;
 
     /// **Each refusal note names its class.** The chord pass hands these to
-    /// a caller as `UnsupportedCurve`, and the doors downstream read them
-    /// (`fitted_refusals`'s `FITTED` and `UV speed bound`).
+    /// a caller as `UnsupportedCurve`, and the doors downstream read them.
     #[test]
     fn each_speed_refusal_names_its_class() {
         for (e, keys) in [
-            (NoSpeedBound::Fitted, &["FITTED", "UV speed bound"][..]),
             (NoSpeedBound::RationalGeneral, &["RATIONAL"][..]),
             (
                 NoSpeedBound::OutsideDomain,

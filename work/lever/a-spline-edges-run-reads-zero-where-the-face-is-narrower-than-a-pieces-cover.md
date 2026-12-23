@@ -33,7 +33,7 @@ distance, against a search of the curve.
 | 1e-1 | 0, 0.97 | 0, 0.94 |
 
 A spiric oval is pieced too and never read zero there: its median is
-0.83 to 0.98 at every offset, and its least 0.008, at stations beside the
+0.8 to 0.98 at every offset, and its least 0.008, at stations beside the
 curve and off its plane.
 
 ## Owed

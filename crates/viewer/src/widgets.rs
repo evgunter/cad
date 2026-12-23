@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are twenty-three — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are twenty-five — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -37,9 +37,11 @@
 //! [`doors_width`], which measures the `…` a row leaves room for;
 //! `doors_hover`, which says what a `…` offers; [`hold_working_notation`]
 //! with `working_notation`, which leave the frame's working notation in
-//! the context's memory and read it back where a sentence is drawn; and
+//! the context's memory and read it back where a sentence is drawn;
 //! [`slot_field_key`], which names the id a slot's value field is drawn
-//! under.
+//! under; and [`text_in_the_field`], which answers what is typed in the
+//! focused value field and nowhere else, with `untaken_slot`, which names
+//! where that text is kept.
 //! Every read of Escape is [`escape`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
@@ -95,12 +97,12 @@ pub(crate) fn form_door(ui: &mut egui::Ui, label: &str, open: &mut bool) -> bool
 }
 
 /// What a form's [`commit_row`] was clicked for this frame.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Closing {
     /// The commit was clicked.
     pub(crate) commit: bool,
-    /// [`CANCEL`] was clicked.
-    pub(crate) cancel: bool,
+    /// [`CANCEL`], for its click and what its hover adds.
+    pub(crate) cancel: egui::Response,
 }
 
 /// **An open form's closing row**: its commit, labelled with what it
@@ -108,6 +110,9 @@ pub(crate) struct Closing {
 /// [`CANCEL`]. `blocked` is why the commit is withheld, said on the
 /// disabled commit's hover; `None` leaves it live. A form that says the
 /// reason in the open as well hands the same words to both.
+///
+/// The row wraps, so a commit whose words are long (a combine naming the
+/// placements it writes) stays in the pane.
 ///
 /// The form closes on its Cancel here, and on its commit only once the
 /// document ACCEPTS the op — that is the caller's to read, so a refused
@@ -118,12 +123,38 @@ pub(crate) fn commit_row(
     blocked: Option<&str>,
     between: impl FnOnce(&mut egui::Ui),
 ) -> Closing {
-    ui.horizontal(|ui| {
-        let commit = gated_button(ui, egui::Button::new(commit), blocked, None);
+    commit_row_as(ui, Commit::Drawn(commit.into(), blocked), between)
+}
+
+/// A form's commit as its closing row holds it.
+pub(crate) enum Commit<'a> {
+    /// The button, and why it is withheld.
+    Drawn(egui::WidgetText, Option<&'a str>),
+    /// No button, its room kept: what stands beside it stays where it
+    /// is when the commit leaves.
+    Room(egui::WidgetText),
+}
+
+/// [`commit_row`], its commit as `commit` says.
+pub(crate) fn commit_row_as(
+    ui: &mut egui::Ui,
+    commit: Commit<'_>,
+    between: impl FnOnce(&mut egui::Ui),
+) -> Closing {
+    ui.horizontal_wrapped(|ui| {
+        let commit = match commit {
+            Commit::Drawn(words, blocked) => {
+                gated_button(ui, egui::Button::new(words), blocked, None)
+            }
+            Commit::Room(words) => {
+                ui.add_visible(false, egui::Button::new(words));
+                false
+            }
+        };
         between(ui);
         Closing {
             commit,
-            cancel: ui.button(CANCEL).clicked(),
+            cancel: ui.button(CANCEL),
         }
     })
     .inner
@@ -604,6 +635,7 @@ pub(crate) fn number_field<Num: egui::emath::Numeric>(
         rendered,
         room: None,
         said: None,
+        live: true,
     }
     .custom_formatter(move |value, _| over.text(value))
 }
@@ -650,6 +682,37 @@ pub(crate) struct NumberField<'a> {
     /// prefix and its text, and whether its prefix cut it short
     /// ([`Self::said`]).
     said: Option<(String, bool)>,
+    /// Whether the field's value takes a number as it is typed, which is
+    /// egui's own way ([`Self::update_while_editing`]).
+    live: bool,
+}
+
+/// **The text a value field's open edit holds and nothing took**, under
+/// the field's id: written by the field each frame it has the focus
+/// ([`NumberField`]).
+#[derive(Clone)]
+struct Untaken {
+    field: egui::Id,
+    text: String,
+}
+
+/// Where [`Untaken`] is kept: one field at a time has the keyboard.
+fn untaken_slot() -> egui::Id {
+    egui::Id::new("text_in_the_field")
+}
+
+/// **The text typed over the value of the focused field, and in nothing
+/// but the field**: `None` where no value field has the focus, or it
+/// holds what it showed, or a number its value has already taken.
+///
+/// Every value field is a [`NumberField`], so this answers for all of
+/// them. A name's or a label's field keeps its text in `Drafts`, whose
+/// own answer is `Drafts::typed_texts`.
+pub(crate) fn text_in_the_field(ctx: &egui::Context) -> Option<String> {
+    let focused = ctx.memory(egui::Memory::focused)?;
+    ctx.data(|data| data.get_temp::<Untaken>(untaken_slot()))
+        .filter(|untaken| untaken.field == focused)
+        .map(|untaken| untaken.text)
 }
 
 impl<'a> NumberField<'a> {
@@ -694,6 +757,7 @@ impl<'a> NumberField<'a> {
     /// `egui::DragValue::update_while_editing`.
     pub(crate) fn update_while_editing(mut self, update: bool) -> Self {
         self.drag = self.drag.update_while_editing(update);
+        self.live = update;
         self
     }
 
@@ -753,6 +817,7 @@ impl egui::Widget for NumberField<'_> {
             rendered,
             room,
             said,
+            live,
         } = self;
         let room = room.unwrap_or_else(|| NumberField::room(ui, &prefix));
         let origin = ui.cursor().min;
@@ -768,6 +833,20 @@ impl egui::Widget for NumberField<'_> {
                 .intersect(bounds.expand2(egui::vec2(0.0, 1.0e4))),
         );
         let mut response = child.add(drag);
+        if response.has_focus() {
+            let id = response.id;
+            ui.data_mut(|data| {
+                let text = data.get_temp::<String>(id).filter(|text| {
+                    !(live && matches!(props::field_edit(text), props::FieldEdit::Number(_)))
+                });
+                match text {
+                    Some(text) => {
+                        data.insert_temp(untaken_slot(), Untaken { field: id, text });
+                    }
+                    None => data.remove::<Untaken>(untaken_slot()),
+                }
+            });
+        }
         let laid = response.rect;
         let clipped = laid.width() > room;
         let rect =
@@ -1619,6 +1698,11 @@ pub(crate) fn value_field_ops<Op>(
     };
     if widget.has_focus() {
         if let Some(open) = open {
+            // The field alone counts any text of an edit whose value
+            // does not follow it.
+            if own(&open.copy, &open) {
+                ui.data_mut(|data| data.remove::<Untaken>(untaken_slot()));
+            }
             ui.data_mut(|data| data.insert_temp(id, open));
         }
     } else {
@@ -2834,6 +2918,8 @@ mod roster_tests {
             "hold_working_notation",
             "working_notation",
             "slot_field_key",
+            "text_in_the_field",
+            "untaken_slot",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -2901,6 +2987,7 @@ mod roster_tests {
             callers,
             [
                 "app.rs",
+                "app/page.rs",
                 "pane/create.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
@@ -6155,16 +6242,21 @@ pub(crate) enum Taken {
     Lead(crate::recourse::Lead),
 }
 
+/// What taking a lead lets go of, as its hover says it.
+pub(crate) type Loses<'a> = &'a dyn Fn(&crate::recourse::Lead) -> Option<String>;
+
 /// **A failure's offers, drawn** — the one drawer of
 /// [`crate::recourse::offers`]: a [`crate::recourse::Commit`] or a
 /// [`crate::recourse::Lead`] as a button, in a wrapping row, and an
 /// act no door here takes as its words. A lead with no control
 /// ([`crate::recourse::Heard::CreateVariable`], taken when its refusal
-/// is heard) draws nothing. The offer whose button was clicked.
+/// is heard) draws nothing. `loses` answers each lead's hover
+/// ([`offer_control`]). The offer whose button was clicked.
 pub(crate) fn offer_controls(
     ui: &mut egui::Ui,
     offers: &[crate::recourse::Offer],
     theme: &Theme,
+    loses: Loses<'_>,
 ) -> Option<Taken> {
     let mut taken = None;
     let (controls, words): (Vec<_>, Vec<_>) =
@@ -6172,12 +6264,12 @@ pub(crate) fn offer_controls(
     if !controls.is_empty() {
         ui.horizontal_wrapped(|ui| {
             for offer in controls {
-                taken = taken.take().or(offer_control(ui, offer, theme));
+                taken = taken.take().or(offer_control(ui, offer, theme, loses));
             }
         });
     }
     for offer in words {
-        offer_control(ui, offer, theme);
+        offer_control(ui, offer, theme, loses);
     }
     taken
 }
@@ -6210,11 +6302,14 @@ fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
 }
 
 /// **One offer, drawn**: its button where it is an act this viewer
-/// takes, answering what a click took; its words where it is not.
+/// takes, answering what a click took; its words where it is not. A
+/// [`crate::recourse::Lead`] opens an editor in place of the one open,
+/// and `loses` answers what its hover says that lets go of.
 pub(crate) fn offer_control(
     ui: &mut egui::Ui,
     offer: &crate::recourse::Offer,
     theme: &Theme,
+    loses: Loses<'_>,
 ) -> Option<Taken> {
     use crate::recourse::Offer;
     match offer {
@@ -6222,10 +6317,15 @@ pub(crate) fn offer_control(
             .button(offer.label()?)
             .clicked()
             .then(|| Taken::Op(commit.op.clone())),
-        Offer::Lead(lead) => ui
-            .button(offer.label()?)
+        Offer::Lead(lead) => {
+            let button = ui.button(offer.label()?);
+            match loses(lead) {
+                Some(goes) => button.on_hover_text(goes),
+                None => button,
+            }
             .clicked()
-            .then(|| Taken::Lead(lead.clone())),
+            .then(|| Taken::Lead(lead.clone()))
+        }
         Offer::Unoffered(act) => {
             message_toned(ui, act.words(), theme, crate::frame::Tone::Advisory);
             None

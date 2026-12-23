@@ -349,6 +349,16 @@ pub fn gallery_ring_at(tol: Tol) -> String {
 
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
+/// **The Boolean tool's commit of `spec`**: the op it offers, carrying
+/// the placements its control names
+/// ([`viewer::session::DocSession::combine_offer`]).
+pub fn named(session: &DocSession, spec: viewer::session::BooleanSpec) -> SessionOp {
+    session
+        .combine_offer(&spec)
+        .op
+        .unwrap_or_else(|refusal| panic!("the combine is offered: {refusal}"))
+}
+
 /// **Perform one authoring op and answer the node it made**
 /// (`OpOutcome::made`), holding the session's contract on the rest of
 /// the action: every other edit inserts what the node is made of or
@@ -1559,9 +1569,8 @@ pub fn place_and_edit(
 
 /// **The editor's target set to the space its first live row's `to`
 /// reads, where that is not the target**, as one change of the draft
-/// made with the rest of it ([`viewer::placement::PlacementEditor::set_target`]).
-/// A row that wants the panel's two-step "Into <space>" calls
-/// `PlacementEditor::retarget_into` instead.
+/// made with the rest of it ([`viewer::placement::PlacementEditor::set_target`]),
+/// as the panel's "Into <space>" makes it.
 pub fn into_to_space(session: &DocSession, tool: &mut viewer::placement::PlacementEditor) {
     let (doc, ev) = session.landed_pair().expect("landed");
     let &(_, space) = tool
@@ -1606,7 +1615,7 @@ pub fn product_assemble(session: &DocSession) -> RecipeNodeId {
 /// is open, at the document's end otherwise. A pick on the session's
 /// index then names what the person sees.
 pub fn stand_as_the_tool_does(session: &mut DocSession, tools: &viewer::tools::Tools) {
-    if let Some(stand) = tools.standing(session.display().before()) {
+    if let Some(stand) = tools.standing(session.committed_doc(), session.display().before()) {
         let stood = session.perform(stand);
         assert!(stood.refusal.is_none(), "{:?}", stood.refusal);
     }
