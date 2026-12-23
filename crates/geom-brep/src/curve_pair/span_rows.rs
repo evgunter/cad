@@ -2055,3 +2055,362 @@ fn a_box_whose_feet_cross_the_start_does_not_record_as_its_witness_inside() {
     let (_, log) = lane_log(|| boxed.place(over, at(t0), band()));
     assert_ne!(log, witness.1, "certified, though a member reads past");
 }
+
+/// **A foot nothing admitted is held at no end** (`Span::held_end`,
+/// `Span::place`): a point 1000 zeros off an ellipse arc's start, eleven
+/// zeros past it, moved forty along the tangent either way. The box's foot
+/// is refused by the door, so it is the seed clamped onto the start, and
+/// reads held there: past, as the witness is. A member twenty zeros on
+/// stands inside. RED at efe99002b: equal records, no escalation.
+#[test]
+fn a_box_held_at_an_end_by_a_seed_does_not_record_as_its_witness_past() {
+    use geom_core::Interval;
+    let c = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Size::fixture(3.0),
+        geom_core::Size::fixture(1.0),
+    ));
+    let (t0, t1) = (0.5, 5.0);
+    let span = Span::new(&c, (t0, t1));
+    let along = c.deriv(t0).normalize();
+    let q = c.eval(t0) - along * (11.0 * ZERO) + Vec3::unit_z() * (1000.0 * ZERO);
+    let w = 40.0 * ZERO;
+    let witness = lane_log(|| span.place(q, t0, band()));
+    let member = span.place(q + along * w, t0, band());
+    assert_eq!((witness.0, member), (Ok(Place::Past), Ok(Place::Inside)));
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let at = |x: f64| Interval::from_bounds(x, x);
+    let wide = |x: f64, d: f64| Interval::from_bounds(x - d.abs() * w, x + d.abs() * w);
+    let over = Point3::new(wide(q.x, along.x), wide(q.y, along.y), at(q.z));
+    let boxed = Span::new(&ci, (at(t0), at(t1)));
+    let (_, log) = lane_log(|| boxed.place(over, at(t0), band()));
+    assert_ne!(log, witness.1, "certified, though a member reads inside");
+}
+
+// Generators of the review of PR 9931, never merged from this branch.
+
+/// Boxes and members of the two span questions.
+#[test]
+#[ignore = "a generator of the review of PR 9931, run by hand: EPS and SEED set the band and the draw"]
+fn probe_span_lanes() {
+    use geom_core::Interval;
+    let z: f64 = std::env::var("EPS").map_or(1e-9, |e| e.parse().unwrap());
+    let band = Band::new(z, 10.0 * z).unwrap();
+    let mut s: u64 = std::env::var("SEED").map_or(4242, |s| s.parse().unwrap());
+    let mut rnd = move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let start = std::time::Instant::now();
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    let mut bad = std::collections::BTreeMap::<String, (usize, String)>::new();
+    let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let bez = |pts: Vec<Point3<f64>>| {
+        Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(
+                    vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+                    3,
+                )
+                .unwrap(),
+                pts,
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ))
+    };
+    let e = |a: f64, b: f64| {
+        Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        ))
+    };
+    while start.elapsed().as_secs() < 45 {
+        let h = [0.5, 3.0, 9.8, 10.2, 11.0, 12.0, 30.0, 1e5][(rnd() * 8.0) as usize] * z;
+        let (what, c, spl) = match (rnd() * 9.0) as usize {
+            0 => ("line", line(), false),
+            1 => ("circle", circle(), false),
+            2 => ("e31", e(3.0, 1.0), false),
+            3 => ("e35", e(3.0, 0.5), false),
+            4 => ("thin", e(1.0, 7e3 * z), false),
+            5 => (
+                "spiric",
+                Curve3::Spiric {
+                    frame: geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.0),
+                        Vec3::unit_z(),
+                        Vec3::unit_x(),
+                    ),
+                    ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
+                    offset: 0.5,
+                },
+                false,
+            ),
+            6 | 7 => (
+                "hair",
+                bez(vec![p(0.0, 0.0), p(1.4, 0.0), p(1.4, h), p(0.0, h)]),
+                true,
+            ),
+            _ => (
+                "closed",
+                bez(vec![p(0.0, 0.0), p(1.0, 1.0), p(-1.0, 1.0), p(0.0, 0.0)]),
+                true,
+            ),
+        };
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let i0 = |x: f64| Interval::from_bounds(x, x);
+        for _ in 0..12 {
+            let (t0, t1) = if spl {
+                let a = rnd() * 0.9;
+                (a, a + 0.05 + rnd() * (0.95 - a))
+            } else {
+                let a = rnd() * 6.0 - 3.0;
+                (
+                    a,
+                    a + [0.2 + rnd() * 6.0, TAU, TAU - 30.0 * z, 40.0 * z][(rnd() * 4.0) as usize],
+                )
+            };
+            let speed = |t: f64| c.deriv(t).norm().max(1e-6);
+            let ends =
+                [0.0, 0.5, 5.0, 10.0, 11.0, 30.0, -0.5, -5.0, -11.0][(rnd() * 9.0) as usize] * z;
+            let t = match (rnd() * 5.0) as usize {
+                0 => t0 - ends / speed(t0),
+                1 => t1 + ends / speed(t1),
+                2 => t0 + rnd() * (t1 - t0),
+                3 => core::f64::consts::PI + 0.5 * (t0 + t1),
+                _ => rnd() * if spl { 1.0 } else { TAU },
+            };
+            let t = if spl { t.clamp(0.0, 1.0) } else { t };
+            let d = c.deriv(t);
+            let n = if rnd() < 0.5 {
+                Vec3::unit_z()
+            } else {
+                Vec3::unit_z().cross(d)
+            };
+            let n = if n.norm() > 1e-9 {
+                n.normalize()
+            } else {
+                Vec3::unit_z()
+            };
+            let q = c.eval(t)
+                + n * ([0.0, 0.0, 0.5, 5.0, 10.0, 11.0, 12.0][(rnd() * 7.0) as usize] * z);
+            let near = [t0, t1, geom::mid_param(t0, t1)][(rnd() * 3.0) as usize];
+            let w = [0.02, 0.3, 0.7, 2.0, 7.0, 12.0][(rnd() * 6.0) as usize] * z;
+            let axes = [rnd() < 0.5, rnd() < 0.5, rnd() < 0.5];
+            let wide = |x: f64, on: bool| {
+                if on {
+                    Interval::from_bounds(x - w, x + w)
+                } else {
+                    i0(x)
+                }
+            };
+            let over = Point3::new(wide(q.x, axes[0]), wide(q.y, axes[1]), wide(q.z, axes[2]));
+            let span = Span::new(&c, (t0, t1));
+            let si = Span::new(&ci, (i0(t0), i0(t1)));
+            let names = |r: Result<super::Reading<f64>, super::SpanRefusal>| match r {
+                Ok(super::Reading::On { .. }) => "on".to_owned(),
+                Ok(super::Reading::End(e)) => format!("{e:?}"),
+                Ok(super::Reading::Off) => "off".into(),
+                Err(_) => "refused".into(),
+            };
+            for question in ["read", "place"] {
+                let (xn, xlog) = if question == "read" {
+                    let (r, l) = lane_log(|| si.read(over, i0(near), band));
+                    (
+                        match r {
+                            Ok(super::Reading::On { .. }) => "on".to_owned(),
+                            Ok(super::Reading::End(e)) => format!("{e:?}"),
+                            Ok(super::Reading::Off) => "off".into(),
+                            Err(_) => "refused".into(),
+                        },
+                        l,
+                    )
+                } else {
+                    let (r, l) = lane_log(|| si.place(over, i0(near), band));
+                    (r.map_or("refused".into(), |p| format!("{p:?}")), l)
+                };
+                let clean = !xlog.iter().any(|l| l.starts_with("ESC"));
+                if xn == "refused" {
+                    if xlog.is_empty() {
+                        bad.entry(format!("{question} {what} NOTHING"))
+                            .or_insert((0, String::new()))
+                            .0 += 1;
+                    }
+                    *tally.entry(format!("{question} box refused")).or_default() += 1;
+                    continue;
+                }
+                for k in 0..6 {
+                    let j = |x: f64, on: bool, r: f64| {
+                        if on && k > 0 {
+                            x + if k < 3 {
+                                if r < 0.5 { -w } else { w }
+                            } else {
+                                (2.0 * r - 1.0) * w
+                            }
+                        } else {
+                            x
+                        }
+                    };
+                    let m = Point3::new(
+                        j(q.x, axes[0], rnd()),
+                        j(q.y, axes[1], rnd()),
+                        j(q.z, axes[2], rnd()),
+                    );
+                    let (gn, glog) = if question == "read" {
+                        let (r, l) = lane_log(|| span.read(m, near, band));
+                        (names(r), l)
+                    } else {
+                        let (r, l) = lane_log(|| span.place(m, near, band));
+                        (r.map_or("refused".into(), |p| format!("{p:?}")), l)
+                    };
+                    let strip = |l: &Vec<String>| {
+                        l.iter()
+                            .filter(|x| !x.starts_with("ESC"))
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    };
+                    let equal = strip(&glog) == strip(&xlog);
+                    *tally
+                        .entry(format!(
+                            "{question} box {xn}{}: member {}",
+                            if clean { "" } else { " +esc" },
+                            if equal { "alike" } else { "NOT ALIKE" }
+                        ))
+                        .or_default() += 1;
+                    if !equal {
+                        let k = format!(
+                            "{question} {what} {} box {xn} member {gn}",
+                            if clean { "CERTIFIED" } else { "esc" }
+                        );
+                        bad.entry(k).or_insert((0, format!("span ({t0}, {t1}) t {t} q {q:?} near {near} w {w:e} axes {axes:?} m {m:?} h {h:e}"))).0 += 1;
+                    }
+                }
+            }
+        }
+    }
+    for (k, v) in tally {
+        println!("PROBE {v:6} {k}");
+    }
+    for (k, (n, s)) in bad {
+        println!("PROBE BAD {n} {k}: {s}");
+    }
+}
+
+/// A box whose foot is held at an end, beside members whose feet are not.
+#[test]
+#[ignore = "a generator of the review of PR 9931, run by hand: EPS and SEED set the band and the draw"]
+fn probe_held_end() {
+    use geom_core::Interval;
+    let i0 = |x: f64| Interval::from_bounds(x, x);
+    let mut tally = std::collections::BTreeMap::<String, (usize, String)>::new();
+    let e = |a: f64, b: f64| {
+        Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+        ))
+    };
+    let sp = Curve3::Spiric {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
+        offset: 0.5,
+    };
+    for (what, c, (t0, t1)) in [
+        ("e35", e(3.0, 0.5), (-0.4, 5.8)),
+        ("e31", e(3.0, 1.0), (0.5, 5.0)),
+        ("spiric", sp, (0.5, 4.0)),
+    ] {
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let (span, si) = (Span::new(&c, (t0, t1)), Span::new(&ci, (i0(t0), i0(t1))));
+        for (end, sign, at) in [("start", 1.0, t0), ("stop", -1.0, t1)] {
+            for inside in [-40.0, -11.0, -5.0, -1.0, 0.0, 1.0, 5.0, 11.0, 30.0] {
+                for off in [0.0, 11.0, 20.0, 40.0, 1e3, 3e8] {
+                    for w in [0.5, 5.0, 12.0, 40.0] {
+                        let d = c.deriv(at);
+                        let q = c.eval(at)
+                            + d * (sign * inside * ZERO / d.norm())
+                            + Vec3::unit_z().cross(d).normalize() * (-0.3 * off * ZERO)
+                            + if what == "spiric" {
+                                Vec3::unit_x()
+                            } else {
+                                Vec3::unit_z()
+                            } * (0.9 * off * ZERO);
+                        let w = w * ZERO;
+                        let u = d / d.norm();
+                        for question in ["place", "read"] {
+                            let ask = |m: Point3<f64>| {
+                                if question == "place" {
+                                    let (r, l) = lane_log(|| span.place(m, at, band()));
+                                    (r.map_or("refused".to_owned(), |p| format!("{p:?}")), l)
+                                } else {
+                                    let (r, l) = lane_log(|| span.contact(m, at, band()));
+                                    (name(r).to_owned(), l)
+                                }
+                            };
+                            let b = |x: f64, k: f64| {
+                                Interval::from_bounds(x - k.abs() * w, x + k.abs() * w)
+                            };
+                            let over = Point3::new(b(q.x, u.x), b(q.y, u.y), b(q.z, u.z));
+                            let (r, log) = if question == "place" {
+                                let (r, l) = lane_log(|| si.place(over, i0(at), band()));
+                                (r.map_or("refused".to_owned(), |p| format!("{p:?}")), l)
+                            } else {
+                                let (r, l) = lane_log(|| si.contact(over, i0(at), band()));
+                                (
+                                    match r {
+                                        Ok(None) => "none",
+                                        Ok(Some(Hit::On { .. })) => "on",
+                                        Ok(Some(Hit::End(_))) => "end",
+                                        Err(_) => "refused",
+                                    }
+                                    .to_owned(),
+                                    l,
+                                )
+                            };
+                            if r == "refused" || log.iter().any(|l| l.starts_with("ESC")) {
+                                continue;
+                            }
+                            let witness = ask(q);
+                            if witness.1 != log {
+                                tally
+                                    .entry(format!(
+                                        "{question} {what} box {r} witness {} (parts)",
+                                        witness.0
+                                    ))
+                                    .or_insert((0, String::new()))
+                                    .0 += 1;
+                                continue;
+                            }
+                            for k in 0..=8 {
+                                let m = q + u * ((f64::from(k) - 4.0) / 4.0 * w);
+                                let got = ask(m);
+                                let foot = |t: String| t;
+                                let bf =
+                                    foot(format!("{:?}", si.foot(over, i0(at), band()).seed()));
+                                let key = format!(
+                                    "{question} {what} box {r} member {}{}",
+                                    got.0,
+                                    if got.1 == log { "" } else { " CERTIFIED WRONG" }
+                                );
+                                tally.entry(key).or_insert((0, format!("{end} inside {inside} off {off} w {:.1} member at {:.1}; box foot {bf} end {at}, member foot {}", w / ZERO, (f64::from(k) - 4.0) / 4.0 * w / ZERO, span.foot(m, at, band()).seed()))).0 += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (k, (n, s)) in tally {
+        println!(
+            "PROBE {n:6} {k}{}",
+            if k.contains("WRONG") {
+                format!(": {s}")
+            } else {
+                String::new()
+            }
+        );
+    }
+}

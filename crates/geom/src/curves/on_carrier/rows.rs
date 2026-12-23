@@ -1714,3 +1714,249 @@ fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
     }
     assert!(taken.is_empty(), "{taken:#?}");
 }
+
+// Generators of the review of PR 9931, never merged from this branch.
+
+fn probe_band() -> (f64, Band) {
+    let z: f64 = std::env::var("EPS").map_or(1e-9, |e| e.parse().unwrap());
+    (z, Band::new(z, 10.0 * z).unwrap())
+}
+fn probe_rng(mut s: u64) -> impl FnMut() -> f64 {
+    move || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+fn probe_bez(p: Vec<Point3<f64>>) -> Curve3<f64> {
+    Curve3::Nurbs(std::sync::Arc::new(
+        crate::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap(),
+            p,
+            vec![1.0; 4],
+        )
+        .unwrap(),
+    ))
+}
+/// A box and its members, over kinds, seeds, seams and widths.
+#[test]
+#[ignore = "a generator of the review of PR 9931, run by hand: EPS and SEED set the band and the draw"]
+fn probe_lanes2() {
+    use geom_core::{Bounds, Interval};
+    let (z, band) = probe_band();
+    let mut rnd = probe_rng(std::env::var("SEED").map_or(77, |s| s.parse().unwrap()));
+    let start = std::time::Instant::now();
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    let mut bad: Vec<String> = Vec::new();
+    let mut far = Vec::new();
+    while start.elapsed().as_secs() < 45 {
+        let h = [0.5, 3.0, 9.8, 10.2, 11.0, 12.0, 30.0, 1e5][(rnd() * 8.0) as usize] * z;
+        let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
+        let (what, c) = match (rnd() * 9.0) as usize {
+            0 => ("ellipse", ellipse(3.0, 1.0)),
+            1 => ("spiric", spiric()),
+            2 | 3 => ("hairpin", hairpin(h).0),
+            4 => (
+                "slow",
+                probe_bez(vec![p(0.0, 0.0), p(1.4, 0.0), p(0.0, 0.2), p(0.0, 0.2)]),
+            ),
+            5 => {
+                let c = probe_bez(vec![p(0.0, 0.0), p(1.0, 1.0), p(0.0, 1.0), p(1.0, 0.0)]);
+                ("cusp", c)
+            }
+            6 | 7 => {
+                let d = (rnd() * 14.0) * z;
+                let points: Vec<_> = (0..24)
+                    .map(|i| {
+                        let a = d / 5.0_f64.sqrt() + core::f64::consts::TAU * f64::from(i) / 24.0;
+                        Point3::new(a.sin(), (2.0 * a).sin(), 0.0)
+                    })
+                    .collect();
+                let c = Curve3::Periodic(std::sync::Arc::new(
+                    crate::PeriodicNurbs3::interpolate(&points).unwrap(),
+                ));
+                if rnd() < 0.5 {
+                    ("eight", c)
+                } else {
+                    ("eight-rev", c.reversed().unwrap())
+                }
+            }
+            _ => {
+                // clamped and closed, its ends one point crossing at an angle
+                (
+                    "closed",
+                    probe_bez(vec![p(0.0, 0.0), p(1.0, 1.0), p(-1.0, 1.0), p(0.0, 0.0)]),
+                )
+            }
+        };
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        let (a, b) = c.domain();
+        for _ in 0..12 {
+            let f = match (rnd() * 5.0) as usize {
+                0 => rnd() * 3e-8 * (z / 1e-9),
+                1 => 1.0 - rnd() * 3e-8 * (z / 1e-9),
+                2 => 0.5 + (rnd() - 0.5) * 3e-8 * (z / 1e-9),
+                _ => rnd(),
+            };
+            let t = a + f * (b - a);
+            let seed = a + [0.0, 1.0, 0.27, 0.73, rnd()][(rnd() * 5.0) as usize] * (b - a);
+            let off = [0.0, 0.0, 0.5, 0.9, 5.0, 10.0, 11.0][(rnd() * 7.0) as usize] * z;
+            let q = c.eval(t) + normal(&c, t) * off;
+            let w = [0.02, 0.1, 0.3, 0.7, 2.0][(rnd() * 5.0) as usize] * z;
+            let i = |x: f64| Interval::from_bounds(x - w, x + w);
+            let e = |x: f64| Interval::from_bounds(x, x);
+            let over = Point3::new(i(q.x), i(q.y), if rnd() < 0.5 { i(q.z) } else { e(q.z) });
+            let (x, xlog, xesc) = recorded(|| ci.on_carrier(over, e(seed), band));
+            let kind = |r: bool| if r { "restart" } else { "own" };
+            let of = |r: &Result<OnCarrier<f64>, CarrierRefusal>| match r {
+                Ok(OnCarrier::On {
+                    t: super::FootParam::Own(_),
+                    ..
+                }) => "on own",
+                Ok(OnCarrier::On { .. }) => "on restart",
+                Ok(OnCarrier::Off) => "off",
+                Err(_) => "refused",
+            };
+            let _ = kind;
+            let xn = match &x {
+                Ok(OnCarrier::On {
+                    t: super::FootParam::Own(_),
+                    ..
+                }) => "on own",
+                Ok(OnCarrier::On { .. }) => "on restart",
+                Ok(OnCarrier::Off) => "off",
+                Err(_) => "refused",
+            };
+            if x.is_err() && xesc.is_empty() && xlog.is_empty() {
+                bad.push(format!("{what}: a refusal with nothing on the record"));
+            }
+            if x.is_err() {
+                *tally.entry("box refused".into()).or_default() += 1;
+                continue;
+            }
+            for k in 0..5 {
+                let j = |x: f64, r: f64| if k == 0 { x } else { x + (2.0 * r - 1.0) * w };
+                let m = Point3::new(j(q.x, rnd()), j(q.y, rnd()), q.z);
+                let (g, glog, _) = recorded(|| c.on_carrier(m, seed, band));
+                *tally
+                    .entry(format!(
+                        "box {xn}{} / member {}",
+                        if xesc.is_empty() { "" } else { " +esc" },
+                        of(&g)
+                    ))
+                    .or_default() += 1;
+                if glog != xlog && xesc.is_empty() {
+                    bad.push(format!("{what} CERTIFIED box {xn}, member {}: t {t} seed {seed} off {off:e} w {w:e} h {h:e}", of(&g)));
+                }
+                if glog == xlog {
+                    if let (Ok(OnCarrier::On { t: gt, .. }), Ok(OnCarrier::On { t: xt, .. })) =
+                        (&g, &x)
+                    {
+                        let (gt, xt) = (gt.recorded(), xt.recorded().lo());
+                        let period = c.period().map_or(f64::INFINITY, |p| p.length());
+                        let d = (gt - xt).abs();
+                        if d > 1e-4 {
+                            far.push((d, (d - period).abs() < 1e-4, format!("{what} {xn} t {gt} box {xt} seed {seed} off {off:e} w {w:e} h {h:e} esc {}", xesc.len())));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (k, v) in &tally {
+        println!("PROBE {v:6} {k}");
+    }
+    println!(
+        "PROBE bad {}, far {} ({} a turn)",
+        bad.len(),
+        far.len(),
+        far.iter().filter(|f| f.1).count()
+    );
+    for b in bad.iter().take(8) {
+        println!("PROBE BAD {b}");
+    }
+    let mut kinds = std::collections::BTreeMap::<String, (usize, String)>::new();
+    for (_, turn, s) in far {
+        let k = s.split(" t ").next().unwrap().to_owned() + if turn { " a turn" } else { "" };
+        let e = kinds.entry(k).or_insert((0, s));
+        e.0 += 1;
+    }
+    for (k, (n, s)) in kinds {
+        println!("PROBE FAR {n} {k}: {s}");
+    }
+}
+
+/// Whether a box's admitted reach covers each member's own foot, and how
+/// a member's foot is held where the box's is.
+#[test]
+#[ignore = "a generator of the review of PR 9931, run by hand: EPS and SEED set the band and the draw"]
+fn probe_reach_covers_members() {
+    use geom_core::{Bounds, Interval};
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    let mut worst = std::collections::BTreeMap::<String, (f64, String)>::new();
+    let i0 = |x: f64| Interval::from_bounds(x, x);
+    let held = |h: super::Held| match h {
+        super::Held::Model => "end",
+        super::Held::Admitted(_) => "admitted",
+        super::Held::Seed(_) => "seed",
+    };
+    for (what, c, (t0, t1)) in [
+        ("ellipse 3 by 0.5", ellipse(3.0, 0.5), (-0.4, 5.8)),
+        ("ellipse 3 by 1", ellipse(3.0, 1.0), (0.5, 5.0)),
+        ("spiric", spiric(), (0.5, 4.0)),
+        ("spline", spline(), (0.2, 0.9)),
+        ("hairpin", hairpin(0.2).0, (0.05, 0.45)),
+    ] {
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        for inside in [-30.0, -11.0, -2.0, 0.0, 2.0, 10.5, 20.0, 1e6] {
+            for off in [0.0, 11.0, 1e6, 3e8] {
+                for w in [0.1, 2.0, 12.0, 100.0] {
+                    let speed = c.deriv(t0).norm();
+                    let t = t0 + inside * ZERO / speed;
+                    let q = c.eval(t)
+                        + normal(&c, t) * (0.6 * off * ZERO)
+                        + Vec3::unit_z() * (0.8 * off * ZERO);
+                    let w = w * ZERO;
+                    let foot = ci.foot_within(boxed(q, w), (i0(t0), i0(t1)), i0(t0), band());
+                    let reach = foot.held.reach().unwrap_or(f64::NAN);
+                    for s in 0..27 {
+                        let k = |d: i32| f64::from(s / d % 3 - 1) * w;
+                        let m = Point3::new(q.x + k(1), q.y + k(3), q.z + k(9));
+                        let f = c.foot_within(m, (t0, t1), t0, band());
+                        let far = (f.t - foot.t.lo()).abs().max((f.t - foot.t.hi()).abs());
+                        let arc = c.eval(f.t) - c.eval(foot.t.lo());
+                        let arc = arc.norm().max((c.eval(f.t) - c.eval(foot.t.hi())).norm());
+                        let _ = far;
+                        let k = format!("{what}: box {} member {}", held(foot.held), held(f.held));
+                        *tally.entry(k.clone()).or_default() += 1;
+                        if arc > reach + 1e-6 * ZERO || reach.is_nan() {
+                            *tally.entry(format!("{k} BEYOND THE REACH")).or_default() += 1;
+                        }
+                        let e = worst.entry(k).or_insert((0.0, String::new()));
+                        if !reach.is_nan() && arc - reach > e.0 {
+                            *e = (
+                                arc - reach,
+                                format!(
+                                    "inside {inside} off {off} w {:.1}: reach {:.3} zeros, member {:.3} zeros away",
+                                    w / ZERO,
+                                    reach / ZERO,
+                                    arc / ZERO
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (k, v) in tally {
+        println!("PROBE {v:6} {k}");
+    }
+    for (k, (d, s)) in worst {
+        if d > 0.0 {
+            println!("PROBE WORST {k}: {s}");
+        }
+    }
+}
