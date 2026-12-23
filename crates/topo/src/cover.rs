@@ -1650,8 +1650,10 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return;
         }
         for (lines, (lo, hi)) in self.lines.iter_mut().zip([u, v]) {
-            if let (Some(a), Some(b)) = (lo.structure_bracket(), hi.structure_bracket())
-                && a == b
+            if let (Some(a), Some(b)) = (
+                lo.structure_ends().map(geom_core::Ends::pair),
+                hi.structure_ends().map(geom_core::Ends::pair),
+            ) && a == b
             {
                 lines.push(geom::mid_param(a.0, a.1));
             }
@@ -1711,7 +1713,8 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             Some(radius) => {
                 let (lo, hi) = widened(span?, chord_slack(allowance, radius)?)?;
                 let turn = (hi - lo)
-                    .structure_bracket()
+                    .structure_ends()
+                    .map(geom_core::Ends::pair)
                     .is_none_or(|(_, width)| width >= crate::injective::TURN);
                 Some(Some(if turn {
                     whole(lines)
@@ -1770,7 +1773,8 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         }
         let (u_lo, u_hi) = widened(self.u?, chord_slack(a, floor)?)?;
         let turn = (u_hi - u_lo)
-            .structure_bracket()
+            .structure_ends()
+            .map(geom_core::Ends::pair)
             .is_none_or(|(_, width)| width >= crate::injective::TURN);
         if turn {
             return Some(ChartWindow {
@@ -2082,7 +2086,7 @@ fn step_corners<T: Decide>(
     let straight = image.iso_line_form().is_some() || image.iso_arc_segment().is_some();
     let rates = image.harmonic_rates();
     let curved = rates.filter(|(a, b, _)| {
-        let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
+        let zero = |x: T| x.point_value() == Some(0.0);
         !(zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y))
     });
     match (straight, rates, curved) {
@@ -2938,7 +2942,11 @@ mod chart_window_slack_rows {
                     .expect("inside the guard");
                 assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
                 let u = w.u.expect("a cylinder reads its u");
-                let bracket = |x: $T| CertifiedEnclosure::certified_bracket(x).expect("certified");
+                let bracket = |x: $T| {
+                    CertifiedEnclosure::certified_bracket(x)
+                        .expect("certified")
+                        .pair()
+                };
                 let (inner_lo, inner_hi) = (bracket(u.lo).1, bracket(u.hi).0);
                 for k in 0..=64 {
                     let d = reach * f64::from(k) / 64.0;
