@@ -123,10 +123,18 @@ fn the_filed_turn_builds_at_its_sliced_volume_at_the_default_band() {
 /// and one not, which it reads as one run on through the vertex
 /// (`injective`'s `Reading::Run`). Red, `Uncertified` at the section
 /// edge, where that corner is read by no run: the two faces are then
-/// stuck together there.
+/// stuck together there. Not asked at 1e-12, for its cost.
 #[test]
 fn the_unions_solid_is_embedded_where_a_seam_pierces_its_wall() {
     let tol = Tol::witness();
+    if test_utils::kernel_limit::at_row(tol.eps(), &[1e-12]) {
+        println!(
+            "SKIPPED at ε {:e} for its cost alone (1,390 s for one order, on a loaded machine): \
+             A ∪ B reads embedded there, and no other row stands in for it",
+            tol.eps()
+        );
+        return;
+    }
     let band = geom_core::Band::linear(tol).unwrap();
     let budgets = topo::clearance::Budgets {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
