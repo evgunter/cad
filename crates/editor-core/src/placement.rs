@@ -340,7 +340,7 @@ impl Frame {
         // A reflection is refused first, by its determinant's sign alone.
         if self.determinant() <= 0.0 {
             return Some(FrameFault::NotRigid {
-                check: "transform_rigid_det_plus_one",
+                check: geom_core::RigidCheck::DetPlusOne,
             });
         }
         match RigidMotion::check_rigid(&self.affine_f64()) {
@@ -386,7 +386,7 @@ pub enum FrameFault {
         /// The rigidity check that refused, which
         /// [`geom_core::not_rigid_reading`] puts in words; routing,
         /// never rendered by name.
-        check: &'static str,
+        check: geom_core::RigidCheck,
     },
 }
 
@@ -402,7 +402,7 @@ impl core::fmt::Display for FrameFault {
             Self::NotRigid { check } => write!(
                 f,
                 "is not a rigid motion within its rounding: {}",
-                geom_core::not_rigid_reading(check)
+                geom_core::not_rigid_reading(*check)
             ),
         }
     }

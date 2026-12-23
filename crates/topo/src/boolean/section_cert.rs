@@ -154,7 +154,7 @@
 //!   square wall, a fold or a strip crossing within the band of the
 //!   torus's top or bottom parallel, where the tube's sheets join: the
 //!   carriers cross there, but which side it falls on decides how the
-//!   folds pair.
+//!   folds pair. A side left undecided in the band's gap refuses alike.
 //! - **R-loop** and **R-undec**: the no-event decision, above.
 //! - **R-unread**: as R-undec, on a component W2 would have cleared had
 //!   the face's walk read.
@@ -1571,6 +1571,12 @@ pub(super) fn of_pair_section<T: Decide>(
                 single: false,
             };
         }
+        // A crossing's side, undecided or decided `Zero`: the carriers
+        // cross there, so it is no tangency.
+        Err(e) if let Some(predicate) = e.crossing_side_undecided() => {
+            return Section::Unordered(predicate);
+        }
+        Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
         Err(SectionError::Escalated(diag) | SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
@@ -1580,7 +1586,6 @@ pub(super) fn of_pair_section<T: Decide>(
         Err(SectionError::ConeAtTheBand { .. }) => {
             return Section::Tangent("section_cone_at_the_band");
         }
-        Err(SectionError::Unordered { predicate }) => return Section::Unordered(predicate),
         // Two surfaces decided one share a carrier: no component count
         // is certified, as at a tangency. Two tori (`tt_coincident`), two
         // cylinders, and a spline wall on a plane

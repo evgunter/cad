@@ -448,7 +448,7 @@ fn on_side(r: UvRect, domain: UvRect, side: ChartSide) -> bool {
 /// ([`SectionReader::implicit_enclosed`]): the row's composite with the
 /// partner's form, the boundary pass's arithmetic. `None` where the
 /// composite is refused, and that side holds no piece.
-fn side_readers<'p, T: CertifiedBounds>(
+pub(crate) fn side_readers<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
 ) -> [Option<SectionReader>; 4] {

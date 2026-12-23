@@ -82,19 +82,16 @@ priced; band them before the first dispatch.
 
 ## Review posture
 
-The repo-wide tiers of `memories/orchestration-model.md` and
-`docs/DUAL-REVIEW-PROTOCOL.md` (H → concurrent pair, M → the arm byte),
-named per unit at dispatch. A lane measures its row's repro on current
-main before it builds: most rows were filed before PRs 5152–5394 moved
-the ground. Every worktree builds in its own target directory; the ε
-knob is `CAD_TOLERANCE_EPS`; test filters are `test(/module/)`, since
-sweep and geom-brep tests compile into one `all` binary.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A lane
+measures its row's repro on current main before it builds: most rows
+were filed before PRs 5152–5394 moved the ground. Every worktree builds
+in its own target directory; the ε knob is `CAD_TOLERANCE_EPS`; test
+filters are `test(/module/)`, since sweep and geom-brep tests compile
+into one `all` binary.
 
-The posture the track opened with: REACH inherited protocol v7
-(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
-only, opus/opus outside it. This program's units are candidates where
-the failure mode is a confident WRONG answer rather than a refusal —
-the first orchestrator names which of its rows those are.
+A unit whose failure mode is a confident WRONG answer rather than a
+refusal weighs towards the heavier tier.
 
 ## From GERMTAIL (merged 2026-11-20)
 
@@ -135,13 +132,13 @@ Opened 2026-10-20 by GERM's closing cut (`work/README.md`, Track size): GERM mea
 
 ### Review posture
 
-GERM's, inherited: the tiers of `memories/orchestration-model.md` and
-`docs/DUAL-REVIEW-PROTOCOL.md` (H → concurrent pair, M → the arm byte),
-rows in `docs/dual-review-log/rows/`. A lane measures its row's repro on
-current main before it builds; most rows were filed before PRs 5152–5394
-moved the ground. Every worktree builds in its own target directory;
-the ε knob is `CAD_TOLERANCE_EPS`; test filters are `test(/module/)`,
-since sweep and geom-brep tests compile into one `all` binary.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch. A lane
+measures its row's repro on current main before it builds; most rows
+were filed before PRs 5152–5394 moved the ground. Every worktree builds
+in its own target directory; the ε knob is `CAD_TOLERANCE_EPS`; test
+filters are `test(/module/)`, since sweep and geom-brep tests compile
+into one `all` binary.
 
 ### Exit
 
