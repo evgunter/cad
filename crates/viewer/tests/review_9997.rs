@@ -333,7 +333,7 @@ mod driven {
             d.settle().expect("settles");
             click(&mut d, "Reshape");
             click(&mut d, "Shell tool…");
-            let rows = d.session().tree_rows();
+            let rows = d.session().node_rows();
             let row = rows.iter().find(|row| row.id == body).expect("its row");
             let row = row.name.clone();
             click(&mut d, &row);

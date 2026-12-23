@@ -39,9 +39,9 @@ mod driven {
         )
         .expect("the app starts");
         assert!(
-            driver.session().tree_rows().is_empty(),
+            driver.session().node_rows().is_empty(),
             "no node at startup: {:?}",
-            driver.session().tree_rows()
+            driver.session().node_rows()
         );
         assert!(driver.session().path().is_none(), "nothing backs it yet");
         assert!(driver.shows("untitled"), "{}", driver.dump());
@@ -50,7 +50,7 @@ mod driven {
     #[test]
     fn a_profile_added_through_the_chrome_lands_in_the_tree() {
         let mut driver = started("drive-profile");
-        let before = driver.session().tree_rows().len();
+        let before = driver.session().node_rows().len();
         assert!(
             !driver.shows("New profile"),
             "the creation menus start closed"
@@ -64,9 +64,9 @@ mod driven {
             .click("Add rectangle loop", 0)
             .expect("the editor is open on it");
         driver.settle().expect("settles");
-        let rows = driver.session().tree_rows();
+        let rows = driver.session().node_rows();
         assert_eq!(rows.len(), before + 1, "one node per New profile");
-        let added = viewer::tree::spelled(&rows.last().expect("a row").spoken);
+        let added = viewer::nodes::spelled(&rows.last().expect("a row").spoken);
         assert!(
             added.contains("Profile 2"),
             "the new row is the profile the insert named: {added}"
@@ -293,25 +293,25 @@ mod driven {
             driver.settle().expect("settles");
         }
 
-        let rows = driver.session().tree_rows();
+        let rows = driver.session().node_rows();
         let said: Vec<String> = rows
             .iter()
-            .map(|row| format!("{} {:?}", viewer::tree::spelled(&row.spoken), row.status))
+            .map(|row| format!("{} {:?}", viewer::nodes::spelled(&row.spoken), row.status))
             .collect();
         let row = |label: &str| {
             rows.iter()
-                .find(|row| viewer::tree::spelled(&row.spoken) == label)
+                .find(|row| viewer::nodes::spelled(&row.spoken) == label)
                 .unwrap_or_else(|| panic!("a {label} row: {said:#?}"))
         };
         assert!(
             matches!(
                 row("Revolve 1").status,
-                viewer::tree::RowStatus::Failed { .. }
+                viewer::nodes::RowStatus::Failed { .. }
             ),
             "the first revolve fails: {said:#?}"
         );
         assert!(
-            matches!(row("Revolve 2").status, viewer::tree::RowStatus::Ok),
+            matches!(row("Revolve 2").status, viewer::nodes::RowStatus::Ok),
             "the second is the sphere: {said:#?}"
         );
         let (doc, _) = driver.session().landed_pair().expect("landed");
@@ -347,7 +347,7 @@ mod driven {
         assert_eq!(
             driver.index_badge(),
             None,
-            "the tree's FAILED row is the notice; the toolbar adds none"
+            "the graph's FAILED row is the notice; the toolbar adds none"
         );
         // The document's first body was the first revolve at its
         // default axis, which the camera was fitted to before its axis

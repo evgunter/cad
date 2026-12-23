@@ -76,11 +76,11 @@ use pncad::quantity::LengthUnit;
 
 use editor_core::resolve::RimNameFault;
 
+use crate::nodes::{DrawnBody, PickedName};
 use crate::pickcache::NotIndexed;
 use crate::pickindex::{EdgeNamesRefused, PickIndex};
 use crate::seats::{EdgeRole, SeatError};
 use crate::session::{EdgeSelection, SessionOp};
-use crate::tree::{DrawnBody, PickedName};
 use crate::vocab::vocabulary;
 
 /// **What the tool's panel says about the freeze**, so the ratified
@@ -197,7 +197,7 @@ pub enum BlendEvent {
         /// The body that was asked.
         target: DrawnBody,
         /// Its node's standing, as its row draws it
-        /// ([`crate::tree::standing_as_drawn`]).
+        /// ([`crate::nodes::standing_as_drawn`]).
         ///
         /// Its `through` may be a mate, which is not the DAG ancestor
         /// `NodeStanding` documents
@@ -345,14 +345,14 @@ impl Say for BlendEvent {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for BlendEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -625,7 +625,7 @@ impl BlendTool {
         if let Err(standing) = eval.built(target.node()) {
             return Some(BlendEvent::TargetHasNoValue {
                 target,
-                standing: crate::tree::standing_as_drawn(standing, eval),
+                standing: crate::nodes::standing_as_drawn(standing, eval),
             });
         }
         let drawn = index.edge_names_in(target.node(), target.body());
