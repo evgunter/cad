@@ -296,4 +296,30 @@ mod spline {
             println!("SAY reached {:e}", h.reached);
         }
     }
+
+    /// Claim 7: heads that leave a closed spline's own seam vertex, and a
+    /// corner of a face beside the seam, to either side of it.
+    #[test]
+    fn rv_seam_vertex() {
+        let tube = square_tube();
+        let seam = sheet(&tube, &[(0.9, 0.2), (1.0, 0.2), (1.1, 0.2), (1.1, 0.8), (1.0, 0.8), (0.9, 0.8)]);
+        let near = sheet(&tube, &[(0.95, 0.2), (1.0, 0.2), (1.1, 0.2), (1.1, 0.8), (1.0, 0.8), (0.95, 0.8)]);
+        let far = sheet(&tube, &[(0.9, 0.2), (1.0, 0.2), (1.05, 0.2), (1.05, 0.8), (1.0, 0.8), (0.9, 0.8)]);
+        for (what, f, y, sides) in [
+            ("seam vertex", &seam, 0.0, [1.0, -1.0]),
+            ("corner u 0.95", &near, -0.4, [1.0, 1.0]),
+            ("corner u 0.05", &far, 0.4, [-1.0, -1.0]),
+        ] {
+            for side in sides {
+                for sine in [1e-4f64, 1e-2, 0.1] {
+                    let r = core::f64::consts::FRAC_1_SQRT_2 * (1.0 - sine * sine).sqrt();
+                    let p = P::new(1.0, y, 0.2);
+                    let e = p + Vec3::new(sine, side * r, r) * 0.3;
+                    let (line, (_, length)) = exact_segment([p.x, p.y, p.z], [e.x, e.y, e.z]);
+                    let h = crate::clearance::head_on(&f.0, f.1, &line, (0.0, super::super::place_mid(length)), band()).unwrap();
+                    println!("SEAM {what} toward y {side:+}, sine {sine:e}: head {:.4e} of {:.4e}, {:.2} eps off, {:?}", h.reached, 1.1e-8 / sine, h.reached * sine / 1e-9, h.stop);
+                }
+            }
+        }
+    }
 }
