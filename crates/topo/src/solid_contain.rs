@@ -4762,19 +4762,12 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
                 Ok(Some(true)) => held.push((r, geo)),
                 Ok(Some(false)) => {}
                 Ok(None) => open.push((r, None)),
-                // A broken face is the query's refusal, whatever another
-                // face holds.
-                Err(f) => {
-                    let broken = matches!(f, RayFault::Fatal(_));
-                    open.push((r, Some(f)));
-                    if broken {
-                        break;
-                    }
-                }
+                Err(f) => open.push((r, Some(f))),
             }
         }
         let sense = |face: FaceKey| body.proven_face(face).sense();
         open.retain(|(r, why)| {
+            // A broken face is the query's refusal, whatever another holds.
             matches!(why, Some(RayFault::Fatal(_)))
                 || !held.iter().any(|(h, _)| sense(h.face) == sense(r.face))
         });
@@ -4795,6 +4788,8 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
             offer_root(r.face, (r.t, r.slack), Sign::Zero, Some(Mark::Graze))?;
         } else {
             for (r, geo) in held {
+                // question-mark: not-a-search — ray_crossings' count needs the
+                // side of every face that holds the crossing.
                 let outward = root_outward(body, r.face, geo, r, ray, band)?;
                 offer_root(r.face, (r.t, r.slack), outward, None)?;
             }

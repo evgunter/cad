@@ -339,10 +339,12 @@ impl SlotRead {
                     .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
             ),
             // A work bound on the shifts, a lift with no rows, a trim no
-            // reader read: nothing said of where the rings lie, and that is
-            // on the record where no slot answers.
+            // reader read: nothing said of where the rings lie. The
+            // attempt's frame then holds an unread place, which the door
+            // ends it on.
             Err(R::Copies { .. } | R::Gap(_) | R::SplineTrimUnread { .. }) => {
-                Self::Unread(AttemptEnd::Undecided(crate::pcurves::unread::<f64>(band)))
+                let _ = crate::pcurves::unread::<f64>(band);
+                Self::Unread(AttemptEnd::Unsettled)
             }
         }
     }
