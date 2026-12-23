@@ -8229,8 +8229,9 @@ fn posed_use(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> Use
         return none;
     };
     let got = geom_brep::chart_pcurve_over(carrier, *t0, *t1, surface, band);
+    let one_vertex = closed(rim) && !rim.tied_ends;
     got.ok()
-        .and_then(|image| crate::clearance::chart_use(&image, (*t0, *t1), u.plus, closed(rim)))
+        .and_then(|image| crate::clearance::chart_use(&image, (*t0, *t1), u.plus, one_vertex))
         .unwrap_or(none)
 }
 

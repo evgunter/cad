@@ -515,6 +515,42 @@ fn an_open_edge_with_tied_ends_is_read_by_no_lap() {
     assert_eq!(read, 2, "the edge's two faces");
 }
 
+/// **An open arc whose two ends a tie names as one is no whole turn of its
+/// chart line** (`injective::Iso::full`): a face's rim along it is covered
+/// from end to end, never all the way round. Each edge in turn of a torus
+/// patch bounded by coordinate lines, its own two ends kept as a tie: a
+/// reading of the facts alone, as above. Red if an arc closed by its names
+/// is read as its whole line.
+#[test]
+fn an_open_arc_with_tied_ends_is_not_its_whole_chart_line() {
+    let (body, face) = crate::boxes::tests::torus_wall(
+        Point3::new(1.7, -2.3, 0.45),
+        geom_core::Vec3::unit_z(),
+        geom_core::Vec3::unit_x(),
+        2.0,
+        0.5,
+        (0.3, 1.9),
+        (-0.7, 0.8),
+    );
+    for (edge, _) in body.edges() {
+        let (a, b) = crate::query::edge_ends(&body, edge);
+        let ties = RecordTies {
+            vertices: vec![[a, b]],
+            ..RecordTies::default()
+        };
+        let ties = crate::clearance::PointTies::of_tied(&body, &ties);
+        let (_, boundary, _) =
+            crate::clearance::boundary_of(&body, face, &ties).expect("the patch lifts");
+        let rim = boundary.edges.iter().find(|r| r.key == edge);
+        let rim = rim.expect("the patch holds the edge");
+        assert!(rim.ends[0] == rim.ends[1] && rim.tied_ends, "{rim:?}");
+        for u in &rim.uses {
+            let iso = u.iso.expect("the edge runs along a coordinate line");
+            assert!(!iso.full, "an arc is no whole line: {rim:?}");
+        }
+    }
+}
+
 /// **The box `[0, 1] × [−1, 0] × [−1, 0]` with a wedge's corner resting
 /// inside its edge along `y = z = 0` at each of `xs`**: each wedge over
 /// the triangle cornered at `(x, 0)` with sides at 45° and 135°, over

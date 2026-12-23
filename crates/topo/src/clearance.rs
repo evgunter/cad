@@ -7303,6 +7303,19 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             // cover-reader: refuses — each edge's cover over its span is a piece of the face's boundary region, whose supports along the chart's directions its carrier window is read off: a bigger cover widens the window, still a superset of the face, so it never grants a pair; but a window even an ulp wider moves every halving off the points it lands on and can turn a holding body into a refusal (a cell a rounding off a curved edge, measured on the tour's budfillet), and an unbounded one refuses as not a finite rectangle; a smaller one leaves part of the face outside its window
             arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
             let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek)).map(|v| ties.class(v));
+            // Asked of `ek`, whose carrier and span the rim reads, and of
+            // every edge of this face it stands for: closed only where each
+            // is.
+            let open = |e: EdgeKey| {
+                let (a, b) = crate::query::edge_ends(body, e);
+                a != b
+            };
+            let tied_ends = ends[0] == ends[1]
+                && (open(ek)
+                    || hes
+                        .iter()
+                        .filter_map(|he| own_edge.get(he))
+                        .any(|&e| open(e)));
             // A half of an edge tied to `ek` is read on `ek`'s carrier: its
             // sense against `ek`'s, its image's ends in `ek`'s order. Its
             // row is on its own edge's parameter, so it carries none.
@@ -7333,24 +7346,11 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                             .map(|(held, at, angle)| Iso {
                                 held,
                                 at,
-                                full: angle && ends[0] == ends[1],
+                                full: angle && ends[0] == ends[1] && !tied_ends,
                             }),
                     }
                 })
                 .collect();
-            // Asked of `ek`, whose carrier and span the rim reads, and of
-            // every edge of this face it stands for: closed only where each
-            // is.
-            let open = |e: EdgeKey| {
-                let (a, b) = crate::query::edge_ends(body, e);
-                a != b
-            };
-            let tied_ends = ends[0] == ends[1]
-                && (open(ek)
-                    || hes
-                        .iter()
-                        .filter_map(|he| own_edge.get(he))
-                        .any(|&e| open(e)));
             let stated = (T::WITNESS == geom_core::Witness::Inexact)
                 .then(|| curve.carrier().stated_lower_ends())
                 .flatten();
@@ -7717,7 +7717,8 @@ fn image_ends<T: Decide>(
 /// (`work/embedsmooth/a-poses-uses-read-their-ends-off-the-map-not-the-joints-enclosure.md`).
 /// With them, the coordinate line,
 /// harmonic and wall images it is, by variant; `full` where its edge is
-/// closed and the line holds an angle. `None` where a value it reads does
+/// `closed`, its two ends one vertex of the body, and the line holds an
+/// angle. `None` where a value it reads does
 /// not certify.
 pub(crate) fn chart_use(
     pcurve: &Pcurve<Interval>,
