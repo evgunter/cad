@@ -3926,3 +3926,11 @@ rehearsed it. 9783 waits on its reviewer's neighbour cases of
 at e4cda7b5a7 (never merges); how to run it and move it to a new head is in
 the comment above it in `captions.rs`. It prints counts and passes whatever
 they are. 9818 itself is still stopped and waits for the user.
+
+**04:47Z. 9887: the six rulings are built (f7c304411e), read, and
+with the reviewer who found them.** A seventh, and a correction of mine: I had
+said the close is answered in eframe's `logic` and nowhere else, which leaves
+out an edit arriving in the same frame as the close. The rule is that a close
+is judged on what stands once the frame's input is taken, so the same answer is
+given again after the frame's operations; `logic` alone serves a hidden window.
+Main is merged into it once, after 9782.
