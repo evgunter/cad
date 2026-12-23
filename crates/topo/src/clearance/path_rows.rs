@@ -440,13 +440,13 @@ fn a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave() {
     ];
     let chart = NurbsSurface::new(knots(), knots(), control, vec![1.0; 4]).unwrap();
     let sine = 1e-3;
-    let level = head_level(band());
-    let least = head_least(band()) / level;
-    // The wall is `z = 0.6·y·(x − y/slant)`: its distance to second order.
+    let least = head_least(band()) / head_level(band());
+    // The wall is `z = 0.6·y·(x − y/slant)`: a point's distance to it, to
+    // second order in it.
     let off = |p: Point3<f64>| {
         let u = p.x - p.y / slant;
-        let (fx, fy) = (0.6 * p.y, 0.6 * (u - p.y / slant));
-        (p.z - 0.6 * p.y * u).abs() / (1.0 + fx * fx + fy * fy).sqrt()
+        let slope = (0.6 * p.y).hypot(0.6 * (u - p.y / slant));
+        (p.z - 0.6 * p.y * u).abs() / slope.hypot(1.0)
     };
     for (corner, a, b) in [((0.9, 0.1), -1.0, 1.0), ((0.1, 0.9), 1.0, -1.0)] {
         for (a, b) in [(0.5 * a, b), (a, 0.5 * b)] {
@@ -455,13 +455,14 @@ fn a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave() {
             let n = j.du.cross(j.dv).normalize();
             let d = along * (1.0f64 - sine * sine).sqrt() + n * sine;
             let from = chart.eval(corner.0, corner.1);
-            // It bends off the edge, which leaves sooner at a wide ε.
-            let mut far = level;
-            while off(from + d * far) <= level {
+            let got = head(&chart, &rect((0.1, 0.9), (0.1, 0.9)), from, d, 0.05);
+            // At a wide ε the wall bends off the edge before the sine alone
+            // would bring it to the level.
+            let mut far = head_level(band());
+            while off(from + d * far) <= head_level(band()) {
                 far *= 1.05;
             }
             let want = leave(|s| off(from + d * s), far);
-            let got = head(&chart, &rect((0.1, 0.9), (0.1, 0.9)), from, d, 0.05);
             assert!(
                 (0.99 * least * want..=1.01 * want).contains(&got),
                 "from {corner:?} along ({a}, {b}): {got:e} of {want:e}"
