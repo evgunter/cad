@@ -2238,6 +2238,10 @@ impl NurbsCurve3<Interval> {
         window: ParamWindow<Interval>,
         read: impl FnOnce() -> Pieced<Interval>,
     ) -> Arc<Pieced<Interval>> {
+        static OFF: OnceLock<bool> = OnceLock::new();
+        if *OFF.get_or_init(|| std::env::var_os("RW_FRESH").is_some()) {
+            return Arc::new(read());
+        }
         let ends = [window.lo, window.hi];
         // Two ends with one pair of bounds are one key only where both are
         // certified: an uncertified one refuses what a certified one reads.

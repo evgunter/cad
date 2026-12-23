@@ -367,6 +367,9 @@ pub(crate) fn at_its_volume(
             None => return Some(format!("{label}: an empty result")),
         },
     };
+    if let Some(done) = rw_ask(label, &body.body) {
+        return done.then(|| label.to_owned());
+    }
     let t2 = topo::validate_closed(&body.body).is_ok();
     let t3 = match ends {
         Ends::Sound => topo::validate_pseudomanifold(&body.body, body.contacts(), tol).is_ok(),
@@ -849,4 +852,56 @@ fn a_brick_into_the_chorded_cap_combines_with_a_result_holding_it() {
         built, 2,
         "a run per pose combines with the brick by every op"
     );
+}
+
+/// Probe only (`embedgate/runaway-walks`): with `RW_ASK=<k>` the `k`th
+/// body of the run is asked the at-rest embedding question, solid by
+/// solid, and the verdict and time printed; the others are passed over.
+/// `None` where the probe is off.
+pub(crate) fn rw_ask(label: &str, body: &topo::Body<f64>) -> Option<bool> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static AT: AtomicUsize = AtomicUsize::new(0);
+    let only: Vec<usize> = std::env::var("RW_ASK")
+        .ok()?
+        .split(',')
+        .map(|k| k.parse().expect("a body's index"))
+        .collect();
+    let k = AT.fetch_add(1, Ordering::Relaxed);
+    if only.iter().all(|&o| k > o) {
+        std::process::exit(0);
+    }
+    if !only.contains(&k) {
+        return Some(false);
+    }
+    let tol = Tol::witness();
+    let of = topo::geometric(body, tol);
+    let of = match of {
+        Ok(of) => of,
+        Err(e) => {
+            println!("RW {k} {label}: tier 3 refuses {e:?}");
+            return Some(true);
+        }
+    };
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        let n = faces.len();
+        let at = std::time::Instant::now();
+        let r = topo::clearance::embedded(
+            &of,
+            faces,
+            band,
+            topo::clearance::Budgets {
+                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        println!(
+            "RW {k} {label}: {n} faces, {:.1}s, {:?}, receipt {:?}",
+            at.elapsed().as_secs_f64(),
+            r.verdict,
+            r.receipt
+        );
+    }
+    Some(true)
 }

@@ -76,6 +76,10 @@ impl HeldRow {
     /// The piece whose bounds are `t`'s bits, or, `middle`, whose middle
     /// is the point `t`.
     fn piece(&self, t: (f64, f64), middle: bool) -> Option<&Piece> {
+        static OFF: OnceLock<bool> = OnceLock::new();
+        if *OFF.get_or_init(|| std::env::var_os("RW_FRESH").is_some()) {
+            return None;
+        }
         let (t0, t1) = self.span;
         #[allow(clippy::cast_precision_loss)]
         let place = (t.0 - t0) / (t1 - t0) * self.pieces as f64;

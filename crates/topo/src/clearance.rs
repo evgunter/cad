@@ -3033,6 +3033,17 @@ impl Sweep {
                 }
             };
             receipt.check_outside_is_a_sub_count();
+            probe_parity(|| {
+                let word = match &verdict {
+                    BoundVerdict::Holds => "holds".to_owned(),
+                    BoundVerdict::Within(_) => "within".to_owned(),
+                    BoundVerdict::Violated(_) => "violated".to_owned(),
+                    BoundVerdict::Crossed(c) => format!("crossed {c:?}"),
+                    BoundVerdict::Exceeded => "exceeded".to_owned(),
+                    BoundVerdict::Refused(r) => format!("refused {r:?}"),
+                };
+                format!("{word} {receipt:?} {widths:?} {across:?} {cornered} {decided}")
+            });
             BoundReport {
                 verdict,
                 receipt,
@@ -3042,6 +3053,22 @@ impl Sweep {
                 decided,
             }
         })
+    }
+}
+
+/// Probe only: one line per question, appended to `RW_PARITY`.
+fn probe_parity(line: impl FnOnce() -> String) {
+    use std::io::Write as _;
+    let Some(path) = std::env::var_os("RW_PARITY") else {
+        return;
+    };
+    let name = std::thread::current().name().unwrap_or("?").to_owned();
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = f.write_all(format!("{name}\t{}\n", line().replace('\n', " ")).as_bytes());
     }
 }
 
