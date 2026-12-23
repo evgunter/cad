@@ -251,7 +251,7 @@ fn a_contact_keeps_its_tangents_reversed_and_swapped() {
                 if swap {
                     want.reverse();
                 }
-                let f = read!(f64, touching(|x| Dual::<f64>::variable(x), cfg), swap);
+                let f = read!(f64, touching(Dual::<f64>::variable, cfg), swap);
                 let i = read!(
                     Interval,
                     touching(|x| Dual::<Interval>::variable(Interval::from_f64(x)), cfg),
@@ -280,9 +280,9 @@ fn a_contact_keeps_its_tangents_reversed_and_swapped() {
 /// other curve.
 #[test]
 fn a_shallow_crossing_a_gap_apart_matches_an_independent_solve() {
-    let truths: [((f64, f64, f64, u8), [f64; 2]); 3] = [
+    let truths = [
         (
-            (10.0, 1e-4, -9.5e-10, 3),
+            (10.0, 1e-4, -9.5e-10, 3_u8),
             [-9.905_893_973_603_744e2, -9.905_894_024_074_274e3],
         ),
         (
@@ -291,7 +291,7 @@ fn a_shallow_crossing_a_gap_apart_matches_an_independent_solve() {
         ),
         (
             (1.0, 1e-3, 5e-10, 0),
-            [-1.000_500_250_291_896, -5.002_500_417_708_980e-4],
+            [-1.000_500_250_291_896, -5.002_500_417_708_98e-4],
         ),
     ];
     for (cfg, want) in truths {
@@ -300,7 +300,7 @@ fn a_shallow_crossing_a_gap_apart_matches_an_independent_solve() {
             if swap {
                 want.reverse();
             }
-            let f = read!(f64, passing(|x| Dual::<f64>::variable(x), cfg), swap);
+            let f = read!(f64, passing(Dual::<f64>::variable, cfg), swap);
             let i = read!(
                 Interval,
                 passing(|x| Dual::<Interval>::variable(Interval::from_f64(x)), cfg),

@@ -1238,7 +1238,7 @@ fn walked<T: geom::StoresFoot>(
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::unwrap_used, clippy::panic)]
 
     use geom::Curve3;
     use geom_core::k_stats::decide;
