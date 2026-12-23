@@ -24,6 +24,7 @@ a		slow set	sweep::all a_plane_through_a_cones_apex::a_plane_through_a_45_degree
 a		slow set	sweep::all a_plane_through_a_cones_apex::a_plane_through_a_60_degree_cones_apex_cuts_its_closed_forms	default	local	Budget/Pairs	Cone Plane	red on main nightly 3cee
 a		slow set	sweep::all a_plane_through_a_pole_cuts_a_cap::a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap	default	local	text only		red on main nightly 3cee
 a		slow set	sweep::all a_sweep_keeps_the_frame_it_is_handed::a_revolves_latitude_identity_is_symbolic_without_a_registration	default	local	text only		main records the count as 570 at its own tip (green/main-red-the-full-washers-numeric-count-reads-570…)
+a		slow set	sweep::all a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose	default	local, merged gate 85793e605a	Sliver		red on main nightly 3cee
 a		slow set	sweep::all an_aimed_ray_from_far_reads_a_split_side_right::a_seam_split_a_hair_off_tangency_reads_no_side_inside_out	default	local	Budget/Pairs	Cylinder Plane	red on main nightly 3cee, 206a
 a		slow set	sweep::all bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order	default	local	Uncertified at Vertex	Cylinder Plane	red on main nightly 3cee, 206a
 a		slow set	sweep::all germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs	default	51164647401	text only		red on main nightly 3cee, 206a
@@ -58,23 +59,14 @@ b	ARC-RETURN	slow set	sweep::all a_line_contact_between_pieces_of_unequal_length
 b	ARC-RETURN	slow set	sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_stopping_a_hair_short_refuses_typed_and_a_thousand_eps_short_builds	default	local	Uncertified at Edge	Cylinder Plane Circle; Plane Cylinder Circle	
 b	BALL-WALL	slow set	mesh chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks	default	51164656613	Departure at Edge	Cone Sphere Nurbs	
 b	BALL-WALL	slow set	mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close	default	51164656613	Budget/Decisions		
-b	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin	default	51164656613	runaway: still running at 8040 s		passes on main in 31 s
-b	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders	default	51164656613	runaway: still running at 7980 s		passes on main in 270 s
-b	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops	default	51164656613	runaway: still running at 7920 s		passes on main in 92 s
-b	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in	default	51164656613	runaway: still running at 4200 s		passes on main in 43 s
 b	BALL-WALL	slow set	mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta	default	local	Departure at Edge	Sphere Cylinder Nurbs	
 b	BALL-WALL	slow set	step-export::all periodic_loop_edge::a_lens_between_a_cylinder_and_a_ball_writes_its_loop_as_one_clamped_spline	default	51204042215	Budget/Decisions		
-b	BALL-WALL	slow set	sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op	default	51164641930	runaway: still running at 10320 s		passes on main in 99 s
-b	BALL-WALL	slow set	sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order	default	edge-in-a-corner lane, gate plus its branch with the new reading off	no verdict in 3600 s		never reached by the tip probes; reported by that lane 2026-12-23; causes.tsv has its traced cause where the census logged one
-b	BALL-WALL	slow set	sweep::all a_ringed_wall_divided_by_a_carried_chord::a_wall_holding_one_balls_ring_is_divided_by_the_others_chord	default	51164641930	runaway: still running at 10320 s		passes on main in 135 s
 b	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops	default	51164641930	Departure at Edge	Cylinder Sphere Nurbs; Sphere Cylinder Nurbs	
 b	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned	default	51164641930	Departure at Edge		
-b	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart	default	51164641930	runaway: still running at 9780 s		passes on main in 64 s
-b	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall	default	51164641930	runaway: still running at 9660 s		passes on main in 94 s
-b	BALL-WALL	slow set	sweep::all germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs	default	51164647401	runaway: still running at 7500 s		passes on main in 32 s
+b	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim	default	merge lane, 85793e605a, reported 2026-12-23	Departure		never reached by the tip probes
+b	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_2_across_the_rim	default	merge lane, 85793e605a, reported 2026-12-23	Departure		never reached by the tip probes
 b	BALL-WALL	slow set	sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in	default	51164647401	Budget/Decisions		
 b	BALL-WALL	slow set	sweep::all germ_sphere_torus_placements::a_ball_against_a_donut_carries_onto_the_torus_and_builds	default	51164647401	Departure at Edge		
-b	BALL-WALL	slow set	sweep::all germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body	default	51164647401	runaway: still running at 5880 s		passes on main in 495 s
 b	BAND-CUT	slow set	sweep::all band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face_at_interval	default	local	Departure	Plane Cylinder Circle	passes on the merged gate 85793e605a
 b	BAND-CUT	slow set	sweep::all band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face_at_interval	default	local	Departure	Plane Cylinder Circle	passes on the merged gate 85793e605a
 b	BOX-DOC	slow set	editor-core::all witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named	default	p_f2	text only		
@@ -145,7 +137,6 @@ b	KISS-VOID	slow set	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a
 b	KISS-VOID	slow set	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	default	local	Budget/Pairs	Cylinder Cylinder	
 b	KISS-VOID	slow set	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned	default	local	Budget/Pairs	Cylinder Cylinder	
 b	LUNE-ELLIPSE	slow set	sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_just_past_the_band_builds_and_one_just_short_refuses	default	local	Departure at Edge	Cylinder Cylinder Ellipse	passes on the merged gate 85793e605a
-b	LUNE-ELLIPSE	slow set	sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it	default	local	no verdict in 600 s		refusal not reached; green on main
 b	LUNE-ELLIPSE	slow set	sweep::all bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it	default	local	Departure at Edge	Cylinder Cylinder Ellipse	
 b	LUNES	kernel job	sweep::all seam_siblings_flipped_together::a_chain_of_three_siblings_reads_one_side	default/1e-6/1e-12	PR 9757 kernel job	Budget/Pairs		
 b	LUNES	kernel job	sweep::all seam_siblings_flipped_together::a_flip_of_one_seam_sibling_is_named_by_the_regions_side	default/1e-6/1e-12	PR 9757 kernel job	Budget/Pairs		
@@ -162,11 +153,10 @@ b	NARROW	slow set	sweep::all self_intersection_proves_injectivity::a_narrow_sect
 b	NODE	slow set	sweep::all bisector_nodes::a_bores_steep_mouth_through_the_nodes_builds	default	local	Departure at Vertex	Plane Cylinder; Cylinder Plane	
 b	NODE	slow set	sweep::all bisector_nodes::a_rim_through_the_nodes_builds_at_an_oblique_angle	default	local	Departure at Vertex	Cylinder Plane	
 b	NODE	slow set	sweep::all bisector_nodes::a_seam_builds_from_twice_root_band_off_a_node	default	local	Budget/Decisions	Plane Cylinder; Cylinder Cylinder	
-b	NODE	slow set	sweep::all bisector_nodes::a_seam_near_a_node_answers_alike_in_either_operand_order	default	local	no verdict in 600 s	Cylinder Cylinder Ellipse	refusal not reached; green on main
 b	NODE	slow set	sweep::all bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself	default	local	Budget/Decisions	Plane Cylinder; Cylinder Plane	
-b	NODE	slow set	sweep::all bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes	default	local	no verdict in 600 s		refusal not reached; green on main
+b	NODE	slow set	sweep::all bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes	default	local	refused on the merged gate; no verdict in 600 s		refusal not reached; green on main
 b	NODE	slow set	sweep::all bisector_nodes::an_oblique_seam_near_a_node_builds	default	local	Budget/Decisions	Plane Cylinder; Cylinder Cylinder	
-b	NODE	slow set	sweep::all bisector_nodes::the_pipe_cross_builds_with_its_seams_through_the_nodes	default	local	no verdict in 600 s		refusal not reached; green on main
+b	NODE	slow set	sweep::all bisector_nodes::the_pipe_cross_builds_with_its_seams_through_the_nodes	default	local	refused on the merged gate; no verdict in 600 s		refusal not reached; green on main
 b	NODE	slow set	sweep::all bisector_nodes::the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes	default	local	Departure at Vertex	Cylinder Plane	
 b	NODE	slow set	sweep::all rim_star_nodes::a_bores_square_mouth_through_the_nodes_builds	default	51201656878	Departure at Edge		
 b	NODE	slow set	sweep::all rim_star_nodes::a_mouth_and_a_foot_at_half_slope_through_the_nodes_build	default	51201656878	Departure at Edge		
@@ -178,8 +168,8 @@ b	NODE	slow set	sweep::all rim_star_nodes::a_seam_near_a_node_beside_a_rim_answe
 b	NODE	slow set	sweep::all rim_star_nodes::a_trace_between_two_edges_in_one_sector_answers_as_seams_off	default	51201660450	Uncertified at Vertex	Plane Plane	
 b	NODE	slow set	sweep::all rim_star_nodes::the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build	default	51201660450	Departure at Edge		
 b	NODE	slow set	sweep::all rim_star_nodes::the_steep_foot_off_the_node_answers_by_operand_order	default	51201656878	Departure at Vertex		
-b	NODE	slow set	sweep::all verbs_germarms2::the_steinmetz_pair_answers_identically_under_a_rigid_re_pose	default	local	no verdict in 600 s		refusal not reached; green on main
-b	NODE	slow set	sweep::all verbs_germarms2::the_steinmetz_seams_are_tangent_at_the_sections_pinch_points	default	local	no verdict in 600 s		refusal not reached; green on main
+b	NODE	slow set	sweep::all verbs_germarms2::the_steinmetz_pair_answers_identically_under_a_rigid_re_pose	default	local	refused on the merged gate; no verdict in 600 s		refusal not reached; green on main
+b	NODE	slow set	sweep::all verbs_germarms2::the_steinmetz_seams_are_tangent_at_the_sections_pinch_points	default	local	refused on the merged gate; no verdict in 600 s		refusal not reached; green on main
 b	NOTCH-END	slow set	topo::all a_vertex_read_by_two_sector_passes::a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose	default	51164661009	Departure at Edge	Plane Plane Line	
 b	PIERCE-WIDE	slow set	sweep::all join_pierce_runs_sweep::an_edge_in_the_partners_face_plane_records_its_rests_where_the_result_keeps_them	default	51164647401	EmbeddingUncertified	Plane Plane	
 b	PIERCE-WIDE	slow set	sweep::all join_pierce_runs_sweep::the_sweep_subset_ships_no_bad_body	default	51164647401	EmbeddingUncertified	Plane Plane; Plane Line	
@@ -206,7 +196,6 @@ b	SINGLE	kernel job	sweep::all bool5r1_probes::probe_the_dimple_lune_through_rev
 b	SINGLE	kernel job	sweep::all reach_cone_root_lane::a_ring_on_a_cone_wall_whose_winding_sums_to_rounding_answers	1e-12	PR 9757 kernel job	Departure at Edge	Cone Plane Ellipse; Plane Cone Ellipse	
 b	SINGLE	kernel job	sweep::all reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt	1e-12	PR 9757 kernel job	Departure at Edge		
 b	SINGLE	slow set	editor-core::all intent_e_operation_frame_of_reads::every_corpus_document_reads_alike_in_a_second_computing_frame	default	p_f2	Departure at Edge		
-b	SINGLE	slow set	mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause	default	local	no verdict in 600 s		refusal not reached; green on main
 b	SINGLE	slow set	sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling	default	local	EmbeddingUncertified	Cylinder Plane	
 b	SINGLE	slow set	sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair	default	edge-in-a-corner lane, gate plus its branch with the new reading off	Uncertified		never reached by the tip probes; reported by that lane 2026-12-23; causes.tsv has its traced cause where the census logged one
 b	SINGLE	slow set	sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_trimmed_ball_crossing_the_cut_face_is_read_by_its_radical_plane	default	local	Departure at Edge	Sphere Sphere Circle	
@@ -233,7 +222,6 @@ b	SPINDLE-RIM	slow set	sweep::all the_football_revolves::a_horns_cusp_revolved_p
 b	SPLINE-CUSP	slow set	editor-core::all m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged	default	p_f2	SecondOrder at Edge		
 b	SPLINE-CUSP	slow set	sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged	default	local	SecondOrder at Edge	Nurbs Nurbs Nurbs	
 b	SPLINE-CUSP	slow set	sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged	default	local	Budget/Pairs	Nurbs Nurbs	
-b	SPLINE-CUSP	slow set	sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_per_segment	default	local	no verdict in 600 s		refusal not reached; green on main
 b	SPLINE-CUSP	slow set	sweep::all m6_loft_body::the_cut_loft_builds_and_takes_the_cutters_part	default	51164647401	Budget/Pairs		passes on the merged gate 85793e605a
 b	STALL	kernel job	sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row	1e-6	PR 9757 kernel job	Budget/Pairs	Plane Spindle	on the merged gate red at the default eps too, Budget/WitnessCells(4096), from PR 9669: embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1), accepted into the merge as red
 b	STALL	other job	demo-tour::all loft_junctions::tests::the_coils_junctions_are_shared_rows_of_their_class	default (merged gate)	PR 9894 demos job 158300828346	BandGap		main's stall stop (PR 9669): the orchestrator confirmed two of the three coils by switching it off; the third is placed by its refusal only
@@ -316,6 +304,14 @@ b	UNRECORDED	slow set	topo::all a_vertex_read_again_classes_every_edge::every_ed
 b	UNRECORDED	slow set	topo::all a_vertex_read_by_two_sector_passes::a_touching_vertex_paired_on_the_face_builds_sound_in_every_op	default	51164661009	BoundaryMeetsItself	Plane Plane	
 b	UNRECORDED	slow set	topo::all a_vertex_read_by_two_sector_passes::a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once	default	51164661009	BoundaryMeetsItself	Plane Plane	
 b	UNRECORDED	slow set	topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	default	51164661009	BoundaryMeetsItself	Plane Plane	
+b	UNTRACED	slow set	mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh	default	local, merged gate 85793e605a	Departure at Edge		never reached by the tip probes; green on main nightly 3cee88e99a
+b	UNTRACED	slow set	mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes	default	local, merged gate 85793e605a	Departure at Vertex		never reached by the tip probes; green on main nightly 3cee88e99a
+b	UNTRACED	slow set	mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes	default	local, merged gate 85793e605a	Departure at Edge		never reached by the tip probes; green on main nightly 3cee88e99a
+b	UNTRACED	slow set	sweep::all a_lofted_cylinder_less_a_ball_holds_its_volume::a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form	default	local, merged gate 85793e605a	Departure at Edge		never reached by the tip probes; green on main nightly 3cee88e99a
+b	UNTRACED	slow set	sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest	default	local, merged gate 85793e605a	Uncertified		never reached by the tip probes; green on main nightly 3cee88e99a
+b	UNTRACED	slow set	sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_slab_round_the_prism_closes_a_ring_on_each_of_its_big_faces	default	local, merged gate 85793e605a	Uncertified		never reached by the tip probes; green on main nightly 3cee88e99a
+b	UNTRACED	slow set	sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_stub	default	local, merged gate 85793e605a	Uncertified		never reached by the tip probes; green on main nightly 3cee88e99a
+b	UNTRACED	slow set	sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_tilted_ball_against_the_turned_rod	default	local, merged gate 85793e605a	Uncertified		never reached by the tip probes; green on main nightly 3cee88e99a
 b	V-ARC-CORNER	slow set	sweep::all an_edge_on_a_ruling_lying_in_its_own_face::a_keel_on_a_cylinders_ruling_through_its_face_refuses_at_tier_3_prime	default	local	Departure at Vertex	Plane Plane	
 b	V-ARC-CORNER	slow set	sweep::all curved_notch_pinch::a_curved_notch_at_a_corner_pinch_builds_bodies_the_census_cannot_read_yet	default	local	Departure at Vertex	Plane Plane	
 b	V-ARC-CORNER	slow set	sweep::all join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	default	51164647401	EmbeddingUncertified	Plane Plane; Plane Plane Line	
@@ -408,3 +404,38 @@ d		slow set	sweep::all a_carried_face_pair_hides_no_crossing::a_crossing_of_a_ca
 d		slow set	sweep::all a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends	default	local	EmbeddingUncertified	Cylinder Cylinder Line	refused exactly as the nested kiss is (Cylinder/Cylinder across a line, no separator); settled by reading its crescent, void or material
 d		slow set	sweep::all rest_zip_admission::the_reflex_site_off_the_pins_poses_never_ships_the_overlap_twice	default	51201656878	BoundaryMeetsItself		the gate reads BoundaryMeetsItself with a witness; settled by locating the witness on the body main ships
 d		slow set	sweep::all review_4831_probes::p10_the_sliver_family	default	51201656878	text only		refused where the row pins a build near the nested kiss; the finding was not read
+t	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin	default	51164656613	runaway: still running at 8040 s		passes on main in 31 s
+t	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders	default	51164656613	runaway: still running at 7980 s		passes on main in 270 s
+t	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops	default	51164656613	runaway: still running at 7920 s		passes on main in 92 s
+t	BALL-WALL	slow set	mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in	default	51164656613	runaway: still running at 4200 s		passes on main in 43 s
+t	BALL-WALL	slow set	sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op	default	51164641930	runaway: still running at 10320 s		passes on main in 99 s
+t	BALL-WALL	slow set	sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order	default	edge-in-a-corner lane, gate plus its branch with the new reading off	no verdict in 3600 s		never reached by the tip probes; reported by that lane 2026-12-23; causes.tsv has its traced cause where the census logged one
+t	BALL-WALL	slow set	sweep::all a_ringed_wall_divided_by_a_carried_chord::a_wall_holding_one_balls_ring_is_divided_by_the_others_chord	default	51164641930	runaway: still running at 10320 s		passes on main in 135 s
+t	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_inside	default	merge lane, 85793e605a, reported 2026-12-23	no verdict in 1200 s		never reached by the tip probes
+t	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_on_the_wall	default	merge lane, 85793e605a, reported 2026-12-23	no verdict in 1200 s		never reached by the tip probes
+t	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_outside	default	merge lane, 85793e605a, reported 2026-12-23	no verdict in 1200 s		never reached by the tip probes
+t	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart	default	51164641930	runaway: still running at 9780 s		passes on main in 64 s
+t	BALL-WALL	slow set	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall	default	51164641930	runaway: still running at 9660 s		passes on main in 94 s
+t	BALL-WALL	slow set	sweep::all germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs	default	51164647401	runaway: still running at 7500 s		passes on main in 32 s
+t	BALL-WALL	slow set	sweep::all germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body	default	51164647401	runaway: still running at 5880 s		passes on main in 495 s
+t	LUNE-ELLIPSE	slow set	sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it	default	local	no verdict in 600 s		refusal not reached; green on main
+t	NODE	slow set	sweep::all bisector_nodes::a_seam_near_a_node_answers_alike_in_either_operand_order	default	local	no verdict in 600 s	Cylinder Cylinder Ellipse	refusal not reached; green on main
+t	SINGLE	slow set	mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause	default	local	no verdict in 600 s		refusal not reached; green on main
+t	SPLINE-CUSP	slow set	sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_per_segment	default	local	no verdict in 600 s		refusal not reached; green on main
+t	UNTRACED	slow set	mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 41 s
+t	UNTRACED	slow set	mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 26 s, 206ab869 43 s
+t	UNTRACED	slow set	mesh::all reach_probes::crossing_rods_mesh_manifold	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 61 s, 206ab869 152 s
+t	UNTRACED	slow set	mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 145 s, 206ab869 128 s
+t	UNTRACED	slow set	mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 71 s, 206ab869 115 s
+t	UNTRACED	slow set	mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 145 s, 206ab869 206 s
+t	UNTRACED	slow set	mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 90 s
+t	UNTRACED	slow set	mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 65 s, 206ab869 146 s
+t	UNTRACED	slow set	sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 124 s, 206ab869 190 s
+t	UNTRACED	slow set	sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_brick_across_a_lofted_wall_is_joined_on_its_carried_arcs	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 32 s, 206ab869 26 s
+t	UNTRACED	slow set	sweep::all a_torus_wall_corner_against_its_cutting_plane::the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 441 s, 206ab869 490 s
+t	UNTRACED	slow set	sweep::all degree1_loft_slabs::the_output_stage_merge_keeps_every_slab_wall	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 40 s, 206ab869 43 s
+t	UNTRACED	slow set	sweep::all ellipse_torus::a_torus_crossing_the_rim_builds_every_op	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 76 s, 206ab869 93 s
+t	UNTRACED	slow set	sweep::all torus_doors_join::a_rod_across_the_inner_bound_builds_at_its_volume	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 8 s, 206ab869 19 s
+t	UNTRACED	slow set	sweep::all torus_touch_off_faces::near_misses_answer_by_the_closed_form_distance	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 34 s, 206ab869 54 s
+t	UNTRACED	slow set	sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_difference_is_refused	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 14 s
+t	UNTRACED	slow set	sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_intersection_is_refused	default	local, merged gate 85793e605a	no verdict in 600 s		green on main: 3cee88e9 13 s, 206ab869 58 s

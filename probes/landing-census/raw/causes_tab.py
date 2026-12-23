@@ -104,7 +104,8 @@ m.ROW['THIN-BORE']=('','embedwalk/a-bore-under-one-and-a-tenth-bands-spends-the-
 SAY['THIN-BORE']='a torus bore about one band wide: its cells are halved until the budget'
 m.ROW['STALL']=('','embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts')
 m.ROW['CLEARED']=('',None)
-SAY.update({'CLEARED':'nothing: passes on the merged gate','STALL':'nothing new: main ends a distance reading after 256 idle cuts, so the search gives up','JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 9, sphere 9, torus 2, cone 1)',
+m.ROW['UNTRACED']=('',None)
+SAY.update({'UNTRACED':'not known yet: found on the merged gate, not traced','CLEARED':'nothing: passes on the merged gate','STALL':'nothing new: main ends a distance reading after 256 idle cuts, so the search gives up','JUNCTION-A':'a curved face\'s corner where a shared spline edge runs straight on into one the pair does not share (unread face: cylinder 9, sphere 9, torus 2, cone 1)',
 'JUNCTION-B':'a torus face\'s corner between its own circle, shared, and an unshared section spline, at a decided angle',
 'JUNCTION-C':'a cap and a hole\'s wall that each pass one vertex twice, where the cut touches the rim',
 'JUNCTION-FREED':'nothing: passes with PR 9827','CAP-CORNER':'a plane cap\'s corner between two ellipse arcs that leave a vertex in one direction, at a vertex two caps share alone',
@@ -112,7 +113,7 @@ SAY.update({'CLEARED':'nothing: passes on the merged gate','STALL':'nothing new:
 LANE.update({'STALL':'accepted into the merge as red; the RUNCUTS prototype may fix it','CAP-CORNER':'arc-return lane, after RUNCUTS','JUNCTION-A':'embedgate/one-shared-run','JUNCTION-B':'embedgate/torus-line-beside-a-row','JUNCTION-C':'carry lane, to compare','JUNCTION':'none','JUNCTION-FREED':'PR 9827, on main','LUNE-ELLIPSE':'merge lane'})
 C=collections.defaultdict(list)
 for r in R:
-    if r[0]!='b': continue
+    if r[0] not in 'bt': continue
     s=sig(r[3]); c=s or r[1]
     if s is None and r[1]=='PINNED': c='PINNED'
     if r[1]=='SINGLE' and 'a_boss_poking' in r[3]: c='V-NEAR'
@@ -128,7 +129,7 @@ def second(t):
     v=D.get(t) or []
     f=lambda e:(tuple(sorted(e[1].split()[:2])),tuple(e[1].split()[2:]),e[2],tuple(sorted(re.findall(r'@(\d+)',e[3]))[-1:]))
     return next((xsig(e) for e in v[1:] if f(e)!=f(v[0])),'')
-nov=lambda r:r[6].startswith(('runaway','no verdict'))
+nov=lambda r:r[0]=='t'
 if __name__=='__main__':
     o=open('/home/user/cad/probes/landing-census/causes.tsv','w')
     o.write('cause\ttests\told gate: refused\told gate: no verdict\tmerged gate 85793e605a: rerun so far\trefused\tpass\tno verdict\ttraced to an exit\twhat the kernel cannot read\towning row\tin flight\ttests seen refusing a second way\ttheir second refusals\n')

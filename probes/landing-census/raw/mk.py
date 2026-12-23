@@ -71,6 +71,17 @@ for t,c,rf,why in [
 ('a_pierce_held_in_a_curved_face::a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order','TIE-unread-sides','BoundaryCrossesItselfUndecided/Curved',''),
 ('the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs','THIN-BORE','Budget/Pairs','')]:
     rows.append(['b',c,'slow set','sweep::all '+t,'default',NEW,rf,'','never reached by the tip probes. '+why])
+LN={'a_flipped':0}
+N2='local, merged gate 85793e605a'
+for t,rf in [('mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh','Departure at Edge'),
+('sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_tilted_ball_against_the_turned_rod','Uncertified'),
+('sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_stub','Uncertified'),
+('sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_slab_round_the_prism_closes_a_ring_on_each_of_its_big_faces','Uncertified'),
+('mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes','Departure at Vertex'),
+('sweep::all a_lofted_cylinder_less_a_ball_holds_its_volume::a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form','Departure at Edge'),
+('mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes','Departure at Edge'),
+('sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest','Uncertified')]:
+    rows.append(['b','UNTRACED','slow set',t,'default',N2,rf,'','never reached by the tip probes; green on main nightly 3cee88e99a'])
 for t in ('loft_junctions::tests::the_coils_junctions_are_shared_rows_of_their_class','projectbox::tests::the_coils_volume_gap_converges_at_least_at_second_order','projectbox::tests::the_round_coils_own_quadrature_is_the_pinned_oracle'):
     rows.append(['b','STALL','other job','demo-tour::all '+t,'default (merged gate)','PR 9894 demos job 158300828346','BandGap','',"main's stall stop (PR 9669): the orchestrator confirmed two of the three coils by switching it off; the third is placed by its refusal only"])
 for t,c,src,rf,why in EXTRA: rows.append(['b',c,'slow set',t,'default',src,rf,'',why])
@@ -84,16 +95,29 @@ for r in rows:
         r[1]='STALL'; r[8]='on the merged gate red at the default eps too, Budget/WitnessCells(4096), from PR 9669: embedgate/a-thin-lemons-lune-refuses-since-a-parts-reading-stops-after-256-idle-cuts (P1), accepted into the merge as red'
 for l in ('a_cut_through_a_conventional_vertex_reads_its_edge::a_cut_through_the_circles_vertex_names_as_one_a_hair_beside_it','a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair','a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal','e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers'):
     rows.append(['d','','slow set','editor-core::all '+l,'default','51186290472, 51201667754','runner lost at about 630 s','','killed with three others when the runner died; settled by running it alone'])
+ML='merge lane, 85793e605a, reported 2026-12-23'
+for t,k,rf in [('r_0_1_across_the_rim','b','Departure'),('r_0_2_across_the_rim','b','Departure'),('centre_inside','t','no verdict in 1200 s'),('centre_on_the_wall','t','no verdict in 1200 s'),('centre_outside','t','no verdict in 1200 s')]:
+    rows.append([k,'BALL-WALL','slow set','sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_'+t,'default',ML,rf,'','never reached by the tip probes'])
 MG={}
+have={r[3] for r in rows}
+for l in open('su.jsonl'):
+    x=json.loads(l)
+    if x[1]=='TIMEOUT' and x[0] not in have:
+        v=f.main.get(x[0]+'|default') or {}; rows.append(['t','UNTRACED','slow set',x[0],'default',N2,'no verdict in 600 s','','green on main: '+', '.join(f'{a[:10]} {b[1]:.0f} s' for a,b in v.items())])
+    elif x[1]=='FAIL' and x[0] not in have: rows.append(['a','','slow set',x[0],'default',N2,'Sliver','','red on main nightly 3cee'])
 for p in ('sm.jsonl','su.jsonl'):
     for l in open(p): x=json.loads(l); MG[x[0]]=x[1]
 for r in rows:
     if r[0] in 'bd' and MG.get(r[3])=='PASS' and 'default' in r[4]: r[8]=(r[8]+'; ' if r[8] else '')+'passes on the merged gate 85793e605a'
+for r in rows:
+    if r[0]=='b' and r[6].startswith(('no verdict','runaway')):
+        if MG.get(r[3])=='FAIL': r[6]='refused on the merged gate; '+r[6]
+        else: r[0]='t'
 if __name__=='__main__':
     print(collections.Counter((r[2],r[0]) for r in rows),len(rows))
-    C=collections.Counter(r[1] for r in rows if r[0]=='b')
+    C=collections.Counter(r[1] for r in rows if r[0] in 'bt')
     for c,n in C.most_common(): print(n,c,m.ROW.get(c,('?',None))[0][:70],'|',m.ROW.get(c,('?',None))[1])
-    print([r[3].split('::')[-1] for r in rows if r[1]=='SINGLE' or r[1] not in m.ROW and r[0]=='b'])
+    print([r[3].split('::')[-1] for r in rows if r[1]=='SINGLE' or r[1] not in m.ROW and r[0] in 'bt'])
     print('d:',[r[3].split('::')[-1] for r in rows if r[0]=='d'])
     with open('/home/user/cad/probes/landing-census/reds.tsv','w') as o:
         o.write('class\tcause\tset\ttest\tred legs\trun\trefusal\tface (and shared edge) kinds\twhy\n')

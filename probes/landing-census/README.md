@@ -4,7 +4,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 `9053a00a6d` and partly again at `embedgate/merge-main` `85793e605a`.
 
 - `reds.tsv`: every red found at `9053a00a6d`, one line each. Class: `a` also
-  red on main, `b` blocks landing, `c` needs a re-pin, `d` unclear. The
+  red on main, `b` blocks landing, `t` gives no verdict in its cap where main
+  passes, `c` needs a re-pin, `d` unclear. The
   `cause` here is the first grouping, by face kinds or by the test's subject.
 - `causes.tsv`: the `b` rows regrouped by the exit each body leaves at,
   wherever a refusal was logged. "Traced" means logged on the old gate. The
@@ -16,9 +17,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   kinds and the departure arm's exits (`CAD_GATE_LOG=<file>`);
   `CAD_GATE_PASS=1` then lets the body finish. Measurement only.
 
-Not covered: the 102 slow tests in `unreached.txt` were never reached by the tip
-probes (11 of them are in `reds.tsv` from other runs, named there), and the slow set was run at
-the default eps alone.
+Not covered: the tests in `never-run.txt` have no result from anyone.
+`unreached.txt` is the longer list the tip probes missed. The slow set was run
+at the default eps alone.
 
 ## Merging main from PR 9827 (`56ce68e7be`) on
 
