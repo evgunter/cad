@@ -3127,15 +3127,48 @@ impl AreaRule<'_> {
         }
     }
 
-    /// The range of `g` over `u × v`: its value at the middle and its
-    /// slopes across the half-widths, within its hull. The hull alone is
-    /// the whole knot span's, however small the window.
-    fn density(&self, u: ParamRange, v: ParamRange) -> Interval {
-        let (hull, g_u, g_v) = self.cell(u, v);
-        let (um, vm) = (
-            geom::mid_param(u.start(), u.end()),
-            geom::mid_param(v.start(), v.end()),
+    /// The range of `g` over `u × v`, and the cells it is read on: the
+    /// window cut at the chart's knot lines, where `g` can jump, and in
+    /// each cell its value at the middle and its slopes across the
+    /// half-widths, within its hull there. The hull alone is the whole
+    /// knot span's, however small the window.
+    fn density(&self, u: ParamRange, v: ParamRange) -> (Interval, usize) {
+        let cells = |w: ParamRange, kv: &KnotVector| {
+            let knots: Vec<f64> = kv.breakpoints().collect();
+            chord_area_cuts(w.start(), w.end(), &knots, 1)
+        };
+        // A window of no width is one cell of none.
+        let sides = |cuts: &[f64]| -> Vec<(f64, f64)> {
+            match cuts {
+                [at] => vec![(*at, *at)],
+                _ => cuts.windows(2).map(|w| (w[0], w[1])).collect(),
+            }
+        };
+        let (us, vs) = (
+            sides(&cells(u, self.net.knots_u())),
+            sides(&cells(v, self.net.knots_v())),
         );
+        let mut over: Option<Interval> = None;
+        for &u in &us {
+            for &v in &vs {
+                let g = self.density_in_cell(u, v);
+                over = Some(over.map_or(g, |o| Interval::hull(o, g)));
+            }
+        }
+        (
+            over.unwrap_or_else(Interval::refused),
+            us.len().saturating_mul(vs.len()),
+        )
+    }
+
+    /// [`Self::density`] on one cell, which no knot line crosses.
+    fn density_in_cell(&self, u: (f64, f64), v: (f64, f64)) -> Interval {
+        let (Some(over_u), Some(over_v)) = (ParamRange::new(u.0, u.1), ParamRange::new(v.0, v.1))
+        else {
+            return Interval::refused();
+        };
+        let (hull, g_u, g_v) = self.cell(over_u, over_v);
+        let (um, vm) = (geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
         let at = match self.chart {
             Chart::Polynomial(c) => area_at(
                 c.su.as_ref(),
@@ -3145,9 +3178,7 @@ impl AreaRule<'_> {
             ),
             Chart::Rational(q) => q.area_column(um)(vm),
         };
-        let reach = |w: ParamRange, m: f64| {
-            ((pt(w.end()) - pt(m)).mag()).max((pt(m) - pt(w.start())).mag())
-        };
+        let reach = |w: (f64, f64), m: f64| ((pt(w.1) - pt(m)).mag()).max((pt(m) - pt(w.0)).mag());
         let spread = pt(reach(u, um)) * pt(g_u) + pt(reach(v, vm)) * pt(g_v);
         widen(at, spread.mag()).clamped_to(lo_or_refuse(hull), certified_hi(hull))
     }
@@ -3155,7 +3186,8 @@ impl AreaRule<'_> {
     /// **The face's area off its density's range, band by band**:
     /// `Σ inf g·a ≤ A ≤ Σ sup g·a` over [`DENSITY_BANDS`] bands of the
     /// trim box, `a` the region's chart area in the band, with the part of
-    /// its half-width a level halves. `None` where a hull is refused.
+    /// its half-width a level halves. `None` where a hull is refused. `cells`
+    /// counts what it reads.
     ///
     /// The bands cross the axis the trim box covers more of. A band's `a`
     /// is Green's sum at `g ≡ 1`, `∮ y dx`, over the chords' parts in it
@@ -3171,7 +3203,7 @@ impl AreaRule<'_> {
     /// the cell rule's `u` pads are the size of the chords' climb and a
     /// strip needs as many cells as it is thin. So it is a bound no wider
     /// than the lever takes, and no measure of the area past that.
-    fn by_density(&self, poly: &Polygon) -> Option<(Interval, f64)> {
+    fn by_density(&self, poly: &Polygon, cells: &mut usize) -> Option<(Interval, f64)> {
         let domains = [self.net.knots_u().domain(), self.net.knots_v().domain()];
         let covers = |b: Interval, d: (f64, f64)| (b.hi() - b.lo()) / (d.1 - d.0);
         let along_v = covers(self.trim_box.1, domains[1]) > covers(self.trim_box.0, domains[0]);
@@ -3223,7 +3255,8 @@ impl AreaRule<'_> {
             let x = Interval::from_bounds(x.lo().max(band[0]), x.hi().min(band[1]));
             let (x, y) = (within(x, across, dx)?, within(y, along, dy)?);
             let (u, v) = if along_v { (y, x) } else { (x, y) };
-            let g = self.density(u, v);
+            let (g, read) = self.density(u, v);
+            *cells = cells.saturating_add(read);
             if !g.is_certified() {
                 return None;
             }
@@ -3288,10 +3321,12 @@ impl AreaRule<'_> {
                     spent,
                 };
             }
-            let work = DENSITY_BANDS.saturating_mul(self.weight);
+            let mut cells = 0usize;
+            let off_density = self.by_density(poly, &mut cells);
+            let work = cells.saturating_mul(self.weight);
             run.charge_entry(work);
             spent = spent.saturating_add(work);
-            if let Some((area, halved)) = self.by_density(poly) {
+            if let Some((area, halved)) = off_density {
                 let needs = band.escalate() * poly.perimeter;
                 let met = lever_met(area);
                 let finer = if met {
@@ -3788,7 +3823,7 @@ mod tests {
             let w = w_trimmed_area(ku.degree(), kvv.degree());
             let at = |level: usize| rational_area_reads(&net, &chords, IMAGE_INIT_PIECES << level);
             let (_, _, round_0) = at(0);
-            let density = DENSITY_BANDS;
+            let density = DENSITY_BANDS * (1 + kvv.interior_knots().count());
             let below: usize = (0..held.level)
                 .map(|level| {
                     let (share, whole, _) = at(level);
@@ -6549,6 +6584,80 @@ mod tests {
             })
             .collect();
         assert_eq!(levels, [0, 1, 2], "a larger budget climbs further");
+    }
+
+    /// **A density is read on both sides of a crease.** The flat chart
+    /// `(x(u), v, ½)`, `x` of slope 0.2 up to its knot at `u = ½` and 1.8
+    /// past it, so `g` jumps ninefold there: over every window across
+    /// the knot the range holds both slopes, and over one beside it the
+    /// one slope alone. A hairline across the crease has its closed-form
+    /// area in the bracket.
+    ///
+    /// Red against reading a window's middle and slopes across its knots.
+    #[test]
+    fn a_density_is_read_on_both_sides_of_a_crease() {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+        let kvv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control: Vec<RVec3> = [0.0, 0.1, 1.0]
+            .into_iter()
+            .flat_map(|x| [0.0, 1.0].map(|v| [pt(x), pt(v), pt(0.5)]))
+            .collect();
+        let net = patch(&ku, &kvv, &control, &[1.0; 6]);
+        for t in [1e-2, 1e-4, 1e-6] {
+            // Under a top from 0.6 to 0.9, straight, with a third point so
+            // that it is an image.
+            let chords = vec![
+                iso((0.5 - t, 0.0), (0.5 + t, 0.0)),
+                iso((0.5 + t, 0.0), (0.5 + t, 0.9)),
+                general(&[(0.5 + t, 0.9), (0.5, 0.75), (0.5 - t, 0.6)], 0.0),
+                iso((0.5 - t, 0.6), (0.5 - t, 0.0)),
+            ];
+            let area = t * (0.2 * 0.675 + 1.8 * 0.825);
+            let (tb_u, tb_v) = trim_box(&chords);
+            let read = Chart::of(&net, tb_u, tb_v).unwrap();
+            let rule = AreaRule {
+                chart: &read,
+                net: &net,
+                trim_box: (tb_u, tb_v),
+                sup_g: 1.8,
+                col_g: 1.8,
+                v_reach: 1.0,
+                weight: 1,
+            };
+            let window = |lo: f64, hi: f64| ParamRange::new(lo, hi).unwrap();
+            let up = window(0.0, 0.5);
+            for (lo, hi, slopes) in [
+                (0.5 - t, 0.5 + 0.5 * t, vec![0.2, 1.8]),
+                (0.5 - 0.1 * t, 0.5 + t, vec![0.2, 1.8]),
+                (0.5 - t, 0.5 - 0.5 * t, vec![0.2]),
+                (0.5 + 0.5 * t, 0.5 + t, vec![1.8]),
+            ] {
+                let (g, _) = rule.density(window(lo, hi), up);
+                for slope in &slopes {
+                    assert!(
+                        g.lo() <= *slope && *slope <= g.hi(),
+                        "t {t:e}, [{lo}, {hi}]: {slope} outside {g:?}"
+                    );
+                }
+                assert!(
+                    slopes.len() == 2 || g.width() <= 1e-9,
+                    "t {t:e}, [{lo}, {hi}]: {g:?}"
+                );
+            }
+            let vbreaks: Vec<f64> = net.knots_v().breakpoints().collect();
+            let polygon = Polygon::at(
+                &chords,
+                IMAGE_INIT_PIECES,
+                &read,
+                (1.8, 1.0),
+                &vbreaks,
+                CrossingCut::Midpoint,
+            )
+            .unwrap();
+            let mut cells = 0;
+            let (bracket, _) = rule.by_density(&polygon, &mut cells).unwrap();
+            encloses(bracket, area, "a hairline across the crease");
+        }
     }
 
     /// **A finer level's refusal is not the face's.** On the (2, 1)

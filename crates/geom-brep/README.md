@@ -1055,7 +1055,9 @@ each round, a cut close to one of the image's knots moved onto it. It
 never cuts at the knots as such, so what a face costs to measure does
 not follow how finely its trim was fitted (`[tolerance.measure]`), and
 each piece's lune against its chord is widened by the most times the
-piece's control points let it wind a point.
+piece's control points let it wind a point. Where the region is too thin
+for a coarse cell rule to settle its area, the area is read off the range
+of the chart's area density over bands of the region.
 
 ### Dispatch
 
