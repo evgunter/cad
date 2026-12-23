@@ -1,5 +1,5 @@
-//! **The door's symbolic rungs** (D10, FORK-S4F): the document replayed
-//! in the `Sym` lane with every continuous variable a symbol of its own
+//! **The door's symbolic rungs** (D10, FORK-S4F): what the asking rows
+//! read of the document ([`read_by`]) replayed in the `Sym` lane with every continuous variable a symbol of its own
 //! ([`crate::analysis::var_env_symbolic`]), profile geometry elaborated
 //! in that lane ([`crate::ProfileLane`]), and each row read
 //! twice off the replay.
@@ -139,7 +139,9 @@ type Proved = Result<Rung, (Left, Option<Component>)>;
 /// [`Unreplayed::ThroughAPart`] without a replay: resolving the parts at
 /// `Sym` costs seconds and has not bought such a row a proof
 /// (`work/intent/an-unmated-row-on-a-part-resolves-parts-at-sym-for-seconds.md`).
-/// Where no left row asks the replay anything, nothing is replayed.
+/// Where no left row asks the replay anything, nothing is replayed, and
+/// otherwise the nodes the asking rows name and what those read
+/// ([`read_by`]), once for all of them.
 pub(super) fn rungs(
     doc: &crate::doc::Doc<ProfileProgram>,
     nodes: &[(RecipeNodeId, &[NamedCoincidence])],
@@ -190,6 +192,18 @@ pub(super) fn rungs(
             .zip(asks)
             .any(|(row, ask)| matches!(ask, Some(Ok(()))) && reads_copies(row))
     });
+    let read: Vec<RecipeNodeId> = nodes
+        .iter()
+        .zip(&asks)
+        .zip(headings)
+        .flat_map(|((&(node, rows), asks), headings)| {
+            rows.iter()
+                .zip(asks)
+                .zip(headings)
+                .filter(|((_, ask), _)| matches!(ask, Some(Ok(()))))
+                .flat_map(move |((row, _), &heading)| read_by(doc, node, row, heading))
+        })
+        .collect();
     let symbols = stop.options(EvalOptions {
         symbols: true,
         resolver: resolver.filter(|_| parts).cloned(),
@@ -197,7 +211,7 @@ pub(super) fn rungs(
     });
     let (out, _) = with_replay_session(symbols, |opts| {
         // Replayed at the first row that asks, and only then.
-        let mut ev: Option<Evaluation<Lane>> = None;
+        let mut ev: Option<crate::eval::ReadEvaluation<Lane>> = None;
         let band = Band::linear(tol);
         let mut out = Vec::with_capacity(nodes.len());
         for (((&(node, rows), asks), axes_one), headings) in
@@ -217,16 +231,17 @@ pub(super) fn rungs(
                         let ev = match &mut ev {
                             Some(ev) => &*ev,
                             None => {
-                                let replayed: Evaluation<Lane> =
-                                    crate::eval::evaluate(doc, None, cancel, opts, tol);
-                                if replayed.outcome == EvalOutcome::Canceled {
+                                let replayed = crate::eval::evaluate_reads::<Lane>(
+                                    doc, &read, None, cancel, opts, tol,
+                                );
+                                if replayed.outcome() == EvalOutcome::Canceled {
                                     return Err(Canceled);
                                 }
                                 &*ev.insert(replayed)
                             }
                         };
                         Some(prove_row(
-                            (doc, ev),
+                            (doc, ev.run()),
                             (node, row, at),
                             (stated, heading),
                             (band, tol),
@@ -240,6 +255,29 @@ pub(super) fn rungs(
         Ok(out)
     });
     out
+}
+
+/// **Every node a proof of `row` reads**: each node the row names. The
+/// node that decided it, the operations its cells were taken in through,
+/// and the profile its heading is read off. What those read in turn, the
+/// run of them evaluates ([`crate::eval::evaluate_reads`]).
+///
+/// The deciding node alone is not enough: an at-rest row stands under
+/// its first copy's placement, which reads nothing of the second's.
+fn read_by(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    row: &NamedCoincidence,
+    heading: Option<Heading>,
+) -> Vec<RecipeNodeId> {
+    let cells = row.cells.iter().flat_map(|cell| match cell {
+        NamedCell::Entity { input, .. } | NamedCell::Tool { input, .. } => doc.port_reaches(*input),
+        NamedCell::Piece { profile, .. } => vec![*profile],
+    });
+    core::iter::once(node)
+        .chain(cells)
+        .chain(heading.map(|h| h.profile))
+        .collect()
 }
 
 /// **Whether a row is read off placed copies**: an at-rest census row
@@ -538,13 +576,17 @@ fn at_rest_unbuilt(
 /// before it, a part it does not resolve where that is what failed
 /// there or upstream, else a refusal.
 fn why_no_value(ev: &Evaluation<Lane>, node: RecipeNodeId) -> Unreplayed {
-    if matches!(ev.outcome, EvalOutcome::Exhausted { .. })
-        && matches!(
-            ev.usable(node),
-            Err(crate::eval::NodeStanding::NotEvaluated { .. })
-        )
-    {
-        return Unreplayed::Exhausted;
+    if matches!(
+        ev.usable(node),
+        Err(crate::eval::NodeStanding::NotEvaluated { .. })
+    ) {
+        assert!(
+            ev.outcome != EvalOutcome::Completed,
+            "the replay runs every node a row names, and {node:?} was not asked for"
+        );
+        if matches!(ev.outcome, EvalOutcome::Exhausted { .. }) {
+            return Unreplayed::Exhausted;
+        }
     }
     match ev.node_error(node).map(|e| &e.kind) {
         Some(crate::eval::NodeErrorKind::Part {

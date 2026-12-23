@@ -5747,6 +5747,13 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
     pub fn prior_refused(&self) -> Option<PriorRefusal> {
         self.0.prior_refused
     }
+
+    /// The run itself, for a reader that asked for every node it reads
+    /// of it: a node nothing asked for stands there as one the run never
+    /// reached.
+    pub(crate) fn run(&self) -> &Evaluation<T> {
+        &self.0
+    }
 }
 
 /// **[`evaluate`], of `readers` and what they read alone**: a node runs
