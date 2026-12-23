@@ -22466,6 +22466,10 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 ///    where they share one arc, last of all, its plane and one read off the
 ///    carriers ([`arc_pencil`]).
 ///
+/// Where the pair is near two shared edges with no common end and none of
+/// these parts it, they are tried near each edge alone
+/// ([`parted_at_one_edge`]).
+///
 /// Across a wedge-0/2π edge none of these runs: the second-order arm
 /// reads it alone ([`second_order_edge`]). Across a seam the arm is read
 /// last, where none of these parts the pair ([`seam_parted`]).
@@ -22523,6 +22527,14 @@ fn departure(
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
+    // On one of two shared edges alone, before any of the refusals below:
+    // a certificate there is the pair's.
+    if let Some(certified) = two
+        .then(|| parted_at_one_edge(x, y, near, band, faces))
+        .flatten()
+    {
+        return certified;
+    }
     let tied = |v: &VertexKey| {
         [x, y].iter().any(|p| {
             p.boundary
@@ -22549,6 +22561,60 @@ fn departure(
         }),
         None => got,
     }
+}
+
+/// **A pair near two shared edges with no common end, certified near one of
+/// them alone**, each tried in turn by [`first_order`].
+///
+/// **Why it proves the pair.** A certificate says the two faces' parts of
+/// the cells meet only on a shared cell it was asked near ([`strip`]'s "What
+/// a certificate claims"). Asked near one edge it says they meet on that
+/// edge alone, which is more than was asked. The other edge is then no
+/// shared cell to any reading: no separator, class, tie or extent is read
+/// off it ([`Near`] is all they are read off), and it bounds its face as any
+/// unshared edge does. So two cells that both hold a point of it do meet off
+/// the one edge, and no separator parts them.
+///
+/// **What it is for.** A cell is near what its ball reaches, and a cell is
+/// often far longer than a narrow face is wide. A plane strip whose two long
+/// sides are both shared with one partner, as a flat on a cylinder shares
+/// its two edges with the rest of the wall, is near both in every cell longer
+/// than the strip is wide, though the partner's cell stands on one of them.
+/// Near both the strip has two opposite zero sides, which no presentation
+/// holds ([`present_plane`]); near one it is a strip's middle, on that edge
+/// and capped at the other.
+fn parted_at_one_edge(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> Option<Outcome> {
+    let &[e, f] = near.edges.as_slice() else {
+        return None;
+    };
+    let ends = |(i, _): (usize, usize)| x.boundary.edges.get(i).map(|r| r.ends);
+    let (Some(ends_e), Some(ends_f)) = (ends(e), ends(f)) else {
+        return None;
+    };
+    if ends_e.iter().any(|v| ends_f.contains(v)) {
+        return None;
+    }
+    [(e, ends_e), (f, ends_f)]
+        .into_iter()
+        .find_map(|(edge, ends)| {
+            let alone = Near {
+                edges: vec![edge],
+                vertices: near
+                    .vertices
+                    .iter()
+                    .copied()
+                    .filter(|v| ends.contains(v))
+                    .collect(),
+            };
+            let read = first_order(x, y, &alone, band, true, faces);
+            matches!(read, Outcome::Certified { .. }).then_some(read)
+        })
 }
 
 /// **A corner that opens within the band at every lever a pair below it
