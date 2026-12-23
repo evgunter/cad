@@ -2654,3 +2654,132 @@ mod review_probe {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 }
+
+/// Reviewer probe (PR 9992): cells beside every edge of fixture bodies,
+/// against the side read well past the band.
+#[cfg(test)]
+#[allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
+mod review_verdicts {
+    use super::{BoundaryMember, CellRegion, cell_region};
+    use crate::{Body, FaceKey};
+    use geom::Surface;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    fn tol() -> Tol {
+        Tol::witness()
+    }
+    fn band() -> Band {
+        Band::linear(tol()).unwrap()
+    }
+    fn uv(s: &Surface<f64>, p: Point3<f64>) -> Option<(f64, f64)> {
+        let got = match *s {
+            Surface::Plane { frame } => {
+                let d = p - frame.origin();
+                (d.dot(frame.u_ref()), d.dot(frame.v_ref()))
+            }
+            Surface::Cylinder { frame, .. } => {
+                let d = p - frame.origin();
+                (d.dot(frame.v_ref()).atan2(d.dot(frame.u_ref())), d.dot(frame.axis()))
+            }
+            Surface::Sphere { frame, .. } => {
+                let d = p - frame.origin();
+                let z = d.dot(frame.axis());
+                let rho = (d.dot(frame.u_ref()).powi(2) + d.dot(frame.v_ref()).powi(2)).sqrt();
+                (d.dot(frame.v_ref()).atan2(d.dot(frame.u_ref())), z.atan2(rho))
+            }
+            Surface::Cone { frame, half_angle } => {
+                let d = p - frame.origin();
+                let al: f64 = half_angle.get();
+                (d.dot(frame.v_ref()).atan2(d.dot(frame.u_ref())), d.dot(frame.axis()) / al.cos())
+            }
+            _ => return None,
+        };
+        // Only where the chart round-trips near the point.
+        ((s.eval_at(got.0, got.1) - p).norm() < 1e-7).then_some(got)
+    }
+
+    fn sweep(name: &str, body: &Body<f64>, out: &mut Vec<String>, bad: &mut Vec<String>) {
+        let eps = band().zero();
+        let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+        for (fi, face) in faces.into_iter().enumerate() {
+            let f = body.face(face).unwrap();
+            let Ok(surface) = f.surface() else { continue };
+            let surface = surface.clone();
+            let mut edges = Vec::new();
+            for member in f.boundary() {
+                if let BoundaryMember::Edge { edge: e, .. } = member {
+                    if let Some(curve) = e.certified() {
+                        edges.push((curve.carrier().clone(), curve.params(), curve.certificate().locus().is_some(), format!("{:?}", curve.description()).chars().take(14).collect::<String>()));
+                    }
+                }
+            }
+            for (ei, (carrier, (t0, t1), locus, desc)) in edges.iter().enumerate() {
+                for frac in [0.13, 0.5, 0.81] {
+                    let t = t0 + (t1 - t0) * frac;
+                    let p = carrier.eval(t);
+                    let dt = (t1 - t0) * 1e-6;
+                    let tan = carrier.eval(t + dt) - carrier.eval(t - dt);
+                    let Some((u, v)) = uv(&surface, p) else { continue };
+                    let n = (surface.eval_at(u + 1e-6, v) - surface.eval_at(u - 1e-6, v))
+                        .cross(surface.eval_at(u, v + 1e-6) - surface.eval_at(u, v - 1e-6));
+                    let d = n.cross(tan);
+                    if !(d.norm() > 0.0) {
+                        continue;
+                    }
+                    let d: Vec3<f64> = d * (1.0 / d.norm());
+                    let at = |k: f64| {
+                        let (qu, qv) = uv(&surface, p + d * (k * eps))?;
+                        let h = 5e-14;
+                        Some(cell_region(body, face, (qu - h, qu + h), (qv - h, qv + h), band()))
+                    };
+                    for sign in [-1.0, 1.0] {
+                        let Some(far) = at(sign * 40.0) else { continue };
+                        for k in [0.5, 1.5, 3.0, 6.0] {
+                            let Some(got) = at(sign * k) else { continue };
+                            out.push(format!(
+                                "{name} face{fi} {:?} edge{ei} {:?} locus={locus} {desc} frac {frac} {}{k}ε: {got:?} (far {far:?})",
+                                surface.kind(), carrier.kind(), if sign > 0.0 { '+' } else { '-' }
+                            ));
+                            if got != CellRegion::Undecided && far != CellRegion::Undecided && got != far {
+                                bad.push(out.last().unwrap().clone());
+                            }
+                            if k < 1.0 && got != CellRegion::Undecided {
+                                bad.push(format!("WITHIN THE ERROR {}", out.last().unwrap()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cells_beside_every_edge() {
+        use crate::test_support_fixtures as fx;
+        let mut out = Vec::new();
+        let mut bad = Vec::new();
+        let bodies: Vec<(&str, Body<f64>)> = vec![
+            ("scaffold cube", fx::geometric_cube::<f64>(tol()).body),
+            ("drum", fx::seamless_drum::<f64>(1.0, 2.0, tol())),
+            ("holed block", fx::holed_block::<f64>(4.0, &[1.0, 3.0], tol())),
+            ("sphere cap", fx::sphere_cap(0.3, tol()).0),
+            ("cone cap", fx::cone_cap(0.5, 1.0, tol()).0),
+            ("oblique rim", fx::oblique_rim_wall(0.3).0),
+            ("half disc off", fx::half_disc_cap(0.3 * band().zero(), tol()).0),
+            ("spiric cap", fx::spiric_cap(3.0, 1.0, 1.0, (0.2, 1.2), tol()).0),
+            ("domed cube", fx::domed_cube().0),
+            ("bezier sheet", fx::bezier_arc_sheet(1.0, 0.5, tol()).0),
+            ("two cubes spline", fx::two_cubes_on_one_spline_edge(tol()).0),
+        ];
+        for (name, body) in &bodies {
+            sweep(name, body, &mut out, &mut bad);
+        }
+        for line in &out {
+            eprintln!("CELL {line}");
+        }
+        for line in &bad {
+            eprintln!("BAD {line}");
+        }
+        assert!(bad.is_empty(), "{} wrong", bad.len());
+    }
+}
