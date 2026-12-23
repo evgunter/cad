@@ -55,13 +55,44 @@ pub(crate) fn neg_frac_pi_2() -> DInterval {
 /// Exact enclosure of 0, the phase offset of `cos`'s maxima.
 ///
 /// Here rather than inline in `trig.rs` for the same reason
-/// [`neg_frac_pi_2`] is here: `grid_possibly_hits`' four phase offsets
+/// [`neg_frac_pi_2`] is here: the [`Grid`]s' four phase offsets
 /// (`frac_pi_2`, `neg_frac_pi_2`, `zero`, `pi`) are one family, and a
 /// family is only checkable while all of it is in one module — the four
 /// are, and a fifth built at a call site would be the drift this
 /// placement refuses.
 pub(crate) fn zero() -> DInterval {
     DInterval::make(0.0, 0.0, Decoration::Com)
+}
+
+/// **A grid `{c + p·k}` a trig enclosure asks about**: `sin`'s and
+/// `cos`'s extrema and `tan`'s poles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Grid {
+    /// `sin`'s maxima, `π/2 + 2πk`.
+    SinMax,
+    /// `sin`'s minima, `−π/2 + 2πk`.
+    SinMin,
+    /// `cos`'s maxima, `2πk`.
+    CosMax,
+    /// `cos`'s minima, `π + 2πk`.
+    CosMin,
+    /// `tan`'s poles, `π/2 + πk`.
+    TanPole,
+}
+
+impl Grid {
+    /// The grid's offset `c` and period `p`, enclosed. What
+    /// [`grid_by_quotients`]' proof asks of them is held for each grid by
+    /// `every_grid_is_one_the_quotients_proof_covers`.
+    fn enclosed(self) -> (DInterval, DInterval) {
+        match self {
+            Self::SinMax => (frac_pi_2(), tau()),
+            Self::SinMin => (neg_frac_pi_2(), tau()),
+            Self::CosMax => (zero(), tau()),
+            Self::CosMin => (pi(), tau()),
+            Self::TanPole => (frac_pi_2(), pi()),
+        }
+    }
 }
 
 /// Conservative test: might the arithmetic grid `{c + k·p : k ∈ ℤ}`
@@ -95,7 +126,8 @@ pub(crate) fn zero() -> DInterval {
 /// answer wherever neither stands near an integer
 /// ([`grid_by_quotients`]), and the division is taken only where they do
 /// not settle it. The answer is the division's bit for bit.
-pub(crate) fn grid_possibly_hits(x: &DInterval, c: DInterval, p: DInterval) -> bool {
+pub(crate) fn grid_possibly_hits(x: &DInterval, grid: Grid) -> bool {
+    let (c, p) = grid.enclosed();
     debug_assert!(!x.is_empty() && !x.is_nai());
     if !x.lo.is_finite() || !x.hi.is_finite() {
         return true;
@@ -106,6 +138,8 @@ pub(crate) fn grid_possibly_hits(x: &DInterval, c: DInterval, p: DInterval) -> b
 /// The grid test itself: K divided out in interval arithmetic, and
 /// whether it holds an integer.
 fn grid_by_division(x: &DInterval, c: DInterval, p: DInterval) -> bool {
+    #[cfg(test)]
+    tests::DIVISIONS.with(|n| n.set(n.get() + 1));
     let k = (*x - c) / p;
     debug_assert!(!k.is_empty() && !k.is_nai());
     if !k.lo.is_finite() || !k.hi.is_finite() {
@@ -120,45 +154,14 @@ const TRUSTED: f64 = 65_536.0; // 2^16
 /// How far a quotient must stand from every integer to be trusted: 2^-30.
 const CLEAR: f64 = 1.0 / 1_073_741_824.0;
 
-/// **[`grid_by_division`]'s answer read off two plain quotients, or
-/// `None` where they do not settle it.** It answers only where it proves
-/// that the division gives the same bit, so it can only send a range to
-/// the division that did not need it.
-///
-/// Let `a = (lo − c.lo) / p.lo` and `b = (hi − c.lo) / p.lo` in `f64`,
-/// and `u = 2^-53`. Both are taken only where `|a|, |b| < 2^16`
-/// ([`TRUSTED`]).
-///
-/// **`K.lo` lies within `2^-33` of `a`, and `K.hi` of `b`.** With
-/// `t = lo − c.lo` exactly, `|t / p.lo| < 2^16·(1 + 3u)`:
-/// - `a` rounds twice, so it is within `2.1u·|t / p.lo|` of `t / p.lo`.
-/// - `K.lo` is the least of two quotients of the numerator's low end by
-///   `p`'s two ends. The numerator rounds once and steps outward at most
-///   once: `3u` relative. Each quotient does the same: `3u`. `p` is one
-///   ulp wide, under `2u` relative.
-/// - `K.lo`'s numerator takes `c.hi` for `c.lo`, one ulp of a number under
-///   4 over a `p` above 3: under `2u` in the quotient.
-///
-/// So the two differ by under `10.2u·2^16 + 2u < 2^-33`. (A result below
-/// the normal range rounds by under `2^-1074`, inside the slack.) `K.hi`
-/// against `b` is the mirror image.
-///
-/// **Then the floors settle it.** Where `a` and `b` each stand `2^-30`
-/// ([`CLEAR`]) or more from every integer, eight times that gap, no
-/// integer lies between `a` and `K.lo` or between `b` and `K.hi`. So
-/// `⌈K.lo⌉ = ⌊a⌋ + 1` and `⌊K.hi⌋ = ⌊b⌋`, and the division's test
-/// `⌊K.hi⌋ ≥ ⌈K.lo⌉` is `⌊b⌋ > ⌊a⌋`. How wide the range is does not
-/// enter: one of many periods has `⌊b⌋` far past `⌊a⌋`. (`q − ⌊q⌋` rounds
-/// by at most `u`, which the eightfold gap holds too.)
-///
-/// **What it does not trust** goes to the division: a quotient of `2^16`
-/// or more, an infinite or NaN one (each comparison is false of a NaN),
-/// and an end near a grid point, where the division's own rounding
-/// decides.
+/// **[`grid_by_division`]'s answer for the finite range `lo..hi`, read
+/// off two plain quotients, or `None` where they do not settle it**:
+/// where one is [`TRUSTED`] or more in magnitude, or stands within
+/// [`CLEAR`] of an integer. Where it answers it is the division's bit;
+/// the proof is `docs/derivations.md` §4, "Two plain quotients".
 #[inline]
 fn grid_by_quotients(lo: f64, hi: f64, c: DInterval, p: DInterval) -> Option<bool> {
-    debug_assert!(c.lo.abs() < 4.0 && c.hi <= c.lo.next_up(), "a phase offset");
-    debug_assert!(p.lo > 3.0 && p.hi <= p.lo.next_up(), "a period");
+    debug_assert!(lo.is_finite() && hi.is_finite(), "a finite range");
     let (a, b) = ((lo - c.lo) / p.lo, (hi - c.lo) / p.lo);
     let settled = |q: f64| {
         let past = q - q.floor();
@@ -201,31 +204,47 @@ mod tests {
         assert_eq!(n.decoration(), p.decoration());
     }
 
-    /// The grids the trig enclosures ask about: `sin`'s and `cos`'s
-    /// extrema and `tan`'s poles.
-    fn grids() -> [(DInterval, DInterval); 5] {
-        [
-            (frac_pi_2(), tau()),
-            (neg_frac_pi_2(), tau()),
-            (zero(), tau()),
-            (pi(), tau()),
-            (frac_pi_2(), pi()),
-        ]
+    thread_local! {
+        /// The divisions this thread has taken to settle a grid.
+        pub(super) static DIVISIONS: core::cell::Cell<u64> = const { core::cell::Cell::new(0) };
+    }
+
+    /// Every [`Grid`], each found from the one before it: the match has an
+    /// arm for each, so one more is not left out.
+    fn grids() -> impl Iterator<Item = Grid> {
+        core::iter::successors(Some(Grid::SinMax), |g| match g {
+            Grid::SinMax => Some(Grid::SinMin),
+            Grid::SinMin => Some(Grid::CosMax),
+            Grid::CosMax => Some(Grid::CosMin),
+            Grid::CosMin => Some(Grid::TanPole),
+            Grid::TanPole => None,
+        })
+    }
+
+    /// **What the quotients' proof asks of a grid** (`docs/derivations.md`
+    /// §4): an offset under 4 and a period over 3, each a point or one ulp
+    /// wide.
+    #[test]
+    fn every_grid_is_one_the_quotients_proof_covers() {
+        for grid in grids() {
+            let (c, p) = grid.enclosed();
+            assert!(c.lo.abs() < 4.0 && c.hi <= c.lo.next_up(), "{grid:?}: c");
+            assert!(p.lo > 3.0 && p.hi <= p.lo.next_up(), "{grid:?}: p");
+        }
     }
 
     /// The quotients settle `lo..hi` on a grid as the division does, or
     /// not at all. Whether they settled it.
-    fn agrees(lo: f64, hi: f64, (c, p): (DInterval, DInterval)) -> bool {
+    fn agrees(lo: f64, hi: f64, grid: Grid) -> bool {
+        let (c, p) = grid.enclosed();
         let quick = grid_by_quotients(lo, hi, c, p);
         let divided = grid_by_division(&DInterval::make(lo, hi, Decoration::Com), c, p);
         assert!(
             quick.is_none_or(|q| q == divided),
-            "{lo:e}..{hi:e} ({:#x}..{:#x}) on the grid {:e} + k·{:e}: the quotients say {quick:?}, \
-             the division {divided}",
+            "{lo:e}..{hi:e} ({:#x}..{:#x}) on {grid:?}: the quotients say {quick:?}, the \
+             division {divided}",
             lo.to_bits(),
-            hi.to_bits(),
-            c.lo,
-            p.lo
+            hi.to_bits()
         );
         quick.is_some()
     }
@@ -291,38 +310,72 @@ mod tests {
     }
 
     /// **What the quotients do not trust they hand to the division**: an
-    /// infinite or NaN end, a finite one whose quotient overflows, one of
-    /// `2^16` periods or more, and an end on or beside a grid point. **And
-    /// they settle the plain ranges**, with and without a grid point in
-    /// them, wider than a period too.
+    /// end `2^16` periods off or more, up to the largest finite one, and an
+    /// end on a grid point. **They settle the plain ranges**, with and
+    /// without a grid point in them, wider than a period too.
     #[test]
     fn the_quotients_hand_on_what_they_do_not_trust() {
-        for (c, p) in grids() {
+        for grid in grids() {
+            let (c, p) = grid.enclosed();
             let answer = |lo, hi| grid_by_quotients(lo, hi, c, p);
-            for lo in [f64::NEG_INFINITY, f64::NAN, -f64::MAX, -1e300] {
-                assert_eq!(answer(lo, c.lo + 0.3 * p.lo), None, "from {lo:e}");
-            }
-            for hi in [f64::INFINITY, f64::NAN, f64::MAX, 1e300] {
-                assert_eq!(answer(c.lo + 0.3 * p.lo, hi), None, "to {hi:e}");
-            }
             let at = |k: f64| c.lo + k * p.lo;
-            for k in [0.0, 1.0, -3.0, 1000.0] {
-                assert_eq!(answer(at(k), at(k + 0.4)), None, "from grid point {k}");
-                assert_eq!(answer(at(k - 0.4), at(k)), None, "to grid point {k}");
+            for far in [f64::MAX, 1e300, at(TRUSTED + 1.4)] {
+                assert_eq!(answer(at(0.3), far), None, "{grid:?}: to {far:e}");
+                assert_eq!(answer(-far, at(0.3)), None, "{grid:?}: from -{far:e}");
             }
-            assert_eq!(answer(at(TRUSTED + 0.3), at(TRUSTED + 0.4)), None);
             assert_eq!(answer(at(TRUSTED - 0.7), at(TRUSTED - 0.6)), Some(false));
-            for (from, to, hit) in [
-                (0.1, 0.9, false),
-                (0.1, 0.1, false),
-                (0.9, 1.1, true),
-                (-0.1, 0.1, true),
-                (-7.4, 12.6, true),
-                (40_000.2, 40_000.7, false),
-            ] {
-                assert_eq!(answer(at(from), at(to)), Some(hit), "{from}..{to}");
-                assert!(agrees(at(from), at(to), (c, p)));
+            for k in [0.0, 1.0, -3.0, 1000.0] {
+                assert_eq!(answer(at(k), at(k + 0.4)), None, "{grid:?}: from point {k}");
+                assert_eq!(answer(at(k - 0.4), at(k)), None, "{grid:?}: to point {k}");
             }
+            for (from, to, hit) in PLAIN {
+                assert_eq!(
+                    answer(at(from), at(to)),
+                    Some(hit),
+                    "{grid:?}: {from}..{to}"
+                );
+                assert!(agrees(at(from), at(to), grid));
+            }
+        }
+    }
+
+    /// Ranges whose ends stand clear of every grid point, in periods past
+    /// the offset, and whether one holds a grid point.
+    const PLAIN: [(f64, f64, bool); 6] = [
+        (0.1, 0.9, false),
+        (0.1, 0.1, false),
+        (0.9, 1.1, true),
+        (-0.1, 0.1, true),
+        (-7.4, 12.6, true),
+        (40_000.2, 40_000.7, false),
+    ];
+
+    /// **A plain range takes no division**, asked as the trig enclosures
+    /// ask it; one that ends on a grid point takes one. Red where
+    /// [`grid_possibly_hits`] goes to the division first, which answers the
+    /// same and costs several times as much.
+    #[test]
+    fn a_plain_range_is_settled_with_no_division() {
+        let taken = |lo: f64, hi: f64, grid| {
+            let before = DIVISIONS.with(core::cell::Cell::get);
+            let hit = grid_possibly_hits(&DInterval::from_bounds(lo, hi), grid);
+            (hit, DIVISIONS.with(core::cell::Cell::get) - before)
+        };
+        for grid in grids() {
+            let (c, p) = grid.enclosed();
+            let at = |k: f64| c.lo + k * p.lo;
+            for (from, to, hit) in PLAIN {
+                assert_eq!(
+                    taken(at(from), at(to), grid),
+                    (hit, 0),
+                    "{grid:?}: {from}..{to}"
+                );
+            }
+            assert_eq!(
+                taken(at(1.0), at(1.4), grid),
+                (true, 1),
+                "{grid:?}: from a point"
+            );
         }
     }
 }
