@@ -365,11 +365,27 @@ impl Formula {
     /// of a lone dimensionless number (its correctly-rounded double);
     /// `None` for any other formula — with [`Formula::display_unit`],
     /// the display formatter's read surface.
+    ///
+    /// A lone `0` ([`Formula::is_zero`]) is `None` here, since it is a
+    /// value written in no unit: whether an argument is a number or an
+    /// expression is [`Formula::literal_or_zero`]'s question.
     pub fn literal_value(&self) -> Option<f64> {
         match self.kind() {
             ExprKind::Leaf(AuthoredLeaf::Quantity(q)) => Some(q.value()),
             ExprKind::Ratio(ratio) => Some(ratio.eval()),
             _ => None,
+        }
+    }
+
+    /// **The number a formula is where nothing drives it**:
+    /// [`Formula::literal_value`], or `0.0` for a lone `0`, which a
+    /// slot holds as the constant zero (VR6); `None` for an
+    /// expression.
+    pub fn literal_or_zero(&self) -> Option<f64> {
+        if self.is_zero() {
+            Some(0.0)
+        } else {
+            self.literal_value()
         }
     }
 

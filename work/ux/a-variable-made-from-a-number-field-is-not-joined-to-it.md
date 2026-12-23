@@ -2,16 +2,17 @@
 id: a-variable-made-from-a-number-field-is-not-joined-to-it
 kind: issue
 title: a variable created from the offer at a number field is not joined to the field, which goes on showing its name as if it were
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: E
+branch: ux/variable-offer
 ---
 
 
 ## Finding
 
-Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time.
+Driven at 1280×800 on main `0561d22df` (exploratory drive 3), from a fresh start each time, and replayed with the same result on `4e28e7d0e`.
 
 ```text
 window 1280 800

@@ -2,11 +2,12 @@
 id: a-distance-or-gap-requirement-has-no-field-for-its-bound
 kind: issue
 title: a distance or gap requirement is made at 0 mm and shows no field for its bound, so it can only ever be compared with nothing
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [a-clearance-claim-and-a-zero-gap-value-say-one-thing-two-ways]
+branch: ux/requirement-bound
 ---
 
 ## Finding
