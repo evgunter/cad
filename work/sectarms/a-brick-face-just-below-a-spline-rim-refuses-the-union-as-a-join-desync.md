@@ -2,13 +2,14 @@
 id: a-brick-face-just-below-a-spline-rim-refuses-the-union-as-a-join-desync
 kind: issue
 title: A brick's face 1e-16 to 1e-10 m below a lofted cylinder's rim refuses both unions JoinDesync, a broken-kernel refusal
-status: review
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: M
 refs: [a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc]
 branch: sectarms/rimzero
 pr: 9418
+closed: 2026-12-15
 ---
 
 
@@ -89,3 +90,15 @@ seam ruling, ending on the rim, escalates at the edge–face lane's end
 stretch once the brick stands `0.1ε` below the rim: the vertex is
 read by where the ruling, continued, meets the face
 ([a-vertex-within-eps-of-a-face-is-read-by-where-its-edge-continued-meets-it](a-vertex-within-eps-of-a-face-is-read-by-where-its-edge-continued-meets-it.md)).
+
+## Closed (2026-12-15)
+
+PR 9418 merged (`0f3e8f91ec`). "What closes it" is met: the union builds
+or refuses typed on either side of the rim, never `JoinDesync`.
+`a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions` (tops 1e-16,
+1e-13 and 0.9ε below, and the turned brick) passed at the default ε and
+1e-12 in the 2026-12-20 nightly (run 50585610945, at `3cee88e99a`);
+`a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed`
+passed at the default ε in the 2026-12-22 nightly (run 50980679397, at `3787c9bca9`, after PR 7537).
+The shallow wall's vertex keeps its own row
+(`a-vertex-within-eps-of-a-face-is-read-by-where-its-edge-continued-meets-it`).
