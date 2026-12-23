@@ -460,12 +460,12 @@ fn the_recorded_verdicts_are_a_face_fact_under_re_anchoring() {
 fn the_rim_only_cap_records_two_opposite_pole_readings() {
     let got = verdict_multiset(&[rim(0.5, 0.0, TAU, 0, 0)]);
     let want: Vec<(String, usize)> = [
-        ("geom_brep::SphereFaceRead::LoopClosed Zero", 1),
         ("geom_brep::SphereFaceRead::ArcSpanForward Positive", 1),
         ("geom_brep::SphereFaceRead::ArcSpanWinding Zero", 1),
         ("geom_brep::SphereFaceRead::CircleFit Zero", 1),
         ("geom_brep::SphereFaceRead::CircleOn Zero", 1),
         ("geom_brep::SphereFaceRead::LoopArea Positive", 1),
+        ("geom_brep::SphereFaceRead::LoopClosed Zero", 1),
         ("geom_brep::SphereFaceRead::PoleArcFull Zero", 2),
         ("geom_brep::SphereFaceRead::PoleCircle Negative", 1),
         ("geom_brep::SphereFaceRead::PoleCircle Positive", 1),

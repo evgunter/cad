@@ -8379,14 +8379,14 @@ mod unit_vector_witness_through_the_facade {
         let origin = Point3::new(1.0, 2.0, 3.0);
         let normal = UnitVec3::new(
             Vec3::new(0.0, 0.0, 2.5),
-            topo::PoseQueryRead::UnitNorm.key(),
+            pncad::topo::PoseQueryRead::UnitNorm.key(),
             band,
         )
         .unwrap();
         let ao = Point3::origin();
         let dir = UnitVec3::new(
             Vec3::new(3.0, 4.0, 0.0),
-            topo::PoseQueryRead::UnitNorm.key(),
+            pncad::topo::PoseQueryRead::UnitNorm.key(),
             band,
         )
         .unwrap();
@@ -8453,7 +8453,7 @@ mod unit_vector_witness_through_the_facade {
         assert_eq!(
             UnitVec3::new(
                 Vec3::new(0.0, 0.0, 0.0),
-                topo::PoseQueryRead::UnitNorm.key(),
+                pncad::topo::PoseQueryRead::UnitNorm.key(),
                 band
             )
             .err(),

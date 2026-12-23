@@ -132,7 +132,7 @@ pub(super) fn near_cells(
 /// reading a meeting's side of the ball it reads over within the band of
 /// that ball's sphere, on a cut row (`geom_brep::RulingRead::Cut`), the monotone test a
 /// cut leaf takes against the ball (`geom_brep::RulingRead::Monotone`) or a branch
-/// cell's side of it (`geom_brep::RulingRead::Branch`), each with its `_straddle`.
+/// cell's side of it (`geom_brep::RulingRead::Branch`), each with its `Straddle`.
 /// The region is a fixture of the search or row that reads it, not of
 /// the pose, so no distance measured from the carriers' degeneracies
 /// bounds such a refusal.
@@ -143,5 +143,5 @@ pub(super) fn region_cut(row: &str) -> bool {
         geom_brep::RulingRead::Branch.key(),
     ];
     ROWS.iter()
-        .any(|r| row == *r || row.strip_suffix("_straddle") == Some(*r))
+        .any(|r| row == *r || row.strip_suffix("Straddle") == Some(*r))
 }
