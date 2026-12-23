@@ -217,6 +217,9 @@ pub struct HeldArea {
     /// area's middle), the extent gate where a caller asks it, and every
     /// volume above read the enclosure and refuse on their own demand.
     pub settled: bool,
+    /// Whether the area was read off the chart's density, which the next
+    /// level then reads first.
+    pub(super) off_density: bool,
 }
 
 impl LaneRun {

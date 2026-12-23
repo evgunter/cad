@@ -514,14 +514,23 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
     // A constant weight makes the chart net its own polynomial form, so
     // each axis refines as a channel in the certification ring.
     //
-    // **One insertion at a time, each applied and dropped**: one
-    // refinement at every point holds a plan per inserted point, each the
-    // length of the net it was planned on, so its memory is the product
-    // of the two. The points go in ascending, the order the one
-    // refinement takes them in, so the channels are the same numbers.
+    // **One insertion at a time, on what is left of the image.** The cuts
+    // go in ascending, and a cut at full multiplicity ends the net to its
+    // left: that is a piece, which no later cut moves, so it is taken off
+    // and the next cut is inserted into the rest. An insertion moves only
+    // the control points of its own span, so the numbers are those of one
+    // refinement at every cut, and a piece costs its own insertions and
+    // the image's knots still ahead of it, whatever the pieces behind it.
     let mut knots = kv.clone();
     let mut cu: Vec<Interval> = img.control.iter().map(|q| q.0).collect();
     let mut cv: Vec<Interval> = img.control.iter().map(|q| q.1).collect();
+    let piece = |cu: &[Interval], cv: &[Interval]| {
+        let points: Vec<RPt2> = cu.iter().copied().zip(cv.iter().copied()).collect();
+        (points.len() > p)
+            .then_some(ImagePiece(points))
+            .ok_or(PieceRefusal::Malformed)
+    };
+    let mut pieces = Vec::with_capacity(cuts.len() + 1);
     for cut in &cuts {
         let mult = kv.multiplicity_of(*cut).map_or(0, |(m, _)| m);
         for _ in mult..p {
@@ -531,24 +540,23 @@ fn image_pieces(img: &TrimPiece, m: usize) -> Result<Vec<ImagePiece>, PieceRefus
             cv = one.refine(&cv);
             knots = one.knots().clone();
         }
+        // The control point at a cut of multiplicity `degree` stands one
+        // before the cut's first knot.
+        let at = knots
+            .knots()
+            .partition_point(|k| k < cut)
+            .checked_sub(1)
+            .filter(|at| *at < cu.len())
+            .ok_or(PieceRefusal::Malformed)?;
+        pieces.push(piece(&cu[..=at], &cv[..=at])?);
+        cu.drain(..at);
+        cv.drain(..at);
+        let mut rest = vec![*cut; p + 1];
+        rest.extend(knots.knots().iter().copied().filter(|k| k > cut));
+        knots = KnotVector::clamped(rest, p).map_err(|_| PieceRefusal::Malformed)?;
     }
-    let ctl: Vec<RPt2> = cu.into_iter().zip(cv).collect();
-    // The control point at a cut of multiplicity `degree` stands one
-    // before the cut's first knot.
-    let mut ends = vec![0];
-    ends.extend(
-        cuts.iter()
-            .map(|cut| knots.knots().partition_point(|k| k < cut) - 1),
-    );
-    ends.push(ctl.len() - 1);
-    ends.windows(2)
-        .map(|w| {
-            ctl.get(w[0]..=w[1])
-                .filter(|points| points.len() > p)
-                .map(|points| ImagePiece(points.to_vec()))
-                .ok_or(PieceRefusal::Malformed)
-        })
-        .collect()
+    pieces.push(piece(&cu, &cv)?);
+    Ok(pieces)
 }
 
 /// **One piece of a POLYNOMIAL trim image between two of the round's
@@ -3105,6 +3113,8 @@ struct AreaReading {
     area: Interval,
     /// Whether a level's finer pieces could still settle it.
     finer: bool,
+    /// Whether it is the density's ([`AreaRule::by_density`]).
+    off_density: bool,
     /// The work it spent.
     spent: usize,
 }
@@ -3203,6 +3213,10 @@ impl AreaRule<'_> {
     /// the cell rule's `u` pads are the size of the chords' climb and a
     /// strip needs as many cells as it is thin. So it is a bound no wider
     /// than the lever takes, and no measure of the area past that.
+    ///
+    /// It takes `g` for a function with bounded slopes only inside a knot
+    /// cell, which the chart's own polynomial or quotient there is; at a
+    /// knot line `g` may jump, and [`Self::density`] cuts there.
     fn by_density(&self, poly: &Polygon, cells: &mut usize) -> Option<(Interval, f64)> {
         let domains = [self.net.knots_u().domain(), self.net.knots_v().domain()];
         let covers = |b: Interval, d: (f64, f64)| (b.hi() - b.lo()) / (d.1 - d.0);
@@ -3267,6 +3281,41 @@ impl AreaRule<'_> {
         Some((widen(area, poly.boundary_defect), halved))
     }
 
+    /// The density's reading on `poly`, charged, where it settles the area
+    /// or finer pieces could settle it. `spent` counts it either way.
+    fn read_density(
+        &self,
+        run: &mut Run<'_>,
+        poly: &Polygon,
+        band: Band,
+        spent: &mut usize,
+    ) -> Option<AreaReading> {
+        // Each band looks at every chord, and reads the chart on its own
+        // cells.
+        let mut cells = poly.cells.len();
+        let read = self.by_density(poly, &mut cells);
+        let work = cells.saturating_mul(self.weight);
+        run.charge_entry(work);
+        *spent = spent.saturating_add(work);
+        let (area, halved) = read?;
+        let needs = band.escalate() * poly.perimeter;
+        let met = lever_met(area);
+        let finer = if met {
+            lo_or_refuse(area) <= needs && lo_or_refuse(area) + 2.0 * halved > needs
+        } else {
+            lever_in_reach(area, halved)
+        };
+        // Where the whole range misses the gate's threshold, no reading of
+        // this face clears it.
+        let clear_or_never = lo_or_refuse(area) > needs || certified_hi(area) <= needs;
+        (finer || (met && clear_or_never)).then_some(AreaReading {
+            area,
+            finer,
+            off_density: true,
+            spent: *spent,
+        })
+    }
+
     /// **One reading of the face's area on `poly`**: at each chord's
     /// share of the `u` cells; where that does not settle
     /// ([`area_settled`]), off the density's range
@@ -3274,12 +3323,26 @@ impl AreaRule<'_> {
     /// it; and at the whole count otherwise. Each read is charged
     /// ([`Run::charge_entry`]).
     ///
+    /// Where the last level's area came off the density (`density_first`),
+    /// the density is read first and the share only where it does not
+    /// answer: the share doubles with the level, and missed at a coarser
+    /// one.
+    ///
     /// The part of the cell rule's half-width a level halves is the
     /// `General` chords' `u` pads and mismatches, their lunes and their
     /// crossing slivers; of the density's, the lunes.
-    fn read(&self, run: &mut Run<'_>, poly: &Polygon, band: Band) -> AreaReading {
-        let mut scale = 1.0;
+    fn read(
+        &self,
+        run: &mut Run<'_>,
+        poly: &Polygon,
+        band: Band,
+        density_first: bool,
+    ) -> AreaReading {
         let mut spent = 0usize;
+        if density_first && let Some(read) = self.read_density(run, poly, band, &mut spent) {
+            return read;
+        }
+        let mut scale = 1.0;
         loop {
             let (raw, read, whole, u_pads) = match self.chart {
                 Chart::Polynomial(c) => {
@@ -3318,28 +3381,12 @@ impl AreaRule<'_> {
                 return AreaReading {
                     area,
                     finer: !lever_met(area) && lever_in_reach(area, halved),
+                    off_density: false,
                     spent,
                 };
             }
-            let mut cells = 0usize;
-            let off_density = self.by_density(poly, &mut cells);
-            let work = cells.saturating_mul(self.weight);
-            run.charge_entry(work);
-            spent = spent.saturating_add(work);
-            if let Some((area, halved)) = off_density {
-                let needs = band.escalate() * poly.perimeter;
-                let met = lever_met(area);
-                let finer = if met {
-                    lo_or_refuse(area) <= needs && lo_or_refuse(area) + 2.0 * halved > needs
-                } else {
-                    lever_in_reach(area, halved)
-                };
-                // Where the whole range misses the gate's threshold, no
-                // reading of this face clears it.
-                let clear_or_never = lo_or_refuse(area) > needs || certified_hi(area) <= needs;
-                if finer || (met && clear_or_never) {
-                    return AreaReading { area, finer, spent };
-                }
+            if !density_first && let Some(read) = self.read_density(run, poly, band, &mut spent) {
+                return read;
             }
             scale = f64::INFINITY;
         }
@@ -3376,18 +3423,14 @@ fn lever_in_reach(area: Interval, halved: f64) -> bool {
 }
 
 /// **What building the polygon of `cells` costs**, in the question's unit
-/// ([`super::run::KERNEL_QUESTION_WORK`]): [`image_pieces`] inserts an
-/// image's cuts one at a time, each rewriting the net so far, so an
-/// image of `n` pieces costs `n²`, and an iso chord one. The knots the
-/// image is stored on are copied at each insertion too and are not
-/// charged (`docs/DESIGN.md` `[tolerance.measure]`): they are a fixed
-/// count, so the charge still outgrows them as a climb goes on, and the
-/// budget ends it.
-fn polygon_build_work(cells: &[TrimCell]) -> usize {
-    cells
-        .chunk_by(|a, b| a.edge == b.edge)
-        .map(|image| image.len().saturating_mul(image.len()))
-        .fold(0, usize::saturating_add)
+/// ([`super::run::KERNEL_QUESTION_WORK`]): a cell of the area's weight for
+/// each piece, whose insertions ([`image_pieces`]) and chart hulls
+/// ([`Polygon::at`]) are its own. The knots the image is stored on, copied
+/// at each insertion ahead of them, are not charged (`docs/DESIGN.md`
+/// `[tolerance.measure]`): they are a fixed count, so the charge still
+/// outgrows them as a climb goes on, and the budget ends it.
+fn polygon_build_work(cells: &[TrimCell], weight: usize) -> usize {
+    cells.len().saturating_mul(weight)
 }
 
 /// The pieces an image is cut into at `level` of the area, where that is
@@ -3425,8 +3468,8 @@ fn level_pieces(level: usize) -> Option<usize> {
 ///   That costs width and never soundness: the caller is answered the
 ///   reading as it stands, which carries its own width;
 /// - the next level's piece count is one, and the call's budget admits
-///   that level's estimate, twice this one's reads and four times its
-///   polygon's build;
+///   that level's estimate, twice this one's reads and its polygon's
+///   build;
 /// - that level's polygon is one: where its image refuses the finer cut,
 ///   the area already read stands and is settled.
 ///
@@ -3478,24 +3521,30 @@ fn climb_area(
                 }
                 (Err(refusal), None) => return Err(refusal),
             };
-            run.charge_entry(polygon_build_work(&owned.cells));
+            run.charge_entry(polygon_build_work(&owned.cells, rule.weight));
             &owned
         };
-        let AreaReading { area, finer, spent } = rule.read(run, poly, band);
+        let AreaReading {
+            area,
+            finer,
+            off_density,
+            spent,
+        } = rule.read(run, poly, band, last.is_some_and(|face| face.off_density));
         let finer = level_pieces(level + 1).filter(|_| finer);
         let face = HeldArea {
             area,
             perimeter: poly.perimeter,
             level,
             settled: finer.is_none(),
+            off_density,
         };
         let Some(pieces) = finer else {
             run.hold(face, 0);
             return Ok(face);
         };
         let next = spent
-            .saturating_mul(2)
-            .saturating_add(polygon_build_work(&poly.cells).saturating_mul(4));
+            .saturating_add(polygon_build_work(&poly.cells, rule.weight))
+            .saturating_mul(2);
         if !run.admits(next) {
             run.hold(face, next);
             return Ok(face);
@@ -3823,23 +3872,30 @@ mod tests {
             let w = w_trimmed_area(ku.degree(), kvv.degree());
             let at = |level: usize| rational_area_reads(&net, &chords, IMAGE_INIT_PIECES << level);
             let (_, _, round_0) = at(0);
-            let density = DENSITY_BANDS * (1 + kvv.interior_knots().count());
+            // Each band's own cells, and a look at every chord.
+            let density = |level: usize| {
+                DENSITY_BANDS * (1 + kvv.interior_knots().count())
+                    + trim_cells(&chords, IMAGE_INIT_PIECES << level)
+                        .unwrap()
+                        .len()
+            };
             let below: usize = (0..held.level)
                 .map(|level| {
                     let (share, whole, _) = at(level);
-                    share + density + whole
+                    share + density(level) + whole
                 })
                 .sum();
             let (share, whole, _) = at(held.level);
             // Level 0 is round 0's own polygon; each later one is built.
             let built: usize = (1..=held.level)
                 .map(|level| {
-                    polygon_build_work(&trim_cells(&chords, IMAGE_INIT_PIECES << level).unwrap())
+                    polygon_build_work(&trim_cells(&chords, IMAGE_INIT_PIECES << level).unwrap(), w)
                 })
                 .sum();
             let spent = |last: usize| round_0 + built + (below + last) * w;
             assert!(
-                out.spent == spent(share) || out.spent == spent(share + density + whole),
+                out.spent == spent(share)
+                    || out.spent == spent(share + density(held.level) + whole),
                 "{label}: the call spent {} against round 0's {round_0}, {below} cells below \
                  level {} and {share} at its share and {whole} at its whole count",
                 out.spent,
@@ -6023,6 +6079,55 @@ mod tests {
         }
     }
 
+    /// **A question's whole budget goes to the face, not to its image's
+    /// spans.** A bulged top stored as one Bézier arc and on 5000 more
+    /// knots, on a (2, 2) chart, refined until
+    /// [`KERNEL_QUESTION_WORK`](crate::props::quad::KERNEL_QUESTION_WORK)
+    /// is spent, as a question at a target it cannot reach does: both
+    /// copies run the same rounds for the same units, and at the last the
+    /// dense copy's flux is no wider than the plain one's beyond the cuts
+    /// moved onto its knots.
+    ///
+    /// Red against a round's cost that counts the image's own knots.
+    #[test]
+    fn a_whole_budget_on_a_dense_image_goes_to_the_face() {
+        let chart = curved_rational((2, 2), (&[0.3], &[0.4]), &|_, _| 1.0);
+        let (ku, kvv, control) = net_of(&chart);
+        let net = patch(&ku, &kvv, &control, &chart.weights);
+        let read = |interior: usize| {
+            let chords = vec![
+                iso((0.0, 0.0), (1.0, 0.0)),
+                iso((1.0, 0.0), (1.0, 0.8)),
+                stored_with_knots(&[(1.0, 0.8), (0.5, 0.95), (0.0, 0.85)], interior),
+                iso((0.0, 0.85), (0.0, 0.0)),
+            ];
+            let mut rounds = Vec::new();
+            let run = trimmed_patch_face_rounds::<f64>(
+                &net,
+                &chords,
+                Band::linear(Tol::witness()).unwrap(),
+                RoundWindow {
+                    first: 0,
+                    last: usize::MAX,
+                    budget: crate::props::quad::KERNEL_QUESTION_WORK,
+                },
+                None,
+                &mut |b, _| {
+                    rounds.push(b.flux);
+                    Ok(false)
+                },
+            )
+            .unwrap_or_else(|e| panic!("{interior} knots: {e:?}"));
+            (run.spent, rounds)
+        };
+        let (plain, dense) = (read(0), read(5000));
+        assert_eq!((plain.0, plain.1.len()), (dense.0, dense.1.len()));
+        assert!(plain.1.len() > 6, "{} rounds", plain.1.len());
+        let (a, b) = (plain.1.last().unwrap(), dense.1.last().unwrap());
+        assert!(b.width() <= 1.01 * a.width(), "{b:?} against {a:?}");
+        assert!(a.lo() <= b.hi() && b.lo() <= a.hi(), "{b:?} and {a:?}");
+    }
+
     /// The piece whose control polygon is `points`, each an exact point.
     fn piece_of(points: &[(f64, f64)]) -> ImagePiece {
         ImagePiece(points.iter().map(|q| (pt(q.0), pt(q.1))).collect())
@@ -6454,7 +6559,8 @@ mod tests {
                 "a slanted image",
                 thin(1.1 * w),
                 1.05 * w,
-                681_608 + DENSITY_BANDS * w_trimmed_area(1, 1),
+                // The density's bands, and its look at each of the 11 chords.
+                681_608 + (DENSITY_BANDS + 11) * w_trimmed_area(1, 1),
             ),
         ];
         for (label, chords, area, ceiling) in faces {
@@ -7288,6 +7394,169 @@ mod tests {
             KnotVector::clamped(chart.kv.clone(), chart.pv).unwrap(),
             chart.net(),
         )
+    }
+
+    /// **Every read of a creased chart holds it on both sides.** Random
+    /// charts of degree 1 to 3 each way, polynomial and rational, with an
+    /// interior knot of full multiplicity along `u`, along `v`, or both,
+    /// so the tangents jump there. Random windows cross a knot, end on
+    /// one, or stand clear, down to `1e-7` wide:
+    ///
+    /// - the density's range ([`AreaRule::density`]) holds `g` at 8 × 8
+    ///   samples of the window and at the floats either side of each knot
+    ///   in it;
+    /// - on the region over the window under a slanted top, whose sides and
+    ///   bottom lie along a knot line where the window ends on one, the
+    ///   lane's flux and area, and the density's bracket
+    ///   ([`AreaRule::by_density`]), hold the Gauss–Legendre reference.
+    ///
+    /// Red against reading a density's middle and slopes across a knot.
+    #[test]
+    fn a_creased_charts_reads_hold_both_sides() {
+        let mut rng = test_utils::fuzz::start("trim_creased_chart");
+        let mut crossed = 0usize;
+        for case in 0..test_utils::fuzz::scaled(60) {
+            let (pu, pv) = (1 + rng.below(3), 1 + rng.below(3));
+            let (at_u, at_v) = (rng.range(0.2, 0.8), rng.range(0.2, 0.8));
+            let creased = 1 + rng.below(3);
+            let interior = |here: bool, at: f64, p: usize| if here { vec![at; p] } else { vec![] };
+            let (iu, iv) = (
+                interior(creased & 1 != 0, at_u, pu),
+                interior(creased & 2 != 0, at_v, pv),
+            );
+            let rational = rng.below(2) == 0;
+            let mut chart = curved_rational((pu, pv), (&iu, &iv), &|_, _| 1.0);
+            for c in chart.control.iter_mut().flatten() {
+                *c += rng.range(-0.06, 0.06);
+            }
+            if rational {
+                for w in &mut chart.weights {
+                    *w = rng.log_uniform(0.4, 2.5);
+                }
+            }
+            let mut window = |knots: &[f64]| {
+                let wide = rng.log_uniform(1e-7, 0.2);
+                let knot = knots.first().copied().unwrap_or(0.5);
+                match rng.below(4) {
+                    0 => (knot, knot + wide),
+                    1 => (knot - wide, knot),
+                    2 => {
+                        let part = rng.range(0.1, 0.9);
+                        (knot - part * wide, knot + (1.0 - part) * wide)
+                    }
+                    _ => {
+                        let lo = rng.range(0.0, 1.0 - wide);
+                        (lo, lo + wide)
+                    }
+                }
+            };
+            let (u, v) = (window(&iu), window(&iv));
+            let label = format!(
+                "case {case}, ({pu}, {pv}), rational {rational}, creases {iu:?} {iv:?}, \
+                 {u:?} × {v:?}, {}",
+                test_utils::fuzz::replay()
+            );
+            let samples = |(lo, hi): (f64, f64), knots: &[f64]| {
+                let mut at: Vec<f64> = (0..8)
+                    .map(|k| lo + (hi - lo) * (f64::from(k) + 0.5) / 8.0)
+                    .collect();
+                for k in knots {
+                    at.extend(
+                        [k.next_down(), *k]
+                            .into_iter()
+                            .filter(|t| lo <= *t && *t < hi),
+                    );
+                }
+                at
+            };
+            crossed += usize::from(iu.iter().any(|k| u.0 < *k && *k < u.1));
+            crossed += usize::from(iv.iter().any(|k| v.0 < *k && *k < v.1));
+
+            let (ku, kvv, control) = net_of(&chart);
+            let net = patch(&ku, &kvv, &control, &chart.weights);
+            let top = (v.1, v.1 - 0.4 * (v.1 - v.0));
+            let mid_top = 0.5 * (top.0 + top.1);
+            let chords = vec![
+                iso((u.0, v.0), (u.1, v.0)),
+                iso((u.1, v.0), (u.1, top.1)),
+                general(
+                    &[(u.1, top.1), (0.5 * (u.0 + u.1), mid_top), (u.0, top.0)],
+                    0.0,
+                ),
+                iso((u.0, top.0), (u.0, v.0)),
+            ];
+            let (tb_u, tb_v) = trim_box(&chords);
+            let read = Chart::of(&net, tb_u, tb_v).unwrap();
+            let rule = AreaRule {
+                chart: &read,
+                net: &net,
+                trim_box: (tb_u, tb_v),
+                sup_g: 1e3,
+                col_g: 1e3,
+                v_reach: 1.0,
+                weight: 1,
+            };
+            let over = |w: (f64, f64)| ParamRange::new(w.0, w.1).unwrap();
+            let (g, _) = rule.density(over(u), over(v));
+            for &x in &samples(u, &iu) {
+                for &y in &samples(v, &iv) {
+                    let truth = chart.fg(x, y).1;
+                    assert!(
+                        g.lo() - 1e-9 <= truth && truth <= g.hi() + 1e-9,
+                        "{label}: g({x}, {y}) = {truth} outside {g:?}"
+                    );
+                }
+            }
+
+            let line = |x: f64| top.0 + (top.1 - top.0) * (x - u.0) / (u.1 - u.0);
+            let floor = |_: f64| v.0;
+            let coarse = reference::region(&chart, u, &floor, &line, 8);
+            let (flux, area) = reference::region(&chart, u, &floor, &line, 16);
+            let slack = 1e-15 + 4.0 * (flux - coarse.0).abs().max((area - coarse.1).abs());
+            let holds = |x: Interval, truth: f64| {
+                let slack = slack + 1e-9 * truth.abs();
+                x.lo() - slack <= truth && truth <= x.hi() + slack
+            };
+            let vbreaks: Vec<f64> = net.knots_v().breakpoints().collect();
+            let polygon = Polygon::at(
+                &chords,
+                IMAGE_INIT_PIECES,
+                &read,
+                (10.0, 10.0),
+                &vbreaks,
+                CrossingCut::Midpoint,
+            )
+            .unwrap();
+            let bracket = rule
+                .by_density(&polygon, &mut 0)
+                .map(|(bracket, _)| bracket);
+            assert!(
+                bracket.is_some_and(|b| holds(b, area)),
+                "{label}: the density's bracket {bracket:?} misses {area:e}"
+            );
+            let mut rounds = Vec::new();
+            let run = trimmed_patch_face_rounds::<f64>(
+                &net,
+                &chords,
+                Band::linear(Tol::witness()).unwrap(),
+                RoundWindow {
+                    first: 0,
+                    last: 1,
+                    budget: usize::MAX,
+                },
+                None,
+                &mut |b, _| {
+                    rounds.push(*b);
+                    Ok(false)
+                },
+            );
+            assert!(run.is_ok() && !rounds.is_empty(), "{label}: {run:?}");
+            for b in rounds {
+                assert!(holds(b.flux, flux), "{label}: flux {flux:e}, {b:?}");
+                assert!(holds(b.area, area), "{label}: area {area:e}, {b:?}");
+            }
+        }
+        assert!(crossed >= 5, "{crossed} windows cross a crease");
     }
 
     /// **The rational chart's box reads enclose the chart.** Over every
