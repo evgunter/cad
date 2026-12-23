@@ -22,7 +22,7 @@ differences, the squares, the sum and the root.
   If `len` is short of the true length, `(du, dv)` is longer than unit,
   and `along · across` overstates the area. That is the safe side. If
   `len` is long, the area is understated.
-- `PolyBlock::lune_winding` (which replaced `piece_monotone`): `len`,
+- `ImagePiece::lune_winding` (which replaced `piece_monotone`): `len`,
   the same direction. Only the sign of each leg's advance along
   `(du, dv)` is read, and any direction the chord advances along serves
   the winding argument, so this site is not affected.
