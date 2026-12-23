@@ -1142,6 +1142,10 @@ pub(crate) struct Tangent<T: Real> {
     /// The edges along the sector's first ray and its last; `None` for
     /// a closed sector, which has no bound.
     bounds: Option<[Bound<T>; 2]>,
+    /// The face's carrier, by its key in the body: two faces that share it
+    /// lie on one surface by structure ([`second_order::joined`]). `None`
+    /// where the sector was not read off a body's face.
+    carrier: Option<crate::SurfaceKey>,
 }
 
 /// **The edge a tangent sector's bound runs along at the point**: its
@@ -3383,6 +3387,7 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 tangent: Some(Tangent {
                     plane_exact,
                     bounds,
+                    carrier: None,
                 }),
             },
         }))
@@ -3395,6 +3400,19 @@ pub(crate) enum TangentPiece<T: Real> {
     Sector(FaceSector<T, Dir<T>>),
     Horn(Horn<T>),
     Apex(ApexLobe<T>),
+}
+
+impl<T: Real> TangentPiece<T> {
+    /// This piece of a face whose carrier is `key` ([`Tangent::carrier`]).
+    /// A horn keeps none: it is no sector, and nothing joins it.
+    pub(crate) fn on_carrier(mut self, key: crate::SurfaceKey) -> Self {
+        if let Self::Sector(s) = &mut self
+            && let Some(tangent) = &mut s.face.tangent
+        {
+            tangent.carrier = Some(key);
+        }
+        self
+    }
 }
 
 /// **A cone face's corner at the cone's apex**: no tangent plane, but
@@ -5478,6 +5496,8 @@ pub(crate) mod rest {
         if let Some(open) = held_closed(&[link], rd) {
             return open;
         }
+        let joined = super::second_order::joined(link, rd);
+        let link = joined.as_ref().unwrap_or(link);
         if slit(link, rd) {
             return TouchVerdict::Unread(TouchUnread::Degenerate);
         }

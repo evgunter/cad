@@ -112,6 +112,14 @@ with `b₀ = q(u₀)`, `b₂ = q(u₁)` and `b₁` the polar value. Each end of
   material;
 - a **mouth**: one sector runs on past the end.
 
+**A seam cuts no sheet** (`second_order::joined`). Where an edge splits
+one sheet of a pair and the other runs over it whole, its two sides are
+read as one sector. This infers nothing: the two faces name one surface
+by its key, with one sense, so near the edge they are one sheet that a
+chart or an author cut there, with one tangent plane and one bend. A
+spline is left cut, since one is cut where it creases, and so is a sheet
+whose edge another sheet ends on too, as at a crescent's cusp line.
+
 A pair pinched at both ends is a **lens**, and any other is a **lune**.
 A cap's or a mouth's `b` has to be decided, all with one sign `σ`. `b₁`
 is read as the gap that it makes along the unit middle, `b₁/(1 + cos φ)`

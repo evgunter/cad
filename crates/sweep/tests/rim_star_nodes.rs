@@ -279,15 +279,13 @@ struct Shape {
 }
 
 /// A cell's valences off the seams' edges and its vertex–vertex and
-/// edge–edge records, with the seams at the nodes, and whether tier 3′
-/// then answers only a self-touch at each node unread
-/// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`).
+/// edge–edge records, with the seams at the nodes. Tier 3′ answers as with
+/// them off.
 #[derive(Clone, Copy, Debug)]
 struct Seamed {
     valences: &'static [usize],
     vertex_vertex: usize,
     edge_edge: usize,
-    unread: bool,
 }
 
 const fn one(valences: &'static [usize]) -> Shape {
@@ -343,22 +341,6 @@ const fn at_seams(shape: Shape, valences: &'static [usize], vv: usize, ee: usize
             valences,
             vertex_vertex: vv,
             edge_edge: ee,
-            unread: false,
-        }),
-        ..shape
-    }
-}
-
-/// [`at_seams`], where tier 3′ answers only the self-touch at each node
-/// unread: the seam passes through the vertex the solid touches itself
-/// at.
-const fn unread_at_seams(shape: Shape, valences: &'static [usize], vv: usize) -> Shape {
-    Shape {
-        seamed: Some(Seamed {
-            valences,
-            vertex_vertex: vv,
-            edge_edge: 0,
-            unread: true,
         }),
         ..shape
     }
@@ -431,19 +413,16 @@ fn assert_class(what: &str, x: &Body<f64>, vx: f64, partners: Vec<Partner>, seam
                     "seams off"
                 };
                 let cut = format!("{what} (x), {name} (y), {at}, {posed}, {op}");
-                let (shape, unread) = match shape.seamed {
-                    Some(s) if seams => (
-                        Shape {
-                            valences: s.valences,
-                            vertex_vertex: s.vertex_vertex,
-                            edge_edge: s.edge_edge,
-                            ..shape
-                        },
-                        s.unread,
-                    ),
-                    _ => (shape, false),
+                let shape = match shape.seamed {
+                    Some(s) if seams => Shape {
+                        valences: s.valences,
+                        vertex_vertex: s.vertex_vertex,
+                        edge_edge: s.edge_edge,
+                        ..shape
+                    },
+                    _ => shape,
                 };
-                assert_cell(r, want, (shape, unread), nodes, &cut);
+                assert_cell(r, want, shape, nodes, &cut);
             }
         }
     }
@@ -452,7 +431,7 @@ fn assert_class(what: &str, x: &Body<f64>, vx: f64, partners: Vec<Partner>, seam
 fn assert_cell(
     r: Result<BooleanResult<f64>, topo::BooleanError>,
     want: f64,
-    (shape, unread): (Shape, bool),
+    shape: Shape,
     nodes: [Point3<f64>; 2],
     cut: &str,
 ) {
@@ -518,22 +497,6 @@ fn assert_cell(
     let three = topo::validate_geometric(body, tol);
     assert!(three.is_ok(), "{cut}: tier 3: {three:?}");
     let prime = topo::validate_pseudomanifold(body, out.contacts(), tol);
-    if unread {
-        let at_nodes = prime.as_ref().err().is_some_and(|e| {
-            e.len() == 2
-                && nodes.iter().all(|&n| {
-                    e.iter().any(|f| {
-                        matches!(f, topo::ValidationError::BoundaryCrossesItselfUndecided { why, witness, .. }
-                            if format!("{why:?}").contains("Unreadable") && witness_at(witness, n))
-                    })
-                })
-        });
-        assert!(
-            at_nodes,
-            "{cut}: tier 3′ reads each node's self-touch unread, got {prime:?}"
-        );
-        return;
-    }
     match prime {
         Ok(_) => assert!(
             !shape.frontier,
@@ -618,7 +581,7 @@ fn straight_along_y(x: &Body<f64>, y: &Body<f64>) -> Vec<(String, [usize; 4])> {
 /// With the seams at the nodes the rod's seam lies in the brick's face
 /// along the trace and is the trace ([`assert_trace_is_the_seam`]); the
 /// rod's vertex there carries its vertex–vertex record where the mouth's
-/// stands beside it, and `∪`'s self-touch is unread at tier 3′.
+/// stands beside it, and `∪` touches itself there at tier 3′.
 #[test]
 fn a_bores_square_mouth_through_the_nodes_builds() {
     let s = 3.0 * PI - 8.0 / 3.0;
@@ -632,7 +595,7 @@ fn a_bores_square_mouth_through_the_nodes_builds() {
                 [s, s / 2.0, s / 2.0],
                 [
                     [
-                        unread_at_seams(one(&[2, 2]), &[2, 2], 2),
+                        at_seams(one(&[2, 2]), &[2, 2], 2, 0),
                         at_seams(two(&[3, 3]), &[3, 3], 2, 0),
                         one(&[4]),
                         one(&[6]),
@@ -760,7 +723,7 @@ fn a_rod_on_a_steep_slab_through_the_nodes_builds() {
                     [
                         at_seams(one(&[]), &[2], 0, 0),
                         at_seams(one(&[]), &[2], 0, 0),
-                        unread_at_seams(inside, &[2, 2], 2),
+                        at_seams(inside, &[2, 2], 2, 0),
                         EMPTY,
                     ],
                     [one(&[4]), one(&[4]), one(&[6]), one(&[2])],
@@ -890,8 +853,8 @@ fn the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build() {
 /// half and the other half of the bicylinder. Each answers as the square
 /// mouth and the foot do. With the seams at the nodes the rod's seam is
 /// its vertex at each node, so each touch there is two vertices and their
-/// vertex–vertex record, and the mouth `∪` rod's self-touch is unread at
-/// tier 3′.
+/// vertex–vertex record, and tier 3′ reads the mouth `∪` rod's self-touch
+/// across the seam.
 #[test]
 fn a_mouth_and_a_foot_at_half_slope_through_the_nodes_build() {
     let half = 0.5_f64.atan();
@@ -904,7 +867,7 @@ fn a_mouth_and_a_foot_at_half_slope_through_the_nodes_build() {
                 324.0 - 1.5 * r5 * PI,
                 4.0 * PI - 8.0 / 3.0,
                 [
-                    unread_at_seams(one(&[2, 2]), &[2, 2], 2),
+                    at_seams(one(&[2, 2]), &[2, 2], 2, 0),
                     at_seams(two(&[3, 3]), &[3, 3], 2, 0),
                     one(&[4]),
                     one(&[6]),

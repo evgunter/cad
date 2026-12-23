@@ -32,7 +32,7 @@ node holds two arcs, here it holds a seam beside them. The reader is
 `crates/topo/src/census/self_touch_curved.rs`.
 
 **Pinned at** `sweep/tests/bisector_nodes.rs`,
-`a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread`,
+`a_rod_in_a_bore_as_extruded_builds_and_its_union_passes_tier_3_prime`,
 which asserts exactly these two findings and nothing else on the union.
 
 **Not known.** Whether the self-touch is one the reader should read
@@ -102,3 +102,16 @@ re-posed, every rod as extruded:
 With the seams off the nodes the first passes tier 3′, and the second
 has no vertex left at either node. Pinned in
 `sweep/tests/rim_star_nodes.rs`, `unread_at_seams`.
+
+## 2026-12-23: a seam that cuts one sheet of a lens is read across (EMBEDGATE)
+
+At each of the rod-and-bore nodes the seam cuts one side of the lens that
+the other side holds whole, so no two sectors held one wedge and the sheets
+refused as lying on each other. `second_order::joined` reads the two sides
+of a seam as the one sheet they are, by their surface key and sense. The
+rod in the bore passes tier 3′, and so do both poses of TANG U2e above.
+
+Left on this row: the rim through one node, whose sheet runs on past the
+rod's edge (PR branch `embedgate/running-sheet-cut`). The ball at its pole is
+another question, and has its own row:
+`two-whole-tangent-planes-on-one-plane-refuse-though-their-bends-part-them`.

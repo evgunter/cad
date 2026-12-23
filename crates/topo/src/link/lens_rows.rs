@@ -1477,6 +1477,101 @@ fn a_crescents_slivers_open_into_the_material_at_its_rim_interval() {
     a_crescents_slivers_open_into_the_material_at_its_rim::<Interval>();
 }
 
+/// **A lens whose one sheet a seam cuts is read as if it were whole**
+/// ([`super::second_order::joined`]): the rod against the bore over a
+/// quarter turn, the bore's side two faces of one carrier that meet along
+/// an edge inside the wedge, a ruling or a curve off it. It rests, and a
+/// plane through the lens crosses. Two carriers, two senses, or a carrier
+/// no key names are not joined, and the lens refuses; so does one whose
+/// sheets lie on one cylinder. Red where the two sides are not joined, or
+/// are joined for less than one key and one sense.
+fn a_seam_across_a_lens_is_no_edge_of_its_sheet<T: Decide>() {
+    let unread = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
+    let keys = {
+        let mut keys = slotmap::SlotMap::<crate::SurfaceKey, ()>::with_key();
+        [keys.insert(()), keys.insert(()), keys.insert(())]
+    };
+    let k = edges(3);
+    let arc = |e| curve(e, v::<T>(-0.5, 0.0, 0.0));
+    let (d0, d1) = quarter::<T>([0.0, 0.0, 2.0]);
+    for (at, p) in apexes::<T>().into_iter().enumerate() {
+        let (rod, bore) = rod_and_bore(p, 1.0);
+        let cut = |other: &geom::Surface<T>,
+                   lean: f64,
+                   sides: [(Option<crate::SurfaceKey>, bool); 2]| {
+            let seam = v::<T>(0.0, 2.0 * lean.sin(), 2.0 * lean.cos());
+            let edge = if lean == 0.0 { line(k[2]) } else { arc(k[2]) };
+            let half = |dirs, ends, (key, sense)| {
+                let piece = corner_along(p, (other.clone(), sense), v(-1.0, 0.0, 0.0), dirs, ends);
+                match key {
+                    Some(key) => piece.on_carrier(key),
+                    None => piece,
+                }
+            };
+            vec![
+                corner(
+                    p,
+                    (rod.clone(), true),
+                    v(1.0, 0.0, 0.0),
+                    (d0, d1),
+                    [k[0], k[1]],
+                )
+                .on_carrier(keys[2]),
+                half((d1, seam), [arc(k[1]), edge], sides[0]),
+                half((seam, d0), [edge, arc(k[0])], sides[1]),
+            ]
+        };
+        let one = [(Some(keys[0]), false); 2];
+        for lean in [0.0, 0.3, -0.5] {
+            let got = read(p, cut(&bore, lean, one));
+            assert!(
+                matches!(got, TouchVerdict::Rest(_)),
+                "a seam {lean} off the ruling at {p:?}: {got:?}"
+            );
+            let mut crossed = cut(&bore, lean, one);
+            crossed.push(whole(p, v::<T>(0.0, 0.1f64.cos(), 0.1f64.sin())));
+            let got = read(p, crossed);
+            assert!(
+                got == TouchVerdict::Crossing
+                    || (at == 1 && got == TouchVerdict::Unread(TouchUnread::InBand)),
+                "a plane through the lens, a seam {lean} off at {p:?}: {got:?}"
+            );
+            for (what, sides) in [
+                (
+                    "two carriers",
+                    [(Some(keys[0]), false), (Some(keys[1]), false)],
+                ),
+                (
+                    "two senses",
+                    [(Some(keys[0]), false), (Some(keys[0]), true)],
+                ),
+                ("no carrier", [(None, false), (None, false)]),
+            ] {
+                assert_eq!(
+                    read(p, cut(&bore, lean, sides)),
+                    unread,
+                    "{what}, {lean} at {p:?}"
+                );
+            }
+            assert_eq!(
+                read(p, cut(&rod, lean, one)),
+                unread,
+                "one cylinder, {lean} at {p:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_seam_across_a_lens_is_no_edge_of_its_sheet_f64() {
+    a_seam_across_a_lens_is_no_edge_of_its_sheet::<f64>();
+}
+
+#[test]
+fn a_seam_across_a_lens_is_no_edge_of_its_sheet_interval() {
+    a_seam_across_a_lens_is_no_edge_of_its_sheet::<Interval>();
+}
+
 /// How [`ridge_end`] departs from the ridge that rests.
 #[derive(Clone, Copy, PartialEq)]
 enum Ridge {

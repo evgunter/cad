@@ -11585,14 +11585,10 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                 ],
                 spur: back == he,
             };
-            out.push(FaceSector::tangent(
-                surface.clone(),
-                face.sense,
-                normal,
-                apex,
-                fan,
-                band,
-            )?);
+            out.push(
+                FaceSector::tangent(surface.clone(), face.sense, normal, apex, fan, band)?
+                    .on_carrier(face.surface),
+            );
         }
     }
     // The face's reach from the point: from below, its boundary's
@@ -11626,14 +11622,17 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
                     bend,
                 },
             };
-            out.push(FaceSector::tangent(
-                surface.clone(),
-                face.sense,
-                foot_normal(body, f, p, band)?,
-                p,
-                fan,
-                band,
-            )?);
+            out.push(
+                FaceSector::tangent(
+                    surface.clone(),
+                    face.sense,
+                    foot_normal(body, f, p, band)?,
+                    p,
+                    fan,
+                    band,
+                )?
+                .on_carrier(face.surface),
+            );
         }
     }
     if out.is_empty() && holds.contains(&Held::Inside) {
@@ -11642,9 +11641,10 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
             reach: reach()?,
             frame: carrier_frame(&surface).ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?,
         };
-        out.push(FaceSector::tangent(
-            surface, face.sense, normal, p, fan, band,
-        )?);
+        out.push(
+            FaceSector::tangent(surface, face.sense, normal, p, fan, band)?
+                .on_carrier(face.surface),
+        );
     }
     if out.is_empty() {
         return Err(TouchUnread::Corrupt);

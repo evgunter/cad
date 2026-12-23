@@ -2966,21 +2966,20 @@ fn an_edge_along_a_branch_through_a_node_refuses_typed() {
     }
 }
 
-/// **A rod in a bore, both as extruded, builds, and its union's two
-/// self-touches are not read at rest.** The bore is the brick `[−2, 2]³`
-/// less a unit rod about `z`, the rod a unit one about `y` over
-/// `[−3, 3]`, every seam through the nodes `±x̂`. Every operation builds
-/// at its closed form (the rod's piece in the brick holds the bicylinder
-/// whole: `∩ = 4π − 16/3`). The union is one shell touching itself at
-/// both nodes, each cone there holding a seam beside its two arcs, and
-/// tier 3′ answers `BoundaryCrossesItselfUndecided` at each, which the
-/// self-touch reader gives for the seam through the touch
-/// (`work/censusread/a-self-touch-at-a-vertex-a-seam-passes-through-is-unreadable.md`);
-/// with the seams turned off the nodes the same union passes
-/// ([`a_rod_against_a_bore_builds_every_operation`]). The intersection is
-/// two solids, the census lane's frontier alone; the differences pass.
+/// **A rod in a bore, both as extruded, builds, and its union passes tier
+/// 3′.** The bore is the brick `[−2, 2]³` less a unit rod about `z`, the
+/// rod a unit one about `y` over `[−3, 3]`, every seam through the nodes
+/// `±x̂`. Every operation builds at its closed form (the rod's piece in the
+/// brick holds the bicylinder whole: `∩ = 4π − 16/3`). The union is one
+/// shell touching itself at both nodes, each cone there holding the bore's
+/// seam beside its two arcs: the seam cuts the bore's side of a lens that
+/// the rod's side holds whole, and tier 3′ reads the two sides as the one
+/// sheet they are. With the seams turned off the nodes the same union
+/// passes too ([`a_rod_against_a_bore_builds_every_operation`]). The
+/// intersection is two solids, the census lane's frontier alone; the
+/// differences pass.
 #[test]
-fn a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread() {
+fn a_rod_in_a_bore_as_extruded_builds_and_its_union_passes_tier_3_prime() {
     let tol = Tol::witness();
     let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
     let bore = finished(
@@ -3007,20 +3006,9 @@ fn a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread() {
     for (order, x, y) in [("bore, rod", &bore, &pin), ("rod, bore", &pin, &bore)] {
         let u = built(topo::union(x, y, tol), nodes, &format!("∪ ({order})"));
         measured(&u, v_bore + v_pin - shared, &format!("∪ ({order})"));
-        let touches = u.three_prime.as_ref().err().map(|errs| {
-            errs.iter()
-                .map(|e| match e {
-                    topo::ValidationError::BoundaryCrossesItselfUndecided { witness, .. } => {
-                        witness.clone()
-                    }
-                    other => panic!("∪ ({order}): tier 3′ finds {other:?}"),
-                })
-                .collect::<Vec<_>>()
-        });
-        assert_eq!(
-            touches.map(|t| t.len()),
-            Some(2),
-            "∪ ({order}): one unread self-touch at each node: {:?}",
+        assert!(
+            u.three_prime.is_ok(),
+            "∪ ({order}): tier 3′: {:?}",
             u.three_prime
         );
         let i = built(topo::intersect(x, y, tol), nodes, &format!("∩ ({order})"));

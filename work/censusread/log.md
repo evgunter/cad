@@ -19,3 +19,4 @@
   and `a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`
   move to REACHHOLD at P0, as one unit: the census at the Boolean's door
   waits on them.
+- 2026-12-23 (from EMBEDGATE, `embedgate/joined-across-a-seam`): `link/second_order.rs` gains `joined`, which `rest::one_material_tangent` reads a tangent link through: two sectors of one surface key and sense are one where another sheet runs over the edge between them. `link::Tangent` carries the key, set in `census::tangent_sectors`. Two rows filed here: `two-whole-tangent-planes-on-one-plane-refuse-though-their-bends-part-them` and `a-planar-piece-in-band-refuses-a-self-touch-its-sectors-read`.
