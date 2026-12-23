@@ -2273,3 +2273,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 ## 2026-12-23 21:59Z: PR 10159's author reports
 
 - **PR 10159** (a claim on a volume states its tolerance), frozen at `2bc0b9ed40f`: the author's list is in, on the PR. Green but for its two one-line reds, held for the fix pass, and main's. One mutant survives: a spline's parts without their tilt term, which a looser charge covers. Owed: the four tilted cuts on the next merge with main. The review goes on.
+
+## 2026-12-23 22:07Z: PR 10159's review, and its fix pass
+
+- **PR 10159's review** (51 minutes): approve with fixes, 19 mutants, no body on which δ is short. What it found: on a body read by quadrature the tolerance that an undetermined claim is told is not the least, as `[tolerance.measure]` promises (a lofted rod is told 3.705e-9 m³ and holds with 0.75 of it); and two terms of δ are pinned by no row.
+- **Ruled**: the code meets the clause, and the clause stays. Once a claim is known to be undetermined, the walk goes on refining for the number alone, until the bracket is a sixteenth of δ or the budget ends. The ε that a refusal offers is checked by reading δ at it, in place of an argument that does not hold for a spline's poles. Probes that only steer the walk leave the log. The author times the rod before and after, and asks first if the number costs more than the verdict.
