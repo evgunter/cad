@@ -349,6 +349,16 @@ pub fn gallery_ring_at(tol: Tol) -> String {
 
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
+/// **The Boolean tool's commit of `spec`**: the op it offers, carrying
+/// the placements its control names
+/// ([`viewer::session::DocSession::combine_offer`]).
+pub fn named(session: &DocSession, spec: viewer::session::BooleanSpec) -> SessionOp {
+    session
+        .combine_offer(&spec)
+        .op
+        .unwrap_or_else(|refusal| panic!("the combine is offered: {refusal}"))
+}
+
 /// **Perform one authoring op and answer the node it made**
 /// (`OpOutcome::made`), holding the session's contract on the rest of
 /// the action: every other edit inserts what the node is made of or

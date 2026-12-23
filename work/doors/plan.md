@@ -76,9 +76,7 @@ AUTHOR's, inherited unchanged by both halves: no duals; a style review
 (`docs/prompts/reviewer-style-lane.md`) plus a second correctness
 reviewer on any unit whose failure mode is a confident wrong picture or
 a node quietly not what the author drew, and a re-verify on each fix
-pass. E and prose rows take the orchestrator's read. No A/B row while
-the account's Fable budget is spent (`docs/MODEL-AB-LOG.md`); the band
-stays claimed and unspent.
+pass. E and prose rows take the orchestrator's read.
 
 ## Exit shape
 

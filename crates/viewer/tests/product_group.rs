@@ -837,6 +837,7 @@ fn a_family_with_a_member_united_stays_the_plates_group() {
     let united = common::session_insert(
         &mut session,
         SessionOp::AddBoolean {
+            relates: Vec::new(),
             spec: viewer::session::BooleanSpec::Union(vec![
                 pncad::document::BodyRead::plain(Operand::Node(plate)),
                 pncad::document::BodyRead::indexed(
@@ -1651,6 +1652,7 @@ fn a_member_that_became_another_is_replaced_in_place() {
                 session.pump();
                 (
                     SessionOp::AddBoolean {
+                        relates: Vec::new(),
                         spec: BooleanSpec::Subtract {
                             from: BodyRead::plain(Operand::Node(plate)),
                             tool: vec![BodyRead::plain(Operand::Node(tool))],

@@ -316,6 +316,7 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
             5 => {
                 let other = pick(&mut rng, &bodies);
                 (other != any).then(|| SessionOp::AddBoolean {
+                    relates: Vec::new(),
                     spec: BooleanSpec::Union(vec![any.into(), other.into()]),
                 })
             }
@@ -323,6 +324,7 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
             7 => {
                 let other = pick(&mut rng, &bodies);
                 (other != any).then(|| SessionOp::AddBoolean {
+                    relates: Vec::new(),
                     spec: BooleanSpec::Subtract {
                         from: any.into(),
                         tool: vec![other.into()],

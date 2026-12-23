@@ -249,6 +249,7 @@ fn two_bodies_made_from_one_mated_body_are_not_a_group() {
     let cut = did(
         &mut session,
         SessionOp::AddBoolean {
+            relates: Vec::new(),
             spec: viewer::session::BooleanSpec::Subtract {
                 from: plate.into(),
                 tool: vec![copy.into()],

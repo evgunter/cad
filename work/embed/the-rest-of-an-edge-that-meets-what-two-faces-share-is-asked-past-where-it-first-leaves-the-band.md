@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-14
 priority: P1
 branch: embed/rest-ask-wired
-blocked_on: [a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
+blocked_on: [a-rests-head-stops-at-the-vertex-where-it-leaves-the-face-beside-an-ellipse-or-spline-edge, a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim, the-rest-ask-at-box-scalars-needs-the-edge-read-correlated-with-the-other-faces-carrier]
 ---
 
 

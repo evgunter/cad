@@ -859,21 +859,6 @@ impl DocSession {
             })
     }
 
-    /// Whether the creation once per member a refused seat offers would
-    /// be recorded: read once, as the refusal is made, since the refusal
-    /// carries the offer.
-    pub(super) fn each_member_lands(&self, each: &super::EachMember) -> bool {
-        let Ok(creating) = self.each_member(each.clone()) else {
-            return false;
-        };
-        let mut run = Recording::start(self.committed_doc(), self.tol);
-        creating(&mut run, &|_| false).is_ok()
-            && run.finish().is_ok_and(|staged| {
-                !staged.edits.is_empty()
-                    && pncad::workspace::Version::of(&staged.doc, self.tol).is_ok()
-            })
-    }
-
     /// **An act of the product's door, performed**: staged, recorded as
     /// one undo, and every pick held outside the document followed where
     /// it moved a name.

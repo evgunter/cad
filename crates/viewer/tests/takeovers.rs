@@ -169,12 +169,14 @@ fn takeovers(
             "boss combined onto the top",
             SessionOp::AddBoolean {
                 spec: viewer::session::BooleanSpec::Union(vec![block.into(), boss.into()]),
+                relates: Vec::new(),
             },
         ),
         (
             "union",
             SessionOp::AddBoolean {
                 spec: viewer::session::BooleanSpec::Union(vec![block.into(), block.into()]),
+                relates: Vec::new(),
             },
         ),
         ("split", split_at_half_height(session, block)),
@@ -1329,6 +1331,7 @@ fn a_combine_with_its_own_earlier_half_keeps_the_mate() {
         &mut session,
         SessionOp::AddBoolean {
             spec: viewer::session::BooleanSpec::Union(vec![block.into(), above.into()]),
+            relates: Vec::new(),
         },
     );
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
