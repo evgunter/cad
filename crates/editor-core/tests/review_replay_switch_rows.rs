@@ -85,8 +85,31 @@ fn a_dual_builds_refusals_are_its_plain_builds_finding_for_finding() {
 /// **At an `Interval` base too**: `Dual<Interval>` bound to no record
 /// stands where `Interval` stands at every node, refusals whole. Red if a
 /// dual over a box scalar refuses, or builds, where its base does not.
+///
+/// **Pinned red at ε 1e-12**: `path_sweeps`' turn refuses at both
+/// scalars, `Interval` at leg 2's edge description and the dual, whose
+/// same reading passes, at its finish
+/// (`work/boxfinish/a-dual-over-interval-passes-a-described-edge-its-base-refuses-in-band-at-1e-12.md`).
 #[test]
 fn a_dual_over_interval_stands_where_interval_stands() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-12],
+        "a dual over Interval stands where Interval stands",
+        &[
+            "parts from Interval at 1 nodes",
+            "path_sweeps",
+            "base refused PathSweep(Build { place: Some(Leg { leg: 2 })",
+            "Escalated { check: MappedSource",
+            "Enclosure { lo: 0.0, hi: 1.0140788532468717e-12",
+            "dual refused PathSweep(Build { place: None, source: NotFinished",
+            "predicate: Some(\"pcurve_envelope\")",
+        ],
+        a_dual_over_interval_stands_where_interval_stands_row,
+    );
+}
+
+fn a_dual_over_interval_stands_where_interval_stands_row() {
     let tol = Tol::witness();
     let opts = EvalOptions::default();
     let mut nodes = 0usize;

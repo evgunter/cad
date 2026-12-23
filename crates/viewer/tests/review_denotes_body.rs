@@ -123,7 +123,10 @@ fn a_pattern_read_whole_at_the_boolean_seats() {
     let pattern = w.pattern;
     let run = |spec: BooleanSpec| {
         let mut s = common::inline_without_door(w.doc.clone(), tol);
-        let out = s.perform(SessionOp::AddBoolean { spec });
+        let out = s.perform(SessionOp::AddBoolean {
+            spec,
+            relates: Vec::new(),
+        });
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let made = out.made.expect("a boolean");
         s.pump();

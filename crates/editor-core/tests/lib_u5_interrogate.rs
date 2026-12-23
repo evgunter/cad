@@ -578,9 +578,9 @@ fn sweep_the_corpus_for_body_index_rungs() -> BodyIndexSweep {
 /// rung is welded, the enum inside it is not.
 ///
 /// **The two rungs this does not drive, measured rather than argued**
-/// (`memories/refusal-text-is-not-cause.md`: "the arm looks
-/// unreachable" is a claim about a call graph, so the doors were run
-/// and their payloads read rather than their callers grepped).
+/// ("the arm looks unreachable" is a claim about a call graph, so the
+/// doors were run and their payloads read rather than their callers
+/// grepped).
 ///
 /// Both are raised by `interrogate::output_body`, and a read door
 /// reaches it with the NAME TABLE's own body index — emission's, never
