@@ -490,14 +490,20 @@ fn a_period_moved_seam_column_is_its_other_end() {
             let period = Period::of_domain(f(lo), f(hi));
             let held = |image: &Pcurve<T>| image.held_line().expect("a column").line.value;
             let seam = Pcurve::iso_column(f(lo), (T::zero(), T::one()), (T::zero(), T::one()));
-            let lifted = seam.shift_branch(1, period);
+            let lifted = seam
+                .shift_branch(1, period)
+                .expect("a closed form takes the map");
             assert_eq!(
                 point(held(&lifted)),
                 Some(hi),
                 "{scalar} [{lo}, {hi}]: the seam lifted one period is the other end"
             );
             assert_eq!(
-                point(held(&lifted.shift_branch(-1, period))),
+                point(held(
+                    &lifted
+                        .shift_branch(-1, period)
+                        .expect("a closed form takes the map")
+                )),
                 Some(lo),
                 "{scalar} [{lo}, {hi}]: and lifted back is the end it started at"
             );
@@ -505,7 +511,11 @@ fn a_period_moved_seam_column_is_its_other_end() {
             // the other end by its own offset.
             let inside = f64::from_bits(lo.to_bits() + 1);
             let near = Pcurve::iso_column(f(inside), (T::zero(), T::one()), (T::zero(), T::one()));
-            let moved = held(&near.shift_branch(1, period));
+            let moved = held(
+                &near
+                    .shift_branch(1, period)
+                    .expect("a closed form takes the map"),
+            );
             let want = f(hi) + (f(inside) - f(lo));
             assert_eq!(
                 (moved.lo(), moved.hi()),
@@ -516,7 +526,9 @@ fn a_period_moved_seam_column_is_its_other_end() {
             // A row's line is not the channel moved: its map's origin
             // takes the period as a length.
             let row = Pcurve::iso_row(f(0.5), (f(lo), f(hi)), (T::zero(), T::one()));
-            let lifted = row.shift_branch(1, period);
+            let lifted = row
+                .shift_branch(1, period)
+                .expect("a closed form takes the map");
             assert_eq!(
                 point(held(&lifted)),
                 Some(0.5),

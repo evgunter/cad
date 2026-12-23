@@ -1,19 +1,19 @@
 # CAD Kernel (name pending)
 
-A B-rep solid-modeling kernel in Rust: author exact solids, ask them
-questions, and export them as STEP or STL. There is a GUI to model in, and a
-library — Rust or Python — underneath it. The library is the product and the
-GUI is a thin client over it: every operation the GUI performs is itself API,
-callable from your own program with no renderer present.
+A solid modeller in Rust. You describe exact solids, ask questions about
+them, and export them as STEP or STL. The library is the product, and
+can be used from Rust or from Python. The GUI is a thin client over it:
+whatever the GUI does, your own program can do through the same API,
+with no window open.
 
-The kernel **refuses rather than guesses**. When two faces coincide and you
-have not said they coincide, when a fillet has no corner to sit in, when a
-profile crosses itself — it returns a typed error naming what it would have
-had to assume, instead of quietly producing something plausible.
+**The kernel refuses rather than guesses.** When a fillet has no corner
+to sit in, a profile crosses itself, or two faces are too close to call
+apart and too far apart to call one, it returns a typed error that says
+what it could not decide. It does not return something merely plausible.
 
 Nothing is published to crates.io or PyPI yet, so build from source. The
-project name is still pending; `pncad` appears throughout as a deliberately
-greppable placeholder for it.
+project has no name yet either. `pncad` is a placeholder, chosen to be
+easy to search for.
 
 ## The GUI
 
@@ -24,24 +24,20 @@ $ cargo run -p viewer --features app -- document.pncad     # open one
 
 ![The viewer](demos/renders-gui/montage-gui.png)
 
-Add datums and profiles, extrude and revolve them, boolean and split bodies,
-blend a set of edges, pattern and transform; hang the whole part off document
-parameters and watch it recompute when you edit one. Assemblies are a
-workspace of pinned part documents, instances of them, and mates solved
-between them, with a gate that says the result really meets at rest.
+Draw profiles, extrude and revolve them, combine and split bodies, round
+their edges, and repeat a body in a pattern. Drive the part from named
+parameters, and watch it rebuild when you edit one. An assembly places
+copies of other documents with mates, and checks whether they collide.
 
-Passing a document on the command line is also how you open one on a system
-with no file-chooser backend installed — the `Open…` dialog needs one, the
-argument does not. Mouse bindings, that backend and the font prerequisites on
-Linux and WSL, and how to drive the app headless are in
-[`crates/viewer/README.md`](crates/viewer/README.md).
+[`crates/viewer/README.md`](crates/viewer/README.md) has the mouse
+bindings, what Linux and WSL need installed for the file dialog and the
+fonts, and how to run the app with no screen. Naming the document on the
+command line needs no file dialog.
 
 ## The demos
 
-The tour builds every example model through the public API, narrates what it
-did — operations used, topology census and genus, validation tiers passed,
-exact-vs-meshed mass properties — and exports each one as binary STL and
-AP214 STEP:
+The tour builds every example model through the public API, says what it
+did, checks each result, and exports it as STL and STEP:
 
 ```console
 $ cd demos/tour
@@ -51,36 +47,32 @@ $ cargo run --release -- gallery ../out/gallery  # the same scenes as .pncad doc
 
 ![The demo corpus](demos/renders/montage.png)
 
-The gallery writes `.pncad` files the GUI opens, so it is also the quickest
-way to get something real on screen. The pictures above are rendered and
-committed by CI rather than built locally;
-[`demos/README.md`](demos/README.md) is that lane, and
-[`docs/guide/examples.md`](docs/guide/examples.md) maps every demo to what it
-demonstrates.
+The gallery writes files that the GUI opens, so it is a quick way to get
+something real on screen.
+[`docs/guide/examples.md`](docs/guide/examples.md) says what each demo
+shows, and [`demos/README.md`](demos/README.md) how the pictures are
+made.
 
 ## Using it as a library
 
-**[`docs/GUIDE.md`](docs/GUIDE.md)** is the guide: a quickstart for Rust and
-for Python, then the canonical journey — author, validate, measure,
-tessellate, cross-check, export — worked in both languages.
+Start with **[`docs/GUIDE.md`](docs/GUIDE.md)**. It goes from a first
+model to an exported file, in both languages. Four pages go further:
 
-- [`docs/guide/fail-loud.md`](docs/guide/fail-loud.md) — the refusals: what
-  they look like, and how to read one.
-- [`docs/guide/selecting.md`](docs/guide/selecting.md) — naming and selecting
-  entities, so a later step can refer to a face or an edge.
-- [`docs/guide/meshing.md`](docs/guide/meshing.md) — tessellation, the
-  cross-check against the exact measure, and STL.
-- [`docs/guide/assembly.md`](docs/guide/assembly.md) — workspaces, instances,
-  mates, and the at-rest gate.
+- [`docs/guide/fail-loud.md`](docs/guide/fail-loud.md): the refusals,
+  and how to read one.
+- [`docs/guide/selecting.md`](docs/guide/selecting.md): naming a face or
+  an edge, so that a later step can refer to it.
+- [`docs/guide/meshing.md`](docs/guide/meshing.md): meshes, checking
+  one, and STL.
+- [`docs/guide/assembly.md`](docs/guide/assembly.md): parts, instances
+  and mates.
 
-From Rust, depend on the façade crate `pncad` and nothing else: it re-exports
-every kernel crate as a module and offers a curated prelude, including the
-payload types inside error enums. The Python package is the same kernel
-through PyO3 — see
+From Rust, depend on the one crate `pncad`, which re-exports the rest.
+For Python, see
 [`crates/pncad-py/README.md`](crates/pncad-py/README.md).
 
-The design contract — decisions, layering, and the open questions, the naming
-one among them — is [`docs/DESIGN.md`](docs/DESIGN.md).
+The design, and what is still open in it, is
+[`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Working on the kernel
 
@@ -91,29 +83,11 @@ $ ./crates/pncad-py/run-python-tests.sh        # build and exercise the bindings
 $ ./scripts/doc-gate.sh                        # the rustdoc gate (all 8 cargo roots, minutes)
 ```
 
-Check documentation with that gate rather than with a bare `cargo doc`. It
-documents every cargo root at `--all-features` — with one standing exception
-its header names and argues, `interval-transcendentals` at default features,
-and a second under `--skip-viewer-toolkit`, which puts `viewer` at default
-features too — and then re-reads every root that has a
-`#[cfg(not(feature = …))]` half at `--no-default-features`. Three passes over
-eight roots is a minutes-long run rather than a seconds-long one, which is why
-it is what nightly CI runs and not something for a tight edit loop.
-
-A plain `cargo doc -D warnings` runs default features instead, and there prose
-that links to a feature-gated item cannot resolve, so rustdoc reports correct
-links as broken. `SweepStrategy::Idealized` in `topo`'s boolean prose is the
-live case: over this workspace's public items at default features there are 22
-such sites, in `geom-core`, `editor-core` and `topo`, read 2026-09-04. You will
-see fewer than that in one invocation, because cargo stops scheduling after the
-first unit fails; `--keep-going` shows them all. A red there is usually your
-feature selection, not the tree. (The gate's header carries its own count of
-the same prose, under its own selection — which adds `--document-private-items`
-and so is the larger number. Two populations, not two copies of one.)
-
-The header also carries the whole argument, including the one blind spot the
-gate accepts rather than closes: a broken link written *inside* a
-`#[cfg(not(feature = …))]` half is reported by nothing, on any tier.
+Check documentation with that gate, and not with a plain `cargo doc`. A
+plain run leaves out the optional features, so it reports a correct link
+to an optional item as broken. The gate builds with the features on, for
+every root but one. Its header says what each pass covers, and the one
+kind of broken link that it cannot see.
 
 ## License
 
@@ -130,5 +104,5 @@ at your option.
 
 Unless you explicitly state otherwise, any contribution intentionally
 submitted for inclusion in the work by you, as defined in the Apache-2.0
-license, shall be dual licensed as above, without any additional terms or
-conditions.
+license, shall be dual licensed as above, without any additional terms
+or conditions.

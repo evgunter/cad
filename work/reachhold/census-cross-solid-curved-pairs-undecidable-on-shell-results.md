@@ -614,3 +614,27 @@ Test bodies the designers left: the spool (two discs on a round waist
 through a slab with no hole, discs seated on the slab) and its twin with
 the hole; a block seated across a groove one to two bands wide; two
 seated blocks buried together in a third solid.
+
+## 2026-12-23 — measured: which touches, and in what order (REACHHOLD)
+
+`analysis/reachhold/cross-solid/summary.md` on branch
+`reachhold/measure-cross-solid`, main `87e0a5610`, default ε. Counts are
+results the census leaves `CensusUndecidable`; the kind of touch is a
+script's numeric reading of the dumped body. "Slow" is a part of sweep's
+slow set, in name order, so not a sample.
+
+| what the two solids share | `ci` | slow | what the build needs |
+|---|---|---|---|
+| a tangent line through both faces' interiors, face–face record | 58 | 327 | a tie reading for a tangent line: none exists |
+| a line, an edge of each on it, recorded | 22 | 14 | the edge–edge tie, asked across solids |
+| a line, one side's edge in the other's face, only its ends recorded | 11 | 10 | the record first (`a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`) |
+| a line, one side's edge in the other's face, recorded | 7 | 18 | the edge–face tie |
+| points, recorded | 7 | 92 | the point ties |
+| a circle | 1 | 55 | the record for a shared rim (HELDRECORDS), and a ball on a torus |
+| several curves, a point key alone, two cones at one apex | 0 | 20 | |
+| nothing: apart, or in band | 4 | 15 | the separations the walk keeps |
+
+So the tangent line comes first: over half of the `ci` set and of the slow
+part. Most undecidable face pairs (467 of 575 in `ci`) are neighbours
+meeting only at an end point of the touch, not the tangent pair itself, so
+a reading of the tangent pair alone moves few results.

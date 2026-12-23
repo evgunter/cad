@@ -271,7 +271,7 @@ pub(crate) fn every_offered_assertion_quiets(what: &str, doc: &ProfileDoc) -> us
                 !said.contains("assert") && !refuses_at_error(&report, found),
                 "{what}: a finding carrying no assertion offers none and never refuses: {said}"
             );
-            unoffered.push((found.subject, row));
+            unoffered.push((found.subject.clone(), row));
             continue;
         };
         let claim = quieting.said(by);
@@ -292,7 +292,7 @@ pub(crate) fn every_offered_assertion_quiets(what: &str, doc: &ProfileDoc) -> us
                 assertion
             }
         };
-        offered.push((found.subject, row, claim, assertion));
+        offered.push((found.subject.clone(), row, claim, assertion));
     }
     let mut written = 0;
     for (_, row) in &unoffered {
@@ -333,7 +333,7 @@ pub(crate) fn every_offered_assertion_quiets(what: &str, doc: &ProfileDoc) -> us
         );
     }
     for (subject, row, claim, assertion) in &offered {
-        for found in found_now(*subject, row) {
+        for found in found_now(subject.clone(), row) {
             assert_eq!(
                 found.quiet,
                 Some(*assertion),
@@ -348,7 +348,7 @@ pub(crate) fn every_offered_assertion_quiets(what: &str, doc: &ProfileDoc) -> us
         }
     }
     for (subject, row) in &unoffered {
-        for found in found_now(*subject, row) {
+        for found in found_now(subject.clone(), row) {
             if let Some(quiet) = found.quiet {
                 assert!(
                     !verdicts(&ev, quiet).iter().all(|&holds| holds),

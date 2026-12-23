@@ -58,7 +58,7 @@ use crate::names::{EntityKey, EntityRef, Entry, NameTable, StableName};
 use crate::node::{Node, RecipeNodeId};
 use crate::product::{GatheredCopy, Product};
 
-use super::quieting::{OpposedPair, Quieting, QuietingRef, Reference};
+use super::quieting::{CountedBody, OpposedPair, Quieting, QuietingRef, Reference};
 
 mod carried;
 
@@ -562,7 +562,7 @@ impl Saying {
         kind: Option<crate::VarKind>,
     ) -> bool {
         let posed = match &r.0 {
-            Reference::Read(_) => true,
+            Reference::Read(_) | Reference::Body(_) => true,
             Reference::Entity { pose, .. } => *pose == kind,
         };
         posed && cell_of(doc, r, at).reads(doc, &self.cells[i])
@@ -746,7 +746,9 @@ fn cell_of<P: crate::ProfilePayload>(
     at: &crate::names::MemberAt,
 ) -> RowCell {
     match &r.0 {
-        Reference::Read(var) => RowCell::Tool(*var),
+        // A body is no cell of a row: it is read as a tool, which a row's
+        // cell is never one of by a body's variable.
+        Reference::Read(_) | Reference::Body(_) => RowCell::Tool(r.read()),
         Reference::Entity { read, name, .. } => {
             RowCell::Entity(*read, member_name(doc, *read, name, at))
         }
@@ -949,6 +951,63 @@ pub(crate) fn saying_of(
     saying(row).map(|said| (said.verbs, said.poses))
 }
 
+/// **An assertion that relates one measure's output to a bound**, read as
+/// written: which assertions speak for a measure is decided here alone,
+/// whatever the measure and whatever their verdict. Written with the
+/// measure on the right, `2 = solids(x)`, it is the same claim turned
+/// round: the relation and the bound are the measure's either way.
+pub(super) struct Related<'a> {
+    pub(super) id: RecipeNodeId,
+    pub(super) relation: AssertionRelation,
+    pub(super) bound: VarId,
+    pub(super) primitive: &'a MeasurePrimitive<VarId>,
+    /// Whether the measure is written on the right, where a verdict's
+    /// `measured` is the bound.
+    turned: bool,
+}
+
+/// Every [`Related`] of `doc`, in document order: a `Claim::Value` one
+/// side of which is a measure's output itself, the left where both are.
+pub(super) fn related<P>(doc: &Doc<P>) -> impl Iterator<Item = Related<'_>> {
+    doc.ids().into_iter().filter_map(move |id| {
+        let Some(Node::Assertion(crate::measure::Claim::Value {
+            value,
+            relation,
+            bound,
+        })) = doc.node(id)
+        else {
+            return None;
+        };
+        let measure = |side: VarId| match doc.defined_by(side)? {
+            (measure, 0) => match doc.node(measure)? {
+                Node::Measure { primitive } => Some(primitive),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(primitive) = measure(*value) {
+            return Some(Related {
+                id,
+                relation: *relation,
+                bound: *bound,
+                primitive,
+                turned: false,
+            });
+        }
+        Some(Related {
+            id,
+            relation: match relation {
+                AssertionRelation::AtLeast => AssertionRelation::AtMost,
+                AssertionRelation::AtMost => AssertionRelation::AtLeast,
+                AssertionRelation::Equal => AssertionRelation::Equal,
+            },
+            bound: *value,
+            primitive: measure(*bound)?,
+            turned: true,
+        })
+    })
+}
+
 /// **A holding assertion that reads a `Gap`'s or a `Distance`'s output
 /// directly**, the preamble both halves of the quieting rule share: the
 /// assertion, its relation, the measure's verb and two references, and
@@ -977,48 +1036,34 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
     evaluation: &'a Evaluation<T>,
 ) -> impl Iterator<Item = HoldingMeasure<'a, T>> + 'a {
     use crate::measure::PairMeasure as M;
-    doc.ids()
-        .into_iter()
-        .flat_map(move |id| {
-            let Some(Node::Assertion(crate::measure::Claim::Value {
-                value, relation, ..
-            })) = doc.node(id)
-            else {
-                return None;
-            };
-            let (measure, 0) = doc.var(*value).and_then(|v| v.def().output())? else {
-                return None;
-            };
-            let (verb, a, b) = match doc.node(measure) {
-                Some(Node::Measure {
-                    primitive: MeasurePrimitive::Gap { outer, inner },
-                }) => (M::Gap, *outer, *inner),
-                Some(Node::Measure {
-                    primitive: MeasurePrimitive::Distance { a, b },
-                }) => (M::Distance, *a, *b),
+    related(doc)
+        .flat_map(move |related| {
+            let Related {
+                id,
+                relation,
+                primitive,
+                turned,
+                ..
+            } = related;
+            let (verb, a, b) = match primitive {
+                MeasurePrimitive::Gap { outer, inner } => (M::Gap, *outer, *inner),
+                MeasurePrimitive::Distance { a, b } => (M::Distance, *a, *b),
                 _ => return None,
             };
             // A per-member assertion holds at each member, its family no
             // one value (D10 `[repetition]`).
-            let result = evaluation.result(id)?;
-            let members: Vec<(crate::names::MemberAt, &'a ValuePayload<T>)> =
-                match (result.members(), result.value()) {
-                    (Some(family), _) => family
-                        .members
-                        .iter()
-                        .map(|(values, member)| (family.member_at(values), &member.payload))
-                        .collect(),
-                    (None, Some(value)) => vec![(Vec::new(), &value.payload)],
-                    (None, None) => return None,
-                };
-            Some(members.into_iter().filter_map(move |(at, payload)| {
-                let ValuePayload::Assertion(AssertionVerdict::Holds { bound, .. }) = payload else {
+            let members = super::pieces::members(evaluation.result(id)?);
+            Some(members.into_iter().filter_map(move |(at, value)| {
+                let ValuePayload::Assertion(AssertionVerdict::Holds { measured, bound }) =
+                    &value.payload
+                else {
                     return None;
                 };
+                let bound = if turned { measured } else { bound };
                 Some(HoldingMeasure {
                     id,
                     at,
-                    relation: *relation,
+                    relation,
                     verb,
                     a,
                     b,
@@ -1030,43 +1075,145 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
 }
 
 /// **The assertion in `doc` that already says `claim`**, verdict
-/// aside: a `Claim::Value` relating a measure of `claim`'s verb to zero
-/// by its relation, whose two references read, in order, as
-/// `claim`'s ([`reference()`]). `None` where none does.
+/// aside: a `Claim::Value` relating a measure of `claim`'s verb to its
+/// bound by its relation, whose references read, in order, as `claim`'s
+/// ([`reference()`]; a counted body as [`counted()`] reads it, or a copy
+/// of it, or its whole family). `None` where none does.
 pub(crate) fn asserted<P: crate::ProfilePayload>(
     doc: &Doc<P>,
     claim: &Quieting,
 ) -> Option<RecipeNodeId> {
-    doc.ids().into_iter().find(|&id| {
-        let Some(Node::Assertion(crate::measure::Claim::Value {
-            value,
-            relation,
-            bound,
-        })) = doc.node(id)
-        else {
-            return false;
-        };
-        let Some((measure, 0)) = doc.var(*value).and_then(|v| v.def().output()) else {
-            return false;
-        };
-        let Some(Node::Measure { primitive }) = doc.node(measure) else {
-            return false;
-        };
-        let crate::measure::MeasureReads::Pair {
-            measure: verb,
-            refs: [&a, &b],
-        } = primitive.reads()
-        else {
-            return false;
-        };
-        let [ra, rb] = claim.references();
-        verb == claim.measure()
-            && *relation == Quieting::RELATION
-            && doc.var(*bound).is_some_and(
+    use crate::measure::MeasureReads;
+    let says = |held: &Related<'_>| {
+        let primitive = held.primitive;
+        let bounded = match primitive.reads() {
+            MeasureReads::Pair { .. } => doc.var(held.bound).is_some_and(
                 |var| matches!(var.def(), crate::var::VarDef::Defined(zero) if zero.is_zero()),
-            )
-            && reference(doc, a).contains(ra)
-            && reference(doc, b).contains(rb)
+            ),
+            MeasureReads::Solids { .. } => {
+                crate::expr::eval_var_count(held.bound, &doc.var_env::<f64>())
+                    == Ok(i64::from(claim.bound()))
+            }
+        };
+        let reads = |(&var, r): (&VarId, &QuietingRef)| match primitive.reads() {
+            MeasureReads::Pair { .. } => reference(doc, var).contains(r),
+            MeasureReads::Solids { .. } => (bodies(doc, var).zip(r.counted()))
+                .is_some_and(|(held, of)| held.covers(&copied(doc, of.clone()))),
+        };
+        primitive.kind() == claim.measure()
+            && held.relation == Quieting::RELATION
+            && bounded
+            && primitive
+                .refs()
+                .into_iter()
+                .zip(claim.references())
+                .all(reads)
+    };
+    related(doc).find(says).map(|held| held.id)
+}
+
+/// **An assertion in `doc` that counts the body `claim` does and does not
+/// say it** ([`asserted`] answers one that does), read off the document
+/// alone: an equality over that body, a copy of it or a member of its
+/// family, or an inequality the count `claim` found fails. A claim is
+/// minted only where there is none, so one was written since. `None` for
+/// a claim that counts nothing.
+pub(crate) fn counted_since<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    claim: &Quieting,
+) -> Option<RecipeNodeId> {
+    let references = claim.references();
+    let [of] = references.as_slice() else {
+        return None;
+    };
+    let of = copied(doc, of.counted()?.clone());
+    let found = i64::from(claim.bound());
+    let env = doc.var_env::<f64>();
+    related(doc)
+        .find(|held| {
+            let MeasurePrimitive::Solids { of: var } = held.primitive else {
+                return false;
+            };
+            let fails = |fails: fn(i64, i64) -> bool| {
+                crate::expr::eval_var_count(held.bound, &env).is_ok_and(|bound| fails(found, bound))
+            };
+            bodies(doc, *var).is_some_and(|held| held.covers(&of) || of.covers(&held))
+                && match held.relation {
+                    AssertionRelation::Equal => true,
+                    AssertionRelation::AtLeast => fails(|found, bound| found < bound),
+                    AssertionRelation::AtMost => fails(|found, bound| found > bound),
+                }
+        })
+        .map(|held| held.id)
+}
+
+/// [`counted()`], of the body itself where the one read is a copy.
+fn bodies<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Option<CountedBody> {
+    counted(doc, var).map(|body| copied(doc, body))
+}
+
+/// **The body `body` copies**, itself where it copies none, read off the
+/// recipe: through every placement and mirror image, each member of a
+/// family the member it is made from. The checks' walk reads the same of
+/// an evaluation (`Walk::copied`); where the recipe alone does not say
+/// which member a copy is of, the copy stands for itself.
+fn copied<P: crate::ProfilePayload>(doc: &Doc<P>, mut body: CountedBody) -> CountedBody {
+    while let Some(source) = copied_from(doc, &body) {
+        body = source;
+    }
+    body
+}
+
+/// One step of [`copied`].
+fn copied_from<P: crate::ProfilePayload>(doc: &Doc<P>, body: &CountedBody) -> Option<CountedBody> {
+    let source = match doc.node(doc.operation_of(body.read)?)? {
+        Node::Place { source, .. } => source,
+        Node::Mirror { body, .. } => body,
+        _ => return None,
+    };
+    let through = doc.through_sources(source.read);
+    let (read, at) = if through.is_indexed() {
+        (doc.source_root(through.read)?, through.at.clone())
+    } else {
+        (through.read, source.at.clone())
+    };
+    if doc.pick_path(read).is_some() {
+        return None;
+    }
+    let own = doc.var_reach(body.read).chain()?.to_vec();
+    let at = if at.is_empty() {
+        doc.var_reach(read).chain()?.to_vec()
+    } else {
+        at
+    };
+    // Every member of the copy, of every member of what it copies.
+    let member = if body.member.is_empty() && !at.is_empty() && at.iter().all(|i| own.contains(i)) {
+        Vec::new()
+    } else {
+        at.iter()
+            .map(|&index| match own.iter().position(|&held| held == index) {
+                Some(place) => body.member.get(place).copied(),
+                None => u32::try_from(crate::edit::written_count(doc, index)?).ok(),
+            })
+            .collect::<Option<_>>()?
+    };
+    Some(CountedBody { read, member })
+}
+
+/// **The body a measure's read `var` counts**: the body read plainly, a
+/// family member for member where it is read at its binder's own key
+/// ([`Doc::reads_own_member`]), or the one member written index values
+/// name. `None` for a member an expression picks.
+pub(super) fn counted<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Option<CountedBody> {
+    let body = doc.through_sources(var);
+    let member = if !body.is_indexed() || doc.reads_own_member(&body) {
+        Vec::new()
+    } else {
+        crate::edit::written_member(doc, &body)?
+    };
+    Some(CountedBody {
+        read: body.read,
+        member,
     })
 }
 
