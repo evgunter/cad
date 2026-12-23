@@ -6,6 +6,8 @@
 //! is the edits alone ([`apply_replayed`]): pure over the log (spec
 //! D7), and never a solve.
 
+use std::collections::BTreeSet;
+
 use crate::appearance::{Attr, AttrKind};
 use crate::distribution::{Distribution, DistributionFault};
 use crate::doc::Reader;
@@ -1020,6 +1022,8 @@ struct Lowering {
     /// Whether the edit minted a defined variable, whose expansion the
     /// bound is asked of when the lowering closes.
     defined: core::cell::Cell<bool>,
+    /// The deleted variables that a formula may read ([`deleted_reads`]).
+    kept: BTreeSet<VarId>,
 }
 
 impl Lowering {
@@ -1028,6 +1032,15 @@ impl Lowering {
         Self {
             fresh: Vec::new(),
             defined: core::cell::Cell::new(false),
+            kept: BTreeSet::new(),
+        }
+    }
+
+    /// This lowering, of an edit that writes `node` whole.
+    fn rewriting<P: crate::program::ProfilePayload>(self, doc: &Doc<P>, node: &Node<P>) -> Self {
+        Self {
+            kept: deleted_reads(doc, node),
+            ..self
         }
     }
 
@@ -1112,7 +1125,7 @@ impl Lowering {
         }
         doc.var_read_faults_of(formula.lowered_reads(&|name| doc.lowering_scope(name), &self.fresh))
             .into_iter()
-            .next()
+            .find(|fault| !matches!(fault, VarReadFault::Dead { var } if self.kept.contains(var)))
             .map(SlotFault::Read)
     }
 
@@ -7769,19 +7782,45 @@ fn expansion_refusal<P>(new: &Doc<P>) -> Result<(), EditError> {
     }
 }
 
+/// **The deleted variables that `node` reads as it is written**, by
+/// itself or in a formula. An edit that writes the node whole writes them
+/// again, and is not refused for them: it answers for the reads it adds,
+/// and the evaluation says which argument each of these leaves without a
+/// value.
+fn deleted_reads<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    node: &Node<P>,
+) -> BTreeSet<VarId> {
+    let written = node.written(doc);
+    let reads = written.exprs().into_iter().flat_map(|formula| {
+        doc.var_read_faults_of(formula.lowered_reads(&|name| doc.lowering_scope(name), &[]))
+    });
+    reads
+        .filter_map(|fault| match fault {
+            VarReadFault::Dead { var } => Some(var),
+            VarReadFault::Unminted { .. } | VarReadFault::Kind { .. } => None,
+        })
+        .collect()
+}
+
 /// Validate every slot of a node payload against slot dimensions and
 /// the variable table, keyed as `id` for error reporting.
+/// A read of one of `kept` is not refused ([`deleted_reads`]).
 fn check_node_slots<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     before: &Doc<P>,
     id: RecipeNodeId,
     node: &Node<P>,
+    kept: &BTreeSet<VarId>,
 ) -> Result<(), EditError> {
     // The variable each slot reads, against the table, at the
     // dimension its address fixes (VR4): a variable of another kind is
     // the read's kind fault. The formulas' own dimensions are the
     // lowering's question, asked before it.
     for (slot, var, dim) in node.slot_reads(doc) {
+        if kept.contains(&var) {
+            continue;
+        }
         let reader = Expr::var(var, dim);
         check_reads(
             doc,
@@ -7990,7 +8029,7 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     if matches!(node, Node::World) {
         return Err(EditError::WorldIsUndeletable { node: spoken() });
     }
-    check_node_slots(new, doc, id, node)?;
+    check_node_slots(new, doc, id, node, &BTreeSet::new())?;
     if let Node::Place { source, .. } = node
         && new.source(source.read).is_none()
     {
@@ -10126,7 +10165,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     })
                 })
                 .collect();
-            let lowering = Lowering::start(new, fresh)?;
+            let lowering = match doc.nodes.get(node) {
+                Some(held) => Lowering::start(new, fresh)?.rewriting(doc, held),
+                None => Lowering::start(new, fresh)?,
+            };
             let loops = lower_loops(new, &lowering, doc.spoken(*node), loops)?;
             for &(slot, formula) in &rows {
                 slot_admits(slot, formula)?;
@@ -10152,7 +10194,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             } else {
                 Node::Profile(rewritten)
             };
-            check_node_slots(new, doc, *node, &probe)?;
+            check_node_slots(new, doc, *node, &probe, &lowering.kept)?;
             let (Node::Profile(rewritten) | Node::Path(rewritten)) = &probe else {
                 unreachable!("the probe was built as a profile or path node above")
             };

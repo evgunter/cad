@@ -8,8 +8,9 @@
 use crate::corpus::eval;
 use crate::fixture::{self, insert, len, len2};
 use editor_core::{
-    DocEdit, Formula, LoopProgram, Node, NodeErrorKind, NodeStanding, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId,
+    Dimension, DocEdit, EditError, Formula, FreeVar, LoopProgram, Node, NodeErrorKind,
+    NodeStanding, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, VarDecl,
+    VarId, VarName, apply,
 };
 use geom_core::Tol;
 
@@ -225,4 +226,74 @@ fn an_outline_written_a_step_at_a_time_is_unfinished_until_it_closes() {
     let ev = eval::<f64>(&doc);
     assert!(ev.usable(id).is_ok(), "{:?}", ev.stand(id));
     assert!(!ev.unfinished(id));
+}
+
+/// **A profile that reads a deleted variable is still written to**, by
+/// itself or in a formula: the edit writes that read as it stood, and is
+/// not refused for it. One that adds such a read is.
+#[test]
+fn a_deleted_variable_a_profile_reads_does_not_stop_its_other_steps() {
+    let tol = Tol::witness();
+    let reads = |x: Formula| {
+        let mut steps = three_sides();
+        let LoopProgram::Chain(chain) = &mut steps else {
+            unreachable!("a chain")
+        };
+        chain[1] = ProgramStep::LineTo(ProgramTarget::Point([x, len(0.0)]));
+        steps
+    };
+    let w = |var: VarId| Formula::var(var, Dimension::Length);
+    let sum = |var: VarId| Formula::add(w(var), len(1.0)).expect("two lengths");
+    let spellings: [&dyn Fn(VarId) -> Formula; 2] = [&w, &sum];
+    for spelled in spellings {
+        let (doc, _) = fixture::step(
+            ProfileDoc::empty_derived("outline-held", tol),
+            DocEdit::DeclareVar {
+                name: VarName::from_static("w"),
+                def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 2.0)),
+            },
+        );
+        let var = doc.var_named("w").expect("declared");
+        let profile = |loops| {
+            Node::Profile(ProfileProgram {
+                loops,
+                ids: Vec::new(),
+                on: None,
+            })
+        };
+        let (doc, reader) = insert(doc, profile(vec![reads(spelled(var))]));
+        let (doc, other) = insert(doc, profile(vec![three_sides()]));
+        let (doc, _) = fixture::step(doc, DocEdit::DeleteVar { var: var.into() });
+        let write = |node| {
+            let Some(Node::Profile(program)) = doc.node(node) else {
+                panic!("the profile is a profile")
+            };
+            let mut ids = program.kept_in_place();
+            ids[0].push(None);
+            let mut steps = reads(spelled(var));
+            if let LoopProgram::Chain(chain) = &mut steps {
+                chain.push(to(0.0, 1.0));
+            }
+            let edit = DocEdit::SetProgram {
+                node,
+                loops: vec![steps],
+                ids,
+                fresh: Vec::new(),
+            };
+            apply(&doc, &edit, tol)
+        };
+        let written = write(reader).expect("the read was there").doc;
+        let ev = eval::<f64>(&written);
+        let failure = fixture::own_failure(&ev, reader).expect("nothing gives it a value");
+        assert!(
+            matches!(failure.kind, NodeErrorKind::Expr { .. }),
+            "{:?}",
+            failure.kind
+        );
+        let refused = write(other).expect_err("the read is new here");
+        assert!(
+            matches!(refused, EditError::SlotUnresolvedVar { .. }),
+            "{refused:?}"
+        );
+    }
 }

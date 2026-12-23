@@ -29,6 +29,9 @@ mod driven {
         for press in ["Add", "New profile"].iter().chain(adds) {
             click(&mut d, press);
         }
+        // Off the pane, which gives back the room it holds while pointed at.
+        d.move_to(Pos2::ZERO);
+        d.settle().expect("settles");
         d
     }
 
@@ -358,14 +361,16 @@ mod driven {
     }
 
     /// **A loop that is not closed names `Add step` only while it can be
-    /// pressed**: not under a row that has no verb yet.
+    /// pressed**: not under a row that has no verb yet. The status above
+    /// says that it is not closed, once.
     ///
     /// Red where the sentence names a greyed button.
     #[test]
     fn the_sentence_names_add_step_only_where_it_can_be_pressed() {
         let mut d = profile("steps-named", Vec2::new(1400.0, 1000.0), &["Add path loop"]);
-        const NAMED: &str = "\"Add step\", under its rows, writes the next one";
-        assert!(d.dump().contains("loop 0 is not closed"), "{}", d.dump());
+        const NAMED: &str = "\"Add step\", under loop 0's rows, writes the next one";
+        let open = |d: &Driver| d.dump().matches("loop 0 is not closed").count();
+        assert_eq!(open(&d), 1, "{}", d.dump());
         assert!(!d.dump().contains(NAMED), "{}", d.dump());
         click(&mut d, "pick a verb");
         click(&mut d, "start at");

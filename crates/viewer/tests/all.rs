@@ -209,6 +209,8 @@ mod one_reader_review;
 mod open_on_selection;
 #[path = "open_on_selection_review.rs"]
 mod open_on_selection_review;
+#[path = "outline_held.rs"]
+mod outline_held;
 #[path = "panel_display.rs"]
 mod panel_display;
 #[path = "panel_edits.rs"]

@@ -56,8 +56,8 @@
 use pncad::document::{
     DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData,
     ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId,
-    StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
-    ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
+    StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceSense, ValuePayload, WrittenLoop,
+    WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
 use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Drawn, drawable_prefix, leaving_arcs};
@@ -734,19 +734,6 @@ pub fn programs_written_as(a: &ProfileProgram<Formula>, b: &ProfileProgram<Formu
             (Some(a), Some(b)) => written_as(a, b),
             (a, b) => a.is_none() && b.is_none(),
         })
-}
-
-/// **Where one loop's held steps put a step that lowers against the
-/// pen out of order**: the one judgement the edit and load doors ask
-/// ([`pncad::document::pen_fault`]), over the rows' shapes with values
-/// erased, so the editor holds back exactly what the door would refuse
-/// — a heading along a trace no piece ran onto, a run from a tip with
-/// no pen or the wrong kind of heading, a pen target in a verb that is
-/// no run — and no row's value moves it.
-#[must_use]
-pub fn pen_order(rows: &[HeldStep], loop_: u32) -> Option<TraceRefusal> {
-    let shapes: Vec<StepShape> = rows.iter().map(HeldStep::shape).collect();
-    pncad::document::pen_fault(&shapes, loop_)
 }
 
 /// The targets a step runs to, in field order.

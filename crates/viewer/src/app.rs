@@ -9922,9 +9922,8 @@ mod properties_pane_tests {
 
         /// **Undo clicked from a typed field takes the field back, and
         /// only it.** The click on the toolbar's Undo is what takes the
-        /// field's focus, so the radius was the last change: the undo
-        /// is spent on it before it lands, says so, and the earlier
-        /// label stays.
+        /// field's focus, so the radius was the last change: it lands and
+        /// is undone, the earlier label stays, and Redo brings it back.
         #[test]
         fn undo_clicked_from_a_typed_field_takes_back_the_field() {
             let (mut driven, profile) = plate_open();
@@ -9934,7 +9933,6 @@ mod properties_pane_tests {
             }]);
             driven.settle();
             let steps = driven.app.session.history().len();
-            let state = driven.app.session.history().current();
             type_radius(&mut driven, "0.01");
             driven.click("Undo");
             driven.settle();
@@ -9948,13 +9946,11 @@ mod properties_pane_tests {
                 Some("plinth"),
                 "the label stays"
             );
-            assert_eq!(driven.app.session.history().current(), state);
-            assert_eq!(driven.app.session.history().len(), steps, "no branch");
-            assert!(
-                status(&driven).contains("discarded — undo took them back first"),
-                "said: {}",
-                status(&driven)
-            );
+            assert_eq!(driven.app.session.history().len(), steps + 1);
+            assert_eq!(status(&driven), "", "nothing was let go of");
+            driven.click("Redo");
+            driven.settle();
+            assert_eq!(hole_radius(&driven, profile), Some(0.01), "and back");
         }
 
         /// **Redo clicked from a typed field lands the field first.** A
@@ -23921,12 +23917,12 @@ mod properties_pane_tests {
             );
         }
 
-        /// **A sentence about a held argument names it where it is
-        /// drawn**, and in the document's terms. A leg is inserted ahead
-        /// of the first corner, which is then drawn as step 2; a formula
-        /// over a variable is held there, and the variable deleted.
+        /// **An argument that has no value is named at its row as drawn.** A
+        /// leg is inserted ahead of the first corner, which is then drawn as
+        /// step 2; a formula over a variable is entered there, and the
+        /// variable deleted.
         #[test]
-        fn a_held_argument_is_named_at_its_row_as_drawn_and_in_the_documents_terms() {
+        fn a_failed_argument_is_named_at_its_row_as_drawn() {
             let mut driven = Driven::with(vec![
                 SessionOp::DeclareVar {
                     name: pncad::document::VarName::from_static("q"),
@@ -23975,10 +23971,6 @@ mod properties_pane_tests {
                 why.contains(&outline(2, StepArg::TargetX).label()),
                 "named at its row as drawn: {why}"
             );
-            assert!(
-                why.contains("no variable is named q") && !why.contains("edit door"),
-                "said in the document's terms: {why:?}"
-            );
         }
 
         /// **A live drag in the editor's field moves the drawn outline,
@@ -24022,48 +24014,6 @@ mod properties_pane_tests {
                     "no gesture holds a scratch document"
                 );
             });
-        }
-
-        /// **The naming door waits on held edits**, as the expression
-        /// door does: naming an argument's variable reloads the draft.
-        /// Untouched, the anchor's row offers `name`; with another
-        /// corner moved in the draft, no row does.
-        #[test]
-        fn the_naming_door_waits_on_held_edits() {
-            let mut driven = Driven::with(vec![SessionOp::Select(Selection::Node(profile()))]);
-            // The new-variable form, whose field also says `name`, is
-            // behind its door, so every `name` counted is a row's door.
-            let named = |painted: &[(String, egui::Rect)]| {
-                painted
-                    .iter()
-                    .filter(|(run, _)| run == crate::widgets::NAME_DOOR)
-                    .count()
-            };
-            // The doors are in the anchor row's menu.
-            open_first_row_menu(&mut driven);
-            let untouched = named(&driven.quiet());
-            assert!(
-                untouched > 0,
-                "an untouched draft offers naming: {untouched}"
-            );
-            driven
-                .app
-                .drafts
-                .profile_edit
-                .as_mut()
-                .expect("held")
-                .set_step(
-                    driven.app.session.doc(),
-                    (0, 3),
-                    Step::LineTo(Target::Point(pncad::geom_core::Point2::new(0.0, 0.05))),
-                );
-            let held = driven.quiet();
-            assert!(
-                held.iter()
-                    .any(|(run, _)| run == crate::widgets::RANGE_DOOR),
-                "the menu is still open: {held:?}"
-            );
-            assert_eq!(named(&held), 0, "held edits hold every row's naming door");
         }
 
         /// **A unit change and a `range?` made at the editor's field

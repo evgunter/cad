@@ -136,8 +136,8 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
 
 /// **How a step found from the pen lowers** ([`pen_run`]): the one map
 /// from a pen step's shape to what `crate::trace` lowers it to, read by
-/// that lowering, by the walk of a program's shape
-/// ([`ProfileProgram::structure`]) and by an editor holding steps back ([`crate::trace::pen_order`]).
+/// that lowering and by the walk of a program's shape
+/// ([`ProfileProgram::structure`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PenRun {
     /// `along_trace`: a `toward` along the trace the step before ran

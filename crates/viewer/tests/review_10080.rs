@@ -25,6 +25,9 @@ mod driven {
         for press in ["Add", "New profile"].iter().chain(adds) {
             click(&mut d, press);
         }
+        // Off the pane, which gives back the room it holds while pointed at.
+        d.move_to(Pos2::ZERO);
+        d.settle().expect("settles");
         d
     }
 

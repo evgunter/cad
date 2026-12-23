@@ -3938,35 +3938,27 @@ mod tests {
         assert!(drafts.take_dropped().is_empty(), "it held nothing");
     }
 
-    /// **Text a held profile's field refused is said to go** as the
-    /// selection leaves the profile, once, with the draft's changes or
-    /// alone, and what opens a tool says it will.
+    /// **Text that a profile's field refused stays with that field** as the
+    /// selection leaves the profile, as any slot's does: its step is in the
+    /// document. Nothing says that it goes.
     #[test]
-    fn text_a_held_field_refused_is_said_as_the_selection_leaves() {
+    fn text_a_held_field_refused_stays_as_the_selection_leaves() {
         let slot = pncad::document::SlotId::Profile {
             loop_: 0,
             step: 1,
             arg: pncad::document::StepArg::Radius,
         };
-        for changed in [false, true] {
-            let (doc, mut drafts, profile) = authored_as_a_square();
-            let edit = drafts.profile_edit(&doc, profile).expect("held");
-            if changed {
-                edit.remove_loop(0);
-                edit.changed();
-            }
-            drafts.expr_target = Some((profile, slot));
-            drafts.expr_text = "gap".to_owned();
-            let goes = drafts.opening_loses(&Tools::new(), Way::Open(ToolKind::Boolean), None);
-            assert_eq!(goes.len(), 1, "{goes:?}");
-            drafts.abandon_profile_edit_off(&Edited::Selection(Selection::Node(profile)));
-            assert_eq!(drafts.expr_text, "gap", "still on it");
-            drafts.abandon_profile_edit_off(&Edited::default());
-            assert_eq!((drafts.expr_target, drafts.expr_text.as_str()), (None, ""));
-            let said = drafts.take_dropped();
-            assert_eq!(said.len(), 1, "changed {changed}: {said:?}");
-            assert_eq!(said[0].why, super::DropWhy::SelectionLeft);
-        }
+        let (doc, mut drafts, profile) = authored_as_a_square();
+        drafts.profile_edit(&doc, profile).expect("held");
+        drafts.expr_target = Some((profile, slot));
+        drafts.expr_text = "gap".to_owned();
+        let goes = drafts.opening_loses(&Tools::new(), Way::Open(ToolKind::Boolean), None);
+        assert_eq!(goes, []);
+        drafts.abandon_profile_edit_off(&Edited::default());
+        assert!(drafts.profile_edit.is_none());
+        assert_eq!(drafts.expr_target, Some((profile, slot)));
+        assert_eq!(drafts.expr_text, "gap");
+        assert!(drafts.take_dropped().is_empty());
     }
 
     #[test]

@@ -364,7 +364,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
 /// **Whether a step found from the pen is a run here**: the order
 /// refusals its lowering earns from the step's shape and the tip it
 /// leaves from alone, asked by [`resolve_chain`] before it reads a
-/// value, and with values erased by [`pen_fault`]. `ran_onto`
+/// value, and with values erased by [`pen_fault_at`]. `ran_onto`
 /// is whether the step before ended on a trace
 /// ([`crate::step_handle::PenRun::reaches_a_trace`]).
 ///
@@ -392,28 +392,15 @@ pub(crate) fn pen_order(
     }
 }
 
-/// **The first step of `shapes`, one loop's steps with values erased,
-/// whose pen order is wrong at every value** ([`pen_order`]), each pen
-/// step judged at the state the value-free walk leaves its tip in
+/// **The first step of `shapes`, one kernel loop's steps with values
+/// erased, whose pen order is wrong at every value** ([`pen_order`]), each
+/// pen step judged at the state the value-free walk leaves its tip in
 /// ([`profile::chain_states`], [`profile::TipState::pen`]). The walk
 /// stops at the first step it refuses, so a pen step past it is not
 /// judged. Asked by the walk of a program's shape
-/// ([`crate::ProfileProgram::structure`]) and by an editor holding
-/// steps back before they reach a door. `shapes` are written loop `loop_`'s
-/// steps, each drawn once.
-#[must_use]
-pub fn pen_fault(shapes: &[crate::StepShape], loop_: u32) -> Option<TraceRefusal> {
-    let steps = crate::program::program_index(shapes.len());
-    pen_fault_at(
-        shapes,
-        &crate::LoopWrittenAt::once(loop_, shapes.len(), steps),
-    )
-    .map(|(_, refusal)| refusal)
-}
-
-/// [`pen_fault`] over one kernel loop's steps, `at` its written address:
-/// the kernel step that refuses, and the refusal, which names the
-/// written step it draws.
+/// ([`crate::ProfileProgram::structure`]). `at` is the loop's written
+/// address: the answer is the kernel step that refuses, and the refusal,
+/// which names the written step it draws.
 pub(crate) fn pen_fault_at(
     shapes: &[crate::StepShape],
     at: &crate::LoopWrittenAt,

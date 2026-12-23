@@ -310,7 +310,7 @@ mod driven {
         click(&mut d, "Insert step after");
         click(&mut d, "pick a verb");
         click(&mut d, "line to");
-        assert!(d.dump().contains("pending"), "the premise: {}", d.dump());
+        assert!(d.shows("unfinished"), "the premise: {}", d.dump());
         click(&mut d, "Assemble");
         let entry = d
             .screen()
@@ -332,9 +332,11 @@ mod driven {
             "the premise: the part is added: {dump}"
         );
         assert!(
-            !dump.contains("the changes pending in the profile editor were discarded"),
-            "the outline is discarded: {dump}"
+            (d.session().node_rows().iter())
+                .any(|row| matches!(row.status, viewer::nodes::RowStatus::Unfinished { .. })),
+            "the outline is in the document: {dump}"
         );
+        assert!(!dump.contains("discarded"), "{dump}");
     }
 
     /// The outline of a new document's rectangle, one of its steps

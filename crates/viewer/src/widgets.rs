@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are thirty-three — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are thirty-four — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -46,8 +46,9 @@
 //! focused value field and nowhere else, with `untaken_slot`, which names
 //! where that text is kept; [`entered`], which reads the Enter that left
 //! a one-line field; `under`, which answers the widget at a point of the
-//! last frame; and `begins_at`, which reads a frame's time before it
-//! begins.
+//! last frame; `begins_at`, which reads a frame's time before it
+//! begins; and `drops_driven`, which says why a choice that would drop an
+//! expression is greyed.
 //! Every read of Escape is [`escape`]'s, the one record of the field with
 //! the keyboard is [`typing`]'s, and where the keyboard goes on from a
 //! field it left is [`tabbing`]'s.
@@ -3454,6 +3455,7 @@ mod roster_tests {
             "entered",
             "under",
             "begins_at",
+            "drops_driven",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
