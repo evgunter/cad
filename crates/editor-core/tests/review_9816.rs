@@ -106,18 +106,19 @@ fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 fn found_with(doc: &ProfileDoc, o: &EvalOptions) -> Vec<CheckFinding> {
     let ev = evaluate::<f64>(doc, None, &CancelToken::new(), o, Tol::witness());
-    run_checks(
-        doc,
-        &ev,
-        &ChecksConfig::default(),
-        &Stop::default(),
-        Tol::witness(),
-    )
-    .unwrap_or_else(|e| panic!("checks: {}", e.spoken(doc)))
-    .findings
-    .into_iter()
-    .filter(|f| f.check == CheckId::Connectedness)
-    .collect()
+    // This check alone: the others take their own census of the product.
+    let cfg = ChecksConfig {
+        connectedness: Advisory::Warn,
+        at_rest: Severity::Off,
+        unproven_coincidence: Advisory::Off,
+        unused: Advisory::Off,
+    };
+    run_checks(doc, &ev, &cfg, &Stop::default(), Tol::witness())
+        .unwrap_or_else(|e| panic!("checks: {}", e.spoken(doc)))
+        .findings
+        .into_iter()
+        .filter(|f| f.check == CheckId::Connectedness)
+        .collect()
 }
 fn found(doc: &ProfileDoc) -> Vec<CheckFinding> {
     found_with(doc, &EvalOptions::default())

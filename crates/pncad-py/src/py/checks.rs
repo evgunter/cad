@@ -1269,7 +1269,7 @@ pub(crate) fn subject_body(
     body: &Var,
     member: Vec<u32>,
 ) -> PyResult<Option<Body>> {
-    let doc = &evaluation.doc;
+    let doc = evaluation.doc();
     let Some(node) = doc.operation_of(body.0) else {
         return Ok(None);
     };

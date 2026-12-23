@@ -138,10 +138,9 @@ fn a_boxed_lofts_placements_finish_at_the_walks_take() {
 /// over.
 #[test]
 fn a_body_too_wide_to_finish_is_a_finding_and_not_a_count() {
-    boxed_placements(
-        std::env::var("W").map_or(0.2, |w| w.parse().unwrap()),
-        false,
-    );
+    // The width at which the refusal is reached soonest: the search of a
+    // wider box's walls runs for minutes before it gives up.
+    boxed_placements(0.1, false);
 }
 
 /// Two copies of the half-metre loft over a box ±`w` wide: whether the

@@ -262,7 +262,7 @@ pub(crate) fn miscounted() -> (DocSession, RecipeNodeId, pncad::document::Recoun
     let quieting = claim.clone();
     let assertion = performed(&mut session, SessionOp::AssertQuieting { quieting });
     let doc = session.committed_doc();
-    let index = (doc.var_ids())
+    let index = (doc.var_ids().into_iter())
         .find(|&var| doc.var(var).is_some_and(|v| v.def().index().is_some()))
         .expect("the pattern's index");
     let more = session.perform(SessionOp::SetVariable {
