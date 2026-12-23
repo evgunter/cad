@@ -22,10 +22,11 @@ Found weighing PR 9070's list of where the body's tangency occurs
 - Today nothing reads it:
   - tier 3 ties only pairs of half-edges (`tied_vertex::tied`,
     `crates/topo/src/tied_vertex.rs:100`);
-  - its "What is not read" paragraph
-    (`crates/topo/src/tied_vertex.rs:47`) covers the edge-and-face
-    case (`a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`)
-    and does not name this one;
+  - the edge-and-face reading (`crates/topo/src/edge_in_corner.rs`)
+    reads the sector at its rims alone: where two corners overlap, an
+    edge of one runs inside the other's corner or along its rim, and is
+    decided off that face or refused. It keeps a side for the edge, not
+    for the directions between;
   - the injectivity question has no arm for it.
 - Checking each face's edges against the other's corner (the
   edge-and-face case) is not enough. Inside the sector the two faces'
@@ -41,3 +42,11 @@ Found weighing PR 9070's list of where the body's tangency occurs
   relative curvature is definite across it. That follows from item 3;
   it is unbuilt.
 
+
+## Note (EMBEDGATE, 2026-12-23)
+
+A witness that shares edges is common: the lens at the node of two equal
+cylinders (PR 9909, Ev). Its unit,
+`tier-3-keeps-no-tie-at-a-lens-node`, builds one reading over the sector
+that covers this row too. What stays open here is a body that reaches it
+with no shared edge.

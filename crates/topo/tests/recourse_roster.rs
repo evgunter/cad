@@ -108,6 +108,8 @@ const RECHART: Door = Door {
 const VALIDATION: Door = Door {
     prefixes: &[
         "census_",
+        "edge_along_face_",
+        "edge_in_corner_",
         "pinch_corner_",
         "pm_census_",
         "ring_outer_",
@@ -218,11 +220,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("sector_apex_window", &BOOLEAN),
     ("sector_apex_window_straddle", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
-    // Whether a crossing or meeting a spline edge or face found lies on
-    // the face (`boolean::reduce`, SCALAR's `113470b685`), the boolean's
-    // own subjects.
-    ("spline_composite_root_on", &BOOLEAN),
-    ("spline_face_root_on", &BOOLEAN),
     // A point against a spline face's trim (`spline_trim`). Two doors
     // raise them: the boolean's spline arm (`BooleanError`, through
     // `ContainError::Escalated`) and the ring door
@@ -361,7 +358,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("span_clear_as"),
     // The identity data's names ([`IDENTITY`]).
     NameCarrier::Const("BOOL_WRAP_RIM"),
-    NameCarrier::Const("POINT_IN_LOOP_NORMAL"),
     NameCarrier::Const("POINT_IN_LOOP_PLANE"),
     NameCarrier::Const("POINT_IN_LOOP_QUERY"),
     NameCarrier::Const("RIM_CIRCLE_AXIS_PARALLEL"),
@@ -468,6 +464,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPHERE_SEAM"),
     NameCarrier::Const("RING_PLACE_ARM"),
     NameCarrier::Const("RING_PLACE_CLEAR"),
+    NameCarrier::Const("RING_PLACE_UNREAD"),
     NameCarrier::Const("SPLINE_REGION_CARRIER"),
     NameCarrier::Const("SPLINE_TRIM_ARM"),
     NameCarrier::Const("SPLINE_TRIM_CLEAR"),
@@ -479,6 +476,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("TRACE_PLANE_MISSES"),
     NameCarrier::Const("CELL_REGION_VERTEX"),
     NameCarrier::Const("CELL_REGION_NEAR"),
+    NameCarrier::Const("CELL_REGION_APEX_PLANE"),
     NameCarrier::Const("VERTEX_SECTION_SIDE"),
     NameCarrier::Const("VERTEX_SECTION_SINE"),
     NameCarrier::Const("VERTEX_SECTION_SINE_STRADDLE"),
@@ -558,6 +556,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("enclosure_sign_as"),
     NameCarrier::Const("RIDER_CLOSED_DISC"),
     NameCarrier::Const("SELF_INTERSECTION_PENCIL"),
+    NameCarrier::Const("TIED_VERTEX_NORMAL"),
     NameCarrier::Const("MOVED_RADIUS"),
     NameCarrier::Const("SPLIT_SIDE_FACE_REACH"),
     NameCarrier::Const("SPLIT_EDGE_SIDE"),
@@ -593,6 +592,9 @@ const ARC_ROW: &str = "`ArcReach::name()`, the parity arc's row by its variant (
 const NOT_A_NAME: &str = "another type's `decide*` method, whose first argument is not a name";
 const SAME_NAMED: &str = "census.rs's point filter `bounded`, which shares the declared \
                           `ConicRows::bounded` carrier's token and takes no name";
+const SAME_NAMED_READINGS: &str = "the crossing search rows' closure `bounded` over a plate, which \
+                                   shares the declared `ConicRows::bounded` carrier's token and \
+                                   takes no name";
 const SAME_NAMED_TRAVEL: &str = "a spline wall piece's `travel()`, its extent from below and \
                                  direction of travel, which shares the declared `travel` carrier's \
                                  token and takes no name";
@@ -792,6 +794,10 @@ const INDIRECT: &[(&str, &str)] = &[
         SAME_NAMED,
     ),
     (
+        "injective/crossing_search_rows.rs: a_notched_plate_over_a_family_ends_at_its_verdict: plate",
+        SAME_NAMED_READINGS,
+    ),
+    (
         "census.rs: meeting_point: e.p0 + e.dir.get() * ((f.origin - e.p0).dot(f.normal) / along)",
         SAME_NAMED,
     ),
@@ -801,6 +807,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("census.rs: span_clear_as: [T::zero(), reach]", NOT_FIRST),
     ("census.rs: span_clear_as: name", FORWARDS),
     ("census/curved.rs: decided_as: name", FORWARDS),
+    (
+        "census/pierce_rows.rs: a_rounding_long_spans_clearance_over_a_box_is_decided: pair.body",
+        CARRIER_CALL,
+    ),
     (
         "census/pierce_rows.rs: a_side_with_no_closed_form_clearance_is_not_read_clear: pair.body",
         CARRIER_CALL,
@@ -960,6 +970,20 @@ const INDIRECT: &[(&str, &str)] = &[
         NOT_A_NAME,
     ),
     ("pcurves/decision.rs: decide_plain_joint: chart", NOT_A_NAME),
+    // The same door, handed what arrives as an image states it, and the
+    // fitted-arm rows that ask it: each hands on the joint's chart.
+    (
+        "pcurves/decision.rs: decide_plain_joint_from: chart",
+        NOT_A_NAME,
+    ),
+    (
+        "pcurves/fitted_arm_rows.rs: joint_gap_reads: chart",
+        NOT_A_NAME,
+    ),
+    (
+        "pcurves/fitted_arm_rows.rs: a_fit_arriving_at_a_joint_is_charged_its_allowance: chart",
+        NOT_A_NAME,
+    ),
     // PR 7325 (`charttail/collapsed-column`): `decide_joint` now makes
     // the element and hands its chart to `decide_joint_by`, which decides
     // the deck; that call's first argument is the joint's chart, not a

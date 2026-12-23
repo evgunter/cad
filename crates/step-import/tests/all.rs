@@ -52,6 +52,8 @@
 mod common;
 mod hand_written_solid;
 
+#[path = "a_blade_over_a_floor.rs"]
+mod a_blade_over_a_floor;
 #[path = "a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one.rs"]
 mod a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one;
 #[path = "a_certified_body_measures_only_itself.rs"]
@@ -84,6 +86,8 @@ mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
 mod a_straight_seam_on_a_retimed_column_imports;
+#[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
+mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_tangency_is_held_to_what_tier_3_read_of_it.rs"]
 mod a_tangency_is_held_to_what_tier_3_read_of_it;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
@@ -112,6 +116,8 @@ mod corpus_fold;
 mod curve_promotion_report;
 #[path = "cusp_round_trip.rs"]
 mod cusp_round_trip;
+#[path = "each_part_is_read_at_its_own_uncertainty.rs"]
+mod each_part_is_read_at_its_own_uncertainty;
 #[path = "freecad.rs"]
 mod freecad;
 #[path = "halfcap_pole.rs"]

@@ -681,6 +681,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::EmptyWitnessBulk => "empty_witness_bulk",
         EditError::NameUnresolvedInEvaluation { .. } => "name_unresolved_in_evaluation",
         EditError::EvaluationOfAnotherDocument { .. } => "evaluation_of_another_document",
+        EditError::CountOutdated { .. } => "count_outdated",
         EditError::RebindAppearanceCollision { .. } => "rebind_appearance_collision",
         EditError::AppearanceWrongKind { .. } => "appearance_wrong_kind",
         EditError::AppearanceNamesMissingNode { .. } => "appearance_names_missing_node",
@@ -1157,7 +1158,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
             Some(transform_error_tag(inner))
         }
         NodeErrorKind::Motion(inner) => Some(rigid_motion_error_tag(inner)),
-        NodeErrorKind::Skin(inner) => Some(skin_error_tag(inner)),
+        NodeErrorKind::Skin { error, .. } => Some(skin_error_tag(error)),
         NodeErrorKind::Loft(inner) => Some(loft_error_tag(inner)),
         NodeErrorKind::PathSweep(inner) => Some(path_sweep_refusal_tag(inner)),
         NodeErrorKind::MissingInput { .. } => None,
@@ -1333,6 +1334,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::EmptyWitnessBulk => None,
         EditError::NameUnresolvedInEvaluation { .. } => None,
         EditError::EvaluationOfAnotherDocument { .. } => None,
+        EditError::CountOutdated { .. } => None,
         EditError::RebindAppearanceCollision { .. } => None,
         EditError::AppearanceWrongKind { .. } => None,
         EditError::AppearanceNamesMissingNode { .. } => None,
@@ -1769,6 +1771,8 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
     match err {
         SkinError::TooFewSections { .. } => "too_few_sections",
         SkinError::SectionShapeMismatch { .. } => "section_shape_mismatch",
+        SkinError::PlacementCount { .. } => "placement_count",
+        SkinError::NotCompatible { .. } => "not_compatible",
         SkinError::Section { source, .. } | SkinError::Profile(source) => {
             profile_refusal_tag(source)
         }
@@ -3270,7 +3274,6 @@ pub fn check_evidence_tag(evidence: &CheckEvidence) -> &'static str {
         CheckEvidence::Escalated { .. } => "escalated",
         CheckEvidence::Unsupported { .. } => "unsupported",
         CheckEvidence::NotAtRest { .. } => "not_at_rest",
-        CheckEvidence::StaleExpectation { .. } => "stale_expectation",
         CheckEvidence::UnprovenCoincidence { .. } => "unproven_coincidence",
         CheckEvidence::Interference { .. } => "interference",
         CheckEvidence::CarriedInterference { .. } => "carried_interference",
@@ -3446,6 +3449,7 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",
         ValidationError::PinchCornerEscalated { .. } => "pinch_corner_escalated",
         ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
+        ValidationError::EdgeAlongFaceUnread { .. } => "edge_along_face_unread",
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",
         ValidationError::CycleSideUndecided { .. } => "cycle_side_undecided",

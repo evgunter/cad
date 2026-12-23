@@ -199,13 +199,7 @@ fn author(spacing_half_width: f64, radius_sigma: f64, bound: f64, cut: bool, tol
         &mut doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::polygon([
-                    (-4.0e-3, -2.0e-3),
-                    (4.0e-3, -2.0e-3),
-                    (4.0e-3, 2.0e-3),
-                    (-4.0e-3, 2.0e-3),
-                ])
-                .expect("finite plate corners"),
+                LoopProgram::rectangle(0.0, 0.0, 8.0e-3, 4.0e-3).expect("finite plate sides"),
             ],
             ids: Vec::new(),
             on: None,

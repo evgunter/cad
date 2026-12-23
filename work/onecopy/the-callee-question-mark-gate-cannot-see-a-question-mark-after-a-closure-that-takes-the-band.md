@@ -18,3 +18,5 @@ Found by the two reviews of PR 7746 (SCALAR's crossing-parameter unit), their m5
 Neither `?` went away. Each still returns the containment's escalation ahead of the readings after it; the matcher reads a band argument at the call the `?` is on, and here the band is the closure's parameter, so it does not see a deciding callee. The counts were lowered because the gate reds on slack, and each entry says why.
 
 What it asks: the matcher follows a closure that takes a `Band` into the call it makes (as the rung register already follows a parameter reader), or `placed_within_reach` is registered as a deciding callee by name, and the two entries go back up by one.
+
+**2026-12-22 (SCALAR's trim-side unit).** `placed_within_reach` and `meeting_on_rim` are gone. Both `?`s now stand on a call that reads the band directly (`face_crossings` on `trim_side(.., band)`, `spline_interior` on `curved_boundary_containment(.., band)`), and each carries its `question-mark:` marker. The gate's blind spot is unchanged, but neither site cited above shows it any more.

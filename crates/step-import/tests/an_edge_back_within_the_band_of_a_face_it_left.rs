@@ -197,8 +197,20 @@ fn blade(edge: &Edge) -> Solid<'static> {
     }
 }
 
+/// Whether `errors` is tier 3's one refusal of an edge that leaves a vertex
+/// along a face and bends off it by a sagitta within the band.
+fn flat_along_the_face(errors: &[topo::ValidationError]) -> bool {
+    matches!(
+        errors,
+        [topo::ValidationError::EdgeAlongFaceUnread {
+            cause: topo::AlongRefused::Flat,
+            ..
+        }]
+    )
+}
+
 /// Whether `errors` is the one refusal of an edge tangent to a face inside
-/// its corner, which tier 3 does not read.
+/// its corner, whose side the question does not read.
 fn unread_tangency(errors: &[topo::ValidationError]) -> bool {
     matches!(
         errors,
@@ -264,9 +276,8 @@ fn a_blade_is_refused_at_the_vertex_its_edge_leaves_along_the_floor() {
 /// and at most 0.3 ε, off the floor for 3 m, so its contact at the origin is
 /// of order two with nothing conceded, and one cell can hold all of the
 /// hug. On the horn tier 3 refuses the tie's bend; on the blade no edge is
-/// tied, and the embedding question refuses at the vertex. Red if
-/// tier 3 reads the horn's tie by its sign, or if the question certifies a
-/// blade no edge of the floor is tied to.
+/// tied, and tier 3 refuses the edge's bend off the floor. Red if tier 3
+/// reads either by its sign.
 #[test]
 fn an_edge_that_hugs_the_face_it_left_is_not_certified() {
     let tol = Tol::witness();
@@ -280,7 +291,10 @@ fn an_edge_that_hugs_the_face_it_left_is_not_certified() {
             "the horn, {bands} ε: {tied:?}"
         );
         let untied = at_rest(&blade(&hugging(3.0, bands * tol.eps())), tol);
-        assert!(unread_tangency(&untied), "the blade, {bands} ε: {untied:?}");
+        assert!(
+            flat_along_the_face(&untied),
+            "the blade, {bands} ε: {untied:?}"
+        );
     }
 }
 
@@ -407,8 +421,10 @@ fn blade_over_an_edge(edge: &Edge) -> Solid<'static> {
 /// and at 0.3 ε, over a floor cut away along an arc
 /// ([`blade_over_an_edge`]). The tie is tier 3's and far past the band, but
 /// all of it lies in the floor's own plane, along which the floor runs under
-/// the blade. Both bodies certify, in under a second, where a tie holds an
-/// edge by its sign off the floor alone.
+/// the blade. Tier 3 refuses the edge's bend off the floor before the
+/// question is asked. That the question holds no edge by such a tie is
+/// `injective`'s own row
+/// (`a_tangent_side_is_held_to_every_tie_of_its_edge`).
 ///
 /// The neighbour that is certified is the blade a metre off the floor at 3 m,
 /// tied to it by such an arc, over a trough and not an open side
@@ -419,7 +435,7 @@ fn blade_over_an_edge(edge: &Edge) -> Solid<'static> {
 /// asked only once the embedding question has answered.
 #[test]
 fn an_edge_tied_only_within_the_faces_plane_is_not_certified() {
-    use topo::ValidationError::{EmbeddingUncertified, UnrecordedContact};
+    use topo::ValidationError::UnrecordedContact;
     let tol = Tol::witness();
     let clear = at_rest(&blade_beside_an_arc(&hugging(3.0, 1.0)), tol);
     assert!(
@@ -428,10 +444,7 @@ fn an_edge_tied_only_within_the_faces_plane_is_not_certified() {
     );
     for bands in [1e-4, 0.3] {
         let errors = at_rest(&blade_over_an_edge(&hugging(3.0, bands * tol.eps())), tol);
-        assert!(
-            matches!(errors.as_slice(), [EmbeddingUncertified { .. }]),
-            "{bands} ε: {errors:?}"
-        );
+        assert!(flat_along_the_face(&errors), "{bands} ε: {errors:?}");
     }
 }
 

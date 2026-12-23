@@ -740,7 +740,7 @@ pub trait FinishedBody:
     /// [`MoveError::Map`] where the data map refuses ([`moved_body`]);
     /// [`MoveError::NotFinished`] holding the session box's finding, or
     /// completion's refusal of a row the image derives again (a
-    /// reflection's rows, a stretched line's net rows).
+    /// reflection's rows, a stretched line's fits).
     fn moved_by(&self, iso: &crate::Isometry<Self::Scalar>, tol: Tol) -> Result<Self, MoveError>;
 
     /// **Whether this body, standing under `motion`, is in the session
@@ -791,7 +791,7 @@ pub trait FinishedBody:
     /// # Errors
     ///
     /// [`NotFinished`] holding the session box's finding, or completion's
-    /// refusal of a stretched line's net row the image derives again. A
+    /// refusal of a stretched line's fit the image fits again. A
     /// motion's map refusal, a state a finished body never holds or an
     /// image the map cannot restate, is returned typed as
     /// [`ValidationError::Unmovable`].
@@ -1539,8 +1539,8 @@ impl HeldKind {
 /// ([`HeldKind::move_logs_its_ask`]).
 ///
 /// A move keeps every row it can map, and derives again, here, the rows
-/// it cannot ([`Owed`]): a reflection's, every one, and the net rows of
-/// a line whose parameter the map stretched, on their faces alone. A
+/// it cannot ([`Owed`]): a reflection's, every one, and the fitted rows
+/// of a line whose parameter the map stretched, on their faces alone. A
 /// move that owes none runs no completion.
 ///
 /// # Errors
@@ -1683,8 +1683,8 @@ pub fn points_in_session_box(
 pub(crate) enum Owed {
     /// None: the map carried every row.
     Nothing,
-    /// The rows of these faces, each holding a half-edge whose net row the
-    /// map did not carry ([`crate::transform`]'s `Mapped`).
+    /// The rows of these faces, each holding a half-edge whose fit the map
+    /// did not carry ([`crate::transform`]'s `Mapped`).
     Faces(Vec<crate::entity::FaceKey>),
     /// Every row: a reflection's image, which the mirror leaves rowless.
     Whole,
@@ -2677,7 +2677,8 @@ impl ValidationError {
             | Self::MixedDihedral { .. }
             | Self::NoDihedralArm { .. }
             | Self::LaminaWedge { .. }
-            | Self::TiedVertexUnread { .. } => F::Dihedral,
+            | Self::TiedVertexUnread { .. }
+            | Self::EdgeAlongFaceUnread { .. } => F::Dihedral,
             Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. } => F::Join,
             Self::MergeableFacesAtRest { .. } | Self::MergeUndecidedAtRest { .. } => F::Merge,
             Self::LoopRoleInverted { .. }
@@ -3206,7 +3207,7 @@ pub(crate) mod standing_tests {
             "VolumeUncomputable/BaseUncopied/RowOnPendingFace",
             "a dual's copy refused on a face pending its description",
         ),
-        ("PlaceholderChart", "a face pending its description"),
+        ("PendingChart", "a face pending its description"),
         (
             "SessionBoxUncovered(not described)",
             "a face pending its description",
@@ -3339,6 +3340,14 @@ pub(crate) mod standing_tests {
         (
             "TiedVertexUnread/CurveAlike",
             "two sides that curve alike: no act reads them as one yet",
+        ),
+        (
+            "EdgeAlongFaceUnread/Flat",
+            "an edge that curves with the face it leaves along: no act reads past second order yet",
+        ),
+        (
+            "EdgeAlongFaceUnread/NeverClear",
+            "an edge that never clears the face it leaves along: no act reads a gap that narrow yet",
         ),
         (
             "TiedVertexUnread/Narrow(Zero)",

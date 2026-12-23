@@ -20,3 +20,8 @@ proc-macro = true
 syn = { version = "2.0.119", features = ["full"] }
 proc-macro2 = "1.0.106"
 quote = "1.0.46"
+
+[dev-dependencies]
+# Its features are the ones every test build resolves `syn` with
+# (crates/dev-externals/Cargo.toml).
+dev-externals = { path = "../dev-externals" }

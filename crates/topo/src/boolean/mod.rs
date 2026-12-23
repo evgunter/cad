@@ -326,11 +326,28 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
     {
         return Some(reading.coincide.subject());
     }
+    // `geom_core`'s lever on a dimensionless direction, which the narrow
+    // phase's normals read.
+    if let Some(arm) = geom_core::decision::Decision::of_key(predicate) {
+        return Some(match arm {
+            geom_core::UnitDirection::Arm => {
+                "whether the reach a direction is read over has any length"
+            }
+        });
+    }
     Some(match predicate {
         "bool_point_in_solid_plane" => "which side of a face's plane a point lies on",
         // Tier 3's tied vertex, which every door's finish reads.
         "tied_vertex_ray" => "whether two edges leave a vertex along one direction",
         "tied_vertex_sense" => "whether two edges along one line leave a vertex the same way",
+        // Tier 3's edge along a face inside its corner at a vertex.
+        "edge_along_face_ray" => "whether an edge leaves a vertex along a face",
+        "edge_along_face_bend" => "which way an edge leaving a vertex along a face bends off it",
+        "edge_along_face_bend_straddle" => {
+            "which way an edge leaving a vertex along a face bends off it at every reach of it"
+        }
+        "edge_along_face_on_arm" => "whether a point of an edge is as near its vertex as asked",
+        "edge_along_face_clear" => "which side of a face a point of an edge along it stands on",
         // The one reading of how an edge's faces meet along all of it.
         geom_brep::contact::CONTACT_CROSSING => {
             "whether an edge's faces cross one way along all of the edge"
@@ -348,11 +365,11 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         geom_brep::contact::CONTACT_END_ORDER => {
             "whether an edge's faces part one way from an end of the edge where they meet flush"
         }
-        geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS => {
-            "whether an edge's faces meet along all of it as they meet where it is read"
-        }
         geom_brep::contact::CONTACT_ROW_ON_PLANE => {
             "whether a spline face's edge lies on the plane it meets"
+        }
+        crate::solid_contain::POINT_READ => {
+            "which side of a solid's boundary a point clear of it lies on"
         }
         crate::side_reader::SIDE => "which side of a selection of faces lies outside every face",
         "bool_overlap_cut_order" => "where along an edge its meetings with a face's boundary lie",
@@ -561,11 +578,6 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         crate::cover::SPHERE_SEAM => {
             "whether a sphere's seam direction is square to its polar axis"
         }
-        // `geom_core`'s lever on a dimensionless direction, which the
-        // narrow phase's normals read.
-        geom_core::UNIT_DIRECTION_ARM => {
-            "whether the reach a direction is read over has any length"
-        }
         crate::separating::PAIR_GAP => {
             "how far apart two faces lie along a direction that turns with them"
         }
@@ -622,13 +634,23 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "curve_face_cross_end_reach" => CrossingDecision::OnEdge.subject(),
         // The end rule's run, read on the face's carrier
         // (`geom_brep::curve_face::carrier_distance::run_within`): whether
-        // a crossing is its edge's end's.
+        // a crossing is its edge's end's, or one meeting with a place the
+        // edge meets the face's boundary (`curve_face::Stored::until`).
         "curve_face_end_run"
+        | "curve_face_end_run_off"
         | "curve_face_end_run_at"
         | "curve_face_end_run_off_axis"
         | "curve_face_end_run_plane" => {
             CrossingDecision::OnEdge.subject()
         }
+        // How far along its edge a crossing is asked against the face's
+        // boundary (`geom_brep::curve_face::Stored::near`).
+        "curve_face_near_surface" => {
+            "whether an edge has left the face's carrier beside a crossing"
+        }
+        // The order of that reading's probes along the edge
+        // (`geom_brep::curve_face::stretch`).
+        "curve_face_stretch_order" => "the order of two places along an edge beside a crossing",
         "curve_carrier_gap"
         | "curve_carrier_clear"
         | "curve_carrier_straddle"
@@ -653,6 +675,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_sphere_trim_period"
         | "bool_sphere_trim_pole_end"
         | "bool_sphere_trim_pole_interior"
+        | "bool_sphere_region_read"
+        | "bool_torus_region_read"
+        | "bool_ruled_region_read"
         | "bool_sphere_region_arm"
         | "bool_sphere_region_component"
         | "bool_sphere_region_at"
@@ -698,6 +723,8 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_ruled_region_edge"
         | "bool_ray_cone_nappe"
         | "bool_cone_partial_reach"
+        | "point_in_loop_read"
+        | "point_in_arc_loop_read"
         | "point_in_loop_segment"
         | "point_in_loop_boundary"
         | "point_in_loop_side"
@@ -916,9 +943,9 @@ pub struct EdgeInBand {
     /// reference was there to read by.
     pub face: Option<FaceKey>,
     /// The K row of the gate that refused: in band, or a decided zero
-    /// where a side was needed. `None` where no gate's margin refused (a
-    /// tie's slack moved a decided reading, an arc's crossing was left
-    /// unplaced, or no reference read).
+    /// where a side was needed. `None` where no gate's margin refused (the
+    /// distance between two vertices moved a decided reading, an arc's
+    /// crossing was left unplaced, or no reference read).
     pub predicate: Option<&'static str>,
 }
 
@@ -3659,6 +3686,54 @@ pub enum PoisonedDatum {
     Coincidence,
 }
 
+/// What is not read where an edge crosses a face beside the face's boundary
+/// ([`BooleanError::CurvedPierceUnsupported`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph as its home). A Rust
+/// caller can already name and match it, since `pncad` re-exports `topo`
+/// whole. The Python door says which refusal it rides in
+/// (`curved_pierce_unsupported`) and carries its sentence, which says what
+/// is not read. Publishing it owes the CUR3 property row
+/// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
+/// Python word per arm, both the façade crate's to write.
+///
+/// **The falsifier is a Python caller who must act on which of the three
+/// is not read** without reading the sentence. All three sentences end in
+/// one recourse, `geom_core::MOVE_RECOURSE`. When the façade carries the
+/// reading, delete this paragraph and the disposition row with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrimUnread {
+    /// The edge comes within the band of the boundary at two places decided
+    /// apart, and the crossing is one meeting with at most one of them.
+    TwoPlaces,
+    /// Whether the edge stays on the face's surface from the crossing to
+    /// the place it meets the boundary.
+    Stretch,
+    /// How the edge meets a curve of the boundary there.
+    Member,
+}
+
+impl TrimUnread {
+    /// What the refusal says of it, after the crossing it is beside.
+    const fn said(self) -> &'static str {
+        match self {
+            Self::TwoPlaces => {
+                "the edge comes that close to the boundary at two places there, and the \
+                 Boolean cannot tell which of them it crosses at"
+            }
+            Self::Stretch => {
+                "the Boolean cannot yet settle whether the edge stays on that face from the \
+                 crossing to the boundary"
+            }
+            Self::Member => {
+                "the Boolean cannot yet settle whether the edge meets the boundary there"
+            }
+        }
+    }
+}
+
 /// Typed failure of [`boolean_reduce`]; the operands are never touched.
 #[derive(Debug, Clone)]
 pub enum BooleanError {
@@ -3795,6 +3870,9 @@ pub enum BooleanError {
         edge: EdgeKey,
         /// The band the clearance margins were classified against.
         band: Band,
+        /// Where the pierce is read and its side of the face's boundary is
+        /// not, on a flat face or a curved one, what is not read there.
+        trim: Option<TrimUnread>,
     },
     /// An edge of the other operand crosses `face` of `operand` at a
     /// place a search found, and the storing door did not store it
@@ -3807,7 +3885,9 @@ pub enum BooleanError {
     /// at a dual (`FlatSlope`); a candidate read off the face is
     /// [`BooleanError::SplineCrossingUnsettled`] there instead. From the
     /// curved lane's conic spans: any of those, a candidate read off the
-    /// face included. A refusal read in the band escalates instead.
+    /// face included. From an edge's meeting with a spline face's boundary:
+    /// the two curves are parallel there, at a dual (`FlatSlope`). A
+    /// refusal read in the band escalates instead.
     ///
     /// A limit: a crossing the door takes not stored (row 2).
     CrossingNotStored {
@@ -5005,7 +5085,9 @@ pub enum BooleanError {
     /// them, at a point no station read, so the seam is certifiable as
     /// neither a corner nor a smooth join (D2's mixed edge). Or it reads
     /// a corner at every station, refuting the smooth reading at its
-    /// witness.
+    /// witness. Or the seam's contact reader decides over the whole seam a
+    /// class its stations do not read ([`geom_brep::MixedStations::Contrary`]):
+    /// two readings C7 makes one disagree.
     ///
     /// No ladder reads it (raised by the join's output stage and the finish, after the reduction
     /// where every reader of [`Self::refusal`] runs), so [`geom_core::ladder::Aborts`] stands in
@@ -5020,13 +5102,9 @@ pub enum BooleanError {
     },
     /// A smooth seam of the result reads smooth at every station of the
     /// must-carry rule, and the kernel does not carry that class across
-    /// the seam between them ([`geom_brep::MustCarryRung::Span`]). Either
-    /// it holds no bound that carries the class, a limit of the kernel
-    /// which no move of the operands reaches; or the edge's contact reader
-    /// decides the faces cross along all of it
-    /// ([`geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS`]), so the reader
-    /// and the stations disagree, and the kernel has no arm that settles
-    /// which stands.
+    /// the seam between them ([`geom_brep::MustCarryRung::Span`]): it holds
+    /// no bound that carries the class, a limit of the kernel which no move
+    /// of the operands reaches.
     SeamUnspanned {
         /// The reading's diagnostic.
         diag: Indeterminate,
@@ -6179,6 +6257,18 @@ impl BooleanError {
                  both of its ends. There is no way through this in the kernel yet",
                 operand_word(*operand),
             ),
+            Self::CurvedPierceUnsupported {
+                operand,
+                trim: Some(trim),
+                ..
+            } => write!(
+                f,
+                "an edge of the {} operand crosses a face of the other operand within the \
+                 input tolerance of that face's boundary: {}. {}",
+                operand_word(*operand),
+                trim.said(),
+                geom_core::MOVE_RECOURSE,
+            ),
             Self::CurvedPierceUnsupported { operand, .. } => write!(
                 f,
                 "an edge of the {} operand touches or crosses a curved face of the \
@@ -6265,7 +6355,7 @@ impl BooleanError {
                     geom_brep::ChartArmRefusal::Unbounded =>
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
-                        "the corner's position is not one point",
+                        "the corner's position or its reach is not a number",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(
@@ -6962,8 +7052,11 @@ impl BooleanError {
             } => {
                 write!(
                     f,
-                    "along a seam of the result, {stations}. Recourse: {}",
-                    refusal_routes::SEAM_WEDGE.lever
+                    "along a seam of the result, {stations}. {}",
+                    stations.ending(
+                        format_args!("Recourse: {}", refusal_routes::SEAM_WEDGE.lever),
+                        KERNEL_DEFECT_ENDING,
+                    )
                 )
             }
             Self::MixedSeam { stations: None, .. } => write!(
@@ -6972,20 +7065,6 @@ impl BooleanError {
                  station along it. Recourse: {}",
                 refusal_routes::SEAM_WEDGE.lever
             ),
-            Self::SeamUnspanned { diag }
-                if diag.predicate == Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS) =>
-            {
-                write!(
-                    f,
-                    "a seam of the result reads smooth at every point the must-carry rule \
-                     reads it at, and the edge's contact reader decides its faces cross along \
-                     all of it: the two readings disagree"
-                )?;
-                match at {
-                    Some(_) => write!(f, ". {}", geom_core::NOT_YET_ENDING),
-                    None => Ok(()),
-                }
-            }
             Self::SeamUnspanned { diag } => write!(
                 f,
                 "{}",
@@ -12972,9 +13051,8 @@ mod tests {
     /// The non-finite chord arm gives the cause and a recourse that can
     /// WORK, and offers
     /// the coincidence recourse ZERO times — no tolerance lever
-    /// reaches an overflowed chord, so naming one would be the
-    /// wrong-recourse defect `memories/refusal-text-is-not-cause.md`
-    /// is about.
+    /// reaches an overflowed chord, so naming one would offer
+    /// a recourse that cannot work.
     ///
     /// This and the `SplitReduceError` twin are the only direct pins
     /// on the two wrapper arms: there is no end-to-end row that drives
@@ -13086,6 +13164,7 @@ mod tests {
                 face,
                 edge,
                 band,
+                trim: None,
             },
             BooleanError::CrossingNotStored {
                 operand: Operand::A,
@@ -13349,6 +13428,10 @@ mod tests {
                 edge: EdgeKey::default(),
                 stations: None,
             },
+            BooleanError::MixedSeam {
+                edge: EdgeKey::default(),
+                stations: Some(geom_brep::MixedStations::Contrary { crossing: true }),
+            },
             BooleanError::SeamUnspanned {
                 diag: Indeterminate {
                     margin: geom_core::MarginDiag::value(-0.5),
@@ -13357,7 +13440,7 @@ mod tests {
                     terminal_sliver: false,
                 },
             },
-            seam_contrary(),
+            mixed_seam(geom_brep::MixedStations::Contrary { crossing: true }),
             BooleanError::TornComponent {
                 operand: Operand::A,
                 shell: ShellKey::default(),
@@ -13621,30 +13704,60 @@ mod tests {
         );
     }
 
-    /// A smooth seam whose contact reader decides a crossing over it.
-    fn seam_contrary() -> BooleanError {
-        BooleanError::SeamUnspanned {
-            diag: Indeterminate {
-                margin: geom_core::MarginDiag::value(f64::NAN),
-                band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_brep::edge_wedge::WEDGE_CONTACT_STATIONS),
-                terminal_sliver: false,
-            },
+    /// A seam of the result whose readings disagree as `stations`.
+    fn mixed_seam(stations: geom_brep::MixedStations) -> BooleanError {
+        BooleanError::MixedSeam {
+            edge: EdgeKey::default(),
+            stations: Some(stations),
         }
     }
 
-    /// **A seam the contact reader and the stations read differently
-    /// refuses as a disagreement**, not as a seam nothing reads: the
-    /// message says the two readings disagree and ends where the kernel
-    /// has no way through, and it says nothing undecided or unreadable.
-    /// Red where it renders as `wedge_chart_span`'s seam does.
+    /// **A seam whose disagreement no edit is known to reach ends as a
+    /// kernel defect, with no recourse; a first-order one keeps the move
+    /// of the operands** ([`geom_brep::MixedStations::ending`]). The
+    /// contact reader against the stations
+    /// ([`geom_brep::MixedStations::Contrary`], whose real path the
+    /// describe pass's row `a_seam_off_its_carrier_aborts_as_two_readings_that_disagree`
+    /// reads), and a pairing or an end that differs along a tangency, a
+    /// material verdict tier 3 and the blend refuse with no recourse too,
+    /// each say nothing undecided and offer no move. A class or a sign
+    /// that differs ends with the seam's lever. Red where the Boolean
+    /// offers its move for a disagreement no move settles, or withholds
+    /// it from one a move does.
     #[test]
-    fn a_contrary_seam_refuses_as_a_disagreement() {
-        let message = seam_contrary().render(geom_brep::recourse::Reading::Build);
-        assert!(message.contains("the two readings disagree"), "{message}");
-        assert!(message.ends_with(geom_core::NOT_YET_ENDING), "{message}");
-        for word in ["undecided", "invalid", "could not be read"] {
-            assert!(!message.contains(word), "{word}: {message}");
+    fn a_seam_ends_by_whether_a_move_settles_its_disagreement() {
+        use geom_brep::MixedStations;
+        for stations in [
+            MixedStations::Contrary { crossing: true },
+            MixedStations::Contrary { crossing: false },
+            MixedStations::Pairing {
+                aligned: 1,
+                opposed: 2,
+            },
+            MixedStations::End { cusp: 1, slit: 2 },
+        ] {
+            let error = mixed_seam(stations);
+            let message = error.render(geom_brep::recourse::Reading::Build);
+            assert!(message.ends_with(KERNEL_DEFECT_ENDING), "{message}");
+            for word in ["undecided", "invalid", "could not be read", "Recourse"] {
+                assert!(!message.contains(word), "{word}: {message}");
+            }
+        }
+        for stations in [
+            MixedStations::Class {
+                transverse: 1,
+                smooth: 2,
+            },
+            MixedStations::Sign {
+                convex: 1,
+                concave: 2,
+            },
+        ] {
+            let message = mixed_seam(stations).render(geom_brep::recourse::Reading::Build);
+            assert!(
+                message.ends_with(&format!("Recourse: {}", refusal_routes::SEAM_WEDGE.lever)),
+                "{message}"
+            );
         }
     }
 

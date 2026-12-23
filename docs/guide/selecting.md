@@ -1,54 +1,34 @@
-# Selecting entities
+# Selecting faces, edges and vertices
 
-A selection names faces, edges or vertices of a solid so a later step
-— a fillet, a split, a measurement — can refer to them. This page is
-how that is said: the naming table, the four whole-body
-materializers, the pattern language over the SHAPE of a name, the
-geometric filters that narrow one, the doors from a name back to
-geometry, and how flush contact glues.
+A later step, as a fillet, needs to say which edges it means. It says so
+with **names**. This page is about finding the names you want, and about
+getting from a name back to geometry. The vocabulary is `pncad::select`,
+and every example here runs as a doctest.
 
-The vocabulary is `pncad::select`, and every worked example below is
-a doctest of this crate.
+## A selection is a list, not a query
 
+`select` answers for one evaluation, with a list of names
+(`Vec<StableName>`), as `all_edges` does. You store the list. A stored
+"all edges" would silently grow when an edit upstream added one.
 
-## A selector is a materializer
+## Two stages: structure, then geometry
 
-`select` answers *as of one evaluation* and hands back
-`Vec<StableName>`, exactly like `all_edges`. You store the
-result; from that moment it is a frozen selection like any other.
-There is no live query in a recipe — a stored "all edges" would
-silently grow under an upstream edit, which is the staleness the
-freeze exists to prevent.
+**`select` matches the name.** A `Selector` says which operation made
+the entity, what part it plays there, and on which side. It reads the
+name alone, so it can be used wherever there is a name.
 
-## The patterns are structural; geometry is a second stage
+**`select_where` then reads the geometry** of what that found, with a
+list of `GeomPred`s that must all hold:
 
-`Selector` speaks role paths: which op minted the entity, which
-role it plays, which side it is on, what its sub-names look like.
-It cannot say "carrier is a circle" or "the two adjacent faces are
-a plane and a sphere" — and it never will, because matching on the
-name value ALONE is what makes a pattern reusable anywhere a name
-exists. Geometry is a FILTER at the materializer instead:
-`select_where` with a conjunction of `GeomPred` atoms
-(`docs/SELECT-DESIGN.md` §§1-2).
+- `CurveKind`, `SurfaceKind` and `AdjacentKinds` read what kind of curve
+  or surface it is. They always have an answer.
+- `PlaneDistance` compares a length, so it can be too close to call, and
+  then it refuses.
 
-The atoms split, and the split is the whole design:
-
-- **EXACT** — `GeomPred::CurveKind`, `GeomPred::SurfaceKind`,
-  `GeomPred::AdjacentKinds` read the carrier's enum TAG. No
-  funnel, no margin, no refusal: the tag IS the semantic kind, so
-  these are total and trivially equivariant. Dressing a
-  tag match as a decided predicate would be dimension-laundering in
-  the other direction.
-- **DECIDED** — `GeomPred::PlaneDistance` is a real length
-  comparison, so it is a `k_stats` funnel site
-  (`SEL_PLANE_DISTANCE`) with an honest margin, and an in-band
-  candidate REFUSES rather than being silently included or dropped.
-
-Position is relative to the body's own geometry, never world-frame:
-the distance is measured from the plane of one of the body's own
-planar faces, named like any other entity, so the rule commutes with
-rigid motions — the face moves with the body and the selection is
-unchanged. Convexity is reserved and unbuilt.
+The distance is measured from a planar face *of the body itself*, given
+by name. So the rule still holds after the body moves. *Not yet:* asking
+for the convex edges
+(`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
 
 ```
 use pncad::prelude::*;
@@ -144,10 +124,9 @@ assert!(matches!(
 ));
 ```
 
-## The end-to-end form
+## The whole of it: evaluate, select, store
 
-Evaluate, select, store. "The cap rim of the top face" of an
-extruded square, with no coordinate and no arena key anywhere:
+The rim of an extruded square's top face, with no coordinate written:
 
 ```
 use pncad::prelude::*;
@@ -197,10 +176,10 @@ assert_eq!(names.len(), 4);
 assert!(names.windows(2).all(|w| w[0] < w[1]));
 ```
 
-## The pattern forms, without an evaluation
+## The forms a pattern takes
 
-Every pattern is a value with a total `Selector::matches`, so the
-forms can be shown against a name built by hand.
+A pattern can be tried on a name written by hand, with
+`Selector::matches`:
 
 ```
 use pncad::prelude::*;
@@ -237,18 +216,18 @@ assert!(!Selector::of(NamePat::any().path([SegPat::any(), SegPat::any()]))
     .matches(&rim(CapEnd::End)));
 ```
 
-## Alternatives, and sub-name arguments
+## Alternatives, and names inside names
 
-A selector is a UNION of patterns — which is how a real selection
-reads ("the box edges AND the pip rim") — and a segment's sub-NAME
-arguments are patterns too. A segment's slotted arguments (a
-`Crossing`'s edge, then its face) are matched slot for slot, as a
-prefix. A set is matched as a set: a seam's two sides, `Merged`
-constituents, an `EdgeCrossing`'s lines and a band's chain. Each
-pattern matches a distinct member, in any order, so a seam pattern does
-not depend on which side's name sorts first. A seam junction's path,
-the run of `Seam` lines meeting at a vertex, is a set the same way:
-each segment pattern matches a distinct line.
+A selector is a union of patterns: "the box's edges *and* the pip's
+rim". A name can hold other names, and those are matched by patterns
+too:
+
+- **In order**, where each has its own place, as a `Crossing`'s edge and
+  then its face. You may give only the first few.
+- **As a set**, where they are alike, as the two sides of a seam, the
+  parts of a `Merged`, the lines of an `EdgeCrossing`, a band's chain,
+  or the seams that meet at a vertex. Each pattern has to match a
+  different one, in any order.
 
 ```
 use pncad::prelude::*;
@@ -305,28 +284,17 @@ assert!(!Selector::default().matches(&seam));
 
 ## From a name to geometry
 
-A selection is only half a question. The other half is "so where
-IS the face I selected?", and the answer is a door that speaks
-NAMES and hands back VALUES: `face_frame`, `edge_frame`,
-`vertex_position`, and `denotation` for how many entities a name
-denotes.
+`face_frame`, `edge_frame` and `vertex_position` answer where a named
+entity is, and `denotation` how many entities a name stands for.
 
-No arena key crosses this surface in either direction. Arena keys
-are body-lineage-scoped and meaningful only against the evaluation
-that built them, so the naming layer's rule is that they never
-leave `editor-core` — which means a consumer never holds one, and
-never has to launder one into a coordinate by indexing the body.
-That is also why `denotation` answers with a COUNT rather than a
-list of candidates: the candidates are keys.
+`face_frame` and `edge_frame` answer with a `Pose`, a copy of the frame
+that the surface or curve is stored with, and `vertex_position` with a
+point. Where a kind has no frame of its own the door refuses, and does
+not choose one: a NURBS face gives `NoCanonicalFrame`.
 
-What comes back is a `Pose`: the carrier's own stored frame,
-copied out. A VALUE, never a verdict — no door here answers "is
-this face planar" or "is this edge convex" — geometric predicates
-are deferred. And no convention is invented where the
-model fixes none: **a NURBS face has no canonical frame, so
-`face_frame` refuses it** with `ReadbackError::NoCanonicalFrame`
-rather than nominating S(0,0) and a chart normal as though the
-kernel had chosen them. Analytic carriers all answer.
+The kernel's internal keys never leave it, since they mean nothing apart
+from the one evaluation that made them. That is why `denotation` gives a
+count and not a list.
 
 ```
 use pncad::prelude::*;
@@ -396,15 +364,12 @@ assert!(matches!(
 ));
 ```
 
-## Flush contact glues
+## Faces that touch are glued
 
-Two bodies that touch face-to-face glue where their margins decide
-the faces one surface, and the boolean records each such coincidence,
-and each corner it decided on the other body, on the node's value
-(`NodeValue::coincidences`), each cell named in
-the table of the member it came from. Nothing is declared: a pair the
-margin leaves in the tolerance's ambiguity band refuses, and its
-recourse is the geometry.
+Where two bodies meet face to face, the boolean decides whether the
+faces are one surface, and glues them if so. It lists what it decided in
+`NodeValue::coincidences`, each cell named as its own operand names it.
+A pair too close to call refuses (`docs/guide/fail-loud.md`, section 3).
 
 ```
 use pncad::prelude::*;

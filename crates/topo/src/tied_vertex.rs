@@ -52,8 +52,8 @@
 //!
 //! **What is not read.** A side on an uncertified carrier (check 2's);
 //! and a ray one side leaves along inside another face's corner rather
-//! than along its edge: a face tangent at the vertex to another's edge is
-//! not a pair of sides, and no row reaches it.
+//! than along its edge, which is not a pair of sides
+//! ([`crate::edge_in_corner`]).
 
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
 use slotmap::SecondaryMap;
@@ -73,11 +73,18 @@ pub(crate) struct Leaving<T: geom_core::Real> {
     pub(crate) edge: EdgeKey,
     /// `he` is the edge's positive half: it leaves the edge's start.
     plus: bool,
-    dir: Vec3<T>,
-    bend: Vec3<T>,
-    extent: Lever<T>,
-    reach: Lever<T>,
+    pub(crate) dir: Vec3<T>,
+    pub(crate) bend: Vec3<T>,
+    pub(crate) extent: Lever<T>,
+    pub(crate) reach: Lever<T>,
     straight: bool,
+}
+
+impl<T: geom_core::Real> Leaving<T> {
+    /// Whether the side leaves its edge's start, else its end.
+    pub(crate) fn leaves_edge_start(&self) -> bool {
+        self.plus
+    }
 }
 
 /// `he`'s side out of its start; `None` where a key does not resolve or
@@ -201,6 +208,35 @@ pub enum TieGap {
 fn parting<T: Decide>(x: &Leaving<T>, y: &Leaving<T>) -> Vec3<T> {
     let parting = y.bend - x.bend;
     parting - x.dir * parting.dot(x.dir)
+}
+
+/// The funnel site of how far a kept tie parts its second side from its
+/// first along a surface's normal at the vertex ([`parting_along`]), as a
+/// sagitta at the tie's arm, metres.
+pub(crate) const TIED_VERTEX_NORMAL: &str = "tied_vertex_normal";
+
+/// **How far a kept tie parts its second side past its first along a
+/// surface's unit `normal` at the vertex**: the tie's whole `parting`
+/// ([`TiedVertex::parting`]) along it, as the sagitta it makes at the
+/// tie's own `arm`. Its reader decides it, at [`TIED_VERTEX_NORMAL`].
+///
+/// A tie is two EDGES decided apart, in whatever direction. Where each
+/// lies on a face and the two faces are tangent at the vertex, the part of
+/// the parting along their common normal is the faces' relative curvature
+/// along the tie's ray, and the rest is how the edges bend within the
+/// faces: two edges bent apart within one tangent plane are tied and
+/// parted, and say nothing of the faces, which may hug each other within
+/// the band. A reader that needs the FACES apart asks this.
+///
+/// It is a stopgap for the faces' own fact, which tier 3 does not keep
+/// (`work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`, ruled on in
+/// PR 9909).
+pub(crate) fn parting_along<T: Decide>(
+    parting: Vec3<T>,
+    arm: Lever<T>,
+    normal: Vec3<T>,
+) -> Margin<T> {
+    Margin::sagitta(parting.dot(normal), arm)
 }
 
 /// **Whether `x` and `y` curve alike at their vertex**: both straight,

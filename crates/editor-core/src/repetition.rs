@@ -160,7 +160,7 @@ pub struct Binders {
 impl Binders {
     /// `doc`'s binders. An index whose chain of `after` reaches no
     /// binder's first index (a cycle no door admits) is of no binder.
-    pub(crate) fn of<P: crate::ProfilePayload>(doc: &Doc<P>) -> Self {
+    pub(crate) fn of<P: crate::program::ProfilePayload>(doc: &Doc<P>) -> Self {
         let mut out = Self::default();
         let mut next: BTreeMap<VarId, VarId> = BTreeMap::new();
         let mut firsts = Vec::new();
@@ -206,7 +206,7 @@ impl Binders {
 
     /// [`Doc::family_through_sources`] against these binders, `doc`'s.
     #[must_use]
-    pub fn family_through_sources<P: crate::ProfilePayload>(
+    pub fn family_through_sources<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         var: VarId,
@@ -217,7 +217,7 @@ impl Binders {
 
     /// [`Doc::spell`] against these binders, `doc`'s.
     #[must_use]
-    pub fn spell<P: crate::ProfilePayload, R>(
+    pub fn spell<P: crate::program::ProfilePayload, R>(
         &self,
         doc: &Doc<P>,
         var: VarId,
@@ -237,7 +237,7 @@ impl Binders {
     }
 }
 
-impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
+impl<'d, P: crate::program::ProfilePayload> Reach<'d, P> {
     /// An empty memo over `doc`.
     #[must_use]
     pub fn new(doc: &'d Doc<P>) -> Self {
@@ -418,9 +418,17 @@ impl<'d, P: crate::ProfilePayload> Reach<'d, P> {
         let set = self.of_node(id);
         self.order(&set)
     }
+
+    /// [`Doc::repeats_source`], for a walk that asks of many; `None` for
+    /// a node that copies nothing.
+    pub(crate) fn repeats_source(&mut self, id: RecipeNodeId) -> Option<bool> {
+        let read = self.doc.copied_read(id)?;
+        let own = self.node(id);
+        Some(!own.is_none() && own != self.var(read))
+    }
 }
 
-impl<P: crate::ProfilePayload> Doc<P> {
+impl<P: crate::program::ProfilePayload> Doc<P> {
     /// **The index after `index` in its binder**, if one is declared
     /// after it.
     #[must_use]
@@ -604,6 +612,15 @@ impl<P: crate::ProfilePayload> Doc<P> {
         Reach::new(self).node(id)
     }
 
+    /// **Whether the placement `id` repeats its source**: it reaches an
+    /// index its source does not, so it is a pattern's family and its
+    /// values are the pattern's rule. `false` for a node that copies
+    /// nothing.
+    #[must_use]
+    pub fn repeats_source(&self, id: RecipeNodeId) -> bool {
+        Reach::new(self).repeats_source(id).unwrap_or(false)
+    }
+
     /// **The indices `expr` reaches**, ordered outermost first
     /// ([`Reach::of_expr`]).
     #[must_use]
@@ -663,7 +680,7 @@ impl<P: crate::ProfilePayload> Doc<P> {
     }
 }
 
-impl<P: crate::ProfilePayload> Doc<P> {
+impl<P: crate::program::ProfilePayload> Doc<P> {
     /// **The first fault of `program`'s blocks in this document**
     /// (`docs/PATHS-DESIGN.md` §2 *Composition*): a block over a
     /// variable that is no index the document declares, then a read
@@ -731,7 +748,7 @@ pub(crate) enum FamilyReadFault {
     },
 }
 
-impl<P: crate::ProfilePayload> Doc<P> {
+impl<P: crate::program::ProfilePayload> Doc<P> {
     /// **Every read a binder's yields make ill-typed**, in id order: the
     /// seat reads [`Doc::read_fault`] refuses. What the edit
     /// door holds against the document before an edit, so writing a

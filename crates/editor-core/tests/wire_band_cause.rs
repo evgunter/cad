@@ -33,7 +33,7 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, NamePat, NamingError, Node, NodeErrorKind, NodeResult, ProfileDoc,
+    CancelToken, EvalOptions, NamePat, NamingError, Node, NodeErrorKind, NodeStanding, ProfileDoc,
     RecipeNodeId, SelectRefusal, Selector, evaluate, select_where,
 };
 use fixture::{desc, insert};
@@ -118,12 +118,12 @@ fn child_band_row() {
     // The placement's operand is a `⊔`, which finishes what it gathers
     // and so meets the band door first: the placement is poisoned
     // through it, and the refusal is the `⊔`'s.
-    let root = match ev.nodes.get(&node) {
-        Some(NodeResult::Poisoned { through }) => *through,
+    let root = match ev.usable(node) {
+        Err(NodeStanding::Poisoned { through, .. }) => through,
         _ => node,
     };
-    let Some(NodeResult::Failed(failed)) = ev.nodes.get(&root) else {
-        panic!("the node must FAIL here: {:?}", ev.nodes.get(&root));
+    let Some(failed) = crate::fixture::own_failure(&ev, root) else {
+        panic!("the node must FAIL here: {:?}", ev.stand(root));
     };
     assert!(
         matches!(&failed.kind, NodeErrorKind::Band(e) if e.to_string() == inner),
@@ -150,10 +150,10 @@ fn child_band_row() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let Some(NodeResult::Failed(failed)) = profile_ev.nodes.get(&profile) else {
+    let Some(failed) = crate::fixture::own_failure(&profile_ev, profile) else {
         panic!(
             "the profile must FAIL here: {:?}",
-            profile_ev.nodes.get(&profile)
+            profile_ev.stand(profile)
         );
     };
     assert!(

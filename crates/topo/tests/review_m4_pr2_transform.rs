@@ -71,7 +71,7 @@ fn near_rigid_door_rounding_behavior() {
     for defect in [1e-12, 1e-6] {
         match RigidMotion::check_rigid(&with_c0x(1.0 + defect)) {
             Err(RigidMotionError::NotRigid {
-                check: "transform_rigid_col0_unit",
+                check: geom_core::RigidCheck::Col0Unit,
             }) => {}
             other => panic!("a {defect:e} defect: expected NotRigid, got {other:?}"),
         }
@@ -82,7 +82,7 @@ fn near_rigid_door_rounding_behavior() {
     let refl = Mat3::from_cols(r.c0, r.c1, Vec3::zero() - r.c2);
     match RigidMotion::check_rigid(&Affine3::from_parts(refl, Vec3::zero())) {
         Err(RigidMotionError::NotRigid { check }) => {
-            assert_eq!(check, "transform_rigid_det_plus_one");
+            assert_eq!(check, geom_core::RigidCheck::DetPlusOne);
         }
         other => panic!("reflection: expected NotRigid(det), got {other:?}"),
     }

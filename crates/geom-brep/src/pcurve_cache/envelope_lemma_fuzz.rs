@@ -797,7 +797,10 @@ fn jittered(image: &Pcurve<f64>, mut jitter: impl FnMut(f64) -> f64) -> Pcurve<f
 /// keeps the phase; a free channel's linear coefficient is a number,
 /// negated as one.
 fn restated(image: &Pcurve<f64>, du: f64, dv: f64, flip: [bool; 2]) -> Pcurve<f64> {
-    let Pcurve::Harmonic { u, v } = image.translate(du, dv) else {
+    let Pcurve::Harmonic { u, v } = image
+        .translate(du, dv)
+        .expect("a closed form takes the map")
+    else {
         unreachable!("the rows store harmonic images")
     };
     let mv = |c: Channel<f64>, f: bool| match c {
@@ -822,6 +825,7 @@ fn twin(image: &Pcurve<f64>, shift: f64) -> Pcurve<f64> {
         .map_affine(ChartMap::sphere_involution())
         .expect("a derived row has a twin")
         .translate(shift, 0.0)
+        .expect("a closed form takes the map")
 }
 
 /// One row the sweeps read: the arm the derivation selected and each
@@ -971,7 +975,9 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
     // A whole turn of the window either way, or none.
     let k = [-1, 0, 1][s.below(3)];
     // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
-    stored = stored.shift_branch(k, Period::new(TAU));
+    stored = stored
+        .shift_branch(k, Period::new(TAU))
+        .expect("a closed form takes the map");
     if matches!(surface, Surface::Sphere { .. }) && s.below(2) == 0 {
         stored = twin(&stored, 0.0);
     }
@@ -1640,7 +1646,9 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
         "a rim of radius {small:e} winds zero: {derivation:?}"
     );
     // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
-    let lifted = derived.shift_branch(-1, Period::new(TAU));
+    let lifted = derived
+        .shift_branch(-1, Period::new(TAU))
+        .expect("a closed form takes the map");
     let terms = periodic_envelope(
         channels_of(&lifted),
         &carrier,
@@ -1670,7 +1678,9 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
     let wide = 1e3 * band().zero();
     let (cone, carrier, derived, _) = rim(wide);
     // chart-branch: mover — the envelope lemma's fuzz, moving an image it then certifies
-    let lifted = derived.shift_branch(-1, Period::new(TAU));
+    let lifted = derived
+        .shift_branch(-1, Period::new(TAU))
+        .expect("a closed form takes the map");
     for got in certify(&lifted, &carrier, &cone) {
         assert!(
             matches!(

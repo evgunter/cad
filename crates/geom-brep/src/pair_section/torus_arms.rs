@@ -914,8 +914,8 @@ struct Edge {
 
 const SQUARE_WALK: &str = "section_torus_square_wall_walk";
 const SQUARE_ORDER: &str = "section_torus_square_wall_order";
-const SQUARE_FOLD_HALF: &str = "section_torus_square_wall_fold_half";
-const SQUARE_EDGE_OVER: &str = "section_torus_square_wall_edge_over";
+pub(super) const SQUARE_FOLD_HALF: &str = "section_torus_square_wall_fold_half";
+pub(super) const SQUARE_EDGE_OVER: &str = "section_torus_square_wall_edge_over";
 
 /// **Torus × a cylinder whose axis is square to the torus's**, the wall
 /// `wall` of radius `rc`.

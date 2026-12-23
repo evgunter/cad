@@ -4020,7 +4020,7 @@ impl<T: Real> ConstructedLoop<T> {
     /// [`ProfileLoop::reversed`] reindexes a table, each segment
     /// reversed with its directions ([`ConstructedSegment::reversed`]),
     /// and each constructed joint carried to its index there
-    /// ([`crate::reversed_joint`]).
+    /// ([`crate::structure::reversed_joint`]).
     #[must_use]
     pub fn reversed(&self) -> Self {
         let (vertices, segments) = crate::retraced_chain(&self.vertices, &self.segments);
@@ -4028,7 +4028,7 @@ impl<T: Real> ConstructedLoop<T> {
         let mut joints: Vec<usize> = self
             .joints
             .iter()
-            .map(|&j| crate::reversed_joint(j, n))
+            .map(|&j| crate::structure::reversed_joint(j, n))
             .collect();
         joints.sort_unstable();
         Self {

@@ -15,7 +15,7 @@
 //! check 5's own answer ([`checked`]). The last rows read a corner
 //! through `present_plane` and `planes_through`, and run tier 3's chain on
 //! a body: its records kept, read into a face's facts, and read at the
-//! corner.
+//! corner. One asks the embedding question of a body whose corners move.
 
 use super::*;
 use geom_core::Tol;
@@ -109,6 +109,7 @@ fn checked(rim: &Rim, surface: &Surface<Interval>) -> Origin {
         std::slice::from_ref(rim),
         &BTreeMap::new(),
         (
+            &Default::default(),
             &Default::default(),
             &Default::default(),
             &Default::default(),
@@ -527,6 +528,7 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
         &[],
         &BTreeMap::new(),
         (
+            &Default::default(),
             &Default::default(),
             &Default::default(),
             &Default::default(),
@@ -1123,6 +1125,7 @@ fn the_vertex_plane_reads_a_corner_at_the_stored_vertex_by_check_threes_verdict(
                     &Default::default(),
                     &Default::default(),
                     &Default::default(),
+                    &Default::default(),
                 ),
             );
             f.1.facts
@@ -1188,4 +1191,17 @@ fn the_vertex_plane_reads_a_corner_at_the_stored_vertex_by_check_threes_verdict(
             .all(|&(parts, signed)| !parts && !signed),
         "the stored vertex lifted 10ε: check 3 refuses it, so it is neither read in parts nor signed"
     );
+}
+
+/// **A notched plate over a narrow family is embedded**, its tip moving
+/// down, toward a corner and toward an edge over `t ∈ [0.5, 0.501]`: its
+/// caps' corners at the moving tip are read in parts off their anchors
+/// ([`corner_on_its_anchor`]), through the embedding question.
+#[test]
+fn a_notched_plate_over_a_narrow_family_is_embedded() {
+    use crate::injective::crossing_search_rows::{Tip, embedding, notched};
+    for tip in [Tip::Down, Tip::Corner, Tip::Right] {
+        let got = notched(tip, (0.5, 0.501), |plate| embedding(plate, 65_536));
+        assert_eq!(got, crate::clearance::Embedding::Embedded, "{tip:?}");
+    }
 }

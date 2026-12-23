@@ -6,8 +6,8 @@
 //! audit can never share an address space. The audit's shape is
 //! therefore persist-grade BY CONSTRUCTION: each run evaluates in its
 //! own process, serializes its verdict populations
-//! ([`editor_core::verdict_summary`]), and the report comes from
-//! [`editor_core::diff_summaries`], which reports where each
+//! ([`editor_core::resolve::verdict_summary`]), and the report comes from
+//! [`editor_core::resolve::diff_summaries`], which reports where each
 //! predicate's sign counts moved.
 //!
 //! The fixture is margin-thin by design: a profile segment with
@@ -33,7 +33,8 @@
 use crate::fixture;
 
 use editor_core::{
-    CancelToken, EvalOptions, Node, ProfileDoc, RunStatus, evaluate, load, save, verdict_summary,
+    CancelToken, EvalOptions, Node, ProfileDoc, evaluate, load, resolve::RunStatus,
+    resolve::verdict_summary, save,
 };
 use fixture::{desc, insert, len2, scl};
 use geom_core::Sign;
@@ -99,7 +100,7 @@ fn child_eps_probe() {
     std::fs::write(&out, json).expect("probe output writable");
 }
 
-fn spawn_probe(eps: &str, out: &std::path::Path) -> editor_core::VerdictSummary {
+fn spawn_probe(eps: &str, out: &std::path::Path) -> editor_core::resolve::VerdictSummary {
     let exe = std::env::current_exe().expect("test exe path");
     // Self re-exec: name the probe by MODULE PATH, not by bare fn name.
     // `tests/all.rs` aggregates every suite into one binary, so libtest sees
@@ -133,7 +134,7 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
         &dir.join(format!("m4pr6_eps_new_{}", std::process::id())),
     );
 
-    let shifts = editor_core::diff_summaries(&old, &new);
+    let shifts = editor_core::resolve::diff_summaries(&old, &new);
     // GOLDEN. A legitimate re-pin is a ratified change to what a log
     // holds or to the predicate vocabulary or the fixture — never a
     // number chased back into place — and it moves the populations,
@@ -173,17 +174,17 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
     // same document.
     let profile = thin_profile_doc().ids()[0];
     let delta = shifts.nodes.get(&profile).expect("profile node delta");
-    let expected = editor_core::SummaryDelta {
+    let expected = editor_core::resolve::SummaryDelta {
         old_status: RunStatus::Ok,
         new_status: RunStatus::Ok,
         shifts: vec![
-            editor_core::SummaryShift {
+            editor_core::resolve::SummaryShift {
                 predicate: "chord_side".into(),
                 from: Sign::Zero,
                 to: Sign::Positive,
                 count: 4,
             },
-            editor_core::SummaryShift {
+            editor_core::resolve::SummaryShift {
                 predicate: "segment_straightness".into(),
                 from: Sign::Positive,
                 to: Sign::Zero,
@@ -191,17 +192,17 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
             },
         ],
         diverged: vec![
-            editor_core::SummaryDivergence {
+            editor_core::resolve::SummaryDivergence {
                 predicate: "arc_diameter_clearance".into(),
                 old_count: 4,
                 new_count: 0,
             },
-            editor_core::SummaryDivergence {
+            editor_core::resolve::SummaryDivergence {
                 predicate: "arc_span".into(),
                 old_count: 16,
                 new_count: 0,
             },
-            editor_core::SummaryDivergence {
+            editor_core::resolve::SummaryDivergence {
                 // The two line/arc joints of each validation pass read
                 // their turn (`path_junction_turn`), not this clearance,
                 // and that count does not diverge: the straight branch's
@@ -210,27 +211,27 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
                 old_count: 6,
                 new_count: 0,
             },
-            editor_core::SummaryDivergence {
+            editor_core::resolve::SummaryDivergence {
                 predicate: "chord_side".into(),
                 old_count: 32,
                 new_count: 40,
             },
-            editor_core::SummaryDivergence {
+            editor_core::resolve::SummaryDivergence {
                 predicate: "circle_side".into(),
                 old_count: 12,
                 new_count: 0,
             },
-            editor_core::SummaryDivergence {
+            editor_core::resolve::SummaryDivergence {
                 predicate: "contact_at_shared_vertex".into(),
                 old_count: 12,
                 new_count: 0,
             },
-            editor_core::SummaryDivergence {
+            editor_core::resolve::SummaryDivergence {
                 predicate: "line_span".into(),
                 old_count: 16,
                 new_count: 0,
             },
-            editor_core::SummaryDivergence {
+            editor_core::resolve::SummaryDivergence {
                 predicate: "segment_gap".into(),
                 old_count: 4,
                 new_count: 8,
@@ -244,7 +245,7 @@ fn eps_change_diff_reports_exactly_the_shifted_predicate() {
     assert!(report.iter().all(|(node, _)| *node == profile));
 
     // The no-edit control: a summary diffs empty against itself.
-    assert!(editor_core::diff_summaries(&old, &old).is_empty());
+    assert!(editor_core::resolve::diff_summaries(&old, &old).is_empty());
 }
 
 #[test]

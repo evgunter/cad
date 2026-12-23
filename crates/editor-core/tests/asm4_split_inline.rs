@@ -457,7 +457,7 @@ fn row2_appearance_rides_the_bridge_both_ways() {
         DocEdit::SetAppearance {
             body: read,
             name: face.clone(),
-            attr: editor_core::Attr::Color(editor_core::Rgba8 {
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8 {
                 r: 1,
                 g: 2,
                 b: 3,
@@ -1087,7 +1087,7 @@ fn split_name_refusals_fire_typed_and_name_their_subjects() {
         DocEdit::SetAppearance {
             body: read,
             name: body_name.clone(),
-            attr: editor_core::Attr::Visibility(false),
+            attr: editor_core::appearance::Attr::Visibility(false),
         },
     );
     match split(
@@ -1220,7 +1220,7 @@ fn split_name_refusals_fire_typed_and_name_their_subjects() {
 /// A's block, and A's block is named.
 #[test]
 fn a_reaching_name_names_the_earliest_node_outside_the_cut_in_document_order() {
-    use editor_core::{EntityKind, derivation_nodes};
+    use editor_core::{EntityKind, resolve::derivation_nodes};
     let doc = ProfileDoc::empty_derived("asm4-reach-earliest", Tol::witness());
     let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, b) = crate::blocks::block_on(doc, a, (0.5, 1.5), (0.25, 0.75), 0.25, 0.5);
@@ -1310,7 +1310,7 @@ fn fillet_of(doc: &ProfileDoc, cut: &BTreeSet<RecipeNodeId>) -> RecipeNodeId {
 /// deleted node that sorts first.
 #[test]
 fn a_reaching_name_names_a_live_node_before_a_deleted_one() {
-    use editor_core::{EntityKind, derivation_nodes};
+    use editor_core::{EntityKind, resolve::derivation_nodes};
     let doc = ProfileDoc::empty_derived("asm4-reach-deleted", Tol::witness());
     let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, b) = crate::blocks::block_on(doc, a, (0.5, 1.5), (0.25, 0.75), 0.25, 0.5);
@@ -1487,7 +1487,7 @@ fn inline_name_refusals_fire_typed_and_name_their_subjects() {
         DocEdit::SetAppearance {
             body: read,
             name: body_name.clone(),
-            attr: editor_core::Attr::Visibility(false),
+            attr: editor_core::appearance::Attr::Visibility(false),
         },
     );
     let host = labelled(host, inst, "left leg");
@@ -1856,7 +1856,9 @@ fn a_split_reattaches_an_appearance_key_onto_the_instances_body() {
         DocEdit::SetAppearance {
             body: read,
             name: face,
-            attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(1, 2, 3)),
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                1, 2, 3,
+            )),
         },
     );
     assert!(run(&doc, &opts).appearance.is_lossless(), "premise");
@@ -1923,7 +1925,9 @@ fn an_inline_reattaches_an_appearance_key_onto_the_inlined_body() {
         DocEdit::SetAppearance {
             body: read,
             name: face,
-            attr: editor_core::Attr::Color(editor_core::Rgba8::opaque(1, 2, 3)),
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8::opaque(
+                1, 2, 3,
+            )),
         },
     );
     assert!(run(&host, &opts).appearance.is_lossless(), "premise");
@@ -2042,9 +2046,14 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
         "the part's program holds each step's image"
     );
     let reds = std::collections::BTreeMap::new();
-    let crossed =
-        editor_core::remap_name(&was, &out.node_map, &out.step_map, &out.section_map, &reds)
-            .expect("the split's maps cover the run");
+    let crossed = editor_core::refactor::remap_name(
+        &was,
+        &out.node_map,
+        &out.step_map,
+        &out.section_map,
+        &reds,
+    )
+    .expect("the split's maps cover the run");
     let e2_part = out.node_map[&e2];
     assert_eq!(
         crossed,
@@ -2058,7 +2067,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
     );
     assert_eq!(
         run_lines(&crossed)[0],
-        editor_core::remap_name(
+        editor_core::refactor::remap_name(
             &run_lines(&was)[0],
             &out.node_map,
             &out.step_map,
@@ -2088,7 +2097,7 @@ fn a_split_and_an_inline_keep_a_reordered_profiles_step_order() {
     );
     let e2_host = inlined.node_map[&e2];
     assert_eq!(
-        editor_core::remap_name(
+        editor_core::refactor::remap_name(
             &was,
             &inlined.node_map,
             &inlined.step_map,
@@ -2190,7 +2199,7 @@ fn an_inline_keeps_each_profiles_order_and_re_sorts_a_run_across_two() {
         DocEdit::SetAppearance {
             body,
             name: crossing.clone(),
-            attr: editor_core::Attr::Color(editor_core::Rgba8 {
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8 {
                 r: 1,
                 g: 2,
                 b: 3,
@@ -2432,9 +2441,14 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         old.iter().zip(&minted).all(|(a, b)| a != b),
         "the part mints its own ids, so the map is no identity: {old:?} → {minted:?}"
     );
-    let crossed =
-        editor_core::remap_name(&wall, &out.node_map, &out.step_map, &out.section_map, &reds)
-            .expect("the split's maps cover the wall");
+    let crossed = editor_core::refactor::remap_name(
+        &wall,
+        &out.node_map,
+        &out.step_map,
+        &out.section_map,
+        &reds,
+    )
+    .expect("the split's maps cover the wall");
     assert_eq!(opened(&out.part, out.node_map[&shell]), vec![crossed]);
 
     let mut store = PartStore::default();
@@ -2456,7 +2470,7 @@ fn a_split_and_an_inline_carry_a_loft_walls_name_onto_the_minted_sections() {
         old.iter().zip(&host_ids).all(|(a, b)| a != b),
         "{old:?} → {host_ids:?}"
     );
-    let crossed = editor_core::remap_name(
+    let crossed = editor_core::refactor::remap_name(
         &wall,
         &inlined.node_map,
         &inlined.step_map,

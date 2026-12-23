@@ -125,13 +125,31 @@ fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
 /// wall and neither placement is a `NotAtRest` finding.
 #[test]
 fn a_boxed_lofts_placements_finish_at_the_walks_take() {
+    // ±1 cm on the half-metre section, as `eval10`'s row widens the
+    // same loft (ε/256 at plain `Interval`; holds to about 7 cm here).
+    boxed_placements(0.01, true);
+}
+
+/// **A body whose pieces cannot be counted is a finding, never a silent
+/// skip** (F6): over a box too wide for the loft's walls to certify, the
+/// take refuses each copy, and the connectedness check says so of each.
+///
+/// *Breaks if* a body the shell door cannot read is counted, or passed
+/// over.
+#[test]
+fn a_body_too_wide_to_finish_is_a_finding_and_not_a_count() {
+    // The width at which the refusal is reached soonest: the search of a
+    // wider box's walls runs for minutes before it gives up.
+    boxed_placements(0.1, false);
+}
+
+/// Two copies of the half-metre loft over a box ±`w` wide: whether the
+/// connectedness walk's take finishes them.
+fn boxed_placements(w: f64, finishes: bool) {
     use editor_core::analysis::BoxAxis;
     let (doc, loft) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
     let (doc, first) = crate::fixture::place(doc, loft);
     let (doc, second) = crate::fixture::place(doc, loft);
-    // ±1 cm on the half-metre section, as `eval10`'s row widens the
-    // same loft (ε/256 at plain `Interval`; holds to about 7 cm here).
-    let w = 0.01;
     let mut axes = std::collections::BTreeMap::new();
     axes.insert(
         crate::eval10_section_reads_the_nominal::var(&doc),
@@ -141,14 +159,14 @@ fn a_boxed_lofts_placements_finish_at_the_walks_take() {
         param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
         ..EvalOptions::default()
     };
-    crate::fixture::in_session(|| placements_body(&doc, loft, [first, second], &opts));
+    crate::fixture::in_session(|| placements_body(&doc, loft, [first, second], (&opts, finishes)));
 }
 
 fn placements_body(
     doc: &editor_core::ProfileDoc,
     loft: editor_core::RecipeNodeId,
     placements: [editor_core::RecipeNodeId; 2],
-    opts: &EvalOptions,
+    (opts, finishes): (&EvalOptions, bool),
 ) {
     let ev: Evaluation<Sym<Interval>> =
         evaluate(doc, None, &CancelToken::new(), opts, Tol::witness());
@@ -174,20 +192,24 @@ fn placements_body(
         Tol::witness(),
     )
     .expect("the walk runs");
-    for placement in placements {
-        let findings: Vec<_> = report
-            .findings
-            .iter()
-            .filter(|f| {
-                matches!(f.subject, editor_core::FindingSubject::Output { placement: p, .. } if p == placement)
-            })
-            .map(|f| &f.evidence)
-            .collect();
+    let read = placements.map(|placement| doc.output(placement, 0).expect("a copy"));
+    let findings: Vec<_> = (report.findings.iter())
+        .map(|f| (&f.subject, &f.evidence))
+        .collect();
+    if finishes {
+        assert!(findings.is_empty(), "each copy is counted: {findings:?}");
+        return;
+    }
+    assert_eq!(findings.len(), 2, "{findings:?}");
+    for (read, (subject, evidence)) in read.iter().zip(findings) {
         assert!(
-            !findings
-                .iter()
-                .any(|e| matches!(e, CheckEvidence::NotAtRest { .. })),
-            "no placement of the loft is a NotAtRest finding: {findings:?}"
+            matches!(subject, editor_core::FindingSubject::Output { read: at, member }
+                if at == read && member.is_empty()),
+            "{subject:?}"
+        );
+        assert!(
+            matches!(evidence, CheckEvidence::NotAtRest { .. }),
+            "{evidence:?}"
         );
     }
 }

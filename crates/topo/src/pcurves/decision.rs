@@ -13,8 +13,7 @@ use geom_core::{Decide, Indeterminate, Margin, Real, Sign, SupSpeed};
 
 use super::{
     ChartPeriods, DescribedChart, NetChannel, PcurveMintError, VPeriod, chart_u_arm, derive_image,
-    entry_vertex, half_edge_record, is_plus, loop_rows, net_reach, shift_v_branch, sphere_twin,
-    v_meter,
+    entry_vertex, half_edge_record, is_plus, loop_rows, net_reach, sphere_twin, v_meter,
 };
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey};
@@ -557,6 +556,13 @@ pub(crate) enum PinMiss {
     /// The image meets the predecessor's exit on no lift: its gap sits
     /// on a mark, or a spline chart's gap is definite.
     Discontinuity,
+    /// A spline chart's gap is definite where an image the joint joins is
+    /// a fit ([`Pcurve::Fitted`]), and within what the fits' checks
+    /// bounded ([`fit_gap_within_allowance`]): another fit its check
+    /// admits could close it, so the gap is the drawn fits' and not shown
+    /// the model's (DL5.2). The lane's frontier. A gap past that allowance
+    /// is [`PinMiss::Discontinuity`].
+    FitGap,
     /// A decision escalated.
     Escalated(Indeterminate),
     /// The joint is on a spline net closed in `v` whose whole `v` sweep
@@ -651,7 +657,7 @@ pub(super) fn walk_cycle<T: Decide, I: WalkImage<T>, E>(
             chart,
             image.pcurve(),
             this.entry,
-            arrived.pcurve().eval(prev.exit),
+            Arrived::of(arrived.pcurve(), prev.exit),
             this.vertex,
             periods,
             band,
@@ -817,20 +823,12 @@ pub(super) fn certify_walked<T: Decide, K: Copy>(
             }
             _ => PcurveCache::certify(w.pcurve().clone(), t0, t1, &w.carrier, surface, band),
         };
-        // An image the walk derived: a lane choice's refusal of its own
-        // image is the lane's gap (`geom_brep::minted_refusal`). A stated
-        // one keeps its term.
+        // An image the walk derived, or a fit whoever holds it: a lane
+        // choice's refusal of its own image is the lane's gap. A stated
+        // one keeps its term (`ChartImage::refused`).
         match cache {
             Ok(cache) => rows.push((w.key, cache, w.element)),
-            Err(error) => refused.push((
-                w.key,
-                match w.image {
-                    ChartImage::Image { .. } => {
-                        geom_brep::minted_refusal(error, w.pcurve(), &w.carrier, surface)
-                    }
-                    ChartImage::Stated { .. } | ChartImage::Certified(_) => error,
-                },
-            )),
+            Err(error) => refused.push((w.key, w.image.refused(error, &w.carrier, surface))),
         }
     }
     if refused.is_empty() {
@@ -939,6 +937,7 @@ pub(crate) fn walk_halves<T: AtRestPolicy>(
 pub(super) fn joint_refusal(half_edge: HalfEdgeKey, miss: PinMiss) -> PcurveMintError {
     match miss {
         PinMiss::Discontinuity => PcurveMintError::LoopDiscontinuity { half_edge },
+        PinMiss::FitGap => PcurveMintError::FitGap { half_edge },
         PinMiss::Escalated(cause) => PcurveMintError::Escalated { half_edge, cause },
         PinMiss::NetStretchUndecided(cause) => {
             PcurveMintError::NetStretchUndecided { half_edge, cause }
@@ -1542,11 +1541,9 @@ fn face_above<T: Decide>(
 }
 
 /// **Whether a chart end at a spindle sheet's apex lies above it in
-/// `v`**: the end is at the apex against the sheet's axis, `v = −v*`. A
-/// sheet's tube angle is named in `(−π, π]` ([`geom::Window::Sheet`]),
-/// so its images lie in its window `[−v*, v*]` and an end at an apex
-/// reads `±v*`: the copy is the sign of the end's `v`, metred at the
-/// polar radius (`pcurve_sheet_apex_copy`), a margin of `r·v*`.
+/// `v`**: the end is at the apex against the sheet's axis, `v = −v*`,
+/// the copy its `v` names
+/// ([`geom_brep::chart_singularity::sheet_apex_copy`]).
 ///
 /// # Errors
 ///
@@ -1558,14 +1555,10 @@ fn apex_side<T: Decide>(
     end: geom_core::Point2<T>,
     band: Band,
 ) -> Result<bool, PinMiss> {
-    match decide(
-        "pcurve_sheet_apex_copy",
-        Margin::metered_sup(end.y, v_meter(chart)),
-        band,
-    ) {
-        Ok(Sign::Positive) => Ok(false),
-        Ok(Sign::Negative) => Ok(true),
-        Ok(Sign::Zero) => Err(PinMiss::Singular(SingularMiss::CuspUnsided)),
+    match geom_brep::chart_singularity::sheet_apex_copy(end.y, v_meter(chart), band) {
+        Ok(Some(geom_core::NonzeroSign::Positive)) => Ok(false),
+        Ok(Some(geom_core::NonzeroSign::Negative)) => Ok(true),
+        Ok(None) => Err(PinMiss::Singular(SingularMiss::CuspUnsided)),
         Err(cause) => Err(PinMiss::Escalated(cause)),
     }
 }
@@ -1644,6 +1637,37 @@ fn apex_nappe<T: Decide>(
         Ok(Sign::Negative) => Ok(false),
         Ok(Sign::Zero) => Err(PinMiss::Singular(SingularMiss::NoNappe)),
         Err(cause) => Err(PinMiss::Escalated(cause)),
+    }
+}
+
+/// **What arrives at a joint**: the predecessor's exit point in the
+/// chart, and whether a fit placed it. Built from the arriving image
+/// ([`Arrived::of`]), the one place a joint learns its predecessor is a
+/// fit, or from a point no image placed (`Arrived::point`, a test's).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Arrived<T: Real> {
+    exit: geom_core::Point2<T>,
+    fit: bool,
+}
+
+impl<T: Decide> Arrived<T> {
+    /// The exit of `image` at its parameter `t`, a fit's where `image` is
+    /// one ([`Pcurve::Fitted`]).
+    pub(super) fn of(image: &Pcurve<T>, t: T) -> Self {
+        let fit = matches!(image, Pcurve::Fitted(_));
+        #[cfg(test)]
+        let fit = fit && !crate::fit_mutants::arrived_fit_dropped();
+        Self {
+            exit: image.eval(t),
+            fit,
+        }
+    }
+
+    /// A point a caller states, which no fit placed: a row's own
+    /// predecessor point.
+    #[cfg(test)]
+    pub(super) fn point(exit: geom_core::Point2<T>) -> Self {
+        Self { exit, fit: false }
     }
 }
 
@@ -1775,12 +1799,13 @@ pub(super) fn decide_joint<T: Decide>(
     chart: DescribedChart<'_, T>,
     image: &Pcurve<T>,
     entry_t: T,
-    prev: geom_core::Point2<T>,
+    arrived: Arrived<T>,
     vertex: geom_core::Point3<T>,
     periods: ChartPeriods<T>,
     band: Band,
     sides: JointSides<'_, T>,
 ) -> Result<JointElement, PinMiss> {
+    let prev = arrived.exit;
     let surface = chart.surface();
     let u_period = periods.u();
     let spline = surface.spline_chart().is_some();
@@ -1790,7 +1815,7 @@ pub(super) fn decide_joint<T: Decide>(
     // place a deck becomes an element (`lift_agreement_rows`' census).
     let by = |rule| {
         Ok(JointElement(decide_joint_by(
-            chart, image, entry_t, prev, vertex, periods, band, sides, rule,
+            chart, image, entry_t, arrived, vertex, periods, band, sides, rule,
         )?))
     };
     let Singular::Sides(on) = singular else {
@@ -1829,13 +1854,17 @@ fn decide_joint_by<T: Decide>(
     chart: DescribedChart<'_, T>,
     image: &Pcurve<T>,
     entry_t: T,
-    prev: geom_core::Point2<T>,
+    arrived: Arrived<T>,
     vertex: geom_core::Point3<T>,
     periods: ChartPeriods<T>,
     band: Band,
     sides: JointSides<'_, T>,
     rule: AzimuthRule,
 ) -> Result<Deck, PinMiss> {
+    let Arrived {
+        exit: prev,
+        fit: arrived_fit,
+    } = arrived;
     let surface = chart.surface();
     let u_period = periods.u();
     let spline = surface.spline_chart().is_some();
@@ -1927,18 +1956,36 @@ fn decide_joint_by<T: Decide>(
     // moved by the periods of each channel it closes in, and the
     // joint's chart-space gap is read on that lift.
     if spline {
-        let mut lifted = sheet.clone();
-        if let Some(p) = u_period {
-            lifted = lifted.shift_branch(ku, p);
-        }
-        if let Some(p) = periods.v() {
-            lifted = shift_v_branch(&lifted, kv, p);
-        }
+        // A fit is read beside its deck element (DL5.3: nothing maps it);
+        // every other image is moved (`LiftedImage::shifted`).
+        let lifted = geom_brep::LiftedImage::shifted(
+            &sheet,
+            u_period.map(|p| (ku, p)),
+            periods.v().map(|p| (kv, p)),
+        );
+        let entry = lifted.eval(entry_t);
+        // Each point read beside a fit rounds its sum once: the entry's
+        // here, the predecessor's exit where a fit arrived.
+        let rounding = lifted.sum_rounding(entry)
+            + if arrived_fit {
+                geom_brep::LiftedImage::beside_rounding(prev)
+            } else {
+                T::zero()
+            };
         let free = match rule {
             AzimuthRule::OnCollapsedSides { free } => free,
             _ => [false; 2],
         };
-        spline_gap_closes(chart, lifted.eval(entry_t), prev, free, band)?;
+        let fits = geom_brep::FitAllowance::together([
+            arrived_fit.then(|| geom_brep::FitAllowance::of(band)),
+            geom_brep::FitAllowance::of_image(image, band),
+        ]);
+        spline_gap_closes(chart, entry, prev, free, band).or_else(|miss| match (miss, fits) {
+            (PinMiss::Discontinuity, Some(fits)) => {
+                fit_gap_within_allowance(chart, entry, prev, free, (fits, rounding), band)
+            }
+            (other, _) => Err(other),
+        })?;
     }
     Ok(Deck {
         u: ku,
@@ -1961,6 +2008,30 @@ pub(super) fn decide_plain_joint<T: Decide>(
     periods: ChartPeriods<T>,
     band: Band,
 ) -> Result<JointElement, PinMiss> {
+    decide_plain_joint_from(
+        chart,
+        image,
+        entry_t,
+        Arrived::point(prev),
+        vertex,
+        periods,
+        band,
+    )
+}
+
+/// [`decide_plain_joint`] with what arrives at the joint as an image
+/// states it ([`Arrived`]).
+#[cfg(test)]
+pub(super) fn decide_plain_joint_from<T: Decide>(
+    chart: DescribedChart<'_, T>,
+    image: &Pcurve<T>,
+    entry_t: T,
+    before: Arrived<T>,
+    vertex: geom_core::Point3<T>,
+    periods: ChartPeriods<T>,
+    band: Band,
+) -> Result<JointElement, PinMiss> {
+    let prev = before.exit;
     let along = |u: T| match geom::ChartInverse::of(chart.surface()) {
         Ok(inverse) => {
             let frame = inverse.frame();
@@ -1985,7 +2056,7 @@ pub(super) fn decide_plain_joint<T: Decide>(
         chart,
         image,
         entry_t,
-        prev,
+        before,
         vertex,
         periods,
         band,
@@ -2275,6 +2346,64 @@ fn spline_gap_closes<T: Decide>(
         }
     }
     Ok(())
+}
+
+/// **A definite spline joint gap where a fit stands on the joint**
+/// ([`spline_gap_closes`] answered [`PinMiss::Discontinuity`]), read
+/// again against what the fits' checks bounded (DL5.2): each fit's end is
+/// within its envelope of its carrier's, and its check decided that
+/// envelope within the stored band's zero threshold, and `fits` is the
+/// allowance of the ones on this joint
+/// ([`geom_brep::FitAllowance::together`]). A gap past that and the band
+/// reads as the body's ([`PinMiss::Discontinuity`]); one within it as the
+/// drawn fits', the lane's frontier ([`PinMiss::FitGap`]); an undecided
+/// read escalates.
+///
+/// **The allowance is how far another admitted fit could move the gap on
+/// an isometric chart alone.** It is a length in the model, and the gap
+/// is a chart displacement metered by the chart's largest stretch, so
+/// where the chart stretches unevenly a fit moves the metered gap by its
+/// allowance times the largest stretch over the least. A gap one fit
+/// could close can read as the body's there, a refusal that names the
+/// wrong cause
+/// (`work/scalar/a-joint-gap-at-a-fit-is-padded-as-if-the-chart-were-isometric.md`).
+fn fit_gap_within_allowance<T: Decide>(
+    chart: DescribedChart<'_, T>,
+    entry: geom_core::Point2<T>,
+    prev: geom_core::Point2<T>,
+    free: [bool; 2],
+    (fits, rounding): (geom_brep::FitAllowance, T),
+    band: Band,
+) -> Result<(), PinMiss> {
+    // The band moved out by the fits' allowance: a gap is the body's only
+    // past both.
+    let padded = fits.clearance_band(band);
+    #[cfg(test)]
+    if super::mint::mutants::every_fit_gap_is_fit_gap() {
+        return Err(PinMiss::FitGap);
+    }
+    let arm = chart_u_arm(chart);
+    // The gap less the sums' rounding: a defect is claimed only where
+    // the gap is past the band, the allowance and the rounding. A gap
+    // the rounding could hold within the allowance reads as the lane's
+    // frontier, a refusal either way.
+    for (free, gap) in free.into_iter().zip([
+        Margin::metered_sup((entry.x - prev.x).abs() - rounding, arm),
+        Margin::metered_sup((entry.y - prev.y).abs() - rounding, v_meter(chart)),
+    ]) {
+        if free {
+            continue;
+        }
+        let sign = decide("pcurve_loop_fit_gap", gap, padded).map_err(PinMiss::Escalated)?;
+        if sign == Sign::Positive {
+            return Err(PinMiss::Discontinuity);
+        }
+    }
+    #[cfg(test)]
+    if super::mint::mutants::fit_gap_as_defect() {
+        return Err(PinMiss::Discontinuity);
+    }
+    Err(PinMiss::FitGap)
 }
 
 /// **Whether a joint's azimuth integer was decided with room** past the

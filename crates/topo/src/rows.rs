@@ -697,6 +697,18 @@ geom_core::row_registry! {
         bend_straddle: "pinch_corner_bend_straddle",
     };
 
+    /// Whether an edge leaving a vertex along a face is inside the face's
+    /// corner there (`validate::corner_holds_side`).
+    pub(crate) const EDGE_IN_CORNER: WedgeNames = WedgeNames {
+        after_leaving: "edge_in_corner_after_leaving",
+        before_arriving: "edge_in_corner_before_arriving",
+        turn: "edge_in_corner_turn",
+        straight: "edge_in_corner_straight",
+        straddle: "edge_in_corner_straddle",
+        bend: "edge_in_corner_bend",
+        bend_straddle: "edge_in_corner_bend_straddle",
+    };
+
     // ------------------------------------------------- rays through a solid
 
     /// A schedule ray through a solid (`solid_contain`).

@@ -318,10 +318,6 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
             r#loop,
             cause: OffPlaneCause::Query,
         })),
-        S::Loop(L::OffPlane(OffPlane {
-            r#loop,
-            cause: OffPlaneCause::NormalNotUnit,
-        })),
         S::CorruptFace { face },
         S::PendingFace { face },
         S::BaseUncopied {
@@ -703,6 +699,7 @@ fn certify_errors() -> Vec<CertifyError> {
             refusal: geom_brep::RowRefusal::Singular,
         },
         CertifyError::WrapOnNonPeriodic,
+        CertifyError::FitStated,
         CertifyError::OutsideSessionBox {
             margin: geom_core::MarginDiag::value(-2.5e3),
         },
@@ -1097,6 +1094,7 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
         },
         PcurveMintError::NoCarrier { half_edge },
         PcurveMintError::LoopDiscontinuity { half_edge },
+        PcurveMintError::FitGap { half_edge },
         PcurveMintError::LoopNotClosed { face },
         PcurveMintError::JointWithoutRoom {
             face,
@@ -1106,7 +1104,7 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
         PcurveMintError::MissingCache { half_edge },
         PcurveMintError::Unminted { face },
         PcurveMintError::RowInterval { half_edge },
-        PcurveMintError::PlaceholderChart { face },
+        PcurveMintError::PendingChart { face },
         PcurveMintError::Escalated {
             half_edge,
             cause: diag(),
@@ -2023,6 +2021,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 },
             ),
             (
+                "EdgeAlongFaceUnread",
+                ValidationError::EdgeAlongFaceUnread {
+                    vertex,
+                    edge,
+                    face,
+                    cause: crate::AlongRefused::InBand(cause),
+                },
+            ),
+            (
                 "CensusEscalated",
                 ValidationError::CensusEscalated { cause },
             ),
@@ -2224,6 +2231,21 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             },
         ));
     }
+    for (name, cause) in [
+        ("Unread", crate::AlongRefused::Unread),
+        ("Flat", crate::AlongRefused::Flat),
+        ("NeverClear", crate::AlongRefused::NeverClear),
+    ] {
+        s.push((
+            format!("EdgeAlongFaceUnread/{name}"),
+            ValidationError::EdgeAlongFaceUnread {
+                vertex,
+                edge,
+                face,
+                cause,
+            },
+        ));
+    }
     let reading = crate::OrientationUnread::Pair(aimed_pair());
     s.push((
         label("OrientationUndecided", &reading),
@@ -2246,6 +2268,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             opposed: 1,
         },
         geom_brep::MixedStations::End { cusp: 1, slit: 2 },
+        geom_brep::MixedStations::Contrary { crossing: false },
     ] {
         s.push((
             label("MixedDihedral", &stations),
@@ -3655,6 +3678,7 @@ mod tests {
                     | CertifyError::Unimplemented
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
+                    | CertifyError::FitStated
                     | CertifyError::TangentCertificateUnsupported
                     | CertifyError::TangentDriftUnargued { .. }
                     | CertifyError::PeriodicView(_)

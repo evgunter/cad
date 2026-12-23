@@ -662,11 +662,11 @@ pub enum ShellError<T: Real> {
     /// stored as the pair its two faces under-determine, reads mixed
     /// over its kept stretch when the must-carry rule is asked again
     /// ([`geom_brep::reask_pair`]): a corner at one station and smooth
-    /// at its neighbour.
+    /// at its neighbour, or readings of the seam that disagree.
     RimSeamMixed {
         /// The seam.
         edge: EdgeKey,
-        /// The two neighbouring stations that disagree.
+        /// The readings that disagree.
         stations: geom_brep::MixedStations,
     },
     /// The join the shell ends with ([`crate::Body::join_edges`](crate::construction::Construct::join_edges))
@@ -837,7 +837,11 @@ impl<T: Real> ShellError<T> {
             ),
             Self::RimSeamMixed { stations, .. } => write!(
                 f,
-                "a wall seam the rim shortens, {stations}. Recourse: {WALL_OR_GEOMETRY}"
+                "a wall seam the rim shortens, {stations}. {}",
+                stations.ending(
+                    format_args!("Recourse: {WALL_OR_GEOMETRY}"),
+                    geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+                )
             ),
             Self::Join { refusal } => {
                 write!(f, "the assembled thin solid: {}", read_at(refusal, at))
@@ -895,7 +899,12 @@ fn cavity_refusal_said(
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
         }
-        R::BracketBudget { .. } => {
+        R::BracketBudget { near: Some(_), .. } => {
+            "a part of a wall's boundary may stand within the ambiguity band's width of a wall \
+             it meets, undecided when the search for its distance spent its budget"
+                .into()
+        }
+        R::BracketBudget { near: None, .. } => {
             "two walls that share nothing may stand within the ambiguity band's width, \
              undecided when the search for their distance spent its budget"
                 .into()
@@ -3874,6 +3883,99 @@ mod rim_seam_rows {
             "the refusal names the seam and the shell's lever: {text}"
         );
     }
+
+    /// **Two readings of a seam that disagree end every door as a defect,
+    /// with no recourse.** The reader's own refusal, not a hand-built one:
+    /// a sphere and a cylinder of one radius about one axis, read along a
+    /// meridian circle that lies on the sphere and leaves the cylinder past
+    /// its equator (`review_must_carry_rule_r2_probes`' triple). Its
+    /// stations read a corner where the one reading of the faces' contact
+    /// along the carrier reads a touch
+    /// ([`geom_brep::MixedStations::Contrary`]). No edit is known to reach
+    /// two readings that disagree, so neither the shell's wall seam nor
+    /// the offset's moved edge offers its edit, and the offset's standing
+    /// is a kernel fault. Red where a door renders the stations with its
+    /// own recourse rather than through [`geom_brep::MixedStations::ending`].
+    #[test]
+    fn a_contrary_reading_ends_every_door_as_a_defect() {
+        use geom::{Curve3, Surface};
+        use geom_core::{Band, Point3, Tol, Vec3};
+        let frame = || {
+            geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            )
+        };
+        let sphere = Surface::Sphere {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let cylinder = Surface::Cylinder {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let carrier = Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            geom_core::Size::fixture(1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let Ok(band) = Band::linear(Tol::witness()) else {
+            panic!("the witness tolerance forms a band");
+        };
+        let extent = geom_core::test_support::fixture_lever(
+            (2.0 * (band.zero() * band.escalate()).sqrt()).sqrt(),
+        );
+        let key = |n: u64| -> geom_brep::SurfaceKey {
+            slotmap::KeyData::from_ffi((1_u64 << 32) | n).into()
+        };
+        let Err(refusal) = geom_brep::reask_pair(
+            [(key(1), &sphere), (key(2), &cylinder)],
+            &carrier,
+            (core::f64::consts::FRAC_PI_2, 0.0),
+            geom_brep::ReachBounds::exact(extent),
+            None,
+            band,
+        ) else {
+            panic!("a carrier that leaves the cylinder is not one join of the pair");
+        };
+        assert_eq!(
+            refusal,
+            geom_brep::PairRefusal::Mixed(geom_brep::MixedStations::Contrary { crossing: false }),
+            "the stations' corner against the reader's touch"
+        );
+        let undecided = |text: &str| {
+            [
+                "Recourse",
+                "move the geometry",
+                "undecided",
+                "could not be read",
+            ]
+            .iter()
+            .any(|word| text.contains(word))
+        };
+        let shell: ShellError<f64> = rim_seam_refusal(EdgeKey::default(), refusal);
+        let text = shell.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            text.starts_with("a wall seam the rim shortens, ")
+                && text.contains("the two readings disagree")
+                && text.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+                && !undecided(&text),
+            "the shell's seam: {text}"
+        );
+        let offset: crate::ReplaceFaceError<f64> =
+            crate::offset_restate::pair_refusal(EdgeKey::default(), refusal);
+        assert_eq!(offset.refusal(), Err(geom_core::ladder::Aborts));
+        let text = offset.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            text.starts_with("along an edge the offset moves, ")
+                && text.contains("the two readings disagree")
+                && text.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+                && !undecided(&text),
+            "the offset's moved edge: {text}"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -4375,7 +4477,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::ApproxLaneUnsupported { face, .. }
         | ReplaceFaceError::SharedSurfaceKey { face, .. }
         | ReplaceFaceError::GroupChartsDiffer { face, .. }
-        | ReplaceFaceError::PlaceholderSurface { face }
+        | ReplaceFaceError::PendingSurface { face }
         | ReplaceFaceError::ApexWindow { face, .. }
         | ReplaceFaceError::ApexWindowUnknown { face } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }

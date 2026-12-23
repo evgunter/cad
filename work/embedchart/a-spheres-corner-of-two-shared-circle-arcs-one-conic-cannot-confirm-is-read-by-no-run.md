@@ -1,8 +1,11 @@
 ---
 id: a-spheres-corner-of-two-shared-circle-arcs-one-conic-cannot-confirm-is-read-by-no-run
 kind: issue
-title: A sphere's corner of two shared circle arcs at a straight angle that one_conic does not confirm (at Interval, bracketed frames) is read by no run: its chart is periodic and has poles, and ruled_run does not claim it
-status: open
+title: A sphere's corner of two shared circle arcs at a straight angle that one_conic does not confirm (at Interval, bracketed frames) was read by no run, and is read as one off the poles since shared_run
+status: closed
+closed: 2026-12-23
+pr: 9827
+branch: embed/section-run-through-junction
 opened: 2026-12-08
 priority: P3
 cost: M
@@ -44,4 +47,20 @@ less than a turn only where the circle does not wind round the axis. The
 cylinder's argument (each conic meets each ruling once) does not carry
 over as it stands.
 
+## 2026-12-22: read since `embed/section-run-through-junction`
 
+The run through a straight angle of two shared edges is now read on any
+chart where each edge reaches under a turn (`shared_run`, which replaced
+`ruled_run`), off a sphere's poles. That settles this row's corner at the
+presentation: two circles tangent at the vertex are read as one run, at
+point enclosures and at fine brackets
+(`presentation_rows::sphere_run_rows`, which replaces the row that pinned
+the typing). `apart`'s premise is asked of each edge's own row, so "a
+circle that does not wind round the axis" need not be argued by kind.
+
+**Closed on that.** No body was ever known to reach this corner with two
+circles, and none was built: the first step above (a ball split through a
+seam circle at a tilt, at `Interval`, through the census door) is not
+done, and nothing is known to refuse there. Bodies that do reach a
+sphere's corner of two shared edges, by section splines, are the slow rows
+of `sweep::all germ_sphere_torus_placements`.

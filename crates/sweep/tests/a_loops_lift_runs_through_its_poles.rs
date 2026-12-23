@@ -264,10 +264,7 @@ fn region_area(body: &Body<f64>, face: FaceKey) -> Option<(f64, bool)> {
         .iter()
         .flat_map(|row| {
             let (entry, exit) = row.entry_exit();
-            (0..=64).map(move |k| {
-                row.pcurve
-                    .eval(entry + (exit - entry) * f64::from(k) / 64.0)
-            })
+            (0..=64).map(move |k| row.image.eval(entry + (exit - entry) * f64::from(k) / 64.0))
         })
         .collect();
     let n = polygon.len();

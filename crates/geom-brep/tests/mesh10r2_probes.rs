@@ -48,6 +48,7 @@ fn edge(
         start,
         end,
         vertices: None,
+        lifted: None,
     }
 }
 fn trim(v: f64, u0: f64, u1: f64, a: u32, b: u32) -> LoopEdge<f64> {

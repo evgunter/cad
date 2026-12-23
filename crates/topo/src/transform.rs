@@ -29,8 +29,8 @@
 //! length, stretched by the length divided by. That edge's span and its
 //! stated chart images (its description's, its shared row's) are read
 //! on the stretched parameter ([`map_carrier_stretched`]), and so are its
-//! half-edges' closed-form pcurve rows; a net row is not carried, and the
-//! door that finishes the image derives it again
+//! half-edges' stated pcurve rows (closed forms, stated nets); a fit is
+//! not carried, and the door that finishes the image fits it again
 //! ([`geom_brep::PcurveCache::stretched`]).
 //! The map decides nothing: [`transform_rigid`] and [`crate::mirror`]
 //! return construction state, which the finish that follows decides,
@@ -640,6 +640,9 @@ fn reflected_image<T: Real>(
                     geom_brep::ChartMapRefusal::WallReflected => {
                         "a spiric wall image reached a reflection that cannot restate it"
                     }
+                    geom_brep::ChartMapRefusal::Admitted => {
+                        "a fitted image reached a reflection, and nothing maps a fit"
+                    }
                 },
             }),
         OrientationClass::Plane | OrientationClass::Net => Ok(p.clone()),
@@ -707,8 +710,8 @@ pub(crate) struct Mapped<T: Real> {
 /// ([`crate::mirror`]).
 ///
 /// Under either hand, a line whose image direction the map squared has
-/// its parameter stretched ([`map_carrier_stretched`]); its net rows are
-/// dropped and named in [`Mapped::dropped`].
+/// its parameter stretched ([`map_carrier_stretched`]); its fitted rows
+/// are dropped and named in [`Mapped::dropped`].
 pub(crate) fn map_isometry<T: Decide>(
     body: &Body<T>,
     iso: &Isometry<T>,

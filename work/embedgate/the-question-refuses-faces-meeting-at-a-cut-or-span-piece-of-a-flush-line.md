@@ -112,3 +112,12 @@ The row's census on 9444, with the slow set (`--ignore-default-filter`) against 
   - Their refusals have not been dumped again, so whether each is still this row's piece-key refusal is open.
 
 The row stays open on those five.
+
+## The four of `three_solids_on_one_line`, dumped (2026-12-23)
+
+None is this row's refusal any more, on `embedgate/merge-main` `eb80d42a8`:
+- `the_line_less_the_moved_bridge…`, `an_edge_crossing_both_wedges…`: `the-question-refuses-a-slit-whose-edge-runs-on-through-a-rim-vertex`, "Two edges tied on one face".
+- `the_recourse_of_a_prism_crossing_a_face…`: `the-lift-lists-no-walk-of-a-ringed-or-tie-cut-face-so-a-plane-vertex-passed-twice-refuses`. Past it, "the prism topped at 1.6, ∪ 1" refuses `SelfContactUnread { EdgeFace }` (edge `40v7` on face `15v1`), a tie reading and not the question. It leaves `census/ties.rs` where more than two ends are named: `19v1` (z = 1.0) and `26v5` (1.7), the edge's own ends, and `14v1` (1.6), a vertex of the face's rim resting inside the edge.
+- `a_prism_moved_off_the_line…` at `100ε`: `5v1`/`12v1` at `22v1`, an edge `8.8e-8` long between a convex and a reflex corner, `a-plane-cell-at-a-notchs-end-holding-a-convex-corner-and-its-short-edges-reflex-far-corner-is-read-by-no-presentation`. At depth 60 that pair passes, and `5v1`/`6v3` refuses at `16v1`, which they share alone: their unshared edges `22v1` and `10v3` leave it 10° apart and end about `1.5e-8` apart (`two-plane-faces-whose-unshared-edges-leave-a-vertex-ten-degrees-apart-for-100-eps-are-parted-by-no-plane`).
+
+`a_fate_corner_inside_an_edge_of_its_faces_division_builds` was not dumped here.

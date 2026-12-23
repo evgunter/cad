@@ -40,3 +40,7 @@ Six of these and a seventh, slow set, release, ε 1e-12, on a clean checkout of 
 ```
 CAD_TOLERANCE_EPS=1e-12 cargo nextest run --release -p sweep --ignore-default-filter --no-fail-fast -E 'test(=section_ellipse_seam_poses::a_slab_face_nearly_along_a_ruling_builds)'
 ```
+
+## The five band rows are green (2026-12-22, GREEN lane D)
+
+They pinned the section's `shared_row_touch` escalation at `Interval` at ε 1e-12, re-pinned since the readings above, and went red again when PR 9514 (`cee484d9fd`) made those rims build. They are re-blessed: each builds and holds its closed form there, but for the barrel and the pentagon, pinned to EMBEDSMOOTH's `a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12`. The other rows of this item are not re-read.

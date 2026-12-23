@@ -60,6 +60,7 @@
 use geom_core::period::Period;
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{Point3, Real, Vec3};
+use std::sync::{Arc, OnceLock};
 
 use super::fit::FitError;
 use super::nurbs::NurbsCurve3;
@@ -170,6 +171,12 @@ pub struct PeriodicNurbs3<T: Real> {
     /// Whether the carrier's parameter is the data's negated: the same
     /// loop run back.
     flipped: bool,
+    /// [`Self::held_scale`], filled on first read outside a symbolic
+    /// session: a function of the fields above, which nothing mutates.
+    scale: OnceLock<f64>,
+    /// [`Self::held_projection`], filled on first read, on the same terms
+    /// as `scale`.
+    projection: OnceLock<Arc<PeriodicNurbs3<T::Value>>>,
 }
 
 impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
@@ -181,6 +188,8 @@ impl<T: Real> core::fmt::Debug for PeriodicNurbs3<T> {
             base: _,
             two_turns: _,
             flipped,
+            scale: _,
+            projection: _,
         } = self;
         f.debug_struct("PeriodicNurbs3")
             .field("knots", knots)
@@ -290,6 +299,8 @@ impl PeriodicNurbs3<f64> {
             control,
             period,
             flipped: false,
+            scale: OnceLock::new(),
+            projection: OnceLock::new(),
         })
     }
 
@@ -407,6 +418,14 @@ fn cyclic_solve(lower: &[f64], diag: &[f64], upper: &[f64], rhs: &[f64]) -> Vec<
 }
 
 impl<T: Real> PeriodicNurbs3<T> {
+    /// The loop without its tangent, held with it
+    /// ([`NurbsCurve3::held_projection`]).
+    pub(crate) fn held_projection(&self) -> Arc<PeriodicNurbs3<T::Value>> {
+        crate::memo::session_memo(&self.projection, || {
+            Arc::new(geom_core::scalar_map::MapScalar::projected(self))
+        })
+    }
+
     /// The period, in the parameter.
     pub fn period(&self) -> T {
         self.period
@@ -422,8 +441,14 @@ impl<T: Real> PeriodicNurbs3<T> {
     #[must_use]
     pub fn reversed(&self) -> Self {
         Self {
+            knots: self.knots.clone(),
+            control: self.control.clone(),
+            period: self.period,
+            base: self.base.clone(),
+            two_turns: self.two_turns.clone(),
             flipped: !self.flipped,
-            ..self.clone()
+            scale: OnceLock::new(),
+            projection: OnceLock::new(),
         }
     }
 
@@ -448,6 +473,8 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.walk_by(walk),
             two_turns: self.two_turns.walk_by(walk),
             flipped: self.flipped,
+            scale: OnceLock::new(),
+            projection: OnceLock::new(),
         }
     }
 
@@ -464,6 +491,8 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: self.base.map_points(&f),
             two_turns: self.two_turns.map_points(&f),
             flipped: self.flipped,
+            scale: OnceLock::new(),
+            projection: OnceLock::new(),
         }
     }
 
@@ -477,6 +506,8 @@ impl<T: Real> PeriodicNurbs3<T> {
             base: _, // two clamped views of the three above
             two_turns: _,
             flipped,
+            scale: _, // memos of the fields above
+            projection: _,
         } = self;
         *flipped == other.flipped
             && knots.len() == other.knots.len()
@@ -735,6 +766,12 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// The point at `t`.
     pub fn eval(&self, t: T) -> Point3<T> {
         self.two_turns.eval(self.reduced(t))
+    }
+
+    /// The loop's rounding scale, held with it
+    /// ([`NurbsCurve3::held_scale`]).
+    pub(crate) fn held_scale(&self, read: impl FnOnce() -> f64) -> f64 {
+        crate::memo::session_memo(&self.scale, read)
     }
 
     /// The first derivative at `t`.

@@ -73,3 +73,28 @@ minutes, and recommends raising this row's priority. The decision is
 EMBED's. The walk-side option, refusing such a pair early instead of
 halving it to the floor, is EMBEDWALK's row
 `work/embed/a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor.md`.
+
+## It blocks the gate's landing (EMBEDGATE, 2026-12-23)
+
+Asked on main (`fe3d7c7853`, default ε, `f64`), these bodies hold a face
+whose one edge is the closed section. With the run in the certificate, none
+that was run gave a verdict: the turned chart's `B ∖ A` passed
+65,000 cell pairs in 335 s and was stopped. On the gate the turned
+chart's ∩ ends at `Budget(Pairs)` after 65,533 splits, 617 s, no cell on
+the edge certified.
+
+Read with every rate levered at one metre, which is unsound and only
+prices the walk once no run gates a cell (PR 8537), every one but one is
+`Embedded`:
+
+| test (`sweep::all`) | bodies | verdict, unlevered |
+|---|---|---|
+| `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart` | `A ∩ B`, `B ∩ A`, `B ∖ A` | `Embedded`, 239 to 257 splits, 8 to 9 s |
+| `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall` | `A ∩ B`, `B ∩ A`, `B ∖ A` | `Embedded`, 455, 455 and 3,143 splits, 10, 10 and 51 s |
+| `a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op` | `A ∩ B`, `B ∩ A`, `B ∖ A`, both solids of `A ∖ B` | `Embedded`, 156 to 330 splits, 4 to 8 s |
+| `a_ringed_wall_divided_by_a_carried_chord::a_wall_holding_one_balls_ring_is_divided_by_the_others_chord` | both solids of `A ∩ B` and `B ∩ A`, one of `B ∖ A` | `Embedded`, 241 to 511 splits, 6 to 8 s |
+| the same | the other solid of `B ∖ A` | refuses `Departure` at the root, 0 splits |
+| `germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs` | ∩ and ball ∖ cone, both orders; cone ∖ ball, both orders | `Embedded`, 169 to 763 splits, 3 to 13 s, with the cone face's region reading its spline edge too |
+
+So five of the six slow tests the gate's landing census could not finish
+need this reading. The times hold the edge's readings once a question.

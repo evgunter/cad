@@ -232,7 +232,7 @@ pub(crate) enum Walk {
     /// verbs and their blocks' indices against the document's variable
     /// table (`Doc::block_fault`: an index that is no index, a read of
     /// it outside its block), and the path programs' open walk of the
-    /// lattice ([`crate::ProfilePayload::path_fault`]) — the questions
+    /// lattice ([`crate::program::ProfilePayload::path_fault`]) — the questions
     /// the edit door asks a program too (`[recipe.doors]`): a violation
     /// is the corrupt-file class, which no authoring surface produces.
     /// A block whose index was deleted loads, as every reader of a
@@ -964,7 +964,7 @@ fn first_definition_read_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 /// a deleted variable is its stranded reader (VR7). The load asks it of
 /// every source, the edit door of every source a redefined source
 /// reaches (`edit::check_source_readers`).
-pub(crate) fn source_read_fault<P: crate::ProfilePayload>(
+pub(crate) fn source_read_fault<P: crate::program::ProfilePayload>(
     snapshot: &crate::Doc<P>,
     id: VarId,
     body: &crate::BodyRead<VarId>,
@@ -1261,7 +1261,7 @@ pub enum SectionIdBreak {
     /// sections were minted (`names/README.md`, N1) — a format break,
     /// not a fault of the document's history.
     Unminted {
-        /// The section's position, first section 1.
+        /// The section, in skin order (the first is `0`).
         section: usize,
     },
     /// An id the mint log does not hold as a section's.
@@ -1350,7 +1350,7 @@ pub enum SnapshotError {
     /// a log no mint wrote.
     MintLogOrder {
         /// The first entry whose ordinal is not its place in the log.
-        entry: crate::Minted,
+        entry: crate::mint::Minted,
     },
     /// A name the document holds carries a read
     /// ([`crate::names::RoleSeg::From`]) its mint log does not hold as a
@@ -1757,9 +1757,10 @@ impl crate::Say for SnapshotError {
                     f,
                     by.mention(node),
                     format_args!(
-                        "'s section {section} carries no section id: the file was written \
+                        "'s section {} carries no section id: the file was written \
                      before a loft's sections were minted, a format this build no longer \
                      reads. {}",
+                        geom_core::ordinal(*section),
                         crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                     )
                 ),
@@ -2343,7 +2344,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
         let ids = ids
             .iter()
             .enumerate()
-            .map(|(k, id)| id.ok_or(fault(SectionIdBreak::Unminted { section: k + 1 })))
+            .map(|(k, id)| id.ok_or(fault(SectionIdBreak::Unminted { section: k })))
             .collect::<Result<Vec<_>, _>>()?;
         crate::mint::admit_ids(ids, |s| doc.mint.has_section(s), &mut seen_sections).map_err(
             |e| {
@@ -2592,12 +2593,12 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 /// ([`ProfileProgram::trace_fault`](crate::ProfileProgram::trace_fault)), then
 /// a profile's blocks' faults in the document (`Doc::block_fault`); and
 /// a path's program that is not one chain drawn on no frame
-/// ([`crate::ProfilePayload::path_fault`]).
+/// ([`crate::program::ProfilePayload::path_fault`]).
 fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRefusal)> {
-    use crate::ProfilePayload as _;
+    use crate::program::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
-            Node::Profile(program) => crate::ProfilePayload::lattice(program)
+            Node::Profile(program) => crate::program::ProfilePayload::lattice(program)
                 .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
@@ -2830,7 +2831,7 @@ mod tests {
                 },
             },
             SnapshotError::MintLogOrder {
-                entry: crate::Minted::Step(crate::node::StepId::new(0, 3)),
+                entry: crate::mint::Minted::Step(crate::node::StepId::new(0, 3)),
             },
             SnapshotError::NameReadNotMinted {
                 name: crate::SpokenName::absent(face()),

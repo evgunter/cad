@@ -164,6 +164,8 @@ pub trait SpanLocate: sealed::Sealed + Real {
         ends: (f64, f64),
         held_ends: (Self, Self),
     ) -> Vec<Self> {
+        #[cfg(any(test, feature = "test-support"))]
+        super::restrictions::one();
         let p = span.degree();
         let knots = span.knots_f64_interim().knots();
         // Indexing justified: `p ≤ index ≤ last_span() = len − p − 2`.

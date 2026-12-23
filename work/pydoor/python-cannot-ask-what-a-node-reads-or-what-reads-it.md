@@ -15,8 +15,11 @@ PR #7356 (OFFER) gave the kernel two answers to "what does this node read, and w
 
 Both are re-exported through `pncad::document` (`crates/pncad/src/document.rs`). Python binds neither. It also has no reader for a node's payload, so a Python caller cannot compose the answer from the document either. The binding census lists both as `gap: B-READS`.
 
+The same want of a payload reader keeps from Python what a placement copies: `Doc::copy_index` (`crates/editor-core/src/copies.rs`, PR 9818) answers, per placement, the operation output or the piece it copies, whether it is a pattern, and its position among the copies of that thing. The viewer names an unlabelled placement by it. Python has `Doc.placements`, `Doc.space` and `Doc.recognise`, none of which says the source. The census lists `Copied`, `CopyOf` and `CopyIndex` under the same family.
+
 Closing it needs:
 - a `Doc.reads(node)` / `Doc.read_by(node)` door, with `pncad.pyi` entries;
+- a read of what a placement copies, answering what `CopyOf` holds;
 - one Python row asserting, on a corpus document, that A reads B at seat S exactly when B's read-by holds A at S.
 
 (OFFER orchestrator)

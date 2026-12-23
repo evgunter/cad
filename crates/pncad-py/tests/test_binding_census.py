@@ -1,10 +1,10 @@
 """The Python-side census of the façade's curated surface, as a TEST.
 
 The Rust façade has one of these already:
-`crates/pncad/tests/all.rs::every_document_layer_root_export_is_carried_or_listed`
-makes the document layer's growth fail LOUDLY at the façade — every
-`editor-core` root export is either carried by a `pub use` list or
-named in `NOT_CARRIED` with the family it belongs to. Python had no
+`scripts/gates/facade-carries-every-root-export.sh` makes the document
+layer's growth fail LOUDLY at the façade — every `editor-core` root
+export is carried by a `pub use` list, and a name the façade does not
+carry is interior, reached by its module path. Python had no
 equivalent. `tests/test_stubs.py` compares the `.pyi` against the
 compiled module name for name, which catches stub DRIFT and nothing
 else: a door curated into the Rust façade and never spelled in Python
@@ -173,8 +173,7 @@ rather than carrying one in prose.
 WHAT THIS DOES NOT CLAIM
 ------------------------
 - Not that each `NOT_BOUND` entry is individually argued. They are
-  argued BY FAMILY, in that constant's docstring, the way `NOT_CARRIED`
-  argues its own.
+  argued BY FAMILY, in that constant's docstring.
 - Not that the `gap:` families are decisions. They are OWED WORK, and
   each entry names the id that owns it.
 - Not that a cited id is the RIGHT owner. The cross-doc check asks
@@ -697,10 +696,21 @@ BOUND_AS = {
     # coincidence's claim is `Quieting`, authored as one action by
     # `Doc.assert_quieting`.
     "OpposedPair": "InterferenceFinding.quieting",
-    # Which of the two a loud finding carries: `CheckEvidence.quieting`
-    # or `InterferenceFinding.quieting`, each `None` where it carries
+    # Which one a loud finding carries: `CheckEvidence.quieting`,
+    # `CheckEvidence.recount` or `InterferenceFinding.quieting`, each `None` where it carries
     # none.
-    "CarriedAssertion": ("CheckEvidence.quieting", "InterferenceFinding.quieting"),
+    "CarriedAssertion": (
+        "CheckEvidence.quieting",
+        "CheckEvidence.recount",
+        "InterferenceFinding.quieting",
+    ),
+    # How the document would say a count of pieces is meant: one
+    # attribute per arm, each `None` where it is another.
+    "PiecesAnswer": (
+        "CheckEvidence.quieting",
+        "CheckEvidence.recount",
+        "CheckEvidence.failing_count",
+    ),
     # The measure builder records one action and answers what it
     # recorded: Python's `Doc.measure` is the builder and takes the
     # outcome up in place, answering its `Measured`.
@@ -733,7 +743,7 @@ BOUND_AS = {
     "CarrierRelation": "Coincidence.relation",
     "Unreplayed": "Coincidence.residual",
     # A finding's subject crosses as its three attributes, each `None`
-    # for the arm it is not: `placement` and `output_ix`, or `node`.
+    # for the arm it is not: `body` and `member`, or `node`.
     "FindingSubject": "CheckFinding.node",
     # The door's module: its one question, asked of a node, is
     # `Evaluation.coincidences`.
@@ -1797,6 +1807,26 @@ FAMILIES: dict[str, str] = {
         "row asking a box edge for `Line` and a face name for the "
         "refusal."
     ),
+    # The door came for the viewer, which draws what a hovered entity
+    # gives a mate; a script asks the same of an entity it holds. The
+    # finding is `work/pydoor/python-evaluation-has-no-entity-pose-twin`.
+    "B-ENTITY-POSE": (
+        "the plane, axis, point or direction a pose reads off a named "
+        "entity — `select::entity_pose`, `None` where it gives none. "
+        "Closing it needs a kernel-to-Python direction of `PoseValue`, "
+        "the method beside `Evaluation.face_frame` with the same "
+        "refusals, a `pncad.pyi` entry and one Python row asking a "
+        "ring's face for its axis and a box's for none."
+    ),
+    # The finding is
+    # `work/pydoor/python-cannot-ask-a-face-or-an-edge-for-its-corners`.
+    "B-BOUNDARY-CORNERS": (
+        "the ends of the edges round a named face, or of a named edge — "
+        "`select::boundary_corners` and the `BoundaryEdge` it answers "
+        "with. Closing it needs a method beside `Evaluation.face_frame`, "
+        "a Python shape for the edge, a `pncad.pyi` entry and one Python "
+        "row asking a box's face for its four corners."
+    ),
     # THE FOURTH ARRIVED WITH THE VARIABLE TABLE (INTENT-VARS-1 PR 2):
     # a document's variables are keyed by a minted id with the name a
     # label beside it, and the Rust surface names that id, its kind and
@@ -1891,8 +1921,10 @@ FAMILIES: dict[str, str] = {
         "`Doc::read_index` (the whole document's reads and read-by, as "
         "`ReadIndex`), which the viewer's Properties draw as links. "
         "Python has no node-payload reader, so it cannot compose either "
-        "caller-side. Closing it needs a `Doc.reads(node)` / "
-        "`Doc.read_by(node)` door, `pncad.pyi` entries, and one Python "
+        "caller-side; nor what a placement copies (`Doc::copy_index`), "
+        "which the viewer names it by. Closing it needs a "
+        "`Doc.reads(node)` / `Doc.read_by(node)` door, a read of what a "
+        "placement copies, `pncad.pyi` entries, and one Python "
         "row asserting the inverse law on a corpus document "
         "(work/pydoor/python-cannot-ask-what-a-node-reads-or-what-reads-it.md)."
     ),
@@ -2609,6 +2641,10 @@ NOT_BOUND = {
     # The pair an id is: Python reads it whole through the same repr,
     # and orders nothing by it.
     "MintId": SHAPE,
+    # The words a button says each of an overlap's faces by, told apart: a
+    # window's labels. Python reads the faces themselves, each by its copy
+    # and its name (`InterferenceFinding.faces`).
+    "faces_apart": SHAPE,
     "HeldNodes": SHAPE,
     "held_by": SHAPE,
     # The name tables a speaker says names within: the binding speaks
@@ -2740,6 +2776,9 @@ NOT_BOUND = {
     "failure_notation": f"{GAP}: B-FAILURE the unit rule that chooses them",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
+    "Copied": f"{GAP}: B-READS the operation output, or the piece, a placement copies",
+    "CopyOf": f"{GAP}: B-READS a placement by what it copies, and which of its copies it is",
+    "CopyIndex": f"{GAP}: B-READS every placement by what it copies",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recording": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
     "Recorded": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -2826,8 +2865,12 @@ NOT_BOUND = {
     # name's text refuses with, its words and place in the message.
     "NameTextError": SHAPE,
     "NodeError": SHAPE,
-    "NodeResult": SHAPE,
-    # A family of members, which is no one value (`NodeResult::Members`),
+    # What stands for a node that built, a value or a family
+    # (`Evaluation::stand`): Python reads a node through
+    # `Evaluation.value`, which answers a value or a family's bodies and
+    # members, never as a result shape of its own.
+    "Stand": SHAPE,
+    # A family of members, which is no one value (`Stand::Family`),
     # and the family of bodies a port of it yields, one place per member
     # (`FamilyResult::bodies`): Python reads a family through a variable's
     # bodies and members, never as a result shape of its own.
@@ -3780,6 +3823,9 @@ NOT_BOUND = {
     # exactly the one whose face twin it can. Not blocked on anything
     # kernel-side: the door exists, succeeds, and answers a closed
     # four-variant tag.
+    "entity_pose": f"{GAP}: B-ENTITY-POSE the pose a definition reads off a named entity",
+    "boundary_corners": f"{GAP}: B-BOUNDARY-CORNERS the ends of the edges round a named face",
+    "BoundaryEdge": f"{GAP}: B-BOUNDARY-CORNERS one edge of that boundary",
     "edge_carrier_kind": f"{GAP}: B-EDGE-KIND the named edge's stored carrier tag",
     # --- gap: assorted single doors -------------------------------
     # B-CANCEL IS GONE FROM THIS ROSTER, closed at LIB-B-CANCEL, and
@@ -4000,9 +4046,9 @@ MEMBERS_BOUND_AS = {
     "InterferenceFinding::overlap": ("InterferenceFinding.faces", "InterferenceFinding.unlocalized"),
     "InterferenceFinding::quiet": "InterferenceFinding.quiet_by",
     # --- a one-of subject spelled as its arms' attributes ---------
-    # A finding is about one placement output or one node; Python reads the
-    # subject as three attributes, `None` for the arm it is not.
-    "CheckFinding::subject": ("CheckFinding.placement", "CheckFinding.output_ix", "CheckFinding.node"),
+    # A finding is about one body of a node's value or one node; Python
+    # reads a body as `body` and `member`, both `None` for a node.
+    "CheckFinding::subject": ("CheckFinding.body", "CheckFinding.member", "CheckFinding.node"),
     # --- a continuous arm spelled per dimension -------------------
     # A continuous free variable or value carries its dimension; Python
     # builds one per dimension, so the arm is the three constructors.
@@ -4032,6 +4078,9 @@ MEMBERS_BOUND_AS = {
     "CarriedInterference::route": "CarriedInterference.of",
     "CarriedCoincidence::route": "CarriedCoincidence.of",
     "CarriedCoincidence::doc": "CarriedCoincidence.finding",
+    # A carried overlap's bodies are said from the part's document too,
+    # in the row that carries it.
+    "CarriedInterference::doc": "CheckFinding.headline",
     "DocEdit::SetProduct": "Doc.set_product",
     # A mate's sense and orientation, held together where its kind
     # fixes a direction: Python's `Mate` reads them as its own `sense`
@@ -4126,6 +4175,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::PinchCornerCrossed": "ValidationFinding.variant",
     "ValidationError::PinchCornerEscalated": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
+    "ValidationError::EdgeAlongFaceUnread": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
     "ValidationError::ShellRoleUndecided": "ValidationFinding.variant",
@@ -4208,14 +4258,13 @@ MEMBERS_BOUND_AS = {
     "DocEdit::SetStructuralParam": "DocEdit.bind_v_degree_param",
     # THE RUST RUN'S OWN FIELDS, under a Python class that is a different
     # type: `pncad.pyi`'s `Evaluation` is the binding's captured
-    # (document, evaluation) pair. Four of its ten fields carry names
+    # (document, evaluation) pair. Four of its public fields carry names
     # the pair spells anyway (`order`, `recomputed`, `reused`,
     # `part_evaluations`); these are the rest. `prior_refused` is the
     # `PriorRefusal` entry's sentence in `NOT_BOUND` — the fact reaches
     # Python as `reused` being 0 with every node recomputed.
     "Evaluation::document": "Doc.id",
     "Evaluation::prior_refused": "Evaluation.reused",
-    "Evaluation::nodes": "Evaluation.value",
     # The run's variable bindings are what `reading` evaluates over.
     "Evaluation::env": "Evaluation.reading",
     "Evaluation::outcome": "Evaluation.canceled",
