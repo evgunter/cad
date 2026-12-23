@@ -65,7 +65,8 @@ const PRE_C: [(&str, &str); 40] = [
     ("tube_ring", "c342379c65eab6d1/10"),
     ("tube_arc", "19b8e0af8227889b/16"),
     ("hollow_tube_elbow", "9ae3e25a75d4fecd/28"),
-    ("hollow_tube_ring", "1db62df6ebe2507d/16"),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points; the same points, bit for bit, in another arena order.
+    ("hollow_tube_ring", "b8e8849b597af7a1/16"),
     ("reshaped_rod", "128f9facfb4a7626/52"),
     ("pin_in_bore", "ab356f86c661a657/52"),
     ("axis_projection", "9856d0ed9ba36a20/40"),
