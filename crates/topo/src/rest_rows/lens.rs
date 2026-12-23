@@ -166,7 +166,9 @@ fn on_a_spline(body: &Body<f64>) -> Body<f64> {
 /// **Every rest of the sliver holds against its closed-form distance, and
 /// clears**: at `f64` as built, turned, a hundred units out and mirrored,
 /// and as built with the section's ellipse re-carried on a spline; at
-/// `Interval` in the two poses that build. By the oracle's assertions no
+/// `Interval` as built and a hundred units out, the split refusing the
+/// drum turned off its axis
+/// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`). By the oracle's assertions no
 /// sampled point of a head is past the level, and each head reaches `0.99`
 /// of its leave: the rim's, against the section, near a chord of `2.4e-4`.
 /// Red where the edge stratum does not read an ellipse or a spline (that
@@ -188,9 +190,10 @@ fn every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed
         read += 1;
     }
     for p in every_pose::<Interval>("Interval") {
-        let Some(body) = sliver(&p, true) else {
+        if p.what.contains("turned") || p.what.contains("mirrored") {
             continue;
-        };
+        }
+        let body = sliver(&p, false).expect("this pose builds");
         let got = holds(&p, &body, rest_census(&body, band(), STALL_CUTS));
         assert_eq!(got, clear, "{}", p.what);
         read += 1;

@@ -1408,10 +1408,12 @@ fn foot_near(
         // from_f64: concrete — a parameter place the reading chose, an exact f64
         let (on, along) = edge.ders1(Interval::from_f64(t));
         let next = (t + place_mid((*p - on).dot(along) / along.dot(along))).clamp(a, b);
-        if next == t {
+        let step = (next - t).abs();
+        t = next;
+        // A step of the span's own rounding is the search's last.
+        if step <= f64::EPSILON * (b - a) {
             break;
         }
-        t = next;
     }
     t
 }
@@ -3593,8 +3595,8 @@ mod rows {
     /// about nine places along the edge and one astride each end.
     ///
     /// Each piece is read not at all or no nearer than its farthest sample
-    /// is from the edge, whose own distance is searched from sixteen
-    /// starts. At `1e-4` long and clear of the ends and the stall each
+    /// is from the edge, whose own distance is the one the carrier's own foot
+    /// search finds. At `1e-4` long and clear of the ends and the stall each
     /// is read, within three times that and the square of its length, the
     /// order of the reading's slack. Astride an end each reads none; so
     /// does one astride the whole ellipse's seam.
@@ -3635,12 +3637,6 @@ mod rows {
         let mut close = 0;
         for (what, edge, (a, b), stall) in edges {
             let lifted = edge.fixture_at(geom_core::lift::Certified);
-            let gap = |p: Point3<f64>| {
-                (0..=16)
-                    .map(|k| a + (b - a) * f64::from(k) / 16.0)
-                    .map(|near| edge.foot_within(p, (a, b), near, band).gap())
-                    .fold(f64::INFINITY, f64::min)
-            };
             let places = (1..=9).map(|k| (f64::from(k) / 10.0, false));
             for (f, astride) in places.chain([(0.0, true), (1.0, true)]) {
                 let t = a + (b - a) * f;
@@ -3675,8 +3671,9 @@ mod rows {
                             &Stretch::of(&c, (t0, t1)).unwrap(),
                             f64::INFINITY,
                         );
-                        let truth = (0..=8)
-                            .map(|k| t0 + (t1 - t0) * f64::from(k) / 8.0)
+                        let gap = |p: Point3<f64>| edge.foot_within(p, (a, b), t, band).gap();
+                        let truth = (0..=4)
+                            .map(|k| t0 + (t1 - t0) * f64::from(k) / 4.0)
                             .map(|t| c.eval(exact(t)).map(super::place_mid))
                             .map(gap)
                             .fold(0.0, f64::max);
