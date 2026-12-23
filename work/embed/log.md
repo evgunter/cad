@@ -2365,3 +2365,19 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **PR 9859** moved the endpoint census's pin for PR 9775's new read in `props/bracket.rs`. PRs 9827 and 9857 each move `injective.rs`'s by two more, so the second to merge counts again.
 - **Filed**: `green/four-sweep-slow-rows-are-red-at-f80a820d87-with-no-row`.
 - **Out**: two reviews (9856, 9857); 9827's fix pass; causes 2 and 3's units; the wiring, holding.
+
+- 2026-12-23 — **CI is in busy mode, and some queued runs were cancelled** (CIW orchestrator, at Ev's request in chat; the same note is on every program with work in the queue). About 02:54Z to 03:05Z I cancelled queued runs that no merge waits for: `closure` runs on every PR, and `merge ref` runs on branches with no open PR. No PR's `CI` run and no recent probe was cancelled by me, and a run already going was meant to be left alone. Nothing needs re-running: busy mode turns `closure` off, and the nightly finds what it would have found.
+  - **Please read the new rules now:** "Busy mode" in `memories/orchestration-model.md`, section 2 of `docs/prompts/implementer-discipline.md`, and `memories/local-battery-scope.md`. Pass them to lanes already running, whose briefs are older.
+  - **In short:** keep a PR in draft until its review is in and its fixes are pushed; bundle finished changes into one PR; verify each change once, locally or on CI, whichever is faster.
+  - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
+
+## 2026-12-23 04:30Z — the section run and the head beside any trim edge are merged; a fourth unit goes before the wiring (orchestrator)
+
+- **PR 9827 merged** (`56ce68e7be`): two shared edges at a straight angle are read as one run, on any chart where each edge reaches under a turn. Its two reviews disagreed on whether one row held the advance check. Both were right, of different mutants: either check alone refuses that fixture. A new row pins the advance by itself.
+- **PR 9856 merged** (`684b2a9b1c`): a rest's head is read beside a trim edge on any carrier, by one bound in place of the line's and the circle's closed forms. Review: no major finding, six minor, all fixed. Left open: a spline that all but stalls beside the point (P3, filed there).
+- **PR 9888 merged** (`c949071a9e`): the endpoint census's pin for PR 9839's eight reads in `offset_meters.rs`. The census is a slow test, so the `ci` profile does not run it. A unit that reads interval ends runs it by name: `cargo nextest run -p geom-core -E 'test(certified_endpoint_census::)'`.
+- **In a fix pass**: PR 9857 (no major, three minor) and PR 9867 (no major, four minor; a run cut to its floor lost its low end).
+- **PR 9890**, a moved body's trim placed at its own error, is in review.
+- **A run of a rest's feet comes before the rest ask's wiring**, not after it (`embed/rest-feet-run`, P1). An ellipse along a cylinder (`a_lens_cell_wide_past_its_ball`, `15v5` and `22v1`) spends its 65,536 cuts, since the pieces are cut to the trim's distance, about 1e-8. Read as one run, every pose clears in 71 pieces or fewer. Tipped cones need it and the singular charts' unit both.
+- **PR 9890 and `embed/near-region-singular-charts` conflict where git does not say**: `lift_boundary` takes the band as a third argument, and `surface_stratum_rows.rs` calls it with two. The second to land fixes it; the resolution is on `embed/rest-feet-run`.
+- **Busy mode**: our PRs stay in draft until their fixes are pushed, and a lane's listed local run is the gate.

@@ -414,6 +414,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AddInstance { .. } => true,
         SessionOp::AddMate { .. }
         | SessionOp::SetBundle { .. }
+        | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::Select(_)
         | SessionOp::Follow(_)
         | SessionOp::Hover(_)
@@ -678,36 +679,45 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
         },
         "second",
     );
+    // The mirrors, on a scene of their own: an image across its own
+    // body's face leaves coincidences only the symbolic door can prove,
+    // and it replays the whole document at every landing after them.
+    let mut mirrored = asm::open_bench(&bench, tol);
+    let own = common::xy_box_in(&mut mirrored, [0.02, 0.02, 0.02]);
+    let pair = mirrored
+        .perform(SessionOp::AddPattern {
+            input: own.into(),
+            count: 2,
+            rule: row(),
+        })
+        .made
+        .expect("a row of the block");
+    mirrored.pump();
+    let across = || {
+        viewer::session::ToolPlane::Face(FaceSelection {
+            name: pncad::prelude::StableName {
+                kind: pncad::prelude::EntityKind::Face,
+                node: own,
+                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+            },
+            node: own,
+            body: 0,
+        })
+    };
     run(
-        &mut session,
+        &mut mirrored,
         SessionOp::AddMirror {
-            body: block.into(),
-            plane: viewer::session::ToolPlane::Face(FaceSelection {
-                name: pncad::prelude::StableName {
-                    kind: pncad::prelude::EntityKind::Face,
-                    node: block,
-                    path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
-                },
-                node: block,
-                body: 0,
-            }),
+            body: own.into(),
+            plane: across(),
         },
         "image",
     );
     // The mirror at a pattern, taken once per member.
     run(
-        &mut session,
+        &mut mirrored,
         SessionOp::EachMember(viewer::session::EachMember::Mirror {
-            body: pattern.into(),
-            plane: viewer::session::ToolPlane::Face(FaceSelection {
-                name: pncad::prelude::StableName {
-                    kind: pncad::prelude::EntityKind::Face,
-                    node: block,
-                    path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
-                },
-                node: block,
-                body: 0,
-            }),
+            body: pair.into(),
+            plane: across(),
         }),
         "images",
     );
