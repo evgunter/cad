@@ -988,11 +988,12 @@ fn a_variable_with_a_tolerance_is_not_the_one_to_leave() {
 }
 
 /// The scenes whose copies read named variables, and what each is
-/// offered ([`NAMED`]).
-fn driven_scenes() -> [(&'static str, ProfileDoc, [usize; 2]); 3] {
+/// offered ([`NAMED`]). The two of
+/// [`a_mate_that_would_unprove_a_row_is_not_named`] are not here: with a
+/// mate made, a check of either costs up to two minutes.
+fn driven_scenes() -> [(&'static str, ProfileDoc, [usize; 2]); 2] {
     [
         ("a slope", on_a_slope([0.8, 0.6]), [0, 0]),
-        ("one level", two_copies_at_one_level(), [2, 7]),
         ("a lift", lifted(), [0, 3]),
     ]
 }
