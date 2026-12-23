@@ -1012,18 +1012,16 @@ tiers".
   4. **Tier 3′, pseudomanifold:** the honest at-rest tier for results
      that touch through distinct entities: tier 3, a global coincidence
      census, and certification of contact records in both directions,
-     never scanning to bless. Each meeting no record states has one
-     search: between two solids the census's, and within one solid the
-     embedding question's (below).
+     never scanning to bless. A meeting no record states has one
+     search, whichever solids its two cells belong to: the embedding
+     question's (below).
 
   A **finished body** (`AtRestBody`) holds its contact records, none
   for a body that touches nothing, and passes tier 3′ against them
   inside the gate, which confirms each record it reads. Each solid's
   boundary is **embedded** off its ties, below (it meets itself only
   at its own edges and vertices, its shared point keys and its recorded
-  contacts),
-  certified by the clearance engine's injectivity question, asked of
-  each solid against itself and never of two solids' faces, at every
+  contacts), certified by the clearance engine's injectivity question at every
   scalar with certification rights (`f64`, `Probe`, `Interval` and
   `Sym`; a scalar without them, such as a dual, cannot reach the
   gate). Where a solid meets itself away from its shared edges and
@@ -1036,10 +1034,11 @@ tiers".
   sheets leave it; the injectivity question reads each tie as it reads
   a shared edge or vertex, from those facts, and examines everything
   else of both faces. A meeting no tie states is a crossing, and the
-  defect of the op that made it. Within one solid the question is the
-  one search for such a meeting, on every surface kind: the census
-  reads a solid's own cells only where a tie names them, to confirm it
-  and read its sides, and searches only between solids. A tie the census cannot read (a record
+  defect of the op that made it. The question is the one search for
+  such a meeting, on every surface kind, within one solid and between
+  two: the census reads cells where a tie names them, to confirm it
+  and read its sides, and searches only between the operands of a `⊔`,
+  where it decides what to record ([topology.records]). A tie the census cannot read (a record
   held on its citation alone), or of a kind the question has no reading
   for yet, refuses typed at the gate, naming it; an area contact inside
   one shell refuses already (`TouchesItself`). Between two solids that
@@ -1055,14 +1054,56 @@ tiers".
   door, never a refusal. A `⊔`'s own census records or reports,
   and nothing it finds refuses ([assertions]).
 
+  **Two solids of one body share no material, and their boundaries
+  meet only at the ties between them** (a shared point key, or a contact
+  record). Embedding stays each solid's own promise. What a failure
+  between two solids means is the asker's: the op's defect inside its
+  own result, and a finding at a `⊔` or for material a door added to
+  one piece of an assembly. Two facts make the principle:
+  - **They meet nowhere else.** The embedding question reads a face of
+    each as it reads two faces of one solid, with the ties between them
+    as what the faces share. A tie states where two cells meet and
+    nothing more: not a side, and not that their faces are apart
+    elsewhere, so none excuses a pair of faces from being read. Two
+    faces on one carrier meet exactly where their regions overlap, so a
+    confirmed area record is a whole reading of that pair.
+  - **Each lies outside the other.** Taking the ties out of a solid's
+    boundary leaves pieces, and none of them meets the other solid's
+    boundary. So a piece lies wholly outside that solid or wholly
+    inside it. Every piece of either is decided outside the other, and
+    where the two share an area their materials lie on opposite sides
+    of it. One that cannot be decided refuses, naming the two solids
+    and what could not be read.
+
+  Today's means for the second fact goes shell by shell, each shell
+  against one other solid at a time, whatever it touches besides:
+  - Where the shell shares a curve or an area with that solid, every
+    piece of it ends on that curve or on the area's rim. Tier 3′ reads
+    the side of every sheet leaving there, along the whole of it. An
+    area's opposed senses answer for the area alone, never for its rim.
+  - Where it shares only points with that solid, or nothing, it is one
+    piece, since taking points out of a surface does not divide it. One
+    point of it, off the ties, is decided more than the band outside
+    that solid, or their boxes are apart. No side is read at a point
+    tie between two solids: at a point tie the gate confirms the point
+    and, where two faces are tangent there, how they part.
+
+  A curve or an area counts as shared only as a value the side reading
+  makes, and the verdict on two solids holds an entry for every shell of
+  each, standing on the first fact. So a side nobody read, or a shell
+  nobody placed, refuses. Two solids whose meeting a door carried
+  unchanged owe no entry at that door, as above.
+  Inside one solid there is no other solid to be outside of, so there
+  the sides are read at every tie, points included.
+
   **The embedding question** is that injectivity question. It is
   asked inside the gate once tier 3 has passed. It reads tier 3's
   facts from its verdict and never decides one again over a cell. At every scalar it decides with the band
   every verdict decides with, K·ε ([tolerance.recourse]).
 
-  **Pieces that do not meet.** Pieces of a solid's boundary that do
-  not meet (no shared edge, vertex or recorded contact) are more than
-  K·ε apart.
+  **Pieces that do not meet.** Pieces of a solid's boundary, or of two
+  solids', that do not meet (no shared edge or vertex, and no tie) are
+  more than K·ε apart.
 
   **Faces that meet, and a face read against itself.** Where faces do
   meet, or a face is read against itself, the question reads from the verdict what tier 3 decided
@@ -1301,9 +1342,10 @@ tiers".
 - **The census reads one number per cell pair.** `[topology.census]`
   A census finding decides one number per pair of cells (two edges,
   an edge and a face, a vertex and a face, two faces), and each such
-  number has one reader: the census reads it between cells of two
-  solids, and at a tie within one; between cells of one solid that no
-  tie joins it is the embedding question's ([topology.tiers]). It is
+  number has one reader: at a tie the census, and between cells no tie
+  joins the embedding question, whichever solids they belong to
+  ([topology.tiers]). Between the operands of a `⊔` the census reads it
+  too, to find what to record ([topology.records]). It is
   read between the cells themselves, never between the infinite lines or planes
   they lie on, and signed where a face gives a side. For cells that
   share nothing it is their minimum distance. Cells that share a
@@ -1334,8 +1376,7 @@ tiers".
   leaves on the result a contact record citing it, which every reader
   and every placement of that body carries, so the touch is never
   decided again. Inside one op's
-  result it is that op's defect, refused typed: by the census between
-  two of its solids, and by the embedding question within one
+  result it is that op's defect, refused typed by the embedding question
   ([topology.tiers]). An overlap between two
   pieces of an assembly an op was handed is never the op's refusal:
   carried, it stays the `⊔`'s finding, and made by material the op

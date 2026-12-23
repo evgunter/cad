@@ -5,6 +5,7 @@ title: a mate held between two spaces with no press to offer says nearly the sam
 status: open
 opened: 2026-12-23
 priority: P2
+cost: E
 ---
 
 ## Finding

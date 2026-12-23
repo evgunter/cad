@@ -48,11 +48,8 @@ whatever third instance turns up rather than collapsed on two.
 
 ## Review posture
 
-OPEN, for this program's first dispatch. LIB inherits protocol v7
-(`docs/MODEL-AB-LOG.md`, Ev 2026-09-19): the dual on triaged-in units
-only, opus/opus outside it. Nobody has re-asked the triage question for
-this slate, so the first orchestrator answers it here rather than
-inheriting an answer.
+The repo-wide review tiers (`memories/orchestration-model.md`) apply.
+The log names each unit's tier and its reason at dispatch.
 
 ## LIB's housekeeping rows, moved in 2026-11-03
 
@@ -329,8 +326,7 @@ GUARD**, never landed from here.
 ### Review posture
 
 **No A/B protocol** (Ev, 2026-09-15). The band stays claimed for
-bookkeeping, as `docs/MODEL-AB-LOG.md` already records for this
-program; nothing draws an ordinal from it.
+bookkeeping; nothing draws an ordinal from it.
 
 **One style review per unit.** A full correctness review is reserved
 for the hardest units — the **H** rows on the slate and nothing else.

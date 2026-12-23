@@ -942,26 +942,38 @@ pub enum SessionOp {
     /// (A10; Ev, PR 6353): the `⊔` operands and the product slot reading
     /// the first operand something reads so, in the spec's order, read
     /// the boolean instead, and every other operand's `⊔` seats are
-    /// dropped, in the same action. No placement is written: a combine
-    /// of copies picked in the viewport reads the copies, which it hides
+    /// dropped, in the same action. That takeover writes no placement: a
+    /// combine of copies picked in the viewport reads the copies, which it hides
     /// by reading them; a combine of bodies picked as themselves offers
     /// to re-point the first's placements onto the result
     /// ([`SessionOp::RepointPlacements`]). A repeated operand counts
     /// once.
     ///
-    /// **Operands in two spaces are related by a placement** (D10): each
-    /// operand after the first whose value lives in another space than
-    /// the first's is placed into the first's, in the same action. A
-    /// construction is placed at the identity and the boolean reads the
-    /// new placement; a copy placed into its own body's space by values
-    /// alone ([`Self::Place`] with no mate) is re-targeted in place, its
-    /// values as written, so it stands on the first's axes as it stood
-    /// on its body's. An operand whose pose does not
-    /// solve is read as it is, and the boolean refuses `SpaceMismatch`
-    /// at evaluation, on its own badge.
+    /// **Operands in two spaces are related by a placement** (D10), and
+    /// the op carries each one it writes ([`super::Relation`]), in the
+    /// one action: an operand nothing places is placed into the first's
+    /// space by the identity bundle, and a copy or a family is moved
+    /// there, its values as written. `relates` is what the pressing
+    /// control names, so the door writes no other: an operand standing in
+    /// another space that no relation carried brings in refuses
+    /// [`Refusal::OperandInAnotherSpace`]; one carried that nothing needs
+    /// (its operand is in the space already) writes nothing. A relation
+    /// lands only where it leaves nothing owed: a moved placement's own
+    /// constraint reading the space it leaves refuses
+    /// [`Refusal::TargetHeld`], another reader of that space
+    /// [`Refusal::SpaceStillRead`], and an operand a free move draws
+    /// elsewhere [`Refusal::DrawnElsewhere`].
+    /// [`super::DocSession::combine_offer`] answers the relations a spec
+    /// needs, their words, and whether they land.
+    ///
+    /// An operand in no space (its own reads are in two) is read as it
+    /// is, and the insert door refuses it.
     AddBoolean {
         /// The operation and its operands.
         spec: super::BooleanSpec,
+        /// The placements written to bring its operands into the first
+        /// one's space.
+        relates: Vec<super::Relation>,
     },
     /// Insert one split of an existing body by a plane — the split
     /// tool's one committed action. A split defines two bodies, its
@@ -2246,9 +2258,6 @@ impl SessionOp {
             // A finding's button (`crate::recourse`): the person is
             // reading the finding, and asked for no node.
             Self::AssertQuieting { .. } => false,
-            // Selected as well, its rows would stand twice in the pane:
-            // in the editor, and under it as the selected node's.
-            Self::Place { .. } => false,
             op => op.creates_a_node(),
         }
     }
@@ -2487,9 +2496,9 @@ pub struct OpOutcome {
     pub made: Option<RecipeNodeId>,
     /// **The selection this operation asks for**: the node a create
     /// gesture made ([`SessionOp::selects_what_it_makes`]), or what an
-    /// undo or a redo goes back to. The holder performs it as a
-    /// [`SessionOp::Select`] of its own, where nothing it holds would be
-    /// lost by it.
+    /// undo or a redo goes back to. The holder performs it
+    /// ([`super::DocSession::select_as_asked`]) where nothing it holds
+    /// would be lost by it.
     pub selects: Option<Selection>,
     /// Why nothing (or nothing more) happened.
     pub refusal: Option<Refusal>,
