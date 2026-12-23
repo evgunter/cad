@@ -62,4 +62,13 @@ topo's unit tests take is held against a fresh one; topo's integration
 tests and `sweep`'s compile without the comparison.
 
 The store keeps what the walk's last level and this one read: at most a
-presentation for each side of each pair over two levels. MEASURED
+presentation for each side of each pair over two levels. Measured on
+19 slow `sweep` tests of the at-rest gate (`embedgate/gate-speed-measure`
+at `3fd336433e`, switch `RW_KEPT`, with the held plane images and the fast
+period test), the two ways alternating, three at a time, twice each: 209
+and 200 s of CPU without the store, 143 and 137 s with it. The 3,637 face
+pairs those tests ask took the same cells to the same ends and depths,
+with 13% fewer decisions. The most any test's peak memory rose is 34 MB
+(103 to 137 MB, on a question that spends its whole pair budget). An
+earlier form that kept everything for the whole question took 167 s where
+dropping by level took 161, and saved 250 presentations of 184,913.
