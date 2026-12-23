@@ -118,9 +118,9 @@ impl<T: Decide> PcurveCache<T> {
     /// ends a refusal by the carrier's incidence read, so a carrier off
     /// its face ends as that read.
     ///
-    /// A stated net ([`Pcurve::General`]) takes the fitted door, which
-    /// admits it as a fit: the row it returns holds a [`Pcurve::Fitted`],
-    /// the net as that door holds it, and a reader of the row reads a fit.
+    /// A stated net ([`Pcurve::General`]) takes the fitted door's checks
+    /// and stays one: the row it returns holds the net as stated, and only
+    /// [`PcurveCache::admit_fit`] makes a fit.
     ///
     /// A fit ([`Pcurve::Fitted`]) is the stored row's held value: a
     /// split, a carried row and a stored row re-read hand it here, and it
@@ -207,6 +207,11 @@ impl<T: Decide> PcurveCache<T> {
         }
         let (image, class, form) = match door {
             StatedDoor::Pcurve(image) => {
+                // A description names a curve on the surface, which every
+                // copy of a net's image names: it is certified as the copy
+                // a row would be (`crate::chart_cover`).
+                let placed = crate::chart_cover::placed_on_net(image, span.params, surface, band)?;
+                let image = placed.as_ref().unwrap_or(image);
                 return Self::stated_record(image, span.params, carrier, surface, band, Some(lane))
                     .map(|record| record.certificate);
             }

@@ -199,7 +199,7 @@ fn corner(distinct: bool, n: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
 }
 
 /// The ball's centre, or `None` where its chart refuses, which it does
-/// only where the corner's independence (`fillet3_corner_independence`,
+/// only where the corner's independence (`sweep::blend::BlendDecision::CornerIndependence`,
 /// the door's own gate) refuses too: the chart's pole is levered as that
 /// margin is.
 fn ball<T: geom_core::Decide>(verts: [[f64; 3]; 3], n: [[f64; 3]; 3], r: f64) -> Option<Point3<T>> {

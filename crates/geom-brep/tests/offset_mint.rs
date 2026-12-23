@@ -552,15 +552,15 @@ fn torus_ring_refuses_spindle_crossing() {
 /// and a minted offset is one decision a half, in that order. Every
 /// torus the offset hands on holds its ring, so no reader re-decides it.
 ///
-/// Mutants: the tube decided under `torus_tube_positive` (the first
+/// Mutants: the tube decided under `geom::RadiusMint::TorusTube` (the first
 /// row moves); the ring decided first (the order moves).
 #[test]
 fn an_offset_torus_mints_its_ring_under_the_floor_then_the_convention() {
     let b = band();
     let mid = f64::midpoint(b.zero(), b.escalate());
     for (what, d, row) in [
-        ("the tube", -(1.0 - mid), "offset_radius_floor"),
-        ("the ring half", 1.0 - mid, "ring_torus_convention"),
+        ("the tube", -(1.0 - mid), geom::RadiusMint::Offset.key()),
+        ("the ring half", 1.0 - mid, geom::RingConvention::Ring.key()),
     ] {
         match offset_surface(&torus(2.0, 1.0), d, b) {
             Err(OffsetError::Escalated { source }) => {
@@ -572,7 +572,13 @@ fn an_offset_torus_mints_its_ring_under_the_floor_then_the_convention() {
     let log = geom_core::k_stats::Bracket::open();
     offset_surface(&torus(2.0, 1.0), 0.25, b).expect("a ring past the band");
     let rows: Vec<&str> = log.finish().verdicts.iter().map(|v| v.predicate).collect();
-    assert_eq!(rows, ["offset_radius_floor", "ring_torus_convention"]);
+    assert_eq!(
+        rows,
+        [
+            geom::RadiusMint::Offset.key(),
+            geom::RingConvention::Ring.key()
+        ]
+    );
 }
 
 /// NURBS is not closed under offset: a typed refusal that names the
@@ -598,14 +604,14 @@ fn ambiguity_band_escalates_with_predicate_names() {
     let d = -(1.0 - 3.0 * eps);
     match offset_surface(&cyl(1.0), d, band()) {
         Err(OffsetError::Escalated { source }) => {
-            assert_eq!(source.predicate, Some("offset_radius_floor"));
+            assert_eq!(source.predicate, Some(geom::RadiusMint::Offset.key()));
         }
         other => panic!("expected the floor escalation, got {other:?}"),
     }
     let d_ring = 1.0 - 3.0 * eps;
     match offset_surface(&torus(2.0, 1.0), d_ring, band()) {
         Err(OffsetError::Escalated { source }) => {
-            assert_eq!(source.predicate, Some("ring_torus_convention"));
+            assert_eq!(source.predicate, Some(geom::RingConvention::Ring.key()));
         }
         other => panic!("expected the ring escalation, got {other:?}"),
     }
@@ -688,7 +694,7 @@ mod interval {
         let d = Interval::from_f64(-1.0);
         match offset_surface(&mk(Interval::from_bounds(0.9, 1.1)), d, band()) {
             Err(OffsetError::Escalated { source }) => {
-                assert_eq!(source.predicate, Some("offset_radius_floor"));
+                assert_eq!(source.predicate, Some(geom::RadiusMint::Offset.key()));
             }
             other => panic!("a straddling enclosure must escalate, got {other:?}"),
         }
