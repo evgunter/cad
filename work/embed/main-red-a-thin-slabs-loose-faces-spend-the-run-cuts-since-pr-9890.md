@@ -104,7 +104,7 @@ still refuses.
 read as its box, and the plane part read as nothing, each turn both slab
 rows and the extruded one red.
 
-Four rows of `part_distance` hold the reading itself, at the three ε: a line
+Five rows of `part_distance` hold the reading itself, at the three ε: a line
 alone is read as its ends (an arc and a cornered degree-one spline read as
 their chords are red), and a turned segment 9 and 11 ε from a trim, on both
 sides of the plane and beside two opposite edges, has a gap never past its
@@ -112,7 +112,9 @@ distance and within a hundredth of it (red with the piece read as its box,
 and with the gap read a third too far);
 a segment at a slant is as near as its nearer end, whichever that is (red with
 either end alone); and an arc's gap is never past its bulge (red with the arc
-read as its chord).
+read as its chord). Two of them hold what `read_to_face` hands the gap: a
+segment 0.045% past the band by its slant alone is clear at `f64` (red with the
+box asked there), and the segment at a slant is red with either end alone there.
 
 **The longest idle run before a cut that paid**, on these pairs asked alone at
 ε 1e-9: 38 cuts at `f64` and 64 at `Interval`, in readings that clear within 306.
