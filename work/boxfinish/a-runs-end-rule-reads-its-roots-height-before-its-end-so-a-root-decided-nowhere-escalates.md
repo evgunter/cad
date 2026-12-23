@@ -68,8 +68,9 @@ ground, and not this row's.
 The run's end read before its root, so that an end decided off answers
 and the root is never asked:
 
-- the tube door's finish logs no escalation at ± ε/16, ± 1e-6 and
-  ± 1e-5 on any of its variables;
+- the tube door's finish logs no escalation at `Sym<Interval>`: the tube's
+  radius at ± ε/16, ± 1e-6 and ± 1e-5, the major radius and the window's
+  end at ± 1e-6, all four at ± ε/16, and the hollow tube's wall at ± ε/16;
 - on the deletion, `tube_arc` (`#v3`, `#all4`) and `hollow_tube_elbow`
   (`#all5`, `#v0`) certify in one leaf at ± ε/16;
 - a pin of radius 0.5 ± 1e-4 turned an eighth of a turn about x beside a
