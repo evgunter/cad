@@ -100,7 +100,10 @@ paths: the residual against a sphere that small is rounding over the band.
 The door reads a great circle first, and places every station.
 
 A spline crossing's lever holds the sphere's radius, at most 8 of the
-leg's, and past the session box of 1e3 m it is refused. Read at 20 m and
-200 m, band (0.5e-9, 1e-9): on a sphere no path and no station is lost. On
-a cone 3 of 232 stations beside splines are, at 200 m and 45° (159 read
-before, 156 now), and none beside a circle or an ellipse.
+leg's, and past the session box of 1e3 m it is refused. Read on faces whose
+parallels are 20 m and 200 m in radius and more, band (0.5e-9, 1e-9): on a
+sphere no path and no station is lost, and on a cone none beside a circle
+or an ellipse. Beside a spline on a cone of 200 m, its edges 200 to 900 m
+from the apex, few stations read at all, and fewer than across the plane:
+at 45°, 70° and 80° together 40 of 712 before and 15 now. No station is
+lost at 20 m.
