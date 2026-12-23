@@ -1324,18 +1324,20 @@ impl CertifyError {
     /// residual's is the builder's.
     #[must_use]
     pub fn reads_the_surfaces(&self) -> bool {
-        match self.decided() {
-            Some(Decision::Check(
-                CertCheck::Transversality
-                | CertCheck::TransversalityTube
-                | CertCheck::TransversalityArm
-                | CertCheck::TangentSecondOrder
-                | CertCheck::TangentTube,
-                _,
-            )) => true,
-            Some(Decision::SsiUndecided(..) | Decision::OneArc(_)) => true,
-            _ => false,
-        }
+        matches!(
+            self.decided(),
+            Some(
+                Decision::Check(
+                    CertCheck::Transversality
+                        | CertCheck::TransversalityTube
+                        | CertCheck::TransversalityArm
+                        | CertCheck::TangentSecondOrder
+                        | CertCheck::TangentTube,
+                    _,
+                ) | Decision::SsiUndecided(..)
+                    | Decision::OneArc(_)
+            )
+        )
     }
 
     /// **The decision this refusal is a refused arm of**, one per arm
