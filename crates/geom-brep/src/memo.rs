@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::thread::LocalKey;
 
-use geom_core::CertifiedEnclosure;
+use geom_core::CertifiedBounds;
 
 /// The most entries any memo holds before it is cleared.
 pub(crate) const CAPACITY: usize = 4096;
@@ -81,18 +81,24 @@ impl Words {
         self.0.extend(xs.iter().map(|x| x.to_bits()));
     }
 
-    /// A list of scalars, each its certified bracket's two ends, NaN
-    /// where it does not certify (no certified bracket has a NaN end).
-    pub(crate) fn scalars<T: CertifiedEnclosure>(&mut self, xs: &[T]) {
+    /// A list of scalars, each its certified bracket's two ends; one
+    /// that does not certify is a NaN, which no certified bracket has for
+    /// an end, and then its raw ends. A certified scalar's decoration is
+    /// not in it (`work/pcert/limb-2s-round-memo-keys-an-uncertified-scalar-as-nan-and-drops-decoration.md`).
+    pub(crate) fn scalars<T: CertifiedBounds>(&mut self, xs: &[T]) {
         self.count(xs.len());
-        for x in xs {
-            let (lo, hi) = x.certified_bracket().unwrap_or((f64::NAN, f64::NAN));
-            self.0.extend([lo.to_bits(), hi.to_bits()]);
+        for &x in xs {
+            if let Some((lo, hi)) = x.certified_bracket() {
+                self.0.extend([lo.to_bits(), hi.to_bits()]);
+            } else {
+                let ends = [f64::NAN, x.lo(), x.hi()];
+                self.0.extend(ends.map(f64::to_bits));
+            }
         }
     }
 
     /// A variant behind its tag, with the scalars it holds.
-    pub(crate) fn variant<T: CertifiedEnclosure>(&mut self, tag: u64, holds: &[T]) {
+    pub(crate) fn variant<T: CertifiedBounds>(&mut self, tag: u64, holds: &[T]) {
         self.word(tag);
         self.scalars(holds);
     }
@@ -174,5 +180,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A variant's tag is in its key.** Red under a variant written
+    /// without it.
+    #[test]
+    fn a_variants_tag_is_in_its_key() {
+        let of = |tag| {
+            let mut k = Words::new();
+            k.variant(tag, &[0.5]);
+            k
+        };
+        assert_ne!(of(1), of(2));
     }
 }
