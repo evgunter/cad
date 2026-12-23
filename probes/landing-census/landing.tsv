@@ -1,20 +1,20 @@
 cause	still refused at b000da9d4a	pass there at default	in flight
-JUNCTION-A	27	0	embedgate/one-shared-run
-V-THROUGH	23	0	implementer lane, embedgate/pinned-two-face-pair
+JUNCTION-A	27	0	PR 9967
+V-THROUGH	23	0	PR 10025, in the gate since; the rest waits for the ties unit
 TIE-tangent	15	0	line-and-arc lane
 JUNCTION-B	11	0	embedgate/torus-line-beside-a-row
 TIE-curve	11	0	line-and-arc lane, next
 SINGLE	10	2	none
 ARC-RETURN	8	0	embedgate/arc-return lane (files the row)
 TORUS-FITTED	8	0	runaway lane is filing the row
-CONE-APEX	7	0	none
+CONE-APEX	7	0	cone lane, diagnosis first
 LUNE-ELLIPSE	7	0	merge lane
-NODE	7	0	none
+NODE	7	0	PR 9903, on main
 V-NEAR	6	1	none
-TORUS-MERIDIAN	6	0	none
+TORUS-MERIDIAN	6	0	torus-meridian lane, diagnosis first
 UNTRACED	6	1	none
 BALL-WALL	5	1	waits for PR 9880
-HOLLOW-CONE	5	0	none
+HOLLOW-CONE	5	0	cone lane, diagnosis first
 RUNCUTS	5	0	embedgate/arc-return lane, after ARC-RETURN
 SPINDLE-RIM	5	0	gate lane
 TIE-unread-sides	5	0	none
@@ -22,7 +22,7 @@ FLUSH	4	0	embedgate/plane-vertex-many-edges, diagnosis first
 JUNCTION-C	4	0	carry lane, to compare
 REFLEX-CURVES	4	0	none
 CAP-CORNER	4	0	arc-return lane, after RUNCUTS
-SLIT-CONE	4	0	none
+SLIT-CONE	4	0	cone lane, diagnosis first
 SLIT-END	4	0	embedgate/plane-vertex-many-edges, diagnosis first
 SPLINE-CUSP	4	0	none
 STRIP2	4	0	none
@@ -32,7 +32,7 @@ KISS-VOID	3	0	none
 LUNES	3	2	PRs 9479 and 9774, on main, free two; three seam siblings wait for pole-joints, not started
 STALL	3	0	accepted into the merge as red; the RUNCUTS prototype may fix it
 TIE-edgeface-tied	3	0	none
-TORUS-CUT-SMALL	3	0	none
+TORUS-CUT-SMALL	3	0	torus-meridian lane, diagnosis first
 UNREAD-REFUSAL	3	0	none
 V-ARC-CORNER	3	0	none
 COLLAPSED	2	0	none
