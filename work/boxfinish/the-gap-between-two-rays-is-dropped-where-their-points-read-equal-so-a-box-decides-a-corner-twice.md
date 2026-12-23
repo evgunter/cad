@@ -2,11 +2,12 @@
 id: the-gap-between-two-rays-is-dropped-where-their-points-read-equal-so-a-box-decides-a-corner-twice
 kind: issue
 title: extent::Origin::gap_to drops the gap where two rays' points read equal, so f64 decides a side once where a box decides it off its gap twice
-status: dispatched
+status: review
 opened: 2026-12-22
 priority: P1
 cost: M
 branch: boxfinish/a-corners-gap-asks-alike
+pr: 9853
 ---
 
 Found by the chart-region-tilt unit's sweep (PR 9751). Read from the code,
@@ -32,3 +33,20 @@ to be measured first.
 **Check it before the switch's deletion**
 (`delete-the-box-scalar-sweep-leaf-switch`): it parts the lanes the way
 `placed_at` did, once every `⊔`'s census runs at both.
+
+## Built (PR 9853)
+
+- A gap is one question: `geom_core::k_stats::decide_off_point` reads both
+  ends and records one answer or one escalation, so the record no longer
+  depends on what the gap reads.
+- The gap is always carried. `gap_to` no longer drops it where two points
+  read equal, since two enclosures that read equal are not one point.
+- Measured on the deletion's tree (700b45667e), `kitchen_sink`, one
+  variable at a time over ±ε/16: 13 of 37 parted there and certify on
+  main; with this change 7 certify in one leaf. The other six (mint
+  ordinals 22, 53, 77, 163, 165, 231) part on `curve_carrier_gap` against
+  `curve_carrier_clear`, a foot's abandoned reading left on the record,
+  which has its own lane.
+- Seven more (1, 19, 25, 41, 43, 62, 161) are undecided there on
+  `curve_carrier_gap` and decide on a narrower leaf. 19, 25, 41, 43 and 62
+  then certify; 1 and 161 still part.
