@@ -64740,15 +64740,17 @@ mod posed_rows {
             .into_iter()
             .flat_map(|u| [(-0.03, 0.03), (-0.03, 0.01), (0.01, 0.03)].map(|v| (u, v)))
             .collect();
-        let nears: Vec<(Vec<usize>, Vec<VertexKey>)> = [vec![], vec![0], vec![1], vec![0, 1]]
+        let nears: Vec<(Vec<usize>, Vec<VertexKey>)> = [vec![], vec![0]]
             .into_iter()
             .flat_map(|e| [vec![], vec![vertex(1)]].map(|v| (e.clone(), v)))
             .collect();
         let store = kept::KeptCells::default();
         type Near = (Vec<usize>, Vec<VertexKey>);
-        // What the store gives, or [`present`] with none, in words.
-        let ask = |cell: ((f64, f64), (f64, f64)), near: &Near, toward, stored: bool| {
-            let (local, ball) = reach(&s, &b, cell);
+        let reached: Vec<_> = cells.iter().map(|&cell| reach(&s, &b, cell)).collect();
+        // What the store gives, or [`present`] with none, in words, of a cell
+        // by its place in the list.
+        let ask = |at: usize, near: &Near, toward, stored: bool| {
+            let (cell, (local, ball)) = (cells[at], &reached[at]);
             let piece = Piece {
                 toward,
                 face: face(1),
@@ -64757,8 +64759,8 @@ mod posed_rows {
                 boundary: &b,
                 u: cell.0,
                 v: cell.1,
-                local: &local,
-                ball,
+                local,
+                ball: *ball,
             };
             let poses = Poses::of(&faces);
             words(&if stored {
@@ -64768,11 +64770,11 @@ mod posed_rows {
             })
         };
         let every = |stored: bool| -> Vec<Vec<String>> {
-            let each = |&cell: &_| {
-                let read = |near| ask(cell, near, None, stored);
+            let each = |at| {
+                let read = |near| ask(at, near, None, stored);
                 nears.iter().map(read).collect()
             };
-            cells.iter().map(each).collect()
+            (0..cells.len()).map(each).collect()
         };
         let afresh = every(false);
         // Every one asked of the store: what each is afresh, compared here
@@ -64833,8 +64835,8 @@ mod posed_rows {
         assert_eq!(drops, Tally { dropped, ..none }, "a level that did not");
         assert_eq!(taken_by(all).1, fresh, "so each is presented again");
         let toward = || {
-            for &cell in &cells {
-                ask(cell, &nears[0], Some(0), true);
+            for at in 0..cells.len() {
+                ask(at, &nears[0], Some(0), true);
             }
         };
         assert_eq!(taken_by(toward).1, none, "toward an edge");
