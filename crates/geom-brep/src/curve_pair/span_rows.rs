@@ -1942,7 +1942,11 @@ fn a_restarts_point_is_placed_by_its_own_parameter() {
         panic!("on the whole hairpin: {got:?}");
     };
     assert!((t - at).abs() < 1e-6, "at the point's own branch: {t}");
-    let verdicts: Vec<_> = log.iter().filter(|l| !l.starts_with("ESC")).collect();
+    let verdicts: Vec<_> = log
+        .iter()
+        .filter(|l| !l.starts_with("ESC"))
+        .map(String::as_str)
+        .collect();
     assert_eq!(
         verdicts,
         [
