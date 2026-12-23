@@ -15,9 +15,9 @@ descending or a near-the-top region
 (`props::quad::trimmed::tests::the_rational_arm_holds_the_reference_across_charts_and_regions`,
 `crates/geom-brep/src/props/quad/trimmed.rs`), reads a flux enclosure
 that holds the reference and is thousands wide, so a caller that needs a
-volume refuses on the width. The lane refused both runs before
-`sectarms/trim-piece-degree-pad`, when a trim piece had to be shown
-monotone over its chord.
+volume refuses on the width. The descending run has always read so
+(4820 wide while a trim piece had to be shown monotone over its chord);
+the near-the-top run was refused then.
 
 ## Measured (release, ε 1e-9, each round read alone)
 

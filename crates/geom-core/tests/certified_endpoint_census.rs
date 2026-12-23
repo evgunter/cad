@@ -539,10 +539,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/quad/trimmed.rs",
-        11,
+        9,
         3,
-        "2 are not yet dispositioned, the area's ends in the ratio test beside `face_extent`: \
-         they are settled when this file reads through `Bounds::ends` (PR 9769). `norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
+        "`norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
          remainder is `composite_piece`'s 3: the located cell's containment test only picks \
          which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
          the same chord, whose slope's decoration rides into the piece's value (an uncertified \
@@ -552,10 +551,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          clamped to the chart's domain to place the hull blocks the quotient's area reads. Each \
          block is read over its own cell, and a region the blocks do not cover reads refused \
          (`QuotientBlocks::area_over`), so a refused box moves coverage, never what a block \
-         encloses; and `area_settled`'s 2, whether a share's area is narrow enough to stand for \
-         the whole count's, conjoined with `face_extent` of the same area, which reads it through \
-         `lo_or_refuse`: an area that does not certify is `NaN` there, the gate refuses it, and \
-         the face is read again at the whole count. Every other read in `props/quad/` goes through \
+         encloses. The area's own ends, which `area_settled`, `lever_met` and `lever_in_reach` \
+         read to choose what to read next, go through `lo_or_refuse` and `certified_hi`, so an \
+         area that does not certify is `NaN` and no choice holds of it. Every other read in \
+         `props/quad/` goes through \
          `lo_or_refuse`/`certified_hi`/`mid` (`props/bracket.rs`), which are the guarded ones, \
          or asks `is_certified()` of the bracket it reads (`rotational.rs`)",
     ),

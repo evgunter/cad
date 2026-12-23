@@ -2148,6 +2148,9 @@ pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<AtRestBody<f64>, B
     Ok(body)
 }
 
+/// Wall 8's union volume as certified at ε 1e-9 (centre, pad), m³.
+const WALL8_VOLUME: (f64, f64) = (0.057_923_8, 1.7e-6);
+
 /// **Wall 8 where its union builds**, the tour's own scalar at ε 1e-6
 /// and 1e-9: the stem and the long leaf unioned as authored, meshed
 /// closed and wound, and the union's volume read against its mesh. The
@@ -2172,9 +2175,6 @@ pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<AtRestBody<f64>, B
 /// Where the union refuses, comes back empty, does not mesh closed and
 /// wound, or its volume misses its mesh's by more than the chordal
 /// deficit allows, or (at ε 1e-6) misses the 1e-9 certificate.
-/// Wall 8's union volume as certified at ε 1e-9 (centre, pad), m³.
-const WALL8_VOLUME: (f64, f64) = (0.057_923_8, 1.7e-6);
-
 fn wall8_measures(what: &str, tol: Tol) {
     const DELTA: f64 = 3e-4;
     let pieces = plant::<f64>(tol);
@@ -2673,3 +2673,5 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
 // (finding 11: sign/handedness errors produce a valid solid in the
 // wrong place) fails loud here.
 // ---------------------------------------------------------------
+
+// TMP-MEASURE (remove before commit)
