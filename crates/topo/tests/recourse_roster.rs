@@ -225,6 +225,7 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // names the boolean's, the first to raise them.
     ("spline_trim_arm", &BOOLEAN),
     ("spline_trim_clear", &BOOLEAN),
+    ("spline_trim_side", &BOOLEAN),
     ("stands_across_meeting", &BOOLEAN),
     ("tangent_lump_senses", &BOOLEAN),
     ("vertex_section_side", &BOOLEAN),
@@ -451,12 +452,15 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SPAN_ORDER_CHARGED"),
     NameCarrier::Const("SPAN_ROUNDING"),
     NameCarrier::Const("SPHERE_SEAM"),
+    NameCarrier::Const("OUTLINE_SLOT"),
     NameCarrier::Const("RING_PLACE_ARM"),
     NameCarrier::Const("RING_PLACE_CLEAR"),
+    NameCarrier::Const("RING_PLACE_SIDE"),
     NameCarrier::Const("RING_PLACE_UNREAD"),
     NameCarrier::Const("SPLINE_REGION_CARRIER"),
     NameCarrier::Const("SPLINE_TRIM_ARM"),
     NameCarrier::Const("SPLINE_TRIM_CLEAR"),
+    NameCarrier::Const("SPLINE_TRIM_SIDE"),
     NameCarrier::Const("SPLIT_GATE_BOX_SIDE"),
     NameCarrier::Const("TORUS_WITNESS"),
     NameCarrier::Const("TORUS_WITNESS_STRADDLE"),
@@ -720,6 +724,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("boolean/sectors.rs: runs_into: dir", CARRIER_CALL),
     (
         "solid_contain.rs: a_root_whose_reach_margin_lies_in_band_is_set_aside: SCHEDULE_ROWS.reaches()",
+        ROW_FIELD,
+    ),
+    (
+        "solid_contain.rs: an_unread_face_is_passed_over_only_beside_one_of_its_own_sense: SCHEDULE_ROWS.order()",
         ROW_FIELD,
     ),
     (
