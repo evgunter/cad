@@ -4,7 +4,7 @@ kind: issue
 title: A touch's crossing-or-touch and its sides are re-decided from tangents at its one point
 status: open
 opened: 2026-11-16
-priority: P1
+priority: P0
 ---
 
 Found by PR 6570's reader audit (answering Ev, 2026-11-10: "double check that all the ways it's being used are sound even when geometry varies by eps"), on main `0be17a13e`.
@@ -34,3 +34,5 @@ names a tangential contact apart from a crossing (`NonSimple { Crossing |
 Touch }` against `TangentialContact`) and needs the kind from the
 meeting. The kind on `curve_pair::Meeting` and this row's readers stay
 one change here; PLANAR builds nothing of it.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

@@ -102,7 +102,7 @@ fn sides<T: AtRestPolicy + geom_core::CertifiedBounds>(
     body.faces()
         .map(|(f, _)| f)
         .map(|f| {
-            let side = match body.face_surface(f).unwrap() {
+            let side = match body.proven_face(f).surface().unwrap() {
                 geom::Surface::Plane { frame } => {
                     let n = p
                         .back
