@@ -61,9 +61,9 @@ use pncad::document::{
 use pncad::prelude::StableName;
 use pncad::quantity::LengthUnit;
 
+use crate::nodes::{DrawnBody, PickedName};
 use crate::seats::{Seat, SeatError};
 use crate::session::{FaceSelection, SessionOp};
-use crate::tree::{DrawnBody, PickedName};
 
 /// **What the tool's panel says about the freeze** (#217), while the
 /// faces are being chosen.
@@ -219,14 +219,14 @@ fn faces_said(count: usize) -> String {
 }
 
 /// The sentence where no document is at hand, as the viewer writes
-/// plain text ([`crate::tree::display_said`]): a node no document says
+/// plain text ([`crate::nodes::display_said`]): a node no document says
 /// is words, its tag never shown.
 impl core::fmt::Display for ShellEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
         // its spelling with no document, which no pane paints; a painted surface says the value by
         // its document (`Said`), and the painted-run check reads what it paints
-        crate::tree::display_said(self, Speaker::TAG, f)
+        crate::nodes::display_said(self, Speaker::TAG, f)
     }
 }
 

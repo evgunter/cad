@@ -2,10 +2,11 @@
 id: two-offers-of-one-mate-are-red-at-the-1e-12-tolerance
 kind: issue
 title: Two of the viewer's one-mate offer rows are red at a tolerance of 1e-12
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P2
 cost: E
+branch: ux/offers-at-a-fine-tolerance
 ---
 
 
