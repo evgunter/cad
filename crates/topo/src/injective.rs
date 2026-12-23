@@ -395,7 +395,7 @@ use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 use crate::cell_region::Ball;
 use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, Which};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
-use crate::tied_vertex::parts_along;
+use crate::tied_vertex::{TIED_VERTEX_NORMAL, parting_along};
 use crate::validate::decide;
 
 /// The funnel site of a presented face's side that lies on the shared
@@ -23973,7 +23973,7 @@ fn quadrant_is_signed(m: Vec3<Interval>, [arc, own]: [Vec3<Interval>; 2], straig
 /// part within the tangent plane while the walls stand within the band of
 /// each other along their whole run. So its parting along the walls' common
 /// normal, their relative curvature along the tied ray, is decided past the
-/// band at the tie's own arm, on the side this proves ([`parts_along`]);
+/// band at the tie's own arm, on the side this proves ([`parting_along`]);
 /// undecided or against it, the pair refuses. The shared arc's crease class
 /// does not exclude that case: it reads the walls' angle along `e`, levered
 /// at the run across it, and not how they part toward the own edges.
@@ -24036,7 +24036,9 @@ fn arc_pencil<'p>(
     let c = pmid(*x.boundary.vertices.get(&v)?);
     let along_e = leaving_dir(arc, v)?;
     let along = [leaving_dir(own[0], v)?, leaving_dir(own[1], v)?];
-    let ([qx, qy], ..) = wall_quadrics(x, y, c, band)?;
+    // Each wall read against the other, `y`'s carrier on `x` first.
+    let orders = [(y, x), (x, y)];
+    let read = [wall_quadrics(y, x, c, band)?, wall_quadrics(x, y, c, band)?];
     let unposed = FacePoses::default();
     let unposed = Poses::none(&unposed);
     let corners = [x, y].map(|p| present(p, &[], &[v], band, &unposed));
@@ -24051,13 +24053,12 @@ fn arc_pencil<'p>(
             along.map(|t| enclosure_sign_as(plane_e.1.dot(t), SELF_INTERSECTION_DEPARTURE_SIDE));
         return (beside[0].is_some()
             && beside[0] == beside[1]
-            && tangent_at_the_node(&qx, &qy, band))
+            && tangent_at_the_node(&read[0].0[0], &read[0].0[1], band))
         .then_some((v, Pencil::Unread));
     };
     // Whether a smaller cell holding `v` may part them.
     let mut narrower = crowded_about(x, y, v);
-    for (n, (sep, other)) in [(y, x), (x, y)].into_iter().enumerate() {
-        let ([qs, qo], carrier, r) = wall_quadrics(sep, other, c, band)?;
+    for (n, ((sep, other), ([qs, qo], carrier, r))) in orders.into_iter().zip(read).enumerate() {
         let Some((lambda, m)) = unit(vmid(plane_e.1)).and_then(|n| quotient_plane(&qs, &qo, n))
         else {
             continue;
@@ -24123,7 +24124,11 @@ fn arc_pencil<'p>(
         } else {
             -tie.parting
         };
-        if parts_along(from_sep, tie.arm, unit_iv(qs.g)?, band) != Some(side) {
+        let Some(normal) = unit_iv(qs.g) else {
+            continue;
+        };
+        let parts = parting_along(from_sep, tie.arm, normal);
+        if definite_as(TIED_VERTEX_NORMAL, parts, band) != Some(side) {
             continue;
         }
         let read = match held_to_turns(classes, |k| k == edge.key, &carrier, sep, side) {
@@ -49335,7 +49340,7 @@ mod presentation_rows {
     }
 
     /// **A tie that parts the own edges within the tangent plane, and not
-    /// the walls, refuses at once** ([`parts_along`]): two unit walls whose
+    /// the walls, refuses at once** ([`parting_along`]): two unit walls whose
     /// axes are ten of the band's zeros apart, in radians, hug each other
     /// within the band along their whole run, their own edges leaving along one ray and bending apart
     /// in the walls by curvatures of `±1`, a tie tier 3 keeps. The twin is

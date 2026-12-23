@@ -73,7 +73,7 @@ refuse there, or be read by the sector's own form.
 
 `injective::arc_pencil` rests on the nearest fact tier 3 holds: its tie
 between the two walls' own edges at the node, read along the walls' common
-normal (`tied_vertex::parts_along`, a stopgap that goes with this unit). A
+normal (`tied_vertex::parting_along`, a stopgap that goes with this unit). A
 pair of edges stands in for the two faces only where both leave along one
 ray.
 

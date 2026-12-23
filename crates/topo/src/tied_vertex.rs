@@ -203,11 +203,15 @@ fn parting<T: Decide>(x: &Leaving<T>, y: &Leaving<T>) -> Vec3<T> {
     parting - x.dir * parting.dot(x.dir)
 }
 
-/// **Which side of a surface through a kept tie's vertex its second side
-/// parts to, past the first**: the tie's whole `parting`
-/// ([`TiedVertex::parting`]) along the surface's unit `normal` there, as
-/// the sagitta it makes at the tie's own `arm`, decided past the band.
-/// `None` where it is not.
+/// The funnel site of how far a kept tie parts its second side from its
+/// first along a surface's normal at the vertex ([`parting_along`]), as a
+/// sagitta at the tie's arm, metres.
+pub(crate) const TIED_VERTEX_NORMAL: &str = "tied_vertex_normal";
+
+/// **How far a kept tie parts its second side past its first along a
+/// surface's unit `normal` at the vertex**: the tie's whole `parting`
+/// ([`TiedVertex::parting`]) along it, as the sagitta it makes at the
+/// tie's own `arm`. Its reader decides it, at [`TIED_VERTEX_NORMAL`].
 ///
 /// A tie is two EDGES decided apart, in whatever direction. Where each
 /// lies on a face and the two faces are tangent at the vertex, the part of
@@ -220,19 +224,12 @@ fn parting<T: Decide>(x: &Leaving<T>, y: &Leaving<T>) -> Vec3<T> {
 /// It is a stopgap for the faces' own fact, which tier 3 does not keep
 /// (`work/embedcorner/tier-3-keeps-no-tie-at-a-lens-node.md`, ruled on in
 /// PR 9909).
-pub(crate) fn parts_along<T: Decide>(
+pub(crate) fn parting_along<T: Decide>(
     parting: Vec3<T>,
     arm: Lever<T>,
     normal: Vec3<T>,
-    band: Band,
-) -> Option<Sign> {
-    crate::validate::decide(
-        "tied_vertex_normal",
-        Margin::sagitta(parting.dot(normal), arm),
-        band,
-    )
-    .ok()
-    .filter(|s| *s != Sign::Zero)
+) -> Margin<T> {
+    Margin::sagitta(parting.dot(normal), arm)
 }
 
 /// **Whether `x` and `y` curve alike at their vertex**: both straight,
