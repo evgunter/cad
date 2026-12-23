@@ -27,7 +27,7 @@ call", but `resolve_units_and_uncertainty`
 (`crates/step-import/src/entities.rs`) refused before the override was read.
 All three refused the same way at a stated 1e-9, 5e-7, 3e-6 and 3e-5 m.
 
-## Decided and built (Ev, in chat, 2026-12-23)
+## Decided in chat and built (2026-12-23)
 
 **Each part is read at its own declared uncertainty, and a caller's ε_in
 stands for every part** (`docs/DESIGN.md`, `[import]`;
