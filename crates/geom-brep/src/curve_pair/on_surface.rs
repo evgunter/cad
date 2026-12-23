@@ -1091,7 +1091,7 @@ impl<T: Decide> SurfaceCurve<T> {
             unreachable!("only a torus's or a sheet's parallel holds a tube angle")
         };
         let chart = self.chart.frame();
-        let (centre, rho) = (self.plane.0, circle.radius());
+        let (centre, out) = (self.plane.0, circle.radius());
         let sign = |x: T| x.select_le_zero(-T::one(), T::one());
         let (rise, run) = (sin.abs(), cos.abs());
         let by_equator = matches!(
@@ -1101,9 +1101,9 @@ impl<T: Decide> SurfaceCurve<T> {
         // Undecided beside a comparable `|cos v|`, `|sin v|` is far from
         // zero: the sphere holds.
         if !by_equator {
-            let to = rho * cos / sin;
+            let to = out * cos / sin;
             let radius =
-                geom::Radius::new(rho / rise, Band::least()).map_err(|_| MeetRefusal::NoSquare)?;
+                geom::Radius::new(out / rise, Band::least()).map_err(|_| MeetRefusal::NoSquare)?;
             let up = chart.height(centre) + to;
             let (side, length) = (sign(sin), (up.powi(2) + major.powi(2)).sqrt());
             return Ok((
@@ -1117,11 +1117,11 @@ impl<T: Decide> SurfaceCurve<T> {
                 },
             ));
         }
-        let apart = rise * rho - band.escalate_width().times(NAPPES).at();
+        let apart = rise * out - band.escalate_width().times(NAPPES).at();
         let nappes =
             prove(SQUARE_ARM, Margin::sign_of(apart)).map_err(|_| MeetRefusal::NoSquare)?;
         if nappes == Sign::Positive {
-            let to = rho * sin / cos;
+            let to = out * sin / cos;
             let half_angle =
                 geom::HalfAngle::new((run / rise).atan()).map_err(|_| MeetRefusal::NoSquare)?;
             Ok((
