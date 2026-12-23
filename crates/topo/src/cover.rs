@@ -19,7 +19,7 @@
 //! over a `Body`.
 
 use geom::Surface;
-use geom::cover::{Apex, Cover, ParamWindow, Uncovered};
+use geom::cover::{Apex, Cover, CoverSpan, ParamWindow, Uncovered};
 use geom_brep::chart_singularity::Singularity;
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3};
@@ -503,8 +503,9 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
 /// ([`Cover::patch`]), or of its latitude zone where the window reads no
 /// `u`, with a sphere's caps ([`ChartWindow::cap`]) hulled in, each the
 /// latitude zone past the caps' rim. `None` for a window with no `v`, for
-/// a datum that is not a finite number, and for every other carrier.
-fn window_cover<T: Real>(surface: &Surface<T>, window: ChartWindow<T>) -> Option<Cover<T>> {
+/// a datum that is not a finite number, and for every other carrier. A `u`
+/// not read narrower than a turn is the whole channel, which has no seam.
+fn window_cover<T: SpanLocate>(surface: &Surface<T>, window: ChartWindow<T>) -> Option<Cover<T>> {
     let (frame, radii) = match surface {
         Surface::Sphere { frame, radius } => (frame, (T::zero(), radius.get())),
         Surface::Torus { frame, ring } => (frame, (ring.major_radius(), ring.minor_radius())),
@@ -512,7 +513,16 @@ fn window_cover<T: Real>(surface: &Surface<T>, window: ChartWindow<T>) -> Option
         _ => return None,
     };
     let v = window.v?;
-    let rectangle = Cover::patch(frame, radii, window.u, v)?;
+    let narrow = |u: &ParamWindow<T>| {
+        (u.hi - u.lo)
+            .structure_bracket()
+            .is_some_and(|(_, width)| width < crate::injective::TURN)
+    };
+    let u = window
+        .u
+        .filter(narrow)
+        .map_or(CoverSpan::Whole, CoverSpan::Window);
+    let rectangle = Cover::patch(frame, radii, u, v)?;
     let Some(cap) = window.cap else {
         return Some(rectangle);
     };
@@ -530,7 +540,7 @@ fn window_cover<T: Real>(surface: &Surface<T>, window: ChartWindow<T>) -> Option
         .zip(zones)
         .filter(|&(reached, _)| reached)
         .try_fold(rectangle, |held, (_, zone)| {
-            Some(held.hull(Cover::patch(frame, radii, None, zone)?))
+            Some(held.hull(Cover::patch(frame, radii, CoverSpan::Whole, zone)?))
         })
 }
 
@@ -2406,7 +2416,7 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     let curve = certified.ok_or(EdgeUncovered::Scaffold)?;
-    edge_cover_over(curve.carrier(), curve.params(), ends)
+    edge_cover_over(curve.carrier(), curve.cover_span(), ends)
 }
 
 /// **[`edge_cover_of`]'s construction**, from a carrier, its span and
@@ -2422,7 +2432,7 @@ pub(crate) fn edge_cover_of<T: SpanLocate>(
 /// As [`edge_cover_of`], save [`EdgeUncovered::Scaffold`].
 pub(crate) fn edge_cover_over<T: SpanLocate>(
     carrier: &geom::Curve3<T>,
-    span: (T, T),
+    span: impl Into<CoverSpan<T>>,
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
     geom_brep::session_box::edge_cover(carrier, span, ends).map_err(EdgeUncovered::from)
@@ -2451,7 +2461,7 @@ pub(crate) fn minted_face_cover<T: Decide>(
             .iter()
             .map(|(carrier, t0, t1)| {
                 let ends = (carrier.eval(*t0), carrier.eval(*t1));
-                edge_cover_over(carrier, (*t0, *t1), ends).ok()
+                edge_cover_over(carrier, ParamWindow::new(*t0, *t1), ends).ok()
             })
             .reduce(|a, b| Some(a?.hull(b?)))
             .flatten()?;
@@ -2533,13 +2543,15 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
 /// ([`geom::Curve3::cover_over`]), with no ends. An edge's own cover is
 /// built in geom-brep, with its ends ([`edge_cover_over`],
 /// `geom_brep::session_box::edge_cover`). Topo's readers of a carrier over
-/// a span come through here, but for two production sites that read
-/// `cover_over` directly: `boolean::zip`'s one-vertex seam (the ball of its
-/// span) and `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
-/// span with no edge record behind them (`cell_region`'s boundary arcs,
-/// through `containment::arc_distance_floor`, and the
-/// clearance sweep's face boundary, `clearance::boundary_of`), which
-/// reads its ends as vertices of its own.
+/// a span come through here, but for three production sites:
+/// `boolean::zip`'s one-vertex seam (the ball of its span) and
+/// `rim_wedge`'s rim (its whole circle), which read the carrier's cover
+/// directly, and `cell_region`'s boundary arcs, whose nearest distance is
+/// read off the cover the lifted edge keeps
+/// ([`geom::Curve3::nearest_over`], through `containment::held_arc_floor`).
+/// Read alone by a reader that holds a lifted carrier and span with no
+/// edge record behind them (the clearance sweep's face boundary,
+/// `clearance::boundary_of`), which reads its ends as vertices of its own.
 ///
 /// # Errors
 ///
@@ -2604,7 +2616,7 @@ pub(crate) fn piece_reach_bounds<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
     pivot: Point3<T>,
 ) -> geom_brep::LeverBounds<T> {
-    let cover = edge_cover_over(carrier, span, ends).ok();
+    let cover = edge_cover_over(carrier, ParamWindow::new(span.0, span.1), ends).ok();
     reach_bounds_in(carrier, span, cover.as_ref(), pivot)
 }
 
@@ -2628,7 +2640,7 @@ fn piece_reach<T: SpanLocate>(
     ends: (Point3<T>, Point3<T>),
     pivot: Point3<T>,
 ) -> geom_brep::EdgeReach<T> {
-    let cover = edge_cover_over(carrier, span, ends).ok();
+    let cover = edge_cover_over(carrier, ParamWindow::new(span.0, span.1), ends).ok();
     geom_brep::EdgeReach::of_edge(carrier, span, pivot, cover.as_ref())
 }
 

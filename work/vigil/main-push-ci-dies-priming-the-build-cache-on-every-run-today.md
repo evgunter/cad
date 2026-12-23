@@ -2,10 +2,11 @@
 id: main-push-ci-dies-priming-the-build-cache-on-every-run-today
 kind: issue
 title: main's push CI dies in 'prime the build cache' to a runner shutdown on every run that finished today, so main has no push result
-status: open
+status: closed
 opened: 2026-12-14
 priority: P2
 cost: M
+closed: 2026-12-23
 refs: [the-nightlys-shared-build-job-dies-to-a-runner-shutdown-most-nights, the-nightlys-1e-12-legs-lose-their-runner-mid-suite]
 ---
 
@@ -52,3 +53,20 @@ So it is intermittent, and it lands on the heaviest slow-set scopes while
 That is the memory shape the closed nightly row measured. `ci.yml`'s
 `slow` job has no swap step; `nightly.yml`'s build jobs add 12 GB. Memory
 was not measured on these runs.
+
+## Closed (2026-12-23)
+
+No push run of `ci.yml` had succeeded since 2026-12-13, and the last 199 that
+finished were all cancelled by the next merge. The caches PR runs restore were
+never saved: seven sampled `test` jobs of 12-22 and 12-23 all restored
+`full match: false`.
+
+Two causes, both removed:
+
+- **Cancellation.** A push to main no longer cancels the one before it.
+- **Memory.** The priming jobs compiled every workspace crate, which rust-cache
+  drops from what it saves. `scripts/externals-only.sh` builds the external
+  crates alone: 50 s for `build-default` on a 4-vCPU container, and 51 s for
+  `lint`, after which the real commands compile no external.
+
+The slow set's kills were a separate job's; it has had its swap file since.

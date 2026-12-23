@@ -951,7 +951,7 @@ impl IdentityLadder {
 /// (sweep's and topo's `recourse_roster`) lists each call and spells
 /// each datum's name in a `const` the roster declares
 /// (`NameCarrier::Const`: sweep's `LOFT_RIM_PINNED`, topo's
-/// `BOOL_WRAP_RIM`), under its door's prefix where the roster keys doors
+/// `RIM_CIRCLE_AXIS_PARALLEL`), under its door's prefix where the roster keys doors
 /// by prefix (topo's).
 pub fn read_identity<T: Decide, N: Names>(
     data: impl IntoIterator<Item = (N, Margin<T>)>,
