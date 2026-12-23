@@ -3293,9 +3293,11 @@ fn tube_failed(refusal: &geom_brep::AnalyticRung3Refusal) -> bool {
     }
     match refusal {
         A::NoTubeEnclosure { .. } | A::TubeStraddles { .. } => true,
-        A::TubeNotOneArc { cause, .. } => {
-            !matches!(cause, geom_brep::ssi::OneArcRefusal::Undecided(_))
-        }
+        A::TubeNotOneArc { cause, .. } => !matches!(
+            cause,
+            geom_brep::ssi::OneArcRefusal::Undecided(_)
+                | geom_brep::ssi::OneArcRefusal::EndUndecided { .. }
+        ),
         A::Tube(TubeRefusal::ProbeSilent { refused, .. }) => *refused > 0,
         A::Tube(TubeRefusal::LadderEmpty { .. } | TubeRefusal::Degenerate(_))
         | A::Escalated { .. }
@@ -4228,6 +4230,17 @@ mod tests {
                 A::TubeNotOneArc {
                     rungs: 1,
                     cause: OneArcRefusal::Undecided(undecided),
+                },
+                false,
+            ),
+            (
+                "an undecided one-arc end",
+                A::TubeNotOneArc {
+                    rungs: 1,
+                    cause: OneArcRefusal::EndUndecided {
+                        end: 0,
+                        cause: undecided,
+                    },
                 },
                 false,
             ),

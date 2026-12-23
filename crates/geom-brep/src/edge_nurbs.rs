@@ -4057,6 +4057,10 @@ mod tests {
             OneArcRefusal::Unlinked,
             OneArcRefusal::Short,
             OneArcRefusal::Undecided(undecided.erased()),
+            OneArcRefusal::EndUndecided {
+                end: 0,
+                cause: undecided.erased(),
+            },
             OneArcRefusal::AlongSide { chart: 1 },
             OneArcRefusal::EndOnSides { sides: 4 },
             OneArcRefusal::NodeUnclaimed {

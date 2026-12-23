@@ -2563,6 +2563,9 @@ NOT_BOUND = {
     # carry, and writes one as a `NodeId` or a `Var` argument.
     "SlotKind": SHAPE,
     "OperandSlot": SHAPE,
+    # A slot's dimension as its document answers it: Python reads it off
+    # a refusal, as `EditError.expected` beside `.found`.
+    "SlotDimension": SHAPE,
     # A union's or an intersect's members argument: Python writes it as
     # a sequence of operands or as one family read (`Node.union`'s
     # `members`), and the kernel's two arms are those two shapes.
