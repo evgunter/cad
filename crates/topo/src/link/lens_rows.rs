@@ -1569,7 +1569,7 @@ fn a_running_sheet_is_cut_where_its_partner_ends<T: Decide>() {
 
 /// **Two parts of one wall are no pair**: a cylinder's wall cut into a
 /// quarter and the other three, facing one way, the ends of each on the
-/// other's. It is one sheet, and rests. Red where a wedge is taken as held
+/// other's. Neither lies on the other. Red where a wedge is taken as held
 /// without its being held the other way round.
 #[test]
 fn a_wall_and_the_rest_of_it_are_no_pair() {
@@ -1584,8 +1584,9 @@ fn a_wall_and_the_rest_of_it_are_no_pair() {
         part((y, z), [rim, line(k[1])]),
         part((z, y), [line(k[1]), rim]),
     ];
-    let got = read(Point3::origin(), link);
-    assert!(matches!(got, TouchVerdict::Rest(_)), "{got:?}");
+    let link = Link::of_tangent(Point3::origin(), link).expect("a link");
+    let pairs = second_order::lenses(&link, Reading::plain(band()));
+    assert_eq!(pairs.map(|pairs| pairs.len()), Ok(0));
 }
 
 #[test]
