@@ -2269,3 +2269,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **A reached cap, unit 1**: built, with the class (`Refusal::Capped`), the factor (`WorkAllowance`), the counter and the offset fit. The orchestrator has read the core at `9e2a0f3c503` and sent four small points: a sentence on checks at rest is too wide, the types do not hold all that a doc says they do, and two refusals' words. The question at rest has its row in `topo` and not from the document door: no shelled loft was found that the fit's cap alone refuses, since each stops at a section between two fitted walls. The review's brief is drafted; the reviewer is drawn at the freeze.
 - `loft_prism`'s parity row is red on a clean main (`b377fe3537b`), BOXFINISH's row. The common brief says so now, and why `cut_cylinder` and `die_composed_tour` are left out.
+
+## 2026-12-23 21:59Z: PR 10159's author reports
+
+- **PR 10159** (a claim on a volume states its tolerance), frozen at `2bc0b9ed40f`: the author's list is in, on the PR. Green but for its two one-line reds, held for the fix pass, and main's. One mutant survives: a spline's parts without their tilt term, which a looser charge covers. Owed: the four tilted cuts on the next merge with main. The review goes on.
