@@ -4013,3 +4013,4 @@ Times in this entry are clock readings where given. The first three items happen
 - 2026-12-23 09:49Z — **The gathered tie is up as PR 10017, into main** (head `fd55b6dd67`). Corrected here: it is built off main, as LEVER's plan has it, and merges to main, not into PR 7948's branch as my entries said. So that branch waits on PR 9767 alone.
   - Review: **M, single, FULL.** It changes what every reading of a cone gathered over several vertices is charged, in the Boolean's vertex and edge passes, and one charge goes to nothing; whether that is sound takes an argument and poses, not a reading.
   - It newly refuses one pose (a vertex between two corners, an edge a few zero-bands long), allowed at 00:28Z under Ev's word on PR 8299.
+- 2026-12-23 09:50Z — PR 10017's review is dispatched on the frozen head (`briefs/review-gathered-tie.md` on `oneround/briefs`; session `session_01EdpJs7ZyjdV5C7re8TZGFX`).
