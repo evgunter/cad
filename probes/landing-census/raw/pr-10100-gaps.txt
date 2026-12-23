@@ -2,7 +2,7 @@ A certificate reads a corner by its angle in a cell that holds the corner and li
 says whether a finer floor helps is THE SHORTEST EDGE AT THE CORNER, and not where the gap clears the band.
 the_corners_offer_executes builds its refused body at eps 8.9991e-12; the other tests here run at 1e-9.
 
-test	pair	vertex both hold	shortest edge at the corner, m	in eps	gap / r at 1e-7 m
+test	pair	vertex both hold	shortest edge at the corner, m	in eps	gap / r at 1e-7 m (the_corners_offer_executes: at 1e-4 m, below which doubles do not hold it)
 a_boss_poking_out_of_a_hole	((2v1), (7v5))	11v1	3e-07	300	0.01
 a_boss_poking_out_of_a_hole	((5v1), (7v5))	none	-	-	-
 a_boss_poking_out_of_a_hole	((6v1), (7v5))	11v1	3e-07	300	0.71
@@ -37,8 +37,8 @@ a_crossing_at_a_shallow_angle_builds_or_refuses_typed	((7v1), (11v3))	23v5	3.5e-
 a_crossing_at_a_shallow_angle_builds_or_refuses_typed	((10v1), (11v3))	23v5	3.5e-07	350	0.71
 a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside	((11v1), (16v3))	19v3	4.21e-06	4.21e+03	0.0028
 a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside	((18v5), (19v3))	35v1	4.21e-06	4.21e+03	0.0028
-the_corners_offer_executes	((1v1), (7v7))	21v1	0.00102	1.13e+08	4.3e-16
-the_corners_offer_executes	((2v1), (9v5))	21v1	0.00102	1.13e+08	4.3e-16
+the_corners_offer_executes	((1v1), (7v7))	21v1	0.00102	1.13e+08	1e-07
+the_corners_offer_executes	((2v1), (9v5))	21v1	0.00102	1.13e+08	1e-07
 a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies	((1v3), (5v3))	none	-	-	-
 a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies	((10v7), (12v3))	17v1	2.13e-07	213	shares an edge
 a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies	((10v7), (12v3))	22v1	7.13e-07	713	shares an edge
