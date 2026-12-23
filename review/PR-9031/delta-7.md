@@ -140,7 +140,7 @@ moves.
   it was squared to"), `section_loops.rs:96` ("`n` kept bit for bit")
   and `on_surface.rs:1320`. The last two are true of their inputs.
 - **S2 (Q1), sure.** "Kept bit for bit where its own length passes the
-  keep, read over its length where not" is now written in eight places
+  keep, read over its length where not" is now written in nine places
   (module doc twice, `Repair::SquareAboutHeldW`, `squared_about`,
   `squared_about_stated`, `aimed`, `from_aim_and_reference` twice,
   `frame_about`), in slightly different words. They will drift.
