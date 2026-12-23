@@ -4,7 +4,7 @@ S='/tmp/claude-0/s/804891962778/scratchpad/'; D,W,tag=sys.argv[1:4]; reps=int(sy
 B={}
 log=re.sub(r'\x1b\[[0-9;]*m','',open(S+f'build-{tag}.log').read())
 for u,p in re.findall(r'Executable (?:unittests )?(\S+)(?: \S+)? \((\S+)\)',log): B.setdefault(p,None)
-marks={'sweep::all':'germ_radial_hole::','topo::all':'recourse_roster::','mesh::all':'one_division::','step-import::all':'tier_gate::','editor-core::all':'seat7_sweep_lowering::','step-export::all':'m6_6_sense_gate::','stl::all':'a_mesh_that_bounds_no_region_is_not_written::'}
+marks={'sweep::all':'germ_radial_hole::','topo::all':'contact9_side_codes::','mesh::all':'one_division::','step-import::all':'tier_gate::','editor-core::all':'seat7_sweep_lowering::','step-export::all':'m6_6_sense_gate::','stl::all':'a_mesh_that_bounds_no_region_is_not_written::'}
 bins={}
 for p in glob.glob(D+'/all-*'):
     if os.access(p,os.X_OK) and not p.endswith('.d'):
