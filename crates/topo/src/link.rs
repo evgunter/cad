@@ -593,8 +593,8 @@ pub(crate) mod metric {
     /// the one spelling of a rise off a plane that a nappe's rulings
     /// (`rest::rise_sign`) and a sheet's directions one order down
     /// (`second_order`) read.
-    pub(crate) fn rise_sign<N: geom_core::Names, M: geom_core::Names, T: Decide>(
-        names: (N, M),
+    pub(crate) fn rise_sign<N: geom_core::Names, T: Decide>(
+        names: (N, N),
         arm: geom_brep::LeverBounds<T>,
         (u, n): (Vec3<T>, Vec3<T>),
         rd: Reading<T>,
@@ -617,8 +617,8 @@ pub(crate) mod metric {
     /// the one both-bounds door ([`geom_brep::settle_at_bounds`]): a
     /// definite sign where both read it, a Zero where both read Zero, and
     /// two that differ refused as their straddle under `names.1`.
-    pub(crate) fn settle_at_arm<N: geom_core::Names, M: geom_core::Names, T: Decide>(
-        names: (N, M),
+    pub(crate) fn settle_at_arm<N: geom_core::Names, T: Decide>(
+        names: (N, N),
         arm: geom_brep::LeverBounds<T>,
         d: impl Fn(geom_core::Lever<T>) -> Distance<T>,
         r: Reading<T>,
@@ -632,8 +632,8 @@ pub(crate) mod metric {
     /// both sides together as [`settle_reported`] settles any distance and
     /// agreed by the one agreement ([`geom_brep::settle_at_sides`]); once
     /// where every reach is `exact`.
-    pub(crate) fn settle_at_sides<N: geom_core::Names, M: geom_core::Names, T: Decide>(
-        names: (N, M),
+    pub(crate) fn settle_at_sides<N: geom_core::Names, T: Decide>(
+        names: (N, N),
         of: &[geom_brep::Spread<T>],
         read: impl Fn(geom_brep::LeverSide) -> (Distance<T>, Reading<T>),
     ) -> Result<Decided, Refusal> {
@@ -653,8 +653,8 @@ pub(crate) mod metric {
     /// bound of the arm by what it leaves there (one order down, the
     /// first order's residue at the same arm, [`Reading::charged`]):
     /// `read` gives the distance and the reading at an arm.
-    pub(crate) fn settle_charged_at_arm<N: geom_core::Names, M: geom_core::Names, T: Decide>(
-        names: (N, M),
+    pub(crate) fn settle_charged_at_arm<N: geom_core::Names, T: Decide>(
+        names: (N, N),
         arm: geom_brep::LeverBounds<T>,
         band: Band,
         read: impl Fn(geom_core::Lever<T>) -> (Distance<T>, Reading<T>),
