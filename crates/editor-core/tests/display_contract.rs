@@ -842,7 +842,7 @@ fn a_dimension_reaches_refusal_prose_as_a_word_not_as_its_variant() {
             measured: Dimension::Length,
             bound: Dimension::Angle,
         },
-        &["bounds a length value", "with an angle expression"],
+        &["bounds a length with an angle", "bound it with a length"],
         &dumps,
     );
     assert_f6(
