@@ -42,7 +42,7 @@ alike. There is no key and no lookup, and nothing changes the edge under it,
 so it cannot go stale.
 
 **It is made at the first run and not where the boundary is lifted**: a
-spline's start costs 30 to 40 ms at opt level 1, and a boundary is lifted for
+spline's start costs 30 to 120 ms at opt level 1, and a boundary is lifted for
 every question its face is asked, runs or not. Row:
 `cell_region::…::a_stops_edge_is_started_at_the_first_set_run_to_it`. That a
 kept start's run is the edge's own, state for state over 40 cuts, is
