@@ -4,7 +4,7 @@ kind: issue
 title: Limb 3's one arc refuses a side end the arithmetic cannot place within eps, only after every rung of every ladder
 status: open
 opened: 2026-12-22
-priority: P3
+priority: P1
 cost: M
 refs: [a-spline-implicit-arc-is-carried-to-its-node]
 ---
@@ -16,10 +16,15 @@ nearly osculating row's arm at ε 1e-12
 ## What
 
 A 1 m sphere on `z = 0.505x² + 0.495y²` over `[−0.1, 0.1]²` is read and
-carried, and its chords certify at rest, from ε 1e-7 down to 7e-12 and
-at 5e-12 and 4e-12, in 1 to 2 s (opt-level 1). At 6e-12, 3e-12, 2e-12
-and 1e-12 the pair refuses `Unaccounted`, naming the end no reading
-places (`OneArcRefusal::EndUndecided`), after about 70 s.
+carried, and its chords certify at rest, from ε 1e-7 down to 1e-11 and
+at 5e-12, in 1 to 3 s (opt-level 1). At 7e-12, 6e-12, 4e-12, 3e-12,
+2e-12 and 1e-12 the pair refuses `Unaccounted`, naming the end no
+reading places (`OneArcRefusal::EndUndecided`), after about 80 s.
+
+It is slower elsewhere, and at the default ε too. PR 9826's reviewer
+measured, with the node 0.5% of the wall from a side: 310 s at the
+default ε on a model 100 units across (curvatures 1e-4 apart), and 397
+to 430 s at one unit and ε 1e-12.
 
 Limb 3's tube is a graph there at every rung. Its one-arc proof is what
 is not decided: `one_arc::reaches_end` asks whether the arc's solution

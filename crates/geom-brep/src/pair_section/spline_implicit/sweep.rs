@@ -456,7 +456,7 @@ pub(super) fn certified_metres(metres: Interval) -> Result<Interval, SsiError> {
         Ok(metres)
     } else {
         Err(SsiError::UnsupportedCertificate {
-            what: "a partner's form over a cell of the wall does not certify",
+            what: "a partner's form over a cell or a side's stretch of the wall does not certify",
         })
     }
 }

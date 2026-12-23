@@ -29,11 +29,13 @@ fail-fast = false
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
 # A nearly osculating sphere read, carried and certified at rest at its node
-# (this box, opt 1, alone; at ε 1e-12 its refusal takes 75 s), and the same
+# (this box, opt 1, alone; at ε 1e-12 its refusal takes 80 s), and the same
 # node a millimetre from the wall's side, refused:
 #    1.6 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_is_carried_to_and_certified_at_rest
 #    8.8 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost
 #    0.5 s  geom-brep ssi::enclose::tests::a_rigidly_mapped_pair_reads_a_curved_partner_as_seated
+#    1.4 s  geom-brep ssi::enclose::tests::a_curved_partners_stored_frame_moves_no_reading
+#   12.4 s  geom-brep pair_section::spline_implicit::node_rows::a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored
 # Three lofts built as a mismatch refusal advises (this box, dev, alone):
 #    1.6 s  sweep::all a_loft_says_what_its_sections_differ_in::the_advised_points_build_a_loft_that_does_not_twist
 # The document's side of the same: pairs of outlines lofted, refused and as advised (this box, dev, four at a time):
@@ -2444,7 +2446,7 @@ not (
   (binary_id(geom-brep) & (test(=pcurve_cache::circle_lane_rows::a_circles_projected_envelope_covers_its_residual) | test(=pcurve_cache::circle_lane_rows::a_cone_sections_form_stays_within_its_bound) | test(=pcurve_cache::circle_lane_rows::the_other_charts_circle_coefficients_stay_within_their_charge))) |
   (binary_id(geom-brep) & test(=curve_face::conic_quadric::shallow_sweep::no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::carrier_image_rows::the_bending_carriers_refine_at_f64) | test(=pcurve_cache::carrier_image_rows::the_bending_carriers_refine_at_interval))) |
-  (binary_id(geom-brep) & (test(=pair_section::spline_implicit::node_rows::a_carried_node_arcs_chord_certifies_at_rest) | test(=pair_section::spline_implicit::node_rows::a_nearly_osculating_node_is_carried_to_and_certified_at_rest) | test(=pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost) | test(=ssi::enclose::tests::a_rigidly_mapped_pair_reads_a_curved_partner_as_seated) | test(=pcurve_cache::carrier_image_rows::the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on))) |
+  (binary_id(geom-brep) & (test(=pair_section::spline_implicit::node_rows::a_carried_node_arcs_chord_certifies_at_rest) | test(=pair_section::spline_implicit::node_rows::a_nearly_osculating_node_is_carried_to_and_certified_at_rest) | test(=pair_section::spline_implicit::node_rows::a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost) | test(=ssi::enclose::tests::a_rigidly_mapped_pair_reads_a_curved_partner_as_seated) | test(=ssi::enclose::tests::a_curved_partners_stored_frame_moves_no_reading) | test(=pair_section::spline_implicit::node_rows::a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored) | test(=pcurve_cache::carrier_image_rows::the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on))) |
   (binary_id(geom-brep::all) & test(=m5_pr7_ssi::a_traced_arcs_certificate_is_rests_bit_for_bit)) |
   (binary_id(geom-brep::all) & (test(=m5_pr7_ssi::a_traced_loops_certificate_is_rests_bit_for_bit) | test(=nurbs_nurbs_section::a_traced_pair_branchs_certificate_is_rests_bit_for_bit))) |
   (binary_id(geom-brep) & (test(=pcurve_cache::carrier_image_rows::a_crossing_at_any_fraction_stands_on_the_line) | test(=pcurve_cache::carrier_image_rows::the_image_at_each_scalar_is_one_curve_to_the_band))) |

@@ -1055,17 +1055,17 @@ pub(crate) struct Seated<'b, 'a, T: CertifiedBounds> {
 }
 
 /// Every reading below against a curved partner is taken with the wall
-/// written in the partner's own frame ([`ChartPhi::seat`]), so a rigid
-/// map that carries the pair moves it by its rounding width.
+/// written in the pair's frame ([`Seat`]), so a rigid map of the pair
+/// moves it by its rounding width, however the partner's frame is stored.
 impl ChartPhi<'_> {
-    /// The partner and the wall in the frame `φ` is read in: a curved
-    /// partner's own ([`NurbsBoxes::seated`]), where the partner is its
+    /// The partner and the wall in the frame `φ` is read in: against a
+    /// curved partner the pair's ([`Seat`]), where the partner is its
     /// canonical form; a plane's readings take the world's.
     pub(crate) fn seat<'b, 'a, T: CertifiedBounds>(
         &'b self,
         boxes: &'b NurbsBoxes<'a, T>,
     ) -> Seated<'b, 'a, T> {
-        match self.0.seat(boxes.pivot()) {
+        match self.0.turns_with().map(|t| boxes.seat_on(t)) {
             Some(seat) => Seated {
                 form: Cow::Owned(self.0.in_seat(&seat)),
                 boxes: boxes.seated(&seat),
@@ -1391,7 +1391,7 @@ std::thread_local! {
 /// positive finite norm, which select the direction (structure, not a
 /// bound). Both readings come from the derivative numerators' vector
 /// terms ([`CellNet::transverse_readings`], `∇f` over the window's box),
-/// in the partner's own frame where it is curved ([`ChartPhi::seat`]),
+/// in the pair's frame where the partner is curved ([`ChartPhi::seat`]),
 /// so a rigid map that carries the partner with the wall moves the
 /// margin by its rounding width.
 ///
@@ -1700,7 +1700,13 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     held: Rc<Held>,
     /// What is held of them in each partner's frame they were asked in.
     seated: Rc<InFrames>,
+    /// The frames asked, by the partner's axis ([`Self::seat_on`]).
+    seats: Rc<Seats>,
 }
+
+/// The seats found, each by the ends of the axis it stands on, or `None`
+/// for a partner with none.
+type Seats = RefCell<Vec<(Option<[(f64, f64); 3]>, Seat)>>;
 
 /// What [`NurbsBoxes`] holds in each partner's frame asked.
 type InFrames = RefCell<Vec<(Seat, Rc<Held>)>>;
@@ -1737,20 +1743,113 @@ impl Held {
     }
 }
 
-/// **A partner's own axes about a point of the wall, the frame a wall is
-/// written in before it is boxed** ([`NurbsBoxes::seated`]). The point is
-/// the wall's and not the partner's centre, which can stand many times
-/// the wall's size off it: written about the wall, a control point rounds
-/// at the wall's scale, and so does every derivative read off the net.
+/// **The frame a wall is written in against a curved partner before it is
+/// boxed** ([`NurbsBoxes::seat_on`], [`NurbsBoxes::seated`]): the
+/// partner's axis where it has one, and directions of the wall's own
+/// control net, about a point of the wall. Each is a function of the two
+/// surfaces' geometry that turns with them, so a rigid map of the pair,
+/// however either surface's frame is stored, moves a wall's boxes in it by
+/// rounding alone. An axis's sense may flip it: a box is as wide mirrored.
+///
+/// The point is the wall's and not the partner's centre, which can stand
+/// many times the wall's size off it: written about the wall, a control
+/// point rounds at the wall's scale, and so does every derivative read
+/// off the net.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Seat {
-    /// The wall's point ([`NurbsBoxes::pivot`]).
-    pub(crate) pivot: [Interval; 3],
-    /// The partner's three orthonormal axes, enclosed.
-    pub(crate) axes: [[Interval; 3]; 3],
+    /// The wall's point: its first control point.
+    pivot: [Interval; 3],
+    /// Three orthonormal axes, enclosed; the third the partner's, where it
+    /// has one.
+    axes: [[Interval; 3]; 3],
+}
+
+/// The share of the widest leg a control net's leg must be longer than to
+/// give a seat its direction ([`first_long`]). No ratio of a regular net's
+/// legs, so rounding does not move a leg of one across it.
+const SEAT_LEG_SHARE: f64 = 0.313_7;
+
+/// The first of `legs` longer than [`SEAT_LEG_SHARE`] of the longest, as a
+/// unit vector to rounding; `None` where every one is zero or some length
+/// is not finite.
+///
+/// The net's corners come first ([`NurbsBoxes::seat_on`]): a chord between
+/// two of a wall's corners lies along the wall as a whole, where a leg
+/// between two neighbours lies along its slope at one corner, and a box
+/// widens by the tilt between the wall and the frame.
+///
+/// The first long enough, and not the longest: legs of one length, which a
+/// regular net has many of, would trade places by their rounding. No choice
+/// is continuous over every net, so a net with a leg within rounding of
+/// the share may take another under a rigid map; its boxes are then read
+/// in another frame, as sound and not as wide.
+fn first_long(legs: impl Iterator<Item = [f64; 3]> + Clone) -> Option<[f64; 3]> {
+    let length = |[x, y, z]: [f64; 3]| (x * x + y * y + z * z).sqrt();
+    let longest = legs.clone().map(length).fold(0.0, f64::max);
+    if !(longest.is_finite() && longest > 0.0) {
+        return None;
+    }
+    legs.into_iter()
+        .find(|&l| length(l) > SEAT_LEG_SHARE * longest)
+        .map(|l| l.map(|x| x / length(l)))
+}
+
+/// The part of `d` across the unit vector `n`.
+fn across(d: [f64; 3], n: [f64; 3]) -> [f64; 3] {
+    let along = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+    core::array::from_fn(|k| d[k] - along * n[k])
+}
+
+/// The world axis most across the unit vector `n`.
+fn world_across(n: [f64; 3]) -> [f64; 3] {
+    let n = n.map(f64::abs);
+    let k = (0..3).fold(0, |k, j| if n[j] < n[k] { j } else { k });
+    core::array::from_fn(|j| if j == k { 1.0 } else { 0.0 })
+}
+
+/// `d` as a unit vector.
+fn unit(d: [Interval; 3]) -> [Interval; 3] {
+    let length = dot(&d, &d).sqrt();
+    d.map(|x| x / length)
 }
 
 impl Seat {
+    /// **The frame against a partner that `turns`, at the first of a net's
+    /// `points`, on the directions from it to the others, in order.** With no axis,
+    /// the first axis is the first long leg ([`first_long`]). The next is
+    /// the first long part of a leg across the axis held. Each is squared
+    /// against the one held in interval arithmetic, so the three enclose
+    /// one orthonormal frame.
+    ///
+    /// Where no leg has a part across the axis, or the parts are rounding
+    /// alone, the wall is a line's width about it, and turning the frame
+    /// about that line moves no box by more than that width; a world axis
+    /// serves.
+    fn at(points: impl Iterator<Item = [f64; 3]> + Clone, turns: super::residual::Turns) -> Self {
+        let pivot = points.clone().next().unwrap_or([0.0; 3]);
+        let legs = points.map(|p| core::array::from_fn(|k| p[k] - pivot[k]));
+        let axis = match turns {
+            super::residual::Turns::Axis(axis) => axis,
+            super::residual::Turns::Centre => unit(
+                first_long(legs.clone())
+                    .unwrap_or([0.0, 0.0, 1.0])
+                    .map(Interval::point),
+            ),
+        };
+        let near = axis.map(|x| geom_core::bracket_mid((x.lo(), x.hi())));
+        let first = first_long(legs.map(|l| across(l, near)))
+            .unwrap_or_else(|| world_across(near))
+            .map(Interval::point);
+        let along = dot(&first, &axis);
+        let first = unit(core::array::from_fn(|k| first[k] - along * axis[k]));
+        let [a, b] = [axis, first].map(|[x, y, z]| Vec3::new(x, y, z));
+        let second = a.cross(b);
+        Self {
+            pivot: pivot.map(Interval::point),
+            axes: [first, [second.x, second.y, second.z], axis],
+        }
+    }
+
     /// Whether the two are one enclosure, end for end.
     fn is(&self, other: &Self) -> bool {
         let ends = |s: &Self| {
@@ -1835,16 +1934,33 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seat: None,
             held: Rc::new(Held::over(knots)),
             seated: Rc::default(),
+            seats: Rc::default(),
         }
     }
 
-    /// The point of the wall its frames stand at ([`Seat`]): its first
-    /// control point, which a rigid map carries with it.
-    pub(crate) fn pivot(&self) -> [f64; 3] {
-        self.surface
-            .control()
-            .first()
-            .map_or([0.0; 3], |p| [p.x, p.y, p.z].map(Bounds::lo))
+    /// **The frame the wall is read in against a partner that `turns`**
+    /// ([`Seat`]), found once for each.
+    pub(crate) fn seat_on(&self, turns: super::residual::Turns) -> Seat {
+        let ends = match turns {
+            super::residual::Turns::Centre => None,
+            super::residual::Turns::Axis(a) => Some(a.map(|x| (x.lo(), x.hi()))),
+        };
+        let mut all = self.seats.borrow_mut();
+        if let Some((_, seat)) = all.iter().find(|(e, _)| *e == ends) {
+            return *seat;
+        }
+        let net = self.surface.control();
+        let (nu, nv) = self.surface.control_counts();
+        let corners = [
+            0,
+            nu.saturating_sub(1) * nv,
+            nv.saturating_sub(1),
+            nu * nv - 1,
+        ];
+        let points = corners.into_iter().filter_map(|k| net.get(k)).chain(net);
+        let seat = Seat::at(points.map(|p| [p.x, p.y, p.z].map(Bounds::lo)), turns);
+        all.push((ends, seat));
+        seat
     }
 
     /// **The wall boxed in the frame `seat`**, its readings held for each
@@ -1869,6 +1985,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seat: Some(*seat),
             held,
             seated: Rc::clone(&self.seated),
+            seats: Rc::clone(&self.seats),
         }
     }
 
@@ -4287,6 +4404,93 @@ pub(super) mod tests {
         assert!(!meet_readings([refused; 3]).is_certified());
     }
 
+    /// The curved partner `s` stored otherwise: a sphere's frame turned by
+    /// `spin` (an axis and an angle) about its centre; a cylinder's or a
+    /// torus's turned by the angle about its own axis, stored the other
+    /// way round where `flipped`, a cylinder's origin slid by `slide`
+    /// along it.
+    fn restored(
+        s: &Surface<f64>,
+        (axis, angle): (Vec3<f64>, f64),
+        slide: f64,
+        flipped: bool,
+    ) -> Surface<f64> {
+        let turned = |f: &geom::Frame<f64>, about: Vec3<f64>, slide: f64, flipped: bool| {
+            let map = geom_core::Affine3::rotation_about_axis(
+                Point3::new(0.0, 0.0, 0.0),
+                about.normalize(),
+                angle,
+            );
+            let axis = map.linear * f.axis();
+            geom::Frame::new(
+                f.origin() + f.axis() * slide,
+                if flipped { -axis } else { axis },
+                map.linear * f.u_ref(),
+            )
+        };
+        match s.clone() {
+            Surface::Cylinder { frame, radius } => Surface::Cylinder {
+                frame: turned(&frame, frame.axis(), slide, flipped),
+                radius,
+            },
+            Surface::Sphere { frame, radius } => Surface::Sphere {
+                frame: turned(&frame, axis, 0.0, false),
+                radius,
+            },
+            Surface::Torus { frame, ring } => Surface::Torus {
+                frame: turned(&frame, frame.axis(), 0.0, flipped),
+                ring,
+            },
+            other => unreachable!("not a curved partner: {other:?}"),
+        }
+    }
+
+    /// A curved partner of each kind and a wall by it: the nearly
+    /// osculating pair, and a rational wall against a cylinder and a
+    /// torus.
+    fn curved_pairs() -> [(&'static str, NurbsSurface<f64>, Surface<f64>); 3] {
+        let (osculating, unit) = nearly_osculating();
+        let torus = Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(0.1, 0.2, -0.3),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
+        };
+        [
+            ("nearly osculating", osculating, unit),
+            ("a cylinder", rational_wall(0.0), cylinder()),
+            ("a torus", rational_wall(0.0), torus),
+        ]
+    }
+
+    /// Two readings of one pair ([`curved_readings`]) decide alike and
+    /// stand within rounding of each other, their coordinates up to
+    /// `reach` in magnitude. A reading of `f` rounds at `f`'s own scale,
+    /// and a window a tenth of the chart wide divides a cut net's
+    /// rounding by its width.
+    fn held_to_rounding(at: &CurvedReadings, image: &CurvedReadings, reach: f64, what: &str) {
+        assert_eq!(
+            at.1, image.1,
+            "{what}: a verdict changes: {at:?} to {image:?}"
+        );
+        let scale = at.0[3].1.hi().max(1.0) * 10.0;
+        for ((name, a), (_, b)) in at.0.iter().zip(&image.0) {
+            let moved = (a.lo() - b.lo()).abs().max((a.hi() - b.hi()).abs());
+            let unit = f64::EPSILON * (1.0 + reach) * scale;
+            assert!(
+                moved <= 32.0 * unit,
+                "{what}: {name} moves from {a:?} to {b:?} ({} units)",
+                moved / unit
+            );
+        }
+    }
+
+    /// What [`curved_readings`] reads: the readings by name, and the
+    /// verdicts off them.
+    type CurvedReadings = (Vec<(&'static str, Interval)>, [Option<bool>; 2]);
+
     /// Every reading of `φ` over the window `w` of the wall, the slopes'
     /// direction `e` the margin's, and the verdicts read off them: whether
     /// the margin is zero-free (`None` where it is no reading) and whether
@@ -4296,7 +4500,7 @@ pub(super) mod tests {
         form: &super::super::residual::ImplicitForm,
         w: UvWindow,
         e: (f64, f64),
-    ) -> (Vec<(&'static str, Interval)>, [Option<bool>; 2]) {
+    ) -> CurvedReadings {
         use super::super::boundary::Partner as _;
         let phi = ChartPhi(form);
         let (margin, clear) = match chart_transverse_margin(boxes, phi, w, (e.0, e.1, 1.0)) {
@@ -4338,20 +4542,7 @@ pub(super) mod tests {
         use super::super::residual::ImplicitForm;
         use test_utils::fuzz;
         let mut rng = fuzz::start("enclose::rigid_map_curved_partner");
-        let (osculating, unit) = nearly_osculating();
-        let torus = Surface::Torus {
-            frame: geom::Frame::new(
-                Point3::new(0.1, 0.2, -0.3),
-                Vec3::new(0.0, 0.0, 1.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
-        };
-        let pairs = [
-            ("nearly osculating", osculating, unit),
-            ("a cylinder", rational_wall(0.0), cylinder()),
-            ("a torus", rational_wall(0.0), torus),
-        ];
+        let pairs = curved_pairs();
         let root = 0.5_f64.sqrt();
         let windows = [(0.55, 0.65, 0.55, 0.65), (0.2, 0.3, 0.35, 0.45)];
         let all = |wall: &NurbsSurface<f64>, partner: &Surface<f64>| {
@@ -4384,29 +4575,52 @@ pub(super) mod tests {
                     &carried(partner, &map),
                 );
                 for (at, image) in at.iter().zip(&image) {
-                    assert_eq!(
-                        at.1,
-                        image.1,
-                        "{name}: a verdict changes under the map about {axis:?} through \
-                         {pivot:?} by {angle}: {at:?} to {image:?} — {}",
+                    let what = format!(
+                        "{name} under the map about {axis:?} through {pivot:?} by {angle} — {}",
                         fuzz::replay()
                     );
-                    // A reading of `f` rounds at `f`'s own scale, and a
-                    // window a tenth of the chart wide divides a cut
-                    // net's rounding by its width. The worst of 128 maps
-                    // moved 7 of these units.
-                    let scale = at.0[3].1.hi().max(1.0) * 10.0;
-                    for ((what, a), (_, b)) in at.0.iter().zip(&image.0) {
-                        let moved = (a.lo() - b.lo()).abs().max((a.hi() - b.hi()).abs());
-                        let unit = f64::EPSILON * (1.0 + reach) * scale;
-                        assert!(
-                            moved <= 32.0 * unit,
-                            "{name}: {what} moves from {a:?} to {b:?} ({} units) under the map \
-                             about {axis:?} through {pivot:?} by {angle} — {}",
-                            moved / unit,
-                            fuzz::replay()
-                        );
-                    }
+                    held_to_rounding(at, image, reach, &what);
+                }
+            }
+        }
+    }
+
+    /// **How a curved partner's frame is stored moves no reading of `φ`
+    /// past its rounding width, nor a verdict** ([`Seat`]): a sphere's
+    /// frame turned about its centre, and a cylinder's or a torus's spun
+    /// about its axis, that axis stored the other way round, and a
+    /// cylinder's origin slid along it, each one surface stored
+    /// otherwise, against the pairs of
+    /// [`a_rigidly_mapped_pair_reads_a_curved_partner_as_seated`].
+    ///
+    /// Red against a seat on the partner's stored axes: the nearly
+    /// osculating pair's margin then straddles once the sphere's frame
+    /// alone is turned.
+    #[test]
+    fn a_curved_partners_stored_frame_moves_no_reading() {
+        use super::super::residual::ImplicitForm;
+        use test_utils::fuzz;
+        let mut rng = fuzz::start("enclose::stored_frame_curved_partner");
+        let root = 0.5_f64.sqrt();
+        let windows = [(0.55, 0.65, 0.55, 0.65), (0.2, 0.3, 0.35, 0.45)];
+        let mut spins = vec![(Vec3::new(1.0, 2.0, 3.0), 0.7, 0.0)];
+        for _ in 0..fuzz::scaled(8) {
+            let mut c = |r: f64| rng.range(-r, r);
+            let axis = Vec3::new(c(1.0), c(1.0), c(1.0));
+            spins.push((axis, c(core::f64::consts::PI), c(2.0)));
+        }
+        for (name, wall, partner) in curved_pairs() {
+            let boxes = NurbsBoxes::new(&wall);
+            let read = |partner: &Surface<f64>| {
+                let form = ImplicitForm::of(partner).expect("a partner");
+                windows.map(|w| curved_readings(&boxes, &form, win(w), (root, root)))
+            };
+            let at = read(&partner);
+            for (k, &(axis, angle, slide)) in spins.iter().enumerate() {
+                let stored = restored(&partner, (axis, angle), slide, k % 2 == 1);
+                for (at, image) in at.iter().zip(&read(&stored)) {
+                    let what = format!("{name} stored as {stored:?} — {}", fuzz::replay());
+                    held_to_rounding(at, image, 4.0, &what);
                 }
             }
         }

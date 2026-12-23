@@ -1158,12 +1158,12 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
 /// sphere's, so along its arcs the surfaces cross at a sine of about a
 /// hundredth of the distance from the node in metres.
 ///
-/// - Down to ε 7e-12 the node is listed at the origin with its four arcs,
+/// - Down to ε 1e-11 the node is listed at the origin with its four arcs,
 ///   each carried to it, and each arc's whole chord certifies at rest.
 /// - At ε 1e-6 the arcs' transversality over the last window before the
 ///   node's box is in the band, and the pair escalates on it.
-/// - Below 7e-12 it is read (5e-12, 4e-12) or refuses at one place
-///   (6e-12, 3e-12, 2e-12, 1e-12): limb 3 proves an arc's boxes and links
+/// - Below 1e-11 it is read (at 5e-12) or refuses at one place (at 7e-12,
+///   4e-12 and 1e-12): limb 3 proves an arc's boxes and links
 ///   and does not place its end on the wall's side within ε. `φ`'s
 ///   certified width at a point there, about 1e-15, over its slope of
 ///   about 2e-3 per metre across the arc, is half of ε at 1e-12, and the
@@ -1197,7 +1197,7 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
         );
         return;
     }
-    if let (true, Err(SectionError::Unaccounted { cause })) = (eps < 7e-12, &read) {
+    if let (true, Err(SectionError::Unaccounted { cause })) = (eps < 1e-11, &read) {
         assert!(
             cause.contains("comes within the tolerance of the carrier's"),
             "at {eps:e} what is not read is an arc's end: {cause}"
@@ -1224,6 +1224,80 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
     }
 }
 
+/// **A pair certifies the same however its partner's frame is stored**: a
+/// wall nearly osculating a 1 m sphere, one nearly osculating a 1 m
+/// cylinder, and one nearly osculating a torus at its outer equator, each
+/// with its partner's frame as posed and turned by 0.7 and 2.1 rad, the
+/// sphere's about `(1, 2, 3)` through its centre and the other two's about
+/// their own axis. Each is read and carried to its node, on two loops
+/// for the sphere, whose fourth order closes them inside the wall, and on
+/// four arcs for the others, and every chord certifies at rest. The curvatures differ by a thousandth on
+/// the sphere, and by a hundredth on the others.
+///
+/// Red against the wall written along the partner's stored axes: the
+/// sphere's turned frames then leave chords uncertified at rest.
+#[test]
+fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
+    let eps = Tol::witness().eps();
+    if !(1e-11..1e-7).contains(&eps) {
+        // At 1e-6 the arcs cross in band, and at 1e-12 an arc's end on the
+        // wall's side is not placed, as
+        // [`a_nearly_osculating_node_is_carried_to_and_certified_at_rest`]
+        // pins for the first pair's kind.
+        return;
+    }
+    let frame = |origin, axis: Vec3<f64>, u: Vec3<f64>, (about, by): (Vec3<f64>, f64)| {
+        let turn =
+            geom_core::Affine3::rotation_about_axis(pt(0.0, 0.0, 0.0), about.normalize(), by)
+                .linear;
+        geom::Frame::new(origin, turn * axis, turn * u)
+    };
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let one = geom::Radius::fixture(1.0, Tol::witness());
+    let ball = |by| Surface::Sphere {
+        frame: frame(pt(0.0, 0.0, 1.0), z, x, (Vec3::new(1.0, 2.0, 3.0), by)),
+        radius: one,
+    };
+    let drum = |by| Surface::Cylinder {
+        frame: frame(pt(0.0, 0.0, 1.0), y, x, (y, by)),
+        radius: one,
+    };
+    let ring = |by| Surface::Torus {
+        frame: frame(pt(0.0, 0.0, 2.5), y, x, (y, by)),
+        ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+    };
+    let wall = |a: f64, b: f64| separable(&[0.0, 0.0, a], (-0.1, 0.2), &[0.0, 0.0, b], (-0.1, 0.2));
+    let kinds: [(&str, &dyn Fn(f64) -> Surface<f64>, Surface<f64>, usize); 3] = [
+        ("the sphere", &ball, wall(0.5005, 0.4995), 2),
+        ("the cylinder", &drum, wall(0.505, -0.005), 4),
+        ("the torus", &ring, wall(0.21, 0.99), 4),
+    ];
+    for (name, partner, wall, arcs) in kinds {
+        for by in [0.0, 0.7, 2.1] {
+            let partner = partner(by);
+            let read = built(&partner, &wall)
+                .unwrap_or_else(|e| panic!("{name} turned {by} is read: {e:?}"));
+            assert_eq!(read.nodes().len(), 1, "{name} turned {by}: one node");
+            let carried = read
+                .carry(Some(SsiLane::marched()), band())
+                .unwrap_or_else(|e| panic!("{name} turned {by} carries: {e:?}"));
+            assert_eq!(
+                carried.components().len(),
+                arcs,
+                "{name} turned {by}: its arcs"
+            );
+            for (k, arc) in carried.components().iter().enumerate() {
+                let rest = chord_at_rest(&arc.carrier, arc.span, (&partner, &wall), 0.2);
+                assert!(
+                    rest.is_ok(),
+                    "{name} turned {by}: arc {k} certifies at rest: {:?}",
+                    rest.err()
+                );
+            }
+        }
+    }
+}
+
 /// **A node nearer a side than its box reaches refuses once, on the arc
 /// it cannot certify**: the nearly osculating pair on a wall cut a
 /// millimetre from the node, over `x` in `[−0.001, 0.199]`. Two arcs run
@@ -1234,6 +1308,13 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
 /// rung of every grade. The closed-loop search asks that certificate once
 /// and answers its refusal; a rung stops at the first window that
 /// straddles, and the narrowest alone is read whole, to report.
+///
+/// Where it refuses goes with ε: from 3e-7 up at a crossing of the side,
+/// two of which are within the band of each other; from 2e-7 down to 5e-8
+/// the loop's transverse margin is in band; from 1e-8 down to 1e-9 it
+/// straddles at the node; and from 3e-10 down the tube is a graph, and the
+/// loop's start is not placed within ε. Between two of these the row asks
+/// a typed refusal alone.
 ///
 /// Red against the arc's refusal held while the search certifies the same
 /// arc again from each other seed on it, and against every rung's chain
@@ -1255,13 +1336,27 @@ fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
     let read = built(&ball, &wall);
     let windows = crate::ssi::enclose::CHART_MARGINS.with(core::cell::Cell::get);
     let eps = Tol::witness().eps();
-    assert!(read.is_err(), "at {eps:e} the pair is refused: {read:?}");
-    if (1e-9..1e-7).contains(&eps) {
-        assert!(
-            matches!(read, Err(SectionError::Pinched { predicate })
-                if predicate == "ssi_tube_transversality"),
-            "at {eps:e} the loop's tube straddles at the node: {read:?}"
-        );
+    let named = match &read {
+        Err(SectionError::Pinched { predicate }) => *predicate,
+        Err(SectionError::Escalated(e)) => e.predicate.unwrap_or("no predicate"),
+        Err(SectionError::Unaccounted { cause })
+            if cause.contains("comes within the tolerance of the carrier's start") =>
+        {
+            "the loop's start"
+        }
+        Err(_) => "another place",
+        Ok(read) => panic!("at {eps:e} the pair is read: {read:?}"),
+    };
+    let escalated = matches!(read, Err(SectionError::Escalated(_)));
+    let expected = match eps {
+        e if e >= 3e-7 => Some(("ssi_boundary_crossing", false)),
+        e if (5e-8..=2e-7).contains(&e) => Some(("ssi_tube_transversality", true)),
+        e if (1e-9..=1e-8).contains(&e) => Some(("ssi_tube_transversality", false)),
+        e if e <= 3e-10 => Some(("the loop's start", false)),
+        _ => None,
+    };
+    if let Some(expected) = expected {
+        assert_eq!((named, escalated), expected, "at {eps:e}: {read:?}");
     }
     assert!(windows <= 30_000, "at {eps:e} {windows} windows were read");
 }

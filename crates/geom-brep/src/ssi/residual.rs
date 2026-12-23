@@ -85,6 +85,16 @@ pub(crate) enum Form {
     },
 }
 
+/// What of a curved partner a rigid map of it turns
+/// ([`ImplicitForm::turns_with`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Turns {
+    /// Nothing: it is its centre's, the same in every direction.
+    Centre,
+    /// This unit axis alone, enclosed, its sense a stored choice.
+    Axis([Interval; 3]),
+}
+
 impl Form {
     /// The form as the composites take it.
     pub(crate) fn canonical(self) -> CanonicalSurface {
@@ -223,21 +233,23 @@ impl ImplicitForm {
         self.lift
     }
 
-    /// **The frame a wall is read against this partner in**: a curved
-    /// partner's own axes, about the wall's point `pivot`. `None` for a
-    /// plane, whose readings are the world's.
-    pub(crate) fn seat(&self, pivot: [f64; 3]) -> Option<super::enclose::Seat> {
-        self.constant_gradient()
-            .is_none()
-            .then(|| super::enclose::Seat {
-                pivot: pivot.map(Interval::point),
-                axes: self.frame.map(|v| [v.x, v.y, v.z]),
-            })
+    /// **What of this partner turns with it**, which the frame a wall is
+    /// read against it in stands on ([`super::enclose::Seat`]): a
+    /// cylinder's or a torus's axis, and nothing of a sphere, whose three
+    /// stored axes are a choice, as the other two's reference direction
+    /// is. `None` for a plane, whose readings are the world's.
+    pub(crate) fn turns_with(&self) -> Option<Turns> {
+        let [_, _, axis] = self.frame.map(|v| [v.x, v.y, v.z]);
+        match self.form {
+            Form::Plane => None,
+            Form::Sphere { .. } => Some(Turns::Centre),
+            Form::Cylinder { .. } | Form::Torus { .. } => Some(Turns::Axis(axis)),
+        }
     }
 
-    /// **This partner written in `seat`**, its own [`Self::seat`]: the
-    /// canonical form on the coordinate axes, which a wall written there
-    /// is read against.
+    /// **This partner written in `seat`**, a frame that stands on what
+    /// [`Self::turns_with`] names: the canonical form on the coordinate
+    /// axes, which a wall written there is read against.
     pub(crate) fn in_seat(&self, seat: &super::enclose::Seat) -> Self {
         let (o, i) = (Interval::point(0.0), Interval::point(1.0));
         let [x, y, z] = seat.point([self.origin.x, self.origin.y, self.origin.z]);

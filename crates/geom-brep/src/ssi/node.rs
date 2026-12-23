@@ -27,7 +27,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Indeterminate, Interval, Margin, 
 
 use super::enclose::{JetOrder, NurbsBoxes, Seat, UvWindow};
 use super::exhaust::UvRect;
-use super::residual::ImplicitForm;
+use super::residual::{ImplicitForm, Turns};
 
 /// The most times a box `K` does not fit is cut to `K ∩ X` and read
 /// again (D9, a fixed rule).
@@ -39,8 +39,8 @@ pub(crate) trait JetSource {
     /// [`NurbsBoxes::jet`].
     fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>>;
 
-    /// The wall's point a seat stands at ([`NurbsBoxes::pivot`]).
-    fn pivot(&self) -> [f64; 3];
+    /// [`NurbsBoxes::seat_on`].
+    fn seat_on(&self, turns: Turns) -> Seat;
 
     /// [`Self::jet`] of the wall written in the frame `seat`
     /// ([`NurbsBoxes::seated`]).
@@ -53,8 +53,8 @@ impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
         NurbsBoxes::jet(self, w, order)
     }
 
-    fn pivot(&self) -> [f64; 3] {
-        NurbsBoxes::pivot(self)
+    fn seat_on(&self, turns: Turns) -> Seat {
+        NurbsBoxes::seat_on(self, turns)
     }
 
     fn seated_jet(
@@ -84,9 +84,9 @@ pub(crate) fn jet(
 }
 
 /// **The wall's jet over the closed box `(u, v)` in the frame the partner
-/// `phi` is read in** ([`ImplicitForm::seat`]), and the partner there: a
-/// curved partner's own frame, with the wall's coefficients written in it
-/// before they are boxed, so what is read of the two is a function of
+/// `phi` is read in** ([`NurbsBoxes::seat_on`]), and the partner there:
+/// against a curved partner the wall's coefficients are written in the
+/// frame before they are boxed, so what is read of the two is a function of
 /// their geometry; a plane's readings take the world's.
 pub(crate) fn seated_jet<'p>(
     jets: &Jets<'_>,
@@ -94,7 +94,7 @@ pub(crate) fn seated_jet<'p>(
     (u, v): (Interval, Interval),
     order: JetOrder,
 ) -> (SurfaceJet<Interval>, Cow<'p, ImplicitForm>) {
-    match phi.seat(jets.pivot()) {
+    match phi.turns_with().map(|t| jets.seat_on(t)) {
         Some(seat) => (
             held(u, v, |w| jets.seated_jet(&seat, w, order)),
             Cow::Owned(phi.in_seat(&seat)),
