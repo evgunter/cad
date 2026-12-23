@@ -128,7 +128,10 @@ name alone.
   follow, with the cursor in its first number. So a corner of a polygon is
   one press and two numbers. Where a line cannot follow either, the new
   row asks for its verb.
-
+- **A step whose verb is changed keeps every number both verbs have**, as
+  it was written: a centre, a radius, a leg's end, and a variable that one
+  of them reads. An arc switched to another mode does the same. The other
+  numbers are placed by what is drawn around the step.
 - **A move is greyed exactly where it would make the path build fewer of
   its steps**, and says why. Each move is judged by itself, so a
   reordering that has to get worse before it gets better is greyed:

@@ -3619,21 +3619,19 @@ pub fn replaced(
     }
     let mut placed = placed(*now, Some(was), around, within, notation, tol);
     // An arc whose form held keeps its side too.
-    match (&mut placed, now) {
-        (
-            Step::ArcFilletArc { spec, spec2, .. },
-            Step::ArcFilletArc {
-                spec: s, spec2: s2, ..
-            },
-        ) => {
-            if from[1] == to[1] {
-                *spec = *s;
-            }
-            if from[2] == to[2] {
-                *spec2 = *s2;
-            }
+    if let (
+        Step::ArcFilletArc { spec, spec2, .. },
+        Step::ArcFilletArc {
+            spec: s, spec2: s2, ..
+        },
+    ) = (&mut placed, now)
+    {
+        if from[1] == to[1] {
+            *spec = *s;
         }
-        _ => {}
+        if from[2] == to[2] {
+            *spec2 = *s2;
+        }
     }
     Some(placed)
 }
