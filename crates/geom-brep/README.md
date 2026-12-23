@@ -88,11 +88,12 @@ A spline wall's row that is within ε of the partner, on whichever side of
 it, can be the edge. The edge's curve has to run along the row within ε.
 All through its tube the wall has to leave the row with a slope of one
 sign, except at an end where the two surfaces touch, which is read as a
-node (C5). Any curve in the tube in which the stored surfaces exactly
-meet is then joined to the row through wall that is itself within ε of
-the partner. That strip is a coincidence ([tolerance.epsilon]), so the
-curve is no second branch. The strip has to end inside the tube, and its
-width there is not compared with ε. A search may still find such a
+node (C5). Any curve there in which the stored surfaces exactly meet is
+then joined to the row through wall that is itself within ε of the
+partner. That strip is a coincidence ([tolerance.epsilon]), so the curve
+is no second branch. The strip has to end within the wall whose slope was
+read, and where the tube is too shallow to hold it, the wall beside it is
+read deeper. The strip's width is not compared with ε. A search may still find such a
 curve. Where it can tell the curve from the row it returns the curve,
 and both are within ε of the two surfaces. Where it cannot, it
 escalates. *Not yet*: which of the two it returns can turn on a
