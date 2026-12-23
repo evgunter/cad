@@ -86,5 +86,7 @@ From `inside/ruled-face-spline-bounds`. `ruled_region::ruled_face_region`
 reads a spline edge on a cylinder already on main, and that branch adds
 the cone, whose nappe it reads piece by piece. So a cylinder or cone face
 a spline bounds has a region, and `cell_region_lifted` can drop a cell
-off it. The roster under "Owed" is supplied; the measurement through the
-walk is not done here.
+off it. The roster under "Owed" is supplied, and the
+measurement through the walk is done: at ε = 1e-9 both hollows (the
+wedge's and the three-quarter frustum's) read `Embedded`, in under 6 s
+together on a dev box. The pin is now `the_hollows_hold_whole`.

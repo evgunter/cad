@@ -1346,10 +1346,9 @@ fn a_straddles_refusal_reads_as_a_point_too_close_to_the_boundary() {
 ///
 /// - Steps 1 to 9 end the span in the band's gap of the crossing's
 ///   reach: the crossing reaches `landings` as the ring composite's
-///   window at the edge's end, which is set aside whole
-///   (`Door::SplineComposite`), and read at its middle with its reach
-///   otherwise (`window_middle`). Mutant: both dropped, the middle read
-///   alone, red at those steps.
+///   window at the edge's end, read at its middle with a reach that
+///   covers it (`window_middle`), which straddles the axis. Mutant: the
+///   middle read alone, red at those steps.
 /// - The other steps reach `landings` as a crossing whose section side
 ///   `meet` reads with its reach, which straddles the axis
 ///   (`a_spline_crossings_reach_across_a_rulings_bound_is_in_band`).
@@ -1559,9 +1558,12 @@ fn a_meeting_read_in_band_is_none_where_it_stands_off_the_leg() {
 /// window about the root, its cover about `10⁻⁵` from its middle. With the
 /// leg's end `5e-6` before the crossing's place, the middle alone is
 /// decided past it, and the window's reach is not: the path is set
-/// aside in band, never read as no meeting. The span's end is scanned
-/// across the slot. Mutant: the window's `off_leg` read at its middle
-/// alone, which lands nothing.
+/// aside in band, never read as no meeting. With the end a millimetre
+/// before it the whole window is off the leg, and lands nothing. The
+/// span's end is scanned across the slot. Mutants: the window's
+/// `off_leg` read at its middle alone, which lands nothing at the near
+/// end; the ring composite's window set aside whole, in band at the far
+/// one.
 #[test]
 fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
     let mut windows = 0;
@@ -1590,6 +1592,16 @@ fn a_window_past_the_legs_end_is_off_it_only_where_its_reach_is() {
         assert!(
             matches!(got, Err(crate::ray_walk::RayFault::InBand(_))),
             "t1 {t1}: {got:?}"
+        );
+        leg.end = Some(crate::region::End {
+            place: 0.5 - 1e-3,
+            row: RuledFaceRegion::<f64>::AT,
+            open: false,
+        });
+        let clear = crate::region::landings(&region, &spline, &leg, b());
+        assert!(
+            matches!(&clear, Ok(l) if l.is_empty()),
+            "t1 {t1}, the leg's end clear of the window: {clear:?}"
         );
     }
     assert!(windows > 0, "the slot holds windows");
