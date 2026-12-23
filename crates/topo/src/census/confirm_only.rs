@@ -90,6 +90,33 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
     out
 }
 
+/// **The pairs of cells a body's records state**, of the three kinds tier
+/// 3 hands on.
+pub(crate) struct RecordedPairs {
+    pub(crate) vertex_vertex: Vec<(crate::VertexKey, crate::VertexKey)>,
+    pub(crate) vertex_edge: Vec<(crate::VertexKey, crate::EdgeKey)>,
+    pub(crate) edge_edge: Vec<(crate::EdgeKey, crate::EdgeKey)>,
+}
+
+impl RecordedPairs {
+    /// Whether a record states the two cells of `contact`.
+    fn states(&self, contact: &super::CensusContact) -> bool {
+        use super::CensusContact as C;
+        match *contact {
+            C::VertexVertex { a, b } => self
+                .vertex_vertex
+                .iter()
+                .any(|&pair| pair == (a, b) || pair == (b, a)),
+            C::VertexOnEdge { vertex, edge } => self.vertex_edge.contains(&(vertex, edge)),
+            C::EdgeEdgeCross { a, b, .. } | C::EdgeEdgeOverlap { a, b } => self
+                .edge_edge
+                .iter()
+                .any(|&(x, y)| super::ordered(x, y) == super::ordered(a, b)),
+            ref other => unreachable!("tier 3 hands on no {other:?}"),
+        }
+    }
+}
+
 /// **The meetings tier 3 handed on that no record backs**
 /// (`[topology.tiers]` item 3), as the census names a meeting it finds
 /// unrecorded:
@@ -107,7 +134,7 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
 pub(crate) fn unbacked<T: geom_core::Real>(
     body: &Body<T>,
     handed: crate::rest_facts::Coincidences,
-    records: &ContactRecords,
+    recorded: &RecordedPairs,
 ) -> Vec<ValidationError> {
     use super::CensusContact as C;
     let (pairs, touches) = handed.into_parts();
@@ -124,23 +151,9 @@ pub(crate) fn unbacked<T: geom_core::Real>(
             witness: super::witness(body.point_of(c.vertex, vertex)),
         }
     });
-    let edges = |a, b| {
-        records
-            .edge_edge()
-            .any(|(x, y)| super::ordered(x, y) == super::ordered(a, b))
-    };
     coincident
         .chain(touches)
-        .filter(|touch| !match touch.contact {
-            C::VertexVertex { a, b } => records
-                .vertex_vertex()
-                .any(|(x, y)| (x, y) == (a, b) || (y, x) == (a, b)),
-            C::VertexOnEdge { vertex, edge } => {
-                records.vertex_edge().any(|pair| pair == (vertex, edge))
-            }
-            C::EdgeEdgeCross { a, b, .. } | C::EdgeEdgeOverlap { a, b } => edges(a, b),
-            other => unreachable!("tier 3 hands on no {other:?}"),
-        })
+        .filter(|touch| !recorded.states(&touch.contact))
         .map(|touch| ValidationError::UnrecordedContact {
             contact: touch.contact,
             witness: touch.witness,

@@ -1768,6 +1768,11 @@ FAMILIES: dict[str, str] = {
         "rendering for the path refusal, then one constructor per arm "
         "and one test row per tag each can raise."
     ),
+    "B-BOUNDARY-EDGES": (
+        "a door answering a named face's or edge's boundary edge by "
+        "edge: each edge's two ends by name and position, and the "
+        "centre of the circle it runs along"
+    ),
     # THE SECOND ARRIVED WITH THE DOOR ITSELF. `mc::sample_offsets`
     # was added on the Rust side because a tour cell needed to LOOK at
     # a sample rather than read a summary over all of them
@@ -3781,6 +3786,8 @@ NOT_BOUND = {
     # kernel-side: the door exists, succeeds, and answers a closed
     # four-variant tag.
     "edge_carrier_kind": f"{GAP}: B-EDGE-KIND the named edge's stored carrier tag",
+    "boundary_corners": f"{GAP}: B-BOUNDARY-EDGES a named face's or edge's boundary, edge by edge",
+    "BoundaryEdge": f"{GAP}: B-BOUNDARY-EDGES one edge of that boundary",
     # --- gap: assorted single doors -------------------------------
     # B-CANCEL IS GONE FROM THIS ROSTER, closed at LIB-B-CANCEL, and
     # the id is gone from `FAMILIES` with it. `CancelToken` is a

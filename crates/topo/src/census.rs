@@ -9717,7 +9717,7 @@ pub(crate) use curved::{meet_unlogged_where, meeting_unread};
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
-pub(crate) use confirm_only::{Confirmation, confirm_only, unbacked};
+pub(crate) use confirm_only::{Confirmation, RecordedPairs, confirm_only, unbacked};
 pub(crate) use curved::{EdgeSpan, edge_span};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;

@@ -13002,8 +13002,15 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 Some(CertifiedLanes::<T>::held().region),
             )
         });
-        read.refused
-            .extend(crate::census::unbacked(&body, handed, &records));
+        read.refused.extend(crate::census::unbacked(
+            &body,
+            handed,
+            &crate::census::RecordedPairs {
+                vertex_vertex: records.vertex_vertex().collect(),
+                vertex_edge: records.vertex_edge().collect(),
+                edge_edge: records.edge_edge().collect(),
+            },
+        ));
         if !read.refused.is_empty() {
             return Err(read.refused);
         }

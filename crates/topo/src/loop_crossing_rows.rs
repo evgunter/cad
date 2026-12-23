@@ -12,12 +12,11 @@ use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 use geom::Curve3;
 use geom_core::{Band, Point3, Size, Tol, Vec3};
 
+use crate::cell::Cell;
 use crate::euler::{MefSite, MevSite};
 use crate::rest_facts::{Coincidences, SelfTouch};
 use crate::test_support_fixtures::{plane_every_face, prism};
-use crate::{
-    Body, Built, Cell, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey,
-};
+use crate::{Body, Built, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey};
 
 fn tol() -> Tol {
     Tol::witness()
