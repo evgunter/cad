@@ -45,3 +45,9 @@ The premise holds. Two corrections to what is above:
 
 - **The line's model tangent is `−0.064`, and not `−0.048`.** The cubic is `(0.3t − 0.12, 0.03t² − 0.01t³)`, so at `t = 0.4` its speed along `y` is `0.06t − 0.03t² = 0.0192`, and `0.0192 · (−1/0.3) = −0.064`.
 - **A closed form does not save the tangent.** The pose's candidates are polished by the same `pair_held`, so at `Dual<Interval>` a line × circle or a circle × ellipse meeting has a zero tangent too. The arms that read those are on `other-arms-split-at-a-boundary-meeting-with-a-zero-tangent-at-a-dual-over-interval`.
+
+## The other parameter is searched for again (2026-12-23)
+
+From a read of the code by the orchestrator, not run. `stored_beside` (`crates/geom-brep/src/curve_face/store.rs`) takes the member's place from a foot searched from the middle of the member's span, and reads its slope at `Foot::seed`, which certifies nothing: on a spline it can be another branch's stationary point. So where a long spline member comes near the span's point at two places, a dual may get a wrong tangent and no refusal. The meeting that the caller holds has the member's own parameter. That parameter should come in with the member.
+
+Run, and it holds. On the skewed parabola `(3s² − 2s, 12s(1 − s))` met at `s = 0.1`, the search from the middle ended on the other arm and the edge's tangent read `−1.5638` where the model's is `−24/11`, at `Dual<f64>` too. The member's place now comes in with it.

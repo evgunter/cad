@@ -28,6 +28,8 @@ Found by `a-spline-faces-boundary-meeting-is-split-with-a-zero-tangent-at-a-dual
 
 `curve_face::stored_beside` gives the model's tangents on all four, at both scalars.
 
+**At `Dual<f64>` a walked pair (one with a spline) can be wrong too.** Where the meeting stands at the middle of either span, the walk hands on that parameter as a constant: a tangent of 0 where the model's is −3.33, measured on `stored-beside-reads-a-huge-tangent-off-a-touch-at-a-dual-over-f64`.
+
 **Why these do not take that door yet.** They read touches by design (two rims tangent on the ruling their walls share, a touch on a glued line), and the door misreads a touch: `stored-beside-reads-a-huge-tangent-off-a-touch-at-a-dual-over-f64`. Where two circles touch, `Dual<f64>` is right today, and the door would refuse it or answer about `−2·10¹⁵`.
 
 **What would fix it.** Once the door refuses a touch, the crossings take `carrier_cross::stored_meeting`, as `reduce::spline_face` does. A touch needs an answer of its own: its tangent is second order, and the closed form's pose already holds it at `Dual<f64>`.
