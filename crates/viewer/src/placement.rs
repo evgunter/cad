@@ -812,10 +812,11 @@ pub fn senses(kind: VarKind) -> Option<[(&'static str, bool); 2]> {
     if !pose::PoseAdmits::Sensed.kinds().contains(&kind) {
         return None;
     }
+    let (same, opposed) = (MateSense::Same, MateSense::Opposed);
     Some(match kind {
-        VarKind::Plane => [("opposed", true), ("flush", false)],
+        VarKind::Plane => [(opposed.said_of(kind), true), (same.said_of(kind), false)],
         VarKind::Frame => [("same", false), ("turned over", true)],
-        _ => [("same", false), ("opposed", true)],
+        _ => [(same.said_of(kind), false), (opposed.said_of(kind), true)],
     })
 }
 
