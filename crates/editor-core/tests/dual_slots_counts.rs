@@ -11,7 +11,7 @@ use crate::dual_slots::params;
 use crate::fixture::value_channel::{ValueChannelBits, tangent_digest_nodes};
 use editor_core::test_support::{AnyEvaluate, evaluate_any};
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, NodeErrorKind, NodeResult, NotCarried, ProfileDoc,
+    CancelToken, EvalOptions, Evaluation, NodeErrorKind, NodeStanding, NotCarried, ProfileDoc,
     RecipeNodeId, SeedError, Seeding, VarId,
 };
 use geom_core::{Dual, Dual64, Dual64x4, DualInterval, Interval, Slots, TangentSlot, Tol};
@@ -223,8 +223,8 @@ fn five_parameters_refuse_at_four_slots_and_bind_at_eight() {
     let refused: Evaluation<Dual64x4> = run(&doc.doc, five.clone(), None);
     assert!(!refused.order.is_empty());
     for id in &refused.order {
-        match refused.result(*id) {
-            Some(NodeResult::Failed(e)) => match &e.kind {
+        match crate::fixture::own_failure(&refused, *id) {
+            Some(e) => match &e.kind {
                 NodeErrorKind::Seed { source } => assert_eq!(
                     *source,
                     SeedError::SlotUnrepresentable {
@@ -235,15 +235,19 @@ fn five_parameters_refuse_at_four_slots_and_bind_at_eight() {
                 ),
                 other => panic!("node {} refused for another reason: {other}", id.0),
             },
-            other => panic!("node {} did not refuse the seeding: {other:?}", id.0),
+            None => panic!(
+                "node {} did not refuse the seeding: {:?}",
+                id.0,
+                refused.stand(*id)
+            ),
         }
     }
     let bound: Evaluation<F8> = run(&doc.doc, five, None);
     let unseeded: Evaluation<F8> = run(&doc.doc, Seeding::default(), None);
     for id in &bound.order {
         assert_eq!(
-            matches!(bound.result(*id), Some(NodeResult::Failed(_))),
-            matches!(unseeded.result(*id), Some(NodeResult::Failed(_))),
+            matches!(bound.usable(*id), Err(NodeStanding::Failed { .. })),
+            matches!(unseeded.usable(*id), Err(NodeStanding::Failed { .. })),
             "node {}: five parameters at eight slots refuse what the unseeded run builds",
             id.0
         );

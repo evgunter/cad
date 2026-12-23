@@ -80,7 +80,7 @@ fn described(session: &DocSession, node: RecipeNodeId, tol: Tol) -> String {
     if let Some(err) = eval.node_error(node) {
         return format!("ERROR {:?}", err.kind);
     }
-    if let Some(editor_core::NodeResult::Members(family)) = eval.result(node) {
+    if let Ok(editor_core::Stand::Family(family)) = eval.stand(node) {
         if !family.of_bodies() {
             return "Family".into();
         }

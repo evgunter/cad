@@ -493,14 +493,7 @@ mod driven {
 
     /// Where the box `label` stands in the strip.
     fn box_at(d: &Driver, label: &str) -> Option<egui::Pos2> {
-        let header = d.find("Find a node", 0).expect("the header").y;
-        d.screen()
-            .iter()
-            .find(|landed| {
-                landed.text == label
-                    && (header + 10.0..header + 125.0).contains(&landed.allocated.center().y)
-            })
-            .map(|landed| landed.allocated.center())
+        common::box_in_strip(d, label).map(|landed| landed.allocated.center())
     }
 
     fn commit_under_a_resting_pointer(label: &str, around: bool) -> (Driver, egui::Pos2) {
@@ -573,7 +566,7 @@ mod driven {
     /// The keyboard on each of a selection's buttons, held blocks' and
     /// profile editor rows' among them, then another thing selected: by a
     /// click in the graph, a click in the picture, and an undo by its
-    /// keys. It is on no button of what is selected then.
+    /// button. It is on no button of what is selected then.
     #[test]
     fn review_a_new_selection_leaves_the_keyboard_on_none_of_its_buttons() {
         let mut passed = Vec::new();
@@ -612,15 +605,7 @@ mod driven {
                             .expect("clicked");
                         d.settle().expect("settles");
                     }
-                    _ => {
-                        let command = Modifiers {
-                            ctrl: true,
-                            command: true,
-                            ..Modifiers::NONE
-                        };
-                        d.key(Key::Z, command).expect("pressed");
-                        d.settle().expect("settles");
-                    }
+                    _ => click(&mut d, "Undo"),
                 }
                 let moved = *d.session().selection() != before;
                 let on = d.focused();
