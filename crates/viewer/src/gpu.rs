@@ -469,7 +469,7 @@ struct LaneStyle {
     /// `(0, 1]`: the pass blends `color · opacity + under · (1 −
     /// opacity)`.
     opacity: f32,
-    /// Which of the line is left undrawn.
+    /// Which of the line is not in its colour.
     cut: Cut,
     /// For a lane that shows through the solid, as an axis inside its
     /// part must, half the side of the dot a segment of no length is, in
@@ -483,8 +483,8 @@ struct LaneStyle {
     through: Option<f32>,
 }
 
-/// **Which of a line is not in its lane's colour**, its shape's half of telling one
-/// lane from another.
+/// **Which of a line is not in its lane's colour**, its shape's half of
+/// telling one lane from another.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Cut {
     /// None of it.

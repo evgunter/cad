@@ -1200,7 +1200,7 @@ fn carrier_of(
             .iter()
             .map(|index| {
                 let index = doc.resolve(index).ok()?;
-                let at = pncad::document::eval_count(&index, &doc.var_env::<f64>()).ok()?;
+                let at = pncad::document::eval_count(&index, doc.nominal_env()).ok()?;
                 u32::try_from(at).ok()
             })
             .collect::<Option<Vec<u32>>>()?
@@ -3400,6 +3400,14 @@ enum Purpose {
     Siding,
 }
 
+/// [`door_on`] of a drawn body no entity of which is picked.
+fn body_door(
+    doc: &Doc<ProfileProgram>,
+    body: crate::nodes::DrawnBody,
+) -> Result<Opening, Box<PlacementEvent>> {
+    door_on(doc, body.node(), Some(body.body()), None, Purpose::Opening)
+}
+
 /// **The one rule for what a pick on `node` opens** (`body` the output a
 /// viewport pick hit, `name` the entity it named), shared by every door
 /// that opens the editor by a pick — the viewport and the graph — and by
@@ -3625,7 +3633,7 @@ fn carried_turn(
                     .find(|(_, w)| w.coord == Coord::Spin(Some(axis)))
                     .and_then(|(_, w)| {
                         let held = doc.resolve(&w.by).ok()?;
-                        pncad::document::eval::<f64>(&held, &doc.var_env()).ok()
+                        pncad::document::eval::<f64>(&held, doc.nominal_env()).ok()
                     })
                     .is_some_and(|at| at == quarter_angle(q))
             });
@@ -4002,6 +4010,19 @@ impl PlacementEditor {
         self.opened(doc, door_on(doc, node, None, None, Purpose::Opening))
     }
 
+    /// **One body of a node that draws several, selected**: with nothing
+    /// open it opens as a pick on that body does; open, it is no pick.
+    pub(crate) fn pick_body(
+        &mut self,
+        doc: &Doc<ProfileProgram>,
+        body: crate::nodes::DrawnBody,
+    ) -> Option<PlacementEvent> {
+        if self.draft.is_some() {
+            return None;
+        }
+        self.opened(doc, body_door(doc, body))
+    }
+
     /// **Whether a pick of `selection` opens the editor on something**,
     /// with nothing open: [`door_on`]'s rule, by the pick each kind of
     /// selection is ([`Self::pick`], [`Self::pick_node`]).
@@ -4024,6 +4045,7 @@ impl PlacementEditor {
             Selection::Edge(edge) => picked(edge.clone().into()).ok(),
             Selection::Vertex(vertex) => picked(vertex.clone().into()).ok(),
             Selection::Node(node) => door_on(doc, *node, None, None, Purpose::Opening).ok(),
+            Selection::Body(body) => body_door(doc, *body).ok(),
             Selection::None | Selection::Variable(_) => None,
         }
     }

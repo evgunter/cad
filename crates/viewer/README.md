@@ -677,6 +677,16 @@ Three things are not in it, since each is about something else:
   half an act. So there is never one to clear;
 - the file and its folder.
 
+### A frame costs what the document holds
+
+The panes ask their questions again on every frame, so **a question of
+one node is one the document answers without walking itself**: it keeps
+the table (`editor-core`'s `src/kept.rs`), and no pane keeps one of its
+own to be cleared. `tests/frame_steps.rs` holds that a frame of a
+document already drawn builds none of those tables and binds no
+environment of the variables. It does not see a plain loop over the
+nodes or the variables for each row.
+
 ### Work outstanding
 
 The session answers two questions: is the picture older than the
@@ -1136,7 +1146,8 @@ edit.
 picked there, so a person changes the picks and does not make them all
 again. The picture lights what is held, as the inserting tool does. In a
 set, there as in the tool that made it, a second click on an entity lets
-it go and selects its body in its place, so that it is lit no longer than
+it go and selects the one body it is on in its place, a pattern's member or
+a split's half among them, so that it is lit no longer than
 it is hovered.
 A set has the inserting tool's own controls, a blend's `Select all edges` among them
 (`Tools::edges`); where the slot reads one thing, another pick takes its
@@ -1206,6 +1217,10 @@ to bring: a node just made gets its when the document that holds it is
 evaluated, and moving the strip by hand first calls that pan off. One
 made here does not pan, and one made elsewhere waits while the pointer
 is on the pane, so no box moves from under it.
+
+An arrow is as long as the graph needs, and only the part of it on the
+canvas is drawn. Its dashes are counted from its start, so they keep
+their places on it as the canvas moves.
 
 A box's status is a glyph, whose shape says which and whose tone says
 how loud. Every box can be reached by keyboard and screen reader, with

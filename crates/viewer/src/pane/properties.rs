@@ -200,15 +200,16 @@ impl ViewerBehavior<'_> {
             Selection::None => {
                 ui.weak("select a feature");
             }
-            Selection::Node(node) => {
-                let node = *node;
-                // `live()`: a deleted node has no surface because it
-                // has no node, and the header has already said which.
-                if standing.live() {
-                    let surface = self.edit_surface(node);
-                    self.edit_surface_ui(ui, node, surface);
+            Selection::Node(_) | Selection::Body(_) => {
+                if let Some(node) = selection.node() {
+                    // `live()`: a deleted node has no surface because it
+                    // has no node, and the header has already said which.
+                    if standing.live() {
+                        let surface = self.edit_surface(node);
+                        self.edit_surface_ui(ui, node, surface);
+                    }
+                    self.relations_ui(ui, node);
                 }
-                self.relations_ui(ui, node);
             }
             // The surface of the feature that MADE the picked entity —
             // the node `slot_groups` itself answered for, so the rows
@@ -217,17 +218,26 @@ impl ViewerBehavior<'_> {
             // G3's click-to-select is for, and an edge reaches it the
             // same way a face does. The placement drawn is the one the
             // ray met ([`Selection::seat_node`]), where that is another.
+            // The document may not hold that feature: an entity stands by
+            // the landed run, which outlives a deletion, and a face of a
+            // placed part is its part's. There is then no feature here to
+            // edit or to say anything of, and the placement is still this
+            // document's to edit.
             Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => {
                 if let Some(feature) = selection.node()
                     && standing.live()
                 {
-                    let surface = self.edit_surface(feature);
-                    let placed_apart = selection.seat_node() != Some(feature);
-                    self.edit_surface_ui(ui, feature, surface);
-                    if placed_apart {
+                    let held = self.session.committed_doc().node(feature).is_some();
+                    if held {
+                        let surface = self.edit_surface(feature);
+                        self.edit_surface_ui(ui, feature, surface);
+                    }
+                    if selection.seat_node() != Some(feature) {
                         self.placement_editing_ui(ui);
                     }
-                    self.relations_ui(ui, feature);
+                    if held {
+                        self.relations_ui(ui, feature);
+                    }
                 }
             }
             // A variable is edited on its own row in the Variables
@@ -392,7 +402,7 @@ impl ViewerBehavior<'_> {
     fn relations_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
         let doc = self.session.doc();
         let related =
-            crate::relations::relations(doc, &doc.read_index(), node, self.session.part_files());
+            crate::relations::relations(doc, doc.read_index(), node, self.session.part_files());
         // Aimed over the document the rows are drawn from, so a row
         // offers the button exactly where it shows the read; a value
         // gesture's scratch shares the committed graph, whose door the
@@ -1447,7 +1457,7 @@ impl ViewerBehavior<'_> {
             return;
         };
         let doc = self.session.committed_doc();
-        let Some(held) = doc.node(node) else {
+        let Some(held) = doc.node(node).filter(|held| held.bundle().is_some()) else {
             return;
         };
         let doors = editor_doors(doc, node, self.session.selection().entity_name());
@@ -2487,7 +2497,7 @@ impl ViewerBehavior<'_> {
 
     /// **What a door picked in a value's doors menu does**: naming opens
     /// the naming field under the row, a range starts its run, and a
-    /// unit is written into every `writable` component.
+    /// unit is written into every `writable` component, in one op.
     fn door_picked(
         &mut self,
         ctx: &egui::Context,
@@ -2514,11 +2524,11 @@ impl ViewerBehavior<'_> {
                     });
                 }
             }
-            Some(DoorPicked::Unit(unit)) => {
-                for &slot in writable {
-                    self.ops.push(SessionOp::SetSlotUnit { node, slot, unit });
-                }
-            }
+            Some(DoorPicked::Unit(unit)) => self.ops.push(SessionOp::SetSlotUnit {
+                node,
+                slots: writable.to_vec(),
+                unit,
+            }),
             None => {}
         }
     }
@@ -2774,19 +2784,15 @@ pub(crate) fn placement_door_buttons(
 /// line per mate of `constraints`, said by its number in the bundle,
 /// with the button that opens the placement editor with it struck out,
 /// then the buttons that open the editor as it stands, one per placement
-/// of `doors`. A value draws
-/// no line: its freedom is always set, so it has no remove, and its
-/// number is the placement's slot row. Nothing for a node that holds
-/// no constraint.
+/// of `doors`. A value draws no line: its freedom is always set, so it has
+/// no remove, and its number is the placement's slot row. A placement
+/// that holds nothing yet has its doors alone.
 pub(crate) fn placement_controls(
     ui: &mut egui::Ui,
     constraints: &[crate::nodes::ConstraintRow],
     doors: &[PlacementDoor],
 ) -> PlacementClicks {
     let mut clicks = PlacementClicks::default();
-    if constraints.is_empty() {
-        return clicks;
-    }
     for mate in constraints.iter().filter(|held| held.is_mate) {
         crate::widgets::row(ui, |ui| {
             ui.label(&mate.said);

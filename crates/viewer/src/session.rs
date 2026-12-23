@@ -1751,6 +1751,10 @@ impl DocSession {
                 node: *node,
                 present: self.doc().node(*node).is_some(),
             },
+            Selection::Body(body) => Standing::Node {
+                node: body.node(),
+                present: self.doc().node(body.node()).is_some(),
+            },
             Selection::Variable(var) => Standing::Variable {
                 var: self.doc().spoken_var(*var),
                 present: self.doc().var(*var).is_some(),
@@ -1942,7 +1946,9 @@ impl DocSession {
             Selection::Vertex(vertex) => {
                 self.entity_resolution(vertex.node, vertex.body, &vertex.name)
             }
-            Selection::None | Selection::Node(_) | Selection::Variable(_) => None,
+            Selection::None | Selection::Node(_) | Selection::Body(_) | Selection::Variable(_) => {
+                None
+            }
         };
         let asked = self.name_run_held().map(|(doc, _)| Arc::clone(doc));
         self.derived.verdict = Some((self.derived.selection.clone(), resolution, asked));
@@ -2455,7 +2461,7 @@ impl DocSession {
         let evaluation = run.map(|run| &*run.evaluation);
         let mut row = nodes::row(
             doc,
-            &doc.read_index(),
+            doc.read_index(),
             id,
             node,
             evaluation,
@@ -2504,7 +2510,7 @@ impl DocSession {
             .map(|(id, node)| {
                 let row = nodes::row(
                     &run.doc,
-                    &index,
+                    index,
                     id,
                     node,
                     Some(&run.evaluation),
@@ -3141,7 +3147,7 @@ impl DocSession {
             SessionOp::DeleteNode { node } => self.delete_node(node),
             SessionOp::SetSlot { node, slot, value } => self.set_slot(node, slot, value),
             SessionOp::ProveRange { target } => self.prove_range(target),
-            SessionOp::SetSlotUnit { node, slot, unit } => self.set_slot_unit(node, slot, unit),
+            SessionOp::SetSlotUnit { node, slots, unit } => self.set_slot_unit(node, &slots, unit),
             SessionOp::SetSlotExpression { node, slot, text } => {
                 self.set_slot_expression(node, slot, &text)
             }
@@ -3854,9 +3860,14 @@ impl DocSession {
     /// slot refuses is the narrower `SlotUnitFault::NotALiteral` the
     /// panel model raises — an expression has no authored notation to
     /// change.
-    fn set_slot_unit(&mut self, node: RecipeNodeId, slot: SlotId, unit: UnitDef) -> OpOutcome {
-        match props::slot_unit_edit(self.committed_doc(), node, slot, unit) {
-            Ok(edit) => self.commit(edit),
+    fn set_slot_unit(&mut self, node: RecipeNodeId, slots: &[SlotId], unit: UnitDef) -> OpOutcome {
+        let doc = self.committed_doc();
+        let edits = slots
+            .iter()
+            .map(|&slot| props::slot_unit_edit(doc, node, slot, unit))
+            .collect();
+        match edits {
+            Ok(edits) => self.commit_action(edits),
             Err(fault) => OpOutcome::refused(Refusal::SlotUnit(fault)),
         }
     }

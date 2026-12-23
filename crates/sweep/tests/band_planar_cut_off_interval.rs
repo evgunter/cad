@@ -14,6 +14,7 @@ use core::f64::consts::PI;
 
 use crate::common::interval::iv;
 use geom_core::k_stats::Bracket;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Decide, Interval, Point3, Sign, Tol, Vec3};
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::test_support::{assert_naming_totality, block};

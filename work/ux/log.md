@@ -4579,3 +4579,24 @@ beside them: `ux/easy-said`
 `ux/blend-size` (three). A single review each: what they change is words, marks
 and offers, except the re-pick of a pattern member's edges, whose claim is
 falsified in full.
+
+## 2026-12-23 22:40Z — a person's two reports: false warnings, and a sphere that is hard to make
+
+- **"Why is this getting unproven coincidence warnings?"** They are false. A flat cut across a rounded edge records its own crossing as a coincidence. Filed on heldrecords as `a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made` (P1), and worked here on `ux/crossing-read-back`. A rectangle's straight edges do not get it.
+- **"You can't select the axis by just clicking the straight part of the semicircle."** This is `the-revolve-axis-is-not-drawn`, parked behind three large SELFREF units that its kernel half turns out not to need. U7 is worked now, on `ux/axis-line`; the viewer's pick follows on its types.
+- Filed `making-a-sphere-takes-a-half-disc-and-an-axis-typed-by-hand` (P2, design) for what is left once the axis can be picked.
+
+**23:20Z. A document keeps what is derived from it** (PR 10171, one full review, and
+my own read of its fixes). The report is `reviews/10171.md` on `ux/briefs`.
+
+- **`Doc`'s nodes, variables and names are written only through `nodes_mut`,
+  `vars_mut` and `var_names_mut`** (`editor-core/src/kept.rs`), each of which
+  drops the kept tables first, so no table can be stale. That binds everyone who
+  writes a door in `editor-core`: doctail's log says it too.
+- **My brief asked for a count of the steps that a frame makes, and got one built
+  into a product type**, against `[simple.checks]`. What is counted now is each
+  derivation, by one line where it starts. A brief that asks for a measurement
+  says that nothing is added to the code for it.
+- **Class:** a guard named what it watched and missed two kinds of the same walk,
+  a family's members among them: they were bound anew for each member at each
+  read.

@@ -676,7 +676,9 @@ impl PlaneSeat {
             Selection::Variable(var) => self.pick_defined(doc, *var),
             Selection::Node(node) => crate::tools::datum_frame(doc, *node)
                 .and_then(|frame| self.pick_defined(doc, frame)),
-            Selection::None | Selection::Edge(_) | Selection::Vertex(_) => None,
+            Selection::None | Selection::Body(_) | Selection::Edge(_) | Selection::Vertex(_) => {
+                None
+            }
         }
     }
 
@@ -1762,7 +1764,10 @@ impl RepickTool {
                         }
                         (*var, HeldFrame::Defined(doc.spoken_var(*var)))
                     }
-                    Selection::None | Selection::Edge(_) | Selection::Vertex(_) => return None,
+                    Selection::None
+                    | Selection::Body(_)
+                    | Selection::Edge(_)
+                    | Selection::Vertex(_) => return None,
                 };
                 // A frame defined is read with no evaluation, so its
                 // write is dry-run through the door here, and a pick the
@@ -1786,7 +1791,8 @@ impl RepickTool {
             Repicking::Faces(tool) => match selection {
                 Selection::Face(face) => tool.pick(doc, face).map(RepickEvent::Shell),
                 Selection::Node(node) => tool.pick_body(doc, *node).map(RepickEvent::Shell),
-                Selection::Edge(_)
+                Selection::Body(_)
+                | Selection::Edge(_)
                 | Selection::Vertex(_)
                 | Selection::None
                 | Selection::Variable(_) => None,

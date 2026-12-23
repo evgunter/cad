@@ -840,7 +840,9 @@ impl OpenTool {
                 )
             }),
             Selection::Node(node) => datum_frame(doc, *node).is_some(),
-            Selection::None | Selection::Edge(_) | Selection::Vertex(_) => false,
+            Selection::None | Selection::Body(_) | Selection::Edge(_) | Selection::Vertex(_) => {
+                false
+            }
         };
         match self {
             Self::Place(_) => PlacementEditor::opens_on(doc, selection),
@@ -855,7 +857,10 @@ impl OpenTool {
             Self::Shell(_) => match selection {
                 Selection::Face(_) => true,
                 Selection::Node(_) => seats(Seat::ShelledBody),
-                Selection::None
+                // The insert reads one body of several by its open faces'
+                // names, and with none open reads the first.
+                Selection::Body(_)
+                | Selection::None
                 | Selection::Edge(_)
                 | Selection::Vertex(_)
                 | Selection::Variable(_) => false,
@@ -2086,6 +2091,7 @@ impl Tools {
                     // A graph pick opens the editor; once it is open,
                     // a datum picked whole is a far side.
                     Selection::Node(node) => tool.pick_node(doc, *node),
+                    Selection::Body(body) => tool.pick_body(doc, *body),
                     Selection::None | Selection::Variable(_) => None,
                 };
                 notices.extend(event.map(ToolNotice::Place));
@@ -2122,7 +2128,8 @@ impl Tools {
                 Selection::Node(node) => {
                     notices.extend(tool.pick_body(doc, *node).map(ToolNotice::Shell));
                 }
-                Selection::Edge(_)
+                Selection::Body(_)
+                | Selection::Edge(_)
                 | Selection::Vertex(_)
                 | Selection::None
                 | Selection::Variable(_) => {}

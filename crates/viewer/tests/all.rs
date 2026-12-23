@@ -126,6 +126,8 @@ mod face_offset;
 mod focus_highlight;
 #[path = "frame_policy.rs"]
 mod frame_policy;
+#[path = "frame_steps.rs"]
+mod frame_steps;
 #[path = "free_move_box.rs"]
 mod free_move_box;
 #[path = "gesture_placements.rs"]
@@ -353,11 +355,11 @@ mod web_files_review;
 mod whole_rim_pick;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "review_10254.rs"]
+mod review_10254;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]
 mod spaces;
 #[path = "spaces_review.rs"]
 mod spaces_review;
-#[path = "review_10254.rs"]
-mod review_10254;

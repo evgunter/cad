@@ -1940,7 +1940,7 @@ pub fn edge_overlay(
 ///
 /// The legs the display seam cannot hold are dropped uncounted, as an
 /// edge mark's are ([`edge_segments`]): the profile lane carries the same
-/// legs, and its count is the badge row's.
+/// legs, and its count is that lane's to say.
 fn outline_segments(index: &PickIndex, display: &DisplayView, node: RecipeNodeId) -> Vec<[f32; 3]> {
     index
         .drawn_outline(node, display)
@@ -2181,6 +2181,12 @@ pub fn focus(index: &PickIndex, doc: &Doc<ProfileProgram>, selection: &Selection
     let nodes: Vec<RecipeNodeId> = match selection {
         Selection::None => Vec::new(),
         Selection::Node(node) => vec![*node],
+        // One body of several is marked alone, whichever node made its
+        // faces: the others are the same feature's.
+        Selection::Body(body) => {
+            let faces = index.ids_in(body.node(), body.body());
+            return faces.iter().copied().collect();
+        }
         // The feature the face IS, not the placement that drew it — the
         // same inversion the graph and the panel read
         // (`FaceSelection::feature`), so a click and a graph selection
