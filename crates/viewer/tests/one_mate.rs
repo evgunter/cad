@@ -1646,7 +1646,7 @@ fn rv2_the_hover_says_the_turn_the_copy_has() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **A tube whose end is chamfered, its axis picked on its outer wall**,
+/// **A tube on one whose end is chamfered, picked by its outer wall**,
 /// which stops short of the end: the end's own rim, at another radius,
 /// has its seam the same way off the axis, and is the corner taken.
 #[test]
@@ -1678,6 +1678,11 @@ fn a_chamfered_end_picked_by_its_wall_is_offered_the_frame() {
             distance: len(MATING_HEIGHT[body]),
         };
         let (with, tube) = inserted(&with, extrude, tol);
+        if body == RIGHT {
+            let (with, copy) = placed_read(&with, Operand::output(tube, 0), tol);
+            (doc, bodies[body], copies[body]) = (with, tube, copy);
+            continue;
+        }
         let mut session = DocSession::inline(with.clone(), tol);
         session.pump();
         let (_, ev) = session.landed_pair().expect("landed");
@@ -1686,10 +1691,11 @@ fn a_chamfered_end_picked_by_its_wall_is_offered_the_frame() {
             .filter(|name| {
                 pncad::select::edge_carrier_kind(ev, tube, name)
                     .is_ok_and(|kind| kind == pncad::select::CurveKind::Circle)
+                    && pncad::select::edge_frame(ev, tube, name).is_ok_and(|at| at.origin.z > 0.01)
             })
             .collect();
         let rims = round(&session, tube, at, rims);
-        assert_eq!(rims.len(), 4, "two outer rims, each two arcs");
+        assert_eq!(rims.len(), 2, "the top outer rim, two arcs");
         let (with, cut) = inserted(&with, Node::chamfer(tube, len(0.0005), rims), tol);
         let (with, copy) = placed_read(&with, Operand::output(cut, 0), tol);
         (doc, bodies[body], copies[body]) = (with, cut, copy);

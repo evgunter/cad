@@ -38,8 +38,8 @@ use editor_core::mate::{mate_holds, mate_implies};
 use editor_core::pose::PoseValue;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
-    BodyRead, Dimension, Doc, EditError, Evaluation, Formula, Mate, MateFault, MateSense, Operand,
-    ProfileProgram, VarKind,
+    BodyRead, Dimension, Doc, EditError, Evaluation, Formula, FreeVar, Mate, MateFault, MateSense,
+    Operand, ProfileProgram, VarKind,
 };
 use pncad::geom_core::linalg::{Affine3, Point3, Vec3};
 use pncad::geom_core::{Band, Real, Tol};
@@ -233,10 +233,19 @@ fn spin_now(
     let mut alone = tool.clone();
     alone.strike(plane, true);
     let rows = alone.proposal(doc, ev, tol).ok()?.values;
-    rows.iter()
-        .find(|row| row.coord.dimension() == Dimension::Angle)?
-        .by
-        .literal_value()
+    let spin = rows
+        .iter()
+        .find(|row| row.coord.dimension() == Dimension::Angle)?;
+    if spin.by.is_zero() {
+        return Some(0.0);
+    }
+    spin.by.literal_value().or_else(|| {
+        // A number the bundle holds is a variable of its own.
+        match doc.var(spin.by.as_var()?)?.def().free()? {
+            FreeVar::Continuous { value, .. } => Some(*value),
+            _ => None,
+        }
+    })
 }
 
 /// Whether `refusal` is two or more mates fixing an equation twice.
