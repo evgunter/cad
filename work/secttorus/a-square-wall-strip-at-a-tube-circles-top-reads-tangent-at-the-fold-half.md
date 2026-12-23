@@ -5,7 +5,7 @@ title: section_cert's square-wall arm reads a strip crossing at a tube circle's 
 status: closed
 opened: 2026-12-11
 closed: 2026-12-23
-pr: 0
+pr: 9872
 branch: sectarms/graze-row-reference
 ---
 

@@ -5,7 +5,7 @@ title: section_cert's square-wall fuzzer finds a strip crossing at a tube circle
 status: closed
 opened: 2026-11-18
 closed: 2026-12-23
-pr: 0
+pr: 9872
 branch: sectarms/graze-row-reference
 priority: P2
 cost: M

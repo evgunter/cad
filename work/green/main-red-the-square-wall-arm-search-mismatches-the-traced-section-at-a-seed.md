@@ -5,7 +5,7 @@ title: main red at a seed: topo's square_search::the_square_wall_arm_agrees_with
 status: closed
 opened: 2026-11-23
 closed: 2026-12-23
-pr: 0
+pr: 9872
 branch: sectarms/graze-row-reference
 ---
 
