@@ -1,0 +1,123 @@
+//! **A ball and a spindle it does not meet are two lumps, and one it may
+//! meet refuses by its kind.** No section exists of a sphere with a
+//! spindle, so where no crossing layer sees an event the containment
+//! fallback's sphere extent scan (`boolean::ops`, `sphere_extent_scan`)
+//! has one answer to give of the pair: whether the ball's extent can reach
+//! the spindle's face.
+//!
+//! The ball is the unit ball at the origin and the lemon has half-length 1
+//! along `y` and reaches `0.4` off its axis, so along `x` they part past a
+//! centre distance of `1.4`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::PI;
+
+use geom_core::{Point2, RigidMotion, Tol, Vec3};
+use sweep::Revolution;
+use sweep::test_support::{finished, revolved_about_y};
+use topo::{AtRestBody, BooleanError};
+
+use crate::common::differential::outcome;
+use crate::common::oracles::ball_volume;
+
+/// How far the lemon's equator stands off its axis: its arc's bulge.
+const WAIST: f64 = 0.4;
+
+/// The arc of bulge `b` between `(0, ∓1)` revolved about `y`, at `c`.
+fn turned(b: f64, c: Vec3<f64>) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let body = revolved_about_y(
+        vec![(Point2::new(0.0, -1.0), b), (Point2::new(0.0, 1.0), 0.0)],
+        Revolution::Full,
+        tol,
+    );
+    let body = topo::transform_rigid(&body, &RigidMotion::translation(c).unwrap()).unwrap();
+    finished("the operand", body, tol)
+}
+
+/// The lemon's volume: the circular segment of sagitta [`WAIST`] over a
+/// chord of 2, turned about that chord.
+fn lemon_volume() -> f64 {
+    let r = (1.0 + WAIST * WAIST) / (2.0 * WAIST);
+    2.0 * PI * (r * r - 1.0 / 3.0 - (r - WAIST) * r * r * (1.0 / r).asin())
+}
+
+/// **Apart, they unite as two lumps** at every distance, the volume the
+/// two operands' and the faces theirs, and each less the other is itself.
+///
+/// *Breaks if* the scan takes no arm for a spindle, or refuses its kind
+/// before it asks whether the ball reaches it.
+#[test]
+fn a_ball_apart_from_a_lemon_unites_with_it() {
+    let tol = Tol::witness();
+    let (ball_v, lemon_v) = (ball_volume(1.0), lemon_volume());
+    let ball = turned(1.0, Vec3::zero());
+    let faces = |b: &AtRestBody<f64>| b.faces().count();
+    for c in [
+        Vec3::new(1.41, 0.0, 0.0),
+        Vec3::new(2.0, 0.0, 0.0),
+        Vec3::new(3.0, 0.0, 0.0),
+        Vec3::new(3.6, 0.0, 0.0),
+        Vec3::new(5.0, 0.0, 0.0),
+        // Their boxes overlap, so the narrow phase parts them.
+        Vec3::new(1.15, 1.25, 0.0),
+    ] {
+        let lemon = turned(WAIST, c);
+        let united = topo::union(&ball, &lemon, tol);
+        assert_eq!(
+            united
+                .as_ref()
+                .unwrap_or_else(|e| panic!("at {c:?}: {e:?}"))
+                .body()
+                .expect("two lumps")
+                .body
+                .faces()
+                .count(),
+            faces(&ball) + faces(&lemon),
+            "at {c:?}"
+        );
+        for (what, got, want) in [
+            ("ball ∪ lemon", united, ball_v + lemon_v),
+            (
+                "lemon ∪ ball",
+                topo::union(&lemon, &ball, tol),
+                ball_v + lemon_v,
+            ),
+            ("ball − lemon", topo::subtract(&ball, &lemon, tol), ball_v),
+            ("lemon − ball", topo::subtract(&lemon, &ball, tol), lemon_v),
+        ] {
+            let line = outcome(got, want, tol);
+            assert!(line.starts_with("SOUND"), "{what} at {c:?}: {line}");
+        }
+        let common = topo::intersect(&ball, &lemon, tol);
+        assert!(
+            common.as_ref().is_ok_and(|r| r.body().is_none()),
+            "ball ∩ lemon at {c:?}: {common:?}"
+        );
+    }
+}
+
+/// **Where the ball reaches the lemon's face, the pair refuses by the
+/// spindle's kind**, in both member orders.
+#[test]
+fn a_ball_reaching_a_lemon_refuses_by_its_kind() {
+    let tol = Tol::witness();
+    let ball = turned(1.0, Vec3::zero());
+    for x in [1.2, 1.39] {
+        let lemon = turned(WAIST, Vec3::new(x, 0.0, 0.0));
+        for (a, b) in [(&ball, &lemon), (&lemon, &ball)] {
+            let got = topo::union(a, b, tol);
+            assert!(
+                matches!(
+                    got,
+                    Err(BooleanError::CurvedBooleanUnsupported {
+                        kind: geom::SurfaceKind::Spindle,
+                        ..
+                    })
+                ),
+                "at {x}: {got:?}"
+            );
+        }
+    }
+}

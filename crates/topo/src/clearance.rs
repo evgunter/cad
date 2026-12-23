@@ -200,6 +200,7 @@ use crate::cell_region::{
     station_region,
 };
 use crate::census::depth_gap;
+use crate::cover::TurnWindow;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::injective::{
     self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
@@ -5736,23 +5737,24 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
     Some((lo.certified_bracket()?.0, hi.certified_bracket()?.1))
 }
 
-/// A periodic channel's window from its ends: their certified range
-/// where that is less than a turn; the turn from its low end where it
-/// reaches one; the canonical turn where an end does not certify. Every
+/// A periodic channel's window at `f64`: the certified range of its ends
+/// where it is part of a turn; the turn from its low end where it is the
+/// whole one; the canonical turn where an end does not certify. Every
 /// whole-turn chart window comes here, as the turn from the widest gap
 /// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn's
 /// enclosure wide: this keeps its start, where the canonical turn would
 /// move it back onto a line at `0`. A sphere's whole turn is the one
 /// exception: [`window_of`] puts it on the canonical turn, the grid
 /// every whole-sphere face is split on.
-fn within_turn<T: CertifiedBounds>(lo: T, hi: T) -> (f64, f64) {
-    lifted_ends((lo, hi)).map_or(full_turn(), |(lo, hi)| {
-        if hi - lo < injective::TURN {
-            (lo, hi)
-        } else {
-            injective::turn_from(lo)
-        }
-    })
+fn within_turn<T: CertifiedBounds>(turn: TurnWindow<T>) -> (f64, f64) {
+    let ends = turn.window();
+    let Some((lo, hi)) = lifted_ends((ends.lo, ends.hi)) else {
+        return full_turn();
+    };
+    match turn {
+        TurnWindow::Part(_) => (lo, hi),
+        TurnWindow::Whole(_) => injective::turn_from(lo),
+    }
 }
 
 /// **A spindle sheet's canonical tube-angle range** `[−v*, v*]`, its
@@ -5931,7 +5933,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             let (origin, axis) = (frame.origin(), frame.axis());
             let u = chart()
                 .and_then(|w| w.u)
-                .map_or(full_turn(), |u| within_turn(u.lo, u.hi));
+                .map_or(full_turn(), |u| within_turn(u.turn));
             superset(u, along(origin, axis))
         }
         Surface::Cone {
@@ -5960,7 +5962,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             let whole = (full_turn(), full_latitude());
             let (u, v) = chart().map_or(whole, |w| {
                 let [south, north] = w.poles;
-                let (Some(u), Some(v)) = (w.u, w.v.and_then(|v| lifted_ends((v.lo, v.hi)))) else {
+                let latitudes = w.v.map(TurnWindow::window);
+                let (Some(u), Some(v)) = (w.u, latitudes.and_then(|v| lifted_ends((v.lo, v.hi))))
+                else {
                     return whole;
                 };
                 let (lo, hi) = full_latitude();
@@ -5968,14 +5972,15 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                     if south { lo } else { v.0.max(lo) },
                     if north { hi } else { v.1.min(hi) },
                 );
-                let u = within_turn(u.lo, u.hi);
                 // A face the door gives a whole turn takes the whole
                 // sphere's turn: either turn holds every angle, and this
                 // one puts the grid where every whole-sphere face has it.
-                if u.1 - u.0 >= injective::TURN {
+                if matches!(u.turn, TurnWindow::Whole(_)) {
                     return (full_turn(), v);
                 }
-                match w.outset().map(|o| o.certified_bracket().map(|(_, hi)| hi)) {
+                let outset = u.outset();
+                let u = within_turn(u.turn);
+                match outset.map(|o| o.certified_bracket().map(|(_, hi)| hi)) {
                     None => (u, v),
                     Some(Some(outset)) if south != north => {
                         cap = Some(Cap { north, outset });
@@ -5989,7 +5994,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
             let (u, v) = rect.map_or((full_turn(), full_turn()), |(u, v)| {
-                (within_turn(u.lo, u.hi), within_turn(v.lo, v.hi))
+                (within_turn(u.turn), within_turn(v))
             });
             superset(u, v)
         }
@@ -5997,6 +6002,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             let sheet = sheet_latitude(sheet.major_radius(), sheet.minor_radius());
             let v = chart()
                 .and_then(|w| w.v)
+                .map(TurnWindow::window)
                 .and_then(|v| lifted_ends((v.lo, v.hi)))
                 .filter(|&(lo, hi)| -core::f64::consts::PI < lo && hi < core::f64::consts::PI)
                 .map_or(sheet, |(lo, hi)| (lo.max(sheet.0), hi.min(sheet.1)));
@@ -11209,6 +11215,93 @@ mod depth_read_rows {
 
     use super::{Which, depth_read, window_of};
     use crate::live::BoundaryMember;
+    use crate::{Body, FaceKey};
+
+    /// `face`'s four stored rows certified again with their images turned
+    /// back about the axis by `turned`, which leaves the farthest of them
+    /// about half of `band`'s zero off its carrier.
+    fn turn_rows_back(body: &mut Body<f64>, face: FaceKey, turned: f64, band: Band) {
+        let eps = band.zero();
+        let rows: Vec<_> = {
+            let f = body.proven_face(face);
+            let surface = f.surface().unwrap().clone();
+            f.boundary()
+                .filter_map(|member| match member {
+                    BoundaryMember::Edge { he, edge, .. } => Some((he, edge)),
+                    BoundaryMember::Isolated { .. } => None,
+                })
+                .map(|(he, edge)| {
+                    let stored = body.pcurve(he).expect("the mint stored the row");
+                    let (t0, t1) = stored.params();
+                    let image = match *stored.pcurve() {
+                        Pcurve::Harmonic {
+                            u: Channel::Angle { phase, winding },
+                            v,
+                        } => Pcurve::Harmonic {
+                            u: Channel::Angle {
+                                phase: phase - turned,
+                                winding,
+                            },
+                            v,
+                        },
+                        ref other => panic!("a row's azimuth is an angle: {other:?}"),
+                    };
+                    let carrier = edge.certified().map(EdgeCurve::carrier).unwrap();
+                    let row = PcurveCache::certify(image, t0, t1, carrier, &surface, band)
+                        .unwrap_or_else(|e| panic!("the turned row certifies in its band: {e:?}"));
+                    (he, row)
+                })
+                .collect()
+        };
+        assert_eq!(rows.len(), 4, "the face's four rows");
+        let widest = rows
+            .iter()
+            .map(|(_, row)| row.certificate().envelope)
+            .fold(0.0, f64::max);
+        assert!(
+            0.4 * eps < widest && widest <= eps,
+            "the turned rows measured {widest}, not about half of {eps}"
+        );
+        for (he, row) in rows {
+            body.attach_pcurve(he, row);
+        }
+    }
+
+    /// **A sphere patch near a pole is held by a cover whose rows sit half
+    /// an ε off it.** The patch reaches no pole and stands within `0.1` of
+    /// the axis, so half an ε of its lower rim is `5 ε` of azimuth, which
+    /// the images fall short of the face's `u = 1.4` end by.
+    ///
+    /// *Breaks if* `u`'s slack is read at the equator's radius, where the
+    /// row's whole ε is `π·ε` of azimuth.
+    #[test]
+    fn a_high_sphere_patch_is_held_though_its_rows_sit_half_an_eps_off() {
+        let ((u0, u1), (h0, h1)) = ((0.2, 1.4_f64), (0.995_f64, 0.9999));
+        let tol = Tol::witness();
+        let (mut body, face) =
+            crate::boxes::sphere_rect_rows::sphere_zone_sheet((u0, u1), (h0, h1), tol);
+        let band = Band::linear(tol).unwrap();
+        let rho = (1.0 - h0 * h0).sqrt();
+        turn_rows_back(&mut body, face, 0.5 * band.zero() / rho, band);
+        // The face's corner at that end, on the lower rim.
+        let corner = Point3::new(rho * u1.cos(), rho * u1.sin(), h0);
+        let off = |allowance| {
+            crate::cover::face_cover_within(&body, face, band, allowance)
+                .unwrap()
+                .distance_range(&geom::cover::Site::Point(corner))
+                .0
+        };
+        let held = off(crate::cover::RowAllowance::decided_within(
+            band.zero_width(),
+        ));
+        assert!(held <= 1e-15, "the corner stands {held:e} off the cover");
+        // The control: the rows' own images end short of the corner.
+        let bare = off(crate::cover::RowAllowance::none());
+        assert!(
+            bare > 0.3 * band.zero(),
+            "with no allowance the corner stands {bare:e} off the cover"
+        );
+    }
 
     /// **The depth gap's cover of a torus face holds the face at a
     /// question finer than its rows' band.** A wall's four stored rows
@@ -11238,50 +11331,7 @@ mod depth_read_rows {
         );
         let rows_band = Band::linear(Tol::witness()).unwrap();
         let eps = rows_band.zero();
-        let turned = 0.5 * eps / (major + minor);
-        let rows: Vec<_> = {
-            let f = body.proven_face(face);
-            let surface = f.surface().unwrap().clone();
-            f.boundary()
-                .filter_map(|member| match member {
-                    BoundaryMember::Edge { he, edge, .. } => Some((he, edge)),
-                    BoundaryMember::Isolated { .. } => None,
-                })
-                .map(|(he, edge)| {
-                    let stored = body.pcurve(he).expect("the mint stored the row");
-                    let (t0, t1) = stored.params();
-                    let image = match *stored.pcurve() {
-                        Pcurve::Harmonic {
-                            u: Channel::Angle { phase, winding },
-                            v,
-                        } => Pcurve::Harmonic {
-                            u: Channel::Angle {
-                                phase: phase - turned,
-                                winding,
-                            },
-                            v,
-                        },
-                        ref other => panic!("a torus row's azimuth is an angle: {other:?}"),
-                    };
-                    let carrier = edge.certified().map(EdgeCurve::carrier).unwrap();
-                    let row = PcurveCache::certify(image, t0, t1, carrier, &surface, rows_band)
-                        .unwrap_or_else(|e| panic!("the turned row certifies in its band: {e:?}"));
-                    (he, row)
-                })
-                .collect()
-        };
-        assert_eq!(rows.len(), 4, "the wall's four rows");
-        let widest = rows
-            .iter()
-            .map(|(_, row)| row.certificate().envelope)
-            .fold(0.0, f64::max);
-        assert!(
-            0.4 * eps < widest && widest <= eps,
-            "the turned rows measured {widest}, not about half of {eps}"
-        );
-        for (he, row) in rows {
-            body.attach_pcurve(he, row);
-        }
+        turn_rows_back(&mut body, face, 0.5 * eps / (major + minor), rows_band);
         let question = Band::new(1e-3 * eps, 1e-2 * eps).unwrap();
         let w = window_of(&body, face, Which::First, None)
             .unwrap_or_else(|e| panic!("the wall windows: {e:?}"));
@@ -11744,8 +11794,8 @@ mod refines_rows {
 mod trv_rows {
     use super::{
         Bracket, Budgets, Cell, CellPair, CellReceipt, MinSeparationRefusal, Question, RegionMemo,
-        Side, Task, Walk, Which, Window, lifted_ends, min_separation, poisoned, root_separations,
-        window_of, within_turn,
+        Side, Task, TurnWindow, Walk, Which, Window, lifted_ends, min_separation, poisoned,
+        root_separations, window_of, within_turn,
     };
     use crate::test_support_fixtures::trv;
     use crate::{Body, FaceKey};
@@ -11862,11 +11912,16 @@ mod trv_rows {
     fn a_window_end_that_does_not_certify_narrows_nothing() {
         let (lo, hi) = (Interval::from_f64(0.3), Interval::from_f64(1.9));
         assert_eq!(lifted_ends((lo, hi)), Some((0.3, 1.9)), "certified");
-        assert_eq!(within_turn(lo, hi), (0.3, 1.9), "certified, inside a turn");
+        let part = |lo, hi| TurnWindow::Part(geom::cover::ParamWindow::new(lo, hi));
+        assert_eq!(
+            within_turn(part(lo, hi)),
+            (0.3, 1.9),
+            "certified, inside a turn"
+        );
         assert_eq!(lifted_ends((trv(0.3), hi)), None, "low end refused");
         assert_eq!(lifted_ends((lo, trv(1.9))), None, "high end refused");
         assert_eq!(
-            within_turn(trv(0.3), trv(1.9)),
+            within_turn(part(trv(0.3), trv(1.9))),
             crate::injective::full_turn(),
             "a refused pair keeps the whole turn"
         );

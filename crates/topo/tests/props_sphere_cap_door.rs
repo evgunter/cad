@@ -568,8 +568,8 @@ fn a_pole_a_hair_either_side_of_a_tilted_rim_is_read_at_both_scalars() {
 /// turned the one below it: every one of a spread of its points lies in
 /// the face's cover, by its distance and along its support, and the
 /// cover's range along the chart's axis is the face's own latitudes where
-/// the rim is a parallel, and stops short of the pole a face holding only
-/// the other leaves out where it is not.
+/// the rim is a parallel, and past them by no more than its rim's boxes
+/// where it is not.
 fn cap_cover_holds<T>(what: &str, (z, tilt, below): (f64, f64, bool))
 where
     T: geom_core::Decide + geom_brep::ScalarLanes + topo::AtRestPolicy,
@@ -651,19 +651,22 @@ where
     let (below, above) = cover.range_along(axis.map(T::from_f64));
     let slack = 1e-12 + 8.0 * Tol::witness().eps();
     let (below, above) = (ends(below).0, ends(above).1);
-    // A rim that is no parallel of the chart has a projected image, whose
-    // box encloses its latitudes and is not their hull: its end stands
-    // well short of the pole the face leaves out.
-    let reach = |end: f64, pole: f64| {
-        if tilt == 0.0 || (end - pole).abs() == 0.0 {
-            slack
-        } else {
-            0.25 * (end - pole).abs()
-        }
+    // A rim that is no parallel of the chart has a projected image, read in
+    // boxes over sixteenths of each half turn. Every point of such a piece
+    // is within the chord `m` of its middle, so each coordinate's range is
+    // within `m` of the middle's, and the box's `(ρ, z)` within `√3·m`: a
+    // latitude within `asin(√3·m)` of the middle's on the unit circle.
+    let m = 2.0 * alpha.sin() * (core::f64::consts::PI / 64.0).sin();
+    let past = if tilt == 0.0 {
+        0.0
+    } else {
+        (3f64.sqrt() * m).asin()
     };
+    let half = core::f64::consts::FRAC_PI_2;
+    let least = (lo.asin() - past).max(-half).sin() - slack;
+    let most = (hi.asin() + past).min(half).sin() + slack;
     assert!(
-        (lo - reach(lo, -1.0)..=lo + 1e-12).contains(&below)
-            && (hi - 1e-12..=hi + reach(hi, 1.0)).contains(&above),
+        (least..=lo + 1e-12).contains(&below) && (hi - 1e-12..=most).contains(&above),
         "{what}: the cover spans [{below}, {above}] along the chart's axis, the face [{lo}, {hi}]"
     );
 }
@@ -688,6 +691,22 @@ fn a_seamless_cap_lies_in_the_zone_its_cover_reads() {
                     &format!("{what}, Interval"),
                     (z, tilt, below),
                 );
+            }
+        }
+    }
+}
+
+/// **Seamless caps over a spread of heights and tilts lie in their
+/// covers**, a rim inside, about and beside each pole of the chart.
+#[test]
+fn seamless_caps_at_every_height_and_tilt_lie_in_their_covers() {
+    for i in 0..6 {
+        let z = -0.95 + 1.9 * f64::from(i) / 5.0;
+        for j in 0..7 {
+            let tilt = 3.1 * f64::from(j) / 6.0;
+            for below in [false, true] {
+                let what = format!("cap z {z}, tilt {tilt}, below {below}");
+                cap_cover_holds::<f64>(&what, (z, tilt, below));
             }
         }
     }

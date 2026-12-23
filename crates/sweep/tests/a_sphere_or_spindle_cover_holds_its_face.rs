@@ -601,6 +601,17 @@ fn every_cut_face_lies_in_its_cover() {
     }
 }
 
+/// The unit direction off the `y` axis that `face`, a wedge about it,
+/// stands along.
+fn across(wedge: &Body<f64>, face: FaceKey) -> Vec3<f64> {
+    let mut rng = test_utils::fuzz::pinned("a_wedge_reaches_past_its_axis", 7);
+    let sum = samples(wedge, face, 400, &mut rng)
+        .iter()
+        .fold(Vec3::zero(), |s, &p| s + (p - Point3::origin()));
+    let flat = Vec3::new(sum.x, 0.0, sum.z);
+    flat * (1.0 / flat.norm())
+}
+
 /// **A wedge through a pole is held at every azimuth near the pole, and
 /// only there.** Its stored rows may sit `ε` off its edges, so an edge
 /// through the pole may pass it by `ε` on the side away from the wedge:
@@ -621,15 +632,7 @@ fn a_wedge_reaches_past_its_axis_by_its_caps_alone() {
     let [face] = curved(&wedge)[..] else {
         panic!("a wedge has one sphere face")
     };
-    let mid = {
-        let mut rng = test_utils::fuzz::pinned("a_wedge_reaches_past_its_axis", 7);
-        let points = samples(&wedge, face, 400, &mut rng);
-        let sum = points
-            .iter()
-            .fold(Vec3::new(0.0, 0.0, 0.0), |s, &p| s + (p - Point3::origin()));
-        let flat = Vec3::new(sum.x, 0.0, sum.z);
-        flat * (1.0 / flat.norm())
-    };
+    let mid = across(&wedge, face);
     let cover = topo::face_cover(&wedge, face, band()).unwrap();
     let eps = Tol::witness().eps();
     for pole in [1.0, -1.0] {
@@ -652,5 +655,43 @@ fn a_wedge_reaches_past_its_axis_by_its_caps_alone() {
     assert!(
         (cap * 0.99..=cap * 1.01 + 1e-11).contains(&past),
         "the wedge's cover reaches {past} past its axis, its caps' radius {cap}"
+    );
+}
+
+/// **A face's window is its outer loop's, whatever ring it has.** A wedge
+/// of a ball with a pin's hole through its sphere face reads the wedge's
+/// azimuths: along a ray off the wedge's side of the axis, the cover
+/// reaches no farther than its caps at the pole.
+///
+/// *Breaks if* the ring is folded, or is read as the outer loop.
+#[test]
+fn a_ringed_wedges_window_is_its_outer_loops() {
+    let wedge = built::<f64>(&shape(
+        "",
+        ball(-FRAC_PI_2, FRAC_PI_2),
+        Some(FRAC_PI_4),
+        Fit::Tight,
+    ));
+    let [face] = curved(&wedge)[..] else {
+        panic!("a wedge has one sphere face")
+    };
+    let mid = across(&wedge, face);
+    let at = mid * 0.7;
+    let pin = sweep::test_support::brick::<f64>(
+        (at.x - 0.05, at.x + 0.05),
+        (-3.0, 3.0),
+        (at.z - 0.05, at.z + 0.05),
+        Tol::witness(),
+    );
+    let holed = cut(Cut::Subtract, wedge, pin);
+    let [face] = curved(&holed)[..] else {
+        panic!("the holed wedge has one sphere face")
+    };
+    assert_eq!(holed.face(face).unwrap().record().rings.len(), 2);
+    let cover = topo::face_cover(&holed, face, band()).unwrap();
+    let past = cover.support(-mid);
+    assert!(
+        past < 1e-2,
+        "the cover reaches {past} past the wedge's axis"
     );
 }
