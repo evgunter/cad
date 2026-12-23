@@ -47,7 +47,7 @@ use std::borrow::Cow;
 
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
-use geom_core::k_stats::{decide, decide_positive, prove};
+use geom_core::k_stats::{Pick, choose, decide, decide_positive, prove};
 use geom_core::solved::{Unreached, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
@@ -1104,13 +1104,9 @@ impl<T: Decide> SurfaceCurve<T> {
         let (centre, out) = (self.plane.0, circle.radius());
         let sign = |x: T| x.select_le_zero(-T::one(), T::one());
         let (rise, run) = (sin.abs(), cos.abs());
-        let by_equator = matches!(
-            prove(SQUARE_ARM, Margin::sign_of(run - rise)),
-            Ok(Sign::Positive)
-        );
-        // Undecided beside a comparable `|cos v|`, `|sin v|` is far from
-        // zero: the sphere holds.
-        if !by_equator {
+        // Either holds the reading where the two are comparable, so a tie
+        // takes the sphere: `|sin v|` is far from zero there.
+        if choose(SQUARE_ARM, Margin::sign_of(run - rise), "F59") != Pick::Positive {
             let to = out * cos / sin;
             let radius =
                 geom::Radius::new(out / rise, Band::least()).map_err(|_| MeetRefusal::NoSquare)?;

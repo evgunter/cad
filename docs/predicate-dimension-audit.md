@@ -2625,6 +2625,30 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `pair_section::spline_implicit::side_rows::the_sides_are_decided_on_the_log_and_cut_off_it`.
 
+- **F59** (added by EMBED's crest-leg unit) `on_surface_square_arm`:
+  `geom-brep/src/curve_pair/on_surface.rs` `SurfaceCurve::square`, a
+  `k_stats::choose`: whether a torus's parallel leg stands nearer an
+  equator than a crest, on `|cos v| − |sin v|` at its tube angle `v`. A
+  difference of two ratios, no length, read on its sign alone, so
+  `Margin::sign_of` fits it. What keeps it off the logged doors is that
+  **no outcome is a reading, only which surface an edge is read across**:
+  - Past the tie each side takes a surface square to the torus along the
+    leg, the cone of its normals or the sphere through it. Beside the
+    tie both are, so either answer reads the edge's foot against the leg
+    at the same place, and the crossing is decided on the log by the
+    crossing reading's own rows.
+  - A tie takes the sphere. An enclosure that straddles holds `|sin v|`
+    near `|cos v|`, so far from zero, where the sphere's radius is under
+    twice the parallel's or so.
+  - The second question under the same name, whether the cone's nappes
+    stand apart, is proved on the log and refuses where it is not
+    (`MeetRefusal::NoSquare`): there one candidate alone is sound.
+
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
+  `topo`
+  `torus_region::crest_leg_rows::at_each_border_between_the_surfaces_no_station_is_lost`,
+  at the tie and either side of it, `f64` and `Interval`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
