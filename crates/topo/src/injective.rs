@@ -21943,20 +21943,10 @@ fn first_order(
         (None, Some(b)) if unpresented(&py) => (against(x, &px, &ex, &b, y), Some(b)),
         pair => pair,
     };
-    // A node of one shared arc: the pencil with its second plane read off
-    // the carriers, a carrier arm, under separator 1's own guard.
-    let one_arc = || {
-        (two && creased)
-            .then(|| arc_pencil(x, y, near, band, &classes, extent, (&sx, &sy)))
-            .flatten()
-    };
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
         let Some(v) = lens(x, y, near, band) else {
-            if let Some(read) = one_arc() {
-                return read;
-            }
             return Outcome::Refuse(EngineRefusal::Uncertified {
                 a: x.face,
                 b: y.face,
@@ -22001,9 +21991,6 @@ fn first_order(
         }
         if let Some(corner) = seamed() {
             return Outcome::Certified { corner };
-        }
-        if let Some(read) = one_arc() {
-            return read;
         }
         return Outcome::Split {
             arm: CertificateArm::Departure,
@@ -22131,7 +22118,12 @@ fn first_order(
     if let Some(corner) = seamed() {
         return Outcome::Certified { corner };
     }
-    if let Some(read) = one_arc() {
+    // A node of one shared arc: the pencil with its second plane read off
+    // the carriers, a carrier arm, under separator 1's own guard.
+    if two
+        && creased
+        && let Some(read) = arc_pencil(x, y, near, band, &classes, extent, (&sx, &sy))
+    {
         return read;
     }
     Outcome::Split {
@@ -23373,8 +23365,9 @@ fn leaving_unit(r: &Rim, v: VertexKey) -> Option<Vec3<Interval>> {
 /// [`pencil`]'s concession.
 ///
 /// `None` parts nothing, and the pair is left to the walk. It is asked
-/// before a pair splits as well as of a pair stuck together: a face whose
-/// own edge is a clip of its chart is presented there and is not stuck.
+/// last of a presented pair, before it splits: a face read by `e` alone,
+/// its own edge decided onto its side, is presented at `v` and is not
+/// stuck there, as a lens's is.
 fn arc_pencil<'p>(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -48374,48 +48367,60 @@ mod presentation_rows {
             }
         }
 
-        /// The unit wall's plane section `(cos t, dy·sin t, dz·sin t)` from
-        /// the node to `t = ½`, leaving it at `phi` radians from `y`
-        /// toward `z`, or the ruling there: edge `n` from vertex 1 to
-        /// `far`. `bend` tilts `A`'s section off the normal at the node,
-        /// `z + bend·(1 − cos t)`: it leaves as it did and bends away.
-        fn arc(self, n: u64, far: u64, phi: f64, bend: f64) -> Rim {
+        /// The unit wall's plane section from the node over `t ∈ [0, ½]`,
+        /// leaving it at `phi` radians from `y` toward `z`: edge `n` from
+        /// vertex 1 to `far`. It is `(cos t, dy·sin t, dz·sin t)`, with
+        /// `bend·(1 − cos t)` more along the wall's own axis: it leaves as
+        /// it did, and bends away.
+        fn arc(self, n: u64, far: u64, (phi, bend): (f64, f64)) -> Rim {
             let (dy, dz) = (phi.cos(), phi.sin());
+            let on_a = self == Self::A;
             // Across `A`'s rulings `|dy| = 1`, across `B`'s `|dz| = 1`.
-            let across = if self == Self::A { dy } else { dz };
+            let across = if on_a { dy } else { dz };
             assert!(across.abs() > 1e-9, "a ruling has its own rim");
             let (dy, dz) = (dy / across.abs(), dz / across.abs());
-            let long = dy.hypot(dz);
-            let short = 1f64.hypot(bend);
-            let u_ref = [1.0 / short, 0.0, -bend / short];
-            let w_ref = [0.0, dy / long, dz / long];
-            let axis = [
-                u_ref[1] * w_ref[2] - u_ref[2] * w_ref[1],
-                u_ref[2] * w_ref[0] - u_ref[0] * w_ref[2],
-                u_ref[0] * w_ref[1] - u_ref[1] * w_ref[0],
+            let (turn, rise) = if on_a { (dy, dz) } else { (-dz, dy) };
+            let along = |k: f64| if on_a { [0.0, 0.0, k] } else { [0.0, k, 0.0] };
+            // `c + p·cos t + q·sin t` on the ellipse's own axes, `t₀` on.
+            let (p, q) = ([1.0, along(-bend)[1], along(-bend)[2]], [0.0, dy, dz]);
+            let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            let t0 = if dot(p, q) == 0.0 {
+                0.0
+            } else {
+                0.5 * (2.0 * dot(p, q)).atan2(dot(p, p) - dot(q, q))
+            };
+            let (s, c) = t0.sin_cos();
+            let mix = |a: f64, b: f64| core::array::from_fn(|i| a * p[i] + b * q[i]);
+            let (major, minor): ([f64; 3], [f64; 3]) = (mix(c, s), mix(-s, c));
+            let (long, short) = (dot(major, major).sqrt(), dot(minor, minor).sqrt());
+            let v = |w: [f64; 3], l: f64| Vec3::new(iv0(w[0] / l), iv0(w[1] / l), iv0(w[2] / l));
+            let normal = [
+                major[1] * minor[2] - major[2] * minor[1],
+                major[2] * minor[0] - major[0] * minor[2],
+                major[0] * minor[1] - major[1] * minor[0],
             ];
-            let v = |w: [f64; 3]| Vec3::new(iv0(w[0]), iv0(w[1]), iv0(w[2]));
+            let centre = along(bend);
             let section = Curve3::ellipse(
-                Point3::new(iv0(0.0), iv0(0.0), iv0(bend)),
-                v(axis),
-                geom_core::Size::fixture(iv0(short)),
+                Point3::new(iv0(0.0), iv0(centre[1]), iv0(centre[2])),
+                v(normal, long * short),
                 geom_core::Size::fixture(iv0(long)),
-                v(u_ref),
+                geom_core::Size::fixture(iv0(short)),
+                v(major, long),
             )
             .expect("the node's section");
-            let (turn, rise) = if self == Self::A { (dy, dz) } else { (-dz, dy) };
+            let span = (-t0, 0.5 - t0);
             let mut rim = harmonic_rim(
                 n,
                 [1, far],
                 Harmonic {
-                    p0: [iv0(1.0), iv0(0.5 + bend)],
-                    pa: [iv0(0.0), iv0(-bend)],
-                    pb: [iv0(0.0), iv0(rise)],
+                    p0: [iv0(1.0 + turn * t0), iv0(0.5 + bend)],
+                    pa: [iv0(0.0), iv0(rise * s - bend * c)],
+                    pb: [iv0(0.0), iv0(rise * c + bend * s)],
                     pl: [iv0(turn), iv0(0.0)],
                 },
-                (0.0, 0.5),
+                span,
             );
-            rim.arc = Some((section, (iv0(0.0), iv0(0.5))));
+            rim.arc = Some((section, (iv0(span.0), iv0(span.1))));
             rim
         }
 
@@ -48444,12 +48449,12 @@ mod presentation_rows {
             run: f64,
         ) -> Boundary {
             let on_a = self == Self::A;
-            let mut e = self.arc(10, 2, core::f64::consts::FRAC_PI_4, 0.0);
+            let mut e = self.arc(10, 2, (core::f64::consts::FRAC_PI_4, 0.0));
             let (n, far) = if on_a { (11, 3) } else { (12, 4) };
             let mut own = if !on_a && phi == 0.0 {
                 Self::ruling(n, far)
             } else {
-                self.arc(n, far, phi, bend)
+                self.arc(n, far, (phi, bend))
             };
             let along = sense.same_sense();
             own.uses[0].plus = along;
@@ -48481,7 +48486,7 @@ mod presentation_rows {
 
     /// The two walls at a node of one shared arc, asked over the cells
     /// reaching `h` about it: `A`'s and `B`'s own edges leaving at the two
-    /// angles, `A`'s bent; the material between them, outside `A` and
+    /// angles, bent alike; the material between them, outside `A` and
     /// inside `B`, whose edge `e` is convex.
     #[derive(Clone, Copy, Debug)]
     struct OneArc {
@@ -48516,7 +48521,7 @@ mod presentation_rows {
                 self.run,
             );
             let bb = self.b.face(
-                (self.own[1], 0.0),
+                (self.own[1], self.bend),
                 geom_brep::FaceSense::ALONG,
                 self.turn,
                 self.run,
@@ -48621,28 +48626,35 @@ mod presentation_rows {
     }
 
     /// **The second plane is signed over the cell, not at the node
-    /// alone**: `A`'s own edge leaves along `y`, well short of the second
-    /// ellipse, and bends across it at about `t = 1/5`. A cell short of the
-    /// crossing certifies, and one that reaches it, where the walls have
-    /// crossed inside both corners, does not. Red if the sign is read off
-    /// the directions the edges leave in.
+    /// alone**: both own edges leave short of the second ellipse and bend
+    /// across it, `B`'s at about `0.009` from the node and `A`'s at `0.02`,
+    /// so the walls cross inside both corners past them. A cell short of
+    /// that certifies, one that reaches it does not, and the same cell does
+    /// where neither edge bends. Red if the sign is read off the directions
+    /// the edges leave in.
     #[test]
     fn a_second_plane_is_signed_over_the_cells_whole_corner() {
-        let bent = |h: f64| {
+        let ask = |bend: f64, h: f64| {
             OneArc {
-                bend: -10.0,
+                bend,
                 h,
-                own: [0.0, -0.7],
-                ..OneArc::at([0.0, 0.0])
+                ..OneArc::at([0.0, -0.6])
             }
             .ask()
         };
-        let short = bent(0.005);
+        let straight = ask(0.0, 0.03);
+        assert!(certifies(&straight), "neither bends: {straight:?}");
+        let short = ask(-100.0, 5e-4);
         assert!(certifies(&short), "short of the crossing: {short:?}");
-        for h in [0.25, 0.3] {
-            let past = bent(h);
+        for h in [0.02, 0.03] {
+            let past = ask(-100.0, h);
             assert!(!certifies(&past), "reaching the crossing, {h}: {past:?}");
         }
+        // The quadrant a corner of two curves is read over leans back off
+        // each by a sixteenth: own edges a degree short of the second
+        // ellipse leave it inside that, and are not parted.
+        let lean = OneArc::at([-0.77, -0.77]).ask();
+        assert!(!certifies(&lean), "inside the quadrant's lean: {lean:?}");
     }
 
     /// **Walls that are not one pencil to within the band are never
