@@ -409,13 +409,13 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
     // rectangles and circles: the study is about the JOINTS, and a
     // parameter nothing measures would be noise in the per-parameter
     // table.
-    let h = LINK_HEIGHT / 2.0;
     let bar_profile = insert(
         &mut doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::polygon([(0.0, -h), (LINK_LENGTH, -h), (LINK_LENGTH, h), (0.0, h)])
-                    .expect("finite bar corners"),
+                // From the joint at 0 to the next at `LINK_LENGTH`.
+                LoopProgram::rectangle(LINK_LENGTH / 2.0, 0.0, LINK_LENGTH, LINK_HEIGHT)
+                    .expect("finite bar sides"),
             ],
             ids: Vec::new(),
             on: None,

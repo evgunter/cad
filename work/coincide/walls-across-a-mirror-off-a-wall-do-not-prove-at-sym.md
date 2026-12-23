@@ -32,8 +32,8 @@ across a side wall and unioned with its image, `coincide::prove` on
 each row. Drawn as four typed corners, the two walls square to the
 mirror are unproven and the caps prove. Drawn with the rectangle verb,
 every row proves (`CarrierVerdict` for the walls and caps). So neither
-the budget nor the carriers' representation is at fault: a wall between
-two separately typed corners is square to the mirror only at the values
+the budget nor the carriers' representation is at fault: with four typed
+corners, a side wall is square to the mirror's wall only at the values
 typed, and moving one corner breaks it. A wall across a cap's plane
 proves either way because an extrude makes it square to its caps.
 
