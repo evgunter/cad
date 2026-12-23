@@ -8,3 +8,5 @@
 Exact versions are added when the reports arrive.
 
 Corners B, first report: 251769 tokens, 330 s (2026-12-23).
+
+Split-wall B, first report: 276895 tokens, 360 s (2026-12-23).
