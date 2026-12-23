@@ -4,6 +4,7 @@
 //! `random_booleans_against_voxels` is a sweep, run by hand.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use crate::fixture::{self, insert, len, on_frame};
+use editor_core::names::{EntityKey, EntityRef};
 use editor_core::*;
 use geom_core::Tol;
 use std::collections::BTreeSet;

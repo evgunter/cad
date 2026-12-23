@@ -48,7 +48,7 @@ use editor_core::drive::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram,
-    Node, NodeErrorKind, NodeResult, ProfileDoc, ProfileProgram, VarName, evaluate,
+    Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, evaluate,
 };
 use geom_core::Tol;
 
@@ -432,8 +432,8 @@ fn evidence_only_a_negative_zero_axis_refuses_at_f64() {
     };
     let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, Tol::witness());
     assert!(ev.order.iter().all(|id| matches!(
-        ev.result(*id),
-        Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
+        crate::fixture::own_failure(&ev, *id),
+        Some(e) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
     )));
 }
 
