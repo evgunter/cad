@@ -1,0 +1,400 @@
+== 0
+ROW 0|loft_width|c0 r1 s0|FlipCrossing { flipped: FlipEvidence { first: Verdict { node: RecipeNodeId(MintId { ordinal: 32, digest: 14976211725095502375 }), role: Choice, flip: VerdictFlip { predicate: "pcurve_iso_boundary", from: Positive, to: Zero } }, more: [], standings: {} } }|0.1
+   NODE 0 Some("Loft { first") esc_f64 {} esc_box {} part Some("814: Some((\"pcurve_iso_boundary\", Positive)) | Some((\"pcurve_iso_boundary\", Zero))") err None
+RC 0
+== 1
+ROW 1|loft_height|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 32, digest: 14976211725095502375 }), at: Choices(Step { step: 770 }) }|0.2
+   NODE 1 Some("Loft { first") esc_f64 {} esc_box {} part Some("770: Some((\"pcurve_interval_meter\", Positive)) | Some((\"session_box_reach\", Positive))") err None
+RC 0
+== 2
+ROW 2|loft_placed|c1 r0 s0||0.2
+RC 0
+== 3
+ROW 3|loft_other|c1 r0 s0||0.2
+RC 0
+== 4
+ROW 4|arcloft_width|c0 r8 s7|Budget { kind: Leaves { max_leaves: 8 }, stopped_on: Some(Deciding { node: RecipeNodeId(MintId { ordinal: 34, digest: 10485354864747580991 }), unsettled: Failed { class: Skin, cause: Sentence([Words("the skin construction refused: in loft section 0, a segment's spline refused: weight 1 is an enclosure wider than a point, and a curve or surface reads its weights as single numbers. The width may be rounding alone (an arc's cosine at an enclosure scalar), so narrower inputs need not lift it. Recour|0.4
+   NODE 4 Some("Loft { first") esc_f64 {} esc_box {} part None err Some("Skin(Section { section: 0, source: Segment(Structure(Built(CarrierWeightNotAPoint { index: 1 }))) })")
+RC 0
+== 5
+ROW 5|arcloft_height|c0 r8 s7|Budget { kind: Leaves { max_leaves: 8 }, stopped_on: Some(Deciding { node: RecipeNodeId(MintId { ordinal: 34, digest: 10485354864747580991 }), unsettled: Failed { class: Skin, cause: Sentence([Words("the skin construction refused: in loft section 0, a segment's spline refused: weight 1 is an enclosure wider than a point, and a curve or surface reads its weights as single numbers. The width may be rounding alone (an arc's cosine at an enclosure scalar), so narrower inputs need not lift it. Recour|0.1
+   NODE 5 Some("Loft { first") esc_f64 {} esc_box {} part None err Some("Skin(Section { section: 0, source: Segment(Structure(Built(CarrierWeightNotAPoint { index: 1 }))) })")
+RC 0
+== 6
+ROW 6|arcloft_placed|c0 r1 s0|ReadsNoVariable(Deciding { node: RecipeNodeId(MintId { ordinal: 34, digest: 10485354864747580991 }), unsettled: Failed { class: Skin, cause: Sentence([Words("the skin construction refused: in loft section 0, a segment's spline refused: weight 1 is an enclosure wider than a point, and a curve or surface reads its weights as single numbers. The width may be rounding alone (an arc's cosine at an enclosure scalar), so narrower inputs need not lift it. Recourse: evaluate at a point scalar")]) } })|0.1
+   NODE 6 Some("Loft { first") esc_f64 {} esc_box {} part None err Some("Skin(Section { section: 0, source: Segment(Structure(Built(CarrierWeightNotAPoint { index: 1 }))) })")
+   NODE 6 Some("Place { sour") esc_f64 {} esc_box {} part None err Some("Skin(Section { section: 0, source: Segment(Structure(Built(CarrierWeightNotAPoint { index: 1 }))) })")
+RC 0
+== 7
+ROW 7|arcloft_other|c0 r1 s0|ReadsNoVariable(Deciding { node: RecipeNodeId(MintId { ordinal: 34, digest: 10485354864747580991 }), unsettled: Failed { class: Skin, cause: Sentence([Words("the skin construction refused: in loft section 0, a segment's spline refused: weight 1 is an enclosure wider than a point, and a curve or surface reads its weights as single numbers. The width may be rounding alone (an arc's cosine at an enclosure scalar), so narrower inputs need not lift it. Recourse: evaluate at a point scalar")]) } })|0.1
+   NODE 7 Some("Loft { first") esc_f64 {} esc_box {} part None err Some("Skin(Section { section: 0, source: Segment(Structure(Built(CarrierWeightNotAPoint { index: 1 }))) })")
+RC 0
+== 8
+ROW 8|loft_other_union|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 69, digest: 18315318610195404916 }), at: Checks(Step { step: 419 }) }|4.1
+   NODE 8 Some("Union { memb") esc_f64 {} esc_box {} part Some("419: Some((\"contact_crossing\", Positive)) | Some((\"contact_touch\", Positive))") err None
+RC 0
+== 9
+ROW 9|arcloft_other_union|c0 r1 s0|ReadsNoVariable(Deciding { node: RecipeNodeId(MintId { ordinal: 34, digest: 10485354864747580991 }), unsettled: Failed { class: Skin, cause: Sentence([Words("the skin construction refused: in loft section 0, a segment's spline refused: weight 1 is an enclosure wider than a point, and a curve or surface reads its weights as single numbers. The width may be rounding alone (an arc's cosine at an enclosure scalar), so narrower inputs need not lift it. Recourse: evaluate at a point scalar")]) } })|0.2
+   NODE 9 Some("Loft { first") esc_f64 {} esc_box {} part None err Some("Skin(Section { section: 0, source: Segment(Structure(Built(CarrierWeightNotAPoint { index: 1 }))) })")
+   NODE 9 Some("Place { sour") esc_f64 {} esc_box {} part None err Some("Skin(Section { section: 0, source: Segment(Structure(Built(CarrierWeightNotAPoint { index: 1 }))) })")
+   NODE 9 Some("Union { memb") esc_f64 {} esc_box {} part None err Some("Skin(Section { section: 0, source: Segment(Structure(Built(CarrierWeightNotAPoint { index: 1 }))) })")
+RC 0
+== 10
+ROW 10|plate_below_flip|c1 r0 s0||0.7
+RC 0
+== 11
+ROW 11|m10_9:two_hole_plate|c1 r0 s0||0.8
+RC 0
+== 12
+ROW 12|m10_9:two_hole_plate/16|c1 r0 s0||1.0
+RC 0
+== 13
+ROW 13|m10_9:r1_annulus|c1 r0 s0||1.1
+RC 0
+== 14
+ROW 14|m10_9:r1_annulus/16|c1 r0 s0||1.5
+RC 0
+== 15
+ROW 15|m10_9:r2_link|c1 r0 s0||0.7
+RC 0
+== 16
+ROW 16|m10_9:r2_link/16|c1 r0 s0||0.9
+RC 0
+== 17
+ROW 17|m10_9:r2_filleted_bracket|c1 r0 s0||1.4
+RC 0
+== 18
+ROW 18|m10_9:r2_filleted_bracket/16|c1 r0 s0||1.4
+RC 0
+== 19
+ROW 19|m10_9:r2_rounded_pad|c1 r0 s0||3.1
+RC 0
+== 20
+ROW 20|m10_9:r2_rounded_pad/16|c1 r0 s0||4.1
+RC 0
+== 21
+ROW 21|slab_wide|c1 r0 s0||0.0
+RC 0
+== 22
+ROW 22|chamber|c1 r7 s7|FlipCrossing { flipped: FlipEvidence { first: Verdict { node: RecipeNodeId(MintId { ordinal: 17, digest: 43621940619270042 }), role: Choice, flip: VerdictFlip { predicate: "extrusion_normal_component", from: Positive, to: Negative } }, more: [], standings: {} } }|0.3
+   NODE 22 Some("Extrude { pr") esc_f64 {} esc_box {} part None err Some("Extrude(ExtrusionEscalated { source: Indeterminate { margin: MarginDiag(Enclosure { lo: -7e-8, hi: 1.3000000000000005e-7, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some(\"extrusion_normal_component\") } })")
+   NODE 22 Some("Extrude { pr") esc_f64 {} esc_box {} part None err Some("Extrude(ExtrusionEscalated { source: Indeterminate { margin: MarginDiag(Enclosure { lo: -7e-8, hi: 1.3000000000000005e-7, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some(\"extrusion_normal_component\") } })")
+RC 0
+== 23
+ROW 23|boss_tilted_false|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 28, digest: 2337225373323531714 }), at: Choices(Step { step: 5 }) }|0.1
+   NODE 23 Some("Place { sour") esc_f64 {} esc_box {} part Some("5: Some((\"pose_unit_norm\", Positive)) | Some((\"session_box_reach\", Positive))") err None
+RC 0
+== 24
+ROW 24|boss_tilted_true|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 47, digest: 7051101288116046033 }), at: Choices(Step { step: 5 }) }|0.2
+   NODE 24 Some("Place { sour") esc_f64 {} esc_box {} part Some("5: Some((\"pose_unit_norm\", Positive)) | Some((\"session_box_reach\", Positive))") err None
+RC 0
+== 25
+RC 124
+== 26
+ROW 26|die#v13|c1 r0 s0||68.8
+RC 0
+== 27
+ROW 27|die#v39|c1 r0 s0||79.9
+RC 0
+== 28
+ROW 28|die#v66|c1 r0 s0||90.8
+RC 0
+== 29
+ROW 29|die#v92|c1 r0 s0||87.2
+RC 0
+== 30
+ROW 30|corner_table#all50|c0 r8 s7|Budget { kind: Leaves { max_leaves: 8 }, stopped_on: Some(Deciding { node: RecipeNodeId(MintId { ordinal: 57, digest: 3988783627910689317 }), unsettled: Undecided }) }|6.0
+   NODE 30 Some("Union { memb") esc_f64 {} esc_box {} part None err Some("Boolean { error: Escalated { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.000000000296877e-9, hi: 1.000000000296877e-9, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some(\"bool_")
+   NODE 30 Some("Union { memb") esc_f64 {} esc_box {} part None err Some("Boolean { error: Escalated { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.000000000296877e-9, hi: 1.000000000296877e-9, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some(\"bool_")
+   NODE 30 Some("Union { memb") esc_f64 {} esc_box {} part None err Some("Boolean { error: Escalated { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.000000000296877e-9, hi: 1.000000000296877e-9, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some(\"bool_")
+   NODE 30 Some("Union { memb") esc_f64 {} esc_box {} part None err Some("Boolean { error: Escalated { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.000000000296877e-9, hi: 1.000000000296877e-9, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some(\"bool_")
+   NODE 30 Some("Place { sour") esc_f64 {} esc_box {} part None err Some("Boolean { error: Escalated { decision: Coincidence(VertexOnFace, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.000000000296877e-9, hi: 1.000000000296877e-9, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some(\"bool_")
+RC 0
+== 31
+ROW 31|corner_table#v6|c1 r0 s0||9.3
+RC 0
+== 32
+ROW 32|corner_table#v18|c1 r0 s0||13.4
+RC 0
+== 33
+ROW 33|corner_table#v31|c1 r0 s0||11.4
+RC 0
+== 34
+ROW 34|corner_table#v43|c1 r0 s0||7.9
+RC 0
+== 35
+ROW 35|heat_sink#all20|c0 r1 s0|FlipCrossing { flipped: FlipEvidence { first: Verdict { node: RecipeNodeId(MintId { ordinal: 57, digest: 18195629997947201356 }), role: Choice, flip: VerdictFlip { predicate: "bool_point_in_solid_denom", from: Positive, to: Zero } }, more: [], standings: {} } }|10.4
+   NODE 35 Some("Union { memb") esc_f64 {} esc_box {} part Some("14886: Some((\"bool_point_in_solid_denom\", Positive)) | Some((\"bool_point_in_solid_denom\", Zero))") err None
+RC 0
+== 36
+ROW 36|heat_sink#v2|c1 r0 s0||10.0
+RC 0
+== 37
+ROW 37|heat_sink#v7|c1 r0 s0||10.5
+RC 0
+== 38
+ROW 38|heat_sink#v12|c1 r0 s0||11.4
+RC 0
+== 39
+ROW 39|heat_sink#v17|c1 r0 s0||11.3
+RC 0
+== 40
+RC 124
+== 41
+ROW 41|crossing_slots#v3|c1 r0 s0||5.2
+RC 0
+== 42
+ROW 42|crossing_slots#v10|c1 r0 s0||2.8
+RC 0
+== 43
+ROW 43|crossing_slots#v18|c1 r0 s0||3.2
+RC 0
+== 44
+ROW 44|crossing_slots#v25|c1 r0 s0||2.9
+RC 0
+== 45
+ROW 45|nested_islands_105#all39|c1 r0 s0||3.5
+RC 0
+== 46
+ROW 46|nested_islands_105#v4|c1 r0 s0||3.4
+RC 0
+== 47
+ROW 47|nested_islands_105#v14|c1 r0 s0||3.7
+RC 0
+== 48
+ROW 48|nested_islands_105#v24|c1 r0 s0||3.3
+RC 0
+== 49
+ROW 49|nested_islands_105#v34|c1 r0 s0||4.4
+RC 0
+== 50
+ROW 50|nested_islands_106_depth1#all39|c1 r0 s0||3.9
+RC 0
+== 51
+ROW 51|nested_islands_106_depth1#v4|c1 r0 s0||3.8
+RC 0
+== 52
+ROW 52|nested_islands_106_depth1#v14|c1 r0 s0||3.7
+RC 0
+== 53
+ROW 53|nested_islands_106_depth1#v24|c1 r0 s0||3.4
+RC 0
+== 54
+ROW 54|nested_islands_106_depth1#v34|c1 r0 s0||3.1
+RC 0
+== 55
+ROW 55|nested_islands_106_depth2#all49|c0 r1 s0|FlipCrossing { flipped: FlipEvidence { first: Verdict { node: RecipeNodeId(MintId { ordinal: 174, digest: 9940948172164736541 }), role: Choice, flip: VerdictFlip { predicate: "bool_point_in_solid_denom", from: Positive, to: Negative } }, more: [], standings: {} } }|7.0
+   NODE 55 Some("Intersect { ") esc_f64 {} esc_box {} part Some("14973: Some((\"bool_point_in_solid_denom\", Positive)) | Some((\"bool_point_in_solid_denom\", Negative))") err None
+RC 0
+== 56
+ROW 56|nested_islands_106_depth2#v6|c1 r0 s0||5.9
+RC 0
+== 57
+ROW 57|nested_islands_106_depth2#v18|c1 r0 s0||4.2
+RC 0
+== 58
+ROW 58|nested_islands_106_depth2#v30|c1 r0 s0||6.4
+RC 0
+== 59
+ROW 59|nested_islands_106_depth2#v42|c1 r0 s0||6.8
+RC 0
+== 60
+RC 124
+== 61
+ROW 61|declared_tangency#v3|c1 r0 s0||1.6
+RC 0
+== 62
+ROW 62|declared_tangency#v11|c1 r0 s0||1.4
+RC 0
+== 63
+ROW 63|declared_tangency#v19|c1 r0 s0||1.4
+RC 0
+== 64
+ROW 64|declared_tangency#v27|c1 r0 s0||1.4
+RC 0
+== 65
+ROW 65|kitchen_sink#all37|c0 r8 s7|Budget { kind: Leaves { max_leaves: 8 }, stopped_on: Some(Deciding { node: RecipeNodeId(MintId { ordinal: 79, digest: 3171349509740452107 }), unsettled: Undecided }) }|56.4
+   NODE 65 Some("Split { targ") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.25e-10, hi: 1.25e-10, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 65 Some("Place { sour") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.25e-10, hi: 1.25e-10, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 65 Some("Place { sour") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.25e-10, hi: 1.25e-10, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 65 Some("Assemble { m") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.25e-10, hi: 1.25e-10, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+RC 0
+== 66
+ROW 66|kitchen_sink#v4|c1 r0 s0||1.8
+RC 0
+== 67
+ROW 67|kitchen_sink#v13|c0 r8 s7|FlipCrossing { flipped: FlipEvidence { first: Verdict { node: RecipeNodeId(MintId { ordinal: 79, digest: 3171349509740452107 }), role: Choice, flip: VerdictFlip { predicate: "split_join_order_u", from: Zero, to: Positive } }, more: [], standings: {} } }|10.1
+   NODE 67 Some("Split { targ") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -6.25e-11, hi: 6.25e-11, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 67 Some("Place { sour") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -6.25e-11, hi: 6.25e-11, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 67 Some("Place { sour") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -6.25e-11, hi: 6.25e-11, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 67 Some("Assemble { m") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -6.25e-11, hi: 6.25e-11, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+RC 0
+== 68
+ROW 68|kitchen_sink#v23|c1 r0 s0||1.8
+RC 0
+== 69
+ROW 69|kitchen_sink#v32|c1 r0 s0||2.1
+RC 0
+== 70
+RC 124
+== 71
+RC 124
+== 72
+RC 124
+== 73
+RC 124
+== 74
+RC 124
+== 75
+ROW 75|measured_web#all17|c1 r0 s0||0.9
+RC 0
+== 76
+ROW 76|measured_web#v2|c1 r0 s0||0.6
+RC 0
+== 77
+ROW 77|measured_web#v6|c1 r0 s0||0.9
+RC 0
+== 78
+ROW 78|measured_web#v10|c1 r0 s0||0.8
+RC 0
+== 79
+ROW 79|measured_web#v14|c1 r0 s0||1.0
+RC 0
+== 80
+ROW 80|boss_union#all15|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 49, digest: 11163583796427968392 }), at: Choices(Step { step: 693 }) }|7.6
+   NODE 80 Some("Union { memb") esc_f64 {} esc_box {} part Some("2284: Some((\"pcurve_cylinder_chart_incident\", Zero)) | Some((\"bool_pair_gap\", Negative))") err None
+RC 0
+== 81
+ROW 81|boss_union#v1|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 49, digest: 11163583796427968392 }), at: Choices(Step { step: 693 }) }|4.2
+   NODE 81 Some("Union { memb") esc_f64 {} esc_box {} part Some("2284: Some((\"pcurve_cylinder_chart_incident\", Zero)) | Some((\"bool_pair_gap\", Negative))") err None
+RC 0
+== 82
+ROW 82|boss_union#v5|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 49, digest: 11163583796427968392 }), at: Choices(Step { step: 693 }) }|3.9
+   NODE 82 Some("Union { memb") esc_f64 {} esc_box {} part Some("2284: Some((\"pcurve_cylinder_chart_incident\", Zero)) | Some((\"bool_pair_gap\", Negative))") err None
+RC 0
+== 83
+ROW 83|boss_union#v9|c1 r0 s0||3.5
+RC 0
+== 84
+ROW 84|boss_union#v13|c1 r0 s0||4.2
+RC 0
+== 85
+RC 124
+== 86
+ROW 86|die_fillet#v1|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 22, digest: 12349400488760004433 }), at: Checks(Step { step: 7942 }) }|34.5
+   NODE 86 Some("Fillet { rad") esc_f64 {} esc_box {} part Some("17990: Some((\"curve_carrier_gap\", Zero)) | Some((\"curve_carrier_clear\", Zero))") err None
+RC 0
+== 87
+ROW 87|die_fillet#v3|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 22, digest: 12349400488760004433 }), at: Checks(Step { step: 8636 }) }|32.7
+   NODE 87 Some("Fillet { rad") esc_f64 {} esc_box {} part Some("18684: Some((\"curve_carrier_gap\", Zero)) | Some((\"curve_carrier_clear\", Zero))") err None
+RC 0
+== 88
+ROW 88|die_fillet#v6|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 22, digest: 12349400488760004433 }), at: Checks(Step { step: 8054 }) }|39.2
+   NODE 88 Some("Fillet { rad") esc_f64 {} esc_box {} part Some("18102: Some((\"curve_carrier_gap\", Zero)) | Some((\"curve_carrier_clear\", Zero))") err None
+RC 0
+== 89
+ROW 89|die_fillet#v8|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 22, digest: 12349400488760004433 }), at: Checks(Step { step: 7867 }) }|36.3
+   NODE 89 Some("Fillet { rad") esc_f64 {} esc_box {} part Some("17915: Some((\"curve_carrier_gap\", Zero)) | Some((\"curve_carrier_clear\", Zero))") err None
+RC 0
+== 90
+ROW 90|die_chamfer#all10|c0 r8 s7|Budget { kind: Leaves { max_leaves: 8 }, stopped_on: Some(Deciding { node: RecipeNodeId(MintId { ordinal: 22, digest: 16283897012923431614 }), unsettled: Undecided }) }|28.5
+   NODE 90 Some("Chamfer { di") esc_f64 {} esc_box {} part None err Some("Blend { verb: Chamfer, error: Op { site: \"surgery contact edge\", source: DescriptionUncertified { edge: Keyed(EdgeKey(17v1)), error: AnalyticRung3(Stalled { operand: Plane, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 5.5022034800696065e-9, tag: None, zero: ZeroWord(0) }), term")
+   NODE 90 Some("Place { sour") esc_f64 {} esc_box {} part None err Some("Blend { verb: Chamfer, error: Op { site: \"surgery contact edge\", source: DescriptionUncertified { edge: Keyed(EdgeKey(17v1)), error: AnalyticRung3(Stalled { operand: Plane, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 0.0, hi: 5.5022034800696065e-9, tag: None, zero: ZeroWord(0) }), term")
+RC 0
+== 91
+ROW 91|die_chamfer#v1|c1 r0 s0||1.7
+RC 0
+== 92
+ROW 92|die_chamfer#v3|c1 r0 s0||1.7
+RC 0
+== 93
+ROW 93|die_chamfer#v6|c1 r0 s0||1.7
+RC 0
+== 94
+ROW 94|die_chamfer#v8|c1 r0 s0||0.8
+RC 0
+== 95
+RC 124
+== 96
+ROW 96|die_pips#v2|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 86, digest: 4830570346228002889 }), at: Choices(Step { step: 458 }) }|4.5
+   NODE 96 Some("Subtract { f") esc_f64 {} esc_box {} part Some("1366: Some((\"curve_carrier_gap\", Zero)) | Some((\"bool_pair_gap\", Negative))") err None
+RC 0
+== 97
+ROW 97|die_pips#v7|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 86, digest: 4830570346228002889 }), at: Choices(Step { step: 458 }) }|5.2
+   NODE 97 Some("Subtract { f") esc_f64 {} esc_box {} part Some("1366: Some((\"curve_carrier_gap\", Zero)) | Some((\"bool_pair_gap\", Negative))") err None
+RC 0
+== 98
+ROW 98|die_pips#v12|c1 r0 s0||5.0
+RC 0
+== 99
+ROW 99|die_pips#v17|c1 r0 s0||3.9
+RC 0
+== 100
+ROW 100|heat_sink_fins#all11|c0 r1 s0|FlipCrossing { flipped: FlipEvidence { first: Verdict { node: RecipeNodeId(MintId { ordinal: 38, digest: 14198016005604774065 }), role: Choice, flip: VerdictFlip { predicate: "point_in_loop_arm", from: Zero, to: Positive } }, more: [], standings: {} } }|1.6
+   NODE 100 Some("Union { memb") esc_f64 {} esc_box {} part Some("13411: Some((\"point_in_loop_arm\", Zero)) | Some((\"point_in_loop_arm\", Positive))") err None
+RC 0
+== 101
+ROW 101|heat_sink_fins#v1|c1 r0 s0||2.5
+RC 0
+== 102
+ROW 102|heat_sink_fins#v4|c1 r0 s0||2.1
+RC 0
+== 103
+ROW 103|heat_sink_fins#v6|c1 r0 s0||2.0
+RC 0
+== 104
+ROW 104|heat_sink_fins#v9|c1 r0 s0||2.4
+RC 0
+== 105
+RC 124
+== 106
+ROW 106|die_tool#v4|c0 r1 s0|Parted { node: RecipeNodeId(MintId { ordinal: 150, digest: 17824715185282245729 }), at: Choices(Step { step: 2515 }) }|30.4
+   NODE 106 Some("Subtract { f") esc_f64 {} esc_box {} part Some("3291: Some((\"bool_pair_axis\", Positive)) | Some((\"bool_pair_gap\", Negative))") err None
+RC 0
+== 107
+ROW 107|die_tool#v12|c1 r0 s0||32.9
+RC 0
+== 108
+ROW 108|die_tool#v20|c1 r0 s0||27.7
+RC 0
+== 109
+ROW 109|die_tool#v28|c1 r0 s0||26.5
+RC 0
+== 110
+ROW 110|face_sketch#all19|c1 r0 s0||0.9
+RC 0
+== 111
+ROW 111|face_sketch#v2|c1 r0 s0||0.7
+RC 0
+== 112
+ROW 112|face_sketch#v7|c1 r0 s0||0.5
+RC 0
+== 113
+ROW 113|face_sketch#v11|c1 r0 s0||0.4
+RC 0
+== 114
+ROW 114|face_sketch#v16|c1 r0 s0||0.5
+RC 0
+== 115
+ROW 115|part_select#all12|c0 r8 s7|Budget { kind: Leaves { max_leaves: 8 }, stopped_on: Some(Deciding { node: RecipeNodeId(MintId { ordinal: 28, digest: 2366026802526066450 }), unsettled: Undecided }) }|1.2
+   NODE 115 Some("Split { targ") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.25e-10, hi: 1.25e-10, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 115 Some("Union { memb") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.25e-10, hi: 1.25e-10, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 115 Some("Place { sour") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.25e-10, hi: 1.25e-10, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 115 Some("Assemble { m") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -1.25e-10, hi: 1.25e-10, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+RC 0
+== 116
+ROW 116|part_select#v1|c1 r0 s0||0.8
+RC 0
+== 117
+ROW 117|part_select#v4|c0 r8 s7|FlipCrossing { flipped: FlipEvidence { first: Verdict { node: RecipeNodeId(MintId { ordinal: 28, digest: 2366026802526066450 }), role: Choice, flip: VerdictFlip { predicate: "split_join_order_u", from: Zero, to: Positive } }, more: [], standings: {} } }|3.7
+   NODE 117 Some("Split { targ") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -6.25e-11, hi: 6.25e-11, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 117 Some("Union { memb") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -6.25e-11, hi: 6.25e-11, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 117 Some("Place { sour") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -6.25e-11, hi: 6.25e-11, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+   NODE 117 Some("Assemble { m") esc_f64 {} esc_box {} part None err Some("Split(Join(OrderEscalated { decision: Points, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -6.25e-11, hi: 6.25e-11, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 5e-324, escalate: 1e-323 }, predicate: Some(\"split_join_order_u\") } }))")
+RC 0
+== 118
+ROW 118|part_select#v7|c1 r0 s0||0.8
+RC 0
+== 119
+ROW 119|part_select#v10|c1 r0 s0||0.8
+RC 0
