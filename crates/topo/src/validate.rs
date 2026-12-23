@@ -21375,8 +21375,10 @@ mod offset_fit_door_rows {
     /// none.** The saddle's fit is refused at a factor of 1, its cap
     /// reached at 1.73 ε, and answers at 2. The face then holds a
     /// certificate decided at another tolerance, so check 1 derives its
-    /// own, on the stored fit: one measurement and no search, so no cap is near it
-    /// and the door has no allowance to take. The base is drawn at the
+    /// own, on the stored fit: one measurement and no search. It refits nothing, so
+    /// no cap is near it and the door has no allowance to take. **The
+    /// verdict is that the certificate holds**: check 1 says of this body
+    /// what it says of one whose face a factor of 1 fitted. The base is drawn at the
     /// size that puts it there whatever ε the run is at, since the bound
     /// scales with the model.
     ///
@@ -21414,7 +21416,15 @@ mod offset_fit_door_rows {
                 .map(|held| (held, at))
         })
         .expect("the fit certifies at twice the target it was fitted to");
+        super::offset_read_tally::take();
         let (errors, _) = check1_of(crate::fixtures::seed_faced(slot), Some(door));
+        assert_eq!(
+            super::offset_read_tally::take(),
+            (0, 1),
+            "derived here, not read"
+        );
+        let (fitted_at_1, _) = check1::<f64>(Some(door));
+        assert_eq!(format!("{errors:?}"), format!("{fitted_at_1:?}"));
         assert!(
             !errors
                 .iter()

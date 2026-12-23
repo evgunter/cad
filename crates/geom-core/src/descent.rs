@@ -178,10 +178,16 @@ impl<T> Descent<T> {
 /// while refining still narrowed the question, so a larger allowance may
 /// answer it. The payload of [`crate::ladder::Refusal::Capped`].
 ///
-/// Made only by a [`Descent`], which holds the stall rule that speaks
-/// first ([`Descent::capped`], [`Descent::not_begun`]). A loop with
-/// neither a floor nor a stall rule cannot tell a cap from a stall, so it
-/// carries its [`RanOut`] and has no way to this type:
+/// **What the types hold:** it is made only through a [`Descent`]
+/// ([`Descent::capped`], [`Descent::not_begun`]), out of a token whose
+/// cap the call's factor reaches, and never written as a literal (below).
+///
+/// **What stays a rule for whoever writes a loop:** the `Descent` is the
+/// loop's own, fed every round's bound, with its stall asked first
+/// ([`Descent::stop`]). No type stops a loop from making a `Descent` of
+/// one round on the spot. A loop with neither a floor nor a stall rule
+/// cannot tell a cap from a stall, so it carries its [`RanOut`] and does
+/// not come here.
 ///
 /// ```compile_fail,E0451
 /// use geom_core::work::{Cap, Counted, WorkAllowance};
@@ -250,6 +256,7 @@ pub enum Stop<W> {
 mod tests {
     use super::{Descent, PATIENCE, Stop};
     use crate::work::{Allowed, Cap, Counted, WorkAllowance};
+    use core::num::NonZeroU32;
 
     fn run(bounds: &[f64]) -> (Vec<usize>, Descent<usize>) {
         let mut d = None;
@@ -323,5 +330,12 @@ mod tests {
         assert!(Descent::<()>::not_begun(unspent).is_some());
         assert_eq!(Descent::<()>::not_begun(out), None, "work was spent");
         assert_eq!(Descent::<()>::not_begun(fixed.ran_out(0)), None);
+        // The lever asks for more than the factor in force, whatever it is.
+        let at_4 = WorkAllowance::times(NonZeroU32::new(4).unwrap_or(NonZeroU32::MIN));
+        let lever = run(&[1.0]).1.capped(at_4.of(CAP).ran_out(30));
+        assert_eq!(
+            lever.map(|c| c.lever().to_string()).as_deref(),
+            Some("allow more work, with a work factor above 4")
+        );
     }
 }

@@ -133,13 +133,19 @@ Decided on the way, for the units after it:
   that refining still narrowed the bound. The fit refuses it as
   `IdleAtWall`, the kernel's limit, with the cap as a payload. The same for
   a bound that never became finite, or stopped being so.
-- **Only a `Descent` makes a `Capped`**, so a loop with no stall rule cannot
-  claim one (unit 5 gives those loops a rule first).
+- **A `Capped` comes out of a `Descent` and a token whose cap the factor
+  reaches**, and is never a literal. That the `Descent` is the loop's own,
+  with its stall asked first, is a rule for whoever writes the loop: a
+  `Descent` of one round made on the spot would claim one too. A loop with
+  no stall rule gets one first (unit 5).
 - **A stored refusal is never served across factors.** A prior serves no
   refusal, and a drive's store is of the factor that it was filled at. A
   build of record that was refused at a smaller factor than the run's is
   not that run's record.
-- **At rest there is no search to cap**, so the checks take no factor.
+- **A fitted face is measured at rest, not fitted again**, so its check
+  takes no factor. That is the fit alone: the injectivity question and the
+  clearance walk are asked at rest too, each with a pair budget of its own
+  that a later unit takes up.
 - `bisect::Budget` stays (unit 6): its loops have no stall rule to speak
   before it.
 
@@ -153,7 +159,6 @@ Measured, for whoever sizes the caps:
 - No document was found whose shell is refused at the fit's cap and then
   built at a larger factor. Eight lofts whose walls fit at 2 were tried, and
   each stops at a section of the fitted walls instead
-  (`FootPointInconclusive` or `PairBoundaryUnresolved`), as does one that
-  fits at 1 (the square turned by 0.45). So the factor is not the cause,
-  and `work/ssiedge/plane-nurbs-certificate-refuses-at-rest-rows-of-lofts-and-sweeps.md`
-  is the nearest row.
+  (`FootPointInconclusive` or `PairBoundaryUnresolved`), as do two that fit
+  at 1. So the factor is not the cause:
+  `work/shell/a-shelled-loft-stops-at-a-section-of-its-fitted-walls.md`.

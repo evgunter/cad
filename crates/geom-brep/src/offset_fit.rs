@@ -916,7 +916,7 @@ impl OffsetFitError {
             } => write!(
                 f,
                 "the offset surface's fit reached its limit of {} {} with its last refinement \
-                 no better than the one before, and its best certified error was {best} m \
+                 no better than the one before and its strongest not tried, and its best certified error was {best} m \
                  against a tolerance of {tolerance} m. Recourse: loosen the tolerance to \
                  {best} m or more, {KERNEL_LIMIT_LAST_RESORT}",
                 out.allowed(),
