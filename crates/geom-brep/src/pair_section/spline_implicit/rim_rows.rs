@@ -396,6 +396,36 @@ fn a_rim_tangent_to_a_shallow_wall_certifies() {
     }
 }
 
+/// **Which side of its partner a rim stands off, under ε, does not turn
+/// its verdict** (C2), on every kind of partner: 0.3, 0.6 and 0.9 ε, along
+/// the whole rim or toward its far end alone, on a wall tangent at the
+/// rim's start and rising to 45°, and on one crossing all along. Each
+/// certifies, as with no offset; only the ring's tube, at 1e-6, is refused
+/// with none, and then at every offset. Red on the cone and the ring
+/// against a side's distance read over the whole row at once, whose
+/// control box reaches the partner's axis.
+#[test]
+fn neither_side_of_a_partner_splits_from_the_other() {
+    let (eps, at_rest) = (band().zero(), RigidMotion::identity());
+    for rim in every_rim() {
+        let bounded = rim.what != "the torus" || eps < 1e-7;
+        for lean in [from_the_start(5.0 * LEAN), [LEAN; 3]] {
+            for k in [0.0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9] {
+                for o in [[k * eps; 3], [0.0, 0.0, k * eps]] {
+                    let wall = standing_off(&rim, [0, 1, 2].map(|i| lean[i] + o[i]), o);
+                    let got = read_wall(&rim, &wall, &at_rest);
+                    let what = rim.what;
+                    assert_eq!(
+                        got.is_ok(),
+                        bounded,
+                        "{what}, lean {lean:?}, {o:?} off: {got:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// **A rim within ε of its partner certifies on either side of it, up to
 /// the end it is tangent at** (C2): the wall stands off the partner by up
 /// to 0.9 ε, along the whole rim or toward its far end alone, and the
