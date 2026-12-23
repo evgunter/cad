@@ -97,8 +97,7 @@ pub(crate) struct FloorRows {
     /// A spiric or spline edge's.
     pub(crate) ball: &'static str,
 }
-/// A carrier's singular set: a cone's apex, or the plane through it
-/// square to the axis; a torus's axis.
+/// A carrier's singular set: a cone's apex; a torus's axis.
 const CELL_REGION_SINGULAR: &str = "cell_region_singular_gap";
 
 /// What [`cell_region`] says about one cell of a face's carrier.
@@ -298,14 +297,16 @@ fn place<T: geom_brep::ScalarLanes>(
 /// place for the band's zero below its top, which no decision of a
 /// centre so placed reads.
 ///
-/// A chart's singular point is no reason for `band` where the door reads
-/// none near the centre. A sphere's region is read in space, a pole a
-/// point like any other. A ring torus stays off its axis. A cone's door
-/// reads the apex by decisions of its own (which nappe a point is on,
-/// whether it is the apex), but both callers clear the apex at `band`
-/// first, so each falls as at `band`. A spindle sheet, whose door leaves
-/// a point near its axis unread, and a spline with a collapsed side are
-/// placed at `band` ([`placed_at_the_band`]).
+/// A chart's singular point is no reason for `band` on a sphere, whose
+/// region is read in space, a ring torus, which stays off its axis, or a
+/// cone, whose apex both callers clear at `band` first. A cone's door also
+/// reads which nappe the centre is on, by the sign of its height over the
+/// apex, which on a flat cone may lie in `band` far from the apex. The
+/// centre lies on the carrier, so past any rounding that sign is the nappe,
+/// and the band's bottom is half an edge's certified error, never under
+/// half the `ε` it was certified at. An edge's nappe is read past the
+/// band's top, no less than the edge's own distance from the carrier. The
+/// other carriers are [`placed_at_the_band`].
 fn placement_band<T: geom_core::Real>(
     surface: &Surface<T>,
     boundary: &[BoundaryStop],
@@ -707,6 +708,11 @@ fn clear_of_boundary(stops: &[BoundaryStop], ball: Ball, band: Band) -> bool {
 /// below, less that distance.
 const CELL_REGION_NEAR: &str = "cell_region_near_gap";
 
+/// A cone's apex plane, through the apex square to the axis, read against
+/// a piece ([`cuts_in_one_piece`]): metres from the piece to the plane,
+/// from below, less the set's reach.
+const CELL_REGION_APEX_PLANE: &str = "cell_region_apex_plane_gap";
+
 /// **The cuts a stop's near run may spend** ([`near_region_lifted`]'s
 /// step 1): each stop's distance to the piece is refined until its low
 /// end clears the stop or these are spent, and the first stop that does
@@ -765,12 +771,12 @@ pub(crate) fn one_disc_radius(surface: &Surface<Interval>) -> Option<f64> {
 /// points** ([`Near`]'s premise), so that a set clear of the trim lies on
 /// one side of it.
 ///
-/// - **A plane, a cylinder, a sphere, a ring torus**: `within` is under a
-///   quarter of the carrier's reach ([`one_disc_radius`]), and the cut is
-///   one disc. These carriers are smooth throughout. A sphere's pole is a
-///   singular point of its chart alone. A ring torus's axis is no nearer
-///   the torus than its reach, `min(r, R − r)`, so no ball read comes
-///   near it.
+/// - **A plane, a cylinder, a sphere, a ring torus**: any ball does. The
+///   distance from a point has no local minimum on the carrier but its
+///   least, taken at a point, on a circle or on the whole sphere, and each
+///   piece of a cut holds a local minimum. So none of them needs the check
+///   that `within` is under a quarter of the reach ([`one_disc_radius`]):
+///   it only leaves some sets undecided.
 /// - **A cone**, which has no reach at its apex: the piece is decided
 ///   farther than `within`, past the band, from the plane through the
 ///   apex square to the axis. No ball then meets that plane, so each lies
@@ -798,7 +804,7 @@ fn cuts_in_one_piece(
     surface
         .frame()
         .and_then(|frame| piece_off_plane((frame.origin(), frame.axis_unit()), piece))
-        .is_some_and(|height| clear_at_band(CELL_REGION_SINGULAR, height, radius, band))
+        .is_some_and(|height| clear_at_band(CELL_REGION_APEX_PLANE, height, radius, band))
 }
 
 /// **Where a set of a face's carrier read about a piece lies** ([`Near`]):

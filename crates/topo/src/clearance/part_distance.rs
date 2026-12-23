@@ -504,12 +504,10 @@ fn by_placement(
 
 /// **The station of a face's chart under `p`**: the foot of `p` on the
 /// carrier (`chart_point`), read as one place of the chart. `None` where
-/// the foot does not read or lies on the chart's singular set, but at a
-/// sphere's pole. Within the band of a pole the chart's azimuth is no
-/// reading (its enclosure may hold the whole turn), so a sphere's is read
-/// here off the foot's direction about the axis, at its middle and scaled
-/// to a unit. It is a place, and nothing is owed it: each reader takes
-/// the station's own distance.
+/// the foot does not read or lies on the chart's singular set. At a
+/// sphere's pole, where the chart's azimuth may be the whole turn, it is
+/// read off the foot's direction about the axis at its middle: only a
+/// place, whose own distance each reader takes.
 fn foot_station(
     surface: &geom::Surface<Interval>,
     p: Point3<Interval>,
@@ -2870,39 +2868,18 @@ pub(super) mod rows {
         ) -> R,
     ) -> R {
         use super::super::{
-            FaceRead, LocalMemo, RegionAnswer, RegionAsk, RegionMemo, Regions, Which, part_gap,
-            window_of,
+            FaceRead, LocalMemo, RegionAsk, RegionMemo, Regions, Which, answer, window_of,
         };
         let Ok(w) = window_of(body, face, Which::Second, motion) else {
             panic!("the face's window reads");
         };
         let mut memo = RegionMemo::at(band);
         let mut locals = LocalMemo::default();
-        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| match ask {
-            RegionAsk::Cell(cell) => RegionAnswer::Cell(memo.ask(of.side_b, 0, &w, cell)),
-            RegionAsk::Station(uv) => RegionAnswer::Station(memo.station(of.side_b, 0, &w, uv)),
-            RegionAsk::Near(near, uv) => RegionAnswer::Cell(memo.near(of.side_b, 0, &w, &near, uv)),
-            RegionAsk::Part(cell, enc, band) => {
-                RegionAnswer::Part(part_gap(&mut locals, (of.side_b, 0), &w, cell, enc, band))
-            }
+        let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+            answer((&mut memo, &mut locals), (of.side_b, 0), &w, ask)
         };
         let keyed = crate::injective::near_run::Keyed::of(&w.boundary);
         f(&w.face_read(true), &keyed, &mut Regions { read: &mut read })
-    }
-
-    /// The head of `carrier` from the start of `span` against `face`, at
-    /// the head's level.
-    pub(crate) fn head_of(
-        body: &crate::Body<f64>,
-        face: crate::FaceKey,
-        carrier: &Curve3<Interval>,
-        span: (f64, f64),
-        band: geom_core::Band,
-    ) -> super::Within {
-        on_body(body, face, None, band, |w, boundary, regions| {
-            let level = super::head_level(band);
-            super::within_band_from(carrier, span, false, w, boundary, regions, level, band)
-        })
     }
 
     /// **A piece whose distance to the carrier does not certify has none**
