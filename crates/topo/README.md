@@ -131,8 +131,10 @@ Each boundary between classes is a decision at a stated order: the angle
 at the first, the curvature at the second. Whether the two are one
 surface is not read order by order: the carrier ladder decides it (C2).
 Nothing is classed by being near. *Not yet*: whether the gap takes both
-signs is not tested over all directions. A crossing touch that shows
-only away from the direction sampled is missed.
+signs is not tested over all directions. A crossing touch that showed
+only away from the direction sampled would be missed, though no case
+built today is known to reach that
+(`work/censusread/a-touch-is-not-tested-for-a-crossing-in-every-direction.md`).
 
 **C2 — Contact over an area is contact on one surface.** Two analytic
 surfaces that agree over an area, however small, are one surface. So the
@@ -402,8 +404,10 @@ boolean.
 
 **C8 — Each case not built refuses by its own name**, so that building
 one retires one refusal. *Not yet*: seeing that a spline and an analytic
-surface are one surface. Whether a joint can *move* is not asked here,
-since a record is about geometry.
+surface are one surface
+(`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).
+Whether a joint can *move* is not asked here, since a record is about
+geometry.
 
 
 ## The body, its operators and its tiers
@@ -669,8 +673,6 @@ argument.
 (`work/embedgate/the-at-rest-gate-certifies-embedding.md`). A finish
 does not carry its facts over
 (`work/embedgate/a-finish-carries-the-embedding-facts-of-unchanged-face-pairs.md`).
-A finish does not carry its facts over
-(`work/embedgate/a-finish-carries-the-embedding-facts-of-unchanged-face-pairs.md`).
 Nor is a solid placed outside another (C2).
 
 **Everything is decided at the one band, and nothing that tier 3 decided
@@ -689,8 +691,13 @@ still do:
   head is within the band plus ε of the other face all along, and the
   rest is more than the band from it. Nothing asks where one becomes the
   other, because the distance there is the band itself, which cannot be
-  decided. An edge that is all head refuses. If the census reads it as
-  lying in the other face, it is a contact, and needs a record.
+  decided. A head has no greatest length, and how low it runs is not
+  asked: the pair's proof shows that the edge does not meet the face
+  there, and the rest shows that it gets clear. An edge that is all head
+  refuses. If the census reads it as lying in the other face, it is a
+  contact, and needs a record. *Not yet*: the rest is not asked, so an edge
+  that leaves and comes back within the band is not refused for it
+  (`work/embed/the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band.md`).
 - **Neither face is wholly within the band of the other.** One point
   clear of it shows that.
 
@@ -700,9 +707,10 @@ surface run on. It is refined until it answers.
 **A pair of small cells is certified, shown to cross, or split.**
 
 - *Certified*: they meet only on what they share. No length gates the
-  proof. It stands on signs, read off their enclosures, and on distances
-  within ε beside the shared part, and on distances past the band that
-  stand a piece clear of a separator.
+  proof, and no rate in it is multiplied by a length. It
+  stands on signs, read off their enclosures, and on distances within ε
+  beside the shared part, and on distances past the band that stand a
+  piece clear of a separator.
 - *Shown to cross*: one cell has a point clear of the other surface on
   each side, joined by a path inside its face, and that path can only
   meet the surface inside the other face and off what the two share.
@@ -727,7 +735,8 @@ it.
   first derivative left over)² ÷ (2 × the least second derivative).
 - The error of the shared vertex or edge itself is held within ε
   separately.
-- Orders one and two are read. *Not yet*: a contact of order three.
+- Orders one and two are read. *Not yet*: a contact of order three
+  (`work/embedcorner/a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair.md`).
 
 **Whose tangency is it?**
 
@@ -775,7 +784,8 @@ census runs. The geometry agreeing with itself is no backing.
 faces have no one chart, and a planar pair is read in the plane of
 either (C3), certified within ε over its own extent. A cylinder pair has
 the like. *Not yet*: sphere, cone and torus pairs, which refuse
-`ChartDivergence`.
+`ChartDivergence`
+(`work/boxfinish/a-sphere-cone-or-torus-pair-under-two-keys-has-no-chart-authority-every-scalar-asks.md`).
 
 **Between two copies**, a touch that no record backs is no error. The
 census records it, and the `unproven-coincidence` check reports it. A

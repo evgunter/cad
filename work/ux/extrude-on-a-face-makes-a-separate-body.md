@@ -1,14 +1,21 @@
 ---
 id: extrude-on-a-face-makes-a-separate-body
 kind: issue
-title: extruding a profile drawn on a face makes a separate body; joining it is a three-step detour that leaves a hidden node selected
-status: open
+title: after extruding on a face, the GUI makes a person do by hand what it already knows: re-pick both bodies to join them, and find the result
+status: dispatched
 opened: 2026-12-11
-priority: P2
+priority: P1
 cost: M
+branch: ux/open-on-the-selection
 ---
 
 ## Finding
+
+**Two bodies is the design, and stays.** An extrude makes its own body,
+and joining is its own operation; the document has many bodies and spaces
+on purpose. What the GUI owes is to make that seamless (clarified in
+chat, 2026-12-23), so no change to what an extrude makes, or default
+join, is on the table here.
 
 Driven: plate → `New profile on a face…` → top face → circle →
 `Extrude`. The boss is its own body; there is no add/join choice on the
@@ -18,9 +25,16 @@ After `Commit boolean` the selection stays on "the end cap of Extrude 2",
 now "is not drawn: an operation reads it as a body"; `Union 1` is not
 selected and is off the graph strip. Focus lands on `Pattern tool…`.
 
-Design question: whether an extrude on a face of a body offers (or
-defaults to) joining that body. Smaller fixes: the Boolean tool seeds its
-picks from the selection; a commit selects the node it made.
+## The fixes
+
+- The Boolean, Loft and Pattern tools open with the selection as their
+  first pick.
+- With an extrude drawn on another body's face selected, the Boolean tool
+  also offers that body as the second pick: the document already says
+  which one it stands on.
+- A commit selects the node it made, on the graph strip and in the
+  viewport.
+- Focus stays with the tool the person used, not on `Pattern tool…`.
 
 ## Evidence: the loft and pattern tools do not seed either (exploratory drive 2, 2026-12-13)
 
@@ -31,3 +45,5 @@ for the pattern). After `Commit pattern` and `Commit boolean` the
 selection stays on the pin's face, as after the boolean here. Steps in
 `a-loft-between-a-rectangle-and-a-circle-refuses` and
 `the-pattern-tool-asks-nothing`.
+
+- 2026-12-23 — Re-titled and banded P1 on request in chat. The design question of an extrude that joins by default is withdrawn, per the note at the top.
