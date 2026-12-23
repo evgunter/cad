@@ -982,8 +982,9 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
 }
 
 /// **A trim whose ring is undecided says so on the record**
-/// ([`Trim::with_rings`]): a ring starting on the outer loop's edge, and
-/// one starting in band of it, each leave one escalation.
+/// ([`Trim::with_rings`]): a ring starting on the outer loop's edge, one
+/// starting in band of it, and one starting off the chart, where the
+/// reading meets no margin, each leave one escalation.
 #[test]
 fn a_trims_undecided_ring_is_on_the_record() {
     let b = band();
@@ -1018,6 +1019,9 @@ fn a_trims_undecided_ring_is_on_the_record() {
     };
     assert_eq!(raised(0.3), (true, 0), "inside");
     assert_eq!(raised(0.2), (false, 1), "on the edge");
+    // Off the chart no window is read, so no margin is met: the ring's own
+    // unread clearance is what the record holds.
+    assert_eq!(raised(5.0), (false, 1), "off the chart");
     assert_eq!(
         raised(0.2 + 0.25 * b.escalate()),
         (false, 1),
