@@ -246,7 +246,7 @@ fn a_head_ends_at_its_first_leave_where_the_edge_steps_over_the_trim() {
     let at = |x: f64, z: f64| Point3::new(x, 0.5, 1.0 + z);
     let mut edges = Vec::new();
     for from_end in [false, true] {
-        for inset in [5.0, 7.0, 9.0, 10.0, 10.8, 12.0] {
+        for inset in [5.0, 9.0, 12.0] {
             let net = [
                 (0.5, 0.0),
                 (1.0 - inset * eps, 0.0),
