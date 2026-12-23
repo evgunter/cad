@@ -507,7 +507,7 @@ impl Bench {
             Question::OwnSpace(placement) => {
                 Answered::OwnSpace(placement, self.own_space(placement, press))
             }
-            Question::IntoWorld => Answered::IntoWorld(self.into_world_label()),
+            Question::IntoWorld => Answered::IntoWorld(self.world_label()),
             Question::Act(asked) => {
                 let does = self.does(&asked.0, asked.1, press);
                 Answered::Act(asked, does)
@@ -660,7 +660,7 @@ impl Bench {
     /// **What one press brings into the world for a product reading
     /// bodies outside it**, as its control names it, or the refusal in
     /// words where a body has no way there.
-    fn into_world_label(&self) -> Result<String, String> {
+    fn world_label(&self) -> Result<String, String> {
         let doc = &*self.doc;
         let strays = world::strays(doc);
         let mut brought: Vec<VarId> = Vec::new();
@@ -1040,7 +1040,7 @@ impl DocSession {
     /// What the trial of `op` found. One the last run's trial found not
     /// to do it stays undrawn until this one's says otherwise.
     fn found(&self, op: &SessionOp, answers: Option<Answers>) -> Found {
-        let asked = (op.clone(), answers);
+        let asked = (Box::new(op.clone()), answers);
         let question = || Question::Act(asked.clone());
         match self.tried(&self.asked, &asked, question, false) {
             Settled {

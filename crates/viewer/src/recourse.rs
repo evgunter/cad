@@ -435,7 +435,7 @@ pub type BodyAsked = (RecipeNodeId, Option<u32>);
 
 /// An act, and the failure it is offered for: `None` asks only whether it
 /// lands.
-pub type ActAsked = (SessionOp, Option<Answers>);
+pub type ActAsked = (Box<SessionOp>, Option<Answers>);
 
 /// **A question about an act not yet pressed**, answered by trying it on
 /// a scratch copy of the landed document
