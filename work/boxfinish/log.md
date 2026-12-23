@@ -5675,3 +5675,8 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
   - With both, all six tube documents certify in one leaf at ±ε/16, in 5 to 24 s against main's 4 to 19 s.
   - The pin turned about x is the same cause, and its row folds into this unit. **Owed before the freeze:** why nothing escalates at ±1e-5 where ±1e-6 does. ±1e-4 on a tube is refused by its own door, on main too.
 - Correction to the class noted at 02:35Z: the end run is not the on-carrier gap's class. There the zero IS the answer; here it is never needed.
+- 2026-12-23 03:05Z: **The on-carrier gap traced: no searched foot, and both rows' premise was wrong.** A line's or circle's closed foot has reach 0, and `Foot::gap_reading` subtracts that 0 as an unknown at `Sym` (`Allowance::apply` lifts every `f64` bound through `from_computed`), so an exact zero is read off the operation-by-operation interval. Measured on main, red at ±1e-6 with no deletion. **Two PRs approved:**
+  - **A:** a closed foot carries no bound. Single FULL, M. Blocks the deletion.
+  - **B:** an allowance's bound is read at its number, through `from_place`'s node. It changes every bounded margin at `Sym` over a box, so dual, M, and time is part of its bar. **No Ev:** E12 has the door give nothing only for a value found by iteration, which a bound is not, so today's decline falls short of ratified text and nothing ratified changes. DL5.2 is not edited. It answers the `Allowance::apply` item on SCALAR's `bounds-re-enter-t-through-from-computed-with-no-row`.
+  - CLASS (measured once, else inferred): any margin with a bound loses the read door over a box. `section_site_foot_along` is the die's next stop.
+  - **Open:** whether either reaches `kitchen_sink`'s seven, whose point is itself found by a search.
