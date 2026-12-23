@@ -296,8 +296,8 @@ fn the_off_ray_message_names_the_intent_and_the_miss() {
 
 /// **The two in-band escalations lead with the geometry, and offer the
 /// tolerance only conditionally.** A target `1.5ε` off the run's line
-/// escalates on `path_continuation_target_offset`, and a `line(3ε)` leg
-/// on `path_leg_length`. Each recourse is the authored data's (move the
+/// escalates on `profile::Gate::PathContinuationTargetOffset`, and a `line(3ε)` leg
+/// on `profile::Gate::PathLegLength`. Each recourse is the authored data's (move the
 /// target onto the run's line, author a longer leg); both margins are
 /// sizes, so each adds the conditional, valued tighten where a run
 /// admits a smaller ε that decides it, the floor note where none does,
@@ -321,11 +321,15 @@ fn the_in_band_continuation_escalations_offer_only_a_conditional_tighten() {
         .expect_err("a leg in band of zero");
     for (want, recourse, err) in [
         (
-            "path_continuation_target_offset",
+            profile::Gate::PathContinuationTargetOffset.key(),
             "move the target onto the run's line",
             off,
         ),
-        ("path_leg_length", "author a longer leg", short),
+        (
+            profile::Gate::PathLegLength.key(),
+            "author a longer leg",
+            short,
+        ),
     ] {
         let msg = err.to_string();
         assert!(format!("{err:?}").contains(want), "{err:?}");
@@ -542,7 +546,7 @@ fn run_through(
 /// chain) is read against `y = 0` throughout:
 /// - the first leg's `0.5·ε` passes;
 /// - the run refuses by the third leg, `1.5·ε` off, in band:
-///   `Escalated` on `path_continuation_target_offset`, not a silent
+///   `Escalated` on `profile::Gate::PathContinuationTargetOffset`, not a silent
 ///   accept (the second, `1.0·ε`, sits on the zero edge, where rounding
 ///   lands either side, so it is not pinned);
 /// - the target the twenty-first leg would aim at, `10.5·ε` off at
@@ -558,9 +562,8 @@ fn a_runs_misses_are_read_against_its_own_line_and_never_sum() {
     let bias = 0.5 * eps;
     let ys: Vec<f64> = (1..=40).map(|k| k as f64 * bias).collect();
     match run_through(&ys, t) {
-        Err((leg, PathError::Escalated { source, .. }))
-            if (1..=2).contains(&leg)
-                && source.predicate == Some("path_continuation_target_offset") => {}
+        Err((leg, PathError::Escalated { gate, .. }))
+            if (1..=2).contains(&leg) && gate == profile::Gate::PathContinuationTargetOffset => {}
         Err((leg, e)) => panic!("leg {leg} refused, but not as the in-band run: {e:?}"),
         Ok(_) => panic!("a run biased past its band was accepted"),
     }
@@ -646,8 +649,10 @@ fn straight_legs_off_a_run_keep_it() {
     let eps = t.eps();
     let miss = 0.6 * eps;
     let in_band = |r: Result<_, PathError<f64>>, what: &str| match r {
-        Err(PathError::Escalated { source, .. })
-            if source.predicate == Some("path_continuation_target_offset") => {}
+        Err(PathError::Escalated {
+            gate: profile::Gate::PathContinuationTargetOffset,
+            ..
+        }) => {}
         Err(e) => panic!("{what}: refused, but not in band of the run's line: {e:?}"),
         Ok(_) => panic!("{what}: read against the leg's own end, not the run's line"),
     };

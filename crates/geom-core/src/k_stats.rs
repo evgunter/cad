@@ -543,7 +543,7 @@ fn classify_by(
     // the unnamed default and never charged to whichever predicate
     // happened to classify last. M10-8's shape report was charging each
     // replay's first decisions to the previous replay's last predicate
-    // until this was scoped (`assert_bound` read 9 decisions for 1).
+    // until this was scoped (`AssertionRead::Bound` read 9 decisions for 1).
     let prev = CURRENT.with(|c| c.replace(name));
     let outcome = read().map_err(|e| e.with_predicate(name));
     CURRENT.with(|c| c.set(prev));

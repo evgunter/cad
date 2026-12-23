@@ -2094,13 +2094,14 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             }
         };
-        chords.push(TrimChord {
+        let chord = TrimChord {
             a,
             b,
             piece,
             forward: le.forward,
             env: ring(chord_envelope(cache)),
-        });
+        };
+        chords.push(quad::trim_past_seam(chord, payload, band)?);
     }
     // **One bracket per shared vertex.** Two consecutive half-edges
     // meet at a vertex, and each reads it through its OWN pcurve —

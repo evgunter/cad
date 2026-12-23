@@ -1104,7 +1104,7 @@ impl<T> AssertionVerdict<T> {
 }
 
 /// **The comparison an assertion makes**, decided through the one
-/// `k_stats` funnel under the `assert_bound` predicate name, in the
+/// `k_stats` funnel under [`AssertionRead::Bound`], in the
 /// MEASURE's own dimension.
 ///
 /// `AtLeast` and `AtMost` are claims on a bound (DESIGN
@@ -1137,26 +1137,35 @@ pub(crate) fn decide_assertion<T: Decide>(
 ) -> AssertionVerdict<T> {
     use geom_core::k_stats::{Kept, decide_bound_flagged, decide_flagged};
     let claim = |within: T| {
-        decide_bound_flagged(ASSERT_BOUND, within, band, "F16").map(|kept| kept == Kept::Holds)
+        decide_bound_flagged(AssertionRead::Bound, within, band, "F16")
+            .map(|kept| kept == Kept::Holds)
     };
     let holds = match relation {
         AssertionRelation::AtLeast => claim(measured - bound),
         AssertionRelation::AtMost => claim(bound - measured),
-        AssertionRelation::Equal => decide_flagged(ASSERT_BOUND, measured - bound, band, "F16")
-            .map(|sign| sign == geom_core::Sign::Zero),
+        AssertionRelation::Equal => {
+            decide_flagged(AssertionRead::Bound, measured - bound, band, "F16")
+                .map(|sign| sign == geom_core::Sign::Zero)
+        }
     };
     match holds {
         Ok(true) => AssertionVerdict::Holds { measured, bound },
         Ok(false) => AssertionVerdict::Violated { measured, bound },
         Err(cause) => AssertionVerdict::Unevaluated {
-            reason: UnevaluatedReason::Indeterminate { cause },
+            reason: UnevaluatedReason::Indeterminate {
+                cause: cause.erased(),
+            },
         },
     }
 }
 
-/// The funnel site name of the assertion comparison. A roster carrier
-/// (`docs/K-REPORT.md`) rather than a literal at the decide site.
-pub const ASSERT_BOUND: &str = "assert_bound";
+geom_core::decisions! {
+    /// **What an assertion decides.**
+    pub enum AssertionRead {
+        /// Which side of its bound the measured value lies.
+        Bound,
+    }
+}
 
 /// **The assertion's own decision**, as the one ending table reads it
 /// (D4 ¶1 (i)): BOTH definite answers are verdicts, so the only refused

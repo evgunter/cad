@@ -235,8 +235,8 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
     assert_eq!(
         sliver.to_string(),
         "the separation of face FaceKey(null) of the first side and face FaceKey(null) of the \
-         second side sits wholly inside clearance_margin's ambiguity band, so no refinement can \
-         decide it"
+         second side is past its bound by a length wholly inside clearance_margin's ambiguity \
+         band, so no refinement can decide it"
     );
     assert_eq!(
         sliver.payload(),
