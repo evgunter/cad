@@ -47,3 +47,17 @@ tangent to it there is
 `embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`'s
 shape. So this row is that row's ground first: decide there whether
 the pair parts at all before a two-sided zero is built.
+
+## Correction and what reads it (2026-12-23)
+
+The `1.5e-11` above is the strip's distance to the whole cylinder. The
+partner face is the rest of the turn, not the short piece over the strip, so
+the strip is clear of it but at the two shared edges, and leaves each at
+nearly a straight angle. No two-sided zero is needed: near one edge alone the
+strip is a strip's middle, on that edge and capped at the other, and the
+pair is parted there. `injective::parted_at_one_edge` asks so
+(`embedgate/two-shared-sides`).
+
+That passes the tests' operand. The bodies the tests build from it still
+refuse, on other pairs not yet traced: `7v1`/`8v1`, `11v1`/`12v1`,
+`12v1`/`13v1`, `9v3`/`12v1`.

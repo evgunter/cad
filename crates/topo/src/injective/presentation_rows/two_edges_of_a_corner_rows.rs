@@ -1,0 +1,263 @@
+//! **Two faces of one cylinder sharing a ruling and a rim's arc that meet at
+//! a corner** ([`parted_at_one_edge`]): a patch in a quarter of the vertex's
+//! chart, and a wall over the other three, which runs round the patch's
+//! corner. Each face lies on the other's carrier, and no plane holds both
+//! shared edges.
+
+use super::*;
+
+type P = (f64, f64);
+type Cell = (P, P);
+
+/// How far the faces run from the corner, which is at `(0, 0)`.
+const FAR: f64 = 0.4;
+
+/// The shared ruling `u = 0` below the corner, and the shared arc `v = 0`
+/// past it.
+const RULING: u64 = 1;
+const ARC: u64 = 2;
+/// The corner.
+const V: u64 = 1;
+
+/// A face of [`cylinder`] on the chart polygon `pts`, its loop
+/// counter-clockwise: each side a ruling or a parallel's arc, `keys` its
+/// edges' keys, the side `k` from `pts[k]`, and `names` its corners' keys.
+fn wall(pts: &[P], keys: &[u64], names: &[u64]) -> Boundary {
+    let n = pts.len();
+    let edges = (0..n)
+        .map(|k| {
+            let (a, b) = (pts[k], pts[(k + 1) % n]);
+            let ends = [names[k], names[(k + 1) % n]];
+            let ruling = a.0 == b.0;
+            // Stored up its axis, and used down it where the loop runs so.
+            let (from, to) = if ruling { (a.1, b.1) } else { (a.0, b.0) };
+            let plus = from < to;
+            let (lo, hi) = (from.min(to), from.max(to));
+            let carrier = if ruling {
+                Curve3::line(on_cyl(a.0, 0.0), geom_core::UnitVec3::exact_z())
+            } else {
+                Curve3::circle(
+                    Point3::new(iv0(0.0), iv0(0.0), iv0(a.1)),
+                    ez(),
+                    geom_core::Size::fixture(iv0(1.0)),
+                    ex(),
+                )
+            };
+            let up = |[x, y]: [u64; 2]| if plus { [x, y] } else { [y, x] };
+            Rim {
+                key: edge(keys[k]),
+                arc: Some((carrier, (iv0(lo), iv0(hi)))),
+                ends: up(ends).map(vertex),
+                uses: vec![Use {
+                    plus,
+                    image: Some(if plus { [p2(a), p2(b)] } else { [p2(b), p2(a)] }),
+                    iso: Some(Iso {
+                        held: if ruling { Axis::U } else { Axis::V },
+                        at: iv0(if ruling { a.0 } else { a.1 }),
+                        full: false,
+                    }),
+                    curve: None,
+                }],
+                ..Rim::bare()
+            }
+        })
+        .collect();
+    let span = |f: fn(&P) -> f64| {
+        pts.iter()
+            .map(f)
+            .fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)))
+    };
+    let shared: Vec<VertexKey> = names
+        .iter()
+        .copied()
+        .filter(|&k| k <= 3)
+        .map(vertex)
+        .collect();
+    Boundary {
+        sense: geom_brep::FaceSense::ALONG,
+        edges,
+        vertices: names
+            .iter()
+            .zip(pts)
+            .map(|(&k, &(u, v))| (vertex(k), on_cyl(u, v)))
+            .collect(),
+        extent: Some([span(|p| p.0), span(|p| p.1)]),
+        walk: Some(Walk::ringless((0..n).map(|i| (i, true)).collect())),
+        ..Boundary::default()
+    }
+    .with_runs()
+    .with_vertex_runs(&shared)
+    .with_class(edge(RULING), crate::EdgeClass::Seam)
+    .with_class(edge(ARC), crate::EdgeClass::Seam)
+}
+
+/// The patch below the arc and past the ruling: `u > 0`, `v < 0`.
+fn patch() -> Boundary {
+    wall(
+        &[(0.0, 0.0), (0.0, -FAR), (FAR, -FAR), (FAR, 0.0)],
+        &[RULING, 10, 11, ARC],
+        &[V, 2, 12, 3],
+    )
+}
+
+/// The wall round it: every other quarter about the corner.
+fn round() -> Boundary {
+    wall(
+        &[
+            (0.0, -FAR),
+            (0.0, 0.0),
+            (FAR, 0.0),
+            (FAR, FAR),
+            (-FAR, FAR),
+            (-FAR, -FAR),
+        ],
+        &[RULING, ARC, 20, 21, 22, 23],
+        &[2, V, 3, 21, 22, 23],
+    )
+}
+
+/// `(a, b)` in their cells near `at` of the two shared edges and the corner,
+/// in both orders: whether one edge alone parts them, and the pair's answer.
+fn asked(
+    (a, ca): (&Boundary, Cell),
+    (b, cb): (&Boundary, Cell),
+    at: &[u64],
+) -> [(bool, Outcome); 2] {
+    let s = cylinder();
+    let own = [a, b].map(|f| {
+        let slot = |k: u64| f.index(edge(k)).expect("a shared edge");
+        Local {
+            edges: vec![slot(RULING), slot(ARC)],
+            vertices: vec![vertex(V)],
+        }
+    });
+    let piece = |n: u64, boundary, (u, v): Cell, local| Piece {
+        toward: None,
+        face: face(n),
+        surface: &s,
+        whole: false,
+        boundary,
+        u,
+        v,
+        local,
+        ball: chart_ball(&s, u, v),
+    };
+    let (x, y) = (piece(1, a, ca, &own[0]), piece(2, b, cb, &own[1]));
+    let ask = |x: &Piece<'_>, y: &Piece<'_>| {
+        let slot = |p: &Piece<'_>, k: u64| p.boundary.index(edge(k)).expect("a shared edge");
+        let near = Near {
+            edges: at.iter().map(|&k| (slot(x, k), slot(y, k))).collect(),
+            vertices: vec![vertex(V)],
+        };
+        let fresh = (FacePoses::default(), FacePoses::default());
+        let alone = parted_at_one_edge(x, y, &near, band(), (&fresh.0, &fresh.1)).is_some();
+        (alone, certify_pair(x, y, &near, band()))
+    };
+    [ask(&x, &y), ask(&y, &x)]
+}
+
+const BOTH: [u64; 2] = [RULING, ARC];
+
+fn certified(got: &Outcome) -> bool {
+    matches!(got, Outcome::Certified { .. })
+}
+
+/// **Cells that meet along one of a corner's two shared edges are parted
+/// there**: the patch's cell at the corner against the wall's cell across
+/// the ruling, and against its cell across the arc, from a tenth of the face
+/// down to thirty ε. Red where the pair is asked near both edges alone, or
+/// where edges that share an end are left out.
+#[test]
+fn two_faces_of_one_cylinder_are_parted_at_the_edge_their_cells_meet_on() {
+    let (patch, round) = (patch(), round());
+    for s in [4e-2, 1e-3, 1e-5, 30.0 * Tol::witness().eps()] {
+        let mine = ((0.0, s), (-s, 0.0));
+        for (across, theirs) in [
+            ("the ruling", ((-s, 0.0), (-s, 0.0))),
+            ("the arc", ((0.0, s), (0.0, s))),
+        ] {
+            for (alone, got) in asked((&patch, mine), (&round, theirs), &BOTH) {
+                assert!(alone, "{s}, {across}: one edge alone parts it");
+                assert!(certified(&got), "{s}, {across}: {got:?}");
+            }
+        }
+    }
+}
+
+/// **Cells that both hold a stretch of each shared edge are never parted at
+/// one**: the patch's cell at the corner against the wall's cell about it, of
+/// several lengths along each edge. The points of the other edge they both
+/// hold are common points off the one asked. Red where the other edge is
+/// still read as shared near one alone.
+#[test]
+fn cells_that_hold_both_edges_of_a_corner_are_never_parted_at_one() {
+    let (patch, round) = (patch(), round());
+    for s in [1e-1, 1e-3, 1e-5] {
+        for (du, dv) in [(s, s), (0.1 * s, s), (s, 0.1 * s)] {
+            let (mine, theirs) = (((0.0, du), (-dv, 0.0)), ((-s, du), (-dv, s)));
+            for (alone, got) in asked((&patch, mine), (&round, theirs), &BOTH) {
+                assert!(!alone && !certified(&got), "{s}, {du}, {dv}: {got:?}");
+            }
+        }
+    }
+}
+
+/// **A patch that runs on past the shared arc, over the wall, is never parted
+/// near the ruling where both cells hold a point of the overlap.** The two
+/// share the ruling's line, and past the corner the patch covers what the
+/// wall covers. It is told that the arc bounds it, which is false, so nothing
+/// is asked near the arc. Cells drawn at random about the overlap's corner,
+/// each pair holding a common point off the ruling. Red where a certificate
+/// near one edge says nothing of the rest of the two cells.
+#[test]
+fn a_patch_run_past_its_shared_arc_is_never_parted_at_the_ruling() {
+    let round = round();
+    let mut rng = test_utils::fuzz::pinned_sweep("two_edges_of_a_corner", 0x5eed_2512_2300_0001);
+    for over in [1e-1, 1e-2, 1e-4] {
+        let past = wall(
+            &[
+                (0.0, over),
+                (0.0, 0.0),
+                (0.0, -FAR),
+                (FAR, -FAR),
+                (FAR, over),
+            ],
+            &[30, RULING, 10, 11, ARC],
+            &[31, V, 2, 12, 3],
+        );
+        for _ in 0..60 {
+            // A point of both faces off the ruling, and a cell of each about it.
+            let at = (over * (0.1 + 0.9 * rng.unit()), over * rng.unit());
+            let mut about = |by: f64| {
+                let mut r = |x: f64| (x - by * rng.unit(), x + by * rng.unit());
+                (r(at.0), r(at.1))
+            };
+            let (mine, theirs) = (about(over), about(over));
+            for (_, got) in asked((&past, mine), (&round, theirs), &[RULING]) {
+                assert!(!certified(&got), "{over}, {mine:?}, {theirs:?}: {got:?}");
+            }
+        }
+    }
+}
+
+/// **A patch folded back over the wall from the shared ruling is never
+/// parted**: both leave the ruling to one side, `u < 0`, so they cover one
+/// region of the cylinder. Near the ruling alone and near both edges, in
+/// cells at the corner. Red where a separator stands the two on two sides.
+#[test]
+fn a_patch_folded_over_the_wall_from_the_ruling_is_never_parted() {
+    let round = round();
+    let folded = wall(
+        &[(0.0, -FAR), (0.0, 0.0), (-FAR, 0.0), (-FAR, -FAR)],
+        &[RULING, ARC, 11, 10],
+        &[2, V, 3, 12],
+    );
+    for s in [4e-2, 1e-3, 1e-5] {
+        let cell = ((-s, 0.0), (-s, 0.0));
+        for at in [&BOTH[..], &[RULING]] {
+            for (alone, got) in asked((&folded, cell), (&round, cell), at) {
+                assert!(!alone && !certified(&got), "{s}, {at:?}: {got:?}");
+            }
+        }
+    }
+}
