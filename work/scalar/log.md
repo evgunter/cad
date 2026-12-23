@@ -2278,3 +2278,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **PR 10159's review** (51 minutes): approve with fixes, 19 mutants, no body on which δ is short. What it found: on a body read by quadrature the tolerance that an undetermined claim is told is not the least, as `[tolerance.measure]` promises (a lofted rod is told 3.705e-9 m³ and holds with 0.75 of it); and two terms of δ are pinned by no row.
 - **Ruled**: the code meets the clause, and the clause stays. Once a claim is known to be undetermined, the walk goes on refining for the number alone, until the bracket is a sixteenth of δ or the budget ends. The ε that a refusal offers is checked by reading δ at it, in place of an argument that does not hold for a spline's poles. Probes that only steer the walk leave the log. The author times the rod before and after, and asks first if the number costs more than the verdict.
+
+## 2026-12-23 22:24Z: CIW's first conversion is on main
+
+- **PR 9946 merged at 22:11Z**: an interval's ends are read through `ends()`, which answers the refusal. PRs 10061 and 10065 are open and conflict with main in 19 and 23 files, so the hold on PRs 10129 and 10104 may well run to 00:00Z.
+- Both held lanes were asked to merge main now, so that they are ready at that time. PR 10129's added reads of the ends are all in tests; PR 10104 adds none.
