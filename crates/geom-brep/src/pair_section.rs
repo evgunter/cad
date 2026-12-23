@@ -5472,6 +5472,36 @@ mod wiring {
         }
     }
 
+    /// **A site at its arc's start is inside it when its foot has no reach**:
+    /// `t` is read in the turn at or above the start, so with no other
+    /// candidate the start asks nothing. Red where the start is read at a
+    /// reach of zero too: a site on the start reads neither side of it.
+    #[test]
+    fn a_site_at_its_arcs_start_with_no_reach_is_inside() {
+        use geom_core::{Point3, Size, Vec3};
+        let component = super::CarriedComponent {
+            witness: Point3::new(1.0, 0.0, 0.0),
+            boxes: Vec::new(),
+            runs: Vec::new(),
+            carrier: geom::Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
+            span: (0.0, 1.0),
+            shape: super::ComponentShape::Open {
+                ends: super::ComponentEnds::cut(),
+            },
+            certificate: None,
+            winds: [false, false],
+            pad: 0.0,
+            reach: 0.0,
+        };
+        let got = component.within_span(0.0, 0.0, band()).map(|t| t.is_some());
+        assert_eq!(got, Ok(true), "at the start, no reach");
+    }
+
     /// **A site is inside an arc's span only past its foot's reach of the
     /// stop** ([`super::CarriedComponent::within_span`]): an in-box
     /// shallow foot (reach `a`, about a micrometre) on an arc whose stop

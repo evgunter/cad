@@ -427,3 +427,170 @@ fn a_margin_that_crosses_its_bound_over_the_box_is_undecided() {
         assert_eq!(less(0.875), "Negative proven false", "over it");
     });
 }
+
+/// **A bound that is itself an enclosure's end loosens with the box, and a
+/// margin wholly in the band at it is not the whole story**: `c` at every
+/// member, less the upper end of `s·y·(1 − y)` over `y`'s box, reads in the
+/// band over `[0, 1]` and past it over every sixteenth. The first reading
+/// is a terminal sliver, which the driver refuses and never bisects.
+///
+/// It records the case, not a wish: if a margin with a bound is ever
+/// bisected in band, the first word changes.
+#[test]
+fn a_bound_that_loosens_with_the_box_reads_terminal_where_every_sixteenth_decides() {
+    let s = 1e-8;
+    let read = |lo: f64, hi: f64| {
+        with_session(budget(), || {
+            let y = Interval::from_bounds(lo, hi);
+            let past = (Interval::from_f64(s) * y * (Interval::from_f64(1.0) - y)).hi();
+            verdict_of(Margin::of(settled(1.31e-8)).less(past))
+        })
+        .0
+    };
+    assert_eq!(read(0.0, 1.0), "undecided(terminal true)", "the whole box");
+    let unknown = with_session(budget(), || {
+        let past = 1e-8;
+        verdict_of(Margin::of(settled(1.31e-8) - Sym::from_computed(past)))
+    })
+    .0;
+    assert_eq!(unknown, "undecided(terminal false)", "the bound an unknown");
+    for k in 0..16 {
+        let lo = f64::from(k) / 16.0;
+        assert_eq!(
+            read(lo, lo + 0.0625),
+            "Positive proven false",
+            "the sixteenth at {lo}"
+        );
+    }
+}
+
+/// **Entering a bound at its number decides what the lifted unknown
+/// decided, alike**: random readings over two moving parameters, straight,
+/// cancelling and bent, under all four terms and bounds of every size, an
+/// infinite, a NaN and a signed zero among them. Where the unknown's
+/// spelling decided, the door decides the same sign; where the door
+/// decides and the spelling did not, every sampled member lies on the side
+/// it says. At `f64` and a bare `Interval` the two are one word.
+#[test]
+fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
+    fn mix(state: &mut u64) -> u64 {
+        *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = *state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    fn reading<T: Real>(shape: u64, x: T, y: T, c: T) -> T {
+        match shape {
+            0 => (x + c) - x,
+            1 => (x * y + c) - x * y,
+            2 => x * T::from_f64(1e-8) + c,
+            3 => ((x + c).powi(2) - x.powi(2) - x * c * T::from_f64(2.0)).sqrt(),
+            4 => x * (T::one() - x) * c + y - y,
+            _ => (x - y).abs() * c,
+        }
+    }
+    fn combine<T: Real>(term: u64, r: T, b: T) -> T {
+        match term {
+            0 => r - b,
+            1 => (r - b).max(T::zero()),
+            2 => r * b,
+            _ => b,
+        }
+    }
+    fn door<T: Real>(term: u64, r: T, b: f64) -> Margin<T, Allowance> {
+        match term {
+            0 => Margin::of(r).less(b),
+            1 => Margin::of(r).less_floored(b),
+            2 => Margin::levered_at(r, fixture_lever(b)),
+            _ => Margin::bound(b),
+        }
+    }
+    let mut state = 0x5eed_u64;
+    let (mut newly, mut both, mut wrong) = (0, 0, Vec::new());
+    let mut in_band = 0;
+    for case in 0..6000 {
+        let u = |s: &mut u64| (mix(s) >> 11) as f64 / (1u64 << 53) as f64;
+        let size = |s: &mut u64| {
+            let m = 10f64.powi((mix(s) % 11) as i32 - 10) * (0.5 + u(s));
+            if mix(s) % 2 == 0 { m } else { -m }
+        };
+        let (shape, term) = (mix(&mut state) % 6, mix(&mut state) % 4);
+        let c = size(&mut state);
+        let b = match mix(&mut state) % 16 {
+            0 => 0.0,
+            1 => -0.0,
+            2 => f64::NAN,
+            3 => f64::INFINITY,
+            4 => f64::NEG_INFINITY,
+            5 => c,
+            6 => c.next_up(),
+            7 => f64::MAX,
+            _ => size(&mut state),
+        };
+        let (x0, y0) = (u(&mut state), u(&mut state));
+        let (wx, wy) = (size(&mut state).abs(), size(&mut state).abs());
+        // At f64 and a bare interval: one word.
+        let f = |x: f64, y: f64| reading(shape, x, y, c);
+        assert_eq!(
+            verdict_of(door(term, f(x0, y0), b)),
+            verdict_of(Margin::of(combine(term, f(x0, y0), b))),
+            "f64, case {case}"
+        );
+        let iv = |lo, w: f64| Interval::from_bounds(lo, lo + w);
+        let i = reading(shape, iv(x0, wx), iv(y0, wy), Interval::from_f64(c));
+        assert_eq!(
+            verdict_of(door(term, i, b)),
+            verdict_of(Margin::of(combine(term, i, Interval::from_f64(b)))),
+            "Interval, case {case}"
+        );
+        let (was, now) = with_session(budget(), || {
+            let p = |name: &str, lo: f64, w: f64| {
+                Sym::param_over(
+                    crate::sym::ParamSymbol::new(test_utils::symbol_id(name)),
+                    Interval::from_bounds(lo, lo + w),
+                    lo,
+                    lo + w,
+                )
+            };
+            let (x, y) = (p("mix_x", x0, wx), p("mix_y", y0, wy));
+            let r = reading(shape, x, y, Sym::from_f64(c));
+            (
+                verdict_of(Margin::of(combine(term, r, Sym::from_computed(b)))),
+                verdict_of(door(term, r, b)),
+            )
+        })
+        .0;
+        let decided = |w: &str| w.contains("proven");
+        if decided(&was) {
+            both += 1;
+            assert_eq!(
+                now, was,
+                "decided before, case {case}: {shape} {term} {c:e} {b:e}"
+            );
+        } else if decided(&now) {
+            newly += 1;
+            // Members, well inside the box, against the side claimed.
+            for k in 1..8 {
+                let t = f64::from(k) / 8.0;
+                let m = combine(term, f(x0 + wx * t, y0 + wy * t), b);
+                let slack = 1e-13 * (1.0 + b.abs().min(1e3));
+                let ok = match &now[..4] {
+                    "Posi" => m > ZERO - slack,
+                    "Nega" => m < -ZERO + slack,
+                    _ => m.abs() < ESCALATE + slack,
+                };
+                if !ok {
+                    wrong.push((case, shape, term, c, b, m, now.clone()));
+                }
+            }
+        } else if was != now {
+            in_band += 1;
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(
+        both > 500 && newly > 50,
+        "vacuous: {both} {newly} {in_band}"
+    );
+}
