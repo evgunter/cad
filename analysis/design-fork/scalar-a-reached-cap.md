@@ -31,3 +31,6 @@ Protocol `e4f7f90fbdb` (`docs/DESIGN-FORK-PROTOCOL.md`). Brief: `briefs/designer
 
 - Exposure: the orchestrator put four facts checked on main into the brief, the same text to both. The first, that an ambient ε was tried and reversed, bears against B's scope.
 - A reported 09:25Z: `scalar-a-reached-cap/round-3/A.md`. Moved to B on limb 2's bound (a setting), on the first unit (the offset fit alone) and on the door that a floorless loop cannot reach. Holds the argument for the factor.
+- B reported 09:28Z: `scalar-a-reached-cap/round-3/B.md`. Moved to A on the argument, withdrawing the scope, and part-way on the token. New: limb 3's cover is a fifth site where a spent bound picks the answer.
+
+**After round 3: agreed.** The factor is an argument. Limb 2's and limb 3's bounds are settings, and the first unit is the offset fit alone. Any spent counter leaves its token in the refusal, and only a loop with a floor or a stall rule can make the standing. For the constructions each wrote one sentence, and the two say the same: whether a cap was spent never picks an answer, and a bound that does is a setting. No split is left. The orchestrator takes the words from both.
