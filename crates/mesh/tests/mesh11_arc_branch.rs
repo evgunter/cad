@@ -1,0 +1,192 @@
+//! **An arc that leaves its chart's branch** (issue 1571), at the
+//! branch door (`props::require_one_chart_branch`) and at `tessellate`.
+//!
+//! Each witness is a body whose loop crosses a pole or an apex mid-arc.
+//! Its stored lift does not close in one sheet of the chart, so the
+//! chart lane's domain read refuses it typed
+//! (`DomainUnread { OuterOpen }`) before any mesh is minted, at every δ.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::common;
+
+use common::witness_bodies::pole_crossing_half_cap;
+use geom_brep::props::PropsError;
+use geom_core::Tol;
+
+/// **The props-side finding is closed by the side reader, not by this
+/// door** (issue 1598). `mass_properties` still does not cite the
+/// branch predicate — citing it there would retract CERT-1, whose rows
+/// measure pole-crossing arcs exactly — and the half-cap A still
+/// measures, exactly as before. What changed is the complement: the
+/// north pole lies on its loop and the south pole inside it, and a
+/// chart pole inside a face is a vertex of it, so the face's bit
+/// contradicts the side its loop encodes and the closed form refuses
+/// `SenseContradicted`. The body answered `0.0` for a closed unit
+/// sphere — two faces bounded by the same two edges traversed opposite
+/// ways, equal and opposite fluxes — and now it answers the refusal,
+/// naming the face it came from.
+#[test]
+fn mass_properties_reports_the_side_refusal_on_the_half_cap() {
+    let (body, cap, rest) = pole_crossing_half_cap();
+    // Raw door: the measured body is a body still carrying construction scaffolding, which tier 3 refuses (ScaffoldAtRest).
+    let got = topo::test_support::measure_unvalidated(
+        &body,
+        Tol::witness(),
+        topo::test_support::pinned_resolution(Tol::witness()),
+    );
+    let Err(topo::MassPropsError::Face { face, source }) = got else {
+        panic!("issue 1598: the closed sphere must refuse, not measure; got {got:?}");
+    };
+    assert_eq!(face, rest, "the L-shaped complement is the refusing face");
+    assert_eq!(source, PropsError::SenseContradicted);
+    // Face A is untouched: the half-cap's own closed form measures it
+    // exactly, which is what kept this defect out of reach of a branch
+    // door (CERT-1's rows admit the pole-crossing arc on purpose).
+    let face_a = body.get_face(cap).expect("the half-cap");
+    let surface = body.face_surface(cap).expect("its sphere");
+    let (outer, _) = topo::props::loop_edges(body.cycle_loop(face_a.outer).expect("a cycle loop"))
+        .expect("its loop");
+    let band = geom_core::Band::linear(Tol::witness()).expect("band");
+    let fc = geom_brep::props::curved_face(surface, &outer, face_a.sense, band)
+        .expect("the half-cap still measures");
+    let exact = core::f64::consts::PI * (1.0 - 0.5);
+    assert!(
+        (fc.area - exact).abs() < 1e-12 * exact,
+        "half-cap area {} vs exact {exact}",
+        fc.area
+    );
+}
+
+/// **The branch door's arms mirror the chart's own singularity
+/// enumeration, executed.** `require_one_chart_branch` decides on the
+/// sphere and the cone and answers `Ok(())` unconditionally on the
+/// cylinder and the torus. That asymmetry is not a choice — it is
+/// `Chart::poles()`, the kernel's own list of where a chart is
+/// singular: sphere 2, cone 1, cylinder 0, torus 0. The props-side
+/// rows cannot say so (`topo` sits above `geom-brep`, so that crate's
+/// tests cannot name `Chart`), and a row that only asserts `Ok(())`
+/// against an unconditional arm cannot go red at all. This one can, in
+/// both directions: give a chart a singularity the door does not
+/// decide, or take one away that it does, and the equivalence breaks.
+///
+/// Each shape below runs its kind's own "span through the axis region"
+/// — the arc that WOULD leave the branch if the chart had one there.
+#[test]
+fn the_branch_doors_arms_mirror_the_charts_own_singularities() {
+    use geom::{Curve3, Surface};
+    use geom_brep::props::{LoopEdge, require_one_chart_branch};
+    use geom_core::{Band, Point3, Vec3};
+    use topo::Chart;
+
+    let band = Band::linear(Tol::witness()).unwrap();
+    let edge = |c: Curve3<f64>, a: f64, b: f64, s: u32, e: u32| {
+        let (t0, t1, fwd) = if a < b { (a, b, true) } else { (b, a, false) };
+        LoopEdge::hand_built(c, t0, t1, fwd, s, e)
+    };
+    let s2 = core::f64::consts::FRAC_1_SQRT_2;
+    let pi = core::f64::consts::PI;
+
+    let sphere = Surface::Sphere {
+        frame: geom::Frame::new(
+            Point3::<f64>::new(0.0, 0.0, 0.0),
+            Vec3::<f64>::new(0.0, 0.0, 1.0),
+            Vec3::<f64>::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(
+            Point3::<f64>::new(0.0, 0.0, 0.0),
+            Vec3::<f64>::new(0.0, 0.0, 1.0),
+            Vec3::<f64>::new(1.0, 0.0, 0.0),
+        ),
+        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+    };
+    let cylinder = Surface::Cylinder {
+        frame: geom::Frame::new(
+            Point3::<f64>::new(0.0, 0.0, 0.0),
+            Vec3::<f64>::new(0.0, 0.0, 1.0),
+            Vec3::<f64>::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    };
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(
+            Point3::<f64>::new(0.0, 0.0, 0.0),
+            Vec3::<f64>::new(0.0, 0.0, 1.0),
+            Vec3::<f64>::new(1.0, 0.0, 0.0),
+        ),
+        ring: geom::RingTorus::fixture(1.0, 0.25, geom_core::Tol::witness()),
+    };
+
+    // A great-circle arc from latitude 0.5 OVER the north pole.
+    let sphere_face = vec![edge(
+        Curve3::circle(
+            Point3::<f64>::new(0.0, 0.0, 0.0),
+            Vec3::<f64>::new(0.0, -1.0, 0.0),
+            geom_core::Size::fixture(1.0),
+            Vec3::<f64>::new(1.0, 0.0, 0.0),
+        ),
+        0.5,
+        pi - 0.5,
+        0,
+        1,
+    )];
+    // A generator segment THROUGH the apex.
+    let cone_face = vec![edge(
+        Curve3::line(
+            Point3::<f64>::new(0.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::<f64>::new(s2, 0.0, s2)),
+        ),
+        -1.0,
+        1.0,
+        0,
+        1,
+    )];
+    // A generator segment spanning the axis LEVEL — the cylinder's
+    // nearest analogue, and no singularity is there to cross.
+    let cylinder_face = vec![edge(
+        Curve3::line(
+            Point3::<f64>::new(1.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::<f64>::new(0.0, 0.0, 1.0)),
+        ),
+        -5.0,
+        5.0,
+        0,
+        1,
+    )];
+    // A minor circle wrapping one and a half turns.
+    let torus_face = vec![edge(
+        Curve3::circle(
+            Point3::<f64>::new(1.0, 0.0, 0.0),
+            Vec3::<f64>::new(0.0, 1.0, 0.0),
+            geom_core::Size::fixture(0.25),
+            Vec3::<f64>::new(1.0, 0.0, 0.0),
+        ),
+        0.0,
+        1.5 * core::f64::consts::TAU,
+        0,
+        1,
+    )];
+
+    for (name, surface, face, poles) in [
+        ("sphere", &sphere, &sphere_face, 2),
+        ("cone", &cone, &cone_face, 1),
+        ("cylinder", &cylinder, &cylinder_face, 0),
+        ("torus", &torus, &torus_face, 0),
+    ] {
+        let chart = Chart::of(surface).expect("an analytic chart");
+        assert_eq!(
+            chart.poles().len(),
+            poles,
+            "{name}: the chart's own singularity count moved"
+        );
+        let refused = require_one_chart_branch(surface, face, band).is_err();
+        assert_eq!(
+            refused,
+            poles > 0,
+            "{name}: the branch door decides iff the chart has a singularity to cross \
+             ({poles} pole(s), door refused = {refused})"
+        );
+    }
+}

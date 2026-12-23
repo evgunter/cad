@@ -1,0 +1,995 @@
+//! **A tangent link one order down, at a ray where its first order
+//! ties** ([`super::rest::one_material`]): a cusp corner's face, which
+//! side of the shared tangent its two edges bend to ([`cusp`]); a ray
+//! where every sheet is a horn, the thorn they bound ([`thorns`]); and a
+//! ray where sheets' bounds or planes meet without an edge they share,
+//! whether the sheets part across it ([`parts`]); and two sheets on one
+//! wedge, pinched at its ends by edges both faces hold, capped by a
+//! horn, open where one runs on, or along a line edge of one lying in
+//! the other's whole plane, which side of the other each bends to
+//! ([`lenses`]: lenses and lunes).
+//!
+//! The picture these read, the cut square to the tied ray scaled by
+//! `2/s²`, and why a sign read at the arm with the first order's residue
+//! charged ([`Reading::charged`]) is the germ's, are argued once, in
+//! `crates/topo/README.md` beside the first-order link claim. Every
+//! reading here is a sign of that picture at the arm `l`, the Taylor
+//! term `Δκ·l²/2` in metres ([`Distance::departure`], `Parted`), under
+//! the K row [`LINK_SECOND_ORDER`]. Each reads a link of the direction
+//! picture ([`Dir`]): the arm is the least extent of the departures it
+//! reads, decided at both bounds of each ([`metric::settle_at_arm`],
+//! [`metric::settle_charged_at_arm`]).
+
+use super::metric::{self, Departure, Distance, Reading};
+use super::{
+    Band, Bound, CurvedUnread, Decide, Dir, FaceSector, LINK_PLANE, LINK_SECOND_ORDER, Link,
+    LinkFace, Material, Picture, Place, Sector, Sign, Tangent, TouchUnread, Vec3,
+};
+use super::{LINK_PLANE_STRADDLE, LINK_SECOND_ORDER_STRADDLE};
+use crate::entity::EdgeKey;
+use geom_brep::LeverBounds;
+use geom_core::UnitVec3;
+use geom_core::ladder::{Climb, Rung, climb_agreeing};
+
+/// A tangent link: a link of the picture of directions.
+type TangentLink<T> = Link<T, Dir<T>>;
+
+/// The side of the plane through the point of unit normal `n` that the
+/// unit direction `v` reaches at the arm `arm` ([`metric::rise_sign`]).
+fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>) -> Option<Sign> {
+    metric::rise_sign((LINK_PLANE, LINK_PLANE_STRADDLE), arm, (v, n), rd)
+}
+
+/// A plane's normal or a sheet's direction the link holds as a bare
+/// vector, unit by its construction (a sector's outward normal, a
+/// normalized direction), as the unit the door's readings take.
+fn unit<T: Decide>(v: Vec3<T>) -> UnitVec3<T> {
+    UnitVec3::squared(v)
+}
+
+/// **Two unit directions' first-order parting off the plane of unit
+/// normal `n`, at the arm `arm`** on the band alone: Zero where they are
+/// one ray as the band reads them, at both bounds of the arm.
+fn parting_sign<T: Decide>(
+    arm: LeverBounds<T>,
+    (u, w): (UnitVec3<T>, UnitVec3<T>),
+    n: UnitVec3<T>,
+    band: Band,
+) -> Option<Sign> {
+    metric::settle_at_arm(
+        (LINK_PLANE, LINK_PLANE_STRADDLE),
+        arm,
+        |l| Distance::parting_at(u, w, n, l),
+        Reading::plain(band),
+    )
+    .ok()
+    .map(|d| d.sign)
+}
+
+/// **A bend's sign one order down at the arm**, `x` the bend difference
+/// read against the unit `n` (`x·n · l²/2`), with `charge` at the same
+/// arm charged to the reading's slack, at both bounds of the arm.
+fn second<T: Decide>(
+    arm: LeverBounds<T>,
+    (x, n): (Vec3<T>, Vec3<T>),
+    rd: Reading<T>,
+    charge: impl Fn(geom_core::Lever<T>) -> Reading<T>,
+) -> Result<Sign, metric::Refusal> {
+    metric::settle_charged_at_arm(
+        (LINK_SECOND_ORDER, LINK_SECOND_ORDER_STRADDLE),
+        arm,
+        rd.band,
+        |l| (Distance::departure(Departure::Parted(x), n, l), charge(l)),
+    )
+    .map(|d| d.sign)
+}
+
+/// Which way a cusp corner's face lies about its ray ([`cusp`]).
+pub(super) enum Cusp {
+    /// The whole plane but a horn about the ray: the corner's fan is the
+    /// whole turn.
+    Whole,
+    /// A horn about the ray ([`super::Horn`]).
+    Horn,
+}
+
+/// **A cusp corner, one order down**: the face's corner at `apex`, in
+/// the plane of outward unit `m`, from the departure `d0` out of the
+/// vertex counterclockwise to `d1` back into it, the two on one ray,
+/// the edges' curvature vectors `bends` there. With `ŵ = m × d̂0` the
+/// direction left of the ray, each edge stands `κ·ŵ` across it one
+/// order down, the face between them as the loop turns: a horn where
+/// the edge back in stands left of the edge out (`(κ₁ − κ₀)·ŵ > 0`),
+/// the whole turn but a horn where it stands right. Read at the
+/// shorter departure, the departures' first-order parting across the
+/// ray charged ([`Reading::charged`]). A bend read Zero, which leaves the
+/// face to third order, is [`crate::CurvedUnread::Unreadable`]; one the
+/// charge leaves in band, [`TouchUnread::InBand`].
+///
+/// Not `geom_brep::tied_germ_turn`, which reads the same sign: it decides
+/// through `dihedral::decide`, a levered reading the link's doors keep
+/// out (S4), and charges no first-order residue.
+pub(super) fn cusp<T: Decide>(
+    m: Vec3<T>,
+    (d0, d1): (Dir<T>, Dir<T>),
+    [k0, k1]: [Vec3<T>; 2],
+    band: Band,
+) -> Result<Cusp, TouchUnread> {
+    let arm = d0.arm().min(d1.arm());
+    let (t0, t1) = (d0.unit(), d1.unit());
+    let w = unit(m.cross(t0.get()));
+    let plain = Reading::plain(band);
+    match second(arm, (k1 - k0, w.get()), plain, |l| {
+        plain.charged(Distance::parting_at(t0, t1, w, l))
+    }) {
+        Ok(Sign::Positive) => Ok(Cusp::Horn),
+        Ok(Sign::Negative) => Ok(Cusp::Whole),
+        Ok(Sign::Zero) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+        Err(_) => Err(TouchUnread::InBand),
+    }
+}
+
+/// **The link's horns, read as the thorns they bound**: every horn is
+/// held to a cycle of horns along one ray, each meeting the next at the
+/// edge back into it. One order down a cycle is
+/// a polygon, its vertices the edges' points and its sides the horns'
+/// segments. It is read as one where every vertex off a side stands
+/// strictly on one side of that side's face, the same side for every
+/// side and vertex ([`LINK_SECOND_ORDER`], the band charged): then each
+/// side's line has every other vertex strictly on one side of it, so the
+/// polygon is convex and simple, and every face's outward normal points
+/// out of it (a thorn of material) or every one into it (a needle of
+/// void). The cone of the link's sectors must read the ray decidedly
+/// outside its material for a thorn, inside it for a needle
+/// ([`super::Cone::reads_over`]; a cone of no sector is nowhere): so no
+/// sheet of the cone comes near the ray, and the region round the
+/// polygon winds one less than inside it for a thorn, one more for a
+/// needle. Two cycles must lie on rays decidedly apart.
+///
+/// `Ok(true)` where a cone of some sector reads a thorn's ray decidedly
+/// inside its material, or a needle's outside it: the polygon then winds
+/// a third value against the two the cone's region takes, which is an
+/// overlap wherever the cone reads one material (`rest::one_material`
+/// reads that, and the argument is `crates/topo/README.md`'s). A reading
+/// the band leaves undecided is [`TouchUnread::InBand`]; anything else is
+/// [`crate::CurvedUnread::Unreadable`]: a horn beside a sector along its
+/// ray, a ring of two horns (no vertex off a side), a polygon not convex,
+/// a needle in a cone of no sector.
+pub(super) fn thorns<T: Decide>(
+    link: &TangentLink<T>,
+    rd: Reading<T>,
+) -> Result<bool, TouchUnread> {
+    let (p, horns) = (link.cone.p, &link.horns);
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    // Each horn's next: the horn whose edge out is this one's edge back
+    // in, along the same ray.
+    let next = |i: usize| -> Result<usize, TouchUnread> {
+        let (d1, b1) = horns[i].ends[1];
+        let ahead_of = |j: usize| Picture::ahead(d1, p, horns[j].ends[0].0, rd).ok();
+        let on = || (0..horns.len()).filter(|&j| horns[j].ends[0].1.edge == b1.edge);
+        let mut found = on().filter(|&j| ahead_of(j) == Some(Sign::Positive));
+        match (found.next(), found.next()) {
+            (Some(j), None) => Ok(j),
+            _ if on().any(|j| ahead_of(j).is_none()) => Err(TouchUnread::InBand),
+            _ => Err(unread),
+        }
+    };
+    let mut seen = vec![false; horns.len()];
+    let mut rays: Vec<(Dir<T>, Vec<usize>)> = Vec::new();
+    let mut overlap = false;
+    for start in 0..horns.len() {
+        if seen[start] {
+            continue;
+        }
+        let mut cycle = vec![start];
+        seen[start] = true;
+        let mut at = next(start)?;
+        while at != start {
+            if seen[at] {
+                return Err(unread);
+            }
+            seen[at] = true;
+            cycle.push(at);
+            at = next(at)?;
+        }
+        let arm = cycle
+            .iter()
+            .flat_map(|&i| horns[i].ends.map(|(d, _)| d.arm()))
+            .fold(horns[start].ends[0].0.arm(), LeverBounds::min);
+        let vertex = |i: usize| horns[cycle[i]].ends[0];
+        let n = cycle.len();
+        let pairs = (0..n).flat_map(|i| {
+            (0..n)
+                .filter(move |&j| j != i && j != (i + 1) % n)
+                .map(move |j| (i, j))
+        });
+        // Every vertex off a side on one side of that side's face
+        // ([`climb_agreeing`]): two that differ, or one that does not
+        // read, leave the polygon unread. A pair that does not read aborts
+        // rather than being kept: the polygon's convexity needs every
+        // pair, so an agreement read past an unread pair would claim a
+        // convexity no reading showed.
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+        let side = match climb_agreeing(
+            pairs,
+            |(i, j)| {
+                let (ta, a) = vertex(i);
+                match beside((ta, a), vertex(j), horns[cycle[i]].outward, arm, rd) {
+                    Ok(s) => Rung::Answers(Ok(s)),
+                    Err(why) => Rung::Aborts(Err(why)),
+                }
+            },
+            |x: &Result<Sign, TouchUnread>, y: &Result<Sign, TouchUnread>| x == y,
+        ) {
+            Ok(Climb::Answered { answer, .. }) => answer?,
+            Ok(Climb::Passed | Climb::Undecided(())) | Err(_) => return Err(unread),
+        };
+        let ray = Dir::cycle_ray(
+            horns[start].ends[0].0.unit(),
+            horns[start].ends[0].0,
+            cycle.iter().flat_map(|&i| horns[i].ends.map(|(d, _)| d)),
+        );
+        let around = link
+            .cone
+            .material_round(ray, rd)
+            .ok_or(TouchUnread::InBand)?;
+        match (side, around) {
+            (Sign::Negative, Material::Out) | (Sign::Positive, Material::In) => {}
+            (Sign::Negative, Material::In) | (Sign::Positive, Material::Out)
+                if !link.cone.sectors.is_empty() =>
+            {
+                overlap = true;
+            }
+            _ => return Err(unread),
+        }
+        rays.push((ray, cycle));
+    }
+    for (k, (ray, cycle)) in rays.iter().enumerate() {
+        for (other, _) in &rays[k + 1..] {
+            let off = |f: &usize| {
+                let horn = &horns[*f];
+                let plane = super::Sector {
+                    outward: horn.outward,
+                    apex: horn.apex,
+                    wedges: vec![(horn.ends[0].0, horn.ends[1].0)],
+                    closed: false,
+                };
+                Picture::side(*other, p, &plane, Reading::plain(rd.band)).ok()
+            };
+            let apart = Picture::ahead(*ray, p, *other, rd).ok();
+            if apart == Some(Sign::Negative)
+                || cycle
+                    .iter()
+                    .any(|f| matches!(off(f), Some(Sign::Positive | Sign::Negative)))
+            {
+                continue;
+            }
+            return Err(
+                if apart.is_none() || cycle.iter().any(|f| off(f).is_none()) {
+                    TouchUnread::InBand
+                } else {
+                    unread
+                },
+            );
+        }
+    }
+    Ok(overlap)
+}
+
+/// **The edge `c`'s point against the face through the edge `a`'s, one
+/// order down**: the sign of `(κ_c − κ_a)·m · l²/2`, `m` the face's
+/// outward unit normal and `ta`, `tc` the edges' departures, their
+/// first-order parting off the face's plane charged. Where that parting
+/// is decided off zero the edge leaves the face's plane, so it is no
+/// point of the picture: [`crate::CurvedUnread::Unreadable`]. A parting
+/// or a sign the band leaves undecided is [`TouchUnread::InBand`].
+fn beside<T: Decide>(
+    (ta, a): (Dir<T>, Bound<T>),
+    (tc, c): (Dir<T>, Bound<T>),
+    m: Vec3<T>,
+    arm: LeverBounds<T>,
+    rd: Reading<T>,
+) -> Result<Sign, TouchUnread> {
+    let (ua, uc) = (ta.unit(), tc.unit());
+    match parting_sign(arm, (ua, uc), unit(m), rd.band) {
+        Some(Sign::Zero) => {}
+        Some(Sign::Positive | Sign::Negative) => {
+            return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
+        }
+        None => return Err(TouchUnread::InBand),
+    }
+    second(arm, (c.bend - a.bend, m), rd, |l| {
+        rd.charged(Distance::parting_at(ua, uc, unit(m), l))
+    })
+    .map_err(|_| TouchUnread::InBand)
+}
+
+/// **Two circles' arcs along one ray, on one circle** (`rest::kept_bound`):
+/// the edges `a` and `c` leaving `p` along the rays through `qa` and
+/// `qc`, read on one ray in a sector's plane of outward unit `m`, both
+/// circles' arcs, whose curvature vectors read Zero apart one order down
+/// at the arm, off the plane and square to the ray in it. A point, a
+/// tangent and a curvature vector fix a circle, so the two arcs lie on one
+/// circle as the band reads it, as two lines on one ray lie on one line.
+/// The argument: `crates/topo/README.md`, beside the first-order one.
+pub(super) fn one_circle<T: Decide>(
+    (qa, a): (Dir<T>, Bound<T>),
+    (qc, c): (Dir<T>, Bound<T>),
+    m: Vec3<T>,
+    rd: Reading<T>,
+) -> bool {
+    if !(a.circle && c.circle) {
+        return false;
+    }
+    let arm = qa.arm().min(qc.arm());
+    let across = m.cross(qa.unit().get()).normalize();
+    let plain = Reading::plain(rd.band);
+    [m, across]
+        .into_iter()
+        .all(|n| second(arm, (c.bend - a.bend, n), plain, |_| plain).ok() == Some(Sign::Zero))
+}
+
+/// One sheet of a tangent link along a ray, one order down ([`parts`]):
+/// where it meets the cut, the point `anchor` of the edge it starts at
+/// (its curvature vector), or of a face through the ray (its normal
+/// section's curvature vector along it, nothing for a plane), that
+/// edge's first-order direction `at`, its outward unit `normal`, and
+/// how it runs from the anchor.
+#[derive(Clone, Copy)]
+struct Sheet<T: Decide> {
+    anchor: Vec3<T>,
+    at: Vec3<T>,
+    normal: Vec3<T>,
+    run: Run<T>,
+    edge: Option<EdgeKey>,
+}
+
+/// How a [`Sheet`] runs from its anchor in the cut: both ways, or one,
+/// along a unit direction square to the ray and its normal.
+#[derive(Clone, Copy)]
+enum Run<T: Decide> {
+    Both(Vec3<T>),
+    Half(Vec3<T>),
+}
+
+/// **Whether the sheets along the ray through `r` part one order
+/// down**, where first order leaves a bound of one lying on another's
+/// plane ([`super::rest::one_material`]'s first-order hold). The sheets
+/// are the sectors whose planes hold the ray: a planar one holding it
+/// inside, the whole line through the point; a curved one holding it
+/// inside, the line through its normal section's curvature vector along
+/// the ray ([`crate::bound_side::FaceBend::section`]), square to the ray
+/// in its plane; one bounded along it, the half-line from its edge's
+/// point into the sector. Every two must
+/// decidedly not meet but at an edge's point they share, without
+/// folding there: one strictly on one side of the other's line, or
+/// touching it only at its own anchor, decidedly behind the other's, or
+/// running along it away from it. A horn is no sheet ([`thorns`] refuses
+/// one a sector reaches). Where they do not part, a reading the band
+/// leaves undecided is [`TouchUnread::InBand`]; sheets that meet, or a
+/// curved face with no certified bend, [`crate::CurvedUnread::Unreadable`].
+pub(super) fn parts<T: Decide>(
+    link: &TangentLink<T>,
+    r: Dir<T>,
+    rd: Reading<T>,
+) -> Result<(), TouchUnread> {
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    let p = link.cone.p;
+    let unit = r.unit().get();
+    let mut arm = r.arm();
+    let mut sheets: Vec<Sheet<T>> = Vec::new();
+    for (j, t) in link.cone.sectors.iter().enumerate() {
+        match link.cone.side(t, r, rd) {
+            Some(Sign::Zero) => {}
+            Some(_) => continue,
+            None => return Err(TouchUnread::InBand),
+        }
+        let tangent = link.faces[j].tangent;
+        match t.place(p, r, rd) {
+            Ok(Place::Outside) => {}
+            Ok(Place::Inside) => {
+                // The ray as the plane holds it: what the ray leans off
+                // the plane is a residue the readings charge.
+                let at = (unit - t.outward * t.outward.dot(unit)).normalize();
+                let anchor = match tangent {
+                    Some(g) if g.plane_exact => Vec3::zero(),
+                    Some(_) => {
+                        let face = &link.faces[j];
+                        let bend =
+                            crate::bound_side::FaceBend::at(&face.surface, face.sense, t.apex);
+                        t.outward * bend.section(at, t.outward).ok_or(unread)?
+                    }
+                    None => return Err(unread),
+                };
+                sheets.push(Sheet {
+                    anchor,
+                    at,
+                    normal: t.outward,
+                    run: Run::Both(t.outward.cross(unit).normalize()),
+                    edge: None,
+                });
+            }
+            Ok(Place::Bound) => {
+                let (Some(bounds), Some(rays)) = (tangent.and_then(|g| g.bounds), t.bounds())
+                else {
+                    return Err(unread);
+                };
+                let before = sheets.len();
+                let mut in_band = false;
+                for (i, (b, q)) in bounds.into_iter().zip(rays).enumerate() {
+                    let (on, ahead) = (
+                        Picture::turn(q, p, t.outward, r, rd).ok(),
+                        Picture::ahead(q, p, r, rd).ok(),
+                    );
+                    if on != Some(Sign::Zero) || ahead != Some(Sign::Positive) {
+                        in_band |= on.is_none() || (on == Some(Sign::Zero) && ahead.is_none());
+                        continue;
+                    }
+                    let at = q.unit().get();
+                    let into = if i == 0 {
+                        t.outward.cross(at)
+                    } else {
+                        at.cross(t.outward)
+                    };
+                    arm = arm.min(q.arm());
+                    sheets.push(Sheet {
+                        anchor: b.bend,
+                        at,
+                        normal: t.outward,
+                        run: Run::Half(into.normalize()),
+                        edge: Some(b.edge),
+                    });
+                }
+                if sheets.len() == before {
+                    return Err(if in_band { TouchUnread::InBand } else { unread });
+                }
+            }
+            Err(_) => return Err(TouchUnread::InBand),
+        }
+    }
+    if sheets.len() < 2 {
+        return Err(unread);
+    }
+    let mut in_band = false;
+    for (i, a) in sheets.iter().enumerate() {
+        for b in &sheets[i + 1..] {
+            match apart(a, b, arm, rd) {
+                Some(true) => {}
+                Some(false) => return Err(unread),
+                None => in_band = true,
+            }
+        }
+    }
+    if in_band {
+        Err(TouchUnread::InBand)
+    } else {
+        Ok(())
+    }
+}
+
+/// Three-valued and: false where either is, else unknown (`None`, a
+/// reading in band) where either is.
+fn and3(a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    match (a, b) {
+        (Some(false), _) | (_, Some(false)) => Some(false),
+        (Some(true), Some(true)) => Some(true),
+        _ => None,
+    }
+}
+
+/// Three-valued or: true where either is, else unknown where either is.
+fn or3(a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    and3(a.map(|x| !x), b.map(|x| !x)).map(|x| !x)
+}
+
+/// A refused reading as a three-valued `false`: unknown (`None`) where it
+/// refused in band, `false` where it refused for any other reason.
+fn unknown(why: TouchUnread) -> Option<bool> {
+    (why != TouchUnread::InBand).then_some(false)
+}
+
+/// A sign read equal to `want`: `None` where it read nothing.
+fn is(sign: Option<Sign>, want: Sign) -> Option<bool> {
+    sign.map(|s| s == want)
+}
+
+/// Whether two sheets along a ray decidedly do not meet one order down
+/// but at an edge's point they share ([`parts`]); `None` where only a
+/// reading in band stands between them and a decision.
+fn apart<T: Decide>(
+    a: &Sheet<T>,
+    b: &Sheet<T>,
+    arm: LeverBounds<T>,
+    rd: Reading<T>,
+) -> Option<bool> {
+    let toward = |v, n| toward(arm, v, n, rd);
+    if a.edge.is_some() && a.edge == b.edge {
+        // One edge's two faces, from its one point: they part unless
+        // they run on along one line one way.
+        return match (a.run, b.run) {
+            (Run::Half(wa), Run::Half(wb)) => match toward(wb, a.normal)? {
+                Sign::Positive | Sign::Negative => Some(true),
+                Sign::Zero => is(toward(wb, wa), Sign::Negative),
+            },
+            _ => Some(false),
+        };
+    }
+    or3(misses(a, b, arm, rd), misses(b, a, arm, rd))
+}
+
+/// Whether the sheet `b` decidedly does not meet the sheet `a`, read
+/// against `a`'s line in the cut ([`parts`]); `None` where a reading in
+/// band leaves it open.
+fn misses<T: Decide>(
+    a: &Sheet<T>,
+    b: &Sheet<T>,
+    arm: LeverBounds<T>,
+    rd: Reading<T>,
+) -> Option<bool> {
+    let toward = |v, n| toward(arm, v, n, rd);
+    // `b`'s anchor against a line through `a`'s, of normal `n`, with
+    // `also` charged beside the anchors' first-order parting, as
+    // [`beside`] reads a vertex: anchors parting at first order are no
+    // point of the picture.
+    let off = |n: Vec3<T>, also: Option<Vec3<T>>| -> Result<Sign, TouchUnread> {
+        match parting_sign(arm, (unit(a.at), unit(b.at)), unit(n), rd.band) {
+            Some(Sign::Zero) => {}
+            Some(Sign::Positive | Sign::Negative) => {
+                return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
+            }
+            None => return Err(TouchUnread::InBand),
+        }
+        second(arm, (b.anchor - a.anchor, n), rd, |l| {
+            let rd = also.map_or(rd, |w| {
+                rd.charged(Distance::departure(Departure::Rise(w), a.normal, l))
+            });
+            rd.charged(Distance::parting_at(unit(a.at), unit(b.at), unit(n), l))
+        })
+        .map_err(|_| TouchUnread::InBand)
+    };
+    // Whether `r` reads `want`, unknown where it is in band.
+    let reads = |r: Result<Sign, TouchUnread>, want: Sign| match r {
+        Ok(s) => Some(s == want),
+        Err(why) => unknown(why),
+    };
+    // `b`'s anchor decidedly behind `a`'s along `a`'s half-line.
+    let behind = || match a.run {
+        Run::Half(wa) => reads(off(wa, None), Sign::Negative),
+        Run::Both(_) => Some(false),
+    };
+    let wb = match b.run {
+        Run::Both(w) | Run::Half(w) => w,
+    };
+    // A sheet run along `a`'s line at first order may still lean toward
+    // it by what that zero leaves: charged, out to the arm, where the
+    // anchor's offset is read against it.
+    let side = off(a.normal, None);
+    let clear = off(a.normal, Some(wb));
+    let decided = |r: Result<Sign, TouchUnread>| match r {
+        Ok(s) => Some(s != Sign::Zero),
+        Err(why) => unknown(why),
+    };
+    match b.run {
+        Run::Both(wb) => and3(decided(clear), is(toward(wb, a.normal), Sign::Zero)),
+        Run::Half(wb) => match (side.ok(), toward(wb, a.normal)) {
+            (Some(s @ (Sign::Positive | Sign::Negative)), Some(Sign::Zero)) => reads(clear, s),
+            (Some(s @ (Sign::Positive | Sign::Negative)), Some(g)) => Some(g == s),
+            (Some(Sign::Zero), Some(Sign::Positive | Sign::Negative)) => behind(),
+            (Some(Sign::Zero), Some(Sign::Zero)) => match a.run {
+                Run::Half(wa) => and3(is(toward(wb, wa), Sign::Negative), behind()),
+                Run::Both(_) => Some(false),
+            },
+            (_, None) => None,
+            (None, Some(_)) => side.err().and_then(unknown),
+        },
+    }
+}
+
+/// What a lens or a lune holds between its two sheets ([`lenses`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Lens {
+    /// Void: each sheet stands on the other's outward side.
+    Void,
+    /// A sliver of material: each stands behind the other.
+    Sliver,
+}
+
+/// **The link's lenses and lunes, one order down**: pairs of sectors on
+/// one wedge `W`, `W` the whole of one of them, `j`, and the first or
+/// last wedge of the other, `i`, taken the other way round (or anywhere
+/// on `i` where it is a planar face's whole plane, [`along_a_line`]),
+/// each end of `W` closing ([`Close`]), and not both planes (two planes
+/// on each other are a slit, [`super::rest::one_material`]'s to refuse).
+/// Both ends pinches is a **lens**; a cap or a mouth at either end, a
+/// **lune**.
+/// Each pair's kind is read by [`kind`]. A candidate pair that does not
+/// read refuses as [`kind`] says; a sector in two pairs is
+/// [`crate::CurvedUnread::Unreadable`]; a pair whose ends do not close is
+/// none, and its sheets stay on each other. The argument:
+/// `crates/topo/README.md`, beside the first-order one.
+pub(super) fn lenses<T: Decide>(
+    link: &TangentLink<T>,
+    rd: Reading<T>,
+) -> Result<Vec<OneWedge<T>>, TouchUnread> {
+    let n = link.cone.sectors.len();
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    let mut out: Vec<OneWedge<T>> = Vec::new();
+    for j in 0..n {
+        for i in (0..n).filter(|&i| i != j) {
+            let Some(found) = pair(link, [i, j], rd) else {
+                continue;
+            };
+            // Two sectors of one wedge each are one pair either way round.
+            if out.iter().any(|w| w.pair == [j, i]) {
+                continue;
+            }
+            if out
+                .iter()
+                .any(|w| w.pair.contains(&i) || w.pair.contains(&j))
+            {
+                return Err(unread);
+            }
+            out.push(found?);
+        }
+    }
+    Ok(out)
+}
+
+/// **Two sectors on one wedge, read one order down** ([`lenses`]): the
+/// pair `[i, j]`, `j`'s one wedge `wedge` and `j` itself as `own`, what
+/// lies between their sheets, the horns that cap it
+/// (`(horn, a point of its ray)`), and, where `i` runs on past the wedge
+/// (a mouth), `i` less it, bounded at the mouth by `j`'s edge there.
+pub(super) struct OneWedge<T: Decide> {
+    pub(super) pair: [usize; 2],
+    pub(super) wedge: (Dir<T>, Dir<T>),
+    pub(super) own: usize,
+    pub(super) kind: Lens,
+    pub(super) caps: Vec<(usize, Dir<T>)>,
+    pub(super) rest: Option<FaceSector<T, Dir<T>>>,
+}
+
+/// How a pair's sheets meet at one end of its wedge ([`pair`]).
+#[derive(Clone, Copy)]
+enum Close {
+    /// Both sectors bounded there as their faces keep it
+    /// ([`Bound::kept_with`]): one edge, or two lines on one line, which
+    /// both faces hold. `straight` where the edges are lines.
+    Pinch { straight: bool },
+    /// Both bounded there by the two edges of the horn with this index,
+    /// which spans the gap between the sheets.
+    Cap(usize),
+    /// `i` runs on past the end, which is a ray of its fan.
+    Mouth,
+    /// `j` is bounded there by a line edge lying in the planar face `i`'s
+    /// plane, `i` running on past it ([`along_a_line`]): both faces hold
+    /// the line, as at a pinch of two lines.
+    Lying,
+}
+
+/// **The pair `(i, j)` on one wedge** ([`lenses`]): `None` where it is no
+/// candidate — `j` not one wedge, `W`, `i` not holding `W` on its plane
+/// the other way round as its first or last wedge, both planes, or an
+/// end that does not close ([`Close`]); `Some(Err)` where it is one and
+/// does not read ([`kind`]).
+fn pair<T: Decide>(
+    link: &TangentLink<T>,
+    [i, j]: [usize; 2],
+    rd: Reading<T>,
+) -> Option<Result<OneWedge<T>, TouchUnread>> {
+    let p = link.cone.p;
+    let (s, t) = (&link.cone.sectors[i], &link.cone.sectors[j]);
+    let (Some(ti), Some(tj)) = (link.faces[i].tangent, link.faces[j].tangent) else {
+        return None;
+    };
+    let (Some([j0, j1]), &[(c, d)]) = (tj.bounds, t.wedges.as_slice()) else {
+        return None;
+    };
+    if super::rest::planar(link, i) && super::rest::planar(link, j) {
+        return None;
+    }
+    let Some([i0, i1]) = ti.bounds else {
+        return along_a_line(link, [i, j], ti, (c, d), [j0, j1], rd);
+    };
+    // `j`'s two rays on two of `i`'s, on `i`'s plane, the other way round:
+    // the two sectors lie on one plane, turned over, so their outward
+    // normals are opposed.
+    let along = |(a, b): (Dir<T>, Dir<T>)| {
+        super::on_ray(p, s.outward, a, d, rd) && super::on_ray(p, s.outward, b, c, rd)
+    };
+    let (&first, &last) = (s.wedges.first()?, s.wedges.last()?);
+    let at_first = along(first);
+    if !at_first && !along(last) {
+        return None;
+    }
+    // `W` as `i` holds it, from its ray at `d` to its ray at `c`.
+    let (x, y) = if at_first { first } else { last };
+    let only = s.wedges.len() == 1;
+    // A horn's two edges leave its vertex along one ray (`corner_fan`'s
+    // cusp), so its edge out is read on the ray and stands for both.
+    let close = |ei: Option<Bound<T>>, ej: Bound<T>, ray: Dir<T>| match ei {
+        None => Some(Close::Mouth),
+        Some(ei) if ei.kept_with(ej) => Some(Close::Pinch {
+            straight: ei.line && ej.line,
+        }),
+        Some(ei) => link
+            .horns
+            .iter()
+            .position(|h| {
+                let [(e0, b0), (_, b1)] = h.ends;
+                ((b0.edge, b1.edge) == (ei.edge, ej.edge)
+                    || (b0.edge, b1.edge) == (ej.edge, ei.edge))
+                    && super::on_ray(p, s.outward, ray, e0, rd)
+            })
+            .map(Close::Cap),
+    };
+    let at_d = close(at_first.then_some(i0), j1, x)?;
+    let at_y = close((!at_first || only).then_some(i1), j0, y)?;
+    let ends = [(y, at_y), (x, at_d)];
+    let rest = ends
+        .iter()
+        .any(|(_, e)| matches!(e, Close::Mouth))
+        .then(|| {
+            let n = s.wedges.len();
+            let (wedges, bounds) = if at_first {
+                (s.wedges[1..].to_vec(), [j0, i1])
+            } else {
+                (s.wedges[..n - 1].to_vec(), [i0, j1])
+            };
+            less_wedge(link, i, ti, wedges, bounds)
+        });
+    Some(one_wedge(link, [i, j], (c, d), ends, rest, rd))
+}
+
+/// **Sector `i` less a pair's wedge**, as the remainder holds it
+/// ([`OneWedge::rest`]): `i`'s plane and face, the `wedges` left of its
+/// fan, bounded by `bounds`.
+fn less_wedge<T: Decide>(
+    link: &TangentLink<T>,
+    i: usize,
+    ti: Tangent<T>,
+    wedges: Vec<(Dir<T>, Dir<T>)>,
+    bounds: [Bound<T>; 2],
+) -> FaceSector<T, Dir<T>> {
+    let s = &link.cone.sectors[i];
+    FaceSector {
+        sector: Sector {
+            outward: s.outward,
+            apex: s.apex,
+            wedges,
+            closed: false,
+        },
+        face: LinkFace {
+            tangent: Some(Tangent {
+                bounds: Some(bounds),
+                ..ti
+            }),
+            ..link.faces[i].clone()
+        },
+    }
+}
+
+/// **A candidate pair read** ([`pair`], [`along_a_line`]): its kind
+/// ([`kind`]) over the wedge `(c, d)` closing as `ends` say, the horns
+/// that cap it, and `rest`, `i` less the wedge where `i` runs on.
+fn one_wedge<T: Decide>(
+    link: &TangentLink<T>,
+    [i, j]: [usize; 2],
+    wedge: (Dir<T>, Dir<T>),
+    ends: [(Dir<T>, Close); 2],
+    rest: Option<FaceSector<T, Dir<T>>>,
+    rd: Reading<T>,
+) -> Result<OneWedge<T>, TouchUnread> {
+    let caps = ends
+        .iter()
+        .filter_map(|&(r, e)| match e {
+            Close::Cap(h) => Some((h, r)),
+            Close::Pinch { .. } | Close::Mouth | Close::Lying => None,
+        })
+        .collect();
+    kind(link, [i, j], ends, rd).map(|kind| OneWedge {
+        pair: [i, j],
+        wedge,
+        own: j,
+        kind,
+        caps,
+        rest,
+    })
+}
+
+/// **The pair `(i, j)`, `j` a sheet on the planar face `i`'s whole plane,
+/// bounded by a line in it** ([`pair`], which has read `i` with no bound,
+/// `j` the one wedge `(c, d)` bounded by `j0` and `j1`, and the two not
+/// both planes): `i` a planar face (`ti`), the wedge on its plane the
+/// other way round, one end of it a line edge of `j` ([`Close::Lying`])
+/// and the other a mouth. `None` where it is no such pair. No other
+/// sector may hold the line's ray inside it: cut along the line, `i`
+/// would no longer be read crossing it there
+/// ([`crate::CurvedUnread::Unreadable`]; a reading in band,
+/// [`TouchUnread::InBand`]). The remainder's sector is `i` less the
+/// wedge, the rest of its turn, bounded by `j`'s edges. The argument:
+/// `crates/topo/README.md`, beside the lune's.
+fn along_a_line<T: Decide>(
+    link: &TangentLink<T>,
+    [i, j]: [usize; 2],
+    ti: Tangent<T>,
+    (c, d): (Dir<T>, Dir<T>),
+    [j0, j1]: [Bound<T>; 2],
+    rd: Reading<T>,
+) -> Option<Result<OneWedge<T>, TouchUnread>> {
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    let p = link.cone.p;
+    let s = &link.cone.sectors[i];
+    if !ti.plane_exact {
+        return None;
+    }
+    // The wedge runs from `c` round to `d` about `j`'s outward normal,
+    // and the other way about `i`'s: the normals are opposed.
+    if !(super::rest::in_plane_of(link, j, i, rd)
+        && Picture::turn(d, p, s.outward, c, rd).ok() == Some(Sign::Positive))
+    {
+        return None;
+    }
+    let (ends, line) = match (j0.line, j1.line) {
+        (true, false) => ([(c, Close::Lying), (d, Close::Mouth)], c),
+        (false, true) => ([(c, Close::Mouth), (d, Close::Lying)], d),
+        _ => return None,
+    };
+    for (k, other) in link.cone.sectors.iter().enumerate() {
+        if k == i || k == j {
+            continue;
+        }
+        match link.cone.side(other, line, rd) {
+            Some(Sign::Positive | Sign::Negative) => continue,
+            Some(Sign::Zero) => {}
+            None => return Some(Err(TouchUnread::InBand)),
+        }
+        match other.place(p, line, rd) {
+            Ok(Place::Outside | Place::Bound) => {}
+            Ok(Place::Inside) => return Some(Err(unread)),
+            Err(_) => return Some(Err(TouchUnread::InBand)),
+        }
+    }
+    // `i` less the wedge: from `c` counterclockwise about its normal to `d`.
+    let turn = super::corner_fan(
+        s.apex,
+        s.outward,
+        (c, d),
+        [j0.bend, j1.bend],
+        false,
+        rd.band,
+    );
+    let wedges = match turn {
+        Ok(super::CornerTurn::Fan(wedges)) => wedges,
+        Ok(super::CornerTurn::Horn) => return Some(Err(unread)),
+        Err(why) => return Some(Err(why)),
+    };
+    let rest = less_wedge(link, i, ti, wedges, [j0, j1]);
+    Some(one_wedge(link, [i, j], (c, d), ends, Some(rest), rd))
+}
+
+/// Whether sector `k`'s face is developable: a plane, a cylinder or a
+/// cone, whose tangent plane is one along each line it holds.
+fn developable<T: Decide>(link: &TangentLink<T>, k: usize) -> bool {
+    matches!(
+        link.faces[k].surface,
+        geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. }
+    )
+}
+
+/// **A pair's kind** ([`pair`]). Along `W` from `u₀` to `u₁`, the second
+/// sheet past the first along the first's outward `m` is the quadratic
+/// form `q((1 − t)u₀ + t·u₁) = b₀(1 − t)² + 2b₁t(1 − t) + b₂t²`, `b₀ = q(u₀)`,
+/// `b₂ = q(u₁)`, `b₁` its polar value
+/// ([`crate::bound_side::FaceBend::section`], polarised). A pinch or a
+/// line in the other's plane reads its `b` Zero; a cap or a mouth reads
+/// its `b` decided, one sign `σ` for all of them; `b₁`, as the gap it
+/// makes along the unit middle, reads `σ`, or Zero where every pinch is a
+/// line on developable faces ([`developable`]); where no end is open,
+/// `b₁` alone decides `σ` (a lens). Each sign is read at the arm with the
+/// two planes' parting along its ray charged. `σ` positive is a void,
+/// each sheet on the other's outward side, and a cap's horn must face
+/// into `W` for a void and out of it for a sliver. A sign the band leaves
+/// undecided is [`TouchUnread::InBand`]; any other reading that does not
+/// hold, or a face with no certified bend, is
+/// [`crate::CurvedUnread::Unreadable`].
+/// The argument: `crates/topo/README.md`, beside the first-order one.
+fn kind<T: Decide>(
+    link: &TangentLink<T>,
+    [i, j]: [usize; 2],
+    ends: [(Dir<T>, Close); 2],
+    rd: Reading<T>,
+) -> Result<Lens, TouchUnread> {
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    let (s, t) = (&link.cone.sectors[i], &link.cone.sectors[j]);
+    let m = s.outward;
+    let arm = ends
+        .map(|(q, _)| q)
+        .into_iter()
+        .chain(t.wedges.iter().flat_map(|&(c, d)| [c, d]))
+        .map(Dir::arm)
+        .fold(ends[0].0.arm(), LeverBounds::min);
+    let bend = |k: usize| {
+        let face = &link.faces[k];
+        crate::bound_side::FaceBend::at(&face.surface, face.sense, link.cone.sectors[k].apex)
+    };
+    let (first, then) = (bend(i), bend(j));
+    // The second sheet past the first along `m`, per arc length squared,
+    // along `u` (a quadratic form: `u` need not be a unit).
+    let rise = |u: Vec3<T>| -> Result<T, TouchUnread> {
+        Ok(then.section(u, m).ok_or(unread)? - first.section(u, m).ok_or(unread)?)
+    };
+    // The gap `r` makes along `m` one order down, its sign at both bounds
+    // of the arm with the two planes' parting along the unit `u` (its
+    // distance off each, whichever sector's rays it was read from)
+    // charged, or on the band alone.
+    let gap = |r: T, u: Option<Vec3<T>>| {
+        second(arm, (m * r, m), rd, |l| match u {
+            Some(u) => rd
+                .charged(Distance::departure(Departure::Rise(u), s.outward, l))
+                .charged(Distance::departure(Departure::Rise(u), t.outward, l)),
+            None => Reading::plain(rd.band),
+        })
+    };
+    let [u0, u1] = ends.map(|(q, _)| q.unit().get());
+    let mut sigma: Option<Sign> = None;
+    let (mut pinched, mut straight) = (false, true);
+    for (u, close) in [(u0, ends[0].1), (u1, ends[1].1)] {
+        let b = rise(u)?;
+        match close {
+            Close::Pinch { .. } | Close::Lying => {
+                pinched = true;
+                straight &= matches!(close, Close::Lying | Close::Pinch { straight: true });
+                match gap(b, None).ok() {
+                    Some(Sign::Zero) => {}
+                    Some(Sign::Positive | Sign::Negative) => return Err(unread),
+                    None => return Err(TouchUnread::InBand),
+                }
+            }
+            Close::Cap(_) | Close::Mouth => match gap(b, Some(u)) {
+                Ok(g @ (Sign::Positive | Sign::Negative)) if sigma.is_none_or(|x| x == g) => {
+                    sigma = Some(g);
+                }
+                Ok(_) => return Err(unread),
+                Err(_) => return Err(TouchUnread::InBand),
+            },
+        }
+    }
+    // At a pinch `b₀` is zero, and `b₁` Zero leaves the sheets' parting
+    // beside it to third order: two curves on both faces may leave the
+    // pinch's ray there, one of them inside `W`. Two developable faces
+    // holding one line are tangent along all of it, so their parting is
+    // `t²` times a function `b₂`'s sign holds near it. With no pinch the
+    // form is `b₀(1 − t)² + b₂t²` there, of one sign.
+    let flat = !pinched || (straight && developable(link, i) && developable(link, j));
+    let mid = (u0 + u1).normalize();
+    // `b₁` as the separation it makes at the middle: the middle direction
+    // `(u₀ + u₁)/2` is `√((1 + cos φ)/2)` long, so a polar value `b₁` is a
+    // gap of `b₁/(1 + cos φ)` along the unit middle (a lens's whole gap
+    // there, its `b₀` and `b₂` zero), and that bounds the dip it can make
+    // anywhere along `W`. Read raw, it overstates a wedge under a quarter
+    // turn by up to twice.
+    let polar =
+        (rise(u0 + u1)? - rise(u0)? - rise(u1)?) * T::from_f64(0.5) / (T::one() + u0.dot(u1));
+    let sigma = match (gap(polar, Some(mid)), sigma) {
+        (Ok(Sign::Zero), Some(g)) if flat => g,
+        (Ok(g @ (Sign::Positive | Sign::Negative)), None) => g,
+        (Ok(g), Some(e)) if g == e => g,
+        (Ok(_), _) => return Err(unread),
+        (Err(_), _) => return Err(TouchUnread::InBand),
+    };
+    for (_, close) in ends {
+        if let Close::Cap(h) = close {
+            match toward(arm, mid, link.horns[h].outward, rd) {
+                Some(g) if g == sigma => {}
+                Some(_) => return Err(unread),
+                None => return Err(TouchUnread::InBand),
+            }
+        }
+    }
+    Ok(if sigma == Sign::Positive {
+        Lens::Void
+    } else {
+        Lens::Sliver
+    })
+}

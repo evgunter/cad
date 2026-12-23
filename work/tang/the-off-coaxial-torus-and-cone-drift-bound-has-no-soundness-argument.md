@@ -1,0 +1,48 @@
+---
+id: the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument
+kind: issue
+title: The off-coaxial torus and cone drift bound has no soundness argument
+status: open
+opened: 2026-11-04
+priority: P3
+cost: M
+---
+
+
+Filed by the band-meridian lane (2026-11-04), from a check made while measuring the torus-meridian certificate.
+
+`crates/geom-brep/src/tangent.rs` (`circle_span_bounds`, the `Torus` and `Cone` arms) charges `kappa_drift` as `step · 8·dev/r²`. `dev` is how far the carrier's velocity departs from the surface's Killing field (`dev_rot`), and `r` is `r_eff = r·(R − r)/R` for the torus and the carrier's radial floor `g_lo` for the cone. The `8·motion/r²` accounting comes from the line arm (`tangent_span_bounds`). That arm's derivation assumes a **constant** Hessian: on a sphere or cylinder, `κ = d̂ᵀHd̂/|∇F|` moves only through the turning of `d̂` and the drift of `|∇F|`. The torus and cone Hessians vary with the point. So once a carrier is off coaxial (`dev > 0`), `dκ/dt` also carries a `∇³F[C′, d̂, d̂]/|∇F|` term, and the accounting does not charge it. A coaxial carrier is unaffected, because there `κ_rel` is constant by equivariance and `dev = 0`. What is missing is the argument for every other carrier: nothing shows that the factor 8 absorbs the third-derivative term.
+
+No counterexample is known. The oracle `crates/geom-brep/tests/off_coaxial_drift_oracle.rs` (`off_coaxial_drift_stays_within_the_stated_bound`, ignored, run command in its module doc) walks every span of the 9-sample schedule at 64 points. It compares `|κ_rel(t) − κ_rel(tᵢ)|` against the stated `kappa_drift`, at `f64` and at `Interval`, over 1080 rows:
+- tori with (R, r) = (1, 0.2), (0.3, 0.2), (0.21, 0.2) and (5, 0.1), each against its top plane, outer-equator cylinder and inner-equator cylinder;
+- cones of half-angle 5°, 30° and 80°, each against its inscribed sphere;
+- the carrier's centre offset, its axis tilted, or both, by δ ∈ {1e-3, 1e-4, 1e-7};
+- the full circle and a sixteenth of it, in both surface orders.
+
+The worst ratio of sampled to stated drift is **0.1168**: the R 5, r 0.1 torus against its outer cylinder, with a centre offset. The ratio does not change between δ = 1e-4 and 1e-7, so the sampled drift and the bound both scale linearly with the miss. No smaller-miss regime is in sight where the margin closes.
+
+Owed: a derivation of `sup|dκ_rel/dt|` for the torus and cone arms off coaxial that includes the `∇³F` term. The bound then either stands with its constant justified or is re-derived. Once that argument exists, the oracle can come off `#[ignore]`.
+
+## 2026-11-29 — made load-bearing (TANG orchestrator)
+
+`a-torus-meridian-rims-span-bound-is-wider-than-the-band` retires the jet schedule's residual sag for C2 limb 2. Until now, that sag refused every off-coaxial torus or cone circle before the drift was read. After the change those pairs rest on this bound, so that row lands with off-coaxial drift read as not certifiable, and this derivation is what certifies them. Two additions from its designers:
+
+- Extend `off_coaxial_drift_oracle.rs` to meridian poses (a sphere centred on the spine, `dev` at its clamp) before trusting any derivation. The oracle samples only near-coaxial misses (δ ≤ 1e-3).
+- The bound is loose there too: `dev` is clamped at the circle radius, so the term is `8·r_c/r_eff²`, about 107 per nine-sample span for the torus–sphere meridian against `κ_rel` ≈ 16.5. It converges after three halvings. `must_carry_over_edge` reads the same drift, so it may answer `UnderDetermined` on determinate edges.
+
+## 2026-11-29 — the certificates gate on it; the walk does not (TANG, `tang/tangent-witness-limb2`)
+
+The edge certificate and `contact_verify` now read the drift through
+`TangentSpanBounds::argued_drift`, which refuses where a torus or cone
+operand's coaxiality defect `dev` is not decided zero
+(`tangent_drift_coaxial`; `CertifyError::TangentDriftUnargued`,
+`Uncertified::DriftUnargued`). The second-order walk
+(`geom_brep::dihedral::WalkSpan`, read by `must_carry_over_edge` and
+`edge_wedge_over`) still reads the raw `kappa_drift`, so on an
+off-axis torus or cone pair it can demand `ContactMark::Tangent` of an
+edge whose certificate then refuses at the gate: a demanded-but-not-
+certifiable pair, as the meridian class was before the residual sag
+retired. This derivation closes both; until then the walk's demand
+rests on the same unargued bound.
+
+`argued_drift` accepts a `dev` decided Zero at the band, so a carrier off the axis by `0 < dev ≤ ε` rides the uncharged `∇³F` term by fiat until this derivation covers it (TANG, PR 7880, 2026-11-30).

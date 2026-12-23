@@ -1,0 +1,48 @@
+---
+id: the-general-pose-cone-fuzzer-refuses-a-ruling-straddle-far-from-every-degeneracy-at-1e-12
+kind: issue
+title: section_cert's general-pose cone fuzzer refuses ruling_discriminant_straddle 0.48 m off every degeneracy at 1e-12, on seed 0x2f2f352d9c50d36d
+status: open
+opened: 2026-12-07
+priority: P2
+cost: M
+---
+
+
+Found by lane `heldrecords/crossings-one-key` (PR 8734) on its base
+measurement: hosted probe run 47897956456
+(`heldrecords/crossings-one-key-base-te-1e-12`, main `8eb91f270`,
+`CAD_TOLERANCE_EPS=1e-12`). The head run, on a different seed, passed. PR
+8734 touches no section code.
+
+## What
+
+`boolean::section_cert::cone_pair_search::the_general_pose_cone_rows_agree_with_the_traced_section`
+(`crates/topo/src/boolean/section_cert/cone_pair_search.rs`) reported one
+mismatch:
+
+> cone near an apex: cone apex (342.15, 324.16, −210.33), axis
+> (−0.5635, 0.2059, −0.8000), α 0.0596, scale 502.88; cone near the apex
+> (−22.91, 419.34, −739.01), a (0.8109, −0.3327, −0.4814), α 0.0828,
+> margin 0.4813: 4.813e-1 m off every degeneracy (3.4e0 of the
+> must-answer floor), refused `ruling_discriminant_straddle`
+
+Reproduce with `CAD_FUZZ_SEED=0x2f2f352d9c50d36d CAD_FUZZ_EFFORT=1` at
+`CAD_TOLERANCE_EPS=1e-12`. The pose sits 3.4 times the must-answer floor
+from every degeneracy, and the section refuses there instead of answering.
+Pin it as a deterministic row beside the fix (discipline §8).
+
+## 2026-12-16 — another seed at 1e-12, on main (`heldrecords/mirrored-cross`)
+
+PR 9336's hosted slow-set probe at ε 1e-12 drew seed `0xe64b3234af3f3fde`
+(`CAD_FUZZ_SEED=0xe64b3234af3f3fde CAD_FUZZ_EFFORT=1`). It fails with one
+mismatch on a "cone near an apex" pose:
+- the apex is about `(-213.5, -548.5, 195.9)` at a scale of about 673 m,
+  α ≈ 0.313;
+- the partner's apex is about `(8.9, -801.3, 479.6)`, α ≈ 0.349;
+- the margin is about −0.26.
+
+It reproduces locally on `origin/main` at that seed and ε 1e-12, so it
+predates PR 9336, which changes no code this fuzzer reads. Unclassified
+beyond that: whether it is this row's straddle or a new mismatch is not
+traced.

@@ -1,0 +1,1431 @@
+//! **A face's trim in its spline chart, and a point placed against it**:
+//! every loop's chain of rational Bézier pieces, each ring moved into its
+//! outer loop's cover by the ring rule, a query read against it by ray
+//! parity ([`crate::chain_parity`]), and the chart's Bézier cells that
+//! meter the reading. Three doors read it: the containment door's spline
+//! arm ([`crate::spline_region`]), which places its feet and cells by
+//! [`Trim::place`] and walks the cells for the carrier; the ray test
+//! (`solid_contain`'s spline face geometry), which crosses the trim; and
+//! the ring door ([`crate::Body::face_lift`]), which reads a spline
+//! face's ring decks through [`ring_decks`].
+//!
+//! # The trim, in the chart
+//!
+//! The trim is read in the face's chart from C4's derived pcurves, lifted
+//! along each loop past its placeholders
+//! ([`crate::pcurves::Lift::read_past_placeholders`]: mid-boolean, the
+//! sweep's null edges at the crossing vertices), each half-edge's image
+//! taken over its edge's span and in its walk's direction, and the
+//! chart-space gap at a joint closed by a segment. A ring that lifts to
+//! no row (a lone vertex, or placeholders alone) is a point, bounds no
+//! area and is left out; an outer loop that lifts to none is not read. A
+//! loop that winds a
+//! closed channel bounds no chart polygon and is not read. Each loop's
+//! lift starts on one of its own rows, so on a closed channel a ring is
+//! first moved the one whole number of periods that places it in its
+//! outer loop's region, decided, or the trim is not read. A query (a
+//! foot, or a cell's parameter box) is placed by the ray parity of its
+//! centre along `+u`, read off the pieces' control boxes, a piece
+//! subdivided until its box is definitely clear of the query. "Clear" is
+//! decided in metres, never in chart units: a channel's gap between two
+//! boxes crosses the metric door metered by that channel's inf-side arm
+//! over a window round the query, and every way out of the window is
+//! decided past the band first, since a piece the gap does not hold
+//! inside the window is at least that far. So a query within the band of
+//! the trim's boundary, along the chart, escalates rather than reading a
+//! side. On a chart closed in a channel, the query's copies a period
+//! apart are each read in the chart's cover: in where one is in, out
+//! where every one is out.
+//!
+//! # Conditioning
+//!
+//! The chart's cells and the trim's pieces are cut by blends
+//! `x + (y − x)·t` with `t` in `[0, 1]` (Boehm's insertions, whose ratio
+//! is a quotient of two differences of sorted knots, and de Casteljau's
+//! halves and splits inside a cell's own range), on homogeneous points
+//! whose weights are shown positive: each cut point is a convex
+//! combination of exact control data, and out of homogeneous form a
+//! weighted average of the control points, so it is well conditioned and
+//! computed as if exact. Each is held near the datum it is read against:
+//! a cell's net about the middle of the chart's control box, so its
+//! coordinates are of the patch's size, not its placement, and a trim's
+//! pieces, and every query read against them, about the start of the
+//! chart's knot domain ([`Trim::origin`]), so a chart whose domain lies
+//! far from zero against its width is cut at the domain's own size. A
+//! cell's floor is its box gap; a piece's box is the hull of its nodes out
+//! of homogeneous form. The pieces are cut, halved, shifted and divided at
+//! the chart's value scalar: at `f64` as if exact, and at `Interval` in its
+//! own outward arithmetic, where a run's ends are also hulled with the
+//! image's enclosure at its span's bracketed ends, so there a box encloses
+//! every curve the image stands for. `geom_brep`'s spline incidence test cuts its
+//! cells the same way
+//! (`work/splice/the-spline-chart-cell-walk-is-written-twice.md`); its
+//! floor adds a slab.
+//!
+//! # The scalar
+//!
+//! The cells and every reading of them run at a scalar that carries no
+//! tangent: the bound `Decide<Value = T>`, which no dual meets. Every
+//! exit is a decision (`Side`, a `Shift`, `f64` pieces), so a door
+//! holding a body at a dual cuts its cells from the chart's
+//! `value_view()` ([`Trim::of`] takes the body at its scalar and the
+//! cells at the value's), and the places they are evaluated at (a cell
+//! centre, the point a cell is split at) need no tangent.
+
+use geom::{NurbsCurve2, NurbsSurface, Surface};
+use geom_brep::Pcurve;
+use geom_core::spline::{Knots, SpanLocate};
+use geom_core::{Band, Decide, Indeterminate, InfSpeed, Margin, Point3, Sign, Vec3};
+use std::num::NonZeroUsize;
+use std::sync::Arc;
+
+use crate::body::Body;
+use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, gap, ray_parity_as};
+use crate::entity::{EntityId, FaceKey, HalfEdgeKey, LoopKey};
+use crate::joint::Deck;
+use crate::joint::Winding;
+use crate::live::proven;
+use crate::pcurves::{Lift, RingMiss, RingPlacementError, Shift, Side, SplineTrimGap};
+use crate::validate::decide;
+
+/// A chart window's inf-side lever arm, gated as a length.
+pub(crate) const SPLINE_TRIM_ARM: &str = "spline_trim_arm";
+/// A query's clearance from the face's trim along the chart.
+pub(crate) const SPLINE_TRIM_CLEAR: &str = "spline_trim_clear";
+
+// The trim's work bounds are the ring rule's, at the crate root
+// (`crate::pcurves`): one home for both readers of a point against a
+// loop, and the one count for a ring's shifts and a query's copies.
+use crate::pcurves::{HALVINGS, PIECE_VISITS, SHIFTS as COPIES, WINDOW_SHARE};
+
+/// A rectangle of a chart's parameters, `u` then `v`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Rect {
+    pub(crate) u: (f64, f64),
+    pub(crate) v: (f64, f64),
+}
+
+impl Rect {
+    pub(crate) fn point(u: f64, v: f64) -> Self {
+        Self {
+            u: (u, u),
+            v: (v, v),
+        }
+    }
+
+    pub(crate) fn centre(self) -> (f64, f64) {
+        (geom::bracket_mid(self.u), geom::bracket_mid(self.v))
+    }
+
+    fn size(self) -> (f64, f64) {
+        (self.u.1 - self.u.0, self.v.1 - self.v.0)
+    }
+
+    /// The overlap with `other`, where it has area.
+    fn overlap(self, other: Self) -> Option<Self> {
+        let u = (self.u.0.max(other.u.0), self.u.1.min(other.u.1));
+        let v = (self.v.0.max(other.v.0), self.v.1.min(other.v.1));
+        (u.0 < u.1 && v.0 < v.1).then_some(Self { u, v })
+    }
+
+    fn shifted(self, du: f64, dv: f64) -> Self {
+        Self {
+            u: (self.u.0 + du, self.u.1 + du),
+            v: (self.v.0 + dv, self.v.1 + dv),
+        }
+    }
+}
+
+/// **One Bézier cell of a chart**: its parameter rectangle and its
+/// control net in homogeneous form about `centre`, row-major in `u`
+/// (*Conditioning*, module docs).
+#[derive(Clone, Debug)]
+pub(crate) struct Patch<T: geom_core::Real> {
+    pub(crate) rect: Rect,
+    pub(crate) pu: usize,
+    pub(crate) pv: usize,
+    pub(crate) net: Vec<Control<T, 4>>,
+    /// The middle of the chart's control box, the origin the net is held
+    /// about.
+    pub(crate) centre: Vec3<T>,
+}
+
+impl<T: Decide<Value = T>> Patch<T> {
+    fn at(&self, i: usize, j: usize) -> Control<T, 4> {
+        self.net[i * (self.pv + 1) + j]
+    }
+
+    /// The control points about the centre, out of homogeneous form.
+    fn points(&self) -> impl Iterator<Item = Point3<T>> + '_ {
+        self.net
+            .iter()
+            .map(|h| Point3::new(h[0] / h[3], h[1] / h[3], h[2] / h[3]))
+    }
+
+    /// **A lower bound on the distance from `q` to the cell**: its
+    /// distance to the control net's box, which holds the cell (the
+    /// convex-hull property, every weight positive); the poison where a
+    /// weight is not shown positive.
+    pub(crate) fn floor(&self, q: Point3<T>) -> Margin<T> {
+        let poison = Margin::of(T::from_f64(f64::NAN));
+        if !self.net.iter().all(|h| h[3].structure_positive()) {
+            return poison;
+        }
+        let moved = q - self.centre;
+        let mut points = self.points();
+        let Some(first) = points.next() else {
+            return poison;
+        };
+        let (mut lo, mut hi) = (first, first);
+        for p in points {
+            lo = Point3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+            hi = Point3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+        }
+        let axis = |lo: T, hi: T, x: T| (lo - x).max(x - hi).max(T::zero());
+        let (gx, gy, gz) = (
+            axis(lo.x, hi.x, moved.x),
+            axis(lo.y, hi.y, moved.y),
+            axis(lo.z, hi.z, moved.z),
+        );
+        Margin::of((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt())
+    }
+
+    /// The diagonal of the control net's box, read on its value channel:
+    /// a cell narrower than half the band's zero is not quartered again,
+    /// since its centre already stands for every point of it. NaN where a
+    /// point has no value, which leaves the cell a leaf.
+    pub(crate) fn extent(&self) -> f64 {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for p in self.points() {
+            for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
+                let x = x.value_channel();
+                if x.is_nan() {
+                    return f64::NAN;
+                }
+                lo[k] = lo[k].min(x);
+                hi[k] = hi[k].max(x);
+            }
+        }
+        (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt()
+    }
+
+    /// The cell split at the fraction `s` of its `u` range (`along_u`)
+    /// or its `v` range, by de Casteljau on each row: `s` in `(0, 1)`, a
+    /// halving's `½` or a ratio of the cell's own differences
+    /// ([`Patch::restricted`]), so every step is a convex blend.
+    pub(crate) fn split(&self, along_u: bool, s: f64) -> (Self, Self) {
+        let (n, m) = if along_u {
+            (self.pu, self.pv)
+        } else {
+            (self.pv, self.pu)
+        };
+        let mut left = self.clone();
+        let mut right = self.clone();
+        // The split point is a place: the step to the scalar is this
+        // evaluator's own.
+        // from_computed: place-step — Patch::split's cut point, a place stepped inside the module's
+        //   own evaluator
+        let st = T::from_computed(s);
+        for k in 0..=m {
+            let mut row: Vec<Control<T, 4>> = (0..=n)
+                .map(|i| {
+                    if along_u {
+                        self.at(i, k)
+                    } else {
+                        self.at(k, i)
+                    }
+                })
+                .collect();
+            let mut lo = Vec::with_capacity(n + 1);
+            let mut hi = Vec::with_capacity(n + 1);
+            for level in 0..=n {
+                lo.push(row[0]);
+                hi.push(row[n - level]);
+                for i in 0..n - level {
+                    row[i] = blend(row[i], row[i + 1], st);
+                }
+            }
+            hi.reverse();
+            for i in 0..=n {
+                let idx = if along_u {
+                    i * (self.pv + 1) + k
+                } else {
+                    k * (self.pv + 1) + i
+                };
+                left.net[idx] = lo[i];
+                right.net[idx] = hi[i];
+            }
+        }
+        let (r0, r1) = if along_u { self.rect.u } else { self.rect.v };
+        let cut = r0 + (r1 - r0) * s;
+        if along_u {
+            left.rect.u = (r0, cut);
+            right.rect.u = (cut, r1);
+        } else {
+            left.rect.v = (r0, cut);
+            right.rect.v = (cut, r1);
+        }
+        (left, right)
+    }
+
+    /// The four quarters, `((u-lo v-lo, u-lo v-hi), (u-hi v-lo, u-hi v-hi))`.
+    pub(crate) fn quartered(&self) -> ((Self, Self), (Self, Self)) {
+        let (a, b) = self.split(true, 0.5);
+        (a.split(false, 0.5), b.split(false, 0.5))
+    }
+
+    /// The cell restricted to `rect`, a rectangle inside its own.
+    pub(crate) fn restricted(&self, rect: Rect) -> Self {
+        let mut cell = self.clone();
+        for along_u in [true, false] {
+            let ((r0, r1), (w0, w1)) = if along_u {
+                (cell.rect.u, rect.u)
+            } else {
+                (cell.rect.v, rect.v)
+            };
+            if w0 > r0 {
+                cell = cell.split(along_u, (w0 - r0) / (r1 - r0)).1;
+            }
+            let (r0, r1) = if along_u { cell.rect.u } else { cell.rect.v };
+            if w1 < r1 {
+                cell = cell.split(along_u, (w1 - r0) / (r1 - r0)).0;
+            }
+        }
+        cell
+    }
+
+    /// The cell as a surface of its own, on its own parameter rectangle,
+    /// held about the centre: a translate of the chart's cell, so its
+    /// speeds are the chart's.
+    fn surface(&self) -> Option<Surface<T>> {
+        let knots = |(a, b): (f64, f64), p: usize| {
+            let ends = NonZeroUsize::new(p + 1)?;
+            // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Patch::surface:
+            //   a cell's knot, f64 structure (its row closed without it)
+            Knots::new(
+                vec![(T::from_computed(a), ends), (T::from_computed(b), ends)],
+                p,
+            )
+            .ok()
+        };
+        let surface = NurbsSurface::new(
+            knots(self.rect.u, self.pu)?,
+            knots(self.rect.v, self.pv)?,
+            self.points().collect(),
+            self.net.iter().map(|h| h[3]).collect(),
+        )
+        .ok()?;
+        Some(Surface::Nurbs(Arc::new(surface)))
+    }
+}
+
+/// A homogeneous control point; the weight is the last channel.
+pub(crate) type Control<T, const N: usize> = [T; N];
+
+/// **One blend `x + (y − x)·t`** of two homogeneous control points,
+/// each channel by the kernel's one step ([`SpanLocate::homogeneous_step`]).
+fn blend<T: Decide, const N: usize>(x: Control<T, N>, y: Control<T, N>, t: T) -> Control<T, N> {
+    core::array::from_fn(|c| T::homogeneous_step(x[c], y[c], t))
+}
+
+/// The middle of a value's bracket; NaN for the poison.
+fn middle<T: Decide>(x: T) -> f64 {
+    x.structure_bracket().map_or(f64::NAN, geom::bracket_mid)
+}
+
+/// **A homogeneous row refined along `knots`** by inserting `add`,
+/// each step a [`blend`] at a ratio of knots in `[0, 1]`, so an
+/// enclosure holds the exact refined row: in place on point knots
+/// ([`geom_core::spline::plan_inputs::refine_in_place`]), and otherwise
+/// through the kernel's insertion plans
+/// ([`geom_core::spline::plan_inputs::refine_plan`]) applied in the
+/// scalar ([`geom_core::spline::CurvePlan::apply_homogeneous`]). A value
+/// of `add` that is no held break enters as computed. Insertion keeps the
+/// knots' breaks. `None` where a knot has no value or an insertion
+/// refuses.
+fn refined<T: Decide<Value = T>, const N: usize>(
+    knots: &Knots<T>,
+    row: Vec<Control<T, N>>,
+    add: &[f64],
+) -> Option<Vec<Control<T, N>>> {
+    if add.is_empty() {
+        return Some(row);
+    }
+    let unread =
+        |row: Vec<Control<T, N>>| (row.iter().all(|h| !h[N - 1].is_poison())).then_some(row);
+    // from_computed: place-step — refined's inserted cut point where no knot holds it, a place
+    //   stepped inside the module's own evaluator
+    let computed = |v: f64| T::from_computed(v);
+    if let Some(row) =
+        geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, blend).ok()?
+    {
+        return unread(row);
+    }
+    unread(refined_by_plans(knots, row, add, &computed)?)
+}
+
+/// [`refined`] through the kernel's insertion plans, each knot's value
+/// its held break where it is one and computed otherwise: the path for
+/// knots wider than a point, and the spelling the in-place path is held
+/// to.
+fn refined_by_plans<T: Decide<Value = T>, const N: usize>(
+    knots: &Knots<T>,
+    row: Vec<Control<T, N>>,
+    add: &[f64],
+    computed: &dyn Fn(f64) -> T,
+) -> Option<Vec<Control<T, N>>> {
+    let runs: Vec<(T, usize)> = knots.runs().collect();
+    // Every knot an insertion meets is a held break or one of `add`.
+    let held = |v: f64| {
+        runs.iter()
+            .find(|(value, _)| value.value_channel() == v)
+            .map_or_else(|| computed(v), |(value, _)| *value)
+    };
+    let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
+    let plans = geom_core::spline::plan_inputs::refine_plan(knots, &unit, add).ok()?;
+    let mut values: Vec<T> = knots.values().to_vec();
+    let poison: Control<T, N> = [T::from_f64(f64::NAN); N];
+    let mut row = row;
+    for plan in &plans {
+        let pairs: Vec<(Control<T, N>, T)> = row.iter().map(|c| (*c, c[N - 1])).collect();
+        row = plan
+            .apply_homogeneous(&values, &pairs, ((poison, poison[N - 1]), &held), blend)
+            .into_iter()
+            .map(|(c, _)| c)
+            .collect();
+        values = plan.knots().knots().iter().map(|&v| held(v)).collect();
+    }
+    Some(row)
+}
+
+/// **The chart's Bézier cells**, ascending in `u` then `v`; `None` where
+/// the decomposition does not run. Each is the chart's own net, moved
+/// about the middle of its control box and refined to full multiplicity
+/// at every break ([`refined`]: along `v`, one row per `u` index, then
+/// along `u`, one row per refined `v` index), held at the door's scalar:
+/// `geom_brep::patch_bound::patch_cells` reads an `f64` chart and
+/// `PatchSpans::decompose` one interval channel, and this door is
+/// generic over [`Decide`]. `geom_brep`'s spline incidence test cuts the
+/// same way (`work/splice/the-spline-chart-cell-walk-is-written-twice.md`).
+pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Option<Vec<Patch<T>>> {
+    let (ku, kv) = (chart.knot_values_u(), chart.knot_values_v());
+    let (pu, pv) = (ku.degree(), kv.degree());
+    let (nu, nv) = chart.control_counts();
+    if pu == 0 || pv == 0 || nu == 0 || nv == 0 {
+        return None;
+    }
+    let (control, weights) = (chart.control(), chart.weights());
+    // A NaN coordinate drops out of this fold, which only places the
+    // centre: the net keeps the NaN, so its cells' floors are the poison
+    // and their extents NaN, leaves of the walk.
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for p in control {
+        for (k, x) in [p.x, p.y, p.z].into_iter().enumerate() {
+            lo[k] = lo[k].min(middle(x));
+            hi[k] = hi[k].max(middle(x));
+        }
+    }
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — bezier_cells: the
+    //   cell walk's translation origin, data (its row closed without it)
+    let centre = Vec3::new(
+        T::from_computed(geom::bracket_mid((lo[0], hi[0]))),
+        T::from_computed(geom::bracket_mid((lo[1], hi[1]))),
+        T::from_computed(geom::bracket_mid((lo[2], hi[2]))),
+    );
+    // Moved and out to homogeneous form.
+    let homogeneous = |k: usize| -> Control<T, 4> {
+        let (p, w) = (control[k], weights[k]);
+        let at = |x: T, c: T| (x - c) * w;
+        [at(p.x, centre.x), at(p.y, centre.y), at(p.z, centre.z), w]
+    };
+    let rows: Vec<Vec<Control<T, 4>>> = (0..nu)
+        .map(|i| {
+            refined(
+                kv,
+                (0..nv).map(|j| homogeneous(i * nv + j)).collect(),
+                &bezier_insertions(kv)?,
+            )
+        })
+        .collect::<Option<_>>()?;
+    let nv = rows.first()?.len();
+    let add_u = bezier_insertions(ku)?;
+    let columns: Vec<Vec<Control<T, 4>>> = (0..nv)
+        .map(|j| refined(ku, rows.iter().map(|r| r[j]).collect(), &add_u))
+        .collect::<Option<_>>()?;
+    let nu = columns.first()?.len();
+    // The hull needs every weight shown positive: a net cut through
+    // weights not shown so (an enclosure reaching zero) is not read.
+    if !columns.iter().flatten().all(|h| h[3].structure_positive()) {
+        return None;
+    }
+    let (bu, bv) = (ku.breakpoint_values()?, kv.breakpoint_values()?);
+    let (cu, cv) = (bu.len() - 1, bv.len() - 1);
+    if nu != cu * pu + 1 || nv != cv * pv + 1 {
+        return None;
+    }
+    let mut cells = Vec::with_capacity(cu * cv);
+    for i in 0..cu {
+        for j in 0..cv {
+            let mut net = Vec::with_capacity((pu + 1) * (pv + 1));
+            for a in 0..=pu {
+                for b in 0..=pv {
+                    net.push(columns[j * pv + b][i * pu + a]);
+                }
+            }
+            cells.push(Patch {
+                rect: Rect {
+                    u: (bu[i], bu[i + 1]),
+                    v: (bv[j], bv[j + 1]),
+                },
+                pu,
+                pv,
+                net,
+                centre,
+            });
+        }
+    }
+    Some(cells)
+}
+
+/// Whether the mutant `site` is named at compile time
+/// (`SPLINE_TRIM_MUTANT`, `option_env!` because
+/// `scripts/gates/no-ambient-env.sh` forbids a runtime read): one
+/// reading made wrong at a time, each refused by a row in
+/// `spline_region_rows`.
+#[cfg(test)]
+fn mutant(site: &str) -> bool {
+    debug_assert!(MUTANTS.contains(&site), "an unlisted mutant site: {site}");
+    option_env!("SPLINE_TRIM_MUTANT") == Some(site)
+}
+
+/// Every site [`mutant`] answers for: a piece's box of its nodes'
+/// middles, not their enclosures, and a halving's step spelled in
+/// another order.
+#[cfg(test)]
+const MUTANTS: [&str; 2] = ["spline-trim-node-middle", "spline-trim-step-reordered"];
+
+/// The interior knots of `knots` to insert so each reaches multiplicity
+/// `p`, the breaks of a Bézier decomposition; `None` past `p` or at a
+/// knot with no value.
+fn bezier_insertions<T: Decide>(knots: &Knots<T>) -> Option<Vec<f64>> {
+    let p = knots.degree();
+    let runs: Vec<(T, usize)> = knots.runs().collect();
+    let mut add = Vec::new();
+    for &(value, m) in runs.iter().skip(1).take(runs.len().saturating_sub(2)) {
+        let x = value.value_channel();
+        if m > p || x.is_nan() {
+            return None;
+        }
+        add.extend(core::iter::repeat_n(x, p - m));
+    }
+    Some(add)
+}
+
+/// **One piece of the trim's chain**: a rational Bézier curve in the
+/// chart, about the trim's origin ([`Trim::origin`]), its control points
+/// in homogeneous form at the chart's value scalar `S`: points at `f64`,
+/// computed as if exact; enclosures at `Interval`, each step in its own
+/// arithmetic, so every box read off it holds the curves it stands for.
+#[derive(Clone, Debug)]
+pub(crate) struct Piece<S> {
+    pub(crate) net: Vec<Node<S>>,
+}
+
+/// A piece's control point in homogeneous form, `[w·u, w·v, w]`.
+pub(crate) type Node<S> = [S; 3];
+
+impl<S: Decide<Value = S>> Piece<S> {
+    pub(crate) fn segment(a: Node<S>, b: Node<S>) -> Self {
+        Self { net: vec![a, b] }
+    }
+
+    /// The chart point `p`, exact.
+    #[cfg(test)]
+    pub(crate) fn vertex(p: [f64; 2]) -> Node<S> {
+        [S::from_f64(p[0]), S::from_f64(p[1]), S::one()]
+    }
+
+    /// A node out of homogeneous form, on its bracket's middle: at `f64`
+    /// the point itself.
+    fn point(h: Node<S>) -> [f64; 2] {
+        [h[0] / h[2], h[1] / h[2]].map(middle)
+    }
+
+    pub(crate) fn first(&self) -> Node<S> {
+        self.net[0]
+    }
+
+    pub(crate) fn last(&self) -> Node<S> {
+        self.net[self.net.len() - 1]
+    }
+
+    fn ends(&self) -> ([f64; 2], [f64; 2]) {
+        (Self::point(self.first()), Self::point(self.last()))
+    }
+
+    /// **The hull of the nodes out of homogeneous form**, which holds the
+    /// piece (the convex-hull property, every weight positive): each
+    /// node's `h/w` at the scalar, read as its bracket. `None` for a
+    /// weight not shown positive or a coordinate with no value.
+    pub(crate) fn bbox(&self) -> Option<Rect> {
+        let mut r = Rect::point(f64::INFINITY, f64::INFINITY);
+        r.u.1 = f64::NEG_INFINITY;
+        r.v.1 = f64::NEG_INFINITY;
+        for &[x, y, w] in &self.net {
+            if !w.structure_positive() {
+                return None;
+            }
+            let held = |c: S| -> Option<(f64, f64)> {
+                let (lo, hi) = (c / w).structure_bracket()?;
+                #[cfg(test)]
+                if mutant("spline-trim-node-middle") {
+                    let m = geom::bracket_mid((lo, hi));
+                    return Some((m, m));
+                }
+                (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
+            };
+            let (u, v) = (held(x)?, held(y)?);
+            r.u = (r.u.0.min(u.0), r.u.1.max(u.1));
+            r.v = (r.v.0.min(v.0), r.v.1.max(v.1));
+        }
+        Some(r)
+    }
+
+    /// The two halves of the piece's parameter, by de Casteljau, each step
+    /// the kernel's one ([`SpanLocate::homogeneous_step`]) at the half.
+    pub(crate) fn halves(&self) -> (Self, Self) {
+        let half = S::from_f64(0.5);
+        let step = |x: S, y: S| {
+            #[cfg(test)]
+            if mutant("spline-trim-step-reordered") {
+                return (x + y) * half;
+            }
+            S::homogeneous_step(x, y, half)
+        };
+        let n = self.net.len() - 1;
+        let mut row = self.net.clone();
+        let (mut lo, mut hi) = (Vec::with_capacity(n + 1), Vec::with_capacity(n + 1));
+        for level in 0..=n {
+            lo.push(row[0]);
+            hi.push(row[n - level]);
+            for i in 0..n - level {
+                row[i] = core::array::from_fn(|c| step(row[i][c], row[i + 1][c]));
+            }
+        }
+        hi.reverse();
+        (Self { net: lo }, Self { net: hi })
+    }
+
+    fn reversed(mut self) -> Self {
+        self.net.reverse();
+        self
+    }
+
+    /// The piece moved by `(du, dv)`, each a whole number of its channel's
+    /// periods at the scalar: `h_c + d_c·w`.
+    pub(crate) fn shifted(&self, [du, dv]: [S; 2]) -> Self {
+        Self {
+            net: self
+                .net
+                .iter()
+                .map(|&[x, y, w]| [x + du * w, y + dv * w, w])
+                .collect(),
+        }
+    }
+}
+
+/// **A face's trim in its spline chart** (module docs): every loop's
+/// chain, each ring lifted into the outer loop's cover.
+pub(crate) struct Trim<S> {
+    /// Every chain's pieces, about [`Self::origin`].
+    pieces: Vec<Piece<S>>,
+    /// The box of every piece, about the origin.
+    reach: Rect,
+    /// The chart's knot domain, about the origin.
+    domain: Rect,
+    /// **The point of the chart the trim is held about**: the start of
+    /// its knot domain, `(u₀, v₀)`, read once per chart. A query is moved
+    /// by it on entry ([`Self::place`]) and each image's control points
+    /// before they are cut, so they are read at the domain's own size
+    /// wherever the domain lies: within a factor of two of the start the
+    /// move is exact (Sterbenz), and elsewhere it rounds at the point's
+    /// distance from the start. The pieces were moved by it at the
+    /// scalar; a query, an `f64` place, by its value ([`Self::origin_value`]).
+    origin: [S; 2],
+    /// The chart's period in each channel it is decided closed in: a
+    /// ring's shift is a whole number of them at the scalar, and a query's
+    /// copies are read a value apart ([`Self::period_values`]).
+    periods: [Option<S>; 2],
+    /// The piece visits one query's reading may make.
+    piece_visits: usize,
+}
+
+/// **The chart a trim is read in**: its periods, its knot domain and
+/// the origin its trim is held about ([`Trim::origin`]).
+struct TrimChart<T> {
+    /// The chart's period in each channel it is decided closed in.
+    periods: [Option<T>; 2],
+    /// The chart's knot domain.
+    domain: Rect,
+    /// The domain's start, the knots `(u₀, v₀)`.
+    start: [T; 2],
+}
+
+impl<T: Decide> TrimChart<T> {
+    /// The chart of `surface`, a spline `chart`; [`SplineTrimGap::Periods`]
+    /// where a channel the chart is decided closed in states no period or
+    /// another one.
+    fn of(
+        surface: &Surface<T>,
+        chart: &NurbsSurface<T>,
+        band: Band,
+    ) -> Result<Self, SplineTrimGap> {
+        // The lift moves a row by the periods the chart STATES
+        // ([`crate::pcurves::Lift::read`]), and a copy of a query is read a
+        // period apart only on a channel the chart is DECIDED closed in.
+        // The two agree wherever an element carries a period, since only
+        // a net decided closed carries one; a channel where they part is
+        // refused below, row by row.
+        let (stated, owned) = (
+            crate::pcurves::ChartPeriods::stated(surface),
+            crate::pcurves::ChartPeriods::of(surface, band),
+        );
+        let mut periods = [None, None];
+        for (k, (s, o)) in [(stated.u(), owned.u()), (stated.v(), owned.v())]
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(o) = o {
+                let s = s.ok_or(SplineTrimGap::Periods)?.length();
+                #[allow(clippy::float_cmp)] // one knot domain's length, read twice
+                let agree = s.value_channel() == o.length().value_channel();
+                if !agree {
+                    return Err(SplineTrimGap::Periods);
+                }
+                periods[k] = Some(s);
+            }
+        }
+        let (u0, u1) = chart.knot_values_u().domain();
+        let (v0, v1) = chart.knot_values_v().domain();
+        let domain = Rect {
+            u: (u0.value_channel(), u1.value_channel()),
+            v: (v0.value_channel(), v1.value_channel()),
+        };
+        Ok(Self {
+            periods,
+            domain,
+            start: [u0, v0],
+        })
+    }
+
+    /// **A loop's chain in this chart**, about its origin: each row of
+    /// `lift` as its image's pieces over its edge's span, in its walk's
+    /// direction, and the gap at each joint closed by a segment.
+    ///
+    /// # Errors
+    ///
+    /// [`SplineTrimGap`]: the lift is empty, lacks a joint element or
+    /// winds; a row is moved by a period on a channel the chart is not
+    /// decided closed in, or onto the twin sheet; or an image has no
+    /// piece reading.
+    fn chain(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Vec<Piece<T::Value>>, SplineTrimGap> {
+        if lift.is_empty() {
+            return Err(SplineTrimGap::NoClosedLift);
+        }
+        // A skipped placeholder's joints are the identity
+        // (`Lift::read_past_placeholders`), so the members' elements
+        // wind as the whole loop's.
+        let elements: Option<Vec<_>> = lift.iter().map(|r| body.joint(r.half_edge)).collect();
+        if !Winding::of(elements.ok_or(SplineTrimGap::NoClosedLift)?).is_zero() {
+            return Err(SplineTrimGap::NoClosedLift);
+        }
+        let mut chain: Vec<Piece<T::Value>> = Vec::new();
+        for (i, row) in lift.iter().enumerate() {
+            if (row.lift.u != 0 && self.periods[0].is_none())
+                || (row.lift.v != 0 && self.periods[1].is_none())
+                || row.lift.twin
+            {
+                return Err(SplineTrimGap::Moved);
+            }
+            // An iso image's two ends, in its edge's forward order, as
+            // the lift reads its joints: a corner's meet where a row
+            // meets a column.
+            let (entry, exit) = (lift.joint_point(i), lift.exit_point(i));
+            let ends = if row.plus {
+                [entry, exit]
+            } else {
+                [exit, entry]
+            };
+            let mut run = image_pieces(&row.pcurve, row.params(), ends, self.start)
+                .ok_or(SplineTrimGap::NoPieces)?;
+            if !walks_forward(body, row.half_edge) {
+                run = run.into_iter().rev().map(Piece::reversed).collect();
+            }
+            close_gap(
+                &mut chain,
+                run.first().ok_or(SplineTrimGap::NoPieces)?.first(),
+            );
+            chain.extend(run);
+        }
+        let start = chain.first().ok_or(SplineTrimGap::NoPieces)?.first();
+        close_gap(&mut chain, start);
+        Ok(chain)
+    }
+
+    /// The trim the chain `pieces`, cut in this chart about its start,
+    /// bounds ([`Trim::from_pieces`]), held about that same start.
+    fn trim(&self, pieces: Vec<Piece<T::Value>>, piece_visits: usize) -> Option<Trim<T::Value>> {
+        Trim::from_pieces(
+            pieces,
+            self.domain,
+            self.start.map(T::without_tangent),
+            self.periods.map(|p| p.map(T::without_tangent)),
+            piece_visits,
+        )
+    }
+}
+
+/// **The ring door's spline arm** ([`crate::Body::face_lift`]): the deck
+/// that moves each of `rings` (each ring and its lift as read) into the
+/// region `outer`, the lift of `face`'s outer loop, bounds, decided by
+/// the ring rule against the outer loop's trim alone
+/// ([`Trim::ring_shift`]), the one the trim places its own rings by.
+///
+/// The door's lifts are [`Lift::read`]'s, the trim's own
+/// [`Lift::read_past_placeholders`]'s. At rest the two are one lift, so
+/// a ring with rows gets the deck here that [`Trim::with_rings`] moves it by. A ring
+/// with no row (a lone vertex) bounds no area: the trim leaves it out,
+/// and the door answers [`RingPlacementError::RingEmpty`] for it before
+/// this arm is reached, a point having no deck to be moved by. A loop
+/// through a placeholder has no `Lift::read`, so on such a face the door
+/// answers [`RingPlacementError::Gap`] before this arm is reached.
+///
+/// # Errors
+///
+/// [`RingPlacementError::SplineTrimUnread`] where the chart, the outer
+/// loop's trim or a ring's chain is not read, with its cause; the rule's miss for the first ring it
+/// places nowhere, or more than once.
+pub(crate) fn ring_decks<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    outer: &Lift<T>,
+    rings: &[(LoopKey, &Lift<T>)],
+    band: Band,
+) -> Result<Vec<Deck>, RingPlacementError> {
+    let unread =
+        |ring: Option<LoopKey>| move |cause| RingPlacementError::SplineTrimUnread { ring, cause };
+    let Ok(surface) = body.proven_face(face).surface() else {
+        return Err(unread(None)(SplineTrimGap::Placeholder));
+    };
+    let Some(chart) = surface.spline_chart() else {
+        unreachable!("the spline arm is reached on a spline chart")
+    };
+    let cells =
+        bezier_cells(&chart.value_view()).ok_or_else(|| unread(None)(SplineTrimGap::NoCells))?;
+    let sheet = TrimChart::of(surface, chart, band).map_err(unread(None))?;
+    let trim = sheet
+        .trim(
+            sheet.chain(body, outer).map_err(unread(None))?,
+            PIECE_VISITS,
+        )
+        .ok_or_else(|| unread(None)(SplineTrimGap::NoBox))?;
+    rings
+        .iter()
+        .map(|&(ring, lift)| {
+            let chain = sheet.chain(body, lift).map_err(unread(Some(ring)))?;
+            let Some(first) = chain.first() else {
+                unreachable!("a chain read is not empty")
+            };
+            trim.ring_shift(&cells, first.ends().0, band)
+                .map(|shift| shift.deck)
+                .map_err(|miss| miss.of(ring))
+        })
+        .collect()
+}
+
+impl<S: Decide<Value = S>> Trim<S> {
+    /// The trim of `face` on `chart` (`cells` its Bézier decomposition),
+    /// a ring that lifts to no row left out; `None` where a loop's
+    /// chain is not read past its placeholders
+    /// ([`TrimChart::chain`]), the chart states no period or another one
+    /// on a channel it is decided closed in, or a ring's place in the
+    /// outer loop's cover is not decided.
+    pub(crate) fn of<T: Decide<Value = S>>(
+        body: &Body<T>,
+        face: FaceKey,
+        chart: &NurbsSurface<T>,
+        cells: &[Patch<S>],
+        piece_visits: usize,
+        band: Band,
+    ) -> Option<Self> {
+        let view = body.proven_face(face);
+        let sheet = TrimChart::of(view.surface().ok()?, chart, band).ok()?;
+        let mut chains = Vec::new();
+        for (lk, _, role) in view.loops() {
+            let lift = Lift::read_past_placeholders(body, lk).ok()?;
+            // A ring with no row is a point and bounds no area. An outer
+            // loop with none bounds nothing to read, and `chain` refuses it.
+            if lift.is_empty() && !role.is_outer() {
+                continue;
+            }
+            chains.push(sheet.chain(body, &lift).ok()?);
+        }
+        let mut chains = chains.into_iter();
+        let outer = sheet.trim(chains.next()?, piece_visits)?;
+        let rings: Vec<Vec<Piece<S>>> = chains.collect();
+        outer.with_rings(cells, rings, band)
+    }
+
+    /// The trim the chain `pieces`, cut about `origin`, bounds, with no
+    /// ring, on the knot `domain`.
+    pub(crate) fn from_pieces(
+        pieces: Vec<Piece<S>>,
+        domain: Rect,
+        origin: [S; 2],
+        periods: [Option<S>; 2],
+        piece_visits: usize,
+    ) -> Option<Self> {
+        let reach = Self::reach_of(&pieces)?;
+        let [ou, ov] = origin.map(S::value_channel);
+        Some(Self {
+            pieces,
+            reach,
+            domain: domain.shifted(-ou, -ov),
+            origin,
+            periods,
+            piece_visits,
+        })
+    }
+
+    /// The origin as the `f64` place a query is moved by.
+    fn origin_value(&self) -> [f64; 2] {
+        self.origin.map(S::value_channel)
+    }
+
+    /// The periods as the `f64` a query's copies are read apart by.
+    fn period_values(&self) -> [Option<f64>; 2] {
+        self.periods.map(|p| p.map(S::value_channel))
+    }
+
+    /// The box of every piece; `None` where one has none.
+    fn reach_of(pieces: &[Piece<S>]) -> Option<Rect> {
+        let mut reach = pieces.first()?.bbox()?;
+        for p in pieces {
+            let b = p.bbox()?;
+            reach = Rect {
+                u: (reach.u.0.min(b.u.0), reach.u.1.max(b.u.1)),
+                v: (reach.v.0.min(b.v.0), reach.v.1.max(b.v.1)),
+            };
+        }
+        Some(reach)
+    }
+
+    /// **This outer trim with `rings` in its cover**, each moved by the
+    /// ring rule ([`crate::pcurves::place_ring`]) with this trim's own
+    /// reading of a point in the cover ([`Self::place_in_cover`]); `None`
+    /// where a ring has no place.
+    pub(crate) fn with_rings(
+        self,
+        cells: &[Patch<S>],
+        rings: Vec<Vec<Piece<S>>>,
+        band: Band,
+    ) -> Option<Self> {
+        let mut pieces = self.pieces.clone();
+        for ring in rings {
+            let shift = self.ring_shift(cells, ring.first()?.ends().0, band).ok()?;
+            // The deck's whole periods at the scalar: at `f64` the product
+            // `k·p` the ring rule placed the candidate by (`Shift::offset`).
+            let whole = |k: i32, p: Option<S>| p.map_or(S::zero(), |p| S::integer(k) * p);
+            let d = [
+                whole(shift.deck.u, self.periods[0]),
+                whole(shift.deck.v, self.periods[1]),
+            ];
+            pieces.extend(ring.iter().map(|p| p.shifted(d)));
+        }
+        let reach = Self::reach_of(&pieces)?;
+        Some(Self {
+            pieces,
+            reach,
+            ..self
+        })
+    }
+
+    /// **The ring rule over this trim** ([`crate::pcurves::place_ring`]):
+    /// the one shift that puts a ring whose chain, held about this trim's
+    /// origin, starts at `at` in this trim's region, each candidate read in
+    /// the cover by [`Self::place_in_cover`].
+    pub(crate) fn ring_shift(
+        &self,
+        cells: &[Patch<S>],
+        [u, v]: [f64; 2],
+        band: Band,
+    ) -> Result<Shift, RingMiss> {
+        crate::pcurves::place_ring(
+            self.period_values(),
+            [self.reach.u, self.reach.v],
+            [u, v],
+            |shift| {
+                let [du, dv] = shift.offset;
+                self.place_in_cover(cells, Rect::point(u + du, v + dv), band)
+            },
+        )
+    }
+
+    /// **Where the query `q` lies against the trim** (module docs): `In`
+    /// or `Out` only where every piece is decided clear of it, along the
+    /// chart, past the band, in every copy of `q` a period apart on each
+    /// closed channel. `cells` is the chart's Bézier decomposition, which
+    /// the window's arms are read off; `q` is in the chart's own
+    /// coordinates, and is read about the trim's origin.
+    pub(crate) fn place(&self, cells: &[Patch<S>], q: Rect, band: Band) -> Side {
+        let [ou, ov] = self.origin_value();
+        self.read_window(cells, q.shifted(-ou, -ov), band, true)
+    }
+
+    /// [`Self::place`] of `q`, about the origin, alone, in the cover, with
+    /// no copy.
+    fn place_in_cover(&self, cells: &[Patch<S>], q: Rect, band: Band) -> Side {
+        self.read_window(cells, q, band, false)
+    }
+
+    /// The window round `q` (about the origin) its reading is metered
+    /// over: its arms, read off the cells at the window's place in the
+    /// chart, then its way out, then the copies (`copies`) or `q` alone.
+    fn read_window(&self, cells: &[Patch<S>], at: Rect, band: Band, copies: bool) -> Side {
+        // The window is the chart's, read at the query's copy in the
+        // domain; the parity is the cover's, read at the query itself.
+        let q = self.principal(at);
+        let (du, dv) = self.domain.size();
+        let (su, sv) = q.size();
+        let reach = (
+            if su > 0.0 { su } else { du / WINDOW_SHARE },
+            if sv > 0.0 { sv } else { dv / WINDOW_SHARE },
+        );
+        let mut pending = None;
+        for halving in 0..HALVINGS {
+            let scale = f64::from(1u32 << halving);
+            let (ru, rv) = (reach.0 / scale, reach.1 / scale);
+            let window = Rect {
+                u: (q.u.0 - ru, q.u.1 + ru),
+                v: (q.v.0 - rv, q.v.1 + rv),
+            };
+            let Some(window) = window.overlap(self.domain) else {
+                return Side::Near(None);
+            };
+            let [ou, ov] = self.origin_value();
+            let arms = match window_arms(cells, window.shifted(ou, ov), band) {
+                Ok(arms) => arms,
+                Err(diag) => {
+                    pending = pending.or(diag);
+                    continue;
+                }
+            };
+            // A path from `q` out of the window is at least the window's
+            // way out long, so every piece's clearance is at most that:
+            // it is decided past the band once, here. A narrower window
+            // only shortens it, so past here a halving is for an arm
+            // alone.
+            if let Err(diag) = self.exits_clear(q, window, arms, band) {
+                return Side::Near(diag.or(pending));
+            }
+            return if copies {
+                self.copies(at, arms, band)
+            } else {
+                self.copy(at, arms, band)
+            };
+        }
+        Side::Near(pending)
+    }
+
+    /// `q`'s copy whose centre lies in the domain, a whole number of
+    /// periods along each closed channel.
+    fn principal(&self, q: Rect) -> Rect {
+        let (cu, cv) = q.centre();
+        let shift = |k: usize, c: f64, (d0, _): (f64, f64)| {
+            self.period_values()[k]
+                .filter(|p| *p > 0.0)
+                .map_or(0.0, |p| ((c - d0) / p).floor() * p)
+        };
+        q.shifted(-shift(0, cu, self.domain.u), -shift(1, cv, self.domain.v))
+    }
+
+    /// Whether every way from `q` out of `window` is decided longer than
+    /// the band along the chart: each side of the window inside the
+    /// domain, or on a closed channel's domain side, metered by its
+    /// channel's arm. `Err` with the in-band side, if any.
+    fn exits_clear<T: Decide>(
+        &self,
+        q: Rect,
+        window: Rect,
+        (au, av): (InfSpeed<T>, InfSpeed<T>),
+        band: Band,
+    ) -> Result<(), Option<Indeterminate>> {
+        let sides = [
+            (window.u.0, self.domain.u.0, q.u.0 - window.u.0, au, 0),
+            (window.u.1, self.domain.u.1, window.u.1 - q.u.1, au, 0),
+            (window.v.0, self.domain.v.0, q.v.0 - window.v.0, av, 1),
+            (window.v.1, self.domain.v.1, window.v.1 - q.v.1, av, 1),
+        ];
+        for (side, end, room, arm, channel) in sides {
+            #[allow(clippy::float_cmp)] // the clip left the window on the domain's own side
+            let on_end = side == end;
+            if on_end && self.period_values()[channel].is_none() {
+                continue;
+            }
+            match decide(
+                SPLINE_TRIM_CLEAR,
+                Margin::metered_bound(room.max(0.0), arm),
+                band,
+            ) {
+                Ok(Sign::Positive) => {}
+                Ok(_) => return Err(None),
+                Err(diag) => return Err(Some(diag)),
+            }
+        }
+        Ok(())
+    }
+
+    /// [`Self::place`] over the query's copies a period apart on each
+    /// closed channel: in where one is in, out where every one is out.
+    fn copies<T: Decide>(&self, q: Rect, arms: (InfSpeed<T>, InfSpeed<T>), band: Band) -> Side {
+        let shifts = |channel: usize, (q0, q1): (f64, f64), (r0, r1): (f64, f64)| -> Vec<f64> {
+            let Some(p) = self.period_values()[channel].filter(|p| *p > 0.0) else {
+                return vec![0.0];
+            };
+            let lo = ((r0 - q1) / p).floor() - 1.0;
+            let hi = ((r1 - q0) / p).ceil() + 1.0;
+            let mut k = lo;
+            let mut out = Vec::new();
+            while k <= hi && out.len() <= COPIES {
+                out.push(k * p);
+                k += 1.0;
+            }
+            out
+        };
+        let (us, vs) = (shifts(0, q.u, self.reach.u), shifts(1, q.v, self.reach.v));
+        if us.len() * vs.len() > COPIES {
+            return Side::Near(None);
+        }
+        let mut out = true;
+        let mut near = None;
+        for &du in &us {
+            for &dv in &vs {
+                match self.copy(q.shifted(du, dv), arms, band) {
+                    Side::In => return Side::In,
+                    Side::Out => {}
+                    Side::Near(diag) => {
+                        out = false;
+                        near = near.or(diag);
+                    }
+                }
+            }
+        }
+        if out { Side::Out } else { Side::Near(near) }
+    }
+
+    /// One copy of the query in the cover: the ray parity of its centre
+    /// along `+u` ([`ray_parity_as`]), every piece decided clear of it
+    /// first.
+    fn copy<T: Decide>(&self, q: Rect, arms: (InfSpeed<T>, InfSpeed<T>), band: Band) -> Side {
+        ray_parity_as(
+            SPLINE_TRIM_CLEAR,
+            &self.pieces,
+            q,
+            arms,
+            self.piece_visits,
+            band,
+        )
+    }
+}
+
+impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
+    type Query = Rect;
+
+    /// A foot's point, or a cell's parameter box, its ray leaving from
+    /// the box's centre.
+    fn ray(q: Rect) -> RayQuery {
+        let (cu, cv) = q.centre();
+        RayQuery {
+            centre: [cu, cv],
+            rect: [q.u, q.v],
+        }
+    }
+
+    fn boxed(&self, q: Rect) -> Option<PieceBox<T>> {
+        let b = self.bbox()?;
+        Some(PieceBox {
+            gap: [Gap::Bound(gap(q.u, b.u)), Gap::Bound(gap(q.v, b.v))],
+            extent: [b.u, b.v],
+        })
+    }
+
+    /// A shared end is bit-identical: the Bézier pieces of one image
+    /// share the control point of the one refined row between them, the
+    /// halves the one de Casteljau midpoint, a joint's segment copies the
+    /// ends either side ([`close_gap`]), and a ring's shift moves each
+    /// copy by the one arithmetic.
+    fn ends(&self) -> ([f64; 2], [f64; 2]) {
+        Piece::ends(self)
+    }
+
+    fn halves(&self) -> (Self, Self) {
+        Piece::halves(self)
+    }
+}
+
+/// Close the chain's gap to `to`: a segment from its last end, where
+/// that end is not `to` itself in homogeneous form, so the chain is
+/// continuous.
+fn close_gap<S: Decide<Value = S>>(chain: &mut Vec<Piece<S>>, to: Node<S>) {
+    if let Some(last) = chain.last() {
+        let from = last.last();
+        let same = |a: S, b: S| {
+            a.structure_bracket()
+                .map(|(l, h)| (l.to_bits(), h.to_bits()))
+                == b.structure_bracket()
+                    .map(|(l, h)| (l.to_bits(), h.to_bits()))
+        };
+        if !(0..3).all(|c| same(from[c], to[c])) {
+            chain.push(Piece::segment(from, to));
+        }
+    }
+}
+
+/// Whether the loop walks `he`'s edge forward in the carrier parameter.
+fn walks_forward<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> bool {
+    let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+    proven(&body.edges, edge, EntityId::Edge).he_plus == he
+}
+
+/// **An image's pieces over its edge's span `[t0, t1]`**, forward, held
+/// about `origin` ([`Trim::origin`]) at the chart's value scalar: an iso
+/// line or an iso arc is the segment between its two `ends` (its image is
+/// that segment, whatever its parameterization; `ends` are the joints the
+/// loop's lift reads at its edge's start and end,
+/// [`crate::pcurves::Lift::joint_point`]); a fitted or general image its
+/// Bézier pieces over the span ([`bezier_pieces`]). At an enclosure scalar
+/// the span's ends are brackets and the run is cut at their value, so each
+/// end of the run is also hulled with the image's enclosure over its
+/// bracket. `None` for any other kind, or where the decomposition does not
+/// run.
+pub(crate) fn image_pieces<T: Decide>(
+    pcurve: &Pcurve<T>,
+    (t0, t1): (T, T),
+    [a, b]: [geom_core::Point2<T>; 2],
+    origin: [T; 2],
+) -> Option<Vec<Piece<T::Value>>> {
+    let [ou, ov] = origin.map(T::without_tangent);
+    let moved = |p: geom_core::Point2<T>| [p.x.without_tangent() - ou, p.y.without_tangent() - ov];
+    match pcurve {
+        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
+            let end = |p| {
+                let [x, y] = moved(p);
+                [x, y, <T::Value as geom_core::Real>::one()]
+            };
+            Some(vec![Piece::segment(end(a), end(b))])
+        }
+        Pcurve::Fitted(image) | Pcurve::General(image) => {
+            let mut run = bezier_pieces(
+                &image.value_view(),
+                t0.value_channel(),
+                t1.value_channel(),
+                [ou, ov],
+            )?;
+            if T::WITNESS == geom_core::Witness::Inexact {
+                return Some(run);
+            }
+            let hold = |h: &mut Node<T::Value>, at: geom_core::Point2<T>| {
+                let w = h[2];
+                for (c, x) in moved(at).into_iter().enumerate() {
+                    h[c] = h[c].enclosure_hull(x * w);
+                }
+            };
+            hold(run.first_mut()?.net.first_mut()?, image.eval(t0));
+            hold(run.last_mut()?.net.last_mut()?, image.eval(t1));
+            Some(run)
+        }
+        _ => None,
+    }
+}
+
+/// **The Bézier pieces of `image` over `[a, b]`**, ascending, held about
+/// `origin`: each control point moved by it before it is weighted
+/// (`(x − o)·w`; a move of the curve's affine points, which leaves its
+/// weights as they are), then cut at the image's scalar.
+pub(crate) fn bezier_pieces<T: Decide<Value = T>>(
+    image: &NurbsCurve2<T>,
+    a: f64,
+    b: f64,
+    [ou, ov]: [T; 2],
+) -> Option<Vec<Piece<T>>> {
+    let p = image.degree();
+    let (lo, hi) = image.domain();
+    if p == 0 || !(lo <= a && a < b && b <= hi) {
+        return None;
+    }
+    let runs: Vec<(f64, usize)> = image
+        .knot_values()
+        .runs()
+        .map(|(v, m)| (v.value_channel(), m))
+        .collect();
+    let have = |x: f64| runs.iter().find(|(v, _)| *v == x).map_or(0, |&(_, m)| m);
+    let mut at: Vec<f64> = runs
+        .iter()
+        .map(|&(v, _)| v)
+        .chain([a, b])
+        .filter(|&v| v > lo && v < hi)
+        .collect();
+    at.sort_by(f64::total_cmp);
+    at.dedup();
+    let mut add = Vec::new();
+    for x in at {
+        let m = have(x);
+        if m > p {
+            return None;
+        }
+        add.extend(core::iter::repeat_n(x, p - m));
+    }
+    // Insertion keeps every break and adds `a` and `b`.
+    let mut bk: Vec<f64> = runs.iter().map(|&(v, _)| v).chain([a, b]).collect();
+    bk.sort_by(f64::total_cmp);
+    bk.dedup();
+    let row = image
+        .control()
+        .iter()
+        .zip(image.weights())
+        .map(|(c, &w)| [(c.x - ou) * w, (c.y - ov) * w, w])
+        .collect();
+    let control = refined(image.knot_values(), row, &add)?;
+    if control.len() != (bk.len() - 1) * p + 1 {
+        return None;
+    }
+    let mut out = Vec::new();
+    for k in 0..bk.len() - 1 {
+        if bk[k] < a || bk[k + 1] > b {
+            continue;
+        }
+        out.push(Piece {
+            net: control[k * p..=k * p + p].to_vec(),
+        });
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// **The chart's inf-side lever arms over `window`**: the least, over the
+/// Bézier cells the window overlaps, of each cell's arms restricted to
+/// the window ([`crate::chart_region::spline_chart_arms`], gated as the
+/// chart region gates its own). `Err` carries the in-band arm, if any.
+fn window_arms<T: Decide<Value = T>>(
+    cells: &[Patch<T>],
+    window: Rect,
+    band: Band,
+) -> Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>> {
+    let mut least: Option<(T, T)> = None;
+    for cell in cells {
+        let Some(part) = cell.rect.overlap(window) else {
+            continue;
+        };
+        let surface = cell.restricted(part).surface().ok_or(None)?;
+        let floor = |x: T| x.structure_bracket().map_or(f64::NAN, |(lo, _)| lo);
+        let (au, av) =
+            crate::chart_region::spline_chart_arms(&surface, SPLINE_TRIM_ARM, floor, band)
+                .map_err(|gate| match gate {
+                    crate::chart_region::ArmGate::Unbounded => None,
+                    crate::chart_region::ArmGate::Escalated(diag) => Some(diag),
+                })?;
+        let (au, av) = (au.get(), av.get());
+        least = Some(least.map_or((au, av), |(lu, lv)| (lu.min(au), lv.min(av))));
+    }
+    least
+        .map(|(u, v)| (InfSpeed::new(u), InfSpeed::new(v)))
+        .ok_or(None)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod refine_rows {
+    use core::num::NonZeroUsize;
+
+    use geom_core::spline::Knots;
+    use geom_core::{Decide, Interval, Real};
+
+    use super::{Control, refined, refined_by_plans};
+
+    /// Whether [`refined`] and [`refined_by_plans`] answer one row alike,
+    /// every channel bit for bit (`Debug` spells each
+    /// `f64` to its last bit); `true` where it refines.
+    fn agrees<T: Decide<Value = T>>(
+        knots: &Knots<T>,
+        row: &[Control<T, 3>],
+        add: &[f64],
+        label: &str,
+    ) -> bool {
+        let ours = refined(knots, row.to_vec(), add);
+        let theirs = refined_by_plans(knots, row.to_vec(), add, &|v| T::from_computed(v))
+            .filter(|r| r.iter().all(|h| !h[2].is_poison()));
+        assert_eq!(format!("{ours:?}"), format!("{theirs:?}"), "{label}");
+        ours.is_some()
+    }
+
+    /// **The trim door's refinement is the plan chain's, bit for bit**, at
+    /// `f64` and `Interval`: the Bézier cut [`super::bezier_cells`] asks
+    /// for, and the cut [`super::bezier_pieces`] asks for, which brings in
+    /// two values no knot holds, each to the degree, in seeded nets of
+    /// degree one to four.
+    ///
+    /// *Breaks if* the in-place path lands an insertion a place off,
+    /// reads a knot from a neighbouring run, or enters a new value other
+    /// than as computed.
+    #[test]
+    fn a_trim_row_refines_as_the_plans_do() {
+        let m = |n: usize| NonZeroUsize::new(n).unwrap();
+        let mut rng = test_utils::fuzz::start("spline-trim-refine-in-place");
+        let replay = test_utils::fuzz::replay();
+        let mut answered = 0;
+        for case in 0..test_utils::fuzz::scaled(40) {
+            let p = 1 + rng.below(4);
+            let mut breaks: Vec<f64> = (0..rng.below(20)).map(|_| rng.range(0.01, 0.99)).collect();
+            breaks.sort_by(f64::total_cmp);
+            breaks.dedup();
+            let runs: Vec<(f64, NonZeroUsize)> = core::iter::once((0.0, m(p + 1)))
+                .chain(breaks.iter().map(|&v| (v, m(1 + rng.below(p)))))
+                .chain(core::iter::once((1.0, m(p + 1))))
+                .collect();
+            let knots = Knots::new(runs.clone(), p).unwrap();
+            let cut = super::bezier_insertions(&knots).unwrap();
+            let (a, b) = (rng.range(0.0, 0.5), rng.range(0.5, 1.0));
+            let mut pieces = cut.clone();
+            pieces.extend(core::iter::repeat_n(a, p));
+            pieces.extend(core::iter::repeat_n(b, p));
+            let n = knots.values().len() - p - 1;
+            let label = format!(
+                "case {case}, degree {p}, {} breakpoints, {replay}",
+                breaks.len()
+            );
+            for (what, add) in [("the cells' cut", &cut), ("the pieces' cut", &pieces)] {
+                let row: Vec<[f64; 3]> = (0..n)
+                    .map(|_| {
+                        let w = rng.range(0.3, 3.0);
+                        [w * rng.range(-2.0, 2.0), w * rng.range(-2.0, 2.0), w]
+                    })
+                    .collect();
+                let at_f64: Vec<Control<f64, 3>> = row.clone();
+                if agrees(&knots, &at_f64, add, &format!("{label}: {what}, f64")) {
+                    answered += 1;
+                }
+                let lifted = knots.lift(Interval::from_f64);
+                let at_interval: Vec<Control<Interval, 3>> = row
+                    .iter()
+                    .map(|c| c.map(|x| Interval::from_bounds(x, x + 1e-12)))
+                    .collect();
+                agrees(
+                    &lifted,
+                    &at_interval,
+                    add,
+                    &format!("{label}: {what}, Interval"),
+                );
+            }
+        }
+        assert!(answered > 0, "the search refined no row");
+    }
+}

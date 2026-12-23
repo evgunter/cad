@@ -1,0 +1,144 @@
+name: probe
+
+# A narrow probe: one job running the tests one package (or a few) names, on
+# the test job's build. Dispatch it on any branch instead of dispatching
+# ci.yml, whose scope comes from the diff and takes 8+ of the account's 20
+# concurrent jobs:
+#
+#   gh workflow run probe.yml --ref <branch> -f package=topo \
+#     -f filter='test(=some::test)' -f eps=1e-12 [-f slow=true] [-f features=..]
+#
+# `filter` is a nextest filter expression; `slow` adds the slow set (the `ci`
+# profile's default filter leaves it out). A re-dispatch on the same ref
+# cancels the run before it. Its build env and opt-level-0 wrapper are ci.yml's
+# test job's, and it restores the build-default cache without saving it
+# (scripts/gates/build-default-env-agrees.sh holds the env equal). It is a
+# probe, not a gate: a red here is not a red PR, and a green here is not a
+# green one.
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "the package(s) to test, space-separated (each becomes -p <name>)"
+        required: true
+        type: string
+      filter:
+        description: "a nextest filter expression (-E); empty runs every test of the package(s)"
+        required: false
+        type: string
+        default: ""
+      eps:
+        description: "CAD_TOLERANCE_EPS"
+        required: false
+        type: choice
+        default: default
+        options: [default, 1e-6, 1e-9, 1e-12]
+      slow:
+        description: "include the slow set (--ignore-default-filter)"
+        required: false
+        type: boolean
+        default: false
+      features:
+        description: "a --features string; empty builds the default features"
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NEXTEST_VERSION: "0.9.140"
+
+jobs:
+  probe:
+    name: probe (${{ inputs.package }}, eps ${{ inputs.eps }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_STRIP: debuginfo
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_DEV_LTO: "off"
+      CARGO_PROFILE_TEST_LTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+      - name: prune local-only tooling (hosted CI may not depend on it)
+        run: rm -rf local-scripts .claude
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build-default
+          save-if: false
+      # After rust-cache, as in ci.yml's test job: the variable is RUST*-
+      # prefixed and would otherwise change the key.
+      - name: integration-test binaries build at opt-level 0
+        run: |
+          {
+            echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
+            echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+          } >> "$GITHUB_ENV"
+          touch "$RUNNER_TEMP/opt0-marker"
+      - name: install cargo-nextest (pinned, official prebuilt)
+        uses: ./.github/actions/install-nextest
+        with:
+          version: ${{ env.NEXTEST_VERSION }}
+      - name: the probe's arguments
+        env:
+          PACKAGE: ${{ inputs.package }}
+          FEATURES: ${{ inputs.features }}
+          SLOW: ${{ inputs.slow }}
+        run: |
+          args=(--profile ci)
+          for p in $PACKAGE; do args+=(-p "$p"); done
+          [ "${#args[@]}" -gt 2 ] || { echo "::error::no package named"; exit 1; }
+          [ -z "$FEATURES" ] || args+=(--features "$FEATURES")
+          printf '%s\n' "${args[@]}" > "$RUNNER_TEMP/probe-args"
+          run=(--no-fail-fast)
+          [ "$SLOW" != true ] || run+=(--ignore-default-filter)
+          # `--no-run` refuses these, so the build step leaves them out.
+          printf '%s\n' "${run[@]}" > "$RUNNER_TEMP/probe-run-args"
+          echo "cargo nextest run ${args[*]} ${run[*]}"
+      - name: build
+        run: |
+          mapfile -t args < "$RUNNER_TEMP/probe-args"
+          cargo nextest run --no-run "${args[@]}"
+      - name: every integration binary built went through the opt-level-0 wrapper
+        run: |
+          built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
+            -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
+          touch "$CAD_OPT0_LOG"
+          seen=$(wc -l < "$CAD_OPT0_LOG")
+          cat "$CAD_OPT0_LOG"
+          bad=$(grep -Ev '^(rewrote \S+|kept \S+ [23sz])$' "$CAD_OPT0_LOG" || true)
+          if [ -n "$bad" ]; then
+            echo "::error::the opt-level-0 wrapper met an integration binary cargo built at neither opt 1 nor above it: $bad"
+            exit 1
+          fi
+          if [ "$seen" -ne "$built" ]; then
+            echo "::error::the build wrote $built integration binaries and the opt-level-0 wrapper logged $seen"
+            exit 1
+          fi
+      - name: test
+        env:
+          FILTER: ${{ inputs.filter }}
+          EPS: ${{ inputs.eps }}
+        run: |
+          mapfile -t args < "$RUNNER_TEMP/probe-args"
+          mapfile -t run < "$RUNNER_TEMP/probe-run-args"
+          if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
+          echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
+          rc=0
+          cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
+          scripts/nextest-failures.py "eps $EPS" "$rc"
+          exit $rc
+      - name: failing tests (name, panic, seed)
+        if: failure()
+        run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"

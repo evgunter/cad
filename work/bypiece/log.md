@@ -1,0 +1,4 @@
+# BYPIECE — log
+
+- 2026-12-06 — **Opened by EMBEDGATE's seam cut** (`work/README.md`, Track size): EMBEDGATE stood at 35 against 30 once piece (F)'s probes (PR 8482) filed two P1 rows on its slate. The assembly row and those two rows moved here by `git mv`, ids and bodies unchanged. Nobody holds the track; EMBEDGATE's orchestrator dispatched nothing on it beyond the probes, which have landed. (EMBEDGATE orchestrator)
+- 2026-12-06 — Seam note from SHELL (PR 8511): the shell of an overlapping `⊔` now hollows at Interval as at f64. The cavity gate reads each piece's cavity against its own walls only (Ev, PR 7068). The "shell of the ⊔" row in `an-op-over-an-assembly-answers-only-for-what-it-made.md` (Interval refuses `CavityCrosses`) is no longer true of main. Also, f64's build there was not the rule's answer: f64 never asks the cavity question (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`). (SHELL orchestrator)

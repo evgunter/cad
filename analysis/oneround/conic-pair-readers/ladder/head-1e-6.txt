@@ -1,0 +1,13 @@
+circle	f64	apart	right	318
+circle	f64	meets	refused:curve_pair_pose_basin	24
+circle	f64	meets	right	135
+circle	interval	apart	refused:curve_pair_pose_basin	2
+circle	interval	apart	right	316
+circle	interval	meets	refused:curve_pair_pose_basin	32
+circle	interval	meets	right	127
+line	f64	apart	right	318
+line	f64	meets	right	159
+line	interval	apart	right	318
+line	interval	meets	refused:curve_pair_pose_level_arc	8
+line	interval	meets	refused:curve_pair_walk_pair_gap	10
+line	interval	meets	right	141

@@ -1,0 +1,26 @@
+---
+id: a-cap-ten-zeros-off-a-node-aborts-at-the-join
+kind: issue
+title: a rod capped ten zeros (d = Kε) off a node: every Boolean of the one-cap poses ends BooleanError::Join on an in-band escalation, which stands Aborts
+status: open
+opened: 2026-12-06
+priority: P2
+cost: M
+---
+
+
+Filed 2026-12-06 by the EMBEDCORNER gate-standing lane, from the first review of PR 8269 (m4, `review/gate-standing.md` on `embedcorner/review-gate-standing-1`).
+
+## Finding
+
+`sweep`'s rim row (`crates/sweep/tests/bisector_nodes.rs`, `a_rim_near_a_node_answers_alike_in_either_operand_order`), poses *one cap* and *one cap past the station*: `B` capped `d` off (or past) the meeting point with `A`'s through rod, at `Tol::witness()`.
+
+At `d = 10` zeros of the band (`d = Kε`), **all twelve cells** (six operations in both operand orders, both poses) end `BooleanError::Join`: "the operands' sections could not be joined: an Euler operation refused: the minted edge's description does not certify: the width the faces' angle is measured across at sample 1 escalated: margin 9.9999997e-9 lies inside the ambiguity band (1e-9, 1e-8)". `refusal()` is `Err(Aborts)`: an in-band reading at the join door stands as a kernel fault.
+
+**Pre-existing on main**: run on `origin/main` at `ae1a3fad0b` (the row's offsets replaced by `10` zeros, every cell printed), with the same twelve `Join` refusals, each `Err(Aborts)`, and the same margins (9.999999717e-9 and 9.999999911e-9, one per operand order). R1 found no fault at k = 8, 9 and 11–14.
+
+The row's offsets (…7, 15…) skip `k = 10`; its doc names this row as the offset it does not read.
+
+## Fix
+
+The join's Euler refusal over a minted edge's description stands as that description's own standing (an in-band width is row 1, ranked by its margin), not as a kernel fault; or the width the faces' angle is measured across is read at a sample the band decides. Then add `k = 10` to the row's offsets.

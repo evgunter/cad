@@ -1,0 +1,208 @@
+//! **Every corpus placement places its body by the same bits** — the
+//! value channel of each `Node::Place` in the registry, pinned per node.
+//!
+//! The digest is the fixture's value channel (`placed_body_digest`):
+//! the placed bodies' arena counts and every stored point where the
+//! copy stands, composed into its space through `in_space` (a copy is
+//! its source's body under its frame), so a motion that moved one bit
+//! of one coordinate moves the word. A golden in the
+//! ordinary sense: when one moves, the question is whether the new
+//! motion is right, never how to restore the old number.
+
+use crate::corpus;
+use crate::fixture::value_channel::placed_body_digest;
+use corpus::{eval, failures};
+use editor_core::Node;
+
+/// `(document, node's mint ordinal, digest)` for every placement the
+/// registry holds, in registry then document order, the same at the
+/// default, `1e-6` and `1e-12` ε rows. The digest feeds the node id, so
+/// a re-minted id moves the word with no geometry moving; so does a
+/// point landing in another arena slot.
+///
+/// A copy is its source's body under its frame, so each word digests
+/// the copy composed into its space through `in_space`, and moves with
+/// any bit of any coordinate a motion, a rebuilt source or a re-minted
+/// id moves; a row is added with every placement the registry gains.
+/// The PR that moves a row says which copies moved, by how many points
+/// and why.
+// Main's for the eighteen documents that moved apart from `path_sweeps`,
+// unjudged: `work/green/main-red-eighteen-corpus-documents-placed-bits-and-persisted-text-moved-after-8d4547cd.md`.
+const PINNED: &[(&str, u32, u64)] = &[
+    ("die", 161, 0x77737c331fa6eac1),
+    ("die", 198, 0x63591838551f0567),
+    ("die", 235, 0x7ef177c1fcb74bce),
+    ("die", 272, 0x49af05f4d2b10c75),
+    ("die", 309, 0x39284c914e0a8ff2),
+    ("die", 346, 0x912ebf281ef24c48),
+    ("die", 397, 0xa7b7cb3a3ca0e868),
+    ("die", 448, 0x6906c24195418403),
+    ("die", 492, 0xfe2f276e4ab23a0c),
+    ("die", 536, 0xabe71aac11bac0f4),
+    ("die", 580, 0xc01a5635dd896b63),
+    ("die", 624, 0xc503e5b4dd8bec89),
+    ("die", 668, 0x893291827f75e1ce),
+    ("die", 719, 0xfef6c80a049af60e),
+    ("die", 770, 0xf0d9b79bd809340a),
+    ("die", 821, 0xa52545fa3a6dfdf4),
+    ("die", 858, 0x0ae8b5b8d7da17bd),
+    ("die", 895, 0x6a0c1411bf56111c),
+    ("die", 932, 0x71b51308ae63e46e),
+    ("die", 969, 0xf938df65a164d5f6),
+    ("die", 1013, 0x7252b30a1c0979e7),
+    ("die", 1025, 0xba7fcf5128656f8b),
+    ("corner_table", 51, 0x54a3e30522b9337d),
+    ("corner_table", 90, 0xcab2e01006771cc3),
+    ("corner_table", 129, 0xdb24a45c32f6ab4e),
+    ("corner_table", 168, 0x4a6aa87e2f171660),
+    ("corner_table", 183, 0xf3580716c08ef219),
+    ("heat_sink", 49, 0x663eadb9dd98810a),
+    ("heat_sink", 66, 0x11ae9d3b5ff90926),
+    ("heat_sink", 81, 0x644b8bd7658ea54d),
+    ("crossing_slots", 51, 0x11d3a5e1ad9e8a30),
+    ("crossing_slots", 90, 0xa79bf8f3a9cc9a47),
+    ("crossing_slots", 105, 0x6cbccfcc7bbca7f1),
+    ("nested_islands_105", 70, 0x2b285a7fab59380e),
+    ("nested_islands_105", 90, 0x431e67f9f57d04df),
+    ("nested_islands_105", 129, 0xabe6dfc96ceb9621),
+    ("nested_islands_105", 144, 0xc79763bf4f73dc1d),
+    ("nested_islands_106_depth1", 70, 0x2b285a7fab59380e),
+    ("nested_islands_106_depth1", 90, 0x431e67f9f57d04df),
+    ("nested_islands_106_depth1", 129, 0x6a86ded7a1a27c97),
+    ("nested_islands_106_depth1", 144, 0x9f26fe4f5006a3b6),
+    ("nested_islands_106_depth2", 70, 0x2b285a7fab59380e),
+    ("nested_islands_106_depth2", 90, 0x431e67f9f57d04df),
+    ("nested_islands_106_depth2", 129, 0xabe6dfc96ceb9621),
+    ("nested_islands_106_depth2", 168, 0x86bd9897f5420117),
+    ("nested_islands_106_depth2", 183, 0x1db5bfa7681e720e),
+    ("declared_tangency", 67, 0x5d488b82d0f46dd5),
+    ("declared_tangency", 82, 0x3f94e6eff5ef5394),
+    ("kitchen_sink", 65, 0xe75bce54231f76e7),
+    ("kitchen_sink", 90, 0xa763df9b60c36139),
+    ("kitchen_sink", 105, 0x2abf9776f5a1451a),
+    ("kitchen_sink", 126, 0xb402212c781da82e),
+    ("kitchen_sink", 171, 0x9ebd09c2252c26a6),
+    ("kitchen_sink", 186, 0x8213eb8c982dc907),
+    ("kitchen_sink", 203, 0x4f24e10973f380b0),
+    ("kitchen_sink", 220, 0x1dbc6f01cdfaa1a4),
+    ("kitchen_sink", 237, 0xd62625f8004b57b5),
+    ("cut_cylinder", 46, 0x6b4672c6e1f02a46),
+    ("cut_cylinder", 61, 0xdd0d1457d05da9dc),
+    ("measured_web", 47, 0xbbc6aa4928828856),
+    ("measured_web", 67, 0xa9926a563552b4bf),
+    ("boss_union", 43, 0xef7786f92db10d34),
+    ("boss_union", 58, 0xd15f6ba346287c8d),
+    ("die_fillet", 31, 0xa20b770f7459b422),
+    ("die_chamfer", 31, 0x051eace346f77503),
+    ("die_pips", 81, 0xd95332eb560555b0),
+    ("die_pips", 95, 0xe434b4b4f013fb0a),
+    ("heat_sink_fins", 30, 0x3f4ba4ad51b388e3),
+    ("heat_sink_fins", 47, 0xa5a521b9acc74e38),
+    ("die_tool", 53, 0x8cbb76e4eea4facf),
+    ("die_tool", 65, 0x04d4beaf1a18b348),
+    ("die_tool", 80, 0x8a2af78741cc80ee),
+    ("die_tool", 95, 0xa89e412ac3b53bea),
+    ("die_tool", 110, 0x8b63b5f1003354b0),
+    ("die_tool", 125, 0x010025c790780980),
+    ("die_tool", 140, 0x8979bc4372d9dbb2),
+    ("die_tool", 159, 0x26e30d307cab0859),
+    ("face_sketch", 46, 0x918724b83abb47bf),
+    ("face_sketch", 74, 0xab4cd4d94b5bbe31),
+    ("part_select", 42, 0xc3fc7496331d125a),
+    ("part_select", 57, 0x02d1bd3735f9904f),
+    ("part_select", 73, 0xddbaf94e5d07d2cc),
+    ("symmetric_plate", 39, 0xfa92edb74a6cfedc),
+    ("loft_prism", 62, 0xa7380ec1516edd23),
+    ("die_composed", 81, 0xd95332eb560555b0),
+    ("die_composed", 99, 0xe28088092d1e996e),
+    ("die_composed_tour", 99, 0xe842882689fb4533),
+    ("die_composed_tour", 175, 0xeedcdb22a1dc4e68),
+    ("die_composed_tour", 251, 0x635194c8e8fa41e2),
+    ("die_composed_tour", 327, 0x9bc2d4d0447658ab),
+    ("die_composed_tour", 403, 0x624b670b139da916),
+    ("die_composed_tour", 479, 0x12577fd4f63aab4c),
+    ("die_composed_tour", 555, 0xc8a126b42e697e79),
+    ("die_composed_tour", 631, 0xda979251a47c3dc4),
+    ("die_composed_tour", 707, 0x3c242ebbb4624153),
+    ("die_composed_tour", 783, 0x1e9331c4fdf337a7),
+    ("die_composed_tour", 859, 0x9064891a2caede4e),
+    ("die_composed_tour", 935, 0x977c88034382322a),
+    ("die_composed_tour", 1011, 0x35ee570d28965c9c),
+    ("die_composed_tour", 1087, 0x66d772203e52fe31),
+    ("die_composed_tour", 1163, 0x5387ad4434761578),
+    ("die_composed_tour", 1239, 0x10afe1edcc1f9cfb),
+    ("die_composed_tour", 1315, 0x8180ad8db64eefe3),
+    ("die_composed_tour", 1391, 0x8cabd92bd789b485),
+    ("die_composed_tour", 1467, 0x42bffc8bdf0ab682),
+    ("die_composed_tour", 1543, 0x3f9305e0c9ab4ea8),
+    ("die_composed_tour", 1619, 0x77432ec3717f6b13),
+    ("die_composed_tour", 1643, 0x50808824320535ad),
+    ("plate_param", 58, 0xdc180c9cd2599b70),
+    ("plate_param", 73, 0xdf8bbc838b81c6fd),
+    ("kiss_carry", 51, 0xda798df7ae94617d),
+    ("kiss_carry", 90, 0xedac06e25f46b55f),
+    ("kiss_carry", 105, 0xed5d7b99604ebfe7),
+    ("tube_ring", 13, 0xe368bae2d2d3a790),
+    ("tube_arc", 15, 0x9eafa4ac86440422),
+    ("hollow_tube_elbow", 16, 0x8816821ca6acd21b),
+    ("hollow_tube_ring", 14, 0x8b217b2f615476e6),
+    ("reshaped_rod", 56, 0x8d8279a5f7a0a723),
+    ("pin_in_bore", 58, 0x4e30de7fb1cc68d2),
+    ("pin_in_bore", 73, 0xf1dc6b7a5b3a6f62),
+    ("pin_in_bore", 149, 0x2bf1e550c1c3452c),
+    ("pin_in_bore", 166, 0x928336c4331b2fb9),
+    ("axis_projection", 39, 0xa813ae577a8d13af),
+    ("axis_projection", 53, 0x2b7f3260d977f7d0),
+    ("blocks_on_one_floor", 46, 0x14e5f356936d20f2),
+    ("blocks_on_one_floor", 91, 0x5ddfbabd7f54d52f),
+    ("blocks_on_one_floor", 119, 0xc4fd22eca56d5f37),
+    ("blocks_on_one_floor", 134, 0x5ee6689eb3df8813),
+    ("revolves_on_one_axis", 52, 0x68dd9580280b9b70),
+    ("revolves_on_one_axis", 69, 0x9adda604796f1eb8),
+    ("path_sweeps", 82, 0x5118eb981f1cde34),
+    ("path_sweeps", 97, 0xa735970d1285ec7c),
+];
+
+#[test]
+fn every_corpus_placement_places_its_body_by_the_pinned_bits() {
+    let mut got: Vec<(&'static str, u32, u64)> = Vec::new();
+    for doc in corpus::documents() {
+        let placements: Vec<_> = doc
+            .doc
+            .ids()
+            .iter()
+            .copied()
+            .filter(|id| matches!(doc.doc.node(*id), Some(Node::Place { .. })))
+            .collect();
+        if placements.is_empty() {
+            continue;
+        }
+        let ev = eval::<f64>(&doc.doc);
+        let bad = failures(&ev);
+        assert!(bad.is_empty(), "{} failed to evaluate: {bad:?}", doc.name);
+        for id in ev
+            .order
+            .iter()
+            .copied()
+            .filter(|id| placements.contains(id))
+        {
+            let digest = placed_body_digest(&ev, id);
+            assert!(
+                digest.is_some(),
+                "{} node {id}: a placement's value is a body or a family",
+                doc.name
+            );
+            let (word, fed) = digest.unwrap_or_default();
+            assert!(fed > 0, "{} node {}: nothing was digested", doc.name, id);
+            got.push((doc.name, id.0.ordinal(), word));
+        }
+    }
+    for (name, id, word) in &got {
+        println!("    (\"{name}\", {id}, {word:#018x}),");
+    }
+    assert_eq!(
+        got.as_slice(),
+        PINNED,
+        "a corpus placement's placed body moved"
+    );
+}

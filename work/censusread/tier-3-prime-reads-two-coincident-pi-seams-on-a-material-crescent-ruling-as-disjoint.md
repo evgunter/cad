@@ -1,0 +1,27 @@
+---
+id: tier-3-prime-reads-two-coincident-pi-seams-on-a-material-crescent-ruling-as-disjoint
+kind: issue
+title: Tier 3' reads two coincident pi seams on a material-crescent ruling as disjoint: their wedges are half-planes at first order, and the crescent's side is second order
+status: open
+opened: 2026-12-07
+priority: P2
+cost: M
+refs: [a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material, a-material-crescent-tangent-line-builds-two-coincident-cusp-edges, the-edge-edge-and-point-record-confirms-read-no-material-sides]
+---
+
+Filed by SPLICE (`splice/sense-free-coplanar-overlap`, PR 8706's fix pass), on the orchestrator's ruling.
+
+## What
+
+Two operands' walls tangent along a ruling, with the crescents beside it material in the result, owe two coincident cusp edges there (D1 tier 3, Ev's `[ev]` PR 5395; `crates/topo/README.md`'s material-wedge paragraph, and C4's `CuspEdgesMissing` where "a crescent both materials hold" is the body's defect). A body that carries each wall's own π seam on the ruling instead, plus an edge–edge record of the two, passes tier 3 and tier 3′.
+
+Tier 3′ reads the two seams' material wedges through `census.rs` `ee_overlap_sides` and `line_wedges`, at first order. There a π seam's wedge is a half-plane, the two half-planes read opposite, and so the reading calls them disjoint. Whether they are disjoint is the crescent's side, a second-order fact the reading never takes. The same-solid line lane that does report `CuspEdgesMissing` (`census::sweep_same_solid_tangent_lines`, README's tier 3′ paragraph) takes faces sharing no edge, so a pair of faces each ending on its own seam on the line does not reach it.
+
+## Witnesses
+
+- PR 8706's aligned boss beside a holed plate (`sweep` `a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose`, aligned rows), `A ∩ B` and `B ∩ A`. The one-segment form carries `EdgeEdge(2v3, 4v1)`: `2v3` is the hole wall's own seam, both halves in face `9v3`; `4v1` is the boss wall's, both halves in face `4v1`. The body reads `OK SOUND` at its closed form `0.04π`.
+- Main's `wedge_end_doors::a_nested_aligned_touch_answers_every_op`, `fat ∖ thin` (TANG's `a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material`, which names this gap under "Where to look").
+
+## Owed
+
+The census reads the crescent's side of two coincident seam edges on a tangent ruling one order down, as the face–face confirm reads a tangency's sides (`boolean::tangent_table_at_rest`), and refuses the material crescent (`CuspEdgesMissing`, or its own finding). Then the witnesses above go red at tier 3′, correctly, until the cusp form is built.
