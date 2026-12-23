@@ -360,10 +360,6 @@ required-features = ["app"]
 name = "drive"
 required-features = ["app"]
 
-[[example]]
-name = "frame_cost"
-required-features = ["app"]
-
 # ONE test binary for the whole suite (see tests/all.rs).
 [[test]]
 name = "all"
