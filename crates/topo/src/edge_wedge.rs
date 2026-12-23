@@ -246,12 +246,13 @@ pub(crate) fn edge_wedge_read<T: crate::props::AtRestPolicy>(
     geom_brep::WedgeClass,
     Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>,
 )> {
-    let (read, verdict) = levered(body, edge, band, |read, reach| {
-        verdict_of(body, read, reach, band, geom_core::k_stats::Role::Check)
-    })?;
-    let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
-    let class = geom_brep::WedgeClass::from(verdict);
-    Some((class, read.walk.description(class, pair)))
+    levered(body, edge, band, |read, reach| {
+        let verdict = verdict_of(body, read, reach, band, geom_core::k_stats::Role::Check);
+        let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
+        let class = geom_brep::WedgeClass::from(verdict);
+        (class, read.walk.description(class, pair, reach, band))
+    })
+    .map(|(_, read_over)| read_over)
 }
 
 #[cfg(test)]

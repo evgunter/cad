@@ -165,8 +165,8 @@ fn at_run<T: Decide>(
 ) -> Result<(Decided, Lever<T>), Indeterminate> {
     let name = DIHEDRAL_WEDGE_ROWS.name;
     let lever = lever_over(sin, bend, run);
-    let unread = sin.is_poison() || bend.is_poison() || run.length().is_poison();
-    if unread || lever.length().is_bounded() {
+    let unread = |lever: Lever<T>| sin.is_poison() || !lever.length().is_bounded();
+    if !unread(lever) || unread(run) {
         return Ok((
             decide_reported(name, Margin::levered(sin, lever), band)?,
             lever,
@@ -178,6 +178,12 @@ fn at_run<T: Decide>(
         return first.map(|decided| (decided, run));
     }
     splice_superseded(log);
+    if bend.is_poison() {
+        return Ok((
+            decide_reported(name, Margin::levered(sin, lever), band)?,
+            lever,
+        ));
+    }
     let none = bent_run_lever(run, T::zero());
     Ok((
         decide_reported(name, Margin::of(none.length()), band)?,
@@ -511,5 +517,46 @@ mod rows {
             matches!(read, Ok((d, _)) if d.sign == Sign::Zero),
             "{read:?}"
         );
+    }
+
+    /// **A wall tangent to a floor at `Interval` reads a tangency**, its
+    /// normals parallel to rounding, over a reach read whole or from below
+    /// alone.
+    #[test]
+    fn a_wall_tangent_to_a_floor_over_a_box_is_a_tangency() {
+        let v = |x: f64, y: f64, z: f64| {
+            geom_core::Vec3::new(
+                Interval::from_f64(x),
+                Interval::from_f64(y),
+                Interval::from_f64(z),
+            )
+        };
+        let origin = Point3::origin();
+        let third = Interval::one() / Interval::from_f64(3.0);
+        let floor = Surface::Plane {
+            frame: geom::Frame::new(origin, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+        };
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(
+                origin + v(0.0, 0.0, 1.0) * third,
+                v(0.0, 1.0, 0.0),
+                v(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(third, Tol::witness()),
+        };
+        let line = geom::Curve3::line(origin, geom_core::UnitVec3::exact_y());
+        let one = fixture_lever(Interval::one());
+        for reach in [ReachBounds::exact(one), ReachBounds::below_only(one)] {
+            let read = crate::dihedral::must_carry_over_edge(
+                &floor,
+                &wall,
+                &line,
+                Interval::from_f64(0.0),
+                Interval::one(),
+                reach,
+                band(),
+            );
+            assert_eq!(read, crate::MustCarryVerdict::JetDeterminate);
+        }
     }
 }
