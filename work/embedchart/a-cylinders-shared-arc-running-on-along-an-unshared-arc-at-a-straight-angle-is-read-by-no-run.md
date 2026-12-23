@@ -2,7 +2,10 @@
 id: a-cylinders-shared-arc-running-on-along-an-unshared-arc-at-a-straight-angle-is-read-by-no-run
 kind: issue
 title: A cylinder's shared arc meeting an unshared conic arc at a straight angle is read by no run: reading_in's one-shared curved arm and graph_read's runs_on still gate the run on runs_through
-status: open
+status: closed
+closed: 2026-12-23
+pr: 9967
+branch: embedgate/one-shared-run
 opened: 2026-12-07
 priority: P3
 cost: M
@@ -38,4 +41,9 @@ measurement. First step: find a body (a rod cut obliquely through its seam,
 with the cut's ellipse shared on one side only) and measure it at the census
 door.
 
+## Closed (2026-12-23, PR 9967)
 
+Read as one run, or alone where the next arc bends onto the face within the
+depth. The measured bodies this row lacked are section splines, not conics:
+a rod through a drum wall, a drum pair near a right angle, a curved mate with
+a ring (`probes/landing-census` on `embedgate/landing-census`, JUNCTION-A).

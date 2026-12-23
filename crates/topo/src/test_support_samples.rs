@@ -563,6 +563,13 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::TubeNotOneArc {
             rungs: 3,
+            cause: geom_brep::ssi::OneArcRefusal::EndUndecided {
+                end: 1,
+                cause: diag(),
+            },
+        },
+        PlaneNurbsRefusal::TubeNotOneArc {
+            rungs: 3,
             cause: geom_brep::ssi::OneArcRefusal::Count { solutions: 0 },
         },
         PlaneNurbsRefusal::TubeNotOneArc {

@@ -247,6 +247,10 @@ mod profile_edit;
 mod recipe_graph;
 #[path = "refusal_concision_edits.rs"]
 mod refusal_concision_edits;
+#[path = "requirement_broken.rs"]
+mod requirement_broken;
+#[path = "requirement_broken_review.rs"]
+mod requirement_broken_review;
 #[path = "review_10080.rs"]
 mod review_10080;
 #[path = "review_6302.rs"]
@@ -295,6 +299,12 @@ mod scene_build;
 mod screen_view;
 #[path = "select_pick.rs"]
 mod select_pick;
+#[cfg(feature = "app")]
+#[path = "shortcuts.rs"]
+mod shortcuts;
+#[cfg(feature = "app")]
+#[path = "shortcuts_review.rs"]
+mod shortcuts_review;
 #[path = "split_of_a_family.rs"]
 mod split_of_a_family;
 #[path = "stand_ins.rs"]
@@ -315,6 +325,8 @@ mod theme;
 mod trials;
 #[path = "undo_tree.rs"]
 mod undo_tree;
+#[path = "variable_offer.rs"]
+mod variable_offer;
 #[path = "view_toggles.rs"]
 mod view_toggles;
 #[path = "web_files.rs"]

@@ -502,9 +502,7 @@ fn changed_the_pane(ui: &egui::Ui) {
 /// further apart than that distance, and the second is then taken.
 pub(crate) fn judge(ctx: &egui::Context, input: &mut egui::RawInput) {
     let options = ctx.options(|options| options.input_options);
-    let now = input
-        .time
-        .unwrap_or_else(|| ctx.input(|last| last.time) + f64::from(input.predicted_dt));
+    let now = crate::widgets::begins_at(ctx, input);
     // A popup is an area of its own, whose layer has the popup's id.
     let popup = |at| {
         let layer = ctx.layer_id_at(at)?;

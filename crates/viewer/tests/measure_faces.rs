@@ -223,11 +223,45 @@ mod driven {
         assert!(!said(&d, WHOLE), "{}", d.dump());
     }
 
+    /// **A count variable's row refuses a fraction as a slot's field
+    /// does**, and keeps it.
+    ///
+    /// Red where `2.5` writes `2`, or goes from the row.
+    #[test]
+    fn a_fraction_typed_at_a_count_variable_stays_in_its_row() {
+        let (mut d, _) = blocks("measure-faces-count-variable");
+        click(&mut d, "New variable…");
+        d.type_text("n").expect("typed");
+        d.settle().expect("settles");
+        click(&mut d, "count");
+        click(&mut d, "Create variable");
+        let held = |d: &Driver| {
+            let doc = d.session().committed_doc();
+            let var = doc.var_named("n").expect("declared");
+            format!("{:?}", doc.var(var).expect("held").def())
+        };
+        let typed = |d: &mut Driver, text: &str| {
+            let at = d.find("n = ", 0).expect("n's row");
+            pick(d, at);
+            entered(d, text);
+        };
+        typed(&mut d, "4");
+        let four = held(&d);
+        assert!(four.contains('4'), "the premise: {four}");
+        typed(&mut d, "2.5");
+        assert_eq!(held(&d), four, "nothing is written: {}", d.dump());
+        assert!(said(&d, "2.5"), "{}", d.dump());
+        assert!(said(&d, WHOLE), "{}", d.dump());
+        typed(&mut d, "3.0");
+        assert_ne!(held(&d), four, "a whole number is taken: {}", d.dump());
+        assert!(!said(&d, WHOLE), "{}", d.dump());
+    }
+
     /// **Each choice of the boolean, the pattern and the blend says what
     /// a person would use it for**, on its hover.
     #[test]
     fn each_choice_of_a_tool_says_what_it_is_for() {
-        let rows: [(&str, &str, Vec<(&str, &str)>); 3] = [
+        let rows = [
             (
                 "Combine",
                 "Boolean tool…",

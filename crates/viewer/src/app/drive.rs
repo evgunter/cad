@@ -555,7 +555,7 @@ pub(crate) fn quiescent(app: &ViewerApp) -> bool {
 /// worker after the evaluation lands, so a driven step read only to
 /// [`quiescent`] can see the findings before the door has answered.
 /// A clearance requirement's certified answer is waited for too, which
-/// its row reads `certifying…` until it lands.
+/// its row reads `pending` until it lands.
 /// The in-crate rows wait on [`quiescent`] alone: a row about the
 /// checks waits for them itself.
 fn at_rest(app: &ViewerApp) -> bool {
@@ -762,6 +762,11 @@ impl Driver {
         let page = crate::page::RecordedPage::default();
         self.app.go_through(Some(Box::new(page.clone())));
         page
+    }
+
+    /// **The app on a Mac, from the next frame on**, as far as egui asks.
+    pub fn on_a_mac(&mut self) {
+        self.ctx.set_os(egui::os::OperatingSystem::Mac);
     }
 
     /// **The app on a machine that can show no file dialog, from the
@@ -1220,23 +1225,7 @@ impl Driver {
     /// smallest widget there, in the layer a press there reaches.
     #[must_use]
     pub fn disabled_at(&self, at: egui::Pos2) -> bool {
-        let Some(layer) = self.ctx.layer_id_at(at) else {
-            return false;
-        };
-        self.ctx.viewport(|viewport| {
-            // The pass that painted the last frame: egui swaps the two as
-            // one ends, so `this_pass` holds the one before it.
-            let widgets = &viewport.prev_pass.widgets;
-            let mut smallest: Option<&egui::WidgetRect> = None;
-            for widget in widgets.get_layer(layer) {
-                if widget.interact_rect.contains(at)
-                    && smallest.is_none_or(|held| widget.rect.area() <= held.rect.area())
-                {
-                    smallest = Some(widget);
-                }
-            }
-            smallest.is_some_and(|widget| !widget.enabled)
-        })
+        crate::widgets::under(&self.ctx, at).is_some_and(|widget| !widget.enabled)
     }
 
     /// **`text`, painted at `at`, can be pressed**.
