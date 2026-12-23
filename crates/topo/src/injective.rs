@@ -756,6 +756,13 @@ impl Rim {
         }
     }
 
+    /// Whether the rim's carrier is read past its span by whole laps
+    /// ([`CarrierLaps`]).
+    #[cfg(test)]
+    pub(crate) fn read_by_laps(&self) -> bool {
+        CarrierLaps::of_rim(self).is_some_and(|laps| laps.lapped())
+    }
+
     /// **A plane line edge's two chart ends**, at the carrier's span
     /// start then end: the lifted carrier's ends read into the plane's
     /// chart, each coordinate met with its pair-level reading
@@ -1326,6 +1333,13 @@ impl Boundary {
 
 #[cfg(test)]
 impl Boundary {
+    /// Whether each end of `rim` holds the end pin a composed corner read
+    /// takes ([`Facts::pin`]).
+    pub(crate) fn pins_held(&self, rim: &Rim) -> [bool; 2] {
+        let facts = self.facts.as_ref().expect("the boundary's facts");
+        rim.ends.map(|v| facts.pin(rim, v).is_some())
+    }
+
     /// **A fixture's boundary with the runs tier 3 keeps on every
     /// face**: the face's run from each of its edges, through the doors
     /// tier 3 reads them by ([`geom_brep::BoundaryStations`]), raised as

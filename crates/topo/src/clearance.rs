@@ -7609,6 +7609,27 @@ pub(crate) fn boundary_for_rows<T: Decide + CertifiedBounds>(
     boundary_of(body, face, &PointTies::of(body)).map(|(_, b, _)| b)
 }
 
+/// Each face of `of`'s body with the boundary the at-rest gate's ask
+/// reads it by, its cells named by the body's ties and its facts on it
+/// (`ClearanceLane::windows_tied`), for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call windows_tied and reading, which do
+#[cfg(test)]
+pub(crate) fn gate_boundaries<T>(of: &crate::Geometric<'_, T>) -> Vec<(FaceKey, Boundary)>
+where
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+{
+    let side = Side {
+        body: of.body(),
+        faces: of.body().faces().map(|(f, _)| f).collect(),
+    };
+    let lane = ClearanceLane::<T>::certified();
+    let windows = lane.windows_tied(&side, of);
+    let windows = windows.unwrap_or_else(|e| panic!("each face has a window: {e:?}"));
+    let read = lane.reading(windows, of);
+    read.of.into_iter().map(|w| (w.face, w.boundary)).collect()
+}
+
 /// Each window's rims as the sweep reads them, `side`'s faces read
 /// through `at`, for the rows.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
