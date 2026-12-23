@@ -905,7 +905,7 @@ fn names_a_part_in_band(verdict: &Embedding, least: f64, built: &Built, meant: I
     let stranger: Vec<VertexKey> = match part.stranger {
         StrangerPart::Edge(e) => ends(e).map_or_else(Vec::new, Vec::from),
         StrangerPart::Vertex(v) => vec![v],
-        StrangerPart::Face(_) => return false,
+        StrangerPart::WholeEdge(_) | StrangerPart::Face(_) => return false,
     };
     let face = if part.of == Which::First { *a } else { *b };
     let named = |v: &VertexKey| {
@@ -1164,37 +1164,60 @@ fn the_split_top(h: f64) -> Built {
     )
 }
 
-/// **A face wholly within the band of the other is refused by the
-/// wholeness ask, and one with a point past the band is not**
-/// (`docs/DESIGN.md` `[topology.tiers]`: where a face has no part beside
-/// what two faces share, one point of it certified more than the band
-/// from the other). The split top ([`the_split_top`]), read by the two
-/// asks alone ([`crate::clearance::AsksOf`], no walk: the two faces lie
-/// in one plane, which tier 3 and the walk read as faces to merge): at
-/// `h` half a band no point of `B` stands more than the band from `A`,
-/// and the asks refuse as the wholeness search's spent budget
-/// ([`crate::clearance::CellBudget::WitnessCells`]); at `h = 0.3` a point of `B` clears and the asks pass. Red
-/// where wholeness is skipped or asked only of a face that has a part.
+/// **A face wholly within the band of the other is refused, by an edge of
+/// it with no rest where the rests are asked and by the wholeness ask
+/// where they stand down** (`docs/DESIGN.md` `[topology.tiers]`). The
+/// split top ([`the_split_top`]), read by the asks alone
+/// ([`crate::clearance::AsksOf`], no walk: the two faces lie in one plane,
+/// which tier 3 and the walk read as faces to merge). `B` holds one edge
+/// `A` does not, `P0–P1`, both ends on vertices they share; a point of it
+/// at `x` stands `min(x, 1 − x)·2h/√(1 + 4h²)` from `A`, so its farthest,
+/// its middle, stands `h/√(1 + 4h²)`:
+/// - at `h` half a band that is half a band, and no point of the edge is
+///   past the band. At `f64` the asks refuse naming the edge whole. At
+///   `Interval`, where no rest is asked, no point of `B` clears and the
+///   wholeness search spends its budget
+///   ([`crate::clearance::CellBudget::WitnessCells`]);
+/// - at `h = 0.3` that is `0.257`: the edge's rest clears, or a point of
+///   `B` does, and the asks pass.
+///
+/// Red where an edge with no rest is read as clear (`f64`), or where
+/// wholeness is skipped or asked only of a face that has a part
+/// (`Interval`; at `f64` the cap rows hold it,
+/// [`super::cap_rows`]).
 #[test]
-fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
-    let band_ = Band::linear(tol()).unwrap();
+fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_name_or_by_wholeness() {
     let ask = |h: f64| {
         let built = the_split_top(h);
-        crate::clearance::AsksOf::asks_of(&built.body, [built.faces["A"], built.faces["B"]], band_)
-            .unwrap_or_else(|e| panic!("the split top {h}: no window: {e:?}"))
+        let asked = crate::clearance::AsksOf::asks_of(
+            &built.body,
+            [built.faces["A"], built.faces["B"]],
+            band_of(),
+        )
+        .unwrap_or_else(|e| panic!("the split top {h}: no window: {e:?}"));
+        (asked, edge_named(&built, "P0", "P1"))
     };
-    let thin = ask(0.5 * band());
-    assert!(
+    let (thin, edge) = ask(0.5 * band());
+    let refused = if SCALAR == "Interval" {
         matches!(
             thin,
             Some(EngineRefusal::Budget {
                 stop: crate::clearance::CellBudget::WitnessCells { .. },
                 ..
             })
-        ),
+        )
+    } else {
+        matches!(
+            &thin,
+            Some(EngineRefusal::Sliver { near: Some(n), .. })
+                if n.of == Which::Second && n.stranger == StrangerPart::WholeEdge(edge)
+        )
+    };
+    assert!(
+        refused,
         "the split top half a band thin at {SCALAR}: {thin:?}"
     );
-    let open = ask(0.3);
+    let (open, _) = ask(0.3);
     assert!(
         open.is_none(),
         "the split top 0.3 open at {SCALAR}: {open:?}"
@@ -1364,4 +1387,106 @@ fn the_turned_tapers_head_reaches_where_its_edge_leaves_the_level() {
         return;
     }
     the_head_reaches_its_leave(turned.name, &the_taper(clear(), turned));
+}
+
+/// **The pocketed ridge**: a block whose top `G` (`z = 1`, `y ≤ 0`) meets
+/// a sloping face `F` along the ridge `y = 0`, with a pocket sunk in `G`
+/// against the ridge between `A` and `B`. The pocket's mouth runs
+/// `A, D, C, E, B`: half a unit off the ridge at `D` and `E`, and back to
+/// `d` from it at `C`. The ridge's stretch `A–B` is `F`'s edge and not
+/// `G`'s, and both its ends are vertices the two share.
+fn the_pocketed_ridge(d: f64, pose: Pose) -> Built {
+    let mouth = [
+        ("A", "Af", [-1.0, 0.0]),
+        ("D", "Df", [-0.5, -0.5]),
+        ("C", "Cf", [0.0, -d]),
+        ("E", "Ef", [0.5, -0.5]),
+        ("B", "Bf", [1.0, 0.0]),
+    ];
+    let mut corners: Vec<(&'static str, P)> = vec![
+        ("B0", [-2.0, -2.0, -1.0]),
+        ("B1", [2.0, -2.0, -1.0]),
+        ("B2", [2.0, 2.0, -1.0]),
+        ("B3", [-2.0, 2.0, -1.0]),
+        ("G0", [-2.0, -2.0, 1.0]),
+        ("G1", [2.0, -2.0, 1.0]),
+        ("R0", [-2.0, 0.0, 1.0]),
+        ("R1", [2.0, 0.0, 1.0]),
+        ("K0", [-2.0, 2.0, 0.0]),
+        ("K1", [2.0, 2.0, 0.0]),
+    ];
+    for (top, floor, [x, y]) in mouth {
+        corners.push((top, [x, y, 1.0]));
+        corners.push((floor, [x, y, 0.0]));
+    }
+    polyhedron(
+        &corners,
+        &[
+            ("F", &["R0", "A", "B", "R1", "K1", "K0"]),
+            ("G", &["G0", "G1", "R1", "B", "E", "C", "D", "A", "R0"]),
+            ("bottom", &["B0", "B3", "B2", "B1"]),
+            ("front", &["B0", "B1", "G1", "G0"]),
+            ("back", &["B2", "B3", "K0", "K1"]),
+            ("left", &["B0", "G0", "R0", "K0", "B3"]),
+            ("right", &["B1", "B2", "K1", "R1", "G1"]),
+            ("wAD", &["Df", "Af", "A", "D"]),
+            ("wDC", &["Cf", "Df", "D", "C"]),
+            ("wCE", &["Ef", "Cf", "C", "E"]),
+            ("wEB", &["Bf", "Ef", "E", "B"]),
+            ("wBA", &["Af", "Bf", "B", "A"]),
+            ("floor", &["Af", "Df", "Cf", "Ef", "Bf"]),
+        ],
+        pose,
+    )
+}
+
+/// **An edge with both ends on shared vertices that comes into the band
+/// between them refuses its pair, naming the edge** ([`the_pocketed_ridge`],
+/// in every pose of [`POSES`]): `F` against `G`, the ridge's stretch `A–B`
+/// leaves `G` at each end, stands a third of a unit off it, and comes
+/// within `d` of it in the middle.
+/// - Half a band: the asks, `F` first, name that edge at `d`. `G`'s own
+///   corner `C` is a part of `G` at `d` from `F` too, and is what they name
+///   at `Interval`, where the rests stand down.
+/// - A hundred bands: the pair and the body are embedded.
+///
+/// Red where the rests are not asked, or where only one end's head is
+/// read (the clear twin's rest then holds the other end).
+#[test]
+fn an_edge_between_shared_vertices_in_the_band_between_them_refuses_by_name() {
+    use crate::clearance::AsksOf as _;
+    let k = band();
+    for pose in poses() {
+        let what = pose.name;
+        let d = 0.5 * k;
+        let built = the_pocketed_ridge(d, pose);
+        let asked = built
+            .body
+            .asks_of(["F", "G"].map(|f| built.faces[f]), band_of())
+            .unwrap_or_else(|e| panic!("{what} at {SCALAR}: {e:?}"));
+        let Some(EngineRefusal::Sliver { near: Some(n), .. }) = &asked else {
+            panic!("{what} at {SCALAR}: refused by name: {asked:?}");
+        };
+        let want = if SCALAR == "Interval" {
+            Which::Second
+        } else {
+            assert_eq!(
+                n.stranger,
+                StrangerPart::Edge(edge_named(&built, "A", "B")),
+                "{what} at {SCALAR}"
+            );
+            Which::First
+        };
+        assert_eq!(n.of, want, "{what} at {SCALAR}: {n:?}");
+        assert!(
+            n.length.0 <= k && d - 1e-13 <= n.length.1,
+            "{what} at {SCALAR}: found at {:?}, the pinch {d:e}",
+            n.length
+        );
+        let (pair, body) = read_pair(what, &the_pocketed_ridge(100.0 * k, pose), ["F", "G"]);
+        assert!(
+            matches!((&pair, &body), (Embedding::Embedded, Embedding::Embedded)),
+            "{what} at {SCALAR}, clear: the pair {pair:?}, the body {body:?}"
+        );
+    }
 }

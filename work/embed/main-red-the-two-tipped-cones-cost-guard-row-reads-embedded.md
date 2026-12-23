@@ -33,3 +33,7 @@ It is in the slow set, so the PR gate does not run it.
 
 Not checked: the other ε, and whether the same body holds in every
 pose.
+
+**With the rest ask wired** (`embed/rest-ask-wired`, 2026-12-23) the body
+refuses `Budget RunCuts` at faces `1v3` and `4v5` instead: the rest of an
+ellipse edge against a cone face, whose reading spends its cuts.
