@@ -7,7 +7,7 @@ opened: 2026-12-23
 priority: P1
 cost: M
 branch: boxfinish/a-turned-pins-census-over-a-real-box
-refs: [delete-the-box-scalar-sweep-leaf-switch, a-conics-root-is-read-back-against-its-plane-so-an-end-run-is-undecided-over-a-box, a-pin-whose-seam-lies-in-a-cubes-face-plane-is-undecided-over-a-box-on-its-radius]
+refs: [delete-the-box-scalar-sweep-leaf-switch, an-ellipse-of-equal-semi-axes-is-round-at-f64-and-not-at-the-symbolic-scalar]
 ---
 
 
@@ -54,16 +54,25 @@ the radius or a slide alone. The 48 such readings the deletion's lane
 counted come from a harness that boxes every number in the document, the
 placement's included; the test row does not ask them undecided.
 
-## Prototype
+## Built
 
-A circle round by its kind, and the span holding its width: the pin and
-the bore certify in one leaf at ± 1e-4 and at ± 1e-3 on the radius, and
-the pin does with all 22 of its numbers in the box.
+A circle is round by its kind; the crossing's placement holds its middle
+and half-width, and a span its start and length, and each derives its
+ends. On a merge with the deletion the test row above passes in its
+16-leaf budget, pin and bore.
+
+- An overlap that is the whole of one span reads that span's own length.
+- A span's extent is read on its direction through the origin, so no
+  place cancels out of it.
 
 ## Not this row
 
-- `a-conics-root-is-read-back-against-its-plane-so-an-end-run-is-undecided-over-a-box`:
-  the same pin turned about x.
-- `a-pin-whose-seam-lies-in-a-cubes-face-plane-is-undecided-over-a-box-on-its-radius`.
-- An ellipse whose two semi-axes are equal is still read by `frame_gap`
-  at `Sym`.
+- The same pin turned about x is undecided on `curve_face_end_run_at`:
+  `a-runs-end-rule-reads-its-roots-height-before-its-end-so-a-root-decided-nowhere-escalates`
+  (`boxfinish/a-tubes-end-run-over-a-box`).
+- A pin whose seam lies in a cube face's plane is undecided on
+  `curve_carrier_gap`: `a-closed-foots-zero-reach-enters-its-gap-as-an-unknown`
+  (`boxfinish/an-on-carrier-gap-over-a-box`).
+- `an-ellipse-of-equal-semi-axes-is-round-at-f64-and-not-at-the-symbolic-scalar`.
+- `Crossings::reach` (`crates/topo/src/ray_walk.rs`) takes a reach back
+  out of `at ± r`; the solid-rays lane has it.
