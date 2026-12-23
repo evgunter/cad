@@ -71,6 +71,8 @@ mod a_radius_is_decided_before_it_is_read;
 mod a_stored_line_reaches_its_end;
 #[path = "a_thin_loop_is_read_by_its_gaps.rs"]
 mod a_thin_loop_is_read_by_its_gaps;
+#[path = "a_third_corner_is_read_from_any_start.rs"]
+mod a_third_corner_is_read_from_any_start;
 #[path = "arc_fillet.rs"]
 mod arc_fillet;
 #[path = "arc_leg_full_turn.rs"]
