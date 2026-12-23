@@ -2,11 +2,13 @@
 id: every-loop-of-one-shape-is-numbered-zero-in-the-picture
 kind: issue
 title: in the viewport every circle and rectangle of a profile is labelled 0, where the pane says loop 0 to loop 4
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P3
 cost: E
 branch: ux/path-steps
+closed: 2026-12-23
+pr: 10080
 ---
 
 
@@ -35,3 +37,7 @@ picture zeros.png
 
 A label that says the loop where a profile has more than one, or no label
 on a loop of one step.
+
+## Closed (2026-12-23)
+
+PR 10080. Where a profile has several loops, each has its name in the picture, placed where it covers no other label.
