@@ -26,7 +26,10 @@ use crate::roots::{RootRefusal, Roots, Unsettled};
 /// selection, not a decision, and each arm reads `b` clamped to its own
 /// side of zero (`min(b, 0)` where `b ≤ 0` is read, `max(b, 0)` where
 /// `b > 0` is), so each divisor is at least `√disc` in magnitude
-/// wherever its arm is read.
+/// wherever its arm is read. The clamps are kept for an enclosure the
+/// read door does not narrow ([`geom_core::Real::meet_readings`] says
+/// which): over a `b` that straddles zero wider than `√disc`, the plain
+/// divisors reach zero and both roots read the whole line.
 ///
 /// - `f64`: the arm `b`'s sign picks, and `b` is its own clamp there, so
 ///   each root is the plain spelling's bits.

@@ -2226,3 +2226,11 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **The tilted cut answers again** (PR 10148, `de4d9a3f9c4`; P1, M, single). How far an edge is read about a crossing is a choice, made under `k_stats::trial`, and no probe of it is left on the node's record. On the code that landed, all 16 `revalue` rows, the four tilted cuts and five parity rows pass. SPLICE's row and the boolean twins' row close with it.
 - **Filed by it:** a P3 row on the ten or so readings that `detached` drops and the symbolic layer's log keeps; a crossing's record turns on how far its edge runs; a spline crossing's stored bracket asks a sign that `f64` has only rounding for; and GREEN's row on the endpoint census.
 - **CI is in mindful mode** (PR 10007): a PR stays a draft until its review is in and its fixes are pushed, which is what the program does already.
+- 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
+  convert many files and are knocked out by nearly every merge that touches the same ones:
+  9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
+  Until all three are merged, or until 2026-12-24 00:00Z, whichever is first, please do not merge
+  PRs that change `crates/geom-brep/src/{curve_face,curve_pair,pair_section}*` or
+  `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
+  waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
+  PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
