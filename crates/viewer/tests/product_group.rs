@@ -905,6 +905,60 @@ fn a_member_a_pick_names_a_piece_of_is_not_taken_out() {
     assert_eq!(group_of(&session).2, [copy]);
 }
 
+/// **A member is taken out though a pick names a piece of it through
+/// another `⊔`**: that one goes on listing it, so the pick keeps its
+/// piece.
+///
+/// Red if any pick of the member in the document holds it.
+#[test]
+fn a_member_picked_through_another_list_is_taken_out() {
+    let (mut session, plate, _, copy) = on_a_placed_plate("group-piece-elsewhere");
+    add(&mut session, copy);
+    let (place, list, _) = group_of(&session);
+    let bolt = {
+        let doc = session.committed_doc();
+        doc.operation_of(
+            doc.through_sources(doc.copied_read(copy).expect("a copy"))
+                .read,
+        )
+        .expect("the bolt")
+    };
+    let tol = Tol::witness();
+    let (doc, other) = common::inserted(
+        session.committed_doc(),
+        pncad::document::Node::Assemble {
+            members: pncad::document::Bodies::spelled(vec![pncad::document::BodyRead::plain(
+                Operand::Node(copy),
+            )]),
+        },
+        tol,
+    );
+    let (doc, shown) = common::inserted(&doc, common::world_place(Operand::Node(other)), tol);
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let piece = StableName {
+        kind: EntityKind::Face,
+        node: other,
+        path: vec![RoleSeg::From {
+            read: session.committed_doc().output(copy, 0).expect("a body"),
+            of: editor_core::NameRef::new(cap(bolt, CapEnd::End)),
+        }],
+    };
+    let rests = rested_in_the_world(&mut session, bolt, shown, piece);
+    let before = viewer::world::product_reads(session.committed_doc());
+    did(
+        &mut session,
+        SessionOp::TakeFromProduct {
+            node: copy,
+            body: None,
+        },
+    );
+    let now = viewer::world::product_reads(session.committed_doc());
+    assert_eq!(now, before, "behind the same copy");
+    assert_eq!(group_of(&session), (place, list, vec![plate]));
+    assert!(!session.run_standing().lacks(rests), "it rests as it did");
+}
+
 /// **A part instance is a member like any copy**: a post mated onto a
 /// shelf, both inserted from files, joins with it.
 ///

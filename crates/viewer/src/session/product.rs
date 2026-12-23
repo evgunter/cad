@@ -423,7 +423,9 @@ impl Bench {
         let doc = run.doc();
         for replaced in &group.replaced {
             let is_it = |read: VarId| group::drawn_as(doc, read) == Some(replaced.was);
-            if let Some(pick) = piece_picked(doc, &is_it)
+            let lists: Vec<RecipeNodeId> =
+                group.rewrites.iter().map(|rewrite| rewrite.list).collect();
+            if let Some(pick) = piece_picked(doc, &lists, &is_it)
                 && let Some(node) = doc.operation_of(replaced.was)
             {
                 return Err(Refusal::PieceRead {
@@ -1227,7 +1229,7 @@ fn taken_out(
         }
     };
     let body = group::drawn_as(doc, var);
-    if let Some(pick) = piece_picked(doc, &|read| group::drawn_as(doc, read) == body) {
+    if let Some(pick) = piece_picked(doc, &[list], &|read| group::drawn_as(doc, read) == body) {
         return Err(Refusal::PieceRead {
             node: doc.spoken(node),
             pick: doc.spoken_var(pick),
@@ -1242,26 +1244,42 @@ fn taken_out(
     )
 }
 
-/// The pick or selection that names a piece some `⊔` holds by a read
-/// `is_it` answers to.
-fn piece_picked(doc: &Doc<ProfileProgram>, is_it: &dyn Fn(VarId) -> bool) -> Option<VarId> {
+/// The pick or selection that names a piece one of the `⊔`s `lists` holds
+/// by a read `is_it` answers to, whatever `⊔` lists that one.
+fn piece_picked(
+    doc: &Doc<ProfileProgram>,
+    lists: &[RecipeNodeId],
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Option<VarId> {
     doc.vars().iter().find_map(|(&var, held)| match held.def() {
-        VarDef::Pick(pick) => pick.of.iter().any(|&read| is_it(read)).then_some(var),
+        VarDef::Pick(pick) => {
+            let mut at = doc
+                .operation_of(pick.placement)
+                .and_then(|copy| group::list_copied(doc, copy));
+            pick.of
+                .iter()
+                .any(|&read| {
+                    let held = at.is_some_and(|list| lists.contains(&list)) && is_it(read);
+                    at = group::drawn_as(doc, read).and_then(|body| doc.operation_of(body));
+                    held
+                })
+                .then_some(var)
+        }
         VarDef::Select(select) => select
             .names
             .iter()
-            .any(|name| of_a_piece(doc, name, is_it))
+            .any(|name| of_a_piece(name, lists, is_it))
             .then_some(var),
         _ => None,
     })
 }
 
-/// Whether `name` is an entity of a piece a `⊔` holds by a read `is_it`
-/// answers to, under whatever `⊔` lists that one.
-fn of_a_piece(doc: &Doc<ProfileProgram>, name: &StableName, is_it: &dyn Fn(VarId) -> bool) -> bool {
-    let list = matches!(doc.node(name.node), Some(Node::Assemble { .. }));
+/// Whether `name` is an entity of a piece one of the `⊔`s `lists` holds by
+/// a read `is_it` answers to, under whatever `⊔` lists that one.
+fn of_a_piece(name: &StableName, lists: &[RecipeNodeId], is_it: &dyn Fn(VarId) -> bool) -> bool {
+    let list = lists.contains(&name.node);
     name.path.iter().any(|seg| match seg {
-        RoleSeg::From { read, of } => (list && is_it(*read)) || of_a_piece(doc, of, is_it),
+        RoleSeg::From { read, of } => (list && is_it(*read)) || of_a_piece(of, lists, is_it),
         _ => false,
     })
 }

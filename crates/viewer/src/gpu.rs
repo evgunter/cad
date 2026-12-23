@@ -2470,7 +2470,7 @@ mod tests {
             assert_eq!(
                 draw_range(len),
                 Some(u32::try_from(len).expect("the case fits by construction")),
-                "a table of {len} vertices is a draw range and `draw_range`                  did not answer it"
+                "a table of {len} vertices is a draw range and `draw_range` did not answer it"
             );
         }
         let Ok(too_many) = usize::try_from(u64::from(u32::MAX) + 1) else {

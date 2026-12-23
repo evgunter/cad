@@ -6,7 +6,8 @@
 //!
 //! **Membership is read off the mates**: every placement in the space
 //! whose mates read a body there stands with that body, and what stands
-//! with either stands with both. Each is read as the drawn body it has
+//! with either stands with both. A datum joins nobody, and neither does a
+//! mate between two bodies one feature has taken both of. Each is read as the drawn body it has
 //! become ([`Doc`] order: the fillet of the elbow, not the elbow), one
 //! body for each mate: where a body became several, the one clicked. A
 //! `⊔` in the space that lists one of them is the group's own, and what
@@ -462,7 +463,10 @@ pub fn body_picked(
 }
 
 /// The `⊔` whose copy `placement` is, where it places one.
-fn list_copied(doc: &Doc<ProfileProgram>, placement: RecipeNodeId) -> Option<RecipeNodeId> {
+pub(crate) fn list_copied(
+    doc: &Doc<ProfileProgram>,
+    placement: RecipeNodeId,
+) -> Option<RecipeNodeId> {
     doc.operation_of(doc.through_sources(doc.copied_read(placement)?).read)
         .filter(|&at| matches!(doc.node(at), Some(Node::Assemble { .. })))
 }
@@ -754,9 +758,6 @@ fn mated_with(
     body: VarId,
     lists: &[RecipeNodeId],
 ) -> Result<BTreeSet<VarId>, Several> {
-    let bodies = |set: BTreeSet<VarId>| -> BTreeSet<VarId> {
-        set.into_iter().filter(|&var| is_a_body(doc, var)).collect()
-    };
     // Each placement in the space with what its mates read there, and
     // what of it no click has said.
     let mut together: Vec<(BTreeSet<VarId>, Vec<Several>)> = doc
@@ -769,9 +770,13 @@ fn mated_with(
                 .bundle()?
                 .iter()
                 .filter_map(|c| c.mate());
+            // A mate between two bodies one feature took both of is inside
+            // that feature's body.
+            let own = become_of(doc, standing, doc.output(placement, 0)?);
             let read: BTreeSet<VarId> = mates
                 .flat_map(|mate| anchors(doc, mate.to.read))
-                .filter(|&anchor| is_a_body(doc, anchor) && doc.space_of(anchor) == Some(space))
+                .filter(|&anchor| doc.space_of(anchor) == Some(space))
+                .filter(|&anchor| become_of(doc, standing, anchor).is_disjoint(&own))
                 .collect();
             if read.is_empty() {
                 return None;
@@ -780,7 +785,7 @@ fn mated_with(
             let mut unsaid = Vec::new();
             for var in read.into_iter().chain(doc.output(placement, 0)) {
                 match reached(doc, standing, var, body, lists) {
-                    Ok(now) => said.extend(bodies(now)),
+                    Ok(now) => said.extend(now),
                     Err(several) => unsaid.push(several),
                 }
             }
@@ -788,7 +793,7 @@ fn mated_with(
         })
         .collect();
     let (mut group, unsaid) = match reached(doc, standing, body, body, lists) {
-        Ok(now) => (bodies(now), None),
+        Ok(now) => (now, None),
         Err(several) => (several.now.iter().copied().collect(), Some(several)),
     };
     let mut alone = true;
@@ -858,23 +863,22 @@ fn reached(
     }
 }
 
-/// **What a mate's side stands on**: the bodies and datums `read` is
-/// read off, down the poses and frames it is built from, to the first of
-/// each.
+/// **The bodies a mate's side stands on**, down the poses and frames it is
+/// built from, to the first of each. One that stands on a datum stands on
+/// no body.
 fn anchors(doc: &Doc<ProfileProgram>, read: VarId) -> BTreeSet<VarId> {
     let mut found = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut next = doc.read_ports(read);
     while let Some((node, port)) = next.pop() {
-        if !seen.insert((node, port)) {
+        if !seen.insert((node, port)) || doc.node(node).is_some_and(Node::is_datum) {
             continue;
         }
         let read = doc.output(node, port).filter(|&var| is_a_body(doc, var));
-        let datum = doc.node(node).is_some_and(Node::is_datum);
         let stands = read.or_else(|| {
             doc.outputs(node)
                 .into_iter()
-                .find(|&var| datum || is_a_body(doc, var))
+                .find(|&var| is_a_body(doc, var))
         });
         match stands {
             Some(var) => {

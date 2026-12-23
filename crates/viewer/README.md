@@ -3395,6 +3395,11 @@ is taken out on the `⊔`'s list: from the picture by a click on its
 piece, the control naming every body the press takes, while the group's
 own box takes out the whole group.
 
+Bodies are mated together where a mate of one reads the other. Two mated
+to one datum alone are not, and enter the world each by its own press;
+nor are two a feature has since taken both of, whose mate is inside that
+feature's body.
+
 A member is the drawn body it has become: a fillet of the elbow, a
 pattern's whole family, and not the elbow. A group holds each body once,
 so a listed body that has since become another is the same member: the

@@ -6152,6 +6152,74 @@ pub(crate) fn offer_controls(
     taken
 }
 
+/// The least room a line gives an offer's button: past the end of what
+/// is shown, it is scrolled to.
+const OFFER_FLOOR: f32 = 48.0;
+
+/// **A failure's offers, drawn on one line** (the toolbar's) with `room`
+/// left of it: [`offer_controls`], but a button whose label is longer
+/// than the room is cut with "…" and says all of it on hover.
+pub(crate) fn offer_controls_on_a_line(
+    ui: &mut egui::Ui,
+    offers: &[crate::recourse::Offer],
+    theme: &Theme,
+    room: f32,
+) -> Option<Taken> {
+    use crate::recourse::Offer;
+    let begun = ui.cursor().left();
+    let mut taken = None;
+    for offer in offers {
+        let took = match offer {
+            Offer::Unoffered(_) => {
+                offer_control(ui, offer, theme);
+                continue;
+            }
+            Offer::Commit(commit) => Some(Taken::Op(commit.op.clone())),
+            Offer::Lead(lead) => Some(Taken::Lead(lead.clone())),
+            Offer::Checking(_) => None,
+        };
+        let Some(label) = offer.label() else {
+            continue;
+        };
+        let room = (room - (ui.cursor().left() - begun)).max(OFFER_FLOOR);
+        if cut_button(ui, label, took.is_none(), room) && taken.is_none() {
+            taken = took;
+        }
+    }
+    taken
+}
+
+/// A button no wider than `room`, its label whole on hover where it is
+/// cut; greyed with why while its act is being `checked`. Whether it was
+/// clicked.
+fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER)
+        .size()
+        .x
+        + 2.0 * ui.spacing().button_padding.x;
+    let cut = wide > room;
+    let why = crate::generation::Waits::Trial.words();
+    let blocked = match (checked, cut) {
+        (false, _) => None,
+        (true, false) => Some(why.to_owned()),
+        (true, true) => Some(format!("{label}\n{why}")),
+    };
+    let live = cut.then_some(label);
+    if !cut {
+        return gated_button(ui, egui::Button::new(label), blocked.as_deref(), live);
+    }
+    let size = egui::vec2(room, ui.spacing().interact_size.y);
+    ui.allocate_ui(size, |ui| {
+        ui.set_max_width(room);
+        let button = egui::Button::new(label).truncate();
+        gated_button(ui, button, blocked.as_deref(), live)
+    })
+    .inner
+}
+
 /// The key the frame's working notation is held under in egui's
 /// memory ([`hold_working_notation`]).
 const WORKING_NOTATION: &str = "the frame's working notation";

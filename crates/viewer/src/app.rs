@@ -2628,7 +2628,7 @@ impl ViewerApp {
                 };
                 sideways_within(ui, "viewer_reads", Some(line), Some(cap), |ui| {
                     ui.set_max_width(f32::INFINITY);
-                    ui.horizontal_centered(|ui| self.reads_row(ui, ops, chosen));
+                    ui.horizontal_centered(|ui| self.reads_row(ui, ops, chosen, cap));
                 });
                 // The status line, after the reads; the row is drawn
                 // whether or not there is one, as a row that came and
@@ -2915,8 +2915,15 @@ impl ViewerApp {
     /// the evaluation's progress, the standing choices, the at-rest
     /// verdict and the checks, the display budget's δ, the palette
     /// picker and what it says about the preferences, and the display
-    /// seams' badges.
-    fn reads_row(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, chosen: &mut Theme) {
+    /// seams' badges. `shown` is how wide the row's window on them is.
+    fn reads_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        ops: &mut Vec<SessionOp>,
+        chosen: &mut Theme,
+        shown: f32,
+    ) {
+        let begun = ui.cursor().left();
         // **The reads, one draw each.** Each is a function of
         // the typed value it reads — including its silence,
         // which is what lets a row assert the `None`
@@ -2956,8 +2963,9 @@ impl ViewerApp {
             .and_then(|current| current.gather_refusal())
         {
             let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
+            let room = shown - (ui.cursor().left() - begun);
             if let Some(crate::widgets::Taken::Op(op)) =
-                crate::widgets::offer_controls(ui, &offers, &self.theme)
+                crate::widgets::offer_controls_on_a_line(ui, &offers, &self.theme, room)
             {
                 self.offered.push(op);
             }
@@ -21720,8 +21728,14 @@ mod properties_pane_tests {
             let name = pncad::select::all_edges(eval, node)
                 .into_iter()
                 .find(|name| {
-                    let path = format!("{:?}", name.path);
-                    path.contains("RimEdge(") || path.contains("Meridian(End")
+                    use pncad::prelude::RoleSeg;
+                    name.path.iter().any(|seg| {
+                        matches!(
+                            seg,
+                            RoleSeg::RimEdge(..)
+                                | RoleSeg::Meridian(pncad::prelude::MeridianEnd::End, _)
+                        )
+                    })
                 })
                 .unwrap_or_else(|| panic!("{:?}", pncad::select::all_edges(eval, node)));
             Selection::Edge(crate::session::EdgeSelection {
@@ -21853,6 +21867,38 @@ mod properties_pane_tests {
             (driven, tube, elbow, placed)
         }
 
+        /// **The toolbar's button that brings both in is cut to the
+        /// window, and says all of itself on hover**, though its label
+        /// names every body.
+        ///
+        /// Red if the button runs past the window's edge, or the hover is
+        /// missing.
+        #[test]
+        fn a_long_offer_on_the_toolbar_is_cut_and_whole_on_hover() {
+            let (mut driven, _, _, _) = mated(true);
+            driven.window = egui::vec2(700.0, 800.0);
+            driven.quiet();
+            let offers = crate::test_support::product_commits(&mut driven.app.session);
+            let [offer] = &offers[..] else {
+                panic!("one offer: {offers:?}")
+            };
+            let label = offer.label.clone();
+            let painted = driven.quiet();
+            let (_, at) = painted
+                .iter()
+                .find(|(run, _)| *run == label)
+                .unwrap_or_else(|| panic!("the button: {painted:?}"));
+            assert!(at.right() <= 700.0, "inside the window: {at:?}");
+            driven.settled(super::quiescent, Some(at.center()));
+            // The hover waits for the pointer to rest.
+            for _ in 0..60 {
+                driven.frame(Vec::new());
+            }
+            let said = driven.settled(super::quiescent, Some(at.center()));
+            let runs = said.iter().filter(|(run, _)| *run == label).count();
+            assert_eq!(runs, 2, "the button and its hover: {said:?}");
+        }
+
         /// **One more press puts both in the world**, the mate landed and
         /// no fault, held change or stray body left; the document is
         /// saved and opened before the press and after it, and the press
@@ -21880,6 +21926,7 @@ mod properties_pane_tests {
                 offer.label.clone()
             } else {
                 driven.select(Selection::Node(elbow));
+                driven.quiet();
                 driven
                     .app
                     .session
