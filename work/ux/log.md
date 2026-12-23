@@ -3299,3 +3299,19 @@ reported (9783, 9816, 9836 and 9837 in full; 9791, 9796, 9804 and 9815 on
 their deltas), and 9153, 9816, 9818, 9819, 9820 and 9782's build are being
 worked on. 9816's lane has made its count an `Advisory` and is testing it.
 171 hosted runs are queued, so merges still rest on the lanes' own gates.
+
+**00:13Z. 9815's delta read by its reviewer: small fixes before it merges.**
+Ruled:
+
+- A redo selects what its press made, unless the person selected something
+  since. It failed from the second press on, when that press read a pick.
+- A selected space is a space: a new plane goes into it, and not into the
+  world.
+- New plane on a face is one press and so one undo; it was two, on main as
+  well. Seating the plane in the step that makes it also keeps the line that
+  says a half-made mate was let go of.
+- A creation that keeps the selection says what it made in the status line.
+  Without a word the button looks dead and is pressed again.
+
+Accepted: undoing a step read back from disk can leave a deleted thing
+selected, since what a press replaced is kept in memory only.
