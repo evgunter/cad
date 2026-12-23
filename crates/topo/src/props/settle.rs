@@ -334,6 +334,13 @@ pub(crate) struct Open {
     pub(crate) may_fail: bool,
 }
 
+impl Open {
+    /// Some narrower enclosure could decide the claim.
+    pub(crate) const fn could(self) -> bool {
+        self.may_hold || self.may_fail
+    }
+}
+
 /// **A volume enclosure as a claim reads it**: its ends, and what a move
 /// of the boundary's points by less than ε changes the volume by
 /// ([`super::boundary_change`]).
@@ -504,9 +511,10 @@ impl<U: Decide> Claim<U> {
                 let (low, high) = (opens(&at_least), opens(&at_most));
                 // Room for one volume to clear both ends at once.
                 let both = 2.0 * read.least_change;
-                let room = !reads(
-                    &claim_sign(self.name, Margin::sign_of(hi - lo).less(both)),
-                    Sign::Negative,
+                let room = !probe_reads(
+                    self.name,
+                    Margin::sign_of(hi - lo).less(both),
+                    &[Sign::Negative],
                 );
                 Step::Open(Open {
                     may_hold: low.may_hold && high.may_hold && room,
@@ -522,6 +530,22 @@ fn reads(read: &Result<geom_core::Decided, Indeterminate>, sign: Sign) -> bool {
     read.as_ref().is_ok_and(|read| read.sign == sign)
 }
 
+/// Whether `margin` is decided as one of `signs`, asked as a probe that
+/// steers the walk and is no question of the body: off the log, under
+/// ledger row F61 (`docs/predicate-dimension-audit.md`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F61): whether a narrower enclosure could decide a claim, which settles no claim"
+)]
+fn probe_reads<U: Decide, A: geom_core::MarginTerms>(
+    name: &'static str,
+    margin: Margin<U, A>,
+    signs: &[Sign],
+) -> bool {
+    let read = geom_core::k_stats::unlogged("F61", || claim_sign(name, margin));
+    signs.iter().any(|sign| reads(&read, *sign))
+}
+
 /// **A relation read off a volume enclosure**, `δ` what a move changes:
 /// `V ≤ b` within `τ` holds where `V_hi + δ ≤ b + τ` and fails where
 /// `V_lo − δ > b + τ` (`≥` the mirror), each a volume read for its sign
@@ -531,7 +555,8 @@ fn reads(read: &Result<geom_core::Decided, Indeterminate>, sign: Sign) -> bool {
 /// Left open, a narrower enclosure could still hold it only where the
 /// volume's most favourable end does with the least `δ` a later round can
 /// reach, and could still fail it only where its least favourable one
-/// does. A sign that an enclosure leaves unread counts as could.
+/// does. A sign that an enclosure leaves unread counts as could. Those
+/// two steer the walk and are off the log ([`probe_reads`]).
 fn relation_step<U: Decide>(
     read: ClaimReading<U>,
     op: RelOp,
@@ -568,17 +593,24 @@ fn relation_step<U: Decide>(
     if reads(&fails, Sign::Negative) {
         return Step::Settled(false);
     }
-    let best = claim_sign(name, room(best).less(read.least_change));
-    let worst = claim_sign(name, room(worst).less(-read.least_change));
+    let least = read.least_change;
     Step::Open(Open {
-        may_hold: !reads(&best, Sign::Negative),
-        may_fail: !(reads(&worst, Sign::Positive) || reads(&worst, Sign::Zero)),
+        may_hold: !probe_reads(name, room(best).less(least), &[Sign::Negative]),
+        may_fail: !probe_reads(
+            name,
+            room(worst).less(-least),
+            &[Sign::Positive, Sign::Zero],
+        ),
     })
 }
 
 /// **What an undetermined claim would hold at**
 /// ([`MassPropsError::Undetermined`]), rounded so that the claim restated
 /// with it holds on the enclosure it was read from.
+///
+/// It is the least there is, to within a sixteenth of what a move of the
+/// boundary's points changes, or to within the volume's bracket where the
+/// budget ended first.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HoldsAt {
     /// The least tolerance [`Settle::AtMost`] or [`Settle::AtLeast`] would
@@ -603,7 +635,7 @@ impl Claim<Interval> {
     /// until that sum, rounded against the claim, still clears.
     pub(crate) fn holds_at(self, (lo, hi): (f64, f64), change: f64) -> HoldsAt {
         use geom_core::Bounds;
-        let at = |x: f64| Interval::from_bounds(x, x);
+        let at = Interval::from_f64;
         // The least `t` at or past `from`, going up, that `room(t)` clears.
         let widened = |from: f64, room: &dyn Fn(Interval) -> Interval| {
             let mut t = at(from);
@@ -646,7 +678,7 @@ impl Claim<Interval> {
     /// one, where no smaller ε is known to decide it.
     pub(crate) fn clearance(self, (lo, hi): (f64, f64)) -> Option<f64> {
         use geom_core::Bounds;
-        let at = |x: f64| Interval::from_bounds(x, x);
+        let at = Interval::from_f64;
         // From `[lo, hi]` to one threshold, on whichever side it is clear.
         let to = |threshold: Interval| {
             let (above, below) = ((at(lo) - threshold).lo(), (threshold - at(hi)).lo());
@@ -794,6 +826,28 @@ mod tests {
             open(false, false),
             "a range narrower than a move"
         );
+    }
+
+    /// **What steers the walk is no question of the body**: a round that
+    /// leaves a claim open logs the two readings that could have settled
+    /// it, for each bound it has, and none of what says whether to refine
+    /// again (ledger row F61).
+    #[test]
+    fn what_steers_the_walk_leaves_nothing_on_the_log() {
+        let d = (0.125, 0.125);
+        for (claim, read, asked) in [
+            (at_most(1.0, 0.0), e(0.5, 1.5, d), 2),
+            (contains(1.0, 2.0), e(0.5, 2.5, d), 4),
+        ] {
+            let log = geom_core::k_stats::Bracket::open();
+            assert_eq!(claim.step(read), open(true, true));
+            let logged = log.finish();
+            assert_eq!(
+                logged.verdicts.len() + logged.escalations.len(),
+                asked,
+                "{logged:?}"
+            );
+        }
     }
 
     /// **A poisoned enclosure decides nothing**: no narrower one would.

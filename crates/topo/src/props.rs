@@ -1005,14 +1005,15 @@ impl BoundaryChange {
     /// goes under. `None` for an area that is not certified, whose ends
     /// bound nothing.
     fn at(self, area: Interval) -> Option<(f64, f64)> {
-        let at = |x: f64| Interval::from_bounds(x, x);
+        let at = Interval::from_f64;
         let of = |area: f64| (at(self.eps) * at(area) + at(self.rest)).hi();
         area.is_certified()
             .then(|| (of(area.hi()), of(area.lo().max(0.0))))
     }
 }
 
-/// **[`BoundaryChange`] over `runs`**, every number of the stored
+/// **[`BoundaryChange`] over `runs`** for a move of less than `eps`,
+/// every number of the stored
 /// geometry read through `lane` as its bracket: each edge once, however
 /// many of the faces it bounds, and each face's own.
 ///
@@ -1023,12 +1024,11 @@ impl BoundaryChange {
 fn boundary_change<T: geom_core::Certifies>(
     body: &Body<T>,
     band: Band,
-    tol: Tol,
+    eps: f64,
     lane: QuadLane<T>,
     runs: &[FaceRun<T>],
 ) -> Result<BoundaryChange, MassPropsError> {
     use geom_brep::boundary_move::{edge_change, face_excess};
-    let eps = tol.eps();
     let mut rest = 0.0f64;
     let mut edges = std::collections::BTreeSet::new();
     for run in runs {
@@ -1067,11 +1067,101 @@ fn boundary_change<T: geom_core::Certifies>(
     Ok(BoundaryChange { eps, rest })
 }
 
+/// The share of the change that a bracket may be wide by when an
+/// undetermined claim is told what it would hold at ([`claim_walk`]): the
+/// number told is over the least by no more than it. A means, that sets
+/// how close the number is and how far a walk goes on for it.
+const TOLD_WITHIN: f64 = 1.0 / 16.0;
+
+/// **A claim read at one round** ([`claim_walk`]).
+#[derive(Debug)]
+struct ClaimRound {
+    step: settle::Step,
+    /// What a refusal is told off: the volume and the area as they were
+    /// enclosed, and the change at that area.
+    volume: Interval,
+    area: Interval,
+    change: f64,
+    /// The change at the area's lower end ([`BoundaryChange::at`]).
+    least_change: f64,
+}
+
+impl ClaimRound {
+    /// How far what a refusal is told may stand over the least.
+    fn width(&self) -> f64 {
+        let at = Interval::from_f64;
+        let volume = at(self.volume.hi()) - at(self.volume.lo());
+        (volume + (at(self.change) - at(self.least_change))).hi()
+    }
+
+    /// Narrow enough to tell a refusal off ([`TOLD_WITHIN`]).
+    fn tells(&self) -> bool {
+        self.width() <= TOLD_WITHIN * self.change
+    }
+}
+
+/// **The narrowest round read since no narrower one could decide the
+/// claim**, that round among them: what its refusal is told off, whatever
+/// a later round meets. `None` while one could.
+#[derive(Debug, Default)]
+struct Told(Option<ClaimRound>);
+
+impl Told {
+    /// Takes the walk's next round: the walk's answer where the round has
+    /// one, and `None` where it has not. A round that refuses is no answer
+    /// once the claim is undetermined.
+    fn take(
+        &mut self,
+        read: Result<Option<ClaimRound>, MassPropsError>,
+    ) -> Option<Result<Stop, MassPropsError>> {
+        let refused = |refusal| self.0.is_none().then_some(Err(refusal));
+        let read = match read {
+            Ok(read) => read?,
+            Err(refusal) => return refused(refusal),
+        };
+        match read.step {
+            settle::Step::Settled(holds) => {
+                return Some(Ok(Stop::Settled(SettleVerdict::Holds(holds))));
+            }
+            settle::Step::Poisoned(cause) => {
+                return refused(MassPropsError::Poisoned { cause });
+            }
+            settle::Step::Open(open) => {
+                let narrower = match &self.0 {
+                    Some(held) => read.width() < held.width(),
+                    None => !open.could(),
+                };
+                if narrower {
+                    self.0 = Some(read);
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether `read`, off sums that round, is worth deriving again.
+    fn looks_at(&self, read: &ClaimRound) -> bool {
+        match read.step {
+            settle::Step::Open(_) if self.0.is_some() => read.tells(),
+            settle::Step::Open(open) => !open.could(),
+            _ => true,
+        }
+    }
+}
+
 /// **[`SignCertificate::settle_on`]'s walk for a claim on the volume**
 /// ([`Settle::AtMost`], [`Settle::AtLeast`], [`Settle::Contains`]): the
 /// question's faces refined widest first ([`walk_set`]), until the claim
 /// ([`Claim::step`]) is decided, until no narrower enclosure could decide
 /// it, or until the question can refine no further.
+///
+/// **A claim that no narrower enclosure could decide is undetermined from
+/// that round on**, and what it would hold at is read off the bracket. So
+/// the walk goes on refining, for that number alone, until the bracket is
+/// narrow beside the change ([`TOLD_WITHIN`]), and tells it off the
+/// narrowest bracket it reached: that one where the budget ends first, or
+/// nothing is left to refine. A later round that decides the claim after
+/// all, by rounding, is a proof, and it stands.
 ///
 /// **A claim is read as the scalar reads a volume's sign**
 /// ([`volume_sign`]). Where the scalar's sums are enclosures, the walk's
@@ -1109,110 +1199,129 @@ fn claim_walk<T: AtRestPolicy>(
         };
         return stop;
     };
-    let change = lane.boundary_change(certificate.body, band, tol, &certificate.runs)?;
+    let change = lane.boundary_change(certificate.body, band, tol.eps(), &certificate.runs)?;
     let certified = claim.read_by(|x| lane.lift(x));
-    // A reading's answer to the walk; `None` where it refines on.
-    let answer = |step: settle::Step, volume: Interval, change: f64| match step {
-        settle::Step::Settled(holds) => Some(Ok(Stop::Settled(SettleVerdict::Holds(holds)))),
-        settle::Step::Poisoned(cause) => Some(Err(MassPropsError::Poisoned { cause })),
-        settle::Step::Open(settle::Open {
-            may_hold: false,
-            may_fail: false,
-        }) => Some(Err(undetermined(
-            certified,
-            (volume.lo(), volume.hi()),
-            change,
-            tol.eps(),
-            band,
-        ))),
-        settle::Step::Open(_) => None,
-    };
+    // A round's reading; `None` where its area is not certified.
     let own = |round: &Round<'_, '_, T>| {
         let props = round.props();
         let e = props.enclosure();
         let pad = Interval::from_bounds(-props.area_pad, props.area_pad);
-        let (at, least) = change.at(lane.lift(props.surface_area) + pad)?;
-        let step = claim.step(ClaimReading {
-            lo: e.volume_lo,
-            hi: e.volume_hi,
-            change: at,
-            least_change: least,
-        });
-        let volume =
-            Interval::from_bounds(lane.lift(e.volume_lo).lo(), lane.lift(e.volume_hi).hi());
-        answer(step, volume, at)
+        let area = lane.lift(props.surface_area) + pad;
+        let (change, least_change) = change.at(area)?;
+        Some(ClaimRound {
+            step: claim.step(ClaimReading {
+                lo: e.volume_lo,
+                hi: e.volume_hi,
+                change,
+                least_change,
+            }),
+            volume: Interval::from_bounds(lane.lift(e.volume_lo).lo(), lane.lift(e.volume_hi).hi()),
+            area,
+            change,
+            least_change,
+        })
     };
-    let rederived = |round: &Round<'_, '_, T>| match lane
-        .rederive(round.body, round.band, round.tol, round.runs, true)
-    {
-        Ok(Rederived { volume, area, .. }) if volume.is_certified() => {
-            let (at, least) = change.at(area)?;
-            let ends = |x| Interval::from_bounds(x, x);
-            let step = certified.step(ClaimReading {
-                lo: ends(volume.lo()),
-                hi: ends(volume.hi()),
-                change: at,
-                least_change: least,
-            });
-            answer(step, volume, at)
-        }
-        Ok(_) => None,
-        Err(source) => Some(Err(source)),
+    let rederived = |round: &Round<'_, '_, T>| {
+        let Rederived { volume, area, .. } =
+            lane.rederive(round.body, round.band, round.tol, round.runs, true)?;
+        Ok(change
+            .at(area)
+            .filter(|_| volume.is_certified())
+            .map(|(change, least_change)| ClaimRound {
+                step: certified.step(ClaimReading {
+                    lo: Interval::from_f64(volume.lo()),
+                    hi: Interval::from_f64(volume.hi()),
+                    change,
+                    least_change,
+                }),
+                volume,
+                area,
+                change,
+                least_change,
+            }))
     };
     let rounds_here = matches!(volume_sign::<T>(), VolumeSignRead::Rederived(_));
+    let mut told = Told::default();
     let walked = walk_set(&mut [&mut *certificate], |rounds| {
         let read = match own(&rounds[0]) {
-            Some(_) if rounds_here => rederived(&rounds[0]),
-            read => read,
-        };
-        read.map_or_else(|| Ask::Refine(vec![true]), Ask::Decided)
-    });
-    match walked {
-        Walked::Decided(stop) => stop,
-        Walked::Exhausted { refused } => {
-            let last = Round {
-                body: certificate.body,
-                band,
-                tol,
-                runs: &certificate.runs,
-            };
-            match (
-                rounds_here.then(|| rederived(&last)).flatten(),
-                refused.into_iter().next(),
-            ) {
-                (Some(answer), _) => answer,
-                (None, Some((_, refusal))) => Err(refusal),
-                (None, None) => Ok(certificate.ran_out()),
+            Some(read) if rounds_here => {
+                if !told.looks_at(&read) {
+                    return Ask::Refine(vec![true]);
+                }
+                rederived(&rounds[0])
             }
+            read => Ok(read),
+        };
+        match told.take(read) {
+            Some(answer) => Ask::Decided(Some(answer)),
+            None if told.0.as_ref().is_some_and(ClaimRound::tells) => Ask::Decided(None),
+            None => Ask::Refine(vec![true]),
         }
+    });
+    let refusal = match walked {
+        Walked::Decided(Some(answer)) => return answer,
+        Walked::Decided(None) => None,
+        Walked::Exhausted { refused } => {
+            if rounds_here
+                && let Some(answer) = told.take(rederived(&Round {
+                    body: certificate.body,
+                    band,
+                    tol,
+                    runs: &certificate.runs,
+                }))
+            {
+                return answer;
+            }
+            refused.into_iter().next()
+        }
+    };
+    match (told.0, refusal) {
+        (Some(told), _) => Err(undetermined(certified, &told, tol.eps(), band, |eps| {
+            let finer = lane.boundary_change(certificate.body, band, eps, &certificate.runs);
+            finer.ok()?.at(told.area).map(|(change, _)| change)
+        })),
+        (None, Some((_, refusal))) => Err(refusal),
+        (None, None) => Ok(certificate.ran_out()),
     }
 }
 
-/// **The refusal of a claim no narrower enclosure could decide**, off the
-/// `volume` and `change` it was read at: what it would hold at
-/// ([`Claim::holds_at`]), and the ε that decides it as it stands, where
-/// the volume is clear of the claim's bound ([`Claim::clearance`]) and the
-/// run's K admits one so small. A move of a fraction of ε changes the
-/// volume by no more than that fraction of what a move of ε does, every
-/// term of the change being at least linear in ε.
+/// **The refusal of a claim no narrower enclosure could decide**, told off
+/// the round `at`: what it would hold at ([`Claim::holds_at`]), and an ε
+/// that decides it as it stands, where one is found. The volume has to be
+/// clear of the claim's bound ([`Claim::clearance`]) by more than a move
+/// of that ε changes it, which `change_at` reads off the same body.
+///
+/// The first ε read is the run's own, scaled by the clearance over the
+/// change. That is nearly it, the change being nearly linear in ε; a
+/// second is scaled again by what the first was short, and there is no
+/// third.
 fn undetermined(
     claim: Claim<Interval>,
-    volume: (f64, f64),
-    change: f64,
+    at: &ClaimRound,
     eps: f64,
     band: Band,
+    change_at: impl Fn(f64) -> Option<f64>,
 ) -> MassPropsError {
+    let volume = (at.volume.lo(), at.volume.hi());
     let finer = claim.clearance(volume).and_then(|clear| {
-        let at = |x: f64| Interval::from_bounds(x, x);
-        // A little short of it: a spline face is read on other parts at
-        // another ε, which may charge a pole there a few thousandths more.
-        let finer = (at(eps) * at(clear) / at(change) * at(31.0 / 32.0)).lo();
-        (finer < eps && finer > geom_core::tolerance::eps_min(band.k())).then_some(finer)
+        let point = Interval::from_f64;
+        let (mut finer, mut change) = (eps, at.change);
+        for _ in 0..2 {
+            finer = (point(finer) * point(clear) / point(change)).lo();
+            if !(finer < eps && finer > geom_core::tolerance::eps_min(band.k())) {
+                return None;
+            }
+            change = change_at(finer)?;
+            if change < clear {
+                return Some(finer);
+            }
+        }
+        None
     });
     MassPropsError::Undetermined {
         volume,
-        change,
-        holds_at: claim.holds_at(volume, change),
+        change: at.change,
+        holds_at: claim.holds_at(volume, at.change),
         eps: finer,
     }
 }
@@ -4394,16 +4503,53 @@ mod measure_door_rows {
                 undetermined("short of it", &ask(claim(c(1.0), c(0.99 * least))));
             }
             // Half of the change from its bound, the claim is told the ε
-            // that decides it too, about half the run's.
+            // that decides it too: half the run's, and the little more that
+            // the edges' share leaves, being less than halved.
             let (_, _, finer) =
                 undetermined("near V", &ask(at_most(c(1.0 + 3.0 * eps), T::zero())));
             let finer = finer.expect("a finer ε decides it");
-            assert!((0.45..0.5).contains(&(finer / eps)), "{finer:e}");
+            assert!((0.499..0.501).contains(&(finer / eps)), "{finer:e}");
         }
         row::<f64>();
         row::<Interval>();
         // A dual's claim is its base's.
         row::<geom_core::Dual64>();
+    }
+
+    /// **An ε is offered where the change at it clears the bound, and only
+    /// there**: a claim clear of its bound by a quarter of the change is
+    /// offered a quarter of ε where the change is linear in it, less where
+    /// the first read falls short, and none where the second does too, or
+    /// where the change has no bound there.
+    ///
+    /// Red where the ε scaled off the run's is offered unread.
+    #[test]
+    fn an_eps_is_offered_only_where_the_change_at_it_clears() {
+        let claim = super::Claim::of(at_most(1.0, 0.0)).expect("a claim");
+        let eps = Tol::witness().eps();
+        let band = Band::linear(Tol::witness()).expect("a band");
+        let change = 8.0 * eps;
+        let read = super::ClaimRound {
+            step: super::settle::Step::Settled(false),
+            volume: Interval::from_f64(1.0 + 2.0 * eps),
+            area: Interval::from_f64(8.0),
+            change,
+            least_change: change,
+        };
+        let offered = |change_at: &dyn Fn(f64) -> Option<f64>| {
+            let claim = claim.read_by(Interval::from_f64);
+            match super::undetermined(claim, &read, eps, band, change_at) {
+                MassPropsError::Undetermined { eps: finer, .. } => finer.map(|e| e / eps),
+                other => panic!("{other:?}"),
+            }
+        };
+        let linear = offered(&|e| Some(7.99 * e)).expect("linear");
+        assert!((0.24..0.26).contains(&linear), "{linear}");
+        // A tenth over linear below ε, whatever ε is.
+        let short = offered(&|e| Some(8.79 * e)).expect("the second read clears");
+        assert!((0.22..0.24).contains(&short), "{short}");
+        assert_eq!(offered(&|_| Some(change)), None, "it never shrinks");
+        assert_eq!(offered(&|_| None), None, "no bound there");
     }
 
     /// **The area a move sweeps is read at its upper end**, and the least
@@ -8849,7 +8995,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         body: &Body<T>,
         band: Band,
-        tol: Tol,
+        eps: f64,
         runs: &[FaceRun<T>],
     ) -> Result<BoundaryChange, MassPropsError>;
 
@@ -8936,10 +9082,10 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         self,
         body: &Body<T>,
         band: Band,
-        tol: Tol,
+        eps: f64,
         runs: &[FaceRun<T>],
     ) -> Result<BoundaryChange, MassPropsError> {
-        boundary_change(body, band, tol, self, runs)
+        boundary_change(body, band, eps, self, runs)
     }
 
     fn region_carries(
@@ -9025,7 +9171,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         self,
         _body: &Body<T>,
         _band: Band,
-        _tol: Tol,
+        _eps: f64,
         _runs: &[FaceRun<T>],
     ) -> Result<BoundaryChange, MassPropsError> {
         match self {}

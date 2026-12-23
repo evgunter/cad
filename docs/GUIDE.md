@@ -693,7 +693,10 @@ tolerance, and fails where every one does. A plate of 100 × 100 × 10 mm
 is known to about 0.024 mm³ at ε = 1 nm. Held to at most 100 cm³ within
 0.1 cm³ it holds. Held to it exactly it refuses `Undetermined`, which
 names that 0.024 mm³ as the least tolerance it would hold with. No
-larger budget helps there. `Contains` states its room as its two ends.
+larger budget changes that verdict. The number named is over the least by
+at most a sixteenth of what a move of the boundary's points changes, or
+by the bracket's width where the budget ran out first. `Contains` states
+its room as its two ends.
 
 **The budget is in readings**: `Budget::readings(k)` spends `k` times
 the work of reading the surface once, that reading included. The

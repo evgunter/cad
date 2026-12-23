@@ -26,7 +26,16 @@
 //! No multiple of `ε·A` is such a bound: a needle that a body at rest may
 //! hold changes by 2.645·ε·A, nearly all of it round its edges.
 //!
-//! The boundary is read as it is stored, closed.
+//! **The move leaves a body.** Where two sides of the boundary stand under
+//! 2ε apart, a move may pass them through each other. What is left then
+//! bounds no solid and has no volume to compare, and the clause speaks of
+//! the moves that leave one.
+//!
+//! **The boundary is read as it is stored, closed.** A face is taken to
+//! end on its edges' curves, as those are stored. The border that a
+//! trimmed face has on its own surface is within ε of the curve and need
+//! not be the same one, so where the two part, an edge's length here is
+//! its stored curve's.
 //!
 //! # Each kind of face
 //!
@@ -91,7 +100,7 @@ const MOST_PARTS: usize = 2048;
 
 /// `x` as an interval.
 fn at(x: f64) -> Interval {
-    Interval::from_bounds(x, x)
+    Interval::from_f64(x)
 }
 
 /// `π·ρ²·length + 4π/3·ρ³`: every point within `ρ` of a curve of
@@ -151,7 +160,9 @@ fn bounded(x: Interval) -> Result<f64, PropsError> {
 }
 
 /// **The volume within `eps` of an edge**, an upper bound (m³): what the
-/// edge adds to the change (module docs).
+/// edge adds to the change (module docs). The sum it is a term of is a
+/// bound for a body at rest: every vertex ends an edge, and none is left
+/// out of it.
 ///
 /// # Errors
 ///
@@ -164,7 +175,9 @@ pub fn edge_change(e: &LoopEdge<Interval>, eps: f64) -> Result<f64, PropsError> 
 /// **What a face adds to the change past `eps` times its area**, an
 /// upper bound (m³): the module docs' table for an analytic kind, the
 /// parts for a spline. `loops` are the face's, and `area` its certified
-/// area, read at its upper end.
+/// area, read at its upper end. The face is one of a body at rest: it has
+/// one normal at every point inside it, so no crease, and its boundary is
+/// its edges', each charged by [`edge_change`].
 ///
 /// # Errors
 ///
@@ -212,7 +225,7 @@ pub fn face_excess(
                 .iter()
                 .flatten()
                 .fold(zero, |sum, e| sum + leaning(length(e), parts.steepest, eps));
-            parts.volume + trims
+            eps * parts.tilt + parts.rest + trims
         }
     };
     bounded(change)
@@ -220,8 +233,11 @@ pub fn face_excess(
 
 /// What a spline chart's parts add.
 struct PartsExcess {
-    /// What they add past `ε·A`, what leans past their borders included.
-    volume: Interval,
+    /// The area that their normals' tilt is worth (m²), charged ε thick:
+    /// `Σ(1/cos θ − 1)·a`.
+    tilt: Interval,
+    /// What leans past their borders, and the balls (m³).
+    rest: Interval,
     /// The greatest `sin θ` a part was charged at.
     steepest: Interval,
 }
@@ -285,7 +301,8 @@ fn parts_excess(
     // chart's, nor than the steepest part's over the face's own area.
     let tilt = tilt.min((over_cosine(steepest) - one) * area);
     Ok(PartsExcess {
-        volume: eps * tilt + rest,
+        tilt,
+        rest,
         steepest,
     })
 }
@@ -514,6 +531,73 @@ mod tests {
             area + excess <= 2.0 * (area + shell),
             "{excess} is far past {shell}"
         );
+    }
+
+    /// A wall 1 high over an arc of radius `r` and half angle `half`,
+    /// facing out along x at its middle, and its two arcs' edges.
+    fn arc_wall(r: f64, half: f64) -> (Surface<Interval>, Vec<LoopEdge<Interval>>) {
+        let kv = |knots: Vec<f64>, degree| KnotVector::clamped(knots, degree).expect("knots");
+        let (sin, cos) = half.sin_cos();
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for (x, y, w) in [(cos, -sin, 1.0), (1.0 / cos, 0.0, cos), (cos, sin, 1.0)] {
+            for z in [0.0, 1.0] {
+                control.push(Point3::new(r * x, r * y, z));
+                weights.push(w);
+            }
+        }
+        let (u, v) = (vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![0.0, 0.0, 1.0, 1.0]);
+        let net = NurbsSurface::new(kv(u, 2), kv(v, 1), control, weights).expect("a wall");
+        let edges = [0.0, 1.0].map(|z| {
+            let frame = geom::Frame::new(
+                Point3::new(0.0, 0.0, z),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            );
+            let arc = geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
+            let (t0, t1) = (at(-half), at(half));
+            LoopEdge::hand_built(arc.included::<Interval>(), t0, t1, true, 0, 0)
+        });
+        let chart = Surface::Nurbs(std::sync::Arc::new(net.included::<Interval>()));
+        (chart, edges.into())
+    }
+
+    /// **A part is charged for its tilt**: over a wall whose normals turn
+    /// 0.1 either way of its middle's, which is one part, `(1/cos θ − 1)·a`
+    /// at the angle they do turn, read apart from what leans past its
+    /// borders, which over a whole face covers it.
+    ///
+    /// Red where `1/cos θ` is read as 1.
+    #[test]
+    fn a_part_is_charged_for_its_tilt() {
+        let (r, half) = (3.0, 0.1f64);
+        let (chart, _) = arc_wall(r, half);
+        let area = 2.0 * half * r;
+        let chart = chart.spline_chart().expect("a spline");
+        let parts = parts_excess(chart, at(area), at(1e-6)).expect("read");
+        let (tilt, least) = (parts.tilt.lo(), (1.0 / half.cos() - 1.0) * area);
+        println!("tilt {tilt}, least {least}, steepest {:?}", parts.steepest);
+        assert!(tilt >= least, "{tilt} is short of {least}");
+        assert!(tilt <= 6.0 * least, "{tilt} is far past {least}");
+    }
+
+    /// **A face's own trims border its parts too**: with its edges and
+    /// without them, a spline face differs by what leans past those edges
+    /// and by nothing else. Off a wall whose normals turn 0.1 either way,
+    /// that is at least a slab ε high and `2ε·sin 0.1` wide along each.
+    ///
+    /// Red where the trims are not charged.
+    #[test]
+    fn a_spline_faces_trims_are_charged() {
+        let (r, half, eps) = (3.0, 0.1f64, 1e-3);
+        let (chart, edges) = arc_wall(r, half);
+        let area = at(2.0 * half * r);
+        let length = 2.0 * edges.len() as f64 * half * r;
+        let read = |loops: &[Vec<_>]| face_excess(&chart, loops, area, eps).expect("bounded");
+        let trims = read(&[edges]) - read(&[]);
+        let least = length * 2.0 * eps * half.sin() * eps;
+        println!("trims {trims:e}, least {least:e}");
+        assert!(trims >= least, "{trims:e} is short of {least:e}");
+        assert!(trims <= 4.0 * least, "{trims:e} is far past {least:e}");
     }
 
     /// **A spline that touches a pole is bounded, and no more loosely than

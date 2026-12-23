@@ -2644,6 +2644,21 @@ Flagged, NOT fixed here (dispositions):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
 
+- **F61** (added by SCALAR's volume-tolerance unit)
+  `topo/src/props/settle.rs` `probe_reads`: whether a narrower enclosure
+  could hold a claim on a volume, whether one could fail it, and whether a
+  containment is wide enough for any volume to clear both its ends, each
+  under the claim's own name and each a volume read for its sign alone.
+  They steer the walk and settle no claim: a claim holds or fails by the
+  two readings `relation_step` logs (`V_hi + δ` and `V_lo − δ` against the
+  bound), and these say only whether to refine again. Read as could not,
+  they end the walk in `MassPropsError::Undetermined`, a refusal the log's
+  own two readings show undecided. Logged, they put two more questions a
+  round under a name that asked one. **Carried as
+  `k_stats::unlogged("F61", ..)`**. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move. Row: `topo`
+  `props::settle::tests::what_steers_the_walk_leaves_nothing_on_the_log`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

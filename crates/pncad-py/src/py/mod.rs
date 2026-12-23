@@ -103,7 +103,8 @@ pyo3::create_exception!(
      measurement could not be made. That second refusal carries \
      `measure_refusal` beside `reason`: which arm of the measurement \
      refused. A claim on the volume that the model does not determine \
-     (`\"undetermined\"`) carries the `volume` it read, the least \
+     (`\"undetermined\"`) carries the `volume` it read, the most that a \
+     move of the boundary's points by less than ε would `change` it by, the least \
      `tolerance` it would hold with (for `Settle.contains` the `range` \
      it would hold with), and `eps`, a smaller ε that decides it as \
      stated, where one is known."

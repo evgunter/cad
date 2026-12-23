@@ -405,6 +405,8 @@ mod one_sum_differential;
 mod pcurve_spiric;
 #[path = "r2_mesh7_door_probes.rs"]
 mod r2_mesh7_door_probes;
+#[path = "review_boundary_move.rs"]
+mod review_boundary_move;
 #[path = "span_reach_hunt.rs"]
 mod span_reach_hunt;
 #[path = "sphere_loop_junctions.rs"]
@@ -425,5 +427,3 @@ mod torus_gap;
 mod torus_gap_near_tangent;
 #[path = "torus_meridian_radial.rs"]
 mod torus_meridian_radial;
-#[path = "review_boundary_move.rs"]
-mod review_boundary_move;

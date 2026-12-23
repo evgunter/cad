@@ -45,7 +45,12 @@ fn at_most(body: &Body<f64>, bound: f64, tolerance: f64) -> Result<Stop, MassPro
 fn a_little_under_what_it_was_told_the_claim_does_not_hold() {
     let tol = Tol::witness();
     let (r, h) = (0.4, 0.6);
-    let circle = |s: f64| bulge_loop(vec![(Point2::new(s, 0.0), 1.0), (Point2::new(-s, 0.0), 1.0)]);
+    let circle = |s: f64| {
+        bulge_loop(vec![
+            (Point2::new(s, 0.0), 1.0),
+            (Point2::new(-s, 0.0), 1.0),
+        ])
+    };
     let body = sweep::loft_body::<f64>(
         &[vec![circle(r)], vec![circle(r)]],
         &stacked_at(&[0.0, h]),

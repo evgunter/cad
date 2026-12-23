@@ -838,6 +838,7 @@ class TestSettle(unittest.TestCase):
         error = refused.exception
         self.assertEqual(error.measure_refusal, "undetermined")
         self.assertAlmostEqual(error.tolerance, 6e-9, delta=1e-13)
+        self.assertAlmostEqual(error.change, 6e-9, delta=1e-13)
         self.assertIsNone(error.eps, "no smaller eps moves a volume off its own bound")
         self.assertIn("give the claim a tolerance of at least", str(error))
         again = cube.mass_properties(Settle.at_most(1.0, error.tolerance).within(BUDGET))
@@ -856,6 +857,13 @@ class TestSettle(unittest.TestCase):
         with self.assertRaises(ValidationError) as refused:
             self.cube().mass_properties(Settle.at_most(2.0, -1e-9).within(BUDGET))
         self.assertEqual(refused.exception.measure_refusal, "negative_tolerance")
+
+    def test_a_tolerance_that_is_no_number_is_refused(self):
+        nan = float("nan")
+        for claim in (Settle.at_most(2.0, nan), Settle.at_least(0.5, nan)):
+            with self.subTest(claim=repr(claim)), self.assertRaises(ValidationError) as refused:
+                self.cube().mass_properties(claim.within(BUDGET))
+            self.assertEqual(refused.exception.measure_refusal, "poisoned")
 
     def test_a_containment_holds_where_the_closed_form_lies(self):
         cube = self.cube()

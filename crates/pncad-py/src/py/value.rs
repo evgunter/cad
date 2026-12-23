@@ -413,7 +413,8 @@ impl From<topo::MassProperties<f64>> for MassProperties {
 /// does: `volume`, the enclosure's ends `(lo, hi)` read outward. An
 /// undecided one adds `stop`, why no face could refine further, and an
 /// undetermined one what the claim would hold at: `tolerance`, or `range`
-/// for a containment, with `eps`, the ε that would decide it as it
+/// for a containment, with `change`, the most that a move of the
+/// boundary's points by less than ε changes the volume by, and `eps`, the ε that would decide it as it
 /// stands, where one is known. An unmet resolution is no refusal: it is a
 /// [`MassMeasurement`] whose `stop` says so.
 fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
@@ -434,11 +435,12 @@ fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
         }
         topo::MassPropsError::Undetermined {
             volume,
-            change: _,
+            change,
             holds_at,
             eps,
         } => {
             fields.push(("volume", pair(*volume)));
+            fields.push(("change", number(*change)));
             fields.push(match *holds_at {
                 topo::HoldsAt::Tolerance(tolerance) => ("tolerance", number(tolerance)),
                 topo::HoldsAt::Range { lo, hi } => ("range", pair((lo, hi))),
