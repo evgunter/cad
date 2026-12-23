@@ -113,19 +113,10 @@ pub(crate) struct Drafts {
     /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the
     /// name field still says it.
     pub(crate) new_variable_offer: Option<VarName>,
-    /// The placement editor's value fields being typed in, by freedom:
-    /// the text, until the field loses focus and the draft takes it.
-    pub(crate) placement_value_edits:
-        Vec<Buffered<pncad::document::Coord<pncad::document::Operand>>>,
-    /// The placement editor's offset fields being typed in, by the
-    /// placement the editor edits and the mate row within its draft: the
-    /// text, until the field loses focus and the draft takes it. Keyed by
-    /// placement as well as row, so every editor drawing
-    /// `pane::create::mate_offset_row` over this one buffer reads only
-    /// its own rows' text.
-    pub(crate) mate_offset_edits: Vec<Buffered<(pncad::document::RecipeNodeId, usize)>>,
-    /// The door the value edits were typed under: a different door, or
-    /// the same one over another bundle (a reload), drops them.
+    /// What the placement editor's number fields hold beside its draft.
+    pub(crate) placement_fields: PlacementFields,
+    /// The door they were typed under: a different door, or the same one
+    /// over another bundle (a reload), drops them.
     pub(crate) placement_value_door: Option<crate::placement::PlaceDoor>,
     /// The toolbar's New… form: `Some(text)` while the name field is
     /// open, `None` while it is not. The op is not emitted until
@@ -183,21 +174,35 @@ fn over<'a>(text: &'a str, held: &str) -> Option<&'a str> {
     (!props::echoed(text, held)).then_some(text)
 }
 
-/// **One buffered field's text, as typed**, until the field commits it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Buffered<K> {
-    /// Which field.
-    pub(crate) key: K,
-    /// What the field shows untyped, as last drawn.
-    pub(crate) shown: String,
-    /// The text in the field.
-    pub(crate) text: String,
+/// **A number field of the placement editor.**
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum PlacementField {
+    /// The value on a freedom the mates leave.
+    Value(pncad::document::Coord<pncad::document::Operand>),
+    /// A mate row's offset, by the row's own key
+    /// ([`crate::placement::MateRow::key`]), which stays the row's as the
+    /// rows before it leave.
+    Offset(crate::placement::RowKey),
 }
 
-impl<K> Buffered<K> {
-    /// The text, where it says something the field did not show.
-    fn typed(&self) -> Option<&str> {
-        over(&self.text, &self.shown)
+/// **What the placement editor's number fields hold beside its draft**:
+/// at most one refused text and one drag, as the pointer and the
+/// keyboard are one each.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct PlacementFields {
+    /// The text a field refused, which stands in the field until another
+    /// value is taken or Escape puts back the draft's.
+    pub(crate) refused: Option<(PlacementField, String)>,
+    /// The number a field is dragged to, taken by the draft at the
+    /// release.
+    pub(crate) dragged: Option<(PlacementField, pncad::document::Formula)>,
+}
+
+impl PlacementFields {
+    /// What is held for a field `keeps` does not name is let go of.
+    fn retain(&mut self, keeps: impl Fn(&PlacementField) -> bool) {
+        self.refused.take_if(|(field, _)| !keeps(field));
+        self.dragged.take_if(|(field, _)| !keeps(field));
     }
 }
 
@@ -1438,8 +1443,7 @@ impl Default for Drafts {
             step_focus: None,
             step_lit: None,
             new_variable_offer: None,
-            placement_value_edits: Vec::new(),
-            mate_offset_edits: Vec::new(),
+            placement_fields: PlacementFields::default(),
             placement_value_door: None,
             new_doc_name: None,
             trace_gesture: sketch::TraceGesture::default(),
@@ -1863,8 +1867,7 @@ impl Drafts {
             name_draft,
             rename_draft,
             label_text,
-            placement_value_edits,
-            mate_offset_edits,
+            placement_fields,
             new_variable_name,
             new_variable_offer,
             creation_labels,
@@ -1901,8 +1904,10 @@ impl Drafts {
         let label = label_text
             .as_ref()
             .and_then(|(node, text)| over(text, doc.label(*node).map_or("", Label::as_str)));
-        let values = placement_value_edits.iter().filter_map(Buffered::typed);
-        let offsets = mate_offset_edits.iter().filter_map(Buffered::typed);
+        let placed = placement_fields
+            .refused
+            .as_ref()
+            .map(|(_, text)| text.as_str());
         // The name a refusal offered is not one the person typed.
         let offered = new_variable_offer
             .as_ref()
@@ -1927,10 +1932,10 @@ impl Drafts {
             .into_iter()
             .flatten()
             .filter(|_| goes == Goes::Everything);
-        [refused, name, rename, label]
+        [refused, name, rename, label, placed]
             .into_iter()
             .flatten()
-            .chain(values.chain(offsets).chain(kept))
+            .chain(kept)
             .collect()
     }
 
@@ -2183,8 +2188,7 @@ impl Drafts {
             slot_focus: _,
             step_focus: _,
             step_lit: _,
-            placement_value_edits: _,
-            mate_offset_edits: _,
+            placement_fields: _,
             placement_value_door: _,
             trace_shown: _,
             profile_edit: _,
@@ -2208,7 +2212,7 @@ impl Drafts {
         };
     }
 
-    /// **Keep the placement editor's value and offset edits to its
+    /// **Keep what the placement editor's number fields hold to its
     /// draft**: [`Self::sync_placement_door`], then
     /// [`Self::retain_placement_values`].
     pub(crate) fn sync_placement_edits(
@@ -2220,27 +2224,28 @@ impl Drafts {
         self.retain_placement_values(coords);
     }
 
-    /// **Drop the placement editor's value and offset edits when its
+    /// **Drop what the placement editor's number fields hold when its
     /// door changes**: the editor closed (`door` is `None`), opened on
     /// another door, or reloaded its bundle. Called before any of the
     /// editor's fields is drawn, so a field never shows or commits text
     /// typed under another draft.
     pub(crate) fn sync_placement_door(&mut self, door: Option<&crate::placement::PlaceDoor>) {
         if self.placement_value_door.as_ref() != door {
-            self.placement_value_edits.clear();
-            self.mate_offset_edits.clear();
+            self.placement_fields = PlacementFields::default();
             self.placement_value_door = door.cloned();
         }
     }
 
-    /// **Drop each value edit whose freedom the draft no longer lists**
+    /// **Drop what is held for a freedom the draft no longer lists**
     /// (`coords`), with its row.
     pub(crate) fn retain_placement_values(
         &mut self,
         coords: &[pncad::document::Coord<pncad::document::Operand>],
     ) {
-        self.placement_value_edits
-            .retain(|edit| coords.contains(&edit.key));
+        self.placement_fields.retain(|field| match field {
+            PlacementField::Value(coord) => coords.contains(coord),
+            PlacementField::Offset(_) => true,
+        });
     }
 
     /// **The faces a trace is to be read for** — while the
@@ -2759,15 +2764,6 @@ mod tests {
     use crate::test_support::{inserted, try_edited, try_inserted};
     use crate::tools::{ToolKind, Tools};
 
-    /// The text `text`, typed in the field `key` over a 1 mm it showed.
-    fn buffered<K>(key: K, text: &str) -> super::Buffered<K> {
-        super::Buffered {
-            key,
-            shown: "1 mm".to_owned(),
-            text: text.to_owned(),
-        }
-    }
-
     /// A rename draft survives only while its own node's field shows.
     #[test]
     fn a_rename_draft_is_dropped_when_the_pane_moves_off_its_node() {
@@ -2844,8 +2840,13 @@ mod tests {
             }),
             new_variable_offer: Some(VarName::from_static("zz")),
             variable_focus: Some(super::VariableFocus::Var(VarId::new(0, 5))),
-            placement_value_edits: vec![buffered(<Coord<Operand>>::slide(TargetAxis::X), "5 mm")],
-            mate_offset_edits: vec![buffered((node, 0), "5 mm")],
+            placement_fields: super::PlacementFields {
+                refused: Some((
+                    super::PlacementField::Value(<Coord<Operand>>::slide(TargetAxis::X)),
+                    "5 deg".to_owned(),
+                )),
+                dragged: None,
+            },
             placement_value_door: Some(crate::placement::PlaceDoor {
                 placement: node,
                 base: crate::session::PlacementBase {
@@ -2921,10 +2922,9 @@ mod tests {
         assert_eq!(drafts.new_variable_offer, None, "the offer");
         assert_eq!(drafts.variable_focus, None, "the row to focus");
         assert!(
-            drafts.placement_value_edits.is_empty()
-                && drafts.mate_offset_edits.is_empty()
+            drafts.placement_fields == super::PlacementFields::default()
                 && drafts.placement_value_door.is_none(),
-            "the placement editor's typed values and offsets"
+            "the placement editor's fields"
         );
         assert!(drafts.trace_shown.is_none(), "the trace shown");
         assert!(drafts.profile_edit.is_none(), "the profile editor's draft");
@@ -3365,11 +3365,13 @@ mod tests {
         });
         drafts.rename_draft = Some(rename("breadth"));
         drafts.label_text = Some((profile, "post".to_owned()));
-        drafts.placement_value_edits = vec![buffered(Coord::slide(TargetAxis::X), "5 mm")];
-        drafts.mate_offset_edits = vec![buffered((profile, 0), "6 mm")];
+        drafts.placement_fields.refused = Some((
+            super::PlacementField::Value(Coord::slide(TargetAxis::X)),
+            "5 deg".to_owned(),
+        ));
         assert_eq!(
             typed(&drafts, Goes::Document),
-            ["3 furlongs", "depth", "breadth", "post", "5 mm", "6 mm"]
+            ["3 furlongs", "depth", "breadth", "post", "5 deg"]
         );
         drafts.new_variable_name = "gap".to_owned();
         drafts.creation_labels.insert("Extrude", "rod".to_owned());
@@ -3378,11 +3380,11 @@ mod tests {
         drafts.delta_text = Some("0.1".to_owned());
         assert_eq!(
             typed(&drafts, Goes::Document).len(),
-            6,
+            5,
             "the forms outlive the document"
         );
         assert_eq!(
-            typed(&drafts, Goes::Everything)[6..],
+            typed(&drafts, Goes::Everything)[5..],
             ["gap", "plate", "next"],
             "the label of the open tool alone"
         );
@@ -3407,15 +3409,14 @@ mod tests {
         drafts
             .creation_labels
             .insert("Union", proposed.as_str().to_owned());
-        assert_eq!(typed(&drafts, Goes::Everything)[6..], ["gap", "next"]);
+        assert_eq!(typed(&drafts, Goes::Everything)[5..], ["gap", "next"]);
         drafts.creation_labels = had;
         drafts.label_text = Some((
             profile,
             doc.label(profile)
                 .map_or_else(String::new, |label| label.as_str().to_owned()),
         ));
-        drafts.placement_value_edits[0].text = " 1 mm".to_owned();
-        drafts.mate_offset_edits[0].text = "1 mm".to_owned();
+        drafts.placement_fields.refused = None;
         assert_eq!(
             typed(&drafts, Goes::Document),
             ["3 furlongs", "depth", "breadth"]
@@ -3537,7 +3538,8 @@ mod tests {
     /// its row when the draft stops listing the freedom, and all of it
     /// goes when the door changes (a reload's bundle) or the editor closes.
     #[test]
-    fn the_placement_editors_value_edits_live_with_its_draft() {
+    fn what_the_placement_editors_fields_hold_lives_with_its_draft() {
+        use super::PlacementField;
         use crate::placement::PlaceDoor;
         use pncad::document::{Coord, Operand, RecipeNodeId, TargetAxis};
         let x = || <Coord<Operand>>::slide(TargetAxis::X);
@@ -3554,27 +3556,30 @@ mod tests {
             placement: RecipeNodeId::new(0, 7),
             base: base(pncad::document::stand().bundle()),
         };
+        let held = |coord| super::PlacementFields {
+            refused: Some((PlacementField::Value(coord), "5 deg".to_owned())),
+            dragged: Some((
+                PlacementField::Offset(Err(1)),
+                pncad::document::Formula::zero(Dimension::Length),
+            )),
+        };
+        let none = super::PlacementFields::default();
         let mut drafts = Drafts::default();
         drafts.sync_placement_edits(Some(&door), &[x(), y()]);
-        drafts.placement_value_edits = vec![buffered(x(), "5 mm"), buffered(y(), "6 mm")];
+        drafts.placement_fields = held(y());
         drafts.sync_placement_edits(Some(&door), &[x(), y()]);
         assert_eq!(
-            drafts.placement_value_edits.len(),
-            2,
+            drafts.placement_fields,
+            held(y()),
             "kept across frames of one draft"
         );
         drafts.sync_placement_edits(Some(&door), &[x()]);
-        assert_eq!(
-            drafts.placement_value_edits,
-            [buffered(x(), "5 mm")],
-            "y's row left"
-        );
+        assert_eq!(drafts.placement_fields.refused, None, "y's row left");
+        assert!(drafts.placement_fields.dragged.is_some(), "the offset's");
+        drafts.placement_fields = held(x());
         drafts.sync_placement_edits(Some(&reloaded), &[x()]);
-        assert!(
-            drafts.placement_value_edits.is_empty(),
-            "a reload drops the edits"
-        );
-        drafts.placement_value_edits = vec![buffered(x(), "5 mm")];
+        assert_eq!(drafts.placement_fields, none, "a reload");
+        drafts.placement_fields = held(x());
         drafts.sync_placement_edits(
             Some(&PlaceDoor {
                 placement: RecipeNodeId::new(0, 9),
@@ -3582,16 +3587,10 @@ mod tests {
             }),
             &[x()],
         );
-        assert!(
-            drafts.placement_value_edits.is_empty(),
-            "another door drops the edits"
-        );
-        drafts.placement_value_edits = vec![buffered(x(), "5 mm")];
+        assert_eq!(drafts.placement_fields, none, "another door");
+        drafts.placement_fields = held(x());
         drafts.sync_placement_edits(None, &[]);
-        assert!(
-            drafts.placement_value_edits.is_empty(),
-            "a closed editor holds none"
-        );
+        assert_eq!(drafts.placement_fields, none, "a closed editor");
     }
 
     #[test]

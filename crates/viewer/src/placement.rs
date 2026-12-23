@@ -3676,38 +3676,55 @@ fn quarter_turns(q: i32) -> Option<Result<Formula, pncad::document::DimensionErr
 /// on it, and every other formula, is its source as written.
 #[must_use]
 pub fn value_text(doc: &Doc<ProfileProgram>, by: &Formula) -> String {
-    let shown = |unit: pncad::quantity::UnitDef, value: f64| {
-        (unit.as_length().is_some() || unit.as_angle().is_some())
-            .then(|| crate::props::shown_value(Some(unit), value).ok())
-            .flatten()
-            .map(|number| format!("{} {}", number.seed(), unit.symbol()))
-    };
-    let field = by
-        .as_quantity()
-        .filter(|quantity| quantity.distribution().is_none())
-        .and_then(|quantity| shown(quantity.unit(), quantity.value()));
-    // A value read from a variable of its own (VR2: one reader, no
-    // name) reads as that variable's value, or as the definition the
-    // document writes for it; its id is the formula text's, never a
-    // person's. One `doc` does not hold yet — a change still landing —
+    if let Some(number) = typed_number(doc, by)
+        .and_then(|(unit, value)| crate::props::shown_value(Some(unit), value).ok())
+    {
+        return format!(
+            "{} {}",
+            number.seed(),
+            number.unit().map_or("", |unit| unit.symbol())
+        );
+    }
+    // A variable `doc` does not hold yet, for a change still landing,
     // reads as a value still to come.
-    let anonymous = |var| match doc.var(var).map(|held| held.def().free()) {
-        None => Some(VALUE_TO_COME.to_owned()),
-        Some(Some(pncad::document::FreeVar::Continuous {
+    match by.as_var() {
+        Some(var) if doc.var_name(var).is_none() && doc.var(var).is_none() => {
+            VALUE_TO_COME.to_owned()
+        }
+        _ => doc.unparse(by),
+    }
+}
+
+/// **The number a formula is, where it is one alone**: the unit it was
+/// typed in and its value, canonical. A value read from a variable of
+/// its own (VR2: one reader, no name) is that variable's number; its id
+/// is the formula text's, never a person's. `None` for an expression, a
+/// named variable, a number with a distribution written on it, and the
+/// constant `0`.
+pub(crate) fn typed_number(
+    doc: &Doc<ProfileProgram>,
+    by: &Formula,
+) -> Option<(pncad::quantity::UnitDef, f64)> {
+    let in_a_unit = |(unit, value): (pncad::quantity::UnitDef, f64)| {
+        (unit.as_length().is_some() || unit.as_angle().is_some()).then_some((unit, value))
+    };
+    if let Some(quantity) = by.as_quantity() {
+        return quantity
+            .distribution()
+            .is_none()
+            .then(|| (quantity.unit(), quantity.value()))
+            .and_then(in_a_unit);
+    }
+    let var = by.as_var().filter(|&var| doc.var_name(var).is_none())?;
+    match doc.var(var)?.def().free()? {
+        pncad::document::FreeVar::Continuous {
             value,
             display_unit,
             distribution: None,
             ..
-        })) => shown(display_unit.def(), *value),
-        Some(_) => None,
-    };
-    field
-        .or_else(|| {
-            by.as_var()
-                .filter(|&var| doc.var_name(var).is_none())
-                .and_then(anonymous)
-        })
-        .unwrap_or_else(|| doc.unparse(by))
+        } => in_a_unit((display_unit.def(), *value)),
+        _ => None,
+    }
 }
 
 /// What a value field shows for a value whose variable the document
@@ -3772,7 +3789,8 @@ fn typed_at(
     })
 }
 
-/// Why a typed value field's text is no value (closed enum, D4 ¶3).
+/// Why a value field takes nothing from what was typed or dragged in it
+/// (closed enum, D4 ¶3).
 #[derive(Debug)]
 pub enum TypedValueError {
     /// The text does not parse, said as the slot door says it.
@@ -3790,21 +3808,33 @@ pub enum TypedValueError {
         /// The dimension typed.
         found: Dimension,
     },
+    /// The field was dragged, and an expression drives its number.
+    Driven {
+        /// What the number is of.
+        name: &'static str,
+        /// The expression, as written.
+        written: String,
+    },
 }
 
 impl core::fmt::Display for TypedValueError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let other =
+            |f: &mut core::fmt::Formatter<'_>, what: &str, wanted: Dimension, found: Dimension| {
+                let [wants, reads] = [wanted, found].map(|dimension| {
+                    let word = dimension.to_string();
+                    format!("{} {word}", article(&word))
+                });
+                write!(f, "the {what} is {wants}, and the text is {reads}")
+            };
         match self {
             Self::Parse(refusal) => write!(f, "{refusal}"),
-            Self::Dimension { coord, found } => write!(
+            Self::Dimension { coord, found } => other(f, coord.name(), coord.dimension(), *found),
+            Self::OffsetDimension { found } => other(f, "offset", Dimension::Length, *found),
+            Self::Driven { name, written } => write!(
                 f,
-                "the {} is a {}, and the text is a {found}",
-                coord.name(),
-                coord.dimension()
+                "the {name} is driven by `{written}`, so it is not dragged: type over it instead"
             ),
-            Self::OffsetDimension { found } => {
-                write!(f, "the offset is a length, and the text is a {found}")
-            }
         }
     }
 }
