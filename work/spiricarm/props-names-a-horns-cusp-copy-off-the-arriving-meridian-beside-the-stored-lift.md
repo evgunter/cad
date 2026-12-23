@@ -8,6 +8,7 @@ closed: 2026-12-23
 priority: P1
 cost: M
 refs: [the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift]
+pr: 9949
 branch: spiricarm/horn-cusp-copy-from-lift
 ---
 
