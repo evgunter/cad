@@ -2677,7 +2677,8 @@ impl ValidationError {
             | Self::MixedDihedral { .. }
             | Self::NoDihedralArm { .. }
             | Self::LaminaWedge { .. }
-            | Self::TiedVertexUnread { .. } => F::Dihedral,
+            | Self::TiedVertexUnread { .. }
+            | Self::EdgeAlongFaceUnread { .. } => F::Dihedral,
             Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. } => F::Join,
             Self::MergeableFacesAtRest { .. } | Self::MergeUndecidedAtRest { .. } => F::Merge,
             Self::LoopRoleInverted { .. }
@@ -3339,6 +3340,14 @@ pub(crate) mod standing_tests {
         (
             "TiedVertexUnread/CurveAlike",
             "two sides that curve alike: no act reads them as one yet",
+        ),
+        (
+            "EdgeAlongFaceUnread/Flat",
+            "an edge that curves with the face it leaves along: no act reads past second order yet",
+        ),
+        (
+            "EdgeAlongFaceUnread/NeverClear",
+            "an edge that never clears the face it leaves along: no act reads a gap that narrow yet",
         ),
         (
             "TiedVertexUnread/Narrow(Zero)",

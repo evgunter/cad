@@ -272,7 +272,7 @@ fn bore_rim_halves() -> (Vec<AtRestBody<f64>>, Point3<f64>) {
 
 /// [`bore_rim_halves`] with the plane through the rim at azimuth `az`
 /// (`0` the bore's seam), its normal turned by `s`.
-fn bore_rim_halves_at(az: f64, s: f64) -> (Vec<AtRestBody<f64>>, Point3<f64>) {
+pub(crate) fn bore_rim_halves_at(az: f64, s: f64) -> (Vec<AtRestBody<f64>>, Point3<f64>) {
     let lp = bulge_loop(
         [(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)]
             .iter()
