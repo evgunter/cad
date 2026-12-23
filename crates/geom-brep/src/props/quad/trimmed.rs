@@ -10,7 +10,7 @@ use geom_core::spline::{KnotVector, ParamRange, RingRefinement, constant_weight}
 use geom_core::{Band, Decide};
 
 use super::cells::{
-    HULL_BLOCKS_PER_SPAN, MeasureCells, cell_locator, cell_reach, knot_aligned_cuts, span_cells,
+    HULL_BLOCKS_PER_SPAN, MeasureCells, cell_locator, cell_spread, knot_aligned_cuts, span_cells,
 };
 use super::net::{
     Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_slice, grid_slice_at,
@@ -2541,7 +2541,7 @@ fn chord_polygon_area<'g>(
             // bound or to mis-read: the `(q − p)` factor below turns
             // this column into the rectangle `[p,q] × [v₀, ℓ(u_m)]`,
             // and the cell rule pads that rectangle directly.
-            let (g_at, reach_u) = (g_column(cell_locator(p, q)), cell_reach(p, q));
+            let g_at = g_column(cell_locator(p, q));
             let mut col = Interval::zero();
             for wc in
                 chord_area_cuts(column.start(), column.end(), &kvb, CHORD_AREA_CELLS).windows(2)
@@ -2553,7 +2553,7 @@ fn chord_polygon_area<'g>(
                 let hv = c1 - c0;
                 read += 1;
                 let (cell_g, cell_gu, cell_gv) = cell_reading(sub, cell_v);
-                let pad = reach_u * cell_gu + cell_reach(c0, c1) * cell_gv;
+                let pad = cell_spread((p, q), (c0, c1), (cell_gu, cell_gv));
                 let mean = widen(g_at(cell_locator(c0, c1)), pad)
                     .clamped_to(lo_or_refuse(cell_g), certified_hi(cell_g));
                 col = col + (pt(c1) - pt(c0)) * mean;
@@ -3250,9 +3250,7 @@ impl AreaRule<'_> {
             ),
             Chart::Rational(q) => q.area_column(um)(vm),
         };
-        let reach = |w: (f64, f64), m: f64| ((pt(w.1) - pt(m)).mag()).max((pt(m) - pt(w.0)).mag());
-        let spread = pt(reach(u, um)) * pt(g_u) + pt(reach(v, vm)) * pt(g_v);
-        widen(at, spread.mag()).clamped_to(lo_or_refuse(hull), certified_hi(hull))
+        widen(at, cell_spread(u, v, (g_u, g_v))).clamped_to(lo_or_refuse(hull), certified_hi(hull))
     }
 
     /// **The face's area off its density's range, band by band**:

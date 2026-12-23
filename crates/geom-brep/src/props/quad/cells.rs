@@ -266,15 +266,18 @@ pub(super) fn cell_locator(lo: f64, hi: f64) -> f64 {
     if m < hi { m } else { lo }
 }
 
-/// How far a point of the cell `[lo, hi]` lies from its [`cell_locator`]:
-/// half the cell, and the whole of it where the locator is its end.
-pub(super) fn cell_reach(lo: f64, hi: f64) -> f64 {
-    let h = hi - lo;
-    if cell_locator(lo, hi) > lo {
-        0.5 * h
-    } else {
-        h
-    }
+/// How far a point of the cell `[lo, hi]` lies from its [`cell_locator`],
+/// rounded up: about half the cell, and the whole of it where the locator
+/// is its end.
+fn cell_reach(lo: f64, hi: f64) -> f64 {
+    let at = pt(cell_locator(lo, hi));
+    (pt(hi) - at).mag().max((at - pt(lo)).mag())
+}
+
+/// How far a function whose slopes over the cell `u × v` are at most
+/// `(g_u, g_v)` leaves its value at the cell's locators, rounded up.
+pub(super) fn cell_spread(u: (f64, f64), v: (f64, f64), (g_u, g_v): (f64, f64)) -> f64 {
+    (pt(cell_reach(u.0, u.1)) * pt(g_u) + pt(cell_reach(v.0, v.1)) * pt(g_v)).mag()
 }
 
 /// The midpoint of the cell `[lo, hi]` as the composite flux rules read
@@ -670,16 +673,19 @@ mod tests {
 
     /// **A cell's locator lies in `[lo, hi)`, and its reach covers the cell
     /// from there**, on cells one float wide, where a rounded middle can be
-    /// the cell's end, and on wide ones.
+    /// the cell's end, on cells three wide, whose middle is no float, and on
+    /// wide ones.
     #[test]
     fn a_cells_reach_covers_it_from_its_locator() {
         let mut rounded_up = 0;
-        for (lo, hi) in adjacent_pairs().chain([(0.25, 0.5), (0.1, 0.7), (-1.0, 3.0)]) {
+        let three = adjacent_pairs().map(|(lo, hi)| (lo, hi.next_up().next_up()));
+        let wide = [(0.25, 0.5), (0.1, 0.7), (-1.0, 3.0)];
+        for (lo, hi) in adjacent_pairs().chain(three).chain(wide) {
             let (at, reach) = (cell_locator(lo, hi), cell_reach(lo, hi));
             rounded_up += usize::from(geom::mid_param(lo, hi) == hi);
             assert!(lo <= at && at < hi, "[{lo}, {hi}]: located at {at}");
             let far = (at - lo).max(hi - at);
-            assert!(far <= reach.next_up(), "[{lo}, {hi}]: {reach} from {at}");
+            assert!(far <= reach, "[{lo}, {hi}]: {reach} from {at}");
         }
         assert!(rounded_up > 0, "no middle rounds up to its end");
     }

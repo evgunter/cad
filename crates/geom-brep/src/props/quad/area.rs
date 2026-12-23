@@ -7,7 +7,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi};
 use geom_core::spline::ParamRange;
 
-use super::cells::{block_aligned_cuts, cell_locator, cell_reach, knot_aligned_cuts};
+use super::cells::{block_aligned_cuts, cell_locator, cell_spread, knot_aligned_cuts};
 use super::net::{PatchRect, RVec3, widen};
 use crate::props::bracket::{lo_or_refuse, pt};
 
@@ -487,7 +487,7 @@ pub(super) fn area_midpoint_taylor<E>(
             // rectangle exactly, and the outward subtraction is what
             // keeps the arithmetic over that tiling enclosing too.
             let cell_area = (pt(c_uhi) - pt(c_ulo)) * (pt(c_vhi) - pt(c_vlo));
-            let pad = cell_reach(c_ulo, c_uhi) * c.g_u + cell_reach(c_vlo, c_vhi) * c.g_v;
+            let pad = cell_spread((c_ulo, c_uhi), (c_vlo, c_vhi), (c.g_u, c.g_v));
             let mean =
                 widen(c.g_mid, pad).clamped_to(lo_or_refuse(c.g_hull), certified_hi(c.g_hull));
             acc = acc + cell_area * mean;
