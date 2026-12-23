@@ -2,8 +2,9 @@
 id: the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds
 kind: issue
 title: The embedding walk drops no cell of a cylinder or cone face a spline edge bounds: the ruled region admits lines, circles and ellipses only
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-23
 priority: P2
 cost: M
 refs: [the-census-reads-no-ruling-inside-a-chorded-cylinder-face]
@@ -79,3 +80,27 @@ From `embed/share-nothing-parts` (main `faae27bf1b`, gate `test` env,
   the hollows still refuse at the pair budget (92.6 s, measured under
   the branch's first form of the rule; the cone and plane faces they
   refuse on read neither form).
+
+## Resolution (EMBEDGATE, 2026-12-23)
+
+A cylinder face's region already read a spline edge on main. A cone
+face's does now (`ruled_region::ruled_face_region`), where each spline
+edge is decided to lie whole on one nappe (`one_nappe`: its cover past
+the apex's level by more than the band, on one side). A spline that
+crosses the level, ends at the apex or comes within the band of it leaves
+the face with no region, as every spline did before. Nothing else about
+the walk is new: each crossing was already held to its leg's own nappe.
+
+- **The hollows hold.** `a_cone_cavitys_cap_holds_across_its_hyperbola`'s
+  wedge and frustum are `Embedded` whole, where each spent the pair
+  budget: `the_hollows_hold_whole` replaces the pin.
+- **The cone and ball's lens** (`germ_sphere_no_crossings`,
+  `a_ball_against_a_cone_face_is_the_section_passs`): its cone face is a
+  disc inside one spline, and no point was ever placed on it, so the
+  search for a point of it clear of the ball read 4,096 stations and
+  refused. It now ends after 14. The body still refuses at the lever a
+  face with one closed edge has
+  (`a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run`).
+
+Still with no region: a cone face whose spline edge meets the apex, which
+`sectcone/apex-arc-chart` builds. No row asks one the embedding question.

@@ -463,3 +463,41 @@ fn a_ball_against_a_cone_face_is_the_section_passs() {
     };
     assert_eq!(got, want, "the ball on the lateral face: each op's outcome");
 }
+
+/// **A cone face bounded by a spline places its own points.** The quarter
+/// cone less nothing but a small ball on its side: `∩` is a lens whose
+/// cone face is a disc inside one closed spline. The face's door
+/// (`topo::cell_region::station_region`) places the disc's middle in it,
+/// a point of the cone past the disc and the middle's image through the
+/// apex out of it. Red where the cone's region reads no spline edge
+/// (`None` at all three).
+#[test]
+fn a_cone_disc_inside_a_spline_places_its_middle() {
+    let tol = Tol::witness();
+    let h = 0.5_f64.sqrt();
+    let foot = Vec3::new(0.45 * h, 0.55, -0.45 * h);
+    let ball = ball_at(0.05, foot + Vec3::new(0.5, h, -0.5) * 0.045);
+    let cone = finished("the quarter cone", quarter_cone(), tol);
+    let lens = topo::intersect(&cone, &ball, tol).expect("the lens builds");
+    let lens = &lens.body().expect("a body").body;
+    let band = geom_core::Band::linear(tol).expect("the run's band");
+    let (face, surface) = lens
+        .faces()
+        .find_map(|(f, _)| match lens.face_surface(f) {
+            Ok(s @ geom::Surface::Cone { .. }) => Some((f, s.clone())),
+            _ => None,
+        })
+        .expect("a cone face");
+    let at = |p: Vec3<f64>| {
+        surface
+            .chart_point(Point3::origin() + p, band)
+            .expect("a foot")
+            .uv
+    };
+    let middle = at(foot);
+    let place = |u: f64, v: f64| topo::cell_region::station_region(lens, face, (u, v), band);
+    use topo::FaceContainment::{In, Out};
+    assert_eq!(place(middle.x, middle.y), Some(In), "the disc's middle");
+    assert_eq!(place(middle.x + 0.5, middle.y), Some(Out), "past the disc");
+    assert_eq!(place(middle.x, -middle.y), Some(Out), "the mirror nappe");
+}

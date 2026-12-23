@@ -423,7 +423,9 @@ fn a_built_wall_reads_its_strut_as_inside_and_its_null_edge_as_nothing() {
     // The fixture's loop bounds its window on the sense-false side.
     body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
         .unwrap();
-    let region = ruled_face_region(&body, face).unwrap().expect("a region");
+    let region = ruled_face_region(&body, face, b())
+        .unwrap()
+        .expect("a region");
     for z in [0.1, 0.25, 0.4] {
         assert_eq!(
             region.contains(wall(0.8, z), b()),
@@ -1930,4 +1932,170 @@ fn a_joined_ends_section_side_is_read_with_its_reach() {
         ),
         "{got:?}"
     );
+}
+
+/// The rational quadratic over `[0, 1]` whose homogeneous point is
+/// `a + b·s + c·s²`, each `(x, y, z, w)`: exact in its Bernstein form.
+fn quadratic(k: u64, [a, b, c]: [[f64; 4]; 3], forward: bool) -> Edge<f64> {
+    let bernstein = [
+        a,
+        core::array::from_fn(|i| a[i] + 0.5 * b[i]),
+        core::array::from_fn(|i| a[i] + b[i] + c[i]),
+    ];
+    let points = bernstein.map(|[x, y, z, w]| Point3::new(x / w, y / w, z / w));
+    let kv = geom_core::spline::KnotVector::bezier(2, (0.0, 1.0)).unwrap();
+    let net =
+        geom::NurbsCurve3::new(kv, points.to_vec(), bernstein.map(|b| b[3]).to_vec()).unwrap();
+    edge(
+        k,
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (0.0, 1.0),
+        forward,
+    )
+}
+
+/// The fixtures' cone's slope and a tilted plane `z = H + M·x` across it.
+const SECTION: (f64, f64) = (1.6, 0.5);
+
+/// The section's height at azimuth `u`, on the opening nappe.
+fn section_height(u: f64) -> f64 {
+    let ((s, c), (_, cu)) = (sin_cos(ALPHA), sin_cos(u));
+    let (h, m) = SECTION;
+    h / (1.0 - m * (s / c) * cu)
+}
+
+/// **The tilted plane's section over the quarter turn `0 ≤ u ≤ π/2`, as a
+/// spline**: with `s = tan(u/2)`, the point's height is `H(1 + s²)` over
+/// `(1 + s²) − M·t(1 − s²)`, `t` the cone's slope. `side` is `−1` for its
+/// image on the mirror nappe, through the apex.
+fn section_spline(k: u64, side: f64, forward: bool) -> Edge<f64> {
+    let (s, c) = sin_cos(ALPHA);
+    let t = s / c;
+    let (h, m) = SECTION;
+    let h = side * h;
+    quadratic(
+        k,
+        [
+            [h * t, 0.0, h, 1.0 - m * t],
+            [0.0, 2.0 * h * t, 0.0, 0.0],
+            [-h * t, 0.0, h, 1.0 + m * t],
+        ],
+        forward,
+    )
+}
+
+/// **A cone face a spline bounds is read on the spline's own nappe.** The
+/// face over a quarter turn, from the parallel at slant 1 up to a tilted
+/// plane's section held as a spline, on the opening nappe and, its image
+/// through the apex, on the mirror one. Each is read at the lattice's
+/// points of both nappes and at points an eighth of the way either side
+/// of the spline, each side known in closed form. Red where the spline is
+/// placed on the other nappe (every point of the face reads outside, the
+/// face having no edge there) or a crossing is.
+#[test]
+fn a_cone_face_a_spline_bounds_is_read_on_its_own_nappe() {
+    let quarter = (0.0, core::f64::consts::FRAC_PI_2);
+    let (_, c) = sin_cos(ALPHA);
+    for side in [1.0, -1.0] {
+        let top = |u: f64| section_height(u) / c;
+        let corner = |u: f64, v: f64| on_cone(u, v) - Point3::origin();
+        let through = |u: f64, v: f64| Point3::origin() + corner(u, v) * side;
+        let (s, cos) = sin_cos(ALPHA);
+        // The mirror parallel runs with its azimuths, half a turn round.
+        let low = edge(
+            1,
+            geom::Curve3::circle(
+                Point3::new(0.0, 0.0, side * cos),
+                z_axis(),
+                geom_core::Size::fixture(s),
+                x_axis() * side,
+            ),
+            quarter,
+            side > 0.0,
+        );
+        // The traversal of the image under the point reflection keeps the
+        // face on its left once reversed.
+        let mut edges = vec![
+            low,
+            segment(
+                2,
+                through(quarter.1, 1.0),
+                through(quarter.1, top(quarter.1)),
+            ),
+            section_spline(3, side, side < 0.0),
+            segment(4, through(0.0, top(0.0)), through(0.0, 1.0)),
+        ];
+        if side < 0.0 {
+            for e in &mut edges {
+                if !e.carrier.is_curved() {
+                    e.forward = false;
+                }
+            }
+        }
+        let face = cone(edges, 3.0);
+        assert!(
+            face.edges.iter().all(|e| one_nappe(&face.surface, e, b())),
+            "side {side}: every edge lies on one nappe"
+        );
+        let truth = |u: f64, v: f64| both(within(u, quarter, 0.01), within(v, (1.0, top(u)), 0.01));
+        let beside = (1..16).flat_map(|i| {
+            let u = f64::from(i) * quarter.1 / 16.0;
+            [(u, top(u) * 0.875), (u, top(u) * 1.125)]
+        });
+        reads(
+            &face,
+            cone_lattice()
+                .filter(|&(_, v)| v.abs() > 0.01)
+                .chain(beside)
+                .map(|(u, v)| (through(u, v), truth(u, v))),
+            if side > 0.0 { "opening" } else { "mirror" },
+        );
+    }
+}
+
+/// **A spline is placed on a nappe only where all of it is decided
+/// there.** Straight splines in the cone's meridian plane along `+x`,
+/// their two ends' heights off the apex in bands' escalations `K·ε`: one
+/// from 3 up is on the opening nappe and its image on the mirror one; one
+/// from the apex, one from half an escalation, and one from below the
+/// apex to above it are on neither, though each one's middle is a hundred
+/// escalations up. So is one whose ends both stand clear on the opening
+/// nappe and whose middle dips past the apex's level. Red where a nappe
+/// is read at an edge's middle, or at its ends.
+#[test]
+fn a_spline_near_or_through_the_apex_is_placed_on_no_nappe() {
+    let surface = cone_surface();
+    let (s, c) = sin_cos(ALPHA);
+    let t = s / c;
+    let k = b().escalate();
+    let spline = |heights: &[f64]| {
+        let n = heights.len();
+        let kv = geom_core::spline::KnotVector::bezier(n - 1, (0.0, 1.0)).unwrap();
+        let points = heights
+            .iter()
+            .map(|&h| Point3::new(h * k * t, 0.0, h * k))
+            .collect();
+        let net = geom::NurbsCurve3::new(kv, points, vec![1.0; n]).unwrap();
+        edge(
+            9,
+            geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+            (0.0, 1.0),
+            true,
+        )
+    };
+    for (heights, want) in [
+        (&[3.0, 200.0][..], true),
+        (&[-3.0, -200.0], true),
+        (&[0.0, 200.0], false),
+        (&[0.5, 200.0], false),
+        (&[-3.0, 203.0], false),
+        (&[-200.0, 400.0], false),
+        (&[200.0, -400.0, 200.0], false),
+    ] {
+        assert_eq!(
+            one_nappe(&surface, &spline(heights), b()),
+            want,
+            "ends at {heights:?} escalations"
+        );
+    }
 }

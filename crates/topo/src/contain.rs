@@ -1411,7 +1411,7 @@ fn ruled_face_containment<T: geom_brep::ScalarLanes>(
             Err(diag) => return Err(ContainError::on(ContainDecision::Carrier, diag)),
         }
     }
-    let region = match crate::ruled_region::ruled_face_region(body, face) {
+    let region = match crate::ruled_region::ruled_face_region(body, face, band) {
         Ok(Some(region)) => region,
         Ok(None) => return Ok(CurvedPlacement::Trim(None)),
         Err(e) => return Err(solid_err(e)),

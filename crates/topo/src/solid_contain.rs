@@ -1117,7 +1117,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
         }
         &Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
-            match ruled_face_region(body, face)? {
+            match ruled_face_region(body, face, band)? {
                 Some(region) => Ok(FaceGeo::Cylinder {
                     axis: geom::Line { origin, dir: axis },
                     radius: radius.get(),
@@ -1136,7 +1136,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
             frame, half_angle, ..
         } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            match ruled_face_region(body, face)? {
+            match ruled_face_region(body, face, band)? {
                 Some(region) => Ok(FaceGeo::Cone {
                     axis: geom::Line {
                         origin: apex,
@@ -6007,6 +6007,7 @@ mod torn_hop_rows {
     #[test]
     fn the_ruled_region_panics_on_a_torn_curve() {
         let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
         let face = crate::test_support_fixtures::cyl_wall_sheet(
             &mut body,
@@ -6016,7 +6017,7 @@ mod torn_hop_rows {
             tol,
         );
         assert!(
-            ruled_face_region(&body, face).unwrap().is_some(),
+            ruled_face_region(&body, face, band).unwrap().is_some(),
             "the sound wall's region"
         );
         let named = drop_first_curve(&mut body, face);
@@ -6024,7 +6025,7 @@ mod torn_hop_rows {
             "ruled_face_region",
             &mut body,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
-            |b| ruled_face_region(b, face).map(|r| r.is_some()),
+            |b| ruled_face_region(b, face, band).map(|r| r.is_some()),
         );
     }
 }

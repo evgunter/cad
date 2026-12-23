@@ -81,7 +81,8 @@
 //!   apex, which reads `p` from the apex where it is `Zero`.
 //! - `bool_ruled_region_nappe`: which side of a cone's apex a point lies
 //!   along the axis — `p`'s, a generator's target, a conic edge's middle,
-//!   a line edge's end.
+//!   a line edge's end, and the near end of a spline edge's cover, which
+//!   says whether it lies on one nappe.
 //! - `bool_ruled_region_at`: a crossing's place along its leg, or an end
 //!   of an edge on the leg's line, from the leg's start: arc length on a
 //!   parallel, metres on a ruling.
@@ -321,8 +322,11 @@ impl<T: Decide> region::Course<T> for LegShape<T> {
 type Leg<T> = region::Leg<T, LegShape<T>>;
 
 /// `face`'s region on its cylinder or cone, or `None` when an edge of it
-/// is not a line, a circle or an ellipse, nor on a cylinder a spline: a
-/// spiric, or a spline on a cone, whose nappe the reading does not place.
+/// is not a line, a circle, an ellipse or a spline (a spiric), or is a
+/// spline on a cone not decided to lie whole on one nappe
+/// ([`one_nappe`]): a line and a conic are placed on theirs by their
+/// ends and their middle ([`RuledFaceRegion::reaches_nappe`]), and a
+/// spline's middle says nothing of the rest of it.
 /// A line, circle or ellipse is taken as a ruling, a parallel or a plane
 /// section of the surface, and a spline as a curve on it, unchecked; a
 /// spline is crossed with a leg's plane by the curve × face table's ring
@@ -353,6 +357,7 @@ type Leg<T> = region::Leg<T, LegShape<T>>;
 pub(crate) fn ruled_face_region<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
+    band: Band,
 ) -> Result<Option<RuledFaceRegion<T>>, PointInSolidError> {
     let corrupt = || PointInSolidError::CorruptFace { face };
     let f = body.proven_face(face);
@@ -360,24 +365,23 @@ pub(crate) fn ruled_face_region<T: Decide>(
         .surface()
         .map_err(|_| PointInSolidError::PendingFace { face })?;
     let surface = Ruled::of(stored).ok_or_else(corrupt)?;
-    let conics = [
-        geom::CurveKind::Line,
-        geom::CurveKind::Circle,
-        geom::CurveKind::Ellipse,
-    ];
-    let walls = [
+    let ruled = [
         geom::CurveKind::Line,
         geom::CurveKind::Circle,
         geom::CurveKind::Ellipse,
         geom::CurveKind::Nurbs,
     ];
-    let ruled: &[geom::CurveKind] = match surface {
-        Ruled::Cylinder { .. } => &walls,
-        Ruled::Cone { .. } => &conics,
-    };
-    let Some(edges) = region::boundary(body, face, ruled)? else {
+    let Some(edges) = region::boundary(body, face, &ruled)? else {
         return Ok(None);
     };
+    if let Ruled::Cone { .. } = surface
+        && !edges
+            .iter()
+            .filter(|e| matches!(e.carrier, geom::Curve3::Nurbs(_)))
+            .all(|e| one_nappe(&surface, e, band))
+    {
+        return Ok(None);
+    }
     // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides
     let covers: Vec<_> = edges
         .iter()
@@ -391,6 +395,26 @@ pub(crate) fn ruled_face_region<T: Decide>(
         reach,
         edges,
     }))
+}
+
+/// **Whether a boundary edge lies whole on one nappe of its cone**,
+/// decided: the edge's cover, which holds all of it, past the apex's
+/// level by more than the band on one side. An edge that crosses the
+/// level, ends at the apex, comes within the band of it, or whose cover
+/// does not tell, is not.
+fn one_nappe<T: Decide>(surface: &Ruled<T>, edge: &Edge<T>, band: Band) -> bool {
+    // cover-reader: refuses — the edge's cover's range along the axis is held to one side of the apex's level: a looser cover reaches nearer it and is refused, never placed on a nappe the edge leaves
+    let Ok(cover) = crate::cover::arc_cover(&edge.carrier, (edge.t0, edge.t1)) else {
+        return false;
+    };
+    let axis = surface.axis();
+    let apex = (surface.base() - Point3::origin()).dot(axis);
+    let (lo, hi) = cover.range_along(axis);
+    let past = |h: T, side: Sign| {
+        // reader_door: refusal — a height in band places the edge on no nappe, and the region is refused whole
+        matches!(decide("bool_ruled_region_nappe", Margin::of(h - apex), band), Ok(s) if s == side)
+    };
+    past(lo, Sign::Positive) || past(hi, Sign::Negative)
 }
 
 /// **A ruled face's reach** ([`RuledReach`]): the cylinder's radius, or
@@ -518,7 +542,9 @@ impl<T: Decide> RuledFaceRegion<T> {
 
     /// Whether any edge may lie on `p`'s nappe of the cone: one not
     /// definitely on the other. A conic edge, a bounded plane section,
-    /// lies on one nappe and is read at its middle. A line edge, a
+    /// lies on one nappe and is read at its middle, and so is a spline,
+    /// which the builder admits only where that is decided
+    /// ([`one_nappe`]). A line edge, a
     /// generator, may run through the apex onto both and is read at its
     /// two ends: a segment lies on its ends' nappes and the apex, which
     /// is on neither, so an end within the band's zero of the apex says
