@@ -468,17 +468,14 @@ pub(crate) fn built_or_pinned<T: topo::AtRestPolicy + Decide>(
 /// `[0, hi]`, thousands of times its band's width, and neither touches
 /// nor crosses
 /// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
-const TOUCH_UNREAD_AT_THE_TIGHTEST: &[(&str, f64)] = &[
-    ("pentagon at Interval", 5.7e-8),
-    ("barrel at Interval", 5.8e-6),
-];
+const TOUCH_UNREAD_AT_THE_TIGHTEST: &[(&str, f64)] = &[("barrel at Interval", 5.8e-6)];
 
 /// Whether `text`, a refusal's `Debug`, stops on a contact edge's touch
 /// enclosing `[0, hi]`, its upper end within a factor of two of `hi`.
 /// The end is not held closer: its digits move with the machine's own
 /// rounding (the barrel's reads 5.96e-6 on one and 5.69e-6 on another),
 /// and a reader that tightens the touch moves it by orders.
-pub(crate) fn touch_encloses(text: &str, hi: f64) -> bool {
+fn touch_encloses(text: &str, hi: f64) -> bool {
     let end = text
         .split_once("Enclosure { lo: 0.0, hi: ")
         .and_then(|(_, rest)| rest.split_once(','))
