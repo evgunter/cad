@@ -11,26 +11,13 @@
 //! refuses. The census is main's, cell for cell, under the chord-scale
 //! apex (`geom_core::Arc2::apex`); a cap-plane change that makes a
 //! flat arc refuse where it certified shows up as a count moving out of
-//! `ok`. Nine of the extrude refusals at 1e-12 predate the apex. The
-//! tenth is the extrude's closing pcurve mint: the wall rows of the
-//! `off = 600, l = 1e-3, b = 0.5` cell escalate at the certificate's
-//! `Envelope` at this scalar, the far placement's rounding over a box
-//! as narrow as one ulp
-//! (`work/sym/pcurve-certificate-checks-widen-past-the-band-over-a-parameter-box.md`).
+//! `ok`.
 //!
-//! **Since check 4 meters the chart's frame** (`EnvelopeTerm::Frame`,
-//! PCERT's PR 3812 fix pass), the three `l = 50, b = 1e-4` cells (a wall
-//! radius of `6.25e4` m) refuse at the extrude again at 1e-9, one at
-//! each offset, and five cells refuse there at 1e-12. Their wall
-//! cylinder's `u_ref` is the rim normalised at `Interval`, whose
-//! `u_ref·u_ref − 1` encloses a few ulps; times the radius that is
-//! about `6e-10` m, and the envelope's sum (`[0, 1.37e-9]`) no longer
-//! decides inside the band. The true defect of a rounded unit vector is
-//! `R·2⁻⁵³` (`7e-12` m here); the enclosure is what the interval scalar
-//! can certify of it, and since the envelope is the whole certified
-//! statement over a box the premise is metered rather than assumed
-//! (`work/pcert/pcurve-envelope-escalates-at-interval-on-a-wide-arc.md`,
-//! reopened).
+//! No cell refuses at the extrude at 1e-9: a frame's own rounding is
+//! zero at an enclosure scalar, whose frame encloses the rotation it
+//! holds, so the `l = 50, b = 1e-4` cells, whose wall radius is
+//! `6.25e4` m, spend none of the pcurve certificate's envelope on
+//! `u_ref·u_ref − 1`.
 //!
 //! At 1e-12 the `off = 600, l = 0.1, b = 1e-4` cell passes validation:
 //! the arc and its neighbour's crossing is their shared vertex, which
@@ -92,45 +79,12 @@ fn outcome(off: f64, l: f64, b: f64) -> Outcome {
 
 #[test]
 fn the_shallow_arc_grid_census_is_mains_at_every_eps_row() {
-    // Pinned red at main's census at the default ε and at 1e-12 while
-    // `work/strut/the-shallow-arc-grid-certifies-three-extrudes-it-refused-at-the-default-eps`
-    // stays open: extrudes the pin counts as refused now certify (three at
-    // the default ε, four at 1e-12).
-    let eps = Tol::witness().eps();
-    let (stops_at, says): (&[f64], &[&str]) = match eps {
-        1e-9 => (
-            &[1e-9],
-            &[
-                "the shallow-arc grid's census moved at eps=1e-9",
-                "left: (54, 6, 0, 0)",
-            ],
-        ),
-        1e-12 => (
-            &[1e-12],
-            &[
-                "the shallow-arc grid's census moved at eps=1e-12",
-                "left: (28, 21, 11, 0)",
-            ],
-        ),
-        _ => (&[], &[]),
-    };
-    test_utils::pinned_red::row(
-        eps,
-        stops_at,
-        "the shallow-arc grid's census",
-        says,
-        the_shallow_arc_grid_census,
-    );
-}
-
-/// The row [`the_shallow_arc_grid_census_is_mains_at_every_eps_row`] runs.
-fn the_shallow_arc_grid_census() {
     let eps = Tol::witness().eps();
     // (certifies, profile refuses, extrude refuses, geometry refuses)
     let want: (usize, usize, usize, usize) = match eps {
         1e-6 => (51, 9, 0, 0),
-        1e-9 => (51, 6, 3, 0),
-        1e-12 => (24, 21, 15, 0),
+        1e-9 => (54, 6, 0, 0),
+        1e-12 => (28, 21, 11, 0),
         _ => return,
     };
     let mut got = (0, 0, 0, 0);

@@ -214,7 +214,7 @@ impl CopyOutError {
             // Unreached from a body a door builds: no door hands a finish
             // a face pending its surface.
             Self::RowOnPendingFace { face, .. } => V::Pcurve {
-                finding: crate::pcurves::PcurveMintError::PlaceholderChart { face: *face },
+                finding: crate::pcurves::PcurveMintError::PendingChart { face: *face },
             },
         }
     }

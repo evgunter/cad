@@ -5,21 +5,20 @@ priority-seam cut across the infra group (`work/green/log.md`).
 
 ## State
 
-No orchestrator holds the track (`status: ready`). The 12-19 sitting
-reopened the track for a P1 that reached main after the 12-18 close (the
-impl census on `Escalation`'s Debug, fixed in PR 9609 with SPLICE's
-enclosure-mints red beside it) and for nine reds the 12-19 nightly showed
-that no row held. All are closed: PRs 9611 (TAIL_TURBINE pinned, ONEROUND
-P2; the revolve washer re-blessed), 9612 (the lens cell pinned, EMBEDCHART
-P2; the fin crown's timeout held by EMBEDCHART's vertex-alone row) and 9615
-(the coaxial seam and the caps at a node re-blessed; the shallow dome
-pinned, EMBEDWALK P2).
+GREEN is a standing daily job (Ev, 2026-12-22): the GREEN orchestrator
+reads each night's nightly and opens a sitting whenever a P0 or P1 row is
+open, closing it (`status: ready`) when none is. The 12-22 sitting closed
+every P1 then open: the topo roster's `OPPOSED_SINK_CORNER` (PR 9795), the
+four rows before the 12-20 window (PR 9883: pinned; SECTARMS, BOXFINISH,
+PYDOOR rows), the six sweep loft rows and their two editor-core twins
+(PRs 9849, 9919: PR 9514 re-blessed, PR 9677 pinned on EMBEDSMOOTH), the
+corpus placements' bits (PR 9840: PR 9413's arena order), twelve unrowed
+nightly reds (PR 9828) and VIGIL's composed-tour memory row (PR 9977:
+held on EMBEDSMOOTH's new P1, PR 9514's symbolic touch per piece).
 
-The nightly's shared build runs under PR 9593's memory cap and kept its
-runner on 12-19, the first full night since 12-16: 126 distinct failing
-tests across the eps legs (122 on 12-16 by the same count). The 1e-6 leg
-still stops at its 105-minute budget. The attribution job names no merge
-when more than 200 commits separate two full nights.
+PR 9514 (EMBEDSMOOTH's whole-edge contact reader) is the largest single
+source of moves this week: re-blessed verdicts, and the time and memory
+costs that now take the nightly's runners (EMBEDSMOOTH's P1s).
 
 The sitting before it (2026-12-09) closed every P0 and P1 row then open
 (PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
@@ -27,7 +26,7 @@ its margin and band, not the decision's name alone
 (`crates/sweep/tests/common/escalation.rs`, `in_band_on`); the rows
 still pinned by name are `three-pierce-curvature-pins-read-the-decision-and-not-its-margin`.
 
-**Open at the 12-19 handback:**
+**Open at the 12-23 handback:**
 - **P2 and below only.** The board has them; the nightly-health rows
   (`the-nightly-is-red-on-nineteen-of-twenty-scheduled-runs`, the full
   suite's build budget) are the ones that hide new reds.
