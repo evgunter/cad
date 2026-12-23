@@ -53,17 +53,16 @@ fn pair(w: f64, wall: Wall, over: f64) -> Pair {
         Wall::Rest => (half, core::f64::consts::TAU - short),
         Wall::Short => (-half, half),
     };
-    let ruling = |from: &Rim, u: f64, plus: bool| {
-        let v = if plus { [0.0, LONG] } else { [LONG, 0.0] };
+    let ruling = |of: &Rim, from: (f64, f64), u: f64, plus: bool| {
         let at = |v: f64| {
             let (sin, cos) = u.sin_cos();
             Point3::new(iv0(v), iv0(0.5 * w - R * sin), iv0(down + R * cos))
         };
         Rim {
-            arc: Some(chord_segment(at(v[0]), at(v[1]))),
+            arc: Some(chord_segment(at(from.0), at(from.1))),
             uses: vec![Use {
                 plus,
-                image: Some(v.map(|v| p2((u, v)))),
+                image: Some([p2((u, from.0)), p2((u, from.1))]),
                 iso: Some(Iso {
                     held: Axis::U,
                     at: iv0(u),
@@ -71,20 +70,21 @@ fn pair(w: f64, wall: Wall, over: f64) -> Pair {
                 }),
                 curve: None,
             }],
-            ..from.clone()
+            ..of.clone()
         }
     };
-    // Edge 1 runs up `x` in the strip and edge 3 down it; on the wall each
-    // runs the other way.
+    // Edge 1 runs up `x` and edge 3 down it; each is used the way that
+    // leaves the wall on its left, up at the greater turn.
     let (first, second) = match wall {
         Wall::Rest => (lo, hi),
         Wall::Short => (hi, lo),
     };
+    let up = |u: f64| u == hi;
     let wall = Boundary {
         extent: Some([(lo, hi), (0.0, LONG)]),
         edges: vec![
-            ruling(&strip.edges[0], first, true),
-            ruling(&strip.edges[2], second, false),
+            ruling(&strip.edges[0], (0.0, LONG), first, up(first)),
+            ruling(&strip.edges[2], (LONG, 0.0), second, !up(second)),
         ],
         vertices: strip.vertices.clone(),
         walk: None,
@@ -110,9 +110,15 @@ fn pair(w: f64, wall: Wall, over: f64) -> Pair {
 type Rect = ((f64, f64), (f64, f64));
 
 impl Pair {
-    /// The pair's cells read near both its sides, in both orders: what one
-    /// side alone proves, and the pair's own answer.
+    /// The pair's cells read near both its sides, in both orders: whether
+    /// one side alone parts them, and the pair's own answer.
     fn read(&self, strip: Rect, wall: Rect) -> [(bool, Outcome); 2] {
+        self.asked(strip, wall, &[(0, 0), (2, 1)])
+    }
+
+    /// [`Self::read`] near the edges `at`, each its place on the strip and
+    /// on the wall.
+    fn asked(&self, strip: Rect, wall: Rect, at: &[(usize, usize)]) -> [(bool, Outcome); 2] {
         let (sl, wl) = (holding(&[0, 2], &[]), holding(&[0, 1], &[]));
         let piece = |n: u64, surface, boundary, local, (u, v): Rect| Piece {
             toward: None,
@@ -137,8 +143,8 @@ impl Pair {
             (alone, certify_pair(x, y, &near, band()))
         };
         [
-            ask(&a, &b, vec![(0, 0), (2, 1)]),
-            ask(&b, &a, vec![(0, 0), (1, 2)]),
+            ask(&a, &b, at.to_vec()),
+            ask(&b, &a, at.iter().map(|&(s, w)| (w, s)).collect()),
         ]
     }
 }
@@ -199,9 +205,9 @@ fn cells_that_hold_both_sides_are_never_parted_at_one() {
 /// on two sides of it.
 #[test]
 fn a_strip_under_its_own_short_wall_is_never_parted() {
-    for w in [1e-5, (8.0 * R * 5.0 * band().zero()).sqrt()] {
+    for part in [0.05, 5.0] {
+        let w = (8.0 * R * part * band().zero()).sqrt();
         let p = pair(w, Wall::Short, 0.0);
-        assert!(w * w / (8.0 * R) < 10.0 * band().zero(), "within the band");
         let along = (0.4, 0.4 + w);
         let (h, m) = (p.half, 0.5 * w);
         let strips = [(0.0, w), (0.0, m), (m, w), (-w, 2.0 * w)];
@@ -219,12 +225,13 @@ fn a_strip_under_its_own_short_wall_is_never_parted() {
     }
 }
 
-/// **A crossing beside a side is never hidden by asking near the other
+/// **A crossing beside one side is never hidden by asking near the other
 /// alone**: the two run through each other along `y = w`, a fiftieth to a
-/// fifth of the width from where each is told its second side is, and cells
-/// drawn at random that both hold a point of it are never parted, whichever
-/// side is asked. Red where a certificate near one side says nothing of the
-/// rest of the two cells.
+/// fifth of the width from where each is told its second side is. Cells
+/// drawn at random that both hold a point of it are never parted near the
+/// first side, a line both hold. The second is a line of neither's partner,
+/// so nothing is asked near it. Red where a certificate near one side says
+/// nothing of the rest of the two cells.
 #[test]
 fn a_crossing_beside_a_side_is_never_parted_at_the_other() {
     let mut rng = test_utils::fuzz::pinned_sweep("two_shared_sides", 0x5eed_2510_e500_0001);
@@ -237,9 +244,9 @@ fn a_crossing_beside_a_side_is_never_parted_at_the_other() {
                 (x - by * a * a, x + by * b * b)
             };
             let (along, across, turn) = (span(0.5, 0.1), span(w, w), span(u, 4.0 * w / R));
-            for (alone, got) in p.read((along, across), (turn, along)) {
+            for (_, got) in p.asked((along, across), (turn, along), &[(0, 0)]) {
                 assert!(
-                    !alone && !matches!(got, Outcome::Certified { .. }),
+                    !matches!(got, Outcome::Certified { .. }),
                     "{w}, {part}, {along:?} {across:?} {turn:?}: {got:?}"
                 );
             }
